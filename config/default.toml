@@ -39,6 +39,5 @@ memory_mb = 1024
 blocks = 2000
 
 [benchmark]
-# More blocks, so that the graphics card has something to do.
-blocks = 50000
-seconds = 12.0
+# Length of the journey over the planet, for each graphics system.
+seconds = 40.0

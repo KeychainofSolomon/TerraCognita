@@ -43,6 +43,15 @@ jobs:
         run: |
           ./target/release/terracognita.exe --backend dx12 --screenshots pictures || { cat target/release/terracognita.log; exit 1; }
           cat target/release/terracognita.log
+      - name: Open a real window and put it through its paces
+        timeout-minutes: 6
+        run: |
+          cd target/release
+          printf '[window]\nwidth = 640\nheight = 480\n' > terracognita.toml
+          code=0; ./terracognita.exe --backend dx12 --self-test || code=$?
+          cat terracognita.log
+          rm -f terracognita.toml
+          exit $code
       - name: Pack
         run: |
           mkdir TerraCognita

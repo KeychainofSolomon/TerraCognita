@@ -73,7 +73,7 @@ Each step ends with something that runs.
 | 2 | Cube-sphere and patch identities | Neighbours are correct across all 12 cube edges and 8 corners | Done |
 | 3 | A whole planet at fixed detail | A globe with continents and sea, seen from orbit | Done |
 | 4 | Detail that follows the camera | Fly from orbit to the ground without cracks | Done |
-| 5 | Background generation with priorities, cancelling and a memory limit | Fast flight never freezes the picture | Done; to be confirmed on the PC |
+| 5 | Background generation with priorities, cancelling and a memory limit | Fast flight never freezes the picture | Done |
 | 6 | Smooth detail changes | No visible popping on a recorded flight | Built; to be judged by eye on the PC |
 | 7 | Round-planet camera and walking on terrain | Walk around the pole without the view flipping | Done |
 | 8 | Sun, haze, sky from orbit, driver reset recovery | Day and night sides visible | Sun, sky, mist done. Driver recovery open |
@@ -93,7 +93,9 @@ First result, on the build machine with **one** worker (the PC has more), 10 sec
 | Airliner, 900 km/h at 11 km | Always |
 | Low jet, 1,000 km/h at 100 m | No: late in 95% of frames. The ground stays coarser for a moment; the picture does not stop |
 
-The benchmark in the program repeats this on the PC.
+On the development PC (11 workers, 22 December 2026) **all five** were always in time, the low jet included: 330 patches per second, and planning a frame never took more than 3.6 ms.
+
+The benchmark in the program repeats this, and also measures a journey over the planet: landing from 3,000 km, driving, and flying low.
 
 ### Checked automatically
 
@@ -101,6 +103,7 @@ The benchmark in the program repeats this on the PC.
 - A patch that has taken its parent's shape lies on it to within 1 cm.
 - Drawn patches cover the ground exactly once.
 - The generated world is identical on Windows and Linux.
+- On Windows, a real window is resized, switched to full screen, reopened and used by script. Added after version 0.3.0 crashed when its window changed.
 
 ### Known problems and limits
 

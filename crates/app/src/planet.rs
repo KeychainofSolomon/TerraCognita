@@ -24,6 +24,8 @@ pub struct PlanetWorld {
     pub sun: DVec3,
     pub renderer: PlanetRenderer,
     pub viewpoints: Vec<Viewpoint>,
+    /// A low spot before mountains, and the direction towards them in degrees.
+    pub valley: (DVec3, f64),
     settings: Settings,
     streamer: Streamer,
     slots: HashMap<PatchId, PatchSlot>,
@@ -54,12 +56,13 @@ impl PlanetWorld {
             sun: DVec3::new(0.62, 0.24, 0.75).normalize(),
             renderer: PlanetRenderer::new(gpu, format, &PatchData::triangles()),
             viewpoints: Vec::new(),
+            valley: (DVec3::Z, 0.0),
             settings,
             streamer: Streamer::new(planet, settings),
             slots: HashMap::new(),
             plan: Plan::default(),
         };
-        world.viewpoints = world.find_viewpoints();
+        world.find_places();
         world
     }
 
@@ -71,7 +74,7 @@ impl PlanetWorld {
             self.renderer.remove_patch(slot);
         }
         self.plan = Plan::default();
-        self.viewpoints = self.find_viewpoints();
+        self.find_places();
     }
 
     /// Collects finished ground, drops forgotten ground and decides what to
@@ -146,6 +149,11 @@ impl PlanetWorld {
         self.streamer.patch_count()
     }
 
+    /// Places where visible detail is not ready yet.
+    pub fn late(&self) -> usize {
+        self.plan.late
+    }
+
     pub fn patches_missing(&self) -> usize {
         self.plan.missing
     }
@@ -190,7 +198,18 @@ impl PlanetWorld {
         self.planet.height(direction, spacing).value
     }
 
-    fn find_viewpoints(&self) -> Vec<Viewpoint> {
+    /// Ground above sea level in a direction from the centre, in full detail.
+    pub fn true_height(&self, direction: DVec3) -> f64 {
+        self.height(direction, self.finest()).max(0.0)
+    }
+
+    fn find_places(&mut self) {
+        let peaks = self.find_mountains();
+        self.valley = self.find_valley(peaks);
+        self.viewpoints = self.list_viewpoints(peaks);
+    }
+
+    fn list_viewpoints(&self, peaks: DVec3) -> Vec<Viewpoint> {
         let r = self.planet.radius;
         // `height` is measured from the ground.
         let at = |direction: DVec3, height: f64, yaw: f64, pitch: f64, speed: f64| {
@@ -204,10 +223,9 @@ impl PlanetWorld {
                 speed,
             )
         };
-        let peaks = self.find_mountains();
         let frame = LocalFrame::on_sphere(peaks, r);
         let south = |metres: f64| (peaks - frame.north * (metres / r)).normalize();
-        let (foot, yaw) = self.find_valley(peaks);
+        let (foot, yaw) = self.valley;
         vec![
             Viewpoint {
                 name: "Globe",
