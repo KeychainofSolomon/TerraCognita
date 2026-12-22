@@ -86,8 +86,7 @@ impl Camera {
     /// Moves the camera. `place` describes the surroundings of any position.
     pub fn update(&mut self, input: &Input, dt: f64, place: impl Fn(WorldPos) -> Place) {
         let up = place(self.pos).up;
-        // Keep the heading level when "up" changes, as it does on a round planet.
-        self.heading = (self.heading - up * self.heading.dot(up)).normalize();
+        self.level(up);
         let right = self.heading.cross(up);
         self.heading = self.heading * input.yaw.cos() + right * input.yaw.sin();
         let right = self.heading.cross(up);
@@ -110,6 +109,12 @@ impl Camera {
             self.pos = self.pos.offset(up * (floor - height));
             self.velocity -= up * self.velocity.dot(up).min(0.0);
         }
+        self.level(up);
+    }
+
+    /// Keeps the heading level when "up" changes, as it does on a round planet.
+    fn level(&mut self, up: DVec3) {
+        self.heading = (self.heading - up * self.heading.dot(up)).normalize();
     }
 
     /// Scales the speed with a change in height, so that flying feels the same
