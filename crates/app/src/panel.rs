@@ -18,6 +18,7 @@ pub enum WorldData {
         missing: usize,
         drawn: usize,
         spacing: Option<f64>,
+        waves: f64,
     },
     Test {
         objects: usize,
@@ -49,6 +50,8 @@ pub struct Controls {
     pub viewpoint: Option<usize>,
     pub run_benchmark: bool,
     pub walking: bool,
+    /// Metres per second.
+    pub wind: f64,
     pub world: WorldKind,
     pub seed_text: String,
     pub new_seed: Option<u64>,
@@ -124,9 +127,20 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     missing,
                     drawn,
                     spacing,
+                    waves,
                 } => {
                     planet_controls(ui, c, seed);
                     ui.checkbox(&mut c.walking, "Walk (G)");
+                    ui.add(
+                        egui::Slider::new(&mut c.wind, 0.0..=40.0)
+                            .fixed_decimals(0)
+                            .text("Wind, m/s"),
+                    );
+                    ui.label(format!(
+                        "{}, waves of about {}",
+                        sea_state(c.wind),
+                        distance(waves)
+                    ));
                     ui.label(match spacing {
                         Some(s) => format!("Ground below: a point every {}", distance(s)),
                         None => "Ground below: being made".into(),
@@ -149,7 +163,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     }
                 }
             });
-            if ui.button("Run benchmark (about 90 seconds)").clicked() {
+            if ui.button("Run benchmark (about 2 minutes)").clicked() {
                 c.run_benchmark = true;
             }
             ui.collapsing("Controls", |ui| {
@@ -159,7 +173,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     "E / Q: up / down",
                     "Mouse wheel: faster / slower",
                     "Shift: five times faster",
-                    "1 to 5: jump to a viewpoint",
+                    "1 to 6: jump to a viewpoint",
                     "G: walk or fly",
                     "Space: jump (walking) or rise (flying)",
                     "T: planet or test scene",
@@ -170,6 +184,17 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                 }
             });
         });
+}
+
+fn sea_state(wind: f64) -> &'static str {
+    match wind {
+        w if w < 2.0 => "Still water",
+        w if w < 6.0 => "Gentle sea",
+        w if w < 11.0 => "Lively sea",
+        w if w < 17.0 => "Rough sea",
+        w if w < 26.0 => "Storm",
+        _ => "Hurricane",
+    }
 }
 
 fn planet_controls(ui: &mut egui::Ui, c: &mut Controls, seed: u64) {

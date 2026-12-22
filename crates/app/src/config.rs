@@ -15,6 +15,7 @@ pub struct Config {
     pub camera: Camera,
     pub planet: Planet,
     pub terrain: Terrain,
+    pub sea: Sea,
     pub scene: Scene,
     pub benchmark: Benchmark,
 }
@@ -71,6 +72,12 @@ pub struct Planet {
 pub struct Terrain {
     pub quality: f64,
     pub memory_mb: u32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sea {
+    pub wind: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -163,6 +170,11 @@ impl Config {
             (256..=16384).contains(&c.terrain.memory_mb),
             "memory_mb",
             "between 256 and 16384",
+        )?;
+        check(
+            (0.0..=40.0).contains(&c.sea.wind),
+            "wind",
+            "between 0 and 40",
         )?;
         check(
             c.scene.blocks <= 1_000_000,

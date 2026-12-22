@@ -51,7 +51,7 @@ pub fn draw_planet(
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     world.settle(gpu, view.pos);
     let patches = world.draw_list();
-    let (radius, sun) = (world.planet.radius, world.sun);
+    let (radius, conditions) = (world.planet.radius, world.conditions(view.pos));
     world.renderer.draw(
         gpu,
         &mut scene_target,
@@ -60,7 +60,7 @@ pub fn draw_planet(
         size,
         view,
         radius,
-        sun,
+        &conditions,
         &patches,
     );
     gpu.queue.submit([encoder.finish()]);
@@ -77,7 +77,7 @@ pub fn draw_sky(
     let target = OffscreenTarget::new(gpu, size);
     let mut scene_target = SceneTarget::new(gpu, OffscreenTarget::FORMAT);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    let (radius, sun) = (world.planet.radius, world.sun);
+    let (radius, conditions) = (world.planet.radius, world.conditions(view.pos));
     world.renderer.draw(
         gpu,
         &mut scene_target,
@@ -86,7 +86,7 @@ pub fn draw_sky(
         size,
         view,
         radius,
-        sun,
+        &conditions,
         &[],
     );
     gpu.queue.submit([encoder.finish()]);
@@ -98,11 +98,12 @@ pub fn planet_screenshots(
     gpu: &Gpu,
     planet: Planet,
     settings: Settings,
+    wind: f64,
     fov: f32,
     folder: &Path,
 ) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let mut world = PlanetWorld::new(gpu, OffscreenTarget::FORMAT, planet, settings);
+    let mut world = PlanetWorld::new(gpu, OffscreenTarget::FORMAT, planet, settings, 9.81, wind);
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();
         let camera = &world.viewpoints[i].camera;

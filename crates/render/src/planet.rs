@@ -93,8 +93,42 @@ struct Globals {
     sun: Vec4,
     /// Planet centre as seen from the camera; w is the radius.
     center: Vec4,
-    /// x: camera height above sea level.
+    /// x: camera height above sea level, y: angle of one pixel.
     misc: Vec4,
+    moon: Vec4,
+    /// Number of waves, wind, surf phase, swash phase.
+    sea: Vec4,
+    /// Camera position, repeating every 1024 m: anchors small patterns to the ground.
+    anchor: Vec4,
+    waves: [[Vec4; 2]; MAX_WAVES],
+}
+
+const MAX_WAVES: usize = 72;
+
+/// One of the waves that make up the sea.
+#[derive(Clone, Copy, Debug)]
+pub struct SeaWave {
+    /// Direction of travel, times 2 pi over the wavelength.
+    pub k: Vec3,
+    pub amplitude: f32,
+    /// Phase at the camera, now.
+    pub phase: f32,
+    /// The same without movement.
+    pub still_phase: f32,
+}
+
+/// Lights and water of a planet at one moment.
+#[derive(Clone, Debug)]
+pub struct Conditions {
+    pub sun: DVec3,
+    pub moon: DVec3,
+    pub waves: Vec<SeaWave>,
+    /// Metres per second.
+    pub wind: f32,
+    /// How far lines of surf have rolled in, from 0 to 1, repeating.
+    pub surf: f32,
+    /// Water running up the beach and back, from 0 to 2 pi, repeating.
+    pub swash: f32,
 }
 
 struct Patch {
@@ -218,19 +252,45 @@ impl PlanetRenderer {
         size: (u32, u32),
         view: &View,
         radius: f64,
-        sun: DVec3,
+        conditions: &Conditions,
         patches: &[DrawPatch],
     ) {
         let lens = Lens::new(view, size);
         let center = WorldPos(DVec3::ZERO).relative_to(view.pos).0;
+        let mut waves = [[Vec4::ZERO; 2]; MAX_WAVES];
+        for (slot, w) in waves.iter_mut().zip(&conditions.waves) {
+            *slot = [
+                w.k.extend(w.amplitude),
+                Vec4::new(w.phase, w.still_phase, 0.0, 0.0),
+            ];
+        }
         let globals = Globals {
             view_proj: lens.view_proj,
             cam_x: lens.right.extend(0.0),
             cam_y: lens.up.extend(0.0),
             cam_z: lens.forward.extend(0.0),
-            sun: sun.normalize().as_vec3().extend(0.0),
+            sun: conditions.sun.normalize().as_vec3().extend(0.0),
+            moon: conditions.moon.normalize().as_vec3().extend(0.0),
+            sea: Vec4::new(
+                conditions.waves.len().min(MAX_WAVES) as f32,
+                conditions.wind,
+                conditions.surf,
+                conditions.swash,
+            ),
+            anchor: view
+                .pos
+                .0
+                .rem_euclid(DVec3::splat(1024.0))
+                .as_vec3()
+                .extend(0.0),
+            waves,
             center: center.extend(radius as f32),
-            misc: Vec4::new((view.pos.0.length() - radius) as f32, 0.0, 0.0, 0.0),
+            misc: Vec4::new(
+                (view.pos.0.length() - radius) as f32,
+                2.0 * lens.up.length() / size.1 as f32,
+                0.0,
+                0.0,
+            ),
         };
         gpu.queue
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));

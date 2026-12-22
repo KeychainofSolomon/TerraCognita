@@ -5,8 +5,11 @@ use crate::config::Terrain;
 use glam::DVec3;
 use std::collections::HashMap;
 use tc_coords::{LocalFrame, WorldPos};
-use tc_render::{DrawPatch, Gpu, GroundPoint, PatchSlot, PatchVertex, PlanetRenderer, wgpu};
+use tc_render::{
+    Conditions, DrawPatch, Gpu, GroundPoint, PatchSlot, PatchVertex, PlanetRenderer, SeaWave, wgpu,
+};
 use tc_streaming::{Plan, Settings, Streamer};
+use tc_worldgen::waves::WaveField;
 use tc_worldgen::{PATCH_CELLS, PatchData, PatchId, Planet};
 
 /// Patches handed to the graphics card per frame, to keep frames even.
@@ -22,10 +25,19 @@ pub struct Viewpoint {
 pub struct PlanetWorld {
     pub planet: Planet,
     pub sun: DVec3,
+    pub moon: DVec3,
+    /// Metres per second.
+    pub wind: f64,
+    /// Seconds since the world was opened.
+    pub time: f64,
+    waves: WaveField,
+    gravity: f64,
     pub renderer: PlanetRenderer,
     pub viewpoints: Vec<Viewpoint>,
     /// A low spot before mountains, and the direction towards them in degrees.
     pub valley: (DVec3, f64),
+    /// A spot at the waterline, and the direction of the sea.
+    pub beach: (DVec3, f64),
     settings: Settings,
     streamer: Streamer,
     slots: HashMap<PatchId, PatchSlot>,
@@ -50,13 +62,27 @@ pub fn streaming_settings(planet: &Planet, terrain: &Terrain) -> Settings {
 }
 
 impl PlanetWorld {
-    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, planet: Planet, settings: Settings) -> Self {
+    pub fn new(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        planet: Planet,
+        settings: Settings,
+        gravity: f64,
+        wind: f64,
+    ) -> Self {
         let mut world = Self {
             planet,
             sun: DVec3::new(0.62, 0.24, 0.75).normalize(),
+            // Nearly full, so it lights the side that the sun does not.
+            moon: DVec3::new(-0.42, -0.50, -0.76).normalize(),
+            wind,
+            time: 0.0,
+            waves: WaveField::new(planet.seed, gravity),
+            gravity,
             renderer: PlanetRenderer::new(gpu, format, &PatchData::triangles()),
             viewpoints: Vec::new(),
             valley: (DVec3::Z, 0.0),
+            beach: (DVec3::Z, 0.0),
             settings,
             streamer: Streamer::new(planet, settings),
             slots: HashMap::new(),
@@ -69,6 +95,7 @@ impl PlanetWorld {
     /// Replaces the world by the one belonging to another seed.
     pub fn regenerate(&mut self, seed: u64) {
         self.planet.seed = seed;
+        self.waves = WaveField::new(seed, self.gravity);
         self.streamer = Streamer::new(self.planet, self.settings);
         for (_, slot) in self.slots.drain() {
             self.renderer.remove_patch(slot);
@@ -123,6 +150,33 @@ impl PlanetWorld {
         }
     }
 
+    /// Lights and water around a camera, now.
+    pub fn conditions(&self, camera: WorldPos) -> Conditions {
+        let turn = std::f64::consts::TAU;
+        let waves = self.waves.around(camera.0, self.time, self.wind);
+        Conditions {
+            sun: self.sun,
+            moon: self.moon,
+            waves: waves
+                .iter()
+                .map(|w| SeaWave {
+                    k: w.k.as_vec3(),
+                    amplitude: w.amplitude as f32,
+                    phase: w.phase as f32,
+                    still_phase: w.still_phase as f32,
+                })
+                .collect(),
+            wind: self.wind as f32,
+            surf: (self.time * 0.115).fract() as f32,
+            swash: (self.time * 0.72).rem_euclid(turn) as f32,
+        }
+    }
+
+    /// Height of the larger waves from trough to crest, in metres.
+    pub fn wave_height(&self) -> f64 {
+        self.waves.typical_height(self.wind)
+    }
+
     pub fn draw_list(&self) -> Vec<DrawPatch> {
         self.plan
             .draw
@@ -173,7 +227,17 @@ impl PlanetWorld {
     /// This is the true ground, whatever detail happens to be on screen.
     pub fn place(&self, pos: WorldPos) -> Place {
         let up = pos.0.normalize();
-        let ground = self.height(up, self.finest()).max(0.0);
+        let mut ground = self.height(up, self.finest());
+        if ground < 0.0 {
+            // Float on the waves; far above them, their exact height is of no use.
+            let sea = up * self.planet.radius;
+            let near = pos.0.length() - self.planet.radius < 200.0;
+            ground = if near {
+                self.waves.height(sea, self.time, self.wind, -ground)
+            } else {
+                0.0
+            };
+        }
         Place {
             up,
             height: pos.0.length() - self.planet.radius - ground,
@@ -203,7 +267,75 @@ impl PlanetWorld {
         self.height(direction, self.finest()).max(0.0)
     }
 
+    /// A place on a beach in daylight, and the direction of the sea in degrees.
+    fn find_beach(&self) -> (DVec3, f64) {
+        let r = self.planet.radius;
+        let mut best = (f64::MIN, DVec3::Z, 0.0);
+        for i in 0..4000 {
+            let y = 1.0 - (2.0 * f64::from(i) + 1.0) / 4000.0;
+            let flat = (1.0 - y * y).sqrt();
+            let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+            let start = DVec3::new(flat * c, y, flat * s);
+            if !(0.18..0.6).contains(&start.dot(self.sun))
+                || y.abs() > 0.6
+                || !(2.0..500.0).contains(&self.height(start, 5_000.0))
+            {
+                continue;
+            }
+            let frame = LocalFrame::on_sphere(start, r);
+            for k in 0..8 {
+                let yaw = f64::from(k) * 45.0;
+                let (s, c) = yaw.to_radians().sin_cos();
+                let ahead = frame.north * c + frame.east * s;
+                let at = |m: f64| (start + ahead * (m / r)).normalize();
+                let height = |m: f64| self.height(at(m), self.finest());
+                let Some(wet) = (1..12)
+                    .map(|n| f64::from(n) * 5_000.0)
+                    .find(|m| height(*m) < 0.0)
+                else {
+                    continue;
+                };
+                // Close in on the waterline.
+                let (mut dry, mut wet) = (wet - 5_000.0, wet);
+                if height(dry) < 0.0 {
+                    continue;
+                }
+                for _ in 0..24 {
+                    let middle = (dry + wet) * 0.5;
+                    if height(middle) < 0.0 {
+                        wet = middle
+                    } else {
+                        dry = middle
+                    }
+                }
+                let stand = dry - 14.0;
+                if !(0.35..5.0).contains(&height(stand)) {
+                    continue;
+                }
+                // Water that deepens steadily, open sea beyond, some land behind,
+                // and the sun ahead rather than behind.
+                let deepens = [40.0, 90.0, 160.0, 400.0]
+                    .iter()
+                    .filter(|m| height(dry + **m) < -0.018 * **m)
+                    .count() as f64;
+                let open = [2.0e3, 6.0e3, 15.0e3]
+                    .iter()
+                    .filter(|m| height(dry + **m) < -5.0)
+                    .count() as f64;
+                let score = deepens * 2.0
+                    + open
+                    + ahead.dot(self.sun) * 1.5
+                    + (height(dry - 300.0) / 40.0).clamp(-1.0, 1.0);
+                if score > best.0 {
+                    best = (score, at(stand), yaw);
+                }
+            }
+        }
+        (best.1, best.2)
+    }
+
     fn find_places(&mut self) {
+        self.beach = self.find_beach();
         let peaks = self.find_mountains();
         self.valley = self.find_valley(peaks);
         self.viewpoints = self.list_viewpoints(peaks);
@@ -246,6 +378,10 @@ impl PlanetWorld {
             Viewpoint {
                 name: "Ground",
                 camera: at(foot, EYE_HEIGHT, yaw, 4.0, 5.0),
+            },
+            Viewpoint {
+                name: "Beach",
+                camera: at(self.beach.0, EYE_HEIGHT, self.beach.1, -3.0, 5.0),
             },
         ]
     }

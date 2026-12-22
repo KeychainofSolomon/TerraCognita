@@ -25,6 +25,7 @@ pub enum Subsystem {
     Ranges = 6,
     Rolling = 7,
     Roughness = 8,
+    Waves = 9,
 }
 
 /// The seed for one part of one world.

@@ -18,17 +18,37 @@ pub const WARM_UP_SECONDS: f64 = 2.0;
 pub const RESULT_FILE: &str = "benchmark-results.txt";
 
 /// Name, and the share of the journey at which each part ends.
-pub const PARTS: [(&str, f64); 3] = [
+pub const PARTS: [(&str, f64); 4] = [
     ("Landing from 3000 km", 0.4),
     ("Car, 130 km/h", 0.7),
     ("Low jet, 1000 km/h", 1.0),
+    ("Stormy sea, wind 20 m/s", f64::MAX),
 ];
+
+/// The part over the sea. It starts somewhere else, after a pause to load.
+pub const SEA: usize = 3;
+pub const SEA_WIND: f64 = 20.0;
+/// Length of the sea part compared to the rest.
+pub const SEA_SHARE: f64 = 0.25;
+
+/// Low over the water, away from the beach, `t` seconds after the start.
+pub fn over_the_sea(world: &PlanetWorld, t: f64) -> Camera {
+    let (beach, yaw) = world.beach;
+    let radius = world.planet.radius;
+    let there = LocalFrame::on_sphere(beach, radius);
+    let (s, c) = yaw.to_radians().sin_cos();
+    let ahead = there.north * c + there.east * s;
+    let spot = (beach + ahead * ((3_000.0 + 25.0 * t) / radius)).normalize();
+    let frame = LocalFrame::on_sphere(spot, radius);
+    Camera::new(&frame, frame.at(0.0, 0.0, 14.0), yaw, -6.0, 0.0)
+}
 
 pub fn part(t: f64) -> usize {
     PARTS
         .iter()
         .position(|p| t < p.1)
-        .unwrap_or(PARTS.len() - 1)
+        .unwrap_or(SEA)
+        .min(SEA - 1)
 }
 
 /// The camera at `t` from 0 to 1, for a journey lasting `seconds`.

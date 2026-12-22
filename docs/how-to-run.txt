@@ -16,12 +16,15 @@ CONTROLS
   Space                     jump (walking) or rise (flying)
   Mouse wheel               faster / slower (also adapts to your height)
   Shift                     faster still
-  1 2 3 4 5                 jump to a viewpoint; 5 is the ground
+  1 2 3 4 5 6               jump to a viewpoint; 5 is the ground, 6 a beach
   T                         switch between planet and test scene
   P                         show the precision problem (test scene)
   V                         match the monitor's refresh rate, on or off
   F1                        hide the panel
   F11                       full screen
+
+THE SEA
+  The Wind slider in the panel goes from still water to a hurricane.
 
 OTHER WORLDS
   Type a number or a word in the Seed box and press Enter, or choose

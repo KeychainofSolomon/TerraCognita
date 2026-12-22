@@ -42,6 +42,15 @@ How TerraCognita makes a world, why, and what it may cost. This guides Phases 1 
 | Which plant grows where | When someone comes near | Patches, processor |
 | Plants, stones, surface texture, ink | While looking | Graphics card |
 
+## Water
+
+The sea is a sum of several dozen waves. Each moves at the speed that physics gives its length, and the wind sets their heights after a measured spectrum of real seas. The waves belong to the planet, not to the camera, so the processor can work out the same water that the graphics card draws: needed for floating, and later for boats.
+
+- **Rogue waves** arise by themselves where many waves peak together, and can be arranged on purpose.
+- **Tsunamis** are a different kind of wave and need a coarse simulation of the ocean surface over our sea floor, run only while one lasts.
+- **Tides** move the sea level with the moon and the sun.
+- **True fluid simulation** (splashing, flowing around rocks) is far too expensive for a planet and is not planned for open water.
+
 ## Performance budget
 
 Target: 60 frames per second on the development PC (Radeon RX 9060 XT, 16 GB of system memory). One frame is 16.7 ms.

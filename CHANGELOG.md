@@ -2,6 +2,18 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Next, 0.5.0: day, moon and tides
+
+**Planned, not built yet.**
+
+| # | Wish | Change | Done when |
+|---|---|---|---|
+| 1 | Time does not pass: sun and moon stand still | The planet turns. A slider for the time of day, and one for how fast time passes, including standing still | A full day can be watched from one spot |
+| 2 | The moon stands still and is always nearly full | It follows its own path, with phases that match where the sun is | New, half and full moon can be recognised |
+| 3 | Low and high tide | The sea level follows the pull of the moon, and more weakly of the sun. Beaches flood and fall dry. Stronger spring tides when both line up | On a flat beach the waterline moves visibly; the processor and the graphics card agree on it |
+
+**Decision needed then:** how high the tide may rise. On Earth it is about half a metre on the open ocean, and several metres on some coasts because of the shape of the land. We cannot calculate that shape effect cheaply, so a little exaggeration everywhere is likely.
+
 ## 0.4.0: sea, waves and the polar night
 
 **Planned**
@@ -14,6 +26,18 @@ A point of reference for every version. **A change is written here before it is 
 | 4 | The sea stops dead at the coast | Waves shrink as the water gets shallow and roll onto the beach as lines of foam | Visible from a new viewpoint on a beach, key 6 |
 | 5 | Waves must not depend on where the camera is | The same place and moment always have the same wave, and the processor can calculate it too. One stands and floats on the waves | Test: two cameras far apart agree on the height of a wave |
 | 6 | Costs unknown | The benchmark gains a stretch over a stormy sea | Budget: 1.0 ms for water |
+| 7 | Where water meets sand there is one clean, even line | The water runs up in tongues, further in some places and not all at once. A lacy rim of foam where it advances, torn streaks left on the sand where it retreats, and dark glossy sand where it has just been. Only pixels at the waterline pay for this | No single clean line in a still picture; the film shows foam being left behind |
+
+**Result**
+
+- 1: built. From above the pole the ice has a ragged edge and follows shallow water.
+- 2: built, with a moon in the sky. Only judged from orbit so far; whether mountains read well at night is to be judged on the development PC.
+- 3: built. Measured wave heights are within 8% of nature for winds of 5, 10 and 20 m/s. Calm, lively and stormy seas were filmed.
+- 4: built; viewpoint 6 stands on a beach.
+- 5: passed. Cameras kilometres apart agree on a wave's height to within 2 mm; the camera floats on the waves.
+- 6: the benchmark has a stormy stretch. **Its cost on a real graphics card is not known yet**; it could not be measured on the build machine.
+- 7: built and filmed: tongues, a torn rim of foam, foam left on the sand, glossy wet sand.
+- Automatic tests: a stormy sea shows no gaps between patches. The generated land is unchanged (same checksum).
 
 **Not changed:** the shape of the planet, seeds, daylight on land.
 

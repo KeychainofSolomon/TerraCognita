@@ -125,8 +125,9 @@ Graphics memory 1.5 GB of the 4 GB allowed; program memory 0.24 GB of 4 GB. The 
 - The ground has shape but no surface: no texture, stones or plants. It looks like smooth clay up close.
 - Mountains are layered noise, not geology. No valleys carved by rivers. That is Phase 2.
 - Colours follow height, slope and latitude only. That is Phase 3.
-- The sea is flat and solid; one can walk on it.
-- No shadows yet.
+- The sea has waves, surf and foam, but it is still solid: one walks on the water and floats with the waves. No diving, splashes or currents.
+- One wind for the whole world, set by hand, until there is weather.
+- No shadows yet. Sun and moon stand still; see the change log for day, moon and tides.
 - If the graphics driver resets, the program logs it but does not recover.
 - Needs a processor with AVX2 (about 2013 or later for Intel, 2015 for AMD).
 

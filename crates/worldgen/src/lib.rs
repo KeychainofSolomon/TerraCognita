@@ -9,6 +9,7 @@ pub mod noise;
 pub mod patch;
 pub mod seed;
 pub mod terrain;
+pub mod waves;
 
 pub use cube::{Edge, Face, PatchId};
 pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};

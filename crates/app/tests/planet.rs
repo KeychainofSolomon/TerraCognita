@@ -34,7 +34,7 @@ fn globe_is_closed_and_surrounded_by_space() {
         max_patches: 6000,
         workers: 2,
     };
-    let mut world = PlanetWorld::new(&gpu, OffscreenTarget::FORMAT, planet, settings);
+    let mut world = PlanetWorld::new(&gpu, OffscreenTarget::FORMAT, planet, settings, 9.81, 9.0);
     let camera = world.viewpoints[0].camera.clone();
     let view = camera.view(world.place(camera.pos).up, 60.0);
 
@@ -87,4 +87,27 @@ fn globe_is_closed_and_surrounded_by_space() {
     );
     assert!((0.10..0.45).contains(&(covered as f64 / (w * h) as f64)));
     assert!(holes * 1000 <= covered, "{holes} holes in {covered} pixels");
+
+    // A stormy sea, from the beach and from just above the water: no gaps
+    // where waves cross from one patch to the next.
+    world.wind = 25.0;
+    let (beach, yaw) = world.beach;
+    let there = LocalFrame::on_sphere(beach, planet.radius);
+    let (s, c) = yaw.to_radians().sin_cos();
+    let out = (beach + (there.north * c + there.east * s) * (9_000.0 / planet.radius)).normalize();
+    for time in [10.0, 777.0] {
+        world.time = time;
+        let frame = LocalFrame::on_sphere(out, planet.radius);
+        let camera = Camera::new(&frame, frame.at(0.0, 0.0, 40.0), yaw, -50.0, 1.0);
+        let view = camera.view(frame.up, 60.0);
+        let sky = headless::draw_sky(&gpu, &mut world, &view, SIZE).unwrap();
+        let sea = headless::draw_planet(&gpu, &mut world, &view, SIZE).unwrap();
+        let holes = sky
+            .chunks(4)
+            .zip(sea.chunks(4))
+            .filter(|(a, b)| a == b)
+            .count();
+        println!("storm: {holes} pixels without water");
+        assert!(holes <= 2, "{holes} holes in the sea");
+    }
 }

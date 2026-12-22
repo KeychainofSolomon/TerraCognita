@@ -250,6 +250,7 @@ struct BenchmarkProgress {
     /// Part of the journey being measured, once warmed up.
     now: Option<usize>,
     restarts: u32,
+    at_sea: bool,
 }
 
 impl BenchmarkProgress {
@@ -259,6 +260,7 @@ impl BenchmarkProgress {
             parts: PARTS.iter().map(|_| Part::default()).collect(),
             now: None,
             restarts,
+            at_sea: false,
         }
     }
 }
@@ -364,6 +366,8 @@ impl State {
             surface_config.format,
             planet,
             streaming_settings(&planet, &config.terrain),
+            config.planet.gravity,
+            if measuring { 9.0 } else { config.sea.wind },
         );
         let world = WorldKind::Planet;
         let camera = match world {
@@ -385,6 +389,7 @@ impl State {
                 viewpoint: None,
                 run_benchmark: false,
                 walking: false,
+                wind: planet.wind,
                 world,
                 seed_text: planet.planet.seed.to_string(),
                 new_seed: None,
@@ -507,6 +512,7 @@ impl State {
             KeyCode::Digit3 => self.controls.viewpoint = Some(2),
             KeyCode::Digit4 => self.controls.viewpoint = Some(3),
             KeyCode::Digit5 => self.controls.viewpoint = Some(4),
+            KeyCode::Digit6 => self.controls.viewpoint = Some(5),
             KeyCode::KeyG => self.controls.walking = !self.controls.walking,
             KeyCode::KeyT => {
                 self.controls.world = match self.world {
@@ -571,8 +577,18 @@ impl State {
             let seconds = config.benchmark.seconds;
             let passed = b.started.map_or(0.0, |s| s.elapsed().as_secs_f64()) - WARM_UP_SECONDS;
             let t = (passed / seconds).clamp(0.0, 1.0);
-            self.camera = benchmark::journey(&self.planet, t, seconds);
-            b.now = (passed > 0.0).then(|| benchmark::part(t));
+            self.camera = if b.at_sea {
+                benchmark::over_the_sea(&self.planet, passed)
+            } else {
+                benchmark::journey(&self.planet, t, seconds)
+            };
+            b.now = (passed > 0.0).then(|| {
+                if b.at_sea {
+                    benchmark::SEA
+                } else {
+                    benchmark::part(t)
+                }
+            });
             if let Some(i) = b.now {
                 b.parts[i].add_frame(ms, self.planet.late() > 0);
             }
@@ -582,7 +598,14 @@ impl State {
             {
                 b.started = Some(now);
             }
-            finished = passed >= seconds;
+            if passed >= seconds && !b.at_sea {
+                // Move to the coast, and wait until it is ready.
+                b.at_sea = true;
+                b.started = None;
+                self.controls.wind = benchmark::SEA_WIND;
+            } else {
+                finished = b.at_sea && passed >= seconds * benchmark::SEA_SHARE;
+            }
         } else {
             let axis = |plus, minus| {
                 f64::from(u8::from(self.keys.contains(&plus)))
@@ -624,6 +647,7 @@ impl State {
         let pixels = (self.surface_config.width, self.surface_config.height);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         if self.world == WorldKind::Planet {
+            self.planet.time = self.started.elapsed().as_secs_f64();
             self.planet.update(
                 &self.gpu,
                 self.camera.pos,
@@ -631,6 +655,7 @@ impl State {
             );
         }
         let patches = self.planet.draw_list();
+        let conditions = self.planet.conditions(self.planet.eye(self.camera.pos));
         let up = self.place().up;
         let mut camera = self.camera.view(up, config.camera.field_of_view);
         if self.world == WorldKind::Planet {
@@ -657,7 +682,7 @@ impl State {
                 pixels,
                 &camera,
                 self.planet.planet.radius,
-                self.planet.sun,
+                &conditions,
                 &patches,
             ),
         }
@@ -721,6 +746,7 @@ impl State {
 
     /// Carries out what was chosen in the panel or by key.
     fn apply_controls(&mut self) {
+        self.planet.wind = self.controls.wind;
         if self.controls.world != self.world {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);
@@ -734,7 +760,7 @@ impl State {
         }
         if let Some(i) = self.controls.viewpoint.take() {
             // Arrive on the ground on foot, and anywhere else in flight.
-            self.controls.walking = self.world == WorldKind::Planet && i == 4;
+            self.controls.walking = self.world == WorldKind::Planet && i >= 4;
             self.camera = match self.world {
                 WorldKind::Test => {
                     VIEWPOINTS[i.min(VIEWPOINTS.len() - 1)].camera(&self.scene.frame)
@@ -792,6 +818,7 @@ impl State {
                     missing: self.planet.patches_missing(),
                     drawn: self.planet.renderer.patches_drawn(),
                     spacing: self.planet.spacing_below(self.camera.pos),
+                    waves: self.planet.wave_height(),
                 },
             },
         };

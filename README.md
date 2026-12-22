@@ -2,7 +2,7 @@
 
 A custom engine that generates one complete, mathematically coherent planet and lets you view it at any scale, from a stone at your feet to the whole globe.
 
-**Status: Phase 1, in progress.** A whole planet generated from a seed. Fly from orbit down to the ground and walk on it. Next: the first style experiment.
+**Status: Phase 1, in progress.** A whole planet generated from a seed. Fly from orbit down to the ground, walk on it, and stand on a beach with waves. Next: day, moon and tides, then the first style experiment.
 
 ## Run it
 
