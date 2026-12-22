@@ -24,7 +24,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libxkbcommon-x11-0
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked --release -- --nocapture
+      - run: cargo test --locked --release --no-fail-fast -- --nocapture
 
   windows:
     runs-on: windows-2025
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
-      - run: cargo test --locked --release -- --nocapture
+      - run: cargo test --locked --release --no-fail-fast -- --nocapture
       - run: cargo build --locked --release
       - name: Draw test pictures with Direct3D 12
         run: |
