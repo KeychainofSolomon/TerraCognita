@@ -1,0 +1,120 @@
+# World theory
+
+How TerraCognita makes a world, why, and what it may cost. This guides Phases 1 to 5. Based on a survey of other games and engines and on measurements of our own generator, 22 December 2026.
+
+## In one sentence
+
+**Work out the causes once for the whole planet, let every closer view inherit from the one above it and add only what is new, and spend effort only where someone is looking.**
+
+## What others do
+
+| Project | Approach | What we take | What we avoid |
+|---|---|---|---|
+| **Star Citizen**, Planet Tech V5 (Nyx I) | Stored data such as height, temperature, rain, rock and soil. Plants compete for places instead of being assigned biomes. Much work moved to the graphics card, results reused across views | Causes first, biomes emerge. Far forests drawn from data, not from trees. Reuse of finished work | Built by a large studio with artist-made parts; we generate ours |
+| **Dwarf Fortress** | Builds a world in layers: height, rain, drainage, biomes, rivers and erosion, history. Rejects worlds that fail its rules | The order of causes. Checking a world before accepting it. History as a later layer | Runs on a coarse grid, never seen from up close |
+| **No Man's Sky** | Blocks of 3D cells generated around the player, six levels of detail, each block independent | Independent blocks with a small overlapping margin | Volumes everywhere; costly, and only needed for caves |
+| **Elite Dangerous** (Horizons) | Cube-sphere patches, noise steered by simulated planet data, in high precision on the graphics card | Same patch layout as ours. Simulated properties steer the noise | |
+| **Elite Dangerous** (Odyssey) | Large terrain shapes made in advance and blended in | | **Repetition.** Players recognised the same shapes on many planets |
+| **Outerra** | Coarse data refined by fractals down to centimetres, whole planet visible | Proof that coarse data plus refinement works | |
+| **Hyper-amplification** (Cortial et al. 2020) | A coarse planet refined by rules that keep rivers consistent, in real time | The closest match to our plan. Read in full before Phase 2 | |
+
+## The eight rules
+
+1. **Causes before appearance.** Store what a place *is* (rock, height, rain, warmth, soil). Work out what it *looks like* from that. A desert is never placed; it appears where rain does not.
+2. **Whole planet once, coarsely.** Plates, large rivers and climate depend on everything else, so they are computed once, in the world atlas.
+3. **Inherit, then add.** A closer patch starts from its parent's ground and adds only detail its parent could not show. A mountain keeps its shape, and each step costs about the same however deep it goes.
+4. **Never stamp the same shape twice.** Ready-made pieces may only be small (stones, leaves), and always varied. Anything big enough to recognise is generated for its place.
+5. **Truth on the processor, beauty on the graphics card.** Whatever can be stood on, saved or shared is computed on the processor, exactly. The graphics card may add grass movement, surface texture and ink. If the two disagree by a hair, nobody falls through the floor.
+6. **Far away is a summary of the same facts.** A distant forest is coloured from its species and density, not from another picture. The world does not change its mind as you approach.
+7. **Life competes.** Species have needs; places have conditions. Where several fit, they share by strength. Biomes are names we give to the result.
+8. **Budgets are hard limits.** When time or memory runs out, detail arrives later. The picture never stops.
+
+## Layers, in order
+
+| Layer | Computed | Where |
+|---|---|---|
+| Star, gravity, tilt, water, air | From settings | Instantly |
+| Plates, crust, sea-floor age | Once per world | Atlas |
+| Height, erosion, main rivers | Once per world | Atlas |
+| Climate, soil | Once per world | Atlas |
+| History (later direction) | Once per world | Atlas |
+| Valleys, streams, cliffs | When someone comes near | Patches, processor |
+| Which plant grows where | When someone comes near | Patches, processor |
+| Plants, stones, surface texture, ink | While looking | Graphics card |
+
+## Performance budget
+
+Target: 60 frames per second on the development PC (Radeon RX 9060 XT, 16 GB of system memory). One frame is 16.7 ms.
+
+| Graphics card, per frame | Limit |
+|---|---|
+| Ground | 3.0 ms |
+| Plants | 4.0 ms |
+| Sky, air, weather | 2.5 ms |
+| Shadows | 2.0 ms |
+| Style: hatching, lines, palette | 2.0 ms |
+| Water | 1.0 ms |
+| Reserve | 2.2 ms |
+
+| Memory | Limit |
+|---|---|
+| Graphics card, everything | 4 GB, so that an 8 GB card has room |
+| Program, everything | 4 GB |
+| of which atlas | about 0.5 GB: 32 million points at 4 km, 16 bytes each |
+
+| Processor | Limit |
+|---|---|
+| Main thread, per frame | 4 ms |
+| Generation | All other cores, but never waited for |
+
+These are decisions, not measurements. Each phase reports against them.
+
+## What we measured
+
+Today's noise terrain, one processor core of the build machine (not the development PC):
+
+| Distance between points | Time per patch (4,225 points) |
+|---|---|
+| 10 km | 4.1 ms |
+| 150 m | 7.2 ms |
+| 0.6 m | 8.9 ms |
+
+Patches needed for the ground in all directions, calculated for a 1440-pixel-high picture:
+
+| Camera height | 8 pixels per square | 4 pixels per square |
+|---|---|---|
+| 2 m | 1,285 patches, 108 MB | 3,950 patches, 333 MB |
+| 1 km | 1,006 | 3,218 |
+| 100 km | 462 | 1,413 |
+| 9,000 km | 44 | 150 |
+
+**What this says**
+
+- **Memory for the ground is no problem.** Even the finer setting needs a third of a gigabyte, and it barely depends on the size of the planet.
+- **Landing is affordable now.** The coarser setting costs about 11 core-seconds from nothing. Spread over eight cores that would be about 1.5 seconds, and arriving gradually from orbit spreads it further.
+- **Generation time is the bottleneck, not drawing.** Fine patches already cost twice as much as coarse ones, because each repeats all the coarse work. Erosion detail will add more.
+
+**Order of attack, each only if measurements demand it**
+
+1. Coarse ground first, refined as results arrive.
+2. Keep recently used patches, up to a memory limit.
+3. Compute several points at once on each core (SIMD).
+4. Inherit heights from the parent patch (rule 3), so that only new detail is computed. Needed for erosion detail in Phase 2 in any case.
+5. Move look-only work to the graphics card.
+
+## How this could be wrong
+
+| Risk | Test | When |
+|---|---|---|
+| Fast low flight outruns generation | Fly at 1 km height and rising speed; record how coarse the ground gets | Landing |
+| Shapes shift between levels | Compare heights of parent and child patches | Landing |
+| Rivers break where patches meet | Follow rivers from spring to sea across many patches | Phase 2 |
+| World creation takes too long | Target: under 5 minutes on the development PC | Phase 2 |
+| Everything looks alike anyway | Compare many places of one kind side by side | Phases 2 to 4 |
+| Ink marks flicker while flying | Recorded flight from orbit to ground | End of Phase 1 |
+
+## Notes on sources
+
+Star Citizen's developers have not published a full technical description; the details here come from community summaries of their statements and patch notes. No Man's Sky details come partly from notes taken at a 2017 talk. Elite's come from interviews with its lead render programmer.
+
+[Planet Tech v5](https://starcitizen.tools/Planet_Tech_v5), [Star Citizen Alpha 5.0](https://starcitizen.tools/Update:Star_Citizen_Alpha_5.0.0), [Starchitect and Planet Tech V5 explained](https://theimpound.com/pages/star-citizen-starchitect-planet-tech-v5), [Elite Dangerous: generating the universe](https://80.lv/articles/generating-the-universe-in-elite-dangerous/), [Elite's repeated tiles](https://massivelyop.com/?p=383220), [No Man's Sky: Continuous World Generation](https://www.gdcvault.com/play/1024265/Continuous_World_Generation_in__No_Man_s_Sky_), [Dwarf Fortress world generation](https://dwarffortresswiki.org/index.php/40d:World), [Outerra](https://www.moddb.com/company/outerra/engines), [Hyper-amplification of planets](https://link.springer.com/article/10.1007/s00371-020-01923-4)

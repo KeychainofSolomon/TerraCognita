@@ -58,6 +58,8 @@ Artistic rendering is Phase 7, but hatching affects lighting, materials and deta
 | Memory limits per system | Phase 1 |
 | Recovery when the graphics driver resets | Phase 1 |
 
+See [world-theory.md](world-theory.md) for the full theory of generation and the performance budget.
+
 ## 2. Precision
 
 | Situation | Smallest step |
