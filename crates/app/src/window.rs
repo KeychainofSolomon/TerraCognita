@@ -1,9 +1,10 @@
 //! The window: input, frame loop and drawing to the screen.
 
 use crate::benchmark::{self, Run, WARM_UP_SECONDS};
-use crate::camera::{Camera, Input};
+use crate::camera::{Camera, Input, Place};
 use crate::config::Config;
-use crate::panel::{self, Controls, PanelData};
+use crate::panel::{self, Controls, PanelData, WorldData, WorldKind};
+use crate::planet::PlanetWorld;
 use crate::platform;
 use crate::scene::{TestScene, VIEWPOINTS};
 use crate::stats::{History, Summary};
@@ -12,7 +13,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tc_render::wgpu::{self, CurrentSurfaceTexture as Frame};
-use tc_render::{BackendChoice, Gpu, Overlay, Precision, Renderer, ScreenDescriptor};
+use tc_render::{BackendChoice, Gpu, Overlay, Precision, Renderer, SceneTarget, ScreenDescriptor};
+use tc_worldgen::Planet;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{
@@ -182,11 +184,15 @@ struct State {
     surface_config: wgpu::SurfaceConfiguration,
     gpu: Gpu,
     card_memory: Option<u64>,
+    target: SceneTarget,
     renderer: Renderer,
+    planet: PlanetWorld,
     overlay: Overlay,
     panel_input: egui_winit::State,
     panel_visible: bool,
     scene: TestScene,
+    /// The world currently shown.
+    world: WorldKind,
     camera: Camera,
     controls: Controls,
     keys: HashSet<KeyCode>,
@@ -267,17 +273,40 @@ impl State {
             config.scene.blocks
         };
         let scene = TestScene::new(config.planet.radius, blocks);
+        let planet = Planet {
+            seed: config.planet.seed,
+            radius: config.planet.radius,
+        };
+        let mut planet =
+            PlanetWorld::new(&gpu, surface_config.format, planet, config.planet.detail);
+        let world = if measuring {
+            WorldKind::Test
+        } else {
+            WorldKind::Planet
+        };
+        let camera = match world {
+            WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),
+            WorldKind::Planet => planet.viewpoints[0].camera.clone(),
+        };
+        if world == WorldKind::Planet {
+            planet.generate_in_background(&camera);
+        }
         let now = Instant::now();
         Ok(Self {
             card_memory: platform::card_memory(gpu.info.vendor, gpu.info.device),
+            target: SceneTarget::new(&gpu, surface_config.format),
             renderer: Renderer::new(&gpu, surface_config.format),
             overlay: Overlay::new(&gpu, surface_config.format),
-            camera: VIEWPOINTS[0].camera(&scene.frame),
+            camera,
+            world,
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
                 viewpoint: None,
                 run_benchmark: false,
+                world,
+                seed_text: planet.planet.seed.to_string(),
+                new_seed: None,
             },
             panel_visible: !measuring,
             benchmark: measuring.then(|| BenchmarkProgress {
@@ -291,6 +320,7 @@ impl State {
             gpu,
             panel_input,
             scene,
+            planet,
             keys: HashSet::new(),
             input: Input::default(),
             looking: false,
@@ -336,6 +366,12 @@ impl State {
             KeyCode::Digit2 => self.controls.viewpoint = Some(1),
             KeyCode::Digit3 => self.controls.viewpoint = Some(2),
             KeyCode::Digit4 => self.controls.viewpoint = Some(3),
+            KeyCode::KeyT => {
+                self.controls.world = match self.world {
+                    WorldKind::Planet => WorldKind::Test,
+                    WorldKind::Test => WorldKind::Planet,
+                }
+            }
             KeyCode::KeyV => self.controls.vsync = !self.controls.vsync,
             KeyCode::KeyP => {
                 self.controls.precision = match self.controls.precision {
@@ -406,31 +442,53 @@ impl State {
                 ..std::mem::take(&mut self.input)
             };
             // A long pause must not throw the camera across the world.
-            self.camera
-                .update(&input, dt.as_secs_f64().min(0.1), &self.scene.frame);
+            let dt = dt.as_secs_f64().min(0.1);
+            match self.world {
+                WorldKind::Test => self
+                    .camera
+                    .update(&input, dt, |p| Place::flat(&self.scene.frame, p)),
+                WorldKind::Planet => {
+                    let before = self.planet.place(self.camera.pos).height;
+                    self.camera.update(&input, dt, |p| self.planet.place(p));
+                    self.camera
+                        .adapt_speed(before, self.planet.place(self.camera.pos).height);
+                }
+            }
         }
 
         let output = self.run_panel();
-        if let Some(i) = self.controls.viewpoint.take() {
-            self.camera = VIEWPOINTS[i].camera(&self.scene.frame);
-        }
+        self.apply_controls();
+        self.planet.collect(&self.gpu);
 
         let view = texture.texture.create_view(&Default::default());
         let pixels = (self.surface_config.width, self.surface_config.height);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-        self.renderer.draw(
-            &self.gpu,
-            &mut encoder,
-            &view,
-            pixels,
-            &self
-                .camera
-                .view(self.scene.frame.up, config.camera.field_of_view),
-            &self.scene.frame,
-            self.scene.sun,
-            &self.scene.objects,
-            self.controls.precision,
-        );
+        let up = self.place().up;
+        let camera = self.camera.view(up, config.camera.field_of_view);
+        match self.world {
+            WorldKind::Test => self.renderer.draw(
+                &self.gpu,
+                &mut self.target,
+                &mut encoder,
+                &view,
+                pixels,
+                &camera,
+                &self.scene.frame,
+                self.scene.sun,
+                &self.scene.objects,
+                self.controls.precision,
+            ),
+            WorldKind::Planet => self.planet.renderer.draw(
+                &self.gpu,
+                &mut self.target,
+                &mut encoder,
+                &view,
+                pixels,
+                &camera,
+                self.planet.planet.radius,
+                self.planet.sun,
+            ),
+        }
         if let Some(out) = &output {
             let ctx = self.panel_input.egui_ctx();
             let shapes = ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
@@ -453,7 +511,7 @@ impl State {
         if let Some(out) = &output {
             self.overlay.free(&out.textures_delta);
         }
-        for ms in self.renderer.collect_gpu_times(&self.gpu) {
+        for ms in self.target.collect_gpu_times(&self.gpu) {
             self.gpu_times.push(ms);
             if let Some(b) = &mut self.benchmark
                 && !b.frame_ms.is_empty()
@@ -468,6 +526,11 @@ impl State {
             self.surface
                 .configure(&self.gpu.device, &self.surface_config);
         }
+        let limit = config.graphics.max_fps;
+        if !self.controls.vsync && limit > 0 && self.benchmark.is_none() {
+            let due = self.last_frame + Duration::from_secs_f64(1.0 / f64::from(limit));
+            std::thread::sleep(due.saturating_duration_since(Instant::now()));
+        }
         if finished {
             self.save_benchmark(config, mode)?;
             return Ok(Next::Exit);
@@ -476,6 +539,34 @@ impl State {
             return Ok(Next::RunBenchmark);
         }
         Ok(Next::Continue)
+    }
+
+    fn place(&self) -> Place {
+        match self.world {
+            WorldKind::Test => Place::flat(&self.scene.frame, self.camera.pos),
+            WorldKind::Planet => self.planet.place(self.camera.pos),
+        }
+    }
+
+    /// Carries out what was chosen in the panel or by key.
+    fn apply_controls(&mut self) {
+        if self.controls.world != self.world {
+            self.world = self.controls.world;
+            self.controls.viewpoint.get_or_insert(0);
+        }
+        if let Some(seed) = self.controls.new_seed.take() {
+            // A word that was typed in stays visible as a word.
+            if panel::seed_from(&self.controls.seed_text) != seed {
+                self.controls.seed_text = seed.to_string();
+            }
+            self.planet.regenerate(seed, &self.camera);
+        }
+        if let Some(i) = self.controls.viewpoint.take() {
+            self.camera = match self.world {
+                WorldKind::Test => VIEWPOINTS[i].camera(&self.scene.frame),
+                WorldKind::Planet => self.planet.viewpoints[i].camera.clone(),
+            };
+        }
     }
 
     fn run_panel(&mut self) -> Option<egui::FullOutput> {
@@ -493,6 +584,10 @@ impl State {
         let raw = self.panel_input.take_egui_input(&self.window);
         let ctx = self.panel_input.egui_ctx().clone();
         let driver = format!("{} {}", self.gpu.info.driver, self.gpu.info.driver_info);
+        let names: Vec<&str> = match self.world {
+            WorldKind::Test => VIEWPOINTS.iter().map(|v| v.name).collect(),
+            WorldKind::Planet => self.planet.viewpoints.iter().map(|v| v.name).collect(),
+        };
         let data = PanelData {
             card: &self.gpu.info.name,
             card_memory: self.card_memory,
@@ -503,11 +598,23 @@ impl State {
             gpu_times: &self.gpu_times,
             process_memory: self.memory.1,
             graphics_memory: self.memory.2,
-            height: self.scene.frame.local(self.camera.pos).z,
-            world: self.camera.pos.0.to_array(),
+            height: self.place().height,
+            position: self.camera.pos.0.to_array(),
             speed_setting: self.camera.speed,
             speed: self.camera.current_speed(),
-            objects: self.scene.objects.len(),
+            viewpoints: &names,
+            world: match self.world {
+                WorldKind::Test => WorldData::Test {
+                    objects: self.scene.objects.len(),
+                },
+                WorldKind::Planet => WorldData::Planet {
+                    seed: self.planet.planet.seed,
+                    patches: self.planet.renderer.patch_count(),
+                    wanted: self.planet.patches_wanted(),
+                    drawn: self.planet.renderer.patches_drawn(),
+                    spacing: self.planet.spacing(),
+                },
+            },
         };
         let controls = &mut self.controls;
         let report = &mut self.benchmark_report;

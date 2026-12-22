@@ -1,9 +1,28 @@
 //! The debug panel.
 
-use crate::scene::VIEWPOINTS;
 use crate::stats::History;
 use egui::{Color32, RichText, Stroke, pos2, vec2};
 use tc_render::Precision;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorldKind {
+    Planet,
+    Test,
+}
+
+/// What the panel says about the world being shown.
+pub enum WorldData {
+    Planet {
+        seed: u64,
+        patches: usize,
+        wanted: usize,
+        drawn: usize,
+        spacing: f64,
+    },
+    Test {
+        objects: usize,
+    },
+}
 
 pub struct PanelData<'a> {
     pub card: &'a str,
@@ -16,10 +35,11 @@ pub struct PanelData<'a> {
     pub process_memory: Option<u64>,
     pub graphics_memory: Option<u64>,
     pub height: f64,
-    pub world: [f64; 3],
+    pub position: [f64; 3],
     pub speed_setting: f64,
     pub speed: f64,
-    pub objects: usize,
+    pub viewpoints: &'a [&'a str],
+    pub world: WorldData,
 }
 
 /// Things the panel's controls can change.
@@ -28,6 +48,9 @@ pub struct Controls {
     pub vsync: bool,
     pub viewpoint: Option<usize>,
     pub run_benchmark: bool,
+    pub world: WorldKind,
+    pub seed_text: String,
+    pub new_seed: Option<u64>,
 }
 
 pub fn distance(m: f64) -> String {
@@ -44,7 +67,7 @@ fn mebibytes(b: Option<u64>) -> String {
 }
 
 pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
-    egui::Window::new("TerraCognita  ·  Phase 0")
+    egui::Window::new("TerraCognita  ·  Phase 1")
         .default_pos([12.0, 12.0])
         .resizable(false)
         .show(ctx, |ui| {
@@ -80,9 +103,8 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                 distance(d.speed),
                 distance(d.speed_setting)
             ));
-            let [x, y, z] = d.world;
+            let [x, y, z] = d.position;
             ui.label(RichText::new(format!("From planet centre: {x:.2}, {y:.2}, {z:.2}")).weak());
-            ui.label(format!("Objects: {}", d.objects));
             ui.label(format!(
                 "Memory: {} program, {} graphics",
                 mebibytes(d.process_memory),
@@ -90,23 +112,41 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             ));
             ui.separator();
 
-            let mut naive = c.precision == Precision::Naive;
-            ui.checkbox(&mut naive, "Show the precision problem (P)");
-            c.precision = if naive {
-                Precision::Naive
-            } else {
-                Precision::CameraRelative
-            };
-            if naive {
-                ui.colored_label(
-                    Color32::from_rgb(230, 130, 110),
-                    "32-bit positions: move slowly near the small objects.",
-                );
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut c.world, WorldKind::Planet, "Planet");
+                ui.selectable_value(&mut c.world, WorldKind::Test, "Test scene");
+            });
+            match d.world {
+                WorldData::Planet {
+                    seed,
+                    patches,
+                    wanted,
+                    drawn,
+                    spacing,
+                } => {
+                    planet_controls(ui, c, seed);
+                    if patches < wanted {
+                        ui.add(
+                            egui::ProgressBar::new(patches as f32 / wanted as f32)
+                                .text(format!("Generating: {patches} of {wanted} patches")),
+                        );
+                    } else {
+                        ui.label(format!(
+                            "{drawn} of {wanted} patches in sight, a point every {}",
+                            distance(spacing)
+                        ));
+                    }
+                }
+                WorldData::Test { objects } => {
+                    ui.label(format!("Objects: {objects}"));
+                    precision_control(ui, c);
+                }
             }
+            ui.separator();
             ui.checkbox(&mut c.vsync, "Match monitor refresh rate (V)");
             ui.horizontal_wrapped(|ui| {
-                for (i, v) in VIEWPOINTS.iter().enumerate() {
-                    if ui.button(format!("{}: {}", i + 1, v.name)).clicked() {
+                for (i, v) in d.viewpoints.iter().enumerate() {
+                    if ui.button(format!("{}: {}", i + 1, v)).clicked() {
                         c.viewpoint = Some(i);
                     }
                 }
@@ -122,6 +162,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     "Mouse wheel: faster / slower",
                     "Shift: five times faster",
                     "1 to 4: jump to a viewpoint",
+                    "T: planet or test scene",
                     "F1: hide this panel",
                     "F11: full screen",
                 ] {
@@ -129,6 +170,52 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                 }
             });
         });
+}
+
+fn planet_controls(ui: &mut egui::Ui, c: &mut Controls, seed: u64) {
+    ui.horizontal(|ui| {
+        ui.label("Seed");
+        let field = ui.add(egui::TextEdit::singleline(&mut c.seed_text).desired_width(120.0));
+        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if entered {
+            // Words work too: each gives its own world.
+            c.new_seed = Some(seed_from(&c.seed_text));
+        }
+        if ui.button("Random world").clicked() {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+            // Short enough to write down.
+            c.new_seed =
+                Some(tc_worldgen::seed::mix(now.map_or(0, |d| d.as_nanos() as u64)) % 1_000_000);
+        }
+    });
+    if c.new_seed == Some(seed) {
+        c.new_seed = None;
+    }
+}
+
+/// A number is used as it is. Anything else is turned into a number.
+pub fn seed_from(text: &str) -> u64 {
+    let text = text.trim();
+    text.parse().unwrap_or_else(|_| {
+        text.bytes()
+            .fold(0, |h, b| tc_worldgen::seed::mix(h ^ u64::from(b)) >> 1)
+    })
+}
+
+fn precision_control(ui: &mut egui::Ui, c: &mut Controls) {
+    let mut naive = c.precision == Precision::Naive;
+    ui.checkbox(&mut naive, "Show the precision problem (P)");
+    c.precision = if naive {
+        Precision::Naive
+    } else {
+        Precision::CameraRelative
+    };
+    if naive {
+        ui.colored_label(
+            Color32::from_rgb(230, 130, 110),
+            "32-bit positions: move slowly near the small objects.",
+        );
+    }
 }
 
 /// Frame times as bars. The line marks 60 frames per second.

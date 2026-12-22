@@ -3,13 +3,15 @@
 mod gpu;
 mod mesh;
 mod overlay;
+mod planet;
 mod renderer;
+mod target;
 mod timing;
 
 pub use egui_wgpu::ScreenDescriptor;
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
-pub use renderer::{
-    DEPTH_FORMAT, NEAR_PLANE, Object, Precision, Renderer, Shape, View, projection,
-};
+pub use planet::{PatchVertex, PlanetRenderer};
+pub use renderer::{Object, Precision, Renderer, Shape, View};
+pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;

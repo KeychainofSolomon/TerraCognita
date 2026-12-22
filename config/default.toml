@@ -12,6 +12,8 @@ fullscreen = false
 backend = "dx12"
 # true: match the monitor's refresh rate. false: as fast as possible.
 vsync = true
+# Limit when vsync is off. Very high rates can make a graphics card whine. 0: no limit.
+max_fps = 240
 
 [camera]
 # How much of the world fits on screen, in degrees from top to bottom.
@@ -19,6 +21,10 @@ field_of_view = 60.0
 mouse_sensitivity = 1.0
 
 [planet]
+# Every number is a different world.
+seed = 1
+# Detail of the globe, 0 to 6. Each step is four times the work and memory.
+detail = 4
 # Distance from the centre to the ground, in metres. Earth: 6371000
 radius = 6371000.0
 

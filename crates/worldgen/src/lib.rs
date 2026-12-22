@@ -1,0 +1,18 @@
+//! Generates the planet. Knows nothing about windows, cameras or drawing.
+//!
+//! Everything here is a pure function of the seed, the settings and a
+//! location. Nothing depends on the order or the thread in which it runs.
+
+pub mod cube;
+pub mod field;
+pub mod noise;
+pub mod patch;
+pub mod seed;
+pub mod terrain;
+
+pub use cube::{Edge, Face, PatchId};
+pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
+pub use terrain::Planet;
+
+/// Changes whenever the same seed would give a different world.
+pub const GENERATOR_VERSION: u32 = 1;

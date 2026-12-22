@@ -3,10 +3,11 @@
 
 use std::path::{Path, PathBuf};
 use tc_render::BackendChoice;
+use tc_worldgen::Planet;
 use terracognita::config::Config;
 use terracognita::scene::TestScene;
 use terracognita::window::{self, Mode};
-use terracognita::{benchmark, headless, platform};
+use terracognita::{benchmark, headless, planet, platform};
 
 const LOG_FILE: &str = "terracognita.log";
 const USAGE: &str = "\
@@ -89,6 +90,7 @@ fn start_log(folder: &Path, append: bool) {
 
 fn run(args: Arguments, folder: &Path) -> Result<(), String> {
     let config = Config::load(folder)?;
+    planet::start_workers();
     let choice = args.backend.unwrap_or(config.graphics.backend.into());
     match args.action {
         Action::Open => window::run(config, choice, Mode::Interactive, folder.into()),
@@ -103,7 +105,18 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
         Action::Screenshots(to) => {
             let gpu = headless::open(choice, args.backend.is_some())?;
             let scene = TestScene::new(config.planet.radius, config.scene.blocks);
-            headless::screenshots(&gpu, &scene, config.camera.field_of_view, &to)
+            headless::screenshots(&gpu, &scene, config.camera.field_of_view, &to)?;
+            let planet = Planet {
+                seed: config.planet.seed,
+                radius: config.planet.radius,
+            };
+            headless::planet_screenshots(
+                &gpu,
+                planet,
+                config.planet.detail,
+                config.camera.field_of_view,
+                &to,
+            )
         }
     }
 }

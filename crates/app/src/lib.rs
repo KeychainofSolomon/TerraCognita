@@ -5,6 +5,7 @@ pub mod camera;
 pub mod config;
 pub mod headless;
 pub mod panel;
+pub mod planet;
 pub mod platform;
 pub mod scene;
 pub mod stats;

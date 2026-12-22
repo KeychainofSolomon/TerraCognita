@@ -6,10 +6,31 @@ use tc_render::View;
 
 pub const EYE_HEIGHT: f64 = 1.7;
 const MIN_SPEED: f64 = 0.5;
-const MAX_SPEED: f64 = 2.0e6;
+const MAX_SPEED: f64 = 1.0e8;
 /// Seconds to reach most of the wanted speed.
 const SMOOTHING: f64 = 0.12;
 const MAX_PITCH: f64 = 1.55;
+
+/// The surroundings of a position.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub up: DVec3,
+    /// Metres above the ground.
+    pub height: f64,
+    /// Lowest allowed height.
+    pub floor: f64,
+}
+
+impl Place {
+    /// On flat ground.
+    pub fn flat(ground: &LocalFrame, pos: WorldPos) -> Self {
+        Self {
+            up: ground.up,
+            height: ground.local(pos).z,
+            floor: EYE_HEIGHT,
+        }
+    }
+}
 
 /// What the player is asking for this frame. Directions are -1 to 1.
 #[derive(Clone, Copy, Debug, Default)]
@@ -62,10 +83,10 @@ impl Camera {
         }
     }
 
-    /// Moves the camera. `up` is up at the camera; the ground is flat for now.
-    pub fn update(&mut self, input: &Input, dt: f64, ground: &LocalFrame) {
-        let up = ground.up;
-        // Keep the heading level when "up" changes, as it will on a round planet.
+    /// Moves the camera. `place` describes the surroundings of any position.
+    pub fn update(&mut self, input: &Input, dt: f64, place: impl Fn(WorldPos) -> Place) {
+        let up = place(self.pos).up;
+        // Keep the heading level when "up" changes, as it does on a round planet.
         self.heading = (self.heading - up * self.heading.dot(up)).normalize();
         let right = self.heading.cross(up);
         self.heading = self.heading * input.yaw.cos() + right * input.yaw.sin();
@@ -84,11 +105,18 @@ impl Camera {
         self.velocity = wish + (self.velocity - wish) * keep;
         self.pos = self.pos.offset(travelled);
 
-        let height = ground.local(self.pos).z;
-        if height < EYE_HEIGHT {
-            self.pos = self.pos.offset(up * (EYE_HEIGHT - height));
+        let Place { up, height, floor } = place(self.pos);
+        if height < floor {
+            self.pos = self.pos.offset(up * (floor - height));
             self.velocity -= up * self.velocity.dot(up).min(0.0);
         }
+    }
+
+    /// Scales the speed with a change in height, so that flying feels the same
+    /// near the ground and in orbit.
+    pub fn adapt_speed(&mut self, height_before: f64, height_after: f64) {
+        let ratio = height_after.max(2.0) / height_before.max(2.0);
+        self.speed = (self.speed * ratio).clamp(MIN_SPEED, MAX_SPEED);
     }
 
     pub fn current_speed(&self) -> f64 {
@@ -115,7 +143,7 @@ mod tests {
         let run = |fps: u32| {
             let (f, mut c) = setup();
             for _ in 0..fps * 2 {
-                c.update(&input, 1.0 / f64::from(fps), &f);
+                c.update(&input, 1.0 / f64::from(fps), |p| Place::flat(&f, p));
             }
             f.local(c.pos)
         };
@@ -128,7 +156,7 @@ mod tests {
         let go = |input: Input| {
             let mut c = start.clone();
             for _ in 0..60 {
-                c.update(&input, 1.0 / 60.0, &f);
+                c.update(&input, 1.0 / 60.0, |p| Place::flat(&f, p));
             }
             f.local(c.pos) - f.local(start.pos)
         };
@@ -160,7 +188,7 @@ mod tests {
                 ..Default::default()
             },
             0.01,
-            &f,
+            |p| Place::flat(&f, p),
         );
         assert!(
             c.forward(f.up).dot(f.east) > 0.4,
@@ -179,10 +207,43 @@ mod tests {
                     ..Default::default()
                 },
                 0.05,
-                &f,
+                |p| Place::flat(&f, p),
             );
         }
         assert!((f.local(c.pos).z - EYE_HEIGHT).abs() < 1e-6);
         assert_eq!(c.speed, MAX_SPEED);
+    }
+
+    /// Fly over the pole and halfway round. The view must not flip or tilt.
+    #[test]
+    fn flying_around_a_planet_is_steady() {
+        let radius = 1.0e6;
+        let place = |p: WorldPos| Place {
+            up: p.0.normalize(),
+            height: p.0.length() - radius,
+            floor: 10.0,
+        };
+        let start = LocalFrame::on_sphere(DVec3::new(0.02, 0.0, 1.0), radius);
+        let mut c = Camera::new(&start, start.at(0.0, 0.0, 5000.0), 0.0, 0.0, 2.0e4);
+        let input = Input {
+            forward: 1.0,
+            ..Default::default()
+        };
+        let mut last = c.forward(place(c.pos).up);
+        let mut highest_latitude = 0.0f64;
+        for _ in 0..60 * 150 {
+            c.update(&input, 1.0 / 60.0, place);
+            let p = place(c.pos);
+            let now = c.forward(p.up);
+            assert!(now.dot(last) > 0.999, "the view jumped");
+            assert!(now.dot(p.up).abs() < 1e-6, "the view tilted");
+            highest_latitude = highest_latitude.max(p.up.y);
+            last = now;
+        }
+        assert!(highest_latitude > 0.999, "passed the pole");
+        assert!(
+            c.pos.0.normalize().dot(start.up) < -0.5,
+            "reached the far side"
+        );
     }
 }

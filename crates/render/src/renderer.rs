@@ -2,16 +2,12 @@
 
 use crate::Gpu;
 use crate::mesh::{self, Mesh, Vertex};
-use crate::timing::GpuTimer;
+use crate::target::{Lens, SceneTarget, UniformBlock, pipeline};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Quat, Vec3, Vec4};
 use tc_coords::{LocalFrame, WorldPos};
 use wgpu::util::DeviceExt;
 
-pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-/// Closest visible distance, in metres.
-pub const NEAR_PLANE: f32 = 0.1;
-const SAMPLES: u32 = 4;
 const GRID_LEVELS: usize = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,17 +41,6 @@ pub struct View {
     pub forward: DVec3,
     pub up: DVec3,
     pub fov_y: f32,
-}
-
-/// Perspective with reversed depth and no far limit: 1 at the near plane, 0 at infinity.
-pub fn projection(fov_y: f32, aspect: f32) -> Mat4 {
-    let f = 1.0 / (fov_y * 0.5).tan();
-    Mat4::from_cols(
-        Vec4::new(f / aspect, 0.0, 0.0, 0.0),
-        Vec4::new(0.0, f, 0.0, 0.0),
-        Vec4::new(0.0, 0.0, 0.0, -1.0),
-        Vec4::new(0.0, 0.0, NEAR_PLANE, 0.0),
-    )
 }
 
 #[repr(C)]
@@ -129,16 +114,8 @@ impl GrowBuffer {
     }
 }
 
-struct Targets {
-    size: (u32, u32),
-    color: wgpu::TextureView,
-    depth: wgpu::TextureView,
-}
-
 pub struct Renderer {
-    format: wgpu::TextureFormat,
-    globals: wgpu::Buffer,
-    bind: wgpu::BindGroup,
+    globals: UniformBlock,
     object_pipeline: wgpu::RenderPipeline,
     ground_pipeline: wgpu::RenderPipeline,
     baked_object_pipeline: wgpu::RenderPipeline,
@@ -150,8 +127,6 @@ pub struct Renderer {
     instances: GrowBuffer,
     baked_vertices: GrowBuffer,
     baked_indices: GrowBuffer,
-    targets: Option<Targets>,
-    timer: Option<GpuTimer>,
     // Kept between frames so that drawing does not allocate memory.
     scratch: [Vec<Instance>; 2],
 }
@@ -160,38 +135,7 @@ impl Renderer {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
         let device = &gpu.device;
         let module = device.create_shader_module(wgpu::include_wgsl!("scene.wgsl"));
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("globals"),
-            size: size_of::<Globals>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("globals"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
-        });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("globals"),
-            layout: &bind_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: globals.as_entire_binding(),
-            }],
-        });
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("scene"),
-            bind_group_layouts: &[Some(&bind_layout)],
-            immediate_size: 0,
-        });
+        let globals = UniformBlock::new(gpu, size_of::<Globals>());
 
         let object_buffers = [
             Some(wgpu::VertexBufferLayout {
@@ -212,46 +156,16 @@ impl Renderer {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3],
         })];
-        let pipeline = |vs: &str, fs: &str, buffers: &[Option<wgpu::VertexBufferLayout>]| {
-            let sky = vs == "vs_sky";
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(fs),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some(vs),
-                    compilation_options: Default::default(),
-                    buffers,
-                },
-                primitive: wgpu::PrimitiveState {
-                    cull_mode: (!sky).then_some(wgpu::Face::Back),
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(!sky),
-                    // Reversed depth: larger is closer. The sky passes only where nothing was drawn.
-                    depth_compare: Some(if sky {
-                        wgpu::CompareFunction::GreaterEqual
-                    } else {
-                        wgpu::CompareFunction::Greater
-                    }),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: wgpu::MultisampleState {
-                    count: SAMPLES,
-                    ..Default::default()
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some(fs),
-                    compilation_options: Default::default(),
-                    targets: &[Some(format.into())],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+        let make = |vs, fs, buffers: &[_], sky| {
+            pipeline(
+                gpu,
+                format,
+                &globals.layout,
+                &module,
+                (vs, fs),
+                buffers,
+                sky,
+            )
         };
 
         let upload = |cpu: Mesh| {
@@ -278,49 +192,19 @@ impl Renderer {
         };
 
         Self {
-            format,
-            object_pipeline: pipeline("vs_object", "fs_object", &object_buffers),
-            ground_pipeline: pipeline("vs_object", "fs_ground", &object_buffers),
-            baked_object_pipeline: pipeline("vs_baked", "fs_object", &baked_buffers),
-            baked_ground_pipeline: pipeline("vs_baked", "fs_ground", &baked_buffers),
-            sky_pipeline: pipeline("vs_sky", "fs_sky", &[]),
+            object_pipeline: make("vs_object", "fs_object", &object_buffers, false),
+            ground_pipeline: make("vs_object", "fs_ground", &object_buffers, false),
+            baked_object_pipeline: make("vs_baked", "fs_object", &baked_buffers, false),
+            baked_ground_pipeline: make("vs_baked", "fs_ground", &baked_buffers, false),
+            sky_pipeline: make("vs_sky", "fs_sky", &[], true),
             cube: upload(mesh::cube()),
             sphere: upload(mesh::sphere()),
             ground: upload(mesh::ground()),
             instances: GrowBuffer::new(gpu, wgpu::BufferUsages::VERTEX),
             baked_vertices: GrowBuffer::new(gpu, wgpu::BufferUsages::VERTEX),
             baked_indices: GrowBuffer::new(gpu, wgpu::BufferUsages::INDEX),
-            targets: None,
-            timer: GpuTimer::new(gpu),
             scratch: Default::default(),
             globals,
-            bind,
-        }
-    }
-
-    fn make_targets(&self, gpu: &Gpu, size: (u32, u32)) -> Targets {
-        let make = |label, format| {
-            gpu.device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width: size.0,
-                        height: size.1,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: SAMPLES,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                    view_formats: &[],
-                })
-                .create_view(&Default::default())
-        };
-        Targets {
-            size,
-            color: make("scene colour", self.format),
-            depth: make("scene depth", DEPTH_FORMAT),
         }
     }
 
@@ -329,6 +213,7 @@ impl Renderer {
     pub fn draw(
         &mut self,
         gpu: &Gpu,
+        scene: &mut SceneTarget,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         size: (u32, u32),
@@ -338,14 +223,10 @@ impl Renderer {
         objects: &[Object],
         precision: Precision,
     ) {
-        if self.targets.as_ref().is_none_or(|t| t.size != size) {
-            self.targets = Some(self.make_targets(gpu, size));
-        }
-        let aspect = size.0 as f32 / size.1 as f32;
         gpu.queue.write_buffer(
-            &self.globals,
+            &self.globals.buffer,
             0,
-            bytemuck::bytes_of(&globals(view, aspect, ground, sun)),
+            bytemuck::bytes_of(&globals(view, size, ground, sun)),
         );
 
         // The ground mesh follows the camera; its grid lines do not.
@@ -396,31 +277,9 @@ impl Renderer {
             }
         }
 
-        let targets = self.targets.as_ref().expect("created above");
         {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("scene"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &targets.color,
-                    depth_slice: None,
-                    resolve_target: Some(target),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Discard,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &targets.depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0.0), // 0 is infinitely far away
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: self.timer.as_ref().map(|t| t.pass_writes()),
-                ..Default::default()
-            });
-            pass.set_bind_group(0, &self.bind, &[]);
+            let mut pass = scene.begin(gpu, encoder, target, size);
+            pass.set_bind_group(0, &self.globals.bind, &[]);
             match precision {
                 Precision::CameraRelative => {
                     pass.set_vertex_buffer(1, self.instances.buffer.slice(..));
@@ -460,17 +319,7 @@ impl Renderer {
             pass.set_pipeline(&self.sky_pipeline);
             pass.draw(0..3, 0..1);
         }
-        if let Some(t) = &mut self.timer {
-            t.resolve(encoder);
-        }
-    }
-
-    /// Call after submitting. Returns scene times, in milliseconds, that have arrived.
-    pub fn collect_gpu_times(&mut self, gpu: &Gpu) -> Vec<f32> {
-        self.timer
-            .as_mut()
-            .map(|t| t.collect(gpu))
-            .unwrap_or_default()
+        scene.finish(encoder);
     }
 }
 
@@ -483,19 +332,8 @@ fn frame_rotation(f: &LocalFrame) -> Quat {
     ))
 }
 
-fn globals(view: &View, aspect: f32, ground: &LocalFrame, sun: DVec3) -> Globals {
-    let z = view.forward.normalize();
-    let x = z.cross(view.up).normalize();
-    let y = x.cross(z);
-    let (x, y, z) = (x.as_vec3(), y.as_vec3(), z.as_vec3());
-    // Rotation only: the camera is always at the origin.
-    let rotation = Mat4::from_cols(
-        Vec4::new(x.x, y.x, -z.x, 0.0),
-        Vec4::new(x.y, y.y, -z.y, 0.0),
-        Vec4::new(x.z, y.z, -z.z, 0.0),
-        Vec4::W,
-    );
-    let tan = (view.fov_y * 0.5).tan();
+fn globals(view: &View, size: (u32, u32), ground: &LocalFrame, sun: DVec3) -> Globals {
+    let lens = Lens::new(view, size);
     let cam = ground.local(view.pos);
     let mut spacing = 1.0;
     let grid = std::array::from_fn(|_| {
@@ -509,10 +347,10 @@ fn globals(view: &View, aspect: f32, ground: &LocalFrame, sun: DVec3) -> Globals
         wrapped
     });
     Globals {
-        view_proj: projection(view.fov_y, aspect) * rotation,
-        cam_x: (x * tan * aspect).extend(0.0),
-        cam_y: (y * tan).extend(0.0),
-        cam_z: z.extend(0.0),
+        view_proj: lens.view_proj,
+        cam_x: lens.right.extend(0.0),
+        cam_y: lens.up.extend(0.0),
+        cam_z: lens.forward.extend(0.0),
         east: ground.east.as_vec3().extend(0.0),
         north: ground.north.as_vec3().extend(0.0),
         up: ground.up.as_vec3().extend(cam.z as f32),
@@ -547,38 +385,4 @@ fn bake(v: &mut Vec<Baked>, i: &mut Vec<u32>, mesh: &Mesh, o: &Object, camera: W
         }
     }));
     i.extend(mesh.indices.iter().map(|x| x + base));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn depth(distance: f32) -> f32 {
-        let c = projection(1.0, 1.6) * Vec4::new(0.0, 0.0, -distance, 1.0);
-        c.z / c.w
-    }
-
-    #[test]
-    fn depth_is_reversed() {
-        assert!((depth(NEAR_PLANE) - 1.0).abs() < 1e-6);
-        assert!(depth(1.0) > depth(2.0));
-        assert!(depth(1e9) > 0.0);
-    }
-
-    /// One projection must work from a stone to the far side of the planet.
-    #[test]
-    fn depth_separates_nearby_surfaces_at_every_scale() {
-        for (distance, gap) in [
-            (1.0, 0.0001),
-            (100.0, 0.001),
-            (1.0e4, 0.01),
-            (1.0e6, 1.0),
-            (2.0e7, 10.0),
-        ] {
-            assert!(
-                depth(distance) > depth(distance + gap),
-                "{gap} m apart at {distance} m"
-            );
-        }
-    }
 }

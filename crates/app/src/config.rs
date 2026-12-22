@@ -31,6 +31,7 @@ pub struct Window {
 pub struct Graphics {
     pub backend: Backend,
     pub vsync: bool,
+    pub max_fps: u32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -59,6 +60,8 @@ pub struct Camera {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Planet {
+    pub seed: u64,
+    pub detail: u8,
     pub radius: f64,
 }
 
@@ -75,6 +78,18 @@ pub struct Benchmark {
     pub seconds: f64,
 }
 
+/// Puts the values of `from` over those already in `onto`.
+fn overlay(onto: &mut toml::Table, from: toml::Table) {
+    for (key, value) in from {
+        match (onto.get_mut(&key), value) {
+            (Some(toml::Value::Table(a)), toml::Value::Table(b)) => overlay(a, b),
+            (_, value) => {
+                onto.insert(key, value);
+            }
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self::parse(DEFAULT_TEXT).expect("the built-in settings are checked by a test")
@@ -84,7 +99,10 @@ impl Default for Config {
 impl Config {
     /// Reads and checks settings. Errors are written for a person, not a programmer.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let c: Config = toml::from_str(text).map_err(|e| e.to_string())?;
+        // Settings missing from an older file keep their built-in values.
+        let mut table: toml::Table = toml::from_str(DEFAULT_TEXT).map_err(|e| e.to_string())?;
+        overlay(&mut table, toml::from_str(text).map_err(|e| e.to_string())?);
+        let c: Config = table.try_into().map_err(|e| e.to_string())?;
         let check = |ok: bool, name: &str, range: &str| {
             if ok {
                 Ok(())
@@ -177,6 +195,15 @@ mod tests {
         assert!(e.contains("between 20 and 120"), "{e}");
         let e = Config::parse(&DEFAULT_TEXT.replace("\"dx12\"\n", "\"metal\"\n")).unwrap_err();
         assert!(e.contains("metal") && e.contains("vulkan"), "{e}");
+    }
+
+    #[test]
+    fn settings_from_an_older_version_still_work() {
+        let c = Config::parse("[window]\nwidth = 800\n").unwrap();
+        assert_eq!(
+            (c.window.width, c.window.height, c.planet.seed),
+            (800, 900, 1)
+        );
     }
 
     #[test]

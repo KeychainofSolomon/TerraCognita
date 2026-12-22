@@ -1,6 +1,7 @@
-TERRACOGNITA - PHASE 0
+TERRACOGNITA - PHASE 1, FIRST GLOBE
 
-This is a test program for the engine's foundation. There is no planet yet.
+A whole planet, generated from a number (the seed) and seen from orbit.
+Landing on it comes in the next step; for now you stop 5 km above the ground.
 
 START
   Double-click terracognita.exe.
@@ -11,13 +12,18 @@ CONTROLS
   Hold right mouse button   look around
   W A S D                   move
   E / Q                     up / down
-  Mouse wheel               faster / slower
+  Mouse wheel               faster / slower (also adapts to your height)
   Shift                     five times faster
   1 2 3 4                   jump to a viewpoint
-  P                         show the precision problem
+  T                         switch between planet and test scene
+  P                         show the precision problem (test scene)
   V                         match the monitor's refresh rate, on or off
   F1                        hide the panel
   F11                       full screen
+
+OTHER WORLDS
+  Type a number or a word in the Seed box and press Enter, or choose
+  Random world. The same seed always gives the same planet.
 
 FILES CREATED NEXT TO THE PROGRAM
   terracognita.toml         settings; open with Notepad

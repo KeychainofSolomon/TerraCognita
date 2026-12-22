@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 tc-coords.workspace = true
 tc-render.workspace = true
+tc-worldgen.workspace = true
+rayon = "1.12"
 glam.workspace = true
 egui.workspace = true
 egui-winit.workspace = true

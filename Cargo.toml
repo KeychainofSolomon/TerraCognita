@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/coords", "crates/render", "crates/app"]
+members = ["crates/coords", "crates/worldgen", "crates/render", "crates/app"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 publish = false
@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 tc-coords = { path = "crates/coords" }
 tc-render = { path = "crates/render" }
+tc-worldgen = { path = "crates/worldgen" }
 glam = { version = "0.34", features = ["bytemuck"] }
 bytemuck = { version = "1.25", features = ["derive"] }
 # wgpu stays on 30 until egui-wgpu supports a newer one. See docs/architecture.md.

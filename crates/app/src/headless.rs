@@ -1,8 +1,10 @@
 //! Drawing without a window, for tests and screenshots.
 
+use crate::planet::PlanetWorld;
 use crate::scene::{TestScene, VIEWPOINTS};
 use std::path::Path;
-use tc_render::{BackendChoice, Gpu, OffscreenTarget, Precision, Renderer, View};
+use tc_render::{BackendChoice, Gpu, OffscreenTarget, Precision, Renderer, SceneTarget, View};
+use tc_worldgen::Planet;
 
 pub fn open(choice: BackendChoice, strict: bool) -> Result<Gpu, String> {
     Gpu::open::<std::sync::Arc<winit::window::Window>>(choice, strict, None).map(|(g, _)| g)
@@ -18,9 +20,11 @@ pub fn draw(
 ) -> Result<Vec<u8>, String> {
     let target = OffscreenTarget::new(gpu, size);
     let mut renderer = Renderer::new(gpu, OffscreenTarget::FORMAT);
+    let mut scene_target = SceneTarget::new(gpu, OffscreenTarget::FORMAT);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     renderer.draw(
         gpu,
+        &mut scene_target,
         &mut encoder,
         &target.view,
         size,
@@ -34,14 +38,67 @@ pub fn draw(
     target.read(gpu)
 }
 
-/// Saves a picture of every viewpoint into `folder`.
+/// Draws one picture of a planet whose patches are ready.
+pub fn draw_planet(
+    gpu: &Gpu,
+    world: &mut PlanetWorld,
+    view: &View,
+    size: (u32, u32),
+) -> Result<Vec<u8>, String> {
+    let target = OffscreenTarget::new(gpu, size);
+    let mut scene_target = SceneTarget::new(gpu, OffscreenTarget::FORMAT);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    let (radius, sun) = (world.planet.radius, world.sun);
+    world.renderer.draw(
+        gpu,
+        &mut scene_target,
+        &mut encoder,
+        &target.view,
+        size,
+        view,
+        radius,
+        sun,
+    );
+    gpu.queue.submit([encoder.finish()]);
+    target.read(gpu)
+}
+
+/// Saves a picture of every planet viewpoint into `folder`.
+pub fn planet_screenshots(
+    gpu: &Gpu,
+    planet: Planet,
+    level: u8,
+    fov: f32,
+    folder: &Path,
+) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let mut world = PlanetWorld::new(gpu, OffscreenTarget::FORMAT, planet, level);
+    let start = std::time::Instant::now();
+    world.generate_now(gpu);
+    tracing::info!(
+        "generated {} patches in {:.2} s",
+        world.patches_wanted(),
+        start.elapsed().as_secs_f32()
+    );
+    for i in 0..world.viewpoints.len() {
+        let camera = &world.viewpoints[i].camera;
+        let view = camera.view(world.place(camera.pos).up, fov);
+        let pixels = draw_planet(gpu, &mut world, &view, (1600, 900))?;
+        let name = format!("planet-{}-view-{}.png", planet.seed, i + 1);
+        save_png(&folder.join(&name), (1600, 900), &pixels)?;
+        tracing::info!("saved {name}");
+    }
+    Ok(())
+}
+
+/// Saves a picture of every test scene viewpoint into `folder`.
 pub fn screenshots(gpu: &Gpu, scene: &TestScene, fov: f32, folder: &Path) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let size = (1600, 900);
     let mut shots: Vec<_> = (0..VIEWPOINTS.len())
-        .map(|i| (format!("view-{}.png", i + 1), i, Precision::CameraRelative))
+        .map(|i| (format!("test-{}.png", i + 1), i, Precision::CameraRelative))
         .collect();
-    shots.push(("view-1-precision-problem.png".into(), 0, Precision::Naive));
+    shots.push(("test-1-precision-problem.png".into(), 0, Precision::Naive));
     for (name, i, precision) in shots {
         let view = VIEWPOINTS[i].camera(&scene.frame).view(scene.frame.up, fov);
         let pixels = draw(gpu, scene, &view, size, precision)?;

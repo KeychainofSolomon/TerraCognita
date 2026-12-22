@@ -1,0 +1,11 @@
+[package]
+name = "tc-worldgen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+glam.workspace = true
+# Exact version: its results are part of every generated world.
+libm = { version = "=0.2.16", default-features = false }

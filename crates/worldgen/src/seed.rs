@@ -1,0 +1,42 @@
+//! Repeatable randomness.
+//!
+//! There is no random-number generator that hands out one number after another,
+//! because its results would depend on who asks first. Numbers are looked up by
+//! address instead.
+
+/// Scrambles 64 bits (the SplitMix64 finaliser).
+#[inline]
+pub const fn mix(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+/// Parts of the generator. Each has its own independent randomness, so adding
+/// one later does not disturb the others. Never renumber these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u64)]
+pub enum Subsystem {
+    Continents = 1,
+    ContinentWarp = 2,
+    MountainBelts = 3,
+    Mountains = 4,
+    Hills = 5,
+}
+
+/// The seed for one part of one world.
+pub const fn derive(world_seed: u64, subsystem: Subsystem, index: u64) -> u64 {
+    const STEP: u64 = 0x9e37_79b9_7f4a_7c15;
+    let a = mix(world_seed.wrapping_add(STEP));
+    let b = mix(a ^ (subsystem as u64).wrapping_mul(STEP));
+    mix(b.wrapping_add(index.wrapping_mul(STEP)))
+}
+
+/// Scrambled bits for a point on a whole-number grid.
+#[inline]
+pub fn at(seed: u64, x: i64, y: i64, z: i64) -> u64 {
+    mix(seed
+        .wrapping_add((x as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+        .wrapping_add((y as u64).wrapping_mul(0xc2b2_ae3d_27d4_eb4f))
+        .wrapping_add((z as u64).wrapping_mul(0x1656_67b1_9e37_79f9)))
+}

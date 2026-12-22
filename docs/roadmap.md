@@ -4,8 +4,8 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 
 | Phase | Result |
 |---|---|
-| **0. Foundation** *(built; awaiting the run on the development PC)* | A window with a camera, a test scene and measurements |
-| **1. Planet** | A seeded planet, viewable from orbit down to walking on it, streamed in the background. Ends with a style experiment, see [art-direction.md](art-direction.md) |
+| **0. Foundation** *(done)* | A window with a camera, a test scene and measurements |
+| **1. Planet** *(in progress)* | A seeded planet, viewable from orbit down to walking on it, streamed in the background. Ends with a style experiment, see [art-direction.md](art-direction.md) |
 | **2. Geology** | World atlas: plates, mountains, erosion, rivers, rock types |
 | **3. Climate** | Temperature, rain, soil, biomes, simple weather |
 | **4. Flora** | Procedural plants and forests |
@@ -33,36 +33,52 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 
 ### Acceptance
 
-| # | Requirement | State |
+| # | Requirement | Result |
 |---|---|---|
-| 1 | Starts on the Windows PC by double-clicking | To be confirmed on the PC |
-| 2 | At least 60 frames per second in the test scene | To be confirmed on the PC |
-| 3 | No visible shaking at Earth's radius | Passed automatically: 0% of pixels change with the correct method, 18.6% with the naive one |
-| 4 | All automated tests pass | Passed on Windows (Direct3D 12) and Linux (Vulkan), using software drawing |
-| 5 | Direct3D 12 and Vulkan measurements recorded | To be done on the PC |
+| 1 | Starts on the Windows PC by double-clicking | Yes |
+| 2 | At least 60 frames per second | Yes: 640 with 50,000 blocks, without a limit |
+| 3 | No visible shaking at Earth's radius | Automatic test: 0% of pixels change with the correct method, 18.6% with the naive one |
+| 4 | All automated tests pass | Yes, on Windows (Direct3D 12) and Linux (Vulkan) |
+| 5 | Direct3D 12 and Vulkan compared | Yes, see below |
 
-### Known problems and limits
+### Benchmark, 22 December 2026
 
-- If the graphics driver resets, the program logs it but does not recover. Planned for Phase 1.
-- The graphics card time covers the scene, not the debug panel.
-- The window itself, and Vulkan on Windows, have not yet been tried on Windows. The automatic build draws there without a window.
-- The program is not signed, so Windows shows a warning.
+AMD Radeon RX 9060 XT, 1600 x 900, 50,000 blocks, one run each. Milliseconds; lower is better.
+
+| | Direct3D 12 | Vulkan |
+|---|---|---|
+| Graphics card, scene, average | 1.236 | 1.242 |
+| Whole frame, average | 1.562 | 1.961 |
+| Whole frame, median | 1.554 | 1.449 |
+| Whole frame, slowest 1% | 1.702 | 3.266 |
+
+**Decision:** Direct3D 12 stays the default. The card works equally fast in both, but frames under Vulkan are less even. Repeat the comparison when there is real terrain to draw.
+
+At 60 frames per second there are 16.7 ms per frame, so this test uses about a tenth of the room available.
 
 ## Phase 1 plan
 
 Each step ends with something that runs.
 
-| Step | Work | Finished when |
-|---|---|---|
-| 1 | Seeds, hash and noise of our own | Stored checksums match on Windows and Linux |
-| 2 | Cube-sphere and patch identities | Neighbours are correct across all 12 cube edges and 8 corners |
-| 3 | A whole planet at fixed detail | A globe with continents and sea, seen from orbit |
-| 4 | Detail that follows the camera | Fly from orbit to the ground without cracks |
-| 5 | Background generation with priorities, cancelling and a memory limit | Fast flight never freezes the picture |
-| 6 | Smooth detail changes | No visible popping on a recorded flight |
-| 7 | Round-planet camera and walking on terrain | Walk around the pole without the view flipping |
-| 8 | Sun, haze, sky from orbit, driver reset recovery | Day and night sides visible |
-| 9 | Style experiment | Test views in two palettes and one engraving style |
+| Step | Work | Finished when | State |
+|---|---|---|---|
+| 1 | Seeds, hash and noise of our own | Stored checksums match on Windows and Linux | Done |
+| 2 | Cube-sphere and patch identities | Neighbours are correct across all 12 cube edges and 8 corners | Done |
+| 3 | A whole planet at fixed detail | A globe with continents and sea, seen from orbit | Done |
+| 4 | Detail that follows the camera | Fly from orbit to the ground without cracks | Next |
+| 5 | Background generation with priorities, cancelling and a memory limit | Fast flight never freezes the picture | Begun: background work and cancelling |
+| 6 | Smooth detail changes | No visible popping on a recorded flight | |
+| 7 | Round-planet camera and walking on terrain | Walk around the pole without the view flipping | Begun: the camera flies around the planet and over the poles |
+| 8 | Sun, haze, sky from orbit, driver reset recovery | Day and night sides visible | Begun: sun, night side and air |
+| 9 | Style experiment | Test views in two palettes and one engraving style | |
+
+### Known problems and limits
+
+- The ground has one point every 10 km, so it is only meant to be seen from high up. The camera stops 5 km above it. Step 4 removes both limits.
+- Continents and mountains are layered noise, not geology. That is Phase 2.
+- Colours follow height and latitude only. That is Phase 3.
+- Slopes are drawn steeper from far away, and the air is thicker than on Earth, so that both can be seen from orbit. Both are choices of style.
+- If the graphics driver resets, the program logs it but does not recover.
 
 ### How it works
 

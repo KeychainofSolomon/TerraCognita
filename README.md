@@ -2,7 +2,7 @@
 
 A custom engine that generates one complete, mathematically coherent planet and lets you view it at any scale, from a stone at your feet to the whole globe.
 
-**Status: Phase 0, the foundation.** A window, a camera, a test scene and measurements. There is no planet yet; that is Phase 1.
+**Status: Phase 1, in progress.** A whole planet generated from a seed, seen from orbit. Landing on it comes next.
 
 ## Run it
 
@@ -36,6 +36,7 @@ Install [Rust](https://rustup.rs) 1.95 or newer. On Windows, also accept the Vis
 | Folder | Contents |
 |---|---|
 | `crates/coords` | Positions at planetary scale |
+| `crates/worldgen` | Seeds, noise, the planet's surface |
 | `crates/render` | Everything that talks to the graphics card |
 | `crates/app` | Window, input, settings, debug panel, benchmark |
 | `config` | Default settings |

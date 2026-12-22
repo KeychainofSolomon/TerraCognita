@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **accepted**. Outcome of the review of specification v0.1. Phase 0 is implemented; everything else is a plan.
+Status: **accepted**. Outcome of the review of specification v0.1. See [roadmap.md](roadmap.md) for what is built.
 
 The specification's central idea stands: the world exists independently of what is being looked at. The changes below are what it takes to make that buildable.
 
@@ -110,14 +110,15 @@ Caves and overhangs stay out until the heightfield works. When added, they repla
 | Window and input | winit | 0.30.13 |
 | Debug panel | egui, egui-wgpu, egui-winit | 0.38.1 |
 | Vector maths | glam | 0.34.4 |
-| CPU parallelism | rayon (from Phase 1) | 1.12 |
+| CPU parallelism | rayon | 1.12 |
+| Repeatable tangent | libm, exact version | 0.2.16 |
 | Configuration | serde, toml | 1.0, 0.9 |
 | Logging | tracing | 0.1 |
 | Benchmarks | criterion (from Phase 1) | 0.8 |
 
 - **wgpu 30, not 31.** The current debug panel library requires 30. Upgrade when it follows.
-- This set has been compiled together on Linux. **It has not yet been built or run on Windows.**
-- Direct3D 12 by default, Vulkan by a setting. The default is reconsidered after measuring both.
+- Built and tested automatically on Windows and Linux.
+- Direct3D 12 by default, Vulkan by a setting. Measured on the development PC; see the roadmap.
 - tokio is not used; there is no networking and background threads cover disk work.
 
 ## 7. Repository structure
