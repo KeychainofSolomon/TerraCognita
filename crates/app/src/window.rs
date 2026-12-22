@@ -31,6 +31,8 @@ pub enum Mode {
     Interactive,
     /// Fly the benchmark route and write the result here.
     Benchmark(PathBuf),
+    /// Resize, switch and reopen the window by script, then close.
+    SelfTest,
 }
 
 pub fn run(
@@ -48,6 +50,7 @@ pub fn run(
         data,
         state: None,
         error: None,
+        script: 0,
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
     app.error.map_or(Ok(()), Err)
@@ -60,9 +63,53 @@ struct App {
     data: PathBuf,
     state: Option<State>,
     error: Option<String>,
+    /// Frames drawn by the self-test.
+    script: u32,
 }
 
 impl App {
+    fn self_test(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(s) = &mut self.state else { return };
+        let mut note = |text: &str| tracing::info!("self-test, frame {}: {text}", self.script);
+        match self.script {
+            10 | 90 => {
+                note("resize");
+                let _ = s
+                    .window
+                    .request_inner_size(PhysicalSize::new(700 + self.script, 500));
+            }
+            20 | 30 | 100 => {
+                note("vsync");
+                s.controls.vsync = !s.controls.vsync;
+            }
+            40 | 50 => {
+                note("full screen on or off");
+                s.key_pressed(KeyCode::F11);
+            }
+            60 | 65 => {
+                note("other world");
+                s.key_pressed(KeyCode::KeyT);
+            }
+            70 => {
+                note("ground");
+                s.key_pressed(KeyCode::Digit5);
+            }
+            80 => {
+                note("reopen");
+                self.state = None;
+                match State::new(event_loop, &self.config, self.backend, &self.mode) {
+                    Ok(s) => self.state = Some(s),
+                    Err(e) => self.stop(event_loop, Some(e)),
+                }
+            }
+            120 => {
+                note("finished");
+                self.stop(event_loop, None);
+            }
+            _ => {}
+        }
+    }
+
     fn stop(&mut self, event_loop: &ActiveEventLoop, error: Option<String>) {
         self.error = self.error.take().or(error);
         event_loop.exit();
@@ -124,7 +171,12 @@ impl ApplicationHandler for App {
                 };
             }
             WindowEvent::RedrawRequested => match state.frame(&self.config, &self.mode) {
-                Ok(Next::Continue) => {}
+                Ok(Next::Continue) => {
+                    if matches!(self.mode, Mode::SelfTest) {
+                        self.script += 1;
+                        self.self_test(event_loop);
+                    }
+                }
                 Ok(Next::Exit) => self.stop(event_loop, None),
                 Ok(Next::RunBenchmark) => {
                     // The window closes first, so it does not compete for the graphics card.

@@ -29,6 +29,7 @@ enum Action {
     Benchmark,
     BenchmarkRun(String),
     SpeedTest,
+    SelfTest,
     Screenshots(PathBuf),
 }
 
@@ -52,6 +53,7 @@ fn arguments() -> Result<Arguments, String> {
             "--backend" => parsed.backend = Some(backend(&value()?)?),
             "--benchmark" => parsed.action = Action::Benchmark,
             "--speed-test" => parsed.action = Action::SpeedTest,
+            "--self-test" => parsed.action = Action::SelfTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--screenshots" => parsed.action = Action::Screenshots(value()?.into()),
             _ => return Err(format!("Unknown option \"{a}\".\n\n{USAGE}")),
@@ -97,6 +99,7 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
     let choice = args.backend.unwrap_or(config.graphics.backend.into());
     match args.action {
         Action::Open => window::run(config, choice, Mode::Interactive, folder.into()),
+        Action::SelfTest => window::run(config, choice, Mode::SelfTest, folder.into()),
         Action::Benchmark => {
             println!("{}", benchmark::run_all(folder, &config)?);
             Ok(())
