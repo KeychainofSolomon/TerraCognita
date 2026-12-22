@@ -9,6 +9,7 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 | **2. Geology** | World atlas: plates, mountains, erosion, rivers, rock types, and the sea floor. See [research](research/geology.md) |
 | **2B. Underground** *(proposed, order to be confirmed)* | Cave systems, underground rivers, overhangs and arches, where rock and water give a reason for them |
 | **3. Climate** | Temperature, rain, soil, biomes, simple weather, ocean temperature and currents |
+| **3B. Natural events** *(proposed)* | Earthquakes from the plates, tsunamis, eruptions, storms, rogue waves |
 | **4. Flora** | Procedural plants and forests, on land and under water. See the [flora plan](flora.md) |
 | **5. Observer** | Occlusion, prediction, separate budgets |
 | **6. Multi-scale view** | Third-person and regional cameras, full atmosphere, diving |
