@@ -2,6 +2,19 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Next: polar night
+
+**Planned, not built yet.** Seen from above the south pole in winter, in version 0.3.1.
+
+| # | Problem | Change | Done when |
+|---|---|---|---|
+| 1 | Sea ice is a perfect, softly glowing circle, because it depends on latitude alone | Ragged edge that reaches further in shallow water, so that ice clings to coasts and leaves open water. A stand-in until climate decides (phase 3) | No circle can be recognised from orbit |
+| 2 | Snow at night is a flat, bright shape: the base light is the same everywhere and shows no relief | Less base light, and faint moonlight from one direction | Mountains can be made out at night; night land is clearly darker than land at dusk |
+
+**Not changed:** the shape of the planet, seeds, daylight, speed (at most 0.1 ms more per frame).
+
+**Seen, left for phase 2:** long parallel inlets that look stretched. Probably the bending of coastlines pulling too hard in places. Plates and rivers replace these shapes.
+
 ## 0.3.2: benchmark fixes
 
 **Planned**
