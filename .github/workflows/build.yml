@@ -9,7 +9,9 @@ jobs:
       - uses: actions/checkout@v5
       - run: rustup toolchain install 1.97.0 --profile minimal && rustup default 1.97.0
       - run: cargo build --locked --release
-      - timeout-minutes: 4
+      - timeout-minutes: 9
         run: |
           cd target/release; printf '[window]\nwidth = 640\nheight = 480\n' > terracognita.toml
-          ./terracognita.exe --backend dx12 --self-test; code=$?; cat terracognita.log; echo "exit code $code"; exit $code
+          ./terracognita.exe --backend dx12 --self-test; code=$?; cat terracognita.log; echo "exit code $code"; [ $code = 0 ] || exit $code
+          printf '[benchmark]\nseconds = 4.0\n' > terracognita.toml
+          ./terracognita.exe --benchmark; code=$?; cat terracognita.log benchmark-results.txt; echo "benchmark exit code $code"; exit $code

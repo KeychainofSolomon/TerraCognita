@@ -1,16 +1,17 @@
 //! The window: input, frame loop and drawing to the screen.
 
-use crate::benchmark::{self, Run, WARM_UP_SECONDS};
+use crate::benchmark::{self, PARTS, Part, Run, WARM_UP_SECONDS};
 use crate::camera::{Camera, Input, Place};
 use crate::config::Config;
 use crate::panel::{self, Controls, PanelData, WorldData, WorldKind};
 use crate::planet::{PlanetWorld, streaming_settings};
 use crate::platform;
 use crate::scene::{TestScene, VIEWPOINTS};
-use crate::stats::{History, Summary};
+use crate::stats::History;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tc_render::wgpu::{self, CurrentSurfaceTexture as Frame};
 use tc_render::{BackendChoice, Gpu, Overlay, Precision, Renderer, SceneTarget, ScreenDescriptor};
@@ -51,6 +52,7 @@ pub fn run(
         state: None,
         error: None,
         script: 0,
+        benchmark: None,
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
     app.error.map_or(Ok(()), Err)
@@ -65,12 +67,14 @@ struct App {
     error: Option<String>,
     /// Frames drawn by the self-test.
     script: u32,
+    /// A running benchmark. The window stays open but draws nothing meanwhile.
+    benchmark: Option<JoinHandle<Result<String, String>>>,
 }
 
 impl App {
     fn self_test(&mut self, event_loop: &ActiveEventLoop) {
         let Some(s) = &mut self.state else { return };
-        let mut note = |text: &str| tracing::info!("self-test, frame {}: {text}", self.script);
+        let note = |text: &str| tracing::info!("self-test, frame {}: {text}", self.script);
         match self.script {
             10 | 90 => {
                 note("resize");
@@ -126,8 +130,11 @@ impl ApplicationHandler for App {
         }
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        let Some(state) = &mut self.state else { return };
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // Late events may still arrive for a window that is already gone.
+        let Some(state) = self.state.as_mut().filter(|s| s.window.id() == id) else {
+            return;
+        };
         let used_by_panel = state
             .panel_input
             .on_window_event(&state.window, &event)
@@ -170,33 +177,27 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
                 };
             }
-            WindowEvent::RedrawRequested => match state.frame(&self.config, &self.mode) {
-                Ok(Next::Continue) => {
-                    if matches!(self.mode, Mode::SelfTest) {
-                        self.script += 1;
-                        self.self_test(event_loop);
-                    }
-                }
-                Ok(Next::Exit) => self.stop(event_loop, None),
-                Ok(Next::RunBenchmark) => {
-                    // The window closes first, so it does not compete for the graphics card.
-                    self.state = None;
-                    match benchmark::run_all(&self.data, &self.config) {
-                        Ok(text) => {
-                            tracing::info!("\n{text}");
-                            match State::new(event_loop, &self.config, self.backend, &self.mode) {
-                                Ok(mut s) => {
-                                    s.benchmark_report = Some(text);
-                                    self.state = Some(s);
-                                }
-                                Err(e) => self.stop(event_loop, Some(e)),
-                            }
+            WindowEvent::RedrawRequested if self.benchmark.is_none() => {
+                match state.frame(&self.config, &self.mode) {
+                    Ok(Next::Continue) => {
+                        if matches!(self.mode, Mode::SelfTest) {
+                            self.script += 1;
+                            self.self_test(event_loop);
                         }
-                        Err(e) => self.stop(event_loop, Some(e)),
                     }
+                    Ok(Next::Exit) => self.stop(event_loop, None),
+                    Ok(Next::RunBenchmark) => {
+                        state
+                            .window
+                            .set_title("TerraCognita: benchmark is running, please wait");
+                        let (data, config) = (self.data.clone(), self.config.clone());
+                        self.benchmark = Some(std::thread::spawn(move || {
+                            benchmark::run_all(&data, &config)
+                        }));
+                    }
+                    Err(e) => self.stop(event_loop, Some(e)),
                 }
-                Err(e) => self.stop(event_loop, Some(e)),
-            },
+            }
             _ => {}
         }
     }
@@ -211,7 +212,26 @@ impl ApplicationHandler for App {
         }
     }
 
-    fn about_to_wait(&mut self, _: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(running) = self.benchmark.take_if(|b| b.is_finished()) {
+            let result = running
+                .join()
+                .unwrap_or_else(|_| Err("The benchmark crashed. See the log file.".into()));
+            match (result, &mut self.state) {
+                (Ok(text), Some(state)) => {
+                    tracing::info!("\n{text}");
+                    state.window.set_title("TerraCognita");
+                    state.last_frame = Instant::now();
+                    state.benchmark_report = Some(text);
+                }
+                (Err(e), _) => self.stop(event_loop, Some(e)),
+                _ => {}
+            }
+        }
+        if self.benchmark.is_some() {
+            std::thread::sleep(Duration::from_millis(50));
+            return;
+        }
         if let Some(state) = &self.state {
             state.window.request_redraw();
         }
@@ -225,15 +245,20 @@ enum Next {
 }
 
 struct BenchmarkProgress {
-    started: Instant,
-    frame_ms: Vec<f32>,
-    gpu_ms: Vec<f32>,
+    /// Set once the first picture is complete.
+    started: Option<Instant>,
+    parts: Vec<Part>,
+    /// Part of the journey being measured, once warmed up.
+    now: Option<usize>,
 }
 
 struct State {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
     surface_config: wgpu::SurfaceConfiguration,
+    /// The window changed; adapt before drawing the next frame.
+    reconfigure: bool,
+    failed_attempts: u32,
     gpu: Gpu,
     card_memory: Option<u64>,
     target: SceneTarget,
@@ -308,8 +333,6 @@ impl State {
         }
         let vsync = config.graphics.vsync && !measuring;
         surface_config.present_mode = present_mode(vsync);
-        surface.configure(&gpu.device, &surface_config);
-
         let egui = egui::Context::default();
         egui.set_theme(egui::Theme::Dark);
         let panel_input = egui_winit::State::new(
@@ -320,12 +343,7 @@ impl State {
             None,
             Some(gpu.device.limits().max_texture_dimension_2d as usize),
         );
-        let blocks = if measuring {
-            config.benchmark.blocks
-        } else {
-            config.scene.blocks
-        };
-        let scene = TestScene::new(config.planet.radius, blocks);
+        let scene = TestScene::new(config.planet.radius, config.scene.blocks);
         let planet = Planet {
             seed: config.planet.seed,
             radius: config.planet.radius,
@@ -336,11 +354,7 @@ impl State {
             planet,
             streaming_settings(&planet, &config.terrain),
         );
-        let world = if measuring {
-            WorldKind::Test
-        } else {
-            WorldKind::Planet
-        };
+        let world = WorldKind::Planet;
         let camera = match world {
             WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),
             WorldKind::Planet => planet.viewpoints[0].camera.clone(),
@@ -366,13 +380,15 @@ impl State {
             },
             panel_visible: !measuring,
             benchmark: measuring.then(|| BenchmarkProgress {
-                started: now,
-                frame_ms: Vec::new(),
-                gpu_ms: Vec::new(),
+                started: None,
+                parts: PARTS.iter().map(|_| Part::default()).collect(),
+                now: None,
             }),
             window,
             surface,
             surface_config,
+            reconfigure: true,
+            failed_attempts: 0,
             gpu,
             panel_input,
             scene,
@@ -394,9 +410,44 @@ impl State {
         if size.width > 0 && size.height > 0 {
             self.surface_config.width = size.width;
             self.surface_config.height = size.height;
-            self.surface
-                .configure(&self.gpu.device, &self.surface_config);
+            self.reconfigure = true;
         }
+    }
+
+    /// Fits the drawing area to the window.
+    ///
+    /// Only called between frames: Windows refuses while any part of the last
+    /// picture is still held. Should it refuse all the same, the next frame
+    /// tries again.
+    fn prepare_surface(&mut self) -> Result<(), String> {
+        let wait = wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: Some(Duration::from_secs(2)),
+        };
+        let _ = self.gpu.device.poll(wait);
+        let errors = self
+            .gpu
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+        self.surface
+            .configure(&self.gpu.device, &self.surface_config);
+        match pollster::block_on(errors.pop()) {
+            None => {
+                self.reconfigure = false;
+                self.failed_attempts = 0;
+            }
+            Some(e) => {
+                self.failed_attempts += 1;
+                tracing::warn!("window not ready, attempt {}: {e}", self.failed_attempts);
+                if self.failed_attempts > 100 {
+                    return Err(format!(
+                        "Windows does not allow drawing to the window.\n\n{e}"
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        Ok(())
     }
 
     fn set_looking(&mut self, on: bool) {
@@ -455,6 +506,12 @@ impl State {
             self.last_frame = Instant::now();
             return Ok(Next::Continue);
         }
+        if self.reconfigure {
+            self.prepare_surface()?;
+            if self.reconfigure {
+                return Ok(Next::Continue);
+            }
+        }
         let texture = match self.surface.get_current_texture() {
             Frame::Success(t) | Frame::Suboptimal(t) => t,
             Frame::Timeout | Frame::Occluded => {
@@ -462,8 +519,7 @@ impl State {
                 return Ok(Next::Continue);
             }
             Frame::Outdated | Frame::Lost => {
-                self.surface
-                    .configure(&self.gpu.device, &self.surface_config);
+                self.reconfigure = true;
                 return Ok(Next::Continue);
             }
             Frame::Validation => {
@@ -479,15 +535,22 @@ impl State {
 
         let mut finished = false;
         if let Some(b) = &mut self.benchmark {
-            let t = b.started.elapsed().as_secs_f64() - WARM_UP_SECONDS;
-            self.camera = benchmark::flight(
-                &self.scene.frame,
-                (t / config.benchmark.seconds).clamp(0.0, 1.0),
-            );
-            if t > 0.0 {
-                b.frame_ms.push(ms);
+            let seconds = config.benchmark.seconds;
+            let passed = b.started.map_or(0.0, |s| s.elapsed().as_secs_f64()) - WARM_UP_SECONDS;
+            let t = (passed / seconds).clamp(0.0, 1.0);
+            self.camera = benchmark::journey(&self.planet, t, seconds);
+            b.now = (passed > 0.0).then(|| benchmark::part(t));
+            if let Some(i) = b.now {
+                b.parts[i].frame_ms.push(ms);
+                b.parts[i].late += usize::from(self.planet.late() > 0);
             }
-            finished = t >= config.benchmark.seconds;
+            if b.started.is_none()
+                && self.planet.patches_kept() > 0
+                && self.planet.patches_missing() == 0
+            {
+                b.started = Some(now);
+            }
+            finished = passed >= seconds;
         } else {
             let axis = |plus, minus| {
                 f64::from(u8::from(self.keys.contains(&plus)))
@@ -591,17 +654,16 @@ impl State {
         for ms in self.target.collect_gpu_times(&self.gpu) {
             self.gpu_times.push(ms);
             if let Some(b) = &mut self.benchmark
-                && !b.frame_ms.is_empty()
+                && let Some(i) = b.now
             {
-                b.gpu_ms.push(ms);
+                b.parts[i].gpu_ms.push(ms);
             }
         }
 
         let wanted = present_mode(self.controls.vsync);
         if wanted != self.surface_config.present_mode {
             self.surface_config.present_mode = wanted;
-            self.surface
-                .configure(&self.gpu.device, &self.surface_config);
+            self.reconfigure = true;
         }
         let limit = config.graphics.max_fps;
         if !self.controls.vsync && limit > 0 && self.benchmark.is_none() {
@@ -609,7 +671,7 @@ impl State {
             std::thread::sleep(due.saturating_duration_since(Instant::now()));
         }
         if finished {
-            self.save_benchmark(config, mode)?;
+            self.save_benchmark(mode)?;
             return Ok(Next::Exit);
         }
         if std::mem::take(&mut self.controls.run_benchmark) {
@@ -730,7 +792,7 @@ impl State {
         Some(output)
     }
 
-    fn save_benchmark(&mut self, config: &Config, mode: &Mode) -> Result<(), String> {
+    fn save_benchmark(&mut self, mode: &Mode) -> Result<(), String> {
         let (Some(b), Mode::Benchmark(path)) = (self.benchmark.take(), mode) else {
             return Ok(());
         };
@@ -739,10 +801,13 @@ impl State {
             card: self.gpu.info.name.clone(),
             driver: format!("{} {}", self.gpu.info.driver, self.gpu.info.driver_info),
             size: (self.surface_config.width, self.surface_config.height),
-            blocks: config.benchmark.blocks,
-            frames: b.frame_ms.len(),
-            frame: Summary::of(b.frame_ms),
-            gpu: Summary::of(b.gpu_ms),
+            parts: b.parts,
+            graphics_memory: self
+                .gpu
+                .device
+                .generate_allocator_report()
+                .map(|r| r.total_allocated_bytes),
+            program_memory: platform::process_memory(),
         };
         std::fs::write(path, run.report()).map_err(|e| e.to_string())
     }

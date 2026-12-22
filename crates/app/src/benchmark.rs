@@ -1,8 +1,11 @@
-//! Compares Direct3D 12 and Vulkan on the same camera flight.
+//! Compares Direct3D 12 and Vulkan on the same journey over the planet:
+//! landing from orbit, driving, and flying low.
 //!
 //! Each one runs in its own process, so neither can influence the other.
 
-use crate::camera::Camera;
+use crate::camera::{Camera, EYE_HEIGHT};
+use crate::config::Config;
+use crate::planet::PlanetWorld;
 use crate::stats::Summary;
 use std::path::Path;
 use tc_coords::LocalFrame;
@@ -10,22 +13,57 @@ use tc_coords::LocalFrame;
 pub const WARM_UP_SECONDS: f64 = 2.0;
 pub const RESULT_FILE: &str = "benchmark-results.txt";
 
-/// The camera at `t` from 0 to 1: through the blocks, then climbing to 20 km.
-pub fn flight(frame: &LocalFrame, t: f64) -> Camera {
-    let low = (t / 0.6).min(1.0);
-    let climb = ((t - 0.6) / 0.4).max(0.0);
-    let smooth = climb * climb * (3.0 - 2.0 * climb);
-    let height = 3.0 * (20_000.0f64 / 3.0).powf(smooth);
-    // Backing away in step with the height keeps the ground from rushing past.
-    let north = -400.0 + 500.0 * low - 0.6 * (height - 3.0);
-    let pos = frame.at(40.0 * (low * 6.0).sin(), north, height);
+/// Name, and the share of the journey at which each part ends.
+pub const PARTS: [(&str, f64); 3] = [
+    ("Landing from 3000 km", 0.4),
+    ("Car, 130 km/h", 0.7),
+    ("Low jet, 1000 km/h", 1.0),
+];
+
+pub fn part(t: f64) -> usize {
+    PARTS
+        .iter()
+        .position(|p| t < p.1)
+        .unwrap_or(PARTS.len() - 1)
+}
+
+/// The camera at `t` from 0 to 1, for a journey lasting `seconds`.
+pub fn journey(world: &PlanetWorld, t: f64, seconds: f64) -> Camera {
+    const ORBIT: f64 = 3.0e6;
+    const JET_HEIGHT: f64 = 100.0;
+    let smooth = |x: f64| {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let landing = smooth(t / PARTS[0].1);
+    let driving = (t.min(PARTS[1].1) - PARTS[0].1).max(0.0) * seconds;
+    let flying = (t - PARTS[1].1).max(0.0) * seconds;
+    // Equal steps in the logarithm of the height: every scale gets the same time.
+    let height = ORBIT * (EYE_HEIGHT / ORBIT).powf(landing) + JET_HEIGHT * smooth(flying / 2.0);
+    let along = driving * 130.0 / 3.6 + flying * 1000.0 / 3.6;
+
+    let (start, yaw) = world.valley;
+    let radius = world.planet.radius;
+    let there = LocalFrame::on_sphere(start, radius);
+    let (s, c) = yaw.to_radians().sin_cos();
+    let ahead = there.north * c + there.east * s;
+    let spot = (start + ahead * (along / radius)).normalize();
+    let frame = LocalFrame::on_sphere(spot, radius);
+    let ground = world.true_height(spot);
     Camera::new(
-        frame,
-        pos,
-        40.0 * (low * 4.0).sin(),
-        -5.0 - 45.0 * smooth,
+        &frame,
+        frame.at(0.0, 0.0, ground + height),
+        yaw,
+        -80.0 * (1.0 - smooth(landing * 1.4 - 0.4)),
         0.0,
     )
+}
+
+#[derive(Default)]
+pub struct Part {
+    pub frame_ms: Vec<f32>,
+    pub gpu_ms: Vec<f32>,
+    pub late: usize,
 }
 
 /// What one run measured.
@@ -34,42 +72,54 @@ pub struct Run {
     pub card: String,
     pub driver: String,
     pub size: (u32, u32),
-    pub blocks: u32,
-    pub frames: usize,
-    pub frame: Option<Summary>,
-    pub gpu: Option<Summary>,
+    pub parts: Vec<Part>,
+    pub graphics_memory: Option<u64>,
+    pub program_memory: Option<u64>,
 }
 
 impl Run {
-    pub fn report(&self) -> String {
-        let line = |name: &str, s: Option<Summary>| match s {
-            Some(s) => format!(
-                "  {name:<22} average {:>7.3} ms   median {:>7.3} ms   slowest 1% {:>7.3} ms\n",
-                s.mean, s.median, s.slowest_1_percent
-            ),
-            None => format!("  {name:<22} not available\n"),
-        };
-        format!(
-            "{}\n  {}\n  {}\n  {} x {}, {} blocks, {} frames\n{}{}{}",
+    pub fn report(self) -> String {
+        let megabytes = |b: Option<u64>| b.map_or("unknown".into(), |b| format!("{} MB", b >> 20));
+        let mut text = format!(
+            "{}\n  {}\n  {}\n  {} x {}, memory: {} graphics, {} program\n",
             self.backend,
             self.card,
             self.driver,
             self.size.0,
             self.size.1,
-            self.blocks,
-            self.frames,
-            line("Whole frame", self.frame),
-            line("Graphics card, scene", self.gpu),
-            self.frame.map_or(String::new(), |s| format!(
-                "  {:.0} frames per second\n",
-                1000.0 / s.mean
-            )),
-        )
+            megabytes(self.graphics_memory),
+            megabytes(self.program_memory),
+        );
+        for ((name, _), p) in PARTS.iter().zip(self.parts) {
+            let frames = p.frame_ms.len();
+            let longest = p.frame_ms.iter().copied().fold(0.0, f32::max);
+            text += &format!("  {name}\n");
+            if let Some(s) = Summary::of(p.frame_ms) {
+                text += &format!(
+                    "    Whole frame     average {:>7.3} ms   slowest 1% {:>7.3} ms   longest {:>7.3} ms   ({:.0} frames per second)\n",
+                    s.mean,
+                    s.slowest_1_percent,
+                    longest,
+                    1000.0 / s.mean
+                );
+            }
+            if let Some(s) = Summary::of(p.gpu_ms) {
+                text += &format!(
+                    "    Graphics card   average {:>7.3} ms   slowest 1% {:>7.3} ms\n",
+                    s.mean, s.slowest_1_percent
+                );
+            }
+            text += &format!(
+                "    Ground detail   late in {} of {frames} frames\n",
+                p.late
+            );
+        }
+        text
     }
 }
 
 /// Starts one run per backend and collects the results into one file.
-pub fn run_all(folder: &Path, config: &crate::config::Config) -> Result<String, String> {
+pub fn run_all(folder: &Path, config: &Config) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut text = format!("TerraCognita {} benchmark\n\n", env!("CARGO_PKG_VERSION"));
     let backends: &[&str] = if cfg!(windows) {
@@ -94,26 +144,4 @@ pub fn run_all(folder: &Path, config: &crate::config::Config) -> Result<String, 
     text += &crate::speed_test::report(config, 5.0);
     std::fs::write(folder.join(RESULT_FILE), &text).map_err(|e| e.to_string())?;
     Ok(text)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flight_is_smooth_and_above_ground() {
-        let f = LocalFrame::on_sphere(glam::DVec3::Y, tc_coords::EARTH_RADIUS);
-        let mut last = f.local(flight(&f, 0.0).pos);
-        for i in 1..=2000 {
-            let p = f.local(flight(&f, f64::from(i) / 2000.0).pos);
-            assert!(p.z > 1.0);
-            // Speed may grow with height, because the view then changes more slowly.
-            assert!(
-                (p - last).length() < 2.0 + 0.2 * p.z,
-                "jump at step {i}: {last} to {p}"
-            );
-            last = p;
-        }
-        assert!(last.z > 19_000.0);
-    }
 }

@@ -82,7 +82,6 @@ pub struct Scene {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Benchmark {
-    pub blocks: u32,
     pub seconds: f64,
 }
 
@@ -110,9 +109,11 @@ impl Config {
         // Settings missing from an older file keep their built-in values.
         let mut table: toml::Table = toml::from_str(DEFAULT_TEXT).map_err(|e| e.to_string())?;
         let mut own: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
-        // No longer used; still present in files from version 0.2.
-        if let Some(toml::Value::Table(planet)) = own.get_mut("planet") {
-            planet.remove("detail");
+        // No longer used, but still present in files from earlier versions.
+        for (section, name) in [("planet", "detail"), ("benchmark", "blocks")] {
+            if let Some(toml::Value::Table(t)) = own.get_mut(section) {
+                t.remove(name);
+            }
         }
         overlay(&mut table, own);
         let c: Config = table.try_into().map_err(|e| e.to_string())?;
@@ -168,11 +169,7 @@ impl Config {
             "scene blocks",
             "at most 1000000",
         )?;
-        check(
-            c.benchmark.blocks <= 1_000_000,
-            "benchmark blocks",
-            "at most 1000000",
-        )?;
+
         check(
             (1.0..=600.0).contains(&c.benchmark.seconds),
             "seconds",
@@ -227,7 +224,9 @@ mod tests {
 
     #[test]
     fn settings_from_an_older_version_still_work() {
-        let c = Config::parse("[window]\nwidth = 800\n[planet]\ndetail = 4\n").unwrap();
+        let c =
+            Config::parse("[window]\nwidth = 800\n[planet]\ndetail = 4\n[benchmark]\nblocks = 9\n")
+                .unwrap();
         assert_eq!(
             (c.window.width, c.window.height, c.planet.seed),
             (800, 900, 1)
