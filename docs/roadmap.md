@@ -7,6 +7,7 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 | **0. Foundation** *(done)* | A window with a camera, a test scene and measurements |
 | **1. Planet** *(in progress)* | A seeded planet, viewable from orbit down to walking on it, streamed in the background. Ends with a style experiment, see [art-direction.md](art-direction.md) |
 | **2. Geology** | World atlas: plates, mountains, erosion, rivers, rock types, and the sea floor. See [research](research/geology.md) |
+| **2B. Underground** *(proposed, order to be confirmed)* | Cave systems, underground rivers, overhangs and arches, where rock and water give a reason for them |
 | **3. Climate** | Temperature, rain, soil, biomes, simple weather, ocean temperature and currents |
 | **4. Flora** | Procedural plants and forests, on land and under water. See the [flora plan](flora.md) |
 | **5. Observer** | Occlusion, prediction, separate budgets |
@@ -96,6 +97,18 @@ First result, on the build machine with **one** worker (the PC has more), 10 sec
 On the development PC (11 workers, 22 December 2026) **all five** were always in time, the low jet included: 330 patches per second, and planning a frame never took more than 3.6 ms.
 
 The benchmark in the program repeats this, and also measures a journey over the planet: landing from 3,000 km, driving, and flying low.
+
+### Drawing the planet, measured
+
+Development PC, version 0.3.1, 22 December 2026, average and slowest 1% in milliseconds. The budget for ground is 3.0 ms.
+
+| Direct3D 12, 2560 x 1369 | Graphics card | Whole frame | Late detail |
+|---|---|---|---|
+| Landing from 3,000 km | 0.93 / 1.58 | 1.13 / 1.76 | none |
+| Car, 130 km/h | 1.30 / 1.37 | 1.47 / 1.79 | none |
+| Low jet, 1,000 km/h | 1.53 / 1.59 | 1.74 / 2.53 | none |
+
+Graphics memory 1.5 GB of the 4 GB allowed; program memory 0.24 GB of 4 GB. The Vulkan run had a smaller window and cannot be compared; it was less even all the same (slowest 1% up to 3.7 ms).
 
 ### Checked automatically
 

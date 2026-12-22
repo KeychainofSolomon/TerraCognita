@@ -4,12 +4,16 @@
 //! Each one runs in its own process, so neither can influence the other.
 
 use crate::camera::{Camera, EYE_HEIGHT};
-use crate::config::Config;
+
 use crate::planet::PlanetWorld;
 use crate::stats::Summary;
 use std::path::Path;
 use tc_coords::LocalFrame;
 
+/// Every run draws exactly this many pixels, or the results cannot be compared.
+pub const SIZE: (u32, u32) = (1600, 900);
+/// How often a run starts over because its window changed size.
+pub const MAX_RESTARTS: u32 = 5;
 pub const WARM_UP_SECONDS: f64 = 2.0;
 pub const RESULT_FILE: &str = "benchmark-results.txt";
 
@@ -64,6 +68,20 @@ pub struct Part {
     pub frame_ms: Vec<f32>,
     pub gpu_ms: Vec<f32>,
     pub late: usize,
+    /// The longest frame, and when it came, in seconds since the part began.
+    pub longest: (f32, f64),
+    pub began: Option<std::time::Instant>,
+}
+
+impl Part {
+    pub fn add_frame(&mut self, ms: f32, late: bool) {
+        let began = *self.began.get_or_insert_with(std::time::Instant::now);
+        if ms > self.longest.0 {
+            self.longest = (ms, began.elapsed().as_secs_f64());
+        }
+        self.frame_ms.push(ms);
+        self.late += usize::from(late);
+    }
 }
 
 /// What one run measured.
@@ -90,16 +108,20 @@ impl Run {
             megabytes(self.graphics_memory),
             megabytes(self.program_memory),
         );
+        if self.size != SIZE {
+            text += "  WARNING: the window did not keep its size. Do not compare this run with others.\n";
+        }
         for ((name, _), p) in PARTS.iter().zip(self.parts) {
             let frames = p.frame_ms.len();
-            let longest = p.frame_ms.iter().copied().fold(0.0, f32::max);
+            let (longest, when) = p.longest;
             text += &format!("  {name}\n");
             if let Some(s) = Summary::of(p.frame_ms) {
                 text += &format!(
-                    "    Whole frame     average {:>7.3} ms   slowest 1% {:>7.3} ms   longest {:>7.3} ms   ({:.0} frames per second)\n",
+                    "    Whole frame     average {:>7.3} ms   slowest 1% {:>7.3} ms   longest {:>7.3} ms at {:.1} s   ({:.0} frames per second)\n",
                     s.mean,
                     s.slowest_1_percent,
                     longest,
+                    when,
                     1000.0 / s.mean
                 );
             }
@@ -119,7 +141,7 @@ impl Run {
 }
 
 /// Starts one run per backend and collects the results into one file.
-pub fn run_all(folder: &Path, config: &Config) -> Result<String, String> {
+pub fn run_all(folder: &Path) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut text = format!("TerraCognita {} benchmark\n\n", env!("CARGO_PKG_VERSION"));
     let backends: &[&str] = if cfg!(windows) {
@@ -141,7 +163,7 @@ pub fn run_all(folder: &Path, config: &Config) -> Result<String, String> {
         text += "\n";
         let _ = std::fs::remove_file(&part);
     }
-    text += &crate::speed_test::report(config, 5.0);
+
     std::fs::write(folder.join(RESULT_FILE), &text).map_err(|e| e.to_string())?;
     Ok(text)
 }

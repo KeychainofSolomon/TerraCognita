@@ -190,10 +190,9 @@ impl ApplicationHandler for App {
                         state
                             .window
                             .set_title("TerraCognita: benchmark is running, please wait");
-                        let (data, config) = (self.data.clone(), self.config.clone());
-                        self.benchmark = Some(std::thread::spawn(move || {
-                            benchmark::run_all(&data, &config)
-                        }));
+                        let data = self.data.clone();
+                        self.benchmark =
+                            Some(std::thread::spawn(move || benchmark::run_all(&data)));
                     }
                     Err(e) => self.stop(event_loop, Some(e)),
                 }
@@ -250,6 +249,18 @@ struct BenchmarkProgress {
     parts: Vec<Part>,
     /// Part of the journey being measured, once warmed up.
     now: Option<usize>,
+    restarts: u32,
+}
+
+impl BenchmarkProgress {
+    fn new(restarts: u32) -> Self {
+        Self {
+            started: None,
+            parts: PARTS.iter().map(|_| Part::default()).collect(),
+            now: None,
+            restarts,
+        }
+    }
 }
 
 struct State {
@@ -296,7 +307,7 @@ impl State {
         attributes = if measuring {
             // The same number of pixels on every computer, whatever its display scaling.
             attributes
-                .with_inner_size(PhysicalSize::new(1600, 900))
+                .with_inner_size(PhysicalSize::<u32>::from(benchmark::SIZE))
                 .with_resizable(false)
                 .with_title("TerraCognita benchmark: please wait")
         } else {
@@ -379,11 +390,7 @@ impl State {
                 new_seed: None,
             },
             panel_visible: !measuring,
-            benchmark: measuring.then(|| BenchmarkProgress {
-                started: None,
-                parts: PARTS.iter().map(|_| Part::default()).collect(),
-                now: None,
-            }),
+            benchmark: measuring.then(|| BenchmarkProgress::new(0)),
             window,
             surface,
             surface_config,
@@ -411,6 +418,31 @@ impl State {
             self.surface_config.width = size.width;
             self.surface_config.height = size.height;
             self.reconfigure = true;
+        }
+    }
+
+    /// A benchmark whose window changed size starts over in the right size.
+    fn keep_benchmark_size(&mut self) {
+        let size = (self.surface_config.width, self.surface_config.height);
+        if let Some(b) = &mut self.benchmark
+            && size != benchmark::SIZE
+            && b.restarts < benchmark::MAX_RESTARTS
+        {
+            tracing::warn!(
+                "benchmark window became {} x {}, starting over",
+                size.0,
+                size.1
+            );
+            *b = BenchmarkProgress::new(b.restarts + 1);
+            self.window.set_maximized(false);
+            if let Some(now) = self
+                .window
+                .request_inner_size(PhysicalSize::<u32>::from(benchmark::SIZE))
+            {
+                self.resize(now);
+            }
+            // The window system needs a moment to answer.
+            std::thread::sleep(Duration::from_millis(100));
         }
     }
 
@@ -512,6 +544,7 @@ impl State {
                 return Ok(Next::Continue);
             }
         }
+        self.keep_benchmark_size();
         let texture = match self.surface.get_current_texture() {
             Frame::Success(t) | Frame::Suboptimal(t) => t,
             Frame::Timeout | Frame::Occluded => {
@@ -541,8 +574,7 @@ impl State {
             self.camera = benchmark::journey(&self.planet, t, seconds);
             b.now = (passed > 0.0).then(|| benchmark::part(t));
             if let Some(i) = b.now {
-                b.parts[i].frame_ms.push(ms);
-                b.parts[i].late += usize::from(self.planet.late() > 0);
+                b.parts[i].add_frame(ms, self.planet.late() > 0);
             }
             if b.started.is_none()
                 && self.planet.patches_kept() > 0

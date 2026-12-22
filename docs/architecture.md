@@ -101,6 +101,8 @@ This covers ground to orbit with one projection. A logarithmic depth buffer is n
 
 ## 5. Volumetric terrain
 
+Proposed as phase 2B, after geology: caves need rock types and groundwater to have a cause. Limestone dissolved by water gives halls and passages, lava leaves tubes, waves cut sea caves. Volumes are made only where such a cause exists.
+
 Caves and overhangs stay out until the heightfield works. When added, they replace marked areas of the surface; they do not form a second world. Walking and rendering always use the same ground-query interface, so this can be added without changing callers.
 
 ## 6. Technology

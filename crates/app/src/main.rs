@@ -101,7 +101,7 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
         Action::Open => window::run(config, choice, Mode::Interactive, folder.into()),
         Action::SelfTest => window::run(config, choice, Mode::SelfTest, folder.into()),
         Action::Benchmark => {
-            println!("{}", benchmark::run_all(folder, &config)?);
+            println!("{}", benchmark::run_all(folder)?);
             Ok(())
         }
         Action::SpeedTest => {

@@ -30,6 +30,7 @@ Install [Rust](https://rustup.rs) 1.95 or newer. On Windows, also accept the Vis
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Decisions and their reasons |
 | [docs/world-theory.md](docs/world-theory.md) | How a world is made, and what it may cost |
+| [CHANGELOG.md](CHANGELOG.md) | What changes in each version, written down before it is built |
 | [docs/roadmap.md](docs/roadmap.md) | Phases, progress and known problems |
 | [docs/research/](docs/research/) | Notes on geology, oceans and other habitable worlds |
 | [docs/flora.md](docs/flora.md) | How plants will be placed and shaped |

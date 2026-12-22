@@ -69,6 +69,14 @@ This suits the [art direction](art-direction.md): twisted silhouettes come from 
 
 Every form uses the same facts, so a forest keeps its colour and outline as one approaches. A modest number of variants per species and age is made in advance and shared by many plants, turned and scaled; large old trees near the camera are made individually.
 
+### Decision: flat pictures in place of distant objects (impostors)
+
+22 December 2026. An object may be replaced by a flat picture only if it is expensive to draw **and** so far away that the camera's movement no longer visibly shifts it.
+
+- **Trees, forests, large rocks, later buildings:** yes, in this phase.
+- **The land itself:** not for now. All ground together takes 1.3 to 1.5 ms per frame at 2560 x 1369 on the development PC, so there is little to gain. A flat picture of mountains goes wrong as soon as the camera moves sideways, and the change to real ground would show. To be looked at again, with measurements, if land covered in forest becomes too expensive.
+- **Distant land that dissolves into painted layers of mist** is a matter of style, not of replacing the land. It belongs to the style experiment.
+
 ## Limits
 
 4 ms of graphics time per frame, from the budget in world-theory.md. Where a plant grows is decided by the processor, exactly. Leaves, wind movement and ink are up to the graphics card.
