@@ -6,12 +6,19 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 |---|---|
 | **0. Foundation** *(done)* | A window with a camera, a test scene and measurements |
 | **1. Planet** *(in progress)* | A seeded planet, viewable from orbit down to walking on it, streamed in the background. Ends with a style experiment, see [art-direction.md](art-direction.md) |
-| **2. Geology** | World atlas: plates, mountains, erosion, rivers, rock types |
-| **3. Climate** | Temperature, rain, soil, biomes, simple weather |
-| **4. Flora** | Procedural plants and forests |
+| **2. Geology** | World atlas: plates, mountains, erosion, rivers, rock types, and the sea floor. See [research](research/geology.md) |
+| **3. Climate** | Temperature, rain, soil, biomes, simple weather, ocean temperature and currents |
+| **4. Flora** | Procedural plants and forests, on land and under water |
 | **5. Observer** | Occlusion, prediction, separate budgets |
-| **6. Multi-scale view** | Third-person and regional cameras, full atmosphere |
+| **6. Multi-scale view** | Third-person and regional cameras, full atmosphere, diving |
 | **7. Style** | Hatching, stippling, palettes at every scale |
+
+## Later directions
+
+Not scheduled. Written down so that today's choices leave room for them.
+
+- **History.** After the natural world exists, a coarse simulation of settlements, roads, wars and abandonment when a world is created. Ruins then stand somewhere for a reason. Inspired by the way Dwarf Fortress builds a world in layers and then gives it a past; not a copy of that game.
+- **Other habitable worlds.** Different stars, gravity, tilt and water, using the same generator. See [research](research/other-worlds.md). The rule for now: Earth's values are settings, never fixed in the code.
 
 ## Phase 0 plan
 

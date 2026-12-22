@@ -29,6 +29,7 @@ Install [Rust](https://rustup.rs) 1.95 or newer. On Windows, also accept the Vis
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Decisions and their reasons |
 | [docs/roadmap.md](docs/roadmap.md) | Phases, progress and known problems |
+| [docs/research/](docs/research/) | Notes on geology, oceans and other habitable worlds |
 | [docs/art-direction.md](docs/art-direction.md) | The intended look, and how it is tested |
 
 ## Layout
