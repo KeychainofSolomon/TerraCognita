@@ -4,7 +4,7 @@ use crate::benchmark::{self, Run, WARM_UP_SECONDS};
 use crate::camera::{Camera, Input, Place};
 use crate::config::Config;
 use crate::panel::{self, Controls, PanelData, WorldData, WorldKind};
-use crate::planet::PlanetWorld;
+use crate::planet::{PlanetWorld, streaming_settings};
 use crate::platform;
 use crate::scene::{TestScene, VIEWPOINTS};
 use crate::stats::{History, Summary};
@@ -129,7 +129,7 @@ impl ApplicationHandler for App {
                 Ok(Next::RunBenchmark) => {
                     // The window closes first, so it does not compete for the graphics card.
                     self.state = None;
-                    match benchmark::run_all(&self.data) {
+                    match benchmark::run_all(&self.data, &self.config) {
                         Ok(text) => {
                             tracing::info!("\n{text}");
                             match State::new(event_loop, &self.config, self.backend, &self.mode) {
@@ -198,6 +198,7 @@ struct State {
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
+    started: Instant,
     last_frame: Instant,
     frame_times: History,
     gpu_times: History,
@@ -277,8 +278,12 @@ impl State {
             seed: config.planet.seed,
             radius: config.planet.radius,
         };
-        let mut planet =
-            PlanetWorld::new(&gpu, surface_config.format, planet, config.planet.detail);
+        let planet = PlanetWorld::new(
+            &gpu,
+            surface_config.format,
+            planet,
+            streaming_settings(&planet, &config.terrain),
+        );
         let world = if measuring {
             WorldKind::Test
         } else {
@@ -288,9 +293,7 @@ impl State {
             WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),
             WorldKind::Planet => planet.viewpoints[0].camera.clone(),
         };
-        if world == WorldKind::Planet {
-            planet.generate_in_background(&camera);
-        }
+
         let now = Instant::now();
         Ok(Self {
             card_memory: platform::card_memory(gpu.info.vendor, gpu.info.device),
@@ -304,6 +307,7 @@ impl State {
                 vsync,
                 viewpoint: None,
                 run_benchmark: false,
+                walking: false,
                 world,
                 seed_text: planet.planet.seed.to_string(),
                 new_seed: None,
@@ -324,6 +328,7 @@ impl State {
             keys: HashSet::new(),
             input: Input::default(),
             looking: false,
+            started: now,
             last_frame: now,
             frame_times: History::new(240),
             gpu_times: History::new(120),
@@ -366,6 +371,8 @@ impl State {
             KeyCode::Digit2 => self.controls.viewpoint = Some(1),
             KeyCode::Digit3 => self.controls.viewpoint = Some(2),
             KeyCode::Digit4 => self.controls.viewpoint = Some(3),
+            KeyCode::Digit5 => self.controls.viewpoint = Some(4),
+            KeyCode::KeyG => self.controls.walking = !self.controls.walking,
             KeyCode::KeyT => {
                 self.controls.world = match self.world {
                     WorldKind::Planet => WorldKind::Test,
@@ -437,7 +444,8 @@ impl State {
             let input = Input {
                 right: axis(KeyCode::KeyD, KeyCode::KeyA),
                 forward: axis(KeyCode::KeyW, KeyCode::KeyS),
-                up: axis(KeyCode::KeyE, KeyCode::KeyQ),
+                up: (axis(KeyCode::KeyE, KeyCode::KeyQ) + axis(KeyCode::Space, KeyCode::KeyQ))
+                    .clamp(-1.0, 1.0),
                 fast: self.keys.contains(&KeyCode::ShiftLeft),
                 ..std::mem::take(&mut self.input)
             };
@@ -448,23 +456,39 @@ impl State {
                     .camera
                     .update(&input, dt, |p| Place::flat(&self.scene.frame, p)),
                 WorldKind::Planet => {
-                    let before = self.planet.place(self.camera.pos).height;
-                    self.camera.update(&input, dt, |p| self.planet.place(p));
-                    self.camera
-                        .adapt_speed(before, self.planet.place(self.camera.pos).height);
+                    if self.controls.walking {
+                        let gravity = config.planet.gravity;
+                        self.camera
+                            .walk(&input, dt, gravity, |p| self.planet.place(p));
+                    } else {
+                        let before = self.planet.place(self.camera.pos).height;
+                        self.camera.update(&input, dt, |p| self.planet.place(p));
+                        self.camera
+                            .adapt_speed(before, self.planet.place(self.camera.pos).height);
+                    }
                 }
             }
         }
 
         let output = self.run_panel();
         self.apply_controls();
-        self.planet.collect(&self.gpu);
 
         let view = texture.texture.create_view(&Default::default());
         let pixels = (self.surface_config.width, self.surface_config.height);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        if self.world == WorldKind::Planet {
+            self.planet.update(
+                &self.gpu,
+                self.camera.pos,
+                self.started.elapsed().as_secs_f64(),
+            );
+        }
+        let patches = self.planet.draw_list();
         let up = self.place().up;
-        let camera = self.camera.view(up, config.camera.field_of_view);
+        let mut camera = self.camera.view(up, config.camera.field_of_view);
+        if self.world == WorldKind::Planet {
+            camera.pos = self.planet.eye(camera.pos);
+        }
         match self.world {
             WorldKind::Test => self.renderer.draw(
                 &self.gpu,
@@ -487,6 +511,7 @@ impl State {
                 &camera,
                 self.planet.planet.radius,
                 self.planet.sun,
+                &patches,
             ),
         }
         if let Some(out) = &output {
@@ -559,11 +584,15 @@ impl State {
             if panel::seed_from(&self.controls.seed_text) != seed {
                 self.controls.seed_text = seed.to_string();
             }
-            self.planet.regenerate(seed, &self.camera);
+            self.planet.regenerate(seed);
         }
         if let Some(i) = self.controls.viewpoint.take() {
+            // Arrive on the ground on foot, and anywhere else in flight.
+            self.controls.walking = self.world == WorldKind::Planet && i == 4;
             self.camera = match self.world {
-                WorldKind::Test => VIEWPOINTS[i].camera(&self.scene.frame),
+                WorldKind::Test => {
+                    VIEWPOINTS[i.min(VIEWPOINTS.len() - 1)].camera(&self.scene.frame)
+                }
                 WorldKind::Planet => self.planet.viewpoints[i].camera.clone(),
             };
         }
@@ -600,7 +629,11 @@ impl State {
             graphics_memory: self.memory.2,
             height: self.place().height,
             position: self.camera.pos.0.to_array(),
-            speed_setting: self.camera.speed,
+            speed_setting: if self.controls.walking {
+                self.camera.walk_speed
+            } else {
+                self.camera.speed
+            },
             speed: self.camera.current_speed(),
             viewpoints: &names,
             world: match self.world {
@@ -609,10 +642,10 @@ impl State {
                 },
                 WorldKind::Planet => WorldData::Planet {
                     seed: self.planet.planet.seed,
-                    patches: self.planet.renderer.patch_count(),
-                    wanted: self.planet.patches_wanted(),
+                    patches: self.planet.patches_kept(),
+                    missing: self.planet.patches_missing(),
                     drawn: self.planet.renderer.patches_drawn(),
-                    spacing: self.planet.spacing(),
+                    spacing: self.planet.spacing_below(self.camera.pos),
                 },
             },
         };

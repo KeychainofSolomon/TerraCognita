@@ -15,6 +15,11 @@ pub struct SurfacePoint {
     pub normal: [f32; 3],
     /// Metres above sea level; negative under water.
     pub height: f32,
+    /// The parent patch's ground at the same spot: metres from `offset`,
+    /// its direction, and the difference in height.
+    pub parent_offset: [f32; 3],
+    pub parent_normal: [f32; 3],
+    pub parent_height: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -22,26 +27,86 @@ pub struct PatchData {
     pub id: PatchId,
     /// Metres from the planet's centre.
     pub center: DVec3,
-    /// Rows of `PATCH_CELLS + 1` points.
+    /// Rows of `PATCH_CELLS + 1` points, then the skirt: a copy of each edge, lowered.
     pub points: Vec<SurfacePoint>,
+}
+
+/// Ground worked out in full precision, before it is stored.
+#[derive(Clone, Copy)]
+struct Ground {
+    position: DVec3,
+    normal: DVec3,
+    height: f64,
+}
+
+impl Ground {
+    fn at(planet: &Planet, direction: DVec3, spacing: f64) -> Self {
+        let h = planet.height(direction, spacing);
+        Self {
+            position: direction * (planet.radius + h.value.max(0.0)),
+            normal: planet.normal(direction, h),
+            height: h.value,
+        }
+    }
+
+    fn between(a: Self, b: Self) -> Self {
+        Self {
+            position: (a.position + b.position) * 0.5,
+            normal: a.normal + b.normal,
+            height: (a.height + b.height) * 0.5,
+        }
+    }
 }
 
 impl PatchData {
     pub fn generate(planet: &Planet, id: PatchId) -> Self {
-        let center = id.direction(1, 1, 2) * planet.radius;
-        let spacing = PatchId::spacing(id.level, PATCH_CELLS) * planet.radius;
-        let mut points = Vec::with_capacity(((PATCH_CELLS + 1) * (PATCH_CELLS + 1)) as usize);
-        for j in 0..=PATCH_CELLS {
-            for i in 0..=PATCH_CELLS {
-                let direction = id.direction(i, j, PATCH_CELLS);
-                let h = planet.height(direction, spacing);
+        const N: u32 = PATCH_CELLS;
+        let spacing = PatchId::spacing(id.level, N) * planet.radius;
+        let center = Ground::at(planet, id.direction(1, 1, 2), spacing).position;
+
+        // The parent has every second point of this patch.
+        let half = N / 2 + 1;
+        let parent: Vec<Ground> = if id.level == 0 {
+            Vec::new()
+        } else {
+            (0..half * half)
+                .map(|k| id.direction(k % half * 2, k / half * 2, N))
+                .map(|direction| Ground::at(planet, direction, spacing * 2.0))
+                .collect()
+        };
+        // Between its points the parent is flat, along the same diagonals as its triangles.
+        let parent_at = |i: u32, j: u32| {
+            let at = |i: u32, j: u32| parent[(j / 2 * half + i / 2) as usize];
+            match (i % 2, j % 2) {
+                (0, 0) => at(i, j),
+                (1, 0) => Ground::between(at(i - 1, j), at(i + 1, j)),
+                (0, 1) => Ground::between(at(i, j - 1), at(i, j + 1)),
+                _ => Ground::between(at(i - 1, j - 1), at(i + 1, j + 1)),
+            }
+        };
+
+        let mut points = Vec::with_capacity(((N + 1) * (N + 1)) as usize);
+        for j in 0..=N {
+            for i in 0..=N {
+                let own = Ground::at(planet, id.direction(i, j, N), spacing);
+                let up = if id.level == 0 { own } else { parent_at(i, j) };
                 points.push(SurfacePoint {
-                    offset: (direction * (planet.radius + h.value.max(0.0)) - center)
-                        .as_vec3()
-                        .to_array(),
-                    normal: planet.normal(direction, h).as_vec3().to_array(),
-                    height: h.value as f32,
+                    offset: (own.position - center).as_vec3().to_array(),
+                    normal: own.normal.as_vec3().to_array(),
+                    height: own.height as f32,
+                    parent_offset: (up.position - own.position).as_vec3().to_array(),
+                    parent_normal: crate::cube::unit(up.normal).as_vec3().to_array(),
+                    parent_height: (up.height - own.height) as f32,
                 });
+            }
+        }
+        // A curtain below each edge hides hairline gaps beside patches that are still coarse.
+        for side in 0..4 {
+            for k in 0..=N {
+                let top = points[edge_point(side, k) as usize];
+                let down = id.direction(1, 1, 2).as_vec3() * (spacing * -1.5) as f32;
+                let offset = (glam::Vec3::from(top.offset) + down).to_array();
+                points.push(SurfacePoint { offset, ..top });
             }
         }
         Self { id, center, points }
@@ -57,6 +122,29 @@ impl PatchData {
                 out.extend([a, a + 1, a + row + 1, a, a + row + 1, a + row]);
             }
         }
+        // Curtains face outwards, away from the patch.
+        for side in 0..4u32 {
+            let first = (PATCH_CELLS + 1) * (PATCH_CELLS + 1) + side * (PATCH_CELLS + 1);
+            for k in 0..PATCH_CELLS {
+                let (mut a, mut b) = (edge_point(side, k), edge_point(side, k + 1));
+                let (mut low_a, mut low_b) = (first + k, first + k + 1);
+                if matches!(side, 1 | 2) {
+                    (a, b, low_a, low_b) = (b, a, low_b, low_a);
+                }
+                out.extend([low_a, low_b, b, low_a, b, a].map(|i| i as u16));
+            }
+        }
         out
+    }
+}
+
+/// Number of the `k`-th point along a side: bottom row, top row, left column, right column.
+fn edge_point(side: u32, k: u32) -> u32 {
+    const N: u32 = PATCH_CELLS;
+    match side {
+        0 => k,
+        1 => N * (N + 1) + k,
+        2 => k * (N + 1),
+        _ => k * (N + 1) + N,
     }
 }

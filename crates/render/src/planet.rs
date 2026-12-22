@@ -10,24 +10,65 @@ use glam::{DVec3, Mat4, Vec3, Vec4};
 use tc_coords::WorldPos;
 use wgpu::util::DeviceExt;
 
-/// One point of ground, packed into 20 bytes.
+/// One point of ground, packed into 32 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct PatchVertex {
     offset: [f32; 3],
-    normal: [i16; 2],
     height: f32,
+    normal: [i16; 2],
+    parent_normal: [i16; 2],
+    /// Difference to the parent patch: x, y, z and height, as 16-bit floats.
+    parent: [u16; 4],
 }
 
-impl PatchVertex {
-    /// `offset` is measured from the patch centre and `height` from sea level, in metres.
-    pub fn new(offset: [f32; 3], normal: [f32; 3], height: f32) -> Self {
+/// A point of ground as it is handed over, in metres.
+#[derive(Clone, Copy, Debug)]
+pub struct GroundPoint {
+    /// From the patch centre.
+    pub offset: [f32; 3],
+    pub normal: [f32; 3],
+    /// Above sea level.
+    pub height: f32,
+    /// The same spot on the coarser patch that this one refines, as a difference.
+    pub parent_offset: [f32; 3],
+    pub parent_normal: [f32; 3],
+    pub parent_height: f32,
+}
+
+impl From<GroundPoint> for PatchVertex {
+    fn from(p: GroundPoint) -> Self {
+        let [x, y, z] = p.parent_offset;
         Self {
-            offset,
-            normal: pack_direction(Vec3::from(normal)),
-            height,
+            offset: p.offset,
+            height: p.height,
+            normal: pack_direction(p.normal.into()),
+            parent_normal: pack_direction(p.parent_normal.into()),
+            parent: [x, y, z, p.parent_height].map(|v| half::f16::from_f32(v).to_bits()),
         }
     }
+}
+
+/// Which patch to draw, and how far it has grown out of its parent's shape.
+#[derive(Clone, Copy, Debug)]
+pub struct DrawPatch {
+    pub slot: PatchSlot,
+    /// Own shape closer than the first distance, the parent's beyond the second.
+    pub morph: [f32; 2],
+    /// Lower limit for the parent's share, from 0 to 1.
+    pub fade: f32,
+}
+
+/// Refers to a patch held by the renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PatchSlot(usize);
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct PatchInstance {
+    offset: [f32; 3],
+    morph: [f32; 2],
+    fade: f32,
 }
 
 /// Folds a direction onto a square, so that two small numbers describe it.
@@ -69,7 +110,9 @@ pub struct PlanetRenderer {
     sky: wgpu::RenderPipeline,
     indices: wgpu::Buffer,
     index_count: u32,
-    patches: Vec<Patch>,
+    patches: Vec<Option<Patch>>,
+    /// Buffers of forgotten patches, ready to be filled again.
+    spare: Vec<wgpu::Buffer>,
     offsets: wgpu::Buffer,
     drawn: usize,
 }
@@ -85,12 +128,14 @@ impl PlanetRenderer {
             Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<PatchVertex>() as u64,
                 step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm16x2, 2 => Float32],
+                attributes: &wgpu::vertex_attr_array![
+                    0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4
+                ],
             }),
             Some(wgpu::VertexBufferLayout {
-                array_stride: 12,
+                array_stride: size_of::<PatchInstance>() as u64,
                 step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![3 => Float32x3],
+                attributes: &wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32],
             }),
         ];
         let make = |stages, buffers: &[_], sky| {
@@ -108,36 +153,53 @@ impl PlanetRenderer {
                 }),
             index_count: triangles.len() as u32,
             patches: Vec::new(),
+            spare: Vec::new(),
             offsets: offsets_buffer(gpu, 64),
             drawn: 0,
             globals,
         }
     }
 
-    pub fn add_patch(&mut self, gpu: &Gpu, center: WorldPos, vertices: &[PatchVertex]) {
-        let reach = vertices
-            .iter()
-            .map(|v| Vec3::from(v.offset).length())
-            .fold(0.0, f32::max);
-        self.patches.push(Patch {
+    pub fn add_patch(
+        &mut self,
+        gpu: &Gpu,
+        center: WorldPos,
+        vertices: &[PatchVertex],
+    ) -> PatchSlot {
+        let bytes: &[u8] = bytemuck::cast_slice(vertices);
+        let buffer = match self.spare.pop() {
+            Some(b) if b.size() == bytes.len() as u64 => b,
+            _ => gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("patch"),
+                size: bytes.len() as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+        };
+        gpu.queue.write_buffer(&buffer, 0, bytes);
+        let far = |v: &PatchVertex| Vec3::from(v.offset).length();
+        let reach = f64::from(vertices.iter().map(far).fold(0.0, f32::max));
+        let patch = Some(Patch {
             center,
-            reach: f64::from(reach),
-            vertices: gpu
-                .device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("patch"),
-                    contents: bytemuck::cast_slice(vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                }),
+            reach,
+            vertices: buffer,
         });
+        match self.patches.iter().position(Option::is_none) {
+            Some(i) => {
+                self.patches[i] = patch;
+                PatchSlot(i)
+            }
+            None => {
+                self.patches.push(patch);
+                PatchSlot(self.patches.len() - 1)
+            }
+        }
     }
 
-    pub fn clear(&mut self) {
-        self.patches.clear();
-    }
-
-    pub fn patch_count(&self) -> usize {
-        self.patches.len()
+    pub fn remove_patch(&mut self, slot: PatchSlot) {
+        if let Some(p) = self.patches[slot.0].take() {
+            self.spare.push(p.vertices);
+        }
     }
 
     /// Patches that were in sight in the last frame.
@@ -157,6 +219,7 @@ impl PlanetRenderer {
         view: &View,
         radius: f64,
         sun: DVec3,
+        patches: &[DrawPatch],
     ) {
         let lens = Lens::new(view, size);
         let center = WorldPos(DVec3::ZERO).relative_to(view.pos).0;
@@ -173,11 +236,19 @@ impl PlanetRenderer {
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));
 
         let sight = Sight::new(view, &lens, radius);
-        let visible: Vec<&Patch> = self.patches.iter().filter(|p| sight.reaches(p)).collect();
-        self.drawn = visible.len();
-        let offsets: Vec<[f32; 3]> = visible
+        let visible: Vec<(&Patch, &DrawPatch)> = patches
             .iter()
-            .map(|p| p.center.relative_to(view.pos).0.to_array())
+            .filter_map(|d| Some((self.patches.get(d.slot.0)?.as_ref()?, d)))
+            .filter(|(p, _)| sight.reaches(p))
+            .collect();
+        self.drawn = visible.len();
+        let offsets: Vec<PatchInstance> = visible
+            .iter()
+            .map(|(p, d)| PatchInstance {
+                offset: p.center.relative_to(view.pos).0.to_array(),
+                morph: d.morph,
+                fade: d.fade,
+            })
             .collect();
         let bytes: &[u8] = bytemuck::cast_slice(&offsets);
         if bytes.len() as u64 > self.offsets.size() {
@@ -194,7 +265,7 @@ impl PlanetRenderer {
                 pass.set_pipeline(&self.ground);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
-                for (i, p) in (0u32..).zip(&visible) {
+                for (i, (p, _)) in (0u32..).zip(&visible) {
                     pass.set_vertex_buffer(0, p.vertices.slice(..));
                     pass.draw_indexed(0..self.index_count, 0, i..i + 1);
                 }
@@ -251,7 +322,7 @@ impl Sight {
 fn offsets_buffer(gpu: &Gpu, patches: usize) -> wgpu::Buffer {
     gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("patch positions"),
-        size: patches as u64 * 12,
+        size: (patches * size_of::<PatchInstance>()) as u64,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })

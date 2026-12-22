@@ -32,7 +32,21 @@ const MOUNTAINS: Layers = Layers {
 const HILLS: Layers = Layers {
     subsystem: Subsystem::Hills,
     frequency: 60.0,
-    count: 17,
+    count: 5,
+    gain: 0.5,
+};
+/// Single mountains and their crests, from 40 km down to a few metres.
+const RANGES: Layers = Layers {
+    subsystem: Subsystem::Ranges,
+    frequency: 160.0,
+    count: 15,
+    gain: 0.49,
+};
+/// Hills one can walk over, from 7 km down to a few metres.
+const ROLLING: Layers = Layers {
+    subsystem: Subsystem::Rolling,
+    frequency: 900.0,
+    count: 13,
     gain: 0.5,
 };
 
@@ -69,11 +83,42 @@ impl Planet {
         belt.slope *= 2.6;
         let belt = belt.ridge(2.6) * land.smoothstep(-0.02, 0.16);
         let peaks = MOUNTAINS.sum(self.seed, direction, spacing, |n| n.ridge(1.7));
-        let mountains = belt * peaks * 3600.0;
+        let mountains = belt * peaks * 1700.0;
 
         let hills =
             HILLS.sum(self.seed, direction, spacing, raw) * (shelf * 220.0 + 40.0 + belt * 500.0);
-        base + mountains + hills
+
+        // Some regions are plains, others are broken country.
+        let seed = derive(self.seed, Subsystem::Roughness, 0);
+        let mut rough = gradient(direction * 14.0 + DVec3::splat(3.3), seed);
+        rough.slope *= 14.0;
+        let rough = rough.smoothstep(-0.15, 0.40);
+        let rolling =
+            ROLLING.sum(self.seed, direction, spacing, raw) * (rough * 110.0 + belt * 120.0 + 22.0);
+
+        let mut height = base + mountains + hills + rolling;
+        if belt.value > 0.0 {
+            height = height + self.ranges(direction, spacing) * belt * 3600.0;
+        }
+        height
+    }
+
+    /// Mountain crests, bent so that they wander instead of forming a net.
+    fn ranges(&self, direction: DVec3, spacing: f64) -> Field {
+        const FREQUENCY: f64 = 95.0;
+        const STRENGTH: f64 = 0.0045;
+        let mut bent = direction;
+        let mut bends = [Field::default(); 3];
+        for (i, b) in bends.iter_mut().enumerate() {
+            let seed = derive(self.seed, Subsystem::Ranges, 100 + i as u64);
+            *b = gradient(direction * FREQUENCY + DVec3::splat(7.1 * i as f64), seed) * STRENGTH;
+            b.slope *= FREQUENCY;
+            bent[i] += b.value;
+        }
+        let mut crests = RANGES.crests(self.seed, bent, spacing);
+        let s = crests.slope;
+        crests.slope = s + bends[0].slope * s.x + bends[1].slope * s.y + bends[2].slope * s.z;
+        crests
     }
 
     /// Direction the ground faces, given its height there.
@@ -116,7 +161,7 @@ mod tests {
                 "seed {seed}: land {:.0}%, {low:.0} m to {high:.0} m",
                 land * 100.0
             );
-            assert!((-9000.0..-3500.0).contains(&low) && (1500.0..10_000.0).contains(&high));
+            assert!((-9000.0..-3500.0).contains(&low) && (2500.0..11_000.0).contains(&high));
             shares.push(land);
         }
         assert!(
@@ -160,7 +205,7 @@ mod tests {
                 worst.max((planet.height(d, 5_000.0).value - planet.height(d, 1.0).value).abs());
         }
         assert!(
-            worst < 1200.0,
+            worst < 1500.0,
             "a mountain moved by {worst} m between levels of detail"
         );
     }

@@ -1,7 +1,10 @@
 //! Draws a real planet and checks the picture.
 
+use tc_coords::LocalFrame;
 use tc_render::{BackendChoice, OffscreenTarget};
+use tc_streaming::Settings;
 use tc_worldgen::Planet;
+use terracognita::camera::Camera;
 use terracognita::{headless, planet::PlanetWorld};
 
 const SIZE: (u32, u32) = (640, 360);
@@ -25,14 +28,42 @@ fn globe_is_closed_and_surrounded_by_space() {
         seed: 1,
         radius: tc_coords::EARTH_RADIUS,
     };
-    let mut world = PlanetWorld::new(&gpu, OffscreenTarget::FORMAT, planet, 2);
+    let settings = Settings {
+        max_level: 18,
+        quality: 3.5,
+        max_patches: 6000,
+        workers: 2,
+    };
+    let mut world = PlanetWorld::new(&gpu, OffscreenTarget::FORMAT, planet, settings);
     let camera = world.viewpoints[0].camera.clone();
     let view = camera.view(world.place(camera.pos).up, 60.0);
 
-    let empty = headless::draw_planet(&gpu, &mut world, &view, SIZE).unwrap();
-    world.generate_now(&gpu);
-    assert_eq!(world.renderer.patch_count(), world.patches_wanted());
+    let empty = headless::draw_sky(&gpu, &mut world, &view, SIZE).unwrap();
     let full = headless::draw_planet(&gpu, &mut world, &view, SIZE).unwrap();
+
+    // Looking down from any height, there must be ground in every single pixel.
+    let foot = world.viewpoints[4].camera.pos.0;
+    for height in [3.0, 40.0, 900.0, 15.0e3, 300.0e3] {
+        // From very high up, a flatter view would show the planet's edge.
+        let flat = if height > 1.0e5 { -62.0 } else { -45.0 };
+        for pitch in [-88.0, flat] {
+            let frame = LocalFrame::on_sphere(foot, foot.length());
+            let camera = Camera::new(&frame, frame.at(0.0, 0.0, height), 70.0, pitch, 1.0);
+            let view = camera.view(frame.up, 50.0);
+            let sky = headless::draw_sky(&gpu, &mut world, &view, SIZE).unwrap();
+            let ground = headless::draw_planet(&gpu, &mut world, &view, SIZE).unwrap();
+            let holes = sky
+                .chunks(4)
+                .zip(ground.chunks(4))
+                .filter(|(a, b)| a == b)
+                .count();
+            println!("from {height} m, {pitch} degrees: {holes} pixels without ground");
+            assert!(
+                holes <= 2,
+                "{holes} holes from {height} m at {pitch} degrees"
+            );
+        }
+    }
 
     // Pixels that the ground changed: one solid disc, without holes.
     let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);

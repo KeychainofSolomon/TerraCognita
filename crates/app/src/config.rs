@@ -14,6 +14,7 @@ pub struct Config {
     pub graphics: Graphics,
     pub camera: Camera,
     pub planet: Planet,
+    pub terrain: Terrain,
     pub scene: Scene,
     pub benchmark: Benchmark,
 }
@@ -61,8 +62,15 @@ pub struct Camera {
 #[serde(deny_unknown_fields)]
 pub struct Planet {
     pub seed: u64,
-    pub detail: u8,
     pub radius: f64,
+    pub gravity: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Terrain {
+    pub quality: f64,
+    pub memory_mb: u32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -101,7 +109,12 @@ impl Config {
     pub fn parse(text: &str) -> Result<Self, String> {
         // Settings missing from an older file keep their built-in values.
         let mut table: toml::Table = toml::from_str(DEFAULT_TEXT).map_err(|e| e.to_string())?;
-        overlay(&mut table, toml::from_str(text).map_err(|e| e.to_string())?);
+        let mut own: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
+        // No longer used; still present in files from version 0.2.
+        if let Some(toml::Value::Table(planet)) = own.get_mut("planet") {
+            planet.remove("detail");
+        }
+        overlay(&mut table, own);
         let c: Config = table.try_into().map_err(|e| e.to_string())?;
         let check = |ok: bool, name: &str, range: &str| {
             if ok {
@@ -134,6 +147,21 @@ impl Config {
             (1.0e3..=1.0e8).contains(&c.planet.radius),
             "radius",
             "between 1000 and 100000000",
+        )?;
+        check(
+            (0.1..=100.0).contains(&c.planet.gravity),
+            "gravity",
+            "between 0.1 and 100",
+        )?;
+        check(
+            (3.0..=10.0).contains(&c.terrain.quality),
+            "quality",
+            "between 3 and 10",
+        )?;
+        check(
+            (256..=16384).contains(&c.terrain.memory_mb),
+            "memory_mb",
+            "between 256 and 16384",
         )?;
         check(
             c.scene.blocks <= 1_000_000,
@@ -199,7 +227,7 @@ mod tests {
 
     #[test]
     fn settings_from_an_older_version_still_work() {
-        let c = Config::parse("[window]\nwidth = 800\n").unwrap();
+        let c = Config::parse("[window]\nwidth = 800\n[planet]\ndetail = 4\n").unwrap();
         assert_eq!(
             (c.window.width, c.window.height, c.planet.seed),
             (800, 900, 1)

@@ -1,3 +1,8 @@
-# Build the Windows program without needing the Visual C++ runtime to be installed.
+# x86-64-v3: processors with AVX2, from about 2013 (Intel) and 2015 (AMD).
+# Ground is made about 1.6 times faster, and with exactly the same results.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+# crt-static: no need to install the Visual C++ runtime.
+rustflags = ["-C", "target-feature=+crt-static", "-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3"]

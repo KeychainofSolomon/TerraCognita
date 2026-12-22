@@ -8,7 +8,7 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 | **1. Planet** *(in progress)* | A seeded planet, viewable from orbit down to walking on it, streamed in the background. Ends with a style experiment, see [art-direction.md](art-direction.md) |
 | **2. Geology** | World atlas: plates, mountains, erosion, rivers, rock types, and the sea floor. See [research](research/geology.md) |
 | **3. Climate** | Temperature, rain, soil, biomes, simple weather, ocean temperature and currents |
-| **4. Flora** | Procedural plants and forests, on land and under water |
+| **4. Flora** | Procedural plants and forests, on land and under water. See the [flora plan](flora.md) |
 | **5. Observer** | Occlusion, prediction, separate budgets |
 | **6. Multi-scale view** | Third-person and regional cameras, full atmosphere, diving |
 | **7. Style** | Hatching, stippling, palettes at every scale |
@@ -72,20 +72,46 @@ Each step ends with something that runs.
 | 1 | Seeds, hash and noise of our own | Stored checksums match on Windows and Linux | Done |
 | 2 | Cube-sphere and patch identities | Neighbours are correct across all 12 cube edges and 8 corners | Done |
 | 3 | A whole planet at fixed detail | A globe with continents and sea, seen from orbit | Done |
-| 4 | Detail that follows the camera | Fly from orbit to the ground without cracks | Next |
-| 5 | Background generation with priorities, cancelling and a memory limit | Fast flight never freezes the picture | Begun: background work and cancelling |
-| 6 | Smooth detail changes | No visible popping on a recorded flight | |
-| 7 | Round-planet camera and walking on terrain | Walk around the pole without the view flipping | Begun: the camera flies around the planet and over the poles |
-| 8 | Sun, haze, sky from orbit, driver reset recovery | Day and night sides visible | Begun: sun, night side and air |
-| 9 | Style experiment | Test views in two palettes and one engraving style | |
+| 4 | Detail that follows the camera | Fly from orbit to the ground without cracks | Done |
+| 5 | Background generation with priorities, cancelling and a memory limit | Fast flight never freezes the picture | Done; to be confirmed on the PC |
+| 6 | Smooth detail changes | No visible popping on a recorded flight | Built; to be judged by eye on the PC |
+| 7 | Round-planet camera and walking on terrain | Walk around the pole without the view flipping | Done |
+| 8 | Sun, haze, sky from orbit, driver reset recovery | Day and night sides visible | Sun, sky, mist done. Driver recovery open |
+| 9 | Style experiment | Test views in two palettes and one engraving style | Next |
+
+### Requirement: detail must keep up
+
+At 130 km/h near the ground, detail must always be ready before it can be seen. Every later phase has to pass this again.
+
+First result, on the build machine with **one** worker (the PC has more), 10 seconds each:
+
+| Travelling | Detail ready in time |
+|---|---|
+| Galloping horse, 50 km/h | Always |
+| Car, 130 km/h | Always |
+| Race car, 300 km/h | Always |
+| Airliner, 900 km/h at 11 km | Always |
+| Low jet, 1,000 km/h at 100 m | No: late in 95% of frames. The ground stays coarser for a moment; the picture does not stop |
+
+The benchmark in the program repeats this on the PC.
+
+### Checked automatically
+
+- From 3 m to 300 km up, looking down shows no pixel without ground.
+- A patch that has taken its parent's shape lies on it to within 1 cm.
+- Drawn patches cover the ground exactly once.
+- The generated world is identical on Windows and Linux.
 
 ### Known problems and limits
 
-- The ground has one point every 10 km, so it is only meant to be seen from high up. The camera stops 5 km above it. Step 4 removes both limits.
-- Continents and mountains are layered noise, not geology. That is Phase 2.
-- Colours follow height and latitude only. That is Phase 3.
-- Slopes are drawn steeper from far away, and the air is thicker than on Earth, so that both can be seen from orbit. Both are choices of style.
+- Jumping straight from orbit to the ground takes some seconds to become sharp. Flying down gives the engine more time.
+- The ground has shape but no surface: no texture, stones or plants. It looks like smooth clay up close.
+- Mountains are layered noise, not geology. No valleys carved by rivers. That is Phase 2.
+- Colours follow height, slope and latitude only. That is Phase 3.
+- The sea is flat and solid; one can walk on it.
+- No shadows yet.
 - If the graphics driver resets, the program logs it but does not recover.
+- Needs a processor with AVX2 (about 2013 or later for Intel, 2015 for AMD).
 
 ### How it works
 

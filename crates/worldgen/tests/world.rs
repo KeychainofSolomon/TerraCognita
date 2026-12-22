@@ -16,7 +16,7 @@ fn checksum(p: &PatchData) -> u64 {
             .offset
             .iter()
             .chain(&point.normal)
-            .chain([&point.height])
+            .chain([&point.height, &point.parent_height])
         {
             for b in v.to_le_bytes() {
                 h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
@@ -41,8 +41,8 @@ fn world_matches_stored_checksum() {
         .into_iter()
         .map(|id| checksum(&PatchData::generate(&EARTH, id)))
         .fold(0u64, |a, b| a.rotate_left(7) ^ b);
-    assert_eq!(tc_worldgen::GENERATOR_VERSION, 1);
-    assert_eq!(total, 0x05ae_b12f_edac_c8ba, "checksum is now {total:#x}");
+    assert_eq!(tc_worldgen::GENERATOR_VERSION, 2);
+    assert_eq!(total, 0x72bc_8756_bd46_6839, "checksum is now {total:#x}");
 }
 
 #[test]
@@ -119,9 +119,41 @@ fn triangles_face_away_from_the_planet() {
     let triangles = PatchData::triangles();
     for id in PatchId::all(1) {
         let p = PatchData::generate(&EARTH, id);
-        for t in triangles.chunks(3).step_by(97) {
+        let surface = (PATCH_CELLS * PATCH_CELLS * 6) as usize;
+        for t in triangles[..surface].chunks(3).step_by(97) {
             let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(p.points[usize::from(i)].offset));
             assert!((b - a).cross(c - a).dot(p.center.as_vec3()) > 0.0, "{id:?}");
+        }
+        // Curtains face away from the middle of the patch.
+        for t in triangles[surface..].chunks(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(p.points[usize::from(i)].offset));
+            assert!((b - a).cross(c - a).dot(a + b + c) > 0.0, "{id:?} {t:?}");
+        }
+    }
+}
+
+/// A patch that has fully taken its parent's shape must lie exactly on it.
+#[test]
+fn patches_can_take_their_parents_shape() {
+    let n = PATCH_CELLS;
+    for parent in PatchId::all(9).step_by(171_717) {
+        let coarse = PatchData::generate(&EARTH, parent);
+        for (k, child) in parent.children().into_iter().enumerate() {
+            let fine = PatchData::generate(&EARTH, child);
+            let (di, dj) = ((k as u32 % 2) * n / 2, (k as u32 / 2) * n / 2);
+            for j in (0..=n).step_by(2) {
+                for i in (0..=n).step_by(2) {
+                    let p = fine.points[(j * (n + 1) + i) as usize];
+                    let q = coarse.points[((dj + j / 2) * (n + 1) + di + i / 2) as usize];
+                    let at = |c: DVec3, o: [f32; 3]| c + Vec3::from(o).as_dvec3();
+                    let morphed =
+                        at(fine.center, p.offset) + Vec3::from(p.parent_offset).as_dvec3();
+                    let gap = (morphed - at(coarse.center, q.offset)).length();
+                    assert!(gap < 0.01, "{child:?} {i} {j}: {gap} m");
+                    let turn = Vec3::from(p.parent_normal).distance(Vec3::from(q.normal));
+                    assert!(turn < 1e-5, "{child:?} {i} {j}: {turn}");
+                }
+            }
         }
     }
 }

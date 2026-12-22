@@ -7,7 +7,7 @@ use tc_worldgen::Planet;
 use terracognita::config::Config;
 use terracognita::scene::TestScene;
 use terracognita::window::{self, Mode};
-use terracognita::{benchmark, headless, planet, platform};
+use terracognita::{benchmark, headless, planet, platform, speed_test};
 
 const LOG_FILE: &str = "terracognita.log";
 const USAGE: &str = "\
@@ -16,6 +16,7 @@ TerraCognita
   (no options)               open the window
   --backend dx12|vulkan      use this graphics system
   --benchmark                compare the graphics systems and save the result
+  --speed-test               check that ground detail keeps up with travelling
   --screenshots <folder>     save pictures without opening a window";
 
 struct Arguments {
@@ -27,6 +28,7 @@ enum Action {
     Open,
     Benchmark,
     BenchmarkRun(String),
+    SpeedTest,
     Screenshots(PathBuf),
 }
 
@@ -49,6 +51,7 @@ fn arguments() -> Result<Arguments, String> {
         match a.as_str() {
             "--backend" => parsed.backend = Some(backend(&value()?)?),
             "--benchmark" => parsed.action = Action::Benchmark,
+            "--speed-test" => parsed.action = Action::SpeedTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--screenshots" => parsed.action = Action::Screenshots(value()?.into()),
             _ => return Err(format!("Unknown option \"{a}\".\n\n{USAGE}")),
@@ -90,13 +93,18 @@ fn start_log(folder: &Path, append: bool) {
 
 fn run(args: Arguments, folder: &Path) -> Result<(), String> {
     let config = Config::load(folder)?;
-    planet::start_workers();
+
     let choice = args.backend.unwrap_or(config.graphics.backend.into());
     match args.action {
         Action::Open => window::run(config, choice, Mode::Interactive, folder.into()),
         Action::Benchmark => {
-            println!("{}", benchmark::run_all(folder)?);
+            println!("{}", benchmark::run_all(folder, &config)?);
             Ok(())
+        }
+        Action::SpeedTest => {
+            let text = speed_test::report(&config, 10.0);
+            tracing::info!("\n{text}");
+            std::fs::write(folder.join("speed-test.txt"), text).map_err(|e| e.to_string())
         }
         Action::BenchmarkRun(name) => {
             let out = folder.join(format!("benchmark-{name}.tmp"));
@@ -110,13 +118,8 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
                 seed: config.planet.seed,
                 radius: config.planet.radius,
             };
-            headless::planet_screenshots(
-                &gpu,
-                planet,
-                config.planet.detail,
-                config.camera.field_of_view,
-                &to,
-            )
+            let settings = planet::streaming_settings(&planet, &config.terrain);
+            headless::planet_screenshots(&gpu, planet, settings, config.camera.field_of_view, &to)
         }
     }
 }

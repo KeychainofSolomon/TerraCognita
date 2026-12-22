@@ -15,9 +15,9 @@ pub enum WorldData {
     Planet {
         seed: u64,
         patches: usize,
-        wanted: usize,
+        missing: usize,
         drawn: usize,
-        spacing: f64,
+        spacing: Option<f64>,
     },
     Test {
         objects: usize,
@@ -48,6 +48,7 @@ pub struct Controls {
     pub vsync: bool,
     pub viewpoint: Option<usize>,
     pub run_benchmark: bool,
+    pub walking: bool,
     pub world: WorldKind,
     pub seed_text: String,
     pub new_seed: Option<u64>,
@@ -120,22 +121,19 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                 WorldData::Planet {
                     seed,
                     patches,
-                    wanted,
+                    missing,
                     drawn,
                     spacing,
                 } => {
                     planet_controls(ui, c, seed);
-                    if patches < wanted {
-                        ui.add(
-                            egui::ProgressBar::new(patches as f32 / wanted as f32)
-                                .text(format!("Generating: {patches} of {wanted} patches")),
-                        );
-                    } else {
-                        ui.label(format!(
-                            "{drawn} of {wanted} patches in sight, a point every {}",
-                            distance(spacing)
-                        ));
-                    }
+                    ui.checkbox(&mut c.walking, "Walk (G)");
+                    ui.label(match spacing {
+                        Some(s) => format!("Ground below: a point every {}", distance(s)),
+                        None => "Ground below: being made".into(),
+                    });
+                    ui.label(format!(
+                        "Patches: {drawn} drawn, {patches} kept, {missing} in the making"
+                    ));
                 }
                 WorldData::Test { objects } => {
                     ui.label(format!("Objects: {objects}"));
@@ -151,7 +149,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     }
                 }
             });
-            if ui.button("Run benchmark (about 30 seconds)").clicked() {
+            if ui.button("Run benchmark (about a minute)").clicked() {
                 c.run_benchmark = true;
             }
             ui.collapsing("Controls", |ui| {
@@ -161,7 +159,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     "E / Q: up / down",
                     "Mouse wheel: faster / slower",
                     "Shift: five times faster",
-                    "1 to 4: jump to a viewpoint",
+                    "1 to 5: jump to a viewpoint",
+                    "G: walk or fly",
+                    "Space: jump (walking) or rise (flying)",
                     "T: planet or test scene",
                     "F1: hide this panel",
                     "F11: full screen",

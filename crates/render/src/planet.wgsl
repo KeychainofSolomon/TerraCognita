@@ -12,6 +12,7 @@ struct Globals {
 };
 @group(0) @binding(0) var<uniform> g: Globals;
 
+const MIST_HEIGHT = 900.0;
 const AIR_HEIGHT = 42000.0; // thicker than on Earth, so that it can be seen from far away
 
 struct Ground {
@@ -32,15 +33,23 @@ fn unpack_direction(p: vec2f) -> vec3f {
 @vertex
 fn vs_ground(
     @location(0) offset: vec3f,
-    @location(1) normal: vec2f,
-    @location(2) height: f32,
-    @location(3) patch_center: vec3f,
+    @location(1) height: f32,
+    @location(2) normal: vec2f,
+    @location(3) parent_normal: vec2f,
+    @location(4) parent: vec4f,
+    @location(5) patch_center: vec3f,
+    @location(6) morph: vec2f,
+    @location(7) fade: f32,
 ) -> Ground {
     var out: Ground;
-    out.rel = patch_center + offset;
+    let own = patch_center + offset;
+    // Slide into the coarser shape with distance, so that detail never pops.
+    let far = clamp((length(own) - morph.x) / (morph.y - morph.x), 0.0, 1.0);
+    let share = max(far, fade);
+    out.rel = own + parent.xyz * share;
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
-    out.normal = unpack_direction(normal);
-    out.height = height;
+    out.normal = mix(unpack_direction(normal), unpack_direction(parent_normal), share);
+    out.height = height + parent.w * share;
     return out;
 }
 
@@ -65,7 +74,7 @@ fn land_color(height: f32, up: vec3f, steep: f32) -> vec3f {
     c = mix(c, vec3f(0.20, 0.135, 0.070), dry * 0.6 * (1.0 - smoothstep(1200.0, 2600.0, height)));
     let snow_line = mix(5600.0, -700.0, smoothstep(0.25, 0.95, pole));
     c = mix(c, snow, smoothstep(snow_line, snow_line + 900.0, height));
-    return mix(c, stone * 0.7, steep * 0.5);
+    return mix(c, stone * 0.62, steep);
 }
 
 @fragment
@@ -90,12 +99,22 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     } else {
         // Real slopes vanish at this distance, so relief is drawn steeper from
         // far away, as on a printed map.
-        let relief = mix(1.0, 17.0, smoothstep(2.0e4, 2.0e6, distance));
+        let relief = mix(1.0, 14.0, smoothstep(1.0e5, 4.0e6, distance));
         let n = normalize(up + (normalize(in.normal) - up) * relief);
-        let steep = 1.0 - clamp(dot(n, up), 0.0, 1.0);
+        let slope = 1.0 - clamp(dot(normalize(in.normal), up), 0.0, 1.0);
+        let steep = max(smoothstep(0.05, 0.20, slope), 0.5 * (1.0 - clamp(dot(n, up), 0.0, 1.0)));
         let light = max(dot(n, sun), 0.0) * day;
         color = land_color(in.height, up, steep) * (light * vec3f(2.05, 1.78, 1.42) + vec3f(0.035, 0.055, 0.085));
     }
+
+    // Mist lies in the lowest air and thickens towards the horizon.
+    let h0 = max(g.misc.x, 0.0) / MIST_HEIGHT;
+    let h1 = max(in.height, 0.0) / MIST_HEIGHT;
+    let rise = h1 - h0;
+    var density = exp(-h0);
+    if (abs(rise) > 0.001) { density = (exp(-h0) - exp(-h1)) / rise; }
+    let mist = 1.0 - exp(-distance * max(density, 0.0) / 26000.0);
+    color = mix(color, air_color(up) * 0.9, mist * 0.92);
 
     // Looking through more air towards the planet's edge.
     let slant = 1.0 / max(dot(up, to_eye), 0.06);
@@ -148,12 +167,18 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     // How much air the view passes through.
     let low = select(g.misc.x, length(nearest) - radius, ahead > 0.0);
     var path = 0.5 + 0.5 * smoothstep(0.0, 0.05, ahead / radius);
-    if (ahead < 0.0) { path = 0.5 / (1.0 - 12.0 * ahead / length(c)); }
+    if (ahead < 0.0) { path = 0.5 / (1.0 - 6.0 * ahead / length(c)); }
     let air = 1.0 - exp(-2.2 * path * exp(-max(low, 0.0) / AIR_HEIGHT));
 
     let sun = dot(dir, g.sun.xyz);
     let disc = smoothstep(0.99985, 0.99992, sun) * 6.0 + pow(max(sun, 0.0), 900.0) * 0.5;
     var space = stars(dir, fwidth(in.dir.x) + fwidth(in.dir.y)) + vec3f(1.0, 0.86, 0.66) * disc;
     space += vec3f(0.0022, 0.0020, 0.0042);
-    return vec4f(space * (1.0 - air) + air_color(up) * air, 1.0);
+    // By day, the lit air outshines the stars.
+    let here = normalize(-c);
+    let lit = 1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / AIR_HEIGHT);
+    let glare = vec3f(1.0, 0.86, 0.66) * disc;
+    let glow = vec3f(0.42, 0.26, 0.14) * pow(max(sun, 0.0), 12.0) * min(lit, 1.0) * 0.5;
+    let seen = (space - glare) * (1.0 - min(lit, 1.0)) + glare;
+    return vec4f(seen * (1.0 - air) + air_color(up) * air + glow, 1.0);
 }

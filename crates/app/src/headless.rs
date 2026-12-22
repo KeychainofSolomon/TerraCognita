@@ -4,6 +4,7 @@ use crate::planet::PlanetWorld;
 use crate::scene::{TestScene, VIEWPOINTS};
 use std::path::Path;
 use tc_render::{BackendChoice, Gpu, OffscreenTarget, Precision, Renderer, SceneTarget, View};
+use tc_streaming::Settings;
 use tc_worldgen::Planet;
 
 pub fn open(choice: BackendChoice, strict: bool) -> Result<Gpu, String> {
@@ -38,8 +39,36 @@ pub fn draw(
     target.read(gpu)
 }
 
-/// Draws one picture of a planet whose patches are ready.
+/// Draws one picture of a planet, once all its ground is ready.
 pub fn draw_planet(
+    gpu: &Gpu,
+    world: &mut PlanetWorld,
+    view: &View,
+    size: (u32, u32),
+) -> Result<Vec<u8>, String> {
+    let target = OffscreenTarget::new(gpu, size);
+    let mut scene_target = SceneTarget::new(gpu, OffscreenTarget::FORMAT);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    world.settle(gpu, view.pos);
+    let patches = world.draw_list();
+    let (radius, sun) = (world.planet.radius, world.sun);
+    world.renderer.draw(
+        gpu,
+        &mut scene_target,
+        &mut encoder,
+        &target.view,
+        size,
+        view,
+        radius,
+        sun,
+        &patches,
+    );
+    gpu.queue.submit([encoder.finish()]);
+    target.read(gpu)
+}
+
+/// The same picture without any ground.
+pub fn draw_sky(
     gpu: &Gpu,
     world: &mut PlanetWorld,
     view: &View,
@@ -58,6 +87,7 @@ pub fn draw_planet(
         view,
         radius,
         sun,
+        &[],
     );
     gpu.queue.submit([encoder.finish()]);
     target.read(gpu)
@@ -67,26 +97,25 @@ pub fn draw_planet(
 pub fn planet_screenshots(
     gpu: &Gpu,
     planet: Planet,
-    level: u8,
+    settings: Settings,
     fov: f32,
     folder: &Path,
 ) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let mut world = PlanetWorld::new(gpu, OffscreenTarget::FORMAT, planet, level);
-    let start = std::time::Instant::now();
-    world.generate_now(gpu);
-    tracing::info!(
-        "generated {} patches in {:.2} s",
-        world.patches_wanted(),
-        start.elapsed().as_secs_f32()
-    );
+    let mut world = PlanetWorld::new(gpu, OffscreenTarget::FORMAT, planet, settings);
     for i in 0..world.viewpoints.len() {
+        let start = std::time::Instant::now();
         let camera = &world.viewpoints[i].camera;
         let view = camera.view(world.place(camera.pos).up, fov);
         let pixels = draw_planet(gpu, &mut world, &view, (1600, 900))?;
         let name = format!("planet-{}-view-{}.png", planet.seed, i + 1);
         save_png(&folder.join(&name), (1600, 900), &pixels)?;
-        tracing::info!("saved {name}");
+        tracing::info!(
+            "saved {name}: {} patches kept, {} drawn, {:.2} s",
+            world.patches_kept(),
+            world.renderer.patches_drawn(),
+            start.elapsed().as_secs_f32()
+        );
     }
     Ok(())
 }

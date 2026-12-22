@@ -141,6 +141,27 @@ impl PatchId {
         }
     }
 
+    /// The patch of a level that a direction from the planet's centre passes through.
+    pub fn containing(direction: DVec3, level: u8) -> PatchId {
+        let along = |a: I64Vec3| direction.dot(a.as_dvec3());
+        let face = Face::ALL
+            .into_iter()
+            .max_by(|a, b| along(a.axes()[0]).total_cmp(&along(b.axes()[0])))
+            .expect("there are six faces");
+        let [out, u, v] = face.axes();
+        let n = 1u32 << level;
+        let index = |axis: I64Vec3| {
+            let t = libm::atan(along(axis) / along(out)) / std::f64::consts::FRAC_PI_4;
+            (((t + 1.0) * 0.5 * f64::from(n)) as u32).min(n - 1)
+        };
+        PatchId {
+            face,
+            level,
+            x: index(u),
+            y: index(v),
+        }
+    }
+
     /// Direction from the planet's centre to a point in this patch, where
     /// `i` and `j` run from 0 to `cells`.
     pub fn direction(self, i: u32, j: u32, cells: u32) -> DVec3 {
@@ -210,6 +231,21 @@ mod tests {
                 seen.sort();
                 seen.dedup();
                 assert_eq!(seen.len(), 4, "four different neighbours of {id:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_patch_contains_its_own_middle() {
+        for level in [0, 1, 3, 11, 18] {
+            for id in PatchId::all(level.min(3)) {
+                let id = PatchId {
+                    level,
+                    x: id.x << (level - level.min(3)),
+                    y: id.y << (level - level.min(3)),
+                    ..id
+                };
+                assert_eq!(PatchId::containing(id.direction(1, 1, 2), level), id);
             }
         }
     }

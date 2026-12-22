@@ -55,6 +55,11 @@ pub struct Camera {
     velocity: DVec3,
     /// Metres per second.
     pub speed: f64,
+    /// Metres per second while walking.
+    pub walk_speed: f64,
+    /// Rising (or falling, if negative), in metres per second.
+    vertical: f64,
+    grounded: bool,
 }
 
 impl Camera {
@@ -67,6 +72,9 @@ impl Camera {
             pitch: pitch.to_radians().clamp(-MAX_PITCH, MAX_PITCH),
             velocity: DVec3::ZERO,
             speed,
+            walk_speed: 1.8,
+            vertical: 0.0,
+            grounded: false,
         }
     }
 
@@ -108,6 +116,52 @@ impl Camera {
         if height < floor {
             self.pos = self.pos.offset(up * (floor - height));
             self.velocity -= up * self.velocity.dot(up).min(0.0);
+        }
+        self.level(up);
+    }
+
+    /// Walks over the ground, falling when there is none. `gravity` is in m/s².
+    pub fn walk(
+        &mut self,
+        input: &Input,
+        dt: f64,
+        gravity: f64,
+        place: impl Fn(WorldPos) -> Place,
+    ) {
+        let up = place(self.pos).up;
+        self.level(up);
+        let right = self.heading.cross(up);
+        self.heading = self.heading * input.yaw.cos() + right * input.yaw.sin();
+        let right = self.heading.cross(up);
+        self.pitch = (self.pitch + input.pitch).clamp(-MAX_PITCH, MAX_PITCH);
+        self.walk_speed = (self.walk_speed * 1.25f64.powf(input.speed_steps)).clamp(0.5, 150.0);
+
+        let mut wish = right * input.right + self.heading * input.forward;
+        if wish.length_squared() > 1.0 {
+            wish = wish.normalize();
+        }
+        wish *= self.walk_speed * if input.fast { 2.5 } else { 1.0 };
+        let keep = (-dt / SMOOTHING).exp();
+        let level = self.velocity - up * self.velocity.dot(up);
+        self.velocity = wish + (level - wish) * keep;
+        let step = self.velocity * dt;
+        self.pos = self.pos.offset(step);
+
+        if self.grounded && input.up > 0.0 {
+            self.vertical = (gravity * 2.4).sqrt(); // jumps 1.2 m high
+            self.grounded = false;
+        }
+        self.vertical -= gravity * dt;
+        self.pos = self.pos.offset(up * self.vertical * dt);
+        let Place { up, height, floor } = place(self.pos);
+        // Follow the ground downhill instead of hopping from bump to bump.
+        let sticks = self.grounded && height - floor < 0.3 + step.length();
+        if height <= floor || sticks {
+            self.pos = self.pos.offset(up * (floor - height));
+            self.vertical = 0.0;
+            self.grounded = true;
+        } else {
+            self.grounded = false;
         }
         self.level(up);
     }
@@ -250,5 +304,38 @@ mod tests {
             c.pos.0.normalize().dot(start.up) < -0.5,
             "reached the far side"
         );
+    }
+
+    #[test]
+    fn walking_follows_the_ground_and_falls() {
+        let radius = 1.0e6;
+        let ground = |p: WorldPos| 40.0 * (p.0.x / 300.0).sin();
+        let place = |p: WorldPos| Place {
+            up: p.0.normalize(),
+            height: p.0.length() - radius - ground(p),
+            floor: EYE_HEIGHT,
+        };
+        let f = LocalFrame::on_sphere(DVec3::new(0.0, 0.2, 1.0), radius);
+        let mut c = Camera::new(&f, f.at(0.0, 0.0, 100.0), 90.0, 0.0, 1.0);
+        // A 98 m fall takes about four and a half seconds.
+        let mut seconds = 0.0;
+        while !c.grounded {
+            c.walk(&Input::default(), 0.01, 9.81, place);
+            seconds += 0.01;
+        }
+        assert!((4.2..4.8).contains(&seconds), "{seconds}");
+        c.walk_speed = 36.0;
+        let input = Input {
+            forward: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..6000 {
+            c.walk(&input, 0.01, 9.81, place);
+            assert!(
+                (place(c.pos).height - EYE_HEIGHT).abs() < 1e-3,
+                "left the ground"
+            );
+        }
+        assert!(f.local(c.pos).x > 1500.0);
     }
 }

@@ -22,6 +22,9 @@ pub enum Subsystem {
     MountainBelts = 3,
     Mountains = 4,
     Hills = 5,
+    Ranges = 6,
+    Rolling = 7,
+    Roughness = 8,
 }
 
 /// The seed for one part of one world.
@@ -32,11 +35,27 @@ pub const fn derive(world_seed: u64, subsystem: Subsystem, index: u64) -> u64 {
     mix(b.wrapping_add(index.wrapping_mul(STEP)))
 }
 
-/// Scrambled bits for a point on a whole-number grid.
+const STEPS: [u64; 3] = [
+    0x9e37_79b9_7f4a_7c15,
+    0xc2b2_ae3d_27d4_eb4f,
+    0x1656_67b1_9e37_79f9,
+];
+
+/// Address of a point on a whole-number grid. Pass it through [`mix`] for random bits.
 #[inline]
-pub fn at(seed: u64, x: i64, y: i64, z: i64) -> u64 {
-    mix(seed
-        .wrapping_add((x as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
-        .wrapping_add((y as u64).wrapping_mul(0xc2b2_ae3d_27d4_eb4f))
-        .wrapping_add((z as u64).wrapping_mul(0x1656_67b1_9e37_79f9)))
+pub const fn lattice(seed: u64, x: i64, y: i64, z: i64) -> u64 {
+    seed.wrapping_add((x as u64).wrapping_mul(STEPS[0]))
+        .wrapping_add((y as u64).wrapping_mul(STEPS[1]))
+        .wrapping_add((z as u64).wrapping_mul(STEPS[2]))
 }
+
+/// What to add to an address for each corner of a grid cell, numbered in binary: z, y, x.
+pub const CORNERS: [u64; 8] = {
+    let mut out = [0; 8];
+    let mut i = 0;
+    while i < 8 {
+        out[i] = lattice(0, (i & 1) as i64, (i >> 1 & 1) as i64, (i >> 2) as i64);
+        i += 1;
+    }
+    out
+};

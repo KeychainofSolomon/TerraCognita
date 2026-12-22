@@ -19,29 +19,55 @@ const GRADIENTS: [DVec3; 16] = [
 pub fn gradient(p: DVec3, seed: u64) -> Field {
     let cell = DVec3::new(p.x.floor(), p.y.floor(), p.z.floor());
     let f = p - cell;
-    let (ix, iy, iz) = (cell.x as i64, cell.y as i64, cell.z as i64);
+    // The corners of the cell around the point, numbered in binary: z, y, x.
+    let base = seed::lattice(seed, cell.x as i64, cell.y as i64, cell.z as i64);
+    let mut slopes = [DVec3::ZERO; 8];
+    let mut values = [0.0; 8];
+    for corner in 0..8 {
+        let g = GRADIENTS[(seed::mix(base.wrapping_add(seed::CORNERS[corner])) >> 60) as usize];
+        let d = DVec3::new(
+            f.x - (corner & 1) as f64,
+            f.y - (corner >> 1 & 1) as f64,
+            f.z - (corner >> 2) as f64,
+        );
+        slopes[corner] = g;
+        values[corner] = g.x * d.x + g.y * d.y + g.z * d.z;
+    }
     let fade = |t: f64| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
     let fade_slope = |t: f64| 30.0 * t * t * (t * (t - 2.0) + 1.0);
-    let (ux, uy, uz) = (fade(f.x), fade(f.y), fade(f.z));
-    let (dx, dy, dz) = (fade_slope(f.x), fade_slope(f.y), fade_slope(f.z));
-    let wx = [(1.0 - ux, -dx), (ux, dx)];
-    let wy = [(1.0 - uy, -dy), (uy, dy)];
-    let wz = [(1.0 - uz, -dz), (uz, dz)];
-    let mut out = Field::default();
-    for (k, &(cz, sz)) in wz.iter().enumerate() {
-        for (j, &(cy, sy)) in wy.iter().enumerate() {
-            for (i, &(cx, sx)) in wx.iter().enumerate() {
-                let bits = seed::at(seed, ix + i as i64, iy + j as i64, iz + k as i64);
-                let g = GRADIENTS[(bits >> 60) as usize];
-                let d = f - DVec3::new(i as f64, j as f64, k as f64);
-                let v = g.x * d.x + g.y * d.y + g.z * d.z;
-                let w = cx * cy * cz;
-                out.value += v * w;
-                out.slope += g * w + DVec3::new(sx * cy * cz, cx * sy * cz, cx * cy * sz) * v;
-            }
-        }
+    let u = DVec3::new(fade(f.x), fade(f.y), fade(f.z));
+
+    // Blend along x, then y, then z, keeping the differences for the slope.
+    let v = values;
+    let along_x = [v[1] - v[0], v[3] - v[2], v[5] - v[4], v[7] - v[6]];
+    let x = [
+        v[0] + along_x[0] * u.x,
+        v[2] + along_x[1] * u.x,
+        v[4] + along_x[2] * u.x,
+        v[6] + along_x[3] * u.x,
+    ];
+    let along_y = [x[1] - x[0], x[3] - x[2]];
+    let y = [x[0] + along_y[0] * u.y, x[2] + along_y[1] * u.y];
+    let along_z = y[1] - y[0];
+    let blend = |a: f64, b: f64, t: f64| a + (b - a) * t;
+    let turning = DVec3::new(
+        fade_slope(f.x)
+            * blend(
+                blend(along_x[0], along_x[1], u.y),
+                blend(along_x[2], along_x[3], u.y),
+                u.z,
+            ),
+        fade_slope(f.y) * blend(along_y[0], along_y[1], u.z),
+        fade_slope(f.z) * along_z,
+    );
+    let mix = |a: DVec3, b: DVec3, t: f64| a + (b - a) * t;
+    let s = slopes;
+    let low = mix(mix(s[0], s[1], u.x), mix(s[2], s[3], u.x), u.y);
+    let high = mix(mix(s[4], s[5], u.x), mix(s[6], s[7], u.x), u.y);
+    Field {
+        value: y[0] + along_z * u.z,
+        slope: mix(low, high, u.z) + turning,
     }
-    out
 }
 
 /// Several layers of noise, each finer and weaker than the last.
@@ -56,11 +82,26 @@ pub struct Layers {
 }
 
 impl Layers {
-    /// Adds the layers up after passing each through `shape`.
+    /// One layer of noise at `p`, and how much of it to keep.
     ///
     /// Layers too fine for points `spacing` radii apart are faded out. A
     /// distant view is therefore a smoothed version of the near one, rather
-    /// than a different landscape.
+    /// than a different landscape. `None` when nothing finer is left.
+    fn layer(&self, world_seed: u64, p: DVec3, spacing: f64, layer: u32) -> Option<(Field, f64)> {
+        let frequency = self.frequency * f64::from(1u32 << layer);
+        let keep = visible(1.0 / (frequency * spacing));
+        if keep <= 0.0 {
+            return None;
+        }
+        let seed = seed::derive(world_seed, self.subsystem, u64::from(layer));
+        // Shift each layer, so that their grids never line up.
+        let shift = DVec3::new(0.317, 0.541, 0.773) * (1.0 + f64::from(layer) * 1.618);
+        let mut n = gradient(p * frequency + shift, seed);
+        n.slope *= frequency;
+        Some((n, keep))
+    }
+
+    /// Adds the layers up after passing each through `shape`.
     pub fn sum(
         &self,
         world_seed: u64,
@@ -69,19 +110,31 @@ impl Layers {
         shape: impl Fn(Field) -> Field,
     ) -> Field {
         let mut total = Field::default();
-        let (mut frequency, mut strength) = (self.frequency, 1.0);
+        let mut strength = 1.0;
         for layer in 0..self.count {
-            let keep = visible(1.0 / (frequency * spacing));
-            if keep <= 0.0 {
+            let Some((n, keep)) = self.layer(world_seed, p, spacing, layer) else {
                 break;
-            }
-            let seed = seed::derive(world_seed, self.subsystem, u64::from(layer));
-            // Shift each layer, so that their grids never line up.
-            let shift = DVec3::new(0.317, 0.541, 0.773) * (1.0 + f64::from(layer) * 1.618);
-            let mut n = gradient(p * frequency + shift, seed);
-            n.slope *= frequency;
+            };
             total = total + shape(n) * (strength * keep);
-            frequency *= 2.0;
+            strength *= self.gain;
+        }
+        total
+    }
+
+    /// Sharp crests that are rough near the top and smooth in the valleys:
+    /// fine layers only grow where the coarser ones stand high.
+    pub fn crests(&self, world_seed: u64, p: DVec3, spacing: f64) -> Field {
+        let mut total = Field::default();
+        let mut strength = 1.0;
+        let mut ground = Field::constant(1.0);
+        for layer in 0..self.count {
+            let Some((n, keep)) = self.layer(world_seed, p, spacing, layer) else {
+                break;
+            };
+            let crest = n.ridge(1.6) * ground;
+            total = total + crest * (strength * keep);
+            // Measured before fading, so that every level of detail agrees on it.
+            ground = (crest * 1.9 + 0.08).at_most(1.0);
             strength *= self.gain;
         }
         total

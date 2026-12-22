@@ -69,7 +69,7 @@ impl Run {
 }
 
 /// Starts one run per backend and collects the results into one file.
-pub fn run_all(folder: &Path) -> Result<String, String> {
+pub fn run_all(folder: &Path, config: &crate::config::Config) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut text = format!("TerraCognita {} benchmark\n\n", env!("CARGO_PKG_VERSION"));
     let backends: &[&str] = if cfg!(windows) {
@@ -91,6 +91,7 @@ pub fn run_all(folder: &Path) -> Result<String, String> {
         text += "\n";
         let _ = std::fs::remove_file(&part);
     }
+    text += &crate::speed_test::report(config, 5.0);
     std::fs::write(folder.join(RESULT_FILE), &text).map_err(|e| e.to_string())?;
     Ok(text)
 }

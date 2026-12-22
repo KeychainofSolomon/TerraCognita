@@ -89,7 +89,7 @@ This covers ground to orbit with one projection. A logarithmic depth buffer is n
 - Six cube faces, each a quadtree, 64 x 64 squares per patch.
 - Plain cube projection makes the largest cells 5.2 times the area of the smallest. A tangent-corrected projection reduces this to 1.41, so it is used.
 - Level 18 patches are about 38 m wide with 0.6 m between points.
-- Cracks: neighbours differ by at most one level, edge points match, and detail blends in gradually.
+- Cracks: edge points of equal levels match exactly; finer patches take their coarser neighbour's shape towards the border; a short curtain below each edge hides what is left while ground is still loading.
 - Coarse levels must be smoothed versions of fine levels, not separately sampled noise. Otherwise mountains change shape on approach.
 
 ## 4. Determinism

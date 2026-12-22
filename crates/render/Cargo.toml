@@ -12,5 +12,6 @@ bytemuck.workspace = true
 wgpu.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true
+half = "2"
 pollster = "1"
 tracing.workspace = true

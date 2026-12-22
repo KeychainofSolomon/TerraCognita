@@ -1,7 +1,7 @@
-TERRACOGNITA - PHASE 1, FIRST GLOBE
+TERRACOGNITA - PHASE 1, LANDING
 
-A whole planet, generated from a number (the seed) and seen from orbit.
-Landing on it comes in the next step; for now you stop 5 km above the ground.
+A whole planet, generated from a number (the seed). Fly from orbit down to the
+ground and walk on it.
 
 START
   Double-click terracognita.exe.
@@ -11,10 +11,12 @@ START
 CONTROLS
   Hold right mouse button   look around
   W A S D                   move
-  E / Q                     up / down
+  E / Q                     up / down (flying)
+  G                         walk or fly
+  Space                     jump (walking) or rise (flying)
   Mouse wheel               faster / slower (also adapts to your height)
-  Shift                     five times faster
-  1 2 3 4                   jump to a viewpoint
+  Shift                     faster still
+  1 2 3 4 5                 jump to a viewpoint; 5 is the ground
   T                         switch between planet and test scene
   P                         show the precision problem (test scene)
   V                         match the monitor's refresh rate, on or off
