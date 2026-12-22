@@ -16,9 +16,26 @@ A point of reference for every version. **A change is written here before it is 
 | 6 | The stormy sea costs about 2 ms of graphics time; the budget is 1.0 ms (benchmark of 0.4.0) | Work out each wave's share once per frame instead of per pixel; stop at waves too small to see | Benchmark on the development PC |
 | 7 | The benchmark reported late detail over the sea | It began measuring before the coast had loaded. Wait for that | No late frames over the sea |
 
+**Changed while building: the moon is broken into pieces** (asked for after the first previews of the pitted moon)
+
+| # | Wish | Change | Done when |
+|---|---|---|---|
+| 4a | Fragments of a moon: 3 to 5 large ones | The moon is divided by flat fracture planes (the cells around a few points inside it). Each piece is that cell cut out of the sphere, so the ground pattern still fits across pieces, and the cut faces show the layers of the inside. Rays are traced to the exact shape | The pieces can be recognised as parts of one ball |
+| 4b | Some with matched velocity | The largest pieces share one orbit around the planet and circle each other, held by their own gravity | They stay together over a year in a test |
+| 4c | Others with irregular velocity | The remaining pieces left with a speed of their own; their orbits follow from that (Kepler), and they tumble | Their distance to the group changes; their orbits stay bound and clear of the planet in a test |
+| 4d | An asteroid and dust field around the world | A band of dust along the moon's path and points of light that move in it | Visible at night from the ground |
+| 4e | The laser | Part of the beam boils the pit (recoil, as planned); the rest must exceed the energy that holds the moon together | Test |
+| 5a | Tides | Every piece raises its own tide | Processor and graphics card agree |
+| 8 | Algae bloom seas | Swirls of green in the planet's sea, most over shallow water; murkier water up close | Visible from orbit and at the beach |
+
+Dropped from item 4: polar wander, the tidal figure and the swaying of the moon. They apply to a moon in one piece.
+
 **Not changed:** the land, seeds, the wave model.
 
 **Limits, on purpose**
+
+- Real fragments would fall back together or spread into a ring over the ages. These stay.
+- Broken pieces cannot hold air: no clouds. The green stays by choice.
 
 - No landing on the moon: it is drawn as a body in the sky, not as a second world.
 - A real moon of this size would sag back towards a sphere over the ages. The wound stays deep by choice; its size is a setting.
