@@ -1,0 +1,11 @@
+//! The TerraCognita application. `main.rs` only starts what is here.
+
+pub mod benchmark;
+pub mod camera;
+pub mod config;
+pub mod headless;
+pub mod panel;
+pub mod platform;
+pub mod scene;
+pub mod stats;
+pub mod window;

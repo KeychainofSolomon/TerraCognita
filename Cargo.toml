@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/coords", "crates/render", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+tc-coords = { path = "crates/coords" }
+tc-render = { path = "crates/render" }
+glam = { version = "0.34", features = ["bytemuck"] }
+bytemuck = { version = "1.25", features = ["derive"] }
+# wgpu stays on 30 until egui-wgpu supports a newer one. See docs/architecture.md.
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "dx12", "vulkan", "static-dxc"] }
+egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
+egui-wgpu = { version = "0.38.1", default-features = false }
+egui-winit = { version = "0.38.1", default-features = false, features = ["x11"] }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
+tracing = "0.1"
+
+# Fast maths even in development builds.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+debug = "line-tables-only"

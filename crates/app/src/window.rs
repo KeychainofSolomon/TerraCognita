@@ -1,0 +1,566 @@
+//! The window: input, frame loop and drawing to the screen.
+
+use crate::benchmark::{self, Run, WARM_UP_SECONDS};
+use crate::camera::{Camera, Input};
+use crate::config::Config;
+use crate::panel::{self, Controls, PanelData};
+use crate::platform;
+use crate::scene::{TestScene, VIEWPOINTS};
+use crate::stats::{History, Summary};
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tc_render::wgpu::{self, CurrentSurfaceTexture as Frame};
+use tc_render::{BackendChoice, Gpu, Overlay, Precision, Renderer, ScreenDescriptor};
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalSize};
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent,
+};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
+
+/// Radians per unit of mouse movement at sensitivity 1.
+const LOOK_SPEED: f64 = 0.0022;
+
+pub enum Mode {
+    Interactive,
+    /// Fly the benchmark route and write the result here.
+    Benchmark(PathBuf),
+}
+
+pub fn run(
+    config: Config,
+    backend: BackendChoice,
+    mode: Mode,
+    data: PathBuf,
+) -> Result<(), String> {
+    let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
+    event_loop.set_control_flow(ControlFlow::Poll);
+    let mut app = App {
+        config,
+        backend,
+        mode,
+        data,
+        state: None,
+        error: None,
+    };
+    event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
+    app.error.map_or(Ok(()), Err)
+}
+
+struct App {
+    config: Config,
+    backend: BackendChoice,
+    mode: Mode,
+    data: PathBuf,
+    state: Option<State>,
+    error: Option<String>,
+}
+
+impl App {
+    fn stop(&mut self, event_loop: &ActiveEventLoop, error: Option<String>) {
+        self.error = self.error.take().or(error);
+        event_loop.exit();
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.state.is_none() {
+            match State::new(event_loop, &self.config, self.backend, &self.mode) {
+                Ok(s) => self.state = Some(s),
+                Err(e) => self.stop(event_loop, Some(e)),
+            }
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(state) = &mut self.state else { return };
+        let used_by_panel = state
+            .panel_input
+            .on_window_event(&state.window, &event)
+            .consumed;
+        match event {
+            WindowEvent::CloseRequested => {
+                let unfinished = matches!(self.mode, Mode::Benchmark(_));
+                self.stop(
+                    event_loop,
+                    unfinished.then(|| "The benchmark was closed early.".into()),
+                );
+            }
+            WindowEvent::Resized(size) => state.resize(size),
+            WindowEvent::Focused(false) => {
+                state.keys.clear();
+                state.set_looking(false);
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let PhysicalKey::Code(key) = event.physical_key {
+                    if event.state == ElementState::Released {
+                        state.keys.remove(&key);
+                    } else if !used_by_panel {
+                        state.keys.insert(key);
+                        if !event.repeat {
+                            state.key_pressed(key);
+                        }
+                    }
+                }
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Right,
+                state: s,
+                ..
+            } => {
+                state.set_looking(s == ElementState::Pressed && !used_by_panel);
+            }
+            WindowEvent::MouseWheel { delta, .. } if !used_by_panel => {
+                state.input.speed_steps += match delta {
+                    MouseScrollDelta::LineDelta(_, y) => f64::from(y),
+                    MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
+                };
+            }
+            WindowEvent::RedrawRequested => match state.frame(&self.config, &self.mode) {
+                Ok(Next::Continue) => {}
+                Ok(Next::Exit) => self.stop(event_loop, None),
+                Ok(Next::RunBenchmark) => {
+                    // The window closes first, so it does not compete for the graphics card.
+                    self.state = None;
+                    match benchmark::run_all(&self.data) {
+                        Ok(text) => {
+                            tracing::info!("\n{text}");
+                            match State::new(event_loop, &self.config, self.backend, &self.mode) {
+                                Ok(mut s) => {
+                                    s.benchmark_report = Some(text);
+                                    self.state = Some(s);
+                                }
+                                Err(e) => self.stop(event_loop, Some(e)),
+                            }
+                        }
+                        Err(e) => self.stop(event_loop, Some(e)),
+                    }
+                }
+                Err(e) => self.stop(event_loop, Some(e)),
+            },
+            _ => {}
+        }
+    }
+
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if let (Some(state), DeviceEvent::MouseMotion { delta: (x, y) }) = (&mut self.state, event)
+            && state.looking
+        {
+            let k = LOOK_SPEED * self.config.camera.mouse_sensitivity;
+            state.input.yaw += x * k;
+            state.input.pitch -= y * k;
+        }
+    }
+
+    fn about_to_wait(&mut self, _: &ActiveEventLoop) {
+        if let Some(state) = &self.state {
+            state.window.request_redraw();
+        }
+    }
+}
+
+enum Next {
+    Continue,
+    Exit,
+    RunBenchmark,
+}
+
+struct BenchmarkProgress {
+    started: Instant,
+    frame_ms: Vec<f32>,
+    gpu_ms: Vec<f32>,
+}
+
+struct State {
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    surface_config: wgpu::SurfaceConfiguration,
+    gpu: Gpu,
+    card_memory: Option<u64>,
+    renderer: Renderer,
+    overlay: Overlay,
+    panel_input: egui_winit::State,
+    panel_visible: bool,
+    scene: TestScene,
+    camera: Camera,
+    controls: Controls,
+    keys: HashSet<KeyCode>,
+    input: Input,
+    looking: bool,
+    last_frame: Instant,
+    frame_times: History,
+    gpu_times: History,
+    memory: (Instant, Option<u64>, Option<u64>),
+    benchmark: Option<BenchmarkProgress>,
+    benchmark_report: Option<String>,
+}
+
+impl State {
+    fn new(
+        event_loop: &ActiveEventLoop,
+        config: &Config,
+        backend: BackendChoice,
+        mode: &Mode,
+    ) -> Result<Self, String> {
+        let measuring = matches!(mode, Mode::Benchmark(_));
+        let mut attributes = Window::default_attributes().with_title("TerraCognita");
+        attributes = if measuring {
+            // The same number of pixels on every computer, whatever its display scaling.
+            attributes
+                .with_inner_size(PhysicalSize::new(1600, 900))
+                .with_resizable(false)
+                .with_title("TerraCognita benchmark: please wait")
+        } else {
+            attributes
+                .with_inner_size(LogicalSize::new(config.window.width, config.window.height))
+                .with_min_inner_size(LogicalSize::new(320, 240))
+                .with_fullscreen(
+                    config
+                        .window
+                        .fullscreen
+                        .then_some(Fullscreen::Borderless(None)),
+                )
+        };
+        let window = Arc::new(
+            event_loop
+                .create_window(attributes)
+                .map_err(|e| e.to_string())?,
+        );
+        let (gpu, surface) = Gpu::open(backend, measuring, Some(window.clone()))?;
+        let surface = surface.expect("a window was given");
+
+        let size = window.inner_size();
+        let mut surface_config = surface
+            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .ok_or("The graphics card cannot draw to this window.")?;
+        let formats = surface.get_capabilities(&gpu.adapter).formats;
+        if let Some(f) = formats.iter().find(|f| {
+            matches!(
+                f,
+                wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb
+            )
+        }) {
+            surface_config.format = *f;
+        }
+        let vsync = config.graphics.vsync && !measuring;
+        surface_config.present_mode = present_mode(vsync);
+        surface.configure(&gpu.device, &surface_config);
+
+        let egui = egui::Context::default();
+        egui.set_theme(egui::Theme::Dark);
+        let panel_input = egui_winit::State::new(
+            egui,
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            None,
+            Some(gpu.device.limits().max_texture_dimension_2d as usize),
+        );
+        let blocks = if measuring {
+            config.benchmark.blocks
+        } else {
+            config.scene.blocks
+        };
+        let scene = TestScene::new(config.planet.radius, blocks);
+        let now = Instant::now();
+        Ok(Self {
+            card_memory: platform::card_memory(gpu.info.vendor, gpu.info.device),
+            renderer: Renderer::new(&gpu, surface_config.format),
+            overlay: Overlay::new(&gpu, surface_config.format),
+            camera: VIEWPOINTS[0].camera(&scene.frame),
+            controls: Controls {
+                precision: Precision::CameraRelative,
+                vsync,
+                viewpoint: None,
+                run_benchmark: false,
+            },
+            panel_visible: !measuring,
+            benchmark: measuring.then(|| BenchmarkProgress {
+                started: now,
+                frame_ms: Vec::new(),
+                gpu_ms: Vec::new(),
+            }),
+            window,
+            surface,
+            surface_config,
+            gpu,
+            panel_input,
+            scene,
+            keys: HashSet::new(),
+            input: Input::default(),
+            looking: false,
+            last_frame: now,
+            frame_times: History::new(240),
+            gpu_times: History::new(120),
+            memory: (now, platform::process_memory(), None),
+            benchmark_report: None,
+        })
+    }
+
+    fn resize(&mut self, size: PhysicalSize<u32>) {
+        // A minimised window has no size. Keep the old one until it returns.
+        if size.width > 0 && size.height > 0 {
+            self.surface_config.width = size.width;
+            self.surface_config.height = size.height;
+            self.surface
+                .configure(&self.gpu.device, &self.surface_config);
+        }
+    }
+
+    fn set_looking(&mut self, on: bool) {
+        if on == self.looking {
+            return;
+        }
+        self.looking = on;
+        let result = if on {
+            self.window
+                .set_cursor_grab(CursorGrabMode::Locked)
+                .or_else(|_| self.window.set_cursor_grab(CursorGrabMode::Confined))
+        } else {
+            self.window.set_cursor_grab(CursorGrabMode::None)
+        };
+        if let Err(e) = result {
+            tracing::debug!("cursor: {e}");
+        }
+        self.window.set_cursor_visible(!on);
+    }
+
+    fn key_pressed(&mut self, key: KeyCode) {
+        match key {
+            KeyCode::Digit1 => self.controls.viewpoint = Some(0),
+            KeyCode::Digit2 => self.controls.viewpoint = Some(1),
+            KeyCode::Digit3 => self.controls.viewpoint = Some(2),
+            KeyCode::Digit4 => self.controls.viewpoint = Some(3),
+            KeyCode::KeyV => self.controls.vsync = !self.controls.vsync,
+            KeyCode::KeyP => {
+                self.controls.precision = match self.controls.precision {
+                    Precision::Naive => Precision::CameraRelative,
+                    Precision::CameraRelative => Precision::Naive,
+                }
+            }
+            KeyCode::F1 => self.panel_visible = !self.panel_visible,
+            KeyCode::F11 => {
+                let on = self.window.fullscreen().is_some();
+                self.window
+                    .set_fullscreen((!on).then_some(Fullscreen::Borderless(None)));
+            }
+            _ => {}
+        }
+    }
+
+    fn frame(&mut self, config: &Config, mode: &Mode) -> Result<Next, String> {
+        let size = self.window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            std::thread::sleep(Duration::from_millis(20));
+            self.last_frame = Instant::now();
+            return Ok(Next::Continue);
+        }
+        let texture = match self.surface.get_current_texture() {
+            Frame::Success(t) | Frame::Suboptimal(t) => t,
+            Frame::Timeout | Frame::Occluded => {
+                std::thread::sleep(Duration::from_millis(10));
+                return Ok(Next::Continue);
+            }
+            Frame::Outdated | Frame::Lost => {
+                self.surface
+                    .configure(&self.gpu.device, &self.surface_config);
+                return Ok(Next::Continue);
+            }
+            Frame::Validation => {
+                return Err("The graphics driver refused to draw. See the log file.".into());
+            }
+        };
+
+        let now = Instant::now();
+        let dt = now - self.last_frame;
+        self.last_frame = now;
+        let ms = dt.as_secs_f32() * 1000.0;
+        self.frame_times.push(ms);
+
+        let mut finished = false;
+        if let Some(b) = &mut self.benchmark {
+            let t = b.started.elapsed().as_secs_f64() - WARM_UP_SECONDS;
+            self.camera = benchmark::flight(
+                &self.scene.frame,
+                (t / config.benchmark.seconds).clamp(0.0, 1.0),
+            );
+            if t > 0.0 {
+                b.frame_ms.push(ms);
+            }
+            finished = t >= config.benchmark.seconds;
+        } else {
+            let axis = |plus, minus| {
+                f64::from(u8::from(self.keys.contains(&plus)))
+                    - f64::from(u8::from(self.keys.contains(&minus)))
+            };
+            let input = Input {
+                right: axis(KeyCode::KeyD, KeyCode::KeyA),
+                forward: axis(KeyCode::KeyW, KeyCode::KeyS),
+                up: axis(KeyCode::KeyE, KeyCode::KeyQ),
+                fast: self.keys.contains(&KeyCode::ShiftLeft),
+                ..std::mem::take(&mut self.input)
+            };
+            // A long pause must not throw the camera across the world.
+            self.camera
+                .update(&input, dt.as_secs_f64().min(0.1), &self.scene.frame);
+        }
+
+        let output = self.run_panel();
+        if let Some(i) = self.controls.viewpoint.take() {
+            self.camera = VIEWPOINTS[i].camera(&self.scene.frame);
+        }
+
+        let view = texture.texture.create_view(&Default::default());
+        let pixels = (self.surface_config.width, self.surface_config.height);
+        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        self.renderer.draw(
+            &self.gpu,
+            &mut encoder,
+            &view,
+            pixels,
+            &self
+                .camera
+                .view(self.scene.frame.up, config.camera.field_of_view),
+            &self.scene.frame,
+            self.scene.sun,
+            &self.scene.objects,
+            self.controls.precision,
+        );
+        if let Some(out) = &output {
+            let ctx = self.panel_input.egui_ctx();
+            let shapes = ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
+            let screen = ScreenDescriptor {
+                size_in_pixels: [pixels.0, pixels.1],
+                pixels_per_point: out.pixels_per_point,
+            };
+            self.overlay.draw(
+                &self.gpu,
+                &mut encoder,
+                &view,
+                &screen,
+                &shapes,
+                &out.textures_delta,
+            );
+        }
+        self.gpu.queue.submit([encoder.finish()]);
+        self.window.pre_present_notify();
+        self.gpu.queue.present(texture);
+        if let Some(out) = &output {
+            self.overlay.free(&out.textures_delta);
+        }
+        for ms in self.renderer.collect_gpu_times(&self.gpu) {
+            self.gpu_times.push(ms);
+            if let Some(b) = &mut self.benchmark
+                && !b.frame_ms.is_empty()
+            {
+                b.gpu_ms.push(ms);
+            }
+        }
+
+        let wanted = present_mode(self.controls.vsync);
+        if wanted != self.surface_config.present_mode {
+            self.surface_config.present_mode = wanted;
+            self.surface
+                .configure(&self.gpu.device, &self.surface_config);
+        }
+        if finished {
+            self.save_benchmark(config, mode)?;
+            return Ok(Next::Exit);
+        }
+        if std::mem::take(&mut self.controls.run_benchmark) {
+            return Ok(Next::RunBenchmark);
+        }
+        Ok(Next::Continue)
+    }
+
+    fn run_panel(&mut self) -> Option<egui::FullOutput> {
+        if self.benchmark.is_some() {
+            return None;
+        }
+        if self.memory.0.elapsed() > Duration::from_millis(500) || self.memory.2.is_none() {
+            let graphics = self
+                .gpu
+                .device
+                .generate_allocator_report()
+                .map(|r| r.total_allocated_bytes);
+            self.memory = (Instant::now(), platform::process_memory(), graphics);
+        }
+        let raw = self.panel_input.take_egui_input(&self.window);
+        let ctx = self.panel_input.egui_ctx().clone();
+        let driver = format!("{} {}", self.gpu.info.driver, self.gpu.info.driver_info);
+        let data = PanelData {
+            card: &self.gpu.info.name,
+            card_memory: self.card_memory,
+            backend: self.gpu.backend_name(),
+            driver: driver.trim(),
+            size: (self.surface_config.width, self.surface_config.height),
+            frame_times: &self.frame_times,
+            gpu_times: &self.gpu_times,
+            process_memory: self.memory.1,
+            graphics_memory: self.memory.2,
+            height: self.scene.frame.local(self.camera.pos).z,
+            world: self.camera.pos.0.to_array(),
+            speed_setting: self.camera.speed,
+            speed: self.camera.current_speed(),
+            objects: self.scene.objects.len(),
+        };
+        let controls = &mut self.controls;
+        let report = &mut self.benchmark_report;
+        let visible = self.panel_visible;
+        let output = ctx.run_pass(raw, |ctx| {
+            if visible {
+                panel::show(ctx, &data, controls);
+            }
+            if let Some(text) = report {
+                let mut open = true;
+                egui::Window::new("Benchmark result")
+                    .default_width(640.0)
+                    .open(&mut open)
+                    .default_pos([360.0, 12.0])
+                    .show(ctx, |ui| {
+                        ui.monospace(text.as_str());
+                        ui.label(format!("Saved as {}", benchmark::RESULT_FILE));
+                    });
+                if !open {
+                    *report = None;
+                }
+            }
+        });
+        if !self.looking {
+            self.panel_input
+                .handle_platform_output(&self.window, output.platform_output.clone());
+        }
+        Some(output)
+    }
+
+    fn save_benchmark(&mut self, config: &Config, mode: &Mode) -> Result<(), String> {
+        let (Some(b), Mode::Benchmark(path)) = (self.benchmark.take(), mode) else {
+            return Ok(());
+        };
+        let run = Run {
+            backend: self.gpu.backend_name().into(),
+            card: self.gpu.info.name.clone(),
+            driver: format!("{} {}", self.gpu.info.driver, self.gpu.info.driver_info),
+            size: (self.surface_config.width, self.surface_config.height),
+            blocks: config.benchmark.blocks,
+            frames: b.frame_ms.len(),
+            frame: Summary::of(b.frame_ms),
+            gpu: Summary::of(b.gpu_ms),
+        };
+        std::fs::write(path, run.report()).map_err(|e| e.to_string())
+    }
+}
+
+fn present_mode(vsync: bool) -> wgpu::PresentMode {
+    // Both choose the best mode that the card supports.
+    if vsync {
+        wgpu::PresentMode::AutoVsync
+    } else {
+        wgpu::PresentMode::AutoNoVsync
+    }
+}

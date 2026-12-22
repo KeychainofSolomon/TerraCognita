@@ -1,0 +1,160 @@
+//! The debug panel.
+
+use crate::scene::VIEWPOINTS;
+use crate::stats::History;
+use egui::{Color32, RichText, Stroke, pos2, vec2};
+use tc_render::Precision;
+
+pub struct PanelData<'a> {
+    pub card: &'a str,
+    pub card_memory: Option<u64>,
+    pub backend: &'a str,
+    pub driver: &'a str,
+    pub size: (u32, u32),
+    pub frame_times: &'a History,
+    pub gpu_times: &'a History,
+    pub process_memory: Option<u64>,
+    pub graphics_memory: Option<u64>,
+    pub height: f64,
+    pub world: [f64; 3],
+    pub speed_setting: f64,
+    pub speed: f64,
+    pub objects: usize,
+}
+
+/// Things the panel's controls can change.
+pub struct Controls {
+    pub precision: Precision,
+    pub vsync: bool,
+    pub viewpoint: Option<usize>,
+    pub run_benchmark: bool,
+}
+
+pub fn distance(m: f64) -> String {
+    match m.abs() {
+        x if x < 10.0 => format!("{m:.2} m"),
+        x if x < 1_000.0 => format!("{m:.0} m"),
+        x if x < 100_000.0 => format!("{:.2} km", m / 1e3),
+        _ => format!("{:.0} km", m / 1e3),
+    }
+}
+
+fn mebibytes(b: Option<u64>) -> String {
+    b.map_or("not available".into(), |b| format!("{} MB", b >> 20))
+}
+
+pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
+    egui::Window::new("TerraCognita  ·  Phase 0")
+        .default_pos([12.0, 12.0])
+        .resizable(false)
+        .show(ctx, |ui| {
+            ui.set_width(310.0);
+            ui.label(RichText::new(d.card).strong());
+            let memory = d.card_memory.map_or(String::new(), |b| {
+                format!("  ·  {:.0} GB", b as f64 / f64::from(1 << 30))
+            });
+            ui.label(format!(
+                "{}{memory}  ·  {} x {}",
+                d.backend, d.size.0, d.size.1
+            ));
+            ui.label(RichText::new(d.driver).weak());
+            ui.separator();
+
+            if let Some(s) = d.frame_times.summary() {
+                ui.label(format!("{:.0} frames per second", 1000.0 / s.mean));
+                ui.label(format!(
+                    "Frame: {:.2} ms, slowest 1%: {:.2} ms",
+                    s.mean, s.slowest_1_percent
+                ));
+            }
+            ui.label(match d.gpu_times.summary() {
+                Some(s) => format!("Graphics card, scene only: {:.2} ms", s.mean),
+                None => "Graphics card time: not available".into(),
+            });
+            graph(ui, d.frame_times);
+            ui.separator();
+
+            ui.label(format!("Height: {}", distance(d.height)));
+            ui.label(format!(
+                "Speed: {}/s of {}/s",
+                distance(d.speed),
+                distance(d.speed_setting)
+            ));
+            let [x, y, z] = d.world;
+            ui.label(RichText::new(format!("From planet centre: {x:.2}, {y:.2}, {z:.2}")).weak());
+            ui.label(format!("Objects: {}", d.objects));
+            ui.label(format!(
+                "Memory: {} program, {} graphics",
+                mebibytes(d.process_memory),
+                mebibytes(d.graphics_memory)
+            ));
+            ui.separator();
+
+            let mut naive = c.precision == Precision::Naive;
+            ui.checkbox(&mut naive, "Show the precision problem (P)");
+            c.precision = if naive {
+                Precision::Naive
+            } else {
+                Precision::CameraRelative
+            };
+            if naive {
+                ui.colored_label(
+                    Color32::from_rgb(230, 130, 110),
+                    "32-bit positions: move slowly near the small objects.",
+                );
+            }
+            ui.checkbox(&mut c.vsync, "Match monitor refresh rate (V)");
+            ui.horizontal_wrapped(|ui| {
+                for (i, v) in VIEWPOINTS.iter().enumerate() {
+                    if ui.button(format!("{}: {}", i + 1, v.name)).clicked() {
+                        c.viewpoint = Some(i);
+                    }
+                }
+            });
+            if ui.button("Run benchmark (about 30 seconds)").clicked() {
+                c.run_benchmark = true;
+            }
+            ui.collapsing("Controls", |ui| {
+                for line in [
+                    "Hold right mouse button: look around",
+                    "W A S D: move",
+                    "E / Q: up / down",
+                    "Mouse wheel: faster / slower",
+                    "Shift: five times faster",
+                    "1 to 4: jump to a viewpoint",
+                    "F1: hide this panel",
+                    "F11: full screen",
+                ] {
+                    ui.label(line);
+                }
+            });
+        });
+}
+
+/// Frame times as bars. The line marks 60 frames per second.
+fn graph(ui: &mut egui::Ui, times: &History) {
+    const TOP_MS: f32 = 33.3;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), egui::Sense::hover());
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 2.0, Color32::from_black_alpha(110));
+    let step = rect.width() / 240.0;
+    let start = rect.right() - times.iter().len() as f32 * step;
+    for (i, ms) in times.iter().enumerate() {
+        let x = start + (i as f32 + 0.5) * step;
+        let h = (ms / TOP_MS).min(1.0) * rect.height();
+        let color = if ms <= 17.5 {
+            Color32::from_rgb(110, 190, 175)
+        } else {
+            Color32::from_rgb(200, 90, 90)
+        };
+        p.line_segment(
+            [pos2(x, rect.bottom()), pos2(x, rect.bottom() - h)],
+            Stroke::new(step, color),
+        );
+    }
+    let y = rect.bottom() - 16.67 / TOP_MS * rect.height();
+    p.line_segment(
+        [pos2(rect.left(), y), pos2(rect.right(), y)],
+        Stroke::new(1.0, Color32::GRAY),
+    );
+}

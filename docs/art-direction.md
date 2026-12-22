@@ -1,0 +1,47 @@
+# Art direction
+
+**Requirement:** the engine must be able to produce the mood described here, from ground level to orbit. It is tested from Phase 1 onwards, not added at the end.
+
+This is drawn from a reference board of dark fantasy illustration: engraved cityscapes, woodcut and stippled prints, moonlit watercolour forests, and inked night scenes. The references are other artists' work. They guide mood and technique only; they are not stored here and are not to be copied.
+
+## What the references share
+
+| Quality | What the engine needs |
+|---|---|
+| Large dark shapes frame a lighter centre | Strong silhouettes; light behind things more than on them |
+| Depth in flat steps, each paler and bluer | Mist in layers, not only an even haze |
+| One small, warm or pale light in a dark scene | Mostly dark lighting; glow kept rare so that it matters |
+| Three to five colours per picture | A palette per place and hour, applied to everything in view |
+| Visible hand: hatching, stipple, dripped ink, paper grain | Marks made in the materials and lighting, following the surface |
+| Dark ink lines around trees, stone and leaves | Outlines that thin with distance |
+| Old, tall, organic forms | Twisted trees, steep rock, overgrown ground |
+
+## Two families of technique
+
+1. **Engraving and print:** black and one or two colours, hatching and dots carry the shading.
+2. **Ink and watercolour:** soft washes of colour, dark outlines, paper texture.
+
+Both can share one system: a wash of palette colour, a layer of marks, and a layer of lines, each adjustable. Pure engraving is no wash and strong marks; watercolour is the reverse.
+
+## Palettes
+
+The first specification named greens, black, turquoise and burgundy. The references are wider, so a single global palette is not enough. Palettes belong to climate, season and hour:
+
+| Palette | Main colours | Accent |
+|---|---|---|
+| Deep forest | Black-green, moss, teal | Turquoise glow |
+| Violet dusk | Plum, indigo, blue-green | Pale gold |
+| Moonlit | Blue-black, slate, grey-green | White moon |
+| Autumn | Rust, crimson, brown | Pale mist blue |
+| Underworld | Black, burnt umber, dried-blood red | Cold white-green |
+| Engraving | Black, bone white | None, or one colour |
+
+## Hard problems
+
+- **Marks that hold still.** Marks fixed to the screen seem to slide over the world; marks fixed to the ground become dense noise far away. They must be tied to surfaces and change scale without visible jumps.
+- **From orbit.** Trees become forests and then patches of colour. Marks must be redrawn for each scale: hachures for mountains, stipple for forest, as on an engraved map.
+- **Dark but readable.** The player must still see where to walk.
+
+## How it is tested
+
+At the end of Phase 1, a fixed set of views (ground, hillside, 10 km, orbit) is drawn in at least two palettes and one engraving style, and a camera flight between them is checked for flicker and sliding marks. The same views are repeated in every later phase.

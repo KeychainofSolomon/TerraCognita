@@ -2,11 +2,40 @@
 
 A custom engine that generates one complete, mathematically coherent planet and lets you view it at any scale, from a stone at your feet to the whole globe.
 
-**Status:** design review complete; Phase 0 (window, camera, renderer) not yet built. There is nothing to run yet.
+**Status: Phase 0, the foundation.** A window, a camera, a test scene and measurements. There is no planet yet; that is Phase 1.
+
+## Run it
+
+1. Download `TerraCognita-windows.zip` from the [latest build](../../releases/tag/latest).
+2. Right-click it and choose **Extract All**.
+3. Start `terracognita.exe`. Controls are in `How to run.txt` and in the panel.
+
+Windows may warn that the program is unknown, because it is not signed with a paid certificate.
+
+## Build it yourself
+
+Install [Rust](https://rustup.rs) 1.95 or newer. On Windows, also accept the Visual Studio C++ tools it offers.
+
+| Command | Result |
+|---|---|
+| `cargo run --release` | Builds and starts the program |
+| `cargo test --release` | Runs the automated tests |
+| `cargo run --release -- --benchmark` | Compares Direct3D 12 and Vulkan |
+| `cargo run --release -- --screenshots pictures` | Saves pictures without opening a window |
+
+## Documents
 
 | Document | What it holds |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Review of the specification, decisions and their reasons |
-| [docs/roadmap.md](docs/roadmap.md) | Phases, and the detailed Phase 0 plan |
+| [docs/architecture.md](docs/architecture.md) | Decisions and their reasons |
+| [docs/roadmap.md](docs/roadmap.md) | Phases, progress and known problems |
+| [docs/art-direction.md](docs/art-direction.md) | The intended look, and how it is tested |
 
-Development platform: Windows 11, AMD Radeon. Language: Rust.
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `crates/coords` | Positions at planetary scale |
+| `crates/render` | Everything that talks to the graphics card |
+| `crates/app` | Window, input, settings, debug panel, benchmark |
+| `config` | Default settings |

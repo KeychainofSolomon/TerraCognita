@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **proposed**. Outcome of the review of specification v0.1. Nothing here is implemented yet.
+Status: **accepted**. Outcome of the review of specification v0.1. Phase 0 is implemented; everything else is a plan.
 
 The specification's central idea stands: the world exists independently of what is being looked at. The changes below are what it takes to make that buildable.
 
@@ -43,7 +43,7 @@ Eleven weighted relevance factors cannot be tuned without evidence. Start with o
 
 ### 1.5 The style is tested early
 
-Artistic rendering is Phase 7, but hatching affects lighting, materials and detail transitions. Hatching that is stable while the camera travels from orbit to ground is an unsolved risk for this project. A small experiment is added at the end of Phase 1.
+Artistic rendering is Phase 7, but hatching affects lighting, materials and detail transitions. Hatching that is stable while the camera travels from orbit to ground is an unsolved risk for this project. A small experiment is added at the end of Phase 1. See [art-direction.md](art-direction.md).
 
 ### 1.6 Missing from the specification
 

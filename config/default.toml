@@ -1,0 +1,32 @@
+# TerraCognita settings.
+# Change a value, save, and start the program again.
+# Delete this file to get the original settings back.
+
+[window]
+width = 1600
+height = 900
+fullscreen = false
+
+[graphics]
+# "dx12" (Direct3D 12) or "vulkan". If one does not work, the other is tried.
+backend = "dx12"
+# true: match the monitor's refresh rate. false: as fast as possible.
+vsync = true
+
+[camera]
+# How much of the world fits on screen, in degrees from top to bottom.
+field_of_view = 60.0
+mouse_sensitivity = 1.0
+
+[planet]
+# Distance from the centre to the ground, in metres. Earth: 6371000
+radius = 6371000.0
+
+[scene]
+# Number of blocks in the test scene.
+blocks = 2000
+
+[benchmark]
+# More blocks, so that the graphics card has something to do.
+blocks = 50000
+seconds = 12.0

@@ -1,0 +1,25 @@
+TERRACOGNITA - PHASE 0
+
+This is a test program for the engine's foundation. There is no planet yet.
+
+START
+  Double-click terracognita.exe.
+  Windows may say "Windows protected your PC", because the program is not
+  signed with a paid certificate. Choose "More info", then "Run anyway".
+
+CONTROLS
+  Hold right mouse button   look around
+  W A S D                   move
+  E / Q                     up / down
+  Mouse wheel               faster / slower
+  Shift                     five times faster
+  1 2 3 4                   jump to a viewpoint
+  P                         show the precision problem
+  V                         match the monitor's refresh rate, on or off
+  F1                        hide the panel
+  F11                       full screen
+
+FILES CREATED NEXT TO THE PROGRAM
+  terracognita.toml         settings; open with Notepad
+  terracognita.log          what happened, including errors
+  benchmark-results.txt     after running the benchmark

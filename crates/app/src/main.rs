@@ -1,0 +1,153 @@
+// No console window behind the program on Windows.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+use std::path::{Path, PathBuf};
+use tc_render::BackendChoice;
+use terracognita::config::Config;
+use terracognita::scene::TestScene;
+use terracognita::window::{self, Mode};
+use terracognita::{benchmark, headless, platform};
+
+const LOG_FILE: &str = "terracognita.log";
+const USAGE: &str = "\
+TerraCognita
+
+  (no options)               open the window
+  --backend dx12|vulkan      use this graphics system
+  --benchmark                compare the graphics systems and save the result
+  --screenshots <folder>     save pictures without opening a window";
+
+struct Arguments {
+    backend: Option<BackendChoice>,
+    action: Action,
+}
+
+enum Action {
+    Open,
+    Benchmark,
+    BenchmarkRun(String),
+    Screenshots(PathBuf),
+}
+
+fn backend(name: &str) -> Result<BackendChoice, String> {
+    match name {
+        "dx12" => Ok(BackendChoice::Dx12),
+        "vulkan" => Ok(BackendChoice::Vulkan),
+        _ => Err(format!("Unknown graphics system \"{name}\".\n\n{USAGE}")),
+    }
+}
+
+fn arguments() -> Result<Arguments, String> {
+    let mut args = std::env::args().skip(1);
+    let mut parsed = Arguments {
+        backend: None,
+        action: Action::Open,
+    };
+    while let Some(a) = args.next() {
+        let mut value = || args.next().ok_or(format!("{a} needs a value.\n\n{USAGE}"));
+        match a.as_str() {
+            "--backend" => parsed.backend = Some(backend(&value()?)?),
+            "--benchmark" => parsed.action = Action::Benchmark,
+            "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
+            "--screenshots" => parsed.action = Action::Screenshots(value()?.into()),
+            _ => return Err(format!("Unknown option \"{a}\".\n\n{USAGE}")),
+        }
+    }
+    Ok(parsed)
+}
+
+fn start_log(folder: &Path, append: bool) {
+    use tracing_subscriber::{filter::Targets, fmt, prelude::*};
+    let filter = Targets::new()
+        .with_default(tracing::Level::WARN)
+        .with_target("terracognita", tracing::Level::INFO)
+        .with_target("tc_render", tracing::Level::INFO);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(append)
+        .truncate(!append)
+        .open(folder.join(LOG_FILE))
+        .ok()
+        .map(|f| {
+            fmt::layer()
+                .with_ansi(false)
+                .with_writer(std::sync::Mutex::new(f))
+        });
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(file)
+        .with(fmt::layer().with_writer(std::io::stderr))
+        .init();
+    // Crashes would otherwise vanish, as there is no console.
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!("crash: {info}");
+        default(info);
+    }));
+}
+
+fn run(args: Arguments, folder: &Path) -> Result<(), String> {
+    let config = Config::load(folder)?;
+    let choice = args.backend.unwrap_or(config.graphics.backend.into());
+    match args.action {
+        Action::Open => window::run(config, choice, Mode::Interactive, folder.into()),
+        Action::Benchmark => {
+            println!("{}", benchmark::run_all(folder)?);
+            Ok(())
+        }
+        Action::BenchmarkRun(name) => {
+            let out = folder.join(format!("benchmark-{name}.tmp"));
+            window::run(config, backend(&name)?, Mode::Benchmark(out), folder.into())
+        }
+        Action::Screenshots(to) => {
+            let gpu = headless::open(choice, args.backend.is_some())?;
+            let scene = TestScene::new(config.planet.radius, config.scene.blocks);
+            headless::screenshots(&gpu, &scene, config.camera.field_of_view, &to)
+        }
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    let folder = platform::data_folder();
+    let args = arguments();
+    // Message boxes are only for someone sitting in front of the window.
+    let interactive = matches!(
+        &args,
+        Err(_)
+            | Ok(Arguments {
+                action: Action::Open,
+                ..
+            })
+    );
+    let child = matches!(
+        &args,
+        Ok(Arguments {
+            action: Action::BenchmarkRun(_),
+            ..
+        })
+    );
+    start_log(&folder, child);
+    tracing::info!("TerraCognita {} started", env!("CARGO_PKG_VERSION"));
+
+    let result = args.and_then(|a| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(a, &folder))).unwrap_or_else(
+            |_| {
+                Err(format!(
+                    "TerraCognita stopped unexpectedly.\nDetails are in:\n{}",
+                    folder.join(LOG_FILE).display()
+                ))
+            },
+        )
+    });
+    match result {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            tracing::error!("{e}");
+            if interactive {
+                platform::show_error(&e);
+            }
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
