@@ -26,7 +26,14 @@ A point of reference for every version. **A change is written here before it is 
 | 4d | An asteroid and dust field around the world | A band of dust along the moon's path and points of light that move in it | Visible at night from the ground |
 | 4e | The laser | Part of the beam boils the pit (recoil, as planned); the rest must exceed the energy that holds the moon together | Test |
 | 5a | Tides | Every piece raises its own tide | Processor and graphics card agree |
-| 8 | Algae bloom seas | Swirls of green in the planet's sea, most over shallow water; murkier water up close | Visible from orbit and at the beach |
+| 8 | Algae bloom seas on the moon pieces (corrected: not on the planet) | The seas on the pieces carry swirls of green and turquoise bloom | Visible through the telescope |
+
+**The asteroid field, by the rules used so far.** Looked at first: rings in Elite Dangerous and similar projects (a ring is one description, drawn at different levels of detail by distance), endless fields in space games (only the rocks around the player exist, and a zone decides where the field is), the torus-shaped Aaron Halo of Star Citizen, and the wish in other games for clumps and "strings of pearls" instead of an even cloud.
+
+- One description: a density around the moon's path, thick near the pieces and in trails before and behind them, thin elsewhere, clumped.
+- Three scales from that one description: far, a glow of dust; middle, single points of light; near, real rocks. This version builds the first two. Rocks to fly between come later.
+- Every rock comes from the number of its cell, like everything else: same seed, same field, nothing stored.
+- Rocks nearer the planet circle faster (Kepler), so the field shears slowly instead of turning as one disc.
 
 Dropped from item 4: polar wander, the tidal figure and the swaying of the moon. They apply to a moon in one piece.
 
