@@ -2,17 +2,30 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
-## Next, 0.5.0: day, moon and tides
+## 0.5.0: day, the wounded moon and tides
 
-**Planned, not built yet.**
+**Planned**
 
-| # | Wish | Change | Done when |
+| # | Problem or wish | Change | Done when |
 |---|---|---|---|
-| 1 | Time does not pass: sun and moon stand still | The planet turns. A slider for the time of day, and one for how fast time passes, including standing still | A full day can be watched from one spot |
-| 2 | The moon stands still and is always nearly full | It follows its own path, with phases that match where the sun is | New, half and full moon can be recognised |
-| 3 | Low and high tide | The sea level follows the pull of the moon, and more weakly of the sun. Beaches flood and fall dry. Stronger spring tides when both line up | On a flat beach the waterline moves visibly; the processor and the graphics card agree on it |
+| 1 | Time does not pass | The planet turns about a tilted axis: days and seasons. Stars turn with it. Controls for the speed of time and for skipping ahead | A full day can be watched from one spot |
+| 2 | The moon is a painted disc that stands still | A real body on a real orbit (Kepler). Phases follow from where the sun is. Eclipses of sun and moon happen by themselves, and the moon's shadow crosses the planet | Phases are recognisable; an eclipse can be found by skipping ahead |
+| 3 | A verdant moon with some desertification | Forests, seas, an ice cap, clouds, and deserts that spread, most of all around the wound. Drawn by tracing rays to its real shape. Telescope with key Z | Green, sea and desert can be told apart through the telescope |
+| 4 | The moon was struck by a giant laser long ago and is no longer a sphere | Simulated when the world is made: beam energy and width give the rock boiled away, the shape of the pit, the mass lost and the recoil; the recoil gives today's stretched and tilted orbit; the missing mass turns the moon until the wound sits at a pole (true polar wander); the tidal stretch of its figure is calculated | The orbit follows from the strike in tests; the notch shows on the moon's edge |
+| 5 | Low and high tide | The sea level follows the pull of moon and sun (equilibrium tide): higher at perigee, spring and neap tides. The processor and the graphics card use the same level; beaches flood and fall dry | The waterline at the beach moves between low and high tide |
+| 6 | The stormy sea costs about 2 ms of graphics time; the budget is 1.0 ms (benchmark of 0.4.0) | Work out each wave's share once per frame instead of per pixel; stop at waves too small to see | Benchmark on the development PC |
+| 7 | The benchmark reported late detail over the sea | It began measuring before the coast had loaded. Wait for that | No late frames over the sea |
 
-**Decision needed then:** how high the tide may rise. On Earth it is about half a metre on the open ocean, and several metres on some coasts because of the shape of the land. We cannot calculate that shape effect cheaply, so a little exaggeration everywhere is likely.
+**Not changed:** the land, seeds, the wave model.
+
+**Limits, on purpose**
+
+- No landing on the moon: it is drawn as a body in the sky, not as a second world.
+- A real moon of this size would sag back towards a sphere over the ages. The wound stays deep by choice; its size is a setting.
+- Tides are the textbook kind: two bulges that follow the moon. Real oceans answer late and pile up in bays; that is not simulated.
+- The slow turning of the moon's orbit over decades is left out.
+
+**Seen in the 0.4.0 benchmark, not explained yet:** single frames of 14 to 15 ms while landing and in low flight.
 
 ## 0.4.0: sea, waves and the polar night
 
