@@ -63,6 +63,32 @@ Rules that hold it together: the ground is drawn from amounts, not from kinds (s
 
 **Liquids, decided, not built.** Only the sea is a liquid so far. Swamp water, creeks, tar and acid are colour on solid ground. They are to become one system with the sea: a body that fills a hollow to a level, with a depth everywhere and a kind (water, brine, acid, tar) that sets colour, how thick it is and so how its waves move, whether it bubbles or glows, and what it does to who steps in.
 
+## The builders and their cities
+
+The intended history of the world. Nothing of it is drawn yet; it is written down now because the geology step has to be built to carry it.
+
+**The problem.** Continents take some two hundred million years to drift apart. Nothing built lasts that long by being tough: on average, kilometres of rock are worn off the land in that time, and the ground a building stands on is gone. Materials can last (zircon, diamond, sapphire, gold, fired ceramic); a structure standing in the open cannot.
+
+**The answer the builders found.** A city as a process, not an object: it repairs itself faster than the land wears. They built in the middle of the oldest, most stable parts of the supercontinent, where wear is slowest. A frame of diamond in small pieces that can be replaced; over it a living skin of stone, grown by organisms as coral grows a reef, which shields the frame from fire and air and regrows when damaged. Their carbon came from limestone.
+
+**Why they are ruins all the same.** A ruin here is a place that lost its people and its purpose, not one that fell down. Drift alone breaks nothing; a plate moves as one slab. What comes with drift does:
+
+| What happened to the ground | What remains |
+|---|---|
+| Nothing yet | **Kept**: still repairing to plan, far inland; looks new, and is empty |
+| Repair drifting | **Overgrown**: the skin grows where it should not, sealing doors, bridging streets |
+| Carried into desert or cold | **Bare**: the skin starved, the frame stands |
+| A rift or fault opened under it | **Parted**: two halves, each fixed to its plate, with matching street plans on two coasts; torn edges with layer on layer of repair that stopped when the rift sank |
+| Collision | Folded into a mountainside, or lifted onto a peak |
+| Ice sheet | Scoured stumps, debris strewn in a line |
+| Shallow sea | **Buried**: a band in limestone, seen in cliffs, with ceramic and gold intact |
+
+One city can be several of these at once.
+
+**What follows for the natural world.** The stone-growing organisms escaped: crystal glades and crystal fields are their wild descendants. Odd soil is ground changed by what a dead city weathered into. So the strange biomes gather around old city sites, and have a cause.
+
+**What the engine must record for every place**, from the plate history: which plate it belongs to and where it was when the cities stood; the age of its crust and whether it is an old stable core; whether a rift, a fault or a collision passed through it; when it lay under ice or sea; which climates it drifted through; whether it has limestone. A ruin's state is then worked out, not placed by hand.
+
 ## The sky
 
 Sun, moon and tides follow from a few settings and the time (`heavens.rs`); nothing is stored and nothing is animated by hand.
