@@ -944,6 +944,7 @@ impl State {
                     patches: self.planet.patches_kept(),
                     missing: self.planet.patches_missing(),
                     drawn: self.planet.renderer.patches_drawn(),
+                    plants: self.planet.renderer.plants_drawn(),
                     spacing: self.planet.spacing_below(self.camera.pos),
                     waves: self.planet.wave_height(),
                     biome: self.planet.biome(self.camera.pos),

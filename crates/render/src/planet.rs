@@ -75,6 +75,48 @@ pub struct DrawPatch {
     pub fade: f32,
 }
 
+/// One plant on a patch, as the graphics card gets it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct PlantInstance {
+    /// Metres from the patch centre to its foot.
+    pub offset: [f32; 3],
+    /// Metres tall.
+    pub height: f32,
+    /// Radians it is turned about its own axis.
+    pub turn: f32,
+    /// Warmth in degrees and rain where it stands, for its colours.
+    pub warmth: f32,
+    pub rain: f32,
+    /// Its row of the ground table, plus a fraction that tells it from its neighbours.
+    pub row_and_tint: f32,
+}
+
+/// The shapes that plants are drawn with, all in one list of corners and
+/// one of triangles.
+pub struct PlantShapes {
+    /// Place of each corner in a plant one unit tall, and what part of the
+    /// plant it belongs to.
+    pub corners: Vec<[f32; 4]>,
+    pub triangles: Vec<u16>,
+    /// For every shape, in full and simplified: its first triangle corner in
+    /// the list, how many, and the corner number that its own count from.
+    pub forms: Vec<[(u32, u32, i32); 2]>,
+}
+
+/// The plants of one patch on the graphics card.
+struct Plants {
+    instances: wgpu::Buffer,
+    /// Runs of plants of one shape: the shape, the first, how many.
+    runs: Vec<(u16, u32, u32)>,
+    /// Whether they are near enough to be drawn in full.
+    full: bool,
+}
+
+/// Bytes between the places of two patches in the buffer that plants read
+/// them from: what graphics cards ask for.
+const PLACE_STEP: u64 = 256;
+
 /// Refers to a patch held by the renderer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PatchSlot(usize);
@@ -214,6 +256,9 @@ pub struct Conditions {
     pub wind: f32,
     /// Seconds that pass as the viewer's do, for what moves on water; repeating.
     pub seconds: f32,
+    /// Metres from the camera within which plants stand as objects. Beyond,
+    /// they are the figures painted on the ground.
+    pub plants_end: f32,
     /// How far lines of surf have rolled in, from 0 to 1, repeating.
     pub surf: f32,
     /// Water running up the beach and back, from 0 to 2 pi, repeating.
@@ -225,6 +270,7 @@ struct Patch {
     /// Metres from the centre to the farthest point.
     reach: f64,
     vertices: wgpu::Buffer,
+    plants: Option<Plants>,
 }
 
 /// The second step of the retro look: a small picture, enlarged and dithered.
@@ -382,6 +428,41 @@ pub struct PlanetRenderer {
     drawn: usize,
     retro: Retro,
     weather: crate::weather::WeatherMap,
+    plants: wgpu::RenderPipeline,
+    plant_corners: wgpu::Buffer,
+    plant_triangles: wgpu::Buffer,
+    plant_forms: Vec<[(u32, u32, i32); 2]>,
+    /// Where each patch with plants lies from the camera, one after another.
+    plant_places: wgpu::Buffer,
+    plant_places_layout: wgpu::BindGroupLayout,
+    plant_places_bind: wgpu::BindGroup,
+    plants_drawn: usize,
+}
+
+fn plant_places(
+    gpu: &Gpu,
+    layout: &wgpu::BindGroupLayout,
+    patches: u64,
+) -> (wgpu::Buffer, wgpu::BindGroup) {
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("places of patches with plants"),
+        size: patches * PLACE_STEP,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("places of patches with plants"),
+        layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: &buffer,
+                offset: 0,
+                size: wgpu::BufferSize::new(16),
+            }),
+        }],
+    });
+    (buffer, bind)
 }
 
 impl PlanetRenderer {
@@ -393,6 +474,7 @@ impl PlanetRenderer {
         format: wgpu::TextureFormat,
         triangles: &[u16],
         ground_table: &str,
+        shapes: &PlantShapes,
     ) -> Self {
         let module = gpu
             .device
@@ -430,7 +512,79 @@ impl PlanetRenderer {
         let make = |stages, buffers: &[_], sky| {
             pipeline(gpu, format, &layout, &module, stages, buffers, sky)
         };
+        // Plants also read where their patch lies, one place per patch.
+        let plant_places_layout =
+            gpu.device
+                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    label: Some("places of patches with plants"),
+                    entries: &[wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: true,
+                            min_binding_size: wgpu::BufferSize::new(16),
+                        },
+                        count: None,
+                    }],
+                });
+        let plant_layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("plants"),
+                bind_group_layouts: &[
+                    Some(&globals.bind_layout),
+                    Some(&weather.layout),
+                    Some(&plant_places_layout),
+                ],
+                immediate_size: 0,
+            });
+        let plant_buffers = [
+            Some(wgpu::VertexBufferLayout {
+                array_stride: 16,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![0 => Float32x4],
+            }),
+            Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<PlantInstance>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4],
+            }),
+        ];
+        let (plant_places, plant_places_bind) = plant_places(gpu, &plant_places_layout, 64);
+        let fixed = |label, contents: &[u8], usage| {
+            gpu.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some(label),
+                    contents,
+                    usage,
+                })
+        };
         Self {
+            plants: pipeline(
+                gpu,
+                format,
+                &plant_layout,
+                &module,
+                ("vs_plant", "fs_plant"),
+                &plant_buffers,
+                false,
+            ),
+            plant_corners: fixed(
+                "plant corners",
+                bytemuck::cast_slice(&shapes.corners),
+                wgpu::BufferUsages::VERTEX,
+            ),
+            plant_triangles: fixed(
+                "plant triangles",
+                bytemuck::cast_slice(&shapes.triangles),
+                wgpu::BufferUsages::INDEX,
+            ),
+            plant_forms: shapes.forms.clone(),
+            plant_places,
+            plant_places_layout,
+            plant_places_bind,
+            plants_drawn: 0,
             ground: make(("vs_ground", "fs_ground"), &buffers, false),
             sky: make(("vs_sky", "fs_sky"), &[], true),
             indices: gpu
@@ -456,6 +610,8 @@ impl PlanetRenderer {
         gpu: &Gpu,
         center: WorldPos,
         vertices: &[PatchVertex],
+        plants: &[(u16, PlantInstance)],
+        plants_in_full: bool,
     ) -> PatchSlot {
         let bytes: &[u8] = bytemuck::cast_slice(vertices);
         let buffer = match self.spare.pop() {
@@ -470,10 +626,33 @@ impl PlanetRenderer {
         gpu.queue.write_buffer(&buffer, 0, bytes);
         let far = |v: &PatchVertex| Vec3::from(v.offset).length();
         let reach = f64::from(vertices.iter().map(far).fold(0.0, f32::max));
+        // Plants come sorted by shape; each run of one shape is one drawing.
+        let plants = (!plants.is_empty()).then(|| {
+            let mut runs: Vec<(u16, u32, u32)> = Vec::new();
+            for (k, (shape, _)) in plants.iter().enumerate() {
+                match runs.last_mut() {
+                    Some(run) if run.0 == *shape => run.2 += 1,
+                    _ => runs.push((*shape, k as u32, 1)),
+                }
+            }
+            let all: Vec<PlantInstance> = plants.iter().map(|p| p.1).collect();
+            Plants {
+                instances: gpu
+                    .device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("plants"),
+                        contents: bytemuck::cast_slice(&all),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    }),
+                runs,
+                full: plants_in_full,
+            }
+        });
         let patch = Some(Patch {
             center,
             reach,
             vertices: buffer,
+            plants,
         });
         match self.patches.iter().position(Option::is_none) {
             Some(i) => {
@@ -491,6 +670,11 @@ impl PlanetRenderer {
         if let Some(p) = self.patches[slot.0].take() {
             self.spare.push(p.vertices);
         }
+    }
+
+    /// Plants that were drawn in the last frame.
+    pub fn plants_drawn(&self) -> usize {
+        self.plants_drawn
     }
 
     /// Patches that were in sight in the last frame.
@@ -610,7 +794,7 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / conditions.squares.max(1.0)),
-            ticks: Vec4::new(conditions.seconds, 0.0, 0.0, 0.0),
+            ticks: Vec4::new(conditions.seconds, conditions.plants_end, 0.0, 0.0),
             waves,
         };
         gpu.queue
@@ -638,6 +822,31 @@ impl PlanetRenderer {
         if !bytes.is_empty() {
             gpu.queue.write_buffer(&self.offsets, 0, bytes);
         }
+        // Where every patch with plants lies from the camera.
+        let planted: Vec<&Patch> = visible
+            .iter()
+            .map(|(p, _)| *p)
+            .filter(|p| {
+                p.plants.is_some()
+                    && p.center.relative_to(view.pos).0.length() as f64 - p.reach
+                        < f64::from(conditions.plants_end)
+            })
+            .collect();
+        if planted.len() as u64 * PLACE_STEP > self.plant_places.size() {
+            let room = (planted.len() as u64).next_power_of_two();
+            (self.plant_places, self.plant_places_bind) =
+                plant_places(gpu, &self.plant_places_layout, room);
+        }
+        let mut places = vec![0u8; planted.len() * PLACE_STEP as usize];
+        for (k, p) in planted.iter().enumerate() {
+            let place = p.center.relative_to(view.pos).0.extend(0.0).to_array();
+            let at = k * PLACE_STEP as usize;
+            places[at..at + 16].copy_from_slice(bytemuck::bytes_of(&place));
+        }
+        if !places.is_empty() {
+            gpu.queue.write_buffer(&self.plant_places, 0, &places);
+        }
+        self.plants_drawn = 0;
 
         {
             let first = match (&small, &self.retro.small) {
@@ -654,6 +863,23 @@ impl PlanetRenderer {
                 for (i, (p, _)) in (0u32..).zip(&visible) {
                     pass.set_vertex_buffer(0, p.vertices.slice(..));
                     pass.draw_indexed(0..self.index_count, 0, i..i + 1);
+                }
+            }
+            if !planted.is_empty() {
+                pass.set_pipeline(&self.plants);
+                pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
+                pass.set_vertex_buffer(0, self.plant_corners.slice(..));
+                for (k, p) in planted.iter().enumerate() {
+                    let Some(plants) = &p.plants else { continue };
+                    let place = (k as u64 * PLACE_STEP) as u32;
+                    pass.set_bind_group(2, &self.plant_places_bind, &[place]);
+                    pass.set_vertex_buffer(1, plants.instances.slice(..));
+                    for (shape, first, count) in &plants.runs {
+                        let (start, corners, base) =
+                            self.plant_forms[*shape as usize][usize::from(!plants.full)];
+                        pass.draw_indexed(start..start + corners, base, *first..first + count);
+                        self.plants_drawn += *count as usize;
+                    }
                 }
             }
             pass.set_pipeline(&self.sky);

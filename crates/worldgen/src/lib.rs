@@ -7,6 +7,7 @@ pub mod atlas;
 pub mod biome;
 pub mod cube;
 pub mod field;
+pub mod flora;
 pub mod ground;
 pub mod heavens;
 pub mod liquid;

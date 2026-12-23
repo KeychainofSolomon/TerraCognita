@@ -17,7 +17,7 @@ struct Globals {
     pulls: array<vec4f, 6>, // direction from the planet's centre to each body that raises a tide; w: its height
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
     anchor: vec4f,    // camera position on the planet, repeating every 1024 m; w: pixels to one square of the ground's pattern
-    ticks: vec4f,     // x: seconds for what moves on water, repeating
+    ticks: vec4f,     // x: seconds for what moves on water, repeating; y: metres within which plants stand as objects
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
     pieces: array<Piece, 8>,
     waves: array<Wave, 72>,
@@ -529,6 +529,7 @@ struct Layer {
     edge: f32,    // its rim: 0 crisp, 1 feathered
     kin: f32,     // how far its colours lean to the ground it lies on
     single: u32,  // if 1, it spreads as single figures of its pattern
+    stands: u32,  // if 1, its figures stand as plants near the camera
     pattern: u32,
     size: f32,    // of a figure, in metres
     fill: f32,    // share of a patch that the figures take
@@ -606,6 +607,15 @@ fn crowns(flat: vec2f, size: f32, density: f32, sunward: vec2f, salt: f32) -> ve
     return seen;
 }
 
+// Open ground: from sand over straw to green by rain, tinted by warmth.
+// Everything that lies or stands on it leans to this colour.
+fn open_ground(warmth: f32, rain: f32) -> vec3f {
+    let dry = 1.0 - smoothstep(0.07, 0.25, rain);
+    let green = smoothstep(0.24, 0.52, rain);
+    let sand = ink(vec4f(1.0, 0.0, 0.0, 4.0), warmth);
+    return mix(mix(ink(vec4f(1.0, 0.0, 0.0, 5.0), warmth), sand, dry), ink(vec4f(1.0, 0.0, 0.0, 3.0), warmth), green);
+}
+
 // The ground's colour. There are no biomes here, no borders, and no rule
 // about any single kind of ground. The floor is open ground, from sand over
 // straw to green by rain and tinted by warmth. Over it, every row of the
@@ -663,7 +673,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     let dry = 1.0 - smoothstep(0.07, 0.25, rain);
     let green = smoothstep(0.24, 0.52, rain);
     let sand = ink(vec4f(1.0, 0.0, 0.0, 4.0), warmth);
-    var c = mix(mix(ink(vec4f(1.0, 0.0, 0.0, 5.0), warmth), sand, dry), ink(vec4f(1.0, 0.0, 0.0, 3.0), warmth), green);
+    var c = open_ground(warmth, rain);
     var v = speck * 0.65 + clump * 0.35;
     // The drier, the more the wind shapes it: ripples, long dunes, and pebbles.
     let ripples = sin((place.x + place.z) * 0.3927 + clump * 5.0) * (1.0 - smoothstep(4.0, 12.0, square));
@@ -801,6 +811,13 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
                 figure = seen.x;
                 shadow = seen.y;
                 lit = mix(0.62, 1.30, seen.z);
+                if (l.stands == 1u) {
+                    // Near the camera these stand as plants; the painted
+                    // ones are the same plants seen from far.
+                    let painted = smoothstep(0.8 * g.ticks.y, g.ticks.y, length(still));
+                    figure *= painted;
+                    shadow *= painted;
+                }
             } else if (l.pattern == 3u) {
                 // Strokes made of squares, all leaning one way.
                 figure = step(0.72, fract((cell.x + cell.y * 3.0) * fine / (size * 4.0) + near.x * 0.4));
@@ -1109,9 +1126,17 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         }
     }
 
+    return vec4f(through_air(color, up, to_eye, distance, in.height, in.clip.xy), 1.0);
+}
+
+// What the air between does to the colour of something on the ground:
+// mist, the blue of distance, clouds in the way, and the look's grading.
+// The same for the ground and for all that stands on it.
+fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32, at_pixel: vec2f) -> vec3f {
+    var color = seen;
     // Mist lies in the lowest air and thickens towards the horizon.
     let h0 = max(g.misc.x, 0.0) / MIST_HEIGHT;
-    let h1 = max(in.height, 0.0) / MIST_HEIGHT;
+    let h1 = max(height, 0.0) / MIST_HEIGHT;
     let rise = h1 - h0;
     var density = exp(-h0);
     if (abs(rise) > 0.001) { density = (exp(-h0) - exp(-h1)) / rise; }
@@ -1123,9 +1148,106 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let air = 1.0 - exp(-0.028 * slant * (1.0 - exp(-distance / AIR_HEIGHT)));
     color = mix(color, air_color(up), air);
     // Clouds between the eye and the ground.
-    let cloud = clouds(-g.center.xyz, -to_eye, distance, in.clip.xy);
+    let cloud = clouds(-g.center.xyz, -to_eye, distance, at_pixel);
     color = color * (1.0 - cloud.a) + cloud.rgb;
-    return vec4f(grade(color, in.clip.xy), 1.0);
+    return grade(color, at_pixel);
+}
+
+// ---- Plants that stand on the ground. See flora.rs.
+
+// Where the patch lies whose plants are being drawn, from the camera.
+struct PatchPlace {
+    center: vec4f,
+};
+@group(2) @binding(0) var<uniform> planted: PatchPlace;
+
+struct Plant {
+    @builtin(position) clip: vec4f,
+    @location(0) rel: vec3f,
+    @location(1) part: f32,   // 0: wood. 1 to 2: foliage, the fraction telling tufts apart
+    @location(2) hues: vec4f, // warmth, rain, row of the ground table, tint
+    @location(3) own: vec3f,  // the place within the plant, one unit tall
+    @location(4) @interpolate(flat) across: vec3f, // the plant's own sideways direction, in the world
+    @location(5) @interpolate(flat) upward: vec3f, // and its upward one
+};
+
+@vertex
+fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f) -> Plant {
+    var out: Plant;
+    let foot = planted.center.xyz + place.xyz;
+    let up = normalize(foot - g.center.xyz);
+    var east = cross(up, vec3f(0.0, 1.0, 0.0));
+    if (dot(east, east) < 1.0e-4) {
+        east = cross(up, vec3f(1.0, 0.0, 0.0));
+    }
+    east = normalize(east);
+    let north = cross(up, east);
+    // Turned about its own axis.
+    let x = east * cos(more.x) + north * sin(more.x);
+    let z = cross(x, up);
+    // Towards the end of their range plants sink into the ground, where the
+    // painted ones take over.
+    let grown = 1.0 - smoothstep(0.8 * g.ticks.y, g.ticks.y, length(foot));
+    let tall = place.w * grown;
+    // The foot goes a little into the ground, which is not level.
+    out.rel = foot - up * 0.25 + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    out.part = corner.w;
+    out.hues = vec4f(more.y, more.z, floor(more.w), fract(more.w));
+    out.own = corner.xyz;
+    out.across = x;
+    out.upward = up;
+    out.clip = g.view_proj * vec4f(out.rel, 1.0);
+    return out;
+}
+
+@fragment
+fn fs_plant(in: Plant) -> @location(0) vec4f {
+    let up = normalize(in.rel - g.center.xyz);
+    let distance = length(in.rel);
+    let to_eye = -in.rel / max(distance, 1e-3);
+    let sun = g.sun.xyz;
+    daylight = sun_share(in.rel);
+    let day = smoothstep(-0.12, 0.25, dot(up, sun));
+    let height = length(in.rel - g.center.xyz) - g.center.w;
+    let clear = cloud_light(in.rel - g.center.xyz, up, height);
+    let light = SeaLight(
+        g.look[0].rgb * day * daylight * clear,
+        g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
+        mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day * daylight),
+    );
+    // Flat faces, as cut: each takes the light as a whole. The face's
+    // direction is found within the plant, where numbers are small and
+    // exact, and then turned into the world.
+    let within = normalize(cross(dpdx(in.own), dpdy(in.own)));
+    var n = normalize(in.across * within.x + in.upward * within.y + cross(in.across, in.upward) * within.z);
+    if (dot(n, to_eye) < 0.0) {
+        n = -n;
+    }
+    var layers = LAYERS;
+    let l = layers[u32(in.hues.z)];
+    let warmth = in.hues.x;
+    let floor_tone = open_ground(warmth, in.hues.y);
+    var c: vec3f;
+    var wrap = 0.0;
+    if (in.part < 0.5) {
+        // Wood, or the stem of whatever this is.
+        c = vec3f(0.060, 0.046, 0.036);
+        if (l.single == 0u) {
+            c = ink(l.ground, warmth) * 1.9;
+        }
+        c = akin(c, floor_tone, 0.3);
+    } else {
+        // Foliage, in the colour its cover has from far; no two tufts and
+        // no two plants quite alike, and darker inside the crown.
+        c = akin(ink(l.figure, warmth), floor_tone, l.kin);
+        c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
+        wrap = 0.35;
+    }
+    // Leaves let light around their edges; wood does not.
+    let lamps = light.sun * max((dot(n, sun) + wrap) / (1.0 + wrap), 0.0)
+        + light.moon * max((dot(n, g.moon.xyz) + wrap) / (1.0 + wrap), 0.0)
+        + light.base * (1.0 + 0.6 * max(dot(n, up), 0.0));
+    return vec4f(through_air(c * lamps, up, to_eye, distance, height, in.clip.xy), 1.0);
 }
 
 struct SkyOut {

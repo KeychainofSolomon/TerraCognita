@@ -2,6 +2,37 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.19.0: trees stand up
+
+Asked on 23 December 2026: bring plants as objects forward, to judge whether the land looks better with them. Until now trees are crowns painted on the ground. Built by `docs/flora.md`, the flora plan of 22 December.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Placement | `flora.rs` in the world generator: candidates in fixed cells of the planet's faces, so that patches agree without asking each other; stored with each fine patch | Test: the same place gives the same plants whichever patch works it out |
+| 2 | Competition | Each candidate has a fixed random strength; it stands if no stronger one's space covers it. Largest layer only | Test: spacing holds |
+| 3 | Congruence | Numbers from the ground table's amounts for rows drawn as crowns; a row that spreads in patches (fungal forest) gets plants only inside its band of the lie of the land, for which the generator gets the same field as the drawing code | Pictures |
+| 4 | Species | Rules with ranges: broadleaf and conifer grown by L-system rules, fungal cap as a parametric shape; which tree by warmth | Pictures |
+| 5 | Variants | Five per species, made once, turned and scaled per plant | Counted |
+| 6 | Forms by distance | Near: full plant. Middle: simplified. Far: painted crowns, which fade out near the camera where plants stand | Pictures of the change-over |
+| 7 | Drawing | Instanced in the planet's own pass, lit and hazed by the same rules as the ground | Pictures; triangle counts |
+
+Not in this step: shrubs, ferns and grass; shade between layers; wind and age in shapes; clearings; flat stand-ins; cast shadows.
+
+**Results**
+
+- **Placement.** `flora.rs`: cells of 2.39 m at Earth's size on the planet's faces, one candidate each; a candidate keeps its place if no stronger one lies within 1.3 cells. Plants are made with each patch that is at most 64 cells (153 m) wide, and stored with it. Tests: 137 plants on a patch of 77 m in boreal forest, the two closest 2.78 m apart; all 137 found again, of the same shape and within half a metre, among the plants of the four patches of the next finer level; coarse patches carry none. Placing them takes 0.54 ms of the 21.9 ms that such a patch takes to make.
+- **Congruence.** A new column `stand` in the ground table says what stands on a row: trees on "trees" and "mangrove", caps on "fungal forest". How many follows from the row's amount. For the fungal forest, which lies in a band of the lie of the land, the generator has the drawing code's field and its sharing-out of bands as twins (`ground::lie_of_the_land`, `ground::bands`), so caps stand only on fungal ground. On pictures they do.
+- **Species.** Broadleaf and conifer are grown by rewriting rules and drawn by a turtle; the cap is a stem and a dome. Conifers take over below about 5 degrees. Five variants each: 316 triangles for a broadleaf in full and 30 simplified, 316 and 21 for a conifer, 62 and 12 for a cap.
+- **Drawing.** Plants are drawn in the planet's own pass, one drawing per patch and shape, lit by the same lamps as the ground and seen through the same air (`through_air`, which the ground now shares). Foliage takes the colour its cover has from far, leaning to the open ground's tone like everything else. Faces are flat. The painted crowns of a row that has plants fade out over the last fifth of the plants' range, where the plants sink into the ground.
+- **Range.** 0.8 times the quality setting times the widest patch that carries plants: 428 m at quality 3.5.
+- The panel shows how many plants are drawn.
+- **On pictures:** a temperate forest and a boreal forest with a fungal forest beside it, from eye height and from 25 to 30 m. From the ground they read as forests. The first pictures showed grain on near faces, because the faces' directions were worked out from positions far from the camera's origin; they are now worked out within the plant.
+- **Weak, seen or known:** from higher up the plants are a disc of 430 m around the camera, and beyond it the painted forest is flatter and has no height: the far form of the plan is missing. Broadleaf crowns are spiky and the trees much alike in build. Trees do not avoid pools or snow that lie in other bands, since only the fungal forest is tied to its band. Nothing casts a shadow. Simplified and full forms change over with the ground's level of detail, which may show as a pop. Plants stand on the patch's own ground and do not follow it as it slides into the coarser shape with distance.
+- **Not checked:** the cost on the development PC; the retro looks; night; steep ground; other seeds; a change of quality setting while running.
+- Checked: format, lint, all tests with a graphics device, the windowed self-test.
+
 ## 0.18.0: covers that agree with each other
 
 Seen on the development PC in 0.17.0, from 259 m over glass barrens (scene 11.10 ms at 2560 x 1369): black, red, tan and grey patches like a camouflage print. Said: "everything should be congruent when it comes to biomes... make no exceptions!"
