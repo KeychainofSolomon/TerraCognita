@@ -36,3 +36,10 @@ Shadows of plants and land, hollows, mist, sunbeams, bark and sky are as they we
 **When taking such pictures:** `--light-study` looks for each hour from where the last picture left the clock. The same picture asked for in another list falls on another day, with other clouds. Compare only runs with the same `--only`.
 
 **Not checked:** the other looks and styles, the other ways of drawing the ground, motion, Direct3D 12, speed.
+
+## After the first walk on the development PC
+
+The owner, 23 December 2026, through Crunch and Gloaming at 2560 x 1369, Vulkan: 60 frames a second in a rainforest, 6.6 to 7.3 ms on the graphics card with 28,000 plants drawn. Night and day liked. Two complaints, both dealt with in `mist.wgsl` and `shade.wgsl`:
+
+- **The sun burnt out half the sky by day.** The great glow is to belong to sunrise and sunset. `high_sun` holds the glare back from 8 degrees up, fully from 18; below that nothing changed. It is part of the last mist pass, so with mist and hollows both off it does not apply.
+- **Shadows flickered.** The gaps for flecks of sun were 6 cm wide where a point of the far map is 22 cm: they blinked whenever a leaf stirred. They are now about a third of a metre. The switch between the near and the far map is now a slow change. Measured in a wood over 0.4 s (`cargo run --release --example flicker`): pixels that blink clearly went from 1.75% to 0.19%; without any shadows it is 0.13%. Not measured: while walking.

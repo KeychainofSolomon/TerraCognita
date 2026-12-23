@@ -62,7 +62,10 @@ fn fs_plant_shade(in: PlantShade) {
     if (in.card > 0.5) {
         // A real crown is full of small gaps that a card cannot show. Its
         // shadow has them: that is where flecks of sun on the ground come from.
-        let bit = floor(in.on_card * 150.0);
+        // The gaps are as wide as those between twigs, about a third of a
+        // metre on a spray, and wider than the points of either map: smaller
+        // ones would blink with every flutter of the leaf.
+        let bit = floor(in.on_card * 26.0);
         let gap = fract(sin(dot(bit, vec2f(12.9898, 78.233))) * 43758.5453);
         if (leaf < 0.5 || gap < 0.42) { discard; }
     }
@@ -183,17 +186,27 @@ fn plant_shade(rel: vec3f, n: vec3f) -> f32 {
     var soft = 0.05;
     if (found > 0.0) { soft = clamp(gap / found * shades.sizes.z * 0.028, 0.05, 1.3); }
     // Wide edges are read from the coarse map, where few looks fill them.
-    let near = far < shades.reach.x * 0.9 && soft < 0.45;
-    let k = select(1, 0, near);
-    let point = select(shades.sizes.y, shades.sizes.x, near);
+    // Between the two maps there is no switch but a slow change: a switch
+    // would jump back and forth where the edge's width is uncertain.
+    let near = (1.0 - smoothstep(0.75, 0.95, far / shades.reach.x)) * (1.0 - smoothstep(0.30, 0.75, soft));
+    var share = 0.0;
+    if (near > 0.0) { share += near * edge_share(rel, n, 0, min(soft, 0.6)); }
+    if (near < 1.0) { share += (1.0 - near) * edge_share(rel, n, 1, soft); }
+    return mix(share, 1.0, smoothstep(0.78, 0.98, far / shades.reach.y));
+}
+
+// The share of light on one map, its edge `soft` metres wide.
+fn edge_share(rel: vec3f, n: vec3f, k: i32, soft: f32) -> f32 {
+    let point = select(shades.sizes.y, shades.sizes.x, k == 0);
+    let reach = select(shades.reach.y, shades.reach.x, k == 0);
     let at = on_map(k, rel + n * (point * 1.5 + 0.02));
-    let spread = max(soft, point * 1.2) / (2.0 * select(shades.reach.y, shades.reach.x, near));
+    let spread = max(soft, point * 1.2) / (2.0 * reach);
     var sum = 0.0;
     for (var i = 0; i < 14; i++) {
         sum += textureSampleCompareLevel(plant_maps, plant_test, at.xy + on_disc(i, 14.0) * spread, k,
             at.z - (0.03 + soft * 0.35) / shades.sizes.z);
     }
-    return mix(sum / 14.0, 1.0, smoothstep(0.78, 0.98, far / shades.reach.y));
+    return sum / 14.0;
 }
 
 // The same for one point in the air, with a single look.
