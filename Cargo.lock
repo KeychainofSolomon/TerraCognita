@@ -1852,14 +1852,14 @@ dependencies = [
 
 [[package]]
 name = "tc-coords"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "glam",
 ]
 
 [[package]]
 name = "tc-render"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "bytemuck",
  "egui",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "tc-streaming"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "glam",
  "tc-coords",
@@ -1883,7 +1883,7 @@ dependencies = [
 
 [[package]]
 name = "tc-worldgen"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "glam",
  "libm",
@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "terracognita"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "egui",
  "egui-winit",

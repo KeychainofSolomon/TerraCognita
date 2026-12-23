@@ -306,7 +306,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "mangrove",
-        stand: Stand::Trees,
+        stand: Stand::Shore,
         ranges: &[
             below(Height, 1.5, 4.5),
             LEVEL,
@@ -670,6 +670,14 @@ fn ground_blotches(place: Vec3, per_metre: f32) -> f32 {
         sum += random3(cell + 0.5).x * w.x * w.y * w.z;
     }
     sum
+}
+
+/// How much a kind of plant leads at a place, from 0 to 1: every kind has
+/// stretches of a few hundred metres where it stands thick, and others
+/// where it is scarce. `which` tells the kinds apart.
+pub fn grove(place: Vec3, which: f32) -> f32 {
+    let apart = Vec3::new(which * 173.0, which * 59.0, which * 311.0);
+    smoothstep(0.2, 0.8, ground_blotches(place + apart, 1.0 / 256.0))
 }
 
 /// The lie of the land at a place: the same field that the drawing code

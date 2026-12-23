@@ -96,8 +96,8 @@ pub struct PlantInstance {
 /// one of triangles.
 pub struct PlantShapes {
     /// Place of each corner in a plant one unit tall, what part of the
-    /// plant it belongs to, and where in the leaf texture it lies.
-    pub corners: Vec<[f32; 6]>,
+    /// plant it belongs to, where in the leaf texture it lies, and its tint.
+    pub corners: Vec<[f32; 9]>,
     /// The leaf texture: pixels along its side, and its pictures from full
     /// size down, each half the last, as red, green, blue and solidity.
     pub leaves: (u32, Vec<Vec<u8>>),
@@ -632,9 +632,9 @@ impl PlanetRenderer {
             });
         let plant_buffers = [
             Some(wgpu::VertexBufferLayout {
-                array_stride: 24,
+                array_stride: 36,
                 step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2],
+                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3],
             }),
             Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<PlantInstance>() as u64,

@@ -100,6 +100,9 @@ fn plant_shapes() -> PlantShapes {
                     c.part,
                     c.on_card[0],
                     c.on_card[1],
+                    c.tint[0],
+                    c.tint[1],
+                    c.tint[2],
                 ]
             }));
             shapes.triangles.extend(&shape.triangles);
