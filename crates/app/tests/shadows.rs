@@ -101,10 +101,7 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
             for x in (20..580).step_by(16) {
                 let at = DVec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5) / 300.0 - 1.0;
                 // Where the line of sight meets the ground.
-                let dir = (view.forward
-                    + across * at.x * wide
-                    - over_it * at.y * wide)
-                    .normalize();
+                let dir = (view.forward + across * at.x * wide - over_it * at.y * wide).normalize();
                 let mut t = 0.0;
                 for _ in 0..60 {
                     let p = eye.0 + dir * t;

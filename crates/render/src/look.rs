@@ -412,7 +412,7 @@ pub const RETRO: [RetroStyle; 5] = [
         paper: [1.0; 3],
         lines_strength: 0.0,
         middle: 0.5,
-        look: 7,
+        look: 9,
     },
     RetroStyle {
         name: "One bit",

@@ -234,7 +234,7 @@ fn sky_share(rel: vec3f) -> f32 {
             }
         }
     }
-    let trees = mix(0.62, 1.0, overhead(rel));
+    let trees = mix(0.85, 1.0, overhead(rel));
     return mix(1.0, open * trees, shades.which.w);
 }
 

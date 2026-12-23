@@ -2,6 +2,44 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Light, shadows and bark (branch `lighting`)
+
+Asked for on 23 December 2026: the light is "extremely bland"; at least the standard of 2020, not purely realistic, "something between horror and whimsy", with shadows; then bark to suit each kind of tree; then "Gloaming, 100%" on seeing it through Crunch. Plan and reading: `docs/research/light-and-mood.md`, `docs/research/bark.md`.
+
+**Built**
+
+- **A new look, "Gloaming"**, now the look of both Crunch and the soft style. Brightness still follows the physics of the air; its hue is chosen for day, dusk and night. Violet shade, warm sun and moon, large stars, clouds of light between them, a coloured rim on soft shadows, colours that turn blue in the dark. The other looks keep their colours.
+- **Shadows of plants**: depth maps from the sun or moon, near and far. They sway with the plants. Leaves let flecks of sun through. Crisp at the foot, soft further off.
+- **Shadows of land**: six height maps made from the ground that is loaded, and a walk towards the light for each pixel.
+- **Hollows**: less sky light in valleys, under trees and in corners.
+- **Ground mist and shafts of light**, by day and by moonlight.
+- **Plants that glow** light what is near them: the caps of the fungal forest, at night.
+- **Bark**: three pictures drawn by rule, and a row for each kind of tree.
+- `--light-study <folder>` draws the same places at four hours; `--only` and `--style` choose among them.
+- Settings `[light] shadows`, `hollows`, `mist`; 0 turns each off. Each is a line of its own in the benchmark's cost list.
+
+**Tested**
+
+- The greatest mountain of seed 1, seen from above with a low sun, against plain geometry: 923 of 928 places are lit or shaded as they should be.
+- Shadows do not crawl when the viewer walks; sun and moon take over from each other without a jump; the pictures of bark have no seam and share one tone.
+
+**Found on the way and fixed:** plants read the wrong row of the ground table on scattered pixels, because a whole number was blended between corners and came out a hair too small. Moss was in square blocks; it now grows in ragged patches.
+
+**Weak, seen on pictures**
+
+- Deep oak wood is still very dark at noon.
+- Low plants under 0.7 m throw no shadow, and beyond 34 m only trees and tall bushes do.
+- Painted forests, further off than plants are drawn, throw none.
+- Mist does not follow the weather yet.
+
+**Not checked**
+
+- **The cost on the development PC.** Only a software renderer was at hand. The aim is 4 ms; the frame did not fit its time before this either.
+- Motion: swaying shadows, drifting mist, and the change from sun to moon are unseen.
+- Direct3D 12.
+- The bark of redwood, elm, alder, mangrove, wild service tree, poinciana, swamp cypress and tree fern one by one.
+- Seeds other than 1.
+
 ## 0.23.0: earth, with green as a thin cover over it
 
 Asked for on 23 December 2026: "regular dirt is kinda missing rn", "look how other games accomplished this", "the dirt layer should be directly underneath the forestation. that grassiness texture should basically be like a thin layer over it".

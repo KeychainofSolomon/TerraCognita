@@ -786,7 +786,7 @@ fn lamps_at(up: vec3f, clear: f32) -> SeaLight {
     return SeaLight(
         g.look[0].rgb * here.sun * daylight * clear,
         g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
-        shade_hue(vec3f(0.006, 0.010, 0.017) + here.sky * daylight * mix(0.45, 0.72, g.look[8].w)) + shade_hue(g.look[13].rgb) * (1.0 - day) * 0.55 * g.look[8].w,
+        shade_hue(vec3f(0.006, 0.010, 0.017) + here.sky * daylight * mix(0.45, 0.72, g.look[8].w)) + shade_hue(g.look[13].rgb) * (1.0 - day) * 0.85 * g.look[8].w,
     );
 }
 
@@ -988,11 +988,16 @@ struct PatchPlace {
 // leaf is, alpha whether there is leaf there at all.
 @group(2) @binding(1) var leaves: texture_2d<f32>;
 @group(2) @binding(2) var leaves_look: sampler;
+// Three pictures of bark, drawn by bark.rs: red is how light a spot is, half
+// being the average, green and blue which way it leans around and along the
+// trunk, alpha a tone of its own for each ridge or plate.
+@group(2) @binding(6) var barks: texture_2d_array<f32>;
+@group(2) @binding(7) var barks_look: sampler;
 
 struct Plant {
     @builtin(position) clip: vec4f,
     @location(0) rel: vec3f,
-    @location(1) part: f32,   // 0: wood. 1 to 2: a solid mass. 3 to 4: a card of foliage. 5 to 6: of blossom. 7 to 8: of a climber. The fraction tells one from the next
+    @location(1) part: f32,   // below 0.5: wood; tenths say which bark, the rest how deep. 1 to 2: a solid mass. 3 to 4: a card of foliage. 5 to 6: of blossom. 7 to 8: of a climber. The fraction tells one from the next
     @location(6) on_card: vec2f, // where in the leaf texture
     @location(7) tint: vec3f,    // wood and blossom: its colour, or below zero for the colour of its ground. Foliage: a tint on its cover's colour
     @location(2) hues: vec4f, // warmth, rain, row of the ground table (255: open ground), tint
@@ -1023,9 +1028,10 @@ fn moss(n: vec3f, up: vec3f, above: f32, spot: vec3f, warmth: f32, rain: f32) ->
     let top = max(dot(n, up), 0.0);
     let grows = damp * (0.9 * low + 0.7 * top + 0.75 * side - 0.45);
     // Patches the size of a hand to an arm, in two sizes.
-    let coarse = random3(floor(spot * 3.0)).x;
-    let fine = random3(floor(spot * 12.0) + 31.0).y;
-    return step(0.35 * coarse + 0.65 * fine, grows);
+    let coarse = blotches(spot * 2.3);
+    let fine = blotches(spot * 9.0 + 31.0);
+    let tuft = blotches(spot * 34.0 + 7.0);
+    return step(0.42 * coarse + 0.36 * fine + 0.22 * tuft, grows);
 }
 
 // How far the wind moves one corner of a plant, in metres. A plant bends
@@ -1144,6 +1150,15 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     if (dot(n, to_eye) < 0.0) {
         n = -n;
     }
+    // Bark: the picture is read here, before the ways part, and used on wood.
+    let skin = clamp(i32(floor(in.part * 10.0)), 0, 3);
+    let bark = textureSample(barks, barks_look, in.on_card, max(skin - 1, 0));
+    let deep = clamp((fract(in.part * 10.0) - 0.05) / 0.85, 0.0, 1.0);
+    // Which way the picture lies on the trunk, from how it changes here.
+    let along_x = dpdx(in.rel);
+    let along_y = dpdy(in.rel);
+    let card_x = dpdx(in.on_card);
+    let card_y = dpdy(in.on_card);
     // A plant of open ground has no row of the table.
     let open = in.hues.z > 200.0;
     var layers = LAYERS;
@@ -1162,12 +1177,26 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             c = ink(l.ground, warmth) * 1.9;
         }
         c = akin(c, floor_tone, 0.3);
+        if (skin > 0 && in.part < 0.5) {
+            // Its ridges and furrows: in how light a spot is, and in how it
+            // faces the light, so that a low sun rakes over them.
+            c *= mix(1.0, bark.r * 2.0, 0.35 + 0.65 * deep);
+            // No two ridges are quite the same grey or the same brown.
+            c *= mix(vec3f(1.0), mix(vec3f(0.86, 0.92, 1.04), vec3f(1.16, 1.06, 0.92), bark.a), 0.35 + 0.45 * deep);
+            let turned = card_x.x * card_y.y - card_x.y * card_y.x;
+            if (abs(turned) > 1.0e-12) {
+                let around = (along_x * card_y.y - along_y * card_x.y) * sign(turned);
+                let upwards = (along_y * card_x.x - along_x * card_y.x) * sign(turned);
+                let lean = normalize(around + n * 1.0e-9) * (bark.g - 0.5) + normalize(upwards + n * 1.0e-9) * (bark.b - 0.5);
+                n = normalize(n - lean * (0.6 + 2.6 * deep));
+            }
+        }
         // Darker towards the foot, where little light gets.
         c *= mix(0.75, 1.1, smoothstep(0.0, 0.5, in.own.y));
         if (in.tint.r >= 0.0) {
             // Moss, in the green of the ground of its climate.
             let mossy = moss(n, up, in.own.y * in.tall, in.own * in.tall, warmth, in.hues.y);
-            c = mix(c, sward(warmth, 0.8) * vec3f(0.62, 0.80, 0.42), mossy);
+            c = mix(c, sward(warmth, 0.8) * vec3f(0.95, 1.18, 0.58), mossy);
         }
     } else {
         // Foliage, in the colour its cover has from far; no two sprays and

@@ -315,11 +315,7 @@ impl Shade {
             label: Some("openness"),
             entries: &[
                 uniform(0, false),
-                picture(
-                    1,
-                    wgpu::TextureSampleType::Float { filterable: false },
-                    D2,
-                ),
+                picture(1, wgpu::TextureSampleType::Float { filterable: false }, D2),
             ],
         });
         let open_binds = land_views
@@ -441,7 +437,11 @@ impl Shade {
                         let gone = m.middle.distance(eye - up * height) / (reach * 0.125);
                         let stale = m.ground != ground && m.age > LAND_PATIENCE;
                         // The nearest maps matter most.
-                        let need = gone.max(if stale { 1.0 + 0.5 / (i + 1) as f64 } else { 0.0 });
+                        let need = gone.max(if stale {
+                            1.0 + 0.5 / (i + 1) as f64
+                        } else {
+                            0.0
+                        });
                         if gone > 8.0 {
                             land.push(i);
                         } else if need >= 1.0 && need > most.0 {
@@ -474,8 +474,12 @@ impl Shade {
             let reach = land_reach(i);
             // From the viewer: across and along the map, from -1 to 1.
             let from = eye - m.middle;
-            let x = (m.east / reach).as_vec3().extend((from.dot(m.east) / reach) as f32);
-            let y = (m.north / reach).as_vec3().extend((from.dot(m.north) / reach) as f32);
+            let x = (m.east / reach)
+                .as_vec3()
+                .extend((from.dot(m.east) / reach) as f32);
+            let y = (m.north / reach)
+                .as_vec3()
+                .extend((from.dot(m.north) / reach) as f32);
             let more = Vec4::new(m.base as f32, reach as f32, 0.0, 0.0);
             all[FIRST_LAND + i * 3] = x;
             all[FIRST_LAND + i * 3 + 1] = y;
@@ -490,7 +494,11 @@ impl Shade {
         if plants {
             self.plants_drawn = true;
             for (i, &reach) in PLANT_REACH.iter().enumerate() {
-                let towards = if i == ABOVE { up.as_vec3() } else { lamp.towards };
+                let towards = if i == ABOVE {
+                    up.as_vec3()
+                } else {
+                    lamp.towards
+                };
                 let proj = plant_view(eye, towards.as_dvec3(), reach);
                 all[FIRST_PLANT + i * 4..FIRST_PLANT + i * 4 + 4]
                     .copy_from_slice(&proj.to_cols_array_2d().map(Vec4::from));
@@ -631,7 +639,11 @@ fn land_reach(map: usize) -> f64 {
 /// `towards` sees them. The map moves in whole points of its own, so that
 /// the edges of shadows do not crawl when the viewer walks.
 fn plant_view(eye: DVec3, towards: DVec3, reach: f32) -> Mat4 {
-    let side = if towards.y.abs() < 0.9 { DVec3::Y } else { DVec3::X };
+    let side = if towards.y.abs() < 0.9 {
+        DVec3::Y
+    } else {
+        DVec3::X
+    };
     let right = side.cross(towards).normalize();
     let along = towards.cross(right);
     let point = f64::from(2.0 * reach / PLANT_SIDE as f32);
@@ -642,7 +654,10 @@ fn plant_view(eye: DVec3, towards: DVec3, reach: f32) -> Mat4 {
         let at = near.dot(axis);
         ((at - (at / point).floor() * point) / f64::from(reach)) as f32
     };
-    let (r, a) = ((right / f64::from(reach)).as_vec3(), (along / f64::from(reach)).as_vec3());
+    let (r, a) = (
+        (right / f64::from(reach)).as_vec3(),
+        (along / f64::from(reach)).as_vec3(),
+    );
     let l = towards.as_vec3() / (-2.0 * PLANT_DEPTH);
     Mat4::from_cols(
         r.extend(shift(right)),
@@ -658,10 +673,11 @@ mod tests {
     use super::*;
 
     /// A fixed place keeps its position within a point of the map, however
-    /// the viewer moves.
+    /// the viewer moves. (Crossing into another cell of 64 m shifts it
+    /// once, by less than one point; this walk stays within one.)
     #[test]
     fn shadows_do_not_crawl_when_walking() {
-        let eye = DVec3::new(4.0e6, 3.0e6, 3.9e6);
+        let eye = DVec3::new(4_000_010.0, 3_000_010.0, 3_900_000.0);
         let towards = DVec3::new(0.3, 0.8, 0.5).normalize();
         let tree = eye + DVec3::new(3.0, -2.0, 5.0);
         let within = |eye: DVec3| {

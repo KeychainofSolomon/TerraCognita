@@ -211,7 +211,7 @@ One frame may take 16.7 ms. In 0.5.0 the car took 1.3 ms, in 0.9.0 3.9 ms.
 
 **Suspected, to be settled by that list, and for the planetary line:** `land_color` copies the whole table of covers for every pixel (`var layers = LAYERS`), which may explain why Direct3D 12 is slower than Vulkan; some six million triangles are sent for 1.4 million pixels.
 
-**Until the frame fits again, no shadows are added.**
+**Until the frame fits again, no shadows are added.** *Later the same day the owner asked for them. Steps 3, 4 and 5 are built: see `research/light-and-mood.md` and the change log.*
 
 **The main look is now the soft one**, 448 lines high: see `research/soft-look.md`. It holds a request for the planetary line: rivers, cliffs and canyons.
 

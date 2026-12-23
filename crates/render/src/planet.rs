@@ -105,6 +105,9 @@ pub struct PlantShapes {
     /// The leaf texture: pixels along its side, and its pictures from full
     /// size down, each half the last, as red, green, blue and solidity.
     pub leaves: (u32, Vec<Vec<u8>>),
+    /// The pictures of bark: pixels along their side, and each from full
+    /// size down. See `bark.rs` in the world generator.
+    pub barks: (u32, Vec<Vec<Vec<u8>>>),
     pub triangles: Vec<u16>,
     /// For every shape, in full and simplified: its first triangle corner in
     /// the list, how many, and the corner number that its own count from.
@@ -340,6 +343,14 @@ pub struct Conditions {
     pub swash: f32,
 }
 
+/// Leaves and bark on the graphics card.
+struct PlantPictures {
+    leaves: wgpu::TextureView,
+    leaves_look: wgpu::Sampler,
+    barks: wgpu::TextureView,
+    barks_look: wgpu::Sampler,
+}
+
 struct Patch {
     center: WorldPos,
     /// Metres from the centre to the farthest point.
@@ -510,7 +521,7 @@ pub struct PlanetRenderer {
     plant_forms: Vec<[(u32, u32, i32); 2]>,
     /// Where each patch with plants lies from the camera, one after another.
     plant_places: wgpu::Buffer,
-    plant_leaves: (wgpu::TextureView, wgpu::Sampler),
+    plant_leaves: PlantPictures,
     plant_places_layout: wgpu::BindGroupLayout,
     plant_places_bind: wgpu::BindGroup,
     plants_drawn: usize,
@@ -524,7 +535,7 @@ pub struct PlanetRenderer {
 fn plant_places(
     gpu: &Gpu,
     layout: &wgpu::BindGroupLayout,
-    leaves: &(wgpu::TextureView, wgpu::Sampler),
+    pictures: &PlantPictures,
     patches: u64,
 ) -> (wgpu::Buffer, wgpu::BindGroup) {
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -547,11 +558,19 @@ fn plant_places(
             },
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: wgpu::BindingResource::TextureView(&leaves.0),
+                resource: wgpu::BindingResource::TextureView(&pictures.leaves),
             },
             wgpu::BindGroupEntry {
                 binding: 2,
-                resource: wgpu::BindingResource::Sampler(&leaves.1),
+                resource: wgpu::BindingResource::Sampler(&pictures.leaves_look),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(&pictures.barks),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::Sampler(&pictures.barks_look),
             },
         ],
     });
@@ -657,6 +676,23 @@ impl PlanetRenderer {
                             ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                             count: None,
                         },
+                        // Numbers 3 to 5 of this group belong to the mist.
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 6,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                                view_dimension: wgpu::TextureViewDimension::D2Array,
+                                multisampled: false,
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 7,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                            count: None,
+                        },
                     ],
                 });
         let plant_layout = layout_of(&[
@@ -679,53 +715,76 @@ impl PlanetRenderer {
         ];
         // The leaf texture, with its smaller copies. Pixels stay hard-edged
         // up close, as the look asks; between copies it blends.
-        let (side, sizes) = &shapes.leaves;
-        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("leaves"),
-            size: wgpu::Extent3d {
-                width: *side,
-                height: *side,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: sizes.len() as u32,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        for (level, pixels) in sizes.iter().enumerate() {
-            let wide = side >> level;
-            gpu.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level: level as u32,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
+        let picture = |label, side: u32, all: &[&Vec<Vec<u8>>]| {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: all.len() as u32,
                 },
-                pixels,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(4 * wide),
-                    rows_per_image: Some(wide),
-                },
-                wgpu::Extent3d {
-                    width: wide,
-                    height: wide,
-                    depth_or_array_layers: 1,
-                },
-            );
-        }
-        let plant_leaves = (
-            texture.create_view(&Default::default()),
+                mip_level_count: all[0].len() as u32,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            for (layer, sizes) in all.iter().enumerate() {
+                for (level, pixels) in sizes.iter().enumerate() {
+                    let wide = side >> level;
+                    gpu.queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &texture,
+                            mip_level: level as u32,
+                            origin: wgpu::Origin3d {
+                                z: layer as u32,
+                                ..Default::default()
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        pixels,
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(4 * wide),
+                            rows_per_image: Some(wide),
+                        },
+                        wgpu::Extent3d {
+                            width: wide,
+                            height: wide,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                }
+            }
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(if all.len() > 1 {
+                    wgpu::TextureViewDimension::D2Array
+                } else {
+                    wgpu::TextureViewDimension::D2
+                }),
+                ..Default::default()
+            })
+        };
+        let look = |label, address| {
             gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("leaves"),
+                label: Some(label),
+                address_mode_u: address,
+                address_mode_v: address,
                 mag_filter: wgpu::FilterMode::Nearest,
                 min_filter: wgpu::FilterMode::Linear,
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
-            }),
-        );
+            })
+        };
+        let barks: Vec<_> = shapes.barks.1.iter().collect();
+        let plant_leaves = PlantPictures {
+            leaves: picture("leaves", shapes.leaves.0, &[&shapes.leaves.1]),
+            leaves_look: look("leaves", wgpu::AddressMode::ClampToEdge),
+            barks: picture("barks", shapes.barks.0, &barks),
+            // Bark goes around and up a trunk without end.
+            barks_look: look("barks", wgpu::AddressMode::Repeat),
+        };
         let (plant_places, plant_places_bind) =
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
         let fixed = |label, contents: &[u8], usage| {
@@ -1138,8 +1197,7 @@ impl PlanetRenderer {
         self.drawn = visible.len();
         // Behind those in sight follow all others: they throw shadows too.
         let unseen = loaded.iter().filter(|(p, _)| !sight.reaches(p));
-        let everything: Vec<(&Patch, &DrawPatch)> =
-            visible.iter().chain(unseen).copied().collect();
+        let everything: Vec<(&Patch, &DrawPatch)> = visible.iter().chain(unseen).copied().collect();
         let offsets: Vec<PatchInstance> = everything
             .iter()
             .map(|(p, d)| PatchInstance {

@@ -97,6 +97,7 @@ fn plant_shapes() -> PlantShapes {
         triangles: Vec::new(),
         forms: Vec::new(),
         leaves: (flora::LEAF_TEXTURE, flora::leaf_texture()),
+        barks: (tc_worldgen::bark::SIDE, tc_worldgen::bark::textures()),
     };
     for variant in flora::variants() {
         let forms = [&variant.full, &variant.simple].map(|shape| {
@@ -336,7 +337,8 @@ impl PlanetWorld {
         let (foot, yaw) = self.valley;
         let frame = LocalFrame::on_sphere(foot, self.planet.radius);
         let (s, c) = yaw.to_radians().sin_cos();
-        let on = (foot + (frame.north * c + frame.east * s) * (9.0e3 / self.planet.radius)).normalize();
+        let on =
+            (foot + (frame.north * c + frame.east * s) * (9.0e3 / self.planet.radius)).normalize();
         let own = LocalFrame::on_sphere(on, self.planet.radius);
         let ground = self.true_height(on);
         Camera::new(&own, own.at(0.0, 0.0, ground + 700.0), yaw, -9.0, 50.0)
@@ -402,7 +404,9 @@ impl PlanetWorld {
                 };
                 let spot = (-10..=10)
                     .flat_map(|a| (-10..=10).map(move |b| (a, b)))
-                    .map(|(a, b)| frame.east * f64::from(a) * 1.5 + frame.north * f64::from(b) * 1.5)
+                    .map(|(a, b)| {
+                        frame.east * f64::from(a) * 1.5 + frame.north * f64::from(b) * 1.5
+                    })
                     .max_by(|a, b| gap(*a).total_cmp(&gap(*b)))
                     .filter(|spot| gap(*spot) > 5.5)?;
                 let stand = (patch.center + spot).normalize();
@@ -420,10 +424,63 @@ impl PlanetWorld {
             })
     }
 
+    /// Three metres from the trunk of a well-grown tree of a kind, with the
+    /// morning sun from the side: for judging its bark.
+    pub fn find_trunk(&self, kind: &str) -> Option<Camera> {
+        let wanted = flora::KINDS.iter().find(|k| k.name == kind)?;
+        let r = self.planet.radius;
+        let level = (0..PatchId::MAX_LEVEL).find(|l| {
+            let widest = PatchId::spacing(*l, PATCH_CELLS) * f64::from(PATCH_CELLS) * r;
+            widest <= flora::widest_patch(r) * 1.01
+        })?;
+        let within = |span: [f32; 4], x: f32| (span[1]..span[2]).contains(&x);
+        (0..40_000)
+            .map(|i| {
+                let y = 1.0 - (2.0 * f64::from(i) + 1.0) / 40_000.0;
+                let flat = (1.0 - y * y).sqrt();
+                let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+                DVec3::new(flat * c, y, flat * s)
+            })
+            .filter(|d| {
+                let h = self.height(*d, 500.0);
+                let c = tc_worldgen::biome::climate(d.as_vec3(), h as f32);
+                (5.0..2500.0).contains(&h)
+                    && within(wanted.warmth, c.warmth)
+                    && within(wanted.rain, c.rain)
+                    && c.rain > 0.5
+                    && c.strange < 0.35
+            })
+            .take(300)
+            .find_map(|d| {
+                let id = PatchId::containing(d, level);
+                let patch = PatchData::generate(&self.planet, id);
+                let tree = patch
+                    .plants
+                    .iter()
+                    .find(|p| p.kind().name == kind && p.height > 0.6 * wanted.tallest)?;
+                let foot = patch.center + glam::Vec3::from(tree.offset).as_dvec3();
+                let up = foot.normalize();
+                let frame = LocalFrame::on_sphere(up, r);
+                let trunk = 0.5 * f64::from(tree.height / wanted.slender);
+                let yaw = self.sun_yaw(&frame) + 40.0;
+                let (s, c) = yaw.to_radians().sin_cos();
+                let ahead = frame.north * c + frame.east * s;
+                let stand = (foot - ahead * (2.6 + 2.2 * trunk)).normalize();
+                let own = LocalFrame::on_sphere(stand, r);
+                let ground = self.height(stand, FINEST_SPACING).max(0.0);
+                let eye = own.at(0.0, 0.0, ground + EYE_HEIGHT);
+                Some(Camera::new(&own, eye, yaw, 4.0, 2.0))
+            })
+    }
+
     /// Heading of the evening sun, a little to its side.
     fn sun_yaw(&self, frame: &LocalFrame) -> f64 {
         let sky = self.heavens.at(self.clock_when(frame.up, 0.17, true));
-        sky.sun.dot(frame.east).atan2(sky.sun.dot(frame.north)).to_degrees() + 25.0
+        sky.sun
+            .dot(frame.east)
+            .atan2(sky.sun.dot(frame.north))
+            .to_degrees()
+            + 25.0
     }
 
     /// Metres from the camera within which plants stand as objects: as far

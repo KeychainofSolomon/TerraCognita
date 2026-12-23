@@ -165,9 +165,19 @@ const HOURS: [(&str, f64, bool); 4] = [
 ];
 
 /// Saves the same few places at the same hours, to compare one state of the
-/// light with another. `only` keeps the pictures whose name contains it.
-pub fn light_study(gpu: &Gpu, config: &Config, folder: &Path, only: &str) -> Result<(), String> {
+/// light with another. `only` keeps the pictures whose name contains it, or
+/// one of several parts with commas between them.
+/// `style` names the retro look to see them through, and may name a look after a
+/// slash, as in "Crunch/Gloaming"; empty is what the program starts with.
+pub fn light_study(
+    gpu: &Gpu,
+    config: &Config,
+    folder: &Path,
+    only: &str,
+    style: &str,
+) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let wanted = |label: &str| only.split(',').any(|part| label.contains(part));
     let planet = config.world();
     let settings = crate::planet::streaming_settings(&planet, &config.terrain);
     let mut world = PlanetWorld::new(
@@ -184,7 +194,14 @@ pub fn light_study(gpu: &Gpu, config: &Config, folder: &Path, only: &str) -> Res
     world.exposure = config.exposure();
     world.shading = config.shading();
     world.retro = Some(0);
-    world.look = tc_render::RETRO[0].look;
+    let (retro, look) = style.split_once('/').unwrap_or((style, ""));
+    if !retro.is_empty() {
+        world.retro = tc_render::RETRO.iter().position(|r| r.name == retro);
+    }
+    world.look = tc_render::LOOKS
+        .iter()
+        .position(|l| l.name == look)
+        .unwrap_or(world.retro.map_or(0, |r| tc_render::RETRO[r].look));
     let mut places: Vec<(&str, crate::camera::Camera)> = [
         ("valley", 4),
         ("beach", 5),
@@ -199,8 +216,32 @@ pub fn light_study(gpu: &Gpu, config: &Config, folder: &Path, only: &str) -> Res
         ("trees", Wood::Sparse),
         ("caps", Wood::Fungal),
     ] {
+        if !only.contains(name) && !only.is_empty() {
+            continue;
+        }
         if let Some(camera) = world.find_wood(kind) {
             places.insert(1, (name, camera));
+        }
+    }
+    // Bark, from three metres away.
+    for (name, kind) in [
+        ("trunk-oak", "oak"),
+        ("trunk-pine", "pine"),
+        ("trunk-redwood", "coast redwood"),
+        ("trunk-sequoia", "giant sequoia"),
+        ("trunk-ash", "ash"),
+        ("trunk-yew", "yew"),
+        ("trunk-spruce", "spruce"),
+        ("trunk-teak", "teak"),
+        ("trunk-willow", "willow"),
+        ("trunk-hazel", "hazel"),
+    ] {
+        if !wanted(name) && !only.contains(name) {
+            continue;
+        }
+        match world.find_trunk(kind) {
+            Some(camera) => places.push((name, camera)),
+            None => tracing::warn!("no {kind} found"),
         }
     }
     places.push(("slope", world.slope()));
@@ -208,7 +249,7 @@ pub fn light_study(gpu: &Gpu, config: &Config, folder: &Path, only: &str) -> Res
         let up = camera.pos.0.normalize();
         for (hour, height, rising) in HOURS {
             let label = format!("{name}-{hour}");
-            if !label.contains(only) {
+            if !wanted(&label) {
                 continue;
             }
             let start = std::time::Instant::now();
