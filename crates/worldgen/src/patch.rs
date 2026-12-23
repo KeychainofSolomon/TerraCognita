@@ -20,6 +20,9 @@ pub struct SurfacePoint {
     pub parent_offset: [f32; 3],
     pub parent_normal: [f32; 3],
     pub parent_height: f32,
+    /// What grows here follows from these: warmth at sea level in degrees,
+    /// rain, strangeness, crystal, pocket and kind (see `biome::Climate`).
+    pub climate: [f32; 6],
 }
 
 #[derive(Clone, Debug)]
@@ -88,7 +91,9 @@ impl PatchData {
         let mut points = Vec::with_capacity(((N + 1) * (N + 1)) as usize);
         for j in 0..=N {
             for i in 0..=N {
-                let own = Ground::at(planet, id.direction(i, j, N), spacing);
+                let towards = id.direction(i, j, N);
+                let own = Ground::at(planet, towards, spacing);
+                let c = crate::biome::climate(towards.as_vec3(), 0.0);
                 let up = if id.level == 0 { own } else { parent_at(i, j) };
                 points.push(SurfacePoint {
                     offset: (own.position - center).as_vec3().to_array(),
@@ -97,6 +102,7 @@ impl PatchData {
                     parent_offset: (up.position - own.position).as_vec3().to_array(),
                     parent_normal: crate::cube::unit(up.normal).as_vec3().to_array(),
                     parent_height: (up.height - own.height) as f32,
+                    climate: [c.warmth, c.rain, c.strange, c.crystal, c.pocket, c.kind],
                 });
             }
         }

@@ -2,7 +2,7 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
-## 0.11.0: borderless biomes, and biomes that cost little (planned, not started)
+## 0.11.0: borderless biomes, and biomes that cost little
 
 Seen on the development PC in 0.9.0, and still expected in 0.10.0: borders look messy, and gradients are too short. Asked: is there a better way, perhaps without borders at all, and how do others do it in code and on screen?
 
@@ -20,6 +20,21 @@ Seen on the development PC in 0.9.0, and still expected in 0.10.0: borders look 
 | 2 | Densities, not kinds | Each pattern has an amount that changes smoothly: how many trees, how many pools, how strong the dunes, how much bare rock, how much snow. Forest thins to woodland to single trees to grass. Snow is a share that grows with cold and settles in hollows first | Borders stretch over tens of kilometres where climate changes slowly, and stay sharp where nature is sharp: coast, cliff, snowline on a steep slope |
 | 3 | Strange ground keeps an edge, but a soft one | Its amount rises over a band, with its plants thinning out | Seen from the air |
 | 4 | Cost | Warmth, rain and strangeness are worked out once per ground point when a patch is made and travel with it, instead of being worked out for every pixel | Land back near 1.3 ms in the benchmark |
+
+**Results**
+
+- Warmth at sea level, rain, strangeness, crystal, pocket and kind are worked out once per ground point when a patch is made (on the worker threads) and travel with the patch: 12 bytes more per point, 44 instead of 32. The drawing code no longer works out any climate noise. **Not measured yet** on the development PC.
+- The ground's colour no longer asks which biome a place is. Open ground runs from sand over straw to green by rain, tinted by warmth over bands of eight degrees. Trees, bushes, pools, tidal mud, bare rock, crystals, strange ground and snow each have an amount; near the camera a spot has the thing or not, by a pattern of patches, and from far the amount itself is mixed in.
+- Judged on pictures from the build machine, each after a change:
+  - From orbit (2,500 km): no cut-out patches left; strange regions have soft rims.
+  - From 60 km: where a pale meadow met black glass along a hard line, the two now run into each other over several kilometres.
+  - Snow edge from 1.5 km and from 25 m: snow breaks up into patches that thin out into tundra.
+  - Steppe to desert: one smooth change, bushes thinning out.
+  - First attempt at feathering strange ground square by square looked like confetti (single turquoise and yellow squares strewn over steppe). Changed to patches of about sixty metres, crystals to sixteen.
+  - Bushes were dark discs like polka dots; now single small squares. Trees stood in visible rows; a second, shifted grid of plots hides the rows.
+- Still weak close up: trees are flat discs on the ground, which no colouring can cure; red weed plains are loud and plain.
+- Names in the panel still come from `biome.rs` and are labels only. Its questions no longer mirror the drawing code line by line.
+- A slip of 0.10.0 is repaired: its checksum test had lost the starting value of its hash. The stored checksum is the one that belongs to the proper starting value.
 
 ## 0.10.0: border biomes and alien biomes
 

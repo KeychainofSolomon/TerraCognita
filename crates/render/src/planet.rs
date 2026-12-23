@@ -20,6 +20,10 @@ pub struct PatchVertex {
     parent_normal: [i16; 2],
     /// Difference to the parent patch: x, y, z and height, as 16-bit floats.
     parent: [u16; 4],
+    /// Warmth at sea level, rain, strangeness and crystal, each from 0 to 1 over 16 bits.
+    climate: [u16; 4],
+    /// Pocket and kind, each from 0 to 1 over 8 bits.
+    climate_more: [u8; 4],
 }
 
 /// A point of ground as it is handed over, in metres.
@@ -34,6 +38,8 @@ pub struct GroundPoint {
     pub parent_offset: [f32; 3],
     pub parent_normal: [f32; 3],
     pub parent_height: f32,
+    /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind.
+    pub climate: [f32; 6],
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -45,6 +51,16 @@ impl From<GroundPoint> for PatchVertex {
             normal: pack_direction(p.normal.into()),
             parent_normal: pack_direction(p.parent_normal.into()),
             parent: [x, y, z, p.parent_height].map(|v| half::f16::from_f32(v).to_bits()),
+            // Warmth runs from -30 to 40 degrees.
+            climate: [
+                (p.climate[0] + 30.0) / 70.0,
+                p.climate[1],
+                p.climate[2],
+                p.climate[3],
+            ]
+            .map(|v| (v.clamp(0.0, 1.0) * 65535.0).round() as u16),
+            climate_more: [p.climate[4], p.climate[5], 0.0, 0.0]
+                .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
         }
     }
 }
@@ -369,7 +385,8 @@ impl PlanetRenderer {
                 array_stride: size_of::<PatchVertex>() as u64,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &wgpu::vertex_attr_array![
-                    0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4
+                    0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
+                    8 => Unorm16x4, 9 => Unorm8x4
                 ],
             }),
             Some(wgpu::VertexBufferLayout {

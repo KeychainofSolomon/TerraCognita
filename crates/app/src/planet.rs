@@ -203,6 +203,7 @@ impl PlanetWorld {
                         parent_offset: v.parent_offset,
                         parent_normal: v.parent_normal,
                         parent_height: v.parent_height,
+                        climate: v.climate,
                     })
                 })
                 .collect();

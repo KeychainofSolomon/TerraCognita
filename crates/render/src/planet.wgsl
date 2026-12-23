@@ -77,6 +77,8 @@ struct Ground {
     @location(3) still: vec3f, // where the water would be without waves
     @location(4) crest: f32,   // metres that waves lift the water
     @location(5) tide: f32,    // metres that the sea stands above its average
+    @location(6) climate: vec4f,       // warmth at sea level (0 to 1 for -30 to 40 degrees), rain, strangeness, crystal
+    @location(7) climate_more: vec2f,  // pocket and kind
 };
 
 fn unpack_direction(p: vec2f) -> vec3f {
@@ -213,6 +215,8 @@ fn vs_ground(
     @location(5) patch_center: vec3f,
     @location(6) morph: vec2f,
     @location(7) fade: f32,
+    @location(8) climate: vec4f,
+    @location(9) climate_more: vec4f,
 ) -> Ground {
     var out: Ground;
     let own = patch_center + offset;
@@ -226,6 +230,8 @@ fn vs_ground(
     // bare or flood the shore. From here on, heights count from the water.
     let up = normalize(out.rel - g.center.xyz);
     out.tide = tide(up);
+    out.climate = climate;
+    out.climate_more = climate_more.xy;
     out.rel += up * (max(above, out.tide) - max(above, 0.0));
     out.height = above - out.tide;
     out.still = out.rel;
@@ -265,34 +271,37 @@ struct Climate {
 // Light that the ground gives off by itself, for the pixel being drawn.
 var<private> ground_glow: vec3f = vec3f(0.0);
 
-fn climate(up: vec3f, height: f32) -> Climate {
-    let lat = abs(up.y);
-    let region = billows(up * 3.0 + 40.0);
-    let pocket = billows(up * 23.0 + 90.0);
-    var c: Climate;
-    c.warmth = 30.0 - 46.0 * lat * lat - max(height, 0.0) * 0.0065 + (region - 0.5) * 5.0 + (pocket - 0.5) * 2.0;
-    let belt = 0.85 * exp(-pow(lat / 0.22, 2.0)) + 0.62 * exp(-pow((lat - 0.74) / 0.19, 2.0)) + 0.10;
-    c.rain = clamp(belt * (0.35 + 1.3 * region) + (pocket - 0.5) * 0.30, 0.0, 1.0);
-    c.pocket = billows(up * 61.0 + 12.0);
-    c.strange = billows(up * 4.3 + 77.0);
-    c.kind = blotches(up * 9.0 + 5.0);
-    c.crystal = billows(up * 90.0 + 201.0);
-    return c;
-}
-
 // One colour per zone, from arctic to equatorial.
 fn by_zone(warmth: f32, arctic: vec3f, boreal: vec3f, temperate: vec3f, subtropical: vec3f, equatorial: vec3f) -> vec3f {
-    var c = mix(arctic, boreal, smoothstep(-9.0, -5.0, warmth));
-    c = mix(c, temperate, smoothstep(2.0, 6.0, warmth));
-    c = mix(c, subtropical, smoothstep(13.0, 17.0, warmth));
-    return mix(c, equatorial, smoothstep(21.0, 25.0, warmth));
+    var c = mix(arctic, boreal, smoothstep(-11.0, -3.0, warmth));
+    c = mix(c, temperate, smoothstep(0.0, 8.0, warmth));
+    c = mix(c, subtropical, smoothstep(11.0, 19.0, warmth));
+    return mix(c, equatorial, smoothstep(19.0, 27.0, warmth));
 }
 
-// The ground's colour: its biome, and the pattern of small squares that
-// belongs to that biome. `still` is the place from the camera, `footprint`
-// the size of a pixel on the ground.
-fn land_color(height: f32, up: vec3f, steep: f32, still: vec3f, footprint: f32) -> vec3f {
-    var here = climate(up, height);
+// The share of ground that something covers: here or not here from near,
+// and from far, where its patches are smaller than a pixel, the share itself.
+// `amount` runs from 0 to 1, `spread` is noise from 0 to 1, `size` the width
+// of one patch in metres.
+fn covers(spread: f32, amount: f32, footprint: f32, size: f32) -> f32 {
+    return mix(step(spread + 0.0001, amount), amount, smoothstep(0.5, 2.0, footprint / size));
+}
+
+// The ground's colour. There are no biomes here and no borders: colour comes
+// straight from warmth and rain, and everything that grows or lies on the
+// ground has an amount that changes smoothly with them: so many trees, so
+// many pools, so much bare rock, so much snow. A biome's name is only what
+// the panel calls a place (biome.rs). `still` is the place from the camera,
+// `footprint` the size of a pixel on the ground, `baked` what was worked out
+// once per ground point when the patch was made.
+fn land_color(height: f32, up: vec3f, steep: f32, still: vec3f, footprint: f32, baked: vec4f, baked_more: vec2f) -> vec3f {
+    let warmth = baked.x * 70.0 - 30.0 - max(height, 0.0) * 0.0065;
+    let rain = baked.y;
+    let strange = baked.z;
+    let crystal = baked.w;
+    let pocket = baked_more.x;
+    let kind = baked_more.y;
+
     // Squares fixed to the world, about three pixels wide: they double in
     // size with distance, and fade where they would become too small.
     let level = log2(max(footprint * 3.0, 0.125));
@@ -307,167 +316,196 @@ fn land_color(height: f32, up: vec3f, steep: f32, still: vec3f, footprint: f32) 
     let far = random3(vec3f(floor(flat / (2.0 * fine)), 1.0));
     let speck = mix(near.x, far.x, fract(level));
     let clump = ground_blotches(still, 1.0 / max(fine * 8.0, 1.0));
-    // Crowns of trees are about four metres wide, whatever the distance.
+    let mixed = clump * 0.6 + speck * 0.4;
+    // Patches of about 64 and 16 metres, whatever the distance.
+    let field = ground_blotches(still, 0.015625);
+    let drift = ground_blotches(still, 0.0625);
+    // Crowns of trees are about four metres wide. They are round, of
+    // differing size, and not quite in the middle of their plot.
     let plot = flat / max(4.0, fine);
     let tree = random3(vec3f(floor(plot), 7.0));
     let crown = tree.y;
-    // Crowns and caps are round, of differing size, and not quite in the middle of their plot.
-    let round = step(length(fract(plot) - 0.5 - (tree.xz - 0.5) * 0.3), 0.30 + 0.22 * tree.z);
+    let round = step(length(fract(plot) - 0.5 - (tree.xz - 0.5) * 0.45), 0.24 + 0.24 * tree.z);
     let detail = 1.0 - smoothstep(12.0, 60.0, footprint);
-    // Borders are not lines. Warmth, rain and strangeness are nudged square
-    // by square, so that two biomes mix their squares where they meet, as
-    // dots mix two colours. Where relief is too small to see, the band of
-    // warmth is wider: some of the hidden peaks are cold enough for ice.
-    let nudge = (speck - 0.5) + (clump - 0.5) * 0.6;
-    here.rain += nudge * 0.05;
-    here.strange += nudge * 0.018;
-    here.crystal += nudge * 0.012;
-    let warmth = here.warmth + nudge * (1.5 + min(footprint / 150.0, 5.0));
+    // From the air, single crowns show; under the trees, litter and undergrowth.
+    let above = smoothstep(0.25, 1.2, footprint);
+    let level_ground = 1.0 - smoothstep(0.06, 0.16, steep);
 
+    // 1. Open ground, from sand over straw to green, by rain; each tinted by warmth.
     let grass = by_zone(warmth, vec3f(0.085, 0.078, 0.052), vec3f(0.070, 0.085, 0.045), vec3f(0.050, 0.110, 0.035), vec3f(0.135, 0.125, 0.045), vec3f(0.075, 0.135, 0.035));
     let sand = by_zone(warmth, vec3f(0.150, 0.150, 0.155), vec3f(0.160, 0.150, 0.130), vec3f(0.210, 0.170, 0.115), vec3f(0.290, 0.165, 0.075), vec3f(0.250, 0.120, 0.065));
     let straw = by_zone(warmth, vec3f(0.120, 0.115, 0.090), vec3f(0.130, 0.120, 0.075), vec3f(0.165, 0.150, 0.075), vec3f(0.200, 0.160, 0.070), vec3f(0.185, 0.150, 0.060));
-    let crowns = by_zone(warmth, grass, vec3f(0.016, 0.046, 0.034), vec3f(0.026, 0.068, 0.026), vec3f(0.036, 0.080, 0.022), vec3f(0.014, 0.082, 0.028));
-    let tufts = speck * 0.65 + clump * 0.35;
-    let pools = step(ground_blotches(still, 0.125) + (speck - 0.5) * 0.12, 0.44) * (1.0 - smoothstep(4.0, 16.0, footprint));
-    // From the air, single crowns show; under the trees, litter and undergrowth.
-    let above = smoothstep(0.25, 1.2, footprint);
-    let wet_flat = height < 150.0 && steep < 0.10;
-    var c: vec3f;
-    var v = tufts;
-    // The order of the questions is the same as in biome.rs.
-    if (warmth < -10.0) {
-        // Ice: nearly even.
-        c = vec3f(0.56, 0.58, 0.57);
-        v = 0.55 + 0.45 * clump;
-    } else if (steep + nudge * 0.25 > 0.55) {
-        // Rock: layers, one above the other. Its edge is mixed like the others.
-        c = by_zone(warmth, vec3f(0.120, 0.125, 0.135), vec3f(0.115, 0.110, 0.105), vec3f(0.125, 0.115, 0.100), vec3f(0.170, 0.120, 0.085), vec3f(0.110, 0.095, 0.080));
-        v = fract(height / 9.0 + clump * 0.7) * 0.75 + speck * 0.25;
-    } else if (here.crystal > select(0.665, 0.775, here.rain >= 0.50)) {
-        // Pockets of crystals. Life is sparse but there: a green tint inside
-        // the crystals' feet, crusts of lichen, a few cushions of plants.
+    let leaves = by_zone(warmth, grass, vec3f(0.016, 0.046, 0.034), vec3f(0.026, 0.068, 0.026), vec3f(0.036, 0.080, 0.022), vec3f(0.014, 0.082, 0.028));
+    let dry = 1.0 - smoothstep(0.07, 0.25, rain);
+    let green = smoothstep(0.24, 0.52, rain);
+    var c = mix(mix(straw, sand, dry), grass, green);
+    var v = speck * 0.65 + clump * 0.35;
+    // The drier, the more the wind shapes it: ripples that fade with distance
+    // before they flicker, long dunes, and pebbles.
+    let ripples = sin((place.x + place.z) * 0.3927 + clump * 5.0) * (1.0 - smoothstep(1.5, 5.0, footprint));
+    let dunes = sin((place.x - place.z) * 0.0491 + field * 6.0);
+    v += dry * (0.20 * ripples + 0.22 * dunes - 0.10);
+    c = mix(c, c * 0.45, dry * step(0.94, speck) * detail);
+    // Between dry and green, bare patches show through the straw.
+    c = mix(c, sand, (1.0 - dry) * (1.0 - green) * step(clump, 0.32) * detail * 0.8);
+
+    // 2. Bushes and trees: so many per stretch of ground. Forest thins to
+    // open woodland, to single trees, to none; no trees where it is too cold.
+    let bushes = smoothstep(0.15, 0.30, rain) * (1.0 - smoothstep(0.42, 0.60, rain)) * 0.22;
+    let trees = smoothstep(0.40, 0.70, rain) * smoothstep(-9.0, -3.0, warmth);
+    // Bushes are small: single dark squares, thicker where the ground is lumpy.
+    c = mix(c, leaves * 0.8, step(1.0 - bushes * (0.5 + clump), speck) * detail);
+    // Trees do not stand in rows: a second, wider grid of plots, shifted
+    // against the first, hides the pattern of either.
+    let plot2 = (flat + 37.0) / max(5.5, fine * 1.375);
+    let tree2 = random3(vec3f(floor(plot2), 11.0));
+    let round2 = step(length(fract(plot2) - 0.5 - (tree2.xz - 0.5) * 0.4), 0.26 + 0.22 * tree2.z);
+    let standing = max(step(crown + 0.0001, trees) * round, step(tree2.y + 0.0001, trees * 0.8) * round2);
+    let canopy = mix(standing, trees * 0.7, smoothstep(2.0, 8.0, footprint));
+    // Under many trees, the ground lies in their shade.
+    c = mix(c, leaves * 0.5, trees * trees * 0.85);
+    c = mix(c, mix(leaves * 0.85, leaves, trees), canopy);
+    v = mix(v, mix(v, crown * 0.75 + speck * 0.25, above), canopy);
+
+    // 3. Wet, level lowland: more and more pools between reeds.
+    let wet = smoothstep(0.44, 0.64, rain) * level_ground * (1.0 - smoothstep(100.0, 220.0, height)) * smoothstep(0.38, 0.62, pocket);
+    let reeds = by_zone(warmth, vec3f(0.070, 0.060, 0.038), vec3f(0.055, 0.060, 0.032), vec3f(0.040, 0.070, 0.030), vec3f(0.050, 0.085, 0.028), vec3f(0.030, 0.085, 0.030));
+    let puddle = ground_blotches(still, 0.125) + (speck - 0.5) * 0.12;
+    let pools = covers(puddle, wet * 0.50, footprint, 8.0);
+    c = mix(mix(c, reeds, wet * 0.7 * (1.0 - canopy)), vec3f(0.016, 0.034, 0.036), pools);
+    v = mix(v, 0.6, pools);
+    // Flat shore that the sea floods: mud and creeks, marsh grass, mangrove where it is warm.
+    let tidal = (1.0 - smoothstep(1.5, 4.5, height)) * level_ground * smoothstep(0.18, 0.34, rain) * smoothstep(-9.0, -5.0, warmth);
+    let creeks = covers(puddle, 0.40, footprint, 8.0);
+    c = mix(c, mix(vec3f(0.075, 0.066, 0.050), grass * 0.8, step(0.45, clump)), tidal * 0.85 * (1.0 - canopy));
+    c = mix(c, leaves, tidal * smoothstep(13.0, 17.0, warmth) * step(crown, 0.45) * round);
+    c = mix(c, vec3f(0.020, 0.040, 0.042), tidal * creeks);
+
+    // 4. Rock shows through where the ground is steep: first in patches, then everywhere.
+    let rock = by_zone(warmth, vec3f(0.120, 0.125, 0.135), vec3f(0.115, 0.110, 0.105), vec3f(0.125, 0.115, 0.100), vec3f(0.170, 0.120, 0.085), vec3f(0.110, 0.095, 0.080));
+    let bare = covers(mixed, smoothstep(0.30, 0.85, steep), footprint, fine * 8.0);
+    c = mix(c, rock, bare);
+    v = mix(v, fract(height / 9.0 + clump * 0.7) * 0.75 + speck * 0.25, bare);
+
+    // 5. Pockets of crystals, rare under trees and less rare in the open. They
+    // come in gradually: first a few, then a field. Life is sparse but there.
+    let rare = mix(0.665, 0.775, smoothstep(0.45, 0.55, rain));
+    // They spread as patches of some sixteen metres.
+    let grown = covers(drift * 0.8 + speck * 0.2, smoothstep(rare - 0.030, rare + 0.020, crystal), footprint, 16.0);
+    if (grown > 0.0) {
         let lichen = mix(vec3f(0.230, 0.130, 0.040), vec3f(0.110, 0.140, 0.100), near.z);
         let crusted = step(0.62, clump) * step(0.55, speck) * detail;
-        if (here.rain >= 0.50) {
+        var k = c;
+        var kv = v;
+        if (rain >= 0.50) {
             // Crystal glade: mossy crystals among the trees.
-            c = mix(crowns, grass, 0.5);
-            c = mix(c, vec3f(0.180, 0.420, 0.300), step(0.82, speck) * detail);
-            c = mix(c, vec3f(0.520, 0.640, 0.560), step(0.95, speck) * detail);
+            k = mix(k, vec3f(0.180, 0.420, 0.300), step(0.82, speck) * detail);
+            k = mix(k, vec3f(0.520, 0.640, 0.560), step(0.95, speck) * detail);
         } else if (warmth < -3.0) {
             // Frost needle fields: fine blue-white needles, all leaning one way.
             let needles = step(0.72, fract((flat.x + flat.y * 3.0) / max(fine * 4.0, 0.5) + near.x * 0.4));
-            c = mix(vec3f(0.300, 0.330, 0.360), vec3f(0.560, 0.660, 0.720), needles * detail);
-            v = 0.4 + 0.6 * clump;
+            k = mix(vec3f(0.300, 0.330, 0.360), vec3f(0.560, 0.660, 0.720), needles * detail);
+            kv = 0.4 + 0.6 * clump;
         } else if (height > 1200.0 || steep > 0.30) {
-            // Quartz spires: bright points, clear to violet, each with a dark side.
+            // Quartz spires: bright points, clear to violet.
             let spire = step(0.80, crown) * round;
-            c = mix(vec3f(0.120, 0.115, 0.125), mix(vec3f(0.560, 0.580, 0.620), vec3f(0.360, 0.220, 0.520), step(0.5, near.z)), spire);
-            c = mix(c, lichen, crusted * (1.0 - spire));
-            v = mix(tufts, 0.3 + 0.7 * speck, spire);
+            k = mix(vec3f(0.120, 0.115, 0.125), mix(vec3f(0.560, 0.580, 0.620), vec3f(0.360, 0.220, 0.520), step(0.5, near.z)), spire);
+            k = mix(k, lichen, crusted * (1.0 - spire));
+            kv = mix(v, 0.3 + 0.7 * speck, spire);
         } else if (height < 12.0 && steep < 0.10) {
             // Sabkha: crystals in dark wet mud, and smooth patches of quicksand.
-            let quick = step(ground_blotches(still, 0.0625), 0.40);
-            c = mix(vec3f(0.085, 0.075, 0.062), vec3f(0.150, 0.125, 0.085), quick);
-            c = mix(c, vec3f(0.480, 0.470, 0.430), step(0.88, speck) * detail * (1.0 - quick));
-            // Quicksand lies level and wet: one even tone, with a faint ring pattern.
-            v = mix(tufts, 0.55 + 0.2 * sin(ground_blotches(still, 0.25) * 40.0), quick);
-        } else if (here.rain < 0.20) {
+            let quick = step(drift, 0.40);
+            k = mix(vec3f(0.085, 0.075, 0.062), vec3f(0.150, 0.125, 0.085), quick);
+            k = mix(k, vec3f(0.480, 0.470, 0.430), step(0.88, speck) * detail * (1.0 - quick));
+            kv = mix(v, 0.55 + 0.2 * sin(ground_blotches(still, 0.25) * 40.0), quick);
+        } else if (rain < 0.20) {
             // Salt pan: flat plates, raised pale seams, pink where microbes live.
             let plate = abs(fract(flat / max(fine * 8.0, 2.0) + (clump - 0.5) * 0.3) - 0.5);
             let seam = step(0.44, max(plate.x, plate.y)) * (1.0 - smoothstep(3.0, 10.0, footprint));
-            c = mix(vec3f(0.400, 0.390, 0.370), vec3f(0.480, 0.300, 0.300), step(0.60, ground_blotches(still, 0.03125)) * 0.6);
-            c = mix(c, vec3f(0.600, 0.590, 0.560), seam);
-            v = 0.5 + 0.5 * speck;
+            k = mix(vec3f(0.400, 0.390, 0.370), vec3f(0.480, 0.300, 0.300), step(0.60, ground_blotches(still, 0.03125)) * 0.6);
+            k = mix(k, vec3f(0.600, 0.590, 0.560), seam);
+            kv = 0.5 + 0.5 * speck;
         } else {
             // Gypsum blade fields: clusters of thin amber blades on pale sand.
             let blades = step(0.70, crown) * round * step(0.35, fract((flat.x - flat.y) / max(fine * 2.0, 0.25)));
-            c = mix(vec3f(0.250, 0.225, 0.170), vec3f(0.520, 0.400, 0.210), blades * detail);
-            c = mix(c, lichen, crusted * (1.0 - blades));
-            c = mix(c, vec3f(0.060, 0.100, 0.050), step(0.975, near.y) * detail);
+            k = mix(vec3f(0.250, 0.225, 0.170), vec3f(0.520, 0.400, 0.210), blades * detail);
+            k = mix(k, lichen, crusted * (1.0 - blades));
+            k = mix(k, vec3f(0.060, 0.100, 0.050), step(0.975, near.y) * detail);
         }
-    } else if (here.strange > 0.570) {
-        // Ground that is not of this Earth.
-        if (here.strange > 0.625 && steep < 0.10 && warmth > 8.0 && height < 400.0) {
+        c = mix(c, k, grown);
+        v = mix(v, kv, grown);
+    }
+
+    // 6. Strange ground. It keeps an edge, but a soft one: its growth thins
+    // out into the ordinary ground around it.
+    // It spreads as patches of some sixty metres, ragged at their rims.
+    let odd = covers(field * 0.85 + speck * 0.15, smoothstep(0.550, 0.592, strange), footprint, 64.0) * (1.0 - grown);
+    if (odd > 0.0) {
+        var a = c;
+        var av = v;
+        var glow = vec3f(0.0);
+        let heart = strange + (field - 0.5) * 0.02;
+        // Where two kinds of strange ground meet, their patches mix as well.
+        let wetter = rain + (field - 0.5) * 0.10;
+        let which = kind + (drift - 0.5) * 0.25;
+        if (heart > 0.625 && steep < 0.10 && warmth > 8.0 && height < 400.0) {
             // Tar lake: liquid asphalt, an oily sheen, and gas that burns at night.
             let sheen = ground_blotches(still, 0.03125);
             let film = mix(vec3f(0.060, 0.020, 0.080), vec3f(0.015, 0.070, 0.075), smoothstep(0.40, 0.60, sheen));
-            c = mix(vec3f(0.010, 0.009, 0.011), film, (1.0 - smoothstep(0.0, 0.06, abs(sheen - 0.5))) * 0.8);
-            c = mix(c, vec3f(0.045, 0.040, 0.036), step(0.95, speck) * detail);
-            v = 0.75;
-            ground_glow = vec3f(0.600, 0.260, 0.050) * step(0.990, near.y) * detail;
-        } else if (here.strange > 0.605) {
+            a = mix(vec3f(0.010, 0.009, 0.011), film, (1.0 - smoothstep(0.0, 0.06, abs(sheen - 0.5))) * 0.8);
+            a = mix(a, vec3f(0.045, 0.040, 0.036), step(0.95, speck) * detail);
+            av = 0.75;
+            glow = vec3f(0.600, 0.260, 0.050) * step(0.990, near.y) * detail;
+        } else if (heart > 0.605) {
             // Seep heath: stained soil, bleached wood, plants that bear the tar.
-            c = mix(vec3f(0.090, 0.076, 0.060), vec3f(0.022, 0.020, 0.020), pools);
-            c = mix(c, vec3f(0.160, 0.070, 0.030), step(0.80, speck) * step(clump, 0.55) * detail);
-            c = mix(c, vec3f(0.300, 0.290, 0.260), step(0.965, near.z) * detail);
-            ground_glow = vec3f(0.600, 0.260, 0.050) * step(0.996, near.y) * detail;
-        } else if (here.rain > 0.50) {
-            if (wet_flat) {
+            let stain = covers(puddle, 0.44, footprint, 8.0);
+            a = mix(vec3f(0.090, 0.076, 0.060), vec3f(0.022, 0.020, 0.020), stain);
+            a = mix(a, vec3f(0.160, 0.070, 0.030), step(0.80, speck) * step(clump, 0.55) * detail);
+            a = mix(a, vec3f(0.300, 0.290, 0.260), step(0.965, near.z) * detail);
+            glow = vec3f(0.600, 0.260, 0.050) * step(0.996, near.y) * detail;
+        } else if (wetter > 0.50) {
+            if (height < 150.0 && steep < 0.10) {
                 // Glowmire: black pools, and specks that shine at night.
-                c = mix(vec3f(0.020, 0.036, 0.040), vec3f(0.008, 0.016, 0.022), pools);
-                ground_glow = vec3f(0.020, 0.200, 0.160) * step(0.93, near.y) * detail;
+                a = mix(vec3f(0.020, 0.036, 0.040), vec3f(0.008, 0.016, 0.022), covers(puddle, 0.44, footprint, 8.0));
+                glow = vec3f(0.020, 0.200, 0.160) * step(0.93, near.y) * detail;
             } else {
                 // Fungal forest: caps in violet, bone and teal over dark ground.
                 var caps = vec3f(0.150, 0.055, 0.170);
                 if (tree.x > 0.45) { caps = vec3f(0.290, 0.250, 0.190); }
                 if (tree.x > 0.80) { caps = vec3f(0.040, 0.200, 0.190); }
-                // A paler ring at the rim of each cap.
                 let rim = step(0.24 + 0.18 * tree.z, length(fract(plot) - 0.5 - (tree.xz - 0.5) * 0.3));
-                c = mix(vec3f(0.045, 0.032, 0.052), mix(caps, caps * 1.5, rim), step(0.25, crown) * round);
-                v = mix(tufts, 0.55 + 0.3 * speck, step(0.25, crown) * round);
+                let cap = step(0.25, crown) * round;
+                a = mix(vec3f(0.045, 0.032, 0.052), mix(caps, caps * 1.5, rim), cap);
+                av = mix(v, 0.55 + 0.3 * speck, cap);
             }
-        } else if (here.rain < 0.20) {
+        } else if (wetter < 0.20) {
             // Glass barrens: black fused ground, pale along the cracks.
-            let crack = 1.0 - smoothstep(0.0, 0.03, abs(ground_blotches(still, 0.0625) - 0.5));
-            c = mix(vec3f(0.022, 0.022, 0.030), vec3f(0.300, 0.330, 0.340), crack * (1.0 - smoothstep(6.0, 20.0, footprint)));
-            v = 0.4 + 0.6 * speck;
-        } else if (here.kind > 0.5) {
+            let crack = 1.0 - smoothstep(0.0, 0.03, abs(drift - 0.5));
+            a = mix(vec3f(0.022, 0.022, 0.030), vec3f(0.300, 0.330, 0.340), crack * (1.0 - smoothstep(6.0, 20.0, footprint)));
+            av = 0.4 + 0.6 * speck;
+        } else if (which > 0.5) {
             // Red weed plains.
-            c = mix(vec3f(0.200, 0.028, 0.034), vec3f(0.095, 0.014, 0.030), step(clump, 0.38));
+            a = mix(vec3f(0.200, 0.028, 0.034), vec3f(0.095, 0.014, 0.030), step(clump, 0.38));
         } else {
             // Acid flats: sulphur crust, turquoise pools.
-            c = mix(vec3f(0.330, 0.290, 0.060), vec3f(0.040, 0.290, 0.260), pools);
-            c = mix(c, vec3f(0.520, 0.500, 0.380), step(0.93, speck) * detail * (1.0 - pools));
-            v = mix(0.3 + 0.7 * clump, 0.6, pools);
+            let acid = covers(puddle, 0.44, footprint, 8.0);
+            a = mix(vec3f(0.330, 0.290, 0.060), vec3f(0.040, 0.290, 0.260), acid);
+            a = mix(a, vec3f(0.520, 0.500, 0.380), step(0.93, speck) * detail * (1.0 - acid));
+            av = mix(0.3 + 0.7 * clump, 0.6, acid);
         }
-    } else if (height < 2.5 && steep < 0.10 && here.rain > 0.25 && warmth > -7.0) {
-        // Flat shore that the sea floods: mud and creeks, with marsh grass or mangrove.
-        let growth = mix(grass * 0.8, crowns, smoothstep(14.5, 15.5, warmth));
-        c = mix(mix(vec3f(0.075, 0.066, 0.050), growth, step(0.45, clump)), vec3f(0.020, 0.040, 0.042), pools);
-    } else if (here.rain > 0.50 && wet_flat && here.pocket > 0.50) {
-        // Swamp: black pools between reeds.
-        let reeds = by_zone(warmth, vec3f(0.070, 0.060, 0.038), vec3f(0.055, 0.060, 0.032), vec3f(0.040, 0.070, 0.030), vec3f(0.050, 0.085, 0.028), vec3f(0.030, 0.085, 0.030));
-        c = mix(reeds, vec3f(0.016, 0.034, 0.036), pools);
-        v = mix(speck * 0.7 + clump * 0.3, 0.6, pools);
-    } else if (here.rain < 0.19) {
-        // Desert: ripples that fade with distance before they flicker, long
-        // dunes, and pebbles. Towards its edge, semi-desert: scattered scrub.
-        let ripples = sin((place.x + place.z) * 0.3927 + clump * 5.0) * (1.0 - smoothstep(1.5, 5.0, footprint));
-        let dunes = sin((place.x - place.z) * 0.0491 + ground_blotches(still, 0.015625) * 6.0);
-        c = mix(sand, sand * 0.45, step(0.94, speck) * detail);
-        if (here.rain >= 0.13) { c = mix(c, straw * 0.6, step(0.80, speck) * detail); }
-        v = 0.5 + 0.20 * ripples + 0.22 * dunes + (speck - 0.5) * 0.22;
-    } else if (here.rain < 0.30) {
-        // Steppe: straw, with bare patches.
-        c = mix(straw, sand, step(clump, 0.32) * detail);
-        v = speck * 0.55 + clump * 0.45;
-    } else if (here.rain < 0.36) {
-        // Shrubland: dry grass with dark bushes.
-        c = mix(mix(straw, grass, 0.45), crowns * 0.85, step(0.66, crown) * round);
-    } else if (here.rain < 0.50 || warmth < -7.0) {
-        // Grassland: tufts.
-        c = grass;
-    } else if (here.rain < 0.58) {
-        // Open woodland: grass with single trees.
-        c = mix(grass, crowns, step(0.55, crown) * round);
-    } else {
-        // Forest: dark crowns, and clearings.
-        let clearing = step(ground_blotches(still, 0.015625), 0.30);
-        // Between the crowns, the shade of the forest floor.
-        c = mix(mix(crowns * 0.5, crowns, round), grass, clearing);
-        v = mix(mix(speck * 0.7 + clump * 0.3, crown * 0.75 + speck * 0.25, above), tufts, clearing);
+        c = mix(c, a, odd);
+        v = mix(v, av, odd);
+        ground_glow = glow * odd;
     }
+
+    // 7. Snow and ice lie over all of it. The colder, the more; it settles
+    // in hollows first and holds less on steep ground.
+    let cold = smoothstep(-5.0, -14.0, warmth + steep * 3.0);
+    let snow = covers(field * 0.65 + drift * 0.35, cold, footprint, 48.0);
+    c = mix(c, vec3f(0.56, 0.58, 0.57), snow);
+    v = mix(v, 0.55 + 0.45 * clump, snow);
+    ground_glow *= 1.0 - snow;
+
     // Four shades, chosen square by square.
     let shade = 0.70 + 0.155 * floor(clamp(v, 0.0, 0.999) * 4.0);
     return c * mix(1.0, shade, detail);
@@ -612,7 +650,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         let footprint = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
         // For the biome, only the slope of the ground counts, as in biome.rs.
         ground_glow = vec3f(0.0);
-        var land = land_color(in.height, up, smoothstep(0.05, 0.20, slope), in.still, footprint);
+        var land = land_color(in.height, up, smoothstep(0.05, 0.20, slope), in.still, footprint, in.climate, in.climate_more);
         // Sand along the coast, dark where the water has just been.
         let sand = (1.0 - smoothstep(2.0, 7.0, in.height)) * (1.0 - smoothstep(5000.0, 20000.0, distance));
         land = mix(land, vec3f(0.185, 0.150, 0.100), sand * (1.0 - steep) * (1.0 - smoothstep(0.80, 0.9, abs(up.y))));
