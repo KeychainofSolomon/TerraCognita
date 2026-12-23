@@ -1170,6 +1170,7 @@ struct Plant {
     @location(0) rel: vec3f,
     @location(1) part: f32,   // 0: wood. 1 to 2: a solid mass. 3 to 4: a card of foliage. The fraction tells one from the next
     @location(6) on_card: vec2f, // where in the leaf texture
+    @location(7) tint: vec3f,    // wood and blossom: its colour, or below zero for the colour of its ground. Foliage: a tint on its cover's colour
     @location(2) hues: vec4f, // warmth, rain, row of the ground table, tint
     @location(3) own: vec3f,  // the place within the plant, one unit tall
     @location(4) @interpolate(flat) across: vec3f, // the plant's own sideways direction, in the world
@@ -1177,7 +1178,7 @@ struct Plant {
 };
 
 @vertex
-fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(3) on_card: vec2f) -> Plant {
+fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> Plant {
     var out: Plant;
     let foot = planted.center.xyz + place.xyz;
     let up = normalize(foot - g.center.xyz);
@@ -1198,6 +1199,7 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     out.rel = foot - up * 0.25 + (x * corner.x + up * corner.y + z * corner.z) * tall;
     out.part = corner.w;
     out.on_card = on_card;
+    out.tint = tint;
     out.hues = vec4f(more.y, more.z, floor(more.w), fract(more.w));
     out.own = corner.xyz;
     out.across = x;
@@ -1244,9 +1246,10 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     var wrap = 0.0;
     var through = vec3f(0.0);
     if (in.part < 0.5) {
-        // Wood, or the stem of whatever this is.
-        c = vec3f(0.060, 0.046, 0.036);
-        if (l.single == 0u) {
+        // Wood, in its kind's own colour, or the stem of something that
+        // takes the colour of its ground.
+        c = in.tint;
+        if (in.tint.r < 0.0) {
             c = ink(l.ground, warmth) * 1.9;
         }
         c = akin(c, floor_tone, 0.3);
@@ -1255,7 +1258,11 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     } else {
         // Foliage, in the colour its cover has from far; no two sprays and
         // no two plants quite alike, and darker inside the crown.
-        c = akin(ink(l.figure, warmth), floor_tone, l.kin);
+        c = akin(ink(l.figure, warmth) * in.tint, floor_tone, l.kin);
+        if (in.part >= 4.5) {
+            // Blossom keeps its own colour.
+            c = in.tint;
+        }
         c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
         wrap = 0.35;
         if (card) {

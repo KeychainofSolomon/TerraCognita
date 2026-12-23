@@ -2,6 +2,35 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.21.0: kinds of tree, each in its place
+
+Asked on 23 December 2026: "build appropriate trees for the biomes they're encountered in! ancient redwoods, sequoia. pine trees. willow trees. oaks. teak. yew trees. poinciana. mangrove tree. wild service tree. elm trees. ash trees. hazel trees" and "i want to see REAL biodiversity".
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | A table of kinds | `flora::KINDS`: where each lives, how common, tallest height, stoutness, crown, bare trunk, bend, leaf, colours, blossom, stems, roots. A new kind is a new row | Tests: every kind grows somewhere; shapes within budget |
+| 2 | Three storeys | Giants on a coarse lattice of their own; canopy trees keep clear of giants; small trees and shrubs stand under both | Test: no plant inside another's trunk |
+| 3 | Mixture and groves | Among the kinds that fit a place, the choice is by their shares, which swell and shrink over a few hundred metres | Counted |
+| 4 | Leaves | Ten pictures in a texture of 256 pixels | Pictures |
+| 5 | Colour per kind | Foliage as a tint on the colour its cover has from far, so that a mixed forest still averages to what is painted; bark and blossom in their own colours | Pictures |
+
+**Results**
+
+- **The table.** `flora::KINDS`, sixteen rows: coast redwood (to 95 m, 24 times as tall as its trunk is wide), giant sequoia (82 m, 12 times), pine (32 m), spruce (44 m), willow (22 m, on low wet ground), oak (38 m, 40 times), teak (40 m), yew (16 m, 13 times, under other trees), poinciana (13 m, a crown wider than the tree is tall, in bloom), mangrove (12 m, on the shore's own cover, on arching roots), wild service tree (24 m, rare), elm (36 m), ash (34 m), hazel (7 m, four stems), dead tree, fungal cap. Each row gives warmth, rain and lie of the land where it lives.
+- **Tests:** every kind has warmth and rain where it fits well; for every degree from -8 to 30 and every rain from 0.4 up, at least one canopy tree fits. Getting there took four corrections to the table, where cold dry, warm dry, very wet and the join between oak and teak had no tree.
+- **Three storeys.** Giants on a lattice of their own, a candidate to about 10 m and at least 13 m apart; canopy trees keep 6.5 m clear of a giant's middle; the lower storey stands clear of every trunk. Giants and the lower storey only where the cover of trees is thick.
+- **Mixture.** Among the kinds that fit, the choice is by how common each is and how well it fits, times a share that swells and shrinks over about 250 m (`ground::grove`). One patch of 77 m in temperate forest: 178 plants, of which oak 48, hazel 41, pine 31, willow 27, yew 15, elm 8, ash 6, coast redwood 2. Dead trees stand only where living ones do; the first count had a stand of nothing but dead trees where no living kind fitted.
+- **Shapes.** Three of each kind: one grown in the open (lower, stouter, wider, more bent), two in a forest. From 62 triangles (cap) and 168 (spruce) to 748 (an open-grown oak) in full; 12 to 44 simplified. Hazel first came out at 1,612, and at 108 with its stems not drawn at all, before its twigs were set right.
+- **Leaves.** A texture of 256 pixels with ten pictures: small broad leaves, needled bough, whole crown, whole conifer, paired leaflets, hanging blades, tufts of needles, large leaves, thick leaves in rosettes, feathers of leaflets.
+- **Colour.** Each corner of a shape carries a tint: for foliage a tint on the colour its cover has from far, for bark and blossom their own colour.
+- **Placement** takes 0.88 ms of the 18 ms that a patch of 77 m takes to make. All 178 plants of the patch are found again in the four finer patches.
+- **On pictures, from the ground:** an oak wood with hazel under it; coast redwoods as red columns among smaller trees; giant sequoias; poinciana in scarlet; a teak forest of tall dark trunks; willows with hanging blades; mangroves on arching roots on a tidal flat; a pine wood with red trunks and spruces between.
+- **Weak, seen on those pictures:** poinciana country is an orchard of like trees, all in bloom to the same degree, and its red is loud; pine trunks are thin and wavy; bark is one flat colour a kind; the picture of willows was taken from inside one and shows little; redwood and sequoia crowns were not seen from a distance; wild service tree, elm, ash and yew were counted but not looked at one by one. Everything listed as weak under 0.20.0 still holds.
+- **Not checked:** the cost on the development PC, which matters more now that a forest has a lower storey; the retro looks; other seeds; the middle-distance forms of the new kinds.
+- Checked: format, lint, all tests with a graphics device.
+
 ## 0.20.0: trees that are grown
 
 Said on seeing the first trees: "we can do better than this! look into procedural plants grown in beautiful ways". Research in `docs/research/procedural-plants.md`. Six reference pictures followed (stylised trees with twisting trunks and layered crowns of real leaves, spire conifers over a meadow, a conifer forest with light between bare trunks, backlit autumn birches); the target is PS2-era fidelity.
