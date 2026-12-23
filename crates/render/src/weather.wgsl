@@ -129,7 +129,9 @@ fn fs_weather(in: Out) -> @location(0) vec4f {
 
     let amount = clamp(w.about.z * (0.46 + 0.32 * rising) + lift, 0.02, 0.97);
     // With cloudiness at nothing, there are none at all.
-    let cover = smoothstep(1.0 - amount - 0.05, 1.0 - amount + 0.07, even) * (1.0 - eye) * smoothstep(0.0, 0.05, w.about.z);
+    // Masses of cloud thin out over some hundred kilometres: that is where
+    // broken skies are.
+    let cover = smoothstep(1.0 - amount - 0.20, 1.0 - amount + 0.13, even) * (1.0 - eye) * smoothstep(0.0, 0.05, w.about.z);
     // Thick in the middle of a mass and in storms, thin at the edges.
     let thick = smoothstep(1.0 - amount, 1.0 - amount + 0.35, even + lift * 0.6) * cover;
     // The belts' steady wind (8 m/s at its strongest, as in weather.rs), with

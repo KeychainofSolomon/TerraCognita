@@ -17,10 +17,10 @@ struct Globals {
     pulls: array<vec4f, 6>, // direction from the planet's centre to each body that raises a tide; w: its height
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
     anchor: vec4f,    // camera position on the planet, repeating every 1024 m; w: pixels to one square of the ground's pattern
-    ticks: vec4f,     // x: seconds for what moves on water, repeating
+    ticks: vec4f,     // x: seconds for what moves on water, repeating; y: metres within which plants stand as objects
     sun_look: vec4f,       // colour of the sun; w: how busy it is, 0 to 1
     sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
-    sun_counts: vec4f,     // x: number of spots
+    sun_counts: vec4f,     // x: number of spots, y: how cloudy the world is set to be, 1 as on Earth
     spots: array<vec4f, 10>, // direction from the sun's middle; w: radius as a share of the sun's
     skip: vec4f,           // above 0 for what is left out while measuring: clouds, air, what lies on the ground
     air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light, and the ozone layer's height and half its thickness
@@ -53,13 +53,9 @@ struct Wave {
 @group(1) @binding(0) var weather_map: texture_2d<f32>;
 @group(1) @binding(1) var weather_look: sampler;
 
-// Clouds fill the air from their base up to this much higher where they
-// are thickest. Where they are, and how thick, the weather map says.
-// The lowest base, of the thickest cloud.
-const CLOUD_BASE = 900.0;
-const CLOUD_DEPTH = 9500.0;
-// The view is stepped through them so many times.
-const CLOUD_STEPS = 32.0;
+// Height at which the clouds that shade the ground are looked up. The clouds
+// themselves are drawn by clouds.wgsl.
+const CLOUD_SHADE = 2500.0;
 
 const MIST_HEIGHT = 900.0;
 
@@ -262,7 +258,7 @@ fn weather_wind(dir: vec3f) -> f32 {
 // How much of the sun's light the clouds above a place let through.
 fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
     // Follow the light back up into the clouds.
-    let climb = (CLOUD_BASE + 2500.0 - height) / max(dot(up, g.sun.xyz), 0.08);
+    let climb = (CLOUD_SHADE - height) / max(dot(up, g.sun.xyz), 0.08);
     if (climb <= 0.0) {
         return 1.0;
     }
@@ -281,182 +277,6 @@ fn ball_span(origin: vec3f, dir: vec3f, r: f32) -> vec2f {
         return vec2f(1.0, -1.0);
     }
     return vec2f(-along - sqrt(root), -along + sqrt(root));
-}
-
-// The cloud at a point (from the planet's centre). x: how dense, from 0 to
-// 1; y: how high within the cloud, from 0 at its base to 1 at its top.
-// `stride` is the length of the steps the view is taking here: it decides
-// which shapes can be shown.
-fn cloud_at(p: vec3f, stride: f32) -> vec2f {
-    let far = length(p);
-    let h = far - g.center.w - CLOUD_BASE;
-    if (h < 0.0 || h > CLOUD_DEPTH) {
-        return vec2f(0.0);
-    }
-    let w = weather_at(p / far);
-    if (w.x < 0.02) {
-        return vec2f(0.0);
-    }
-    // Height by kind. Thin cover floats high, as a thin sheet. Thick cloud
-    // has a low base and towers.
-    let own = h - mix(3200.0, 0.0, smoothstep(0.0, 0.5, w.y));
-    if (own < 0.0) {
-        return vec2f(0.0);
-    }
-    let hn = own / mix(600.0, CLOUD_DEPTH, w.y * w.y);
-    if (hn > 1.0) {
-        return vec2f(0.0);
-    }
-    // A flat base and a rounded top.
-    let shape = smoothstep(0.0, 0.06, hn) * (1.0 - smoothstep(0.40, 1.0, hn));
-    // Where shapes cannot be shown, their average: little under partial
-    // cover, which is mostly gaps between puffs, and much under full cover.
-    var d = w.x * w.x * 0.6;
-    // A shape shows only while the steps are short enough to find it. One
-    // that the steps would hit by chance is left out and its average taken:
-    // otherwise far cloud breaks into dots.
-    let k3 = 1.0 - smoothstep(0.35, 1.0, stride / 3000.0);
-    if (k3 > 0.0) {
-        let k1 = 1.0 - smoothstep(0.35, 1.0, stride / 1100.0);
-        let k4 = 1.0 - smoothstep(0.35, 1.0, stride / 400.0);
-        // Lumps drift slowly with the air.
-        let drift = p + vec3f(g.ticks.x * 4.0, 0.0, g.ticks.x * 2.0);
-        // Many small clouds, not one mass: shapes of three, one and
-        // less than half a kilometre.
-        var sum = mix(0.5, blotches(drift / 3000.0), k3) * 0.5;
-        var small = 0.5;
-        if (k1 > 0.0) {
-            sum += mix(0.5, blotches(drift / 1100.0), k1) * 0.32;
-        } else {
-            sum += 0.16;
-        }
-        if (k4 > 0.0) {
-            small = blotches(drift / 400.0);
-            sum += mix(0.5, small, k4) * 0.18;
-        } else {
-            sum += 0.09;
-        }
-        let lumps = smoothstep(0.28, 0.72, sum);
-        // Under partial cover only the tops of the lumps are cloud: puffs.
-        // Under full cover all of it is: a deck, denser here than there.
-        let puffs = clamp((lumps - (1.0 - w.x)) / max(w.x, 0.05), 0.0, 1.0);
-        // Crumbs eat the edges, more so towards the top. Close by they are
-        // small enough to give a cloud its size.
-        let k150 = 1.0 - smoothstep(0.35, 1.0, stride / 150.0);
-        var crumbs = mix(0.5, small, k4);
-        if (k150 > 0.0) {
-            crumbs = mix(crumbs, blotches(drift / 150.0), k150);
-        }
-        let eaten = clamp((puffs * 1.5 - (1.0 - crumbs) * mix(0.25, 0.55, hn)) * 1.8, 0.0, 1.0);
-        d = mix(d, eaten, k3);
-    }
-    return vec2f(d * shape, hn);
-}
-
-// Clouds along a line of sight that starts at `origin` (from the planet's
-// centre) and ends after `reach`. `at_pixel` is the pixel being drawn. The
-// result is laid over what lies behind: rgb is the clouds' light, already
-// weighed by how much they hide, and a is how much they hide.
-fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
-    if (g.skip.x > 0.0) { return vec4f(0.0); }
-    let outer = ball_span(origin, dir, g.center.w + CLOUD_BASE + CLOUD_DEPTH);
-    if (outer.x > outer.y || outer.y <= 0.0) {
-        return vec4f(0.0);
-    }
-    var t0 = max(outer.x, 0.0);
-    var t1 = min(outer.y, reach);
-    let inner = ball_span(origin, dir, g.center.w + CLOUD_BASE);
-    if (inner.x <= inner.y) {
-        if (inner.x > 0.0) {
-            // Looking down at the clouds' base: stop there.
-            t1 = min(t1, inner.x);
-        } else if (inner.y > 0.0) {
-            // Below the base: start where the view rises through it.
-            t0 = max(t0, inner.y);
-        }
-    }
-    // Along the horizon the way through is very long; only its near part counts.
-    t1 = min(t1, t0 + 5.0e5);
-    if (t1 <= t0) {
-        return vec4f(0.0);
-    }
-    // Each pixel starts a little differently, so that the steps show as a
-    // fine grain and not as bands. The pattern has no rows or lines in it,
-    // and shifts with every frame so that the eye averages it away.
-    let shifted = floor(at_pixel) + 5.588238 * floor(g.ticks.x * 60.0 % 64.0);
-    let grain = fract(52.9829189 * fract(dot(shifted, vec2f(0.06711056, 0.00583715))));
-    let sun = g.sun.xyz;
-    // Looking towards the sun, thin cloud lights up: the silver lining.
-    let lining = 1.0 + 1.6 * pow(max(dot(dir, sun), 0.0), 8.0);
-    var through = 1.0;
-    var light = vec3f(0.0);
-    // Empty air is crossed in long strides. Where the weather map says there
-    // may be cloud, the view goes back half a stride and continues in short
-    // ones, which can find its shapes. The last few steps take whatever is
-    // left of the way in long strides again, so that far cloud is not cut off.
-    var t = t0;
-    let longest = (t1 - t0) / 8.0;
-    var within = 0.0; // short steps still to take before striding out again
-    for (var i = 0.0; i < CLOUD_STEPS; i += 1.0) {
-        let last = i >= CLOUD_STEPS - 6.0;
-        var stride = min(max(300.0, 0.07 * t), longest);
-        if (last) {
-            stride = max(stride, (t1 - t) / (CLOUD_STEPS - i));
-        } else if (within > 0.0) {
-            stride = clamp(stride * 0.25, 110.0, 450.0);
-        }
-        let here = t + grain * stride;
-        if (here >= t1) {
-            break;
-        }
-        let p = origin + dir * here;
-        if (within <= 0.0 && !last) {
-            // Only a look at the map: is there anything here at all?
-            if (cloud_at(p, 1.0e6).x > 0.0) {
-                within = 3.0;
-                t = max(t - 0.5 * stride, t0);
-            } else {
-                t += stride;
-            }
-            continue;
-        }
-        t += stride;
-        // Nor can a shape be shown that is smaller than the pixel.
-        let c = cloud_at(p, max(stride, here * g.misc.y * 2.0));
-        if (c.x <= 0.002) {
-            within -= 1.0;
-            continue;
-        }
-        within = 3.0;
-        // How much cloud lies between here and the sun decides how bright it is.
-        let before = 2.0 * cloud_at(p + sun * 700.0, 1.0e6).x + 5.0 * cloud_at(p + sun * 3500.0, 1.0e6).x;
-        // Deep inside, light that has bounced about fills in; at thin edges
-        // facing the sun there is less of it than one would think. Low in
-        // the cloud less light arrives from the sky around.
-        let lit = exp(-before * 0.9) * mix(0.55, 1.0, 1.0 - exp(-c.x * 5.0)) * mix(0.30, 1.0, smoothstep(0.0, 0.55, c.y));
-        let up = p / length(p);
-        let day = smoothstep(-0.12, 0.25, dot(up, sun)) * daylight;
-        let shade = min(lit * lining, 1.6);
-        // Up here the sun rises earlier and sets later than on the ground.
-        let light_here = day_at(dot(up, sun) + 0.035);
-        let color = g.look[0].rgb * light_here.sun * daylight * (0.04 + 0.33 * shade)
-            + g.look[1].rgb * (1.0 - day) * g.moon.w * 0.4
-            + vec3f(0.006, 0.010, 0.017) + light_here.sky * daylight * (0.30 + 0.45 * c.y);
-        // Small clouds are dense: a few hundred metres of one hide what is behind.
-        let hides = 1.0 - exp(-c.x * stride * 0.0040);
-        light += through * hides * color;
-        through *= 1.0 - hides;
-        if (through < 0.03) {
-            through = 0.0;
-            break;
-        }
-    }
-    // Seen from within the air, far clouds sink into the haze.
-    if (length(origin) < g.center.w + 2.0e4) {
-        let veil = air_seen(origin, dir, t0, 5);
-        light = light * veil.through + veil.light * (1.0 - through);
-    }
-    return vec4f(light, 1.0 - through);
 }
 
 // Soft clouds of noise, from 0 to 1.
@@ -511,6 +331,7 @@ struct Layer {
     edge: f32,    // its rim: 0 crisp, 1 feathered
     kin: f32,     // how far its colours lean to the ground it lies on
     single: u32,  // if 1, it spreads as single figures of its pattern
+    stands: u32,  // if 1, its figures stand as plants near the camera
     pattern: u32,
     size: f32,    // of a figure, in metres
     fill: f32,    // share of a patch that the figures take
@@ -588,6 +409,15 @@ fn crowns(flat: vec2f, size: f32, density: f32, sunward: vec2f, salt: f32) -> ve
     return seen;
 }
 
+// Open ground: from sand over straw to green by rain, tinted by warmth.
+// Everything that lies or stands on it leans to this colour.
+fn open_ground(warmth: f32, rain: f32) -> vec3f {
+    let dry = 1.0 - smoothstep(0.07, 0.25, rain);
+    let green = smoothstep(0.24, 0.52, rain);
+    let sand = ink(vec4f(1.0, 0.0, 0.0, 4.0), warmth);
+    return mix(mix(ink(vec4f(1.0, 0.0, 0.0, 5.0), warmth), sand, dry), ink(vec4f(1.0, 0.0, 0.0, 3.0), warmth), green);
+}
+
 // The ground's colour. There are no biomes here, no borders, and no rule
 // about any single kind of ground. The floor is open ground, from sand over
 // straw to green by rain and tinted by warmth. Over it, every row of the
@@ -646,7 +476,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     let dry = 1.0 - smoothstep(0.07, 0.25, rain);
     let green = smoothstep(0.24, 0.52, rain);
     let sand = ink(vec4f(1.0, 0.0, 0.0, 4.0), warmth);
-    var c = mix(mix(ink(vec4f(1.0, 0.0, 0.0, 5.0), warmth), sand, dry), ink(vec4f(1.0, 0.0, 0.0, 3.0), warmth), green);
+    var c = open_ground(warmth, rain);
     var v = speck * 0.65 + clump * 0.35;
     // The drier, the more the wind shapes it: ripples, long dunes, and pebbles.
     let ripples = sin((place.x + place.z) * 0.3927 + clump * 5.0) * (1.0 - smoothstep(4.0, 12.0, square));
@@ -784,6 +614,13 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
                 figure = seen.x;
                 shadow = seen.y;
                 lit = mix(0.62, 1.30, seen.z);
+                if (l.stands == 1u) {
+                    // Near the camera these stand as plants; the painted
+                    // ones are the same plants seen from far.
+                    let painted = smoothstep(0.8 * g.ticks.y, g.ticks.y, length(still));
+                    figure *= painted;
+                    shadow *= painted;
+                }
             } else if (l.pattern == 3u) {
                 // Strokes made of squares, all leaning one way.
                 figure = step(0.72, fract((cell.x + cell.y * 3.0) * fine / (size * 4.0) + near.x * 0.4));
@@ -931,6 +768,19 @@ struct SeaLight {
     base: vec3f,
 };
 
+// Sun, moon and sky as they light whatever is on the ground at a place.
+// `clear` is the share of sunlight that the clouds let through.
+fn lamps_at(up: vec3f, clear: f32) -> SeaLight {
+    let height = dot(up, g.sun.xyz);
+    let here = day_at(height);
+    let day = smoothstep(-0.12, 0.25, height);
+    return SeaLight(
+        g.look[0].rgb * here.sun * daylight * clear,
+        g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
+        vec3f(0.006, 0.010, 0.017) + here.sky * daylight * 0.45,
+    );
+}
+
 fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pull: f32, light: SeaLight) -> vec3f {
     // The wind here: the setting, made stronger or weaker by the weather.
     let wind = g.sea.y * clamp(0.35 + weather_wind(up) / 10.0, 0.35, 3.0);
@@ -1015,12 +865,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
     // Clouds between here and the sun dim it.
     let clear = cloud_light(in.rel - g.center.xyz, up, in.height);
-    let here = day_at(dot(up, sun));
-    let light = SeaLight(
-        g.look[0].rgb * here.sun * daylight * clear,
-        g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
-        vec3f(0.006, 0.010, 0.017) + here.sky * daylight * 0.45,
-    );
+    let light = lamps_at(up, clear);
     // Water runs up the beach and back, in tongues: further here than there,
     // and not everywhere at the same moment.
     var shore = 0.10;  // height of the waterline now
@@ -1091,9 +936,17 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         }
     }
 
+    return vec4f(through_air(color, up, to_eye, distance, in.height), 1.0);
+}
+
+// What the air between does to the colour of something on the ground:
+// mist, the blue of distance, clouds in the way, and the look's grading.
+// The same for the ground and for all that stands on it.
+fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32) -> vec3f {
+    var color = seen;
     // Mist lies in the lowest air and thickens towards the horizon.
     let h0 = max(g.misc.x, 0.0) / MIST_HEIGHT;
-    let h1 = max(in.height, 0.0) / MIST_HEIGHT;
+    let h1 = max(height, 0.0) / MIST_HEIGHT;
     let rise = h1 - h0;
     var density = exp(-h0);
     if (abs(rise) > 0.001) { density = (exp(-h0) - exp(-h1)) / rise; }
@@ -1107,9 +960,102 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let above = 0.6 * smoothstep(2.0e4, 6.0e5, g.misc.x) * smoothstep(0.15, 0.6, dot(up, to_eye));
     color = color * mix(veil.through, vec3f(1.0), above) + veil.light * (1.0 - above);
     // Clouds between the eye and the ground.
-    let cloud = clouds(-g.center.xyz, -to_eye, distance, in.clip.xy);
+    let cloud = clouds(-g.center.xyz, -to_eye, distance);
     color = color * (1.0 - cloud.a) + cloud.rgb;
-    return vec4f(min(color, vec3f(60.0)), 1.0);
+    return min(color, vec3f(60.0));
+}
+
+// ---- Plants that stand on the ground. See flora.rs.
+
+// Where the patch lies whose plants are being drawn, from the camera.
+struct PatchPlace {
+    center: vec4f,
+};
+@group(2) @binding(0) var<uniform> planted: PatchPlace;
+
+struct Plant {
+    @builtin(position) clip: vec4f,
+    @location(0) rel: vec3f,
+    @location(1) part: f32,   // 0: wood. 1 to 2: foliage, the fraction telling tufts apart
+    @location(2) hues: vec4f, // warmth, rain, row of the ground table, tint
+    @location(3) own: vec3f,  // the place within the plant, one unit tall
+    @location(4) @interpolate(flat) across: vec3f, // the plant's own sideways direction, in the world
+    @location(5) @interpolate(flat) upward: vec3f, // and its upward one
+};
+
+@vertex
+fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f) -> Plant {
+    var out: Plant;
+    let foot = planted.center.xyz + place.xyz;
+    let up = normalize(foot - g.center.xyz);
+    var east = cross(up, vec3f(0.0, 1.0, 0.0));
+    if (dot(east, east) < 1.0e-4) {
+        east = cross(up, vec3f(1.0, 0.0, 0.0));
+    }
+    east = normalize(east);
+    let north = cross(up, east);
+    // Turned about its own axis.
+    let x = east * cos(more.x) + north * sin(more.x);
+    let z = cross(x, up);
+    // Towards the end of their range plants sink into the ground, where the
+    // painted ones take over.
+    let grown = 1.0 - smoothstep(0.8 * g.ticks.y, g.ticks.y, length(foot));
+    let tall = place.w * grown;
+    // The foot goes a little into the ground, which is not level.
+    out.rel = foot - up * 0.25 + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    out.part = corner.w;
+    out.hues = vec4f(more.y, more.z, floor(more.w), fract(more.w));
+    out.own = corner.xyz;
+    out.across = x;
+    out.upward = up;
+    out.clip = g.view_proj * vec4f(out.rel, 1.0);
+    return out;
+}
+
+@fragment
+fn fs_plant(in: Plant) -> @location(0) vec4f {
+    let up = normalize(in.rel - g.center.xyz);
+    let distance = length(in.rel);
+    let to_eye = -in.rel / max(distance, 1e-3);
+    let sun = g.sun.xyz;
+    daylight = sun_share(in.rel);
+    let day = smoothstep(-0.12, 0.25, dot(up, sun));
+    let height = length(in.rel - g.center.xyz) - g.center.w;
+    let clear = cloud_light(in.rel - g.center.xyz, up, height);
+    let light = lamps_at(up, clear);
+    // Flat faces, as cut: each takes the light as a whole. The face's
+    // direction is found within the plant, where numbers are small and
+    // exact, and then turned into the world.
+    let within = normalize(cross(dpdx(in.own), dpdy(in.own)));
+    var n = normalize(in.across * within.x + in.upward * within.y + cross(in.across, in.upward) * within.z);
+    if (dot(n, to_eye) < 0.0) {
+        n = -n;
+    }
+    var layers = LAYERS;
+    let l = layers[u32(in.hues.z)];
+    let warmth = in.hues.x;
+    let floor_tone = open_ground(warmth, in.hues.y);
+    var c: vec3f;
+    var wrap = 0.0;
+    if (in.part < 0.5) {
+        // Wood, or the stem of whatever this is.
+        c = vec3f(0.060, 0.046, 0.036);
+        if (l.single == 0u) {
+            c = ink(l.ground, warmth) * 1.9;
+        }
+        c = akin(c, floor_tone, 0.3);
+    } else {
+        // Foliage, in the colour its cover has from far; no two tufts and
+        // no two plants quite alike, and darker inside the crown.
+        c = akin(ink(l.figure, warmth), floor_tone, l.kin);
+        c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
+        wrap = 0.35;
+    }
+    // Leaves let light around their edges; wood does not.
+    let lamps = light.sun * max((dot(n, sun) + wrap) / (1.0 + wrap), 0.0)
+        + light.moon * max((dot(n, g.moon.xyz) + wrap) / (1.0 + wrap), 0.0)
+        + light.base * (1.0 + 0.6 * max(dot(n, up), 0.0));
+    return vec4f(through_air(c * lamps, up, to_eye, distance, height), 1.0);
 }
 
 struct SkyOut {
@@ -1464,7 +1410,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let veil = air_seen(-c - normalize(-c) * sunk, dir, 1.0e9, SKY_STEPS);
     var color = seen * veil.through + veil.light;
     // Clouds against the sky.
-    let cloud = clouds(-c, dir, 1.0e9, in.clip.xy);
+    let cloud = clouds(-c, dir, 1.0e9);
     color = color * (1.0 - cloud.a) + cloud.rgb;
     return vec4f(min(color, vec3f(60.0)), 1.0);
 }

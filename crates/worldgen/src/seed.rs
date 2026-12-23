@@ -29,6 +29,7 @@ pub enum Subsystem {
     Moon = 10,
     Weather = 11,
     Plates = 12,
+    Flora = 13,
 }
 
 /// The seed for one part of one world.

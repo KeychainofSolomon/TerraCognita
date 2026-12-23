@@ -17,7 +17,7 @@ pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{
     AirView, Conditions, DrawPatch, GroundPoint, MoonView, PatchSlot, PatchVertex, PieceView,
-    PlanetRenderer, SeaWave, Skip, SunView,
+    PlanetRenderer, PlantInstance, PlantShapes, SeaWave, Skip, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};
 pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};

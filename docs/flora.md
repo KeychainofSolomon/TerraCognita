@@ -2,6 +2,21 @@
 
 For Phase 4. How plants are placed, how they affect each other, and how each one gets its shape. It follows [world-theory.md](world-theory.md).
 
+## What stands so far
+
+Since 0.19.0 (23 December 2026), brought forward from Phase 4 to judge the look: `flora.rs` and the plant stages of `planet.wgsl`.
+
+| Of this plan | Built | Still open |
+|---|---|---|
+| Placement by the processor | Fixed cells of about 2.5 m on the planet's faces, one candidate each | |
+| Big ones first | The largest layer only: trees, and the caps of the fungal forest | Layers 2 to 4, and all influence between layers |
+| Strength within a layer | A candidate keeps its place if no stronger candidate lies within the spacing. Every candidate competes, whether its cover is there or not: that keeps the result exact across patches without a margin of ground | Competition only among plants that really stand |
+| Which and how many | From the ground table: the amount of the row a plant belongs to; a row that lies in a band of the lie of the land gets plants only inside it | Shade, water, time since clearing |
+| Shape | Broadleaf and conifer by L-system rules, cap as a parametric shape; five variants each, turned and scaled | Space colonisation for old broad trees; wind, shade, snow and age in the shape |
+| Forms by distance | Near: full plant, 62 to 326 triangles. Middle: simplified, 12 to 30. Far: the crowns painted on the ground | The far form as one uneven surface of crowns; flat stand-ins |
+
+Plants stand as objects as far as the ground is sure to be fine enough to carry them: about 430 m at the usual quality. Beyond, they are painted.
+
 ## Requirements
 
 - Plants influence each other. They are not sprinkled independently.

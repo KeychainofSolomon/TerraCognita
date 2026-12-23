@@ -1,0 +1,125 @@
+// Clouds as painted sheets. Joined to `planet.wgsl`.
+//
+// Three thin sheets lie above each other: low heaps, a middle deck, and a high
+// veil. Each is a soft drawing, not a body, and the view meets each just once.
+// So there are no steps that could show as bands, and nothing to hide with
+// dots. Because the sheets lie at different heights they slide past each other
+// as one moves, and that reads as depth.
+//
+// Where cloud is, and how thick, is not decided here: the weather map says.
+// Belts, fronts and storms are those of weather.wgsl.
+//
+// What it costs: for each sheet, two looks at the map and some eight at noise.
+
+struct Sheet {
+    height: f32,  // metres above the sea
+    size: f32,    // width of its lumps, in metres
+    hides: f32,   // how much its thickest parts hide
+    stretch: f32, // above 1: drawn out into streaks
+};
+const SHEETS = array<Sheet, 3>(
+    Sheet(1700.0, 4600.0, 0.96, 1.0),
+    Sheet(3900.0, 9000.0, 0.80, 1.5),
+    Sheet(8800.0, 21000.0, 0.42, 3.2),
+);
+
+// Lumps in lumps, about 0.5 on average. What is smaller than `foot`, the size
+// of a pixel out there, is left out and its average taken.
+fn lumps(p: vec3f, size: f32, foot: f32, fine: bool) -> f32 {
+    var sum = 0.5;
+    var wide = size * 5.0;
+    var share = 0.30;
+    let layers = select(3, 5, fine);
+    for (var i = 0; i < layers; i++) {
+        let shows = 1.0 - smoothstep(0.22, 0.60, foot / wide);
+        if (shows <= 0.0) { break; }
+        sum += (blotches(p / wide + f32(i) * 7.3) - 0.5) * share * shows;
+        wide *= select(0.43, 0.20, i == 0);
+        share = select(share * 0.52, 0.62, i == 0);
+    }
+    return sum;
+}
+
+fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
+    if (g.skip.x > 0.0) { return vec4f(0.0); }
+    var sheets = SHEETS;
+    let eye = length(origin) - g.center.w;
+    let sun = g.sun.xyz;
+    let towards = max(dot(dir, sun), 0.0);
+    // Nearest first: upwards from the ground, downwards from above.
+    let falling = dot(dir, origin) < 0.0 && eye > sheets[0].height;
+    var light = vec3f(0.0);
+    var through = 1.0;
+    for (var k = 0; k < 3; k++) {
+        let s = sheets[select(k, 2 - k, falling)];
+        let span = ball_span(origin, dir, g.center.w + s.height);
+        if (span.x > span.y) { continue; }
+        let t = select(span.y, span.x, span.x > 0.0);
+        if (t <= 0.0 || t >= reach) { continue; }
+        let p = origin + dir * t;
+        let up = p / length(p);
+        let map = weather_at(up);
+        // Low heaps need thick cloud; the veil runs ahead of it and lies thin.
+        var amount = map.x * mix(0.46, 1.0, map.y);
+        if (s.stretch > 1.0) { amount = map.x * mix(0.50, 0.84, map.y); }
+        // Fair weather is seldom an empty sky: between the masses drift loose
+        // heaps and a thin veil, more here than there, too small for the map.
+        // From orbit they are left out, as they would only grey the lands.
+        let loose = (0.30 + 0.26 * blotches(up * 34.0 + f32(k) * 9.0 + g.heights.y * 40.0))
+            * min(g.sun_counts.y, 1.3) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
+        amount = max(amount, loose);
+        if (amount < 0.02) { continue; }
+
+        // Each sheet drifts at its own pace. Streaks run from west to east.
+        let east = normalize(cross(vec3f(0.0, 1.0, 0.0), up) + vec3f(1.0e-4, 0.0, 0.0));
+        var q = p + east * (g.ticks.x * (6.0 + s.height * 0.002));
+        q -= east * dot(q, east) * (1.0 - 1.0 / s.stretch);
+        let slant = max(abs(dot(dir, up)), 0.03);
+        let foot = t * g.misc.y * 2.0 / sqrt(slant);
+        // Bent by wide, slow noise, so that no lump is round.
+        let bend = (blotches(q / (s.size * 1.6) + 31.0) - 0.5) * s.size * 0.7;
+        q += east * bend + cross(up, east) * bend;
+        let n = lumps(q, s.size, foot, true);
+        let edge = 0.5 + (0.5 - amount) * 0.66;
+        // Where the lumps are too small to be seen, half a sky of cloud must
+        // look half covered, and not turn from none to full.
+        let blur = 0.24 * smoothstep(0.15, 0.60, foot / s.size);
+        var d = smoothstep(edge - 0.10 - blur, edge + 0.17 + blur, n) * smoothstep(0.02, 0.20, amount);
+        // No hard line where a mountain stands in the sheet, and none where
+        // the eye passes through it.
+        d *= smoothstep(0.0, 1200.0, reach - t) * smoothstep(30.0, 500.0, abs(eye - s.height));
+        if (d <= 0.004) { continue; }
+
+        // Light, as a painter sets it: bright on the side where the cloud
+        // thins towards the sun, dark in the middle of its belly.
+        let level = normalize(sun - up * dot(sun, up) + east * 1.0e-3);
+        let here = lumps(q, s.size, foot, false);
+        let beyond = lumps(q + level * s.size * 0.22, s.size, foot, false);
+        let lit = clamp(0.55 + 3.4 * (here - beyond), 0.0, 1.25);
+        let belly = smoothstep(edge + 0.02, edge + 0.30, n) * mix(0.35, 1.0, map.y) * s.hides;
+        // Up here the sun rises earlier and sets later than on the ground.
+        let day = day_at(dot(up, sun) + 0.03);
+        let sunlight = g.look[0].rgb * day.sun * daylight;
+        let skylight = day.sky * daylight;
+        var color: vec3f;
+        if (eye < s.height) {
+            let rim = (1.0 - belly) * (0.30 * pow(towards, 6.0) + 0.55 * pow(towards, 40.0));
+            color = sunlight * (0.07 + 0.30 * lit * (1.0 - 0.72 * belly) + rim) + skylight * (0.62 - 0.30 * belly);
+        } else {
+            // Seen from above, thick cloud stands high and bright, thin cloud lies low.
+            color = (sunlight * (0.10 + 0.32 * lit) + skylight * 0.45) * mix(0.62, 1.0, smoothstep(0.0, 0.7, map.y));
+        }
+        let night = 1.0 - smoothstep(-0.12, 0.10, dot(up, sun));
+        color += g.look[1].rgb * night * g.moon.w * 0.35 + g.look[4].rgb * 0.8;
+        // Far cloud sinks into the haze.
+        if (eye < 2.0e4) {
+            let veil = air_seen(origin, dir, t, 3);
+            color = color * veil.through + veil.light;
+        }
+        let hides = d * s.hides;
+        light += color * hides * through;
+        through *= 1.0 - hides;
+        if (through < 0.03) { break; }
+    }
+    return vec4f(light, 1.0 - through);
+}

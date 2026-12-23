@@ -7,9 +7,10 @@ use std::collections::HashMap;
 use tc_coords::{LocalFrame, WorldPos};
 use tc_render::{
     Conditions, DrawPatch, Gpu, GroundPoint, MoonView, PatchSlot, PatchVertex, PieceView,
-    PlanetRenderer, SeaWave, wgpu,
+    PlanetRenderer, PlantInstance, PlantShapes, SeaWave, wgpu,
 };
 use tc_streaming::{Plan, Settings, Streamer};
+use tc_worldgen::flora;
 use tc_worldgen::heavens::air::Air;
 use tc_worldgen::heavens::sun::{Sun, SunSettings};
 use tc_worldgen::heavens::{self, Heavens, Sky};
@@ -76,6 +77,38 @@ pub struct PlanetWorld {
 }
 
 /// Chooses how fine and how much ground to keep.
+/// The shapes of plants, as the drawing code takes them.
+fn plant_shapes() -> PlantShapes {
+    let mut shapes = PlantShapes {
+        corners: Vec::new(),
+        triangles: Vec::new(),
+        forms: Vec::new(),
+    };
+    for variant in flora::variants() {
+        let forms = [&variant.full, &variant.simple].map(|shape| {
+            let form = (
+                shapes.triangles.len() as u32,
+                shape.triangles.len() as u32,
+                shapes.corners.len() as i32,
+            );
+            shapes.corners.extend(
+                shape
+                    .corners
+                    .iter()
+                    .map(|c| [c.at[0], c.at[1], c.at[2], c.part]),
+            );
+            shapes.triangles.extend(&shape.triangles);
+            form
+        });
+        shapes.forms.push(forms);
+    }
+    // Triangle corners are stored in pairs of bytes; the list must end on four.
+    if shapes.triangles.len() % 2 == 1 {
+        shapes.triangles.push(0);
+    }
+    shapes
+}
+
 pub fn streaming_settings(planet: &Planet, terrain: &Terrain) -> Settings {
     let max_level = (0..PatchId::MAX_LEVEL)
         .find(|l| PatchId::spacing(*l, PATCH_CELLS) * planet.radius <= FINEST_SPACING)
@@ -152,6 +185,7 @@ impl PlanetWorld {
                 format,
                 &PatchData::triangles(),
                 &tc_worldgen::ground::shader_table(),
+                &plant_shapes(),
             ),
             viewpoints: Vec::new(),
             valley: (DVec3::Z, 0.0),
@@ -217,6 +251,13 @@ impl PlanetWorld {
         (Camera::new(&frame, eye, yaw, pitch, 5.0), clock)
     }
 
+    /// Metres from the camera within which plants stand as objects: as far
+    /// as the ground is sure to be fine enough to carry them.
+    pub fn plants_end(&self) -> f32 {
+        let widest = flora::widest_patch(self.planet.radius);
+        (0.8 * self.settings.quality * widest) as f32
+    }
+
     /// Replaces the world by the one belonging to another seed.
     pub fn regenerate(&mut self, seed: u64) {
         self.set_clock(0.0);
@@ -254,7 +295,26 @@ impl PlanetWorld {
                     })
                 })
                 .collect();
-            let slot = self.renderer.add_patch(gpu, WorldPos(p.center), &vertices);
+            let plants: Vec<(u16, PlantInstance)> = p
+                .plants
+                .iter()
+                .map(|plant| {
+                    let instance = PlantInstance {
+                        offset: plant.offset,
+                        height: plant.height,
+                        turn: plant.turn,
+                        warmth: plant.warmth,
+                        rain: plant.rain,
+                        row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
+                    };
+                    (plant.shape, instance)
+                })
+                .collect();
+            let full = flora::cells_across(self.planet.radius, p.id)
+                .is_some_and(|cells| cells <= flora::FULL_WITHIN);
+            let slot = self
+                .renderer
+                .add_patch(gpu, WorldPos(p.center), &vertices, &plants, full);
             self.slots.insert(p.id, slot);
         }
         self.plan = self.streamer.plan(camera, now);
@@ -320,6 +380,7 @@ impl PlanetWorld {
         let around = self.heavens.orbit.mean_motion * self.clock;
         Conditions {
             highest: self.planet.highest_ground(),
+            plants_end: self.plants_end(),
             sun: self.sky.sun,
             sun_radius: (self.heavens.sun_size() * self.sky_size) as f32,
             sun_look: self.sun_view(),

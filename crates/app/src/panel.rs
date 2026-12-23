@@ -17,6 +17,7 @@ pub enum WorldData {
         patches: usize,
         missing: usize,
         drawn: usize,
+        plants: usize,
         spacing: Option<f64>,
         waves: f64,
         biome: String,
@@ -173,6 +174,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     patches,
                     missing,
                     drawn,
+                    plants,
                     spacing,
                     waves,
                     ref biome,
@@ -218,7 +220,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         None => "Ground below: being made".into(),
                     });
                     ui.label(format!(
-                        "Patches: {drawn} drawn, {patches} kept, {missing} in the making"
+                        "Patches: {drawn} drawn, {patches} kept, {missing} in the making\nPlants: {plants} drawn"
                     ));
                     ui.separator();
                     sky_controls(ui, c, sky);

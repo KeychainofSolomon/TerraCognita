@@ -32,6 +32,9 @@ pub struct PatchData {
     pub center: DVec3,
     /// Rows of `PATCH_CELLS + 1` points, then the skirt: a copy of each edge, lowered.
     pub points: Vec<SurfacePoint>,
+    /// What stands on it, if its ground is fine enough to carry plants;
+    /// sorted by shape. See `flora.rs`.
+    pub plants: Vec<crate::flora::Plant>,
 }
 
 /// Ground worked out in full precision, before it is stored.
@@ -106,6 +109,7 @@ impl PatchData {
                 });
             }
         }
+        let plants = crate::flora::stand(planet.seed, planet.radius, id, center, &points);
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {
             for k in 0..=N {
@@ -115,7 +119,12 @@ impl PatchData {
                 points.push(SurfacePoint { offset, ..top });
             }
         }
-        Self { id, center, points }
+        Self {
+            id,
+            center,
+            points,
+            plants,
+        }
     }
 
     /// Corner numbers of every triangle, the same for all patches.

@@ -10,7 +10,9 @@
 //! and the terrain. Where the ranges of two covers overlap, both are there.
 
 use crate::biome::{Climate, Cover};
+use crate::flora::Stand;
 use crate::liquid::{self, LIQUIDS};
+use glam::Vec3;
 
 /// What a range looks at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,6 +201,9 @@ pub struct Layer {
     pub accent: ([f32; 3], f32),
     /// Single squares that shine at night, and their share.
     pub glow: ([f32; 3], f32),
+    /// What stands on it as plants, where the camera is near enough. Its
+    /// painted figures are then the same plants seen from far.
+    pub stand: Stand,
     /// If its figures are pools: of which liquid (a row of `liquid::LIQUIDS`).
     /// The figure then takes that liquid's colour and surface.
     pub liquid: Option<usize>,
@@ -220,6 +225,7 @@ const PLAIN: Layer = Layer {
     figure: Ink::Fixed([0.0; 3]),
     accent: ([0.0; 3], 0.0),
     glow: ([0.0; 3], 0.0),
+    stand: Stand::Nothing,
     liquid: None,
 };
 
@@ -289,6 +295,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "trees",
+        stand: Stand::Trees,
         ranges: &[above(Rain, 0.40, 0.70), above(Warmth, -9.0, -3.0), SOUND],
         spread: Spread::Single,
         pattern: Pattern::Crowns,
@@ -299,6 +306,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "mangrove",
+        stand: Stand::Trees,
         ranges: &[
             below(Height, 1.5, 4.5),
             LEVEL,
@@ -473,6 +481,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "fungal forest",
+        stand: Stand::Caps,
         seat: 0.30,
         edge: 0.60,
         kin: 0.40,
@@ -610,6 +619,71 @@ pub fn liquids(c: Climate, height: f32, steep: f32) -> Vec<&'static str> {
     found.into_iter().map(|f| f.1).collect()
 }
 
+/// The band of the lie of the land that each row takes at a place, as where
+/// it starts and how wide it is, given the amounts there. Rows that do not
+/// spread in patches get no band. The drawing code shares the ground out by
+/// the same steps (`land_color` in `planet.wgsl`); the two must stay alike.
+pub fn bands(amounts: &[f32]) -> Vec<(f32, f32)> {
+    let (low, high) = seated();
+    let total: f32 = low.iter().chain(&high).map(|i| amounts[*i]).sum();
+    let fit = 1.0 / total.max(1.0);
+    let mut bands = vec![(0.0, 0.0); amounts.len()];
+    let mut edge = 0.0;
+    for i in low {
+        bands[i] = (edge, amounts[i] * fit);
+        edge += amounts[i] * fit;
+    }
+    let mut edge = 1.0;
+    for i in high {
+        edge -= amounts[i] * fit;
+        bands[i] = (edge, amounts[i] * fit);
+    }
+    bands
+}
+
+fn fract(v: Vec3) -> Vec3 {
+    v - v.floor()
+}
+
+/// The drawing code's `random3`, number for number.
+fn random3(p: Vec3) -> Vec3 {
+    let mut q = fract(p * Vec3::new(0.1031, 0.1030, 0.0973));
+    q += Vec3::splat(q.dot(Vec3::new(q.y, q.x, q.z) + 33.33));
+    fract((Vec3::new(q.x, q.x, q.y) + Vec3::new(q.y, q.x, q.x)) * Vec3::new(q.z, q.y, q.x))
+}
+
+/// The drawing code's `ground_blotches`: soft blotches fixed to the ground,
+/// `per_metre` to the metre, repeating every 1024 m.
+fn ground_blotches(place: Vec3, per_metre: f32) -> f32 {
+    let p = place * per_metre;
+    let period = 1024.0 * per_metre;
+    let q = p - (p / period).floor() * period;
+    let i = q.floor();
+    let f = q - i;
+    let u = f * f * (Vec3::splat(3.0) - 2.0 * f);
+    let mut sum = 0.0;
+    for c in 0..8u32 {
+        let o = Vec3::new((c & 1) as f32, ((c >> 1) & 1) as f32, (c >> 2) as f32);
+        let mut cell = i + o;
+        cell -= (cell / period).floor() * period;
+        let w = (Vec3::ONE - u) * (Vec3::ONE - o) + u * o;
+        sum += random3(cell + 0.5).x * w.x * w.y * w.z;
+    }
+    sum
+}
+
+/// The lie of the land at a place: the same field that the drawing code
+/// shares the ground out by (`lie_of_the_land` in `planet.wgsl`), so that
+/// what stands on a cover stands inside its band. `place` is the position on
+/// the planet in metres, repeating every 1024 m. The two must stay alike.
+pub fn lie_of_the_land(place: Vec3) -> f32 {
+    let blot = |shift: f32, per_metre: f32| ground_blotches(place + shift, per_metre) - 0.5;
+    let lobes = Vec3::new(blot(91.0, 0.03125), 0.0, blot(-57.0, 0.03125));
+    let crumbs = Vec3::new(blot(23.0, 0.125), 0.0, blot(-141.0, 0.125));
+    let bent = place + lobes * 56.0 + crumbs * 10.0;
+    smoothstep(0.15, 0.85, ground_blotches(bent, 1.0 / 128.0))
+}
+
 /// The rows that spread in patches, in the order in which they take their
 /// bands of the lie of the land: those seated low, from the lowest up; and
 /// those seated high, from the highest down.
@@ -647,8 +721,9 @@ pub fn shader_table() -> String {
             ));
         }
         let single = u32::from(l.spread == Spread::Single);
+        let stands = u32::from(l.stand != Stand::Nothing);
         layers.push(format!(
-            "    Layer({first}u, {}u, {:?}, {:?}, {:?}, {:?}, {single}u, {}u, {:?}, {:?}, {}, {}, vec4f({:?}, {:?}, {:?}, {:?}), vec4f({:?}, {:?}, {:?}, {:?}), {}u), // {}",
+            "    Layer({first}u, {}u, {:?}, {:?}, {:?}, {:?}, {single}u, {stands}u, {}u, {:?}, {:?}, {}, {}, vec4f({:?}, {:?}, {:?}, {:?}), vec4f({:?}, {:?}, {:?}, {:?}), {}u), // {}",
             l.ranges.len(),
             l.most,
             l.seat,
@@ -710,7 +785,6 @@ pub fn shader_table() -> String {
 mod tests {
     use super::*;
     use crate::biome::climate;
-    use glam::Vec3;
 
     #[test]
     fn every_patch_cover_has_a_seat_of_its_own() {

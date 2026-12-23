@@ -32,6 +32,20 @@ The owner, 23 December 2026: "I think I'd like to go a low-fidelity route", with
 
 **Cost.** 448 lines are a quarter of the pixels of the benchmark's window, and a ninth of 2560 x 1369. The number of triangles stays the same; step 5 is for those. Measured only once the owner runs the benchmark.
 
+## Clouds as painted sheets
+
+Seen by the owner in the first Windows version of this look: the clouds are grainy, with ugly bands. Asked for: "low-res clouds that better fit the artstyle, while retaining the weather patterns, and without turning it into minecraft clouds. ps2 era!"
+
+**Cause.** The clouds were a body, stepped through 32 times. So few steps leave bands; dots were strewn to hide those; and a picture of 448 lines enlarges the dots.
+
+**Now** (`clouds.wgsl`, which replaces the stepping in `planet.wgsl`): three thin sheets, at 1.7, 3.9 and 8.8 km, each a soft drawing that the view meets once. There are no steps, so no bands and no dots. The sheets slide past each other as one moves. Light is set as a painter would: bright where a cloud thins towards the sun, dark in its belly, a bright rim against the sun.
+
+**The weather map still decides** where cloud is and how thick: belts, fronts and storms are unchanged. Two things were added: masses thin out over a wider margin (`weather.wgsl`), which gives broken skies; and fair weather has loose heaps and a thin veil, which are not in the map and are left out from orbit.
+
+**Given up:** towers. A storm no longer stands up as a wall of cloud; close by, and from an aeroplane between the sheets, one sees that they are flat. **Weak:** every 68 minutes the drift starts over, and the clouds jump once. Not measured: cost on the development PC, expected to be much lower.
+
+Trees and ground now take their light from one routine (`lamps_at`), so they turn gold together.
+
 ## Asked of the planetary line
 
 The owner asked for places like the Grand Canyon, and for waterfalls and cliffs like those in the pictures. With so few pixels, **shapes must carry the picture**, so these are proposed ahead of finer ground detail:
@@ -44,7 +58,7 @@ The owner asked for places like the Grand Canyon, and for waterfalls and cliffs 
 
 Measured on seed 1 in 0.17.0, among 14,887 spots of land: the height differs by 55 m within 3 km at a typical spot, and by 1,230 m or more at one spot in a hundred. The greatest found: 4,000 m, on a mountain 10,650 m high, at (0.6726, 0.6196, 0.4047). Steepest slope over 10 m: 68 degrees. So there are great mountains, but no walls.
 
-**Weak:** the ground still shows its squares; no clouds stood in the pictures taken, though this look wants a clouded sky; bushes are flat discs.
+**Weak:** the ground still shows its squares; bushes are flat discs.
 
 ## Sources
 
