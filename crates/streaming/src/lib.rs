@@ -291,6 +291,7 @@ mod tests {
     const PLANET: Planet = Planet {
         seed: 1,
         radius: 6_371_000.0,
+        sea: 0.0,
     };
 
     fn settings() -> Settings {

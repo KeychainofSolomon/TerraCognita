@@ -42,7 +42,19 @@ How TerraCognita makes a world, why, and what it may cost. This guides Phases 1 
 | Which plant grows where | When someone comes near | Patches, processor |
 | Plants, stones, surface texture, ink | While looking | Graphics card |
 
+## Volcanoes over hot spots, and how tall a mountain can be
+
+A hot spot deep below gives rock at a steady rate, and the plate above carries each volcano away from it. So how long the plate stays decides the size:
+
+- **A fast plate** (several centimetres a year) carries a chain of modest volcanoes, as Hawaii's.
+- **A plate that barely moves** lets one giant grow. A cone of a given slope holds rock by the cube of its height, so the height goes by the cube root of the time. Runny lava makes it flat and very wide: a giant of 10 km is over 300 km across.
+- **The ceiling** is set by gravity: rock under a mountain gives way when the mountain is too heavy. About 10 km from foot to top at Earth's gravity (Mauna Kea, counted from the sea floor), and in inverse proportion to gravity: about 26 km at Mars's, which is why Olympus Mons can stand there and not here.
+
+So an Olympus is not a switch. It follows from weak gravity and a still plate, both of which are settings or come from the seed.
+
 ## Water
+
+The sea's level is a setting, in metres above or below the level the world was made for. It enters in one place, where heights are worked out, and every height is counted from the sea as it stands; so shore, climate and what grows follow without rules of their own.
 
 The sea is a sum of several dozen waves. Each moves at the speed that physics gives its length, and the wind sets their heights after a measured spectrum of real seas. The waves belong to the planet, not to the camera, so the processor can work out the same water that the graphics card draws: needed for floating, and later for boats.
 

@@ -1,5 +1,5 @@
 //! Draws the plates as a flat map of the whole world, for judging by eye:
-//! `cargo run --release -p tc-worldgen --example plates_map -- <seed> <file.ppm>`.
+//! `cargo run --release -p tc-worldgen --example plates_map -- <seed> <file.ppm> [gravity]`.
 //! Left half: heights, with volcanoes in red and old stable cores dotted.
 //! Right half: the plates, with their boundaries coloured by kind.
 
@@ -11,10 +11,12 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let seed = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
     let file = args.get(2).cloned().unwrap_or_else(|| "plates.ppm".into());
+    let gravity = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(9.81);
     let world = Plates::new(Settings {
         seed,
         radius: 6_371_000.0,
-        count: 12,
+        count: None,
+        gravity,
         ocean: 0.6,
         hot_spots: 8,
     });

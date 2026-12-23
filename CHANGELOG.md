@@ -2,6 +2,36 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.16.1: sea level, plates from the seed, giant volcanoes
+
+Asked: a way to set the water level, and a mountain like Olympus on Mars. Also asked whether every seed has plate lines of its own; that was never tested.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Sea level setting | `[sea] level`, metres, 0 as before. Applied in the one place where heights are made (`Planet::height`), so shore, biomes and pools follow | Tests: level 0 leaves the heights checksum unchanged; +200 m gives less land, -200 m more |
+| 2 | Plate count from the seed | 8 to 16, unless a number is fixed | Test: several counts over a set of seeds |
+| 3 | Uneven plates | A few giants and several small ones. A plate whose middle lies inside a neighbour is left out | Test: largest several times the smallest; none without ground |
+| 4 | Different seeds, different plates | A test only | Test over a set of seeds |
+| 5 | Giant volcano rule | A hot spot feeds one volcano for as long as the plate stays over it. Height grows with the cube root of that time; width follows from height at the flat slope of runny lava; the trail is as long as the plate travels in the trail's lifetime. Some plates barely move | Test: slower plate, taller volcano, shorter trail |
+| 6 | The ceiling | `plates::tallest(gravity)`: about 10 km from its foot at Earth's gravity, in inverse proportion to gravity | Test: nothing exceeds it; Mars's gravity allows an Olympus |
+| 7 | Both sides of a boundary agree | The test that 0.16.0 planned and skipped | Measured and reported as found |
+
+Items 2 to 7 change nothing that is drawn; the terrain is not on the plates yet.
+
+**Results**
+
+- **Sea level.** `[sea] level` in the settings, from -4000 to 4000 m. It enters in `Planet::height` and nowhere else. The settings now describe the world in one place (`Config::world`) instead of three copies. Tests: the heights checksum is unchanged at level 0; land is 35.3% of the surface with the sea 200 m lower, 34.2% as made, 32.5% with it 200 m higher. On a picture from orbit with the sea 300 m higher: an island is narrower, a coast has drawn back and a lake has grown; nothing else differs.
+- **Plate count.** The seed chooses 8 to 16; a fixed number can still be given. Over 24 seeds: worlds of 7, 8, 9, 10, 11, 12, 13 and 16 plates (a plate swallowed by a larger neighbour is left out, which is how 7 comes about).
+- **Uneven plates.** The largest plate holds between 2 and 30 times the ground of the smallest; 9 times in the middle world. None is without ground.
+- **Different seeds.** Of 24 worlds, the two most alike have their boundaries in different places at 26% of all places checked.
+- **Giant volcanoes.** `Plates::volcano` gives each hot spot's volcano from how fast the plate above moves: height by the cube root of the time it stays, width from height at a slope of 6 in 100, trail as long as the plate travels in 44 million years. Plates now move at 0.03 to 9 cm a year. At Earth's gravity, 14 of 24 worlds have at least one volcano of 8 km or more, and none exceeds 10 km from its foot (333 km wide). At Mars's gravity the tallest found stands 25,018 m (Olympus Mons: 21,900 m).
+- **The ceiling.** `plates::tallest(gravity)`: 10,000 m at 9.81, 26,400 m at 3.71.
+- **Both sides of a boundary.** Measured over 2,595 crossings in six worlds: 95% agree on the kind of meeting, all on its speed. The other 5% are where one side judges the far side's crust a little way off and the coast runs in between. Reported by the test, not yet enforced.
+- Checked: format, lint, all tests with a graphics device, the windowed self-test.
+- **Not checked, and weak:** on the whole-world map a giant is a dot of a few pixels, so its shape has not been judged by eye. Mountain belts are not held to the ceiling, only volcanoes (the highest ground found at Earth's gravity is 7,070 m). The width of a giant at weak gravity (834 km) is wider than Olympus (about 600 km), since one slope is used for all. The sea level setting has no slider in the panel. The drawing code's own height limit of 12 km is untouched, which is right only as long as the terrain is not on the plates.
+
 ## 0.16.0: plates and volcanoes, part 1: today, as numbers and a map
 
 Asked: the land's shape from causes, with volcanism as part of it, towards a history of the world that can be played from its molten start to today. Clouds at half size were asked for only if they could be done in a quarter of an hour; they cannot, and wait.

@@ -7,6 +7,7 @@ use tc_worldgen::{PATCH_CELLS, PatchData, PatchId, Planet};
 const EARTH: Planet = Planet {
     seed: 1,
     radius: 6_371_000.0,
+    sea: 0.0,
 };
 
 fn checksum(p: &PatchData) -> u64 {

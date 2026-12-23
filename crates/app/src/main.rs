@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 use tc_render::BackendChoice;
-use tc_worldgen::Planet;
 use terracognita::config::Config;
 use terracognita::scene::TestScene;
 use terracognita::window::{self, Mode};
@@ -117,10 +116,7 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             let gpu = headless::open(choice, args.backend.is_some())?;
             let scene = TestScene::new(config.planet.radius, config.scene.blocks);
             headless::screenshots(&gpu, &scene, config.camera.field_of_view, &to)?;
-            let planet = Planet {
-                seed: config.planet.seed,
-                radius: config.planet.radius,
-            };
+            let planet = config.world();
             let settings = planet::streaming_settings(&planet, &config.terrain);
             headless::planet_screenshots(&gpu, planet, settings, &config, &to)
         }
