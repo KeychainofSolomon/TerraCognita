@@ -2,6 +2,15 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.24.1: straight edges in the clouds
+
+Reported on 23 December 2026 with a screenshot of the night sky: clouds ending along two dead straight lines that meet in a corner.
+
+- Cause: the weather map has a square of about 20 km to each of its points at the equator. Between points the card blends in straight lines, so the amount of cloud has a crease along every edge of a square, and where the cloud is cut off at a level the crease shows as a straight rim, with a corner where four squares meet.
+- Change: `weather_at` and `weather_wind` read the map through one function, `weather_read`, which eases in and out between points, so that nothing changes abruptly at an edge. One reading, as before.
+- Done when: the tests draw; the creases cannot be checked here, where no such sky has been found to compare. For the owner's screen.
+- For the astronomical line, which now holds the clouds: this is in `planet.wgsl`, at the reading of the map, and changes no cloud code.
+
 ## Benchmark of 0.23.1, and a wrong reading put right
 
 From the development PC, 23 December 2026, 1600 x 900. Graphics card, average:
