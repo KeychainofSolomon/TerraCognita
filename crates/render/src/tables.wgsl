@@ -26,7 +26,7 @@ struct Layer {
     edge: f32,    // its rim: 0 crisp, 1 feathered
     kin: f32,     // how far its colours lean to the ground it lies on
     single: u32,  // if 1, it spreads as single figures of its pattern
-    stands: u32,  // if 1, its figures stand as plants near the camera
+    stands: u32,  // 0: nothing stands on it. 1: its figures stand as plants near the camera. 2: as trees, which shade the ground
     pattern: u32,
     size: f32,    // of a figure, in metres
     fill: f32,    // share of a patch that the figures take

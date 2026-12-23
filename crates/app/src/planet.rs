@@ -330,8 +330,16 @@ impl PlanetWorld {
                         warmth: plant.warmth,
                         rain: plant.rain,
                         row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
-                        reach: plant.kind().reach,
-                        clad: f32::from(u8::from(plant.clad)),
+                        reach: if plant.far {
+                            flora::FAR_REACH
+                        } else {
+                            plant.kind().reach
+                        },
+                        clad: if plant.far {
+                            2.0
+                        } else {
+                            f32::from(u8::from(plant.clad))
+                        },
                     };
                     (plant.shape, instance)
                 })

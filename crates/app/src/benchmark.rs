@@ -35,13 +35,14 @@ pub const SEA_SHARE: f64 = 0.25;
 
 /// After the journey the camera stands still and one thing at a time is left
 /// out. The difference from the first line is what that thing costs.
-pub const COSTS: [&str; 6] = [
+pub const COSTS: [&str; 7] = [
     "Everything",
     "Without clouds",
     "Without air",
     "Without what lies on the ground",
     "Without glow",
     "Every pixel, not 448 lines",
+    "Without plants",
 ];
 pub const COST_SECONDS: f64 = 2.0;
 /// Not counted at the start of each: the card reports its times a few frames late.
@@ -60,6 +61,7 @@ pub fn leave_out(world: &mut PlanetWorld, i: Option<usize>, usual: tc_render::Ex
         clouds: i == Some(1),
         air: i == Some(2),
         ground: i == Some(3),
+        plants: i == Some(6),
     };
     world.exposure = usual;
     if i == Some(4) {
@@ -124,6 +126,8 @@ pub struct Part {
     pub frame_ms: Vec<f32>,
     pub gpu_ms: Vec<f32>,
     pub late: usize,
+    /// Plants drawn and the calls that drew them, added up over all frames.
+    pub plants: (usize, usize),
     /// The longest frame, and when it came, in seconds since the part began.
     pub longest: (f32, f64),
     pub began: Option<std::time::Instant>,
@@ -193,6 +197,11 @@ impl Run {
                 "    Ground detail   late in {} of {frames} frames\n",
                 p.late
             );
+            text += &format!(
+                "    Plants          average {} drawn in {} calls\n",
+                p.plants.0 / frames.max(1),
+                p.plants.1 / frames.max(1)
+            );
         }
         text += "  What costs what, standing still at the end of the flight\n";
         let times: Vec<_> = costs.into_iter().map(|p| Summary::of(p.gpu_ms)).collect();
@@ -242,11 +251,13 @@ pub fn trial(gpu: &Gpu, config: &Config) -> String {
         .map(|w| (w.0, Vec::new()))
         .collect();
     lines.push(("Without what lies on the ground", Vec::new()));
+    lines.push(("Without plants", Vec::new()));
     for view in &views {
         world.settle(gpu, view.pos);
         for (i, (_, times)) in lines.iter_mut().enumerate() {
-            world.skip.ground = i > WAYS.len();
-            if !world.skip.ground {
+            world.skip.ground = i == WAYS.len() + 1;
+            world.skip.plants = i == WAYS.len() + 2;
+            if i <= WAYS.len() {
                 let (_, way) = WAYS[i % WAYS.len()];
                 world.renderer.set_way(gpu, way);
             }

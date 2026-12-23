@@ -356,18 +356,39 @@ fn crowns(flat: vec2f, size: f32, density: f32, sunward: vec2f, salt: f32) -> ve
     return seen;
 }
 
-// Open ground: from sand over straw to green by rain, tinted by warmth.
-// Everything that lies or stands on it leans to this colour.
-fn open_ground(warmth: f32, rain: f32) -> vec3f {
-    let dry = 1.0 - smoothstep(0.07, 0.25, rain);
+// The cover of plants that lies over the earth: from straw to green by
+// rain, tinted by warmth. Plants lean to this colour.
+fn sward(warmth: f32, rain: f32) -> vec3f {
     let green = smoothstep(0.24, 0.52, rain);
-    let sand = ink(vec4f(1.0, 0.0, 0.0, 4.0), warmth);
-    return mix(mix(ink(vec4f(1.0, 0.0, 0.0, 5.0), warmth), sand, dry), ink(vec4f(1.0, 0.0, 0.0, 3.0), warmth), green);
+    return mix(ink(vec4f(1.0, 0.0, 0.0, 5.0), warmth), ink(vec4f(1.0, 0.0, 0.0, 3.0), warmth), green);
+}
+
+// The earth itself, which lies under everything that grows: darker the
+// wetter, darkest under temperate grassland, and paling to sand where it
+// is dry. Until geology gives the rock it weathered from and how deep it
+// lies, climate alone decides it; this is the one place to change then.
+fn earth(warmth: f32, rain: f32) -> vec3f {
+    var soil = ink(vec4f(1.0, 0.0, 0.0, 6.0), warmth) * mix(1.25, 0.8, smoothstep(0.2, 0.75, rain));
+    let steppe = smoothstep(0.24, 0.32, rain) * (1.0 - smoothstep(0.42, 0.50, rain))
+        * smoothstep(0.0, 8.0, warmth) * (1.0 - smoothstep(16.0, 24.0, warmth));
+    soil *= mix(1.0, 0.6, steppe);
+    return mix(ink(vec4f(1.0, 0.0, 0.0, 4.0), warmth), soil, smoothstep(0.07, 0.30, rain));
+}
+
+// How closed the cover of plants over the earth is: more with rain, less
+// under trees and on slopes. ground.rs has the same rule.
+fn closed_cover(rain: f32, shade: f32, steep: f32) -> f32 {
+    return smoothstep(0.10, 0.42, rain) * (1.0 - 0.8 * shade) * (1.0 - smoothstep(0.3, 0.9, steep));
+}
+
+// The pattern by which a cover that is not closed breaks up. ground.rs has the same.
+fn thatch(rel: vec3f) -> f32 {
+    return smoothstep(0.3, 0.7, 0.6 * ground_blotches(rel, 0.125) + 0.4 * ground_blotches(rel + 47.0, 0.5));
 }
 
 // The ground's colour. There are no biomes here, no borders, and no rule
-// about any single kind of ground. The floor is open ground, from sand over
-// straw to green by rain and tinted by warmth. Over it, every row of the
+// about any single kind of ground. The floor is earth with a thin cover
+// of plants over it, which is closed or broken by rain, shade and slope. Over it, every row of the
 // table is painted the same way:
 //   1. its amount, from its ranges: always smooth;
 //   2. how it takes ground: in patches from near, as a share from far;
@@ -419,26 +440,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     // Single squares are told apart up to this distance.
     let detail = 1.0 - smoothstep(24.0, 96.0, square);
 
-    // The floor: open ground.
-    let dry = 1.0 - smoothstep(0.07, 0.25, rain);
-    let green = smoothstep(0.24, 0.52, rain);
-    let sand = ink(vec4f(1.0, 0.0, 0.0, 4.0), warmth);
-    var c = open_ground(warmth, rain);
-    var v = speck * 0.65 + clump * 0.35;
-    // The drier, the more the wind shapes it: ripples, long dunes, and pebbles.
-    let ripples = sin((place.x + place.z) * 0.3927 + clump * 5.0) * (1.0 - smoothstep(4.0, 12.0, square));
-    let dunes = sin((place.x - place.z) * 0.0491 + ground_blotches(still, 0.015625) * 6.0);
-    v += dry * (0.20 * ripples + 0.22 * dunes - 0.10);
-    c = mix(c, c * 0.45, dry * step(0.94, speck) * detail);
-    // Between dry and green, bare patches show through the straw.
-    c = mix(c, sand, (1.0 - dry) * (1.0 - green) * step(clump, 0.32) * detail * 0.8);
-
     // Reads: layers ranges low high.
-    var glow = vec3f(0.0);
-    pool = 0.0;
-    // The ground that everything here lies on: all colours lean to it.
-    let floor_tone = c;
-
     // 1. The amount of every cover.
     var amounts: array<f32, LAYER_COUNT>;
     var total = 0.0;
@@ -457,7 +459,34 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
             total += amount;
         }
     }
+    // The floor: earth, and over it a thin cover of plants. Where the
+    // cover is not closed it breaks into patches and the earth shows; far
+    // away the two melt into their average.
+    var wooded = 0.0;
+    for (var i = 0u; i < LAYER_COUNT; i++) {
+        if (tables.layers[i].stands == 2u) {
+            wooded += amounts[i];
+        }
+    }
     // amounts]
+    let dry = 1.0 - smoothstep(0.07, 0.25, rain);
+    let soil = earth(warmth, rain);
+    let turf = sward(warmth, rain);
+    let closed = closed_cover(rain, min(wooded, 1.0), steep);
+    let covered = mix(step(thatch(still), closed), closed, smoothstep(1.0, 5.0, footprint));
+    var c = mix(soil, turf, covered);
+    // The ground that everything here lies on: all colours lean to it.
+    let floor_tone = mix(soil, turf, closed);
+    var v = speck * 0.65 + clump * 0.35;
+    // The drier, the more the wind shapes it: ripples, long dunes, and pebbles.
+    let ripples = sin((place.x + place.z) * 0.3927 + clump * 5.0) * (1.0 - smoothstep(4.0, 12.0, square));
+    let dunes = sin((place.x - place.z) * 0.0491 + ground_blotches(still, 0.015625) * 6.0);
+    v += dry * (0.20 * ripples + 0.22 * dunes - 0.10);
+    c = mix(c, c * 0.45, dry * step(0.94, speck) * detail);
+
+    var glow = vec3f(0.0);
+    pool = 0.0;
+
     // 2. They share out the lie of the land in bands, in the order of their
     // seats: those seated low from the low end up, those seated high from the
     // high end down, each as wide as its amount. Open ground keeps the middle.
@@ -563,7 +592,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
                 figure = seen.x;
                 shadow = seen.y;
                 lit = mix(0.62, 1.30, seen.z);
-                if (l.stands == 1u) {
+                if (l.stands >= 1u) {
                     // Near the camera these stand as plants; the painted
                     // ones are the same plants seen from far.
                     let painted = smoothstep(0.8 * g.ticks.y, g.ticks.y, length(still));
@@ -1020,14 +1049,30 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     // painted ones take over.
     // Each as far as its kind is drawn: herbs near, bushes further, trees furthest.
     let far = g.ticks.y * kept.x;
-    var grown = 1.0 - smoothstep(0.8 * far, far, length(foot));
+    let away = length(foot);
+    var grown = 1.0 - smoothstep(0.8 * far, far, away);
+    // Low plants are fewer and wider the further off they stand: half of
+    // them give up over the outer part of their range, and those that stay
+    // spread to fill the room. Nobody can tell them apart from there.
+    var wide = 1.0;
+    if (kept.x < 0.3) {
+        let lot = fract(more.x * 0.159155 * 7.0);
+        grown = 1.0 - smoothstep(0.8, 1.0, away / (far * mix(0.55, 1.0, lot)));
+        wide = mix(1.0, 1.45, smoothstep(0.35, 0.9, away / far));
+    }
+    if (kept.y > 1.5) {
+        // The far layer of grass: one wide tuft where near ones stood
+        // sixteen to the cell. It grows in as they give up.
+        wide = 3.6;
+        grown *= smoothstep(0.10, 0.19, away / g.ticks.y);
+    }
     // A climber's leaves are there only on a plant that carries one.
     if (corner.w >= 6.5 && kept.y < 0.5) {
         grown = 0.0;
     }
     let tall = place.w * grown;
     // The foot goes a little into the ground, which is not level.
-    out.rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    out.rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x * wide + up * corner.y + z * corner.z * wide) * tall;
     out.rel += sway(foot, up, corner, place.w, more.x) * grown;
     out.part = corner.w;
     out.on_card = on_card;
@@ -1072,7 +1117,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     // Reads: layers.
     let l = tables.layers[u32(select(in.hues.z, 0.0, open))];
     let warmth = in.hues.x;
-    let floor_tone = open_ground(warmth, in.hues.y);
+    let floor_tone = sward(warmth, in.hues.y);
     var c: vec3f;
     var wrap = 0.0;
     var through = vec3f(0.0);
@@ -1089,7 +1134,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         if (in.tint.r >= 0.0) {
             // Moss, in the green of the ground of its climate.
             let mossy = moss(n, up, in.own.y * in.tall, in.own * in.tall, warmth, in.hues.y);
-            c = mix(c, open_ground(warmth, 0.8) * vec3f(0.62, 0.80, 0.42), mossy);
+            c = mix(c, sward(warmth, 0.8) * vec3f(0.62, 0.80, 0.42), mossy);
         }
     } else {
         // Foliage, in the colour its cover has from far; no two sprays and
@@ -1112,6 +1157,13 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         }
         c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
         wrap = 0.35;
+        let low = in.tall < 3.0 && in.part < 6.5;
+        if (low) {
+            // Low plants are the cover that the ground is painted with, and
+            // are to look it: as bright as the paint, seen from the side as
+            // from above. Measured against the painted ground on pictures.
+            c *= 0.80 / mix(0.72, 1.12, in.own.y) * mix(0.90, 1.04, in.own.y);
+        }
         if (card) {
             c *= 0.55 + 0.75 * leaf.r;
             // A crown takes the light as one body: a spray is lit by where
@@ -1121,9 +1173,14 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             // Light from behind comes through the leaves, yellower.
             through = light.sun * max(dot(-n, sun), 0.0) * 0.55 * vec3f(1.25, 1.15, 0.55);
             n = normalize(mix(n, body, 0.65));
-            if (in.tall < 3.0 && in.part < 6.5) {
+            wrap = 0.5;
+            if (low) {
                 // Low plants take the light as the ground they cover does.
-                n = normalize(mix(n, up, 0.75));
+                n = normalize(mix(n, up, 0.85));
+                wrap = 0.12;
+                // And little light comes through them: against the sun a
+                // meadow would turn yellow where the paint stays green.
+                through *= 0.3;
             } else if (in.part >= 6.5) {
                 // A climber is no part of the crown: it takes the light as
                 // the trunk it covers.
@@ -1132,7 +1189,6 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
                     n = reflect(n, up) * -1.0;
                 }
             }
-            wrap = 0.5;
         }
     }
     // Leaves let light around their edges; wood does not.

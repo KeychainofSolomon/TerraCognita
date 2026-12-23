@@ -117,9 +117,10 @@ pub const ROCK: usize = 2;
 pub const GRASS: usize = 3;
 pub const SAND: usize = 4;
 pub const STRAW: usize = 5;
+pub const EARTH: usize = 6;
 
 /// Colours from arctic over boreal, temperate and subtropical to equatorial.
-pub const ZONED: [[[f32; 3]; 5]; 6] = [
+pub const ZONED: [[[f32; 3]; 5]; 7] = [
     [
         [0.085, 0.078, 0.052],
         [0.016, 0.046, 0.034],
@@ -161,6 +162,16 @@ pub const ZONED: [[[f32; 3]; 5]; 6] = [
         [0.165, 0.150, 0.075],
         [0.200, 0.160, 0.070],
         [0.185, 0.150, 0.060],
+    ],
+    // Earth: dark peat, grey forest soil, brown earth, red-brown, and the
+    // red earth of the hot wet tropics. Until geology gives the rock it
+    // weathered from, climate alone decides it.
+    [
+        [0.052, 0.046, 0.040],
+        [0.068, 0.056, 0.044],
+        [0.062, 0.043, 0.027],
+        [0.100, 0.052, 0.028],
+        [0.120, 0.044, 0.024],
     ],
 ];
 
@@ -302,7 +313,8 @@ pub const LAYERS: &[Layer] = &[
         spread: Spread::Single,
         pattern: Pattern::Crowns,
         size: 4.0,
-        ground: Ink::Zoned(LEAVES, 0.5),
+        // Under trees lies earth, and what has fallen on it.
+        ground: Ink::Zoned(EARTH, 0.75),
         figure: Ink::Zoned(LEAVES, 1.0),
         ..PLAIN
     },
@@ -676,6 +688,24 @@ fn ground_blotches(place: Vec3, per_metre: f32) -> f32 {
     sum
 }
 
+/// How closed the cover of plants over the earth is, from 0 to 1: more with
+/// rain, less under trees and on slopes. `closed_cover` in `planet.wgsl` is
+/// the same rule; the two must stay alike.
+pub fn closed_cover(rain: f32, shade: f32, steep: f32) -> f32 {
+    smoothstep(0.10, 0.42, rain) * (1.0 - 0.8 * shade) * (1.0 - smoothstep(0.3, 0.9, steep))
+}
+
+/// The pattern by which a cover that is not closed breaks up: the cover
+/// lies where this is below how closed it is, and earth shows elsewhere.
+/// `thatch` in `planet.wgsl` is the same; the two must stay alike.
+pub fn thatch(place: Vec3) -> f32 {
+    smoothstep(
+        0.3,
+        0.7,
+        0.6 * ground_blotches(place, 0.125) + 0.4 * ground_blotches(place + 47.0, 0.5),
+    )
+}
+
 /// How much a kind of plant leads at a place, from 0 to 1: every kind has
 /// stretches of a few hundred metres where it stands thick, and others
 /// where it is scarce. `which` tells the kinds apart.
@@ -733,7 +763,12 @@ pub fn shader_table() -> String {
             ));
         }
         let single = u32::from(l.spread == Spread::Single);
-        let stands = u32::from(l.stand != Stand::Nothing);
+        // 0: nothing stands on it. 1: plants do. 2: trees, which shade the ground.
+        let stands = match l.stand {
+            Stand::Nothing => 0,
+            Stand::Trees => 2,
+            _ => 1,
+        };
         layers.push(format!(
             "    Layer({first}u, {}u, {:?}, {:?}, {:?}, {:?}, {single}u, {stands}u, {}u, {:?}, {:?}, {}, {}, vec4f({:?}, {:?}, {:?}, {:?}), vec4f({:?}, {:?}, {:?}, {:?}), {}u), // {}",
             l.ranges.len(),
@@ -802,6 +837,7 @@ pub fn shader_table() -> String {
 /// The same sums stand as loops in `planet.wgsl`, between the same marks.
 pub fn shader_sums() -> (String, String) {
     let mut amounts = String::new();
+    let mut wooded = "0.0".to_string();
     for (i, l) in LAYERS.iter().enumerate() {
         let mut product = format!("{:?}", l.most);
         for r in l.ranges {
@@ -815,7 +851,11 @@ pub fn shader_sums() -> (String, String) {
         if l.spread != Spread::Single {
             amounts += &format!("    total += amounts[{i}];\n");
         }
+        if l.stand == Stand::Trees {
+            wooded += &format!(" + amounts[{i}]");
+        }
     }
+    amounts += &format!("    var wooded = {wooded};\n");
     let (low, high) = seated();
     let mut seats = "    var last_edge = 0.0;\n".to_string();
     for i in low {

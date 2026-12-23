@@ -9,7 +9,7 @@ fullscreen = false
 
 [graphics]
 # "dx12" (Direct3D 12) or "vulkan". If one does not work, the other is tried.
-backend = "dx12"
+backend = "vulkan"
 # true: match the monitor's refresh rate. false: as fast as possible.
 vsync = true
 # Limit when vsync is off. Very high rates can make a graphics card whine. 0: no limit.
