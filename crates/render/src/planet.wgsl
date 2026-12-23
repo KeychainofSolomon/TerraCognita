@@ -51,7 +51,7 @@ struct Wave {
 const CLOUD_BASE = 900.0;
 const CLOUD_DEPTH = 9500.0;
 // The view is stepped through them so many times.
-const CLOUD_STEPS = 24.0;
+const CLOUD_STEPS = 32.0;
 
 const MIST_HEIGHT = 900.0;
 const AIR_HEIGHT = 42000.0; // thicker than on Earth, so that it can be seen from far away
@@ -306,9 +306,9 @@ fn ball_span(origin: vec3f, dir: vec3f, r: f32) -> vec2f {
 
 // The cloud at a point (from the planet's centre). x: how dense, from 0 to
 // 1; y: how high within the cloud, from 0 at its base to 1 at its top.
-// `fine` is 1 near the camera, where lumps carve the shapes, and 0 far away;
-// `close` is 1 within some kilometres, where the smallest crumbs show.
-fn cloud_at(p: vec3f, fine: f32, close: f32) -> vec2f {
+// `stride` is the length of the steps the view is taking here: it decides
+// which shapes can be shown.
+fn cloud_at(p: vec3f, stride: f32) -> vec2f {
     let far = length(p);
     let h = far - g.center.w - CLOUD_BASE;
     if (h < 0.0 || h > CLOUD_DEPTH) {
@@ -330,21 +330,46 @@ fn cloud_at(p: vec3f, fine: f32, close: f32) -> vec2f {
     }
     // A flat base and a rounded top.
     let shape = smoothstep(0.0, 0.06, hn) * (1.0 - smoothstep(0.40, 1.0, hn));
-    var d = w.x * 0.7;
-    if (fine > 0.0) {
+    // Where shapes cannot be shown, their average: little under partial
+    // cover, which is mostly gaps between puffs, and much under full cover.
+    var d = w.x * w.x * 0.6;
+    // A shape shows only while the steps are short enough to find it. One
+    // that the steps would hit by chance is left out and its average taken:
+    // otherwise far cloud breaks into dots.
+    let k3 = 1.0 - smoothstep(0.35, 1.0, stride / 3000.0);
+    if (k3 > 0.0) {
+        let k1 = 1.0 - smoothstep(0.35, 1.0, stride / 1100.0);
+        let k4 = 1.0 - smoothstep(0.35, 1.0, stride / 400.0);
         // Lumps drift slowly with the air.
         let drift = p + vec3f(g.ticks.x * 4.0, 0.0, g.ticks.x * 2.0);
         // Many small clouds, not one mass: shapes of three, one and
         // less than half a kilometre.
-        let lumps = smoothstep(0.28, 0.72, blotches(drift / 3000.0) * 0.5 + blotches(drift / 1100.0) * 0.32 + blotches(drift / 400.0) * 0.18);
+        var sum = mix(0.5, blotches(drift / 3000.0), k3) * 0.5;
+        var small = 0.5;
+        if (k1 > 0.0) {
+            sum += mix(0.5, blotches(drift / 1100.0), k1) * 0.32;
+        } else {
+            sum += 0.16;
+        }
+        if (k4 > 0.0) {
+            small = blotches(drift / 400.0);
+            sum += mix(0.5, small, k4) * 0.18;
+        } else {
+            sum += 0.09;
+        }
+        let lumps = smoothstep(0.28, 0.72, sum);
         // Under partial cover only the tops of the lumps are cloud: puffs.
         // Under full cover all of it is: a deck, denser here than there.
         let puffs = clamp((lumps - (1.0 - w.x)) / max(w.x, 0.05), 0.0, 1.0);
         // Crumbs eat the edges, more so towards the top. Close by they are
         // small enough to give a cloud its size.
-        let crumbs = mix(blotches(drift / 400.0), blotches(drift / 150.0), close);
+        let k150 = 1.0 - smoothstep(0.35, 1.0, stride / 150.0);
+        var crumbs = mix(0.5, small, k4);
+        if (k150 > 0.0) {
+            crumbs = mix(crumbs, blotches(drift / 150.0), k150);
+        }
         let eaten = clamp((puffs * 1.5 - (1.0 - crumbs) * mix(0.25, 0.55, hn)) * 1.8, 0.0, 1.0);
-        d = mix(d, eaten, fine);
+        d = mix(d, eaten, k3);
     }
     return vec2f(d * shape, hn);
 }
@@ -375,53 +400,68 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
     if (t1 <= t0) {
         return vec4f(0.0);
     }
-    // Each pixel starts a little differently, by a pattern, so that the
-    // steps show as a fine grain and not as bands.
-    let grain = fract(dot(floor(at_pixel), vec2f(0.7548777, 0.5698403)));
+    // Each pixel starts a little differently, so that the steps show as a
+    // fine grain and not as bands. The pattern has no rows or lines in it,
+    // and shifts with every frame so that the eye averages it away.
+    let shifted = floor(at_pixel) + 5.588238 * floor(g.ticks.x * 60.0 % 64.0);
+    let grain = fract(52.9829189 * fract(dot(shifted, vec2f(0.06711056, 0.00583715))));
     let sun = g.sun.xyz;
     // Looking towards the sun, thin cloud lights up: the silver lining.
     let lining = 1.0 + 1.6 * pow(max(dot(dir, sun), 0.0), 8.0);
     var through = 1.0;
     var light = vec3f(0.0);
-    // Steps are short near the eye, where shapes can be told apart, and
-    // grow with distance. Whatever is left of the way is taken in a few
-    // long strides.
+    // Empty air is crossed in long strides. Where the weather map says there
+    // may be cloud, the view goes back half a stride and continues in short
+    // ones, which can find its shapes. The last few steps take whatever is
+    // left of the way in long strides again, so that far cloud is not cut off.
     var t = t0;
-    // Never longer than an eighth of the whole way: from orbit the layer is thin.
     let longest = (t1 - t0) / 8.0;
-    var stride = min(max(250.0, 0.07 * t0), longest);
+    var within = 0.0; // short steps still to take before striding out again
     for (var i = 0.0; i < CLOUD_STEPS; i += 1.0) {
-        if (i == CLOUD_STEPS - 6.0) {
-            stride = max(stride, (t1 - t) / 6.0);
+        let last = i >= CLOUD_STEPS - 6.0;
+        var stride = min(max(300.0, 0.07 * t), longest);
+        if (last) {
+            stride = max(stride, (t1 - t) / (CLOUD_STEPS - i));
+        } else if (within > 0.0) {
+            stride = clamp(stride * 0.25, 110.0, 450.0);
         }
         let here = t + grain * stride;
-        t += stride;
         if (here >= t1) {
             break;
         }
         let p = origin + dir * here;
-        let c = cloud_at(p, 1.0 - smoothstep(1.5e5, 5.0e5, here), 1.0 - smoothstep(6.0e3, 2.5e4, here));
-        if (i < CLOUD_STEPS - 6.0) {
-            stride = min(max(250.0, 0.07 * t), longest);
-        }
-        if (c.x <= 0.002) {
+        if (within <= 0.0 && !last) {
+            // Only a look at the map: is there anything here at all?
+            if (cloud_at(p, 1.0e6).x > 0.0) {
+                within = 3.0;
+                t = max(t - 0.5 * stride, t0);
+            } else {
+                t += stride;
+            }
             continue;
         }
+        t += stride;
+        // Nor can a shape be shown that is smaller than the pixel.
+        let c = cloud_at(p, max(stride, here * g.misc.y * 2.0));
+        if (c.x <= 0.002) {
+            within -= 1.0;
+            continue;
+        }
+        within = 3.0;
         // How much cloud lies between here and the sun decides how bright it is.
-        let before = 2.0 * cloud_at(p + sun * 700.0, 0.0, 0.0).x + 5.0 * cloud_at(p + sun * 3500.0, 0.0, 0.0).x;
+        let before = 2.0 * cloud_at(p + sun * 700.0, 1.0e6).x + 5.0 * cloud_at(p + sun * 3500.0, 1.0e6).x;
         // Deep inside, light that has bounced about fills in; at thin edges
         // facing the sun there is less of it than one would think. Low in
         // the cloud less light arrives from the sky around.
         let lit = exp(-before * 0.9) * mix(0.55, 1.0, 1.0 - exp(-c.x * 5.0)) * mix(0.30, 1.0, smoothstep(0.0, 0.55, c.y));
         let up = p / length(p);
         let day = smoothstep(-0.12, 0.25, dot(up, sun)) * daylight;
-        // A few steps of shade, by the same pattern: drawn, not airbrushed.
-        let shade = floor(lit * lining * 5.0 + grain) / 5.0;
+        let shade = min(lit * lining, 1.6);
         let color = g.look[0].rgb * day * (0.04 + 0.30 * shade)
             + g.look[1].rgb * (1.0 - day) * g.moon.w * 0.4
             + mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day) * (1.2 + 2.0 * c.y);
         // Small clouds are dense: a few hundred metres of one hide what is behind.
-        let hides = 1.0 - exp(-c.x * (t - here + grain * stride) * 0.0040);
+        let hides = 1.0 - exp(-c.x * stride * 0.0040);
         light += through * hides * color;
         through *= 1.0 - hides;
         if (through < 0.03) {

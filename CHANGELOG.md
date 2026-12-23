@@ -2,6 +2,24 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.15.2: no lines of dots in the clouds
+
+Seen on the development PC: curved rows of dots across thin cloud.
+
+- Cause: each pixel starts its steps through the cloud at a different depth, to hide the steps. The depths came from a regular formula, which makes rows; and the shade was rounded to five levels by the same pattern.
+- Change: the depths come from a pattern without rows (the kind known as interleaved gradient noise), which shifts with every frame so that the eye averages it; shading inside clouds is smooth again. The stepped look is left to the retro modes' own pass.
+- Done when: no stripes or curves in thin cloud. A faint even grain may remain in a still picture, since the cause, too few steps, is unchanged; that is cured by drawing clouds at half size over several frames, which is next.
+
+**Results, and what else had to change**
+
+- The new pattern alone did not help: on a close-up the cloud was still dots. The dots were not the pattern's fault. Small lumps of cloud were being hit or missed by chance, because the steps at that distance were longer than the lumps.
+- So the stepping changed. Empty air is crossed in long strides; where the weather map says there may be cloud, the view goes back half a stride and continues in short ones (110 to 450 m). The last six steps take the rest of the way in long strides.
+- A shape is shown only if the steps are short enough to find it and it is larger than a pixel; otherwise its average is taken. The average under partial cover is thin, since that is mostly gaps.
+- Two wrong turns on the way, seen on pictures and undone: taking averages everywhere turned the sky into one grey veil; and the long strides at the end drew rings across it.
+- On pictures from the reported spot: clouds are solid bodies with shading, without rows of dots. From orbit the cover is smooth again.
+- **Weak:** there are fewer clouds in the sky than in 0.15.1; flat, far clouds show faint level stripes, which are the steps; thin ones still show some grain. Up to 32 steps now instead of 24. **Cost not measured.**
+- The cure for stripes, grain and cost together stays the same and is next: clouds at half size, each frame blended with the last few.
+
 ## 0.15.1: clouds that look as far away as they are
 
 Seen on the development PC in 0.14.0, from the ground: a cloud feels much too close. The scene takes 10.9 ms at 2560 x 1369.
