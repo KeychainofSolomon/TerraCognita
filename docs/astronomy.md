@@ -254,6 +254,8 @@ For the planetary line: `planet.wgsl` reads tables as `tables.layers[i]` and so 
 
 Longest single frames were 24 ms on Direct3D 12 and 30 ms on Vulkan: rare hitches, cause not looked for yet.
 
+**Until the frame fits again, no shadows are added.** *Later the same day the owner asked for them. Steps 3, 4 and 5 are built: see `research/light-and-mood.md` and the change log.*
+
 **The main look is now the soft one**, 448 lines high: see `research/soft-look.md`. It holds a request for the planetary line: rivers, cliffs and canyons.
 
 ## Order of work

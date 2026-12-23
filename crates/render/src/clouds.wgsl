@@ -99,8 +99,12 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         let belly = smoothstep(edge + 0.02, edge + 0.30, n) * mix(0.35, 1.0, map.y) * s.hides;
         // Up here the sun rises earlier and sets later than on the ground.
         let day = day_at(dot(up, sun) + 0.03);
-        let sunlight = g.look[0].rgb * day.sun * daylight;
-        let skylight = day.sky * daylight;
+        // By a low sun the told sky lays its warm colour over their bright sides.
+        let hour = hour_of(dot(up, sun));
+        let blush = g.look[11].rgb / weigh(g.look[11].rgb);
+        let sunlight = g.look[0].rgb * day.sun * daylight
+            * mix(vec3f(1.0), blush, 0.45 * g.look[8].w * (hour.y + 0.35 * hour.x));
+        let skylight = told(day.sky * daylight, 0.75, dir, up);
         var color: vec3f;
         if (eye < s.height) {
             let rim = (1.0 - belly) * (0.30 * pow(towards, 6.0) + 0.55 * pow(towards, 40.0));
@@ -110,11 +114,11 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
             color = (sunlight * (0.10 + 0.32 * lit) + skylight * 0.45) * mix(0.62, 1.0, smoothstep(0.0, 0.7, map.y));
         }
         let night = 1.0 - smoothstep(-0.12, 0.10, dot(up, sun));
-        color += g.look[1].rgb * night * g.moon.w * 0.35 + g.look[4].rgb * 0.8;
+        color += shade_hue(g.look[1].rgb) * night * g.moon.w * 0.10 + night_glow(0.35, up) * 1.1;
         // Far cloud sinks into the haze.
         if (eye < 2.0e4) {
             let veil = air_seen(origin, dir, t, 3);
-            color = color * veil.through + veil.light;
+            color = color * veil.through + told(veil.light, 0.12, dir, normalize(origin));
         }
         let hides = d * s.hides;
         light += color * hides * through;

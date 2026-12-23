@@ -3,7 +3,7 @@
 //! This part does not know how the ground was made. It is handed finished
 //! patches and draws whatever it has.
 
-use crate::target::{Drawn, Lens, SceneTarget, UniformBlock, pipeline};
+use crate::target::{Clock, Drawn, Lens, SceneTarget, UniformBlock, pipeline};
 use crate::{Gpu, GroundText, View, Way};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Vec3, Vec4};
@@ -106,6 +106,9 @@ pub struct PlantShapes {
     /// The leaf texture: pixels along its side, and its pictures from full
     /// size down, each half the last, as red, green, blue and solidity.
     pub leaves: (u32, Vec<Vec<u8>>),
+    /// The pictures of bark: pixels along their side, and each from full
+    /// size down. See `bark.rs` in the world generator.
+    pub barks: (u32, Vec<Vec<Vec<u8>>>),
     pub triangles: Vec<u16>,
     /// For every shape, in full and simplified: its first triangle corner in
     /// the list, how many, and the corner number that its own count from.
@@ -115,10 +118,10 @@ pub struct PlantShapes {
 /// The plants of one patch on the graphics card.
 struct Plants {
     instances: wgpu::Buffer,
-    /// Runs of plants of one shape: the shape, the first, how many.
     /// Runs of plants drawn in one call: their shape, the first of them,
-    /// how many, and how far they are drawn as a share of the trees' distance.
-    runs: Vec<(u16, u32, u32, f32)>,
+    /// how many, how far they are drawn as a share of the trees' distance,
+    /// and the height of the tallest in metres.
+    runs: Vec<(u16, u32, u32, f32, f32)>,
     /// Whether they are near enough to be drawn in full.
     full: bool,
 }
@@ -174,6 +177,8 @@ struct Globals {
     anchor: Vec4,
     /// x: seconds for what moves on water.
     ticks: Vec4,
+    /// The wind along the ground at the camera, in m/s; w: its speed.
+    breeze: Vec4,
     sun_look: Vec4,
     sun_pole: Vec4,
     sun_counts: Vec4,
@@ -185,9 +190,8 @@ struct Globals {
     air_tint: Vec4,
     /// Sunlight on the ground for each height of the sun, then sky light.
     day: [Vec4; 64],
-    /// The wind along the ground at the camera, in m/s; w: its speed.
-    breeze: Vec4,
-    look: [Vec4; 8],
+    look: [Vec4; 16],
+    lights: [Vec4; 2 * MAX_LIGHTS],
     moons: [[Vec4; 5]; MAX_MOONS],
     waves: [[Vec4; 3]; MAX_WAVES],
 }
@@ -198,6 +202,8 @@ const MAX_MOONS: usize = 4;
 const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
 const MAX_SPOTS: usize = 10;
+/// Small lamps that light what is around them.
+pub const MAX_LIGHTS: usize = 12;
 
 /// One of the waves that make up the sea.
 #[derive(Clone, Copy, Debug)]
@@ -282,6 +288,15 @@ pub struct Skip {
     pub plants: bool,
 }
 
+/// Something near by that glows and lights what is around it.
+#[derive(Clone, Copy, Debug)]
+pub struct SmallLamp {
+    pub at: WorldPos,
+    /// Metres that its light reaches.
+    pub reach: f32,
+    pub color: Vec3,
+}
+
 /// Lights and water of a planet at one moment.
 #[derive(Clone, Debug)]
 pub struct Conditions {
@@ -294,6 +309,9 @@ pub struct Conditions {
     pub sun_look: SunView,
     pub air: AirView,
     pub exposure: crate::Exposure,
+    pub shading: crate::Shading,
+    /// The nearest things that glow; at most `MAX_LIGHTS` are used.
+    pub lights: Vec<SmallLamp>,
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -329,6 +347,14 @@ pub struct Conditions {
     pub surf: f32,
     /// Water running up the beach and back, from 0 to 2 pi, repeating.
     pub swash: f32,
+}
+
+/// Leaves and bark on the graphics card.
+struct PlantPictures {
+    leaves: wgpu::TextureView,
+    leaves_look: wgpu::Sampler,
+    barks: wgpu::TextureView,
+    barks_look: wgpu::Sampler,
 }
 
 struct Patch {
@@ -502,18 +528,21 @@ pub struct PlanetRenderer {
     plant_calls: usize,
     /// Where each patch with plants lies from the camera, one after another.
     plant_places: wgpu::Buffer,
-    plant_leaves: (wgpu::TextureView, wgpu::Sampler),
+    plant_leaves: PlantPictures,
     plant_places_layout: wgpu::BindGroupLayout,
     plant_places_bind: wgpu::BindGroup,
     plants_drawn: usize,
-    /// The tables of covers, zones and liquids. See tables.wgsl.
-    tables: wgpu::BindGroup,
+    shade: crate::shade::Shade,
+    /// Draws the land from above, and plants as the light sees them.
+    land_heights: wgpu::RenderPipeline,
+    plant_shadows: wgpu::RenderPipeline,
+    mist: crate::mist::Mist,
 }
 
 fn plant_places(
     gpu: &Gpu,
     layout: &wgpu::BindGroupLayout,
-    leaves: &(wgpu::TextureView, wgpu::Sampler),
+    pictures: &PlantPictures,
     patches: u64,
 ) -> (wgpu::Buffer, wgpu::BindGroup) {
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -536,11 +565,19 @@ fn plant_places(
             },
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: wgpu::BindingResource::TextureView(&leaves.0),
+                resource: wgpu::BindingResource::TextureView(&pictures.leaves),
             },
             wgpu::BindGroupEntry {
                 binding: 2,
-                resource: wgpu::BindingResource::Sampler(&leaves.1),
+                resource: wgpu::BindingResource::Sampler(&pictures.leaves_look),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(&pictures.barks),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::Sampler(&pictures.barks_look),
             },
         ],
     });
@@ -550,7 +587,7 @@ fn plant_places(
 /// Puts the tables of covers, zones and liquids into the graphics card's
 /// memory. The card does that itself, from the text of the table, so that
 /// nothing has to be packed by hand here.
-fn tables(gpu: &Gpu, ground_table: &str) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
+fn tables(gpu: &Gpu, ground_table: &str) -> wgpu::Buffer {
     let device = &gpu.device;
     let label = Some("tables");
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -596,21 +633,7 @@ fn tables(gpu: &Gpu, ground_table: &str) -> (wgpu::BindGroupLayout, wgpu::BindGr
         pass.dispatch_workgroups(1, 1, 1);
     }
     gpu.queue.submit([encoder.finish()]);
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label,
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        }],
-    });
-    let read = bind(&layout);
-    (layout, read)
+    buffer
 }
 
 /// What draws the ground, the sky and the plants.
@@ -622,69 +645,92 @@ struct Pipelines {
     plant_outlines: wgpu::RenderPipeline,
 }
 
+/// The drawing code of the planet in one way of drawing.
+fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule {
+    let text = [
+        &ground.tables,
+        include_str!("tables.wgsl"),
+        &way.shader(include_str!("planet.wgsl"), ground),
+        include_str!("air.wgsl"),
+        include_str!("clouds.wgsl"),
+        include_str!("sun.wgsl"),
+        include_str!("moons.wgsl"),
+        include_str!("mood.wgsl"),
+        include_str!("shade.wgsl"),
+        include_str!("mist.wgsl"),
+    ]
+    .join("\n");
+    let checks = wgpu::ShaderRuntimeChecks {
+        force_loop_bounding: way.guarded,
+        ..Default::default()
+    };
+    // Safety: every loop of these shaders counts up to a fixed end.
+    unsafe {
+        gpu.device.create_shader_module_trusted(
+            wgpu::ShaderModuleDescriptor {
+                label: Some("planet"),
+                source: wgpu::ShaderSource::Wgsl(text.into()),
+            },
+            checks,
+        )
+    }
+}
+
+/// How the corners of the ground and of its patches lie in memory.
+const CORNERS_0: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+    0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
+    8 => Unorm16x4, 9 => Unorm8x4
+];
+const CORNERS_1: [wgpu::VertexAttribute; 3] =
+    wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];
+const CORNERS_2: [wgpu::VertexAttribute; 3] =
+    wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3];
+const CORNERS_3: [wgpu::VertexAttribute; 3] =
+    wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2];
+
+fn ground_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
+    [
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<PatchVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &CORNERS_0,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<PatchInstance>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &CORNERS_1,
+        }),
+    ]
+}
+
+/// How the corners of plants and the plants themselves lie in memory.
+fn plant_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
+    [
+        Some(wgpu::VertexBufferLayout {
+            array_stride: 36,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &CORNERS_2,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<PlantInstance>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &CORNERS_3,
+        }),
+    ]
+}
+
 impl Pipelines {
     fn new(
         gpu: &Gpu,
         layout: &wgpu::PipelineLayout,
         plant_layout: &wgpu::PipelineLayout,
-        ground: &GroundText,
-        way: Way,
+        module: &wgpu::ShaderModule,
     ) -> Self {
-        let text = [
-            &ground.tables,
-            include_str!("tables.wgsl"),
-            &way.shader(include_str!("planet.wgsl"), ground),
-            include_str!("air.wgsl"),
-            include_str!("clouds.wgsl"),
-            include_str!("sun.wgsl"),
-            include_str!("moons.wgsl"),
-        ]
-        .join("\n");
-        let checks = wgpu::ShaderRuntimeChecks {
-            force_loop_bounding: way.guarded,
-            ..Default::default()
-        };
-        // Safety: every loop of these shaders counts up to a fixed end.
-        let module = unsafe {
-            gpu.device.create_shader_module_trusted(
-                wgpu::ShaderModuleDescriptor {
-                    label: Some("planet"),
-                    source: wgpu::ShaderSource::Wgsl(text.into()),
-                },
-                checks,
-            )
-        };
         let light = crate::develop::LIGHT;
-        let buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<PatchVertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![
-                    0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-                    8 => Unorm16x4, 9 => Unorm8x4
-                ],
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<PatchInstance>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32],
-            }),
-        ];
-        let plant_buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: 36,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3],
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<PlantInstance>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2],
-            }),
-        ];
+        let (buffers, plant_buffers) = (ground_buffers(), plant_buffers());
         let make = |stages, buffers: &[_], sky| {
             let drawn = if sky { Drawn::Sky } else { Drawn::Solid };
-            pipeline(gpu, light, layout, &module, stages, buffers, drawn)
+            pipeline(gpu, light, layout, module, stages, buffers, drawn)
         };
         Self {
             ground: make(("vs_ground", "fs_ground"), &buffers, false),
@@ -693,7 +739,7 @@ impl Pipelines {
                 gpu,
                 light,
                 plant_layout,
-                &module,
+                module,
                 ("vs_plant", "fs_plant_outline"),
                 &plant_buffers,
                 Drawn::PlantOutlines,
@@ -702,7 +748,7 @@ impl Pipelines {
                 gpu,
                 light,
                 plant_layout,
-                &module,
+                module,
                 ("vs_plant", "fs_plant"),
                 &plant_buffers,
                 Drawn::PlantColours,
@@ -715,7 +761,8 @@ impl PlanetRenderer {
     /// Draws in another way from now on. The picture stays the same.
     pub fn set_way(&mut self, gpu: &Gpu, way: Way) {
         let (layout, plants) = &self.layouts;
-        self.pipelines = Pipelines::new(gpu, layout, plants, &self.ground, way);
+        let module = shader_module(gpu, &self.ground, way);
+        self.pipelines = Pipelines::new(gpu, layout, plants, &module);
     }
 
     /// `triangles` lists the corners of every triangle; all patches share it.
@@ -728,21 +775,24 @@ impl PlanetRenderer {
         shapes: &PlantShapes,
     ) -> Self {
         let globals = UniformBlock::new(gpu, size_of::<Globals>());
-        let (tables_layout, tables) = tables(gpu, &ground.tables);
+        let tables = tables(gpu, &ground.tables);
         // Besides its numbers, the planet reads the weather map.
         let weather = crate::weather::WeatherMap::new(gpu);
-        let layout = gpu
-            .device
-            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("planet"),
-                bind_group_layouts: &[
-                    Some(&globals.bind_layout),
-                    Some(&weather.layout),
-                    None,
-                    Some(&tables_layout),
-                ],
-                immediate_size: 0,
-            });
+        let shade = crate::shade::Shade::new(gpu, &tables);
+        let layout_of = |groups: &[Option<&wgpu::BindGroupLayout>]| {
+            gpu.device
+                .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some("planet"),
+                    bind_group_layouts: groups,
+                    immediate_size: 0,
+                })
+        };
+        let layout = layout_of(&[
+            Some(&globals.bind_layout),
+            Some(&weather.layout),
+            None,
+            Some(&shade.layout),
+        ]);
         // Plants also read where their patch lies, one place per patch.
         let plant_places_layout =
             gpu.device
@@ -775,72 +825,108 @@ impl PlanetRenderer {
                             ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                             count: None,
                         },
+                        // Numbers 3 to 5 of this group belong to the mist.
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 6,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                                view_dimension: wgpu::TextureViewDimension::D2Array,
+                                multisampled: false,
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 7,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                            count: None,
+                        },
                     ],
                 });
-        let plant_layout = gpu
-            .device
-            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("plants"),
-                bind_group_layouts: &[
-                    Some(&globals.bind_layout),
-                    Some(&weather.layout),
-                    Some(&plant_places_layout),
-                    Some(&tables_layout),
-                ],
-                immediate_size: 0,
-            });
+        let plant_layout = layout_of(&[
+            Some(&globals.bind_layout),
+            Some(&weather.layout),
+            Some(&plant_places_layout),
+            Some(&shade.layout),
+        ]);
         // The leaf texture, with its smaller copies. Pixels stay hard-edged
         // up close, as the look asks; between copies it blends.
-        let (side, sizes) = &shapes.leaves;
-        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("leaves"),
-            size: wgpu::Extent3d {
-                width: *side,
-                height: *side,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: sizes.len() as u32,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        for (level, pixels) in sizes.iter().enumerate() {
-            let wide = side >> level;
-            gpu.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level: level as u32,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
+        let picture = |label, side: u32, all: &[&Vec<Vec<u8>>]| {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: all.len() as u32,
                 },
-                pixels,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(4 * wide),
-                    rows_per_image: Some(wide),
-                },
-                wgpu::Extent3d {
-                    width: wide,
-                    height: wide,
-                    depth_or_array_layers: 1,
-                },
-            );
-        }
-        let plant_leaves = (
-            texture.create_view(&Default::default()),
+                mip_level_count: all[0].len() as u32,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            for (layer, sizes) in all.iter().enumerate() {
+                for (level, pixels) in sizes.iter().enumerate() {
+                    let wide = side >> level;
+                    gpu.queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &texture,
+                            mip_level: level as u32,
+                            origin: wgpu::Origin3d {
+                                z: layer as u32,
+                                ..Default::default()
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        pixels,
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(4 * wide),
+                            rows_per_image: Some(wide),
+                        },
+                        wgpu::Extent3d {
+                            width: wide,
+                            height: wide,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                }
+            }
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(if all.len() > 1 {
+                    wgpu::TextureViewDimension::D2Array
+                } else {
+                    wgpu::TextureViewDimension::D2
+                }),
+                ..Default::default()
+            })
+        };
+        let look = |label, address| {
             gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("leaves"),
+                label: Some(label),
+                address_mode_u: address,
+                address_mode_v: address,
                 mag_filter: wgpu::FilterMode::Nearest,
                 min_filter: wgpu::FilterMode::Linear,
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
-            }),
-        );
+            })
+        };
+        let barks: Vec<_> = shapes.barks.1.iter().collect();
+        let plant_leaves = PlantPictures {
+            leaves: picture("leaves", shapes.leaves.0, &[&shapes.leaves.1]),
+            leaves_look: look("leaves", wgpu::AddressMode::ClampToEdge),
+            barks: picture("barks", shapes.barks.0, &barks),
+            // Bark goes around and up a trunk without end.
+            barks_look: look("barks", wgpu::AddressMode::Repeat),
+        };
         let (plant_places, plant_places_bind) =
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
-        let pipelines = Pipelines::new(gpu, &layout, &plant_layout, ground, Way::usual());
+        let module = shader_module(gpu, ground, Way::usual());
+        let (buffers, plant_buffers) = (ground_buffers(), plant_buffers());
+        let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &module);
         let fixed = |label, contents: &[u8], usage| {
             gpu.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -849,10 +935,76 @@ impl PlanetRenderer {
                     usage,
                 })
         };
+        // The maps that shade is read from.
+        let map_pipeline = |stages: (&str, &str),
+                            layout: &wgpu::PipelineLayout,
+                            buffers: &[Option<wgpu::VertexBufferLayout>],
+                            color: Option<wgpu::TextureFormat>,
+                            depth_compare| {
+            let targets: Vec<_> = color.iter().map(|f| Some((*f).into())).collect();
+            gpu.device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(stages.0),
+                    layout: Some(layout),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some(stages.0),
+                        compilation_options: Default::default(),
+                        buffers,
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: crate::shade::PLANT_DEPTH_FORMAT,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(depth_compare),
+                        stencil: Default::default(),
+                        bias: Default::default(),
+                    }),
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some(stages.1),
+                        compilation_options: Default::default(),
+                        targets: &targets,
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+        };
+        let land_heights = map_pipeline(
+            ("vs_land", "fs_land"),
+            &layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]),
+            &buffers,
+            Some(crate::shade::LAND_FORMAT),
+            wgpu::CompareFunction::Greater,
+        );
+        let plant_shadows = map_pipeline(
+            ("vs_plant_shade", "fs_plant_shade"),
+            &layout_of(&[
+                Some(&globals.bind_layout),
+                Some(&shade.map_layout),
+                Some(&plant_places_layout),
+            ]),
+            &plant_buffers,
+            None,
+            wgpu::CompareFunction::Less,
+        );
+        let mist = crate::mist::Mist::new(gpu, &module, |own| {
+            layout_of(&[
+                Some(&globals.bind_layout),
+                Some(&weather.layout),
+                Some(own),
+                Some(&shade.layout),
+            ])
+        });
         Self {
             pipelines,
             layouts: (layout, plant_layout),
             ground: ground.clone(),
+            shade,
+            land_heights,
+            plant_shadows,
+            mist,
             plant_corners: fixed(
                 "plant corners",
                 bytemuck::cast_slice(&shapes.corners),
@@ -870,7 +1022,6 @@ impl PlanetRenderer {
             plant_places_layout,
             plant_places_bind,
             plants_drawn: 0,
-            tables,
             indices: gpu
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -914,11 +1065,14 @@ impl PlanetRenderer {
         // Plants come sorted by how far they are drawn and by shape; each
         // run of one shape and one reach is one drawing.
         let plants = (!plants.is_empty()).then(|| {
-            let mut runs: Vec<(u16, u32, u32, f32)> = Vec::new();
+            let mut runs: Vec<(u16, u32, u32, f32, f32)> = Vec::new();
             for (k, (shape, plant)) in plants.iter().enumerate() {
                 match runs.last_mut() {
-                    Some(run) if run.0 == *shape && run.3 == plant.reach => run.2 += 1,
-                    _ => runs.push((*shape, k as u32, 1, plant.reach)),
+                    Some(run) if run.0 == *shape && run.3 == plant.reach => {
+                        run.2 += 1;
+                        run.4 = run.4.max(plant.height);
+                    }
+                    _ => runs.push((*shape, k as u32, 1, plant.reach, plant.height)),
                 }
             }
             let all: Vec<PlantInstance> = plants.iter().map(|p| p.1).collect();
@@ -956,6 +1110,11 @@ impl PlanetRenderer {
         if let Some(p) = self.patches[slot.0].take() {
             self.spare.push(p.vertices);
         }
+    }
+
+    /// Forgets what was worked out about the land's shadows, for another world.
+    pub fn forget_shade(&mut self) {
+        self.shade.forget();
     }
 
     /// Plants that were drawn in the last frame.
@@ -1077,6 +1236,11 @@ impl PlanetRenderer {
         let below = look.air_tint();
         let air_tint = below.lerp(below / below.max_element().max(1.0) * 0.85, from_space);
         let (turn_sin, turn_cos) = conditions.turn.rem_euclid(std::f64::consts::TAU).sin_cos();
+        let mut lights = [Vec4::ZERO; 2 * MAX_LIGHTS];
+        for (slot, lamp) in lights.chunks_exact_mut(2).zip(&conditions.lights) {
+            slot[0] = lamp.at.relative_to(view.pos).0.extend(lamp.reach);
+            slot[1] = lamp.color.extend(0.0);
+        }
         let globals = Globals {
             view_proj: lens.view_proj,
             cam_x: lens.right.extend(0.0),
@@ -1114,7 +1278,12 @@ impl PlanetRenderer {
                 .color
                 .extend(conditions.sun_look.activity),
             sun_pole: conditions.sun_look.pole.extend(conditions.sun_look.clock),
-            sun_counts: Vec4::new(spot_count as f32, conditions.weather.cloudiness, 0.0, 0.0),
+            sun_counts: Vec4::new(
+                spot_count as f32,
+                conditions.weather.cloudiness,
+                conditions.lights.len().min(MAX_LIGHTS) as f32,
+                0.0,
+            ),
             spots,
             skip: Vec4::from_array(
                 [skip.clouds, skip.air, skip.ground, false].map(|s| f32::from(u8::from(s))),
@@ -1127,6 +1296,7 @@ impl PlanetRenderer {
             air_tint: air_tint.extend(1.0),
             day,
             look: look.packed(),
+            lights,
             moons,
             sea: Vec4::new(
                 count as f32,
@@ -1148,17 +1318,24 @@ impl PlanetRenderer {
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));
 
         let sight = Sight::new(view, &lens, radius, conditions.highest);
-        let mut visible: Vec<(&Patch, &DrawPatch)> = patches
+        let loaded: Vec<(&Patch, &DrawPatch)> = patches
             .iter()
             .filter_map(|d| Some((self.patches.get(d.slot.0)?.as_ref()?, d)))
+            .collect();
+        let mut visible: Vec<(&Patch, &DrawPatch)> = loaded
+            .iter()
             .filter(|(p, _)| sight.reaches(p))
+            .copied()
             .collect();
         // Nearest first: land that hides other land then saves the work of colouring it.
         visible.sort_by_cached_key(|(p, _)| {
             (p.center.0.distance(view.pos.0) - p.reach).max(0.0) as u64
         });
         self.drawn = visible.len();
-        let offsets: Vec<PatchInstance> = visible
+        // Behind those in sight follow all others: they throw shadows too.
+        let unseen = loaded.iter().filter(|(p, _)| !sight.reaches(p));
+        let everything: Vec<(&Patch, &DrawPatch)> = visible.iter().chain(unseen).copied().collect();
+        let offsets: Vec<PatchInstance> = everything
             .iter()
             .map(|(p, d)| PatchInstance {
                 offset: p.center.relative_to(view.pos).0.to_array(),
@@ -1174,15 +1351,19 @@ impl PlanetRenderer {
             gpu.queue.write_buffer(&self.offsets, 0, bytes);
         }
         // Where every patch with plants lies from the camera.
-        let planted: Vec<&Patch> = visible
+        let mut in_sight = 0;
+        let planted: Vec<&Patch> = everything
             .iter()
-            .map(|(p, _)| *p)
-            .filter(|p| {
-                !conditions.skip.plants
+            .enumerate()
+            .filter(|(i, (p, _))| {
+                let near = !conditions.skip.plants
                     && p.plants.is_some()
                     && p.center.relative_to(view.pos).0.length() as f64 - p.reach
-                        < f64::from(conditions.plants_end)
+                        < f64::from(conditions.plants_end);
+                in_sight += usize::from(near && *i < visible.len());
+                near
             })
+            .map(|(_, (p, _))| *p)
             .collect();
         if planted.len() as u64 * PLACE_STEP > self.plant_places.size() {
             let room = (planted.len() as u64).next_power_of_two();
@@ -1201,12 +1382,94 @@ impl PlanetRenderer {
         self.plants_drawn = 0;
         self.plant_calls = 0;
 
+        // What throws shadows is drawn first.
+        let shading = conditions.shading;
+        let lamp = crate::shade::Lamp::choose(sun, moonlight.truncate(), above);
+        // A number that changes when other ground is drawn.
+        let ground = patches.iter().fold(patches.len() as u64, |n, d| {
+            n.wrapping_add((d.slot.0 as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+        });
+        let work = self.shade.prepare(
+            gpu,
+            view.pos.0,
+            radius,
+            conditions.highest,
+            lamp,
+            shading,
+            !planted.is_empty(),
+            ground,
+        );
+        let mut started = false;
+        for &map in &work.land {
+            {
+                let mut pass = self.shade.begin_land(encoder, map);
+                pass.set_pipeline(&self.land_heights);
+                pass.set_bind_group(0, &self.globals.bind, &[]);
+                let numbers = crate::shade::Shade::map_offset(crate::shade::PLANT_MAPS + map);
+                pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
+                pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
+                pass.set_vertex_buffer(1, self.offsets.slice(..));
+                for (i, (p, _)) in (0u32..).zip(&everything) {
+                    if self.shade.land_holds(map, p.center.0, p.reach) {
+                        pass.set_vertex_buffer(0, p.vertices.slice(..));
+                        // Without the curtains at a patch's edges.
+                        pass.draw_indexed(0..self.index_count, 0, i..i + 1);
+                    }
+                }
+            }
+            self.shade.open(encoder, map);
+        }
+        if work.plants {
+            for map in 0..crate::shade::PLANT_MAPS {
+                let clock = scene.timer().filter(|_| !started).map(|t| t.begin_writes());
+                started = true;
+                let mut pass = self.shade.begin_plants(encoder, map, clock);
+                pass.set_pipeline(&self.plant_shadows);
+                pass.set_bind_group(0, &self.globals.bind, &[]);
+                let numbers = crate::shade::Shade::map_offset(map);
+                pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
+                pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
+                pass.set_vertex_buffer(0, self.plant_corners.slice(..));
+                for (k, p) in planted.iter().enumerate() {
+                    let away = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
+                    let Some(plants) = &p.plants else { continue };
+                    if away > crate::shade::Shade::plant_reach(map) {
+                        continue;
+                    }
+                    let place = (k as u64 * PLACE_STEP) as u32;
+                    pass.set_bind_group(2, &self.plant_places_bind, &[place]);
+                    pass.set_vertex_buffer(1, plants.instances.slice(..));
+                    // Only the nearest map can show more than the simple form.
+                    let simple = map > 0 || !plants.full;
+                    for (shape, first, count, reach, tallest) in &plants.runs {
+                        // Herbs are many and throw little: they are left out
+                        // where the map could hardly show them.
+                        if *tallest < crate::shade::SMALLEST_PLANT[map]
+                            || away > f64::from(reach * conditions.plants_end)
+                        {
+                            continue;
+                        }
+                        let (start, corners, base) =
+                            self.plant_forms[*shape as usize][usize::from(simple)];
+                        pass.draw_indexed(start..start + corners, base, *first..first + count);
+                    }
+                }
+            }
+        }
+
+        let layered = shading.mist > 0.0 || shading.hollows > 0.0;
         {
             let light = self.develop.prepare(gpu, size);
-            let mut pass = scene.begin_as(gpu, encoder, light, size, crate::develop::LIGHT, false);
+            let light = if layered {
+                self.mist.prepare(gpu, size)
+            } else {
+                light
+            };
+            let clock = if started { Clock::Runs } else { Clock::Starts };
+            let mut pass = scene.begin_as(gpu, encoder, light, size, crate::develop::LIGHT, clock);
             pass.set_bind_group(0, &self.globals.bind, &[]);
             pass.set_bind_group(1, &self.weather.bind, &[]);
-            pass.set_bind_group(3, &self.tables, &[]);
+            pass.set_bind_group(3, &self.shade.bind, &[]);
             if !visible.is_empty() {
                 pass.set_pipeline(&self.pipelines.ground);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
@@ -1230,14 +1493,14 @@ impl PlanetRenderer {
                 });
                 pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(0, self.plant_corners.slice(..));
-                for (k, p) in planted.iter().enumerate() {
+                for (k, p) in planted[..in_sight].iter().enumerate() {
                     let Some(plants) = &p.plants else { continue };
                     let place = (k as u64 * PLACE_STEP) as u32;
                     pass.set_bind_group(2, &self.plant_places_bind, &[place]);
                     pass.set_vertex_buffer(1, plants.instances.slice(..));
                     // Metres from the camera to the nearest of the patch.
                     let near = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
-                    for (shape, first, count, reach) in &plants.runs {
+                    for (shape, first, count, reach, _) in &plants.runs {
                         // Nothing is drawn beyond the reach of its kind.
                         if near > f64::from(reach * conditions.plants_end) {
                             continue;
@@ -1254,6 +1517,11 @@ impl PlanetRenderer {
             }
             pass.set_pipeline(&self.pipelines.sky);
             pass.draw(0..3, 0..1);
+        }
+        if layered {
+            let groups = [&self.globals.bind, &self.weather.bind, &self.shade.bind];
+            let light = self.develop.prepare(gpu, size);
+            self.mist.run(encoder, light, groups);
         }
         let first = match (&small, &self.retro.small) {
             (Some(_), Some((_, view, _))) => view,

@@ -2,6 +2,42 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Branch `lighting-joined`: the lighting line on top of 0.24.0, to be measured before it enters `main`
+
+Asked on 23 December 2026 ("start on step 2"): join the `lighting` branch onto the new `main` in a branch of its own, so that it can be benchmarked with shadows on and off.
+
+**Joined:** `main` at 0.24.0 (which holds the astronomical line and plants in two passes) with `lighting` at its handover.
+
+**Where they met, and what was decided**
+
+- Both lines had taken the last group of bindings a pipeline may have: one for the ground's tables, one for the shade maps. The tables now ride in the shade group (binding 6); `Shade::new` is handed their buffer.
+- The astronomical line builds its pipelines in `Pipelines`, rebuilt for each way of drawing; the lighting line needs the same shader for its maps and its mist. The shader's text and the corner layouts are now functions of their own (`shader_module`, `ground_buffers`, `plant_buffers`) that both use. The lighting line's three shader files are part of that text.
+- The numbers handed to the shader follow the lighting line's order (wind after the clock, sixteen rows of look, the small lamps).
+- Plants keep two passes in the picture. The lighting line's own passes, which draw plants as the light sees them, are untouched.
+- `fs_plant` reads its row of the table as the astronomical line asks (`// Reads: layers.`), rounded as the lighting line found necessary.
+- The benchmark's list of costs has ten lines: the lighting line's three (shadows, hollows, mist) and "Without plants".
+
+**Checks:** fmt, clippy, all tests of the workspace with a graphics card required, among them the lighting line's test of mountain shadows and the astronomical line's of its ways of drawing; the windowed self-test.
+
+**Not checked:** any picture. That the join draws what either line drew alone is unseen; the tests say only that it draws, and that mountain shadows are as long as geometry says. Speed: unknown, and the reason for this branch.
+
+## Benchmark of 0.23.1, and a wrong reading put right
+
+From the development PC, 23 December 2026, 1600 x 900. Graphics card, average:
+
+| | Direct3D 12 | Vulkan | Plants drawn | Calls for plants |
+|---|---|---|---|---|
+| Landing | 23.0 ms | 9.9 ms | 6,100 to 6,800 | about 290 |
+| Car | 32.8 ms | 13.9 ms | 38,500 | 1,207 |
+| Low jet | 39.9 ms | 16.4 ms | 8,500 to 8,800 | about 650 |
+| Stormy sea | 5.6 ms | 3.9 ms | 0 | 0 |
+
+**What 0.23.1 said about cost was wrong in two places.** It read the first benchmark as "the gap between Direct3D 12 and Vulkan comes with the plants" and suspected the number of calls. This run counts both, and neither holds: the dearest stretch, the low jet, draws the fewest plants of the three over land, a quarter of what the car draws, in half the calls. Time does not follow plants. What the three stretches over land share, and the sea lacks, is the painted ground. That is what the astronomical line had already measured on its own branch: what lies on the ground cost 9.0 ms under Direct3D 12 and 2.2 ms under Vulkan.
+
+So: the two passes of 0.23.2 may gain little, and "fewer calls" is struck from the list until something points to it. The benchmark of 0.24.0 has a line "Without plants" and one "Without what lies on the ground", which settle it.
+
+Unchanged from 0.22.0 to 0.23.1 within what one run can show (car, Vulkan: 13.87 and 13.92 ms): neither the culling nor the far layer of grass nor the earth moved the total.
+
 ## 0.24.0: the astronomical line joined
 
 On 23 December 2026 the owner reported the `astronomy` branch pushed and asked for it to be checked. It was: 24 commits ahead of `main`, all by the project's one author, already joined with `main` up to 0.23.1, its build green.
@@ -41,6 +77,44 @@ Left for after the next benchmark: fewer calls to the card (suspected cause of D
 
 **Not checked:** what it gains. The build machine draws without a graphics card, where the saving does not show. Wanted: the benchmark on the development PC, under both Vulkan and Direct3D 12.
 
+## Light, shadows and bark (branch `lighting`)
+
+Asked for on 23 December 2026: the light is "extremely bland"; at least the standard of 2020, not purely realistic, "something between horror and whimsy", with shadows; then bark to suit each kind of tree; then "Gloaming, 100%" on seeing it through Crunch. Plan and reading: `docs/research/light-and-mood.md`, `docs/research/bark.md`.
+
+**Built**
+
+- **A new look, "Gloaming"**, now the look of both Crunch and the soft style. Brightness still follows the physics of the air; its hue is chosen for day, dusk and night. Violet shade, warm sun and moon, large stars, clouds of light between them, a coloured rim on soft shadows, colours that turn blue in the dark. The other looks keep their colours.
+- **Shadows of plants**: depth maps from the sun or moon, near and far. They sway with the plants. Leaves let flecks of sun through. Crisp at the foot, soft further off.
+- **Shadows of land**: six height maps made from the ground that is loaded, and a walk towards the light for each pixel.
+- **Hollows**: less sky light in valleys, under trees and in corners.
+- **Ground mist and shafts of light**, by day and by moonlight.
+- **Plants that glow** light what is near them: the caps of the fungal forest, at night.
+- **Bark**: three pictures drawn by rule, and a row for each kind of tree.
+- Low plants, which are many and hide one another, read their shade with 9 looks at the maps where a tree takes some 45.
+- `--light-study <folder>` draws the same places at four hours; `--only` and `--style` choose among them.
+- Settings `[light] shadows`, `hollows`, `mist`; 0 turns each off. Each is a line of its own in the benchmark's cost list.
+
+**Tested**
+
+- The greatest mountain of seed 1, seen from above with a low sun, against plain geometry: 819 of 824 places are lit or shaded as they should be.
+- Shadows do not crawl when the viewer walks; sun and moon take over from each other without a jump; the pictures of bark have no seam and share one tone.
+
+**Found on the way and fixed:** plants read the wrong row of the ground table on scattered pixels, because a whole number was blended between corners and came out a hair too small. Moss was in square blocks; it now grows in ragged patches.
+
+**Weak, seen on pictures**
+
+- Deep oak wood is still very dark at noon.
+- Low plants under 0.7 m throw no shadow, and beyond 34 m only trees and tall bushes do.
+- Painted forests, further off than plants are drawn, throw none.
+- Mist does not follow the weather yet.
+
+**Not checked**
+
+- **The cost on the development PC.** Only a software renderer was at hand. The aim is 4 ms; the frame did not fit its time before this either.
+- Motion: swaying shadows, drifting mist, and the change from sun to moon are unseen.
+- Direct3D 12.
+- The bark of redwood, elm, alder, mangrove, wild service tree, poinciana, swamp cypress and tree fern one by one.
+- Seeds other than 1.
 
 ## 0.23.1: what the plants cost
 

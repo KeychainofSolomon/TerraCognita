@@ -509,6 +509,8 @@ pub const LAYERS: &[Layer] = &[
         ground: Ink::Fixed([0.040, 0.032, 0.042]),
         figure: Ink::Fixed([0.100, 0.058, 0.092]),
         accent: ([0.040, 0.200, 0.190], 0.06),
+        // The caps shine from beneath at night, and light what is near them.
+        glow: ([0.024, 0.230, 0.200], 0.006),
         ..PLAIN
     },
     Layer {

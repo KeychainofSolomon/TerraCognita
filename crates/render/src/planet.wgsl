@@ -17,16 +17,17 @@ struct Globals {
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
     anchor: vec4f,    // camera position on the planet, repeating every 1024 m; w: pixels to one square of the ground's pattern
     ticks: vec4f,     // x: seconds for what moves on water, repeating every 4096; y: metres within which plants stand as objects
+    breeze: vec4f,    // the weather's wind along the ground at the camera, in m/s; w: its speed
     sun_look: vec4f,       // colour of the sun; w: how busy it is, 0 to 1
     sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
-    sun_counts: vec4f,     // x: number of spots, y: how cloudy the world is set to be, 1 as on Earth
+    sun_counts: vec4f,     // x: number of spots, y: how cloudy the world is set to be, 1 as on Earth, z: number of small lamps
     spots: array<vec4f, 10>, // direction from the sun's middle; w: radius as a share of the sun's
     skip: vec4f,           // above 0 for what is left out while measuring: clouds, air, what lies on the ground
     air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light, and the ozone layer's height and half its thickness
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
-    breeze: vec4f,    // the weather's wind along the ground at the camera, in m/s; w: its speed
-    look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
+    look: array<vec4f, 16>, // colour and light of the chosen art direction. See look.rs.
+    lights: array<vec4f, 24>, // small lamps: place from the camera and reach, then colour. sun_counts.z says how many
     moons: array<Moon, 4>,
     waves: array<Wave, 72>,
 };
@@ -287,7 +288,7 @@ fn by_zone(warmth: f32, arctic: vec3f, boreal: vec3f, temperate: vec3f, subtropi
 }
 
 // The tables of covers, zones and liquids. See tables.wgsl.
-@group(3) @binding(0) var<storage, read> tables: Tables;
+@group(3) @binding(6) var<storage, read> tables: Tables;
 
 // A colour from the table: fixed, or one that changes with warmth.
 fn ink(i: vec4f, warmth: f32) -> vec3f {
@@ -700,7 +701,8 @@ fn mirrors(n: vec3f, to_eye: vec3f, rough: f32) -> f32 {
 // sight points. Brightest near the horizon, with the glow around a low sun.
 fn mirrored_sky(up: vec3f, back: vec3f) -> vec3f {
     let level = normalize(back + up * max(0.02 - dot(back, up), 0.0));
-    return air_seen(up * g.center.w, level, 1.0e9, 5).light;
+    let lift = dot(level, up);
+    return told(air_seen(up * g.center.w, level, 1.0e9, 5).light, lift, level, up) + night_glow(lift, up) - g.look[4].rgb;
 }
 
 // Breaks a smooth glint into squares that flicker, a few bright ones among
@@ -755,7 +757,7 @@ fn lamps_at(up: vec3f, clear: f32) -> SeaLight {
     return SeaLight(
         g.look[0].rgb * here.sun * daylight * clear,
         g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
-        vec3f(0.006, 0.010, 0.017) + here.sky * daylight * 0.45,
+        shade_hue(vec3f(0.006, 0.010, 0.017) + here.sky * daylight * mix(0.45, 0.72, g.look[8].w)) + shade_hue(g.look[13].rgb) * (1.0 - day) * 0.85 * g.look[8].w,
     );
 }
 
@@ -843,7 +845,6 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
     // Clouds between here and the sun dim it.
     let clear = cloud_light(in.rel - g.center.xyz, up, in.height);
-    let light = lamps_at(up, clear);
     // Water runs up the beach and back, in tongues: further here than there,
     // and not everywhere at the same moment.
     var shore = 0.10;  // height of the waterline now
@@ -864,7 +865,9 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let relief = mix(1.0, 14.0, smoothstep(1.0e5, 4.0e6, distance));
     let real = normalize(in.normal);
     let n = normalize(up + (real - up) * relief);
-    let lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base;
+    let light = shaded(lamps_at(up, clear), in.rel, max(in.height + in.tide, 0.0), real, false, false);
+    let small = lamp_light(in.rel, n, 0.0);
+    let lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base + small;
 
     var color: vec3f;
     if (in.height < shore) {
@@ -914,7 +917,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         }
     }
 
-    return vec4f(through_air(color, up, to_eye, distance, in.height), 1.0);
+    return vec4f(through_air(color, up, to_eye, distance, in.height), keep_far(distance));
 }
 
 // What the air between does to the colour of something on the ground:
@@ -932,7 +935,9 @@ fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32
     color = mix(color, haze_color(up, -to_eye), mist * 0.92);
 
     // Through the air between: far land turns blue, and glows towards a low sun.
-    let veil = air_seen(-g.center.xyz, -to_eye, distance, select(5, 2, distance < 1.5e4));
+    var veil = air_seen(-g.center.xyz, -to_eye, distance, select(5, 2, distance < 1.5e4));
+    // From orbit the air keeps its own colours.
+    veil.light = mix(told(veil.light, 0.0, -to_eye, up), veil.light, smoothstep(2.0e4, 3.0e5, g.misc.x));
     // From orbit the true veil would bleach the land; half of it is left out,
     // so that the lands keep their colours. The planet's edge keeps all.
     let above = 0.6 * smoothstep(2.0e4, 6.0e5, g.misc.x) * smoothstep(0.15, 0.6, dot(up, to_eye));
@@ -954,13 +959,18 @@ struct PatchPlace {
 // leaf is, alpha whether there is leaf there at all.
 @group(2) @binding(1) var leaves: texture_2d<f32>;
 @group(2) @binding(2) var leaves_look: sampler;
+// Three pictures of bark, drawn by bark.rs: red is how light a spot is, half
+// being the average, green and blue which way it leans around and along the
+// trunk, alpha a tone of its own for each ridge or plate.
+@group(2) @binding(6) var barks: texture_2d_array<f32>;
+@group(2) @binding(7) var barks_look: sampler;
 
 struct Plant {
     // Worked out the same way to the last digit in both passes, so that
     // the second finds exactly the depth that the first left.
     @invariant @builtin(position) clip: vec4f,
     @location(0) rel: vec3f,
-    @location(1) part: f32,   // 0: wood. 1 to 2: a solid mass. 3 to 4: a card of foliage. 5 to 6: of blossom. 7 to 8: of a climber. The fraction tells one from the next
+    @location(1) part: f32,   // below 0.5: wood; tenths say which bark, the rest how deep. 1 to 2: a solid mass. 3 to 4: a card of foliage. 5 to 6: of blossom. 7 to 8: of a climber. The fraction tells one from the next
     @location(6) on_card: vec2f, // where in the leaf texture
     @location(7) tint: vec3f,    // wood and blossom: its colour, or below zero for the colour of its ground. Foliage: a tint on its cover's colour
     @location(2) hues: vec4f, // warmth, rain, row of the ground table (255: open ground), tint
@@ -991,9 +1001,10 @@ fn moss(n: vec3f, up: vec3f, above: f32, spot: vec3f, warmth: f32, rain: f32) ->
     let top = max(dot(n, up), 0.0);
     let grows = damp * (0.9 * low + 0.7 * top + 0.75 * side - 0.45);
     // Patches the size of a hand to an arm, in two sizes.
-    let coarse = random3(floor(spot * 3.0)).x;
-    let fine = random3(floor(spot * 12.0) + 31.0).y;
-    return step(0.35 * coarse + 0.65 * fine, grows);
+    let coarse = blotches(spot * 2.3);
+    let fine = blotches(spot * 9.0 + 31.0);
+    let tuft = blotches(spot * 34.0 + 7.0);
+    return step(0.42 * coarse + 0.36 * fine + 0.22 * tuft, grows);
 }
 
 // How far the wind moves one corner of a plant, in metres. A plant bends
@@ -1033,9 +1044,16 @@ fn sway(foot: vec3f, up: vec3f, corner: vec4f, tall: f32, own: f32) -> vec3f {
     return moved - up * dot(moved, moved) / max(2.0 * corner.y * tall, 0.05);
 }
 
-@vertex
-fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(5) kept: vec2f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> Plant {
-    var out: Plant;
+// A point of a plant in the world, with the plant's own directions.
+struct PlantPoint {
+    rel: vec3f,
+    across: vec3f,
+    up: vec3f,
+};
+
+// The same for the picture and for the maps of shadows, so that a shadow
+// sways with what throws it.
+fn plant_point(corner: vec4f, place: vec4f, turn: f32, kept: vec2f) -> PlantPoint {
     let foot = planted.center.xyz + place.xyz;
     let up = normalize(foot - g.center.xyz);
     var east = cross(up, vec3f(0.0, 1.0, 0.0));
@@ -1045,7 +1063,7 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     east = normalize(east);
     let north = cross(up, east);
     // Turned about its own axis.
-    let x = east * cos(more.x) + north * sin(more.x);
+    let x = east * cos(turn) + north * sin(turn);
     let z = cross(x, up);
     // Towards the end of their range plants sink into the ground, where the
     // painted ones take over.
@@ -1058,7 +1076,7 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     // spread to fill the room. Nobody can tell them apart from there.
     var wide = 1.0;
     if (kept.x < 0.3) {
-        let lot = fract(more.x * 0.159155 * 7.0);
+        let lot = fract(turn * 0.159155 * 7.0);
         grown = 1.0 - smoothstep(0.8, 1.0, away / (far * mix(0.55, 1.0, lot)));
         wide = mix(1.0, 1.45, smoothstep(0.35, 0.9, away / far));
     }
@@ -1074,15 +1092,23 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     }
     let tall = place.w * grown;
     // The foot goes a little into the ground, which is not level.
-    out.rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x * wide + up * corner.y + z * corner.z * wide) * tall;
-    out.rel += sway(foot, up, corner, place.w, more.x) * grown;
+    var rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x * wide + up * corner.y + z * corner.z * wide) * tall;
+    rel += sway(foot, up, corner, place.w, turn) * grown;
+    return PlantPoint(rel, x, up);
+}
+
+@vertex
+fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(5) kept: vec2f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> Plant {
+    var out: Plant;
+    let p = plant_point(corner, place, more.x, kept);
+    out.rel = p.rel;
     out.part = corner.w;
     out.on_card = on_card;
     out.tint = tint;
     out.hues = vec4f(more.y, more.z, floor(more.w), fract(more.w));
     out.own = corner.xyz;
-    out.across = x;
-    out.upward = up;
+    out.across = p.across;
+    out.upward = p.up;
     out.tall = place.w;
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
     return out;
@@ -1114,7 +1140,6 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     // A card shows a picture of leaves.
     let card = in.part >= 2.5;
     let leaf = textureSample(leaves, leaves_look, in.on_card);
-    let light = lamps_at(up, clear);
     // Flat faces, as cut: each takes the light as a whole. The face's
     // direction is found within the plant, where numbers are small and
     // exact, and then turned into the world.
@@ -1124,10 +1149,20 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     if (dot(n, to_eye) < 0.0) {
         n = -n;
     }
+    // Bark: the picture is read here, before the ways part, and used on wood.
+    let skin = clamp(i32(floor(in.part * 10.0)), 0, 3);
+    let bark = textureSample(barks, barks_look, in.on_card, max(skin - 1, 0));
+    let deep = clamp((fract(in.part * 10.0) - 0.05) / 0.85, 0.0, 1.0);
+    // Which way the picture lies on the trunk, from how it changes here.
+    let along_x = dpdx(in.rel);
+    let along_y = dpdy(in.rel);
+    let card_x = dpdx(in.on_card);
+    let card_y = dpdy(in.on_card);
     // A plant of open ground has no row of the table.
     let open = in.hues.z > 200.0;
     // Reads: layers.
-    let l = tables.layers[u32(select(in.hues.z, 0.0, open))];
+    // Rounded: blended between corners, 14 may arrive as 13.9999.
+    let l = tables.layers[u32(select(round(in.hues.z), 0.0, open))];
     let warmth = in.hues.x;
     let floor_tone = sward(warmth, in.hues.y);
     var c: vec3f;
@@ -1141,12 +1176,26 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             c = ink(l.ground, warmth) * 1.9;
         }
         c = akin(c, floor_tone, 0.3);
+        if (skin > 0 && in.part < 0.5) {
+            // Its ridges and furrows: in how light a spot is, and in how it
+            // faces the light, so that a low sun rakes over them.
+            c *= mix(1.0, bark.r * 2.0, 0.35 + 0.65 * deep);
+            // No two ridges are quite the same grey or the same brown.
+            c *= mix(vec3f(1.0), mix(vec3f(0.86, 0.92, 1.04), vec3f(1.16, 1.06, 0.92), bark.a), 0.35 + 0.45 * deep);
+            let turned = card_x.x * card_y.y - card_x.y * card_y.x;
+            if (abs(turned) > 1.0e-12) {
+                let around = (along_x * card_y.y - along_y * card_x.y) * sign(turned);
+                let upwards = (along_y * card_x.x - along_x * card_y.x) * sign(turned);
+                let lean = normalize(around + n * 1.0e-9) * (bark.g - 0.5) + normalize(upwards + n * 1.0e-9) * (bark.b - 0.5);
+                n = normalize(n - lean * (0.6 + 2.6 * deep));
+            }
+        }
         // Darker towards the foot, where little light gets.
         c *= mix(0.75, 1.1, smoothstep(0.0, 0.5, in.own.y));
         if (in.tint.r >= 0.0) {
             // Moss, in the green of the ground of its climate.
             let mossy = moss(n, up, in.own.y * in.tall, in.own * in.tall, warmth, in.hues.y);
-            c = mix(c, sward(warmth, 0.8) * vec3f(0.62, 0.80, 0.42), mossy);
+            c = mix(c, sward(warmth, 0.8) * vec3f(0.95, 1.18, 0.58), mossy);
         }
     } else {
         // Foliage, in the colour its cover has from far; no two sprays and
@@ -1183,7 +1232,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             let from_heart = in.own - vec3f(0.0, 0.72, 0.0);
             let body = normalize(in.across * from_heart.x + in.upward * from_heart.y + sideways * from_heart.z);
             // Light from behind comes through the leaves, yellower.
-            through = light.sun * max(dot(-n, sun), 0.0) * 0.55 * vec3f(1.25, 1.15, 0.55);
+            through = max(dot(-n, sun), 0.0) * 0.6 * vec3f(1.30, 1.00, 0.50);
             n = normalize(mix(n, body, 0.65));
             wrap = 0.5;
             if (low) {
@@ -1203,11 +1252,23 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             }
         }
     }
+    let light = shaded(lamps_at(up, clear), in.rel, height_of(in.rel), n, card, in.tall < 3.0);
+    through *= light.sun;
+    // An edge against the light glows: it parts dark from dark.
+    let edge = pow(1.0 - max(dot(n, to_eye), 0.0), 3.0) * 0.35;
     // Leaves let light around their edges; wood does not.
     let lamps = light.sun * max((dot(n, sun) + wrap) / (1.0 + wrap), 0.0) + through
         + light.moon * max((dot(n, g.moon.xyz) + wrap) / (1.0 + wrap), 0.0)
-        + light.base * (1.0 + 0.6 * max(dot(n, up), 0.0));
-    return vec4f(through_air(c * lamps, up, to_eye, distance, height), 1.0);
+        + light.base * (1.0 + 0.6 * max(dot(n, up), 0.0))
+        + (light.sun * max(-dot(to_eye, sun), 0.0) + light.moon * max(-dot(to_eye, g.moon.xyz), 0.0)) * edge
+        + lamp_light(in.rel, n, 0.4);
+    var color = c * lamps;
+    if (!open && l.glow.w > 0.0 && in.part > 0.5 && in.part < 2.5) {
+        // Of a cover that glows, the plants do too: from beneath, and more in the dark.
+        let dark = 1.0 - smoothstep(-0.05, 0.30, dot(up, sun)) * 0.9;
+        color += l.glow.rgb * dark * mix(0.16, 1.0, 1.0 - smoothstep(-0.6, 0.3, dot(n, up)));
+    }
+    return vec4f(through_air(color, up, to_eye, distance, height), keep_far(distance));
 }
 
 struct SkyOut {
@@ -1246,7 +1307,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let body = moons_seen(dir, pixel); // see moons.wgsl
     // The stars stand still while the planet turns under them.
     let fixed = vec3f(dir.x * g.misc.z + dir.z * g.misc.w, dir.y, dir.z * g.misc.z - dir.x * g.misc.w);
-    let space = (stars(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
+    let space = (stars(fixed, pixel) + storybook(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
     // By day, the lit air outshines the stars, and the moon turns pale.
     let here = normalize(-c);
     let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / 42000.0) * smoothstep(0.0, 0.2, daylight), 1.0);
@@ -1256,10 +1317,13 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     // eye nearer the sea. Above 20 km that ends.
     let high = max(g.misc.x, 0.0);
     let sunk = high * g.look[4].w * (1.0 - smoothstep(8.0e3, 2.0e4, high));
-    let veil = air_seen(-c - normalize(-c) * sunk, dir, 1.0e9, SKY_STEPS);
+    var veil = air_seen(-c - normalize(-c) * sunk, dir, 1.0e9, SKY_STEPS);
+    let lift = dot(dir, here);
+    let inside = 1.0 - smoothstep(2.0e4, 3.0e5, g.misc.x);
+    veil.light = mix(veil.light, told(veil.light, lift, dir, here) + (night_glow(lift, here) - g.look[4].rgb) * (1.0 - 0.8 * body.a), inside);
     var color = seen * veil.through + veil.light;
     // Clouds against the sky.
     let cloud = clouds(-c, dir, 1.0e9);
     color = color * (1.0 - cloud.a) + cloud.rgb;
-    return vec4f(min(color, vec3f(60.0)), 1.0);
+    return vec4f(min(color, vec3f(60.0)), 0.0);
 }

@@ -405,6 +405,7 @@ impl State {
         planet.squares = config.ground.squares;
         planet.clouds = config.weather.clouds;
         planet.exposure = config.exposure();
+        planet.shading = config.shading();
         let world = WorldKind::Planet;
         let camera = match world {
             WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),
@@ -656,8 +657,13 @@ impl State {
                 Some(benchmark::part(t))
             };
             let left_out = cost.map(|c| c.0);
-            benchmark::leave_out(&mut self.planet, left_out, config.exposure());
-            self.controls.retro = (left_out != Some(5)).then_some(0);
+            benchmark::leave_out(
+                &mut self.planet,
+                left_out,
+                config.exposure(),
+                config.shading(),
+            );
+            self.controls.retro = (left_out != Some(benchmark::EVERY_PIXEL)).then_some(0);
             if let Some(i) = b.now {
                 b.parts[i].add_frame(ms, self.planet.late() > 0);
                 b.parts[i].plants.0 += self.planet.renderer.plants_drawn();

@@ -1,0 +1,276 @@
+// What keeps light away. Joined to `planet.wgsl`. The maps are made by
+// shade.rs, which explains them.
+
+struct Shades {
+    lamp: vec4f,     // direction to the light that throws shadows; w: how dark they are
+    which: vec4f,    // x: 1 if that is the moon, y: 1 if there are plants, z: how much the land's shade counts, w: hollows
+    sizes: vec4f,    // metres to a point of the near and the far plant map, metres they are deep, highest mountain
+    reach: vec4f,    // metres from the middle to the edge of the near and the far map; z: mist
+    plants: array<mat4x4f, 3>, // from a place seen from the camera to one on a map
+    land: array<LandMap, 6>,
+};
+struct LandMap {
+    x: vec4f, // across and along the map, from -1 to 1
+    y: vec4f,
+    more: vec4f, // height that counts as 0, metres from middle to edge
+};
+@group(3) @binding(0) var<uniform> shades: Shades;
+@group(3) @binding(1) var plant_maps: texture_depth_2d_array;
+@group(3) @binding(2) var plant_test: sampler_comparison;
+@group(3) @binding(3) var land_maps: texture_2d_array<f32>;
+@group(3) @binding(4) var open_maps: texture_2d_array<f32>;
+@group(3) @binding(5) var evenly: sampler;
+
+// A map while it is being drawn.
+struct Drawing {
+    view: mat4x4f,
+    more: vec4f,
+};
+@group(1) @binding(2) var<uniform> drawing: Drawing;
+
+const LAND_POINTS = 256.0;
+const PLANT_POINTS = 2048.0;
+
+// Points strewn evenly over a disc: the k-th of n.
+fn on_disc(k: i32, n: f32) -> vec2f {
+    let r = sqrt((f32(k) + 0.5) / n);
+    let a = f32(k) * 2.39996;
+    return vec2f(cos(a), sin(a)) * r;
+}
+
+// ---- Drawing the maps.
+
+@vertex
+fn vs_plant_shade(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(5) kept: vec2f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> PlantShade {
+    var out: PlantShade;
+    let p = plant_point(corner, place, more.x, kept);
+    out.clip = drawing.view * vec4f(p.rel, 1.0);
+    out.card = select(0.0, 1.0, corner.w >= 2.5);
+    out.on_card = on_card;
+    return out;
+}
+
+struct PlantShade {
+    @builtin(position) clip: vec4f,
+    @location(0) card: f32,
+    @location(1) on_card: vec2f,
+};
+
+@fragment
+fn fs_plant_shade(in: PlantShade) {
+    let leaf = textureSample(leaves, leaves_look, in.on_card).a;
+    if (in.card > 0.5) {
+        // A real crown is full of small gaps that a card cannot show. Its
+        // shadow has them: that is where flecks of sun on the ground come from.
+        let bit = floor(in.on_card * 150.0);
+        let gap = fract(sin(dot(bit, vec2f(12.9898, 78.233))) * 43758.5453);
+        if (leaf < 0.5 || gap < 0.42) { discard; }
+    }
+}
+
+struct LandPoint {
+    @builtin(position) clip: vec4f,
+    @location(0) height: f32,
+};
+
+@vertex
+fn vs_land(
+    @location(0) offset: vec3f,
+    @location(1) height: f32,
+    @location(4) parent: vec4f,
+    @location(5) patch_center: vec3f,
+    @location(6) morph: vec2f,
+    @location(7) fade: f32,
+) -> LandPoint {
+    let own = patch_center + offset;
+    let far = clamp((length(own) - morph.x) / (morph.y - morph.x), 0.0, 1.0);
+    let share = max(far, fade);
+    let above = max(height + parent.w * share, 0.0);
+    var out: LandPoint;
+    let at = drawing.view * vec4f(own + parent.xyz * share, 1.0);
+    // Where grounds overlap, the higher one stays.
+    out.clip = vec4f(at.xy, clamp((above + 1000.0) / 40000.0, 0.0, 1.0), 1.0);
+    out.height = above - drawing.more.x;
+    return out;
+}
+
+@fragment
+fn fs_land(in: LandPoint) -> @location(0) vec4f {
+    return vec4f(in.height, 0.0, 0.0, 1.0);
+}
+
+// ---- Reading them.
+
+// Height above the sea of a place given from the camera. Exact near by,
+// where the planet's centre is too far away to count from.
+fn height_of(rel: vec3f) -> f32 {
+    let up = normalize(-g.center.xyz);
+    let rise = dot(rel, up);
+    return g.misc.x + rise + (dot(rel, rel) - rise * rise) / (2.0 * g.center.w);
+}
+
+// The land under or over a place, from the finest map that holds it, but no
+// finer than `finest`. y: metres to a point of that map; 0 if none holds it.
+fn land_at(rel: vec3f, finest: i32) -> vec2f {
+    for (var k = finest; k < 6; k++) {
+        let m = shades.land[k];
+        let at = vec2f(dot(m.x.xyz, rel) + m.x.w, dot(m.y.xyz, rel) + m.y.w);
+        if (max(abs(at.x), abs(at.y)) < 0.96) {
+            let h = textureSampleLevel(land_maps, evenly, at * vec2f(0.5, -0.5) + 0.5, k, 0.0).r;
+            return vec2f(h + m.more.x, 2.0 * m.more.y / LAND_POINTS);
+        }
+    }
+    return vec2f(-20000.0, 0.0);
+}
+
+// Share of a light, drawn as a wide disc, that the land leaves in sight.
+// Walks towards it, each step longer than the last, and keeps the narrowest
+// gap between the ray and the land. `steps`: more finds narrower ridges.
+fn land_shade(rel: vec3f, height: f32, towards: vec3f, steps: i32) -> f32 {
+    if (shades.which.z <= 0.0) { return 1.0; }
+    let up = normalize(rel - g.center.xyz);
+    let climb = dot(up, towards);
+    if (climb < -0.12) { return 1.0; } // no light to take away
+    let level2 = 1.0 - climb * climb;
+    let start = land_at(rel, 0);
+    if (start.y <= 0.0) { return 1.0; }
+    // The maps are coarser than the ground. A place stands on the land, not
+    // in it, or everything would shade itself.
+    let h0 = max(height, start.x) + 0.6;
+    // Beyond this the ray is higher than any mountain.
+    let end = clamp((shades.sizes.w - h0) / max(climb, 0.004), 200.0, 3.0e5);
+    var t = max(start.y * 1.2, 7.0);
+    let growth = pow(end / t, 1.0 / f32(steps));
+    var share = 1.0;
+    for (var i = 0; i < steps; i++) {
+        let ray = h0 + t * climb + t * t * level2 / (2.0 * g.center.w);
+        if (ray > shades.sizes.w) { break; }
+        let finest = i32(clamp(log2(t * (growth - 1.0) / 24.0) * 0.5, 0.0, 5.0));
+        let land = land_at(rel + towards * t, finest);
+        let gap = ray - land.x + land.y * 0.10;
+        share = min(share, 0.5 + gap / (t * 0.055));
+        if (share <= 0.0) { break; }
+        t *= growth;
+    }
+    share = clamp(share, 0.0, 1.0);
+    return mix(1.0, share * share * (3.0 - 2.0 * share), shades.which.z);
+}
+
+// A place on a plant map: across and along from 0 to 1, and its depth.
+fn on_map(k: i32, rel: vec3f) -> vec3f {
+    let at = shades.plants[k] * vec4f(rel, 1.0);
+    return vec3f(at.xy * vec2f(0.5, -0.5) + 0.5, at.z);
+}
+
+// Share of the light that plants let through. Shadows are crisp where a
+// thing touches the ground, and soften with the height of what throws them.
+fn plant_shade(rel: vec3f, n: vec3f) -> f32 {
+    let far = length(rel);
+    if (shades.which.y <= 0.0 || far > shades.reach.y) { return 1.0; }
+    // How far above, towards the light, hangs what stands in the way?
+    let wide = on_map(1, rel + n * 0.25);
+    var gap = 0.0;
+    var found = 0.0;
+    let look = 1.4 / shades.reach.y * 0.5;
+    for (var i = 0; i < 7; i++) {
+        let spot = clamp(wide.xy + on_disc(i, 7.0) * look, vec2f(0.0), vec2f(0.999));
+        let d = textureLoad(plant_maps, vec2i(spot * PLANT_POINTS), 1, 0);
+        if (d < wide.z - 0.0004) {
+            gap += wide.z - d;
+            found += 1.0;
+        }
+    }
+    var soft = 0.05;
+    if (found > 0.0) { soft = clamp(gap / found * shades.sizes.z * 0.028, 0.05, 1.3); }
+    // Wide edges are read from the coarse map, where few looks fill them.
+    let near = far < shades.reach.x * 0.9 && soft < 0.45;
+    let k = select(1, 0, near);
+    let point = select(shades.sizes.y, shades.sizes.x, near);
+    let at = on_map(k, rel + n * (point * 1.5 + 0.02));
+    let spread = max(soft, point * 1.2) / (2.0 * select(shades.reach.y, shades.reach.x, near));
+    var sum = 0.0;
+    for (var i = 0; i < 14; i++) {
+        sum += textureSampleCompareLevel(plant_maps, plant_test, at.xy + on_disc(i, 14.0) * spread, k,
+            at.z - (0.03 + soft * 0.35) / shades.sizes.z);
+    }
+    return mix(sum / 14.0, 1.0, smoothstep(0.78, 0.98, far / shades.reach.y));
+}
+
+// The same for one point in the air, with a single look.
+fn plant_shade_quick(rel: vec3f) -> f32 {
+    let at = on_map(1, rel);
+    if (shades.which.y <= 0.0 || max(abs(at.x - 0.5), abs(at.y - 0.5)) > 0.49) { return 1.0; }
+    return textureSampleCompareLevel(plant_maps, plant_test, at.xy, 1, at.z);
+}
+
+// And for low plants: four looks at the coarse map.
+fn plant_shade_low(rel: vec3f) -> f32 {
+    let far = length(rel);
+    if (shades.which.y <= 0.0 || far > shades.reach.y) { return 1.0; }
+    let at = on_map(1, rel);
+    var sum = 0.0;
+    for (var i = 0; i < 4; i++) {
+        sum += textureSampleCompareLevel(plant_maps, plant_test, at.xy + on_disc(i, 4.0) * 0.4 / (2.0 * shades.reach.y), 1, at.z - 0.0002);
+    }
+    return mix(sum / 4.0, 1.0, smoothstep(0.78, 0.98, far / shades.reach.y));
+}
+
+// Share of the sky that no plant covers, over a circle of a few metres.
+fn overhead(rel: vec3f, looks: i32) -> f32 {
+    let far = length(rel);
+    if (shades.which.y <= 0.0 || far > shades.reach.y) { return 1.0; }
+    let up = normalize(-g.center.xyz);
+    let at = on_map(2, rel + up * 1.2);
+    var sum = 0.0;
+    for (var i = 0; i < looks; i++) {
+        sum += textureSampleCompareLevel(plant_maps, plant_test, at.xy + on_disc(i, f32(looks)) * 5.5 / (2.0 * shades.reach.y), 2, at.z);
+    }
+    return mix(sum / f32(looks), 1.0, smoothstep(0.70, 0.98, far / shades.reach.y));
+}
+
+// How much of the sky's light reaches a place: less in valleys, less under trees.
+fn sky_share(rel: vec3f, low: bool) -> f32 {
+    if (shades.which.w <= 0.0) { return 1.0; }
+    var open = 1.0;
+    if (shades.which.z > 0.0) {
+        var counted = 0;
+        for (var k = 0; k < 6 && counted < select(3, 1, low); k++) {
+            let m = shades.land[k];
+            let at = vec2f(dot(m.x.xyz, rel) + m.x.w, dot(m.y.xyz, rel) + m.y.w);
+            let inside = 1.0 - smoothstep(0.80, 0.96, max(abs(at.x), abs(at.y)));
+            if (inside > 0.0) {
+                let o = textureSampleLevel(open_maps, evenly, at * vec2f(0.5, -0.5) + 0.5, k, 0.0).r;
+                // Darker than in truth: a hollow should feel like one.
+                open *= mix(1.0, o * o, inside * shades.which.z);
+                counted++;
+            }
+        }
+    }
+    let trees = mix(0.85, 1.0, overhead(rel, select(10, 4, low)));
+    return mix(1.0, open * trees, shades.which.w);
+}
+
+// Sun, moon and sky at a place after all that stands in their way. The soft
+// rim of a shadow takes a colour of its own, if the look has one.
+// `thin` things, as leaves, are also lit from behind. `low` plants are many
+// and hide one another: theirs is read with a few looks only.
+fn shaded(all: SeaLight, rel: vec3f, height: f32, n: vec3f, thin: bool, low: bool) -> SeaLight {
+    var out = all;
+    let distance = length(rel);
+    if (shades.lamp.w > 0.0) {
+        let lamp = shades.lamp.xyz;
+        var share = 1.0;
+        if (thin || dot(n, lamp) > -0.35) {
+            share = land_shade(rel, height, lamp, select(select(20, 14, distance > 4.0e3), 7, low));
+            if (share > 0.0) {
+                if (low) { share *= plant_shade_low(rel); } else { share *= plant_shade(rel, n); }
+            }
+        }
+        let rim = 4.0 * share * (1.0 - share) * g.look[15].w;
+        let kept = mix(1.0, share, shades.lamp.w);
+        let hue = mix(vec3f(1.0), g.look[15].rgb, rim * shades.lamp.w);
+        if (shades.which.x > 0.5) { out.moon *= kept * hue; } else { out.sun *= kept * hue; }
+    }
+    out.base *= sky_share(rel, low);
+    return out;
+}

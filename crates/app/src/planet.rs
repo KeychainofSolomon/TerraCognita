@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use tc_coords::{LocalFrame, WorldPos};
 use tc_render::{
     Conditions, DrawPatch, Gpu, GroundPoint, MoonView, PatchSlot, PatchVertex, PlanetRenderer,
-    PlantInstance, PlantShapes, RubbleView, SeaWave, wgpu,
+    PlantInstance, PlantShapes, RubbleView, SeaWave, SmallLamp, wgpu,
 };
 use tc_streaming::{Plan, Settings, Streamer};
 use tc_worldgen::flora;
@@ -31,6 +31,15 @@ pub struct Viewpoint {
     pub camera: Camera,
 }
 
+/// Where to look at light under trees. See `find_wood`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wood {
+    Dense,
+    /// Single trees on open ground.
+    Sparse,
+    Fungal,
+}
+
 pub struct PlanetWorld {
     pub planet: Planet,
     /// Direction to the sun, now.
@@ -44,6 +53,10 @@ pub struct PlanetWorld {
     pub squares: f32,
     /// Glow of what dazzles, and eyes that adapt.
     pub exposure: tc_render::Exposure,
+    /// Shadows, hollows and mist.
+    pub shading: tc_render::Shading,
+    /// What glows on each patch, and lights what is around it.
+    lamps: HashMap<PatchId, Vec<SmallLamp>>,
     /// Parts left out while the benchmark measures what each costs.
     pub skip: tc_render::Skip,
     air: tc_render::AirView,
@@ -94,6 +107,7 @@ fn plant_shapes() -> PlantShapes {
         triangles: Vec::new(),
         forms: Vec::new(),
         leaves: (flora::LEAF_TEXTURE, flora::leaf_texture()),
+        barks: (tc_worldgen::bark::SIDE, tc_worldgen::bark::textures()),
     };
     for variant in flora::variants() {
         let forms = [&variant.full, &variant.simple].map(|shape| {
@@ -159,6 +173,31 @@ fn air_view(air: &Air) -> tc_render::AirView {
     }
 }
 
+/// The plants of a patch whose cover glows, as small lamps.
+fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
+    let up = patch.center.normalize();
+    patch
+        .plants
+        .iter()
+        .filter_map(|plant| {
+            // Plants of open ground have no row.
+            let (color, share) = tc_worldgen::ground::LAYERS
+                .get(usize::from(plant.row))?
+                .glow;
+            (share > 0.0 && plant.kind().build == flora::Build::Cap).then(|| SmallLamp {
+                // Under the cap.
+                at: WorldPos(
+                    patch.center
+                        + glam::Vec3::from(plant.offset).as_dvec3()
+                        + up * f64::from(plant.height * 0.62),
+                ),
+                reach: 6.0 + 3.0 * plant.height,
+                color: glam::Vec3::from(color) * (3.0 + 2.2 * plant.height),
+            })
+        })
+        .collect()
+}
+
 impl PlanetWorld {
     pub fn new(
         gpu: &Gpu,
@@ -188,6 +227,8 @@ impl PlanetWorld {
             sky_size,
             squares: 180.0,
             exposure: Default::default(),
+            shading: Default::default(),
+            lamps: HashMap::new(),
             skip: Default::default(),
             air: air_view(&Air::like_earth(planet.radius)),
             look: 0,
@@ -275,6 +316,183 @@ impl PlanetWorld {
         (Camera::new(&frame, eye, yaw, pitch, 5.0), clock)
     }
 
+    /// The first time from now at which the sun stands at a height over a
+    /// place, given by its sine, on its way up or down. By night the green
+    /// moon must be up as well, if there is such a night within a year.
+    pub fn clock_when(&self, up: DVec3, height: f64, rising: bool) -> f64 {
+        let step = 300.0;
+        let sine = |c: f64| self.heavens.at(c).sun.dot(up);
+        let times = |i: u32| self.clock + f64::from(i) * step;
+        let fits = |c: f64| {
+            let (now, next) = (sine(c), sine(c + step));
+            let passes = (now - height) * (next - height) <= 0.0;
+            let moon = || {
+                let sky = self.heavens.at(c);
+                sky.moons.first().is_none_or(|m| {
+                    let towards = (m.center - up * self.planet.radius).normalize();
+                    (0.25..0.85).contains(&towards.dot(up)) && m.lit > 0.4
+                })
+            };
+            passes && (next > now) == rising && (height >= 0.0 || moon())
+        };
+        (0..100_000)
+            .map(times)
+            .find(|c| fits(*c))
+            .unwrap_or(self.clock)
+    }
+
+    /// High on the way to the mountains, looking at them: for judging how
+    /// their shadows fall.
+    pub fn slope(&self) -> Camera {
+        let (foot, yaw) = self.valley;
+        let frame = LocalFrame::on_sphere(foot, self.planet.radius);
+        let (s, c) = yaw.to_radians().sin_cos();
+        let on =
+            (foot + (frame.north * c + frame.east * s) * (9.0e3 / self.planet.radius)).normalize();
+        let own = LocalFrame::on_sphere(on, self.planet.radius);
+        let ground = self.true_height(on);
+        Camera::new(&own, own.at(0.0, 0.0, ground + 700.0), yaw, -9.0, 50.0)
+    }
+
+    /// A spot in a clearing of a wood, or of a forest of fungi, looking
+    /// towards the evening sun: for judging light under trees.
+    pub fn find_wood(&self, kind: Wood) -> Option<Camera> {
+        let r = self.planet.radius;
+        let level = (0..PatchId::MAX_LEVEL).find(|l| {
+            let widest = PatchId::spacing(*l, PATCH_CELLS) * f64::from(PATCH_CELLS) * r;
+            widest <= flora::widest_patch(r) * 1.01
+        })?;
+        (0..20_000)
+            .map(|i| {
+                let y = 1.0 - (2.0 * f64::from(i) + 1.0) / 20_000.0;
+                let flat = (1.0 - y * y).sqrt();
+                let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+                DVec3::new(flat * c, y, flat * s)
+            })
+            .filter(|d| {
+                let h = self.height(*d, 500.0);
+                (30.0..900.0).contains(&h)
+            })
+            .filter(|d| {
+                let c = tc_worldgen::biome::climate(d.as_vec3(), self.height(*d, 500.0) as f32);
+                let mild = (6.0..22.0).contains(&c.warmth) && c.strange < 0.3;
+                match kind {
+                    Wood::Dense => mild && c.warmth < 18.0 && c.rain > 0.55,
+                    Wood::Sparse => mild && (0.36..0.66).contains(&c.rain),
+                    Wood::Fungal => c.strange > 0.66 && c.rain > 0.62 && c.pocket < 0.45,
+                }
+            })
+            .find_map(|d| {
+                let id = PatchId::containing(d, level);
+                let patch = PatchData::generate(&self.planet, id);
+                let caps = patch
+                    .plants
+                    .iter()
+                    .filter(|p| p.kind().build == flora::Build::Cap)
+                    .count();
+                let enough = match kind {
+                    Wood::Dense => patch.plants.len() >= 60,
+                    Wood::Sparse => (6..34).contains(&patch.plants.len()),
+                    Wood::Fungal => caps >= 25,
+                };
+                if !enough {
+                    return None;
+                }
+                // In the widest gap near the middle of the patch.
+                let up = patch.center.normalize();
+                let frame = LocalFrame::on_sphere(up, r);
+                let trunks: Vec<DVec3> = patch
+                    .plants
+                    .iter()
+                    .map(|p| glam::Vec3::from(p.offset).as_dvec3())
+                    .collect();
+                let gap = |at: DVec3| {
+                    trunks
+                        .iter()
+                        .map(|t| (*t - at - up * (*t - at).dot(up)).length())
+                        .fold(f64::MAX, f64::min)
+                };
+                let spot = (-10..=10)
+                    .flat_map(|a| (-10..=10).map(move |b| (a, b)))
+                    .map(|(a, b)| {
+                        frame.east * f64::from(a) * 1.5 + frame.north * f64::from(b) * 1.5
+                    })
+                    .max_by(|a, b| gap(*a).total_cmp(&gap(*b)))
+                    .filter(|spot| gap(*spot) > 5.5)?;
+                let stand = (patch.center + spot).normalize();
+                let own = LocalFrame::on_sphere(stand, r);
+                let ground = self.height(stand, FINEST_SPACING).max(0.0);
+                // Single trees are looked at with the light from the side.
+                let aside = if kind == Wood::Sparse { 65.0 } else { 0.0 };
+                Some(Camera::new(
+                    &own,
+                    own.at(0.0, 0.0, ground + EYE_HEIGHT),
+                    self.sun_yaw(&own) + aside,
+                    if aside > 0.0 { 1.0 } else { 6.0 },
+                    5.0,
+                ))
+            })
+    }
+
+    /// Three metres from the trunk of a well-grown tree of a kind, with the
+    /// morning sun from the side: for judging its bark.
+    pub fn find_trunk(&self, kind: &str) -> Option<Camera> {
+        let wanted = flora::KINDS.iter().find(|k| k.name == kind)?;
+        let r = self.planet.radius;
+        let level = (0..PatchId::MAX_LEVEL).find(|l| {
+            let widest = PatchId::spacing(*l, PATCH_CELLS) * f64::from(PATCH_CELLS) * r;
+            widest <= flora::widest_patch(r) * 1.01
+        })?;
+        let within = |span: [f32; 4], x: f32| (span[1]..span[2]).contains(&x);
+        (0..40_000)
+            .map(|i| {
+                let y = 1.0 - (2.0 * f64::from(i) + 1.0) / 40_000.0;
+                let flat = (1.0 - y * y).sqrt();
+                let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+                DVec3::new(flat * c, y, flat * s)
+            })
+            .filter(|d| {
+                let h = self.height(*d, 500.0);
+                let c = tc_worldgen::biome::climate(d.as_vec3(), h as f32);
+                (5.0..2500.0).contains(&h)
+                    && within(wanted.warmth, c.warmth)
+                    && within(wanted.rain, c.rain)
+                    && c.rain > 0.5
+                    && c.strange < 0.35
+            })
+            .take(300)
+            .find_map(|d| {
+                let id = PatchId::containing(d, level);
+                let patch = PatchData::generate(&self.planet, id);
+                let tree = patch
+                    .plants
+                    .iter()
+                    .find(|p| p.kind().name == kind && p.height > 0.6 * wanted.tallest)?;
+                let foot = patch.center + glam::Vec3::from(tree.offset).as_dvec3();
+                let up = foot.normalize();
+                let frame = LocalFrame::on_sphere(up, r);
+                let trunk = 0.5 * f64::from(tree.height / wanted.slender);
+                let yaw = self.sun_yaw(&frame) + 40.0;
+                let (s, c) = yaw.to_radians().sin_cos();
+                let ahead = frame.north * c + frame.east * s;
+                let stand = (foot - ahead * (2.6 + 2.2 * trunk)).normalize();
+                let own = LocalFrame::on_sphere(stand, r);
+                let ground = self.height(stand, FINEST_SPACING).max(0.0);
+                let eye = own.at(0.0, 0.0, ground + EYE_HEIGHT);
+                Some(Camera::new(&own, eye, yaw, 4.0, 2.0))
+            })
+    }
+
+    /// Heading of the evening sun, a little to its side.
+    fn sun_yaw(&self, frame: &LocalFrame) -> f64 {
+        let sky = self.heavens.at(self.clock_when(frame.up, 0.17, true));
+        sky.sun
+            .dot(frame.east)
+            .atan2(sky.sun.dot(frame.north))
+            .to_degrees()
+            + 25.0
+    }
+
     /// Metres from the camera within which plants stand as objects: as far
     /// as the ground is sure to be fine enough to carry them.
     pub fn plants_end(&self) -> f32 {
@@ -292,6 +510,8 @@ impl PlanetWorld {
         for (_, slot) in self.slots.drain() {
             self.renderer.remove_patch(slot);
         }
+        self.lamps.clear();
+        self.renderer.forget_shade();
         self.plan = Plan::default();
         self.find_places();
     }
@@ -350,9 +570,14 @@ impl PlanetWorld {
                 .renderer
                 .add_patch(gpu, WorldPos(p.center), &vertices, &plants, full);
             self.slots.insert(p.id, slot);
+            let lamps = lamps_of(&p);
+            if !lamps.is_empty() {
+                self.lamps.insert(p.id, lamps);
+            }
         }
         self.plan = self.streamer.plan(camera, now);
         for id in &self.plan.forget {
+            self.lamps.remove(id);
             if let Some(slot) = self.slots.remove(id) {
                 self.renderer.remove_patch(slot);
             }
@@ -370,6 +595,30 @@ impl PlanetWorld {
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
+    }
+
+    /// The nearest things that glow, on the patches being drawn.
+    fn lights(&self, camera: WorldPos) -> Vec<SmallLamp> {
+        const FARTHEST: f64 = 160.0;
+        let mut near: Vec<(f64, SmallLamp)> = self
+            .plan
+            .draw
+            .iter()
+            .filter_map(|s| self.lamps.get(&s.id))
+            .flatten()
+            .map(|l| (l.at.0.distance(camera.0), *l))
+            .filter(|(away, _)| *away < FARTHEST)
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.truncate(tc_render::MAX_LIGHTS);
+        // The last few fade, so that none goes out at once.
+        let end = near.last().map_or(FARTHEST, |l| l.0.min(FARTHEST));
+        near.into_iter()
+            .map(|(away, mut l)| {
+                l.color *= ((end - away) / (0.25 * end)).clamp(0.02, 1.0) as f32;
+                l
+            })
+            .collect()
     }
 
     /// Lights and water around a camera, now.
@@ -422,6 +671,8 @@ impl PlanetWorld {
             sun_look: self.sun_view(),
             air: self.air,
             exposure: self.exposure,
+            shading: self.shading,
+            lights: self.lights(camera),
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
