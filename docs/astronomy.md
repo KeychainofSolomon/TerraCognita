@@ -56,9 +56,40 @@ For comparison, Earth's moon is 0.52° wide and raises 0.36 m. B goes round exac
 
 **6. What fell.** Two bodies of about 30 and 40 km make basins of some 240 and 310 km, as `world-theory.md` asks. They would end harvests and most large life, not all life. A body near 190 km would boil off the upper sea; near 440 km, all of it. So the two must be small pieces, far smaller than the lesser moons.
 
-**7. Air.** A and perhaps B could hold a cold, heavy air for long. C and D probably lose theirs. Proposed: seas and forest on A, thin air with hardy life on B, and C and D dry, or with ice and life under it. **This is less green than was wished**, and is the owner's choice.
+**7. Air.** Worked through since, and stricter than first written here. See "Air on the moons" below.
 
 **8. Tides today** would be up to 3.4 m in open sea when all moons line up, against half a metre on Earth. The setting `[tides] strength` stands at 3.0 and would make that 10 m. It should go to 1.0 with the new moons.
+
+## Air on the moons: answers to `research/moon-air.md`
+
+The owner's idea, "air is being made as fast as it's lost", was worked through. **It holds, on one condition.** First estimates: ground at 270 K, above it air of one even temperature, nitrogen, loss by warmth alone.
+
+**1. How cold must the top of A's air be?** This decides everything.
+
+| Top of the air | Loss at a quarter of a bar |
+|---|---|
+| 150 K | 5 kg a second |
+| 165 K | 200 kg a second |
+| 180 K and warmer | The air streams away: 5,000 to 20,000 kg a second |
+
+The best that nature shows near the sun, with air almost wholly of carbon dioxide, is about 220 K on Mars and 250 K on Venus. So a few percent of carbon dioxide are **not** enough: A would be in the fast case, and its vents could not keep up.
+
+**If something holds the top at 165 K, the balance is real.** A's vents would give perhaps 100 to 300 kg a second. Loss grows a little faster than the air's thickness, so the air settles by itself at about 0.15 to 0.35 bar: thin as on high mountains. That is the owner's balance, and it repairs itself.
+
+**2. Shelter.** With a magnetic tail like Earth's, A spends about 25% of its orbit inside it, B about 42%.
+
+**3. The shared ring of gas.** Weak. Sunlight charges the lost gas, and it is swept off, in weeks; A would need years to gather it up again. It gets back about 1%. It may glow faintly, but it does not feed C.
+
+**4. May A be volcanic?** Mildly. With an orbit 4 to 8% oval its heat is 0.01 to 0.04 watts per square metre, up to nearly half of Earth's. The tide can pay for that only if the planet's seas brake it well. B stays the fiery one: 0.03 to 0.13 on an orbit 2 to 4% oval.
+
+**5. Water.** If the air is cold enough at middle height to freeze water out, as on Earth, A loses centimetres in 250 million years. If not, some 40 m. The seas survive either way.
+
+**B cannot keep air** at any temperature tried, from 130 K up: only what its plumes renew.
+
+**The choice for the owner:**
+
+- *By physics alone:* A has about a hundredth of a bar, as our own Moon once had. Hardy crusts of life, seas under ice.
+- *With one stated exception, proposed here:* something cools the top of A's air to 165 K. Fitting: a high haze given off by A's own algae, which sheds heat to space. If the algae die, the lid warms and the air is lost. All else then follows by the sums above: seas, forest, thin mountain air, a deep hazy sky.
 
 ## The sun through time
 
@@ -128,7 +159,7 @@ Together 4.5 ms. `world-theory.md` allows 2.0 for shadows and 2.5 for sky, air a
 
 **Established:** scattering by clear air and dust, ozone. **A reasoned guess:** light scattered more than once. **Chosen for the look:** air drawn 14 km high instead of 8; shade darker than in truth (0.45); from orbit part of the blue veil over land is left out, so that the lands keep their colours.
 
-**Still weak:** dusk after sunset is greyer than it should be. Night has not been tuned. The eye's adapting has not been judged in motion.
+**Still weak:** dusk after sunset is greyer than it should be; the cause is found, see `research/shadows-and-dusk.md`. Night has not been tuned. The eye's adapting has not been judged in motion.
 
 ## Order of work
 
