@@ -96,6 +96,8 @@ fn air_view(air: &Air) -> tc_render::AirView {
     tc_render::AirView {
         clear: air.clear.as_vec3(),
         ozone: air.ozone.as_vec3(),
+        ozone_height: air.ozone_height as f32,
+        ozone_reach: air.ozone_reach as f32,
         dust: air.dust as f32,
         forward: air.forward as f32,
         height: air.height as f32,

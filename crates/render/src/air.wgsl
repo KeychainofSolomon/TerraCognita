@@ -42,9 +42,25 @@ fn air_along(thins: f32, r: f32, up: f32) -> f32 {
     return max(deepest - rising, rising);
 }
 
+// Share of the ozone, a layer high up, that lies above a height.
+fn ozone_above(high: f32) -> f32 {
+    let x = clamp((high - g.air[2].z) / g.air[2].w, -1.0, 1.0);
+    return 0.5 - x * (1.0 - 0.5 * abs(x));
+}
+
+// How much of that layer a ray towards the sun meets.
+fn ozone_along(r: f32, up: f32) -> f32 {
+    let low = r * sqrt(max(1.0 - up * up, 0.0));
+    let above = ozone_above(r - g.center.w);
+    let met = select(2.0 * ozone_above(low - g.center.w) - above, above, up >= 0.0);
+    let flat = low / (g.center.w + g.air[2].z);
+    return met / sqrt(max(1.0 - flat * flat, g.air[2].w / g.center.w));
+}
+
 // Share of sunlight that arrives at a distance `r` from the planet's centre.
 fn sun_through(r: f32, up: f32) -> vec3f {
-    return exp(-(g.air[0].rgb + g.air[1].rgb) * air_along(g.air[0].w, r, up)
+    return exp(-g.air[0].rgb * air_along(g.air[0].w, r, up)
+        - g.air[1].rgb * ozone_along(r, up)
         - g.air[2].x * 1.1 * air_along(g.air[1].w, r, up));
 }
 
@@ -78,7 +94,8 @@ fn air_seen(origin: vec3f, dir: vec3f, reach: f32, steps: i32) -> Veil {
         let high = max(far - g.center.w, 0.0);
         let thin = exp(-high / g.air[0].w) / g.air[0].w;
         let dust = exp(-high / g.air[1].w) / g.air[1].w * g.air[2].x;
-        let away = ((g.air[0].rgb + g.air[1].rgb) * thin + dust * 1.1) * step;
+        let layer = max(1.0 - abs(high - g.air[2].z) / g.air[2].w, 0.0) / g.air[2].w;
+        let away = (g.air[0].rgb * thin + g.air[1].rgb * layer + dust * 1.1) * step;
         let direct = sun_through(max(far, g.center.w), dot(p, g.sun.xyz) / far);
         let again = pow(direct, vec3f(0.45)) * AGAIN;
         out.light += (g.air[0].rgb * thin * (direct * round + again) + (direct * forward + again) * dust)

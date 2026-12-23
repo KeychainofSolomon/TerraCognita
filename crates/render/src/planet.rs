@@ -212,6 +212,9 @@ pub struct AirView {
     /// Share of light that clear air scatters, and that ozone swallows.
     pub clear: Vec3,
     pub ozone: Vec3,
+    /// The layer of ozone: height of its middle, and half its thickness.
+    pub ozone_height: f32,
+    pub ozone_reach: f32,
     pub dust: f32,
     /// How strongly dust throws light forwards.
     pub forward: f32,
@@ -669,7 +672,7 @@ impl PlanetRenderer {
             air: [
                 air.clear.extend(air.height),
                 air.ozone.extend(air.dust_height),
-                Vec4::new(air.dust, air.forward, 0.0, 0.0),
+                Vec4::new(air.dust, air.forward, air.ozone_height, air.ozone_reach),
             ],
             air_tint: look.air_tint().extend(1.0),
             day,

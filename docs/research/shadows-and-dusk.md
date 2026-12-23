@@ -1,6 +1,6 @@
 # Shadows, shade and dusk
 
-Reading for the next steps of the light, 23 December 2026. Nothing here is built. Figures marked "own estimate" are not from a source.
+Reading for the next steps of the light, 23 December 2026. Of this, only the dusk is built. Figures marked "own estimate" are not from a source.
 
 ## Shadows over a whole planet
 
@@ -26,9 +26,9 @@ Ground truth ambient occlusion darkens creases and hollows from the depth of the
 
 At sunset, about two thirds of the blue overhead comes from **ozone**, and only a third from ordinary scattering (Hulburt 1953, confirmed in 2023). Ozone swallows yellow, orange and red.
 
-`air.rs` mixes the ozone evenly with the rest of the air. In truth it is a layer some 15 to 35 km up. After sunset the last light passes along just that layer, a very long way, and loses its orange there. With ours spread thin and low, too little is lost, and the sky turns grey.
+`air.rs` mixed the ozone evenly with the rest of the air. In truth it is a layer some 15 to 35 km up. After sunset the last light passes along just that layer, a very long way, and loses its orange there. With ours spread thin and low, too little was lost, and the sky turned grey.
 
-**To do:** give ozone its own layer. The total stays the same, so noon will hardly change. Test: straight overhead, with the sun 4 degrees down, blue must exceed red clearly.
+**Done:** ozone has its own layer. The total stayed the same, so noon hardly changed. With the sun 4 degrees down, blue overhead is now about twice red. This was only half of the matter: the eye also opened too little in the dark. See `astronomy.md`.
 
 ## Sources
 

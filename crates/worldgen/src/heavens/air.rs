@@ -29,6 +29,9 @@ pub struct Air {
     /// The same for dust and drops, and for what ozone swallows.
     pub dust: f64,
     pub ozone: DVec3,
+    /// Ozone is a layer: the height of its middle, and half its thickness.
+    pub ozone_height: f64,
+    pub ozone_reach: f64,
     /// Height in metres over which the air thins to about a third, and the dust.
     pub height: f64,
     pub dust_height: f64,
@@ -46,6 +49,9 @@ impl Air {
             clear: DVec3::new(0.0464, 0.108, 0.265),
             dust: 0.020,
             ozone: DVec3::new(0.0098, 0.0282, 0.0013),
+            // From 15 to 35 km in truth; raised as the rest of the air is.
+            ozone_height: 43_750.0,
+            ozone_reach: 17_500.0,
             height: 14_000.0,
             dust_height: 2_500.0,
             forward: 0.76,
@@ -70,12 +76,37 @@ impl Air {
         }
     }
 
+    /// Share of the ozone that lies above a height.
+    fn ozone_above(&self, high: f64) -> f64 {
+        let x = ((high - self.ozone_height) / self.ozone_reach).clamp(-1.0, 1.0);
+        0.5 - x * (1.0 - 0.5 * x.abs())
+    }
+
+    /// The same as [`Self::along`] for the layer of ozone. After sunset the
+    /// light passes along this layer for hundreds of kilometres.
+    fn ozone_along(&self, high: f64, up: f64) -> f64 {
+        let r = self.planet_radius + high;
+        let low = r * (1.0 - up * up).max(0.0).sqrt();
+        let above = self.ozone_above(high);
+        let met = if up >= 0.0 {
+            above
+        } else {
+            2.0 * self.ozone_above(low - self.planet_radius) - above
+        };
+        let flat = low / (self.planet_radius + self.ozone_height);
+        // A ray that runs level inside the layer leaves it by its curve.
+        let least = self.ozone_reach / self.planet_radius;
+        met / (1.0 - flat * flat).max(least).sqrt()
+    }
+
     /// Share of sunlight that arrives at a height, when the sun stands at a
     /// height of which `up` is the sine. Below the horizon it fades to nothing.
     pub fn sunlight(&self, high: f64, up: f64) -> DVec3 {
         let a = self.along(self.height, high, up);
         let d = self.along(self.dust_height, high, up);
-        let lost = (self.clear + self.ozone) * a + DVec3::splat(self.dust * 1.1 * d);
+        let lost = self.clear * a
+            + self.ozone * self.ozone_along(high, up)
+            + DVec3::splat(self.dust * 1.1 * d);
         DVec3::new((-lost.x).exp(), (-lost.y).exp(), (-lost.z).exp())
     }
 
@@ -101,7 +132,9 @@ impl Air {
             let high = (far - r).max(0.0);
             let air = (-high / self.height).exp() / self.height;
             let dust = (-high / self.dust_height).exp() / self.dust_height * self.dust;
-            let out = (self.clear + self.ozone) * air + DVec3::splat(dust * 1.1);
+            let layer = (1.0 - (high - self.ozone_height).abs() / self.ozone_reach).max(0.0)
+                / self.ozone_reach;
+            let out = self.clear * air + self.ozone * layer + DVec3::splat(dust * 1.1);
             let sun_up = p.dot(sun) / far;
             let direct = self.sunlight(high, sun_up);
             // Light scattered more than once: it reaches further round the
@@ -207,6 +240,21 @@ mod tests {
         let above = a.sky(DVec3::Y, sun(0.02));
         println!("west {west:.4}, above {above:.4}");
         assert!(west.x > west.z && above.z > above.x);
+    }
+
+    #[test]
+    fn the_hour_after_sunset_is_blue() {
+        let a = air();
+        // All the ozone is met once by a ray straight up, and none is lost.
+        assert!((a.ozone_along(0.0, 1.0) - 1.0).abs() < 1.0e-9);
+        for down in [2.0f64, 4.0, 6.0] {
+            let s = sun(-down.to_radians().sin());
+            let above = a.sky(DVec3::Y, s);
+            let glow = a.sky(DVec3::new(0.99, 0.05, 0.0).normalize(), s);
+            println!("sun {down} degrees down: above {above:.5}, west {glow:.5}");
+            assert!(above.z > 1.25 * above.x, "{above}");
+            assert!(glow.x > glow.z, "{glow}");
+        }
     }
 
     #[test]

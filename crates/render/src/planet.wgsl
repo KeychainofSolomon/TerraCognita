@@ -22,7 +22,7 @@ struct Globals {
     sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
     sun_counts: vec4f,     // x: number of spots
     spots: array<vec4f, 10>, // direction from the sun's middle; w: radius as a share of the sun's
-    air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light
+    air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light, and the ozone layer's height and half its thickness
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.

@@ -116,7 +116,7 @@ fn fs_develop(in: Out) -> @location(0) vec4f {
     var c = textureLoad(picture, vec2i(in.clip.xy), 0).rgb;
     c += textureSampleLevel(glow, soft, in.uv, 0.0).rgb * n.glare.x;
     let seen = exp(textureLoad(eye, vec2i(0), 0).r);
-    c *= clamp(pow(0.13 / seen, 0.40 * n.glare.z), 0.60, 1.55);
+    c *= clamp(pow(0.13 / seen, 0.52 * n.glare.z), 0.60, 2.6);
 
     // The grade. See look.rs.
     c = fit(max(c, vec3f(0.0)) * n.grade.x);

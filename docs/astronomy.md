@@ -2,7 +2,7 @@
 
 Plan, log and results of the astronomical line. Rules and file ownership: `working-together.md`.
 
-**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. How green the lesser moons are is still open. Built so far: the sun's history and look, and steps 1 and 2 of the light (true brightness, true air). The rest is planned.
+**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. The great moon A is green, with forests; see "Air on the moons". Built so far: the sun's history and look, and steps 1 and 2 of the light (true brightness, true air). The rest is planned.
 
 ## Changed by the owner today
 
@@ -86,10 +86,18 @@ The best that nature shows near the sun, with air almost wholly of carbon dioxid
 
 **B cannot keep air** at any temperature tried, from 130 K up: only what its plumes renew.
 
-**The choice for the owner:**
+**Decided by the owner, 23 December 2026: A is green, with seas, algae and forests.** Physics alone would give A about a hundredth of a bar, as our own Moon once had. So one exception is made, and stated: **a high haze, given off by A's living things, keeps the top of its air at about 165 K.** All else follows from the sums above: thin mountain air of 0.15 to 0.35 bar, and a deep hazy sky.
 
-- *By physics alone:* A has about a hundredth of a bar, as our own Moon once had. Hardy crusts of life, seas under ice.
-- *With one stated exception, proposed here:* something cools the top of A's air to 165 K. Fitting: a high haze given off by A's own algae, which sheds heat to space. If the algae die, the lid warms and the air is lost. All else then follows by the sums above: seas, forest, thin mountain air, a deep hazy sky.
+**What the forests do.** They cannot hold the air in by standing over it: a canopy is some hundred metres up, and air is lost thousands of kilometres higher. They keep it in other ways:
+
+- *They feed the haze.* Trees on Earth give off vapours that sunlight turns into blue haze; the algae of the seas do the like. Forest and sea hold the lid together. On Earth such haze stays low; that A's reaches the top is part of the exception.
+- *They keep the water.* Shade, damp air under the canopy, and rain used again and again keep water low, where it cannot be split and lost.
+- *They make the oxygen.*
+- *They also work against it.* They eat carbon dioxide, which cools the top as well. Too much forest thins the lid. So forest, vents and haze hold each other in balance, as the owner wished.
+
+If the living things die, the lid warms and the air is lost.
+
+**How they would look.** At an eighth of Earth's weight a trunk can carry far more, and water climbs far higher. Trees several times as tall as Earth's are reasonable (a guess, not worked out).
 
 ## The sun through time
 
@@ -159,7 +167,9 @@ Together 4.5 ms. `world-theory.md` allows 2.0 for shadows and 2.5 for sky, air a
 
 **Established:** scattering by clear air and dust, ozone. **A reasoned guess:** light scattered more than once. **Chosen for the look:** air drawn 14 km high instead of 8; shade darker than in truth (0.45); from orbit part of the blue veil over land is left out, so that the lands keep their colours.
 
-**Still weak:** dusk after sunset is greyer than it should be; the cause is found, see `research/shadows-and-dusk.md`. Night has not been tuned. The eye's adapting has not been judged in motion.
+**Dusk, better the same day.** Two causes. Ozone was mixed evenly into the air; it is now a layer high up, as in nature. A test holds the sky overhead blue and the west red with the sun 2, 4 and 6 degrees down. In the picture that alone changed little: the colours were right but too dark to be seen as colours. The eye now opens further in the dark (up to 2.6 times, was 1.55), which also makes the night a deeper blue with more stars.
+
+**Still weak:** high up, the dusk sky is still a little pale. The eye's adapting has not been judged in motion.
 
 ## Order of work
 
