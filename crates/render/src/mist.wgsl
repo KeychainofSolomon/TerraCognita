@@ -165,6 +165,22 @@ fn fs_smooth(in: SkyOut) -> Mist {
     return out;
 }
 
+// The great glow belongs to sunrise and sunset. While the sun stands higher
+// its glare is held back, before the glow is worked out: a small bright sun in
+// a sky that keeps its colours, and not a white hole.
+fn high_sun(c: vec3f) -> vec3f {
+    const CALM = 0.40; // brightness up to which nothing changes
+    const ROOM = 0.58; // all that is brighter is fitted into this much above it
+    let s = dot(normalize(-g.center.xyz), g.sun.xyz);
+    // Nothing to some 8 degrees up, full from 18. From orbit it does not apply.
+    let held = g.look[8].w * smoothstep(0.14, 0.31, s) * (1.0 - smoothstep(2.0e4, 2.0e5, g.misc.x));
+    let light = weigh(c);
+    if (held <= 0.0 || light <= CALM) { return c; }
+    let over = light - CALM;
+    let kept = CALM + over / (1.0 + over / ROOM);
+    return c / light * mix(light, kept, held);
+}
+
 // Lays them over the scene.
 @fragment
 fn fs_whole(in: SkyOut) -> @location(0) vec4f {
@@ -172,7 +188,7 @@ fn fs_whole(in: SkyOut) -> @location(0) vec4f {
     let uv = in.clip.xy / vec2f(textureDimensions(scene));
     let air = textureSampleLevel(air_drawn, evenly, uv, 0.0);
     let corner = textureSampleLevel(corners_drawn, evenly, uv, 0.0).r;
-    return vec4f(seen.rgb * corner * air.a + air.rgb, 1.0);
+    return vec4f(high_sun(seen.rgb * corner * air.a + air.rgb), 1.0);
 }
 
 // ---- Small lamps: things near by that glow. See `Conditions::lights`.

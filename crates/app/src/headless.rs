@@ -195,12 +195,13 @@ pub fn planet_screenshots(
 }
 
 /// Hours by which light is judged: a name, the sine of the sun's height, and
-/// whether it is rising. The last waits for a night with the green moon up.
-const HOURS: [(&str, f64, bool); 4] = [
+/// whether it is rising. Night waits for a night with the green moon up.
+const HOURS: [(&str, f64, bool); 5] = [
     ("morning", 0.17, true),
     ("noon", 0.80, true),
     ("dusk", 0.035, false),
     ("night", -0.35, false),
+    ("afternoon", 0.33, false),
 ];
 
 /// Saves the same few places at the same hours, to compare one state of the
@@ -243,6 +244,7 @@ pub fn light_study(
         .unwrap_or(world.retro.map_or(0, |r| tc_render::RETRO[r].look));
     let mut places: Vec<(&str, crate::camera::Camera)> = [
         ("valley", 4),
+        ("sunward", 4),
         ("beach", 5),
         ("mountains", 3),
         ("orbit", 2),
@@ -293,6 +295,15 @@ pub fn light_study(
             }
             let start = std::time::Instant::now();
             world.set_clock(world.clock_when(up, height, rising));
+            let mut camera = camera.clone();
+            if name == "sunward" {
+                // The valley, turned towards the sun.
+                let frame = tc_coords::LocalFrame::on_sphere(up, world.planet.radius);
+                let yaw = world.sun.dot(frame.east).atan2(world.sun.dot(frame.north));
+                let pitch = (height.clamp(0.0, 0.5) * 45.0).max(6.0);
+                camera =
+                    crate::camera::Camera::new(&frame, camera.pos, yaw.to_degrees(), pitch, 5.0);
+            }
             let view = camera.view(up, config.camera.field_of_view);
             let pixels = draw_planet(gpu, &mut world, &view, (1600, 900))?;
             save_png(&folder.join(format!("{label}.png")), (1600, 900), &pixels)?;
