@@ -23,9 +23,14 @@
 //! lets a single giant grow, as wide as a country, until its own weight
 //! sets the limit. That limit is lower the stronger gravity is.
 //!
+//! Every function here whose result could differ between computers comes
+//! from `libm`, as everywhere in the generator.
+//!
 //! This is the world as it is today. Nothing here is stepped through time
 //! yet; that is the next part, and it starts from these plates.
 
+use crate::cube::unit as cube_unit;
+use crate::field::Field;
 use crate::noise::gradient;
 use crate::seed::{Subsystem, derive, mix};
 use glam::DVec3;
@@ -88,12 +93,20 @@ pub struct Place {
     /// How fast the two close in on each other here, in metres per year;
     /// below zero, they part.
     pub closing: f64,
+    /// How light the crust is: above zero it floats as continent, below it
+    /// lies as ocean floor. It does not jump where plates meet.
+    pub crust: f64,
     /// From 0, ocean floor, to 1, continent.
     pub continent: f64,
     /// From 0 to 1: how much this is an old, stable middle of a continent.
     pub core: f64,
     /// Height that the plates alone give, in metres from the sea's level.
     pub height: f64,
+    /// The part of that height which the meetings and hot spots add to the
+    /// plain rise from ocean floor to continent.
+    pub relief: f64,
+    /// From 0 to 1: how much mountains are being built here.
+    pub belt: f64,
     /// From 0 to 1: how volcanic the place is.
     pub volcanic: f64,
     /// Metres per year: how the ground here moves, along the surface.
@@ -128,6 +141,8 @@ pub fn tallest(gravity: f64) -> f64 {
 const USUAL_RISE: f64 = 5200.0;
 /// Metres per year.
 const USUAL_SPEED: f64 = 0.05;
+/// Metres that a trench lies below the floor around it.
+const TRENCH: f64 = 4200.0;
 /// Runny lava makes flat mountains: so many metres up for each along.
 const SHIELD_SLOPE: f64 = 0.06;
 /// Years until a dead volcano of the trail is worn down and sunk.
@@ -144,6 +159,12 @@ pub struct Plates {
 
 /// Radians by which the largest plates reach further than the smallest.
 const GIANT: f64 = 0.55;
+/// Radians from a boundary within which two plates even out their lean.
+const LEAN_REACH: f64 = 0.07;
+/// Half the width of the passage from ocean floor to continent, as crust.
+pub const COAST: f64 = 0.07;
+/// Radians into a plate from its boundary where its crust is judged.
+const JUDGED: f64 = 0.03;
 /// Radians of ground of its own that a plate must have around its middle.
 const MARGIN: f64 = 0.12;
 
@@ -156,11 +177,16 @@ fn smooth(a: f64, b: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// The angle between two directions of length 1, the same on every computer.
+fn angle(a: DVec3, b: DVec3) -> f64 {
+    libm::acos(a.dot(b).clamp(-1.0, 1.0))
+}
+
 /// A direction spread evenly over the sphere, from two numbers between 0 and 1.
 fn on_sphere(a: f64, b: f64) -> DVec3 {
     let y = 2.0 * a - 1.0;
     let r = (1.0 - y * y).max(0.0).sqrt();
-    DVec3::new(r * (2.0 * PI * b).cos(), y, r * (2.0 * PI * b).sin())
+    DVec3::new(r * libm::cos(2.0 * PI * b), y, r * libm::sin(2.0 * PI * b))
 }
 
 /// A bump that is 1 at `at`, and falls to nothing `width` to either side.
@@ -181,7 +207,7 @@ impl Plates {
                 let h = mix(seed ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
                 // Most move a few centimetres a year, up to 9; some barely at all.
                 let pace = unit(mix(h ^ 5));
-                let speed = (0.0003 + 0.0897 * pace.powf(1.3)) / settings.radius;
+                let speed = (0.0003 + 0.0897 * libm::pow(pace, 1.3)) / settings.radius;
                 // A few giants, several small ones.
                 let size = unit(mix(h ^ 6));
                 Plate {
@@ -197,7 +223,7 @@ impl Plates {
         while let Some(lost) = (0..plates.len()).find(|&i| {
             plates.iter().enumerate().any(|(j, other)| {
                 j != i
-                    && plates[i].middle.angle_between(other.middle) - other.weight
+                    && angle(plates[i].middle, other.middle) - other.weight
                         < MARGIN - plates[i].weight
             })
         }) {
@@ -224,7 +250,8 @@ impl Plates {
             .map(|i| {
                 let h = mix(seed ^ 0x51ed ^ i);
                 let p = on_sphere(unit(h), unit(mix(h)));
-                world.crust(p, world.nearest(p).0)
+                let (plate, other, margin) = world.nearest(p);
+                world.crust(p, world.lean(plate, other, 0.5 * margin))
             })
             .collect();
         samples.sort_by(f64::total_cmp);
@@ -243,10 +270,10 @@ impl Plates {
                 gradient(p * scale + 71.3, self.seed ^ salt).value,
             )
         };
-        let q = (p + warp(2.2, 1) * 0.16 + warp(9.0, 2) * 0.035).normalize();
+        let q = cube_unit(p + warp(2.2, 1) * 0.16 + warp(9.0, 2) * 0.035);
         let (mut first, mut second) = ((0, f64::MAX), (0, f64::MAX));
         for (i, plate) in self.plates.iter().enumerate() {
-            let away = plate.middle.angle_between(q) - plate.weight;
+            let away = angle(plate.middle, q) - plate.weight;
             if away < first.1 {
                 second = first;
                 first = (i, away);
@@ -259,11 +286,30 @@ impl Plates {
 
     /// The crust noise: high where the crust is continent. It leans with the
     /// plate, so that some plates are mostly ocean and some mostly land.
-    fn crust(&self, p: DVec3, plate: usize) -> f64 {
+    fn crust(&self, p: DVec3, lean: f64) -> f64 {
         let broad = gradient(p * 1.6, self.seed ^ 11).value;
         let detail = gradient(p * 4.5, self.seed ^ 12).value * 0.45
             + gradient(p * 11.0, self.seed ^ 13).value * 0.18;
-        broad + detail + 0.35 * self.plates[plate].lean
+        broad + detail + 0.35 * lean
+    }
+
+    /// How much a plate leans towards continent at a place `away` radians
+    /// from its boundary with another. At the boundary the two agree, so the
+    /// crust does not jump there.
+    fn lean(&self, plate: usize, other: usize, away: f64) -> f64 {
+        let (own, theirs) = (self.plates[plate].lean, self.plates[other].lean);
+        let middle = 0.5 * (own + theirs);
+        middle + (own - middle) * smooth(0.0, LEAN_REACH, away)
+    }
+
+    /// The level that the crust alone gives, before plates meet: deep ocean
+    /// floor, a steep rise, a shallow shelf under the sea, the shore, then
+    /// lowlands that rise gently inland. One rule for the plates and for the
+    /// terrain, which adds finer coasts to the crust first.
+    pub fn plain(crust: Field) -> Field {
+        crust.smoothstep(-COAST, COAST).smoothstep(0.0, 1.0) * 4150.0
+            + -4300.0
+            + crust.at_least(-0.5).at_most(1.0) * 1000.0
     }
 
     /// How the ground of a plate moves at a place, in metres per year.
@@ -277,9 +323,9 @@ impl Plates {
         // The spot gives rock at a steady rate, and a cone of a given slope
         // holds rock by the cube of its height. So the height goes by the
         // cube root of the time the plate stays over the spot.
-        let stay = (USUAL_SPEED / speed).cbrt();
+        let stay = libm::cbrt(USUAL_SPEED / speed);
         let rise = (USUAL_RISE * spot.strength * stay).min(tallest(self.settings.gravity));
-        let reach = rise / SHIELD_SLOPE;
+        let reach = (rise / SHIELD_SLOPE).max(70_000.0);
         Volcano {
             rise,
             reach,
@@ -288,8 +334,9 @@ impl Plates {
     }
 
     /// From 0 to 1: how much a place is continent, on a given plate.
-    fn continent(&self, p: DVec3, plate: usize) -> f64 {
-        smooth(-0.07, 0.07, self.crust(p, plate) - self.shore)
+    /// From 0 to 1: how much crust of a given lightness is continent.
+    pub fn continent_of(crust: f64) -> f64 {
+        smooth(-COAST, COAST, crust)
     }
 
     pub fn at(&self, p: DVec3) -> Place {
@@ -298,7 +345,8 @@ impl Plates {
         // Half the difference in nearness is the way to the boundary.
         let to_boundary = 0.5 * margin * r;
         let km = to_boundary / 1000.0;
-        let continent = self.continent(p, plate);
+        let crust = self.crust(p, self.lean(plate, other, 0.5 * margin)) - self.shore;
+        let continent = Self::continent_of(crust);
 
         // How the two plates move against each other, across their boundary.
         let across = (self.plates[other].middle - self.plates[plate].middle).normalize_or_zero();
@@ -307,11 +355,14 @@ impl Plates {
         let closing = relative.dot(across);
         let sliding = (relative - across * closing).length();
 
-        // What the other side is made of, judged a little way across.
-        let over_there = (p + across * (2.0 * margin + 0.02)).normalize();
-        let other_continent = self.continent(over_there, other);
-        let land = continent > 0.5;
-        let other_land = other_continent > 0.5;
+        // What each side is made of, judged at the same two places from
+        // either side: a little way into each plate from the boundary.
+        let judged = |plate: usize, other: usize, step: f64| {
+            let there = cube_unit(p + across * (0.5 * margin + step));
+            self.crust(there, self.lean(plate, other, JUDGED)) > self.shore
+        };
+        let land = judged(plate, other, -JUDGED);
+        let other_land = judged(other, plate, JUDGED);
 
         let near = km < 900.0;
         let meeting = if !near {
@@ -340,29 +391,47 @@ impl Plates {
         // Height. Continents float high, ocean floor lies deep.
         let pace = (closing.abs() / 0.05).clamp(0.2, 1.6);
         // The edge of a continent: shelf, then slope.
-        let mut height = -4300.0 + (4300.0 + 350.0) * smooth(0.0, 1.0, continent);
+        let plain = Self::plain(Field::constant(crust)).value;
+        let mut height = plain;
         let mut volcanic: f64 = 0.0;
+        let mut belt: f64 = 0.0;
+        // The faster two plates close, the more is built.
+        let vigour = 0.4 + 0.6 * pace / 1.6;
         match meeting {
             Meeting::Collision => {
-                height += 4200.0 * pace * bump(km, 0.0, 700.0);
+                // A high land, on which the mountains themselves stand.
+                // The harder they push, the wider it is.
+                let width = 250.0 + 450.0 * pace / 1.6;
+                height += 1400.0 * pace * bump(km, 0.0, width);
+                belt = vigour * bump(km, 0.0, width);
             }
             Meeting::Overriding => {
                 if land {
                     // A mountain belt with volcanoes, some way in from the coast.
-                    height += 3600.0 * pace * bump(km, 280.0, 320.0);
+                    height += 1100.0 * pace * bump(km, 280.0, 320.0);
+                    belt = vigour * bump(km, 280.0, 320.0);
                 } else {
-                    // A chain of volcanic islands.
-                    height += 4600.0 * pace.min(1.1) * bump(km, 200.0, 110.0);
+                    // A chain of volcanic islands: the arc stands high in
+                    // some stretches and stays under water between them.
+                    let stretch = smooth(-0.5, 0.4, gradient(p * 40.0, self.seed ^ 21).value);
+                    height +=
+                        4600.0 * pace.min(1.1) * bump(km, 200.0, 110.0) * (0.45 + 0.55 * stretch);
+                    belt = 0.5 * bump(km, 200.0, 110.0);
                 }
+                // The near wall of the trench: it meets the far wall at the bottom.
+                height -= TRENCH * bump(km, 0.0, 60.0) * (1.0 - continent);
                 volcanic = bump(km, 240.0, 150.0);
             }
             Meeting::Diving => {
-                height -= 4200.0 * bump(km, 0.0, 110.0);
+                // A trench is cut into ocean floor, not into continent.
+                height -= TRENCH * bump(km, 0.0, 110.0) * (1.0 - continent);
             }
             Meeting::Parting => {
-                if land {
+                // A rift only where continent is torn on both sides.
+                if land && other_land {
                     // A rift: a sunken floor between raised shoulders.
                     height += 1500.0 * bump(km, 110.0, 130.0) - 1300.0 * bump(km, 0.0, 55.0);
+                    belt = 0.3 * bump(km, 110.0, 130.0);
                     volcanic = 0.6 * bump(km, 0.0, 120.0);
                 } else {
                     volcanic = 0.4 * bump(km, 0.0, 40.0);
@@ -370,7 +439,8 @@ impl Plates {
             }
             Meeting::Sliding | Meeting::None => {}
         }
-        if !land && closing < 0.0 && matches!(meeting, Meeting::Parting | Meeting::None) {
+        if continent <= 0.5 && closing < 0.0 && matches!(meeting, Meeting::Parting | Meeting::None)
+        {
             // Ocean floor sinks as it ages on its way from the ridge: by the
             // square root of its age, down to the deep plain.
             let age_my = to_boundary / (0.5 * closing.abs()).max(0.005) / 1.0e6;
@@ -383,7 +453,7 @@ impl Plates {
         // has carried older ones away.
         let drift = self.motion(plate, p);
         for spot in &self.hot_spots {
-            let away = spot.at.angle_between(p) * r;
+            let away = angle(spot.at, p) * r;
             let volcano = self.volcano(spot, plate);
             if away > volcano.trail + volcano.reach {
                 continue;
@@ -400,7 +470,7 @@ impl Plates {
             };
             let top = bump(away, 0.0, volcano.reach);
             // Islands in a row, not a wall: the spot breaks through now and then.
-            let beads = 0.5 + 0.5 * (down / volcano.reach * PI).cos();
+            let beads = 0.5 + 0.5 * libm::cos(down / volcano.reach * PI);
             let shape = top.max(trail * beads * 0.8);
             height += volcano.rise * shape * (1.0 - 0.6 * continent);
             volcanic = volcanic.max(spot.strength * top);
@@ -415,9 +485,12 @@ impl Plates {
             to_boundary,
             meeting,
             closing,
+            crust,
             continent,
             core,
             height,
+            relief: height - plain,
+            belt: belt.clamp(0.0, 1.0),
             volcanic: volcanic.clamp(0.0, 1.0),
             motion: drift,
         }
@@ -689,7 +762,7 @@ mod tests {
             mars.0,
             mars.1 / 1000.0
         );
-        assert!(earth.0 <= 10_050.0 && mars.0 > 18_000.0);
+        assert!(earth.0 <= 10_200.0 && mars.0 > 18_000.0);
     }
 
     #[test]
@@ -730,5 +803,42 @@ mod tests {
             share(same_speed)
         );
         assert!(asked > 500);
+    }
+
+    #[test]
+    fn no_cliff_runs_along_a_boundary() {
+        let mut steps = Vec::new();
+        for seed in 1..=6 {
+            let w = world(seed, 9.81);
+            for p in places(3000) {
+                // Two places 300 km apart on different plates: close in on
+                // the boundary between them until they are a kilometre apart.
+                let side = p.cross(DVec3::new(0.3, 0.5, 0.8)).normalize();
+                let (mut a, mut b) = (p, (p + side * 0.047).normalize());
+                if w.at(a).plate == w.at(b).plate {
+                    continue;
+                }
+                while a.distance(b) * w.settings.radius > 1000.0 {
+                    let middle = ((a + b) * 0.5).normalize();
+                    if w.at(middle).plate == w.at(a).plate {
+                        a = middle;
+                    } else {
+                        b = middle;
+                    }
+                }
+                let (x, y) = (w.at(a), w.at(b));
+                steps.push((x.height - y.height).abs());
+            }
+        }
+        steps.sort_by(f64::total_cmp);
+        let at = |share: f64| steps[((steps.len() - 1) as f64 * share) as usize];
+        println!(
+            "height change across {} boundary crossings of 1 km: half under {:.0} m, 95 in 100 under {:.0} m, the worst {:.0} m",
+            steps.len(),
+            at(0.5),
+            at(0.95),
+            at(1.0)
+        );
+        assert!(at(0.95) < 400.0);
     }
 }

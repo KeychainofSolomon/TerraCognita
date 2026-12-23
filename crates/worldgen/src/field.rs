@@ -50,6 +50,14 @@ impl Field {
         }
     }
 
+    pub fn at_least(self, limit: f64) -> Self {
+        if self.value < limit {
+            Self::constant(limit)
+        } else {
+            self
+        }
+    }
+
     /// Turns zero crossings into sharp crests: 1 at zero, falling to 0.
     pub fn ridge(self, sharpness: f64) -> Self {
         let r = 1.0 - self.value.abs() * sharpness;

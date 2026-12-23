@@ -42,6 +42,12 @@ How TerraCognita makes a world, why, and what it may cost. This guides Phases 1 
 | Which plant grows where | When someone comes near | Patches, processor |
 | Plants, stones, surface texture, ink | While looking | Graphics card |
 
+## From plates to ground
+
+Once per world, the plates are asked about every point of a grid over the planet (about 26 km at Earth's size), and the answers are kept: the atlas. It holds how light the crust is, what the meetings of plates add or take away, how much mountains are being built, how volcanic a place is, and how much it is an old stable core. The grid is the same on every computer and at every setting of quality; it is part of what a seed means. The world's history will be stepped through time on this grid.
+
+The ground then follows in one function. Crust from the atlas, with finer coasts added, gives ocean floor, shelf, shore and lowland by one rule. Relief from the atlas is added. Everything finer is noise that the atlas steers: crests in chains where plates build mountains, calm ground on old cores.
+
 ## Volcanoes over hot spots, and how tall a mountain can be
 
 A hot spot deep below gives rock at a steady rate, and the plate above carries each volcano away from it. So how long the plate stays decides the size:

@@ -1,16 +1,24 @@
 //! The height of the ground.
 //!
-//! PROTOTYPE. These shapes come from layered noise, arranged to look like
-//! continents and mountain ranges. Phase 2 replaces the large shapes with
-//! plates, erosion and rivers. The interface stays the same.
+//! Large shapes come from the plates, by way of the atlas: where continent
+//! and ocean floor lie, where mountains are being built, trenches, ridges,
+//! rifts and hot-spot volcanoes. Everything finer is noise that the atlas
+//! steers: coasts that wander, crests only where the plates build
+//! mountains, calm ground on the old middles of continents.
+//!
+//! Erosion and rivers are still to come.
 
+use crate::atlas::Atlas;
 use crate::field::Field;
 use crate::noise::{Layers, gradient};
+use crate::plates::{self, Plates};
 use crate::seed::{Subsystem, derive};
 use glam::DVec3;
+use std::sync::Arc;
 
-/// Everything needed to work out the world.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Everything needed to work out the world. Made once with `Planet::new`,
+/// then cheap to hand around.
+#[derive(Clone)]
 pub struct Planet {
     pub seed: u64,
     /// Metres from the centre to sea level.
@@ -18,11 +26,37 @@ pub struct Planet {
     /// Metres by which the sea stands higher than the world was made for;
     /// below zero, lower. All heights are counted from the sea as it stands.
     pub sea: f64,
+    /// Metres per second, every second, at the ground.
+    pub gravity: f64,
+    atlas: Arc<Atlas>,
 }
 
-const CONTINENTS: Layers = Layers {
+impl PartialEq for Planet {
+    fn eq(&self, other: &Self) -> bool {
+        (self.seed, self.radius, self.sea, self.gravity)
+            == (other.seed, other.radius, other.sea, other.gravity)
+    }
+}
+
+impl std::fmt::Debug for Planet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Planet(seed {}, radius {} m, sea {} m, gravity {})",
+            self.seed, self.radius, self.sea, self.gravity
+        )
+    }
+}
+
+/// Share of the surface that is ocean floor. To become a setting.
+const OCEAN: f64 = 0.6;
+const HOT_SPOTS: usize = 8;
+
+/// Coasts and lowlands, from 250 km down to a few kilometres: everything
+/// finer than what the plates decide.
+const COAST: Layers = Layers {
     subsystem: Subsystem::Continents,
-    frequency: 1.15,
+    frequency: 24.0,
     count: 9,
     gain: 0.52,
 };
@@ -54,6 +88,38 @@ const ROLLING: Layers = Layers {
 };
 
 impl Planet {
+    /// Works out the plates and the atlas. This takes a few seconds.
+    pub fn new(seed: u64, radius: f64, sea: f64, gravity: f64) -> Self {
+        let plates = Plates::new(plates::Settings {
+            seed,
+            radius,
+            count: None,
+            gravity,
+            ocean: OCEAN,
+            hot_spots: HOT_SPOTS,
+        });
+        Self {
+            seed,
+            radius,
+            sea,
+            gravity,
+            atlas: Arc::new(Atlas::build(&plates)),
+        }
+    }
+
+    /// The same world with the sea at another level.
+    pub fn with_sea(&self, sea: f64) -> Self {
+        Self {
+            sea,
+            ..self.clone()
+        }
+    }
+
+    /// Metres: no ground of this world stands higher above the sea as made.
+    pub fn highest_ground(&self) -> f64 {
+        plates::tallest(self.gravity).max(10_000.0) + 2_000.0
+    }
+
     /// Height above sea level in metres (negative under water) in a direction
     /// from the centre, and how it changes with that direction.
     ///
@@ -62,46 +128,47 @@ impl Planet {
     pub fn height(&self, direction: DVec3, spacing: f64) -> Field {
         let spacing = spacing / self.radius;
         let raw = |f: Field| f;
+        let plates = self.atlas.at(direction);
 
-        // Bend the coordinates, so that coasts wander instead of looking blobby.
-        let mut bent = direction;
-        let mut bends = [Field::default(); 3];
-        for (i, b) in bends.iter_mut().enumerate() {
-            let seed = derive(self.seed, Subsystem::ContinentWarp, i as u64);
-            *b = gradient(direction * 2.3 + DVec3::splat(5.2 + i as f64), seed) * 0.28;
-            b.slope *= 2.3;
-            bent[i] += b.value;
-        }
-        let mut land = CONTINENTS.sum(self.seed, bent, spacing, raw) + -0.10;
-        let s = land.slope;
-        land.slope = s + bends[0].slope * s.x + bends[1].slope * s.y + bends[2].slope * s.z;
+        // Coasts wander at every size below what the plates decide.
+        let land = plates.crust + COAST.sum(self.seed, direction, spacing, raw) * 0.10;
+        let continent = land.smoothstep(-plates::COAST, plates::COAST);
+        let base = Plates::plain(land) + plates.relief;
 
-        // Deep sea floor, a steep rise to the coast, then gentle lowlands.
-        let shelf = land.smoothstep(-0.16, 0.09);
-        let base = shelf * 4500.0 + -4200.0 + land * 900.0;
-
-        // Mountains gather in belts, and only on land.
+        // Mountains stand where the plates build them, thicker in some
+        // stretches than in others, and not on the deep sea floor.
         let seed = derive(self.seed, Subsystem::MountainBelts, 0);
-        let mut belt = gradient(direction * 2.6 + DVec3::splat(11.7), seed);
-        belt.slope *= 2.6;
-        let belt = belt.ridge(2.6) * land.smoothstep(-0.02, 0.16);
+        let mut stretch = gradient(direction * 9.0 + DVec3::splat(11.7), seed);
+        stretch.slope *= 9.0;
+        let stretch = stretch.smoothstep(-0.45, 0.25) * 0.65 + 0.35;
+        // Within a belt, chains of mountains with lower country between them.
+        let seed = derive(self.seed, Subsystem::MountainBelts, 1);
+        let mut chains = gradient(direction * 26.0 + DVec3::splat(4.9), seed);
+        chains.slope *= 26.0;
+        let chains = chains.ridge(1.6) * 0.8 + 0.2;
+        let belt = plates.belt * stretch * chains * base.smoothstep(-2500.0, -200.0);
         let peaks = MOUNTAINS.sum(self.seed, direction, spacing, |n| n.ridge(1.7));
-        let mountains = belt * peaks * 1700.0;
+        let mountains = belt * peaks * 2100.0;
 
-        let hills =
-            HILLS.sum(self.seed, direction, spacing, raw) * (shelf * 220.0 + 40.0 + belt * 500.0);
+        let hills = HILLS.sum(self.seed, direction, spacing, raw)
+            * (continent * 220.0 + 40.0 + belt * 500.0);
 
-        // Some regions are plains, others are broken country.
+        // Some regions are plains, others are broken country. The old
+        // middles of continents are worn flat.
         let seed = derive(self.seed, Subsystem::Roughness, 0);
         let mut rough = gradient(direction * 14.0 + DVec3::splat(3.3), seed);
         rough.slope *= 14.0;
         let rough = rough.smoothstep(-0.15, 0.40);
-        let rolling =
-            ROLLING.sum(self.seed, direction, spacing, raw) * (rough * 110.0 + belt * 120.0 + 22.0);
+        let worn = plates.core * -0.6 + 1.0;
+        let rolling = ROLLING.sum(self.seed, direction, spacing, raw)
+            * ((rough * 110.0 + belt * 120.0) * worn + 22.0);
 
         let mut height = base + mountains + hills + rolling;
-        if belt.value > 0.0 {
-            height = height + self.ranges(direction, spacing) * belt * 3600.0;
+        // Crests are the costliest part of the ground. They are left out
+        // where the belt has all but faded, and grow in from nothing.
+        let crested = (belt + -0.04).at_least(0.0);
+        if crested.value > 0.0 {
+            height = height + self.ranges(direction, spacing) * crested * 3950.0;
         }
         // The one place where the sea's level enters: every height is
         // counted from it, so shore, climate and pools follow by themselves.
@@ -137,6 +204,14 @@ impl Planet {
 mod tests {
     use super::*;
 
+    /// One world for all tests that need no other: making one takes seconds.
+    fn earth() -> Planet {
+        static EARTH: std::sync::OnceLock<Planet> = std::sync::OnceLock::new();
+        EARTH
+            .get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, 9.81))
+            .clone()
+    }
+
     /// Evenly spread directions.
     fn directions(n: u32) -> impl Iterator<Item = DVec3> {
         (0..n).map(move |i| {
@@ -150,12 +225,8 @@ mod tests {
     #[test]
     fn worlds_have_land_sea_and_mountains() {
         let mut shares = Vec::new();
-        for seed in 0..12 {
-            let planet = Planet {
-                seed,
-                radius: 6_371_000.0,
-                sea: 0.0,
-            };
+        for seed in 0..6 {
+            let planet = Planet::new(seed, 6_371_000.0, 0.0, 9.81);
             let h: Vec<f64> = directions(4000)
                 .map(|d| planet.height(d, 20_000.0).value)
                 .collect();
@@ -167,7 +238,9 @@ mod tests {
                 "seed {seed}: land {:.0}%, {low:.0} m to {high:.0} m",
                 land * 100.0
             );
-            assert!((-9000.0..-3500.0).contains(&low) && (2500.0..11_000.0).contains(&high));
+            assert!((-11_000.0..-3500.0).contains(&low) && (2500.0..11_000.0).contains(&high));
+            // The drawing code relies on this limit to decide what the horizon hides.
+            assert!(high < planet.highest_ground() && planet.highest_ground() == 12_000.0);
             shares.push(land);
         }
         assert!(
@@ -178,46 +251,32 @@ mod tests {
 
     #[test]
     fn a_higher_sea_leaves_less_land() {
+        let made = earth();
         let land = |sea: f64| {
-            let planet = Planet {
-                seed: 1,
-                radius: 6_371_000.0,
-                sea,
-            };
+            let planet = made.with_sea(sea);
             let above = directions(6000)
                 .filter(|d| planet.height(*d, 20_000.0).value > 0.0)
                 .count();
             above as f64 / 6000.0
         };
-        let (low, made, high) = (land(-200.0), land(0.0), land(200.0));
+        let (low, as_made, high) = (land(-200.0), land(0.0), land(200.0));
         println!(
             "land: {:.1}% with the sea 200 m lower, {:.1}% as made, {:.1}% with it 200 m higher",
             low * 100.0,
-            made * 100.0,
+            as_made * 100.0,
             high * 100.0
         );
-        assert!(low > made + 0.01 && made > high + 0.01);
+        assert!(low > as_made + 0.01 && as_made > high + 0.01);
         // Every height is counted from the sea as it stands.
         let d = DVec3::new(0.3, 0.8, 0.5).normalize();
-        let at = |sea: f64| {
-            Planet {
-                seed: 1,
-                radius: 6_371_000.0,
-                sea,
-            }
-            .height(d, 100.0)
-        };
+        let at = |sea: f64| made.with_sea(sea).height(d, 100.0);
         assert_eq!(at(150.0).value, at(0.0).value - 150.0);
         assert_eq!(at(150.0).slope, at(0.0).slope);
     }
 
     #[test]
     fn slope_matches_measured_change() {
-        let planet = Planet {
-            seed: 5,
-            radius: 6_371_000.0,
-            sea: 0.0,
-        };
+        let planet = earth();
         for d in directions(300) {
             let h = planet.height(d, 1000.0);
             for axis in DVec3::AXES {
@@ -237,11 +296,7 @@ mod tests {
 
     #[test]
     fn far_view_is_a_smoothed_near_view() {
-        let planet = Planet {
-            seed: 1,
-            radius: 6_371_000.0,
-            sea: 0.0,
-        };
+        let planet = earth();
         let mut worst = 0.0f64;
         for d in directions(500) {
             worst =

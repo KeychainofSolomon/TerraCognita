@@ -172,13 +172,14 @@ impl Default for Config {
 }
 
 impl Config {
-    /// The world these settings describe.
+    /// The world these settings describe. Working it out takes a few seconds.
     pub fn world(&self) -> tc_worldgen::Planet {
-        tc_worldgen::Planet {
-            seed: self.planet.seed,
-            radius: self.planet.radius,
-            sea: self.sea.level,
-        }
+        tc_worldgen::Planet::new(
+            self.planet.seed,
+            self.planet.radius,
+            self.sea.level,
+            self.planet.gravity,
+        )
     }
 
     /// Reads and checks settings. Errors are written for a person, not a programmer.

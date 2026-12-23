@@ -19,8 +19,6 @@ pub const MORPH_END: f64 = 0.95;
 pub const MORPH_START: f64 = 0.75;
 /// Work starts this much before a patch could be shown.
 const HEAD_START: f64 = 1.15;
-/// Highest mountains to allow for when deciding what is behind the horizon.
-const HIGHEST_GROUND: f64 = 12_000.0;
 /// Seconds in which late detail grows into place instead of popping up.
 const FADE_SECONDS: f64 = 0.4;
 
@@ -79,11 +77,11 @@ pub struct Streamer {
 impl Streamer {
     pub fn new(planet: Planet, settings: Settings) -> Self {
         Self {
+            workers: Workers::start(planet.clone(), settings.workers),
             planet,
             settings,
             quality: settings.quality,
             known: HashMap::new(),
-            workers: Workers::start(planet, settings.workers),
             frame: 1,
         }
     }
@@ -120,6 +118,7 @@ impl Streamer {
         let mut walk = Walk {
             camera: camera.0,
             radius: self.planet.radius,
+            highest: self.planet.highest_ground(),
             quality: self.quality,
             max_level: self.settings.max_level,
             frame: self.frame,
@@ -196,6 +195,8 @@ impl Streamer {
 struct Walk<'a> {
     camera: DVec3,
     radius: f64,
+    /// Highest mountains to allow for when deciding what is behind the horizon.
+    highest: f64,
     quality: f64,
     max_level: u8,
     frame: u64,
@@ -279,7 +280,7 @@ impl Walk<'_> {
         let dip = |height: f64| (self.radius / (self.radius + height.max(0.0))).acos();
         let height = self.camera.length() - self.radius;
         let own = 2.0 * (k.reach / (2.0 * self.radius)).min(1.0).asin();
-        k.center.angle_between(self.camera) > dip(height) + dip(HIGHEST_GROUND) + own
+        k.center.angle_between(self.camera) > dip(height) + dip(self.highest) + own
     }
 }
 
@@ -288,11 +289,9 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const PLANET: Planet = Planet {
-        seed: 1,
-        radius: 6_371_000.0,
-        sea: 0.0,
-    };
+    /// One world for all tests: making one takes seconds.
+    static PLANET: std::sync::LazyLock<Planet> =
+        std::sync::LazyLock::new(|| Planet::new(1, 6_371_000.0, 0.0, 9.81));
 
     fn settings() -> Settings {
         Settings {
@@ -323,7 +322,7 @@ mod tests {
     /// What is drawn must cover the ground exactly once: no gaps, no overlaps.
     #[test]
     fn drawn_patches_cover_the_ground_once() {
-        let mut s = Streamer::new(PLANET, settings());
+        let mut s = Streamer::new(PLANET.clone(), settings());
         for height in [9.0e6, 2.0e5, 5.0e3] {
             let camera = above(height);
             let plan = settle(&mut s, camera);
@@ -347,7 +346,7 @@ mod tests {
     #[test]
     fn detail_is_finest_below_the_camera_and_old_ground_is_forgotten() {
         let mut s = Streamer::new(
-            PLANET,
+            PLANET.clone(),
             Settings {
                 max_patches: 900,
                 ..settings()
@@ -377,7 +376,7 @@ mod tests {
     /// for the finer one to have taken the coarser one's shape there.
     #[test]
     fn finer_patches_match_coarser_neighbours() {
-        let mut s = Streamer::new(PLANET, settings());
+        let mut s = Streamer::new(PLANET.clone(), settings());
         let camera = above(300.0);
         let plan = settle(&mut s, camera);
         let drawn: HashMap<PatchId, Shown> = plan.draw.iter().map(|d| (d.id, *d)).collect();

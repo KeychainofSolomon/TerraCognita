@@ -45,7 +45,7 @@ impl Workers {
         });
         let (send, done) = channel();
         for i in 0..count.max(1) {
-            let (shared, send) = (shared.clone(), send.clone());
+            let (shared, send, planet) = (shared.clone(), send.clone(), planet.clone());
             std::thread::Builder::new()
                 .name(format!("worldgen {i}"))
                 .spawn(move || work(planet, &shared, &send))

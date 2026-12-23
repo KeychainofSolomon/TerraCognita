@@ -2,6 +2,37 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.17.0: the ground moves onto the plates
+
+Agreed on 23 December 2026. Until now the plates were numbers and a flat map, and the ground was layered noise arranged to look like continents. Every seed gives a different world after this.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | No gaps at plate edges | The lean of the crust is blended across a boundary; a trench gets a wall on either side that meet at the bottom | Test: across any boundary the plates' height changes by no more than a few hundred metres over a short step |
+| 2 | Atlas | `atlas.rs`: once per world, the plates on a grid over the six faces (about 26 km at Earth's size): crust, relief, mountain-building, volcanic, core; read with smooth interpolation, with slopes. History through time will be kept here later | Tests: same seed, same atlas; time to build reported |
+| 3 | Terrain from the atlas | `Planet::new` builds the atlas; `Planet::height` takes large shapes from it and keeps coast detail, crests, hills and rolling ground as noise steered by it | Tests: land share, slope against measured change, far view against near view |
+| 4 | The same on every computer | `libm` for every function in the plates whose result may differ between machines | Heights checksum agrees on the build server |
+| 5 | Height limit from gravity | `Planet::highest_ground` replaces the two fixed limits of 12 km | Test in streaming |
+| 6 | Speed | `--speed-test` before and after | Reported |
+| 7 | Look | Pictures from orbit and ground, several seeds | Shown, weak spots named |
+
+Not in this step: volcano cones, liquids in hollows, rivers, settings for the plates.
+
+**Results**
+
+- **Plate edges.** The lean of the crust is evened out near a boundary, both sides judge each other's crust at the same two places, a trench has two walls and is cut only into ocean floor, and a rift forms only where continent is torn on both sides. Across 996 boundary crossings of 1 km in six worlds: half change by under 1 m, 95 in 100 by under 48 m, the worst by 1,623 m. Both sides now agree on the kind of meeting in 98% of crossings (93% before).
+- **Atlas.** `atlas.rs`: 384 squares along each face, five values a point (crust, relief, mountain-building, volcanic, core), each point an average of five places so nothing finer than the grid is kept by chance; read through smooth curves with exact slopes. Built on all processor cores: 4.1 s on the two cores of the development machine. Against the plates themselves: half of all places within 1 m, nine in ten within 10 m. Where two faces meet, the largest step is 0.4 mm.
+- **Terrain.** `Planet::new(seed, radius, sea, gravity)` builds plates and atlas; a planet is no longer a bare pair of numbers. `Planet::height` takes crust and relief from the atlas, adds finer coasts to the crust, and steers crests, hills and rolling ground by the atlas: crests in chains where plates build mountains, worn ground on old cores. One rule (`Plates::plain`) gives ocean floor, shelf, shore and lowland for plates and terrain alike. Island arcs stand high in stretches and stay under water between them.
+- **Numbers over six seeds:** land 26 to 30% of the surface; deepest point about 8,900 m; highest 4,970 to 7,940 m. Sea 200 m lower: 35.5% land; as made: 27.0%; 200 m higher: 14.9%. That last step is larger than on Earth: too much of the land lies under 200 m.
+- **Same on every computer.** Every function in the plates whose result may differ between machines now comes from `libm`. Generator version 5; heights checksum `0x8b83_49fd_5d26_8580`. Whether the build server gets the same number is seen when the build finishes.
+- **Height limit.** `Planet::highest_ground` (12 km at Earth's gravity, more where gravity is weaker) replaces the two fixed limits. Tested only that no ground of six Earth-gravity worlds exceeds it; no low-gravity world was drawn.
+- **Speed.** Making one patch, same three places, last version against this: 16 to 21 ms against 18 to 22 ms in mountains; 13 to 18 ms against 14 to 17 ms elsewhere. So a patch costs what it did. The travelling test on one worker: horse and car always in time; race car late in 364 of 594 frames, where it was in time before. Its route now crosses a mountain belt, where patches cost the most, and mountain country is wider than it was; whether that is the whole reason was not established.
+- **Look, on pictures of four worlds:** continents with shelves, mountain belts as chains with lower country between, island chains, a narrow sea in a rift. From the ground at the foot of the highest range of world 1: a dry high plain at 4,000 m with snow-covered chains behind it.
+- **Weak, seen or known:** the first try gave mountain belts as flat white slabs, cured by a lower swell and chains; belts are still broad and rather even in width. Snow ends in blocky edges from orbit. Changing the seed in the panel now stalls the program for the seconds the atlas takes. The four check views and the viewpoints point at the places of the old world. Volcanoes are smooth domes at the atlas's grain, with no cones or craters. Slopes can kink faintly along the twelve edges of the faces; not looked for on a picture. The sun's reflection from orbit is grainy, as before; next.
+- Checked: format, lint, all tests with a graphics device, the windowed self-test.
+
 ## 0.16.1: sea level, plates from the seed, giant volcanoes
 
 Asked: a way to set the water level, and a mountain like Olympus on Mars. Also asked whether every seed has plate lines of its own; that was never tested.
