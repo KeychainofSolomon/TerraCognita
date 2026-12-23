@@ -28,6 +28,7 @@ pub enum Subsystem {
     Waves = 9,
     Moon = 10,
     Weather = 11,
+    Plates = 12,
 }
 
 /// The seed for one part of one world.
