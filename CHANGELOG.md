@@ -2,6 +2,21 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.9.0: biomes and pixel textures for the ground
+
+Asked for: pixel textures for terrain, and a simplified but intuitive way to make biomes feel distinct as on Earth: a dominant biome in broad strokes that contains smaller ones ("arctic desert", "equatorial swamp"). Of the four retro attempts, "Crunch" is liked; its colouring is still open.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Zone: the broad stroke | Warmth from latitude and height gives Arctic, Boreal, Temperate, Subtropical or Equatorial | Zones lie in belts, bent by mountains |
+| 2 | Cover: what lies within | Rain (wet equator, dry belts near 30 degrees, wet near 50, dry poles, patchy) and the lie of the land give Ice, Rock, Desert, Steppe, Grassland, Forest or Swamp. Ragged edges put pockets of one cover inside another | Every zone shows several covers |
+| 3 | Names | Zone and cover together name a place; the panel shows where the camera is. Processor and graphics card use the same formulas (`biome.rs` and `planet.wgsl`) | Tests: poles are arctic, the equator is not; many combinations occur |
+| 4 | Pixel textures | Squares fixed to the world ("texels"), each with one of a few shades of its biome's colour. They double in size with distance. Each cover has its own pattern by formula: tufts, clumps, dune stripes, pools, layers, cracks | Visible on the ground in "Crunch" |
+
+**Not real climate yet:** winds, rain shadow and rivers belong to Phase 3. Warmth and rain are two numbers per place; Phase 3 replaces how they are worked out and nothing else.
+
 ## 0.8.0: the retro look, four attempts
 
 The hatching of 0.7.0 was judged and rejected: it reads as a filter over a smooth picture. The target is now named by three games: the vibrancy of Queen's Domain, and a style near Return of the Obra Dinn and the first Deus Ex. What those share is the picture of early 3D hardware, made on purpose: few pixels, few colours, dither between them, hard light.
