@@ -2,6 +2,23 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Benchmark of 0.23.1, and a wrong reading put right
+
+From the development PC, 23 December 2026, 1600 x 900. Graphics card, average:
+
+| | Direct3D 12 | Vulkan | Plants drawn | Calls for plants |
+|---|---|---|---|---|
+| Landing | 23.0 ms | 9.9 ms | 6,100 to 6,800 | about 290 |
+| Car | 32.8 ms | 13.9 ms | 38,500 | 1,207 |
+| Low jet | 39.9 ms | 16.4 ms | 8,500 to 8,800 | about 650 |
+| Stormy sea | 5.6 ms | 3.9 ms | 0 | 0 |
+
+**What 0.23.1 said about cost was wrong in two places.** It read the first benchmark as "the gap between Direct3D 12 and Vulkan comes with the plants" and suspected the number of calls. This run counts both, and neither holds: the dearest stretch, the low jet, draws the fewest plants of the three over land, a quarter of what the car draws, in half the calls. Time does not follow plants. What the three stretches over land share, and the sea lacks, is the painted ground. That is what the astronomical line had already measured on its own branch: what lies on the ground cost 9.0 ms under Direct3D 12 and 2.2 ms under Vulkan.
+
+So: the two passes of 0.23.2 may gain little, and "fewer calls" is struck from the list until something points to it. The benchmark of 0.24.0 has a line "Without plants" and one "Without what lies on the ground", which settle it.
+
+Unchanged from 0.22.0 to 0.23.1 within what one run can show (car, Vulkan: 13.87 and 13.92 ms): neither the culling nor the far layer of grass nor the earth moved the total.
+
 ## 0.24.0: the astronomical line joined
 
 On 23 December 2026 the owner reported the `astronomy` branch pushed and asked for it to be checked. It was: 24 commits ahead of `main`, all by the project's one author, already joined with `main` up to 0.23.1, its build green.
