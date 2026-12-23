@@ -2,6 +2,24 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.8.0: the retro look (planned, not started)
+
+The hatching of 0.7.0 was judged and rejected: it reads as a filter over a smooth picture. The target is now named by three games: the vibrancy of Queen's Domain, and a style near Return of the Obra Dinn and the first Deus Ex. What those share is the picture of early 3D hardware, made on purpose: few pixels, few colours, dither between them, hard light.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | A second step over the finished picture | The world is drawn into a small picture first (for example 480 lines high), then enlarged to the screen with hard pixel edges. This is the piece every one of those games has, and 0.7.0 lacked | Edges of mountains and coasts are blocky, as intended |
+| 2 | Few colours, with dither | Each colour is rounded to a small set (first: 32 steps per channel, later a chosen palette per look). An ordered pattern (Bayer, as in Obra Dinn) decides the rounding, so gradients become patterns of dots | Sky and haze show dither instead of smooth bands |
+| 3 | Hard light, strong colour | Light in two or three flat steps; more colour, not less; black shade | Compared against the seven looks |
+| 4 | Ink lines, optional | Edges found in depth in the same second step | Outlines around mountains against the sky |
+| 5 | The hatching of 0.7.0 | Removed, unless the dither turns out to need it | |
+
+**Cost:** drawing fewer pixels makes the first step cheaper; the second step is a few operations per screen pixel. To be measured.
+
+**Open question:** dither fixed to the screen shimmers when the view turns. At many colours this is mild, and part of the look; if it disturbs, the pattern is turned with the view as Obra Dinn did.
+
 ## 0.7.0: the drawn look, first half
 
 Asked for: a gritty, drawn look, made by mathematics alone (no generated images), and not a cartoon filter. Looked at first: real-time hatching with nested strokes (Praun and others, 2001), the dither of Return of the Obra Dinn and how it was made to hold still, and the outlines of Sable and other Moebius-style renderers (edges found in depth and surface direction after drawing).
