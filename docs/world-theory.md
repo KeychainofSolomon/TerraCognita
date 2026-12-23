@@ -95,6 +95,14 @@ So how much black a city shows tells its health, and the shape of the black tell
 
 **What the engine must record for every place**, from the plate history: which plate it belongs to and where it was when the cities stood; the age of its crust and whether it is an old stable core; whether a rift, a fault or a collision passed through it; when it lay under ice or sea; which climates it drifted through; whether it has limestone. A ruin's state is then worked out, not placed by hand.
 
+## The moon's history
+
+Decided on 23 December 2026, and newer than what the section on the sky says about a strike.
+
+The moon was whole for most of the world's history and was not struck. Its orbit became unstable and was drawn out into a long oval; at each close pass the planet's pull stretched it, from a ball to an egg to an egg with a waist, until the waist pinched off into two or three bodies and a trail of rubble. Its inside melted from the kneading, and the planet felt vast tides. The broken look belongs to the time just after. Through the ages since, the large pieces pulled themselves round, the small ones stayed lumpy, and the rubble thinned to a faint ring: today the sky holds several lesser moons, each on a sound orbit, two of which may share one. Life on them developed after the break.
+
+This is worked on as its own line; see `working-together.md`. Until it is merged, the program still shows the older, struck moon.
+
 ## Weather
 
 Weather is not simulated step by step. The rules that such simulations obey are applied directly, from the planet's own numbers, so that any moment can be asked for without the ones before it (`weather.rs`).
