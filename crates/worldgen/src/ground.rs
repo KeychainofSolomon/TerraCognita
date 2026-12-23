@@ -308,7 +308,9 @@ pub const LAYERS: &[Layer] = &[
         name: "mangrove",
         stand: Stand::Shore,
         ranges: &[
-            below(Height, 1.5, 4.5),
+            // The ground that the tide covers and bares: its feet stand in
+            // water when the tide is in.
+            between(Height, -1.0, -0.3, 1.2, 2.5),
             LEVEL,
             above(Rain, 0.18, 0.34),
             above(Warmth, 13.0, 17.0),
