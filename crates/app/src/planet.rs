@@ -10,6 +10,7 @@ use tc_render::{
     PlanetRenderer, SeaWave, wgpu,
 };
 use tc_streaming::{Plan, Settings, Streamer};
+use tc_worldgen::heavens::sun::{Sun, SunSettings};
 use tc_worldgen::heavens::{self, Heavens, Sky};
 use tc_worldgen::waves::{WaveField, weight};
 use tc_worldgen::weather::{self, StormKind, Weather};
@@ -294,6 +295,7 @@ impl PlanetWorld {
         Conditions {
             sun: self.sky.sun,
             sun_radius: (self.heavens.sun_size() * self.sky_size) as f32,
+            sun_look: self.sun_view(),
             sky_size: self.sky_size as f32,
             squares: self.squares,
             weather: self.weather_view(),
@@ -324,6 +326,24 @@ impl PlanetWorld {
             seconds: self.time.rem_euclid(4096.0) as f32,
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
+        }
+    }
+
+    /// The face of the sun now, for drawing.
+    fn sun_view(&self) -> tc_render::SunView {
+        let star = Sun::new(self.planet.seed, SunSettings::default());
+        let tilt = self.heavens.settings.tilt;
+        tc_render::SunView {
+            color: glam::Vec3::new(1.0, 0.80, 0.50),
+            activity: star.activity(self.clock) as f32,
+            pole: Sun::pole(self.sky.turn, tilt).as_vec3(),
+            // One unit a day, begun anew after four years.
+            clock: (self.clock / 86_400.0).rem_euclid(1461.0) as f32,
+            spots: star
+                .spots(self.clock, self.sky.turn, tilt)
+                .iter()
+                .map(|s| (s.towards.as_vec3(), s.size as f32))
+                .collect(),
         }
     }
 

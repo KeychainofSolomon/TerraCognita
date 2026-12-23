@@ -16,6 +16,8 @@
 //!
 //! Directions use the planet's own frame: the y axis is its axis of spin.
 
+pub mod sun;
+
 use crate::seed::{Subsystem, derive, mix};
 use glam::{DMat3, DQuat, DVec3};
 use std::f64::consts::{PI, TAU};

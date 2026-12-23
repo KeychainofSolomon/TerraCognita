@@ -18,6 +18,10 @@ struct Globals {
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
     anchor: vec4f,    // camera position on the planet, repeating every 1024 m; w: pixels to one square of the ground's pattern
     ticks: vec4f,     // x: seconds for what moves on water, repeating
+    sun_look: vec4f,       // colour of the sun; w: how busy it is, 0 to 1
+    sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
+    sun_counts: vec4f,     // x: number of spots
+    spots: array<vec4f, 10>, // direction from the sun's middle; w: radius as a share of the sun's
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
     pieces: array<Piece, 8>,
     waves: array<Wave, 72>,
@@ -1366,17 +1370,14 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     daylight = sun_share(vec3f(0.0));
     let pixel = fwidth(in.dir.x) + fwidth(in.dir.y);
     let sun = dot(dir, g.sun.xyz);
-    let from_sun = length(dir - g.sun.xyz);
     let body = moon_seen(dir, pixel);
-    let disc = (1.0 - smoothstep(g.sun.w - pixel, g.sun.w + pixel, from_sun)) * (1.0 - body.a);
-    // The glow around the sun stays when the moon covers it.
-    let glare = vec3f(1.0, 0.86, 0.66) * (disc * 6.0 + pow(max(sun, 0.0), 900.0) * mix(0.25, 0.5, daylight));
     // The stars stand still while the planet turns under them.
     let fixed = vec3f(dir.x * g.misc.z + dir.z * g.misc.w, dir.y, dir.z * g.misc.z - dir.x * g.misc.w);
     let space = (stars(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
     // By day, the lit air outshines the stars, and the moon turns pale.
     let here = normalize(-c);
     let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / AIR_HEIGHT) * smoothstep(0.0, 0.2, daylight), 1.0);
+    let glare = sun_seen(dir, pixel, body.a, lit); // see sun.wgsl
     let glow = vec3f(0.42, 0.26, 0.14) * pow(max(sun, 0.0), 12.0) * lit * 0.5;
     let seen = space * (1.0 - lit) + body.rgb * body.a * (1.0 - 0.4 * lit) + glare;
     var color = seen * (1.0 - air) + air_color(up) * air + glow;
