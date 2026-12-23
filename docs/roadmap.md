@@ -79,6 +79,8 @@ AMD Radeon RX 9060 XT, 1600 x 900, 50,000 blocks, one run each. Milliseconds; lo
 
 **Decision:** Direct3D 12 stays the default. The card works equally fast in both, but frames under Vulkan are less even. Repeat the comparison when there is real terrain to draw.
 
+**Repeated on 23 December 2026 with 0.22.0** (land with plants, 1600 x 900): the card takes 31.8 ms under Direct3D 12 and 13.9 ms under Vulkan when driving, and 5.5 against 3.9 ms over the sea. Vulkan's frames were also the more even. **Vulkan is the default since 0.23.1**; Direct3D 12 is the fallback. Why Direct3D 12 falls behind where plants are drawn is not known.
+
 At 60 frames per second there are 16.7 ms per frame, so this test uses about a tenth of the room available.
 
 ## Phase 1 plan

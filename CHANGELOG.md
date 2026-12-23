@@ -15,6 +15,7 @@ Asked for on 23 December 2026: the light is "extremely bland"; at least the stan
 - **Ground mist and shafts of light**, by day and by moonlight.
 - **Plants that glow** light what is near them: the caps of the fungal forest, at night.
 - **Bark**: three pictures drawn by rule, and a row for each kind of tree.
+- Low plants, which are many and hide one another, read their shade with 9 looks at the maps where a tree takes some 45.
 - `--light-study <folder>` draws the same places at four hours; `--only` and `--style` choose among them.
 - Settings `[light] shadows`, `hollows`, `mist`; 0 turns each off. Each is a line of its own in the benchmark's cost list.
 
@@ -39,6 +40,45 @@ Asked for on 23 December 2026: the light is "extremely bland"; at least the stan
 - Direct3D 12.
 - The bark of redwood, elm, alder, mangrove, wild service tree, poinciana, swamp cypress and tree fern one by one.
 - Seeds other than 1.
+
+## 0.23.1: what the plants cost
+
+Benchmark of 0.22.0 from the development PC (23 December 2026, 1600 x 900):
+
+| | Direct3D 12 | Vulkan |
+|---|---|---|
+| Landing, graphics card | 21.7 ms | 9.1 ms |
+| Car, graphics card | 31.8 ms | 13.9 ms |
+| Low jet, graphics card | 37.7 ms | 15.2 ms |
+| Stormy sea, graphics card | 5.5 ms | 3.9 ms |
+| Ground detail late, car | 0 of 372 frames | 0 of 836 |
+
+Read: the ground keeps up with a car. Over land the card is two to two and a half times slower under Direct3D 12 than under Vulkan; over the sea, where no plants stand, the two are close. So the gap comes with the plants. Why is not known. At this size Vulkan holds 60 frames per second; at the user's 2560 wide it will not.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Vulkan becomes the default | The note of 22 December said to repeat the comparison once there is real terrain; this is that comparison. Direct3D 12 stays as the fallback | Default settings |
+| 2 | Draw nothing beyond its reach | Herbs are drawn to a fifth of the trees' distance, but were sent to the card on every fine patch and folded away there. Now a run of plants is skipped when its patch lies beyond the reach of its kind | Test of the rule; fewer plants counted |
+| 3 | Measure before guessing | The benchmark and the panel report how many plants are drawn and in how many calls | Shown in the report |
+
+| 4 | Grass ends too near, and with a ring (asked: "the grass feels like it doesnt render nearly far enough. how do other games manage this issue?", with a screenshot of yellow grass ending in a circle on duller ground) | Two faults. The grass was not the colour of the ground painted under it: to be measured on a picture from above and corrected. And 85 m is too near: a sparse layer of wide tufts on a lattice of one cell, on patches up to 32 cells, grows in from about 70 m and reaches three times as far; near herbs thin out and widen towards the end of their range, as Ghost of Tsushima's do | Measured colours inside and outside the ring; picture from above |
+
+**Result**
+
+- Colour, measured on a picture from 25 m up over a meadow (medians of red, green, blue): grass drawn near 101, 113, 60; far tufts 99, 111, 62; painted ground beyond 92, 106, 66. Before the correction the near grass was plainly brighter and yellower from the side, though from straight above the two already agreed within 2%: grass seen from the side shows its bright upper parts. Low plants are now 0.80 as bright, with less difference between foot and tip, the ground's own lighting, and little light coming through them.
+- Reach: grass is drawn to about 250 m where it was 85 m. Seen on that picture; the change-over from near tufts to far ones at about 70 m does not show on it.
+- Checks: fmt, clippy, all tests with a graphics card required, the windowed self-test.
+
+**Not checked**
+
+- Colour against the sun, at low sun, at night, in other climates and through the retro looks: measured at one place at two in the afternoon.
+- The cost of the far layer and what the culling saves: the build machine has no graphics card. The next benchmark reports plants drawn and calls.
+- The change-over while moving: whether tufts are seen to pop.
+- Why Direct3D 12 is slow where plants are drawn.
+
+Not planned yet, because unmeasured: making a plant's pixels cheaper (each pays for the shadow of clouds, and nothing hidden is skipped where leaves are cut out).
 
 ## 0.23.0: earth, with green as a thin cover over it
 

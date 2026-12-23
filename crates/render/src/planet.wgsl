@@ -894,7 +894,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let relief = mix(1.0, 14.0, smoothstep(1.0e5, 4.0e6, distance));
     let real = normalize(in.normal);
     let n = normalize(up + (real - up) * relief);
-    let light = shaded(lamps_at(up, clear), in.rel, max(in.height + in.tide, 0.0), real, false);
+    let light = shaded(lamps_at(up, clear), in.rel, max(in.height + in.tide, 0.0), real, false, false);
     let small = lamp_light(in.rel, n, 0.0);
     let lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base + small;
 
@@ -1096,14 +1096,30 @@ fn plant_point(corner: vec4f, place: vec4f, turn: f32, kept: vec2f) -> PlantPoin
     // painted ones take over.
     // Each as far as its kind is drawn: herbs near, bushes further, trees furthest.
     let far = g.ticks.y * kept.x;
-    var grown = 1.0 - smoothstep(0.8 * far, far, length(foot));
+    let away = length(foot);
+    var grown = 1.0 - smoothstep(0.8 * far, far, away);
+    // Low plants are fewer and wider the further off they stand: half of
+    // them give up over the outer part of their range, and those that stay
+    // spread to fill the room. Nobody can tell them apart from there.
+    var wide = 1.0;
+    if (kept.x < 0.3) {
+        let lot = fract(turn * 0.159155 * 7.0);
+        grown = 1.0 - smoothstep(0.8, 1.0, away / (far * mix(0.55, 1.0, lot)));
+        wide = mix(1.0, 1.45, smoothstep(0.35, 0.9, away / far));
+    }
+    if (kept.y > 1.5) {
+        // The far layer of grass: one wide tuft where near ones stood
+        // sixteen to the cell. It grows in as they give up.
+        wide = 3.6;
+        grown *= smoothstep(0.10, 0.19, away / g.ticks.y);
+    }
     // A climber's leaves are there only on a plant that carries one.
     if (corner.w >= 6.5 && kept.y < 0.5) {
         grown = 0.0;
     }
     let tall = place.w * grown;
     // The foot goes a little into the ground, which is not level.
-    var rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    var rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x * wide + up * corner.y + z * corner.z * wide) * tall;
     rel += sway(foot, up, corner, place.w, turn) * grown;
     return PlantPoint(rel, x, up);
 }
@@ -1219,6 +1235,13 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         }
         c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
         wrap = 0.35;
+        let low = in.tall < 3.0 && in.part < 6.5;
+        if (low) {
+            // Low plants are the cover that the ground is painted with, and
+            // are to look it: as bright as the paint, seen from the side as
+            // from above. Measured against the painted ground on pictures.
+            c *= 0.80 / mix(0.72, 1.12, in.own.y) * mix(0.90, 1.04, in.own.y);
+        }
         if (card) {
             c *= 0.55 + 0.75 * leaf.r;
             // A crown takes the light as one body: a spray is lit by where
@@ -1228,9 +1251,14 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             // Light from behind comes through the leaves, yellower.
             through = max(dot(-n, sun), 0.0) * 0.6 * vec3f(1.30, 1.00, 0.50);
             n = normalize(mix(n, body, 0.65));
-            if (in.tall < 3.0 && in.part < 6.5) {
+            wrap = 0.5;
+            if (low) {
                 // Low plants take the light as the ground they cover does.
-                n = normalize(mix(n, up, 0.75));
+                n = normalize(mix(n, up, 0.85));
+                wrap = 0.12;
+                // And little light comes through them: against the sun a
+                // meadow would turn yellow where the paint stays green.
+                through *= 0.3;
             } else if (in.part >= 6.5) {
                 // A climber is no part of the crown: it takes the light as
                 // the trunk it covers.
@@ -1239,10 +1267,9 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
                     n = reflect(n, up) * -1.0;
                 }
             }
-            wrap = 0.5;
         }
     }
-    let light = shaded(lamps_at(up, clear), in.rel, height_of(in.rel), n, card);
+    let light = shaded(lamps_at(up, clear), in.rel, height_of(in.rel), n, card, in.tall < 3.0);
     through *= light.sun;
     // An edge against the light glows: it parts dark from dark.
     let edge = pow(1.0 - max(dot(n, to_eye), 0.0), 3.0) * 0.35;

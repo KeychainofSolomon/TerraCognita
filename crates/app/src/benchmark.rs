@@ -139,6 +139,8 @@ pub struct Part {
     pub frame_ms: Vec<f32>,
     pub gpu_ms: Vec<f32>,
     pub late: usize,
+    /// Plants drawn and the calls that drew them, added up over all frames.
+    pub plants: (usize, usize),
     /// The longest frame, and when it came, in seconds since the part began.
     pub longest: (f32, f64),
     pub began: Option<std::time::Instant>,
@@ -207,6 +209,11 @@ impl Run {
             text += &format!(
                 "    Ground detail   late in {} of {frames} frames\n",
                 p.late
+            );
+            text += &format!(
+                "    Plants          average {} drawn in {} calls\n",
+                p.plants.0 / frames.max(1),
+                p.plants.1 / frames.max(1)
             );
         }
         text += "  What costs what, standing still at the end of the flight\n";

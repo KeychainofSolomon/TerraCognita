@@ -203,26 +203,38 @@ fn plant_shade_quick(rel: vec3f) -> f32 {
     return textureSampleCompareLevel(plant_maps, plant_test, at.xy, 1, at.z);
 }
 
+// And for low plants: four looks at the coarse map.
+fn plant_shade_low(rel: vec3f) -> f32 {
+    let far = length(rel);
+    if (shades.which.y <= 0.0 || far > shades.reach.y) { return 1.0; }
+    let at = on_map(1, rel);
+    var sum = 0.0;
+    for (var i = 0; i < 4; i++) {
+        sum += textureSampleCompareLevel(plant_maps, plant_test, at.xy + on_disc(i, 4.0) * 0.4 / (2.0 * shades.reach.y), 1, at.z - 0.0002);
+    }
+    return mix(sum / 4.0, 1.0, smoothstep(0.78, 0.98, far / shades.reach.y));
+}
+
 // Share of the sky that no plant covers, over a circle of a few metres.
-fn overhead(rel: vec3f) -> f32 {
+fn overhead(rel: vec3f, looks: i32) -> f32 {
     let far = length(rel);
     if (shades.which.y <= 0.0 || far > shades.reach.y) { return 1.0; }
     let up = normalize(-g.center.xyz);
     let at = on_map(2, rel + up * 1.2);
     var sum = 0.0;
-    for (var i = 0; i < 10; i++) {
-        sum += textureSampleCompareLevel(plant_maps, plant_test, at.xy + on_disc(i, 10.0) * 5.5 / (2.0 * shades.reach.y), 2, at.z);
+    for (var i = 0; i < looks; i++) {
+        sum += textureSampleCompareLevel(plant_maps, plant_test, at.xy + on_disc(i, f32(looks)) * 5.5 / (2.0 * shades.reach.y), 2, at.z);
     }
-    return mix(sum / 10.0, 1.0, smoothstep(0.70, 0.98, far / shades.reach.y));
+    return mix(sum / f32(looks), 1.0, smoothstep(0.70, 0.98, far / shades.reach.y));
 }
 
 // How much of the sky's light reaches a place: less in valleys, less under trees.
-fn sky_share(rel: vec3f) -> f32 {
+fn sky_share(rel: vec3f, low: bool) -> f32 {
     if (shades.which.w <= 0.0) { return 1.0; }
     var open = 1.0;
     if (shades.which.z > 0.0) {
         var counted = 0;
-        for (var k = 0; k < 6 && counted < 3; k++) {
+        for (var k = 0; k < 6 && counted < select(3, 1, low); k++) {
             let m = shades.land[k];
             let at = vec2f(dot(m.x.xyz, rel) + m.x.w, dot(m.y.xyz, rel) + m.y.w);
             let inside = 1.0 - smoothstep(0.80, 0.96, max(abs(at.x), abs(at.y)));
@@ -234,28 +246,31 @@ fn sky_share(rel: vec3f) -> f32 {
             }
         }
     }
-    let trees = mix(0.85, 1.0, overhead(rel));
+    let trees = mix(0.85, 1.0, overhead(rel, select(10, 4, low)));
     return mix(1.0, open * trees, shades.which.w);
 }
 
 // Sun, moon and sky at a place after all that stands in their way. The soft
 // rim of a shadow takes a colour of its own, if the look has one.
-// `thin` things, as leaves, are also lit from behind.
-fn shaded(all: SeaLight, rel: vec3f, height: f32, n: vec3f, thin: bool) -> SeaLight {
+// `thin` things, as leaves, are also lit from behind. `low` plants are many
+// and hide one another: theirs is read with a few looks only.
+fn shaded(all: SeaLight, rel: vec3f, height: f32, n: vec3f, thin: bool, low: bool) -> SeaLight {
     var out = all;
     let distance = length(rel);
     if (shades.lamp.w > 0.0) {
         let lamp = shades.lamp.xyz;
         var share = 1.0;
         if (thin || dot(n, lamp) > -0.35) {
-            share = land_shade(rel, height, lamp, select(20, 14, distance > 4.0e3));
-            if (share > 0.0) { share *= plant_shade(rel, n); }
+            share = land_shade(rel, height, lamp, select(select(20, 14, distance > 4.0e3), 7, low));
+            if (share > 0.0) {
+                if (low) { share *= plant_shade_low(rel); } else { share *= plant_shade(rel, n); }
+            }
         }
         let rim = 4.0 * share * (1.0 - share) * g.look[15].w;
         let kept = mix(1.0, share, shades.lamp.w);
         let hue = mix(vec3f(1.0), g.look[15].rgb, rim * shades.lamp.w);
         if (shades.which.x > 0.5) { out.moon *= kept * hue; } else { out.sun *= kept * hue; }
     }
-    out.base *= sky_share(rel);
+    out.base *= sky_share(rel, low);
     return out;
 }

@@ -1341,6 +1341,9 @@ pub struct Plant {
     pub tint: f32,
     /// A climber grows up its trunk.
     pub clad: bool,
+    /// A tuft of the far layer of grass: drawn wide, and only from some
+    /// way off, where single tufts can no longer be told apart.
+    pub far: bool,
 }
 
 impl Plant {
@@ -2742,6 +2745,14 @@ const HERBS: Lattice = Lattice {
     spacing: 0.0,
     salt: 0x4e2b,
 };
+/// The far layer of grass: one wide tuft to a cell.
+const FAR: Lattice = Lattice {
+    cell: 4,
+    spacing: 0.0,
+    salt: 0xfa57,
+};
+/// How far the far layer is drawn, as a share of the distance that trees are.
+pub const FAR_REACH: f32 = 0.6;
 /// Metres that the trees of the canopy keep clear of a giant's middle.
 const ROOM_FOR_A_GIANT: f32 = 6.5;
 
@@ -3086,6 +3097,7 @@ impl Site<'_> {
                 rain: self.climate.rain,
                 tint: own.lots[1],
                 clad,
+                far: false,
             });
         }
         None
@@ -3094,7 +3106,10 @@ impl Site<'_> {
     /// A bush or a herb, if a candidate has kept this place. These grow on
     /// open ground and under trees, and in marshes; never on a cover that
     /// has no plants of its own, such as glass, salt, snow or bare rock.
-    fn low(&self, own: &Candidate, storey: Storey) -> Option<Plant> {
+    ///
+    /// With `far`, only grasses are chosen: they are the far layer, which
+    /// carries a meadow on beyond where its herbs are drawn one by one.
+    fn low(&self, own: &Candidate, storey: Storey, far: bool) -> Option<Plant> {
         if self.height < 1.0 || self.steep > 0.8 {
             return None;
         }
@@ -3117,6 +3132,9 @@ impl Site<'_> {
             _ => room,
         };
         let mut fits = self.fits(on, storey, pool);
+        if far {
+            fits.retain(|(k, _)| KINDS[*k].leaf == Picture::Blades);
+        }
         if on == Stand::Floor {
             // Grass is the cover that the ground is painted with: it stands
             // where that cover lies, and hardly where the earth shows.
@@ -3157,6 +3175,7 @@ impl Site<'_> {
             rain: self.climate.rain,
             tint: own.lots[1],
             clad: false,
+            far,
         })
     }
 }
@@ -3293,7 +3312,7 @@ pub fn stand(
         if !inside(place) || !clear(place, &trunks, 1.2) || !clear(place, &giants, 3.5) {
             continue;
         }
-        if let Some(plant) = site(place).low(&own, Storey::Brush) {
+        if let Some(plant) = site(place).low(&own, Storey::Brush, false) {
             plants.push(plant);
         }
     }
@@ -3303,12 +3322,23 @@ pub fn stand(
             if !inside(place) {
                 continue;
             }
-            if let Some(plant) = site(place).low(&own, Storey::Herb) {
+            if let Some(plant) = site(place).low(&own, Storey::Herb, false) {
                 plants.push(plant);
             }
         }
     }
-    plants.sort_by_key(|p| p.shape);
+    // And the far layer of grass, on ground one step coarser too.
+    if cells <= FULL_WITHIN {
+        for (place, own) in kept(&FAR, seed, id, wide, 0) {
+            if !inside(place) {
+                continue;
+            }
+            if let Some(plant) = site(place).low(&own, Storey::Herb, true) {
+                plants.push(plant);
+            }
+        }
+    }
+    plants.sort_by_key(|p| (p.far, p.shape));
     plants
 }
 
@@ -3772,7 +3802,8 @@ mod tests {
             patch.plants.len()
         );
         assert!(found * 10 >= patch.plants.len() * 9);
-        assert!(children.abs_diff(patch.plants.len()) * 10 <= patch.plants.len());
+        let own = patch.plants.iter().filter(herb).count();
+        assert!(children.abs_diff(own) * 10 <= own, "{children} {own}");
     }
 
     #[test]

@@ -677,7 +677,7 @@ mod tests {
     /// once, by less than one point; this walk stays within one.)
     #[test]
     fn shadows_do_not_crawl_when_walking() {
-        let eye = DVec3::new(4_000_010.0, 3_000_010.0, 3_900_000.0);
+        let eye = DVec3::new(4_000_010.0, 3_000_010.0, 3_900_010.0);
         let towards = DVec3::new(0.3, 0.8, 0.5).normalize();
         let tree = eye + DVec3::new(3.0, -2.0, 5.0);
         let within = |eye: DVec3| {
