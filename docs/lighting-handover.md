@@ -2,7 +2,7 @@
 
 23 December 2026. Not to be merged into `main` yet: its cost on the development PC is unmeasured.
 
-**Started from** `astronomy` at `c7b26fb`, joined with `main` up to `b09d2bc` (0.23.1). So the air by formula, true brightness, the glow, the new sun, the moons and the sheet clouds of `astronomy` are all in it, as far as they were pushed. Not in it: `main`'s `f21e5e6` (plants in two passes), and anything of `astronomy` after `c7b26fb`, which was not on the server.
+**Started from** `astronomy` at `c7b26fb`, joined with `main` up to `b09d2bc` (0.23.1). So the air by formula, true brightness, the glow, the new sun, the moons and the sheet clouds of `astronomy` are all in it, as far as they were pushed. Not in it: `main`'s `f21e5e6` (plants in two passes). Nor in it: what `astronomy` gained after `c7b26fb`. *Corrected: this page first said that nothing newer was on the server. It was; the copy here followed `main` only and did not see it. The branch `lighting-joined` holds it.*
 
 It covers steps 3, 4 and 5 of the light in `astronomy.md`. Please do not build those again.
 
@@ -20,3 +20,19 @@ It covers steps 3, 4 and 5 of the light in `astronomy.md`. Please do not build t
 **To keep when joining:** the scene's fragment functions return `keep_far(distance)` in alpha, and the sky returns 0. Light on a surface goes through `shaded(lamps_at(...), ...)`. Group 3 belongs to the shade; in group 2, numbers 3 to 5 belong to the mist, 6 and 7 to bark.
 
 **Tested:** the shadow of a mountain against plain geometry, 819 of 824 places right (`crates/app/tests/shadows.rs`). **Not checked:** cost on the PC, motion, Direct3D 12. More in `CHANGELOG.md`.
+
+## The join, checked by eye
+
+23 December 2026, `lighting-joined` at `82f5f3b` against `lighting`: eleven pictures of 1600 x 900 through Crunch and Gloaming, the same places and moments, on a software renderer with Vulkan.
+
+| Pictures | Difference |
+|---|---|
+| Fungal forest at night; valley at night; slope in the morning and at dusk | None, to the last pixel |
+| Wood at noon and by moonlight; valley at noon; trunks of ash, sequoia and willow | At most one pixel in ten thousand by more than 8 steps of 255; none by more than 15 |
+| Valley at dusk | 1.1% of pixels by more than 8 steps, strewn evenly, none that the eye finds. Likely the sun's spots, which have a seed of their own since the join, and through them the eye's opening |
+
+Shadows of plants and land, hollows, mist, sunbeams, bark and sky are as they were. Nothing had to be changed.
+
+**When taking such pictures:** `--light-study` looks for each hour from where the last picture left the clock. The same picture asked for in another list falls on another day, with other clouds. Compare only runs with the same `--only`.
+
+**Not checked:** the other looks and styles, the other ways of drawing the ground, motion, Direct3D 12, speed.
