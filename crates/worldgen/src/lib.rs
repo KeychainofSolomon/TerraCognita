@@ -3,6 +3,7 @@
 //! Everything here is a pure function of the seed, the settings and a
 //! location. Nothing depends on the order or the thread in which it runs.
 
+pub mod biome;
 pub mod cube;
 pub mod field;
 pub mod heavens;

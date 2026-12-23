@@ -19,7 +19,8 @@ pub enum WorldData {
         drawn: usize,
         spacing: Option<f64>,
         waves: f64,
-        sky: SkyData,
+        biome: String,
+        sky: Box<SkyData>,
     },
     Test {
         objects: usize,
@@ -173,6 +174,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     drawn,
                     spacing,
                     waves,
+                    ref biome,
                     ref sky,
                 } => {
                     planet_controls(ui, c, seed);
@@ -207,6 +209,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         sea_state(c.wind),
                         distance(waves)
                     ));
+                    ui.label(format!("Below: {biome}"));
                     ui.label(match spacing {
                         Some(s) => format!("Ground below: a point every {}", distance(s)),
                         None => "Ground below: being made".into(),

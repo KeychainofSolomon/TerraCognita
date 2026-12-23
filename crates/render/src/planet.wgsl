@@ -247,20 +247,110 @@ fn air_color(up: vec3f) -> vec3f {
     return (g.look[2].rgb * day + g.look[3].rgb * dusk) * daylight + g.look[4].rgb;
 }
 
-fn land_color(height: f32, up: vec3f, steep: f32) -> vec3f {
-    let moss = vec3f(0.020, 0.052, 0.034);
-    let heath = vec3f(0.105, 0.078, 0.044);
-    let stone = vec3f(0.135, 0.125, 0.120);
-    let snow = vec3f(0.56, 0.57, 0.54);
-    let pole = abs(up.y);
-    var c = mix(moss, heath, smoothstep(250.0, 1500.0, height));
-    c = mix(c, stone, smoothstep(1500.0, 3000.0, height));
-    // Dry belts either side of the equator, pale northern plains.
-    let dry = smoothstep(0.22, 0.38, pole) * (1.0 - smoothstep(0.48, 0.66, pole));
-    c = mix(c, vec3f(0.20, 0.135, 0.070), dry * 0.6 * (1.0 - smoothstep(1200.0, 2600.0, height)));
-    let snow_line = mix(5600.0, -700.0, smoothstep(0.25, 0.95, pole));
-    c = mix(c, snow, smoothstep(snow_line, snow_line + 900.0, height));
-    return mix(c, stone * 0.62, steep);
+// Soft clouds of noise, from 0 to 1.
+fn billows(p: vec3f) -> f32 {
+    return blotches(p) * 0.5 + blotches(p * 2.03 + 7.1) * 0.3 + blotches(p * 4.1 + 3.3) * 0.2;
+}
+
+// Warmth in degrees and rain from 0 to 1. The same as in biome.rs; change both together.
+struct Climate {
+    warmth: f32,
+    rain: f32,
+    pocket: f32,
+};
+
+fn climate(up: vec3f, height: f32) -> Climate {
+    let lat = abs(up.y);
+    let region = billows(up * 3.0 + 40.0);
+    let pocket = billows(up * 23.0 + 90.0);
+    var c: Climate;
+    c.warmth = 30.0 - 46.0 * lat * lat - max(height, 0.0) * 0.0065 + (region - 0.5) * 5.0 + (pocket - 0.5) * 2.0;
+    let belt = 0.85 * exp(-pow(lat / 0.22, 2.0)) + 0.62 * exp(-pow((lat - 0.74) / 0.19, 2.0)) + 0.10;
+    c.rain = clamp(belt * (0.35 + 1.3 * region) + (pocket - 0.5) * 0.30, 0.0, 1.0);
+    c.pocket = billows(up * 61.0 + 12.0);
+    return c;
+}
+
+// One colour per zone, from arctic to equatorial.
+fn by_zone(warmth: f32, arctic: vec3f, boreal: vec3f, temperate: vec3f, subtropical: vec3f, equatorial: vec3f) -> vec3f {
+    var c = mix(arctic, boreal, smoothstep(-7.5, -6.5, warmth));
+    c = mix(c, temperate, smoothstep(3.5, 4.5, warmth));
+    c = mix(c, subtropical, smoothstep(14.5, 15.5, warmth));
+    return mix(c, equatorial, smoothstep(22.5, 23.5, warmth));
+}
+
+// The ground's colour: its biome, and the pattern of small squares that
+// belongs to that biome. `still` is the place from the camera, `footprint`
+// the size of a pixel on the ground.
+fn land_color(height: f32, up: vec3f, steep: f32, still: vec3f, footprint: f32) -> vec3f {
+    let here = climate(up, height);
+    let warmth = here.warmth;
+    // Squares fixed to the world, about three pixels wide: they double in
+    // size with distance, and fade where they would become too small.
+    let level = log2(max(footprint * 3.0, 0.125));
+    let fine = exp2(floor(level));
+    let place = g.anchor.xyz + still;
+    // Squares lie flat on the ground: use the two directions that run most along it.
+    var flat = place.xz;
+    if (abs(up.y) < 0.7071) {
+        if (abs(up.x) > abs(up.z)) { flat = place.zy; } else { flat = place.xy; }
+    }
+    let near = random3(vec3f(floor(flat / fine), 1.0));
+    let far = random3(vec3f(floor(flat / (2.0 * fine)), 1.0));
+    let speck = mix(near.x, far.x, fract(level));
+    let clump = ground_blotches(still, 1.0 / max(fine * 8.0, 1.0));
+    // Crowns of trees are about four metres wide, whatever the distance.
+    let crown = random3(vec3f(floor(flat / max(4.0, fine)), 7.0)).y;
+    let detail = 1.0 - smoothstep(12.0, 60.0, footprint);
+
+    let grass = by_zone(warmth, vec3f(0.085, 0.078, 0.052), vec3f(0.070, 0.085, 0.045), vec3f(0.050, 0.110, 0.035), vec3f(0.135, 0.125, 0.045), vec3f(0.075, 0.135, 0.035));
+    let sand = by_zone(warmth, vec3f(0.150, 0.150, 0.155), vec3f(0.160, 0.150, 0.130), vec3f(0.210, 0.170, 0.115), vec3f(0.290, 0.165, 0.075), vec3f(0.250, 0.120, 0.065));
+    var c: vec3f;
+    var v: f32;
+    if (warmth < -10.0) {
+        // Ice: nearly even, with a few blue cracks.
+        c = mix(vec3f(0.56, 0.58, 0.57), vec3f(0.20, 0.36, 0.46), step(0.955, speck) * detail);
+        v = 0.55 + 0.45 * clump;
+    } else if (steep > 0.55) {
+        // Rock: layers, one above the other.
+        c = by_zone(warmth, vec3f(0.120, 0.125, 0.135), vec3f(0.115, 0.110, 0.105), vec3f(0.125, 0.115, 0.100), vec3f(0.170, 0.120, 0.085), vec3f(0.110, 0.095, 0.080));
+        v = fract(height / 9.0 + clump * 0.7) * 0.75 + speck * 0.25;
+    } else if (here.rain > 0.50 && height < 150.0 && steep < 0.10 && here.pocket > 0.50) {
+        // Swamp: black pools between reeds.
+        let pool = step(ground_blotches(still, 0.125) + (speck - 0.5) * 0.12, 0.44);
+        let reeds = by_zone(warmth, vec3f(0.070, 0.060, 0.038), vec3f(0.055, 0.060, 0.032), vec3f(0.040, 0.070, 0.030), vec3f(0.050, 0.085, 0.028), vec3f(0.030, 0.085, 0.030));
+        // Pools are metres wide, so they stay visible from higher up than the squares do.
+        let seen = pool * (1.0 - smoothstep(4.0, 16.0, footprint));
+        c = mix(reeds, vec3f(0.016, 0.034, 0.036), seen);
+        v = mix(speck * 0.7 + clump * 0.3, 0.6, seen);
+    } else if (here.rain < 0.16) {
+        // Desert: dune stripes, and pebbles.
+        // Ripples of sixteen metres fade with distance, before they flicker; long dunes stay.
+        let ripples = sin((place.x + place.z) * 0.3927 + clump * 5.0) * (1.0 - smoothstep(1.5, 5.0, footprint));
+        let dunes = sin((place.x - place.z) * 0.0491 + ground_blotches(still, 0.015625) * 6.0);
+        c = mix(sand, sand * 0.45, step(0.94, speck) * detail);
+        v = 0.5 + 0.20 * ripples + 0.22 * dunes + (speck - 0.5) * 0.22;
+    } else if (here.rain < 0.32) {
+        // Steppe: straw, with bare patches.
+        let straw = by_zone(warmth, vec3f(0.120, 0.115, 0.090), vec3f(0.130, 0.120, 0.075), vec3f(0.165, 0.150, 0.075), vec3f(0.200, 0.160, 0.070), vec3f(0.185, 0.150, 0.060));
+        c = mix(straw, sand, step(clump, 0.32) * detail);
+        v = speck * 0.55 + clump * 0.45;
+    } else if (here.rain < 0.54 || warmth < -7.0) {
+        // Grassland: tufts.
+        c = grass;
+        v = speck * 0.65 + clump * 0.35;
+    } else {
+        // Forest: dark clumps of crowns, and clearings.
+        let crowns = by_zone(warmth, grass, vec3f(0.016, 0.046, 0.034), vec3f(0.026, 0.068, 0.026), vec3f(0.036, 0.080, 0.022), vec3f(0.014, 0.082, 0.028));
+        let clearing = step(ground_blotches(still, 0.015625), 0.30);
+        c = mix(crowns, grass, clearing);
+        // From the air, crowns; under the trees, litter and undergrowth.
+        let above = smoothstep(0.25, 1.2, footprint);
+        v = mix(mix(speck * 0.7 + clump * 0.3, crown * 0.75 + speck * 0.25, above), speck * 0.65 + clump * 0.35, clearing);
+    }
+    // Four shades, chosen square by square.
+    let shade = 0.70 + 0.155 * floor(clamp(v, 0.0, 0.999) * 4.0);
+    return c * mix(1.0, shade, detail);
 }
 
 // How strongly a wavy surface mirrors a lamp towards the eye.
@@ -399,7 +489,8 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     } else {
         let slope = 1.0 - clamp(dot(real, up), 0.0, 1.0);
         let steep = max(smoothstep(0.05, 0.20, slope), 0.5 * (1.0 - clamp(dot(n, up), 0.0, 1.0)));
-        var land = land_color(in.height, up, steep);
+        let footprint = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
+        var land = land_color(in.height, up, steep, in.still, footprint);
         // Sand along the coast, dark where the water has just been.
         let sand = (1.0 - smoothstep(2.0, 7.0, in.height)) * (1.0 - smoothstep(5000.0, 20000.0, distance));
         land = mix(land, vec3f(0.185, 0.150, 0.100), sand * (1.0 - steep) * (1.0 - smoothstep(0.80, 0.9, abs(up.y))));
@@ -466,11 +557,6 @@ fn stars(dir: vec3f, pixel: f32) -> vec3f {
     let away = length(dir - star) / size;
     let bright = pow(fract(r.y * 7.31), 5.0) * 0.9 + 0.05;
     return mix(vec3f(0.80, 0.88, 1.0), vec3f(1.0, 0.84, 0.66), r.z) * bright * exp(-away * away);
-}
-
-// Soft clouds of noise, from 0 to 1.
-fn billows(p: vec3f) -> f32 {
-    return blotches(p) * 0.5 + blotches(p * 2.03 + 7.1) * 0.3 + blotches(p * 4.1 + 3.3) * 0.2;
 }
 
 // The same with fine detail, for coasts and edges.

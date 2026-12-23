@@ -303,6 +303,29 @@ impl PlanetWorld {
         }
     }
 
+    /// What to call the ground below a position: its zone and cover.
+    pub fn biome(&self, pos: WorldPos) -> String {
+        use tc_worldgen::biome;
+        let up = pos.0.normalize();
+        let height = self.height(up, self.finest());
+        if height < self.tide(up) {
+            return "Sea".into();
+        }
+        let slope = 1.0
+            - self
+                .planet
+                .normal(up, self.planet.height(up, 30.0))
+                .dot(up)
+                .clamp(0.0, 1.0);
+        let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
+        let here = biome::climate(up.as_vec3(), height as f32);
+        let steep = (steep * steep * (3.0 - 2.0 * steep)) as f32;
+        biome::name(
+            biome::zone(here.warmth),
+            biome::cover(here, height as f32, steep),
+        )
+    }
+
     /// Height of the larger waves from trough to crest, in metres.
     pub fn wave_height(&self) -> f64 {
         self.waves.typical_height(self.wind)

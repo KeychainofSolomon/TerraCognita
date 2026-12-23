@@ -947,13 +947,14 @@ impl State {
                     drawn: self.planet.renderer.patches_drawn(),
                     spacing: self.planet.spacing_below(self.camera.pos),
                     waves: self.planet.wave_height(),
+                    biome: self.planet.biome(self.camera.pos),
                     sky: {
                         let p = &self.planet;
                         let up = self.camera.pos.0.normalize();
                         let later = p.heavens.at(p.clock() + 60.0).tide(up);
                         let orbit = p.heavens.strike;
                         let p = &self.planet;
-                        SkyData {
+                        Box::new(SkyData {
                             day: (p.clock() / p.heavens.settings.day).floor() as i64 + 1,
                             hour: p.local_time(self.camera.pos),
                             lit: p.sky.lit,
@@ -978,7 +979,7 @@ impl State {
                                 .filter(|(piece, _)| piece.is_stray())
                                 .map(|(_, now)| now.center.distance(p.sky.moon))
                                 .collect(),
-                        }
+                        })
                     },
                 },
             },

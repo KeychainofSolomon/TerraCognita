@@ -15,6 +15,15 @@ Asked for: pixel textures for terrain, and a simplified but intuitive way to mak
 | 3 | Names | Zone and cover together name a place; the panel shows where the camera is. Processor and graphics card use the same formulas (`biome.rs` and `planet.wgsl`) | Tests: poles are arctic, the equator is not; many combinations occur |
 | 4 | Pixel textures | Squares fixed to the world ("texels"), each with one of a few shades of its biome's colour. They double in size with distance. Each cover has its own pattern by formula: tufts, clumps, dune stripes, pools, layers, cracks | Visible on the ground in "Crunch" |
 
+**Results**
+
+- Zones and covers are built as planned, with the same formulas in `biome.rs` and `planet.wgsl`. A sample of the planet shows 22 kinds of place. The panel names the ground below the camera.
+- Pixel textures: squares fixed to the world, four shades per biome, doubling in size with distance. First they were cut from a grid in space and came out as triangles and diamonds on the ground; now they lie flat on it. Tree crowns first appeared as four-metre tiles underfoot; now they show only from the air.
+- Judged on pictures from the build machine, in "Crunch": desert works best (ripples, dunes, pebbles). Forest and grass tell apart by colour and by clearings, but are plain. Swamp pools are visible.
+- **Known fault:** at the place the processor called "Equatorial swamp" the picture shows no pools, and at the place it called "Boreal forest" the picture shows a bog. The two sides disagree somewhere; the cause is not found yet. Until it is, the name in the panel cannot be trusted at the edges of swamps.
+- The test places were all flat lowland, so relief, rock and ice are not judged. Not judged either: motion, and cost.
+- The look "Sunken isle" was made less saturated; with full strength every biome turned the same loud green.
+
 **Not real climate yet:** winds, rain shadow and rivers belong to Phase 3. Warmth and rain are two numbers per place; Phase 3 replaces how they are worked out and nothing else.
 
 ## 0.8.0: the retro look, four attempts
