@@ -2,6 +2,25 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.11.0: borderless biomes, and biomes that cost little (planned, not started)
+
+Seen on the development PC in 0.9.0, and still expected in 0.10.0: borders look messy, and gradients are too short. Asked: is there a better way, perhaps without borders at all, and how do others do it in code and on screen?
+
+**What others do**
+
+- Minecraft colours grass and leaves from a picture with warmth on one axis and wetness on the other, not from the biome's name; where biomes meet, it adds a narrow band of in-between colours.
+- Terrain engines keep a weight for every ground type at every point ("texture splatting") and mix by weight. Plain mixing looks unnatural; mixing by height (sand settles into the cracks between stones) looks better.
+- Both avoid deciding "which biome is this pixel" before choosing its colour.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | No borders | Colour comes straight from warmth and rain, as a smooth surface over both (the picture-with-two-axes idea, by formula). A biome's name is only a label for the panel | No line anywhere between grassland, steppe, desert, forest |
+| 2 | Densities, not kinds | Each pattern has an amount that changes smoothly: how many trees, how many pools, how strong the dunes, how much bare rock, how much snow. Forest thins to woodland to single trees to grass. Snow is a share that grows with cold and settles in hollows first | Borders stretch over tens of kilometres where climate changes slowly, and stay sharp where nature is sharp: coast, cliff, snowline on a steep slope |
+| 3 | Strange ground keeps an edge, but a soft one | Its amount rises over a band, with its plants thinning out | Seen from the air |
+| 4 | Cost | Warmth, rain and strangeness are worked out once per ground point when a patch is made and travel with it, instead of being worked out for every pixel | Land back near 1.3 ms in the benchmark |
+
 ## 0.10.0: border biomes and alien biomes
 
 **Planned**
