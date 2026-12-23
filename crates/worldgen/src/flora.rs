@@ -28,7 +28,7 @@
 //! turned and scaled by its place.
 
 use crate::cube::PatchId;
-use crate::ground::{self, LAYERS, Spread};
+use crate::ground::{self, LAYERS, Pattern, Spread};
 use crate::patch::{PATCH_CELLS, SurfacePoint};
 use crate::seed::{Subsystem, derive, mix};
 use glam::{DVec3, Quat, Vec3};
@@ -42,6 +42,11 @@ pub enum Stand {
     /// Trees that stand in the tide.
     Shore,
     Caps,
+    /// Not a cover of its own: what grows on open ground and beneath
+    /// trees. On a row of the table it means that brush stands thick there.
+    Floor,
+    /// What grows in a marsh, in its pools and on their banks.
+    Marsh,
 }
 
 /// The storey a kind belongs to. The big decide for the small.
@@ -52,6 +57,21 @@ pub enum Storey {
     Canopy,
     /// Small trees and shrubs that live under the canopy.
     Under,
+    /// Bushes, and what else stands as high as a person or lies as large.
+    Brush,
+    /// Grasses, ferns, flowers and creepers.
+    Herb,
+}
+
+/// Where a kind has its feet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feet {
+    /// On ground, never in a pool.
+    Dry,
+    /// Rooted, in a pool or out of it.
+    Wading,
+    /// Only on a pool.
+    Afloat,
 }
 
 /// How a kind is built.
@@ -62,9 +82,23 @@ pub enum Build {
     /// One straight stem with whorls of boughs.
     Whorled,
     Cap,
+    /// Blades or leaves from one foot, with flowers above them if it has any.
+    Tuft,
+    /// Fronds that arch out of one heart, on the ground or on a stem.
+    Rosette,
+    /// A few stems and a dome of sprays.
+    Bush,
+    /// A blanket of leaves over the ground or over whatever it has buried.
+    Mound,
+    /// Leaves that lie on water, and a flower that stands out of it.
+    Pad,
+    /// A trunk that lies. Its measure is its length.
+    Log,
+    /// Canes from one foot, with leaves towards their tops: bamboo.
+    Cane,
 }
 
-/// The pictures in the leaf texture: sixteen places, four by four.
+/// The pictures in the leaf texture: sixteen places, four by four, all taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Picture {
     /// Small broad leaves on a twig. A twig's foot is at the bottom.
@@ -87,6 +121,18 @@ pub enum Picture {
     Thick = 8,
     /// Fine feathers of tiny leaflets, as poinciana and redwood have.
     Feather = 9,
+    /// Blades of grass from one foot.
+    Blades = 10,
+    /// One frond of a fern: a rib with leaflets, shorter towards the tip.
+    Frond = 11,
+    /// Flower heads on thin stalks.
+    Bloom = 12,
+    /// Flowers up a spike, as foxglove and lupin have.
+    Spike = 13,
+    /// Broad leaves that overlap, as ivy, kudzu and water lilies have.
+    Vine = 14,
+    /// A mass of very small leaves on fine twigs, as heather has.
+    Twiggy = 15,
 }
 
 /// A range like the ground table's: rises from nothing at the first number
@@ -144,6 +190,15 @@ pub struct Kind {
     pub stilts: bool,
     /// A dead tree: branches without leaves.
     pub bare: bool,
+    /// How much tree cover it lives under, from 0 (open) to 1 (deep forest).
+    pub shade: Span,
+    /// How far it is drawn, as a share of the distance that trees are.
+    pub reach: f32,
+    /// The picture its flowers are drawn with.
+    pub flower: Picture,
+    pub feet: Feet,
+    /// It also climbs the trunks of the trees where it lives.
+    pub climbs: bool,
 }
 
 const TREE: Kind = Kind {
@@ -168,6 +223,56 @@ const TREE: Kind = Kind {
     stems: 1,
     stilts: false,
     bare: false,
+    shade: ANY,
+    reach: 1.0,
+    flower: Picture::Bloom,
+    feet: Feet::Dry,
+    climbs: false,
+};
+
+/// Lives in the open.
+const SUN: Span = [-2.0, -1.0, 0.30, 0.55];
+/// Lives where the wood is thin and at its edges.
+const EDGE: Span = [0.12, 0.28, 0.62, 0.85];
+/// Lives under trees.
+const SHADE: Span = [0.42, 0.68, 998.0, 999.0];
+
+/// What the low plants share. A herb's crown is: half its width in its own
+/// heights, half the width of its flowers, and how much of its height is leaf.
+const HERB: Kind = Kind {
+    on: Stand::Floor,
+    storey: Storey::Herb,
+    build: Build::Tuft,
+    common: 0.04,
+    tallest: 0.4,
+    crown: (0.6, 0.3, 0.55),
+    leaf: Picture::Blades,
+    reach: 0.2,
+    ..TREE
+};
+const GRASS: Kind = Kind {
+    crown: (0.7, 0.0, 1.0),
+    ..HERB
+};
+const FERN: Kind = Kind {
+    build: Build::Rosette,
+    leaf: Picture::Frond,
+    crown: (0.85, 0.0, 0.0),
+    ..HERB
+};
+/// A bush's crown is half its width in its own heights.
+const BUSH: Kind = Kind {
+    on: Stand::Floor,
+    storey: Storey::Brush,
+    build: Build::Bush,
+    common: 0.3,
+    tallest: 1.5,
+    crown: (0.6, 0.0, 0.0),
+    leaf: Picture::Twiggy,
+    spray: 0.8,
+    stems: 3,
+    reach: 0.5,
+    ..TREE
 };
 
 /// Shapes made in advance for each kind: the first grew in the open, the
@@ -420,6 +525,670 @@ pub const KINDS: &[Kind] = &[
         tallest: 9.0,
         ..TREE
     },
+    // ---- Grasses.
+    Kind {
+        name: "meadow grass",
+        warmth: [-6.0, 2.0, 26.0, 32.0],
+        rain: [0.22, 0.36, 998.0, 999.0],
+        shade: [-2.0, -1.0, 0.45, 0.80],
+        common: 0.85,
+        tallest: 0.45,
+        crown: (1.0, 0.0, 1.0),
+        ..GRASS
+    },
+    Kind {
+        name: "hay grass",
+        warmth: [0.0, 6.0, 22.0, 28.0],
+        rain: [0.34, 0.46, 998.0, 999.0],
+        shade: SUN,
+        common: 0.55,
+        tallest: 1.0,
+        crown: (0.5, 0.10, 0.8),
+        bloom: ([0.30, 0.29, 0.15], 0.4),
+        flower: Picture::Spike,
+        ..GRASS
+    },
+    Kind {
+        name: "wild rye",
+        warmth: [4.0, 9.0, 24.0, 29.0],
+        rain: [0.24, 0.32, 0.56, 0.68],
+        shade: SUN,
+        common: 0.35,
+        tallest: 1.4,
+        crown: (0.32, 0.07, 0.75),
+        foliage: [1.05, 1.0, 0.75],
+        bloom: ([0.40, 0.33, 0.14], 0.5),
+        flower: Picture::Spike,
+        ..GRASS
+    },
+    Kind {
+        name: "feather grass",
+        warmth: [-2.0, 5.0, 24.0, 30.0],
+        rain: [0.10, 0.16, 0.34, 0.44],
+        shade: SUN,
+        common: 0.40,
+        tallest: 0.8,
+        crown: (0.5, 0.2, 0.7),
+        foliage: [1.0, 1.0, 0.85],
+        bloom: ([0.50, 0.48, 0.38], 0.5),
+        flower: Picture::Blades,
+        ..GRASS
+    },
+    Kind {
+        name: "steppe grass",
+        warmth: [0.0, 7.0, 998.0, 999.0],
+        rain: [0.09, 0.15, 0.34, 0.46],
+        shade: SUN,
+        common: 0.60,
+        tallest: 0.25,
+        crown: (1.2, 0.0, 1.0),
+        ..GRASS
+    },
+    Kind {
+        name: "tundra sedge",
+        warmth: [-24.0, -16.0, -3.0, 3.0],
+        rain: [0.12, 0.20, 998.0, 999.0],
+        shade: [-2.0, -1.0, 0.6, 0.9],
+        common: 0.75,
+        tallest: 0.16,
+        crown: (1.4, 0.0, 1.0),
+        foliage: [0.95, 0.95, 0.8],
+        ..GRASS
+    },
+    Kind {
+        name: "elephant grass",
+        storey: Storey::Brush,
+        warmth: [18.0, 23.0, 998.0, 999.0],
+        rain: [0.42, 0.56, 998.0, 999.0],
+        shade: SUN,
+        common: 0.9,
+        tallest: 3.2,
+        crown: (0.3, 0.10, 0.9),
+        bloom: ([0.40, 0.33, 0.22], 0.4),
+        flower: Picture::Blades,
+        reach: 0.5,
+        ..GRASS
+    },
+    Kind {
+        name: "pampas grass",
+        storey: Storey::Brush,
+        warmth: [9.0, 14.0, 24.0, 29.0],
+        rain: [0.28, 0.38, 0.70, 0.85],
+        shade: SUN,
+        common: 0.25,
+        tallest: 2.6,
+        crown: (0.45, 0.16, 0.6),
+        bloom: ([0.66, 0.64, 0.56], 0.8),
+        flower: Picture::Blades,
+        reach: 0.5,
+        ..GRASS
+    },
+    Kind {
+        name: "bamboo",
+        storey: Storey::Brush,
+        build: Build::Cane,
+        warmth: [12.0, 17.0, 998.0, 999.0],
+        rain: [0.52, 0.64, 998.0, 999.0],
+        shade: [0.10, 0.30, 998.0, 999.0],
+        common: 0.35,
+        tallest: 12.0,
+        slender: 120.0,
+        crown: (0.22, 0.0, 0.0),
+        leaf: Picture::Hanging,
+        spray: 2.4,
+        foliage: [0.85, 1.05, 0.6],
+        bark: [0.30, 0.36, 0.12],
+        stems: 5,
+        reach: 1.0,
+        ..GRASS
+    },
+    Kind {
+        name: "tussock grass",
+        warmth: [-16.0, -8.0, 22.0, 30.0],
+        rain: [0.07, 0.13, 0.32, 0.44],
+        shade: SUN,
+        common: 0.40,
+        tallest: 0.5,
+        crown: (0.5, 0.0, 1.0),
+        foliage: [1.0, 0.98, 0.86],
+        ..GRASS
+    },
+    Kind {
+        name: "savanna grass",
+        warmth: [15.0, 21.0, 998.0, 999.0],
+        rain: [0.15, 0.25, 998.0, 999.0],
+        shade: [-2.0, -1.0, 0.45, 0.75],
+        common: 0.70,
+        tallest: 1.8,
+        crown: (0.32, 0.0, 1.0),
+        foliage: [1.05, 1.0, 0.8],
+        ..GRASS
+    },
+    Kind {
+        name: "wood sedge",
+        rain: [0.36, 0.48, 998.0, 999.0],
+        warmth: [-4.0, 3.0, 998.0, 999.0],
+        shade: SHADE,
+        common: 0.16,
+        tallest: 0.3,
+        foliage: [0.78, 0.9, 0.7],
+        ..GRASS
+    },
+    Kind {
+        name: "cotton grass",
+        warmth: [-18.0, -11.0, 3.0, 8.0],
+        rain: [0.22, 0.34, 998.0, 999.0],
+        lie: [-2.0, -1.0, 0.42, 0.58],
+        shade: SUN,
+        common: 0.25,
+        tallest: 0.4,
+        crown: (0.45, 0.4, 0.6),
+        bloom: ([0.93, 0.92, 0.86], 1.0),
+        ..HERB
+    },
+    // ---- Ferns.
+    Kind {
+        name: "bracken",
+        warmth: [1.0, 6.0, 19.0, 24.0],
+        rain: [0.38, 0.50, 998.0, 999.0],
+        shade: [0.10, 0.35, 0.90, 1.10],
+        common: 0.22,
+        tallest: 1.1,
+        foliage: [0.9, 1.0, 0.7],
+        ..FERN
+    },
+    Kind {
+        name: "sword fern",
+        warmth: [4.0, 9.0, 21.0, 26.0],
+        rain: [0.58, 0.72, 998.0, 999.0],
+        shade: SHADE,
+        common: 0.24,
+        tallest: 1.0,
+        foliage: [0.62, 0.86, 0.6],
+        ..FERN
+    },
+    Kind {
+        name: "tree fern",
+        storey: Storey::Brush,
+        warmth: [16.0, 21.0, 998.0, 999.0],
+        rain: [0.58, 0.72, 998.0, 999.0],
+        shade: SHADE,
+        common: 0.25,
+        tallest: 4.0,
+        crown: (0.5, 0.0, 0.78),
+        foliage: [0.7, 0.95, 0.6],
+        bark: [0.07, 0.05, 0.035],
+        reach: 0.5,
+        ..FERN
+    },
+    // ---- Flowers of the woods and their edges.
+    Kind {
+        name: "bluebell",
+        warmth: [3.0, 8.0, 16.0, 20.0],
+        rain: [0.45, 0.55, 998.0, 999.0],
+        shade: SHADE,
+        common: 0.14,
+        tallest: 0.3,
+        crown: (0.5, 0.3, 0.5),
+        bloom: ([0.20, 0.22, 0.72], 1.0),
+        flower: Picture::Spike,
+        ..HERB
+    },
+    Kind {
+        name: "wood anemone",
+        warmth: [2.0, 7.0, 15.0, 19.0],
+        rain: [0.45, 0.55, 998.0, 999.0],
+        shade: SHADE,
+        common: 0.08,
+        tallest: 0.18,
+        crown: (0.9, 0.8, 0.6),
+        leaf: Picture::Vine,
+        bloom: ([0.95, 0.94, 0.90], 1.0),
+        ..HERB
+    },
+    Kind {
+        name: "foxglove",
+        warmth: [4.0, 9.0, 18.0, 22.0],
+        rain: [0.42, 0.52, 998.0, 999.0],
+        shade: EDGE,
+        common: 0.035,
+        tallest: 1.3,
+        crown: (0.22, 0.12, 0.3),
+        leaf: Picture::Large,
+        bloom: ([0.72, 0.22, 0.52], 1.0),
+        flower: Picture::Spike,
+        ..HERB
+    },
+    Kind {
+        name: "heliconia",
+        warmth: [18.0, 23.0, 998.0, 999.0],
+        rain: [0.58, 0.70, 998.0, 999.0],
+        shade: SHADE,
+        common: 0.10,
+        tallest: 1.5,
+        crown: (0.45, 0.2, 0.8),
+        leaf: Picture::Large,
+        bloom: ([0.92, 0.26, 0.06], 0.7),
+        flower: Picture::Spike,
+        ..HERB
+    },
+    Kind {
+        name: "elephant ear",
+        warmth: [17.0, 22.0, 998.0, 999.0],
+        rain: [0.55, 0.68, 998.0, 999.0],
+        shade: [0.30, 0.55, 998.0, 999.0],
+        common: 0.30,
+        tallest: 1.1,
+        crown: (0.6, 0.0, 1.0),
+        leaf: Picture::Large,
+        foliage: [0.7, 1.0, 0.6],
+        ..HERB
+    },
+    Kind {
+        name: "bilberry",
+        warmth: [-18.0, -11.0, 12.0, 17.0],
+        rain: [0.30, 0.42, 998.0, 999.0],
+        shade: [0.15, 0.40, 998.0, 999.0],
+        common: 0.35,
+        tallest: 0.3,
+        crown: (0.8, 0.7, 1.0),
+        leaf: Picture::Twiggy,
+        foliage: [0.7, 0.9, 0.6],
+        bloom: ([0.12, 0.13, 0.35], 0.4),
+        flower: Picture::Twiggy,
+        ..HERB
+    },
+    Kind {
+        name: "ginger lily",
+        warmth: [17.0, 22.0, 998.0, 999.0],
+        rain: [0.42, 0.54, 998.0, 999.0],
+        shade: [0.25, 0.50, 998.0, 999.0],
+        common: 0.10,
+        tallest: 1.6,
+        crown: (0.35, 0.14, 0.75),
+        leaf: Picture::Hanging,
+        bloom: ([0.95, 0.90, 0.70], 0.8),
+        flower: Picture::Spike,
+        ..HERB
+    },
+    Kind {
+        name: "bromeliad",
+        build: Build::Rosette,
+        warmth: [18.0, 23.0, 998.0, 999.0],
+        rain: [0.40, 0.52, 998.0, 999.0],
+        shade: [0.30, 0.55, 998.0, 999.0],
+        common: 0.10,
+        tallest: 0.6,
+        crown: (0.8, 0.0, 0.0),
+        leaf: Picture::Hanging,
+        foliage: [1.1, 0.85, 0.6],
+        ..HERB
+    },
+    // ---- Flowers of open ground.
+    Kind {
+        name: "buttercup",
+        warmth: [1.0, 6.0, 18.0, 24.0],
+        rain: [0.38, 0.50, 998.0, 999.0],
+        lie: [-2.0, -1.0, 0.50, 0.70],
+        shade: SUN,
+        common: 0.06,
+        tallest: 0.35,
+        bloom: ([0.95, 0.80, 0.08], 1.0),
+        ..HERB
+    },
+    Kind {
+        name: "poppy",
+        warmth: [9.0, 14.0, 24.0, 29.0],
+        rain: [0.20, 0.30, 0.52, 0.62],
+        shade: SUN,
+        common: 0.05,
+        tallest: 0.5,
+        bloom: ([0.85, 0.09, 0.05], 1.0),
+        ..HERB
+    },
+    Kind {
+        name: "ox-eye daisy",
+        warmth: [3.0, 8.0, 20.0, 25.0],
+        rain: [0.30, 0.40, 0.72, 0.85],
+        shade: SUN,
+        common: 0.05,
+        tallest: 0.5,
+        bloom: ([0.96, 0.95, 0.88], 1.0),
+        ..HERB
+    },
+    Kind {
+        name: "lupin",
+        warmth: [-3.0, 2.0, 12.0, 17.0],
+        rain: [0.32, 0.42, 998.0, 999.0],
+        shade: SUN,
+        common: 0.04,
+        tallest: 0.9,
+        crown: (0.4, 0.14, 0.45),
+        bloom: ([0.33, 0.28, 0.80], 1.0),
+        flower: Picture::Spike,
+        ..HERB
+    },
+    Kind {
+        name: "fireweed",
+        warmth: [-9.0, -4.0, 10.0, 15.0],
+        rain: [0.28, 0.38, 998.0, 999.0],
+        shade: [-2.0, -1.0, 0.50, 0.80],
+        common: 0.04,
+        tallest: 1.2,
+        crown: (0.25, 0.12, 0.4),
+        bloom: ([0.80, 0.20, 0.58], 1.0),
+        flower: Picture::Spike,
+        ..HERB
+    },
+    // ---- Creepers and climbers.
+    Kind {
+        name: "ivy",
+        build: Build::Mound,
+        warmth: [2.0, 7.0, 18.0, 23.0],
+        rain: [0.48, 0.58, 998.0, 999.0],
+        shade: SHADE,
+        common: 0.16,
+        tallest: 0.22,
+        crown: (3.2, 0.0, 0.0),
+        leaf: Picture::Vine,
+        foliage: [0.55, 0.78, 0.55],
+        climbs: true,
+        ..HERB
+    },
+    Kind {
+        name: "kudzu",
+        storey: Storey::Brush,
+        build: Build::Mound,
+        warmth: [13.0, 18.0, 29.0, 35.0],
+        rain: [0.50, 0.62, 998.0, 999.0],
+        shade: EDGE,
+        common: 0.45,
+        tallest: 2.2,
+        crown: (1.2, 0.0, 0.0),
+        leaf: Picture::Vine,
+        foliage: [0.85, 1.05, 0.6],
+        climbs: true,
+        reach: 0.5,
+        ..HERB
+    },
+    // ---- Bushes.
+    Kind {
+        name: "gorse",
+        warmth: [3.0, 8.0, 18.0, 23.0],
+        rain: [0.30, 0.40, 0.72, 0.88],
+        shade: SUN,
+        tallest: 1.8,
+        leaf: Picture::Needle,
+        foliage: [0.7, 0.85, 0.6],
+        bloom: ([0.95, 0.78, 0.05], 0.6),
+        ..BUSH
+    },
+    Kind {
+        name: "heather",
+        warmth: [-5.0, 1.0, 14.0, 18.0],
+        rain: [0.36, 0.46, 998.0, 999.0],
+        shade: SUN,
+        common: 0.55,
+        tallest: 0.5,
+        crown: (1.0, 0.0, 0.0),
+        spray: 0.4,
+        foliage: [0.72, 0.8, 0.62],
+        bloom: ([0.58, 0.28, 0.58], 0.8),
+        flower: Picture::Twiggy,
+        ..BUSH
+    },
+    Kind {
+        name: "rhododendron",
+        warmth: [5.0, 10.0, 20.0, 24.0],
+        rain: [0.56, 0.68, 998.0, 999.0],
+        shade: SHADE,
+        tallest: 3.0,
+        spray: 1.2,
+        leaf: Picture::Thick,
+        foliage: [0.55, 0.8, 0.5],
+        bloom: ([0.80, 0.24, 0.50], 0.5),
+        ..BUSH
+    },
+    Kind {
+        name: "bramble",
+        warmth: [-2.0, 4.0, 22.0, 26.0],
+        rain: [0.38, 0.48, 998.0, 999.0],
+        shade: [0.12, 0.28, 998.0, 999.0],
+        tallest: 1.2,
+        crown: (1.0, 0.0, 0.0),
+        spray: 0.9,
+        leaf: Picture::Broad,
+        foliage: [0.75, 0.92, 0.6],
+        ..BUSH
+    },
+    Kind {
+        name: "holly",
+        warmth: [3.0, 8.0, 18.0, 22.0],
+        rain: [0.48, 0.58, 998.0, 999.0],
+        shade: SHADE,
+        common: 0.15,
+        tallest: 4.0,
+        crown: (0.35, 0.0, 0.0),
+        spray: 1.1,
+        leaf: Picture::Thick,
+        foliage: [0.42, 0.7, 0.42],
+        bloom: ([0.80, 0.07, 0.05], 0.3),
+        stems: 1,
+        ..BUSH
+    },
+    Kind {
+        name: "sagebrush",
+        warmth: [-3.0, 4.0, 22.0, 28.0],
+        rain: [0.07, 0.12, 0.28, 0.38],
+        shade: SUN,
+        common: 0.5,
+        tallest: 0.9,
+        crown: (0.75, 0.0, 0.0),
+        spray: 0.55,
+        foliage: [0.80, 0.92, 0.88],
+        ..BUSH
+    },
+    Kind {
+        name: "juniper",
+        warmth: [-17.0, -11.0, 12.0, 18.0],
+        rain: [0.14, 0.22, 998.0, 999.0],
+        shade: [-2.0, -1.0, 0.45, 0.75],
+        tallest: 1.6,
+        crown: (0.5, 0.0, 0.0),
+        leaf: Picture::Needle,
+        foliage: [0.5, 0.72, 0.6],
+        ..BUSH
+    },
+    Kind {
+        name: "oleander",
+        warmth: [15.0, 20.0, 30.0, 36.0],
+        rain: [0.14, 0.22, 0.46, 0.56],
+        shade: SUN,
+        tallest: 2.5,
+        crown: (0.5, 0.0, 0.0),
+        spray: 1.0,
+        leaf: Picture::Hanging,
+        foliage: [0.85, 1.0, 0.75],
+        bloom: ([0.90, 0.42, 0.55], 0.5),
+        ..BUSH
+    },
+    Kind {
+        name: "dwarf willow",
+        warmth: [-20.0, -13.0, -1.0, 4.0],
+        rain: [0.16, 0.26, 998.0, 999.0],
+        shade: SUN,
+        common: 0.4,
+        tallest: 0.4,
+        crown: (1.3, 0.0, 0.0),
+        spray: 0.35,
+        leaf: Picture::Broad,
+        ..BUSH
+    },
+    Kind {
+        name: "labrador tea",
+        warmth: [-19.0, -13.0, 6.0, 11.0],
+        rain: [0.28, 0.40, 998.0, 999.0],
+        shade: [0.20, 0.45, 998.0, 999.0],
+        tallest: 0.9,
+        crown: (0.7, 0.0, 0.0),
+        spray: 0.5,
+        leaf: Picture::Thick,
+        foliage: [0.6, 0.8, 0.55],
+        bloom: ([0.93, 0.93, 0.88], 0.5),
+        ..BUSH
+    },
+    Kind {
+        name: "hibiscus",
+        warmth: [15.0, 20.0, 998.0, 999.0],
+        rain: [0.44, 0.56, 998.0, 999.0],
+        shade: [-2.0, -1.0, 0.62, 0.88],
+        tallest: 2.4,
+        spray: 1.0,
+        leaf: Picture::Broad,
+        foliage: [0.8, 1.0, 0.65],
+        bloom: ([0.86, 0.10, 0.16], 0.4),
+        ..BUSH
+    },
+    Kind {
+        name: "lantana",
+        warmth: [16.0, 21.0, 998.0, 999.0],
+        rain: [0.26, 0.38, 998.0, 999.0],
+        shade: [-2.0, -1.0, 998.0, 999.0],
+        tallest: 1.6,
+        crown: (0.8, 0.0, 0.0),
+        spray: 0.7,
+        leaf: Picture::Broad,
+        foliage: [0.8, 1.0, 0.65],
+        bloom: ([0.93, 0.45, 0.08], 0.6),
+        ..BUSH
+    },
+    Kind {
+        name: "croton",
+        warmth: [19.0, 23.0, 998.0, 999.0],
+        rain: [0.50, 0.62, 998.0, 999.0],
+        shade: SHADE,
+        tallest: 2.0,
+        crown: (0.5, 0.0, 0.0),
+        spray: 0.9,
+        leaf: Picture::Large,
+        foliage: [1.15, 0.85, 0.45],
+        ..BUSH
+    },
+    // ---- What lies.
+    Kind {
+        name: "fallen trunk",
+        storey: Storey::Brush,
+        build: Build::Log,
+        shade: SHADE,
+        common: 0.07,
+        tallest: 9.0,
+        slender: 24.0,
+        foliage: [0.7, 0.95, 0.55],
+        reach: 0.5,
+        ..HERB
+    },
+    // ---- The marsh: in its pools and on their banks.
+    Kind {
+        name: "reeds",
+        on: Stand::Marsh,
+        feet: Feet::Wading,
+        common: 0.40,
+        tallest: 2.1,
+        crown: (0.2, 0.05, 0.85),
+        bloom: ([0.16, 0.09, 0.04], 0.7),
+        flower: Picture::Spike,
+        ..HERB
+    },
+    Kind {
+        name: "sedge",
+        on: Stand::Marsh,
+        common: 0.6,
+        tallest: 0.7,
+        ..GRASS
+    },
+    Kind {
+        name: "water lily",
+        on: Stand::Marsh,
+        build: Build::Pad,
+        feet: Feet::Afloat,
+        warmth: [2.0, 7.0, 998.0, 999.0],
+        common: 0.3,
+        tallest: 0.14,
+        crown: (4.0, 0.9, 0.0),
+        leaf: Picture::Vine,
+        foliage: [0.8, 1.0, 0.7],
+        bloom: ([0.96, 0.86, 0.90], 0.6),
+        ..HERB
+    },
+    Kind {
+        name: "marsh marigold",
+        on: Stand::Marsh,
+        warmth: [-4.0, 2.0, 18.0, 24.0],
+        common: 0.07,
+        tallest: 0.4,
+        crown: (0.6, 0.5, 0.5),
+        leaf: Picture::Vine,
+        bloom: ([0.96, 0.76, 0.05], 1.0),
+        ..HERB
+    },
+    Kind {
+        name: "rotting trunk",
+        on: Stand::Marsh,
+        storey: Storey::Brush,
+        build: Build::Log,
+        feet: Feet::Wading,
+        common: 0.30,
+        tallest: 8.0,
+        slender: 20.0,
+        bark: [0.045, 0.040, 0.034],
+        foliage: [0.7, 0.95, 0.5],
+        reach: 0.5,
+        ..HERB
+    },
+    Kind {
+        name: "drowned tree",
+        on: Stand::Marsh,
+        feet: Feet::Wading,
+        common: 0.20,
+        tallest: 15.0,
+        slender: 40.0,
+        crown: (0.14, 0.2, 0.72),
+        bend: 0.14,
+        bark: [0.10, 0.095, 0.085],
+        bare: true,
+        ..TREE
+    },
+    Kind {
+        name: "alder",
+        on: Stand::Marsh,
+        feet: Feet::Wading,
+        warmth: [-6.0, 0.0, 15.0, 20.0],
+        common: 0.15,
+        tallest: 20.0,
+        slender: 55.0,
+        crown: (0.14, 0.26, 0.68),
+        spray: 1.6,
+        foliage: [0.8, 0.95, 0.75],
+        bark: [0.06, 0.055, 0.05],
+        ..TREE
+    },
+    Kind {
+        name: "swamp cypress",
+        on: Stand::Marsh,
+        feet: Feet::Wading,
+        warmth: [10.0, 15.0, 998.0, 999.0],
+        common: 0.15,
+        tallest: 32.0,
+        slender: 26.0,
+        crown: (0.13, 0.22, 0.74),
+        bend: 0.05,
+        leaf: Picture::Feather,
+        spray: 2.0,
+        hang: 0.3,
+        foliage: [0.9, 1.0, 0.7],
+        bark: [0.10, 0.07, 0.055],
+        ..TREE
+    },
 ];
 
 /// One corner of a shape. A plant is one unit tall and stands on the origin.
@@ -427,7 +1196,8 @@ pub const KINDS: &[Kind] = &[
 pub struct Corner {
     pub at: [f32; 3],
     /// 0: wood. From 1 to 2: a solid mass. From 3 to 4: a card of foliage,
-    /// cut out by the leaf texture. From 5 to 6: a card of blossom. The
+    /// cut out by the leaf texture. From 5 to 6: a card of blossom. From 7
+    /// to 8: a card of a climber, there only on plants that carry one. The
     /// fraction tells one from the next.
     pub part: f32,
     /// Where in the leaf texture, for a card.
@@ -464,13 +1234,16 @@ pub struct Plant {
     pub turn: f32,
     /// Which shape: its kind's row in [`KINDS`] times `VARIANTS`, plus the variant.
     pub shape: u16,
-    /// Its row of the ground table, which gives its colours from far.
+    /// Its row of the ground table, which gives its colours from far, or
+    /// [`OPEN_GROUND`].
     pub row: u8,
     /// Warmth at its height in degrees, and rain: for its colours.
     pub warmth: f32,
     pub rain: f32,
     /// From 0 to 1: tells it from its neighbours.
     pub tint: f32,
+    /// A climber grows up its trunk.
+    pub clad: bool,
 }
 
 impl Plant {
@@ -854,6 +1627,31 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
             starts.push(end);
         }
     }
+    if !kind.bare && kind.storey != Storey::Under {
+        // A climber up the trunk, drawn only on trees that carry one.
+        let ink = full.tint;
+        full.tint = [0.58, 0.80, 0.55];
+        let long = 1.1 / (kind.tallest * 0.8);
+        let mut at = 0;
+        for k in 0..12 {
+            let high = 0.012 + 0.020 * k as f32;
+            while at != fork && joints[at].at.y < high {
+                at = branches[at][0];
+            }
+            let turn = 2.4 * k as f32 + dice.between(-0.4, 0.4);
+            let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+            let size = long * dice.between(0.8, 1.1);
+            full.card(
+                joints[at].at + out * joints[at].thick * flare(joints[at].at) * 0.8,
+                Vec3::Y * size * 0.9 + out * size * 0.3,
+                out.cross(Vec3::Y) * size,
+                Picture::Vine,
+                7.0,
+                dice,
+            );
+        }
+        full.tint = ink;
+    }
     if kind.stilts {
         // Roots that leave the trunk well above the ground and arch down.
         let roots = 7;
@@ -1082,6 +1880,238 @@ fn cap(dice: &mut Dice) -> (Shape, Shape) {
     (shape, simple)
 }
 
+/// A tuft: blades or leaves from one foot, and flowers above them.
+fn tuft(kind: &Kind, dice: &mut Dice) -> Shape {
+    let mut shape = Shape::tinted(kind.foliage);
+    let (wide, head, leafy) = kind.crown;
+    let first = dice.between(0.0, std::f32::consts::PI);
+    // Grass closes over the ground: four cards; leafy herbs make do with three.
+    let cards = if kind.leaf == Picture::Blades { 4 } else { 3 };
+    for k in 0..cards {
+        let turn = first + std::f32::consts::PI * k as f32 / cards as f32 + dice.between(-0.2, 0.2);
+        let across = Vec3::new(turn.cos(), 0.0, turn.sin());
+        let out = across.cross(Vec3::Y) * dice.between(-0.25, 0.25) * wide;
+        shape.card(
+            out * 0.3,
+            Vec3::Y * leafy * dice.between(0.8, 1.0) + out,
+            across * wide * 2.0,
+            kind.leaf,
+            3.0,
+            dice,
+        );
+    }
+    if dice.roll() < kind.bloom.1 {
+        shape.tint = kind.bloom.0;
+        for k in 0..2 {
+            let turn = first + 0.4 + std::f32::consts::FRAC_PI_2 * k as f32;
+            let across = Vec3::new(turn.cos(), 0.0, turn.sin());
+            let foot = Vec3::Y * leafy * 0.35;
+            shape.card(
+                foot,
+                Vec3::Y - foot,
+                across * head * 2.0,
+                kind.flower,
+                5.0,
+                dice,
+            );
+        }
+    }
+    shape
+}
+
+/// Fronds out of one heart, which sits on the ground or on a stem.
+fn rosette(kind: &Kind, dice: &mut Dice) -> Shape {
+    let (wide, _, heart) = kind.crown;
+    let mut shape = Shape::tinted(kind.bark);
+    let top = Vec3::Y * heart;
+    if heart > 0.05 {
+        shape.stem(Vec3::ZERO, top, (0.035, 0.028), 5, 0.0);
+    }
+    shape.tint = kind.foliage;
+    let fronds = 7;
+    let first = dice.between(0.0, std::f32::consts::TAU);
+    for k in 0..fronds {
+        let turn =
+            first + std::f32::consts::TAU * k as f32 / fronds as f32 + dice.between(-0.25, 0.25);
+        let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+        // Outer fronds lie low and reach far; inner ones stand.
+        let (far, rise) = if k % 2 == 0 { (1.0, 0.5) } else { (0.5, 1.0) };
+        let along = out * wide * far * dice.between(0.85, 1.0)
+            + Vec3::Y * (1.0 - heart) * rise * dice.between(0.85, 1.0);
+        let across = out.cross(Vec3::Y) * along.length() * 0.5;
+        shape.card(top, along, across, kind.leaf, 3.0, dice);
+    }
+    shape
+}
+
+/// A bush: a few stems and a dome of sprays, some in flower.
+fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
+    let wide = kind.crown.0;
+    let size = (kind.spray / kind.tallest).min(0.8);
+    let mut shape = Shape::tinted(kind.bark);
+    let first = dice.between(0.0, std::f32::consts::TAU);
+    let stems = if full { kind.stems } else { 1 };
+    for k in 0..stems {
+        let turn = first + std::f32::consts::TAU * f32::from(k) / f32::from(stems);
+        let lean = if kind.stems > 1 { wide * 0.45 } else { 0.0 };
+        let top = Vec3::new(turn.cos() * lean, 0.55, turn.sin() * lean);
+        shape.stem(Vec3::ZERO, top, (0.03, 0.014), 3, 0.0);
+    }
+    let cards = if full { 8 } else { 3 };
+    for k in 0..cards {
+        let turn = first + 2.4 * k as f32 + dice.between(-0.3, 0.3);
+        // From the rim up to the top.
+        let lift = (k as f32 + 0.5) / cards as f32;
+        let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+        let heading = (out * (1.0 - 0.8 * lift) + Vec3::Y * (0.35 + lift)).normalize();
+        let at = out * wide * (1.0 - lift) * 0.55 + Vec3::Y * (0.22 + 0.36 * lift);
+        let across = out.cross(Vec3::Y) * size * 1.1;
+        shape.tint = kind.foliage;
+        shape.card(at, heading * size, across, kind.leaf, 3.0, dice);
+        if dice.roll() < kind.bloom.1 {
+            shape.tint = kind.bloom.0;
+            shape.card(
+                at + out * 0.03 + heading * size * 0.12,
+                heading * size * 0.9,
+                across * 0.9,
+                kind.flower,
+                5.0,
+                dice,
+            );
+        }
+    }
+    shape
+}
+
+/// A blanket of leaves over a low dome.
+fn mound(kind: &Kind, dice: &mut Dice) -> Shape {
+    let wide = kind.crown.0;
+    let mut shape = Shape::tinted(kind.foliage);
+    let first = dice.between(0.0, std::f32::consts::TAU);
+    let sides = 6;
+    for k in 0..sides {
+        let turn =
+            first + std::f32::consts::TAU * k as f32 / sides as f32 + dice.between(-0.2, 0.2);
+        let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+        let far = wide * dice.between(0.85, 1.1);
+        shape.card(
+            out * far,
+            Vec3::Y * dice.between(0.8, 1.0) - out * far * 0.75,
+            out.cross(Vec3::Y) * far * 1.25,
+            kind.leaf,
+            3.0,
+            dice,
+        );
+    }
+    let across = Vec3::new(first.cos(), 0.0, first.sin());
+    shape.card(
+        Vec3::Y - across.cross(Vec3::Y) * wide * 0.6,
+        across.cross(Vec3::Y) * wide * 1.2,
+        across * wide * 1.2,
+        kind.leaf,
+        3.0,
+        dice,
+    );
+    shape
+}
+
+/// Leaves that lie on the water, and a flower that stands out of it.
+fn pad(kind: &Kind, dice: &mut Dice) -> Shape {
+    let (wide, head, _) = kind.crown;
+    let mut shape = Shape::tinted(kind.foliage);
+    for _ in 0..3 {
+        let turn = dice.between(0.0, std::f32::consts::TAU);
+        let along = Vec3::new(turn.cos(), 0.0, turn.sin());
+        let size = wide * dice.between(0.7, 1.0);
+        let middle = Vec3::new(dice.between(-0.5, 0.5), 0.0, dice.between(-0.5, 0.5)) * wide;
+        shape.card(
+            middle - along * size * 0.5 + Vec3::Y * dice.between(0.18, 0.28),
+            along * size,
+            along.cross(Vec3::Y) * size,
+            kind.leaf,
+            3.0,
+            dice,
+        );
+    }
+    // Something of it always stands one unit tall: a bud, or a flower.
+    let open = dice.roll() < kind.bloom.1;
+    shape.tint = kind.bloom.0;
+    for k in 0..2 {
+        let turn = std::f32::consts::FRAC_PI_2 * k as f32 + 0.3;
+        let across = Vec3::new(turn.cos(), 0.0, turn.sin()) * if open { head } else { 0.2 };
+        shape.card(Vec3::ZERO, Vec3::Y, across * 2.0, kind.flower, 5.0, dice);
+    }
+    shape
+}
+
+/// Canes that rise together from one foot and lean apart, leafy above.
+fn cane(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
+    let wide = kind.crown.0;
+    let mut shape = Shape::tinted(kind.bark);
+    let canes = if full { kind.stems } else { 2 };
+    for k in 0..canes {
+        let turn = 2.4 * f32::from(k) + dice.between(-0.3, 0.3);
+        let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+        let foot = out * wide * 0.25 * dice.roll();
+        let tall = dice.between(0.7, 1.0);
+        let top = foot + out * wide * dice.between(0.3, 1.0) * tall + Vec3::Y * tall;
+        let knee = foot.lerp(top, 0.5) - out * wide * 0.12;
+        let thick = 0.5 / kind.slender;
+        shape.tint = kind.bark;
+        shape.limb(&[(foot, thick), (knee, thick * 0.8), (top, thick * 0.3)], 3);
+        shape.tint = kind.foliage;
+        let size = kind.spray / kind.tallest;
+        for n in 0..2 {
+            let at = knee.lerp(top, 0.3 + 0.4 * n as f32);
+            let side = Quat::from_rotation_y(2.1 * n as f32) * out;
+            shape.card(
+                at,
+                (side + Vec3::Y * 0.5).normalize() * size,
+                side.cross(Vec3::Y) * size * 0.8,
+                kind.leaf,
+                3.0,
+                dice,
+            );
+        }
+    }
+    shape
+}
+
+/// A trunk that lies, one unit long, with moss on it.
+fn log(kind: &Kind, dice: &mut Dice) -> Shape {
+    let mut shape = Shape::tinted(kind.bark);
+    let thick = 0.5 / kind.slender;
+    let sag = dice.between(-0.3, 0.3) * thick;
+    shape.limb(
+        &[
+            (Vec3::new(-0.5, thick * 0.55, 0.0), thick),
+            (Vec3::new(0.0, thick * 0.6, sag), thick * 0.95),
+            (Vec3::new(0.5, thick * 0.5, 0.0), thick * 0.8),
+        ],
+        5,
+    );
+    // What is left of a limb.
+    let foot = Vec3::new(dice.between(-0.2, 0.3), thick, 0.0);
+    shape.stem(
+        foot,
+        foot + Vec3::new(0.05, thick * 2.5, thick * dice.between(-1.5, 1.5)),
+        (thick * 0.35, thick * 0.2),
+        3,
+        0.0,
+    );
+    shape.tint = kind.foliage;
+    let at = dice.between(-0.4, 0.0);
+    shape.card(
+        Vec3::new(at, thick * 1.62, 0.0),
+        Vec3::X * 0.4,
+        Vec3::Z * thick * 2.2,
+        Picture::Twiggy,
+        3.0,
+        dice,
+    );
+    shape
+}
+
 /// Every shape there is: kind after kind, `VARIANTS` of each. The first
 /// of a kind grew in the open, the others in a forest; giants and the
 /// plants of the lower storey have one habit only.
@@ -1095,6 +2125,17 @@ pub fn variants() -> Vec<Variant> {
             let (mut full, mut simple) = match kind.build {
                 Build::Cap => cap(&mut dice),
                 Build::Whorled => whorled(kind, &mut dice),
+                // Low plants are only ever seen from near: one form.
+                Build::Tuft => twice(tuft(kind, &mut dice)),
+                Build::Rosette => twice(rosette(kind, &mut dice)),
+                Build::Mound => twice(mound(kind, &mut dice)),
+                Build::Pad => twice(pad(kind, &mut dice)),
+                Build::Log => twice(log(kind, &mut dice)),
+                Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
+                Build::Bush => {
+                    let full = bush(kind, true, &mut dice);
+                    (full, bush(kind, false, &mut dice))
+                }
                 Build::Grown => {
                     // In the open a tree stays lower, so the same crown and
                     // trunk are more of its height; it is stouter, leans
@@ -1156,12 +2197,18 @@ pub fn variants() -> Vec<Variant> {
                     (full, simple)
                 }
             };
-            full.stand_one_unit_tall();
-            simple.stand_one_unit_tall();
+            if kind.build != Build::Log {
+                full.stand_one_unit_tall();
+                simple.stand_one_unit_tall();
+            }
             all.push(Variant { full, simple });
         }
     }
     all
+}
+
+fn twice(shape: Shape) -> (Shape, Shape) {
+    (shape.clone(), shape)
 }
 
 /// Metres: as tall as a kind grows on the best ground, in the open or in a
@@ -1380,6 +2427,110 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
         }
     }
 
+    // Blades of grass from one foot, the outer ones leaning out.
+    for k in 0..27 {
+        let f = k as f32 / 26.0 - 0.5;
+        let foot = (0.5 + f * 0.36, 0.0);
+        let tip = (
+            0.5 + f * 1.5 + dice.between(-0.08, 0.08),
+            (0.98 - 1.1 * f * f) * dice.between(0.6, 1.0),
+        );
+        leaf(
+            Picture::Blades,
+            foot,
+            (tip.0.clamp(0.03, 0.97), tip.1),
+            0.028,
+            dice.between(0.7, 1.0),
+        );
+    }
+    // One frond: a rib with leaflets that shorten towards the tip.
+    leaf(Picture::Frond, (0.5, 0.0), (0.5, 0.98), 0.010, 0.5);
+    for k in 0..15 {
+        let h = 0.06 + 0.06 * k as f32;
+        let long = 0.40 * (1.0 - h).powf(0.8) + 0.03;
+        for side in [-1.0f32, 1.0] {
+            leaf(
+                Picture::Frond,
+                (0.5, h),
+                (0.5 + side * long, h + 0.06 + 0.12 * (1.0 - h)),
+                0.040,
+                dice.between(0.72, 1.0),
+            );
+        }
+    }
+    // Flower heads on thin stalks: petals about a middle.
+    for (cx, cy) in [
+        (0.50, 0.84),
+        (0.22, 0.70),
+        (0.78, 0.72),
+        (0.36, 0.50),
+        (0.66, 0.48),
+        (0.14, 0.40),
+        (0.86, 0.36),
+    ] {
+        leaf(Picture::Bloom, (0.5, 0.0), (cx, cy), 0.008, 0.25);
+        for n in 0..6 {
+            let turn = tau * n as f32 / 6.0 + dice.between(-0.2, 0.2);
+            leaf(
+                Picture::Bloom,
+                (cx, cy),
+                (cx + 0.105 * turn.sin(), cy + 0.105 * turn.cos()),
+                0.05,
+                dice.between(0.85, 1.0),
+            );
+        }
+    }
+    // Spikes: bells close together up the top of a stalk.
+    for (x, top) in [(0.5f32, 0.98f32), (0.24, 0.80), (0.76, 0.86)] {
+        leaf(Picture::Spike, (0.5, 0.0), (x, top), 0.010, 0.3);
+        for k in 0..12 {
+            let f = 0.36 + 0.64 * k as f32 / 12.0;
+            let at = (0.5 + (x - 0.5) * f, top * f);
+            for side in [-1.0f32, 1.0] {
+                let long = 0.085 * (1.25 - f);
+                leaf(
+                    Picture::Spike,
+                    at,
+                    (at.0 + side * long, at.1 - 0.02 + 0.04 * dice.roll()),
+                    0.045,
+                    dice.between(0.8, 1.0),
+                );
+            }
+        }
+    }
+    // Broad leaves that overlap, with gaps between.
+    for _ in 0..34 {
+        let (cx, cy) = (dice.between(0.08, 0.92), dice.between(0.06, 0.92));
+        let turn = dice.between(0.0, tau);
+        leaf(
+            Picture::Vine,
+            (cx, cy),
+            (cx + 0.15 * turn.sin(), cy + 0.15 * turn.cos()),
+            0.085,
+            dice.between(0.7, 1.0),
+        );
+    }
+    // Very small leaves on fine twigs, in a dome.
+    for k in 0..9 {
+        let lean = (k as f32 / 8.0 - 0.5) * 1.9;
+        let tip = (0.5 + 0.46 * lean.sin(), 0.92 * lean.cos().max(0.35));
+        leaf(Picture::Twiggy, (0.5, 0.0), tip, 0.007, 0.4);
+        for n in 1..=11 {
+            let f = n as f32 / 11.5;
+            let at = (0.5 + (tip.0 - 0.5) * f, tip.1 * f);
+            for side in [-1.0f32, 1.0] {
+                let turn = lean + side * dice.between(0.5, 1.2);
+                leaf(
+                    Picture::Twiggy,
+                    at,
+                    (at.0 + 0.07 * turn.sin(), at.1 + 0.07 * turn.cos()),
+                    0.022,
+                    dice.between(0.7, 1.0),
+                );
+            }
+        }
+    }
+
     // Smaller copies for far away. A leaf that is half there still counts,
     // or crowns would thin out with distance.
     let mut sizes = Vec::new();
@@ -1411,14 +2562,21 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
 
 /// Metres between candidates, about.
 const CELL: f64 = 2.5;
+/// Lattices are laid out in quarters of a cell.
+const FINE: i64 = 4;
 /// A patch carries plants if it is at most so many cells wide.
 const WIDEST: u32 = 64;
 /// Up to this width in cells, plants are drawn in full.
 pub const FULL_WITHIN: u32 = 32;
+/// Up to this width in cells, a patch carries herbs.
+pub const HERBS_WITHIN: u32 = 16;
+/// The row that a plant of open ground carries in place of a row of the
+/// ground table: it takes the open ground's colour.
+pub const OPEN_GROUND: u8 = 255;
 
-/// The candidates of one storey: how many cells of the planet's faces one
-/// of them has to itself, and within how many of its own cells the
-/// stronger wins.
+/// The candidates of one storey: how many quarters of a cell of the
+/// planet's faces one of them has to itself, and within how many of its own
+/// cells the stronger wins. With no spacing, every candidate keeps its place.
 struct Lattice {
     cell: i64,
     spacing: f32,
@@ -1427,7 +2585,7 @@ struct Lattice {
 
 /// Giants: a candidate to about 10 m, at least 13 m apart.
 const GIANTS: Lattice = Lattice {
-    cell: 4,
+    cell: 16,
     spacing: 1.4,
     salt: 0x61a7,
 };
@@ -1435,15 +2593,27 @@ const GIANTS: Lattice = Lattice {
 /// forests hold a few hundred stems to the hectare, of which only tens are
 /// large; this leaves room for all else that grows in a forest.
 const CANOPY: Lattice = Lattice {
-    cell: 1,
+    cell: 4,
     spacing: 1.6,
     salt: 0,
 };
 /// Under the trees: small trees and shrubs, sparser.
 const UNDER: Lattice = Lattice {
-    cell: 1,
+    cell: 4,
     spacing: 2.2,
     salt: 0x0de5,
+};
+/// Bushes and what lies: at least 3 m apart.
+const BRUSH: Lattice = Lattice {
+    cell: 4,
+    spacing: 1.25,
+    salt: 0xb054,
+};
+/// Herbs: one place to about 0.6 m each way.
+const HERBS: Lattice = Lattice {
+    cell: 1,
+    spacing: 0.0,
+    salt: 0x4e2b,
 };
 /// Metres that the trees of the canopy keep clear of a giant's middle.
 const ROOM_FOR_A_GIANT: f32 = 6.5;
@@ -1502,15 +2672,15 @@ fn kept(
     let face = id.face as u64;
     let step = lattice.cell;
     // The lattice's cells that touch the patch, and the margin.
-    let (x0, y0) = (i64::from(id.x) * wide, i64::from(id.y) * wide);
+    let span = wide * FINE;
+    let (x0, y0) = (i64::from(id.x) * span, i64::from(id.y) * span);
     let first = |c: i64| c.div_euclid(step) - margin;
-    let last = |c: i64| (c + wide - 1).div_euclid(step) + margin;
+    let last = |c: i64| (c + span - 1).div_euclid(step) + margin;
     let reach = lattice.spacing.ceil() as i64;
     let mut out = Vec::new();
     for j in first(y0)..=last(y0) {
         for i in first(x0)..=last(x0) {
             let own = candidate(seed, face, i, j);
-            let (px, py) = (i as f32 + own.at.0, j as f32 + own.at.1);
             let mut keeps = true;
             'near: for dj in -reach..=reach {
                 for di in -reach..=reach {
@@ -1518,9 +2688,14 @@ fn kept(
                         continue;
                     }
                     let other = candidate(seed, face, i + di, j + dj);
-                    let (ox, oy) = ((i + di) as f32 + other.at.0, (j + dj) as f32 + other.at.1);
-                    let apart = ((ox - px) * (ox - px) + (oy - py) * (oy - py)).sqrt();
-                    if apart < lattice.spacing && other.strength > own.strength {
+                    // Measured from this candidate, so that it is as exact
+                    // far along a face as at its corner.
+                    let (dx, dy) = (
+                        di as f32 + other.at.0 - own.at.0,
+                        dj as f32 + other.at.1 - own.at.1,
+                    );
+                    if (dx * dx + dy * dy).sqrt() < lattice.spacing && other.strength > own.strength
+                    {
                         keeps = false;
                         break 'near;
                     }
@@ -1528,12 +2703,321 @@ fn kept(
             }
             if keeps {
                 // In the patch's own cells, counted from its corner.
-                let place = (px * step as f32 - x0 as f32, py * step as f32 - y0 as f32);
-                out.push((place, own));
+                let along = |c: i64, c0: i64, at: f32| {
+                    ((c * step - c0) as f32 + at * step as f32) / FINE as f32
+                };
+                out.push(((along(i, x0, own.at.0), along(j, y0, own.at.1)), own));
             }
         }
     }
     out
+}
+
+/// What changes slowly over the ground, worked out once for every two
+/// cells each way and shared by all that stands near. The places it is
+/// worked out for are the same on a patch and on the patches it splits
+/// into, so that a plant is judged alike on both.
+struct Region {
+    steep: f32,
+    climate: crate::biome::Climate,
+    /// How much of each row of the ground table there is here.
+    amounts: Vec<f32>,
+    bands: Vec<(f32, f32)>,
+    /// Where on the planet, repeating as the drawing code's patterns do.
+    spot: Vec3,
+    /// How thick each kind stands in this stretch, once it has been asked.
+    groves: Vec<std::cell::Cell<f32>>,
+    /// The kinds that the climate and the light here suit, and how well:
+    /// by the sort of ground and the storey, once they have been asked.
+    suited: std::cell::RefCell<Vec<(Stand, Storey, Suited)>>,
+}
+
+type Suited = std::rc::Rc<[(usize, f32)]>;
+
+impl Region {
+    fn grove(&self, kind: usize) -> f32 {
+        if self.groves[kind].get().is_nan() {
+            self.groves[kind].set(ground::grove(self.spot, kind as f32));
+        }
+        self.groves[kind].get()
+    }
+
+    /// The share of the ground under trees, under bushes, and taken by
+    /// other covers that stand as single figures.
+    fn cover(&self) -> (f32, f32, f32) {
+        let (mut shade, mut brush, mut taken) = (0.0f32, 0.0f32, 0.0f32);
+        for (row, layer) in LAYERS.iter().enumerate() {
+            match (layer.spread, layer.stand) {
+                (Spread::Single, Stand::Trees) => shade += self.amounts[row],
+                (Spread::Single, Stand::Floor) => brush += self.amounts[row],
+                (Spread::Single, _) => taken += self.amounts[row],
+                (Spread::Patches, _) => {}
+            }
+        }
+        (shade.min(1.0), brush, taken)
+    }
+
+    /// The kinds of a storey that suit this stretch on ground of one sort,
+    /// wherever on the lie of the land. Each kind has stretches of a few
+    /// hundred metres where it leads and others where it is scarce.
+    fn suited(&self, on: Stand, storey: Storey) -> Suited {
+        let mut known = self.suited.borrow_mut();
+        if let Some((_, _, list)) = known.iter().find(|(o, s, _)| (*o, *s) == (on, storey)) {
+            return list.clone();
+        }
+        let shade = self.cover().0;
+        let list: Suited = KINDS
+            .iter()
+            .enumerate()
+            .filter(|(_, kind)| kind.on == on && kind.storey == storey)
+            .filter_map(|(k, kind)| {
+                let fit = kind.common
+                    * share(kind.warmth, self.climate.warmth)
+                    * share(kind.rain, self.climate.rain)
+                    * share(kind.shade, shade);
+                (fit > 0.0).then(|| {
+                    let grove = self.grove(k);
+                    // Trees mix; flowers and bushes come in drifts, with
+                    // little of a kind between them.
+                    let thick = match storey {
+                        Storey::Herb | Storey::Brush => 0.04 + 2.8 * grove * grove * grove,
+                        _ => 0.25 + 1.5 * grove * grove,
+                    };
+                    (k, fit * thick)
+                })
+            })
+            .collect();
+        known.push((on, storey, list.clone()));
+        list
+    }
+}
+
+/// What the ground is like at one place of a patch.
+struct Site<'a> {
+    /// Metres from the patch centre, and the centre from the planet's.
+    offset: Vec3,
+    center: DVec3,
+    height: f32,
+    lie: f32,
+    region: &'a Region,
+}
+
+impl std::ops::Deref for Site<'_> {
+    type Target = Region;
+    fn deref(&self) -> &Region {
+        self.region
+    }
+}
+
+impl Site<'_> {
+    /// How far across a row's band this place lies, from 0 at its low rim
+    /// to 1 at its high one; nothing if the place is outside the band.
+    fn within(&self, row: usize) -> Option<f32> {
+        let (start, width) = self.bands[row];
+        (width > 0.0 && self.lie >= start && self.lie <= start + width)
+            .then(|| (self.lie - start) / width)
+    }
+
+    /// Whether this place lies in a row's pool: its liquid gathers in the
+    /// low part of its band, by the same rule as in the drawing code.
+    fn pool(&self, row: usize) -> bool {
+        let layer = &LAYERS[row];
+        layer.pattern == Pattern::Pools
+            && layer.spread == Spread::Patches
+            && self.within(row).is_some_and(|across| across < layer.fill)
+    }
+
+    /// How well each kind of a storey fits here, on ground of one sort.
+    fn fits(&self, on: Stand, storey: Storey, pool: bool) -> Vec<(usize, f32)> {
+        self.suited(on, storey)
+            .iter()
+            .filter_map(|&(k, fit)| {
+                let kind = &KINDS[k];
+                let feet = match kind.feet {
+                    Feet::Dry => !pool,
+                    Feet::Wading => true,
+                    Feet::Afloat => pool,
+                };
+                let mut fit = fit * share(kind.lie, self.lie);
+                if kind.build == Build::Tuft && kind.bloom.1 > 0.0 && kind.leaf != Picture::Blades {
+                    // Flowers stand in clumps of a few metres, with few
+                    // of their kind between the clumps. Grasses spread evenly.
+                    let block =
+                        (self.offset.as_dvec3() + self.center).div_euclid(DVec3::splat(3.0));
+                    let lot = mix(mix(block.x as i64 as u64)
+                        ^ mix(block.y as i64 as u64).rotate_left(17)
+                        ^ mix(block.z as i64 as u64).rotate_left(39)
+                        ^ k as u64);
+                    fit *= if lot % 16 < 3 { 2.4 } else { 0.03 };
+                }
+                (feet && fit > 0.0).then_some((k, fit))
+            })
+            .collect()
+    }
+
+    /// One of the kinds that fit, each as likely as it fits well.
+    fn pick(fits: &[(usize, f32)], lot: f32) -> Option<usize> {
+        let mut left = lot * fits.iter().map(|(_, f)| f).sum::<f32>();
+        fits.iter()
+            .find(|(_, f)| {
+                left -= f;
+                left < 0.0
+            })
+            .map(|(k, _)| *k)
+    }
+
+    /// A tree or a cap, if a candidate of a storey has kept this place.
+    fn tree(&self, own: &Candidate, storey: Storey) -> Option<Plant> {
+        // Whatever the cover, no dry-footed tree stands in a pool.
+        let pool = (0..LAYERS.len()).any(|row| self.pool(row));
+        // Which cover's plant this is, if any: each takes its share of the lot.
+        let mut lot = own.lots[0];
+        for (row, layer) in LAYERS.iter().enumerate() {
+            if matches!(layer.stand, Stand::Nothing | Stand::Floor) {
+                continue;
+            }
+            let mut cover = match layer.spread {
+                Spread::Single => self.amounts[row],
+                Spread::Patches => {
+                    if self.within(row).is_some() {
+                        layer.fill
+                    } else {
+                        0.0
+                    }
+                }
+            };
+            // Dry-land trees do not stand in the tide; the lower storey
+            // and giants need a forest about them.
+            if layer.stand != Stand::Shore && self.height < 1.0 {
+                cover = 0.0;
+            }
+            if storey != Storey::Canopy {
+                cover *= ((self.amounts[row] - 0.35) / 0.3).clamp(0.0, 1.0);
+            }
+            let fits = self.fits(layer.stand, storey, pool);
+            // Dead trees stand only where living ones do.
+            let best = fits
+                .iter()
+                .filter(|(k, _)| !KINDS[*k].bare)
+                .map(|(_, f)| *f)
+                .fold(0.0, f32::max);
+            // Where nothing fits well, fewer stand; giants only where
+            // their place is right.
+            let fit = if storey == Storey::Giant {
+                best.min(1.0)
+            } else {
+                (best * 4.0).min(1.0)
+            };
+            let stands = cover * fit;
+            if lot >= stands || fits.is_empty() {
+                lot -= stands.min(lot);
+                continue;
+            }
+            let which = Self::pick(&fits, own.lots[1])?;
+            let kind = &KINDS[which];
+            // How it grew: in the open where its cover is thin, in a forest
+            // where it is thick.
+            let open = self.amounts[row] < 0.55 && kind.storey == Storey::Canopy;
+            let any = own.strength as usize >> 3;
+            let variant = if open { 0 } else { 1 + any % (VARIANTS - 1) };
+            // No tree grows taller than its kind can, and that only where
+            // it is warm and wet enough. Most are not full-grown.
+            let site = (0.6 + 0.4 * ((self.climate.rain - 0.4) / 0.5).clamp(0.0, 1.0))
+                * ((self.climate.warmth + 6.0) / 16.0).clamp(0.5, 1.0);
+            let grew = 0.55 + 0.45 * own.lots[2];
+            let tall = match kind.build {
+                Build::Cap => 3.0 + 6.0 * own.lots[2] * own.lots[2],
+                _ => open_height(kind, open) * site * grew,
+            };
+            // Climbers take to some trees where they live, in the same
+            // stretches where they cover the ground.
+            let chance = KINDS
+                .iter()
+                .enumerate()
+                .filter(|(_, climber)| climber.climbs)
+                .map(|(k, climber)| {
+                    let grove = self.grove(k);
+                    share(climber.warmth, self.climate.warmth)
+                        * share(climber.rain, self.climate.rain)
+                        * grove
+                        * grove
+                })
+                .fold(0.0, f32::max);
+            let clad = kind.build == Build::Grown
+                && !kind.bare
+                && kind.storey != Storey::Under
+                && ((own.strength >> 9) & 0xff) as f32 / 256.0 < chance * 1.3;
+            return Some(Plant {
+                offset: self.offset.to_array(),
+                height: tall,
+                turn: own.lots[3] * std::f32::consts::TAU,
+                shape: (which * VARIANTS + variant) as u16,
+                row: row as u8,
+                warmth: self.climate.warmth,
+                rain: self.climate.rain,
+                tint: own.lots[1],
+                clad,
+            });
+        }
+        None
+    }
+
+    /// A bush or a herb, if a candidate has kept this place. These grow on
+    /// open ground and under trees, and in marshes; never on a cover that
+    /// has no plants of its own, such as glass, salt, snow or bare rock.
+    fn low(&self, own: &Candidate, storey: Storey) -> Option<Plant> {
+        if self.height < 1.0 || self.steep > 0.8 {
+            return None;
+        }
+        let (mut on, mut pool, mut row_of) = (Stand::Floor, false, OPEN_GROUND);
+        for (row, layer) in LAYERS.iter().enumerate() {
+            if layer.spread != Spread::Patches || self.within(row).is_none() {
+                continue;
+            }
+            if layer.stand != Stand::Marsh {
+                return None;
+            }
+            (on, pool, row_of) = (layer.stand, self.pool(row), row as u8);
+        }
+        let (shade, brush, taken) = self.cover();
+        let room = (1.0 - taken).max(0.0);
+        // Brush is thin in the open, thick where the table has bushes, and
+        // middling under trees.
+        let cover = match (on, storey) {
+            (Stand::Floor, Storey::Brush) => room * (0.12 + 3.0 * brush + 0.5 * shade).min(1.0),
+            _ => room,
+        };
+        let fits = self.fits(on, storey, pool);
+        let total: f32 = fits.iter().map(|(_, f)| f).sum();
+        if own.lots[0] >= cover * total.min(1.0) {
+            return None;
+        }
+        let which = Self::pick(&fits, own.lots[1])?;
+        Some(Plant {
+            offset: self.offset.to_array(),
+            // Grass stands higher and lower in clumps of a few metres.
+            height: KINDS[which].tallest
+                * (0.55 + 0.45 * own.lots[2])
+                * if KINDS[which].leaf == Picture::Blades {
+                    0.7 + 0.6
+                        * ground::grove(
+                            ((self.center + self.offset.as_dvec3()) * 60.0)
+                                .rem_euclid(DVec3::splat(1024.0))
+                                .as_vec3(),
+                            77.0,
+                        )
+                } else {
+                    1.0
+                },
+            turn: own.lots[3] * std::f32::consts::TAU,
+            shape: (which * VARIANTS + (own.strength as usize >> 3) % VARIANTS) as u16,
+            row: row_of,
+            warmth: self.climate.warmth,
+            rain: self.climate.rain,
+            tint: own.lots[1],
+            clad: false,
+        })
+    }
 }
 
 /// The plants that stand on a patch, given its ground. `points` are the
@@ -1545,20 +3029,52 @@ pub fn stand(
     center: DVec3,
     points: &[SurfacePoint],
 ) -> Vec<Plant> {
-    let Some(wide) = cells_across(radius, id) else {
+    let Some(cells) = cells_across(radius, id) else {
         return Vec::new();
     };
     let seed = derive(seed, Subsystem::Flora, 0);
-    let (wide, n) = (i64::from(wide), PATCH_CELLS as usize);
+    let (wide, n) = (i64::from(cells), PATCH_CELLS as usize);
     let cell = (std::f64::consts::FRAC_PI_2 * radius / (1u64 << cell_level(radius)) as f64) as f32;
-    let rows: Vec<usize> = (0..LAYERS.len())
-        .filter(|r| LAYERS[*r].stand != Stand::Nothing)
-        .collect();
 
-    // What stands at a place of the patch, if a candidate of a storey has
-    // kept it. Places beyond the patch's edge are judged by the ground at
-    // the edge.
-    let judge = |place: (f32, f32), own: &Candidate, storey: Storey| -> Option<Plant> {
+    // Regions: every two cells each way, at points of the patch's ground.
+    let stride = (n * 2 / cells as usize).clamp(1, n);
+    let across = n / stride + 1;
+    let regions: Vec<std::cell::OnceCell<Region>> = (0..across * across)
+        .map(|_| std::cell::OnceCell::new())
+        .collect();
+    let region = |i: usize, j: usize| -> &Region {
+        regions[j * across + i].get_or_init(|| {
+            let p = &points[j * stride * (n + 1) + i * stride];
+            let offset = Vec3::from(p.offset);
+            let up = (center + offset.as_dvec3()).normalize().as_vec3();
+            let facing = Vec3::from(p.normal);
+            let slope = 1.0 - facing.normalize_or(up).dot(up).clamp(0.0, 1.0);
+            let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
+            let climate = crate::biome::Climate {
+                warmth: p.climate[0] - p.height.max(0.0) * 0.0065,
+                rain: p.climate[1],
+                strange: p.climate[2],
+                crystal: p.climate[3],
+                pocket: p.climate[4],
+                kind: p.climate[5],
+            };
+            let amounts = ground::amounts(climate, p.height, steep);
+            Region {
+                steep,
+                climate,
+                bands: ground::bands(&amounts),
+                amounts,
+                spot: (center + offset.as_dvec3())
+                    .rem_euclid(DVec3::splat(1024.0))
+                    .as_vec3(),
+                groves: vec![std::cell::Cell::new(f32::NAN); KINDS.len()],
+                suited: std::cell::RefCell::default(),
+            }
+        })
+    };
+    // The ground at a place of the patch. Places beyond the patch's edge
+    // are judged by the ground at the edge.
+    let site = |place: (f32, f32)| -> Site {
         let (gx, gy) = (
             (place.0 / wide as f32 * n as f32).clamp(0.0, n as f32),
             (place.1 / wide as f32 * n as f32).clamp(0.0, n as f32),
@@ -1571,127 +3087,22 @@ pub fn stand(
             let high = of(corner(0, 1)) * (1.0 - fx) + of(corner(1, 1)) * fx;
             low * (1.0 - fy) + high * fy
         };
-        let height = blend(&|p| p.height);
         let offset = Vec3::new(
             blend(&|p| p.offset[0]),
             blend(&|p| p.offset[1]),
             blend(&|p| p.offset[2]),
         );
-        let facing = Vec3::new(
-            blend(&|p| p.normal[0]),
-            blend(&|p| p.normal[1]),
-            blend(&|p| p.normal[2]),
-        );
-        let up = (center + offset.as_dvec3()).normalize().as_vec3();
-        let slope = 1.0 - facing.normalize_or(up).dot(up).clamp(0.0, 1.0);
-        let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
-        let climate = crate::biome::Climate {
-            warmth: blend(&|p| p.climate[0]) - height.max(0.0) * 0.0065,
-            rain: blend(&|p| p.climate[1]),
-            strange: blend(&|p| p.climate[2]),
-            crystal: blend(&|p| p.climate[3]),
-            pocket: blend(&|p| p.climate[4]),
-            kind: blend(&|p| p.climate[5]),
-        };
-        let amounts = ground::amounts(climate, height, steep);
-        // Where on the planet, repeating as the drawing code's patterns do.
         let spot = (center + offset.as_dvec3())
             .rem_euclid(DVec3::splat(1024.0))
             .as_vec3();
-        let bands = ground::bands(&amounts);
-        let lie = ground::lie_of_the_land(spot);
-        // Which cover's plant this is, if any: each takes its share of the lot.
-        let mut lot = own.lots[0];
-        for &row in &rows {
-            let layer = &LAYERS[row];
-            let mut cover = match layer.spread {
-                Spread::Single => amounts[row],
-                Spread::Patches => {
-                    let (start, width) = bands[row];
-                    if lie >= start && lie <= start + width {
-                        layer.fill
-                    } else {
-                        0.0
-                    }
-                }
-            };
-            // Dry-land trees do not stand in the tide; the lower storey
-            // and giants need a forest about them.
-            if layer.stand != Stand::Shore && height < 1.0 {
-                cover = 0.0;
-            }
-            if storey != Storey::Canopy {
-                cover *= ((amounts[row] - 0.35) / 0.3).clamp(0.0, 1.0);
-            }
-            // Which kinds fit here, and how well. Each has stretches of a
-            // few hundred metres where it leads and others where it is scarce.
-            let fits: Vec<f32> = KINDS
-                .iter()
-                .enumerate()
-                .map(|(k, kind)| {
-                    if kind.on != layer.stand || kind.storey != storey {
-                        return 0.0;
-                    }
-                    let grove = ground::grove(spot, k as f32);
-                    kind.common
-                        * share(kind.warmth, climate.warmth)
-                        * share(kind.rain, climate.rain)
-                        * share(kind.lie, lie)
-                        * (0.25 + 1.5 * grove * grove)
-                })
-                .collect();
-            // Dead trees stand only where living ones do.
-            let best = fits
-                .iter()
-                .zip(KINDS)
-                .filter(|(_, kind)| !kind.bare)
-                .map(|(f, _)| *f)
-                .fold(0.0, f32::max);
-            let total: f32 = fits.iter().sum();
-            // Where nothing fits well, fewer stand; giants only where
-            // their place is right.
-            let fit = if storey == Storey::Giant {
-                best.min(1.0)
-            } else {
-                (best * 4.0).min(1.0)
-            };
-            let stands = cover * fit;
-            if lot >= stands || total <= 0.0 {
-                lot -= stands.min(lot);
-                continue;
-            }
-            let mut pick = own.lots[1] * total;
-            let which = fits.iter().position(|f| {
-                pick -= f;
-                pick < 0.0
-            })?;
-            let kind = &KINDS[which];
-            // How it grew: in the open where its cover is thin, in a forest
-            // where it is thick.
-            let open = amounts[row] < 0.55 && kind.storey == Storey::Canopy;
-            let any = own.strength as usize >> 3;
-            let variant = if open { 0 } else { 1 + any % (VARIANTS - 1) };
-            // No tree grows taller than its kind can, and that only where
-            // it is warm and wet enough. Most are not full-grown.
-            let site = (0.6 + 0.4 * ((climate.rain - 0.4) / 0.5).clamp(0.0, 1.0))
-                * ((climate.warmth + 6.0) / 16.0).clamp(0.5, 1.0);
-            let grew = 0.55 + 0.45 * own.lots[2];
-            let tall = match kind.build {
-                Build::Cap => 3.0 + 6.0 * own.lots[2] * own.lots[2],
-                _ => open_height(kind, open) * site * grew,
-            };
-            return Some(Plant {
-                offset: offset.to_array(),
-                height: tall,
-                turn: own.lots[3] * std::f32::consts::TAU,
-                shape: (which * VARIANTS + variant) as u16,
-                row: row as u8,
-                warmth: climate.warmth,
-                rain: climate.rain,
-                tint: own.lots[1],
-            });
+        let near = |g: f32| ((g / stride as f32).round() as usize).min(across - 1);
+        Site {
+            offset,
+            center,
+            height: blend(&|p| p.height),
+            lie: ground::lie_of_the_land(spot),
+            region: region(near(gx), near(gy)),
         }
-        None
     };
 
     let inside = |place: (f32, f32)| {
@@ -1702,15 +3113,15 @@ pub fn stand(
     // of the canopy make room for them.
     let mut giants: Vec<(f32, f32)> = Vec::new();
     for (place, own) in kept(&GIANTS, seed, id, wide, 1) {
-        if let Some(plant) = judge(place, &own, Storey::Giant) {
+        if let Some(plant) = site(place).tree(&own, Storey::Giant) {
             giants.push(place);
             if inside(place) {
                 plants.push(plant);
             }
         }
     }
-    let clear = |place: (f32, f32), room: f32| {
-        giants.iter().all(|g| {
+    let clear = |place: (f32, f32), of: &[(f32, f32)], room: f32| {
+        of.iter().all(|g| {
             let (dx, dy) = ((g.0 - place.0) * cell, (g.1 - place.1) * cell);
             (dx * dx + dy * dy).sqrt() > room
         })
@@ -1718,25 +3129,41 @@ pub fn stand(
     // Then the canopy.
     let mut trunks: Vec<(f32, f32)> = Vec::new();
     for (place, own) in kept(&CANOPY, seed, id, wide, 0) {
-        if !inside(place) || !clear(place, ROOM_FOR_A_GIANT) {
+        if !inside(place) || !clear(place, &giants, ROOM_FOR_A_GIANT) {
             continue;
         }
-        if let Some(plant) = judge(place, &own, Storey::Canopy) {
+        if let Some(plant) = site(place).tree(&own, Storey::Canopy) {
             trunks.push(place);
             plants.push(plant);
         }
     }
     // Then what lives under it, clear of every trunk.
     for (place, own) in kept(&UNDER, seed, id, wide, 0) {
-        let free = trunks.iter().all(|t| {
-            let (dx, dy) = ((t.0 - place.0) * cell, (t.1 - place.1) * cell);
-            (dx * dx + dy * dy).sqrt() > 1.5
-        });
-        if !inside(place) || !free || !clear(place, 4.0) {
+        if !inside(place) || !clear(place, &trunks, 1.5) || !clear(place, &giants, 4.0) {
             continue;
         }
-        if let Some(plant) = judge(place, &own, Storey::Under) {
+        if let Some(plant) = site(place).tree(&own, Storey::Under) {
             plants.push(plant);
+        }
+    }
+    // Then bushes and what lies, between the trunks.
+    for (place, own) in kept(&BRUSH, seed, id, wide, 0) {
+        if !inside(place) || !clear(place, &trunks, 1.2) || !clear(place, &giants, 3.5) {
+            continue;
+        }
+        if let Some(plant) = site(place).low(&own, Storey::Brush) {
+            plants.push(plant);
+        }
+    }
+    // And herbs, on the finest ground only: they are seen from near.
+    if cells <= HERBS_WITHIN {
+        for (place, own) in kept(&HERBS, seed, id, wide, 0) {
+            if !inside(place) {
+                continue;
+            }
+            if let Some(plant) = site(place).low(&own, Storey::Herb) {
+                plants.push(plant);
+            }
         }
     }
     plants.sort_by_key(|p| p.shape);
@@ -1761,21 +3188,37 @@ mod tests {
                 kind.name,
                 k % VARIANTS
             );
-            assert!(
-                full <= 760 && simple <= 60 && simple < full,
-                "{}",
-                kind.name
-            );
+            let small = matches!(kind.storey, Storey::Brush | Storey::Herb);
+            if small {
+                // Low plants are many: a herb is a handful of triangles.
+                let most = if kind.storey == Storey::Herb { 14 } else { 84 };
+                assert!(full <= most && simple <= full, "{}: {full}", kind.name);
+            } else {
+                assert!(
+                    full <= 790 && simple <= 60 && simple < full,
+                    "{}",
+                    kind.name
+                );
+            }
             for shape in [&v.full, &v.simple] {
                 let top = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
                 let low = shape.corners.iter().map(|c| c.at[1]).fold(1.0, f32::min);
-                // One unit tall, standing on the ground, with wood.
+                // One unit tall, standing on the ground; a lying trunk is
+                // one unit long.
+                let size = if kind.build == Build::Log {
+                    let ends = shape.corners.iter().map(|c| c.at[0]);
+                    ends.clone().fold(0.0, f32::max) - ends.fold(0.0, f32::min)
+                } else {
+                    top
+                };
                 assert!(
-                    (top - 1.0).abs() < 1.0e-3 && low > -0.25 && low < 0.02,
-                    "{}: {low} {top}",
+                    (size - 1.0).abs() < 1.0e-3 && low > -0.25 && low < 0.02,
+                    "{}: {low} {size}",
                     kind.name
                 );
-                assert!(shape.corners.iter().any(|c| c.part == 0.0));
+                // Trees have wood.
+                let wood = shape.corners.iter().any(|c| c.part == 0.0);
+                assert!(wood || small, "{}", kind.name);
                 assert!(
                     shape
                         .triangles
@@ -1836,7 +3279,7 @@ mod tests {
         assert_eq!(sizes.len(), 4);
         let n = LEAF_TEXTURE as usize;
         assert_eq!(sizes[0].len(), n * n * 4);
-        for picture in 0..10 {
+        for picture in 0..16 {
             let (tx, ty) = (picture % 4, picture / 4);
             let mut solid = 0;
             for y in 0..n / 4 {
@@ -1858,13 +3301,19 @@ mod tests {
         // Over all warmth and rain where trees grow, and all lies of the land.
         let mut found = vec![false; KINDS.len()];
         for warmth in -8..=30 {
-            for rain in 4..=10 {
+            for rain in 1..=10 {
                 let (w, r) = (warmth as f32, rain as f32 / 10.0);
                 let mut canopy = 0.0f32;
                 for (k, kind) in KINDS.iter().enumerate() {
                     for lie in [0.1, 0.5, 0.9] {
-                        let fit =
-                            share(kind.warmth, w) * share(kind.rain, r) * share(kind.lie, lie);
+                        let lit = [0.0, 0.5, 1.0]
+                            .iter()
+                            .map(|shade| share(kind.shade, *shade))
+                            .fold(0.0, f32::max);
+                        let fit = lit
+                            * share(kind.warmth, w)
+                            * share(kind.rain, r)
+                            * share(kind.lie, lie);
                         if fit > 0.5 {
                             found[k] = true;
                         }
@@ -1878,7 +3327,7 @@ mod tests {
                     }
                 }
                 assert!(
-                    canopy > 0.3,
+                    canopy > 0.3 || rain < 4,
                     "no tree for {w} degrees and rain {r}: {canopy}"
                 );
             }
@@ -1886,6 +3335,221 @@ mod tests {
         for (k, kind) in KINDS.iter().enumerate() {
             assert!(found[k], "{} grows nowhere", kind.name);
         }
+    }
+
+    #[test]
+    fn wherever_plants_cover_the_ground_something_low_grows() {
+        // From tundra to rainforest and from dry scrub up: in the open,
+        // at the wood's edge and in deep shade, on the middle of the lie
+        // of the land.
+        for warmth in -12..=30 {
+            for rain in 2..=10 {
+                for shade in [0.0, 0.5, 1.0] {
+                    // No forest stands where it is dry.
+                    if shade > 0.0 && rain < 5 {
+                        continue;
+                    }
+                    let (w, r) = (warmth as f32, rain as f32 / 10.0);
+                    let grows = |storey: Storey| -> Vec<&str> {
+                        KINDS
+                            .iter()
+                            .filter(|kind| {
+                                kind.on == Stand::Floor
+                                    && kind.storey == storey
+                                    && share(kind.warmth, w)
+                                        * share(kind.rain, r)
+                                        * share(kind.lie, 0.5)
+                                        * share(kind.shade, shade)
+                                        > 0.3
+                            })
+                            .map(|kind| kind.name)
+                            .collect()
+                    };
+                    let (herbs, brush) = (grows(Storey::Herb), grows(Storey::Brush));
+                    assert!(
+                        !herbs.is_empty(),
+                        "no herb at {w} degrees, rain {r}, shade {shade}"
+                    );
+                    assert!(
+                        !brush.is_empty(),
+                        "no bush at {w} degrees, rain {r}, shade {shade}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The plants of a few patches of the finest ground that carries
+    /// herbs, around a place, each with the height of its ground.
+    fn low_ground(d: DVec3) -> Vec<(Plant, f32)> {
+        let (planet, d) = forest(d);
+        let level = cell_level(planet.radius) - 4;
+        let near = PatchId::containing(d, level);
+        let mut patches = vec![near];
+        patches.extend(crate::cube::Edge::ALL.map(|e| near.neighbour(e)));
+        let mut out = Vec::new();
+        for id in patches {
+            let started = std::time::Instant::now();
+            let patch = PatchData::generate(&planet, id);
+            let whole = started.elapsed();
+            let started = std::time::Instant::now();
+            let again = stand(planet.seed, planet.radius, id, patch.center, &patch.points);
+            if id == near {
+                println!(
+                    "a patch 16 cells wide took {:.1} ms, of which its {} plants {:.1} ms",
+                    whole.as_secs_f64() * 1000.0,
+                    again.len(),
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+            assert_eq!(patch.plants, again);
+            for plant in &patch.plants {
+                let up = (patch.center + Vec3::from(plant.offset).as_dvec3()).normalize();
+                out.push((*plant, planet.height(up, 2.0).value as f32));
+            }
+        }
+        out
+    }
+
+    fn tally(plants: &[(Plant, f32)]) -> Vec<(&'static str, usize)> {
+        let mut counts: Vec<(&str, usize)> = Vec::new();
+        for (plant, _) in plants {
+            match counts
+                .iter_mut()
+                .find(|(name, _)| *name == plant.kind().name)
+            {
+                Some(entry) => entry.1 += 1,
+                None => counts.push((plant.kind().name, 1)),
+            }
+        }
+        counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        counts
+    }
+
+    #[test]
+    fn floors_are_mixtures() {
+        for (name, d) in [
+            ("oak wood", DVec3::new(-0.53952, 0.67103, -0.50856)),
+            ("redwoods", DVec3::new(-0.54160, 0.62670, -0.56028)),
+            ("teak forest", DVec3::new(0.96071, -0.02123, -0.27675)),
+            ("open woodland", DVec3::new(-0.53895, 0.59732, -0.59392)),
+            (
+                "poinciana country",
+                DVec3::new(-0.93772, -0.11070, -0.32929),
+            ),
+        ] {
+            let plants = low_ground(d);
+            let counts = tally(&plants);
+            let herbs = plants
+                .iter()
+                .filter(|(p, _)| p.kind().storey == Storey::Herb)
+                .count();
+            // Five patches of 16 cells.
+            let (planet, _) = forest(d);
+            let side = widest_patch(planet.radius) / 4.0;
+            let each = herbs as f64 / (5.0 * side * side);
+            println!("{name}: {each:.2} herbs to the square metre; {counts:?}");
+            let low = counts
+                .iter()
+                .filter(|(kind, n)| {
+                    *n >= 3
+                        && KINDS.iter().any(|k| {
+                            k.name == *kind && matches!(k.storey, Storey::Herb | Storey::Brush)
+                        })
+                })
+                .count();
+            assert!(low >= 5, "{name}: only {low} low kinds");
+            assert!(each > 0.2 && each < 3.0, "{name}: {each}");
+        }
+    }
+
+    /// Looks for places of a kind over the planet, on a spiral of points.
+    #[test]
+    #[ignore = "a search, for finding places to look at"]
+    fn where_marshes_and_meadows_lie() {
+        let (planet, _) = forest(DVec3::X);
+        let marsh = LAYERS
+            .iter()
+            .position(|l| l.stand == Stand::Marsh)
+            .expect("a marsh");
+        let (mut marshes, mut meadows, mut heaths, mut scrubs) = (0, 0, 0, 0);
+        for k in 0..400_000 {
+            let y = 1.0 - 2.0 * (k as f64 + 0.5) / 400_000.0;
+            let turn = k as f64 * 2.399_963;
+            let d = DVec3::new(
+                (1.0 - y * y).sqrt() * turn.cos(),
+                y,
+                (1.0 - y * y).sqrt() * turn.sin(),
+            );
+            let height = planet.height(d, 50.0).value as f32;
+            if !(3.0..600.0).contains(&height) {
+                continue;
+            }
+            let c = crate::biome::climate(d.as_vec3(), height);
+            let amounts = ground::amounts(c, height, 0.0);
+            let trees: f32 = LAYERS
+                .iter()
+                .zip(&amounts)
+                .filter(|(l, _)| l.stand == Stand::Trees)
+                .map(|(_, a)| *a)
+                .sum();
+            let others: f32 = amounts.iter().sum::<f32>() - trees;
+            let show = |name: &str, n: &mut i32| {
+                *n += 1;
+                if *n <= 4 {
+                    println!(
+                        "{name}: {:.5} {:.5} {:.5}  height {height:.0}, {:.0} degrees, rain {:.2}",
+                        d.x, d.y, d.z, c.warmth, c.rain
+                    );
+                }
+            };
+            if amounts[marsh] > 0.7 && c.warmth > 8.0 {
+                show("marsh", &mut marshes);
+            } else if others < 0.3
+                && trees < 0.05
+                && (0.30..0.44).contains(&c.rain)
+                && (8.0..18.0).contains(&c.warmth)
+            {
+                show("meadow", &mut meadows);
+            } else if others < 0.3
+                && trees < 0.3
+                && c.rain > 0.36
+                && (-4.0..4.0).contains(&c.warmth)
+            {
+                show("heath", &mut heaths);
+            } else if others < 0.3
+                && trees < 0.05
+                && (0.16..0.26).contains(&c.rain)
+                && c.warmth > 18.0
+            {
+                show("scrub", &mut scrubs);
+            }
+        }
+    }
+
+    #[test]
+    fn a_marsh_has_its_own_plants_by_where_the_water_is() {
+        let plants = low_ground(DVec3::new(-0.63599, 0.69536, 0.33466));
+        println!("marsh: {:?}", tally(&plants));
+        let count = |name: &str| plants.iter().filter(|(p, _)| p.kind().name == name).count();
+        // Afloat on the pools, dry-footed on the banks, and the dead
+        // standing among them.
+        assert!(count("water lily") > 50 && count("sedge") > 50 && count("reeds") > 50);
+        // The rule for where the pool lies is the drawing code's own; here
+        // it is enough that floating and dry-footed kinds never share a place.
+        let (planet, _) = forest(DVec3::X);
+        let marsh = LAYERS
+            .iter()
+            .position(|l| l.stand == Stand::Marsh)
+            .expect("a marsh");
+        for (plant, height) in &plants {
+            if plant.row as usize != marsh {
+                continue;
+            }
+            assert!(*height > 0.9, "{} at {height}", plant.kind().name);
+            assert_eq!(plant.kind().on, Stand::Marsh);
+        }
+        let _ = planet;
     }
 
     fn forest(d: DVec3) -> (Planet, DVec3) {
@@ -1920,8 +3584,14 @@ mod tests {
         assert!(patch.plants.len() > 20, "{}", patch.plants.len());
         let place = |p: &PatchData, plant: &Plant| p.center + Vec3::from(plant.offset).as_dvec3();
         let mut nearest = f64::MAX;
-        for a in &patch.plants {
-            for b in &patch.plants {
+        // Trees keep their distance; what is low grows between them.
+        let trees: Vec<&Plant> = patch
+            .plants
+            .iter()
+            .filter(|p| !matches!(p.kind().storey, Storey::Brush | Storey::Herb))
+            .collect();
+        for a in &trees {
+            for b in &trees {
                 if a != b {
                     nearest = nearest.min(place(&patch, a).distance(place(&patch, b)));
                 }
@@ -1949,7 +3619,12 @@ mod tests {
                 found += 1;
             }
         }
-        let children: usize = finer.iter().map(|f| f.plants.len()).sum();
+        // Herbs stand on the finer patches only.
+        let herb = |p: &&Plant| p.kind().storey != Storey::Herb;
+        let children: usize = finer
+            .iter()
+            .map(|f| f.plants.iter().filter(herb).count())
+            .sum();
         println!(
             "{found} of {} found again among the {children} plants of the four finer patches",
             patch.plants.len()

@@ -244,6 +244,7 @@ const BASIN: Range = below(Height, 120.0, 240.0);
 pub const LAYERS: &[Layer] = &[
     Layer {
         name: "bushes",
+        stand: Stand::Floor,
         ranges: &[between(Rain, 0.15, 0.30, 0.42, 0.60), SOUND],
         most: 0.22,
         spread: Spread::Single,
@@ -255,6 +256,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "marsh",
+        stand: Stand::Marsh,
         seat: 0.08,
         edge: 0.35,
         kin: 0.35,
