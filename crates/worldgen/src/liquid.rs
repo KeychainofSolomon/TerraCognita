@@ -108,7 +108,8 @@ pub fn shader_table() -> String {
         })
         .collect();
     format!(
-        "const LIQUIDS = array<Liquid, {}>(\n{}\n);\n",
+        "const LIQUID_COUNT = {}u;\nconst LIQUIDS = array<Liquid, {}>(\n{}\n);\n",
+        rows.len(),
         rows.len(),
         rows.join("\n")
     )

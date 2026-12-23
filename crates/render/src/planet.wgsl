@@ -285,48 +285,16 @@ fn by_zone(warmth: f32, arctic: vec3f, boreal: vec3f, temperate: vec3f, subtropi
     return mix(c, equatorial, smoothstep(19.0, 27.0, warmth));
 }
 
-// One row of the table of ground covers, and one of its ranges. The table
-// itself (RANGES, LAYERS, ZONED) is written by ground.rs and put in front of
-// this file; what the numbers mean is explained there.
-struct Range {
-    axis: u32,
-    at: vec4f, // rises from x to y, falls from z to w
-};
-
-// One row of the table of liquids, written by liquid.rs.
-struct Liquid {
-    body: vec4f, // its own colour; w: how well it mirrors the sky
-    how: vec4f,  // x: how lively, from water's 1 towards 0; y: share of its surface that bubbles
-    glow: vec4f, // light that its bubbles give off at night
-};
-
-struct Layer {
-    first: u32,   // its ranges
-    count: u32,
-    most: f32,
-    seat: f32,    // where on the lie of the land it lies, from low to high
-    edge: f32,    // its rim: 0 crisp, 1 feathered
-    kin: f32,     // how far its colours lean to the ground it lies on
-    single: u32,  // if 1, it spreads as single figures of its pattern
-    stands: u32,  // if 1, its figures stand as plants near the camera
-    pattern: u32,
-    size: f32,    // of a figure, in metres
-    fill: f32,    // share of a patch that the figures take
-    ground: vec4f,
-    figure: vec4f,
-    accent: vec4f, // colour and share of single squares
-    glow: vec4f,   // the same for squares that shine at night
-    liquid: u32,   // if its figures are pools: which liquid; 99 if none
-};
+// The tables of covers, zones and liquids. See tables.wgsl.
+@group(3) @binding(0) var<storage, read> tables: Tables;
 
 // A colour from the table: fixed, or one that changes with warmth.
 fn ink(i: vec4f, warmth: f32) -> vec3f {
     if (i.w < 0.0) {
         return i.rgb;
     }
-    var zoned = ZONED;
-    let z = zoned[u32(i.w)];
-    return by_zone(warmth, z[0], z[1], z[2], z[3], z[4]) * i.x;
+    let z = u32(i.w);
+    return by_zone(warmth, tables.zoned[z][0], tables.zoned[z][1], tables.zoned[z][2], tables.zoned[z][3], tables.zoned[z][4]) * i.x;
 }
 
 // The brightness the eye gives a colour.
@@ -463,8 +431,6 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     // Between dry and green, bare patches show through the straw.
     c = mix(c, sand, (1.0 - dry) * (1.0 - green) * step(clump, 0.32) * detail * 0.8);
 
-    var layers = LAYERS;
-    var ranges = RANGES;
     var glow = vec3f(0.0);
     pool = 0.0;
     // The ground that everything here lies on: all colours lean to it.
@@ -474,15 +440,16 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     var amounts: array<f32, LAYER_COUNT>;
     var total = 0.0;
     for (var i = 0u; i < LAYER_COUNT; i++) {
-        let l = layers[i];
-        var amount = l.most;
-        for (var k = l.first; k < l.first + l.count; k++) {
-            let x = at[ranges[k].axis];
-            let r = ranges[k].at;
+        var amount = tables.layers[i].most;
+        let first = tables.layers[i].first;
+        let end = first + tables.layers[i].count;
+        for (var k = first; k < end; k++) {
+            let x = at[tables.ranges[k].axis];
+            let r = tables.ranges[k].at;
             amount *= smoothstep(r.x, r.y, x) * (1.0 - smoothstep(r.z, r.w, x));
         }
         amounts[i] = amount;
-        if (l.single == 0u) {
+        if (tables.layers[i].single == 0u) {
             total += amount;
         }
     }
@@ -494,20 +461,18 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     // How feathered each band's two rims are. Two bands that touch share one
     // rim, as feathered as the softer of the two: no gap and no overlap.
     var rims: array<vec2f, LAYER_COUNT>;
-    var low_rows = LOW;
-    var high_rows = HIGH;
     var edge_low = 0.0;
     var last = 99u;
     for (var k = 0u; k < LOW_COUNT; k++) {
-        let i = low_rows[k];
+        let i = tables.low[k];
         starts[i] = edge_low;
         if (amounts[i] < 0.002) {
             continue;
         }
         edge_low += amounts[i] * fit;
-        rims[i] = vec2f(0.0, layers[i].edge);
+        rims[i] = vec2f(0.0, tables.layers[i].edge);
         if (last < 99u) {
-            let softer = max(layers[i].edge, layers[last].edge);
+            let softer = max(tables.layers[i].edge, tables.layers[last].edge);
             rims[last].y = softer;
             rims[i].x = softer;
         }
@@ -516,16 +481,16 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     var edge_high = 1.0;
     last = 99u;
     for (var k = 0u; k < HIGH_COUNT; k++) {
-        let i = high_rows[k];
+        let i = tables.high[k];
         if (amounts[i] < 0.002) {
             starts[i] = edge_high;
             continue;
         }
         edge_high -= amounts[i] * fit;
         starts[i] = edge_high;
-        rims[i] = vec2f(layers[i].edge, 0.0);
+        rims[i] = vec2f(tables.layers[i].edge, 0.0);
         if (last < 99u) {
-            let softer = max(layers[i].edge, layers[last].edge);
+            let softer = max(tables.layers[i].edge, tables.layers[last].edge);
             rims[last].x = softer;
             rims[i].y = softer;
         }
@@ -537,11 +502,11 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     var rest = 1.0;
 
     for (var i = 0u; i < LAYER_COUNT; i++) {
-        let l = layers[i];
         let amount = amounts[i];
         if (amount < 0.002) {
             continue;
         }
+        let l = tables.layers[i];
         // Noise of its own only for the figures inside its ground, never for
         // where it lies.
         let apart = vec3f(f32(i) * 37.0, f32(i) * 11.0, f32(i) * 53.0);
@@ -717,8 +682,7 @@ fn sparks(strength: f32, still: vec3f, pixel: f32) -> f32 {
 // The surface of a pool of the liquid `kind`: its own colour, the sky
 // mirrored, ripples, and bubbles that swell and break.
 fn pool_color(kind: u32, still: vec3f, up: vec3f, to_eye: vec3f, pixel: f32, light: SeaLight) -> vec3f {
-    var liquids = LIQUIDS;
-    let q = liquids[kind];
+    let q = tables.liquids[kind];
     let n = normalize(up - ripples(still, up, pixel, q.how.x) * 0.6);
     let lit = light.sun * max(dot(up, g.sun.xyz), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
     var color = q.body.rgb * lit;
@@ -1023,8 +987,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     if (dot(n, to_eye) < 0.0) {
         n = -n;
     }
-    var layers = LAYERS;
-    let l = layers[u32(in.hues.z)];
+    let l = tables.layers[u32(in.hues.z)];
     let warmth = in.hues.x;
     let floor_tone = open_ground(warmth, in.hues.y);
     var c: vec3f;

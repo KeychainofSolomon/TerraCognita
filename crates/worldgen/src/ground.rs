@@ -772,19 +772,23 @@ pub fn shader_table() -> String {
         "// Written by ground.rs when the program starts. Do not change it here.\n\
          const LOW_COUNT = {}u;\nconst LOW = {};\n\
          const HIGH_COUNT = {}u;\nconst HIGH = {};\n\
+         const RANGE_COUNT = {}u;\n\
          const RANGES = array<Range, {}>(\n{}\n);\n\
          const LAYER_COUNT = {}u;\n\
          const LAYERS = array<Layer, {}>(\n{}\n);\n\
+         const ZONED_COUNT = {}u;\n\
          const ZONED = array<array<vec3f, 5>, {}>(\n{}\n);\n{}",
         low.len(),
         list(&low),
         high.len(),
         list(&high),
         ranges.len(),
+        ranges.len(),
         ranges.join("\n"),
         layers.len(),
         layers.len(),
         layers.join("\n"),
+        zoned.len(),
         zoned.len(),
         zoned.join("\n"),
         liquid::shader_table(),

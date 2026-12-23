@@ -185,6 +185,8 @@ struct Globals {
 
 const MAX_WAVES: usize = 72;
 const MAX_MOONS: usize = 4;
+/// Bytes kept for the tables; they take about a tenth of it.
+const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
 const MAX_SPOTS: usize = 10;
 
@@ -490,6 +492,8 @@ pub struct PlanetRenderer {
     plant_places_layout: wgpu::BindGroupLayout,
     plant_places_bind: wgpu::BindGroup,
     plants_drawn: usize,
+    /// The tables of covers, zones and liquids. See tables.wgsl.
+    tables: wgpu::BindGroup,
 }
 
 fn plant_places(
@@ -529,6 +533,72 @@ fn plant_places(
     (buffer, bind)
 }
 
+/// Puts the tables of covers, zones and liquids into the graphics card's
+/// memory. The card does that itself, from the text of the table, so that
+/// nothing has to be packed by hand here.
+fn tables(gpu: &Gpu, ground_table: &str) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
+    let device = &gpu.device;
+    let label = Some("tables");
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label,
+        source: wgpu::ShaderSource::Wgsl(
+            format!(
+                "{ground_table}\n{}\n{}",
+                include_str!("tables.wgsl"),
+                include_str!("tables_fill.wgsl")
+            )
+            .into(),
+        ),
+    });
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label,
+        size: TABLES_ROOM,
+        usage: wgpu::BufferUsages::STORAGE,
+        mapped_at_creation: false,
+    });
+    let fill = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label,
+        layout: None,
+        module: &module,
+        entry_point: Some("cs_fill"),
+        compilation_options: Default::default(),
+        cache: None,
+    });
+    let bind = |layout: &wgpu::BindGroupLayout| {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label,
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        })
+    };
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&fill);
+        pass.set_bind_group(0, &bind(&fill.get_bind_group_layout(0)), &[]);
+        pass.dispatch_workgroups(1, 1, 1);
+    }
+    gpu.queue.submit([encoder.finish()]);
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label,
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }],
+    });
+    let read = bind(&layout);
+    (layout, read)
+}
+
 impl PlanetRenderer {
     /// `triangles` lists the corners of every triangle; all patches share it.
     /// `ground_table` is the table of ground covers as shader text; it is
@@ -546,7 +616,8 @@ impl PlanetRenderer {
                 label: Some("planet"),
                 source: wgpu::ShaderSource::Wgsl(
                     format!(
-                        "{ground_table}\n{}\n{}\n{}\n{}\n{}",
+                        "{ground_table}\n{}\n{}\n{}\n{}\n{}\n{}",
+                        include_str!("tables.wgsl"),
                         include_str!("planet.wgsl"),
                         include_str!("air.wgsl"),
                         include_str!("clouds.wgsl"),
@@ -557,6 +628,7 @@ impl PlanetRenderer {
                 ),
             });
         let globals = UniformBlock::new(gpu, size_of::<Globals>());
+        let (tables_layout, tables) = tables(gpu, ground_table);
         let buffers = [
             Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<PatchVertex>() as u64,
@@ -578,7 +650,12 @@ impl PlanetRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("planet"),
-                bind_group_layouts: &[Some(&globals.bind_layout), Some(&weather.layout)],
+                bind_group_layouts: &[
+                    Some(&globals.bind_layout),
+                    Some(&weather.layout),
+                    None,
+                    Some(&tables_layout),
+                ],
                 immediate_size: 0,
             });
         let make = |stages, buffers: &[_], sky| {
@@ -627,6 +704,7 @@ impl PlanetRenderer {
                     Some(&globals.bind_layout),
                     Some(&weather.layout),
                     Some(&plant_places_layout),
+                    Some(&tables_layout),
                 ],
                 immediate_size: 0,
             });
@@ -729,6 +807,7 @@ impl PlanetRenderer {
             plant_places_layout,
             plant_places_bind,
             plants_drawn: 0,
+            tables,
             ground: make(("vs_ground", "fs_ground"), &buffers, false),
             sky: make(("vs_sky", "fs_sky"), &[], true),
             indices: gpu
@@ -1057,6 +1136,7 @@ impl PlanetRenderer {
             let mut pass = scene.begin_as(gpu, encoder, light, size, crate::develop::LIGHT, false);
             pass.set_bind_group(0, &self.globals.bind, &[]);
             pass.set_bind_group(1, &self.weather.bind, &[]);
+            pass.set_bind_group(3, &self.tables, &[]);
             if !visible.is_empty() {
                 pass.set_pipeline(&self.ground);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);

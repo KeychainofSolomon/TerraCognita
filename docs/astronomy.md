@@ -211,7 +211,33 @@ One frame may take 16.7 ms. In 0.5.0 the car took 1.3 ms, in 0.9.0 3.9 ms.
 
 **Suspected, to be settled by that list, and for the planetary line:** `land_color` copies the whole table of covers for every pixel (`var layers = LAYERS`), which may explain why Direct3D 12 is slower than Vulkan; some six million triangles are sent for 1.4 million pixels.
 
-**Until the frame fits again, no shadows are added.**
+### Second benchmark on the development PC, 23 December 2026
+
+Version 0.21.1 joined with this branch: new light, soft look, painted clouds, four moons, sixteen kinds of tree. 1600 x 900.
+
+| Graphics card, average (first benchmark) | Direct3D 12 | Vulkan |
+|---|---|---|
+| Landing | 8.7 ms (13.1) | 3.9 ms (11.2) |
+| Car | 5.0 ms (21.9) | 2.7 ms (16.8) |
+| Low jet | 10.8 ms (24.8) | 4.5 ms (19.4) |
+| Stormy sea | 2.8 ms (5.5) | 2.5 ms (5.5) |
+
+**The frame fits again**, in 16.7 ms with room to spare. What costs what, at the end of the jet's flight:
+
+| | Direct3D 12 | Vulkan |
+|---|---|---|
+| Everything | 11.35 ms | 4.52 ms |
+| What lies on the ground | 9.00 ms | 2.22 ms |
+| Clouds | 0.71 ms | 0.53 ms |
+| Air | 0.32 ms | 0.28 ms |
+| Glow | 0.08 ms | nothing measurable |
+| All pixels instead of 448 lines | 11.1 ms more | 4.7 ms more |
+
+Clouds, air and glow together stay near 1 ms. The ground was four times as dear on Direct3D 12 as on Vulkan. Two causes: each pixel copied the whole table of covers, and Direct3D is served by an old shader compiler that handles such copies badly.
+
+**Done:** the tables now lie in the card's memory (`tables.wgsl`), filled once at the start, and a pixel reads only the rows it needs. `ground.rs` still writes them as text; nothing changes for whoever adds a row. Three pictures of the journey are the same to the last pixel. On the software renderer, with Vulkan: 15% less time for the landing, 20% for the car, 25% for the jet. **Not yet measured on Direct3D 12 on the development PC**, where it matters most. If the gap stays, the next step is the newer compiler.
+
+Longest single frames were 24 ms on Direct3D 12 and 30 ms on Vulkan: rare hitches, cause not looked for yet.
 
 **The main look is now the soft one**, 448 lines high: see `research/soft-look.md`. It holds a request for the planetary line: rivers, cliffs and canyons.
 
