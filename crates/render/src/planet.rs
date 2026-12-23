@@ -123,6 +123,10 @@ struct Globals {
     anchor: Vec4,
     /// x: seconds for what moves on water.
     ticks: Vec4,
+    sun_look: Vec4,
+    sun_pole: Vec4,
+    sun_counts: Vec4,
+    spots: [Vec4; MAX_SPOTS],
     look: [Vec4; 8],
     pieces: [[Vec4; 6]; MAX_PIECES],
     waves: [[Vec4; 3]; MAX_WAVES],
@@ -131,6 +135,7 @@ struct Globals {
 const MAX_WAVES: usize = 72;
 const MAX_PIECES: usize = 8;
 const MAX_PULLS: usize = 6;
+const MAX_SPOTS: usize = 10;
 
 /// One of the waves that make up the sea.
 #[derive(Clone, Copy, Debug)]
@@ -182,12 +187,27 @@ pub struct MoonView {
     pub gone_around: f32,
 }
 
+/// The sun as it stands in the sky, besides its place and size.
+#[derive(Clone, Debug)]
+pub struct SunView {
+    /// Its colour in the middle of the disc.
+    pub color: Vec3,
+    /// From 0, quiet, to 1: many spots, flames and streamers.
+    pub activity: f32,
+    pub pole: Vec3,
+    /// For its boiling and streamers.
+    pub clock: f32,
+    /// Direction from the middle of the sun, and radius as a share of the sun's.
+    pub spots: Vec<(Vec3, f32)>,
+}
+
 /// Lights and water of a planet at one moment.
 #[derive(Clone, Debug)]
 pub struct Conditions {
     pub sun: DVec3,
     /// Angular radius of the sun's disc as it is drawn.
     pub sun_radius: f32,
+    pub sun_look: SunView,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
     pub weather: crate::weather::WeatherView,
@@ -396,7 +416,12 @@ impl PlanetRenderer {
             .create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("planet"),
                 source: wgpu::ShaderSource::Wgsl(
-                    format!("{ground_table}\n{}", include_str!("planet.wgsl")).into(),
+                    format!(
+                        "{ground_table}\n{}\n{}",
+                        include_str!("planet.wgsl"),
+                        include_str!("sun.wgsl")
+                    )
+                    .into(),
                 ),
             });
         let globals = UniformBlock::new(gpu, size_of::<Globals>());
@@ -559,6 +584,14 @@ impl PlanetRenderer {
         for (slot, (towards, height)) in pulls.iter_mut().zip(&conditions.pulls) {
             *slot = towards.extend(*height);
         }
+        // Only the side of the sun that faces us needs drawing.
+        let mut spots = [Vec4::ZERO; MAX_SPOTS];
+        let mut spot_count = 0;
+        let facing = conditions.sun_look.spots.iter();
+        for (towards, size) in facing.filter(|s| s.0.dot(sun) < 0.05).take(MAX_SPOTS) {
+            spots[spot_count] = towards.extend(size.max(1.0e-4));
+            spot_count += 1;
+        }
         let (turn_sin, turn_cos) = conditions.turn.rem_euclid(std::f64::consts::TAU).sin_cos();
         let globals = Globals {
             view_proj: lens.view_proj,
@@ -593,6 +626,13 @@ impl PlanetRenderer {
                 f32::from(u8::from(eclipse)),
             ),
             pulls,
+            sun_look: conditions
+                .sun_look
+                .color
+                .extend(conditions.sun_look.activity),
+            sun_pole: conditions.sun_look.pole.extend(conditions.sun_look.clock),
+            sun_counts: Vec4::new(spot_count as f32, 0.0, 0.0, 0.0),
+            spots,
             look: crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)].packed(),
             pieces,
             sea: Vec4::new(
