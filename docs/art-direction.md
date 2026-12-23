@@ -76,3 +76,5 @@ The first specification named greens, black, turquoise and burgundy. The referen
 ## How it is tested
 
 At the end of Phase 1, a fixed set of views (ground, hillside, 10 km, orbit) is drawn in at least two palettes and one engraving style, and a camera flight between them is checked for flicker and sliding marks. The same views are repeated in every later phase.
+
+9. **Earth is the ground; green is a thin cover on it** (since 0.23.0). The soil lies under everything that grows. How closed the cover of plants is follows rain, shade and slope; where it is not closed it breaks into hard-edged patches, and grass stands only where the cover is painted.

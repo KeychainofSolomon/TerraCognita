@@ -2,6 +2,39 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.23.0: earth, with green as a thin cover over it
+
+Asked for on 23 December 2026: "regular dirt is kinda missing rn", "look how other games accomplished this", "the dirt layer should be directly underneath the forestation. that grassiness texture should basically be like a thin layer over it".
+
+Looked up (`docs/research/ground.md`): stacked ground materials blended by a height pattern, so that dirt shows first in the gaps; rules by slope (dirt where grass cannot cling, rock where it is steep); Star Citizen's maps of soil type and depth, with one set of colours from orbit to ground; Horizon Zero Dawn placing plants from the maps that paint the ground.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Earth | A seventh zoned colour, `EARTH`, and `earth(warmth, rain)` in the drawing code: darker with rain, paling to sand where dry | Pictures of several climates |
+| 2 | The cover | `open_ground` becomes `sward` (the green and straw alone). How closed the cover is: with rain, less under trees, less on slopes. Where not closed it breaks into hard-edged patches by a pattern fixed to the ground | Pictures |
+| 3 | Forest floor | The trees' row takes earth as its ground | Picture |
+| 4 | Grass follows the paint | `ground::cover` and `ground::thatch` as twins of the drawing code; grasses stand where the cover is | Test |
+| 5 | From far | All colours lean to the average of earth and cover, as before to open ground | Picture from height |
+
+The rolling ground is to follow as 0.24.0: it changes every height, so it gets a version of its own.
+
+**Result**
+
+- Built as planned. `open_ground` is gone: the floor is `earth` with `sward` over it by `closed_cover`, broken up by `thatch`. All four have their place named in the notes as the seam for geology.
+- Seen on pictures: under an oak wood, brown earth shows between ivy, ferns and flowers; in open woodland a bare patch lies under the trees where the grass stops, and the grass tufts stop with the paint; a moist meadow is closed, with no earth showing, as the rule says.
+- Checks: fmt, clippy, all tests with a graphics card required, and the windowed self-test to "finished".
+
+**Not checked**
+
+- Earth in the cold, the dry and the hot: only temperate places were looked at. The red earth of the tropics and the pale ground of dry country are unseen.
+- Slopes: that the cover thins on them.
+- The look from height and from orbit, where the average colour has changed.
+- That the patches of the painted cover and of the grass agree everywhere: seen to agree on one picture, and tested nowhere.
+- The other retro looks.
+
+
 ## 0.22.0: the forest floor
 
 Asked for on 23 December 2026. Also noted then: away from mountains the ground is very flat. Cause: nothing yet carves the land between 100 m and 10 km, where rivers do it in nature; what fills that range is smooth noise with slopes of a degree or two, made calmer still on old cores in 0.17.0. A stopgap of noise shaped like eroded ground is offered for the step after this.

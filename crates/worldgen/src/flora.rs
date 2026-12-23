@@ -2797,6 +2797,8 @@ struct Site<'a> {
     /// Metres from the patch centre, and the centre from the planet's.
     offset: Vec3,
     center: DVec3,
+    /// Where on the planet, repeating as the drawing code's patterns do.
+    place: Vec3,
     height: f32,
     lie: f32,
     region: &'a Region,
@@ -2987,7 +2989,19 @@ impl Site<'_> {
             (Stand::Floor, Storey::Brush) => room * (0.12 + 3.0 * brush + 0.5 * shade).min(1.0),
             _ => room,
         };
-        let fits = self.fits(on, storey, pool);
+        let mut fits = self.fits(on, storey, pool);
+        if on == Stand::Floor {
+            // Grass is the cover that the ground is painted with: it stands
+            // where that cover lies, and hardly where the earth shows.
+            let closed = ground::closed_cover(self.climate.rain, shade, self.steep);
+            if ground::thatch(self.place) >= closed {
+                for (k, fit) in &mut fits {
+                    if KINDS[*k].leaf == Picture::Blades {
+                        *fit *= 0.1;
+                    }
+                }
+            }
+        }
         let total: f32 = fits.iter().map(|(_, f)| f).sum();
         if own.lots[0] >= cover * total.min(1.0) {
             return None;
@@ -3099,6 +3113,7 @@ pub fn stand(
         Site {
             offset,
             center,
+            place: spot,
             height: blend(&|p| p.height),
             lie: ground::lie_of_the_land(spot),
             region: region(near(gx), near(gy)),
