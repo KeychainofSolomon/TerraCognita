@@ -222,16 +222,28 @@ fn vs_ground(
 
 // The weather over a place, given as a direction from the planet's centre.
 fn weather_at(dir: vec3f) -> vec2f {
+    return weather_read(dir).xy;
+}
+
+// One reading of the weather map over a place. The map has a point about
+// every 20 km. Blended in straight lines between them, the weather would
+// have a crease along every edge between points, and clouds cut off at a
+// level would end in straight rims with corners. So the place between
+// points is eased in and out before the card blends.
+fn weather_read(dir: vec3f) -> vec4f {
     let across = atan2(-dir.z, dir.x) / 6.2831853;
     let down = 0.5 - asin(clamp(dir.y, -1.0, 1.0)) / 3.1415927;
-    return textureSampleLevel(weather_map, weather_look, vec2f(across, down), 0.0).xy;
+    let size = vec2f(textureDimensions(weather_map));
+    let at = vec2f(across, down) * size - 0.5;
+    let whole = floor(at);
+    let part = at - whole;
+    let eased = part * part * part * (part * (part * 6.0 - 15.0) + 10.0);
+    return textureSampleLevel(weather_map, weather_look, (whole + eased + 0.5) / size, 0.0);
 }
 
 // The wind of the weather over a place, in m/s.
 fn weather_wind(dir: vec3f) -> f32 {
-    let across = atan2(-dir.z, dir.x) / 6.2831853;
-    let down = 0.5 - asin(clamp(dir.y, -1.0, 1.0)) / 3.1415927;
-    return textureSampleLevel(weather_map, weather_look, vec2f(across, down), 0.0).z * 40.0;
+    return weather_read(dir).z * 40.0;
 }
 
 // How much of the sun's light the clouds above a place let through.

@@ -212,6 +212,74 @@ mod tests {
             .clone()
     }
 
+    /// Writes shaded pictures of the bare land from above, for looking at
+    /// landforms: `TC_SHADE="x y z metres_per_pixel name"`, several
+    /// separated by `;`. They are written to the folder for temporary files.
+    #[test]
+    #[ignore = "writes pictures for a person to look at"]
+    fn shade_the_land() {
+        let planet = earth();
+        let Ok(what) = std::env::var("TC_SHADE") else {
+            return;
+        };
+        for one in what.split(';') {
+            let w: Vec<&str> = one.split_whitespace().collect();
+            let n = |i: usize| w[i].parse::<f64>().expect("a number");
+            let middle = DVec3::new(n(0), n(1), n(2)).normalize();
+            let step = n(3);
+            let east = DVec3::Y.cross(middle).normalize();
+            let north = middle.cross(east);
+            const SIDE: usize = 512;
+            let mut heights = vec![0.0f64; SIDE * SIDE];
+            for j in 0..SIDE {
+                for i in 0..SIDE {
+                    let (x, y) = (i as f64 - 256.0, 256.0 - j as f64);
+                    let d = (middle + (east * x + north * y) * step / planet.radius).normalize();
+                    heights[j * SIDE + i] = planet.height(d, step).value;
+                }
+            }
+            let (low, high) = heights
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+            let mut slopes = Vec::with_capacity(SIDE * SIDE);
+            let mut bytes = Vec::with_capacity(SIDE * SIDE);
+            for j in 0..SIDE {
+                for i in 0..SIDE {
+                    let at = |i: usize, j: usize| heights[j.min(SIDE - 1) * SIDE + i.min(SIDE - 1)];
+                    let dx = (at(i + 1, j) - at(i.saturating_sub(1), j)) / (2.0 * step);
+                    let dy = (at(i, j.saturating_sub(1)) - at(i, j + 1)) / (2.0 * step);
+                    if at(i, j) > 0.0 {
+                        slopes.push(dx.hypot(dy).atan().to_degrees());
+                    }
+                    // Lit from the north-west, heights drawn three times as tall.
+                    let normal = DVec3::new(-dx * 3.0, -dy * 3.0, 1.0).normalize();
+                    let lit = normal.dot(DVec3::new(-0.5, 0.5, 0.7).normalize()).max(0.0);
+                    let sea = if at(i, j) < 0.0 { 0.45 } else { 1.0 };
+                    bytes.push((lit * sea * 255.0) as u8);
+                }
+            }
+            slopes.sort_by(f64::total_cmp);
+            let share = |f: f64| {
+                slopes
+                    .get((slopes.len() as f64 * f) as usize)
+                    .copied()
+                    .unwrap_or(0.0)
+            };
+            let mut file = format!("P5 {SIDE} {SIDE} 255\n").into_bytes();
+            file.extend(bytes);
+            let to = std::env::temp_dir().join(format!("shade_{}.pgm", w[4]));
+            std::fs::write(to, file).expect("written");
+            println!(
+                "{}: {:.0} km across, heights {low:.0} to {high:.0} m; slope on land: half under {:.1} degrees, nine tenths under {:.1}, steepest {:.0}",
+                w[4],
+                step * SIDE as f64 / 1000.0,
+                share(0.5),
+                share(0.9),
+                share(0.999)
+            );
+        }
+    }
+
     /// Evenly spread directions.
     fn directions(n: u32) -> impl Iterator<Item = DVec3> {
         (0..n).map(move |i| {

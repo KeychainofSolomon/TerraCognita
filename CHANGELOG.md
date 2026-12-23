@@ -21,6 +21,41 @@ Asked on 23 December 2026 ("start on step 2"): join the `lighting` branch onto t
 
 **Not checked:** any picture. That the join draws what either line drew alone is unseen; the tests say only that it draws, and that mountain shadows are as long as geometry says. Speed: unknown, and the reason for this branch.
 
+## 0.25.0: ground that rolls
+
+Noted on 23 December 2026: "mountains aside the ground seems frighteningly flat in most places". Cause, as written under 0.22.0: nothing carves the land between 100 m and 10 km. Method looked up under 0.23.0 (`docs/research/ground.md`): a noise that makes gullies down the slope of the land, each point by itself.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Valleys and gullies between 150 m and 10 km | `terrain.rs`: `carved`, in five sizes from 6 km down, halving. For each size, stripes that run down the slope in cells whose stripes are blended; each size is fed the slope left by the one before, so that small gullies branch off the sides of large ones. Faded where the land is level | Shaded pictures of the bare land from above, at three scales |
+| 2 | By region | Depth follows the roughness of the region and the belts of mountains | Plains still read as plains |
+| 3 | Coasts untouched | Fades out below 60 m above the sea | Share of land unchanged; mangroves where they were |
+| 4 | One seam | The function is the "relief between 100 m and 10 km" of the roadmap's seams | Named in the notes |
+| 5 | Cost | Per patch, before and after | Number here |
+
+Every height on land changes: the generator's version becomes 6.
+
+**Result: not built. Two tries, neither kept; the land is as it was.**
+
+A tool came out of it and stays: the test `shade_the_land` in `terrain.rs` draws the bare land from above, shaded, at any scale, and reports how steep it is. It measures the complaint: around three places looked at, **half the land slopes less than 0.7 to 1.1 degrees and nine tenths less than 1.3 to 1.9**, and nothing over 3. Rolling lowland in nature has 5 to 10.
+
+1. **Gullies down the slope** (the erosion filter of the plan). Built as planned, with six sizes. On our land it drew bundles of thin ribbons and swirls, like crumpled foil, not valleys. Two causes. Away from mountains our land has no slope to speak of at the scale of kilometres, so the largest gullies had nothing to run down and took the direction of whatever small bump was near; the method is made for land that already has steep sides. And where one size's crests and floors lie, the direction handed to the next swings round within a few metres, which packs its stripes into ribbons. Widening the level parts softened it without making valleys of it.
+2. **Dales by folding the existing noise** along its middle lines. It drew pillows with creases between them, like cauliflower, and the creases ran below sea level along every coast and let the sea in. Slopes doubled and were still small: half under 1.6 to 2.5 degrees.
+
+**What this says about the next try.** Valleys are not a texture to lay over the land: they are what the land is, and they run to the sea in trees. A stand-in has to start from where water goes. Two ways to look at: a drainage net worked out once on the atlas (rivers, which the roadmap wants in any case) with the land shaped towards it; or a noise that makes branching nets by itself at every scale ("Dendry", Gaillard and others, 2019, found while looking up the first method). Either belongs with the geology step on rivers, not before it.
+
+
+## 0.24.1: straight edges in the clouds
+
+Reported on 23 December 2026 with a screenshot of the night sky: clouds ending along two dead straight lines that meet in a corner.
+
+- Cause: the weather map has a square of about 20 km to each of its points at the equator. Between points the card blends in straight lines, so the amount of cloud has a crease along every edge of a square, and where the cloud is cut off at a level the crease shows as a straight rim, with a corner where four squares meet.
+- Change: `weather_at` and `weather_wind` read the map through one function, `weather_read`, which eases in and out between points, so that nothing changes abruptly at an edge. One reading, as before.
+- Done when: the tests draw; the creases cannot be checked here, where no such sky has been found to compare. For the owner's screen.
+- For the astronomical line, which now holds the clouds: this is in `planet.wgsl`, at the reading of the map, and changes no cloud code.
+
 ## Benchmark of 0.23.1, and a wrong reading put right
 
 From the development PC, 23 December 2026, 1600 x 900. Graphics card, average:
