@@ -8,6 +8,7 @@ pub mod cube;
 pub mod field;
 pub mod ground;
 pub mod heavens;
+pub mod liquid;
 pub mod noise;
 pub mod patch;
 pub mod seed;

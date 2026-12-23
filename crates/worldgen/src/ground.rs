@@ -10,6 +10,7 @@
 //! and the terrain. Where the ranges of two covers overlap, both are there.
 
 use crate::biome::{Climate, Cover};
+use crate::liquid::{self, LIQUIDS};
 
 /// What a range looks at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +32,8 @@ pub enum Axis {
 }
 
 const NEVER: f32 = 1.0e8;
+/// What the drawing code is told where a row has no liquid.
+const NO_LIQUID: usize = 99;
 
 /// Rises from nothing at `from` to all at `full`, stays, and falls again
 /// from `until` to nothing at `gone`.
@@ -181,6 +184,9 @@ pub struct Layer {
     pub accent: ([f32; 3], f32),
     /// Single squares that shine at night, and their share.
     pub glow: ([f32; 3], f32),
+    /// If its figures are pools: of which liquid (a row of `liquid::LIQUIDS`).
+    /// The figure then takes that liquid's colour and surface.
+    pub liquid: Option<usize>,
 }
 
 const PLAIN: Layer = Layer {
@@ -196,6 +202,7 @@ const PLAIN: Layer = Layer {
     figure: Ink::Fixed([0.0; 3]),
     accent: ([0.0; 3], 0.0),
     glow: ([0.0; 3], 0.0),
+    liquid: None,
 };
 
 use Axis::*;
@@ -209,7 +216,6 @@ const ODD_MIDDLING: Range = between(Rain, 0.10, 0.30, 0.40, 0.60);
 /// Ordinary plants thin out as the soil turns.
 const SOUND: Range = below(Strange, 0.540, 0.620);
 const BASIN: Range = below(Height, 120.0, 240.0);
-const WATER: [f32; 3] = [0.016, 0.034, 0.036];
 
 pub const LAYERS: &[Layer] = &[
     Layer {
@@ -236,7 +242,8 @@ pub const LAYERS: &[Layer] = &[
         pattern: Pattern::Pools,
         fill: 0.5,
         ground: Ink::Zoned(REEDS, 1.0),
-        figure: Ink::Fixed(WATER),
+        figure: Ink::Fixed(LIQUIDS[liquid::SWAMP].body),
+        liquid: Some(liquid::SWAMP),
         ..PLAIN
     },
     Layer {
@@ -251,7 +258,8 @@ pub const LAYERS: &[Layer] = &[
         most: 0.85,
         pattern: Pattern::Pools,
         ground: Ink::Fixed([0.075, 0.066, 0.050]),
-        figure: Ink::Fixed([0.020, 0.040, 0.042]),
+        figure: Ink::Fixed(LIQUIDS[liquid::SEA].body),
+        liquid: Some(liquid::SEA),
         accent: ([0.045, 0.095, 0.032], 0.35),
         ..PLAIN
     },
@@ -324,7 +332,8 @@ pub const LAYERS: &[Layer] = &[
         spread: Spread::Patches(16.0),
         pattern: Pattern::Pools,
         ground: Ink::Fixed([0.085, 0.075, 0.062]),
-        figure: Ink::Fixed([0.150, 0.125, 0.085]),
+        figure: Ink::Fixed(LIQUIDS[liquid::QUICKSAND].body),
+        liquid: Some(liquid::QUICKSAND),
         accent: ([0.480, 0.470, 0.430], 0.10),
         ..PLAIN
     },
@@ -402,7 +411,8 @@ pub const LAYERS: &[Layer] = &[
         pattern: Pattern::Pools,
         fill: 0.44,
         ground: Ink::Fixed([0.230, 0.200, 0.075]),
-        figure: Ink::Fixed([0.045, 0.190, 0.170]),
+        figure: Ink::Fixed(LIQUIDS[liquid::ACID].body),
+        liquid: Some(liquid::ACID),
         accent: ([0.400, 0.380, 0.280], 0.03),
         ..PLAIN
     },
@@ -443,7 +453,8 @@ pub const LAYERS: &[Layer] = &[
         pattern: Pattern::Pools,
         fill: 0.44,
         ground: Ink::Fixed([0.020, 0.036, 0.040]),
-        figure: Ink::Fixed([0.008, 0.016, 0.022]),
+        figure: Ink::Fixed(LIQUIDS[liquid::MIRE].body),
+        liquid: Some(liquid::MIRE),
         glow: ([0.020, 0.200, 0.160], 0.07),
         ..PLAIN
     },
@@ -460,7 +471,8 @@ pub const LAYERS: &[Layer] = &[
         pattern: Pattern::Pools,
         fill: 0.44,
         ground: Ink::Fixed([0.090, 0.076, 0.060]),
-        figure: Ink::Fixed([0.022, 0.020, 0.020]),
+        figure: Ink::Fixed(LIQUIDS[liquid::TAR].body),
+        liquid: Some(liquid::TAR),
         accent: ([0.160, 0.070, 0.030], 0.10),
         glow: ([0.600, 0.260, 0.050], 0.004),
         ..PLAIN
@@ -480,7 +492,8 @@ pub const LAYERS: &[Layer] = &[
         size: 32.0,
         fill: 0.5,
         ground: Ink::Fixed([0.010, 0.009, 0.011]),
-        figure: Ink::Fixed([0.030, 0.045, 0.060]),
+        figure: Ink::Fixed(LIQUIDS[liquid::TAR].body),
+        liquid: Some(liquid::TAR),
         glow: ([0.600, 0.260, 0.050], 0.010),
         ..PLAIN
     },
@@ -526,6 +539,22 @@ pub fn cover(c: Climate, height: f32, steep: f32) -> Option<Cover> {
     None
 }
 
+/// The liquids that lie in pools on the ground at a place, most first.
+pub fn liquids(c: Climate, height: f32, steep: f32) -> Vec<&'static str> {
+    let amounts = amounts(c, height, steep);
+    let mut found: Vec<(f32, &'static str)> = Vec::new();
+    for (i, l) in LAYERS.iter().enumerate() {
+        if let Some(which) = l.liquid {
+            let name = LIQUIDS[which].name;
+            if amounts[i] >= 0.25 * l.most && !found.iter().any(|f| f.1 == name) {
+                found.push((amounts[i], name));
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found.into_iter().map(|f| f.1).collect()
+}
+
 fn vec3(c: [f32; 3]) -> String {
     format!("vec3f({:?}, {:?}, {:?})", c[0], c[1], c[2])
 }
@@ -555,7 +584,7 @@ pub fn shader_table() -> String {
             Spread::Single => (1.0, 1),
         };
         layers.push(format!(
-            "    Layer({first}u, {}u, {:?}, {patch:?}, {single}u, {}u, {:?}, {:?}, {}, {}, vec4f({:?}, {:?}, {:?}, {:?}), vec4f({:?}, {:?}, {:?}, {:?})), // {}",
+            "    Layer({first}u, {}u, {:?}, {patch:?}, {single}u, {}u, {:?}, {:?}, {}, {}, vec4f({:?}, {:?}, {:?}, {:?}), vec4f({:?}, {:?}, {:?}, {:?}), {}u), // {}",
             l.ranges.len(),
             l.most,
             l.pattern as u32,
@@ -571,6 +600,7 @@ pub fn shader_table() -> String {
             l.glow.0[1],
             l.glow.0[2],
             l.glow.1,
+            l.liquid.unwrap_or(NO_LIQUID),
             l.name,
         ));
     }
@@ -586,7 +616,7 @@ pub fn shader_table() -> String {
          const RANGES = array<Range, {}>(\n{}\n);\n\
          const LAYER_COUNT = {}u;\n\
          const LAYERS = array<Layer, {}>(\n{}\n);\n\
-         const ZONED = array<array<vec3f, 5>, {}>(\n{}\n);\n",
+         const ZONED = array<array<vec3f, 5>, {}>(\n{}\n);\n{}",
         ranges.len(),
         ranges.join("\n"),
         layers.len(),
@@ -594,6 +624,7 @@ pub fn shader_table() -> String {
         layers.join("\n"),
         zoned.len(),
         zoned.join("\n"),
+        liquid::shader_table(),
     )
 }
 

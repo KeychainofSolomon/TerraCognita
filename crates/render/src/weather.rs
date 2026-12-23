@@ -22,6 +22,8 @@ pub struct StormView {
     pub turn: f32,
     pub age_days: f32,
     pub eye: bool,
+    /// Its strongest wind at full strength, in m/s.
+    pub wind: f32,
 }
 
 /// What the weather is, for drawing. From `tc_worldgen::weather`.
@@ -216,7 +218,12 @@ impl WeatherMap {
         for (to, s) in numbers.storms.iter_mut().zip(&weather.storms) {
             *to = [
                 s.center.extend(s.radius),
-                Vec4::new(s.strength, s.turn, s.age_days, f32::from(u8::from(s.eye))),
+                Vec4::new(
+                    s.strength,
+                    s.turn,
+                    s.age_days,
+                    if s.eye { -s.wind } else { s.wind },
+                ),
             ];
         }
         gpu.queue

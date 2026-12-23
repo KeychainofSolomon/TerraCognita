@@ -2,6 +2,47 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.15.0: liquids, and the sea's surface
+
+Seen in 0.13.0 on the development PC, at dusk over open sea: the water looks like dark woven cloth. Asked earlier: acid should register as a liquid; all liquids should be liquid, with their thickness and whether they bubble.
+
+**Causes at sea, found in the code**
+
+| Seen | Cause |
+|---|---|
+| Dark to the horizon, hard line against the sky | The mirror is weakened too much by roughness, and it mirrors the sky overhead, which is the darkest part, instead of the sky near the horizon |
+| A diamond weave | The short waves are plain waves in a few directions; where they cross they make a lattice |
+| The sun's path is soft blobs in a column | The glint is a smooth patch, and the lattice cuts it up |
+| A round tan disc from orbit | One wind for the whole planet, and a tan tint on the glint |
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | The sky in the water | Stronger mirror at shallow angles; the sky's colour taken where the mirrored line of sight points | Distant sea takes the sky's colour |
+| 2 | No weave | Short waves' crests bent by slow noise; a ripple layer near the eye from two noise patterns sliding across each other | No lattice |
+| 3 | Sparks | The glint broken into squares that flicker | Reads as glitter |
+| 4 | Wind from the weather | The weather map's third part holds wind speed; roughness, whitecaps and glint follow it | Ragged, silver glint from orbit |
+| 5 | A table of liquids | `liquid.rs`: colour, thickness, liveliness, bubbles, glow | A new liquid is a new row |
+| 6 | Pools become liquid | Rows of the ground table name their liquid; pools are drawn with the same surface as the sea | Acid and tar look wet, and differ |
+| 7 | Panel | Names the liquid in the pools here | Shown |
+
+Not in this version: a liquid as a body that fills a hollow to a level, with a depth and a shore. That needs hollows, which come with the plates.
+
+**Results**
+
+- The sea mirrors the sky where the mirrored line of sight points, and more strongly at shallow angles. At dusk, open sea now takes the sky's colour to the horizon.
+- Short waves' crests are bent by slow noise, and near the eye two layers of noise slide across each other as ripples. On a picture at the reported angle there is no lattice.
+- The glint of sun and moon is broken into flickering squares; the light in all stays the same.
+- The weather map's third part holds wind speed: the belts with gusty patches, and the storms. The sea's roughness, whitecaps and glint follow the local wind. From orbit the glint is a ragged scatter of silver sparks.
+- `liquid.rs`: six liquids. How lively each is follows from its thickness by one rule: water 1, swamp water 0.85, mire water 0.62, acid 0.43, quicksand 0.23, tar 0.13. Test: thicker is always less lively.
+- Every pool in the ground table names its liquid and takes its colour from it. Pools are drawn with the same mirror, ripples and sparks as the sea, and with bubbles that swell as rings and break: wide and slow in tar, small and quick in acid.
+- The panel names the liquids in the pools where the camera is.
+- Found by looking, and changed: fraying the rims of ground patches square by square turned into confetti wherever an amount stayed near the middle over a wide stretch. Rims are now shaped by lobes only. This last change was not looked at again on a picture.
+- On pictures from the build machine: a tar lake mirrors the sky and reads as liquid. Acid pools were only seen from afar. **Bubbles were not seen on any picture**; stills cannot show them moving, and no still was taken close enough.
+- **Not measured: cost.** Ripples add six noise look-ups per pixel of near water.
+- Still missing, as planned: a liquid as a body with a level, a depth and a shore.
+
 ## 0.14.0: clouds with body
 
 Seen in 0.13.0 and asked: the clouds are one flat sheet; do they turn three-dimensional? Not yet. Asked for next, ahead of liquids.

@@ -61,7 +61,7 @@ Rules that hold it together: the ground is drawn from amounts, not from kinds (s
 
 **Strangeness is soil.** The alien biomes are not a second map laid over the world. One value says how far the soil's minerals are from ordinary; until geology provides bedrock it stands in for that. On odd soil, each ordinary kind of ground becomes its counterpart by the same rules of rain, warmth and terrain: desert turns to glass barrens, steppe and grassland to red weed, forest to fungal forest, swamp to glowmire, level basin floors to acid flats, and seeps of tar gather in warm lowland. Ordinary trees and bushes thin out as the soil turns. The map the soil is read from is bent by finer noise, so its regions are lobed and not round.
 
-**Liquids, decided, not built.** Only the sea is a liquid so far. Swamp water, creeks, tar and acid are colour on solid ground. They are to become one system with the sea: a body that fills a hollow to a level, with a depth everywhere and a kind (water, brine, acid, tar) that sets colour, how thick it is and so how its waves move, whether it bubbles or glows, and what it does to who steps in.
+**Liquids are one table** (`liquid.rs`): sea water, swamp water, mire water, acid, quicksand, tar. A row gives colour, how well it mirrors, how thick it is, how much it bubbles and what its bubbles give off as light. How lively a liquid is follows from its thickness by one rule. The sea and every pool on the ground are drawn with one surface: a mirror for the sky, ripples, sparks, bubbles. Still to come: the body. A liquid is to fill a hollow to a level, with a depth everywhere and a shore; that needs hollows in the land, which the plates bring. Later also what a liquid does to who steps in.
 
 ## The builders and their cities
 

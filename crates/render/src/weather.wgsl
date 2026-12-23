@@ -1,13 +1,14 @@
 // The weather map: one picture of the whole planet, with longitude across
 // and latitude down. Red: the share of sky that cloud covers. Green: how
-// thick the cloud is. Clouds, their shadows, and later rain, waves and
-// currents all read this one map; nothing else works out weather.
+// thick the cloud is. Blue: the wind's speed, where 1 is 40 m/s. Clouds,
+// their shadows, the roughness of the sea, and later rain and currents all
+// read this one map; nothing else works out weather.
 //
 // The rules are those of weather.rs, which also provides the storms.
 
 struct Storm {
     at: vec4f,  // its middle as a direction; w: its radius as an angle
-    how: vec4f, // strength from 0 to 1, sense of turn, age in days, 1 if it has an eye
+    how: vec4f, // strength from 0 to 1, sense of turn, age in days, its strongest wind in m/s (below zero: it has an eye)
 };
 
 struct Weather {
@@ -84,6 +85,7 @@ fn fs_weather(in: Out) -> @location(0) vec4f {
     var q = p;
     var lift = 0.0;
     var eye = 0.0;
+    var gale = 0.0;
     for (var i = 0u; i < u32(w.about.w); i++) {
         let s = w.storms[i];
         let x = acos(clamp(dot(p, s.at.xyz), -1.0, 1.0)) / s.at.w;
@@ -92,8 +94,12 @@ fn fs_weather(in: Out) -> @location(0) vec4f {
             let wound = s.how.x * s.how.y * min(s.how.z, 3.0) * 0.36 / (0.4 + x * x) * rim;
             q = turned(q, s.at.xyz, -wound);
             // Air rises in a low: more cloud towards its middle.
-            lift += s.how.x * (1.0 - smoothstep(0.1, 1.0, x)) * mix(0.30, 0.55, s.how.w);
-            eye = max(eye, s.how.w * s.how.x * (1.0 - smoothstep(0.035, 0.075, x)));
+            let eyed = step(s.how.w, 0.0);
+            lift += s.how.x * (1.0 - smoothstep(0.1, 1.0, x)) * mix(0.30, 0.55, eyed);
+            eye = max(eye, eyed * s.how.x * (1.0 - smoothstep(0.035, 0.075, x)));
+            // Fastest at the edge of the core, slower inside and outside it.
+            let core = x / 0.25;
+            gale = max(gale, abs(s.how.w) * s.how.x * min(core, 1.0 / max(core, 0.001)) * (1.0 - smoothstep(0.7, 1.0, x)));
         }
     }
 
@@ -126,5 +132,9 @@ fn fs_weather(in: Out) -> @location(0) vec4f {
     let cover = smoothstep(1.0 - amount - 0.05, 1.0 - amount + 0.07, even) * (1.0 - eye) * smoothstep(0.0, 0.05, w.about.z);
     // Thick in the middle of a mass and in storms, thin at the edges.
     let thick = smoothstep(1.0 - amount, 1.0 - amount + 0.35, even + lift * 0.6) * cover;
-    return vec4f(cover, thick, 0.0, 1.0);
+    // The belts' steady wind (8 m/s at its strongest, as in weather.rs), with
+    // gusty patches, and the storms.
+    let here = 2.0 * w.about.x * asin(clamp(abs(p.y), 0.0, 1.0));
+    let steady = 8.0 * abs(sin(here)) * (0.6 + 0.8 * blotches(p * 23.0 + w.more.z));
+    return vec4f(cover, thick, clamp((steady + gale) / 40.0, 0.0, 1.0), 1.0);
 }

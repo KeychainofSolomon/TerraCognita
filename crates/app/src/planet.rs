@@ -321,6 +321,7 @@ impl PlanetWorld {
             clock: (self.clock * 2.0e-6).rem_euclid(1000.0) as f32,
             waves,
             wind: self.wind as f32,
+            seconds: self.time.rem_euclid(4096.0) as f32,
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
         }
@@ -347,6 +348,7 @@ impl PlanetWorld {
                     turn: s.turn as f32,
                     age_days: (s.age / 86_400.0) as f32,
                     eye: s.kind == StormKind::Tropical,
+                    wind: s.wind as f32,
                 })
                 .collect(),
         }
@@ -415,11 +417,17 @@ impl PlanetWorld {
         let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
         let here = biome::climate(up.as_vec3(), height as f32);
         let steep = (steep * steep * (3.0 - 2.0 * steep)) as f32;
-        biome::name(
+        let liquids = tc_worldgen::ground::liquids(here, (height - self.tide(up)) as f32, steep);
+        let name = biome::name(
             biome::zone(here.warmth),
             biome::cover(here, (height - self.tide(up)) as f32, steep),
             height as f32,
-        )
+        );
+        if liquids.is_empty() {
+            name
+        } else {
+            format!("{name}, with pools of {}", liquids.join(" and "))
+        }
     }
 
     /// Height of the larger waves from trough to crest, in metres.

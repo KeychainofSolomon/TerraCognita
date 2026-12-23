@@ -17,6 +17,7 @@ struct Globals {
     pulls: array<vec4f, 6>, // direction from the planet's centre to each body that raises a tide; w: its height
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
     anchor: vec4f,    // camera position on the planet, repeating every 1024 m; w: pixels to one square of the ground's pattern
+    ticks: vec4f,     // x: seconds for what moves on water, repeating
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
     pieces: array<Piece, 8>,
     waves: array<Wave, 72>,
@@ -271,6 +272,13 @@ fn weather_at(dir: vec3f) -> vec2f {
     return textureSampleLevel(weather_map, weather_look, vec2f(across, down), 0.0).xy;
 }
 
+// The wind of the weather over a place, in m/s.
+fn weather_wind(dir: vec3f) -> f32 {
+    let across = atan2(-dir.z, dir.x) / 6.2831853;
+    let down = 0.5 - asin(clamp(dir.y, -1.0, 1.0)) / 3.1415927;
+    return textureSampleLevel(weather_map, weather_look, vec2f(across, down), 0.0).z * 40.0;
+}
+
 // How much of the sun's light the clouds above a place let through.
 fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
     // Follow the light back up into the clouds.
@@ -436,6 +444,9 @@ struct Climate {
 
 // Light that the ground gives off by itself, for the pixel being drawn.
 var<private> ground_glow: vec3f = vec3f(0.0);
+// The share of the pixel being drawn that is a pool, and of which liquid.
+var<private> pool: f32 = 0.0;
+var<private> pool_liquid: u32 = 0u;
 
 // One colour per zone, from arctic to equatorial.
 fn by_zone(warmth: f32, arctic: vec3f, boreal: vec3f, temperate: vec3f, subtropical: vec3f, equatorial: vec3f) -> vec3f {
@@ -453,6 +464,13 @@ struct Range {
     at: vec4f, // rises from x to y, falls from z to w
 };
 
+// One row of the table of liquids, written by liquid.rs.
+struct Liquid {
+    body: vec4f, // its own colour; w: how well it mirrors the sky
+    how: vec4f,  // x: how lively, from water's 1 towards 0; y: share of its surface that bubbles
+    glow: vec4f, // light that its bubbles give off at night
+};
+
 struct Layer {
     first: u32,   // its ranges
     count: u32,
@@ -466,6 +484,7 @@ struct Layer {
     figure: vec4f,
     accent: vec4f, // colour and share of single squares
     glow: vec4f,   // the same for squares that shine at night
+    liquid: u32,   // if its figures are pools: which liquid; 99 if none
 };
 
 // A colour from the table: fixed, or one that changes with warmth.
@@ -577,6 +596,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     var layers = LAYERS;
     var ranges = RANGES;
     var glow = vec3f(0.0);
+    pool = 0.0;
     for (var i = 0u; i < LAYER_COUNT; i++) {
         let l = layers[i];
         // 1. Its amount.
@@ -600,8 +620,10 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
             let blended = smoothstep(0.5, 2.0, square / l.spans);
             own = amount;
             if (blended < 1.0) {
-                // Large patches with ragged rims: lobes a quarter their size, frayed square by square.
-                let spread = even_blotches(still + apart, 1.0 / l.spans) * 0.62 + even_blotches(still - apart, 4.0 / l.spans) * 0.26 + speck * 0.12;
+                // Large patches with ragged rims: lobes a quarter their size. No
+                // fraying square by square: wherever the noise runs level with
+                // the amount over a wide stretch, that turns into confetti.
+                let spread = even_blotches(still + apart, 1.0 / l.spans) * 0.70 + even_blotches(still - apart, 4.0 / l.spans) * 0.30;
                 own = mix(step(spread, amount), amount, blended);
             }
             if (own <= 0.0) {
@@ -654,9 +676,15 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
         // Single squares of another colour: stones, seed heads, crystals.
         // Not on what lies flat and smooth.
         var free = own;
+        // What is painted here covers any pool below it.
+        pool *= 1.0 - own;
         if (l.pattern == 1u) {
             free *= 1.0 - figure;
             v = mix(v, 0.6, figure * own);
+            if (l.liquid < 99u && figure * own > pool) {
+                pool = figure * own;
+                pool_liquid = l.liquid;
+            }
         }
         // They keep together: a few to a lump, none between the lumps.
         c = mix(c, l.accent.rgb, mix(l.accent.w, step(1.0 - 2.5 * l.accent.w, near.z) * step(0.6, clump), detail) * free);
@@ -683,6 +711,79 @@ fn glitter(n: vec3f, to_eye: vec3f, lamp: vec3f, rough: f32) -> f32 {
     return min(spread * mirror / (4.0 * grazing), 1.6) * smoothstep(-0.02, 0.08, dot(lamp, n));
 }
 
+// The slopes of small ripples, as a vector along the surface: two layers of
+// noise that slide across each other, so that no pattern can form. They show
+// only near the eye. `lively` is 1 for water and less for thicker liquids,
+// which ripple less and more slowly.
+fn ripples(still: vec3f, up: vec3f, pixel: f32, lively: f32) -> vec3f {
+    let shows = (1.0 - smoothstep(0.05, 0.25, pixel)) * lively;
+    if (shows <= 0.0) {
+        return vec3f(0.0);
+    }
+    let east = normalize(cross(vec3f(0.0, 1.0, 0.0), up) + vec3f(1.0e-4, 0.0, 0.0));
+    let north = cross(up, east);
+    let pace = g.ticks.x * lively;
+    let one = still + east * (pace * 0.35) + north * (pace * 0.12);
+    let two = still - east * (pace * 0.17) + north * (pace * 0.29);
+    let e = 0.12;
+    let here = ground_blotches(one, 2.0) + 0.5 * ground_blotches(two, 4.0);
+    let to_east = ground_blotches(one + east * e, 2.0) + 0.5 * ground_blotches(two + east * e, 4.0);
+    let to_north = ground_blotches(one + north * e, 2.0) + 0.5 * ground_blotches(two + north * e, 4.0);
+    return (east * (to_east - here) + north * (to_north - here)) * (0.22 / e) * shows;
+}
+
+// How much of the sky a surface mirrors: little from straight above, nearly
+// all at a shallow angle, less where it is rough.
+fn mirrors(n: vec3f, to_eye: vec3f, rough: f32) -> f32 {
+    return 0.02 + 0.98 * pow(1.0 - max(dot(n, to_eye), 0.03), 5.0) / (1.0 + 3.0 * sqrt(rough));
+}
+
+// The sky as a surface mirrors it: `back` is where the mirrored line of
+// sight points. Brightest near the horizon, with the glow around a low sun.
+fn mirrored_sky(up: vec3f, back: vec3f) -> vec3f {
+    let lift = clamp(dot(back, up), 0.0, 1.0);
+    let glow = vec3f(0.42, 0.26, 0.14) * pow(max(dot(back, g.sun.xyz), 0.0), 12.0) * 0.5
+        * smoothstep(-0.20, 0.10, dot(up, g.sun.xyz)) * daylight;
+    return air_color(up) * mix(0.92, 0.62, smoothstep(0.0, 0.7, lift)) + glow;
+}
+
+// Breaks a smooth glint into squares that flicker, a few bright ones among
+// many faint ones, without changing how much light there is in all.
+fn sparks(strength: f32, still: vec3f, pixel: f32) -> f32 {
+    if (strength <= 0.0) {
+        return 0.0;
+    }
+    let size = exp2(floor(log2(max(pixel * 3.0, 0.03))));
+    let place = (g.anchor.xyz + still) / size;
+    let r = random3(floor(place) + floor(g.ticks.x * 7.0) * 0.37).x;
+    return strength * (0.25 + 3.0 * step(0.75, r));
+}
+
+// The surface of a pool of the liquid `kind`: its own colour, the sky
+// mirrored, ripples, and bubbles that swell and break.
+fn pool_color(kind: u32, still: vec3f, up: vec3f, to_eye: vec3f, pixel: f32, light: SeaLight) -> vec3f {
+    var liquids = LIQUIDS;
+    let q = liquids[kind];
+    let n = normalize(up - ripples(still, up, pixel, q.how.x) * 0.6);
+    let lit = light.sun * max(dot(up, g.sun.xyz), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
+    var color = q.body.rgb * lit;
+    color = mix(color, mirrored_sky(up, reflect(-to_eye, n)), mirrors(n, to_eye, 0.003) * q.body.a);
+    color += light.sun * vec3f(1.0, 0.95, 0.88) * sparks(glitter(n, to_eye, g.sun.xyz, 0.006), still, pixel) * 2.0 * q.body.a;
+    // Bubbles: the thicker the liquid, the wider and slower. Each swells as
+    // a ring and is gone.
+    if (q.how.y > 0.0 && pixel < 0.4) {
+        let width = mix(1.2, 0.25, q.how.x);
+        let spot = (g.anchor.xyz + still) / width;
+        let r = random3(floor(spot));
+        let age = fract(g.ticks.x * mix(0.15, 1.6, q.how.x) * (0.6 + 0.8 * r.z) + r.y);
+        let from_mid = length(fract(spot) - 0.5);
+        let ring = step(r.x, q.how.y) * (1.0 - smoothstep(0.0, 0.07, abs(from_mid - 0.38 * age))) * (1.0 - age);
+        color = mix(color, color * 1.8 + lit * 0.02, ring);
+        ground_glow += q.glow.rgb * ring * 0.5;
+    }
+    return color;
+}
+
 struct SeaLight {
     sun: vec3f,
     moon: vec3f,
@@ -690,12 +791,17 @@ struct SeaLight {
 };
 
 fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pull: f32, light: SeaLight) -> vec3f {
-    let wind = g.sea.y;
+    // The wind here: the setting, made stronger or weaker by the weather.
+    let wind = g.sea.y * clamp(0.35 + weather_wind(up) / 10.0, 0.35, 3.0);
     // Size of a pixel on the water; it stretches towards the horizon.
     let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
     var slope = vec3f(0.0);
     var unseen = 0.0035 + 0.0005 * wind; // ripples too small to be waves of their own
     var steep = 0.0;
+    // Short waves in a few directions make a lattice where they cross. Their
+    // crests are bent by slow noise, each place a little differently, so
+    // that they cannot line up. Long waves stay as the surface moves.
+    let bent = in.still + vec3f(ground_blotches(in.still, 0.0625) - 0.5, 0.0, ground_blotches(in.still + 31.0, 0.0625) - 0.5) * 7.0;
     if (distance < 3.0e6) {
         for (var i = 0u; i < u32(g.sea.x); i++) {
             let w = g.waves[i];
@@ -708,7 +814,7 @@ fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pu
             }
             unseen += w.phase.y * shoal * shoal * (1.0 - keep * keep);
             let a = w.k.w * shoal * keep;
-            let phase = dot(w.k.xyz, in.still) + w.phase.x;
+            let phase = dot(w.k.xyz, mix(bent, in.still, smoothstep(6.0, 40.0, w.phase.z))) + w.phase.x;
             slope += w.along.xyz * (a * cos(phase));
             // Only real waves break; ripples riding on them do not.
             steep += a * w.phase.w * sin(phase) * smoothstep(2.0, 7.0, w.phase.z);
@@ -716,7 +822,8 @@ fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pu
     } else {
         unseen += 0.0045 * wind;
     }
-    let n = normalize(up - slope);
+    unseen *= mix(0.5, 1.8, smoothstep(2.0, 22.0, wind));
+    let n = normalize(up - slope - ripples(in.still, up, pixel, 1.0) * smoothstep(0.5, 6.0, wind));
 
     // Light that enters the water and returns: dark at sea, bright over sand.
     let lit = light.sun * max(dot(up, g.sun.xyz), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
@@ -729,12 +836,9 @@ fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pu
     color += lit * vec3f(0.006, 0.050, 0.045) * thin * thin * (1.0 - max(dot(up, to_eye), 0.0));
 
     // The sky mirrored in the water.
-    let mirror = 0.02 + 0.98 * pow(1.0 - max(dot(n, to_eye), 0.04), 5.0) * (1.0 / (1.0 + 9.0 * sqrt(unseen)));
-    let back = reflect(-to_eye, n);
-    let sky = air_color(up) * mix(0.95, 0.40, clamp(dot(back, up) * 1.6, 0.0, 1.0));
-    color = mix(color, sky, mirror);
-    color += light.sun * vec3f(1.0, 0.86, 0.66) * glitter(n, to_eye, g.sun.xyz, unseen) * 2.2;
-    color += light.moon * glitter(n, to_eye, g.moon.xyz, unseen) * 3.0;
+    color = mix(color, mirrored_sky(up, reflect(-to_eye, n)), mirrors(n, to_eye, unseen));
+    color += light.sun * vec3f(1.0, 0.95, 0.88) * sparks(glitter(n, to_eye, g.sun.xyz, unseen), in.still, pixel) * 2.2;
+    color += light.moon * sparks(glitter(n, to_eye, g.moon.xyz, unseen), in.still, pixel) * 3.0;
 
     // Foam: on crests that become too steep, and in lines that roll ashore.
     let limit = mix(0.42, 0.10, smoothstep(4.0, 26.0, wind));
@@ -823,7 +927,12 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         let damp = sand * (1.0 - steep) * (1.0 - smoothstep(mark - 0.05, mark + 0.12, in.height));
         land = mix(land, mix(WET_SAND * 1.35, vec3f(0.030, 0.042, 0.026), 0.35 * ground_blotches(in.still, 0.6)), damp * 0.8);
         // What glows by itself shows when it is dark.
-        color = land * lamps + ground_glow * (1.0 - day * daylight);
+        color = land * lamps;
+        if (pool > 0.0) {
+            // Pools are liquid: the same surface as the sea's, by their kind.
+            color = mix(color, pool_color(pool_liquid, in.still, up, to_eye, footprint, light), pool * (1.0 - smoothstep(0.8, 3.0, footprint)));
+        }
+        color += ground_glow * (1.0 - day * daylight);
         if (at_shore && in.height < top + 0.05) {
             // Just above the water the sand is a mirror, like the water beside it.
             let above = in.height - shore;

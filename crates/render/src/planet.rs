@@ -121,6 +121,8 @@ struct Globals {
     sea: Vec4,
     /// Camera position, repeating every 1024 m: anchors small patterns to the ground.
     anchor: Vec4,
+    /// x: seconds for what moves on water.
+    ticks: Vec4,
     look: [Vec4; 8],
     pieces: [[Vec4; 6]; MAX_PIECES],
     waves: [[Vec4; 3]; MAX_WAVES],
@@ -207,6 +209,8 @@ pub struct Conditions {
     pub waves: Vec<SeaWave>,
     /// Metres per second.
     pub wind: f32,
+    /// Seconds that pass as the viewer's do, for what moves on water; repeating.
+    pub seconds: f32,
     /// How far lines of surf have rolled in, from 0 to 1, repeating.
     pub surf: f32,
     /// Water running up the beach and back, from 0 to 2 pi, repeating.
@@ -603,6 +607,7 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / conditions.squares.max(1.0)),
+            ticks: Vec4::new(conditions.seconds, 0.0, 0.0, 0.0),
             waves,
         };
         gpu.queue
