@@ -129,10 +129,21 @@ impl Layers {
         let mut ground = Field::constant(1.0);
         for layer in 0..self.count {
             let Some((n, keep)) = self.layer(world_seed, p, spacing, layer) else {
+                // Layers too fine to show are still there. Seen from far they
+                // add their average height: without it, mountains would sink
+                // as the view draws back, and lose their snow.
+                for _ in layer..self.count {
+                    total = total + ground * (strength * MEAN_CREST);
+                    // On average, finer crests find this much ground to stand on.
+                    ground = Field::constant(0.64);
+                    strength *= self.gain;
+                }
                 break;
             };
             let crest = n.ridge(1.6) * ground;
-            total = total + crest * (strength * keep);
+            // A layer that is fading leaves its average behind.
+            total =
+                total + crest * (strength * keep) + ground * (strength * (1.0 - keep) * MEAN_CREST);
             // Measured before fading, so that every level of detail agrees on it.
             ground = (crest * 1.9 + 0.08).at_most(1.0);
             strength *= self.gain;
@@ -140,6 +151,9 @@ impl Layers {
         total
     }
 }
+
+/// The average height of one layer of crests, measured (see the test).
+const MEAN_CREST: f64 = 0.5;
 
 /// How much of a feature survives with `samples` points across it.
 fn visible(samples: f64) -> f64 {
@@ -150,6 +164,38 @@ fn visible(samples: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn far_views_keep_the_average_height_of_crests() {
+        let layers = Layers {
+            subsystem: crate::seed::Subsystem::Mountains,
+            frequency: 40.0,
+            count: 6,
+            gain: 0.5,
+        };
+        let (mut near, mut far, mut first) = (0.0, 0.0, 0.0);
+        let n = 20000;
+        for i in 0..n {
+            let y = 1.0 - (2.0 * f64::from(i) + 1.0) / f64::from(n);
+            let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+            let r = (1.0 - y * y).sqrt();
+            let p = DVec3::new(r * c, y, r * s);
+            near += layers.crests(7, p, 1.0e-6).value;
+            far += layers.crests(7, p, 1.0).value;
+            first += Layers { count: 1, ..layers }.crests(7, p, 1.0e-6).value;
+        }
+        let (near, far, first) = (
+            near / f64::from(n),
+            far / f64::from(n),
+            first / f64::from(n),
+        );
+        println!("average height: near {near:.4}, far {far:.4}; one layer {first:.4}");
+        assert!(
+            (first - MEAN_CREST).abs() < 0.02,
+            "MEAN_CREST should be {first:.3}"
+        );
+        assert!((far / near - 1.0).abs() < 0.08, "far {far} near {near}");
+    }
 
     #[test]
     fn noise_has_sensible_range_and_average() {

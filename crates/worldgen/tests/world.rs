@@ -10,7 +10,7 @@ const EARTH: Planet = Planet {
 };
 
 fn checksum(p: &PatchData) -> u64 {
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut h = 0x0000_0000_0000_0000u64;
     for point in &p.points {
         for v in point
             .offset
@@ -41,8 +41,8 @@ fn world_matches_stored_checksum() {
         .into_iter()
         .map(|id| checksum(&PatchData::generate(&EARTH, id)))
         .fold(0u64, |a, b| a.rotate_left(7) ^ b);
-    assert_eq!(tc_worldgen::GENERATOR_VERSION, 2);
-    assert_eq!(total, 0x72bc_8756_bd46_6839, "checksum is now {total:#x}");
+    assert_eq!(tc_worldgen::GENERATOR_VERSION, 3);
+    assert_eq!(total, 0xf6d3_0bb4_8499_a630, "checksum is now {total:#x}");
 }
 
 #[test]

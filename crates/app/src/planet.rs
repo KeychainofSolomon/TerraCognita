@@ -322,7 +322,8 @@ impl PlanetWorld {
         let steep = (steep * steep * (3.0 - 2.0 * steep)) as f32;
         biome::name(
             biome::zone(here.warmth),
-            biome::cover(here, height as f32, steep),
+            biome::cover(here, (height - self.tide(up)) as f32, steep),
+            height as f32,
         )
     }
 

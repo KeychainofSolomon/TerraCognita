@@ -51,6 +51,12 @@ The sea is a sum of several dozen waves. Each moves at the speed that physics gi
 - **Tides** move the sea level with the sun and every piece of the moon: the textbook tide of two bulges per body, the same on the processor and the graphics card.
 - **True fluid simulation** (splashing, flowing around rocks) is far too expensive for a planet and is not planned for open water.
 
+## Biomes
+
+A place is named by two words. The **zone** is the broad stroke and follows warmth (latitude and height): Arctic, Boreal, Temperate, Subtropical, Equatorial. The **cover** lies within it and follows rain and the lie of the land: ice, rock, desert, steppe, grassland, forest, swamp, and between them semi-desert, shrubland, open woodland, tidal flats and alpine meadow. About a quarter of the land is strange: fungal forest, glowmire, red weed, glass barrens, acid flats, and at the heart of such regions tar lakes with seep heath. Crystals have their own rare field, with six kinds by place.
+
+Rules that hold it together: the same questions in the same order on processor and graphics card; borders are zones of mixed squares, not lines; a far view shows the average of the near view (smoothed mountains keep their average height, so snow does not vanish); strange things have a real counterpart where one exists (tar seeps for "methane lakes", sabkhas for crystals with quicksand, microbes inside salt crystals).
+
 ## The sky
 
 Sun, moon and tides follow from a few settings and the time (`heavens.rs`); nothing is stored and nothing is animated by hand.

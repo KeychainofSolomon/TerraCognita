@@ -2,6 +2,38 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.10.0: border biomes and alien biomes
+
+**Planned**
+
+| # | Wish | Change | Done when |
+|---|---|---|---|
+| 1 | Biomes that sit between two others | Open woodland (forest and grassland), shrubland (grassland and steppe), semi-desert (steppe and desert), salt marsh or mangrove coast (land and sea, on flat shores), alpine meadow or alpine tundra (grassland high up) | They occur in a sample of the planet |
+| 2 | Hypothetical alien biomes, habitable or not, on about a tenth of the land | A separate, rare "strangeness" marks regions; the local climate picks the kind: fungal forest, glowmire (glows at night), red weed plains, crystal fields, glass barrens, acid flats | Between 7 and 13 percent of a sample of the planet, in a test |
+| 2a | A methane lake with an adapted biome around it, if such a thing can exist on an Earthlike world | It cannot: methane is liquid only near -170 degrees. Built instead, from what does occur on Earth: a tar lake (liquid asphalt with methane seeping through it, as at Pitch Lake) and around it a seep heath of plants that bear it. Flames of seeping gas show at night. They lie at the heart of the alien regions | Drawn and named |
+| 2b | Can tar lakes occur anywhere? | No: they need oil-bearing lowland and warmth, since cold asphalt is solid. A tar lake now needs warm, flat ground below 400 m; elsewhere the heart of the region is seep heath only | Test |
+| 2c | Could plants, fungi or other things grow in crystal fields? | Yes, sparsely, as on Earth's salt flats and gypsum: microbes inside and under crystals (a green tint at their base), lichen crusts, a few low cushion plants | Drawn |
+| 2d | Crystals should rarely occur within forests of any kind, and more often elsewhere, without losing their specialness | Crystals get their own rare field instead of belonging to the alien regions: small pockets, about one place in two hundred in forest ("Crystal glade") and a few in a hundred elsewhere | Shares in a test |
+| 2e | Different crystal biomes with different shapes and conditions; some with quicksand | Six kinds, each with a real counterpart: salt pan (dry lowland, polygon plates), gypsum blade fields (open ground), crystal sabkha (wet flat ground near the sea: crystals in mud with patches of quicksand), quartz spires (high or steep ground), frost needle fields (cold), crystal glade (in forest). Quicksand is drawn, not yet felt underfoot | Named and drawn |
+| 2f | Weird biomes on a quarter of the land instead of a tenth | The limit of strangeness is lowered | Between 22 and 28 percent in the test |
+| 2g | Crystals may cover about 7 percent of open ground, and count as alien only within forest | Limits set so; the quarter of strange land no longer includes crystals in the open | Test |
+| 4 | Biome edges look messy: hard, cut-out patches (seen on the development PC) | Looked at how games blend biomes: averaging colours around a spot (Minecraft), a weight per ground type (most terrain engines), scattering the pixels of two biomes through each other (pixel art). The last fits the dotted look: warmth, rain and strangeness are nudged square by square, so borders become zones of mixed squares. Zone colours change over a wider band | Borders seen from the air and from orbit |
+| 5 | Distorted squares on ice | They are the blue "crack" squares, flat squares on sloping ground seen at an angle. Removed | Gone |
+| 6 | A large stretch of snow vanishes from orbit | Far views smooth the mountains; ridged layers faded towards zero, so smoothed mountains sank, grew warmer and lost their snow. Ridged layers now fade towards their average height. Where relief is too small to see, ice comes in by share over a band that widens with distance | The same snowfields from 2,500 km and from 20,000 km |
+| 3 | Fault of 0.9.0: name and picture disagreed near swamps | Suspected cause: the graphics card also counted small bumps as steep, the processor did not. Both now use the slope of the ground alone | Swamp and forest places drawn again and compared |
+
+**Results**
+
+- Border biomes, alien biomes, the tar lake with its seep heath, and six crystal biomes are built, with the same order of questions in `biome.rs` and `planet.wgsl`. In a sample of the planet: 25.4 percent strange ground; crystals on 0.65 percent of forest and 6.9 percent of open ground.
+- Pictures from the build machine were looked at for: fungal forest, glowmire (day and night), red weed plains, glass barrens, acid flats, tar lake (day and night), seep heath, salt pan, gypsum blade fields, sabkha with quicksand, quartz spires, frost needle fields, open woodland. Not looked at after the last changes: crystal glade, shrubland, semi-desert, salt marsh, mangrove coast, alpine meadow.
+- Crowns, fungus caps and crystal clusters were square tiles at first; they are round now.
+- Borders: squares of two biomes mix where they meet; rock mixes in the same way. From 2,500 km the borders are soft. From 9 km over rough ground the mix of rock and soil is still restless.
+- Snow from orbit: ridged layers keep their average height when they fade (near 0.804, far 0.810 in the test; before, the far value fell towards zero). Snow shows on the same mountains from 2,500 km and from 16,000 km. This changes far views of every world, so the generator version is now 3 and the stored checksum is new.
+- The swamp fault of 0.9.0: both sides now use the slope of the ground alone. Not drawn again to confirm.
+- Quicksand is drawn but cannot be sunk into.
+
+**Benchmark of 0.9.0 on the development PC** (Direct3D 12, 1600 x 900, graphics card time, retro off): landing 2.81 ms, car 3.93 ms, low jet 5.14 ms, sea 2.02 ms. Land was 0.93, 1.30 and 1.59 ms in 0.5.0. **The biome colouring costs about 2.5 to 3.5 ms per frame, far over the 3.0 ms that the ground has in total**, because warmth, rain and strangeness are worked out from noise for every pixel. 0.10.0 adds more of that and will be slower still. Planned for the next version: work these numbers out once per ground point when a patch is made, and hand them to the graphics card with the patch. With "Crunch" on, the cost is about a sixth, since it draws a sixth of the pixels.
+
 ## 0.9.0: biomes and pixel textures for the ground
 
 Asked for: pixel textures for terrain, and a simplified but intuitive way to make biomes feel distinct as on Earth: a dominant biome in broad strokes that contains smaller ones ("arctic desert", "equatorial swamp"). Of the four retro attempts, "Crunch" is liked; its colouring is still open.

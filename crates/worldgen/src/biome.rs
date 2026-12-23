@@ -26,7 +26,55 @@ pub enum Cover {
     Grassland,
     Forest,
     Swamp,
+    // Between two others.
+    SemiDesert,
+    Shrubland,
+    Woodland,
+    /// Flat shore that the sea floods: salt marsh or mangrove.
+    Tidal,
+    // Not of this Earth; rare.
+    FungalForest,
+    Glowmire,
+    RedWeed,
+    GlassBarrens,
+    // Crystals, by where they grow.
+    SaltPan,
+    GypsumBlades,
+    /// Crystals in wet mud, with quicksand.
+    Sabkha,
+    QuartzSpires,
+    FrostNeedles,
+    CrystalGlade,
+    AcidFlats,
+    /// Liquid asphalt with methane seeping through it, and the ground around it.
+    TarLake,
+    SeepHeath,
 }
+
+impl Cover {
+    /// Not of this Earth. Crystals in the open are merely rare ground; in
+    /// a forest they count as alien.
+    pub fn is_alien(self) -> bool {
+        use Cover::*;
+        matches!(
+            self,
+            FungalForest
+                | Glowmire
+                | RedWeed
+                | GlassBarrens
+                | AcidFlats
+                | TarLake
+                | SeepHeath
+                | CrystalGlade
+        )
+    }
+}
+
+/// Above this strangeness, the ground is alien. Chosen so that about a tenth of the land is.
+pub const STRANGE: f32 = 0.570;
+/// Above this, crystals grow: in forest, and elsewhere.
+pub const CRYSTAL_IN_FOREST: f32 = 0.775;
+pub const CRYSTAL: f32 = 0.665;
 
 /// Warmth in degrees Celsius over the year, and rain from 0 (none) to 1.
 #[derive(Clone, Copy, Debug)]
@@ -35,6 +83,11 @@ pub struct Climate {
     pub rain: f32,
     /// From 0 to 1: decides where wet lowland becomes swamp.
     pub pocket: f32,
+    /// From 0 to 1: rare high values mark alien ground. `kind` helps to pick which.
+    pub strange: f32,
+    pub kind: f32,
+    /// From 0 to 1: rare high values mark pockets of crystals.
+    pub crystal: f32,
 }
 
 fn fract(v: Vec3) -> Vec3 {
@@ -84,6 +137,9 @@ pub fn climate(up: Vec3, height: f32) -> Climate {
         warmth,
         rain,
         pocket: billows(up * 61.0 + 12.0),
+        strange: billows(up * 4.3 + 77.0),
+        kind: blotches(up * 9.0 + 5.0),
+        crystal: billows(up * 90.0 + 201.0),
     }
 }
 
@@ -97,36 +153,111 @@ pub fn zone(warmth: f32) -> Zone {
     }
 }
 
-/// `steep` runs from 0 (level) to 1 (cliff).
+/// `steep` runs from 0 (level) to 1 (cliff). The order of the questions is
+/// the same in `planet.wgsl`.
 pub fn cover(c: Climate, height: f32, steep: f32) -> Cover {
+    let wet_flat = height < 150.0 && steep < 0.10;
     if c.warmth < -10.0 {
         Cover::Ice
     } else if steep > 0.55 {
         Cover::Rock
-    } else if c.rain > 0.50 && height < 150.0 && steep < 0.10 && c.pocket > 0.50 {
+    } else if c.crystal
+        > if c.rain >= 0.50 {
+            CRYSTAL_IN_FOREST
+        } else {
+            CRYSTAL
+        }
+    {
+        // Pockets of crystals: rare under trees, less rare in the open. Which
+        // kind grows depends on the place.
+        if c.rain >= 0.50 {
+            Cover::CrystalGlade
+        } else if c.warmth < -3.0 {
+            Cover::FrostNeedles
+        } else if height > 1200.0 || steep > 0.30 {
+            Cover::QuartzSpires
+        } else if height < 12.0 && steep < 0.10 {
+            Cover::Sabkha
+        } else if c.rain < 0.20 {
+            Cover::SaltPan
+        } else {
+            Cover::GypsumBlades
+        }
+    } else if c.strange > STRANGE {
+        // At the heart of a strange region: tar, and a ring of heath around it.
+        // Tar only flows where it is warm, and lies in lowland.
+        if c.strange > STRANGE + 0.055 {
+            if steep < 0.10 && c.warmth > 8.0 && height < 400.0 {
+                Cover::TarLake
+            } else {
+                Cover::SeepHeath
+            }
+        } else if c.strange > STRANGE + 0.035 {
+            Cover::SeepHeath
+        } else if c.rain > 0.50 {
+            if wet_flat {
+                Cover::Glowmire
+            } else {
+                Cover::FungalForest
+            }
+        } else if c.rain < 0.20 {
+            Cover::GlassBarrens
+        } else if c.kind > 0.5 {
+            Cover::RedWeed
+        } else {
+            Cover::AcidFlats
+        }
+    } else if height < 2.5 && steep < 0.10 && c.rain > 0.25 && c.warmth > -7.0 {
+        Cover::Tidal
+    } else if c.rain > 0.50 && wet_flat && c.pocket > 0.50 {
         Cover::Swamp
-    } else if c.rain < 0.16 {
+    } else if c.rain < 0.13 {
         Cover::Desert
-    } else if c.rain < 0.32 {
+    } else if c.rain < 0.19 {
+        Cover::SemiDesert
+    } else if c.rain < 0.30 {
         Cover::Steppe
-    } else if c.rain < 0.54 || c.warmth < -7.0 {
-        // Too cold for trees: open ground.
+    } else if c.rain < 0.36 {
+        Cover::Shrubland
+    } else if c.rain < 0.50 || c.warmth < -7.0 {
+        // Also where it is too cold for trees: open ground.
         Cover::Grassland
+    } else if c.rain < 0.58 {
+        Cover::Woodland
     } else {
         Cover::Forest
     }
 }
 
 /// What to call a place.
-pub fn name(zone: Zone, cover: Cover) -> String {
+pub fn name(zone: Zone, cover: Cover, height: f32) -> String {
+    let warm = matches!(zone, Zone::Subtropical | Zone::Equatorial);
     match (zone, cover) {
         (_, Cover::Ice) => "Ice".into(),
+        (_, Cover::FungalForest) => "Fungal forest".into(),
+        (_, Cover::Glowmire) => "Glowmire".into(),
+        (_, Cover::RedWeed) => "Red weed plains".into(),
+        (_, Cover::SaltPan) => "Salt pan".into(),
+        (_, Cover::GypsumBlades) => "Gypsum blade fields".into(),
+        (_, Cover::Sabkha) => "Crystal sabkha (quicksand)".into(),
+        (_, Cover::QuartzSpires) => "Quartz spires".into(),
+        (_, Cover::FrostNeedles) => "Frost needle fields".into(),
+        (_, Cover::CrystalGlade) => "Crystal glade".into(),
+        (_, Cover::GlassBarrens) => "Glass barrens".into(),
+        (_, Cover::AcidFlats) => "Acid flats".into(),
+        (_, Cover::TarLake) => "Tar lake".into(),
+        (_, Cover::SeepHeath) => "Seep heath".into(),
+        (_, Cover::Tidal) if warm => "Mangrove coast".into(),
+        (_, Cover::Tidal) => "Salt marsh".into(),
+        (Zone::Arctic, Cover::Grassland) if height > 1500.0 => "Alpine tundra".into(),
+        (_, Cover::Grassland) if height > 1500.0 => "Alpine meadow".into(),
         (Zone::Arctic, Cover::Grassland) => "Arctic tundra".into(),
         (Zone::Boreal, Cover::Forest) => "Boreal forest (taiga)".into(),
         (Zone::Boreal, Cover::Swamp) => "Boreal bog".into(),
-        (Zone::Subtropical, Cover::Grassland) | (Zone::Equatorial, Cover::Grassland) => {
-            format!("{zone:?} savanna")
-        }
+        (_, Cover::Grassland) if warm => format!("{zone:?} savanna"),
+        (_, Cover::Woodland) if warm => format!("{zone:?} wooded savanna"),
+        (_, Cover::Woodland) => format!("{zone:?} open woodland"),
+        (_, Cover::SemiDesert) => format!("{zone:?} semi-desert"),
         (Zone::Equatorial, Cover::Forest) => "Equatorial rainforest".into(),
         _ => format!("{zone:?} {}", format!("{cover:?}").to_lowercase()),
     }
@@ -143,13 +274,37 @@ mod tests {
         assert_eq!(cover(climate(Vec3::Y, 0.0), 10.0, 0.0), Cover::Ice);
         let mut seen = HashSet::new();
         let (mut dry, mut wet, mut warm_equator) = (0.0, 0.0, 0);
+        let (mut alien, mut borders) = (0u32, 0u32);
+        let (mut forest, mut glades, mut open, mut fields) = (0u32, 0u32, 0u32, 0u32);
         for i in 0..4000 {
             let y = 1.0 - (2.0 * i as f32 + 1.0) / 4000.0;
             let (s, c) = (i as f32 * 2.399_963).sin_cos();
             let r = (1.0 - y * y).sqrt();
             let up = Vec3::new(r * c, y, r * s);
             let here = climate(up, 100.0);
-            seen.insert((zone(here.warmth), cover(here, 100.0, 0.0)));
+            let found = cover(here, 100.0, 0.0);
+            seen.insert((zone(here.warmth), found));
+            // The same place, were it a hillside.
+            seen.insert((zone(here.warmth), cover(here, 400.0, 0.2)));
+            alien += u32::from(found.is_alien());
+            if here.rain >= 0.50 && here.warmth >= -7.0 {
+                forest += 1;
+                glades += u32::from(found == Cover::CrystalGlade);
+            } else if here.warmth >= -10.0 {
+                open += 1;
+                fields += u32::from(matches!(
+                    found,
+                    Cover::SaltPan
+                        | Cover::GypsumBlades
+                        | Cover::Sabkha
+                        | Cover::QuartzSpires
+                        | Cover::FrostNeedles
+                ));
+            }
+            borders += u32::from(matches!(
+                found,
+                Cover::SemiDesert | Cover::Shrubland | Cover::Woodland
+            ));
             if y.abs() < 0.12 {
                 wet += here.rain;
                 warm_equator += i32::from(zone(here.warmth) == Zone::Equatorial);
@@ -165,9 +320,121 @@ mod tests {
         );
         assert!(warm_equator > 400);
         println!("{} kinds of place: {seen:?}", seen.len());
-        assert!(seen.len() >= 18, "{}", seen.len());
-        assert_eq!(name(Zone::Arctic, Cover::Desert), "Arctic desert");
-        assert_eq!(name(Zone::Equatorial, Cover::Swamp), "Equatorial swamp");
+        assert!(seen.len() >= 30, "{}", seen.len());
+        println!(
+            "alien: {:.1}%, between two others: {:.1}%",
+            f64::from(alien) / 40.0,
+            f64::from(borders) / 40.0
+        );
+        assert!(
+            (880..=1120).contains(&alien),
+            "about a quarter of the land is strange: {alien} of 4000"
+        );
+        assert!(borders > 300);
+        let (in_forest, in_open) = (
+            f64::from(glades) / f64::from(forest),
+            f64::from(fields) / f64::from(open),
+        );
+        println!(
+            "crystals: {:.2}% of forest, {:.2}% of open ground",
+            in_forest * 100.0,
+            in_open * 100.0
+        );
+        assert!(
+            in_forest > 0.0 && in_forest < 0.012,
+            "crystals are rare in forest"
+        );
+        assert!(
+            in_open > 3.0 * in_forest && in_open < 0.07,
+            "less rare in the open, but still special"
+        );
+        // Tar does not flow in the cold or on high ground.
+        let pocket = Climate {
+            warmth: 20.0,
+            rain: 0.3,
+            pocket: 0.0,
+            strange: 0.0,
+            kind: 0.0,
+            crystal: 0.9,
+        };
+        assert_eq!(cover(pocket, 5.0, 0.0), Cover::Sabkha);
+        assert_eq!(cover(pocket, 2000.0, 0.0), Cover::QuartzSpires);
+        assert_eq!(
+            cover(
+                Climate {
+                    warmth: -5.0,
+                    ..pocket
+                },
+                300.0,
+                0.0
+            ),
+            Cover::FrostNeedles
+        );
+        let heart = Climate {
+            warmth: 0.0,
+            rain: 0.4,
+            pocket: 0.0,
+            strange: 0.9,
+            kind: 0.0,
+            crystal: 0.0,
+        };
+        assert_eq!(cover(heart, 100.0, 0.0), Cover::SeepHeath);
+        assert_eq!(
+            cover(
+                Climate {
+                    warmth: 20.0,
+                    ..heart
+                },
+                100.0,
+                0.0
+            ),
+            Cover::TarLake
+        );
+        assert_eq!(
+            cover(
+                Climate {
+                    warmth: 20.0,
+                    ..heart
+                },
+                900.0,
+                0.0
+            ),
+            Cover::SeepHeath
+        );
+        for kind in [
+            Cover::FungalForest,
+            Cover::RedWeed,
+            Cover::SaltPan,
+            Cover::GypsumBlades,
+            Cover::FrostNeedles,
+            Cover::CrystalGlade,
+            Cover::GlassBarrens,
+            Cover::AcidFlats,
+            Cover::Glowmire,
+            Cover::TarLake,
+            Cover::SeepHeath,
+        ] {
+            assert!(seen.iter().any(|(_, c)| *c == kind), "{kind:?} occurs");
+        }
+        assert_eq!(name(Zone::Arctic, Cover::Desert, 0.0), "Arctic desert");
+        assert_eq!(
+            name(Zone::Equatorial, Cover::Swamp, 0.0),
+            "Equatorial swamp"
+        );
+        assert_eq!(name(Zone::Temperate, Cover::Tidal, 0.0), "Salt marsh");
+        assert_eq!(
+            name(Zone::Boreal, Cover::Grassland, 2000.0),
+            "Alpine meadow"
+        );
+        let shore = Climate {
+            warmth: 20.0,
+            rain: 0.6,
+            pocket: 0.0,
+            strange: 0.0,
+            kind: 0.0,
+            crystal: 0.0,
+        };
+        assert_eq!(cover(shore, 1.0, 0.0), Cover::Tidal);
         // A mountain at the equator reaches the cold.
         assert_eq!(zone(climate(Vec3::X, 6500.0).warmth), Zone::Arctic);
     }
