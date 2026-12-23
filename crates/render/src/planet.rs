@@ -649,6 +649,11 @@ impl PlanetRenderer {
             Some(s) if s.way == 3 => conditions.squares * 2.0,
             _ => conditions.squares,
         };
+        // A sky so pale that it dazzles is for those who stand below it. From
+        // orbit it would hide the lands: there it keeps its hue, not its strength.
+        let from_space = (((view.pos.0.length() - radius) as f32 - 5.0e4) / 8.0e5).clamp(0.0, 1.0);
+        let below = look.air_tint();
+        let air_tint = below.lerp(below / below.max_element().max(1.0) * 0.85, from_space);
         let (turn_sin, turn_cos) = conditions.turn.rem_euclid(std::f64::consts::TAU).sin_cos();
         let globals = Globals {
             view_proj: lens.view_proj,
@@ -698,7 +703,7 @@ impl PlanetRenderer {
                 air.ozone.extend(air.dust_height),
                 Vec4::new(air.dust, air.forward, air.ozone_height, air.ozone_reach),
             ],
-            air_tint: look.air_tint().extend(1.0),
+            air_tint: air_tint.extend(1.0),
             day,
             look: look.packed(),
             pieces,
@@ -772,6 +777,7 @@ impl PlanetRenderer {
         let high = (view.pos.0.length() - radius) as f32;
         let mut exposure = conditions.exposure;
         exposure.adapt *= 1.0 - ((high - 5.0e4) / 4.0e5).clamp(0.0, 1.0);
+        exposure.glow *= 1.0 - 0.75 * from_space;
         self.develop.run(
             gpu,
             encoder,
