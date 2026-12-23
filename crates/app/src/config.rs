@@ -85,6 +85,7 @@ pub struct Terrain {
 #[serde(deny_unknown_fields)]
 pub struct Sea {
     pub wind: f64,
+    pub level: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -163,6 +164,15 @@ impl Default for Config {
 }
 
 impl Config {
+    /// The world these settings describe.
+    pub fn world(&self) -> tc_worldgen::Planet {
+        tc_worldgen::Planet {
+            seed: self.planet.seed,
+            radius: self.planet.radius,
+            sea: self.sea.level,
+        }
+    }
+
     /// Reads and checks settings. Errors are written for a person, not a programmer.
     pub fn parse(text: &str) -> Result<Self, String> {
         // Settings missing from an older file keep their built-in values.
@@ -227,6 +237,11 @@ impl Config {
             (0.0..=40.0).contains(&c.sea.wind),
             "wind",
             "between 0 and 40",
+        )?;
+        check(
+            (-4000.0..=4000.0).contains(&c.sea.level),
+            "level",
+            "between -4000 and 4000",
         )?;
         check(
             (0.0..=100_000.0).contains(&c.time.speed),

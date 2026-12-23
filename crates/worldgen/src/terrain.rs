@@ -15,6 +15,9 @@ pub struct Planet {
     pub seed: u64,
     /// Metres from the centre to sea level.
     pub radius: f64,
+    /// Metres by which the sea stands higher than the world was made for;
+    /// below zero, lower. All heights are counted from the sea as it stands.
+    pub sea: f64,
 }
 
 const CONTINENTS: Layers = Layers {
@@ -100,7 +103,9 @@ impl Planet {
         if belt.value > 0.0 {
             height = height + self.ranges(direction, spacing) * belt * 3600.0;
         }
-        height
+        // The one place where the sea's level enters: every height is
+        // counted from it, so shore, climate and pools follow by themselves.
+        height + -self.sea
     }
 
     /// Mountain crests, bent so that they wander instead of forming a net.
@@ -149,6 +154,7 @@ mod tests {
             let planet = Planet {
                 seed,
                 radius: 6_371_000.0,
+                sea: 0.0,
             };
             let h: Vec<f64> = directions(4000)
                 .map(|d| planet.height(d, 20_000.0).value)
@@ -171,10 +177,46 @@ mod tests {
     }
 
     #[test]
+    fn a_higher_sea_leaves_less_land() {
+        let land = |sea: f64| {
+            let planet = Planet {
+                seed: 1,
+                radius: 6_371_000.0,
+                sea,
+            };
+            let above = directions(6000)
+                .filter(|d| planet.height(*d, 20_000.0).value > 0.0)
+                .count();
+            above as f64 / 6000.0
+        };
+        let (low, made, high) = (land(-200.0), land(0.0), land(200.0));
+        println!(
+            "land: {:.1}% with the sea 200 m lower, {:.1}% as made, {:.1}% with it 200 m higher",
+            low * 100.0,
+            made * 100.0,
+            high * 100.0
+        );
+        assert!(low > made + 0.01 && made > high + 0.01);
+        // Every height is counted from the sea as it stands.
+        let d = DVec3::new(0.3, 0.8, 0.5).normalize();
+        let at = |sea: f64| {
+            Planet {
+                seed: 1,
+                radius: 6_371_000.0,
+                sea,
+            }
+            .height(d, 100.0)
+        };
+        assert_eq!(at(150.0).value, at(0.0).value - 150.0);
+        assert_eq!(at(150.0).slope, at(0.0).slope);
+    }
+
+    #[test]
     fn slope_matches_measured_change() {
         let planet = Planet {
             seed: 5,
             radius: 6_371_000.0,
+            sea: 0.0,
         };
         for d in directions(300) {
             let h = planet.height(d, 1000.0);
@@ -198,6 +240,7 @@ mod tests {
         let planet = Planet {
             seed: 1,
             radius: 6_371_000.0,
+            sea: 0.0,
         };
         let mut worst = 0.0f64;
         for d in directions(500) {

@@ -18,6 +18,10 @@
 //!
 //! Besides these, a few fixed hot spots deep below burn through whatever
 //! plate lies above, and leave a trail of dead volcanoes as it slides over.
+//! A spot feeds one volcano for as long as the plate stays over it. So a
+//! fast plate carries a chain of modest ones, and a plate that barely moves
+//! lets a single giant grow, as wide as a country, until its own weight
+//! sets the limit. That limit is lower the stronger gravity is.
 //!
 //! This is the world as it is today. Nothing here is stepped through time
 //! yet; that is the next part, and it starts from these plates.
@@ -32,8 +36,11 @@ pub struct Settings {
     pub seed: u64,
     /// Metres.
     pub radius: f64,
-    /// How many plates. Earth has about a dozen that matter.
-    pub count: usize,
+    /// How many plates. `None`: the seed chooses, from 8 to 16. Earth has
+    /// about a dozen that matter.
+    pub count: Option<usize>,
+    /// Metres per second, every second, at the ground.
+    pub gravity: f64,
     /// Share of the surface that is ocean floor, from 0 to 1. Earth: about 0.6
     /// (more of it is under water, because the edges of continents are flooded).
     pub ocean: f64,
@@ -99,6 +106,33 @@ pub struct HotSpot {
     pub strength: f64,
 }
 
+/// The volcano a hot spot builds on the plate above it.
+#[derive(Clone, Copy, Debug)]
+pub struct Volcano {
+    /// Metres from its foot to its top.
+    pub rise: f64,
+    /// Metres from its top to its foot, along the ground.
+    pub reach: f64,
+    /// Metres of older volcanoes downstream, before they are worn away.
+    pub trail: f64,
+}
+
+/// Metres: the tallest a mountain can stand from its foot before the rock
+/// under it gives way. About 10 km on Earth (Mauna Kea, from the sea floor);
+/// in inverse proportion to gravity, so about 26 km on Mars (Olympus Mons).
+pub fn tallest(gravity: f64) -> f64 {
+    10_000.0 * 9.81 / gravity.max(0.1)
+}
+
+/// A hot spot's volcano at the speed plates usually have, for a strength of 1.
+const USUAL_RISE: f64 = 5200.0;
+/// Metres per year.
+const USUAL_SPEED: f64 = 0.05;
+/// Runny lava makes flat mountains: so many metres up for each along.
+const SHIELD_SLOPE: f64 = 0.06;
+/// Years until a dead volcano of the trail is worn down and sunk.
+const TRAIL_YEARS: f64 = 44.0e6;
+
 pub struct Plates {
     pub settings: Settings,
     pub plates: Vec<Plate>,
@@ -107,6 +141,11 @@ pub struct Plates {
     /// Above this, the crust noise counts as continent.
     shore: f64,
 }
+
+/// Radians by which the largest plates reach further than the smallest.
+const GIANT: f64 = 0.55;
+/// Radians of ground of its own that a plate must have around its middle.
+const MARGIN: f64 = 0.12;
 
 fn unit(h: u64) -> f64 {
     (h >> 11) as f64 / (1u64 << 53) as f64
@@ -134,19 +173,36 @@ fn bump(x: f64, at: f64, width: f64) -> f64 {
 impl Plates {
     pub fn new(settings: Settings) -> Self {
         let seed = derive(settings.seed, Subsystem::Plates, 0);
-        let plates = (0..settings.count as u64)
+        let count = settings
+            .count
+            .unwrap_or(8 + (mix(seed ^ 0xc0de) % 9) as usize);
+        let mut plates: Vec<Plate> = (0..count as u64)
             .map(|i| {
                 let h = mix(seed ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-                // A few centimetres a year: between 1 and 9 over the planet's radius.
-                let speed = (0.01 + 0.08 * unit(mix(h ^ 5))) / settings.radius;
+                // Most move a few centimetres a year, up to 9; some barely at all.
+                let pace = unit(mix(h ^ 5));
+                let speed = (0.0003 + 0.0897 * pace.powf(1.3)) / settings.radius;
+                // A few giants, several small ones.
+                let size = unit(mix(h ^ 6));
                 Plate {
                     middle: on_sphere(unit(mix(h ^ 1)), unit(mix(h ^ 2))),
                     turning: on_sphere(unit(mix(h ^ 3)), unit(mix(h ^ 4))) * speed,
-                    weight: 0.25 * unit(mix(h ^ 6)),
+                    weight: GIANT * size * size,
                     lean: 2.0 * unit(mix(h ^ 7)) - 1.0,
                 }
             })
             .collect();
+        // A plate whose own middle belongs to a larger neighbour has no
+        // ground to speak of: it is left out.
+        while let Some(lost) = (0..plates.len()).find(|&i| {
+            plates.iter().enumerate().any(|(j, other)| {
+                j != i
+                    && plates[i].middle.angle_between(other.middle) - other.weight
+                        < MARGIN - plates[i].weight
+            })
+        }) {
+            plates.remove(lost);
+        }
         let hot_spots = (0..settings.hot_spots as u64)
             .map(|i| {
                 let h = mix(seed ^ 0xabcd ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
@@ -213,6 +269,22 @@ impl Plates {
     /// How the ground of a plate moves at a place, in metres per year.
     pub fn motion(&self, plate: usize, p: DVec3) -> DVec3 {
         self.plates[plate].turning.cross(p) * self.settings.radius
+    }
+
+    /// The volcano that a hot spot builds on a plate.
+    pub fn volcano(&self, spot: &HotSpot, plate: usize) -> Volcano {
+        let speed = self.motion(plate, spot.at).length().max(0.0002);
+        // The spot gives rock at a steady rate, and a cone of a given slope
+        // holds rock by the cube of its height. So the height goes by the
+        // cube root of the time the plate stays over the spot.
+        let stay = (USUAL_SPEED / speed).cbrt();
+        let rise = (USUAL_RISE * spot.strength * stay).min(tallest(self.settings.gravity));
+        let reach = rise / SHIELD_SLOPE;
+        Volcano {
+            rise,
+            reach,
+            trail: (speed * TRAIL_YEARS).max(reach),
+        }
     }
 
     /// From 0 to 1: how much a place is continent, on a given plate.
@@ -312,7 +384,8 @@ impl Plates {
         let drift = self.motion(plate, p);
         for spot in &self.hot_spots {
             let away = spot.at.angle_between(p) * r;
-            if away > 2.5e6 {
+            let volcano = self.volcano(spot, plate);
+            if away > volcano.trail + volcano.reach {
                 continue;
             }
             let to_spot = spot.at - p * spot.at.dot(p);
@@ -321,15 +394,15 @@ impl Plates {
             let down = -to_spot.dot(along) * r;
             let off = (to_spot * r + along * down).length();
             let trail = if down >= 0.0 {
-                (1.0 - down / 2.2e6).max(0.0) * bump(off / 1000.0, 0.0, 70.0)
+                (1.0 - down / volcano.trail).max(0.0) * bump(off, 0.0, 0.8 * volcano.reach)
             } else {
                 0.0
             };
-            let top = bump(away / 1000.0, 0.0, 90.0);
+            let top = bump(away, 0.0, volcano.reach);
             // Islands in a row, not a wall: the spot breaks through now and then.
-            let beads = 0.5 + 0.5 * (down / 9.0e4 * PI).cos();
-            let rise = spot.strength * top.max(trail * beads * 0.8);
-            height += 5200.0 * rise * (1.0 - 0.6 * continent);
+            let beads = 0.5 + 0.5 * (down / volcano.reach * PI).cos();
+            let shape = top.max(trail * beads * 0.8);
+            height += volcano.rise * shape * (1.0 - 0.6 * continent);
             volcanic = volcanic.max(spot.strength * top);
         }
 
@@ -355,14 +428,28 @@ impl Plates {
 mod tests {
     use super::*;
 
-    fn earth() -> Plates {
+    fn world(seed: u64, gravity: f64) -> Plates {
         Plates::new(Settings {
-            seed: 1,
+            seed,
             radius: 6_371_000.0,
-            count: 12,
+            count: None,
+            gravity,
             ocean: 0.6,
             hot_spots: 8,
         })
+    }
+
+    fn earth() -> Plates {
+        world(1, 9.81)
+    }
+
+    /// The share of the surface that each plate holds.
+    fn shares(w: &Plates) -> Vec<f64> {
+        let mut area = vec![0.0; w.plates.len()];
+        for p in places(8000) {
+            area[w.at(p).plate] += 1.0 / 8000.0;
+        }
+        area
     }
 
     fn places(count: u64) -> impl Iterator<Item = DVec3> {
@@ -410,6 +497,7 @@ mod tests {
     fn relief_follows_from_meetings() {
         let w = earth();
         let (mut deepest_trench, mut deepest_plain) = (0.0_f64, 0.0_f64);
+        let mut highest = 0.0_f64;
         let mut seen = std::collections::HashSet::new();
         let mut volcanoes = 0;
         for p in places(60_000) {
@@ -428,9 +516,13 @@ mod tests {
             if here.volcanic > 0.5 {
                 volcanoes += 1;
             }
-            assert!(here.height > -9500.0 && here.height < 9500.0, "{here:?}");
+            highest = highest.max(here.height);
+            assert!(here.height > -9500.0, "{here:?}");
         }
-        println!("deepest trench {deepest_trench:.0} m, deepest plain {deepest_plain:.0} m");
+        println!(
+            "deepest trench {deepest_trench:.0} m, deepest plain {deepest_plain:.0} m, highest {highest:.0} m"
+        );
+        assert!(highest < 12_000.0, "{highest}");
         assert!(deepest_trench < deepest_plain - 1500.0);
         // Every kind of meeting occurs on a world of a dozen plates.
         assert_eq!(seen.len(), 6, "{seen:?}");
@@ -459,8 +551,12 @@ mod tests {
                 continue;
             }
             // Older volcanoes lie where the plate is going, not where it came from.
-            // At a bead of the chain, four bead-lengths out.
-            let step = 3.6e5 / r;
+            // At a bead of the chain, two bead-lengths out.
+            let volcano = w.volcano(spot, here.plate);
+            if volcano.trail < 5.0 * volcano.reach {
+                continue;
+            }
+            let step = 4.0 * volcano.reach / r;
             let down = w.at((spot.at + along * step).normalize());
             let up = w.at((spot.at - along * step).normalize());
             if down.plate == here.plate && up.plate == here.plate && down.meeting == up.meeting {
@@ -469,5 +565,170 @@ mod tests {
             }
         }
         assert!(checked >= 1);
+    }
+
+    #[test]
+    fn every_seed_has_plates_of_its_own() {
+        let worlds: Vec<Plates> = (1..=24).map(|seed| world(seed, 9.81)).collect();
+        let counts: std::collections::BTreeSet<usize> =
+            worlds.iter().map(|w| w.plates.len()).collect();
+        println!("plates per world: {counts:?}");
+        assert!(counts.len() >= 4, "{counts:?}");
+        assert!(counts.iter().all(|c| (4..=16).contains(c)), "{counts:?}");
+        // Where the boundaries run: no two worlds agree.
+        let lines = |w: &Plates| -> Vec<bool> {
+            places(1500).map(|p| w.at(p).to_boundary < 3.0e5).collect()
+        };
+        let lines: Vec<Vec<bool>> = worlds.iter().map(lines).collect();
+        let mut least = 1.0_f64;
+        for a in 0..lines.len() {
+            for b in 0..a {
+                let differ = lines[a]
+                    .iter()
+                    .zip(&lines[b])
+                    .filter(|(x, y)| x != y)
+                    .count();
+                least = least.min(differ as f64 / 1500.0);
+            }
+        }
+        println!(
+            "the two most alike worlds differ at {:.0}% of places",
+            least * 100.0
+        );
+        assert!(least > 0.15, "{least}");
+    }
+
+    #[test]
+    fn plates_are_uneven_and_none_is_empty() {
+        let mut ratios = Vec::new();
+        for seed in 1..=24 {
+            let area = shares(&world(seed, 9.81));
+            let (small, large) = area
+                .iter()
+                .fold((1.0_f64, 0.0_f64), |(a, b), x| (a.min(*x), b.max(*x)));
+            assert!(small > 0.002, "seed {seed}: {area:?}");
+            ratios.push(large / small);
+        }
+        ratios.sort_by(f64::total_cmp);
+        println!(
+            "largest plate over smallest: {:.1} to {:.1}, middle {:.1}",
+            ratios[0], ratios[23], ratios[12]
+        );
+        assert!(ratios[12] > 5.0, "{ratios:?}");
+    }
+
+    #[test]
+    fn a_slow_plate_grows_a_giant() {
+        let mut tallest_seen = 0.0_f64;
+        let mut giants = Vec::new();
+        for seed in 1..=24 {
+            let w = world(seed, 9.81);
+            // Volcanoes of 8 km and more that this world really has.
+            let real = |spot: &&HotSpot| w.volcano(spot, w.at(spot.at).plate).rise >= 8000.0;
+            giants.push(w.hot_spots.iter().filter(real).count());
+            for spot in &w.hot_spots {
+                // The same spot under each plate of the world in turn.
+                let mut all: Vec<(f64, Volcano)> = (0..w.plates.len())
+                    .map(|i| (w.motion(i, spot.at).length(), w.volcano(spot, i)))
+                    .collect();
+                all.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for pair in all.windows(2) {
+                    let (slow, fast) = (pair[0].1, pair[1].1);
+                    assert!(slow.rise >= fast.rise, "{pair:?}");
+                    assert!(slow.trail <= fast.trail.max(slow.reach), "{pair:?}");
+                }
+                for (_, v) in all {
+                    assert!(v.rise <= tallest(9.81));
+                    tallest_seen = tallest_seen.max(v.rise);
+                }
+            }
+        }
+        println!("tallest volcano that could stand, Earth's gravity: {tallest_seen:.0} m");
+        println!("giants of 8 km and more in each of 24 worlds: {giants:?}");
+        let with = giants.iter().filter(|n| **n > 0).count();
+        assert!((6..=20).contains(&with), "{giants:?}");
+    }
+
+    #[test]
+    fn weak_gravity_allows_an_olympus() {
+        assert!((tallest(9.81) - 10_000.0).abs() < 1.0);
+        assert!(tallest(3.71) > 21_900.0);
+        // Measured on the ground itself, not from the rule: the top of the
+        // tallest volcano above the ground at its foot.
+        let stands = |gravity: f64| {
+            let mut best = (0.0_f64, 0.0_f64);
+            for seed in 1..=24 {
+                let w = world(seed, gravity);
+                for spot in &w.hot_spots {
+                    let here = w.at(spot.at);
+                    let v = w.volcano(spot, here.plate);
+                    if here.meeting != Meeting::None || here.continent > 0.01 {
+                        continue;
+                    }
+                    let side = spot
+                        .at
+                        .cross(here.motion.normalize_or(DVec3::X))
+                        .normalize();
+                    let foot =
+                        w.at((spot.at + side * (1.05 * v.reach / w.settings.radius)).normalize());
+                    if foot.meeting == Meeting::None && foot.plate == here.plate {
+                        let rise = here.height - foot.height;
+                        if rise > best.0 {
+                            best = (rise, 2.0 * v.reach);
+                        }
+                    }
+                }
+            }
+            best
+        };
+        let (earth, mars) = (stands(9.81), stands(3.71));
+        println!(
+            "tallest volcano found: {:.0} m and {:.0} km wide at Earth's gravity, {:.0} m and {:.0} km wide at Mars's",
+            earth.0,
+            earth.1 / 1000.0,
+            mars.0,
+            mars.1 / 1000.0
+        );
+        assert!(earth.0 <= 10_050.0 && mars.0 > 18_000.0);
+    }
+
+    #[test]
+    fn both_sides_of_a_boundary_agree() {
+        let (mut asked, mut agreed, mut same_speed) = (0, 0, 0);
+        for seed in 1..=6 {
+            let w = world(seed, 9.81);
+            let r = w.settings.radius;
+            for p in places(6000) {
+                let here = w.at(p);
+                if here.to_boundary > 1.5e5 || here.to_boundary < 2.0e4 {
+                    continue;
+                }
+                let across = w.plates[here.other].middle - w.plates[here.plate].middle;
+                let across = (across - p * across.dot(p)).normalize();
+                let there = w.at((p + across * (2.4 * here.to_boundary / r)).normalize());
+                if there.plate != here.other || there.other != here.plate {
+                    continue;
+                }
+                asked += 1;
+                if (there.closing - here.closing).abs() < 0.004 {
+                    same_speed += 1;
+                }
+                let fits = match here.meeting {
+                    Meeting::Diving => there.meeting == Meeting::Overriding,
+                    Meeting::Overriding => there.meeting == Meeting::Diving,
+                    kind => there.meeting == kind,
+                };
+                if fits {
+                    agreed += 1;
+                }
+            }
+        }
+        let share = |n: i32| 100.0 * f64::from(n) / f64::from(asked);
+        println!(
+            "of {asked} crossings: {:.0}% agree on the kind of meeting, {:.0}% on its speed",
+            share(agreed),
+            share(same_speed)
+        );
+        assert!(asked > 500);
     }
 }

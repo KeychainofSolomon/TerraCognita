@@ -48,6 +48,11 @@ Sun and moon are drawn four times larger than they are. Set "size" under
 THE SEA
   The Wind slider in the panel goes from still water to a hurricane.
 
+  How high the sea stands is a setting: "level" under [sea] in
+  terracognita.toml, in metres. 0 is the world as made. 100 drowns the
+  coastal plains; -100 bares the shallow shelves around the continents.
+  Shores, beaches and what grows where follow by themselves.
+
 OTHER WORLDS
   Type a number or a word in the Seed box and press Enter, or choose
   Random world. The same seed always gives the same planet.

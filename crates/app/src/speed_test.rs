@@ -78,10 +78,7 @@ pub fn travel(
 }
 
 pub fn report(config: &Config, seconds: f64) -> String {
-    let planet = Planet {
-        seed: config.planet.seed,
-        radius: config.planet.radius,
-    };
+    let planet = config.world();
     let settings = streaming_settings(&planet, &config.terrain);
     let mut text = format!(
         "Ground detail while travelling ({} workers, quality {}):\n",

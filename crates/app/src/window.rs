@@ -15,7 +15,6 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tc_render::wgpu::{self, CurrentSurfaceTexture as Frame};
 use tc_render::{BackendChoice, Gpu, Overlay, Precision, Renderer, SceneTarget, ScreenDescriptor};
-use tc_worldgen::Planet;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{
@@ -390,10 +389,7 @@ impl State {
             Some(gpu.device.limits().max_texture_dimension_2d as usize),
         );
         let scene = TestScene::new(config.planet.radius, config.scene.blocks);
-        let planet = Planet {
-            seed: config.planet.seed,
-            radius: config.planet.radius,
-        };
+        let planet = config.world();
         let mut planet = PlanetWorld::new(
             &gpu,
             surface_config.format,

@@ -27,6 +27,7 @@ fn globe_is_closed_and_surrounded_by_space() {
     let planet = Planet {
         seed: 1,
         radius: tc_coords::EARTH_RADIUS,
+        sea: 0.0,
     };
     let settings = Settings {
         max_level: 18,
