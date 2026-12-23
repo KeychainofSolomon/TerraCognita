@@ -21,7 +21,8 @@ CONTROLS
   Z                         telescope; the mouse wheel then brings things closer
   H                         one hour later
   L                         next look: eight art directions for colour and light
-  K                         retro look: five attempts in turn, then off
+  K                         small picture: five styles in turn, then off. The
+                            program starts with the first, "Soft, 2005"
   T                         switch between planet and test scene
   P                         show the precision problem (test scene)
   V                         match the monitor's refresh rate, on or off

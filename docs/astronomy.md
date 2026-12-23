@@ -193,6 +193,8 @@ One frame may take 16.7 ms. In 0.5.0 the car took 1.3 ms, in 0.9.0 3.9 ms.
 
 **Until the frame fits again, no shadows are added.**
 
+**The main look is now the soft one**, 448 lines high: see `research/soft-look.md`. It holds a request for the planetary line: rivers, cliffs and canyons.
+
 ## Order of work
 
 1. Real brightness, then real air. *(Built.)*

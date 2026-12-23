@@ -1347,7 +1347,11 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / 42000.0) * smoothstep(0.0, 0.2, daylight), 1.0);
     let glare = sun_seen(dir, pixel, body.a, lit); // see sun.wgsl
     let seen = space * (1.0 - lit) + body.rgb * body.a * (1.0 - 0.4 * lit) + glare;
-    let veil = air_seen(-c, dir, 1.0e9, SKY_STEPS);
+    // A look may keep the sky pale on high ground: it is then worked out for an
+    // eye nearer the sea. Above 20 km that ends.
+    let high = max(g.misc.x, 0.0);
+    let sunk = high * g.look[4].w * (1.0 - smoothstep(8.0e3, 2.0e4, high));
+    let veil = air_seen(-c - normalize(-c) * sunk, dir, 1.0e9, SKY_STEPS);
     var color = seen * veil.through + veil.light;
     // Clouds against the sky.
     let cloud = clouds(-c, dir, 1.0e9, in.clip.xy);

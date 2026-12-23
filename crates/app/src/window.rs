@@ -436,8 +436,9 @@ impl State {
                 sun_eclipse: false,
                 moon_eclipse: false,
                 telescope: false,
-                look: 0,
-                retro: None,
+                // The soft look is the main one.
+                look: tc_render::RETRO[0].look,
+                retro: Some(0),
 
                 telescope_view: 8.0,
                 note: String::new(),
@@ -656,7 +657,7 @@ impl State {
             };
             let left_out = cost.map(|c| c.0);
             benchmark::leave_out(&mut self.planet, left_out, config.exposure());
-            self.controls.retro = (left_out == Some(5)).then_some(0);
+            self.controls.retro = (left_out != Some(5)).then_some(0);
             if let Some(i) = b.now {
                 b.parts[i].add_frame(ms, self.planet.late() > 0);
             }

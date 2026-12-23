@@ -35,6 +35,9 @@ pub struct Look {
     /// The glow: its strength, and the brightness from which things glow.
     /// White paper in the sun is about 2.
     pub glow: [f32; 2],
+    /// 0: the sky darkens with height, as it does in truth. 1: on a mountain
+    /// it is as pale as by the sea.
+    pub low_sky: f32,
 }
 
 /// Only what dazzles glows.
@@ -60,6 +63,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.0,
         grain: 0.0,
         glow: GLARE,
+        low_sky: 0.0,
     },
     // Cool, pale and soft; the moon does much of the lighting.
     Look {
@@ -81,6 +85,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.0,
         grain: 0.0,
         glow: GLARE,
+        low_sky: 0.0,
     },
     // Nearly one colour: tone carries the picture, as in a print.
     Look {
@@ -102,6 +107,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.0,
         grain: 0.10,
         glow: GLARE,
+        low_sky: 0.0,
     },
     // Deep shadows and few, rich colours; warm light against cool shade.
     Look {
@@ -123,6 +129,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.0,
         grain: 0.0,
         glow: GLARE,
+        low_sky: 0.0,
     },
     // The three below follow one rule from the reference board: black is the
     // largest area, one dark colour fills the shade, and a single opposing
@@ -146,6 +153,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.30,
         grain: 0.10,
         glow: GLARE,
+        low_sky: 0.0,
     },
     Look {
         name: "Black forest, amber light",
@@ -166,6 +174,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.42,
         grain: 0.16,
         glow: GLARE,
+        low_sky: 0.0,
     },
     Look {
         name: "Teal glade, gold light",
@@ -186,6 +195,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.45,
         grain: 0.05,
         glow: GLARE,
+        low_sky: 0.0,
     },
     // One strong cast of colour over everything, rich and sunlit, with deep
     // shade and a bright, hazy sky. Made for the retro look.
@@ -208,6 +218,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.35,
         grain: 0.0,
         glow: GLARE,
+        low_sky: 0.0,
     },
     // A wide, quiet land under a pale sky. Little colour, thick air, and a sky
     // so bright that it spills over the dark edges of whatever stands before
@@ -231,6 +242,7 @@ pub const LOOKS: [Look; 9] = [
         accent_from: 0.35,
         grain: 0.0,
         glow: [0.20, 0.42],
+        low_sky: 0.8,
     },
 ];
 
@@ -249,7 +261,7 @@ impl Look {
             v(self.moon, self.grain),
             v(self.air_day, self.black),
             v(self.air_dusk, self.accent_from),
-            v(self.air_night, 0.0),
+            v(self.air_night, self.low_sky),
             glam::Vec4::new(self.exposure, self.contrast, self.saturation, self.lift),
             v(self.shadows, self.mono),
             v(self.highlights, 0.0),
