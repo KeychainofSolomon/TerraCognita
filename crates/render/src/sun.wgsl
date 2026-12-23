@@ -1,8 +1,9 @@
 // The sun and what is seen around it. Joined to `planet.wgsl`, whose numbers
 // and noise it uses.
 //
-// Light here ends at 1, where the screen does, so the disc is kept just under
-// it at the edge: that is what lets the edge burn orange.
+// From space the disc is kept near the brightness of white paper, as if seen
+// through a filter, so that its edge can burn orange. Through the day's air it
+// has no filter, and dazzles: see develop.wgsl.
 //
 // What it costs: a pixel far from the sun is done after one comparison. Only
 // those within `SUN_REACH` radii look up any noise, about eight times, and once
@@ -73,7 +74,7 @@ fn sun_seen(dir: vec3f, pixel: f32, cover: f32, sky: f32) -> vec3f {
         c += vec3f(1.0, 0.22, 0.06) * exp(-outside / 0.018) * 0.5;
     }
     // The glare in one's eye.
-    c += vec3f(1.0, 0.80, 0.55) * pow(max(dot(dir, to), 0.0), 900.0) * mix(0.05, mix(0.14, 0.34, sky), daylight);
+    c += vec3f(1.0, 0.80, 0.55) * pow(max(dot(dir, to), 0.0), 900.0) * mix(0.05, 0.12, daylight);
 
     // The disc.
     let disc = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, r);
@@ -109,8 +110,10 @@ fn sun_seen(dir: vec3f, pixel: f32, cover: f32, sky: f32) -> vec3f {
             face *= mix(vec3f(1.0), vec3f(0.62, 0.40, 0.22), shade * clear);
             face *= mix(vec3f(1.0), vec3f(0.30, 0.16, 0.10), core * clear);
         }
-        // Through lit air the eye is dazzled, and sees little but white fire.
-        c = mix(c, face * (1.0 + 1.6 * sky), disc);
+        // Through lit air the eye is dazzled, and sees little but white fire;
+        // a low sun is still too bright to show its darker edge.
+        face = mix(face, hue * 1.1, max(dazzle, 0.75 * sky));
+        c = mix(c, face * (1.0 + 22.0 * dazzle + 9.0 * sky), disc);
     }
     return c * (1.0 - cover);
 }

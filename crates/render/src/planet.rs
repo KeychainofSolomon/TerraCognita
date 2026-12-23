@@ -127,6 +127,11 @@ struct Globals {
     sun_pole: Vec4,
     sun_counts: Vec4,
     spots: [Vec4; MAX_SPOTS],
+    /// What the air is made of, see air.rs, and what tint the look gives it.
+    air: [Vec4; 3],
+    air_tint: Vec4,
+    /// Sunlight on the ground for each height of the sun, then sky light.
+    day: [Vec4; 64],
     look: [Vec4; 8],
     pieces: [[Vec4; 6]; MAX_PIECES],
     waves: [[Vec4; 3]; MAX_WAVES],
@@ -201,6 +206,21 @@ pub struct SunView {
     pub spots: Vec<(Vec3, f32)>,
 }
 
+/// The air, in numbers. From `tc_worldgen::heavens::air`.
+#[derive(Clone, Copy, Debug)]
+pub struct AirView {
+    /// Share of light that clear air scatters, and that ozone swallows.
+    pub clear: Vec3,
+    pub ozone: Vec3,
+    pub dust: f32,
+    /// How strongly dust throws light forwards.
+    pub forward: f32,
+    pub height: f32,
+    pub dust_height: f32,
+    /// For 32 heights of the sun: light from the sun, and from the sky.
+    pub day: [(Vec3, Vec3); 32],
+}
+
 /// Lights and water of a planet at one moment.
 #[derive(Clone, Debug)]
 pub struct Conditions {
@@ -208,6 +228,8 @@ pub struct Conditions {
     /// Angular radius of the sun's disc as it is drawn.
     pub sun_radius: f32,
     pub sun_look: SunView,
+    pub air: AirView,
+    pub exposure: crate::Exposure,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
     pub weather: crate::weather::WeatherView,
@@ -397,6 +419,7 @@ pub struct PlanetRenderer {
     spare: Vec<wgpu::Buffer>,
     offsets: wgpu::Buffer,
     drawn: usize,
+    develop: crate::develop::Develop,
     retro: Retro,
     weather: crate::weather::WeatherMap,
 }
@@ -417,8 +440,9 @@ impl PlanetRenderer {
                 label: Some("planet"),
                 source: wgpu::ShaderSource::Wgsl(
                     format!(
-                        "{ground_table}\n{}\n{}",
+                        "{ground_table}\n{}\n{}\n{}",
                         include_str!("planet.wgsl"),
+                        include_str!("air.wgsl"),
                         include_str!("sun.wgsl")
                     )
                     .into(),
@@ -450,7 +474,8 @@ impl PlanetRenderer {
                 immediate_size: 0,
             });
         let make = |stages, buffers: &[_], sky| {
-            pipeline(gpu, format, &layout, &module, stages, buffers, sky)
+            let light = crate::develop::LIGHT;
+            pipeline(gpu, light, &layout, &module, stages, buffers, sky)
         };
         Self {
             ground: make(("vs_ground", "fs_ground"), &buffers, false),
@@ -467,6 +492,7 @@ impl PlanetRenderer {
             spare: Vec::new(),
             offsets: offsets_buffer(gpu, 64),
             drawn: 0,
+            develop: crate::develop::Develop::new(gpu, format),
             retro: Retro::new(gpu, format),
             weather,
             globals,
@@ -584,6 +610,13 @@ impl PlanetRenderer {
         for (slot, (towards, height)) in pulls.iter_mut().zip(&conditions.pulls) {
             *slot = towards.extend(*height);
         }
+        let look = &crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)];
+        let air = &conditions.air;
+        let mut day = [Vec4::ZERO; 64];
+        for (i, (sun, sky)) in air.day.iter().enumerate() {
+            day[i] = sun.extend(0.0);
+            day[i + 32] = sky.extend(0.0);
+        }
         // Only the side of the sun that faces us needs drawing.
         let mut spots = [Vec4::ZERO; MAX_SPOTS];
         let mut spot_count = 0;
@@ -633,7 +666,14 @@ impl PlanetRenderer {
             sun_pole: conditions.sun_look.pole.extend(conditions.sun_look.clock),
             sun_counts: Vec4::new(spot_count as f32, 0.0, 0.0, 0.0),
             spots,
-            look: crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)].packed(),
+            air: [
+                air.clear.extend(air.height),
+                air.ozone.extend(air.dust_height),
+                Vec4::new(air.dust, air.forward, 0.0, 0.0),
+            ],
+            air_tint: look.air_tint().extend(1.0),
+            day,
+            look: look.packed(),
             pieces,
             sea: Vec4::new(
                 count as f32,
@@ -677,11 +717,8 @@ impl PlanetRenderer {
         }
 
         {
-            let first = match (&small, &self.retro.small) {
-                (Some(_), Some((_, view, _))) => view,
-                _ => target,
-            };
-            let mut pass = scene.begin(gpu, encoder, first, size);
+            let light = self.develop.prepare(gpu, size);
+            let mut pass = scene.begin_as(gpu, encoder, light, size, crate::develop::LIGHT, false);
             pass.set_bind_group(0, &self.globals.bind, &[]);
             pass.set_bind_group(1, &self.weather.bind, &[]);
             if !visible.is_empty() {
@@ -696,6 +733,23 @@ impl PlanetRenderer {
             pass.set_pipeline(&self.sky);
             pass.draw(0..3, 0..1);
         }
+        let first = match (&small, &self.retro.small) {
+            (Some(_), Some((_, view, _))) => view,
+            _ => target,
+        };
+        // Against black space the eye would open wide and bleach the planet.
+        let high = (view.pos.0.length() - radius) as f32;
+        let mut exposure = conditions.exposure;
+        exposure.adapt *= 1.0 - ((high - 5.0e4) / 4.0e5).clamp(0.0, 1.0);
+        self.develop.run(
+            gpu,
+            encoder,
+            first,
+            look,
+            exposure,
+            conditions.seconds,
+            scene.timer(),
+        );
         scene.finish(encoder);
         if let (Some(_), Some((_, _, bind))) = (&small, &self.retro.small) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

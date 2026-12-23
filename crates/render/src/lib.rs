@@ -1,5 +1,6 @@
 //! Everything that talks to the graphics card.
 
+mod develop;
 mod gpu;
 mod look;
 mod mesh;
@@ -10,11 +11,12 @@ mod target;
 mod timing;
 mod weather;
 
+pub use develop::Exposure;
 pub use egui_wgpu::ScreenDescriptor;
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{
-    Conditions, DrawPatch, GroundPoint, MoonView, PatchSlot, PatchVertex, PieceView,
+    AirView, Conditions, DrawPatch, GroundPoint, MoonView, PatchSlot, PatchVertex, PieceView,
     PlanetRenderer, SeaWave, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};

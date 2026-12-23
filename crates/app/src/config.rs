@@ -18,6 +18,7 @@ pub struct Config {
     pub sea: Sea,
     pub time: Time,
     pub sky: Sky,
+    pub light: Light,
     pub ground: Ground,
     pub weather: Weather,
     pub moon: Moon,
@@ -100,6 +101,13 @@ pub struct Time {
 #[serde(deny_unknown_fields)]
 pub struct Sky {
     pub size: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Light {
+    pub glow: f32,
+    pub eyes: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -254,6 +262,16 @@ impl Config {
             "between 1 and 10",
         )?;
         check(
+            (0.0..=3.0).contains(&c.light.glow),
+            "glow",
+            "between 0 and 3",
+        )?;
+        check(
+            (0.0..=2.0).contains(&c.light.eyes),
+            "eyes",
+            "between 0 and 2",
+        )?;
+        check(
             (1.0e5..=1.0e7).contains(&c.moon.radius),
             "moon radius",
             "between 100000 and 10000000",
@@ -329,6 +347,14 @@ impl Config {
                 plume_speed: 12_000.0,
                 pieces: self.moon.pieces,
             },
+        }
+    }
+
+    /// How light becomes a picture.
+    pub fn exposure(&self) -> tc_render::Exposure {
+        tc_render::Exposure {
+            glow: self.light.glow,
+            adapt: self.light.eyes,
         }
     }
 

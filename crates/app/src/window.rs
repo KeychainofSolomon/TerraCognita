@@ -405,6 +405,7 @@ impl State {
         );
         planet.squares = config.ground.squares;
         planet.clouds = config.weather.clouds;
+        planet.exposure = config.exposure();
         let world = WorldKind::Planet;
         let camera = match world {
             WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),

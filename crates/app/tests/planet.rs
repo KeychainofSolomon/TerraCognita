@@ -46,6 +46,11 @@ fn globe_is_closed_and_surrounded_by_space() {
     );
     // Clouds hide ground and sky alike; this test is about the ground.
     world.clouds = 0.0;
+    // Glow reaches beyond what glows, and the eye changes every pixel at once.
+    world.exposure = tc_render::Exposure {
+        glow: 0.0,
+        adapt: 0.0,
+    };
     let camera = world.viewpoints[0].camera.clone();
     let view = camera.view(world.place(camera.pos).up, 60.0);
 

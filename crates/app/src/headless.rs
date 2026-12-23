@@ -115,6 +115,7 @@ pub fn planet_screenshots(
     );
     world.squares = config.ground.squares;
     world.clouds = config.weather.clouds;
+    world.exposure = config.exposure();
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();
         let mut camera = world.viewpoints[i].camera.clone();

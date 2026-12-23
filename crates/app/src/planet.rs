@@ -10,6 +10,7 @@ use tc_render::{
     PlanetRenderer, SeaWave, wgpu,
 };
 use tc_streaming::{Plan, Settings, Streamer};
+use tc_worldgen::heavens::air::Air;
 use tc_worldgen::heavens::sun::{Sun, SunSettings};
 use tc_worldgen::heavens::{self, Heavens, Sky};
 use tc_worldgen::waves::{WaveField, weight};
@@ -40,6 +41,9 @@ pub struct PlanetWorld {
     pub sky_size: f64,
     /// So many squares of the ground's pattern fit into the height of the picture.
     pub squares: f32,
+    /// Glow of what dazzles, and eyes that adapt.
+    pub exposure: tc_render::Exposure,
+    air: tc_render::AirView,
     /// Wind and storms.
     pub weather: Weather,
     /// How cloudy: 1 as on Earth, 0 for none.
@@ -86,6 +90,20 @@ pub fn streaming_settings(planet: &Planet, terrain: &Terrain) -> Settings {
     }
 }
 
+/// The air's numbers, for drawing.
+fn air_view(air: &Air) -> tc_render::AirView {
+    let table = air.table();
+    tc_render::AirView {
+        clear: air.clear.as_vec3(),
+        ozone: air.ozone.as_vec3(),
+        dust: air.dust as f32,
+        forward: air.forward as f32,
+        height: air.height as f32,
+        dust_height: air.dust_height as f32,
+        day: table.map(|(sun, sky)| (sun.as_vec3(), sky.as_vec3())),
+    }
+}
+
 impl PlanetWorld {
     pub fn new(
         gpu: &Gpu,
@@ -114,6 +132,8 @@ impl PlanetWorld {
             sky,
             sky_size,
             squares: 180.0,
+            exposure: Default::default(),
+            air: air_view(&Air::like_earth(planet.radius)),
             look: 0,
             retro: None,
 
@@ -296,6 +316,8 @@ impl PlanetWorld {
             sun: self.sky.sun,
             sun_radius: (self.heavens.sun_size() * self.sky_size) as f32,
             sun_look: self.sun_view(),
+            air: self.air,
+            exposure: self.exposure,
             sky_size: self.sky_size as f32,
             squares: self.squares,
             weather: self.weather_view(),

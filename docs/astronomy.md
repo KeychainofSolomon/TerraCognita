@@ -2,7 +2,7 @@
 
 Plan, log and results of the astronomical line. Rules and file ownership: `working-together.md`.
 
-**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. How green the lesser moons are is still open. Built so far: the sun's history and the sun's new look. All else here is planned, not built.
+**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. How green the lesser moons are is still open. Built so far: the sun's history and look, and steps 1 and 2 of the light (true brightness, true air). The rest is planned.
 
 ## Changed by the owner today
 
@@ -90,7 +90,7 @@ In its own file, `crates/render/src/sun.wgsl`. A disc that burns orange towards 
 
 ## Light as a whole
 
-**What is missing now.** Nothing casts a shadow except clouds and moons. Colours are cut off at white, so nothing can be brighter than paper. The air's colour is mixed by hand. Light from the sky is one flat value.
+**What was missing at the start.** Nothing casts a shadow except clouds and moons. Colours are cut off at white, so nothing can be brighter than paper. The air's colour is mixed by hand. Light from the sky is one flat value.
 
 **Which example to follow.**
 
@@ -112,9 +112,27 @@ In its own file, `crates/render/src/sun.wgsl`. A disc that burns orange towards 
 
 Together 4.5 ms. `world-theory.md` allows 2.0 for shadows and 2.5 for sky, air and weather; clouds already use part of the latter, so step 4 or 5 may have to draw on the reserve of 2.2. **These are targets, not measurements.** Each step is measured on the PC before the next begins, and each can be switched off.
 
+### Steps 1 and 2: built, 23 December 2026
+
+**Air.** `crates/worldgen/src/heavens/air.rs` holds the formulas and their tests, `crates/render/src/air.wgsl` follows them for each pixel. Nothing is painted by hand any more: blue noon, red low sun, blue distance and the blue edge seen from orbit all come from how air scatters light. `Air::table` says how much sun and sky light reach the ground for each height of the sun; ground, sea and clouds read it, so an evening turns all of them gold together.
+
+**True brightness.** The scene is drawn with light that may be far brighter than white. `develop.rs` and `develop.wgsl` turn it into a picture: a glow around what dazzles, eyes that adapt within about a second, and bright fire that goes from orange to yellow to white. The grade of `look.rs` comes last and is unchanged. The looks now tint the natural sky by their `air_day`; `air_dusk` is no longer used.
+
+**Settings:** `[light] glow` and `[light] eyes`; 0 switches either off.
+
+**For the planetary line:** `air_color` and `grade` are gone. Use `day_at(sine of the sun's height)` for light on a surface, `haze_color(up, dir)` for mist, and `air_seen(from, dir, reach, steps)` for the sky in a direction. Colours that a shader returns may exceed 1.
+
+**Cost, on a software renderer, whole picture against the version before:** from no difference to about 20% more in most views; from orbit about 55 to 65% more, but part of that is the new clouds, which were joined in between. Not measured on the development PC; this must be done before step 3. The budget is 1.0 ms for both steps.
+
+**Tested:** air's length along a slanting ray against the known value; blue by day and red at dusk; no more light arrives than the sun sends; light grows with the sun's height.
+
+**Established:** scattering by clear air and dust, ozone. **A reasoned guess:** light scattered more than once. **Chosen for the look:** air drawn 14 km high instead of 8; shade darker than in truth (0.45); from orbit part of the blue veil over land is left out, so that the lands keep their colours.
+
+**Still weak:** dusk after sunset is greyer than it should be. Night has not been tuned. The eye's adapting has not been judged in motion.
+
 ## Order of work
 
-1. Real brightness, then real air.
+1. Real brightness, then real air. *(Built.)*
 2. A simulation of the break, to check the moons above.
 3. Moons through time, tides and the length of the day.
 4. Shadows, then light from the sky.

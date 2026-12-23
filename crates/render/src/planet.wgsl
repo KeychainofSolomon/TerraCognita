@@ -22,6 +22,9 @@ struct Globals {
     sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
     sun_counts: vec4f,     // x: number of spots
     spots: array<vec4f, 10>, // direction from the sun's middle; w: radius as a share of the sun's
+    air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light
+    air_tint: vec4f,       // the look's tint of the sky
+    day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
     pieces: array<Piece, 8>,
     waves: array<Wave, 72>,
@@ -58,33 +61,12 @@ const CLOUD_DEPTH = 9500.0;
 const CLOUD_STEPS = 32.0;
 
 const MIST_HEIGHT = 900.0;
-const AIR_HEIGHT = 42000.0; // thicker than on Earth, so that it can be seen from far away
 
 const WET_SAND = vec3f(0.094, 0.077, 0.052);
 const FOAM = vec3f(0.52, 0.55, 0.54);
 // Share of the sun that the moon leaves uncovered, at the point being drawn.
 var<private> daylight: f32 = 1.0;
 
-
-// The last step of every pixel: the grade of the chosen look.
-fn grade(seen: vec3f, at: vec2f) -> vec3f {
-    let look = g.look[5];
-    var c = max(seen, vec3f(0.0)) * look.x;
-    let tone = dot(c, vec3f(0.2126, 0.7152, 0.0722));
-    c = mix(vec3f(tone), c, look.z);
-    // Contrast turns about a middle grey; the darkest tones go to black.
-    c = max(0.18 * pow(c / 0.18, vec3f(look.y)) - g.look[2].w, vec3f(0.0));
-    // The shade takes one colour and what is lit another. In a look of two
-    // inks, those are all the colour there is.
-    let lum = dot(c, vec3f(0.2126, 0.7152, 0.0722));
-    let lit = smoothstep(g.look[3].w * 0.5, g.look[3].w * 0.5 + 0.5, pow(lum, 0.45));
-    let tint = mix(g.look[6].rgb, g.look[7].rgb, lit);
-    c = mix(c, vec3f(lum), g.look[6].w) * tint;
-    // Grain, as of paper or print.
-    let speck = fract(sin(dot(floor(at), vec2f(12.9898, 78.233))) * 43758.5453) - 0.5;
-    c *= 1.0 + g.look[1].w * speck * 2.0;
-    return c + g.look[6].rgb * look.w;
-}
 
 struct Ground {
     @builtin(position) clip: vec4f,
@@ -260,14 +242,6 @@ fn vs_ground(
     }
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
     return out;
-}
-
-// Light through the air: pale teal by day, embers at the edge of night.
-fn air_color(up: vec3f) -> vec3f {
-    let s = dot(up, g.sun.xyz);
-    let day = smoothstep(-0.05, 0.45, s);
-    let dusk = smoothstep(-0.28, -0.02, s) * (1.0 - smoothstep(0.02, 0.38, s));
-    return (g.look[2].rgb * day + g.look[3].rgb * dusk) * daylight + g.look[4].rgb;
 }
 
 // The weather over a place, given as a direction from the planet's centre.
@@ -461,9 +435,11 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
         let up = p / length(p);
         let day = smoothstep(-0.12, 0.25, dot(up, sun)) * daylight;
         let shade = min(lit * lining, 1.6);
-        let color = g.look[0].rgb * day * (0.04 + 0.30 * shade)
+        // Up here the sun rises earlier and sets later than on the ground.
+        let light_here = day_at(dot(up, sun) + 0.035);
+        let color = g.look[0].rgb * light_here.sun * daylight * (0.04 + 0.33 * shade)
             + g.look[1].rgb * (1.0 - day) * g.moon.w * 0.4
-            + mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day) * (1.2 + 2.0 * c.y);
+            + vec3f(0.006, 0.010, 0.017) + light_here.sky * daylight * (0.30 + 0.45 * c.y);
         // Small clouds are dense: a few hundred metres of one hide what is behind.
         let hides = 1.0 - exp(-c.x * stride * 0.0040);
         light += through * hides * color;
@@ -475,8 +451,8 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
     }
     // Seen from within the air, far clouds sink into the haze.
     if (length(origin) < g.center.w + 2.0e4) {
-        let haze = 1.0 - exp(-t0 / 1.4e5);
-        light = mix(light, air_color(normalize(origin + dir * t0)) * (1.0 - through), haze * 0.9);
+        let veil = air_seen(origin, dir, t0, 5);
+        light = light * veil.through + veil.light * (1.0 - through);
     }
     return vec4f(light, 1.0 - through);
 }
@@ -795,10 +771,8 @@ fn mirrors(n: vec3f, to_eye: vec3f, rough: f32) -> f32 {
 // The sky as a surface mirrors it: `back` is where the mirrored line of
 // sight points. Brightest near the horizon, with the glow around a low sun.
 fn mirrored_sky(up: vec3f, back: vec3f) -> vec3f {
-    let lift = clamp(dot(back, up), 0.0, 1.0);
-    let glow = vec3f(0.42, 0.26, 0.14) * pow(max(dot(back, g.sun.xyz), 0.0), 12.0) * 0.5
-        * smoothstep(-0.20, 0.10, dot(up, g.sun.xyz)) * daylight;
-    return air_color(up) * mix(0.92, 0.62, smoothstep(0.0, 0.7, lift)) + glow;
+    let level = normalize(back + up * max(0.02 - dot(back, up), 0.0));
+    return air_seen(up * g.center.w, level, 1.0e9, 5).light;
 }
 
 // Breaks a smooth glint into squares that flicker, a few bright ones among
@@ -928,10 +902,11 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
     // Clouds between here and the sun dim it.
     let clear = cloud_light(in.rel - g.center.xyz, up, in.height);
+    let here = day_at(dot(up, sun));
     let light = SeaLight(
-        g.look[0].rgb * day * daylight * clear,
+        g.look[0].rgb * here.sun * daylight * clear,
         g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
-        mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day * daylight),
+        vec3f(0.006, 0.010, 0.017) + here.sky * daylight * 0.45,
     );
     // Water runs up the beach and back, in tongues: further here than there,
     // and not everywhere at the same moment.
@@ -993,7 +968,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
             let gloss = 1.0 - smoothstep(0.0, 0.16, above);
             let mirror = (0.02 + 0.98 * pow(1.0 - max(dot(up, to_eye), 0.04), 5.0)) * 0.55;
             let back = reflect(-to_eye, up);
-            let sky = air_color(up) * mix(0.95, 0.40, clamp(dot(back, up) * 1.6, 0.0, 1.0));
+            let sky = mirrored_sky(up, back);
             color = mix(color, sky, mirror * gloss);
             // Retreating water leaves torn streaks of foam, which soon vanish.
             let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
@@ -1010,16 +985,18 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     var density = exp(-h0);
     if (abs(rise) > 0.001) { density = (exp(-h0) - exp(-h1)) / rise; }
     let mist = 1.0 - exp(-distance * max(density, 0.0) / 26000.0 * g.look[0].w);
-    color = mix(color, air_color(up) * 0.9, mist * 0.92);
+    color = mix(color, haze_color(up, -to_eye), mist * 0.92);
 
-    // Looking through more air towards the planet's edge.
-    let slant = 1.0 / max(dot(up, to_eye), 0.06);
-    let air = 1.0 - exp(-0.028 * slant * (1.0 - exp(-distance / AIR_HEIGHT)));
-    color = mix(color, air_color(up), air);
+    // Through the air between: far land turns blue, and glows towards a low sun.
+    let veil = air_seen(-g.center.xyz, -to_eye, distance, select(5, 2, distance < 1.5e4));
+    // From orbit the true veil would bleach the land; half of it is left out,
+    // so that the lands keep their colours. The planet's edge keeps all.
+    let above = 0.6 * smoothstep(2.0e4, 6.0e5, g.misc.x) * smoothstep(0.15, 0.6, dot(up, to_eye));
+    color = color * mix(veil.through, vec3f(1.0), above) + veil.light * (1.0 - above);
     // Clouds between the eye and the ground.
     let cloud = clouds(-g.center.xyz, -to_eye, distance, in.clip.xy);
     color = color * (1.0 - cloud.a) + cloud.rgb;
-    return vec4f(grade(color, in.clip.xy), 1.0);
+    return vec4f(min(color, vec3f(60.0)), 1.0);
 }
 
 struct SkyOut {
@@ -1356,33 +1333,21 @@ fn debris(dir: vec3f, pixel: f32) -> vec3f {
 fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let dir = normalize(in.dir);
     let c = g.center.xyz;
-    let radius = g.center.w;
-    let ahead = dot(dir, c); // distance along the view to the point closest to the planet
-    let nearest = dir * max(ahead, 0.0) - c;
-    let up = normalize(nearest);
-
-    // How much air the view passes through.
-    let low = select(g.misc.x, length(nearest) - radius, ahead > 0.0);
-    var path = 0.5 + 0.5 * smoothstep(0.0, 0.05, ahead / radius);
-    if (ahead < 0.0) { path = 0.5 / (1.0 - 6.0 * ahead / length(c)); }
-    let air = 1.0 - exp(-2.2 * path * exp(-max(low, 0.0) / AIR_HEIGHT));
-
     daylight = sun_share(vec3f(0.0));
     let pixel = fwidth(in.dir.x) + fwidth(in.dir.y);
-    let sun = dot(dir, g.sun.xyz);
     let body = moon_seen(dir, pixel);
     // The stars stand still while the planet turns under them.
     let fixed = vec3f(dir.x * g.misc.z + dir.z * g.misc.w, dir.y, dir.z * g.misc.z - dir.x * g.misc.w);
     let space = (stars(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
     // By day, the lit air outshines the stars, and the moon turns pale.
     let here = normalize(-c);
-    let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / AIR_HEIGHT) * smoothstep(0.0, 0.2, daylight), 1.0);
+    let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / 42000.0) * smoothstep(0.0, 0.2, daylight), 1.0);
     let glare = sun_seen(dir, pixel, body.a, lit); // see sun.wgsl
-    let glow = vec3f(0.42, 0.26, 0.14) * pow(max(sun, 0.0), 12.0) * lit * 0.5;
     let seen = space * (1.0 - lit) + body.rgb * body.a * (1.0 - 0.4 * lit) + glare;
-    var color = seen * (1.0 - air) + air_color(up) * air + glow;
+    let veil = air_seen(-c, dir, 1.0e9, SKY_STEPS);
+    var color = seen * veil.through + veil.light;
     // Clouds against the sky.
     let cloud = clouds(-c, dir, 1.0e9, in.clip.xy);
     color = color * (1.0 - cloud.a) + cloud.rgb;
-    return vec4f(grade(color, in.clip.xy), 1.0);
+    return vec4f(min(color, vec3f(60.0)), 1.0);
 }

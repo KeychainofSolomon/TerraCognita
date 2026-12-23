@@ -198,6 +198,12 @@ pub const LOOKS: [Look; 8] = [
 ];
 
 impl Look {
+    /// The tint this look gives the sky, compared with the first look, whose
+    /// sky has its natural colour.
+    pub(crate) fn air_tint(&self) -> glam::Vec3 {
+        (glam::Vec3::from(self.air_day) / glam::Vec3::from(LOOKS[0].air_day)).powf(0.8)
+    }
+
     /// The numbers as the drawing code reads them.
     pub(crate) fn packed(&self) -> [glam::Vec4; 8] {
         let v = |c: [f32; 3], w: f32| glam::Vec4::new(c[0], c[1], c[2], w);
