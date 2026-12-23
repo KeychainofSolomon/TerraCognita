@@ -29,7 +29,7 @@ It covers steps 3, 4 and 5 of the light in `astronomy.md`. Please do not build t
 |---|---|
 | Fungal forest at night; valley at night; slope in the morning and at dusk | None, to the last pixel |
 | Wood at noon and by moonlight; valley at noon; trunks of ash, sequoia and willow | At most one pixel in ten thousand by more than 8 steps of 255; none by more than 15 |
-| Valley at dusk | 1.1% of pixels by more than 8 steps, strewn evenly, none that the eye finds. Likely the sun's spots, which have a seed of their own since the join, and through them the eye's opening |
+| Valley at dusk | 1.1% of pixels by more than 8 steps, strewn evenly, none that the eye finds. The same in every repeat, so the join causes it: the whole picture is brighter by 0.05 of 255, which tips single dots of the Crunch pattern over to the next step. Where that comes from was not traced; one of the few points by which the eye measures brightness would be enough |
 
 Shadows of plants and land, hollows, mist, sunbeams, bark and sky are as they were. Nothing had to be changed.
 
