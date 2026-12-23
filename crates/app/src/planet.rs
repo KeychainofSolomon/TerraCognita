@@ -77,6 +77,16 @@ pub struct PlanetWorld {
 }
 
 /// Chooses how fine and how much ground to keep.
+/// What the drawing code is told about the covers of the ground.
+fn ground_text() -> tc_render::GroundText {
+    let (amounts, seats) = tc_worldgen::ground::shader_sums();
+    tc_render::GroundText {
+        tables: tc_worldgen::ground::shader_table(),
+        amounts,
+        seats,
+    }
+}
+
 /// The shapes of plants, as the drawing code takes them.
 fn plant_shapes() -> PlantShapes {
     let mut shapes = PlantShapes {
@@ -192,7 +202,7 @@ impl PlanetWorld {
                 gpu,
                 format,
                 &PatchData::triangles(),
-                &tc_worldgen::ground::shader_table(),
+                &ground_text(),
                 &plant_shapes(),
             ),
             viewpoints: Vec::new(),

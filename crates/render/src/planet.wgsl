@@ -294,6 +294,7 @@ fn ink(i: vec4f, warmth: f32) -> vec3f {
     if (i.w < 0.0) {
         return i.rgb;
     }
+    // Reads: zoned.
     let z = u32(i.w);
     return by_zone(warmth, tables.zoned[z][0], tables.zoned[z][1], tables.zoned[z][2], tables.zoned[z][3], tables.zoned[z][4]) * i.x;
 }
@@ -432,6 +433,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     // Between dry and green, bare patches show through the straw.
     c = mix(c, sand, (1.0 - dry) * (1.0 - green) * step(clump, 0.32) * detail * 0.8);
 
+    // Reads: layers ranges low high.
     var glow = vec3f(0.0);
     pool = 0.0;
     // The ground that everything here lies on: all colours lean to it.
@@ -440,6 +442,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     // 1. The amount of every cover.
     var amounts: array<f32, LAYER_COUNT>;
     var total = 0.0;
+    // [amounts
     for (var i = 0u; i < LAYER_COUNT; i++) {
         var amount = tables.layers[i].most;
         let first = tables.layers[i].first;
@@ -454,6 +457,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
             total += amount;
         }
     }
+    // amounts]
     // 2. They share out the lie of the land in bands, in the order of their
     // seats: those seated low from the low end up, those seated high from the
     // high end down, each as wide as its amount. Open ground keeps the middle.
@@ -464,6 +468,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     var rims: array<vec2f, LAYER_COUNT>;
     var edge_low = 0.0;
     var last = 99u;
+    // [seats
     for (var k = 0u; k < LOW_COUNT; k++) {
         let i = tables.low[k];
         starts[i] = edge_low;
@@ -497,6 +502,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
         }
         last = i;
     }
+    // seats]
     let lay = lie_of_the_land(still);
     // From far, bands melt into their shares.
     let melted = smoothstep(0.5, 2.0, square / (LIE * 0.25));
@@ -683,6 +689,7 @@ fn sparks(strength: f32, still: vec3f, pixel: f32) -> f32 {
 // The surface of a pool of the liquid `kind`: its own colour, the sky
 // mirrored, ripples, and bubbles that swell and break.
 fn pool_color(kind: u32, still: vec3f, up: vec3f, to_eye: vec3f, pixel: f32, light: SeaLight) -> vec3f {
+    // Reads: liquids.
     let q = tables.liquids[kind];
     let n = normalize(up - ripples(still, up, pixel, q.how.x) * 0.6);
     let lit = light.sun * max(dot(up, g.sun.xyz), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
@@ -1062,6 +1069,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     }
     // A plant of open ground has no row of the table.
     let open = in.hues.z > 200.0;
+    // Reads: layers.
     let l = tables.layers[u32(select(in.hues.z, 0.0, open))];
     let warmth = in.hues.x;
     let floor_tone = open_ground(warmth, in.hues.y);

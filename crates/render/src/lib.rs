@@ -9,6 +9,7 @@ mod planet;
 mod renderer;
 mod target;
 mod timing;
+mod ways;
 mod weather;
 
 pub use develop::Exposure;
@@ -24,4 +25,5 @@ pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;
 
 pub use look::{LOOKS, Look, RETRO, RetroStyle};
+pub use ways::{GroundText, WAYS, Way};
 pub use weather::{MAX_STORMS, StormView, WeatherView};

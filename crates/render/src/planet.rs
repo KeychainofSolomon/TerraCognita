@@ -4,7 +4,7 @@
 //! patches and draws whatever it has.
 
 use crate::target::{Lens, SceneTarget, UniformBlock, pipeline};
-use crate::{Gpu, View};
+use crate::{Gpu, GroundText, View, Way};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Vec3, Vec4};
 use tc_coords::WorldPos;
@@ -478,8 +478,9 @@ impl Retro {
 
 pub struct PlanetRenderer {
     globals: UniformBlock,
-    ground: wgpu::RenderPipeline,
-    sky: wgpu::RenderPipeline,
+    pipelines: Pipelines,
+    layouts: (wgpu::PipelineLayout, wgpu::PipelineLayout),
+    ground: GroundText,
     indices: wgpu::Buffer,
     index_count: u32,
     patches: Vec<Option<Patch>>,
@@ -490,7 +491,6 @@ pub struct PlanetRenderer {
     develop: crate::develop::Develop,
     retro: Retro,
     weather: crate::weather::WeatherMap,
-    plants: wgpu::RenderPipeline,
     plant_corners: wgpu::Buffer,
     plant_triangles: wgpu::Buffer,
     plant_forms: Vec<[(u32, u32, i32); 2]>,
@@ -607,36 +607,46 @@ fn tables(gpu: &Gpu, ground_table: &str) -> (wgpu::BindGroupLayout, wgpu::BindGr
     (layout, read)
 }
 
-impl PlanetRenderer {
-    /// `triangles` lists the corners of every triangle; all patches share it.
-    /// `ground_table` is the table of ground covers as shader text; it is
-    /// put in front of `planet.wgsl`, which draws by it.
-    pub fn new(
+/// What draws the ground, the sky and the plants.
+struct Pipelines {
+    ground: wgpu::RenderPipeline,
+    sky: wgpu::RenderPipeline,
+    plants: wgpu::RenderPipeline,
+}
+
+impl Pipelines {
+    fn new(
         gpu: &Gpu,
-        format: wgpu::TextureFormat,
-        triangles: &[u16],
-        ground_table: &str,
-        shapes: &PlantShapes,
+        layout: &wgpu::PipelineLayout,
+        plant_layout: &wgpu::PipelineLayout,
+        ground: &GroundText,
+        way: Way,
     ) -> Self {
-        let module = gpu
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("planet"),
-                source: wgpu::ShaderSource::Wgsl(
-                    format!(
-                        "{ground_table}\n{}\n{}\n{}\n{}\n{}\n{}",
-                        include_str!("tables.wgsl"),
-                        include_str!("planet.wgsl"),
-                        include_str!("air.wgsl"),
-                        include_str!("clouds.wgsl"),
-                        include_str!("sun.wgsl"),
-                        include_str!("moons.wgsl")
-                    )
-                    .into(),
-                ),
-            });
-        let globals = UniformBlock::new(gpu, size_of::<Globals>());
-        let (tables_layout, tables) = tables(gpu, ground_table);
+        let text = [
+            &ground.tables,
+            include_str!("tables.wgsl"),
+            &way.shader(include_str!("planet.wgsl"), ground),
+            include_str!("air.wgsl"),
+            include_str!("clouds.wgsl"),
+            include_str!("sun.wgsl"),
+            include_str!("moons.wgsl"),
+        ]
+        .join("\n");
+        let checks = wgpu::ShaderRuntimeChecks {
+            force_loop_bounding: way.guarded,
+            ..Default::default()
+        };
+        // Safety: every loop of these shaders counts up to a fixed end.
+        let module = unsafe {
+            gpu.device.create_shader_module_trusted(
+                wgpu::ShaderModuleDescriptor {
+                    label: Some("planet"),
+                    source: wgpu::ShaderSource::Wgsl(text.into()),
+                },
+                checks,
+            )
+        };
+        let light = crate::develop::LIGHT;
         let buffers = [
             Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<PatchVertex>() as u64,
@@ -652,6 +662,57 @@ impl PlanetRenderer {
                 attributes: &wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32],
             }),
         ];
+        let plant_buffers = [
+            Some(wgpu::VertexBufferLayout {
+                array_stride: 36,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3],
+            }),
+            Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<PlantInstance>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2],
+            }),
+        ];
+        let make = |stages, buffers: &[_], sky| {
+            pipeline(gpu, light, layout, &module, stages, buffers, sky, false)
+        };
+        Self {
+            ground: make(("vs_ground", "fs_ground"), &buffers, false),
+            sky: make(("vs_sky", "fs_sky"), &[], true),
+            plants: pipeline(
+                gpu,
+                light,
+                plant_layout,
+                &module,
+                ("vs_plant", "fs_plant"),
+                &plant_buffers,
+                false,
+                // Cards of foliage are seen from both sides.
+                true,
+            ),
+        }
+    }
+}
+
+impl PlanetRenderer {
+    /// Draws in another way from now on. The picture stays the same.
+    pub fn set_way(&mut self, gpu: &Gpu, way: Way) {
+        let (layout, plants) = &self.layouts;
+        self.pipelines = Pipelines::new(gpu, layout, plants, &self.ground, way);
+    }
+
+    /// `triangles` lists the corners of every triangle; all patches share it.
+    /// `ground` tells `planet.wgsl` about the covers of the ground.
+    pub fn new(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        triangles: &[u16],
+        ground: &GroundText,
+        shapes: &PlantShapes,
+    ) -> Self {
+        let globals = UniformBlock::new(gpu, size_of::<Globals>());
+        let (tables_layout, tables) = tables(gpu, &ground.tables);
         // Besides its numbers, the planet reads the weather map.
         let weather = crate::weather::WeatherMap::new(gpu);
         let layout = gpu
@@ -666,10 +727,6 @@ impl PlanetRenderer {
                 ],
                 immediate_size: 0,
             });
-        let make = |stages, buffers: &[_], sky| {
-            let light = crate::develop::LIGHT;
-            pipeline(gpu, light, &layout, &module, stages, buffers, sky, false)
-        };
         // Plants also read where their patch lies, one place per patch.
         let plant_places_layout =
             gpu.device
@@ -716,18 +773,6 @@ impl PlanetRenderer {
                 ],
                 immediate_size: 0,
             });
-        let plant_buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: 36,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3],
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<PlantInstance>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2],
-            }),
-        ];
         // The leaf texture, with its smaller copies. Pixels stay hard-edged
         // up close, as the look asks; between copies it blends.
         let (side, sizes) = &shapes.leaves;
@@ -779,6 +824,7 @@ impl PlanetRenderer {
         );
         let (plant_places, plant_places_bind) =
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
+        let pipelines = Pipelines::new(gpu, &layout, &plant_layout, ground, Way::usual());
         let fixed = |label, contents: &[u8], usage| {
             gpu.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -788,17 +834,9 @@ impl PlanetRenderer {
                 })
         };
         Self {
-            plants: pipeline(
-                gpu,
-                crate::develop::LIGHT,
-                &plant_layout,
-                &module,
-                ("vs_plant", "fs_plant"),
-                &plant_buffers,
-                false,
-                // Cards of foliage are seen from both sides.
-                true,
-            ),
+            pipelines,
+            layouts: (layout, plant_layout),
+            ground: ground.clone(),
             plant_corners: fixed(
                 "plant corners",
                 bytemuck::cast_slice(&shapes.corners),
@@ -816,8 +854,6 @@ impl PlanetRenderer {
             plant_places_bind,
             plants_drawn: 0,
             tables,
-            ground: make(("vs_ground", "fs_ground"), &buffers, false),
-            sky: make(("vs_sky", "fs_sky"), &[], true),
             indices: gpu
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1147,7 +1183,7 @@ impl PlanetRenderer {
             pass.set_bind_group(1, &self.weather.bind, &[]);
             pass.set_bind_group(3, &self.tables, &[]);
             if !visible.is_empty() {
-                pass.set_pipeline(&self.ground);
+                pass.set_pipeline(&self.pipelines.ground);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
                 for (i, (p, _)) in (0u32..).zip(&visible) {
@@ -1156,7 +1192,7 @@ impl PlanetRenderer {
                 }
             }
             if !planted.is_empty() {
-                pass.set_pipeline(&self.plants);
+                pass.set_pipeline(&self.pipelines.plants);
                 pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(0, self.plant_corners.slice(..));
                 for (k, p) in planted.iter().enumerate() {
@@ -1172,7 +1208,7 @@ impl PlanetRenderer {
                     }
                 }
             }
-            pass.set_pipeline(&self.sky);
+            pass.set_pipeline(&self.pipelines.sky);
             pass.draw(0..3, 0..1);
         }
         let first = match (&small, &self.retro.small) {

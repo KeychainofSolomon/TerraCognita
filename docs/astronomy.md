@@ -233,9 +233,20 @@ Version 0.21.1 joined with this branch: new light, soft look, painted clouds, fo
 | Glow | 0.08 ms | nothing measurable |
 | All pixels instead of 448 lines | 11.1 ms more | 4.7 ms more |
 
-Clouds, air and glow together stay near 1 ms. The ground was four times as dear on Direct3D 12 as on Vulkan. Two causes: each pixel copied the whole table of covers, and Direct3D is served by an old shader compiler that handles such copies badly.
+Clouds, air and glow together stay near 1 ms. The ground was four times as dear on Direct3D 12 as on Vulkan.
 
-**Done:** the tables now lie in the card's memory (`tables.wgsl`), filled once at the start, and a pixel reads only the rows it needs. `ground.rs` still writes them as text; nothing changes for whoever adds a row. Three pictures of the journey are the same to the last pixel. On the software renderer, with Vulkan: 15% less time for the landing, 20% for the car, 25% for the jet. **Not yet measured on Direct3D 12 on the development PC**, where it matters most. If the gap stays, the next step is the newer compiler.
+**First try, and it was no improvement.** Each pixel made its own copy of the whole table of covers. The tables were put into the card's memory instead, where a pixel reads only the rows it needs. On the software renderer that was 15 to 25% faster. On the development PC (third benchmark):
+
+| What lies on the ground | Own copy | In memory |
+|---|---|---|
+| Direct3D 12 | 9.00 ms | 7.61 ms |
+| Vulkan | 2.22 ms | 4.21 ms |
+
+A little better on one, much worse on the other. **Lesson: the software renderer says nothing about how a real card likes to read a table.** An earlier note here blamed an old shader compiler on Direct3D; that was wrong, the program uses the new one.
+
+**Now the card is asked.** `ways.rs` lists six ways to say the same thing: tables copied or in memory; the sums over all covers as loops or written out row by row (`ground::shader_sums`); with or without the guard against endless loops that the graphics library adds, which may keep the compiler from unrolling them. A test holds that all six draw the same picture. The benchmark times all six on both systems, after the journey. Until it has answered, the first way, own copies, is in use.
+
+For the planetary line: `planet.wgsl` reads tables as `tables.layers[i]` and so on. A function that does so needs a line `// Reads: layers.` before its first use, and the two sums between the marks `[amounts` and `[seats` must stay the same as in `ground::shader_sums`; the test finds it if not.
 
 Longest single frames were 24 ms on Direct3D 12 and 30 ms on Vulkan: rare hitches, cause not looked for yet.
 

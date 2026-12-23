@@ -240,7 +240,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     }
                 }
             });
-            if ui.button("Run benchmark (about 2 minutes)").clicked() {
+            if ui.button("Run benchmark (about 4 minutes)").clicked() {
                 c.run_benchmark = true;
             }
             ui.collapsing("Controls", |ui| {

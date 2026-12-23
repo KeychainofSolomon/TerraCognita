@@ -5,10 +5,12 @@
 
 use crate::camera::{Camera, EYE_HEIGHT};
 
+use crate::config::Config;
 use crate::planet::PlanetWorld;
 use crate::stats::Summary;
 use std::path::Path;
 use tc_coords::LocalFrame;
+use tc_render::{Gpu, WAYS};
 
 /// Every run draws exactly this many pixels, or the results cannot be compared.
 pub const SIZE: (u32, u32) = (1600, 900);
@@ -208,6 +210,59 @@ impl Run {
     }
 }
 
+/// Times every way of drawing the ground, for one graphics system. The first
+/// way is timed again at the end: the two show how far the numbers can be
+/// trusted.
+pub fn trial(gpu: &Gpu, config: &Config) -> String {
+    let planet = config.world();
+    let settings = crate::planet::streaming_settings(&planet, &config.terrain);
+    let mut world = PlanetWorld::new(
+        gpu,
+        tc_render::OffscreenTarget::FORMAT,
+        planet,
+        settings,
+        config.heavens(),
+        config.sky.size,
+        9.0,
+    );
+    world.squares = config.ground.squares;
+    world.clouds = config.weather.clouds;
+    world.exposure = config.exposure();
+    world.look = tc_render::RETRO[0].look;
+    world.retro = Some(0);
+    let views = [0.55, 0.999].map(|t| {
+        let camera = journey(&world, t, config.benchmark.seconds);
+        let up = world.place(camera.pos).up;
+        camera.view(up, config.camera.field_of_view)
+    });
+    // One view after the other, so that its land is loaded only once.
+    let mut lines: Vec<(&str, Vec<f64>)> = WAYS
+        .iter()
+        .chain(&WAYS[..1])
+        .map(|w| (w.0, Vec::new()))
+        .collect();
+    lines.push(("Without what lies on the ground", Vec::new()));
+    for view in &views {
+        world.settle(gpu, view.pos);
+        for (i, (_, times)) in lines.iter_mut().enumerate() {
+            world.skip.ground = i > WAYS.len();
+            if !world.skip.ground {
+                let (_, way) = WAYS[i % WAYS.len()];
+                world.renderer.set_way(gpu, way);
+            }
+            times.push(crate::headless::time_planet(gpu, &mut world, view, SIZE));
+        }
+    }
+    let mut text = "  Ways to draw the ground             car          jet\n".to_string();
+    for (name, times) in lines {
+        text += &format!(
+            "    {name:<33} {:>7.3} ms   {:>7.3} ms\n",
+            times[0], times[1]
+        );
+    }
+    text
+}
+
 /// Starts one run per backend and collects the results into one file.
 pub fn run_all(folder: &Path) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -227,6 +282,14 @@ pub fn run_all(folder: &Path) -> Result<String, String> {
         text += &match std::fs::read_to_string(&part) {
             Ok(t) if status.success() => t,
             _ => format!("{backend}\n  Did not complete. See the log file for the reason.\n"),
+        };
+        let _ = std::fs::remove_file(&part);
+        let status = std::process::Command::new(&exe)
+            .args(["--trial", backend])
+            .status();
+        text += &match std::fs::read_to_string(&part) {
+            Ok(t) if status.is_ok_and(|s| s.success()) => t,
+            _ => "  The ways to draw the ground could not be timed. See the log file.\n".into(),
         };
         text += "\n";
         let _ = std::fs::remove_file(&part);
