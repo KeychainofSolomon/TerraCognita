@@ -233,6 +233,7 @@ impl UniformBlock {
 }
 
 /// A pipeline for solid things, or for the sky behind them.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pipeline(
     gpu: &Gpu,
     format: wgpu::TextureFormat,
@@ -241,6 +242,7 @@ pub(crate) fn pipeline(
     (vs, fs): (&str, &str),
     buffers: &[Option<wgpu::VertexBufferLayout>],
     sky: bool,
+    both_sides: bool,
 ) -> wgpu::RenderPipeline {
     gpu.device
         .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -253,7 +255,7 @@ pub(crate) fn pipeline(
                 buffers,
             },
             primitive: wgpu::PrimitiveState {
-                cull_mode: (!sky).then_some(wgpu::Face::Back),
+                cull_mode: (!sky && !both_sides).then_some(wgpu::Face::Back),
                 ..Default::default()
             },
             depth_stencil: Some(wgpu::DepthStencilState {

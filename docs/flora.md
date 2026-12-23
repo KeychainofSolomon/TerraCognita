@@ -12,8 +12,8 @@ Since 0.19.0 (23 December 2026), brought forward from Phase 4 to judge the look:
 | Big ones first | The largest layer only: trees, and the caps of the fungal forest | Layers 2 to 4, and all influence between layers |
 | Strength within a layer | A candidate keeps its place if no stronger candidate lies within the spacing. Every candidate competes, whether its cover is there or not: that keeps the result exact across patches without a margin of ground | Competition only among plants that really stand |
 | Which and how many | From the ground table: the amount of the row a plant belongs to; a row that lies in a band of the lie of the land gets plants only inside it | Shade, water, time since clearing |
-| Shape | Broadleaf and conifer by L-system rules, cap as a parametric shape; five variants each, turned and scaled | Space colonisation for old broad trees; wind, shade, snow and age in the shape |
-| Forms by distance | Near: full plant, 62 to 326 triangles. Middle: simplified, 12 to 30. Far: the crowns painted on the ground | The far form as one uneven surface of crowns; flat stand-ins |
+| Shape | Broadleaf trees grown by space colonisation, with a trunk grown in unequal pieces that bend at their joints, thickness from what each limb carries, open-grown and forest-grown habits; conifers by a rule of whorls; cap as a parametric shape. Foliage as cards showing leaf sprays drawn by rule | Species (0.21.0); wind, snow and age in the shape |
+| Forms by distance | Near: full plant, up to about 650 triangles. Middle: a trunk and crossed cards showing a whole crown, about 20. Far: the crowns painted on the ground | The far form as one uneven surface of crowns |
 
 Plants stand as objects as far as the ground is sure to be fine enough to carry them: about 430 m at the usual quality. Beyond, they are painted.
 

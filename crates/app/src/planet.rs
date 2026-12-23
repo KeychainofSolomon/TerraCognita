@@ -83,6 +83,7 @@ fn plant_shapes() -> PlantShapes {
         corners: Vec::new(),
         triangles: Vec::new(),
         forms: Vec::new(),
+        leaves: (flora::LEAF_TEXTURE, flora::leaf_texture()),
     };
     for variant in flora::variants() {
         let forms = [&variant.full, &variant.simple].map(|shape| {
@@ -91,12 +92,16 @@ fn plant_shapes() -> PlantShapes {
                 shape.triangles.len() as u32,
                 shapes.corners.len() as i32,
             );
-            shapes.corners.extend(
-                shape
-                    .corners
-                    .iter()
-                    .map(|c| [c.at[0], c.at[1], c.at[2], c.part]),
-            );
+            shapes.corners.extend(shape.corners.iter().map(|c| {
+                [
+                    c.at[0],
+                    c.at[1],
+                    c.at[2],
+                    c.part,
+                    c.on_card[0],
+                    c.on_card[1],
+                ]
+            }));
             shapes.triangles.extend(&shape.triangles);
             form
         });

@@ -2,6 +2,45 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.20.0: trees that are grown
+
+Said on seeing the first trees: "we can do better than this! look into procedural plants grown in beautiful ways". Research in `docs/research/procedural-plants.md`. Six reference pictures followed (stylised trees with twisting trunks and layered crowns of real leaves, spire conifers over a meadow, a conifer forest with light between bare trunks, backlit autumn birches); the target is PS2-era fidelity.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Grown skeletons | Space colonisation in `flora.rs`: attraction points in the space a crown may take; branches grow towards the points near them and use them up | Pictures; test: every variant is one connected tree standing on the ground |
+| 2 | Trunks | A path that leans and twists, flare at the foot, limb thickness from what each carries | Pictures |
+| 3 | Crown forms | The cloud of points decides: umbrella, rounder forest crown; now and then a dead tree as bare branches | Pictures |
+| 4 | Leaf sprays | A small texture drawn by rule: leaves on a twig, a needled bough. Cards hung on the twigs in layers, cut out where the texture is empty | Pictures |
+| 5 | Light through leaves | Cards take the light as part of the crown's body, and pass some of it when lit from behind | Picture against the sun |
+| 6 | Conifers | Whorls kept; boughs are cards | Pictures |
+| 7 | Middle form | Trunk and a few large cards | Pictures |
+| 8 | Budget | At most about 700 triangles in full, about 20 simplified | Counted in a test |
+
+Next after this: undergrowth.
+
+**Said while this was being built, and taken in:** "see how trees grow irl, give variable 'joints' where they can bend and deviate. and also a maximum height. pay attention to how thick the trees can grow, and also use irl tree density as a reference point"; and that forests will later hold far more than trees.
+
+**Results**
+
+- **Grown skeletons.** `colonise` in `flora.rs`: 300 points where the crown may be; each pulls on the joint nearest to it; a joint that is pulled puts out a piece towards the middle of its pulls, a little astray; points that are reached are used up. A test tree has 436 joints and 91 twig ends, every joint hangs on an earlier one, and the crown is filled on all sides.
+- **Trunks with joints.** A trunk is grown in pieces of unequal length. At each joint it turns aside a little, three times as much at about one joint in seven, and is drawn back up towards the light and towards where its crown has room.
+- **Thickness from real measures.** A limb's cut is the cuts of its branches added up. A forest-grown tree is 65 times as tall as its trunk is wide, an open-grown one 40 times, plus a flare at the foot. Sources give 98 for a crowded young stand, and say that trees above 80 are prone to be thrown by wind.
+- **Height.** A broadleaf tree grows to 34 m and a conifer to 44 m at most, less where it is dry or cold, half that in the open, and most trees are between 55% and all of what their place allows.
+- **Two ways to grow.** Where the cover of trees is thin, trees are open-grown: low, stout, with a wide crown on long limbs. Where it is thick, forest-grown: tall, slender, bare below, the crown high and narrow.
+- **Spacing.** Canopy trees keep at least 3.8 m apart: 81 on a patch of 77 m, about 137 to the hectare. Old forests hold a few hundred stems to the hectare of which only tens are large; this leaves ground and drawing time for what else will stand in a forest.
+- **Limbs** have one unbroken skin from fork to fork. The first try drew each piece on its own, and trunks looked like stacked blocks; seen on a picture and changed.
+- **Leaves.** A texture of 128 pixels with four pictures, drawn by rule: leaves on a twig, a needled bough, a whole crown and a whole conifer for the middle distance; three smaller copies for far. Sprays of about two metres hang at the twig ends as two cards each, one lying and one standing. The first sprays were 15% to 30% of a tree's height, which made leaves half a metre long; they are now sized in metres.
+- **Light.** A card is lit by where in the crown it hangs more than by how it lies, and passes light from behind, yellower.
+- **Conifers** have eleven whorls of bough cards on a slim stem, bare below for a fifth to a half of their height.
+- **Triangles:** broadleaf 460 to 646 in full and 22 simplified; dead tree 612 and 16; conifer 148 and 10; cap 62 and 12.
+- **On pictures:** a temperate forest from the ground reads as tall slender trees with sky through high crowns; from 60 m as a canopy of leaves; a boreal forest as spires with tiers of boughs.
+- **Weak, seen or known:** all broadleaf trees are one kind; forest trunks are still rather straight poles; a bough card seen edge-on from below smears across the view; nothing grows under the trees; no shadows; from higher up the forest still ends as a disc where the painted ground takes over. The glow of leaves against the sun was not judged on a picture taken for it.
+- **Not checked:** the cost on the development PC; the retro looks; other seeds.
+- Checked: format, lint, all tests with a graphics device.
+
 ## 0.19.0: trees stand up
 
 Asked on 23 December 2026: bring plants as objects forward, to judge whether the land looks better with them. Until now trees are crowns painted on the ground. Built by `docs/flora.md`, the flora plan of 22 December.

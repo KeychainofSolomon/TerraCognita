@@ -95,9 +95,12 @@ pub struct PlantInstance {
 /// The shapes that plants are drawn with, all in one list of corners and
 /// one of triangles.
 pub struct PlantShapes {
-    /// Place of each corner in a plant one unit tall, and what part of the
-    /// plant it belongs to.
-    pub corners: Vec<[f32; 4]>,
+    /// Place of each corner in a plant one unit tall, what part of the
+    /// plant it belongs to, and where in the leaf texture it lies.
+    pub corners: Vec<[f32; 6]>,
+    /// The leaf texture: pixels along its side, and its pictures from full
+    /// size down, each half the last, as red, green, blue and solidity.
+    pub leaves: (u32, Vec<Vec<u8>>),
     pub triangles: Vec<u16>,
     /// For every shape, in full and simplified: its first triangle corner in
     /// the list, how many, and the corner number that its own count from.
@@ -492,6 +495,7 @@ pub struct PlanetRenderer {
     plant_forms: Vec<[(u32, u32, i32); 2]>,
     /// Where each patch with plants lies from the camera, one after another.
     plant_places: wgpu::Buffer,
+    plant_leaves: (wgpu::TextureView, wgpu::Sampler),
     plant_places_layout: wgpu::BindGroupLayout,
     plant_places_bind: wgpu::BindGroup,
     plants_drawn: usize,
@@ -500,6 +504,7 @@ pub struct PlanetRenderer {
 fn plant_places(
     gpu: &Gpu,
     layout: &wgpu::BindGroupLayout,
+    leaves: &(wgpu::TextureView, wgpu::Sampler),
     patches: u64,
 ) -> (wgpu::Buffer, wgpu::BindGroup) {
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -511,14 +516,24 @@ fn plant_places(
     let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("places of patches with plants"),
         layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                buffer: &buffer,
-                offset: 0,
-                size: wgpu::BufferSize::new(16),
-            }),
-        }],
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &buffer,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(16),
+                }),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&leaves.0),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(&leaves.1),
+            },
+        ],
     });
     (buffer, bind)
 }
@@ -576,23 +591,41 @@ impl PlanetRenderer {
             });
         let make = |stages, buffers: &[_], sky| {
             let light = crate::develop::LIGHT;
-            pipeline(gpu, light, &layout, &module, stages, buffers, sky)
+            pipeline(gpu, light, &layout, &module, stages, buffers, sky, false)
         };
         // Plants also read where their patch lies, one place per patch.
         let plant_places_layout =
             gpu.device
                 .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                     label: Some("places of patches with plants"),
-                    entries: &[wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::VERTEX,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Uniform,
-                            has_dynamic_offset: true,
-                            min_binding_size: wgpu::BufferSize::new(16),
+                    entries: &[
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 0,
+                            visibility: wgpu::ShaderStages::VERTEX,
+                            ty: wgpu::BindingType::Buffer {
+                                ty: wgpu::BufferBindingType::Uniform,
+                                has_dynamic_offset: true,
+                                min_binding_size: wgpu::BufferSize::new(16),
+                            },
+                            count: None,
                         },
-                        count: None,
-                    }],
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 1,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                                view_dimension: wgpu::TextureViewDimension::D2,
+                                multisampled: false,
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 2,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                            count: None,
+                        },
+                    ],
                 });
         let plant_layout = gpu
             .device
@@ -607,9 +640,9 @@ impl PlanetRenderer {
             });
         let plant_buffers = [
             Some(wgpu::VertexBufferLayout {
-                array_stride: 16,
+                array_stride: 24,
                 step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x4],
+                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2],
             }),
             Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<PlantInstance>() as u64,
@@ -617,7 +650,57 @@ impl PlanetRenderer {
                 attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4],
             }),
         ];
-        let (plant_places, plant_places_bind) = plant_places(gpu, &plant_places_layout, 64);
+        // The leaf texture, with its smaller copies. Pixels stay hard-edged
+        // up close, as the look asks; between copies it blends.
+        let (side, sizes) = &shapes.leaves;
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("leaves"),
+            size: wgpu::Extent3d {
+                width: *side,
+                height: *side,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: sizes.len() as u32,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        for (level, pixels) in sizes.iter().enumerate() {
+            let wide = side >> level;
+            gpu.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                pixels,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * wide),
+                    rows_per_image: Some(wide),
+                },
+                wgpu::Extent3d {
+                    width: wide,
+                    height: wide,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        let plant_leaves = (
+            texture.create_view(&Default::default()),
+            gpu.device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("leaves"),
+                mag_filter: wgpu::FilterMode::Nearest,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                ..Default::default()
+            }),
+        );
+        let (plant_places, plant_places_bind) =
+            plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
         let fixed = |label, contents: &[u8], usage| {
             gpu.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -635,6 +718,8 @@ impl PlanetRenderer {
                 ("vs_plant", "fs_plant"),
                 &plant_buffers,
                 false,
+                // Cards of foliage are seen from both sides.
+                true,
             ),
             plant_corners: fixed(
                 "plant corners",
@@ -648,6 +733,7 @@ impl PlanetRenderer {
             ),
             plant_forms: shapes.forms.clone(),
             plant_places,
+            plant_leaves,
             plant_places_layout,
             plant_places_bind,
             plants_drawn: 0,
@@ -949,7 +1035,7 @@ impl PlanetRenderer {
         if planted.len() as u64 * PLACE_STEP > self.plant_places.size() {
             let room = (planted.len() as u64).next_power_of_two();
             (self.plant_places, self.plant_places_bind) =
-                plant_places(gpu, &self.plant_places_layout, room);
+                plant_places(gpu, &self.plant_places_layout, &self.plant_leaves, room);
         }
         let mut places = vec![0u8; planted.len() * PLACE_STEP as usize];
         for (k, p) in planted.iter().enumerate() {
