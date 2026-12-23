@@ -2,6 +2,30 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Branch `geology`, step 1: where water goes
+
+Asked on 23 December 2026: "is it time to move to geology?", then "get on with what you said you would!" The plan of five steps is in `docs/geology.md`.
+
+**Planned for this step.** Nothing that is drawn changes.
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | A grid over the planet | The patches of level 9: 1.57 million cells of about 20 km | Counted |
+| 2 | Hollows filled to their brims | Priority flood from the sea, lowest first; filled ground is a lake | Test: every cell of land reaches the sea downhill, without loops |
+| 3 | Direction | To the steepest lower neighbour of eight, over the filled surface | The same test |
+| 4 | Amount | Rain handed downstream and added up | Test: what reaches the sea is what fell on the land |
+| 5 | A picture | A map of the world with rivers by size and lakes | Looked at by the owner |
+
+**Result**
+
+- Built: `drainage.rs`. Three tests on a coarser grid: from each of 26,408 cells of land the way to the sea is downhill at every step and the longest has 54 steps; what reaches the sea is what fell, to a millionth; twice gives the same.
+- At full fineness: 1,572,864 cells, 424,549 of them land, worked out in 4.0 s on two cores.
+- **What the map of today's world says.** Lakes cover 11.9% of the land: thousands of small hollows with no way out, which is what noise leaves and running water never does. The greatest river carries 1.7% of the rain that falls on land (the Amazon carries about a sixth of Earth's): water finds no common course. The deepest "lake" is 1,597 m: a rift below the level of the sea, inland, filled to its brim. The land is a pitted plain with belts of mountains on it.
+- The order of the steps was changed on this evidence and on the owner's question: land must stand up before it is cut. See `docs/geology.md`.
+
+**Not checked:** cells at the eight corners of the cube one by one (the tests pass over them with all others); areas of cells are taken as equal, which they are only nearly.
+
+
 ## 0.25.0: ground that rolls
 
 Noted on 23 December 2026: "mountains aside the ground seems frighteningly flat in most places". Cause, as written under 0.22.0: nothing carves the land between 100 m and 10 km. Method looked up under 0.23.0 (`docs/research/ground.md`): a noise that makes gullies down the slope of the land, each point by itself.

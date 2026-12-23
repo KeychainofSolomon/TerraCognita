@@ -1,0 +1,29 @@
+# Geology
+
+Plan, log and results of the step that makes the land out of what happens to it. Begun on 23 December 2026 on the branch `geology`, after two tries at laying valleys over the land as a texture had failed (see the change log under 0.25.0): valleys are what the land is, and they start from where water goes.
+
+## The order
+
+Changed on the day it was written, after the owner asked: "wouldn't it perhaps make sense for volcanism to enter the frame first, since rivers would else just carve deep into mostly flat terrain?" It would. A river cuts no deeper than its land stands over the sea, and ours mostly does not stand: too much of it lies below 200 m, and nine tenths of what was measured slopes less than 2 degrees. Relief is what was raised less what was carried off, in that order (as in Cordonnier and others, 2016, who make terrain from uplift and the cutting of rivers).
+
+1. **Where water goes.** For the whole planet: which way every piece of land drains, how much water passes, where it stands as lakes. A measuring tool: it runs again whenever the land changes.
+2. **Land that stands up.** Volcanism: arcs where one plate dives under another, cones in place of smooth domes, plateaus of lava, volcanoes along rifts. Uplands: the interiors of continents at some hundreds of metres, old ranges worn down, plateaus with edges. Climate follows height, so forests and snow shift.
+3. **Valleys and rivers.** The land cut towards the lines of step 1, deeper the higher it stands and the more water passes; rivers and lakes as bodies of water.
+4. **Wet and dry from the land.** The lie of the land (`ground::lie_of_the_land`), an invented pattern today, gives way to real wetness. Every pool and marsh moves.
+5. **Rock.** Kinds of rock from the plates and from step 2; soil from rock and slope; outcrops, cliffs, boulders. Then the covers that wait for it: bare rock, crystals, salt, glass and snow with thickness.
+6. **History through time**, with the slider, on the clock agreed with the astronomical line.
+
+## Step 1: where water goes
+
+`crates/worldgen/src/drainage.rs`. Nothing drawn changes; nothing else uses it yet.
+
+- **Cells.** The patches of one level of the cube: at level 9, 512 a side, 1.57 million, each about 20 km across at the equator of a face.
+- **Filling.** From the sea inland, lowest ground first (priority flood, Barnes and others 2014). A cell reached over a rim higher than itself lies in a hollow, and is filled to the level of the rim plus a hair, so that the filled surface always falls towards the sea. Filled ground is a lake.
+- **Direction.** Each cell drains to the neighbour, of eight, towards which the filled surface falls most steeply.
+- **Amount.** Rain on each cell, from the climate, handed down and added up in the order of falling height.
+
+### To be settled before step 2
+
+- **Rain must be the same on every computer.** `biome::climate` works in single precision with the machine's own `exp`. For painting that was enough. Once rain decides how deep a valley is cut, it decides heights, and heights are held to a checksum.
+- **How fine.** 20 km finds the great rivers and lakes. Valleys of 100 m to 10 km need the net carried finer by rule, steered by this one.
+- **Dry country.** A hollow in a desert does not fill to its brim. Evaporation will set its level, and what is left dry is a salt pan.

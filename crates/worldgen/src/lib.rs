@@ -6,6 +6,7 @@
 pub mod atlas;
 pub mod biome;
 pub mod cube;
+pub mod drainage;
 pub mod field;
 pub mod flora;
 pub mod ground;
