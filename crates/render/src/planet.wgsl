@@ -19,13 +19,14 @@ struct Globals {
     ticks: vec4f,     // x: seconds for what moves on water, repeating; y: metres within which plants stand as objects
     sun_look: vec4f,       // colour of the sun; w: how busy it is, 0 to 1
     sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
-    sun_counts: vec4f,     // x: number of spots, y: how cloudy the world is set to be, 1 as on Earth
+    sun_counts: vec4f,     // x: number of spots, y: how cloudy the world is set to be, 1 as on Earth, z: number of small lamps
     spots: array<vec4f, 10>, // direction from the sun's middle; w: radius as a share of the sun's
     skip: vec4f,           // above 0 for what is left out while measuring: clouds, air, what lies on the ground
     air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light, and the ozone layer's height and half its thickness
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
-    look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
+    look: array<vec4f, 16>, // colour and light of the chosen art direction. See look.rs.
+    lights: array<vec4f, 24>, // small lamps: place from the camera and reach, then colour. sun_counts.z says how many
     moons: array<Moon, 4>,
     waves: array<Wave, 72>,
 };
@@ -699,7 +700,8 @@ fn mirrors(n: vec3f, to_eye: vec3f, rough: f32) -> f32 {
 // sight points. Brightest near the horizon, with the glow around a low sun.
 fn mirrored_sky(up: vec3f, back: vec3f) -> vec3f {
     let level = normalize(back + up * max(0.02 - dot(back, up), 0.0));
-    return air_seen(up * g.center.w, level, 1.0e9, 5).light;
+    let lift = dot(level, up);
+    return told(air_seen(up * g.center.w, level, 1.0e9, 5).light, lift, level, up) + night_glow(lift, up) - g.look[4].rgb;
 }
 
 // Breaks a smooth glint into squares that flicker, a few bright ones among
@@ -754,7 +756,7 @@ fn lamps_at(up: vec3f, clear: f32) -> SeaLight {
     return SeaLight(
         g.look[0].rgb * here.sun * daylight * clear,
         g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
-        vec3f(0.006, 0.010, 0.017) + here.sky * daylight * 0.45,
+        shade_hue(vec3f(0.006, 0.010, 0.017) + here.sky * daylight * mix(0.45, 0.72, g.look[8].w)) + shade_hue(g.look[13].rgb) * (1.0 - day) * 0.55 * g.look[8].w,
     );
 }
 
@@ -842,7 +844,6 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
     // Clouds between here and the sun dim it.
     let clear = cloud_light(in.rel - g.center.xyz, up, in.height);
-    let light = lamps_at(up, clear);
     // Water runs up the beach and back, in tongues: further here than there,
     // and not everywhere at the same moment.
     var shore = 0.10;  // height of the waterline now
@@ -863,7 +864,9 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let relief = mix(1.0, 14.0, smoothstep(1.0e5, 4.0e6, distance));
     let real = normalize(in.normal);
     let n = normalize(up + (real - up) * relief);
-    let lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base;
+    let light = shaded(lamps_at(up, clear), in.rel, max(in.height + in.tide, 0.0), real, false);
+    let small = lamp_light(in.rel, n, 0.0);
+    let lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base + small;
 
     var color: vec3f;
     if (in.height < shore) {
@@ -913,7 +916,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         }
     }
 
-    return vec4f(through_air(color, up, to_eye, distance, in.height), 1.0);
+    return vec4f(through_air(color, up, to_eye, distance, in.height), keep_far(distance));
 }
 
 // What the air between does to the colour of something on the ground:
@@ -931,7 +934,9 @@ fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32
     color = mix(color, haze_color(up, -to_eye), mist * 0.92);
 
     // Through the air between: far land turns blue, and glows towards a low sun.
-    let veil = air_seen(-g.center.xyz, -to_eye, distance, select(5, 2, distance < 1.5e4));
+    var veil = air_seen(-g.center.xyz, -to_eye, distance, select(5, 2, distance < 1.5e4));
+    // From orbit the air keeps its own colours.
+    veil.light = mix(told(veil.light, 0.0, -to_eye, up), veil.light, smoothstep(2.0e4, 3.0e5, g.misc.x));
     // From orbit the true veil would bleach the land; half of it is left out,
     // so that the lands keep their colours. The planet's edge keeps all.
     let above = 0.6 * smoothstep(2.0e4, 6.0e5, g.misc.x) * smoothstep(0.15, 0.6, dot(up, to_eye));
@@ -966,9 +971,14 @@ struct Plant {
     @location(5) @interpolate(flat) upward: vec3f, // and its upward one
 };
 
-@vertex
-fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> Plant {
-    var out: Plant;
+// A point of a plant in the world, with the plant's own directions.
+struct PlantPoint {
+    rel: vec3f,
+    across: vec3f,
+    up: vec3f,
+};
+
+fn plant_point(corner: vec3f, place: vec4f, turn: f32) -> PlantPoint {
     let foot = planted.center.xyz + place.xyz;
     let up = normalize(foot - g.center.xyz);
     var east = cross(up, vec3f(0.0, 1.0, 0.0));
@@ -978,21 +988,29 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     east = normalize(east);
     let north = cross(up, east);
     // Turned about its own axis.
-    let x = east * cos(more.x) + north * sin(more.x);
+    let x = east * cos(turn) + north * sin(turn);
     let z = cross(x, up);
     // Towards the end of their range plants sink into the ground, where the
     // painted ones take over.
     let grown = 1.0 - smoothstep(0.8 * g.ticks.y, g.ticks.y, length(foot));
     let tall = place.w * grown;
     // The foot goes a little into the ground, which is not level.
-    out.rel = foot - up * 0.25 + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    let rel = foot - up * 0.25 + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    return PlantPoint(rel, x, up);
+}
+
+@vertex
+fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> Plant {
+    var out: Plant;
+    let p = plant_point(corner.xyz, place, more.x);
+    out.rel = p.rel;
     out.part = corner.w;
     out.on_card = on_card;
     out.tint = tint;
     out.hues = vec4f(more.y, more.z, floor(more.w), fract(more.w));
     out.own = corner.xyz;
-    out.across = x;
-    out.upward = up;
+    out.across = p.across;
+    out.upward = p.up;
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
     return out;
 }
@@ -1013,7 +1031,6 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     if (card && leaf.a < 0.5) {
         discard;
     }
-    let light = lamps_at(up, clear);
     // Flat faces, as cut: each takes the light as a whole. The face's
     // direction is found within the plant, where numbers are small and
     // exact, and then turned into the world.
@@ -1024,7 +1041,8 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         n = -n;
     }
     var layers = LAYERS;
-    let l = layers[u32(in.hues.z)];
+    // Rounded: blended between corners, 14 may arrive as 13.9999.
+    let l = layers[u32(round(in.hues.z))];
     let warmth = in.hues.x;
     let floor_tone = open_ground(warmth, in.hues.y);
     var c: vec3f;
@@ -1057,16 +1075,28 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             let from_heart = in.own - vec3f(0.0, 0.72, 0.0);
             let body = normalize(in.across * from_heart.x + in.upward * from_heart.y + sideways * from_heart.z);
             // Light from behind comes through the leaves, yellower.
-            through = light.sun * max(dot(-n, sun), 0.0) * 0.55 * vec3f(1.25, 1.15, 0.55);
+            through = max(dot(-n, sun), 0.0) * 0.6 * vec3f(1.30, 1.00, 0.50);
             n = normalize(mix(n, body, 0.65));
             wrap = 0.5;
         }
     }
+    let light = shaded(lamps_at(up, clear), in.rel, height_of(in.rel), n, card);
+    through *= light.sun;
+    // An edge against the light glows: it parts dark from dark.
+    let edge = pow(1.0 - max(dot(n, to_eye), 0.0), 3.0) * 0.35;
     // Leaves let light around their edges; wood does not.
     let lamps = light.sun * max((dot(n, sun) + wrap) / (1.0 + wrap), 0.0) + through
         + light.moon * max((dot(n, g.moon.xyz) + wrap) / (1.0 + wrap), 0.0)
-        + light.base * (1.0 + 0.6 * max(dot(n, up), 0.0));
-    return vec4f(through_air(c * lamps, up, to_eye, distance, height), 1.0);
+        + light.base * (1.0 + 0.6 * max(dot(n, up), 0.0))
+        + (light.sun * max(-dot(to_eye, sun), 0.0) + light.moon * max(-dot(to_eye, g.moon.xyz), 0.0)) * edge
+        + lamp_light(in.rel, n, 0.4);
+    var color = c * lamps;
+    if (l.glow.w > 0.0 && in.part > 0.5) {
+        // Of a cover that glows, the plants do too: from beneath, and more in the dark.
+        let dark = 1.0 - smoothstep(-0.05, 0.30, dot(up, sun)) * 0.9;
+        color += l.glow.rgb * dark * mix(0.16, 1.0, 1.0 - smoothstep(-0.6, 0.3, dot(n, up)));
+    }
+    return vec4f(through_air(color, up, to_eye, distance, height), keep_far(distance));
 }
 
 struct SkyOut {
@@ -1105,7 +1135,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let body = moons_seen(dir, pixel); // see moons.wgsl
     // The stars stand still while the planet turns under them.
     let fixed = vec3f(dir.x * g.misc.z + dir.z * g.misc.w, dir.y, dir.z * g.misc.z - dir.x * g.misc.w);
-    let space = (stars(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
+    let space = (stars(fixed, pixel) + storybook(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
     // By day, the lit air outshines the stars, and the moon turns pale.
     let here = normalize(-c);
     let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / 42000.0) * smoothstep(0.0, 0.2, daylight), 1.0);
@@ -1115,10 +1145,13 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     // eye nearer the sea. Above 20 km that ends.
     let high = max(g.misc.x, 0.0);
     let sunk = high * g.look[4].w * (1.0 - smoothstep(8.0e3, 2.0e4, high));
-    let veil = air_seen(-c - normalize(-c) * sunk, dir, 1.0e9, SKY_STEPS);
+    var veil = air_seen(-c - normalize(-c) * sunk, dir, 1.0e9, SKY_STEPS);
+    let lift = dot(dir, here);
+    let inside = 1.0 - smoothstep(2.0e4, 3.0e5, g.misc.x);
+    veil.light = mix(veil.light, told(veil.light, lift, dir, here) + (night_glow(lift, here) - g.look[4].rgb) * (1.0 - 0.8 * body.a), inside);
     var color = seen * veil.through + veil.light;
     // Clouds against the sky.
     let cloud = clouds(-c, dir, 1.0e9);
     color = color * (1.0 - cloud.a) + cloud.rgb;
-    return vec4f(min(color, vec3f(60.0)), 1.0);
+    return vec4f(min(color, vec3f(60.0)), 0.0);
 }

@@ -1,7 +1,7 @@
 //! Drawing without a window, for tests and screenshots.
 
 use crate::config::Config;
-use crate::planet::PlanetWorld;
+use crate::planet::{PlanetWorld, Wood};
 use crate::scene::{TestScene, VIEWPOINTS};
 use std::path::Path;
 use tc_render::{BackendChoice, Gpu, OffscreenTarget, Precision, Renderer, SceneTarget, View};
@@ -116,6 +116,7 @@ pub fn planet_screenshots(
     world.squares = config.ground.squares;
     world.clouds = config.weather.clouds;
     world.exposure = config.exposure();
+    world.shading = config.shading();
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();
         let mut camera = world.viewpoints[i].camera.clone();
@@ -150,6 +151,73 @@ pub fn planet_screenshots(
         let name = format!("planet-{}-check-{name}.png", planet.seed);
         save_png(&folder.join(&name), (1280, 684), &pixels)?;
         tracing::info!("saved {name}");
+    }
+    Ok(())
+}
+
+/// Hours by which light is judged: a name, the sine of the sun's height, and
+/// whether it is rising. The last waits for a night with the green moon up.
+const HOURS: [(&str, f64, bool); 4] = [
+    ("morning", 0.17, true),
+    ("noon", 0.80, true),
+    ("dusk", 0.035, false),
+    ("night", -0.35, false),
+];
+
+/// Saves the same few places at the same hours, to compare one state of the
+/// light with another. `only` keeps the pictures whose name contains it.
+pub fn light_study(gpu: &Gpu, config: &Config, folder: &Path, only: &str) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let planet = config.world();
+    let settings = crate::planet::streaming_settings(&planet, &config.terrain);
+    let mut world = PlanetWorld::new(
+        gpu,
+        OffscreenTarget::FORMAT,
+        planet,
+        settings,
+        config.heavens(),
+        config.sky.size,
+        config.sea.wind,
+    );
+    world.squares = config.ground.squares;
+    world.clouds = config.weather.clouds;
+    world.exposure = config.exposure();
+    world.shading = config.shading();
+    world.retro = Some(0);
+    world.look = tc_render::RETRO[0].look;
+    let mut places: Vec<(&str, crate::camera::Camera)> = [
+        ("valley", 4),
+        ("beach", 5),
+        ("mountains", 3),
+        ("orbit", 2),
+        ("globe", 0),
+    ]
+    .map(|(name, i)| (name, world.viewpoints[i].camera.clone()))
+    .to_vec();
+    for (name, kind) in [
+        ("wood", Wood::Dense),
+        ("trees", Wood::Sparse),
+        ("caps", Wood::Fungal),
+    ] {
+        if let Some(camera) = world.find_wood(kind) {
+            places.insert(1, (name, camera));
+        }
+    }
+    places.push(("slope", world.slope()));
+    for (name, camera) in places {
+        let up = camera.pos.0.normalize();
+        for (hour, height, rising) in HOURS {
+            let label = format!("{name}-{hour}");
+            if !label.contains(only) {
+                continue;
+            }
+            let start = std::time::Instant::now();
+            world.set_clock(world.clock_when(up, height, rising));
+            let view = camera.view(up, config.camera.field_of_view);
+            let pixels = draw_planet(gpu, &mut world, &view, (1600, 900))?;
+            save_png(&folder.join(format!("{label}.png")), (1600, 900), &pixels)?;
+            tracing::info!("saved {label}, {:.1} s", start.elapsed().as_secs_f32());
+        }
     }
     Ok(())
 }

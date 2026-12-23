@@ -33,14 +33,19 @@ pub const SEA_SHARE: f64 = 0.25;
 
 /// After the journey the camera stands still and one thing at a time is left
 /// out. The difference from the first line is what that thing costs.
-pub const COSTS: [&str; 6] = [
+pub const COSTS: [&str; 9] = [
     "Everything",
     "Without clouds",
     "Without air",
     "Without what lies on the ground",
     "Without glow",
+    "Without shadows",
+    "Without hollows and corners",
+    "Without mist",
     "Every pixel, not 448 lines",
 ];
+/// The line of `COSTS` that turns the small picture off.
+pub const EVERY_PIXEL: usize = 8;
 pub const COST_SECONDS: f64 = 2.0;
 /// Not counted at the start of each: the card reports its times a few frames late.
 pub const COST_SETTLE: f64 = 0.4;
@@ -53,12 +58,24 @@ pub fn cost(after: f64) -> Option<(usize, bool)> {
 }
 
 /// Leaves out what belongs to line `i` of `COSTS`. None: draws everything.
-pub fn leave_out(world: &mut PlanetWorld, i: Option<usize>, usual: tc_render::Exposure) {
+pub fn leave_out(
+    world: &mut PlanetWorld,
+    i: Option<usize>,
+    usual: tc_render::Exposure,
+    shading: tc_render::Shading,
+) {
     world.skip = tc_render::Skip {
         clouds: i == Some(1),
         air: i == Some(2),
         ground: i == Some(3),
     };
+    world.shading = shading;
+    match i {
+        Some(5) => world.shading.shadows = 0.0,
+        Some(6) => world.shading.hollows = 0.0,
+        Some(7) => world.shading.mist = 0.0,
+        _ => {}
+    }
     world.exposure = usual;
     if i == Some(4) {
         world.exposure.glow = 0.0;

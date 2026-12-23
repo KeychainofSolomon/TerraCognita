@@ -16,11 +16,14 @@ TerraCognita
   --backend dx12|vulkan      use this graphics system
   --benchmark                compare the graphics systems and save the result
   --speed-test               check that ground detail keeps up with travelling
-  --screenshots <folder>     save pictures without opening a window";
+  --screenshots <folder>     save pictures without opening a window
+  --light-study <folder>     save the same places at several hours, to judge the light
+  --only <text>              of those, only pictures whose name contains this";
 
 struct Arguments {
     backend: Option<BackendChoice>,
     action: Action,
+    only: String,
 }
 
 enum Action {
@@ -30,6 +33,7 @@ enum Action {
     SpeedTest,
     SelfTest,
     Screenshots(PathBuf),
+    LightStudy(PathBuf),
 }
 
 fn backend(name: &str) -> Result<BackendChoice, String> {
@@ -45,6 +49,7 @@ fn arguments() -> Result<Arguments, String> {
     let mut parsed = Arguments {
         backend: None,
         action: Action::Open,
+        only: String::new(),
     };
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value.\n\n{USAGE}"));
@@ -55,6 +60,8 @@ fn arguments() -> Result<Arguments, String> {
             "--self-test" => parsed.action = Action::SelfTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--screenshots" => parsed.action = Action::Screenshots(value()?.into()),
+            "--light-study" => parsed.action = Action::LightStudy(value()?.into()),
+            "--only" => parsed.only = value()?,
             _ => return Err(format!("Unknown option \"{a}\".\n\n{USAGE}")),
         }
     }
@@ -111,6 +118,10 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
         Action::BenchmarkRun(name) => {
             let out = folder.join(format!("benchmark-{name}.tmp"));
             window::run(config, backend(&name)?, Mode::Benchmark(out), folder.into())
+        }
+        Action::LightStudy(to) => {
+            let gpu = headless::open(choice, args.backend.is_some())?;
+            headless::light_study(&gpu, &config, &to, &args.only)
         }
         Action::Screenshots(to) => {
             let gpu = headless::open(choice, args.backend.is_some())?;
