@@ -30,6 +30,9 @@ pub enum Subsystem {
     Weather = 11,
     Plates = 12,
     Flora = 13,
+    /// The sun. Not used yet: the sun still borrows from the moon's, and
+    /// changing that changes its look, which is for the astronomical line to do.
+    Sun = 14,
 }
 
 /// The seed for one part of one world.

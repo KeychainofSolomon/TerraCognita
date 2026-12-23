@@ -41,6 +41,45 @@ pub fn draw(
 }
 
 /// Draws one picture of a planet, once all its ground is ready.
+/// Milliseconds that one picture of this view takes when many are drawn one
+/// after another. Measured on the outside, so the program's own share is in
+/// it; that share is small and always the same. The land must be loaded.
+pub fn time_planet(gpu: &Gpu, world: &mut PlanetWorld, view: &View, size: (u32, u32)) -> f64 {
+    const TOGETHER: u32 = 10;
+    let target = OffscreenTarget::new(gpu, size);
+    let mut scene_target = SceneTarget::new(gpu, OffscreenTarget::FORMAT);
+    let patches = world.draw_list();
+    let (radius, conditions) = (world.planet.radius, world.conditions(view.pos));
+    let mut times = Vec::new();
+    let began = std::time::Instant::now();
+    while began.elapsed().as_secs_f64() < 1.5 || times.len() < 5 {
+        let start = std::time::Instant::now();
+        for _ in 0..TOGETHER {
+            let mut encoder = gpu.device.create_command_encoder(&Default::default());
+            world.renderer.draw(
+                gpu,
+                &mut scene_target,
+                &mut encoder,
+                &target.view,
+                size,
+                view,
+                radius,
+                &conditions,
+                &patches,
+            );
+            gpu.queue.submit([encoder.finish()]);
+        }
+        let _ = gpu
+            .device
+            .poll(tc_render::wgpu::PollType::wait_indefinitely());
+        times.push(start.elapsed().as_secs_f64() * 1000.0 / f64::from(TOGETHER));
+    }
+    // The first ones wake the card up.
+    times.drain(..times.len() / 4);
+    times.sort_by(f64::total_cmp);
+    times[times.len() / 2]
+}
+
 pub fn draw_planet(
     gpu: &Gpu,
     world: &mut PlanetWorld,
@@ -115,6 +154,7 @@ pub fn planet_screenshots(
     );
     world.squares = config.ground.squares;
     world.clouds = config.weather.clouds;
+    world.exposure = config.exposure();
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();
         let mut camera = world.viewpoints[i].camera.clone();

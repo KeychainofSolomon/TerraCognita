@@ -55,6 +55,12 @@ tilt = 23.4
 # Sun and moon are drawn this many times larger than they are, as painters do. 1: true size.
 size = 4.0
 
+[light]
+# Glow around what is too bright to look at. 0: none.
+glow = 1.0
+# How strongly the eye adapts to darkness and glare. 0: not at all.
+eyes = 1.0
+
 [ground]
 # The ground's pattern is made of squares. So many fit into the height of the
 # picture, whatever its size: fewer gives a coarser, more drawn look.
@@ -66,28 +72,19 @@ squares = 180
 clouds = 1.0
 
 [moon]
-# Metres from its centre to its ground. Our moon: 1737400
+# The old moon, before it came apart. What is left of it are four lesser moons.
+# Metres from its centre to its ground. Earth's moon: 1737400
 radius = 1737400.0
-# Kilograms per cubic metre. Our moon: 3344
+# Kilograms per cubic metre. Earth's moon: 3344
 density = 3344.0
-# Distance from the planet before it was struck, in metres. Our moon: 384400000
-distance_before = 384400000.0
-# Average distance today, in metres. The beam's direction is worked out to give
-# this, if the beam is strong enough.
-distance = 354400000.0
-# Energy of the beam that struck it, in joules. The sun gives off 3.8e26 every second.
-# The moon's own gravity holds it together with about 1.2e29. Under 1e29 the moon
-# stays whole and keeps a pit.
-strike_energy = 3.0e29
-# Width of the beam, in metres.
-beam_width = 420000.0
-# Large pieces it broke into, 3 to 5. A few shards come on top.
-pieces = 4
+# Average distance of the greatest moon, the green one, in metres. The others
+# keep their proportion to it. Earth's moon: 384400000
+distance = 210000000.0
 
 [tides]
-# 1: the tide of the open ocean as physics gives it, about half a metre.
-# Coasts make real tides a few times higher.
-strength = 3.0
+# 1: the tide of the open ocean as physics gives it. With these moons that is
+# up to four metres, when they stand in line; Earth's is about half a metre.
+strength = 1.0
 
 [scene]
 # Number of blocks in the test scene.

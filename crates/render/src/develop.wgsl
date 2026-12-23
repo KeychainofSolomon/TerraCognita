@@ -1,0 +1,139 @@
+// From light to picture, as a photograph is developed.
+//
+// The scene is drawn with its true range of light: the sun is many times
+// brighter than white paper. Here, first, what is too bright to look at
+// spreads a glow (bloom). Then the eye adapts: it opens in the dark and
+// narrows in glare. Then very bright light is bent to fit the screen,
+// and last comes the art direction's grade.
+
+struct Numbers {
+    glare: vec4f,  // x: strength of the glow, y: brightness where it begins, z: how strongly the eye adapts, w: unused
+    grade: vec4f,  // brightness, contrast, amount of colour, lift
+    shade: vec4f,  // tint of the dark parts; w: 1 for two inks only
+    bright: vec4f, // tint of the light parts; w: grain
+    more: vec4f,   // x: tones below this turn black, y: brightness from which the light tint takes over
+};
+@group(0) @binding(0) var<uniform> n: Numbers;
+@group(0) @binding(1) var soft: sampler;
+@group(0) @binding(2) var picture: texture_2d<f32>;
+@group(0) @binding(3) var glow: texture_2d<f32>;
+@group(0) @binding(4) var eye: texture_2d<f32>;
+
+struct Out {
+    @builtin(position) clip: vec4f,
+    @location(0) uv: vec2f,
+};
+
+@vertex
+fn vs_all(@builtin(vertex_index) i: u32) -> Out {
+    let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+    var out: Out;
+    out.clip = vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+    out.uv = vec2f(p.x, 1.0 - p.y);
+    return out;
+}
+
+fn brightness(c: vec3f) -> f32 {
+    return dot(c, vec3f(0.2126, 0.7152, 0.0722));
+}
+
+// Halves the picture and keeps only what is too bright.
+@fragment
+fn fs_first(in: Out) -> @location(0) vec4f {
+    let px = 1.0 / vec2f(textureDimensions(picture));
+    var sum = vec3f(0.0);
+    var all = 0.0;
+    for (var i = 0u; i < 4u; i++) {
+        let at = in.uv + (vec2f(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0) * px * 0.75;
+        let c = textureSampleLevel(picture, soft, at, 0.0).rgb;
+        let b = brightness(c);
+        // One dazzling pixel must not flicker: the brighter, the less it counts.
+        let w = 1.0 / (1.0 + b);
+        sum += c * max(b - n.glare.y, 0.0) / max(b, 1.0e-4) * w;
+        all += w;
+    }
+    return vec4f(sum / all, 1.0);
+}
+
+// Halves it again.
+@fragment
+fn fs_down(in: Out) -> @location(0) vec4f {
+    let px = 1.0 / vec2f(textureDimensions(picture));
+    var c = textureSampleLevel(picture, soft, in.uv, 0.0).rgb * 4.0;
+    c += textureSampleLevel(picture, soft, in.uv + px * vec2f(-1.0, -1.0), 0.0).rgb;
+    c += textureSampleLevel(picture, soft, in.uv + px * vec2f(1.0, -1.0), 0.0).rgb;
+    c += textureSampleLevel(picture, soft, in.uv + px * vec2f(-1.0, 1.0), 0.0).rgb;
+    c += textureSampleLevel(picture, soft, in.uv + px * vec2f(1.0, 1.0), 0.0).rgb;
+    return vec4f(c / 8.0, 1.0);
+}
+
+// Back up: each size is softened and added to the next larger.
+@fragment
+fn fs_up(in: Out) -> @location(0) vec4f {
+    let px = 1.0 / vec2f(textureDimensions(picture));
+    var c = vec3f(0.0);
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let w = f32((2 - abs(x)) * (2 - abs(y))) / 16.0;
+            c += textureSampleLevel(picture, soft, in.uv + px * vec2f(f32(x), f32(y)), 0.0).rgb * w;
+        }
+    }
+    return vec4f(c * 0.80, 1.0);
+}
+
+// How bright the picture is, as the eye judges it: the middle counts for more.
+@fragment
+fn fs_eye(in: Out) -> @location(0) vec4f {
+    var sum = 0.0;
+    var all = 0.0;
+    for (var y = 0; y < 9; y++) {
+        for (var x = 0; x < 16; x++) {
+            let at = (vec2f(f32(x), f32(y)) + 0.5) / vec2f(16.0, 9.0);
+            let c = textureSampleLevel(picture, soft, at, 0.0).rgb;
+            let w = 1.0 - 0.6 * smoothstep(0.1, 0.6, length(at - 0.5));
+            sum += log(clamp(brightness(c), 0.015, 4.0)) * w;
+            all += w;
+        }
+    }
+    return vec4f(sum / all, 0.0, 0.0, 1.0);
+}
+
+// Up to 0.6 nothing changes. Beyond, more light adds less and less, and
+// what is far too bright loses its colour, as in the eye.
+fn fit(c: vec3f) -> vec3f {
+    const KNEE = 0.6;
+    let top = max(c.r, max(c.g, c.b));
+    if (top <= KNEE) { return c; }
+    let bent = KNEE + (1.0 - KNEE) * (1.0 - exp(-(top - KNEE) / (1.0 - KNEE) * 0.75));
+    let kept = c * (bent / top);
+    // Each colour bent by itself: red fire turns orange, then yellow, then white.
+    let hot = select(c, KNEE + (1.0 - KNEE) * (1.0 - exp(-(c - KNEE) / (1.0 - KNEE) * 0.75)), c > vec3f(KNEE));
+    return mix(kept, hot, smoothstep(0.8, 2.5, top));
+}
+
+@fragment
+fn fs_develop(in: Out) -> @location(0) vec4f {
+    var c = textureLoad(picture, vec2i(in.clip.xy), 0).rgb;
+    c += textureSampleLevel(glow, soft, in.uv, 0.0).rgb * n.glare.x;
+    let seen = exp(textureLoad(eye, vec2i(0), 0).r);
+    c *= clamp(pow(0.13 / seen, 0.52 * n.glare.z), 0.60, 2.6);
+
+    // The grade. See look.rs.
+    c = fit(max(c, vec3f(0.0)) * n.grade.x);
+    let tone = brightness(c);
+    c = max(mix(vec3f(tone), c, n.grade.z), vec3f(0.0));
+    // Contrast turns about a middle grey; the darkest tones go to black.
+    c = max(0.18 * pow(c / 0.18, vec3f(n.grade.y)) - n.more.x, vec3f(0.0));
+    // The shade takes one colour and what is lit another. In a look of two
+    // inks, those are all the colour there is.
+    let lum = brightness(c);
+    let lit = smoothstep(n.more.y * 0.5, n.more.y * 0.5 + 0.5, pow(lum, 0.45));
+    let tint = mix(n.shade.rgb, n.bright.rgb, lit);
+    c = mix(c, vec3f(lum), n.shade.w) * tint;
+    // Grain, as of paper or print.
+    let speck = fract(sin(dot(floor(in.clip.xy), vec2f(12.9898, 78.233))) * 43758.5453) - 0.5;
+    c *= 1.0 + n.bright.w * speck * 2.0;
+    // A sky without steps: less than one step of the screen's brightness, strewn.
+    c = pow(c + n.shade.rgb * n.grade.w, vec3f(1.0 / 2.2)) + speck / 255.0;
+    return vec4f(pow(max(c, vec3f(0.0)), vec3f(2.2)), 1.0);
+}

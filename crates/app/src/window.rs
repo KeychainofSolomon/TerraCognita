@@ -288,7 +288,9 @@ impl BenchmarkProgress {
     fn new(restarts: u32) -> Self {
         Self {
             started: None,
-            parts: PARTS.iter().map(|_| Part::default()).collect(),
+            parts: (0..PARTS.len() + benchmark::COSTS.len())
+                .map(|_| Part::default())
+                .collect(),
             now: None,
             restarts,
             at_sea: false,
@@ -402,6 +404,7 @@ impl State {
         );
         planet.squares = config.ground.squares;
         planet.clouds = config.weather.clouds;
+        planet.exposure = config.exposure();
         let world = WorldKind::Planet;
         let camera = match world {
             WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),
@@ -433,8 +436,9 @@ impl State {
                 sun_eclipse: false,
                 moon_eclipse: false,
                 telescope: false,
-                look: 0,
-                retro: None,
+                // The soft look is the main one.
+                look: tc_render::RETRO[0].look,
+                retro: Some(0),
 
                 telescope_view: 8.0,
                 note: String::new(),
@@ -641,13 +645,19 @@ impl State {
             } else {
                 benchmark::journey(&self.planet, t, seconds)
             };
-            b.now = (passed > 0.0).then(|| {
-                if b.at_sea {
-                    benchmark::SEA
-                } else {
-                    benchmark::part(t)
-                }
-            });
+            let cost = benchmark::cost(passed - seconds).filter(|_| !b.at_sea && passed >= seconds);
+            b.now = if passed <= 0.0 {
+                None
+            } else if b.at_sea {
+                Some(benchmark::SEA)
+            } else if let Some((i, settled)) = cost {
+                settled.then_some(PARTS.len() + i)
+            } else {
+                Some(benchmark::part(t))
+            };
+            let left_out = cost.map(|c| c.0);
+            benchmark::leave_out(&mut self.planet, left_out, config.exposure());
+            self.controls.retro = (left_out != Some(5)).then_some(0);
             if let Some(i) = b.now {
                 b.parts[i].add_frame(ms, self.planet.late() > 0);
                 b.parts[i].plants.0 += self.planet.renderer.plants_drawn();
@@ -662,7 +672,7 @@ impl State {
             if b.started.is_none() && b.ready >= 4 {
                 b.started = Some(now);
             }
-            if passed >= seconds && !b.at_sea {
+            if passed >= seconds && cost.is_none() && !b.at_sea {
                 // Move to the coast, and wait until it is ready.
                 b.at_sea = true;
                 b.started = None;
@@ -842,7 +852,7 @@ impl State {
                 WorldKind::Planet if self.planet.viewpoints[i].name == MOON_WATCH => {
                     let (camera, clock) = self.planet.moon_watch();
                     self.planet.set_clock(clock);
-                    self.controls.note = "A night with the moon high. Z: telescope".into();
+                    self.controls.note = "A night with the green moon high. Z: telescope".into();
                     camera
                 }
                 WorldKind::Planet => self.planet.viewpoints[i].camera.clone(),
@@ -958,33 +968,32 @@ impl State {
                         let p = &self.planet;
                         let up = self.camera.pos.0.normalize();
                         let later = p.heavens.at(p.clock() + 60.0).tide(up);
-                        let orbit = p.heavens.strike;
-                        let p = &self.planet;
                         Box::new(SkyData {
                             day: (p.clock() / p.heavens.settings.day).floor() as i64 + 1,
                             hour: p.local_time(self.camera.pos),
-                            lit: p.sky.lit,
+                            moons: p
+                                .heavens
+                                .moons
+                                .iter()
+                                .zip(&p.sky.moons)
+                                .map(|(m, now)| {
+                                    let to = now.center - self.camera.pos.0;
+                                    panel::MoonNote {
+                                        name: m.row.name,
+                                        lit: now.lit,
+                                        up: to.dot(up) > 0.0,
+                                        distance: to.length(),
+                                        radius: m.radius,
+                                        days: m.orbit.period() / 86_400.0,
+                                        tide: m.tide,
+                                        heat: m.heat,
+                                    }
+                                })
+                                .collect(),
                             waxing: p.sky.waxing,
-                            moon_distance: p.sky.moon.length(),
-                            moon_up: (p.sky.moon - self.camera.pos.0).normalize().dot(up) > 0.0,
                             tide: p.tide(up),
                             rising: later > p.tide(up),
                             daylight: p.daylight(self.camera.pos),
-                            orbit_days: orbit.period / 86_400.0,
-                            nearest: orbit.perigee,
-                            farthest: orbit.apogee,
-                            pit_depth: orbit.pit_depth,
-                            mass_lost: orbit.mass_share,
-                            shock: orbit.shock_energy / orbit.binding_energy,
-                            pieces: p.heavens.pieces.len(),
-                            strays: p
-                                .heavens
-                                .pieces
-                                .iter()
-                                .zip(&p.sky.pieces)
-                                .filter(|(piece, _)| piece.is_stray())
-                                .map(|(_, now)| now.center.distance(p.sky.moon))
-                                .collect(),
                         })
                     },
                 },

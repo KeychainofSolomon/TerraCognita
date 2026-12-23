@@ -5,10 +5,12 @@
 
 use crate::camera::{Camera, EYE_HEIGHT};
 
+use crate::config::Config;
 use crate::planet::PlanetWorld;
 use crate::stats::Summary;
 use std::path::Path;
 use tc_coords::LocalFrame;
+use tc_render::{Gpu, WAYS};
 
 /// Every run draws exactly this many pixels, or the results cannot be compared.
 pub const SIZE: (u32, u32) = (1600, 900);
@@ -30,6 +32,42 @@ pub const SEA: usize = 3;
 pub const SEA_WIND: f64 = 20.0;
 /// Length of the sea part compared to the rest.
 pub const SEA_SHARE: f64 = 0.25;
+
+/// After the journey the camera stands still and one thing at a time is left
+/// out. The difference from the first line is what that thing costs.
+pub const COSTS: [&str; 7] = [
+    "Everything",
+    "Without clouds",
+    "Without air",
+    "Without what lies on the ground",
+    "Without glow",
+    "Every pixel, not 448 lines",
+    "Without plants",
+];
+pub const COST_SECONDS: f64 = 2.0;
+/// Not counted at the start of each: the card reports its times a few frames late.
+pub const COST_SETTLE: f64 = 0.4;
+
+/// Which of `COSTS` is measured so many seconds after the journey, and
+/// whether it has settled. None once all are done.
+pub fn cost(after: f64) -> Option<(usize, bool)> {
+    let i = (after.max(0.0) / COST_SECONDS) as usize;
+    (i < COSTS.len()).then_some((i, after - i as f64 * COST_SECONDS > COST_SETTLE))
+}
+
+/// Leaves out what belongs to line `i` of `COSTS`. None: draws everything.
+pub fn leave_out(world: &mut PlanetWorld, i: Option<usize>, usual: tc_render::Exposure) {
+    world.skip = tc_render::Skip {
+        clouds: i == Some(1),
+        air: i == Some(2),
+        ground: i == Some(3),
+        plants: i == Some(6),
+    };
+    world.exposure = usual;
+    if i == Some(4) {
+        world.exposure.glow = 0.0;
+    }
+}
 
 /// Low over the water, away from the beach, `t` seconds after the start.
 pub fn over_the_sea(world: &PlanetWorld, t: f64) -> Camera {
@@ -133,7 +171,9 @@ impl Run {
         if self.size != SIZE {
             text += "  WARNING: the window did not keep its size. Do not compare this run with others.\n";
         }
-        for ((name, _), p) in PARTS.iter().zip(self.parts) {
+        let mut parts = self.parts;
+        let costs = parts.split_off(PARTS.len());
+        for ((name, _), p) in PARTS.iter().zip(parts) {
             let frames = p.frame_ms.len();
             let (longest, when) = p.longest;
             text += &format!("  {name}\n");
@@ -163,8 +203,75 @@ impl Run {
                 p.plants.1 / frames.max(1)
             );
         }
+        text += "  What costs what, standing still at the end of the flight\n";
+        let times: Vec<_> = costs.into_iter().map(|p| Summary::of(p.gpu_ms)).collect();
+        let all = times.first().and_then(|s| s.as_ref()).map(|s| s.mean);
+        for (name, time) in COSTS.iter().zip(&times) {
+            if let (Some(s), Some(all)) = (time, all) {
+                text += &format!(
+                    "    {name:<33} {:>7.3} ms   difference {:>7.3} ms\n",
+                    s.mean,
+                    all - s.mean
+                );
+            }
+        }
         text
     }
+}
+
+/// Times every way of drawing the ground, for one graphics system. The first
+/// way is timed again at the end: the two show how far the numbers can be
+/// trusted.
+pub fn trial(gpu: &Gpu, config: &Config) -> String {
+    let planet = config.world();
+    let settings = crate::planet::streaming_settings(&planet, &config.terrain);
+    let mut world = PlanetWorld::new(
+        gpu,
+        tc_render::OffscreenTarget::FORMAT,
+        planet,
+        settings,
+        config.heavens(),
+        config.sky.size,
+        9.0,
+    );
+    world.squares = config.ground.squares;
+    world.clouds = config.weather.clouds;
+    world.exposure = config.exposure();
+    world.look = tc_render::RETRO[0].look;
+    world.retro = Some(0);
+    let views = [0.55, 0.999].map(|t| {
+        let camera = journey(&world, t, config.benchmark.seconds);
+        let up = world.place(camera.pos).up;
+        camera.view(up, config.camera.field_of_view)
+    });
+    // One view after the other, so that its land is loaded only once.
+    let mut lines: Vec<(&str, Vec<f64>)> = WAYS
+        .iter()
+        .chain(&WAYS[..1])
+        .map(|w| (w.0, Vec::new()))
+        .collect();
+    lines.push(("Without what lies on the ground", Vec::new()));
+    lines.push(("Without plants", Vec::new()));
+    for view in &views {
+        world.settle(gpu, view.pos);
+        for (i, (_, times)) in lines.iter_mut().enumerate() {
+            world.skip.ground = i == WAYS.len() + 1;
+            world.skip.plants = i == WAYS.len() + 2;
+            if i <= WAYS.len() {
+                let (_, way) = WAYS[i % WAYS.len()];
+                world.renderer.set_way(gpu, way);
+            }
+            times.push(crate::headless::time_planet(gpu, &mut world, view, SIZE));
+        }
+    }
+    let mut text = "  Ways to draw the ground             car          jet\n".to_string();
+    for (name, times) in lines {
+        text += &format!(
+            "    {name:<33} {:>7.3} ms   {:>7.3} ms\n",
+            times[0], times[1]
+        );
+    }
+    text
 }
 
 /// Starts one run per backend and collects the results into one file.
@@ -187,10 +294,56 @@ pub fn run_all(folder: &Path) -> Result<String, String> {
             Ok(t) if status.success() => t,
             _ => format!("{backend}\n  Did not complete. See the log file for the reason.\n"),
         };
+        let _ = std::fs::remove_file(&part);
+        let status = std::process::Command::new(&exe)
+            .args(["--trial", backend])
+            .status();
+        text += &match std::fs::read_to_string(&part) {
+            Ok(t) if status.is_ok_and(|s| s.success()) => t,
+            _ => "  The ways to draw the ground could not be timed. See the log file.\n".into(),
+        };
         text += "\n";
         let _ = std::fs::remove_file(&part);
     }
 
     std::fs::write(folder.join(RESULT_FILE), &text).map_err(|e| e.to_string())?;
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_cost_gets_its_time_and_its_line() {
+        assert_eq!(cost(0.0), Some((0, false)));
+        assert_eq!(cost(1.0), Some((0, true)));
+        let last = COST_SECONDS * COSTS.len() as f64;
+        assert_eq!(cost(last - 0.1), Some((COSTS.len() - 1, true)));
+        assert_eq!(cost(last), None);
+        let parts = (0..PARTS.len() + COSTS.len()).map(|i| {
+            let mut p = Part::default();
+            p.gpu_ms = vec![if i == PARTS.len() { 9.0 } else { 6.5 }; 40];
+            p.frame_ms = p.gpu_ms.clone();
+            p
+        });
+        let run = Run {
+            backend: "b".into(),
+            card: "c".into(),
+            driver: "d".into(),
+            size: SIZE,
+            parts: parts.collect(),
+            graphics_memory: None,
+            program_memory: None,
+        };
+        let text = run.report();
+        println!("{text}");
+        for name in PARTS.iter().map(|p| p.0).chain(COSTS) {
+            assert!(text.contains(name), "{name} is missing");
+        }
+        assert_eq!(
+            text.matches("difference   2.500 ms").count(),
+            COSTS.len() - 1
+        );
+    }
 }

@@ -27,6 +27,7 @@ enum Action {
     Open,
     Benchmark,
     BenchmarkRun(String),
+    Trial(String),
     SpeedTest,
     SelfTest,
     Screenshots(PathBuf),
@@ -54,6 +55,7 @@ fn arguments() -> Result<Arguments, String> {
             "--speed-test" => parsed.action = Action::SpeedTest,
             "--self-test" => parsed.action = Action::SelfTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
+            "--trial" => parsed.action = Action::Trial(value()?),
             "--screenshots" => parsed.action = Action::Screenshots(value()?.into()),
             _ => return Err(format!("Unknown option \"{a}\".\n\n{USAGE}")),
         }
@@ -112,6 +114,12 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             let out = folder.join(format!("benchmark-{name}.tmp"));
             window::run(config, backend(&name)?, Mode::Benchmark(out), folder.into())
         }
+        Action::Trial(name) => {
+            let gpu = headless::open(backend(&name)?, true)?;
+            let text = benchmark::trial(&gpu, &config);
+            std::fs::write(folder.join(format!("benchmark-{name}.tmp")), text)
+                .map_err(|e| e.to_string())
+        }
         Action::Screenshots(to) => {
             let gpu = headless::open(choice, args.backend.is_some())?;
             let scene = TestScene::new(config.planet.radius, config.scene.blocks);
@@ -138,7 +146,7 @@ fn main() -> std::process::ExitCode {
     let child = matches!(
         &args,
         Ok(Arguments {
-            action: Action::BenchmarkRun(_),
+            action: Action::BenchmarkRun(_) | Action::Trial(_),
             ..
         })
     );

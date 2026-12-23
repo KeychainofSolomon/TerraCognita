@@ -6,11 +6,13 @@ use glam::DVec3;
 use std::collections::HashMap;
 use tc_coords::{LocalFrame, WorldPos};
 use tc_render::{
-    Conditions, DrawPatch, Gpu, GroundPoint, MoonView, PatchSlot, PatchVertex, PieceView,
-    PlanetRenderer, PlantInstance, PlantShapes, SeaWave, wgpu,
+    Conditions, DrawPatch, Gpu, GroundPoint, MoonView, PatchSlot, PatchVertex, PlanetRenderer,
+    PlantInstance, PlantShapes, RubbleView, SeaWave, wgpu,
 };
 use tc_streaming::{Plan, Settings, Streamer};
 use tc_worldgen::flora;
+use tc_worldgen::heavens::air::Air;
+use tc_worldgen::heavens::sun::{Sun, SunSettings};
 use tc_worldgen::heavens::{self, Heavens, Sky};
 use tc_worldgen::waves::{WaveField, weight};
 use tc_worldgen::weather::{self, StormKind, Weather};
@@ -40,6 +42,11 @@ pub struct PlanetWorld {
     pub sky_size: f64,
     /// So many squares of the ground's pattern fit into the height of the picture.
     pub squares: f32,
+    /// Glow of what dazzles, and eyes that adapt.
+    pub exposure: tc_render::Exposure,
+    /// Parts left out while the benchmark measures what each costs.
+    pub skip: tc_render::Skip,
+    air: tc_render::AirView,
     /// Wind and storms.
     pub weather: Weather,
     /// How cloudy: 1 as on Earth, 0 for none.
@@ -70,6 +77,16 @@ pub struct PlanetWorld {
 }
 
 /// Chooses how fine and how much ground to keep.
+/// What the drawing code is told about the covers of the ground.
+fn ground_text() -> tc_render::GroundText {
+    let (amounts, seats) = tc_worldgen::ground::shader_sums();
+    tc_render::GroundText {
+        tables: tc_worldgen::ground::shader_table(),
+        amounts,
+        seats,
+    }
+}
+
 /// The shapes of plants, as the drawing code takes them.
 fn plant_shapes() -> PlantShapes {
     let mut shapes = PlantShapes {
@@ -126,6 +143,22 @@ pub fn streaming_settings(planet: &Planet, terrain: &Terrain) -> Settings {
     }
 }
 
+/// The air's numbers, for drawing.
+fn air_view(air: &Air) -> tc_render::AirView {
+    let table = air.table();
+    tc_render::AirView {
+        clear: air.clear.as_vec3(),
+        ozone: air.ozone.as_vec3(),
+        ozone_height: air.ozone_height as f32,
+        ozone_reach: air.ozone_reach as f32,
+        dust: air.dust as f32,
+        forward: air.forward as f32,
+        height: air.height as f32,
+        dust_height: air.dust_height as f32,
+        day: table.map(|(sun, sky)| (sun.as_vec3(), sky.as_vec3())),
+    }
+}
+
 impl PlanetWorld {
     pub fn new(
         gpu: &Gpu,
@@ -154,6 +187,9 @@ impl PlanetWorld {
             sky,
             sky_size,
             squares: 180.0,
+            exposure: Default::default(),
+            skip: Default::default(),
+            air: air_view(&Air::like_earth(planet.radius)),
             look: 0,
             retro: None,
 
@@ -166,7 +202,7 @@ impl PlanetWorld {
                 gpu,
                 format,
                 &PatchData::triangles(),
-                &tc_worldgen::ground::shader_table(),
+                &ground_text(),
                 &plant_shapes(),
             ),
             viewpoints: Vec::new(),
@@ -208,7 +244,7 @@ impl PlanetWorld {
         self.heavens.sun_share(&self.sky, pos.0, self.sky_size)
     }
 
-    /// The next night with the moon high over the ground viewpoint: a camera
+    /// The next night with the green moon high over the ground viewpoint: a camera
     /// that looks at it, and the time.
     pub fn moon_watch(&self) -> (Camera, f64) {
         let spot = self.valley.0;
@@ -217,14 +253,20 @@ impl PlanetWorld {
             .map(|i| self.clock + f64::from(i) * 600.0)
             .find(|c| {
                 let sky = self.heavens.at(*c);
-                let moon = (sky.moon - spot * self.planet.radius).normalize();
-                moon.dot(spot) > 0.45 && sky.sun.dot(spot) < -0.25 && sky.lit > 0.35
+                let Some(first) = sky.moons.first() else {
+                    return false;
+                };
+                let moon = (first.center - spot * self.planet.radius).normalize();
+                moon.dot(spot) > 0.45 && sky.sun.dot(spot) < -0.25 && first.lit > 0.35
             })
             .unwrap_or(self.clock);
         let sky = self.heavens.at(clock);
         let ground = self.height(spot, FINEST_SPACING).max(0.0);
         let eye = frame.at(0.0, 0.0, ground + EYE_HEIGHT);
-        let to_moon = (sky.moon - eye.0).normalize();
+        let to_moon = sky
+            .moons
+            .first()
+            .map_or(spot, |m| (m.center - eye.0).normalize());
         let yaw = to_moon
             .dot(frame.east)
             .atan2(to_moon.dot(frame.north))
@@ -348,44 +390,45 @@ impl PlanetWorld {
             .filter(|w| w.amplitude > 1.0e-5)
             .collect();
         waves.sort_by(|a, b| a.k.length_squared().total_cmp(&b.k.length_squared()));
-        let moon = self.heavens.settings.moon;
-        let pieces = self
+        let moons = self
             .heavens
-            .pieces
+            .moons
             .iter()
-            .zip(&self.sky.pieces)
-            .map(|(p, now)| PieceView {
-                turn: [
-                    now.turn.x_axis.as_vec3(),
-                    now.turn.y_axis.as_vec3(),
-                    now.turn.z_axis.as_vec3(),
-                ],
-                point: p.point.as_vec3(),
-                offset: (p.point.length_squared() - p.weight) as f32,
-                origin: WorldPos(now.origin),
-                about: WorldPos(now.about),
+            .zip(&self.sky.moons)
+            .enumerate()
+            .map(|(i, (m, now))| MoonView {
                 center: WorldPos(now.center),
-                size: p.size as f32,
-                sea_level: p.sea_level as f32,
+                radius: m.radius as f32,
+                turn: [now.turn.x_axis, now.turn.y_axis, now.turn.z_axis].map(|a| a.as_vec3()),
+                lit: now.lit as f32,
+                air: m.row.air as f32,
+                water: m.row.water as f32,
+                ice: m.row.ice as f32,
+                fire: m.fire() as f32,
+                seed: (self.planet.seed % 97) as f32 * 1.7 + i as f32 * 13.0,
             })
             .collect();
-        let around = self.heavens.orbit.mean_motion * self.clock;
+        let around = self
+            .heavens
+            .moons
+            .first()
+            .map_or(0.0, |m| m.orbit.mean_motion)
+            * self.clock;
         Conditions {
             highest: self.planet.highest_ground(),
             plants_end: self.plants_end(),
             sun: self.sky.sun,
             sun_radius: (self.heavens.sun_size() * self.sky_size) as f32,
+            sun_look: self.sun_view(),
+            air: self.air,
+            exposure: self.exposure,
+            skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
             weather: self.weather_view(),
-            moon: MoonView {
-                center: WorldPos(self.sky.moon),
-                radius: moon.radius as f32,
-                pieces,
-                pit_depth: self.heavens.strike.pit_depth as f32,
-                pit_width: moon.beam_width as f32,
-                light: self.sky.lit as f32,
-                orbit_axis: self.sky.orbit_axis.as_vec3(),
+            moons,
+            rubble: RubbleView {
+                axis: self.sky.orbit_axis.as_vec3(),
                 // Repeats after a hundred orbits, where the rings of rocks fit again.
                 gone_around: around.rem_euclid(turn * 100.0) as f32,
             },
@@ -409,6 +452,24 @@ impl PlanetWorld {
                 .as_vec3(),
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
+        }
+    }
+
+    /// The face of the sun now, for drawing.
+    fn sun_view(&self) -> tc_render::SunView {
+        let star = Sun::new(self.planet.seed, SunSettings::default());
+        let tilt = self.heavens.settings.tilt;
+        tc_render::SunView {
+            color: glam::Vec3::new(1.0, 0.80, 0.50),
+            activity: star.activity(self.clock) as f32,
+            pole: Sun::pole(self.sky.turn, tilt).as_vec3(),
+            // One unit a day, begun anew after four years.
+            clock: (self.clock / 86_400.0).rem_euclid(1461.0) as f32,
+            spots: star
+                .spots(self.clock, self.sky.turn, tilt)
+                .iter()
+                .map(|s| (s.towards.as_vec3(), s.size as f32))
+                .collect(),
         }
     }
 

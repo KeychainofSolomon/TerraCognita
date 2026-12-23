@@ -55,6 +55,7 @@ impl Lens {
 
 struct Buffers {
     size: (u32, u32),
+    format: wgpu::TextureFormat,
     color: wgpu::TextureView,
     depth: wgpu::TextureView,
 }
@@ -74,6 +75,11 @@ impl SceneTarget {
         }
     }
 
+    /// Measures the graphics card, if it can be measured.
+    pub(crate) fn timer(&self) -> Option<&GpuTimer> {
+        self.timer.as_ref()
+    }
+
     /// Starts drawing the scene into `target`.
     pub(crate) fn begin<'e>(
         &mut self,
@@ -82,8 +88,23 @@ impl SceneTarget {
         target: &wgpu::TextureView,
         size: (u32, u32),
     ) -> wgpu::RenderPass<'e> {
-        if self.buffers.as_ref().is_none_or(|b| b.size != size) {
-            self.buffers = Some(make_buffers(gpu, self.format, size));
+        self.begin_as(gpu, encoder, target, size, self.format, true)
+    }
+
+    /// The same for a target in another format. `alone` is false if more
+    /// passes follow that belong to the scene; the last must then stop the clock.
+    pub(crate) fn begin_as<'e>(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &'e mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        size: (u32, u32),
+        format: wgpu::TextureFormat,
+        alone: bool,
+    ) -> wgpu::RenderPass<'e> {
+        let fits = |b: &Buffers| b.size == size && b.format == format;
+        if !self.buffers.as_ref().is_some_and(fits) {
+            self.buffers = Some(make_buffers(gpu, format, size));
         }
         let buffers = self.buffers.as_ref().expect("created above");
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -105,7 +126,13 @@ impl SceneTarget {
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: self.timer.as_ref().map(|t| t.pass_writes()),
+            timestamp_writes: self.timer.as_ref().map(|t| {
+                if alone {
+                    t.pass_writes()
+                } else {
+                    t.begin_writes()
+                }
+            }),
             ..Default::default()
         })
     }
@@ -147,6 +174,7 @@ fn make_buffers(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Buf
     };
     Buffers {
         size,
+        format,
         color: make("scene colour", format),
         depth: make("scene depth", DEPTH_FORMAT),
     }
@@ -204,8 +232,6 @@ impl UniformBlock {
     }
 }
 
-/// A pipeline for solid things, or for the sky behind them.
-#[allow(clippy::too_many_arguments)]
 /// What a pipeline draws, which decides how it treats depth and faces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Drawn {
@@ -221,6 +247,7 @@ pub(crate) enum Drawn {
     PlantColours,
 }
 
+/// A pipeline for the ground, the sky behind it, or plants.
 pub(crate) fn pipeline(
     gpu: &Gpu,
     format: wgpu::TextureFormat,

@@ -1,5 +1,7 @@
 # Art direction
 
+**Newer than the rest of this page (23 December 2026):** the owner chose a low-fidelity, soft and pale main look. See [research/soft-look.md](research/soft-look.md). Where the two differ, that page holds.
+
 **Requirement:** the engine must be able to produce the mood described here, from ground level to orbit. It is tested from Phase 1 onwards, not added at the end.
 
 This is drawn from a reference board of dark fantasy illustration: engraved cityscapes, woodcut and stippled prints, moonlit watercolour forests, and inked night scenes. The references are other artists' work. They guide mood and technique only; they are not stored here and are not to be copied.

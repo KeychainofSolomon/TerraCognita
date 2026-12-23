@@ -4,7 +4,7 @@
 //! patches and draws whatever it has.
 
 use crate::target::{Drawn, Lens, SceneTarget, UniformBlock, pipeline};
-use crate::{Gpu, View};
+use crate::{Gpu, GroundText, View, Way};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Vec3, Vec4};
 use tc_coords::WorldPos;
@@ -164,8 +164,7 @@ struct Globals {
     /// x: camera height above sea level, y: angle of one pixel, z and w: the planet's turn.
     misc: Vec4,
     moon: Vec4,
-    moon_at: Vec4,
-    pit: Vec4,
+    moon_count: Vec4,
     ring: Vec4,
     heights: Vec4,
     pulls: [Vec4; MAX_PULLS],
@@ -175,16 +174,30 @@ struct Globals {
     anchor: Vec4,
     /// x: seconds for what moves on water.
     ticks: Vec4,
+    sun_look: Vec4,
+    sun_pole: Vec4,
+    sun_counts: Vec4,
+    spots: [Vec4; MAX_SPOTS],
+    /// 1 for what is left out: clouds, air, what lies on the ground.
+    skip: Vec4,
+    /// What the air is made of, see air.rs, and what tint the look gives it.
+    air: [Vec4; 3],
+    air_tint: Vec4,
+    /// Sunlight on the ground for each height of the sun, then sky light.
+    day: [Vec4; 64],
     /// The wind along the ground at the camera, in m/s; w: its speed.
     breeze: Vec4,
     look: [Vec4; 8],
-    pieces: [[Vec4; 6]; MAX_PIECES],
+    moons: [[Vec4; 5]; MAX_MOONS],
     waves: [[Vec4; 3]; MAX_WAVES],
 }
 
 const MAX_WAVES: usize = 72;
-const MAX_PIECES: usize = 8;
+const MAX_MOONS: usize = 4;
+/// Bytes kept for the tables; they take about a tenth of it.
+const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
+const MAX_SPOTS: usize = 10;
 
 /// One of the waves that make up the sea.
 #[derive(Clone, Copy, Debug)]
@@ -199,41 +212,74 @@ pub struct SeaWave {
     pub phase: f32,
 }
 
-/// One piece of the moon, as it stands in the sky.
+/// One moon, as it stands in the sky.
 #[derive(Clone, Copy, Debug)]
-pub struct PieceView {
-    /// Its frame: the axes of the unbroken moon, as this piece carries them.
-    pub turn: [Vec3; 3],
-    /// The point it was broken around, in that frame, and the offset of its fractures.
-    pub point: Vec3,
-    pub offset: f32,
-    /// Where the unbroken moon's centre would be for this piece.
-    pub origin: WorldPos,
-    /// The middle of what it belongs to: the group, or itself.
-    pub about: WorldPos,
-    /// Its centre of gravity, and the radius of a ball of its size.
+pub struct MoonView {
     pub center: WorldPos,
-    pub size: f32,
-    /// Distance from its centre of gravity at which its seas settle; 0 without air.
-    pub sea_level: f32,
+    pub radius: f32,
+    /// Its frame; z points at the planet.
+    pub turn: [Vec3; 3],
+    /// Lit share of its face.
+    pub lit: f32,
+    /// Air at its ground in bar, share under water and under ice.
+    pub air: f32,
+    pub water: f32,
+    pub ice: f32,
+    /// How volcanic it is, from 0 to 1.
+    pub fire: f32,
+    /// A number of its own, so that no two moons have the same face.
+    pub seed: f32,
 }
 
-/// The moon as it stands in the sky.
-#[derive(Clone, Debug)]
-pub struct MoonView {
-    /// The middle of the pieces that stayed together.
-    pub center: WorldPos,
-    /// Radius of the unbroken moon.
-    pub radius: f32,
-    pub pieces: Vec<PieceView>,
-    /// The pit that the beam left: depth and width in metres.
-    pub pit_depth: f32,
-    pub pit_width: f32,
-    /// Strength of its light, from 0 (new) to 1 (full).
-    pub light: f32,
-    /// Axis of its orbit, and how far it has gone around, in radians.
-    pub orbit_axis: Vec3,
+/// The last of the rubble from the old moon: a faint ring.
+#[derive(Clone, Copy, Debug)]
+pub struct RubbleView {
+    pub axis: Vec3,
+    /// How far it has gone around, in radians.
     pub gone_around: f32,
+}
+
+/// The sun as it stands in the sky, besides its place and size.
+#[derive(Clone, Debug)]
+pub struct SunView {
+    /// Its colour in the middle of the disc.
+    pub color: Vec3,
+    /// From 0, quiet, to 1: many spots, flames and streamers.
+    pub activity: f32,
+    pub pole: Vec3,
+    /// For its boiling and streamers.
+    pub clock: f32,
+    /// Direction from the middle of the sun, and radius as a share of the sun's.
+    pub spots: Vec<(Vec3, f32)>,
+}
+
+/// The air, in numbers. From `tc_worldgen::heavens::air`.
+#[derive(Clone, Copy, Debug)]
+pub struct AirView {
+    /// Share of light that clear air scatters, and that ozone swallows.
+    pub clear: Vec3,
+    pub ozone: Vec3,
+    /// The layer of ozone: height of its middle, and half its thickness.
+    pub ozone_height: f32,
+    pub ozone_reach: f32,
+    pub dust: f32,
+    /// How strongly dust throws light forwards.
+    pub forward: f32,
+    pub height: f32,
+    pub dust_height: f32,
+    /// For 32 heights of the sun: light from the sun, and from the sky.
+    pub day: [(Vec3, Vec3); 32],
+}
+
+/// Parts of the picture that can be left out, to measure what each costs.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Skip {
+    pub clouds: bool,
+    pub air: bool,
+    /// What lies on the ground: its covers and their patterns.
+    pub ground: bool,
+    /// Trees, bushes, grass.
+    pub plants: bool,
 }
 
 /// Lights and water of a planet at one moment.
@@ -245,12 +291,18 @@ pub struct Conditions {
     pub sun: DVec3,
     /// Angular radius of the sun's disc as it is drawn.
     pub sun_radius: f32,
+    pub sun_look: SunView,
+    pub air: AirView,
+    pub exposure: crate::Exposure,
+    pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
     pub weather: crate::weather::WeatherView,
     /// The ground's pattern is made of squares; so many fit into the height of the picture.
     pub squares: f32,
-    pub moon: MoonView,
+    /// Greatest first.
+    pub moons: Vec<MoonView>,
+    pub rubble: RubbleView,
     /// How far the planet has turned against the stars, in radians.
     pub turn: f64,
     /// Every body that raises a tide: its direction from the planet's centre,
@@ -431,8 +483,9 @@ impl Retro {
 
 pub struct PlanetRenderer {
     globals: UniformBlock,
-    ground: wgpu::RenderPipeline,
-    sky: wgpu::RenderPipeline,
+    pipelines: Pipelines,
+    layouts: (wgpu::PipelineLayout, wgpu::PipelineLayout),
+    ground: GroundText,
     indices: wgpu::Buffer,
     index_count: u32,
     patches: Vec<Option<Patch>>,
@@ -440,11 +493,9 @@ pub struct PlanetRenderer {
     spare: Vec<wgpu::Buffer>,
     offsets: wgpu::Buffer,
     drawn: usize,
+    develop: crate::develop::Develop,
     retro: Retro,
     weather: crate::weather::WeatherMap,
-    plants: wgpu::RenderPipeline,
-    /// The same plants, drawn first without colour: see [`Drawn::PlantOutlines`].
-    plant_outlines: wgpu::RenderPipeline,
     plant_corners: wgpu::Buffer,
     plant_triangles: wgpu::Buffer,
     plant_forms: Vec<[(u32, u32, i32); 2]>,
@@ -455,6 +506,8 @@ pub struct PlanetRenderer {
     plant_places_layout: wgpu::BindGroupLayout,
     plant_places_bind: wgpu::BindGroup,
     plants_drawn: usize,
+    /// The tables of covers, zones and liquids. See tables.wgsl.
+    tables: wgpu::BindGroup,
 }
 
 fn plant_places(
@@ -494,26 +547,114 @@ fn plant_places(
     (buffer, bind)
 }
 
-impl PlanetRenderer {
-    /// `triangles` lists the corners of every triangle; all patches share it.
-    /// `ground_table` is the table of ground covers as shader text; it is
-    /// put in front of `planet.wgsl`, which draws by it.
-    pub fn new(
+/// Puts the tables of covers, zones and liquids into the graphics card's
+/// memory. The card does that itself, from the text of the table, so that
+/// nothing has to be packed by hand here.
+fn tables(gpu: &Gpu, ground_table: &str) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
+    let device = &gpu.device;
+    let label = Some("tables");
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label,
+        source: wgpu::ShaderSource::Wgsl(
+            format!(
+                "{ground_table}\n{}\n{}",
+                include_str!("tables.wgsl"),
+                include_str!("tables_fill.wgsl")
+            )
+            .into(),
+        ),
+    });
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label,
+        size: TABLES_ROOM,
+        usage: wgpu::BufferUsages::STORAGE,
+        mapped_at_creation: false,
+    });
+    let fill = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label,
+        layout: None,
+        module: &module,
+        entry_point: Some("cs_fill"),
+        compilation_options: Default::default(),
+        cache: None,
+    });
+    let bind = |layout: &wgpu::BindGroupLayout| {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label,
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        })
+    };
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&fill);
+        pass.set_bind_group(0, &bind(&fill.get_bind_group_layout(0)), &[]);
+        pass.dispatch_workgroups(1, 1, 1);
+    }
+    gpu.queue.submit([encoder.finish()]);
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label,
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }],
+    });
+    let read = bind(&layout);
+    (layout, read)
+}
+
+/// What draws the ground, the sky and the plants.
+struct Pipelines {
+    ground: wgpu::RenderPipeline,
+    sky: wgpu::RenderPipeline,
+    plants: wgpu::RenderPipeline,
+    /// The same plants, drawn first without colour: see [`Drawn::PlantOutlines`].
+    plant_outlines: wgpu::RenderPipeline,
+}
+
+impl Pipelines {
+    fn new(
         gpu: &Gpu,
-        format: wgpu::TextureFormat,
-        triangles: &[u16],
-        ground_table: &str,
-        shapes: &PlantShapes,
+        layout: &wgpu::PipelineLayout,
+        plant_layout: &wgpu::PipelineLayout,
+        ground: &GroundText,
+        way: Way,
     ) -> Self {
-        let module = gpu
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("planet"),
-                source: wgpu::ShaderSource::Wgsl(
-                    format!("{ground_table}\n{}", include_str!("planet.wgsl")).into(),
-                ),
-            });
-        let globals = UniformBlock::new(gpu, size_of::<Globals>());
+        let text = [
+            &ground.tables,
+            include_str!("tables.wgsl"),
+            &way.shader(include_str!("planet.wgsl"), ground),
+            include_str!("air.wgsl"),
+            include_str!("clouds.wgsl"),
+            include_str!("sun.wgsl"),
+            include_str!("moons.wgsl"),
+        ]
+        .join("\n");
+        let checks = wgpu::ShaderRuntimeChecks {
+            force_loop_bounding: way.guarded,
+            ..Default::default()
+        };
+        // Safety: every loop of these shaders counts up to a fixed end.
+        let module = unsafe {
+            gpu.device.create_shader_module_trusted(
+                wgpu::ShaderModuleDescriptor {
+                    label: Some("planet"),
+                    source: wgpu::ShaderSource::Wgsl(text.into()),
+                },
+                checks,
+            )
+        };
+        let light = crate::develop::LIGHT;
         let buffers = [
             Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<PatchVertex>() as u64,
@@ -529,19 +670,79 @@ impl PlanetRenderer {
                 attributes: &wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32],
             }),
         ];
+        let plant_buffers = [
+            Some(wgpu::VertexBufferLayout {
+                array_stride: 36,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3],
+            }),
+            Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<PlantInstance>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2],
+            }),
+        ];
+        let make = |stages, buffers: &[_], sky| {
+            let drawn = if sky { Drawn::Sky } else { Drawn::Solid };
+            pipeline(gpu, light, layout, &module, stages, buffers, drawn)
+        };
+        Self {
+            ground: make(("vs_ground", "fs_ground"), &buffers, false),
+            sky: make(("vs_sky", "fs_sky"), &[], true),
+            plant_outlines: pipeline(
+                gpu,
+                light,
+                plant_layout,
+                &module,
+                ("vs_plant", "fs_plant_outline"),
+                &plant_buffers,
+                Drawn::PlantOutlines,
+            ),
+            plants: pipeline(
+                gpu,
+                light,
+                plant_layout,
+                &module,
+                ("vs_plant", "fs_plant"),
+                &plant_buffers,
+                Drawn::PlantColours,
+            ),
+        }
+    }
+}
+
+impl PlanetRenderer {
+    /// Draws in another way from now on. The picture stays the same.
+    pub fn set_way(&mut self, gpu: &Gpu, way: Way) {
+        let (layout, plants) = &self.layouts;
+        self.pipelines = Pipelines::new(gpu, layout, plants, &self.ground, way);
+    }
+
+    /// `triangles` lists the corners of every triangle; all patches share it.
+    /// `ground` tells `planet.wgsl` about the covers of the ground.
+    pub fn new(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        triangles: &[u16],
+        ground: &GroundText,
+        shapes: &PlantShapes,
+    ) -> Self {
+        let globals = UniformBlock::new(gpu, size_of::<Globals>());
+        let (tables_layout, tables) = tables(gpu, &ground.tables);
         // Besides its numbers, the planet reads the weather map.
         let weather = crate::weather::WeatherMap::new(gpu);
         let layout = gpu
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("planet"),
-                bind_group_layouts: &[Some(&globals.bind_layout), Some(&weather.layout)],
+                bind_group_layouts: &[
+                    Some(&globals.bind_layout),
+                    Some(&weather.layout),
+                    None,
+                    Some(&tables_layout),
+                ],
                 immediate_size: 0,
             });
-        let make = |stages, buffers: &[_], sky| {
-            let drawn = if sky { Drawn::Sky } else { Drawn::Solid };
-            pipeline(gpu, format, &layout, &module, stages, buffers, drawn)
-        };
         // Plants also read where their patch lies, one place per patch.
         let plant_places_layout =
             gpu.device
@@ -584,21 +785,10 @@ impl PlanetRenderer {
                     Some(&globals.bind_layout),
                     Some(&weather.layout),
                     Some(&plant_places_layout),
+                    Some(&tables_layout),
                 ],
                 immediate_size: 0,
             });
-        let plant_buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: 36,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3],
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<PlantInstance>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2],
-            }),
-        ];
         // The leaf texture, with its smaller copies. Pixels stay hard-edged
         // up close, as the look asks; between copies it blends.
         let (side, sizes) = &shapes.leaves;
@@ -650,6 +840,7 @@ impl PlanetRenderer {
         );
         let (plant_places, plant_places_bind) =
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
+        let pipelines = Pipelines::new(gpu, &layout, &plant_layout, ground, Way::usual());
         let fixed = |label, contents: &[u8], usage| {
             gpu.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -659,24 +850,9 @@ impl PlanetRenderer {
                 })
         };
         Self {
-            plant_outlines: pipeline(
-                gpu,
-                format,
-                &plant_layout,
-                &module,
-                ("vs_plant", "fs_plant_outline"),
-                &plant_buffers,
-                Drawn::PlantOutlines,
-            ),
-            plants: pipeline(
-                gpu,
-                format,
-                &plant_layout,
-                &module,
-                ("vs_plant", "fs_plant"),
-                &plant_buffers,
-                Drawn::PlantColours,
-            ),
+            pipelines,
+            layouts: (layout, plant_layout),
+            ground: ground.clone(),
             plant_corners: fixed(
                 "plant corners",
                 bytemuck::cast_slice(&shapes.corners),
@@ -694,8 +870,7 @@ impl PlanetRenderer {
             plant_places_layout,
             plant_places_bind,
             plants_drawn: 0,
-            ground: make(("vs_ground", "fs_ground"), &buffers, false),
-            sky: make(("vs_sky", "fs_sky"), &[], true),
+            tables,
             indices: gpu
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -708,6 +883,7 @@ impl PlanetRenderer {
             spare: Vec::new(),
             offsets: offsets_buffer(gpu, 64),
             drawn: 0,
+            develop: crate::develop::Develop::new(gpu, format),
             retro: Retro::new(gpu, format),
             weather,
             globals,
@@ -839,28 +1015,67 @@ impl PlanetRenderer {
                 w.along.extend(shorter),
             ];
         }
-        let moon = &conditions.moon;
-        let moon_at = moon.center.relative_to(view.pos).0;
-        let mut pieces = [[Vec4::ZERO; 6]; MAX_PIECES];
+        let mut moons = [[Vec4::ZERO; 5]; MAX_MOONS];
         let sun = conditions.sun.normalize().as_vec3();
         let mut eclipse = false;
-        for (slot, p) in pieces.iter_mut().zip(&moon.pieces) {
-            let center = p.center.relative_to(view.pos).0;
+        // Moonlight comes from all moons that are up; for shading, from the
+        // middle of where it comes from. A moon counts by how large and how
+        // far lit it is. The green one, full, counts as 1.
+        let above = view.pos.0.normalize().as_vec3();
+        let mut moonlight = Vec3::ZERO;
+        let mut brightness = 0.0;
+        for (slot, m) in moons.iter_mut().zip(&conditions.moons) {
+            let center = m.center.relative_to(view.pos).0;
+            let towards = center.normalize();
             // Checking every pixel for an eclipse is only worth it near one.
-            eclipse |= center.normalize().dot(sun) > 0.985;
+            eclipse |= towards.dot(sun) > 0.985;
+            let wide = m.radius / center.length() * 152.0;
+            let up = (towards.dot(above) * 8.0 + 0.5).clamp(0.0, 1.0);
+            let light = m.lit * wide * wide * up;
+            moonlight += towards * light;
+            brightness += light;
             *slot = [
-                p.turn[0].extend(p.point.x),
-                p.turn[1].extend(p.point.y),
-                p.turn[2].extend(p.point.z),
-                p.origin.relative_to(view.pos).0.extend(p.offset),
-                p.about.relative_to(view.pos).0.extend(p.sea_level),
-                center.extend(p.size),
+                center.extend(m.radius),
+                m.turn[0].extend(m.air),
+                m.turn[1].extend(m.water),
+                m.turn[2].extend(m.ice),
+                Vec4::new(m.fire, m.seed, m.lit, 0.0),
             ];
         }
+        let moonlight = moonlight
+            .try_normalize()
+            .unwrap_or(-sun)
+            .extend(brightness.min(1.5));
         let mut pulls = [Vec4::ZERO; MAX_PULLS];
         for (slot, (towards, height)) in pulls.iter_mut().zip(&conditions.pulls) {
             *slot = towards.extend(*height);
         }
+        let look = &crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)];
+        let air = &conditions.air;
+        let skip = conditions.skip;
+        let mut day = [Vec4::ZERO; 64];
+        for (i, (sun, sky)) in air.day.iter().enumerate() {
+            day[i] = sun.extend(0.0);
+            day[i + 32] = sky.extend(0.0);
+        }
+        // Only the side of the sun that faces us needs drawing.
+        let mut spots = [Vec4::ZERO; MAX_SPOTS];
+        let mut spot_count = 0;
+        let facing = conditions.sun_look.spots.iter();
+        for (towards, size) in facing.filter(|s| s.0.dot(sun) < 0.05).take(MAX_SPOTS) {
+            spots[spot_count] = towards.extend(size.max(1.0e-4));
+            spot_count += 1;
+        }
+        // Soft edges ask for a finer pattern than hard ones.
+        let squares = match style {
+            Some(s) if s.way == 3 => conditions.squares * 2.0,
+            _ => conditions.squares,
+        };
+        // A sky so pale that it dazzles is for those who stand below it. From
+        // orbit it would hide the lands: there it keeps its hue, not its strength.
+        let from_space = (((view.pos.0.length() - radius) as f32 - 5.0e4) / 8.0e5).clamp(0.0, 1.0);
+        let below = look.air_tint();
+        let air_tint = below.lerp(below / below.max_element().max(1.0) * 0.85, from_space);
         let (turn_sin, turn_cos) = conditions.turn.rem_euclid(std::f64::consts::TAU).sin_cos();
         let globals = Globals {
             view_proj: lens.view_proj,
@@ -879,15 +1094,14 @@ impl PlanetRenderer {
                 turn_cos as f32,
                 turn_sin as f32,
             ),
-            moon: moon_at.normalize().extend(moon.light),
-            moon_at: moon_at.extend(moon.radius),
-            pit: Vec4::new(
-                moon.pit_depth,
-                moon.pit_width,
-                moon.pieces.len().min(MAX_PIECES) as f32,
+            moon: moonlight,
+            moon_count: Vec4::new(
+                conditions.moons.len().min(MAX_MOONS) as f32,
                 conditions.sky_size,
+                0.0,
+                0.0,
             ),
-            ring: moon.orbit_axis.extend(moon.gone_around),
+            ring: conditions.rubble.axis.extend(conditions.rubble.gone_around),
             heights: Vec4::new(
                 conditions.pulls.iter().map(|p| p.1).sum(),
                 conditions.clock,
@@ -895,8 +1109,25 @@ impl PlanetRenderer {
                 f32::from(u8::from(eclipse)),
             ),
             pulls,
-            look: crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)].packed(),
-            pieces,
+            sun_look: conditions
+                .sun_look
+                .color
+                .extend(conditions.sun_look.activity),
+            sun_pole: conditions.sun_look.pole.extend(conditions.sun_look.clock),
+            sun_counts: Vec4::new(spot_count as f32, conditions.weather.cloudiness, 0.0, 0.0),
+            spots,
+            skip: Vec4::from_array(
+                [skip.clouds, skip.air, skip.ground, false].map(|s| f32::from(u8::from(s))),
+            ),
+            air: [
+                air.clear.extend(air.height),
+                air.ozone.extend(air.dust_height),
+                Vec4::new(air.dust, air.forward, air.ozone_height, air.ozone_reach),
+            ],
+            air_tint: air_tint.extend(1.0),
+            day,
+            look: look.packed(),
+            moons,
             sea: Vec4::new(
                 count as f32,
                 conditions.wind,
@@ -908,7 +1139,7 @@ impl PlanetRenderer {
                 .0
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
-                .extend(size.1 as f32 / conditions.squares.max(1.0)),
+                .extend(size.1 as f32 / squares.max(1.0)),
             ticks: Vec4::new(conditions.seconds, conditions.plants_end, 0.0, 0.0),
             breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
@@ -917,11 +1148,15 @@ impl PlanetRenderer {
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));
 
         let sight = Sight::new(view, &lens, radius, conditions.highest);
-        let visible: Vec<(&Patch, &DrawPatch)> = patches
+        let mut visible: Vec<(&Patch, &DrawPatch)> = patches
             .iter()
             .filter_map(|d| Some((self.patches.get(d.slot.0)?.as_ref()?, d)))
             .filter(|(p, _)| sight.reaches(p))
             .collect();
+        // Nearest first: land that hides other land then saves the work of colouring it.
+        visible.sort_by_cached_key(|(p, _)| {
+            (p.center.0.distance(view.pos.0) - p.reach).max(0.0) as u64
+        });
         self.drawn = visible.len();
         let offsets: Vec<PatchInstance> = visible
             .iter()
@@ -943,7 +1178,8 @@ impl PlanetRenderer {
             .iter()
             .map(|(p, _)| *p)
             .filter(|p| {
-                p.plants.is_some()
+                !conditions.skip.plants
+                    && p.plants.is_some()
                     && p.center.relative_to(view.pos).0.length() as f64 - p.reach
                         < f64::from(conditions.plants_end)
             })
@@ -966,15 +1202,13 @@ impl PlanetRenderer {
         self.plant_calls = 0;
 
         {
-            let first = match (&small, &self.retro.small) {
-                (Some(_), Some((_, view, _))) => view,
-                _ => target,
-            };
-            let mut pass = scene.begin(gpu, encoder, first, size);
+            let light = self.develop.prepare(gpu, size);
+            let mut pass = scene.begin_as(gpu, encoder, light, size, crate::develop::LIGHT, false);
             pass.set_bind_group(0, &self.globals.bind, &[]);
             pass.set_bind_group(1, &self.weather.bind, &[]);
+            pass.set_bind_group(3, &self.tables, &[]);
             if !visible.is_empty() {
-                pass.set_pipeline(&self.ground);
+                pass.set_pipeline(&self.pipelines.ground);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
                 for (i, (p, _)) in (0u32..).zip(&visible) {
@@ -990,9 +1224,9 @@ impl PlanetRenderer {
                     break;
                 }
                 pass.set_pipeline(if colours {
-                    &self.plants
+                    &self.pipelines.plants
                 } else {
-                    &self.plant_outlines
+                    &self.pipelines.plant_outlines
                 });
                 pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(0, self.plant_corners.slice(..));
@@ -1018,9 +1252,27 @@ impl PlanetRenderer {
                     }
                 }
             }
-            pass.set_pipeline(&self.sky);
+            pass.set_pipeline(&self.pipelines.sky);
             pass.draw(0..3, 0..1);
         }
+        let first = match (&small, &self.retro.small) {
+            (Some(_), Some((_, view, _))) => view,
+            _ => target,
+        };
+        // Against black space the eye would open wide and bleach the planet.
+        let high = (view.pos.0.length() - radius) as f32;
+        let mut exposure = conditions.exposure;
+        exposure.adapt *= 1.0 - ((high - 5.0e4) / 4.0e5).clamp(0.0, 1.0);
+        exposure.glow *= 1.0 - 0.75 * from_space;
+        self.develop.run(
+            gpu,
+            encoder,
+            first,
+            look,
+            exposure,
+            conditions.seconds,
+            scene.timer(),
+        );
         scene.finish(encoder);
         if let (Some(_), Some((_, _, bind))) = (&small, &self.retro.small) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

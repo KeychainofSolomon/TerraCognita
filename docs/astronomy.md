@@ -1,0 +1,278 @@
+# Astronomy and light
+
+Plan, log and results of the astronomical line. Rules and file ownership: `working-together.md`.
+
+**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. The great moon A is green, with forests; see "Air on the moons". Built so far: the sun's history and look, and steps 1 and 2 of the light (true brightness, true air). The moons of today are built as well (see below). The rest is planned.
+
+## Changed by the owner today
+
+1. **The moons come closer in** than the 354,400 km written in `working-together.md`.
+2. **The builders are ancient.**
+3. **This line also tells the sun's history.**
+4. **This line also draws the sun, and brings lighting as a whole up to date.** This changes the split of files; see "Needed from the planetary line".
+
+## The shared clock
+
+Years since the world began; today is 4,540 million. Proposed, for the planetary line to answer here:
+
+| Event | Million years since the beginning | Before today |
+|---|---|---|
+| World and moon formed | 0 | 4,540 |
+| First crust | 150 | 4,390 |
+| Seas | 250 | 4,290 |
+| Supercontinent whole; the builders | about 4,285 to 4,290 | 250 to 255 |
+| The moon breaks | 4,290 | 250 |
+| The two falls; the builders end | within 0.1 of the break | 250 |
+| Moons round, ring thin, first life there | 4,300 to 4,400 | 240 to 140 |
+| Today | 4,540 | 0 |
+
+The builders must be this old for two reasons: their cities have to ride drifting continents apart, and life on the moons needs time after the break.
+
+**Answer of the planetary line, 23 December 2026: agreed.** The plates have no history yet: they give today's boundaries, speeds and the trails of hot spots (44 million years long), and nothing they say contradicts this clock. When the plates are told through time, they will start from one continent at 250 to 255 million years before today and drift to today's map, so that the builders' cities ride apart. Two things follow for that step and are noted in the roadmap: at today's plate speeds (0.3 to 90 mm a year) 250 million years is ample to open oceans; and first crust at 150 and seas at 250 million years leave the early world to be told later, with nothing built on it yet.
+
+`Subsystem::Sun = 14` exists since 0.24.0. Moving the sun to it changes the sun's look, so that is left to this line.
+
+## The moons of today
+
+**Built, 23 December 2026**, in `heavens.rs` (numbers) and `moons.wgsl` (looks). True sizes and distances:
+
+| Moon | Share of old moon | Radius | Distance | Month | Width in the sky | Tide on open sea |
+|---|---|---|---|---|---|---|
+| **A**, green: seas, algae, forests | 50% | 1,379 km | 210,000 km | 11.1 days | 0.75° | 1.10 m |
+| **B**, fire: sulphur, lava, plumes | 10% | 806 km | 90,000 km | 3.1 days | 1.03° | 2.78 m |
+| **C**, the follower, shares A's orbit, a sixth ahead: dust and craters | 8% | 749 km | 210,000 km | 11.1 days | 0.41° | 0.18 m |
+| **D**, the far one, tilted 16° and oval: cracked ice | 6% | 680 km | 600,000 km | 53.5 days | 0.13° | 0.01 m |
+| Lost: fell, flew off, or faint ring | 26% | | | | | |
+
+Earth's moon is 0.52° wide and raises 0.36 m.
+
+**The first proposal did not hold.** It had B with 22% at 132,000 km, C with 14%, and D with 9% at 300,000 km. A simulation in which sun, planet and moons all pull at each other lost a moon within a year. Of what was tried after that:
+
+- B must be light and near. With at most 15% of the old moon, at 75,000 to 120,000 km, 94 of 96 families lasted the 400 years they were tried for.
+- B in step with A (two turns for one, or three) did not last. So the step that was to keep it warm is gone; see problem 1.
+- D must stand far out. At 500,000 km it was lost after 7,089 years; at 600,000 km it stayed.
+- The family above, and a variant of it, lasted **300,000 years**, the longest run made. That is not proof for 250 million.
+
+In that run A stayed between 208,000 and 211,000 km, B 88,000 to 92,000, C 204,000 to 215,000, D 577,000 to 649,000. C wandered between 40° and 84° ahead of A. No two came nearer than 112,000 km. The program draws fixed ovals instead; a test repeats sixty years of the simulation.
+## Problems found, and what is proposed
+
+**1. Volcanoes.** The heat from kneading falls steeply with distance. B, at 90,000 km on an orbit 1.8% oval, gets about 0.23 watts per square metre with its own heat; Earth gives off 0.09, Io about 2.5. So B is some two and a half times as fiery as Earth, a tenth of Io. A, C and D are quiet.
+
+**This cannot last, and is not solved.** Kneading also makes the orbit round. At this heat B's orbit would be round in roughly 200,000 years, and B cold, unless something keeps stretching it. In step with A it could be kept oval, but such families did not hold together. Until a better answer is found, today is a **hot spell**: something stretched B's orbit not long ago, and between such spells it is dark. That is chosen, not worked out.
+
+**2. How the pieces got there.** To be torn apart, the moon must pass within about 18,400 km of the planet's centre. Left alone, the pieces settle near 37,000 km. Tides then push them outward, and 250 million years is enough to reach the distances above. But the push is paid for by the planet's spin.
+
+**3. The day was short.** If the spin alone paid, the day just after the break was about **9 hours**. D cannot have been pushed as far as 600,000 km by tides; it was thrown there. If the sun's pull paid part, it was longer. This matters to weather (more belts, smaller storms) and to the builders. To be settled by simulation.
+
+**4. Why the orbit went wrong.** The sun can draw an orbit out this far only if it stands steeply on the plane of the planet's own orbit, about 75° or more. Earth's moon stands at 5°. So this moon must have been tipped early in its life. That is allowed, but chosen.
+
+**5. The break itself may end the builders.** At 18,400 km the whole moon raises the sea by up to about 3 km at each pass. It would drown most coasts and plains before anything falls. The two falls would then be the last blow, not the only one.
+
+**6. What fell.** Two bodies of about 30 and 40 km make basins of some 240 and 310 km, as `world-theory.md` asks. They would end harvests and most large life, not all life. A body near 190 km would boil off the upper sea; near 440 km, all of it. So the two must be small pieces, far smaller than the lesser moons.
+
+**7. Air.** Worked through since, and stricter than first written here. See "Air on the moons" below.
+
+**8. Tides today** reach 4.1 m in open sea when all moons and the sun line up, against half a metre on Earth. `[tides] strength` now stands at 1.0, the true value.
+
+## Air on the moons: answers to `research/moon-air.md`
+
+The owner's idea, "air is being made as fast as it's lost", was worked through. **It holds, on one condition.** First estimates: ground at 270 K, above it air of one even temperature, nitrogen, loss by warmth alone.
+
+**1. How cold must the top of A's air be?** This decides everything.
+
+| Top of the air | Loss at a quarter of a bar |
+|---|---|
+| 150 K | 5 kg a second |
+| 165 K | 200 kg a second |
+| 180 K and warmer | The air streams away: 5,000 to 20,000 kg a second |
+
+The best that nature shows near the sun, with air almost wholly of carbon dioxide, is about 220 K on Mars and 250 K on Venus. So a few percent of carbon dioxide are **not** enough: A would be in the fast case, and its vents could not keep up.
+
+**If something holds the top at 165 K, the balance is real.** A's vents would give perhaps 100 to 300 kg a second. Loss grows a little faster than the air's thickness, so the air settles by itself at about 0.15 to 0.35 bar: thin as on high mountains. That is the owner's balance, and it repairs itself.
+
+**2. Shelter.** With a magnetic tail like Earth's, A spends about 25% of its orbit inside it, B about 42%.
+
+**3. The shared ring of gas.** Weak. Sunlight charges the lost gas, and it is swept off, in weeks; A would need years to gather it up again. It gets back about 1%. It may glow faintly, but it does not feed C.
+
+**4. May A be volcanic?** Mildly. With an orbit 4 to 8% oval (today's is 0.3%, so it is quiet) its heat is 0.01 to 0.04 watts per square metre, up to nearly half of Earth's. The tide can pay for that only if the planet's seas brake it well. B stays the fiery one.
+
+**5. Water.** If the air is cold enough at middle height to freeze water out, as on Earth, A loses centimetres in 250 million years. If not, some 40 m. The seas survive either way.
+
+**B cannot keep air** at any temperature tried, from 130 K up: only what its plumes renew.
+
+**Decided by the owner, 23 December 2026: A is green, with seas, algae and forests.** Physics alone would give A about a hundredth of a bar, as our own Moon once had. So one exception is made, and stated: **a high haze, given off by A's living things, keeps the top of its air at about 165 K.** All else follows from the sums above: thin mountain air of 0.15 to 0.35 bar, and a deep hazy sky.
+
+**What the forests do.** They cannot hold the air in by standing over it: a canopy is some hundred metres up, and air is lost thousands of kilometres higher. They keep it in other ways:
+
+- *They feed the haze.* Trees on Earth give off vapours that sunlight turns into blue haze; the algae of the seas do the like. Forest and sea hold the lid together. On Earth such haze stays low; that A's reaches the top is part of the exception.
+- *They keep the water.* Shade, damp air under the canopy, and rain used again and again keep water low, where it cannot be split and lost.
+- *They make the oxygen.*
+- *They also work against it.* They eat carbon dioxide, which cools the top as well. Too much forest thins the lid. So forest, vents and haze hold each other in balance, as the owner wished.
+
+If the living things die, the lid warms and the air is lost.
+
+**How they would look.** At an eighth of Earth's weight a trunk can carry far more, and water climbs far higher. Trees several times as tall as Earth's are reasonable (a guess, not worked out).
+
+## How the moons are drawn
+
+One code for all four; their numbers decide. The green moon has seas with drawn-out algae, forests near water, deserts inland, clouds, and a haze that reaches past its edge and glows as a ring with the sun behind it. The fire moon's lava glows at night, and its largest volcanoes throw fountains that show at the edge. In the planet's shadow a moon turns red.
+
+**Moonlight** on the ground comes from all moons that are up, added together, from the middle of where they stand.
+
+**Cost, on a software renderer at 1280 x 720:** a moon that fills the whole picture adds about 40 ms to 100. In an ordinary view it covers a few thousandths of the sky, and elsewhere a pixel is done after one comparison for each moon. Not measured on the development PC.
+
+**Still weak.** From the ground, in the soft look, the moons are only some 25 dots wide, and the green one shows as a plain pale ball. Shading uses one light for all moons, so things never have two moon shades. A moon does not darken another. No landing on them yet.
+
+## The sun through time
+
+Built in `crates/worldgen/src/heavens/sun.rs`.
+
+| | At the beginning | Today |
+|---|---|---|
+| Light and warmth | 72% | 100% |
+| Radius | 89% | 100% |
+| Surface | 5,620 K | 5,772 K |
+| One turn at its equator | 3.5 days | 24.5 days |
+| X-rays and hard ultraviolet | about 120 times | 1 |
+
+- `Sun::at_age(years)` gives the table's numbers for any age.
+- `Sun::activity(clock)` says how spotted it is, in cycles of about eleven years.
+- `Sun::spots(clock, turn, tilt)` lists its spots, which are born, turn with the sun and fade.
+
+**For the climate:** at 72% light, a planet with today's air would freeze over. Earth did not, most likely because of thicker greenhouse gas. The planetary line needs an answer to this.
+
+Established: the brightening (Gough 1981), the slowing (Skumanich 1972), the fading of hard light (Ribas and others 2005). Fitted: the radius. Simplified: the first hundred million years, and a sun that stands upright.
+
+## The sun's new look
+
+In its own file, `crates/render/src/sun.wgsl`. A disc that burns orange towards its edge, boiling cells, sunspots, arches of red gas on the rim, and a corona that is drawn out at the equator in quiet years and stands all round in busy ones. By day the lit air drowns the corona, as it should.
+
+**Cost.** A pixel far from the sun is done after one comparison. On a software renderer at 1280 x 720 the whole sky took 68 to 73 ms with it and 69 without in the normal view, so no difference can be told; through the telescope 78 to 84 against 71. Not measured on the development PC.
+
+**Still weak.** From the ground the sun is small and its new detail barely shows. Spots have their true size on the disc, and show only through the telescope or on a low sun. The colour does not follow `at_age` yet.
+
+## Light as a whole
+
+**What was missing at the start.** Nothing casts a shadow except clouds and moons. Colours are cut off at white, so nothing can be brighter than paper. The air's colour is mixed by hand. Light from the sky is one flat value.
+
+**Which example to follow.**
+
+| | Fits us | Does not |
+|---|---|---|
+| **Star Citizen** | One moving sun over whole planets, real air, orbit to ground | Its ray-traced bounce light: too dear for our budget |
+| **Spyro Reignited** | Colour: warm light, coloured shade, clear shapes | Levels lit by hand, one at a time. We have a planet and a moving sun |
+| **Astroneer** | Closest in kind: planets, day and night, little or no texture, so light, shape and colour carry the picture | Softer and friendlier than our art direction |
+
+**Proposed: Star Citizen's method without ray tracing, Astroneer's economy, Spyro's colour in the shade.** The two-ink rule of `art-direction.md` stays in charge of the final look.
+
+| Step | What one sees | Budget on the PC |
+|---|---|---|
+| 1. Real brightness | The sun and lava truly glare and bloom; eyes adapt from cave to noon | 0.5 ms |
+| 2. Real air | Blue noon, red dusk and blue distance from one formula, from ground to orbit. It follows the sun's age and colour | 0.5 ms |
+| 3. Sun and moon shadows | Mountains throw shade across valleys; trees and rocks stand on the ground | 2.0 ms |
+| 4. Light from sky and ground | Blue shade, warm bounce off sand, dark hollows | 1.0 ms |
+| 5. Shafts of light | Sunbeams through cloud and mist | 0.5 ms |
+
+Together 4.5 ms. `world-theory.md` allows 2.0 for shadows and 2.5 for sky, air and weather; clouds already use part of the latter, so step 4 or 5 may have to draw on the reserve of 2.2. **These are targets, not measurements.** Each step is measured on the PC before the next begins, and each can be switched off.
+
+### Steps 1 and 2: built, 23 December 2026
+
+**Air.** `crates/worldgen/src/heavens/air.rs` holds the formulas and their tests, `crates/render/src/air.wgsl` follows them for each pixel. Nothing is painted by hand any more: blue noon, red low sun, blue distance and the blue edge seen from orbit all come from how air scatters light. `Air::table` says how much sun and sky light reach the ground for each height of the sun; ground, sea and clouds read it, so an evening turns all of them gold together.
+
+**True brightness.** The scene is drawn with light that may be far brighter than white. `develop.rs` and `develop.wgsl` turn it into a picture: a glow around what dazzles, eyes that adapt within about a second, and bright fire that goes from orange to yellow to white. The grade of `look.rs` comes last and is unchanged. The looks now tint the natural sky by their `air_day`; `air_dusk` is no longer used.
+
+**Settings:** `[light] glow` and `[light] eyes`; 0 switches either off.
+
+**For the planetary line:** `air_color` and `grade` are gone. Use `day_at(sine of the sun's height)` for light on a surface, `haze_color(up, dir)` for mist, and `air_seen(from, dir, reach, steps)` for the sky in a direction. Colours that a shader returns may exceed 1.
+
+**Cost, on a software renderer, whole picture against the version before:** from no difference to about 20% more in most views; from orbit about 55 to 65% more, but part of that is the new clouds, which were joined in between. Not measured on the development PC; this must be done before step 3. The budget is 1.0 ms for both steps.
+
+**Tested:** air's length along a slanting ray against the known value; blue by day and red at dusk; no more light arrives than the sun sends; light grows with the sun's height.
+
+**Established:** scattering by clear air and dust, ozone. **A reasoned guess:** light scattered more than once. **Chosen for the look:** air drawn 14 km high instead of 8; shade darker than in truth (0.45); from orbit part of the blue veil over land is left out, so that the lands keep their colours.
+
+**Dusk, better the same day.** Two causes. Ozone was mixed evenly into the air; it is now a layer high up, as in nature. A test holds the sky overhead blue and the west red with the sun 2, 4 and 6 degrees down. In the picture that alone changed little: the colours were right but too dark to be seen as colours. The eye now opens further in the dark (up to 2.6 times, was 1.55), which also makes the night a deeper blue with more stars.
+
+**Still weak:** high up, the dusk sky is still a little pale. The eye's adapting has not been judged in motion.
+
+### First benchmark on the development PC, 23 December 2026
+
+Version number 0.16.1, 1600 x 900. That number belongs both to the main line and to this branch joined with it, so **it is not known whether the new light is in these figures**.
+
+| Graphics card, average | Direct3D 12 | Vulkan |
+|---|---|---|
+| Landing | 13.1 ms | 11.2 ms |
+| Car | 21.9 ms | 16.8 ms |
+| Low jet | 24.8 ms | 19.4 ms |
+| Stormy sea | 5.5 ms | 5.5 ms |
+
+One frame may take 16.7 ms. In 0.5.0 the car took 1.3 ms, in 0.9.0 3.9 ms.
+
+**Done about it:**
+
+- *Nearest land first.* Patches were drawn in no order, so land was coloured and then hidden by nearer land. On the software renderer this saves 40% in the car and 27% in the jet. The picture does not change.
+- *The benchmark now says what costs what.* At the end of the flight it leaves out one thing at a time: clouds, air, what lies on the ground, glow; and draws one small picture.
+
+**Suspected, to be settled by that list, and for the planetary line:** `land_color` copies the whole table of covers for every pixel (`var layers = LAYERS`), which may explain why Direct3D 12 is slower than Vulkan; some six million triangles are sent for 1.4 million pixels.
+
+### Second benchmark on the development PC, 23 December 2026
+
+Version 0.21.1 joined with this branch: new light, soft look, painted clouds, four moons, sixteen kinds of tree. 1600 x 900.
+
+| Graphics card, average (first benchmark) | Direct3D 12 | Vulkan |
+|---|---|---|
+| Landing | 8.7 ms (13.1) | 3.9 ms (11.2) |
+| Car | 5.0 ms (21.9) | 2.7 ms (16.8) |
+| Low jet | 10.8 ms (24.8) | 4.5 ms (19.4) |
+| Stormy sea | 2.8 ms (5.5) | 2.5 ms (5.5) |
+
+**The frame fits again**, in 16.7 ms with room to spare. What costs what, at the end of the jet's flight:
+
+| | Direct3D 12 | Vulkan |
+|---|---|---|
+| Everything | 11.35 ms | 4.52 ms |
+| What lies on the ground | 9.00 ms | 2.22 ms |
+| Clouds | 0.71 ms | 0.53 ms |
+| Air | 0.32 ms | 0.28 ms |
+| Glow | 0.08 ms | nothing measurable |
+| All pixels instead of 448 lines | 11.1 ms more | 4.7 ms more |
+
+Clouds, air and glow together stay near 1 ms. The ground was four times as dear on Direct3D 12 as on Vulkan.
+
+**First try, and it was no improvement.** Each pixel made its own copy of the whole table of covers. The tables were put into the card's memory instead, where a pixel reads only the rows it needs. On the software renderer that was 15 to 25% faster. On the development PC (third benchmark):
+
+| What lies on the ground | Own copy | In memory |
+|---|---|---|
+| Direct3D 12 | 9.00 ms | 7.61 ms |
+| Vulkan | 2.22 ms | 4.21 ms |
+
+A little better on one, much worse on the other. **Lesson: the software renderer says nothing about how a real card likes to read a table.** An earlier note here blamed an old shader compiler on Direct3D; that was wrong, the program uses the new one.
+
+**Now the card is asked.** `ways.rs` lists six ways to say the same thing: tables copied or in memory; the sums over all covers as loops or written out row by row (`ground::shader_sums`); with or without the guard against endless loops that the graphics library adds, which may keep the compiler from unrolling them. A test holds that all six draw the same picture. The benchmark times all six on both systems, after the journey. Until it has answered, the first way, own copies, is in use.
+
+For the planetary line: `planet.wgsl` reads tables as `tables.layers[i]` and so on. A function that does so needs a line `// Reads: layers.` before its first use, and the two sums between the marks `[amounts` and `[seats` must stay the same as in `ground::shader_sums`; the test finds it if not.
+
+Longest single frames were 24 ms on Direct3D 12 and 30 ms on Vulkan: rare hitches, cause not looked for yet.
+
+**The main look is now the soft one**, 448 lines high: see `research/soft-look.md`. It holds a request for the planetary line: rivers, cliffs and canyons.
+
+## Order of work
+
+1. Real brightness, then real air. *(Built.)*
+2. The moons of today, checked by simulation. *(Built.)* Then a simulation of the break.
+3. Moons through time, tides and the length of the day.
+4. Shadows, then light from the sky.
+5. What fell; heat and air of each moon.
+6. Shafts of light.
+
+## Needed from the planetary line
+
+- An answer to the clock above.
+- **Leave the lighting code to this line**: `fs_sky`, `air_color`, `grade` and `sun_share` in `planet.wgsl`, the new `sun.wgsl`, and later shadows. If work is under way there, say so here first.
+- Merge soon: this branch touches `planet.wgsl`, `render/src/planet.rs`, `render/src/lib.rs` and `app/src/planet.rs`, in few and small places.
+- A `Subsystem` entry for the sun. Until then it borrows a far corner of the moon's.
+- To know: `[tides] strength` is now 1.0. `[moon]` lost its settings for the strike; old files still load.
+
+## Not checked
+
+The moons' orbits beyond 300,000 years; what keeps the fire moon's orbit oval; air loss beyond a first estimate; anything on the development PC or on Direct3D 12.

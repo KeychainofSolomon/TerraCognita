@@ -809,23 +809,92 @@ pub fn shader_table() -> String {
         "// Written by ground.rs when the program starts. Do not change it here.\n\
          const LOW_COUNT = {}u;\nconst LOW = {};\n\
          const HIGH_COUNT = {}u;\nconst HIGH = {};\n\
+         const RANGE_COUNT = {}u;\n\
          const RANGES = array<Range, {}>(\n{}\n);\n\
          const LAYER_COUNT = {}u;\n\
          const LAYERS = array<Layer, {}>(\n{}\n);\n\
+         const ZONED_COUNT = {}u;\n\
          const ZONED = array<array<vec3f, 5>, {}>(\n{}\n);\n{}",
         low.len(),
         list(&low),
         high.len(),
         list(&high),
         ranges.len(),
+        ranges.len(),
         ranges.join("\n"),
         layers.len(),
         layers.len(),
         layers.join("\n"),
         zoned.len(),
+        zoned.len(),
         zoned.join("\n"),
         liquid::shader_table(),
     )
+}
+
+/// The two sums that every pixel of ground does over the whole table, written
+/// out row by row, with the numbers in them: first the amounts, then the seats.
+/// The same sums stand as loops in `planet.wgsl`, between the same marks.
+pub fn shader_sums() -> (String, String) {
+    let mut amounts = String::new();
+    let mut wooded = "0.0".to_string();
+    for (i, l) in LAYERS.iter().enumerate() {
+        let mut product = format!("{:?}", l.most);
+        for r in l.ranges {
+            let x = format!("at[{}]", r.axis as u32);
+            product += &format!(
+                " * smoothstep({:?}, {:?}, {x}) * (1.0 - smoothstep({:?}, {:?}, {x}))",
+                r.from, r.full, r.until, r.gone
+            );
+        }
+        amounts += &format!("    amounts[{i}] = {product};\n");
+        if l.spread != Spread::Single {
+            amounts += &format!("    total += amounts[{i}];\n");
+        }
+        if l.stand == Stand::Trees {
+            wooded += &format!(" + amounts[{i}]");
+        }
+    }
+    amounts += &format!("    var wooded = {wooded};\n");
+    let (low, high) = seated();
+    let mut seats = "    var last_edge = 0.0;\n".to_string();
+    for i in low {
+        let edge = LAYERS[i].edge;
+        seats += &format!(
+            "    starts[{i}] = edge_low;
+    if (amounts[{i}] >= 0.002) {{
+        edge_low += amounts[{i}] * fit;
+        rims[{i}] = vec2f(0.0, {edge:?});
+        if (last < 99u) {{
+            let softer = max({edge:?}, last_edge);
+            rims[last].y = softer;
+            rims[{i}].x = softer;
+        }}
+        last = {i}u;
+        last_edge = {edge:?};
+    }}\n"
+        );
+    }
+    seats += "    var edge_high = 1.0;\n    last = 99u;\n";
+    for i in high {
+        let edge = LAYERS[i].edge;
+        seats += &format!(
+            "    starts[{i}] = edge_high;
+    if (amounts[{i}] >= 0.002) {{
+        edge_high -= amounts[{i}] * fit;
+        starts[{i}] = edge_high;
+        rims[{i}] = vec2f({edge:?}, 0.0);
+        if (last < 99u) {{
+            let softer = max({edge:?}, last_edge);
+            rims[last].x = softer;
+            rims[{i}].y = softer;
+        }}
+        last = {i}u;
+        last_edge = {edge:?};
+    }}\n"
+        );
+    }
+    (amounts, seats)
 }
 
 #[cfg(test)]

@@ -21,7 +21,8 @@ CONTROLS
   Z                         telescope; the mouse wheel then brings things closer
   H                         one hour later
   L                         next look: eight art directions for colour and light
-  K                         retro look: four attempts in turn, then off
+  K                         small picture: five styles in turn, then off. The
+                            program starts with the first, "Soft, 2005"
   T                         switch between planet and test scene
   P                         show the precision problem (test scene)
   V                         match the monitor's refresh rate, on or off
@@ -34,12 +35,15 @@ Time runs sixty times faster than in reality: a day takes 24 minutes.
 The panel has a slider for that, buttons to skip ahead, and buttons that
 find the next eclipse of the sun or of the moon.
 
-The moon is broken. Its large pieces travel together and circle each
-other; two went their own way and come by every few months. Look at
-them with the telescope (Z): the cut faces show the moon's inside, and
-its seas have crept onto them.
+The old moon came apart long ago. Four lesser moons are left:
+  the green moon   seas, algae and forests under a deep haze
+  the fire moon    near and quick; its volcanoes glow on the night side
+  the follower     grey and cratered; shares the green moon's path
+  the far moon     small, of cracked ice, on a tilted path of its own
+Look at them with the telescope (Z). The panel says where each one is.
 
-The sea rises and falls with the moon. On a beach, speed time up and
+The sea rises and falls with the moons, up to four metres when they
+stand in line. On a beach, speed time up and
 watch the waterline move.
 
 Sun and moon are drawn four times larger than they are. Set "size" under

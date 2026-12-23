@@ -2,6 +2,22 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.24.0: the astronomical line joined
+
+On 23 December 2026 the owner reported the `astronomy` branch pushed and asked for it to be checked. It was: 24 commits ahead of `main`, all by the project's one author, already joined with `main` up to 0.23.1, its build green.
+
+**Joined.** It brings, by its own account (`docs/astronomy.md`, `docs/research/soft-look.md`): the sun's history and look; true brightness and true air, with the picture developed afterwards (`develop.rs`); the moons of today as four bodies; the soft look, which draws the scene at 448 lines; the ground's tables in the card's memory (`tables.wgsl`), with six ways of drawing the ground that the benchmark times (`ways.rs`); patches drawn nearest first; a benchmark stretch without plants. The drawing code is split into `air.wgsl`, `clouds.wgsl`, `sun.wgsl` and `moons.wgsl`.
+
+**Where the two lines met:** only in what 0.23.2 changed. Plants keep their two passes, now built inside the other line's `Pipelines`; `fs_plant` takes its light from `lamps_at`, as that line asked, and keeps its `// Reads: layers.` line.
+
+**Done for that line:** `Subsystem::Sun = 14`; an answer to its clock, written into `docs/astronomy.md`.
+
+**Checks:** fmt, clippy, all tests with a graphics card required (worldgen now 60 tests), the windowed self-test.
+
+**Not checked:** any picture of the joined program. That plants look as before under the new light is unseen. Nothing of that line's own work was tested here beyond its tests passing.
+
+**Not joined: the `lighting` branch** (shadows of plants and land, mist with shafts, bark, a new sky). It left `astronomy` before that line's last five commits and lacks 0.23.2; its own note asks for a benchmark before it enters `main`.
+
 ## 0.23.2: plants cheaper, the picture unchanged
 
 Asked on 23 December 2026: "ways to optimise without sacrificing aesthetic?" Five were named; the user agreed to all, and to these two first.

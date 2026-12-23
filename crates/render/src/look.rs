@@ -32,9 +32,18 @@ pub struct Look {
     pub accent_from: f32,
     /// Grain, as of paper or print. 0: none.
     pub grain: f32,
+    /// The glow: its strength, and the brightness from which things glow.
+    /// White paper in the sun is about 2.
+    pub glow: [f32; 2],
+    /// 0: the sky darkens with height, as it does in truth. 1: on a mountain
+    /// it is as pale as by the sea.
+    pub low_sky: f32,
 }
 
-pub const LOOKS: [Look; 8] = [
+/// Only what dazzles glows.
+const GLARE: [f32; 2] = [0.16, 1.1];
+
+pub const LOOKS: [Look; 9] = [
     Look {
         name: "As built",
         sun: [2.05, 1.78, 1.42],
@@ -53,6 +62,8 @@ pub const LOOKS: [Look; 8] = [
         black: 0.0,
         accent_from: 0.0,
         grain: 0.0,
+        glow: GLARE,
+        low_sky: 0.0,
     },
     // Cool, pale and soft; the moon does much of the lighting.
     Look {
@@ -73,6 +84,8 @@ pub const LOOKS: [Look; 8] = [
         black: 0.0,
         accent_from: 0.0,
         grain: 0.0,
+        glow: GLARE,
+        low_sky: 0.0,
     },
     // Nearly one colour: tone carries the picture, as in a print.
     Look {
@@ -93,6 +106,8 @@ pub const LOOKS: [Look; 8] = [
         black: 0.004,
         accent_from: 0.0,
         grain: 0.10,
+        glow: GLARE,
+        low_sky: 0.0,
     },
     // Deep shadows and few, rich colours; warm light against cool shade.
     Look {
@@ -113,6 +128,8 @@ pub const LOOKS: [Look; 8] = [
         black: 0.0,
         accent_from: 0.0,
         grain: 0.0,
+        glow: GLARE,
+        low_sky: 0.0,
     },
     // The three below follow one rule from the reference board: black is the
     // largest area, one dark colour fills the shade, and a single opposing
@@ -135,6 +152,8 @@ pub const LOOKS: [Look; 8] = [
         black: 0.012,
         accent_from: 0.30,
         grain: 0.10,
+        glow: GLARE,
+        low_sky: 0.0,
     },
     Look {
         name: "Black forest, amber light",
@@ -154,6 +173,8 @@ pub const LOOKS: [Look; 8] = [
         black: 0.010,
         accent_from: 0.42,
         grain: 0.16,
+        glow: GLARE,
+        low_sky: 0.0,
     },
     Look {
         name: "Teal glade, gold light",
@@ -173,6 +194,8 @@ pub const LOOKS: [Look; 8] = [
         black: 0.004,
         accent_from: 0.45,
         grain: 0.05,
+        glow: GLARE,
+        low_sky: 0.0,
     },
     // One strong cast of colour over everything, rich and sunlit, with deep
     // shade and a bright, hazy sky. Made for the retro look.
@@ -194,10 +217,42 @@ pub const LOOKS: [Look; 8] = [
         black: 0.006,
         accent_from: 0.35,
         grain: 0.0,
+        glow: GLARE,
+        low_sky: 0.0,
+    },
+    // A wide, quiet land under a pale sky. Little colour, thick air, and a sky
+    // so bright that it spills over the dark edges of whatever stands before
+    // it. After the light of adventure games of 2005, made for the soft look.
+    Look {
+        name: "Bleached vale",
+        sun: [2.70, 2.55, 1.95],
+        moon: [0.08, 0.12, 0.13],
+        air_day: [0.66, 0.74, 0.50],
+        air_dusk: [0.45, 0.30, 0.16],
+        air_night: [0.007, 0.012, 0.014],
+        mist: 2.2,
+        exposure: 1.12,
+        contrast: 1.10,
+        saturation: 0.72,
+        lift: 0.006,
+        shadows: [0.80, 1.02, 0.90],
+        highlights: [1.02, 1.04, 0.94],
+        mono: 0.10,
+        black: 0.0,
+        accent_from: 0.35,
+        grain: 0.0,
+        glow: [0.20, 0.42],
+        low_sky: 0.8,
     },
 ];
 
 impl Look {
+    /// The tint this look gives the sky, compared with the first look, whose
+    /// sky has its natural colour.
+    pub(crate) fn air_tint(&self) -> glam::Vec3 {
+        (glam::Vec3::from(self.air_day) / glam::Vec3::from(LOOKS[0].air_day)).powf(0.8)
+    }
+
     /// The numbers as the drawing code reads them.
     pub(crate) fn packed(&self) -> [glam::Vec4; 8] {
         let v = |c: [f32; 3], w: f32| glam::Vec4::new(c[0], c[1], c[2], w);
@@ -206,7 +261,7 @@ impl Look {
             v(self.moon, self.grain),
             v(self.air_day, self.black),
             v(self.air_dusk, self.accent_from),
-            v(self.air_night, 0.0),
+            v(self.air_night, self.low_sky),
             glam::Vec4::new(self.exposure, self.contrast, self.saturation, self.lift),
             v(self.shadows, self.mono),
             v(self.highlights, 0.0),
@@ -222,6 +277,7 @@ pub struct RetroStyle {
     /// Height of the small picture, in lines.
     pub lines: u32,
     /// 0: few steps per colour channel. 1: two colours. 2: sixteen chosen colours.
+    /// 3: as 0, but enlarged softly, without pixel edges, as on an old television.
     pub way: u32,
     /// Steps per colour channel, for way 0.
     pub steps: f32,
@@ -235,7 +291,18 @@ pub struct RetroStyle {
     pub look: usize,
 }
 
-pub const RETRO: [RetroStyle; 4] = [
+pub const RETRO: [RetroStyle; 5] = [
+    RetroStyle {
+        name: "Soft, 2005",
+        lines: 448,
+        way: 3,
+        steps: 48.0,
+        ink: [0.0; 3],
+        paper: [1.0; 3],
+        lines_strength: 0.0,
+        middle: 0.5,
+        look: 8,
+    },
     RetroStyle {
         name: "Crunch",
         lines: 360,

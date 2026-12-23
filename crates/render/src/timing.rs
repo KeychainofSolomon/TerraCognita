@@ -66,6 +66,22 @@ impl GpuTimer {
         }
     }
 
+    /// For work that takes several passes: the first of them,
+    pub fn begin_writes(&self) -> wgpu::RenderPassTimestampWrites<'_> {
+        wgpu::RenderPassTimestampWrites {
+            end_of_pass_write_index: None,
+            ..self.pass_writes()
+        }
+    }
+
+    /// and the last.
+    pub fn end_writes(&self) -> wgpu::RenderPassTimestampWrites<'_> {
+        wgpu::RenderPassTimestampWrites {
+            beginning_of_pass_write_index: None,
+            ..self.pass_writes()
+        }
+    }
+
     /// Call after the measured pass, before submitting.
     pub fn resolve(&mut self, encoder: &mut wgpu::CommandEncoder) {
         self.active = self
