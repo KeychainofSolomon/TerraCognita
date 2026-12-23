@@ -26,7 +26,7 @@ impl Face {
 
     /// Outward direction, then the directions of increasing `x` and `y`.
     /// The three are right-handed on every face, so triangles always wind the same way.
-    const fn axes(self) -> [I64Vec3; 3] {
+    pub(crate) const fn axes(self) -> [I64Vec3; 3] {
         use I64Vec3 as V;
         match self {
             Face::XPos => [V::X, V::Y, V::Z],
@@ -184,7 +184,7 @@ impl PatchId {
 
 /// Tangent correction. Without it the largest squares would have five times
 /// the area of the smallest; with it, 1.4 times.
-fn even_out(t: f64) -> f64 {
+pub(crate) fn even_out(t: f64) -> f64 {
     if t.abs() == 1.0 {
         return t; // tan(45°) comes out a hair below 1, which would open cracks.
     }

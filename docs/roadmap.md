@@ -27,7 +27,7 @@ Depth, asked for on 23 December 2026. In order of what each adds:
 1. **Clouds, further.** They have body since 0.14.0. Still to do: kinds of cloud and rain as further parts of the weather map, the cost spread over several frames if needed, then rain and snow falling, and waves that follow the local wind.
 1. **Liquids as bodies** (their table and surface exist since 0.15.0). Every liquid is a liquid: the sea, lakes, swamp water, creeks, acid and tar as one system. A body fills a hollow in the terrain to a level and has a depth. Its kind sets colour, viscosity (tar barely moves, acid ripples like water), bubbling and glow. Hollows that fill are needed first; that is the smallest part of the geology step and is brought forward for this.
 2. **Sun glint on the sea from orbit** is a dull tan disc. It should be silver and broken up by wind that differs from place to place.
-3. **Geology**, begun: plates as numbers and a map since 0.16.0, with the count from the seed, uneven sizes and the giant volcano rule since 0.16.1. Next: the terrain onto the plates; then the height limits in the drawing code (12 km in `streaming` and `render`) must come from `plates::tallest`. Then (see `research/next-step-geology.md`): plates by formula, then plates through time so that the world keeps a history, then rivers. The history is wanted for its own sake: see "The builders and their cities" in `world-theory.md` for what must be recorded for every place. Odd soil and crystals then follow old city sites, faults and basins.
+3. **Geology**, begun: plates since 0.16.0; the terrain stands on them, by way of the atlas, since 0.17.0. Open from that step: cones and craters on volcanoes, belts of more varied width, too much land under 200 m, the stall when the seed is changed, viewpoints for the new worlds. Then (see `research/next-step-geology.md`): plates by formula, then plates through time so that the world keeps a history, then rivers. The history is wanted for its own sake: see "The builders and their cities" in `world-theory.md` for what must be recorded for every place. Odd soil and crystals then follow old city sites, faults and basins.
 
 ## Later directions
 
@@ -138,7 +138,7 @@ Graphics memory 1.5 GB of the 4 GB allowed; program memory 0.24 GB of 4 GB. The 
 
 - Jumping straight from orbit to the ground takes some seconds to become sharp. Flying down gives the engine more time.
 - The ground has shape but no surface: no texture, stones or plants. It looks like smooth clay up close.
-- Mountains are layered noise, not geology. No valleys carved by rivers. That is Phase 2.
+- Large shapes come from plates since 0.17.0; crests and hills are still layered noise. No valleys carved by rivers yet.
 - Colours follow height, slope and latitude only. That is Phase 3.
 - The sea has waves, surf and foam, but it is still solid: one walks on the water and floats with the waves. No diving, splashes or currents.
 - One wind for the whole world, set by hand, until there is weather.

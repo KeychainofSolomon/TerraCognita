@@ -44,7 +44,7 @@ pub fn travel(
         let d = (start + frame.east * (speed / 3.6 * t / planet.radius)).normalize();
         WorldPos(d * (planet.radius + planet.height(d, finest).value.max(0.0) + height))
     };
-    let mut streamer = Streamer::new(planet, settings);
+    let mut streamer = Streamer::new(planet.clone(), settings);
     loop {
         streamer.take_finished(usize::MAX);
         let plan = streamer.plan(at(0.0), 0.0);
@@ -85,7 +85,7 @@ pub fn report(config: &Config, seconds: f64) -> String {
         settings.workers, settings.quality
     );
     for trip in TRIPS {
-        let t = travel(planet, settings, trip, seconds);
+        let t = travel(planet.clone(), settings, trip, seconds);
         let verdict = if t.late_frames == 0 {
             "always in time".into()
         } else {

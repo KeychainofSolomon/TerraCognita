@@ -107,7 +107,7 @@ pub fn planet_screenshots(
     let mut world = PlanetWorld::new(
         gpu,
         OffscreenTarget::FORMAT,
-        planet,
+        planet.clone(),
         settings,
         config.heavens(),
         config.sky.size,

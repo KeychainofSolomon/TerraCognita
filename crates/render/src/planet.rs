@@ -185,6 +185,9 @@ pub struct MoonView {
 /// Lights and water of a planet at one moment.
 #[derive(Clone, Debug)]
 pub struct Conditions {
+    /// Metres: the highest mountains to allow for when deciding what is
+    /// behind the horizon.
+    pub highest: f64,
     pub sun: DVec3,
     /// Angular radius of the sun's disc as it is drawn.
     pub sun_radius: f32,
@@ -613,7 +616,7 @@ impl PlanetRenderer {
         gpu.queue
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));
 
-        let sight = Sight::new(view, &lens, radius);
+        let sight = Sight::new(view, &lens, radius, conditions.highest);
         let visible: Vec<(&Patch, &DrawPatch)> = patches
             .iter()
             .filter_map(|d| Some((self.patches.get(d.slot.0)?.as_ref()?, d)))
@@ -679,9 +682,6 @@ impl PlanetRenderer {
     }
 }
 
-/// Highest mountains to allow for when deciding what is behind the horizon.
-const HIGHEST_GROUND: f64 = 12_000.0;
-
 /// Decides which patches the camera could possibly see.
 struct Sight {
     camera: WorldPos,
@@ -693,7 +693,7 @@ struct Sight {
 }
 
 impl Sight {
-    fn new(view: &View, lens: &Lens, radius: f64) -> Self {
+    fn new(view: &View, lens: &Lens, radius: f64, highest: f64) -> Self {
         let dip = |height: f64| (radius / (radius + height.max(0.0))).acos();
         let forward = lens.forward.as_dvec3();
         let side = |edge: Vec3, sign: f64| {
@@ -703,7 +703,7 @@ impl Sight {
         Self {
             camera: view.pos,
             radius,
-            horizon: dip(view.pos.0.length() - radius) + dip(HIGHEST_GROUND),
+            horizon: dip(view.pos.0.length() - radius) + dip(highest),
             sides: [
                 side(lens.right, 1.0),
                 side(lens.right, -1.0),

@@ -107,7 +107,7 @@ impl PlanetWorld {
         let mut world = Self {
             weather,
             clouds: 1.0,
-            planet,
+            planet: planet.clone(),
             sun,
             heavens,
             sky,
@@ -194,9 +194,10 @@ impl PlanetWorld {
     /// Replaces the world by the one belonging to another seed.
     pub fn regenerate(&mut self, seed: u64) {
         self.set_clock(0.0);
-        self.planet.seed = seed;
+        let old = &self.planet;
+        self.planet = Planet::new(seed, old.radius, old.sea, old.gravity);
         self.waves = WaveField::new(seed, self.gravity);
-        self.streamer = Streamer::new(self.planet, self.settings);
+        self.streamer = Streamer::new(self.planet.clone(), self.settings);
         for (_, slot) in self.slots.drain() {
             self.renderer.remove_patch(slot);
         }
@@ -292,6 +293,7 @@ impl PlanetWorld {
             .collect();
         let around = self.heavens.orbit.mean_motion * self.clock;
         Conditions {
+            highest: self.planet.highest_ground(),
             sun: self.sky.sun,
             sun_radius: (self.heavens.sun_size() * self.sky_size) as f32,
             sky_size: self.sky_size as f32,

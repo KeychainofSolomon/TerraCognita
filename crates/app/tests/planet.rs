@@ -24,11 +24,7 @@ fn globe_is_closed_and_surrounded_by_space() {
         }
         Err(e) => panic!("{e}"),
     };
-    let planet = Planet {
-        seed: 1,
-        radius: tc_coords::EARTH_RADIUS,
-        sea: 0.0,
-    };
+    let planet = Planet::new(1, tc_coords::EARTH_RADIUS, 0.0, 9.81);
     let settings = Settings {
         max_level: 18,
         quality: 3.5,
@@ -39,7 +35,7 @@ fn globe_is_closed_and_surrounded_by_space() {
     let mut world = PlanetWorld::new(
         &gpu,
         OffscreenTarget::FORMAT,
-        planet,
+        planet.clone(),
         settings,
         config.heavens(),
         config.sky.size,

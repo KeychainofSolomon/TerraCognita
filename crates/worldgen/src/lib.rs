@@ -3,6 +3,7 @@
 //! Everything here is a pure function of the seed, the settings and a
 //! location. Nothing depends on the order or the thread in which it runs.
 
+pub mod atlas;
 pub mod biome;
 pub mod cube;
 pub mod field;
@@ -22,4 +23,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 4;
+pub const GENERATOR_VERSION: u32 = 5;

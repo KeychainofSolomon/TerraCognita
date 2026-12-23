@@ -390,11 +390,12 @@ impl State {
         );
         let scene = TestScene::new(config.planet.radius, config.scene.blocks);
         let planet = config.world();
+        let settings = streaming_settings(&planet, &config.terrain);
         let mut planet = PlanetWorld::new(
             &gpu,
             surface_config.format,
             planet,
-            streaming_settings(&planet, &config.terrain),
+            settings,
             config.heavens(),
             config.sky.size,
             if measuring { 9.0 } else { config.sea.wind },
