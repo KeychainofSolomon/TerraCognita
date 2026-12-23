@@ -38,6 +38,9 @@ pub struct PlanetWorld {
     pub sky_size: f64,
     /// The art direction for colour and light: one of `tc_render::LOOKS`.
     pub look: usize,
+    /// Steps of tone, hatching and ink lines instead of smooth shading.
+    pub drawn: bool,
+
     /// Metres per second.
     pub wind: f64,
     /// Seconds since the program started: moves the waves.
@@ -96,6 +99,8 @@ impl PlanetWorld {
             sky,
             sky_size,
             look: 0,
+            drawn: false,
+
             wind,
             time: 0.0,
             clock: 0.0,
@@ -282,6 +287,8 @@ impl PlanetWorld {
             },
             turn: self.sky.turn,
             look: self.look,
+            drawn: f32::from(u8::from(self.drawn)),
+
             pulls: self
                 .sky
                 .pulls

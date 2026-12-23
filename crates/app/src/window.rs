@@ -110,6 +110,7 @@ impl App {
                 s.controls.moon_eclipse = true;
             }
             78 => s.key_pressed(KeyCode::KeyZ),
+            81 => s.key_pressed(KeyCode::KeyK),
             82 | 84 | 86 | 88 => {
                 note("next look");
                 s.key_pressed(KeyCode::KeyL);
@@ -434,6 +435,7 @@ impl State {
                 moon_eclipse: false,
                 telescope: false,
                 look: 0,
+                drawn: false,
 
                 telescope_view: 8.0,
                 note: String::new(),
@@ -559,6 +561,7 @@ impl State {
             KeyCode::Digit6 => self.controls.viewpoint = Some(5),
             KeyCode::Digit7 => self.controls.viewpoint = Some(6),
             KeyCode::KeyZ => self.controls.telescope = !self.controls.telescope,
+            KeyCode::KeyK => self.controls.drawn = !self.controls.drawn,
             KeyCode::KeyL => self.controls.look = (self.controls.look + 1) % tc_render::LOOKS.len(),
             KeyCode::KeyH => self.controls.skip += 3600.0,
             KeyCode::KeyG => self.controls.walking = !self.controls.walking,
@@ -807,6 +810,7 @@ impl State {
     fn apply_controls(&mut self) {
         self.planet.wind = self.controls.wind;
         self.planet.look = self.controls.look;
+        self.planet.drawn = self.controls.drawn;
         if self.controls.world != self.world {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);

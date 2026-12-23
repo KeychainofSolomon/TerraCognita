@@ -2,6 +2,29 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.7.0: the drawn look, first half
+
+Asked for: a gritty, drawn look, made by mathematics alone (no generated images), and not a cartoon filter. Looked at first: real-time hatching with nested strokes (Praun and others, 2001), the dither of Return of the Obra Dinn and how it was made to hold still, and the outlines of Sable and other Moebius-style renderers (edges found in depth and surface direction after drawing).
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Flat steps of tone instead of smooth shading | Light on land is sorted into four steps | Visible on hills |
+| 2 | Hatching that carries the shade | Three sets of ruled strokes, as in a copper engraving. Darker ground gets more sets, and the darker sets contain the lighter ones, so strokes do not jump as light changes. Strokes are fixed to the ground. Their spacing doubles with distance, and the strokes in between fade, so they neither slide nor turn to noise | A walk and a climb to orbit without sliding or flicker, judged by eye |
+| 3 | Ink lines | Along the coast and along sharp folds of the ground | Visible from the air |
+| 4 | A switch | Key K and the panel; works with every look | |
+
+**Results**
+
+- Built as planned, with key K and a checkbox. It works with every look.
+- First attempt put ink on everything, because all ground counted as half dark; it looked like a wire net. Changed to the rule of hachures: level ground stays clean, and only ground darker than level ground gets strokes.
+- Judged on pictures from the build machine: shaded mountains from the air begin to read like an engraved relief map. On the ground it is not convincing yet. Where two sets cross, the pattern is too regular, and the lines along folds are speckled.
+- Not judged yet: sliding and flicker in motion (needs the development PC), and cost.
+- Still to do for this half: strokes that follow the slope instead of fixed directions, strokes that waver and break like a hand's, cleaner fold lines.
+
+**Not in this half:** outlines around shapes against what lies behind them. They need a second step over the finished picture (finding edges in depth), which is the next piece. Also not yet: strokes on water and sky, stipple, paper.
+
 ## 0.6.0: first art test, colour and light
 
 **Planned**

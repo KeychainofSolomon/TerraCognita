@@ -20,7 +20,8 @@ CONTROLS
                             7 a night with the moon high
   Z                         telescope; the mouse wheel then brings things closer
   H                         one hour later
-  L                         next look: four art directions for colour and light
+  L                         next look: seven art directions for colour and light
+  K                         drawn look on or off: hatching and ink (unfinished)
   T                         switch between planet and test scene
   P                         show the precision problem (test scene)
   V                         match the monitor's refresh rate, on or off

@@ -180,6 +180,8 @@ pub struct Conditions {
     pub pulls: Vec<(Vec3, f32)>,
     /// Which of `LOOKS` to draw with.
     pub look: usize,
+    /// 0: shaded as usual. 1: drawn, with steps of tone, hatching and ink lines.
+    pub drawn: f32,
     /// For clouds that drift.
     pub clock: f32,
     /// Longest first.
@@ -387,7 +389,12 @@ impl PlanetRenderer {
                 f32::from(u8::from(eclipse)),
             ),
             pulls,
-            look: crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)].packed(),
+            look: {
+                let mut look =
+                    crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)].packed();
+                look[4].w = conditions.drawn;
+                look
+            },
             pieces,
             sea: Vec4::new(
                 count as f32,
