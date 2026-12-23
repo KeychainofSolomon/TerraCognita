@@ -16,6 +16,19 @@ This is drawn from a reference board of dark fantasy illustration: engraved city
 | Dark ink lines around trees, stone and leaves | Outlines that thin with distance |
 | Old, tall, organic forms | Twisted trees, steep rock, overgrown ground |
 
+## The two-ink rule
+
+Later references (a violet cave lit by a camp fire, a black-green forest under an amber moon, a teal glade with golden lights) differ in colour and share one construction. That construction, not any one of their colours, is what the engine follows:
+
+1. **Black is the largest area.** Shade is not a darker version of the colour; much of it is simply black.
+2. **One dark colour fills the rest of the shade.**
+3. **A single accent, opposite to it, is kept for what is lit**: fire, moon, glow. It is scarce.
+4. **Grain lies over everything**, as on paper or a print.
+
+Any pair of colours can fill the rule, so palettes are pairs: main colour and accent. In the engine a look is such a pair plus the numbers for black, contrast, mist and grain (`crates/render/src/look.rs`).
+
+What a colour grade cannot give, and what those pictures also depend on: drawn lines and flat areas of tone (the second half of the style experiment), and lights inside the scene such as fires and glowing plants (they come with flora and settlements).
+
 ## Two families of technique
 
 1. **Engraving and print:** black and one or two colours, hatching and dots carry the shading.

@@ -12,6 +12,19 @@ A point of reference for every version. **A change is written here before it is 
 | 2 | A baseline | Look "As built": the picture of 0.5.0, unchanged | Pictures equal those of 0.5.0 |
 | 3 | Three directions from the moodboard | "Moonlit watercolour" (cool, pale, soft, misty), "Sepia engraving" (nearly one colour, deep blacks), "Dark fantasy oil" (deep shadows, few rich colours, warm light against cool shade) | Comparison sheets of the same views in all looks |
 
+**Added while building** (three more reference pictures, and the remark that the whole matters more than any one colour)
+
+| # | Wish | Change | Done when |
+|---|---|---|---|
+| 4 | The whole of those pictures, not their particular colours | What they share is written into `docs/art-direction.md` as a rule: black is the largest area, one dark colour fills the shade, a single opposing accent is kept for what is lit, and print grain lies over everything. The grade gets what that rule needs: a black point, a brightness from which the accent takes over, and grain | Three looks built on the rule, with different pairs of colours |
+
+**Results**
+
+- Seven looks, switched with key L or in the panel: "As built", "Moonlit watercolour", "Sepia engraving", "Dark fantasy oil", and on the two-ink rule "Violet and ember", "Black forest, amber light", "Teal glade, gold light". Their numbers are in `crates/render/src/look.rs`.
+- The grade runs at the end of the drawing of ground and sky; no extra pass.
+- Not measured yet on the development PC.
+- The watercolour look was first too milky (dark tones raised too far); toned down.
+
 **Not changed:** shapes, the ground's own colours (they come with climate), and the drawn look (outlines, hatching, paper): that is the second half of the style experiment.
 
 **Budget:** style has 2.0 ms per frame. The grade is a few operations per pixel inside the existing drawing, with no extra pass.

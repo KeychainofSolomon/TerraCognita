@@ -36,6 +36,8 @@ pub struct PlanetWorld {
     pub sky: Sky,
     /// Sun and moon are drawn this many times larger than they are.
     pub sky_size: f64,
+    /// The art direction for colour and light: one of `tc_render::LOOKS`.
+    pub look: usize,
     /// Metres per second.
     pub wind: f64,
     /// Seconds since the program started: moves the waves.
@@ -93,6 +95,7 @@ impl PlanetWorld {
             heavens,
             sky,
             sky_size,
+            look: 0,
             wind,
             time: 0.0,
             clock: 0.0,
@@ -278,6 +281,7 @@ impl PlanetWorld {
                 gone_around: around.rem_euclid(turn * 100.0) as f32,
             },
             turn: self.sky.turn,
+            look: self.look,
             pulls: self
                 .sky
                 .pulls

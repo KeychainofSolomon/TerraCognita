@@ -105,6 +105,7 @@ struct Globals {
     sea: Vec4,
     /// Camera position, repeating every 1024 m: anchors small patterns to the ground.
     anchor: Vec4,
+    look: [Vec4; 8],
     pieces: [[Vec4; 6]; MAX_PIECES],
     waves: [[Vec4; 3]; MAX_WAVES],
 }
@@ -177,6 +178,8 @@ pub struct Conditions {
     /// Every body that raises a tide: its direction from the planet's centre,
     /// and the greatest rise of the sea under it, in metres.
     pub pulls: Vec<(Vec3, f32)>,
+    /// Which of `LOOKS` to draw with.
+    pub look: usize,
     /// For clouds that drift.
     pub clock: f32,
     /// Longest first.
@@ -384,6 +387,7 @@ impl PlanetRenderer {
                 f32::from(u8::from(eclipse)),
             ),
             pulls,
+            look: crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)].packed(),
             pieces,
             sea: Vec4::new(
                 count as f32,

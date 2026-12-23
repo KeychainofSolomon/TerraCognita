@@ -17,6 +17,7 @@ struct Globals {
     pulls: array<vec4f, 6>, // direction from the planet's centre to each body that raises a tide; w: its height
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
     anchor: vec4f,    // camera position on the planet, repeating every 1024 m
+    look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
     pieces: array<Piece, 8>,
     waves: array<Wave, 72>,
 };
@@ -42,13 +43,31 @@ struct Wave {
 const MIST_HEIGHT = 900.0;
 const AIR_HEIGHT = 42000.0; // thicker than on Earth, so that it can be seen from far away
 
-const SUNLIGHT = vec3f(2.05, 1.78, 1.42);
 const WET_SAND = vec3f(0.094, 0.077, 0.052);
 const FOAM = vec3f(0.52, 0.55, 0.54);
 // Share of the sun that the moon leaves uncovered, at the point being drawn.
 var<private> daylight: f32 = 1.0;
 
-const MOONLIGHT = vec3f(0.085, 0.110, 0.150);
+
+// The last step of every pixel: the grade of the chosen look.
+fn grade(seen: vec3f, at: vec2f) -> vec3f {
+    let look = g.look[5];
+    var c = max(seen, vec3f(0.0)) * look.x;
+    let tone = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    c = mix(vec3f(tone), c, look.z);
+    // Contrast turns about a middle grey; the darkest tones go to black.
+    c = max(0.18 * pow(c / 0.18, vec3f(look.y)) - g.look[2].w, vec3f(0.0));
+    // The shade takes one colour and what is lit another. In a look of two
+    // inks, those are all the colour there is.
+    let lum = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    let lit = smoothstep(g.look[3].w * 0.5, g.look[3].w * 0.5 + 0.5, pow(lum, 0.45));
+    let tint = mix(g.look[6].rgb, g.look[7].rgb, lit);
+    c = mix(c, vec3f(lum), g.look[6].w) * tint;
+    // Grain, as of paper or print.
+    let speck = fract(sin(dot(floor(at), vec2f(12.9898, 78.233))) * 43758.5453) - 0.5;
+    c *= 1.0 + g.look[1].w * speck * 2.0;
+    return c + g.look[6].rgb * look.w;
+}
 
 struct Ground {
     @builtin(position) clip: vec4f,
@@ -225,7 +244,7 @@ fn air_color(up: vec3f) -> vec3f {
     let s = dot(up, g.sun.xyz);
     let day = smoothstep(-0.05, 0.45, s);
     let dusk = smoothstep(-0.28, -0.02, s) * (1.0 - smoothstep(0.02, 0.38, s));
-    return (vec3f(0.16, 0.30, 0.34) * day + vec3f(0.42, 0.13, 0.09) * dusk) * daylight + vec3f(0.006, 0.009, 0.018);
+    return (g.look[2].rgb * day + g.look[3].rgb * dusk) * daylight + g.look[4].rgb;
 }
 
 fn land_color(height: f32, up: vec3f, steep: f32) -> vec3f {
@@ -342,8 +361,8 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     daylight = sun_share(in.rel);
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
     let light = SeaLight(
-        SUNLIGHT * day * daylight,
-        MOONLIGHT * (1.0 - day * daylight) * g.moon.w,
+        g.look[0].rgb * day * daylight,
+        g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
         mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day * daylight),
     );
     // Water runs up the beach and back, in tongues: further here than there,
@@ -413,13 +432,13 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let rise = h1 - h0;
     var density = exp(-h0);
     if (abs(rise) > 0.001) { density = (exp(-h0) - exp(-h1)) / rise; }
-    let mist = 1.0 - exp(-distance * max(density, 0.0) / 26000.0);
+    let mist = 1.0 - exp(-distance * max(density, 0.0) / 26000.0 * g.look[0].w);
     color = mix(color, air_color(up) * 0.9, mist * 0.92);
 
     // Looking through more air towards the planet's edge.
     let slant = 1.0 / max(dot(up, to_eye), 0.06);
     let air = 1.0 - exp(-0.028 * slant * (1.0 - exp(-distance / AIR_HEIGHT)));
-    return vec4f(mix(color, air_color(up), air), 1.0);
+    return vec4f(grade(mix(color, air_color(up), air), in.clip.xy), 1.0);
 }
 
 struct SkyOut {
@@ -788,5 +807,5 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / AIR_HEIGHT) * smoothstep(0.0, 0.2, daylight), 1.0);
     let glow = vec3f(0.42, 0.26, 0.14) * pow(max(sun, 0.0), 12.0) * lit * 0.5;
     let seen = space * (1.0 - lit) + body.rgb * body.a * (1.0 - 0.4 * lit) + glare;
-    return vec4f(seen * (1.0 - air) + air_color(up) * air + glow, 1.0);
+    return vec4f(grade(seen * (1.0 - air) + air_color(up) * air + glow, in.clip.xy), 1.0);
 }

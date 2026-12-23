@@ -1,6 +1,7 @@
 //! Everything that talks to the graphics card.
 
 mod gpu;
+mod look;
 mod mesh;
 mod overlay;
 mod planet;
@@ -18,3 +19,5 @@ pub use planet::{
 pub use renderer::{Object, Precision, Renderer, Shape, View};
 pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;
+
+pub use look::{LOOKS, Look};

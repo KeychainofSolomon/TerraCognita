@@ -110,6 +110,10 @@ impl App {
                 s.controls.moon_eclipse = true;
             }
             78 => s.key_pressed(KeyCode::KeyZ),
+            82 | 84 | 86 | 88 => {
+                note("next look");
+                s.key_pressed(KeyCode::KeyL);
+            }
             80 => {
                 note("reopen");
                 self.state = None;
@@ -429,6 +433,8 @@ impl State {
                 sun_eclipse: false,
                 moon_eclipse: false,
                 telescope: false,
+                look: 0,
+
                 telescope_view: 8.0,
                 note: String::new(),
             },
@@ -553,6 +559,7 @@ impl State {
             KeyCode::Digit6 => self.controls.viewpoint = Some(5),
             KeyCode::Digit7 => self.controls.viewpoint = Some(6),
             KeyCode::KeyZ => self.controls.telescope = !self.controls.telescope,
+            KeyCode::KeyL => self.controls.look = (self.controls.look + 1) % tc_render::LOOKS.len(),
             KeyCode::KeyH => self.controls.skip += 3600.0,
             KeyCode::KeyG => self.controls.walking = !self.controls.walking,
             KeyCode::KeyT => {
@@ -799,6 +806,7 @@ impl State {
     /// Carries out what was chosen in the panel or by key.
     fn apply_controls(&mut self) {
         self.planet.wind = self.controls.wind;
+        self.planet.look = self.controls.look;
         if self.controls.world != self.world {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);

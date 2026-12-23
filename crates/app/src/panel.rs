@@ -91,6 +91,9 @@ pub struct Controls {
     pub sun_eclipse: bool,
     pub moon_eclipse: bool,
     pub telescope: bool,
+    /// Which art direction for colour and light.
+    pub look: usize,
+
     /// Degrees from top to bottom through the telescope.
     pub telescope_view: f64,
     /// What the last jump in time found.
@@ -171,6 +174,13 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ref sky,
                 } => {
                     planet_controls(ui, c, seed);
+                    egui::ComboBox::from_label("Look (L)")
+                        .selected_text(tc_render::LOOKS[c.look].name)
+                        .show_ui(ui, |ui| {
+                            for (i, look) in tc_render::LOOKS.iter().enumerate() {
+                                ui.selectable_value(&mut c.look, i, look.name);
+                            }
+                        });
                     ui.checkbox(&mut c.walking, "Walk (G)");
                     ui.add(
                         egui::Slider::new(&mut c.wind, 0.0..=40.0)
@@ -218,6 +228,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     "Shift: five times faster",
                     "1 to 7: jump to a viewpoint",
                     "Z: telescope; the mouse wheel then brings things closer",
+                    "L: next look (colour and light)",
                     "H: one hour later",
                     "G: walk or fly",
                     "Space: jump (walking) or rise (flying)",
