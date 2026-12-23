@@ -1196,7 +1196,9 @@ struct PatchPlace {
 @group(2) @binding(2) var leaves_look: sampler;
 
 struct Plant {
-    @builtin(position) clip: vec4f,
+    // Worked out the same way to the last digit in both passes, so that
+    // the second finds exactly the depth that the first left.
+    @invariant @builtin(position) clip: vec4f,
     @location(0) rel: vec3f,
     @location(1) part: f32,   // 0: wood. 1 to 2: a solid mass. 3 to 4: a card of foliage. 5 to 6: of blossom. 7 to 8: of a climber. The fraction tells one from the next
     @location(6) on_card: vec2f, // where in the leaf texture
@@ -1326,6 +1328,19 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     return out;
 }
 
+// The first pass over plants: only where they are. A card is not there
+// between its leaves. Nothing is coloured.
+@fragment
+fn fs_plant_outline(in: Plant) -> @location(0) vec4f {
+    if (in.part >= 2.5 && textureSample(leaves, leaves_look, in.on_card).a < 0.5) {
+        discard;
+    }
+    return vec4f(0.0);
+}
+
+// The second pass: colours, for the pixels where a plant is the nearest
+// thing. The first pass has cut the holes, so nothing is thrown away here
+// and the card can skip hidden pixels before any of this is worked out.
 @fragment
 fn fs_plant(in: Plant) -> @location(0) vec4f {
     let up = normalize(in.rel - g.center.xyz);
@@ -1341,12 +1356,9 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
         mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day * daylight),
     );
-    // A card shows a picture of leaves, and is not there between them.
+    // A card shows a picture of leaves.
     let card = in.part >= 2.5;
     let leaf = textureSample(leaves, leaves_look, in.on_card);
-    if (card && leaf.a < 0.5) {
-        discard;
-    }
     // Flat faces, as cut: each takes the light as a whole. The face's
     // direction is found within the plant, where numbers are small and
     // exact, and then turned into the world.

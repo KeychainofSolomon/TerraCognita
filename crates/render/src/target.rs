@@ -206,6 +206,21 @@ impl UniformBlock {
 
 /// A pipeline for solid things, or for the sky behind them.
 #[allow(clippy::too_many_arguments)]
+/// What a pipeline draws, which decides how it treats depth and faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Drawn {
+    /// Solid things, seen from their outside.
+    Solid,
+    /// The sky: only where nothing else was drawn.
+    Sky,
+    /// Plants, first pass: where they are, with the holes between their
+    /// leaves cut out. No colour is written.
+    PlantOutlines,
+    /// Plants, second pass: their colours, only where a plant is the
+    /// nearest thing. So no pixel is coloured that is then hidden.
+    PlantColours,
+}
+
 pub(crate) fn pipeline(
     gpu: &Gpu,
     format: wgpu::TextureFormat,
@@ -213,9 +228,11 @@ pub(crate) fn pipeline(
     module: &wgpu::ShaderModule,
     (vs, fs): (&str, &str),
     buffers: &[Option<wgpu::VertexBufferLayout>],
-    sky: bool,
-    both_sides: bool,
+    drawn: Drawn,
 ) -> wgpu::RenderPipeline {
+    let sky = drawn == Drawn::Sky;
+    // Cards of foliage are seen from both sides.
+    let both_sides = matches!(drawn, Drawn::PlantOutlines | Drawn::PlantColours);
     gpu.device
         .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(fs),
@@ -232,12 +249,12 @@ pub(crate) fn pipeline(
             },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
-                depth_write_enabled: Some(!sky),
+                depth_write_enabled: Some(!sky && drawn != Drawn::PlantColours),
                 // Reversed depth: larger is closer. The sky passes only where nothing was drawn.
-                depth_compare: Some(if sky {
-                    wgpu::CompareFunction::GreaterEqual
-                } else {
-                    wgpu::CompareFunction::Greater
+                depth_compare: Some(match drawn {
+                    Drawn::Sky => wgpu::CompareFunction::GreaterEqual,
+                    Drawn::PlantColours => wgpu::CompareFunction::Equal,
+                    _ => wgpu::CompareFunction::Greater,
                 }),
                 stencil: Default::default(),
                 bias: Default::default(),
@@ -250,7 +267,15 @@ pub(crate) fn pipeline(
                 module,
                 entry_point: Some(fs),
                 compilation_options: Default::default(),
-                targets: &[Some(format.into())],
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: None,
+                    write_mask: if drawn == Drawn::PlantOutlines {
+                        wgpu::ColorWrites::empty()
+                    } else {
+                        wgpu::ColorWrites::ALL
+                    },
+                })],
             }),
             multiview_mask: None,
             cache: None,

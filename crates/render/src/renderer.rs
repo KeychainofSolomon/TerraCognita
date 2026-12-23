@@ -2,7 +2,7 @@
 
 use crate::Gpu;
 use crate::mesh::{self, Mesh, Vertex};
-use crate::target::{Lens, SceneTarget, UniformBlock, pipeline};
+use crate::target::{Drawn, Lens, SceneTarget, UniformBlock, pipeline};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Quat, Vec3, Vec4};
 use tc_coords::{LocalFrame, WorldPos};
@@ -164,8 +164,7 @@ impl Renderer {
                 &module,
                 (vs, fs),
                 buffers,
-                sky,
-                false,
+                if sky { Drawn::Sky } else { Drawn::Solid },
             )
         };
 

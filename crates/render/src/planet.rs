@@ -3,7 +3,7 @@
 //! This part does not know how the ground was made. It is handed finished
 //! patches and draws whatever it has.
 
-use crate::target::{Lens, SceneTarget, UniformBlock, pipeline};
+use crate::target::{Drawn, Lens, SceneTarget, UniformBlock, pipeline};
 use crate::{Gpu, View};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Vec3, Vec4};
@@ -443,6 +443,8 @@ pub struct PlanetRenderer {
     retro: Retro,
     weather: crate::weather::WeatherMap,
     plants: wgpu::RenderPipeline,
+    /// The same plants, drawn first without colour: see [`Drawn::PlantOutlines`].
+    plant_outlines: wgpu::RenderPipeline,
     plant_corners: wgpu::Buffer,
     plant_triangles: wgpu::Buffer,
     plant_forms: Vec<[(u32, u32, i32); 2]>,
@@ -537,7 +539,8 @@ impl PlanetRenderer {
                 immediate_size: 0,
             });
         let make = |stages, buffers: &[_], sky| {
-            pipeline(gpu, format, &layout, &module, stages, buffers, sky, false)
+            let drawn = if sky { Drawn::Sky } else { Drawn::Solid };
+            pipeline(gpu, format, &layout, &module, stages, buffers, drawn)
         };
         // Plants also read where their patch lies, one place per patch.
         let plant_places_layout =
@@ -656,6 +659,15 @@ impl PlanetRenderer {
                 })
         };
         Self {
+            plant_outlines: pipeline(
+                gpu,
+                format,
+                &plant_layout,
+                &module,
+                ("vs_plant", "fs_plant_outline"),
+                &plant_buffers,
+                Drawn::PlantOutlines,
+            ),
             plants: pipeline(
                 gpu,
                 format,
@@ -663,9 +675,7 @@ impl PlanetRenderer {
                 &module,
                 ("vs_plant", "fs_plant"),
                 &plant_buffers,
-                false,
-                // Cards of foliage are seen from both sides.
-                true,
+                Drawn::PlantColours,
             ),
             plant_corners: fixed(
                 "plant corners",
@@ -972,8 +982,18 @@ impl PlanetRenderer {
                     pass.draw_indexed(0..self.index_count, 0, i..i + 1);
                 }
             }
-            if !planted.is_empty() {
-                pass.set_pipeline(&self.plants);
+            // Plants are drawn twice: first where they are, then their
+            // colours where they are the nearest thing. Many cards of leaves
+            // lie behind one another, and only the front one is coloured.
+            for colours in [false, true] {
+                if planted.is_empty() {
+                    break;
+                }
+                pass.set_pipeline(if colours {
+                    &self.plants
+                } else {
+                    &self.plant_outlines
+                });
                 pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(0, self.plant_corners.slice(..));
                 for (k, p) in planted.iter().enumerate() {
@@ -988,11 +1008,13 @@ impl PlanetRenderer {
                         if near > f64::from(reach * conditions.plants_end) {
                             continue;
                         }
-                        self.plant_calls += 1;
                         let (start, corners, base) =
                             self.plant_forms[*shape as usize][usize::from(!plants.full)];
                         pass.draw_indexed(start..start + corners, base, *first..first + count);
-                        self.plants_drawn += *count as usize;
+                        self.plant_calls += 1;
+                        if colours {
+                            self.plants_drawn += *count as usize;
+                        }
                     }
                 }
             }

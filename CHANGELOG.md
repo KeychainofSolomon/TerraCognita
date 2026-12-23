@@ -2,6 +2,30 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.23.2: plants cheaper, the picture unchanged
+
+Asked on 23 December 2026: "ways to optimise without sacrificing aesthetic?" Five were named; the user agreed to all, and to these two first.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | No pixel of a plant is coloured unless it is seen | Plants are drawn twice: first only their outlines into the depth of the picture, with the holes of their leaves cut out; then their colours, only where a plant is the nearest thing there. In a meadow many cards lie behind one another, and so far each paid in full for every pixel | The same picture as before, compared pixel by pixel |
+| 2 | Slow-changing light once per corner | The shadow of clouds and the sun's share in an eclipse are worked out at a plant's corners and carried across it, not asked again for every pixel | The same picture to within what the eye sees; compared |
+
+Left for after the next benchmark: fewer calls to the card (suspected cause of Direct3D 12 falling behind), a middle form for trees, and drawing at the retro looks' own pixel size.
+
+**Result**
+
+- 1 is built: plants are drawn in two passes (`Drawn::PlantOutlines`, then `Drawn::PlantColours`, which passes only at exactly the depth the first left).
+- Compared on one picture of open woodland, 960 x 540, before and after: 6,412 of 518,400 pixels differ (1.2%), the largest difference 38 of 255, all in tree crowns. Looked at enlarged: where two sprays of leaves lie exactly on one another, the other of the two now shows. No holes, and nothing shows through that did not before. So: not the same picture pixel for pixel, as was aimed for, but no difference that reads as one.
+- 2 is not built. On reading the code, the shadow of clouds is a single lookup per pixel and the eclipse test is skipped outside eclipses: there is nothing worth moving. With 1 in place each visible pixel is worked out once in any case.
+- Calls to the card for plants have doubled, since every run is drawn twice. If calls are what holds Direct3D 12 back, it will be slower there, not faster; the benchmark now counts them.
+- Checks: fmt, clippy, all tests with a graphics card required, the windowed self-test.
+
+**Not checked:** what it gains. The build machine draws without a graphics card, where the saving does not show. Wanted: the benchmark on the development PC, under both Vulkan and Direct3D 12.
+
+
 ## 0.23.1: what the plants cost
 
 Benchmark of 0.22.0 from the development PC (23 December 2026, 1600 x 900):
