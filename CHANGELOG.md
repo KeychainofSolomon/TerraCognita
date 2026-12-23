@@ -2,6 +2,13 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.11.1: trees with a sunny side and a shadow
+
+Seen close up in 0.11.0: tree crowns are flat discs on the ground.
+
+- Change: each crown is lighter towards the sun and darker away from it, and throws a shadow on the ground beside it, away from the sun.
+- Result, on pictures of open woodland from 25 m: the discs now read as bushes and trees seen from above. From 6 m they are still flat; only real trees (Phase 4) cure that.
+
 ## 0.11.0: borderless biomes, and biomes that cost little
 
 Seen on the development PC in 0.9.0, and still expected in 0.10.0: borders look messy, and gradients are too short. Asked: is there a better way, perhaps without borders at all, and how do others do it in code and on screen?

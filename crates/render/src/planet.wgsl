@@ -309,9 +309,18 @@ fn land_color(height: f32, up: vec3f, steep: f32, still: vec3f, footprint: f32, 
     let place = g.anchor.xyz + still;
     // Squares lie flat on the ground: use the two directions that run most along it.
     var flat = place.xz;
+    // The sun's direction along the ground, in the same two directions.
+    var sunward = g.sun.xz;
     if (abs(up.y) < 0.7071) {
-        if (abs(up.x) > abs(up.z)) { flat = place.zy; } else { flat = place.xy; }
+        if (abs(up.x) > abs(up.z)) {
+            flat = place.zy;
+            sunward = g.sun.zy;
+        } else {
+            flat = place.xy;
+            sunward = g.sun.xy;
+        }
     }
+    sunward = sunward / max(length(sunward), 0.001);
     let near = random3(vec3f(floor(flat / fine), 1.0));
     let far = random3(vec3f(floor(flat / (2.0 * fine)), 1.0));
     let speck = mix(near.x, far.x, fract(level));
@@ -361,10 +370,20 @@ fn land_color(height: f32, up: vec3f, steep: f32, still: vec3f, footprint: f32, 
     let tree2 = random3(vec3f(floor(plot2), 11.0));
     let round2 = step(length(fract(plot2) - 0.5 - (tree2.xz - 0.5) * 0.4), 0.26 + 0.22 * tree2.z);
     let standing = max(step(crown + 0.0001, trees) * round, step(tree2.y + 0.0001, trees * 0.8) * round2);
+    // A flat disc does not look like a tree. Each crown is lit on its sunny
+    // side and throws a shadow on the ground away from the sun.
+    let from_mid = fract(plot) - 0.5 - (tree.xz - 0.5) * 0.45;
+    let from_mid2 = fract(plot2) - 0.5 - (tree2.xz - 0.5) * 0.4;
+    let shadow = max(
+        step(crown + 0.0001, trees) * step(length(from_mid + sunward * 0.22), 0.24 + 0.24 * tree.z),
+        step(tree2.y + 0.0001, trees * 0.8) * step(length(from_mid2 + sunward * 0.22), 0.26 + 0.22 * tree2.z),
+    ) * (1.0 - standing) * (1.0 - smoothstep(2.0, 8.0, footprint));
+    let sunny = clamp(0.5 + 1.6 * mix(dot(from_mid2, sunward), dot(from_mid, sunward), round), 0.0, 1.0);
     let canopy = mix(standing, trees * 0.7, smoothstep(2.0, 8.0, footprint));
     // Under many trees, the ground lies in their shade.
     c = mix(c, leaves * 0.5, trees * trees * 0.85);
-    c = mix(c, mix(leaves * 0.85, leaves, trees), canopy);
+    c = mix(c, c * 0.45, shadow);
+    c = mix(c, mix(leaves * 0.85, leaves, trees) * mix(0.62, 1.30, sunny * (1.0 - smoothstep(2.0, 8.0, footprint)) + 0.5 * smoothstep(2.0, 8.0, footprint)), canopy);
     v = mix(v, mix(v, crown * 0.75 + speck * 0.25, above), canopy);
 
     // 3. Wet, level lowland: more and more pools between reeds.
