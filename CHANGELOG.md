@@ -2,6 +2,22 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.6.0: first art test, colour and light
+
+**Planned**
+
+| # | Wish | Change | Done when |
+|---|---|---|---|
+| 1 | Compare art directions early, colour and light first | A "look" is a set of numbers: colour of sun, moon and sky light, dusk and mist, and a final grade (brightness, contrast, amount of colour, tint of shadows and highlights). Looks are switched while running, with key L and in the panel | Switching changes the picture at once |
+| 2 | A baseline | Look "As built": the picture of 0.5.0, unchanged | Pictures equal those of 0.5.0 |
+| 3 | Three directions from the moodboard | "Moonlit watercolour" (cool, pale, soft, misty), "Sepia engraving" (nearly one colour, deep blacks), "Dark fantasy oil" (deep shadows, few rich colours, warm light against cool shade) | Comparison sheets of the same views in all looks |
+
+**Not changed:** shapes, the ground's own colours (they come with climate), and the drawn look (outlines, hatching, paper): that is the second half of the style experiment.
+
+**Budget:** style has 2.0 ms per frame. The grade is a few operations per pixel inside the existing drawing, with no extra pass.
+
+**Benchmark of 0.5.0 on the development PC** (Direct3D 12, 1600 x 900, graphics card time): landing 0.93 ms, car 1.30 ms, low jet 1.59 ms, stormy sea 1.99 ms (was 3.11 ms). No late frames (were 405 over the sea). Land is about 0.4 ms slower than in 0.4.0: the new sky. Water costs about 0.7 ms on top of land, within its 1.0 ms. Single long frames remain: 68 ms at the start of the landing, 13 ms in low flight.
+
 ## 0.5.0: day, the wounded moon and tides
 
 **Planned**
