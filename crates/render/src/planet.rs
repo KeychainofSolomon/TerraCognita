@@ -188,6 +188,7 @@ pub struct Conditions {
     pub sun_radius: f32,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
+    pub weather: crate::weather::WeatherView,
     /// The ground's pattern is made of squares; so many fit into the height of the picture.
     pub squares: f32,
     pub moon: MoonView,
@@ -373,6 +374,7 @@ pub struct PlanetRenderer {
     offsets: wgpu::Buffer,
     drawn: usize,
     retro: Retro,
+    weather: crate::weather::WeatherMap,
 }
 
 impl PlanetRenderer {
@@ -409,8 +411,17 @@ impl PlanetRenderer {
                 attributes: &wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32],
             }),
         ];
+        // Besides its numbers, the planet reads the weather map.
+        let weather = crate::weather::WeatherMap::new(gpu);
+        let layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("planet"),
+                bind_group_layouts: &[Some(&globals.bind_layout), Some(&weather.layout)],
+                immediate_size: 0,
+            });
         let make = |stages, buffers: &[_], sky| {
-            pipeline(gpu, format, &globals.layout, &module, stages, buffers, sky)
+            pipeline(gpu, format, &layout, &module, stages, buffers, sky)
         };
         Self {
             ground: make(("vs_ground", "fs_ground"), &buffers, false),
@@ -428,6 +439,7 @@ impl PlanetRenderer {
             offsets: offsets_buffer(gpu, 64),
             drawn: 0,
             retro: Retro::new(gpu, format),
+            weather,
             globals,
         }
     }
@@ -504,6 +516,7 @@ impl PlanetRenderer {
         if let (Some(small), Some(style)) = (small, style) {
             self.retro.prepare(gpu, small, style);
         }
+        self.weather.update(gpu, encoder, &conditions.weather);
         let size = small.unwrap_or(size);
         let lens = Lens::new(view, size);
         let center = WorldPos(DVec3::ZERO).relative_to(view.pos).0;
@@ -625,6 +638,7 @@ impl PlanetRenderer {
             };
             let mut pass = scene.begin(gpu, encoder, first, size);
             pass.set_bind_group(0, &self.globals.bind, &[]);
+            pass.set_bind_group(1, &self.weather.bind, &[]);
             if !visible.is_empty() {
                 pass.set_pipeline(&self.ground);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);

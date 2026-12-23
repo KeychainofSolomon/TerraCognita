@@ -404,6 +404,7 @@ impl State {
             if measuring { 9.0 } else { config.sea.wind },
         );
         planet.squares = config.ground.squares;
+        planet.clouds = config.weather.clouds;
         let world = WorldKind::Planet;
         let camera = match world {
             WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),
@@ -949,6 +950,7 @@ impl State {
                     spacing: self.planet.spacing_below(self.camera.pos),
                     waves: self.planet.wave_height(),
                     biome: self.planet.biome(self.camera.pos),
+                    weather: self.planet.weather_note(self.camera.pos),
                     sky: {
                         let p = &self.planet;
                         let up = self.camera.pos.0.normalize();

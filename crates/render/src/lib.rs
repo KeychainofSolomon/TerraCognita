@@ -8,6 +8,7 @@ mod planet;
 mod renderer;
 mod target;
 mod timing;
+mod weather;
 
 pub use egui_wgpu::ScreenDescriptor;
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
@@ -21,3 +22,4 @@ pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;
 
 pub use look::{LOOKS, Look, RETRO, RetroStyle};
+pub use weather::{MAX_STORMS, StormView, WeatherView};

@@ -12,6 +12,7 @@ use tc_render::{
 use tc_streaming::{Plan, Settings, Streamer};
 use tc_worldgen::heavens::{self, Heavens, Sky};
 use tc_worldgen::waves::{WaveField, weight};
+use tc_worldgen::weather::{self, StormKind, Weather};
 use tc_worldgen::{PATCH_CELLS, PatchData, PatchId, Planet};
 
 /// Patches handed to the graphics card per frame, to keep frames even.
@@ -38,6 +39,10 @@ pub struct PlanetWorld {
     pub sky_size: f64,
     /// So many squares of the ground's pattern fit into the height of the picture.
     pub squares: f32,
+    /// Wind and storms.
+    pub weather: Weather,
+    /// How cloudy: 1 as on Earth, 0 for none.
+    pub clouds: f32,
     /// The art direction for colour and light: one of `tc_render::LOOKS`.
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
@@ -91,10 +96,17 @@ impl PlanetWorld {
         wind: f64,
     ) -> Self {
         let gravity = sky.gravity;
+        let weather = Weather::new(weather::Settings {
+            seed: planet.seed,
+            day: sky.day,
+            radius: planet.radius,
+        });
         let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
         let sky = heavens.at(0.0);
         let sun = sky.sun;
         let mut world = Self {
+            weather,
+            clouds: 1.0,
             planet,
             sun,
             heavens,
@@ -284,6 +296,7 @@ impl PlanetWorld {
             sun_radius: (self.heavens.sun_size() * self.sky_size) as f32,
             sky_size: self.sky_size as f32,
             squares: self.squares,
+            weather: self.weather_view(),
             moon: MoonView {
                 center: WorldPos(self.sky.moon),
                 radius: moon.radius as f32,
@@ -311,6 +324,78 @@ impl PlanetWorld {
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
         }
+    }
+
+    /// The weather now, for drawing.
+    fn weather_view(&self) -> tc_render::WeatherView {
+        let r = self.planet.radius;
+        tc_render::WeatherView {
+            clock: self.clock,
+            seed: self.planet.seed,
+            cells: self.weather.cells as f32,
+            belt_pace: (weather::BELT_WIND / r) as f32,
+            cloudiness: self.clouds,
+            storms: self
+                .weather
+                .storms(self.clock)
+                .iter()
+                .take(tc_render::MAX_STORMS)
+                .map(|s| tc_render::StormView {
+                    center: s.center.as_vec3(),
+                    radius: (s.radius / r) as f32,
+                    strength: s.strength as f32,
+                    turn: s.turn as f32,
+                    age_days: (s.age / 86_400.0) as f32,
+                    eye: s.kind == StormKind::Tropical,
+                })
+                .collect(),
+        }
+    }
+
+    /// Wind at a place, and the nearest storm, in words.
+    pub fn weather_note(&self, pos: WorldPos) -> String {
+        let up = pos.0.normalize();
+        let storms = self.weather.storms(self.clock);
+        let wind = self.weather.wind(up, &storms);
+        let east = DVec3::Y.cross(up).normalize_or_zero();
+        let north = up.cross(east);
+        // Winds are named after where they come from.
+        const NAMES: [&str; 8] = [
+            "north",
+            "north-east",
+            "east",
+            "south-east",
+            "south",
+            "south-west",
+            "west",
+            "north-west",
+        ];
+        let bearing = (-wind.dot(east))
+            .atan2(-wind.dot(north))
+            .to_degrees()
+            .rem_euclid(360.0);
+        let from = NAMES[((bearing + 22.5) / 45.0) as usize % 8];
+        let mut note = format!(
+            "Wind of the weather: {:.0} m/s from the {from}",
+            wind.length()
+        );
+        let nearest = storms
+            .iter()
+            .filter(|s| s.strength > 0.2)
+            .map(|s| (s.center.angle_between(up) * self.planet.radius, s))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((away, s)) = nearest {
+            let kind = match s.kind {
+                StormKind::Tropical => "tropical storm",
+                StormKind::Frontal => "storm",
+            };
+            note += &format!(
+                "\nNearest {kind}: {:.0} km away, {:.0} km wide",
+                away / 1000.0,
+                2.0 * s.radius / 1000.0
+            );
+        }
+        note
     }
 
     /// What to call the ground below a position: its zone and cover.

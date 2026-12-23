@@ -13,6 +13,7 @@ pub mod patch;
 pub mod seed;
 pub mod terrain;
 pub mod waves;
+pub mod weather;
 
 pub use cube::{Edge, Face, PatchId};
 pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};

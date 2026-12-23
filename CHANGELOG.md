@@ -2,6 +2,48 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.13.0: wind and clouds, the base of the weather
+
+Asked: clouds and weather patterns as seen from space, by the mathematics that makes them on Earth, as the foundation of a weather system that later also drives ocean currents. Liquids move to 0.14.0.
+
+**The mathematics used**
+
+- Moving air is turned aside on a spinning planet (Coriolis): `f = 2 x spin x sin(latitude)`. So air never flows straight into a low; it circles it, one way in the north and the other in the south, and not at all on the equator.
+- Storms have a natural width, the Rossby radius: `L = c / f`, with `c` about 100 m/s for air like Earth's. About 1,000 km at 45 degrees for a day of 24 hours.
+- Air rises at the equator and near 60 degrees (cloud, rain) and sinks near 30 degrees and at the poles (clear). Between lie belts of steady wind: trade winds, westerlies, polar easterlies.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Wind belts | `weather.rs`: from spin and latitude; the number of belts follows the length of the day | Test |
+| 2 | Storm size | Rossby radius from `day_hours` | Test: about 1,000 km at 45 degrees |
+| 3 | Storms | Born, drift with the wind, grow and fade over days; mid-latitude ones and a few tropical ones with an eye; same seed and time, same storms | Tests: sense of turn, none at the equator, repeatable |
+| 4 | Cloud cover | Cloud where air rises; wind winds it into streaks, storms into spirals | Seen from orbit |
+| 5 | One weather map | A picture of the whole planet, refreshed as time passes; clouds and shadows read it, later rain, waves and currents | Nothing else works out weather |
+| 6 | Clouds on screen | A layer seen from orbit and from below, lit, with shadows on land and sea | Shadows under their clouds |
+| 7 | Panel | Wind here; nearest storm | Shown |
+| 8 | Settings | `[weather]` | In the file |
+
+Not in this version: clouds as a volume to fly through; falling rain and snow; waves that follow the local wind; currents.
+
+**Results**
+
+- `weather.rs`: belts, Coriolis, Rossby radius, storms and wind, from seed, day length and radius. Tests: Rossby radius at 45 degrees is 970 km for an Earth day; half the day gives half the width and more belts; trade winds, westerlies and polar easterlies blow the right way; storms turn against the clock in the north and with it in the south, none within 5 degrees of the equator, and the same moment gives the same storms.
+- The weather map (`weather.wgsl`, 2048 x 1024) is drawn again every two minutes of the world's time, not every frame. Storms wind the cloud around them by turning it faster near the middle than at the rim; the belts' wind draws it out into streaks.
+- Clouds are read from the map as one layer at 6 km: over the ground from above, against the sky from below, with shadows on land and sea. Near the camera, finer lumps break up the map's twenty-kilometre points.
+- Panel: wind of the weather at the camera, and the nearest storm with its distance and width.
+- Setting `[weather] clouds`; 0 gives none.
+- On pictures from the build machine: from orbit, a cloud belt along the equator, clearer strips beside it, streaks along the wind, and spiral storms. From sea level, a distant bank sinking into the haze.
+- A mistake found by looking: from below, the distance to the layer was worked out wrongly, which hid every cloud in haze. Corrected.
+- **Weak, and known:** the layer is flat. From below it has no body, no towers, no lit edges; from orbit it has no height and little shading. Storms may form over land and desert, since the weather does not yet know where the sea is. Not measured: cost on the development PC.
+
+**How other games make clouds look good** (looked up when asked)
+
+- Horizon Zero Dawn and its successors: a flat weather map says where clouds are and of what kind; the clouds themselves are a volume that is stepped through along each line of sight. Shapes come from two kinds of noise, a billowy one for the body and a cellular one that eats away the edges. Light follows two simple laws: it fades with the thickness passed, and edges facing the sun are darker than expected ("powdered sugar"), which gives the creases. Their first version cost about 2 ms.
+- Sea of Thieves: no stepping at all; clouds are solid shapes with a soft shader, which is cheap and lets artists give them character.
+- What both share with what is built here: a map of the whole sky underneath. So the next step keeps the map and replaces only how it is drawn.
+
 ## 0.12.1: fungal forest less loud
 
 Seen on the development PC in 0.12.0, from orbit: fungal forest is the brightest thing on a continent, a full-strength violet.

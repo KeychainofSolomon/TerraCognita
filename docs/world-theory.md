@@ -95,6 +95,19 @@ So how much black a city shows tells its health, and the shape of the black tell
 
 **What the engine must record for every place**, from the plate history: which plate it belongs to and where it was when the cities stood; the age of its crust and whether it is an old stable core; whether a rift, a fault or a collision passed through it; when it lay under ice or sea; which climates it drifted through; whether it has limestone. A ruin's state is then worked out, not placed by hand.
 
+## Weather
+
+Weather is not simulated step by step. The rules that such simulations obey are applied directly, from the planet's own numbers, so that any moment can be asked for without the ones before it (`weather.rs`).
+
+- **Spin turns moving air aside** (Coriolis), by `2 x spin x sin(latitude)`: right in the north, left in the south, not at all on the equator. So air circles a low instead of filling it.
+- **Storms have a natural width**, the Rossby radius: about 1,000 km at mid-latitudes for an Earth day. A shorter day gives smaller storms.
+- **Belts.** Air rises at the equator, sinks a belt further (deserts), rises again, and so on to the pole. Earth has three belts per hemisphere; the number follows from the length of the day. Between them blow the steady winds.
+- **Storms** are born, drift with the wind, grow and fade over days; the same seed and moment always give the same ones.
+
+**One weather map.** All of this is drawn into one picture of the whole planet, refreshed as time passes. Clouds and their shadows read it now; rain, the roughness of the sea, and ocean currents are to read the same map later. Nothing else works out weather.
+
+Not yet: the weather does not know land from sea or mountain from plain, and the rain used for biomes is still its own formula. The two are to become one when currents arrive.
+
 ## The sky
 
 Sun, moon and tides follow from a few settings and the time (`heavens.rs`); nothing is stored and nothing is animated by hand.

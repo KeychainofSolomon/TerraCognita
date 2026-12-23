@@ -114,6 +114,7 @@ pub fn planet_screenshots(
         config.sea.wind,
     );
     world.squares = config.ground.squares;
+    world.clouds = config.weather.clouds;
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();
         let mut camera = world.viewpoints[i].camera.clone();

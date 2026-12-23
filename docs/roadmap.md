@@ -17,7 +17,8 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 
 ## Next
 
-1. **0.13.0, liquids.** Every liquid is a liquid: the sea, lakes, swamp water, creeks, acid and tar as one system. A body fills a hollow in the terrain to a level and has a depth. Its kind sets colour, viscosity (tar barely moves, acid ripples like water), bubbling and glow. Hollows that fill are needed first; that is the smallest part of the geology step and is brought forward for this.
+1. **Clouds with body.** The weather map stays; the flat layer becomes a volume that is stepped through, with billowing shapes, eaten edges and lit creases, as in the games looked at in the change log. Then rain and snow from the same map, and waves that follow the local wind.
+1. **0.14.0, liquids.** Every liquid is a liquid: the sea, lakes, swamp water, creeks, acid and tar as one system. A body fills a hollow in the terrain to a level and has a depth. Its kind sets colour, viscosity (tar barely moves, acid ripples like water), bubbling and glow. Hollows that fill are needed first; that is the smallest part of the geology step and is brought forward for this.
 2. **Sun glint on the sea from orbit** is a dull tan disc. It should be silver and broken up by wind that differs from place to place.
 3. **Geology** (see `research/next-step-geology.md`): plates by formula, then plates through time so that the world keeps a history, then rivers. The history is wanted for its own sake: see "The builders and their cities" in `world-theory.md` for what must be recorded for every place. Odd soil and crystals then follow old city sites, faults and basins.
 

@@ -156,6 +156,7 @@ fn make_buffers(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Buf
 pub(crate) struct UniformBlock {
     pub buffer: wgpu::Buffer,
     pub bind: wgpu::BindGroup,
+    pub bind_layout: wgpu::BindGroupLayout,
     pub layout: wgpu::PipelineLayout,
 }
 
@@ -197,6 +198,7 @@ impl UniformBlock {
         Self {
             buffer,
             bind,
+            bind_layout,
             layout,
         }
     }

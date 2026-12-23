@@ -60,3 +60,8 @@ FILES CREATED NEXT TO THE PROGRAM
 The ground's pattern is made of squares. How many fit into the height of the
 picture is set by "squares" under [ground] in terracognita.toml: fewer gives
 a coarser, more drawn look.
+
+Weather: wind belts and the size of storms follow from the length of the day
+(day_hours under [time]). How cloudy it is, is set by "clouds" under
+[weather]; 0 gives a clear sky everywhere. The panel shows the wind where
+you are and the nearest storm.

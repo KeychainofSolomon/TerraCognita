@@ -44,6 +44,8 @@ fn globe_is_closed_and_surrounded_by_space() {
         config.sky.size,
         9.0,
     );
+    // Clouds hide ground and sky alike; this test is about the ground.
+    world.clouds = 0.0;
     let camera = world.viewpoints[0].camera.clone();
     let view = camera.view(world.place(camera.pos).up, 60.0);
 

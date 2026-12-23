@@ -57,6 +57,11 @@ size = 4.0
 # picture, whatever its size: fewer gives a coarser, more drawn look.
 squares = 180
 
+[weather]
+# How cloudy the world is. 1: about as cloudy as Earth. 0: no clouds.
+# Wind belts and the size of storms follow from day_hours under [time].
+clouds = 1.0
+
 [moon]
 # Metres from its centre to its ground. Our moon: 1737400
 radius = 1737400.0
