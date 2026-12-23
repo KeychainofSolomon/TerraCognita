@@ -2,6 +2,40 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.14.0: clouds with body
+
+Seen in 0.13.0 and asked: the clouds are one flat sheet; do they turn three-dimensional? Not yet. Asked for next, ahead of liquids.
+
+Only how clouds are drawn changes. The weather map stays and keeps deciding where clouds are and how thick.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | A layer with height | From 1.5 km up to 10 km; thin cover stays shallow, storms tower | A storm stands taller than fair-weather cloud |
+| 2 | Bodies | The view is stepped through the layer; flat bases, rounded tops; puffs where cover is partial, a deck where it is full | Undersides and sides seen from the ground |
+| 3 | Eaten edges | Lumps of two sizes carve the shapes near the camera and drift with time | Ragged edges |
+| 4 | Light inside | Each point is lit by the cloud between it and the sun; a bright rim towards the sun | Shading within one cloud |
+| 5 | Fly through | The same stepping from below, inside and above | Pictures from sea level, 4 km and 12 km |
+| 6 | The drawn look | A few steps of shade, by a dither pattern | Fits the retro looks |
+| 7 | Cost | Fewer steps from far, fine detail only near, nothing under clear sky | Reported; to be measured on the development PC |
+
+**From the Unity manual the developer pointed to** (its volumetric clouds, and the reference pages behind it)
+
+- Their cloud map holds cover, rain and kind of cloud. Ours holds cover and thickness; rain and kind are the natural next channels.
+- They shape in two steps, as here: large lumps for the bodies, then smaller noise that eats the edges, with how much it eats depending on the height within the cloud.
+- A small table by height sets the cloud's profile, the erosion, and how much light from the sky around reaches it: darker low down. Taken over as shading by height.
+- They spread the cost over several frames and blend. That is the cure to reach for if this is too slow.
+
+**Results**
+
+- The flat layer is gone. Clouds fill the air from 1.5 km upwards, up to 8.5 km more where the map says they are thick. The view is stepped through them, up to 30 times: short steps near the eye that grow with distance, and a few long strides for the rest.
+- Shapes: a flat base and a rounded top; lumps of 7 km and 2.6 km make puffs under partial cover and an uneven deck under full cover; crumbs of 800 m eat the edges, more towards the top. They drift with time. Beyond a few hundred kilometres only the map's shape is used.
+- Light: three looks towards the sun tell how much cloud lies before each point; thin sunward edges are a little darker than plain fading would give; low in a cloud it is darker; towards the sun thin cloud lights up. Shade comes in five steps by a dither pattern.
+- Mistakes found by looking, and corrected: the first stepping was too coarse to show any lumps; the second overshot the whole layer from orbit, which left only dots.
+- On pictures from the build machine: from orbit the clouds are off-white with some shading; from 4 km a cloud shows a billowing top and a shaded side; from sea level a cloud has a grey underside, and a bank stands on the horizon.
+- **Weak, and known:** still soft; the dither grain is coarse at cloud edges; from orbit there is little relief; storms do not yet tower visibly over their surroundings in any picture taken. **Not measured: cost.** This is the dearest thing drawn so far, on every pixel of sky that has cloud. Wanted: the "scene only" number looking at a cloudy sky, and a benchmark.
+
 ## 0.13.0: wind and clouds, the base of the weather
 
 Asked: clouds and weather patterns as seen from space, by the mathematics that makes them on Earth, as the foundation of a weather system that later also drives ocean currents. Liquids move to 0.14.0.

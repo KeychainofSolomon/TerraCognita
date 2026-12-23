@@ -44,8 +44,12 @@ struct Wave {
 @group(1) @binding(0) var weather_map: texture_2d<f32>;
 @group(1) @binding(1) var weather_look: sampler;
 
-// Clouds lie as one layer at this height. Later they become a volume.
-const CLOUD_HEIGHT = 6000.0;
+// Clouds fill the air from their base up to this much higher where they
+// are thickest. Where they are, and how thick, the weather map says.
+const CLOUD_BASE = 1500.0;
+const CLOUD_DEPTH = 8500.0;
+// The view is stepped through them so many times.
+const CLOUD_STEPS = 30.0;
 
 const MIST_HEIGHT = 900.0;
 const AIR_HEIGHT = 42000.0; // thicker than on Earth, so that it can be seen from far away
@@ -269,8 +273,8 @@ fn weather_at(dir: vec3f) -> vec2f {
 
 // How much of the sun's light the clouds above a place let through.
 fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
-    // Follow the light back up to the cloud layer.
-    let climb = (CLOUD_HEIGHT - height) / max(dot(up, g.sun.xyz), 0.08);
+    // Follow the light back up into the clouds.
+    let climb = (CLOUD_BASE + 1500.0 - height) / max(dot(up, g.sun.xyz), 0.08);
     if (climb <= 0.0) {
         return 1.0;
     }
@@ -278,48 +282,141 @@ fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
     return 1.0 - w.x * mix(0.45, 0.80, w.y);
 }
 
-// Clouds along a line of sight that starts at `origin` (from the planet's
-// centre) and ends after `reach`. rgb: their colour, a: how much they hide.
-fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
-    let layer = g.center.w + CLOUD_HEIGHT;
+// Where a line from `origin` (from the planet's centre) along `dir` enters
+// and leaves a ball of radius `r` around the centre; x is greater than y if
+// it misses.
+fn ball_span(origin: vec3f, dir: vec3f, r: f32) -> vec2f {
     let high = length(origin);
     let along = dot(origin, dir);
-    let inside = high < layer;
-    let root = along * along - (high - layer) * (high + layer);
-    if (root <= 0.0) {
+    let root = along * along - (high - r) * (high + r);
+    if (root < 0.0) {
+        return vec2f(1.0, -1.0);
+    }
+    return vec2f(-along - sqrt(root), -along + sqrt(root));
+}
+
+// The cloud at a point (from the planet's centre). x: how dense, from 0 to
+// 1; y: how high within the cloud, from 0 at its base to 1 at its top.
+// `fine` is 1 near the camera, where lumps carve the shapes, and 0 far away.
+fn cloud_at(p: vec3f, fine: f32) -> vec2f {
+    let far = length(p);
+    let h = far - g.center.w - CLOUD_BASE;
+    if (h < 0.0 || h > CLOUD_DEPTH) {
+        return vec2f(0.0);
+    }
+    let w = weather_at(p / far);
+    if (w.x < 0.02) {
+        return vec2f(0.0);
+    }
+    // Thin cover stays shallow; thick cloud towers.
+    let hn = h / mix(1400.0, CLOUD_DEPTH, w.y);
+    if (hn > 1.0) {
+        return vec2f(0.0);
+    }
+    // A flat base and a rounded top.
+    let shape = smoothstep(0.0, 0.08, hn) * (1.0 - smoothstep(0.45, 1.0, hn));
+    var d = w.x * 0.7;
+    if (fine > 0.0) {
+        // Lumps drift slowly with the air.
+        let drift = p + vec3f(g.heights.y * 6.0, 0.0, g.heights.y * 3.0);
+        let lumps = smoothstep(0.25, 0.75, blotches(drift / 7000.0) * 0.6 + blotches(drift / 2600.0) * 0.4);
+        let crumbs = blotches(drift / 800.0);
+        // Under partial cover only the tops of the lumps are cloud: puffs.
+        // Under full cover all of it is: a deck, denser here than there.
+        let puffs = clamp((lumps - (1.0 - w.x)) / max(w.x, 0.05), 0.0, 1.0);
+        // Small crumbs eat the edges, more so towards the top.
+        let eaten = clamp(puffs * 1.5 - (1.0 - crumbs) * mix(0.25, 0.55, hn), 0.0, 1.0);
+        d = mix(d, eaten, fine);
+    }
+    return vec2f(d * shape, hn);
+}
+
+// Clouds along a line of sight that starts at `origin` (from the planet's
+// centre) and ends after `reach`. `at_pixel` is the pixel being drawn. The
+// result is laid over what lies behind: rgb is the clouds' light, already
+// weighed by how much they hide, and a is how much they hide.
+fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
+    let outer = ball_span(origin, dir, g.center.w + CLOUD_BASE + CLOUD_DEPTH);
+    if (outer.x > outer.y || outer.y <= 0.0) {
         return vec4f(0.0);
     }
-    // From above, where the view enters the layer; from below, where it leaves.
-    let t = select(-along - sqrt(root), -along + sqrt(root), inside);
-    if (t <= 0.0 || t >= reach) {
+    var t0 = max(outer.x, 0.0);
+    var t1 = min(outer.y, reach);
+    let inner = ball_span(origin, dir, g.center.w + CLOUD_BASE);
+    if (inner.x <= inner.y) {
+        if (inner.x > 0.0) {
+            // Looking down at the clouds' base: stop there.
+            t1 = min(t1, inner.x);
+        } else if (inner.y > 0.0) {
+            // Below the base: start where the view rises through it.
+            t0 = max(t0, inner.y);
+        }
+    }
+    // Along the horizon the way through is very long; only its near part counts.
+    t1 = min(t1, t0 + 5.0e5);
+    if (t1 <= t0) {
         return vec4f(0.0);
     }
-    let at = normalize(origin + dir * t);
-    let w = weather_at(at);
-    var cover = w.x;
-    // The map's points are twenty kilometres apart. From near, finer lumps
-    // break up the edges.
-    let near = 1.0 - smoothstep(3.0e4, 4.0e5, t);
-    if (near > 0.0 && cover > 0.01 && cover < 0.99) {
-        let lumps = blotches(at * (g.center.w / 9000.0)) * 0.65 + blotches(at * (g.center.w / 2500.0)) * 0.35;
-        cover = mix(cover, smoothstep(0.30, 0.70, cover + (lumps - 0.5) * 0.7), near);
+    // Each pixel starts a little differently, by a pattern, so that the
+    // steps show as a fine grain and not as bands.
+    let grain = fract(dot(floor(at_pixel), vec2f(0.7548777, 0.5698403)));
+    let sun = g.sun.xyz;
+    // Looking towards the sun, thin cloud lights up: the silver lining.
+    let lining = 1.0 + 1.6 * pow(max(dot(dir, sun), 0.0), 8.0);
+    var through = 1.0;
+    var light = vec3f(0.0);
+    // Steps are short near the eye, where shapes can be told apart, and
+    // grow with distance. Whatever is left of the way is taken in a few
+    // long strides.
+    var t = t0;
+    // Never longer than an eighth of the whole way: from orbit the layer is thin.
+    let longest = (t1 - t0) / 8.0;
+    var stride = min(max(350.0, 0.06 * t0), longest);
+    for (var i = 0.0; i < CLOUD_STEPS; i += 1.0) {
+        if (i == CLOUD_STEPS - 6.0) {
+            stride = max(stride, (t1 - t) / 6.0);
+        }
+        let here = t + grain * stride;
+        t += stride;
+        if (here >= t1) {
+            break;
+        }
+        let p = origin + dir * here;
+        let c = cloud_at(p, 1.0 - smoothstep(1.5e5, 5.0e5, here));
+        if (i < CLOUD_STEPS - 6.0) {
+            stride = min(max(350.0, 0.06 * t), longest);
+        }
+        if (c.x <= 0.002) {
+            continue;
+        }
+        // How much cloud lies between here and the sun decides how bright it is.
+        let before = cloud_at(p + sun * 500.0, 0.0).x + 2.5 * cloud_at(p + sun * 1800.0, 0.0).x
+            + 4.0 * cloud_at(p + sun * 5000.0, 0.0).x;
+        // Deep inside, light that has bounced about fills in; at thin edges
+        // facing the sun there is less of it than one would think. Low in
+        // the cloud less light arrives from the sky around.
+        let lit = exp(-before * 0.9) * mix(0.55, 1.0, 1.0 - exp(-c.x * 5.0)) * mix(0.50, 1.0, smoothstep(0.0, 0.6, c.y));
+        let up = p / length(p);
+        let day = smoothstep(-0.12, 0.25, dot(up, sun)) * daylight;
+        // A few steps of shade, by the same pattern: drawn, not airbrushed.
+        let shade = floor(lit * lining * 5.0 + grain) / 5.0;
+        let color = g.look[0].rgb * day * (0.04 + 0.30 * shade)
+            + g.look[1].rgb * (1.0 - day) * g.moon.w * 0.4
+            + mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day) * (1.2 + 2.0 * c.y);
+        let hides = 1.0 - exp(-c.x * (t - here + grain * stride) * 0.0014);
+        light += through * hides * color;
+        through *= 1.0 - hides;
+        if (through < 0.03) {
+            through = 0.0;
+            break;
+        }
     }
-    if (cover <= 0.0) {
-        return vec4f(0.0);
+    // Seen from within the air, far clouds sink into the haze.
+    if (length(origin) < g.center.w + 2.0e4) {
+        let haze = 1.0 - exp(-t0 / 1.4e5);
+        light = mix(light, air_color(normalize(origin + dir * t0)) * (1.0 - through), haze * 0.9);
     }
-    // Lit by the sun, and darker on the side turned away from it: the cover a
-    // little way towards the sun tells which side this is.
-    let height = dot(at, g.sun.xyz);
-    let day = smoothstep(-0.12, 0.25, height) * daylight;
-    let sunward = normalize(g.sun.xyz - at * height + at * 1.0e-4);
-    let shaded = clamp((weather_at(normalize(at + sunward * 0.005)).x - w.x) * 3.0, 0.0, 1.0);
-    // From above, thick cloud is the whitest; from below, the darkest.
-    let body = select(mix(0.55, 0.80, w.y), mix(0.75, 0.30, w.y), inside);
-    let lit = g.look[0].rgb * day * body * (1.0 - 0.45 * shaded)
-        + g.look[1].rgb * (1.0 - day) * g.moon.w * 0.5
-        + mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day) * 2.0;
-    // Thin cloud is a veil that the ground shows through.
-    return vec4f(lit * 0.82, cover * mix(0.38, 0.97, w.y));
+    return vec4f(light, 1.0 - through);
 }
 
 // Soft clouds of noise, from 0 to 1.
@@ -756,9 +853,9 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let slant = 1.0 / max(dot(up, to_eye), 0.06);
     let air = 1.0 - exp(-0.028 * slant * (1.0 - exp(-distance / AIR_HEIGHT)));
     color = mix(color, air_color(up), air);
-    // From above the clouds, they lie between the eye and the ground.
-    let cloud = clouds(-g.center.xyz, -to_eye, distance);
-    color = mix(color, mix(cloud.rgb, air_color(up), air * 0.6), cloud.a);
+    // Clouds between the eye and the ground.
+    let cloud = clouds(-g.center.xyz, -to_eye, distance, in.clip.xy);
+    color = color * (1.0 - cloud.a) + cloud.rgb;
     return vec4f(grade(color, in.clip.xy), 1.0);
 }
 
@@ -1124,15 +1221,8 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let glow = vec3f(0.42, 0.26, 0.14) * pow(max(sun, 0.0), 12.0) * lit * 0.5;
     let seen = space * (1.0 - lit) + body.rgb * body.a * (1.0 - 0.4 * lit) + glare;
     var color = seen * (1.0 - air) + air_color(up) * air + glow;
-    // Clouds against the sky: overhead from below, along the edge from above.
-    // Towards the horizon they sink into the haze.
-    let cloud = clouds(-c, dir, 1.0e9);
-    if (cloud.a > 0.0) {
-        let layer = radius + CLOUD_HEIGHT;
-        // How far away the layer is along this line of sight, from below.
-        let far = dot(c, dir) + sqrt(max(layer * layer - dot(c, c) + dot(c, dir) * dot(c, dir), 0.0));
-        let haze = (1.0 - exp(-far / 1.6e5)) * step(length(c), layer);
-        color = mix(color, mix(cloud.rgb, air_color(up), haze * 0.9), cloud.a * (1.0 - 0.5 * haze));
-    }
+    // Clouds against the sky.
+    let cloud = clouds(-c, dir, 1.0e9, in.clip.xy);
+    color = color * (1.0 - cloud.a) + cloud.rgb;
     return vec4f(grade(color, in.clip.xy), 1.0);
 }

@@ -106,6 +106,8 @@ Weather is not simulated step by step. The rules that such simulations obey are 
 
 **One weather map.** All of this is drawn into one picture of the whole planet, refreshed as time passes. Clouds and their shadows read it now; rain, the roughness of the sea, and ocean currents are to read the same map later. Nothing else works out weather.
 
+**Clouds** are drawn from that map as a volume: the view is stepped through the air between 1.5 and 10 km, and at each step the map says how much cloud there is and how tall it stands. Lumps and crumbs of noise shape it near the eye; light is worked out from how much cloud lies towards the sun.
+
 Not yet: the weather does not know land from sea or mountain from plain, and the rain used for biomes is still its own formula. The two are to become one when currents arrive.
 
 ## The sky
