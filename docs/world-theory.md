@@ -85,6 +85,12 @@ The intended history of the world. Nothing of it is drawn yet; it is written dow
 
 One city can be several of these at once.
 
+**Black shows through.** The frame is black diamond: many small crystals grown together, which is tougher than one clear crystal because a crack stops at the next grain. A healthy city is pale stone. Black is seen where the skin has lost ground:
+- where other microbes contest the stone-growers (lichens and bacteria that dissolve limestone, and the acid of odd soil): mottled, creeping, with an edge that moves over years;
+- where the skin was badly damaged in recent geological time (an impact, a quake, a landslide, ice) and has not grown back: a clean wound, with new pale growth at its rim.
+
+So how much black a city shows tells its health, and the shape of the black tells why. Pale stone and black frame are also two inks, as the art direction asks.
+
 **What follows for the natural world.** The stone-growing organisms escaped: crystal glades and crystal fields are their wild descendants. Odd soil is ground changed by what a dead city weathered into. So the strange biomes gather around old city sites, and have a cause.
 
 **What the engine must record for every place**, from the plate history: which plate it belongs to and where it was when the cities stood; the age of its crust and whether it is an old stable core; whether a rift, a fault or a collision passed through it; when it lay under ice or sea; which climates it drifted through; whether it has limestone. A ruin's state is then worked out, not placed by hand.
