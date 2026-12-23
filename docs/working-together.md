@@ -46,6 +46,7 @@ Read `docs/world-theory.md`, sections "The sky" and "The builders and their citi
   5. The pieces settled onto orbits of their own.
 - **The broken look belongs only to the time just after the break.** Through the ages since, each piece took on its sound form: the large ones pulled themselves round, the small ones stayed lumpy, the rubble thinned to a faint ring. Today the sky holds several lesser moons, not shards.
 - **Some matched, some not.** Two lesser moons may share one orbit, a sixth of the way apart, which is stable. Others go their own tilted, oval ways.
+- **Two pieces struck the ancient world.** Of the bodies the break made, two did not stay in the sky. Their orbits decayed and they fell. They are the largest things in the list of "what fell", each with a time, a place, a size, a speed and an angle. How large they can have been without ending all life on the planet is to be worked out honestly, and said; when they fell relative to the builders is not decided yet.
 - **Life on the lesser moons developed after the break.** They hold air and seas; the seas bloom with algae; there is forest and some desert. Whether bodies of their size can hold air for that long is to be looked at honestly, and said.
 - **Today's numbers that must still come out:** the moon's material orbits about 354,400 km out (30,000 km closer than Earth's moon). Sun and moons are drawn four times their true size by a setting; that is the drawing's business.
 

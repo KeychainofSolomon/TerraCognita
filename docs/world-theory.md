@@ -101,6 +101,8 @@ Decided on 23 December 2026, and newer than what the section on the sky says abo
 
 The moon was whole for most of the world's history and was not struck. Its orbit became unstable and was drawn out into a long oval; at each close pass the planet's pull stretched it, from a ball to an egg to an egg with a waist, until the waist pinched off into two or three bodies and a trail of rubble. Its inside melted from the kneading, and the planet felt vast tides. The broken look belongs to the time just after. Through the ages since, the large pieces pulled themselves round, the small ones stayed lumpy, and the rubble thinned to a faint ring: today the sky holds several lesser moons, each on a sound orbit, two of which may share one. Life on them developed after the break.
 
+Two of the pieces did not stay in the sky: they fell on the ancient world. Each left a basin hundreds of kilometres wide, with a ring of mountains, fused glass strewn far around, and a long winter after. The plates have since carried, split and worn those basins, so today they are landmarks to be read from the land, not fresh holes. When they fell relative to the builders is not decided yet.
+
 This is worked on as its own line; see `working-together.md`. Until it is merged, the program still shows the older, struck moon.
 
 ## Weather
