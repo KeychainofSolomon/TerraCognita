@@ -1289,14 +1289,30 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     // painted ones take over.
     // Each as far as its kind is drawn: herbs near, bushes further, trees furthest.
     let far = g.ticks.y * kept.x;
-    var grown = 1.0 - smoothstep(0.8 * far, far, length(foot));
+    let away = length(foot);
+    var grown = 1.0 - smoothstep(0.8 * far, far, away);
+    // Low plants are fewer and wider the further off they stand: half of
+    // them give up over the outer part of their range, and those that stay
+    // spread to fill the room. Nobody can tell them apart from there.
+    var wide = 1.0;
+    if (kept.x < 0.3) {
+        let lot = fract(more.x * 0.159155 * 7.0);
+        grown = 1.0 - smoothstep(0.8, 1.0, away / (far * mix(0.55, 1.0, lot)));
+        wide = mix(1.0, 1.45, smoothstep(0.35, 0.9, away / far));
+    }
+    if (kept.y > 1.5) {
+        // The far layer of grass: one wide tuft where near ones stood
+        // sixteen to the cell. It grows in as they give up.
+        wide = 3.6;
+        grown *= smoothstep(0.10, 0.19, away / g.ticks.y);
+    }
     // A climber's leaves are there only on a plant that carries one.
     if (corner.w >= 6.5 && kept.y < 0.5) {
         grown = 0.0;
     }
     let tall = place.w * grown;
     // The foot goes a little into the ground, which is not level.
-    out.rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    out.rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x * wide + up * corner.y + z * corner.z * wide) * tall;
     out.rel += sway(foot, up, corner, place.w, more.x) * grown;
     out.part = corner.w;
     out.on_card = on_card;
@@ -1385,6 +1401,13 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         }
         c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
         wrap = 0.35;
+        let low = in.tall < 3.0 && in.part < 6.5;
+        if (low) {
+            // Low plants are the cover that the ground is painted with, and
+            // are to look it: as bright as the paint, seen from the side as
+            // from above. Measured against the painted ground on pictures.
+            c *= 0.80 / mix(0.72, 1.12, in.own.y) * mix(0.90, 1.04, in.own.y);
+        }
         if (card) {
             c *= 0.55 + 0.75 * leaf.r;
             // A crown takes the light as one body: a spray is lit by where
@@ -1394,9 +1417,14 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             // Light from behind comes through the leaves, yellower.
             through = light.sun * max(dot(-n, sun), 0.0) * 0.55 * vec3f(1.25, 1.15, 0.55);
             n = normalize(mix(n, body, 0.65));
-            if (in.tall < 3.0 && in.part < 6.5) {
+            wrap = 0.5;
+            if (low) {
                 // Low plants take the light as the ground they cover does.
-                n = normalize(mix(n, up, 0.75));
+                n = normalize(mix(n, up, 0.85));
+                wrap = 0.12;
+                // And little light comes through them: against the sun a
+                // meadow would turn yellow where the paint stays green.
+                through *= 0.3;
             } else if (in.part >= 6.5) {
                 // A climber is no part of the crown: it takes the light as
                 // the trunk it covers.
@@ -1405,7 +1433,6 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
                     n = reflect(n, up) * -1.0;
                 }
             }
-            wrap = 0.5;
         }
     }
     // Leaves let light around their edges; wood does not.

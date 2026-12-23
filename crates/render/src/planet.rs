@@ -92,7 +92,8 @@ pub struct PlantInstance {
     pub row_and_tint: f32,
     /// How far it is drawn, as a share of the distance that trees are.
     pub reach: f32,
-    /// 1 if a climber grows up its trunk.
+    /// 1 if a climber grows up its trunk. 2 if it is a tuft of the far
+    /// layer of grass: drawn wide, and only from some way off.
     pub clad: f32,
 }
 
@@ -115,7 +116,9 @@ pub struct PlantShapes {
 struct Plants {
     instances: wgpu::Buffer,
     /// Runs of plants of one shape: the shape, the first, how many.
-    runs: Vec<(u16, u32, u32)>,
+    /// Runs of plants drawn in one call: their shape, the first of them,
+    /// how many, and how far they are drawn as a share of the trees' distance.
+    runs: Vec<(u16, u32, u32, f32)>,
     /// Whether they are near enough to be drawn in full.
     full: bool,
 }
@@ -443,6 +446,7 @@ pub struct PlanetRenderer {
     plant_corners: wgpu::Buffer,
     plant_triangles: wgpu::Buffer,
     plant_forms: Vec<[(u32, u32, i32); 2]>,
+    plant_calls: usize,
     /// Where each patch with plants lies from the camera, one after another.
     plant_places: wgpu::Buffer,
     plant_leaves: (wgpu::TextureView, wgpu::Sampler),
@@ -674,6 +678,7 @@ impl PlanetRenderer {
                 wgpu::BufferUsages::INDEX,
             ),
             plant_forms: shapes.forms.clone(),
+            plant_calls: 0,
             plant_places,
             plant_leaves,
             plant_places_layout,
@@ -720,13 +725,14 @@ impl PlanetRenderer {
         gpu.queue.write_buffer(&buffer, 0, bytes);
         let far = |v: &PatchVertex| Vec3::from(v.offset).length();
         let reach = f64::from(vertices.iter().map(far).fold(0.0, f32::max));
-        // Plants come sorted by shape; each run of one shape is one drawing.
+        // Plants come sorted by how far they are drawn and by shape; each
+        // run of one shape and one reach is one drawing.
         let plants = (!plants.is_empty()).then(|| {
-            let mut runs: Vec<(u16, u32, u32)> = Vec::new();
-            for (k, (shape, _)) in plants.iter().enumerate() {
+            let mut runs: Vec<(u16, u32, u32, f32)> = Vec::new();
+            for (k, (shape, plant)) in plants.iter().enumerate() {
                 match runs.last_mut() {
-                    Some(run) if run.0 == *shape => run.2 += 1,
-                    _ => runs.push((*shape, k as u32, 1)),
+                    Some(run) if run.0 == *shape && run.3 == plant.reach => run.2 += 1,
+                    _ => runs.push((*shape, k as u32, 1, plant.reach)),
                 }
             }
             let all: Vec<PlantInstance> = plants.iter().map(|p| p.1).collect();
@@ -769,6 +775,11 @@ impl PlanetRenderer {
     /// Plants that were drawn in the last frame.
     pub fn plants_drawn(&self) -> usize {
         self.plants_drawn
+    }
+
+    /// Calls to the graphics card that drew them.
+    pub fn plant_calls(&self) -> usize {
+        self.plant_calls
     }
 
     /// Patches that were in sight in the last frame.
@@ -942,6 +953,7 @@ impl PlanetRenderer {
             gpu.queue.write_buffer(&self.plant_places, 0, &places);
         }
         self.plants_drawn = 0;
+        self.plant_calls = 0;
 
         {
             let first = match (&small, &self.retro.small) {
@@ -969,7 +981,14 @@ impl PlanetRenderer {
                     let place = (k as u64 * PLACE_STEP) as u32;
                     pass.set_bind_group(2, &self.plant_places_bind, &[place]);
                     pass.set_vertex_buffer(1, plants.instances.slice(..));
-                    for (shape, first, count) in &plants.runs {
+                    // Metres from the camera to the nearest of the patch.
+                    let near = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
+                    for (shape, first, count, reach) in &plants.runs {
+                        // Nothing is drawn beyond the reach of its kind.
+                        if near > f64::from(reach * conditions.plants_end) {
+                            continue;
+                        }
+                        self.plant_calls += 1;
                         let (start, corners, base) =
                             self.plant_forms[*shape as usize][usize::from(!plants.full)];
                         pass.draw_indexed(start..start + corners, base, *first..first + count);

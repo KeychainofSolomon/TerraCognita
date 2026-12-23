@@ -17,7 +17,8 @@ pub enum WorldData {
         patches: usize,
         missing: usize,
         drawn: usize,
-        plants: usize,
+        /// How many are drawn, and in how many calls to the graphics card.
+        plants: (usize, usize),
         spacing: Option<f64>,
         waves: f64,
         biome: String,
@@ -220,7 +221,8 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         None => "Ground below: being made".into(),
                     });
                     ui.label(format!(
-                        "Patches: {drawn} drawn, {patches} kept, {missing} in the making\nPlants: {plants} drawn"
+                        "Patches: {drawn} drawn, {patches} kept, {missing} in the making\nPlants: {} drawn in {} calls",
+                        plants.0, plants.1
                     ));
                     ui.separator();
                     sky_controls(ui, c, sky);

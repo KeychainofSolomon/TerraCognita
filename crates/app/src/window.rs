@@ -650,6 +650,8 @@ impl State {
             });
             if let Some(i) = b.now {
                 b.parts[i].add_frame(ms, self.planet.late() > 0);
+                b.parts[i].plants.0 += self.planet.renderer.plants_drawn();
+                b.parts[i].plants.1 += self.planet.renderer.plant_calls();
             }
             // The plan of one frame ago may still belong to another place, so a
             // single good frame is not enough.
@@ -944,7 +946,10 @@ impl State {
                     patches: self.planet.patches_kept(),
                     missing: self.planet.patches_missing(),
                     drawn: self.planet.renderer.patches_drawn(),
-                    plants: self.planet.renderer.plants_drawn(),
+                    plants: (
+                        self.planet.renderer.plants_drawn(),
+                        self.planet.renderer.plant_calls(),
+                    ),
                     spacing: self.planet.spacing_below(self.camera.pos),
                     waves: self.planet.wave_height(),
                     biome: self.planet.biome(self.camera.pos),

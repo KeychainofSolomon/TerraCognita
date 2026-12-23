@@ -388,7 +388,7 @@ mod tests {
         assert!(e.contains("vsink"), "{e}");
         let e = Config::parse(&DEFAULT_TEXT.replace("= 60.0", "= 500.0")).unwrap_err();
         assert!(e.contains("between 20 and 120"), "{e}");
-        let e = Config::parse(&DEFAULT_TEXT.replace("\"dx12\"\n", "\"metal\"\n")).unwrap_err();
+        let e = Config::parse(&DEFAULT_TEXT.replace("\"vulkan\"\n", "\"metal\"\n")).unwrap_err();
         assert!(e.contains("metal") && e.contains("vulkan"), "{e}");
     }
 
