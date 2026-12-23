@@ -21,7 +21,7 @@ Asked for on 23 December 2026: the light is "extremely bland"; at least the stan
 
 **Tested**
 
-- The greatest mountain of seed 1, seen from above with a low sun, against plain geometry: 923 of 928 places are lit or shaded as they should be.
+- The greatest mountain of seed 1, seen from above with a low sun, against plain geometry: 819 of 824 places are lit or shaded as they should be.
 - Shadows do not crawl when the viewer walks; sun and moon take over from each other without a jump; the pictures of bark have no seam and share one tone.
 
 **Found on the way and fixed:** plants read the wrong row of the ground table on scattered pixels, because a whole number was blended between corners and came out a hair too small. Moss was in square blocks; it now grows in ragged patches.
