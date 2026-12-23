@@ -41,9 +41,9 @@ fn on_disc(k: i32, n: f32) -> vec2f {
 // ---- Drawing the maps.
 
 @vertex
-fn vs_plant_shade(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> PlantShade {
+fn vs_plant_shade(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(5) kept: vec2f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> PlantShade {
     var out: PlantShade;
-    let p = plant_point(corner.xyz, place, more.x);
+    let p = plant_point(corner, place, more.x, kept);
     out.clip = drawing.view * vec4f(p.rel, 1.0);
     out.card = select(0.0, 1.0, corner.w >= 2.5);
     out.on_card = on_card;

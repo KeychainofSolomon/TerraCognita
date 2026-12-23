@@ -169,8 +169,11 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .plants
         .iter()
         .filter_map(|plant| {
-            let (color, share) = tc_worldgen::ground::LAYERS[usize::from(plant.row)].glow;
-            (share > 0.0).then(|| SmallLamp {
+            // Plants of open ground have no row.
+            let (color, share) = tc_worldgen::ground::LAYERS
+                .get(usize::from(plant.row))?
+                .glow;
+            (share > 0.0 && plant.kind().build == flora::Build::Cap).then(|| SmallLamp {
                 // Under the cap.
                 at: WorldPos(
                     patch.center
@@ -480,6 +483,8 @@ impl PlanetWorld {
                         warmth: plant.warmth,
                         rain: plant.rain,
                         row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
+                        reach: plant.kind().reach,
+                        clad: f32::from(u8::from(plant.clad)),
                     };
                     (plant.shape, instance)
                 })
@@ -617,6 +622,10 @@ impl PlanetWorld {
             waves,
             wind: self.wind as f32,
             seconds: self.time.rem_euclid(4096.0) as f32,
+            breeze: self
+                .weather
+                .wind(up, &self.weather.storms(self.clock))
+                .as_vec3(),
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
         }

@@ -90,6 +90,10 @@ pub struct PlantInstance {
     pub rain: f32,
     /// Its row of the ground table, plus a fraction that tells it from its neighbours.
     pub row_and_tint: f32,
+    /// How far it is drawn, as a share of the distance that trees are.
+    pub reach: f32,
+    /// 1 if a climber grows up its trunk.
+    pub clad: f32,
 }
 
 /// The shapes that plants are drawn with, all in one list of corners and
@@ -110,8 +114,9 @@ pub struct PlantShapes {
 /// The plants of one patch on the graphics card.
 struct Plants {
     instances: wgpu::Buffer,
-    /// Runs of plants of one shape: the shape, the first, how many.
-    runs: Vec<(u16, u32, u32)>,
+    /// Runs of plants of one shape: the shape, the first, how many, and the
+    /// height of the tallest, in metres.
+    runs: Vec<(u16, u32, u32, f32)>,
     /// Whether they are near enough to be drawn in full.
     full: bool,
 }
@@ -167,6 +172,8 @@ struct Globals {
     anchor: Vec4,
     /// x: seconds for what moves on water.
     ticks: Vec4,
+    /// The wind along the ground at the camera, in m/s; w: its speed.
+    breeze: Vec4,
     sun_look: Vec4,
     sun_pole: Vec4,
     sun_counts: Vec4,
@@ -322,6 +329,8 @@ pub struct Conditions {
     pub wind: f32,
     /// Seconds that pass as the viewer's do, for what moves on water; repeating.
     pub seconds: f32,
+    /// The weather's wind along the ground at the camera, in m/s.
+    pub breeze: glam::Vec3,
     /// Metres from the camera within which plants stand as objects. Beyond,
     /// they are the figures painted on the ground.
     pub plants_end: f32,
@@ -665,7 +674,7 @@ impl PlanetRenderer {
             Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<PlantInstance>() as u64,
                 step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4],
+                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2],
             }),
         ];
         // The leaf texture, with its smaller copies. Pixels stay hard-edged
@@ -865,11 +874,14 @@ impl PlanetRenderer {
         let reach = f64::from(vertices.iter().map(far).fold(0.0, f32::max));
         // Plants come sorted by shape; each run of one shape is one drawing.
         let plants = (!plants.is_empty()).then(|| {
-            let mut runs: Vec<(u16, u32, u32)> = Vec::new();
-            for (k, (shape, _)) in plants.iter().enumerate() {
+            let mut runs: Vec<(u16, u32, u32, f32)> = Vec::new();
+            for (k, (shape, plant)) in plants.iter().enumerate() {
                 match runs.last_mut() {
-                    Some(run) if run.0 == *shape => run.2 += 1,
-                    _ => runs.push((*shape, k as u32, 1)),
+                    Some(run) if run.0 == *shape => {
+                        run.2 += 1;
+                        run.3 = run.3.max(plant.height);
+                    }
+                    _ => runs.push((*shape, k as u32, 1, plant.height)),
                 }
             }
             let all: Vec<PlantInstance> = plants.iter().map(|p| p.1).collect();
@@ -1103,6 +1115,7 @@ impl PlanetRenderer {
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
             ticks: Vec4::new(conditions.seconds, conditions.plants_end, 0.0, 0.0),
+            breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
         };
         gpu.queue
@@ -1231,7 +1244,12 @@ impl PlanetRenderer {
                     pass.set_vertex_buffer(1, plants.instances.slice(..));
                     // Only the nearest map can show more than the simple form.
                     let simple = map > 0 || !plants.full;
-                    for (shape, first, count) in &plants.runs {
+                    for (shape, first, count, tallest) in &plants.runs {
+                        // Herbs are many and throw little: they are left out
+                        // where the map could hardly show them.
+                        if *tallest < crate::shade::SMALLEST_PLANT[map] {
+                            continue;
+                        }
                         let (start, corners, base) =
                             self.plant_forms[*shape as usize][usize::from(simple)];
                         pass.draw_indexed(start..start + corners, base, *first..first + count);
@@ -1271,7 +1289,7 @@ impl PlanetRenderer {
                     let place = (k as u64 * PLACE_STEP) as u32;
                     pass.set_bind_group(2, &self.plant_places_bind, &[place]);
                     pass.set_vertex_buffer(1, plants.instances.slice(..));
-                    for (shape, first, count) in &plants.runs {
+                    for (shape, first, count, _) in &plants.runs {
                         let (start, corners, base) =
                             self.plant_forms[*shape as usize][usize::from(!plants.full)];
                         pass.draw_indexed(start..start + corners, base, *first..first + count);

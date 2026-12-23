@@ -16,6 +16,8 @@ use glam::{DVec3, Mat4, Vec3, Vec4};
 const PLANT_SIDE: u32 = 2048;
 const PLANT_REACH: [f32; PLANT_MAPS] = [34.0, 230.0, 230.0];
 pub(crate) const PLANT_MAPS: usize = 3;
+/// Metres: plants lower than this are left out of each plant map.
+pub(crate) const SMALLEST_PLANT: [f32; PLANT_MAPS] = [0.7, 2.5, 2.5];
 /// Metres before and behind the viewer, along the light, that a plant map holds.
 const PLANT_DEPTH: f32 = 420.0;
 /// The map that looks down from straight above.
