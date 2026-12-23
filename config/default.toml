@@ -52,6 +52,11 @@ tilt = 23.4
 # Sun and moon are drawn this many times larger than they are, as painters do. 1: true size.
 size = 4.0
 
+[ground]
+# The ground's pattern is made of squares. So many fit into the height of the
+# picture, whatever its size: fewer gives a coarser, more drawn look.
+squares = 180
+
 [moon]
 # Metres from its centre to its ground. Our moon: 1737400
 radius = 1737400.0

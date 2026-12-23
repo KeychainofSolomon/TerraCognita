@@ -36,6 +36,8 @@ pub struct PlanetWorld {
     pub sky: Sky,
     /// Sun and moon are drawn this many times larger than they are.
     pub sky_size: f64,
+    /// So many squares of the ground's pattern fit into the height of the picture.
+    pub squares: f32,
     /// The art direction for colour and light: one of `tc_render::LOOKS`.
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
@@ -98,6 +100,7 @@ impl PlanetWorld {
             heavens,
             sky,
             sky_size,
+            squares: 180.0,
             look: 0,
             retro: None,
 
@@ -106,7 +109,12 @@ impl PlanetWorld {
             clock: 0.0,
             waves: WaveField::new(planet.seed, gravity),
             gravity,
-            renderer: PlanetRenderer::new(gpu, format, &PatchData::triangles()),
+            renderer: PlanetRenderer::new(
+                gpu,
+                format,
+                &PatchData::triangles(),
+                &tc_worldgen::ground::shader_table(),
+            ),
             viewpoints: Vec::new(),
             valley: (DVec3::Z, 0.0),
             beach: (DVec3::Z, 0.0),
@@ -275,6 +283,7 @@ impl PlanetWorld {
             sun: self.sky.sun,
             sun_radius: (self.heavens.sun_size() * self.sky_size) as f32,
             sky_size: self.sky_size as f32,
+            squares: self.squares,
             moon: MoonView {
                 center: WorldPos(self.sky.moon),
                 radius: moon.radius as f32,

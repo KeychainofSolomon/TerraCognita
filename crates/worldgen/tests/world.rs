@@ -41,7 +41,7 @@ fn world_matches_stored_checksum() {
         .into_iter()
         .map(|id| checksum(&PatchData::generate(&EARTH, id)))
         .fold(0u64, |a, b| a.rotate_left(7) ^ b);
-    assert_eq!(tc_worldgen::GENERATOR_VERSION, 3);
+    assert_eq!(tc_worldgen::GENERATOR_VERSION, 4);
     assert_eq!(total, 0x643f_e96b_c5cb_1b38, "checksum is now {total:#x}");
 }
 

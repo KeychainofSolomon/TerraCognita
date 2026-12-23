@@ -3,8 +3,8 @@
 //!
 //! Simplified on purpose. Warmth and rain are two numbers per place; real
 //! climate (winds, rain shadow, rivers) will later replace how they are
-//! worked out, and nothing else. The graphics card works out the same
-//! numbers in `planet.wgsl`; the two must be changed together.
+//! worked out, and nothing else. What lies on the ground, and where, is
+//! the table in `ground.rs`.
 
 use glam::Vec3;
 
@@ -70,12 +70,6 @@ impl Cover {
     }
 }
 
-/// Above this strangeness, the ground is alien. Chosen so that about a tenth of the land is.
-pub const STRANGE: f32 = 0.570;
-/// Above this, crystals grow: in forest, and elsewhere.
-pub const CRYSTAL_IN_FOREST: f32 = 0.775;
-pub const CRYSTAL: f32 = 0.665;
-
 /// Warmth in degrees Celsius over the year, and rain from 0 (none) to 1.
 #[derive(Clone, Copy, Debug)]
 pub struct Climate {
@@ -133,12 +127,28 @@ pub fn climate(up: Vec3, height: f32) -> Climate {
     let belt =
         0.85 * (-(lat / 0.22).powi(2)).exp() + 0.62 * (-((lat - 0.74) / 0.19).powi(2)).exp() + 0.10;
     let rain = (belt * (0.35 + 1.3 * region) + (pocket - 0.5) * 0.30).clamp(0.0, 1.0);
+    // Strange regions are read from a map that is bent first. Without that,
+    // each would be a round hill of strangeness and its kinds of ground rings
+    // around the top, like a target.
+    let push = |at: f32| {
+        Vec3::new(
+            billows(up * 9.0 + at),
+            billows(up * 9.0 + at + 26.0),
+            billows(up * 9.0 + at + 54.0),
+        ) - 0.5
+    };
+    let nudge = Vec3::new(
+        blotches(up * 40.0 + 3.0),
+        blotches(up * 40.0 + 17.0),
+        blotches(up * 40.0 + 29.0),
+    ) - 0.5;
+    let bent = up + push(5.0) * 0.08 + nudge * 0.02;
     Climate {
         warmth,
         rain,
         pocket: billows(up * 61.0 + 12.0),
-        strange: billows(up * 4.3 + 77.0),
-        kind: blotches(up * 9.0 + 5.0),
+        strange: billows(bent * 4.3 + 77.0),
+        kind: blotches(bent * 9.0 + 5.0),
         crystal: billows(up * 90.0 + 201.0),
     }
 }
@@ -153,65 +163,14 @@ pub fn zone(warmth: f32) -> Zone {
     }
 }
 
-/// `steep` runs from 0 (level) to 1 (cliff). The order of the questions is
-/// the same in `planet.wgsl`.
+/// What to call the ground at a place. `steep` runs from 0 (level) to 1
+/// (cliff). Whatever lies or grows on the ground is asked from the one table
+/// in `ground.rs`; only plain open ground and forest are told apart here, by rain.
 pub fn cover(c: Climate, height: f32, steep: f32) -> Cover {
-    let wet_flat = height < 150.0 && steep < 0.10;
-    if c.warmth < -10.0 {
-        Cover::Ice
-    } else if steep > 0.55 {
-        Cover::Rock
-    } else if c.crystal
-        > if c.rain >= 0.50 {
-            CRYSTAL_IN_FOREST
-        } else {
-            CRYSTAL
-        }
-    {
-        // Pockets of crystals: rare under trees, less rare in the open. Which
-        // kind grows depends on the place.
-        if c.rain >= 0.50 {
-            Cover::CrystalGlade
-        } else if c.warmth < -3.0 {
-            Cover::FrostNeedles
-        } else if height > 1200.0 || steep > 0.30 {
-            Cover::QuartzSpires
-        } else if height < 12.0 && steep < 0.10 {
-            Cover::Sabkha
-        } else if c.rain < 0.20 {
-            Cover::SaltPan
-        } else {
-            Cover::GypsumBlades
-        }
-    } else if c.strange > STRANGE {
-        // At the heart of a strange region: tar, and a ring of heath around it.
-        // Tar only flows where it is warm, and lies in lowland.
-        if c.strange > STRANGE + 0.055 {
-            if steep < 0.10 && c.warmth > 8.0 && height < 400.0 {
-                Cover::TarLake
-            } else {
-                Cover::SeepHeath
-            }
-        } else if c.strange > STRANGE + 0.035 {
-            Cover::SeepHeath
-        } else if c.rain > 0.50 {
-            if wet_flat {
-                Cover::Glowmire
-            } else {
-                Cover::FungalForest
-            }
-        } else if c.rain < 0.20 {
-            Cover::GlassBarrens
-        } else if c.kind > 0.5 {
-            Cover::RedWeed
-        } else {
-            Cover::AcidFlats
-        }
-    } else if height < 2.5 && steep < 0.10 && c.rain > 0.25 && c.warmth > -7.0 {
-        Cover::Tidal
-    } else if c.rain > 0.50 && wet_flat && c.pocket > 0.50 {
-        Cover::Swamp
-    } else if c.rain < 0.13 {
+    if let Some(cover) = crate::ground::cover(c, height, steep) {
+        return cover;
+    }
+    if c.rain < 0.13 {
         Cover::Desert
     } else if c.rain < 0.19 {
         Cover::SemiDesert
@@ -373,7 +332,7 @@ mod tests {
         let heart = Climate {
             warmth: 0.0,
             rain: 0.4,
-            pocket: 0.0,
+            pocket: 0.9,
             strange: 0.9,
             kind: 0.0,
             crystal: 0.0,
@@ -396,7 +355,7 @@ mod tests {
                     warmth: 20.0,
                     ..heart
                 },
-                900.0,
+                350.0,
                 0.0
             ),
             Cover::SeepHeath

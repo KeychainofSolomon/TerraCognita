@@ -188,6 +188,8 @@ pub struct Conditions {
     pub sun_radius: f32,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
+    /// The ground's pattern is made of squares; so many fit into the height of the picture.
+    pub squares: f32,
     pub moon: MoonView,
     /// How far the planet has turned against the stars, in radians.
     pub turn: f64,
@@ -375,10 +377,22 @@ pub struct PlanetRenderer {
 
 impl PlanetRenderer {
     /// `triangles` lists the corners of every triangle; all patches share it.
-    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, triangles: &[u16]) -> Self {
+    /// `ground_table` is the table of ground covers as shader text; it is
+    /// put in front of `planet.wgsl`, which draws by it.
+    pub fn new(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        triangles: &[u16],
+        ground_table: &str,
+    ) -> Self {
         let module = gpu
             .device
-            .create_shader_module(wgpu::include_wgsl!("planet.wgsl"));
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("planet"),
+                source: wgpu::ShaderSource::Wgsl(
+                    format!("{ground_table}\n{}", include_str!("planet.wgsl")).into(),
+                ),
+            });
         let globals = UniformBlock::new(gpu, size_of::<Globals>());
         let buffers = [
             Some(wgpu::VertexBufferLayout {
@@ -575,7 +589,7 @@ impl PlanetRenderer {
                 .0
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
-                .extend(0.0),
+                .extend(size.1 as f32 / conditions.squares.max(1.0)),
             waves,
         };
         gpu.queue

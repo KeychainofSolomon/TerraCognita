@@ -18,6 +18,7 @@ pub struct Config {
     pub sea: Sea,
     pub time: Time,
     pub sky: Sky,
+    pub ground: Ground,
     pub moon: Moon,
     pub tides: Tides,
 
@@ -98,6 +99,12 @@ pub struct Time {
 #[serde(deny_unknown_fields)]
 pub struct Sky {
     pub size: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ground {
+    pub squares: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]

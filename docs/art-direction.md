@@ -29,6 +29,17 @@ Any pair of colours can fill the rule, so palettes are pairs: main colour and ac
 
 What a colour grade cannot give, and what those pictures also depend on: drawn lines and flat areas of tone (the second half of the style experiment), and lights inside the scene such as fires and glowing plants (they come with flora and settlements).
 
+## The ground rule
+
+Everything that lies or grows on the ground follows four rules. They are built into one routine, so that no kind of ground can break them by accident.
+
+1. **Nothing is chosen, everything has an amount.** A cover is never "here or not" by a rule. Its amount rises and falls smoothly with climate and terrain. Only the terrain itself (a coast, a cliff) draws a sharp line.
+2. **From near, patches; from far, a share.** Close up, a cover takes ground in ragged patches. Where its patches would be smaller than a square of the picture, its share is mixed in.
+3. **Patterns have a true size.** A crown is four metres, not "some squares". A pattern melts into its average colour before its figures become smaller than the squares. Nothing scales with distance without end.
+4. **Squares are a share of the picture.** So many to its height, on any screen and with any retro look.
+
+Single squares of another colour are used sparingly and in lumps: strewn evenly, they read as static.
+
 ## Two families of technique
 
 1. **Engraving and print:** black and one or two colours, hatching and dots carry the shading.

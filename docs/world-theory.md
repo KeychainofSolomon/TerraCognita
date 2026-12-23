@@ -53,9 +53,15 @@ The sea is a sum of several dozen waves. Each moves at the speed that physics gi
 
 ## Biomes
 
-A place is named by two words. The **zone** is the broad stroke and follows warmth (latitude and height): Arctic, Boreal, Temperate, Subtropical, Equatorial. The **cover** lies within it and follows rain and the lie of the land: ice, rock, desert, steppe, grassland, forest, swamp, and between them semi-desert, shrubland, open woodland, tidal flats and alpine meadow. About a quarter of the land is strange: fungal forest, glowmire, red weed, glass barrens, acid flats, and at the heart of such regions tar lakes with seep heath. Crystals have their own rare field, with six kinds by place.
+A place is named by two words. The **zone** is the broad stroke and follows warmth (latitude and height): Arctic, Boreal, Temperate, Subtropical, Equatorial. The **cover** lies within it and follows rain and the lie of the land: ice, rock, desert, steppe, grassland, forest, swamp, and between them semi-desert, shrubland, open woodland, tidal flats and alpine meadow. About a quarter of the land is strange: fungal forest, glowmire, red weed, glass barrens, acid flats, and, in warm lowland on such soil, tar lakes with seep heath. Crystals have their own rare field, with six kinds by place.
 
 Rules that hold it together: the ground is drawn from amounts, not from kinds (so many trees, so much snow), so there are no borders to hide, and a name is only a label; the numbers behind it are worked out once per ground point, not per pixel; a far view shows the average of the near view (smoothed mountains keep their average height, so snow does not vanish); strange things have a real counterpart where one exists (tar seeps for "methane lakes", sabkhas for crystals with quicksand, microbes inside salt crystals).
+
+**One table.** What lies on the ground is one table (`ground.rs`): a row per cover with the ranges of warmth, rain, height, steepness and soil it lives in, its colours and its pattern. A cover's amount is the product of its ranges, each of which rises and falls smoothly. The drawing code and the name shown in the panel both read this table; neither has a rule about any single cover. A test walks lines across the planet and fails if any amount changes faster than a limit per kilometre.
+
+**Strangeness is soil.** The alien biomes are not a second map laid over the world. One value says how far the soil's minerals are from ordinary; until geology provides bedrock it stands in for that. On odd soil, each ordinary kind of ground becomes its counterpart by the same rules of rain, warmth and terrain: desert turns to glass barrens, steppe and grassland to red weed, forest to fungal forest, swamp to glowmire, level basin floors to acid flats, and seeps of tar gather in warm lowland. Ordinary trees and bushes thin out as the soil turns. The map the soil is read from is bent by finer noise, so its regions are lobed and not round.
+
+**Liquids, decided, not built.** Only the sea is a liquid so far. Swamp water, creeks, tar and acid are colour on solid ground. They are to become one system with the sea: a body that fills a hollow to a level, with a depth everywhere and a kind (water, brine, acid, tar) that sets colour, how thick it is and so how its waves move, whether it bubbles or glows, and what it does to who steps in.
 
 ## The sky
 

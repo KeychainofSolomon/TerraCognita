@@ -15,6 +15,12 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 | **6. Multi-scale view** | Third-person and regional cameras, full atmosphere, diving |
 | **7. Style** | Hatching, stippling, palettes at every scale |
 
+## Next
+
+1. **0.13.0, liquids.** Every liquid is a liquid: the sea, lakes, swamp water, creeks, acid and tar as one system. A body fills a hollow in the terrain to a level and has a depth. Its kind sets colour, viscosity (tar barely moves, acid ripples like water), bubbling and glow. Hollows that fill are needed first; that is the smallest part of the geology step and is brought forward for this.
+2. **Sun glint on the sea from orbit** is a dull tan disc. It should be silver and broken up by wind that differs from place to place.
+3. **Geology** (see `research/next-step-geology.md`): plates by formula, then plates through time so that the world keeps a history, then rivers. Odd soil then follows faults, basins and craters.
+
 ## Later directions
 
 Not scheduled. Written down so that today's choices leave room for them.

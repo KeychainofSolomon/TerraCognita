@@ -6,6 +6,7 @@
 pub mod biome;
 pub mod cube;
 pub mod field;
+pub mod ground;
 pub mod heavens;
 pub mod noise;
 pub mod patch;
@@ -18,4 +19,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 3;
+pub const GENERATOR_VERSION: u32 = 4;

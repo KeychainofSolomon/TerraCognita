@@ -394,7 +394,7 @@ impl State {
             seed: config.planet.seed,
             radius: config.planet.radius,
         };
-        let planet = PlanetWorld::new(
+        let mut planet = PlanetWorld::new(
             &gpu,
             surface_config.format,
             planet,
@@ -403,6 +403,7 @@ impl State {
             config.sky.size,
             if measuring { 9.0 } else { config.sea.wind },
         );
+        planet.squares = config.ground.squares;
         let world = WorldKind::Planet;
         let camera = match world {
             WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),

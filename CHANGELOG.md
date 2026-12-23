@@ -2,6 +2,60 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.12.0: one system for everything that lies on the ground
+
+Seen on the development PC in 0.11.1, at 2560 x 1369 with the retro look off: fine fizz of white, pink and orange dots on a frost field; snow smeared into streaks with a cut-out edge; red weed as two flat reds with yellow and teal blobs; from 35 km a hard arc and a spotted pattern; from orbit hard edges between strange kinds and around crystal fields. The graphics card needs about 11 ms for the scene at that size.
+
+**Causes, found by reading the code against the pictures**
+
+| Seen | Cause |
+|---|---|
+| Hard edges between strange kinds and around crystals | Only ordinary ground became borderless in 0.11.0. Strange and crystal kinds are still chosen by either-or rules |
+| Fizz | Squares are three pixels wide whatever the screen. On a large screen that is static |
+| Hard arc and spots from 35 km | Patterns grow with distance without limit. Beyond a certain size their noise repeats and turns into one flat value, along a circle around the camera |
+| Streaks on snow | Squares are laid flat by where on the planet a place is, not by which way the ground faces; on slopes they stretch |
+| Each of these in one place only | Every ground type has hand-written rules, and they exist twice: for drawing (`planet.wgsl`) and for the name in the panel (`biome.rs`) |
+
+**Planned**
+
+Asked for: a fix of the cause, so that it does not come back elsewhere, as one congruent system and not as patches.
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | One table of ground covers | `ground.rs`: a row per cover says where it lives (ranges of warmth, rain, height, steepness, strangeness...), its colours, its pattern. A new cover is a new row | The drawing code has no rule about any single cover |
+| 2 | One formula for amounts | Each range rises and falls smoothly; a cover's amount is the product of its ranges. Kinds blend where their ranges overlap | No either-or choice of a cover anywhere |
+| 3 | One source | The table is written out as shader text when the program starts; the panel's name reads the same table | `biome.rs` no longer repeats rules from the shader |
+| 4 | Shared patterns | Patches, pools, crowns, streaks, plates, cracks. Each has a size in metres, grows with distance only up to a limit, then melts into its average colour | No arc, no spots that scale without end |
+| 5 | Squares as a share of the screen | A setting: so many squares to the height of the picture, the same with and without the retro look | Same grain at 2560 wide as on a small picture |
+| 6 | Squares laid by the ground's own facing | | No streaks on slopes |
+| 7 | A test against hard edges | Walks lines across the planet and fails if any cover's amount changes faster than a limit per kilometre | Runs on every build |
+| 8 | Check pictures at 2560 x 1369 | The four reported views, retro off and Crunch, before and after | Shown |
+| 9 | Cost | Measured where possible; reported honestly | Number, or "not measurable here" |
+
+**Asked for while building, and added**
+
+- "Why is the brown patch so circular?" It was seep heath, defined as strangeness above a level: a contour line around the top of a smooth hill, with red weed as the next ring down. The map is now bent by finer noise before it is read, and seeps are no longer the middle of a region.
+- "Strangeness should be entirely congruent with the other biome generation." It is now a property of the soil. Every alien biome is what an ordinary one becomes on odd soil, by the same rules of rain, warmth and terrain; ordinary plants thin out as the soil turns. The separate value that picked a "kind", and the filler ground under strange regions, are gone.
+- "Acid should register as a liquid", "make all the liquids liquid, account for viscosity, whether they would bubble": for the next version, 0.13.0. Written into the roadmap and the world theory as one system with the sea.
+
+**Results**
+
+- `ground.rs` holds 21 rows. The drawing code's ground routine went from about 280 lines of cases to one loop of about 90 lines over the table, plus a floor of open ground. `biome.rs` no longer repeats any rule; it asks the table and only tells plain open ground and forest apart by rain.
+- The table is written out as shader text when the program starts and put in front of `planet.wgsl`.
+- Test `no_cover_has_a_hard_edge`: along 400 lines of 200 km, the fastest change of any amount is 0.21 within one kilometre (tar lake). The limit is 0.30.
+- Shares after the change: alien 24.6% of land (asked: 25%), crystals 0.59% of forest and 6.5% of open ground (asked: 7%).
+- New setting `[ground] squares = 180`.
+- The generator's version is 4: what is baked into a patch (soil) changed. Heights did not; their checksum is the same.
+- Pictures from the build machine at the reported positions, 2560 x 1369 and 1280 x 684, retro off and Crunch:
+  - Frost field: no fizz; calm ground with a few lilac crystals in lumps; a soft change into the green valley.
+  - Snow on the ridge: ragged patches, no streaks.
+  - Red weed plain: one plain of two reds in ragged patches with a few seed heads. No yellow and turquoise blobs.
+  - From 35 km: no arc, no spots. It is plain: red with the terrain's shading.
+  - From orbit: the round brown heart is gone; the red region is lobed and fades into ordinary ground over tens of kilometres. Pale crystal fields are still crisp from that height; they are a few kilometres across.
+- These four places are now drawn on every build, next to the usual viewpoints.
+- **Not measured: cost.** The build machine has no graphics card. By design the loop costs least from far (no noise is read where patches and patterns have melted into shares) and most close up. Wanted: a benchmark from the development PC, and the "scene only" number at 2560 wide.
+- Still weak: far views of one cover are plain; the ground is still colour only, without anything standing on it; liquids are paint.
+
 ## 0.11.1: trees with a sunny side and a shadow
 
 Seen close up in 0.11.0: tree crowns are flat discs on the ground.

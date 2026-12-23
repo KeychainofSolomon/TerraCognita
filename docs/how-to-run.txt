@@ -56,3 +56,7 @@ FILES CREATED NEXT TO THE PROGRAM
   terracognita.toml         settings; open with Notepad
   terracognita.log          what happened, including errors
   benchmark-results.txt     after running the benchmark
+
+The ground's pattern is made of squares. How many fit into the height of the
+picture is set by "squares" under [ground] in terracognita.toml: fewer gives
+a coarser, more drawn look.

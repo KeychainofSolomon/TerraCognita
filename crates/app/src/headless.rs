@@ -113,6 +113,7 @@ pub fn planet_screenshots(
         config.sky.size,
         config.sea.wind,
     );
+    world.squares = config.ground.squares;
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();
         let mut camera = world.viewpoints[i].camera.clone();
@@ -135,8 +136,49 @@ pub fn planet_screenshots(
             start.elapsed().as_secs_f32()
         );
     }
+    // Places where the ground once looked wrong, from where it was seen. The
+    // ground's pattern is a share of the picture, so a small picture shows
+    // what a large screen shows.
+    for (name, from, yaw, pitch) in CHECKS {
+        let pos = tc_coords::WorldPos(glam::DVec3::from_array(from));
+        let frame = tc_coords::LocalFrame::on_sphere(pos.0.normalize(), planet.radius);
+        let camera = crate::camera::Camera::new(&frame, pos, yaw, pitch, 1.0);
+        let view = camera.view(world.place(pos).up, fov);
+        let pixels = draw_planet(gpu, &mut world, &view, (1280, 684))?;
+        let name = format!("planet-{}-check-{name}.png", planet.seed);
+        save_png(&folder.join(&name), (1280, 684), &pixels)?;
+        tracing::info!("saved {name}");
+    }
     Ok(())
 }
+
+/// Name, position from the planet's centre in metres, heading and tilt in degrees.
+const CHECKS: [(&str, [f64; 3], f64, f64); 4] = [
+    (
+        "snow-edge",
+        [1822810.94, 3675473.15, 4878366.94],
+        315.0,
+        -14.0,
+    ),
+    (
+        "odd-soil-plain",
+        [1617897.95, 3501311.21, 5071170.53],
+        30.0,
+        -15.0,
+    ),
+    (
+        "odd-soil-from-35-km",
+        [1552586.75, 3507009.53, 5132034.81],
+        0.0,
+        -89.0,
+    ),
+    (
+        "island-from-orbit",
+        [1920443.6, 4337863.3, 6348011.9],
+        0.0,
+        -89.0,
+    ),
+];
 
 /// Saves a picture of every test scene viewpoint into `folder`.
 pub fn screenshots(gpu: &Gpu, scene: &TestScene, fov: f32, folder: &Path) -> Result<(), String> {
