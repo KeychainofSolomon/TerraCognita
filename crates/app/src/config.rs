@@ -128,11 +128,7 @@ pub struct Weather {
 pub struct Moon {
     pub radius: f64,
     pub density: f64,
-    pub distance_before: f64,
     pub distance: f64,
-    pub strike_energy: f64,
-    pub beam_width: f64,
-    pub pieces: u32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -188,7 +184,14 @@ impl Config {
         let mut table: toml::Table = toml::from_str(DEFAULT_TEXT).map_err(|e| e.to_string())?;
         let mut own: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
         // No longer used, but still present in files from earlier versions.
-        for (section, name) in [("planet", "detail"), ("benchmark", "blocks")] {
+        for (section, name) in [
+            ("planet", "detail"),
+            ("benchmark", "blocks"),
+            ("moon", "distance_before"),
+            ("moon", "strike_energy"),
+            ("moon", "beam_width"),
+            ("moon", "pieces"),
+        ] {
             if let Some(toml::Value::Table(t)) = own.get_mut(section) {
                 t.remove(name);
             }
@@ -297,28 +300,10 @@ impl Config {
             "density",
             "between 500 and 20000",
         )?;
-        let near = (c.planet.radius + c.moon.radius) * 4.0;
         check(
-            c.moon.distance >= near
-                && c.moon.distance <= c.moon.distance_before
-                && c.moon.distance_before <= 2.0e9,
+            c.moon.distance >= c.planet.radius * 20.0 && c.moon.distance <= 5.0e8,
             "moon distance",
-            "at least four times the two radii together, and not more than distance_before",
-        )?;
-        check(
-            (0.0..=1.0e30).contains(&c.moon.strike_energy),
-            "strike_energy",
-            "between 0 and 1e30",
-        )?;
-        check(
-            c.moon.beam_width >= c.moon.radius * 0.05 && c.moon.beam_width <= c.moon.radius * 0.6,
-            "beam_width",
-            "between 5 and 60 percent of the moon's radius",
-        )?;
-        check(
-            (1..=5).contains(&c.moon.pieces),
-            "pieces",
-            "between 1 and 5",
+            "at least twenty times the planet's radius, and at most 500000000",
         )?;
         check(
             (0.0..=20.0).contains(&c.tides.strength),
@@ -356,12 +341,8 @@ impl Config {
             moon: tc_worldgen::heavens::MoonSettings {
                 radius: self.moon.radius,
                 density: self.moon.density,
-                distance_before: self.moon.distance_before,
-                distance_now: self.moon.distance,
-                strike_energy: self.moon.strike_energy,
-                beam_width: self.moon.beam_width,
-                plume_speed: 12_000.0,
-                pieces: self.moon.pieces,
+                distance: self.moon.distance,
+                family: tc_worldgen::heavens::FAMILY.to_vec(),
             },
         }
     }
@@ -421,7 +402,7 @@ mod tests {
     #[test]
     fn settings_from_an_older_version_still_work() {
         let c =
-            Config::parse("[window]\nwidth = 800\n[planet]\ndetail = 4\n[benchmark]\nblocks = 9\n")
+            Config::parse("[window]\nwidth = 800\n[planet]\ndetail = 4\n[benchmark]\nblocks = 9\n[moon]\npieces = 4\n")
                 .unwrap();
         assert_eq!(
             (c.window.width, c.window.height, c.planet.seed),

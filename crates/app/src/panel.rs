@@ -34,26 +34,27 @@ pub struct SkyData {
     pub day: i64,
     /// Hour by the sun: 12 is noon.
     pub hour: f64,
-    /// Lit share of the moon.
-    pub lit: f64,
+    pub moons: Vec<MoonNote>,
     pub waxing: bool,
-    pub moon_distance: f64,
-    pub moon_up: bool,
     /// Metres above the average sea.
     pub tide: f64,
     pub rising: bool,
     /// Share of the sun that the moon leaves uncovered.
     pub daylight: f64,
-    pub orbit_days: f64,
-    pub nearest: f64,
-    pub farthest: f64,
-    pub pit_depth: f64,
-    pub mass_lost: f64,
-    /// Energy of the shock, in units of what held the moon together.
-    pub shock: f64,
-    pub pieces: usize,
-    /// Distance of each stray piece from the group.
-    pub strays: Vec<f64>,
+}
+
+/// What the panel says about one moon.
+pub struct MoonNote {
+    pub name: &'static str,
+    pub lit: f64,
+    pub up: bool,
+    pub distance: f64,
+    pub radius: f64,
+    pub days: f64,
+    /// Greatest tide it raises, in metres.
+    pub tide: f64,
+    /// Watts per square metre from its inside.
+    pub heat: f64,
 }
 
 pub struct PanelData<'a> {
@@ -324,48 +325,46 @@ fn sky_controls(ui: &mut egui::Ui, c: &mut Controls, sky: &SkyData) {
     if !c.note.is_empty() {
         ui.colored_label(Color32::from_rgb(200, 190, 140), &c.note);
     }
-    ui.label(format!(
-        "{}, {:.0}% lit, {}, {} away",
-        moon_phase(sky.lit, sky.waxing),
-        sky.lit * 100.0,
-        if sky.moon_up {
-            "up"
-        } else {
-            "below the horizon"
-        },
-        distance(sky.moon_distance)
-    ));
+    if let Some(m) = sky.moons.first() {
+        ui.label(format!(
+            "{}: {}, {:.0}% lit, {}",
+            capital(m.name),
+            moon_phase(m.lit, sky.waxing),
+            m.lit * 100.0,
+            if m.up { "up" } else { "below the horizon" },
+        ));
+    }
     ui.label(format!(
         "Tide here: {:+.2} m, {}",
         sky.tide,
         if sky.rising { "rising" } else { "falling" }
     ));
     ui.checkbox(&mut c.telescope, "Telescope (Z), mouse wheel: closer");
-    ui.collapsing("The broken moon", |ui| {
-        let strays: Vec<String> = sky.strays.iter().map(|d| distance(*d)).collect();
-        for line in [
-            format!("Shock: {:.1} times what held the moon together", sky.shock),
-            format!(
-                "Pieces: {}, of which {} went their own way",
-                sky.pieces,
-                sky.strays.len()
-            ),
-            format!("Those are now {} from the others", strays.join(" and ")),
-            format!("Pit: {} deep", distance(sky.pit_depth)),
-            format!(
-                "Rock boiled away: {:.1}% of the moon",
-                sky.mass_lost * 100.0
-            ),
-            format!("One orbit: {:.1} days", sky.orbit_days),
-            format!(
-                "Nearest {}, farthest {}",
-                distance(sky.nearest),
-                distance(sky.farthest)
-            ),
-        ] {
-            ui.label(line);
+    ui.collapsing("The moons", |ui| {
+        for m in &sky.moons {
+            ui.strong(capital(m.name));
+            ui.label(format!(
+                "{}, {:.0}% lit. {} away, {} across",
+                if m.up { "Up" } else { "Below the horizon" },
+                m.lit * 100.0,
+                distance(m.distance),
+                distance(m.radius * 2.0),
+            ));
+            ui.label(format!(
+                "Once around in {:.1} days. Tide: up to {:.2} m. Heat: {:.1} times Earth's",
+                m.days,
+                m.tide,
+                m.heat / 0.09
+            ));
         }
     });
+}
+
+fn capital(name: &str) -> String {
+    let mut letters = name.chars();
+    letters
+        .next()
+        .map_or(String::new(), |c| c.to_uppercase().chain(letters).collect())
 }
 
 fn sea_state(wind: f64) -> &'static str {

@@ -2,7 +2,7 @@
 
 Plan, log and results of the astronomical line. Rules and file ownership: `working-together.md`.
 
-**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. The great moon A is green, with forests; see "Air on the moons". Built so far: the sun's history and look, and steps 1 and 2 of the light (true brightness, true air). The rest is planned.
+**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. The great moon A is green, with forests; see "Air on the moons". Built so far: the sun's history and look, and steps 1 and 2 of the light (true brightness, true air). The moons of today are built as well (see below). The rest is planned.
 
 ## Changed by the owner today
 
@@ -30,25 +30,35 @@ The builders must be this old for two reasons: their cities have to ride driftin
 
 ## The moons of today
 
-Worked out by hand formulas, not yet by a simulation. The true sizes and distances:
+**Built, 23 December 2026**, in `heavens.rs` (numbers) and `moons.wgsl` (looks). True sizes and distances:
 
 | Moon | Share of old moon | Radius | Distance | Month | Width in the sky | Tide on open sea |
 |---|---|---|---|---|---|---|
-| **A**, the great one | 50% | 1,379 km | 210,000 km | 11.1 days | 0.75° | 1.10 m |
-| **B**, the volcanic one | 22% | 1,049 km | 132,000 km | 5.5 days | 0.91° | 1.93 m |
-| **C**, shares A's orbit, a sixth ahead | 14% | 902 km | 210,000 km | 11.1 days | 0.49° | 0.31 m |
-| **D**, tilted and oval, goes its own way | 9% | 779 km | 300,000 km | 18.9 days | 0.30° | 0.07 m |
-| Lost: fell, flew off, or faint ring | 5% | | | | | |
+| **A**, green: seas, algae, forests | 50% | 1,379 km | 210,000 km | 11.1 days | 0.75° | 1.10 m |
+| **B**, fire: sulphur, lava, plumes | 10% | 806 km | 90,000 km | 3.1 days | 1.03° | 2.78 m |
+| **C**, the follower, shares A's orbit, a sixth ahead: dust and craters | 8% | 749 km | 210,000 km | 11.1 days | 0.41° | 0.18 m |
+| **D**, the far one, tilted 16° and oval: cracked ice | 6% | 680 km | 600,000 km | 53.5 days | 0.13° | 0.01 m |
+| Lost: fell, flew off, or faint ring | 26% | | | | | |
 
-For comparison, Earth's moon is 0.52° wide and raises 0.36 m. B goes round exactly twice while A goes round once. That step keeps B's orbit oval, and the oval keeps it warm.
+Earth's moon is 0.52° wide and raises 0.36 m.
 
+**The first proposal did not hold.** It had B with 22% at 132,000 km, C with 14%, and D with 9% at 300,000 km. A simulation in which sun, planet and moons all pull at each other lost a moon within a year. Of what was tried after that:
+
+- B must be light and near. With at most 15% of the old moon, at 75,000 to 120,000 km, 94 of 96 families lasted the 400 years they were tried for.
+- B in step with A (two turns for one, or three) did not last. So the step that was to keep it warm is gone; see problem 1.
+- D must stand far out. At 500,000 km it was lost after 7,089 years; at 600,000 km it stayed.
+- The family above, and a variant of it, lasted **300,000 years**, the longest run made. That is not proof for 250 million.
+
+In that run A stayed between 208,000 and 211,000 km, B 88,000 to 92,000, C 204,000 to 215,000, D 577,000 to 649,000. C wandered between 40° and 84° ahead of A. No two came nearer than 112,000 km. The program draws fixed ovals instead; a test repeats sixty years of the simulation.
 ## Problems found, and what is proposed
 
-**1. Volcanoes.** The heat from kneading falls steeply with distance. At 354,400 km it is about a million times less than Io's. At 132,000 km, B gets about 0.03 watts per square metre with an orbit 2% oval, and 0.13 with 4%. Earth gives off 0.09, Io about 2.5. The tide that B raises on the planet can only pay for about 0.03 over the long run. So **B is volcanic in the way Earth is: some vents, lava fields and plumes, stronger in some ages. It is not a second Io.** A, C and D are quiet.
+**1. Volcanoes.** The heat from kneading falls steeply with distance. B, at 90,000 km on an orbit 1.8% oval, gets about 0.23 watts per square metre with its own heat; Earth gives off 0.09, Io about 2.5. So B is some two and a half times as fiery as Earth, a tenth of Io. A, C and D are quiet.
+
+**This cannot last, and is not solved.** Kneading also makes the orbit round. At this heat B's orbit would be round in roughly 200,000 years, and B cold, unless something keeps stretching it. In step with A it could be kept oval, but such families did not hold together. Until a better answer is found, today is a **hot spell**: something stretched B's orbit not long ago, and between such spells it is dark. That is chosen, not worked out.
 
 **2. How the pieces got there.** To be torn apart, the moon must pass within about 18,400 km of the planet's centre. Left alone, the pieces settle near 37,000 km. Tides then push them outward, and 250 million years is enough to reach the distances above. But the push is paid for by the planet's spin.
 
-**3. The day was short.** If the spin alone paid, the day just after the break was about **8 hours**. If the sun's pull paid part, it was longer. This matters to weather (more belts, smaller storms) and to the builders. To be settled by simulation.
+**3. The day was short.** If the spin alone paid, the day just after the break was about **9 hours**. D cannot have been pushed as far as 600,000 km by tides; it was thrown there. If the sun's pull paid part, it was longer. This matters to weather (more belts, smaller storms) and to the builders. To be settled by simulation.
 
 **4. Why the orbit went wrong.** The sun can draw an orbit out this far only if it stands steeply on the plane of the planet's own orbit, about 75° or more. Earth's moon stands at 5°. So this moon must have been tipped early in its life. That is allowed, but chosen.
 
@@ -58,7 +68,7 @@ For comparison, Earth's moon is 0.52° wide and raises 0.36 m. B goes round exac
 
 **7. Air.** Worked through since, and stricter than first written here. See "Air on the moons" below.
 
-**8. Tides today** would be up to 3.4 m in open sea when all moons line up, against half a metre on Earth. The setting `[tides] strength` stands at 3.0 and would make that 10 m. It should go to 1.0 with the new moons.
+**8. Tides today** reach 4.1 m in open sea when all moons and the sun line up, against half a metre on Earth. `[tides] strength` now stands at 1.0, the true value.
 
 ## Air on the moons: answers to `research/moon-air.md`
 
@@ -80,7 +90,7 @@ The best that nature shows near the sun, with air almost wholly of carbon dioxid
 
 **3. The shared ring of gas.** Weak. Sunlight charges the lost gas, and it is swept off, in weeks; A would need years to gather it up again. It gets back about 1%. It may glow faintly, but it does not feed C.
 
-**4. May A be volcanic?** Mildly. With an orbit 4 to 8% oval its heat is 0.01 to 0.04 watts per square metre, up to nearly half of Earth's. The tide can pay for that only if the planet's seas brake it well. B stays the fiery one: 0.03 to 0.13 on an orbit 2 to 4% oval.
+**4. May A be volcanic?** Mildly. With an orbit 4 to 8% oval (today's is 0.3%, so it is quiet) its heat is 0.01 to 0.04 watts per square metre, up to nearly half of Earth's. The tide can pay for that only if the planet's seas brake it well. B stays the fiery one.
 
 **5. Water.** If the air is cold enough at middle height to freeze water out, as on Earth, A loses centimetres in 250 million years. If not, some 40 m. The seas survive either way.
 
@@ -98,6 +108,16 @@ The best that nature shows near the sun, with air almost wholly of carbon dioxid
 If the living things die, the lid warms and the air is lost.
 
 **How they would look.** At an eighth of Earth's weight a trunk can carry far more, and water climbs far higher. Trees several times as tall as Earth's are reasonable (a guess, not worked out).
+
+## How the moons are drawn
+
+One code for all four; their numbers decide. The green moon has seas with drawn-out algae, forests near water, deserts inland, clouds, and a haze that reaches past its edge and glows as a ring with the sun behind it. The fire moon's lava glows at night, and its largest volcanoes throw fountains that show at the edge. In the planet's shadow a moon turns red.
+
+**Moonlight** on the ground comes from all moons that are up, added together, from the middle of where they stand.
+
+**Cost, on a software renderer at 1280 x 720:** a moon that fills the whole picture adds about 40 ms to 100. In an ordinary view it covers a few thousandths of the sky, and elsewhere a pixel is done after one comparison for each moon. Not measured on the development PC.
+
+**Still weak.** From the ground, in the soft look, the moons are only some 25 dots wide, and the green one shows as a plain pale ball. Shading uses one light for all moons, so things never have two moon shades. A moon does not darken another. No landing on them yet.
 
 ## The sun through time
 
@@ -198,7 +218,7 @@ One frame may take 16.7 ms. In 0.5.0 the car took 1.3 ms, in 0.9.0 3.9 ms.
 ## Order of work
 
 1. Real brightness, then real air. *(Built.)*
-2. A simulation of the break, to check the moons above.
+2. The moons of today, checked by simulation. *(Built.)* Then a simulation of the break.
 3. Moons through time, tides and the length of the day.
 4. Shadows, then light from the sky.
 5. What fell; heat and air of each moon.
@@ -210,8 +230,8 @@ One frame may take 16.7 ms. In 0.5.0 the car took 1.3 ms, in 0.9.0 3.9 ms.
 - **Leave the lighting code to this line**: `fs_sky`, `air_color`, `grade` and `sun_share` in `planet.wgsl`, the new `sun.wgsl`, and later shadows. If work is under way there, say so here first.
 - Merge soon: this branch touches `planet.wgsl`, `render/src/planet.rs`, `render/src/lib.rs` and `app/src/planet.rs`, in few and small places.
 - A `Subsystem` entry for the sun. Until then it borrows a far corner of the moon's.
-- When the new moons are ready: `[tides] strength = 1.0`, and `[moon]` settings for several moons.
+- To know: `[tides] strength` is now 1.0. `[moon]` lost its settings for the strike; old files still load.
 
 ## Not checked
 
-The moons' orbits as a system over time; air loss beyond a first estimate; anything on the development PC or on Direct3D 12.
+The moons' orbits beyond 300,000 years; what keeps the fire moon's orbit oval; air loss beyond a first estimate; anything on the development PC or on Direct3D 12.

@@ -9,10 +9,9 @@ struct Globals {
     sun: vec4f,       // direction; w: angular radius of its disc
     center: vec4f,    // planet centre; w is the radius
     misc: vec4f,      // x: camera height above sea level, y: angle of one pixel, z and w: cosine and sine of the planet's turn
-    moon: vec4f,      // direction to the moon's pieces from the camera; w: strength of their light
-    moon_at: vec4f,   // the middle of the pieces from the camera; w: radius of the unbroken moon
-    pit: vec4f,       // depth and width of the pit, number of pieces, and how much larger than life they are drawn
-    ring: vec4f,      // axis of the moon's orbit; w: how far the moon has gone around
+    moon: vec4f,      // where moonlight comes from, taken together; w: its strength, 1 for a full green moon
+    moon_count: vec4f, // number of moons, and how much larger than life they are drawn
+    ring: vec4f,      // axis of the ring of rubble; w: how far it has gone around
     heights: vec4f,   // x: the highest tide possible, y: clock for drifting clouds, z: number of pulls, w: 1 while an eclipse of the sun is possible
     pulls: array<vec4f, 6>, // direction from the planet's centre to each body that raises a tide; w: its height
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
@@ -27,18 +26,17 @@ struct Globals {
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
-    pieces: array<Piece, 8>,
+    moons: array<Moon, 4>,
     waves: array<Wave, 72>,
 };
 
-// One piece of the moon. See heavens.rs.
-struct Piece {
-    ax: vec4f,     // its frame; the three w together: the point it was broken around
-    ay: vec4f,
-    az: vec4f,
-    origin: vec4f, // where the unbroken moon's centre would be, from the camera; w: offset of its fractures
-    about: vec4f,  // the middle of what it belongs to, from the camera; w: its sea level, or 0 without air
-    body: vec4f,   // its centre of gravity, from the camera; w: radius of a ball of its size
+// One moon. See heavens.rs, and moons.wgsl for how it is drawn.
+struct Moon {
+    at: vec4f,   // its centre from the camera; w: radius
+    ax: vec4f,   // its frame, z towards the planet; w: air at its ground, in bar
+    ay: vec4f,   // w: share under water
+    az: vec4f,   // w: share under ice
+    more: vec4f, // how volcanic, a number of its own, lit share of its face
 };
 
 // One of the waves that together make the sea, longest first. See waves.rs.
@@ -63,7 +61,6 @@ const WET_SAND = vec3f(0.094, 0.077, 0.052);
 const FOAM = vec3f(0.52, 0.55, 0.54);
 // Share of the sun that the moon leaves uncovered, at the point being drawn.
 var<private> daylight: f32 = 1.0;
-
 
 struct Ground {
     @builtin(position) clip: vec4f,
@@ -159,26 +156,6 @@ fn tide(up: vec3f) -> f32 {
         h += g.pulls[i].w * (1.5 * c * c - 0.5);
     }
     return h;
-}
-
-// Share of the sun's disc that the moon's pieces leave uncovered, seen from a point.
-fn sun_share(p: vec3f) -> f32 {
-    if (g.heights.w < 0.5) { return 1.0; }
-    var share = 1.0;
-    let sun = g.sun.w;
-    for (var i = 0u; i < u32(g.pit.z); i++) {
-        let piece = g.pieces[i];
-        let middle = normalize(piece.about.xyz - p);
-        let to = piece.body.xyz - p;
-        let far = length(to);
-        let along = dot(to, middle) / far;
-        let seen = normalize(middle * along + (to / far - middle * along) * g.pit.w);
-        let apart = length(seen - g.sun.xyz);
-        let disc = piece.body.w / far * g.pit.w;
-        let hidden = clamp((disc + sun - apart) / (2.0 * min(disc, sun)), 0.0, 1.0);
-        share *= 1.0 - min(1.0, disc * disc / (sun * sun)) * hidden * hidden * (3.0 - 2.0 * hidden);
-    }
-    return share;
 }
 
 // Moves a point of the sea with the waves. xyz: movement, w: its upward part.
@@ -1106,313 +1083,10 @@ fn stars(dir: vec3f, pixel: f32) -> vec3f {
     if (r.x < 0.982) { return vec3f(0.0); }
     let star = normalize(cell + 0.25 + 0.5 * r.yzx);
     // At least a pixel wide, so that stars do not flicker as the camera turns.
-    let size = clamp(0.0006, pixel * 0.6, pixel * 1.8);
+    let size = clamp(0.0006, pixel * 0.4, pixel * 1.8);
     let away = length(dir - star) / size;
-    let bright = pow(fract(r.y * 7.31), 5.0) * 0.9 + 0.05;
+    let bright = pow(fract(r.y * 7.31), 7.0) * 0.9 + 0.04;
     return mix(vec3f(0.80, 0.88, 1.0), vec3f(1.0, 0.84, 0.66), r.z) * bright * exp(-away * away);
-}
-
-// The same with fine detail, for coasts and edges.
-fn ragged(p: vec3f) -> f32 {
-    // Each finer layer is turned, so that the grid of the noise does not show.
-    let turn = mat3x3f(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
-    let a = turn * p * 2.1;
-    let b = turn * a * 2.1;
-    let c = turn * b * 2.1;
-    let d = turn * c * 2.1;
-    let e = turn * d * 2.1;
-    return blotches(p) * 0.44 + blotches(a + 7.1) * 0.25 + blotches(b + 3.3) * 0.14
-        + blotches(c + 1.7) * 0.09 + blotches(d + 5.2) * 0.05 + blotches(e + 2.9) * 0.03;
-}
-
-// Above zero in the emptiness of the pit that the beam left. `q` is in the
-// unbroken moon's own frame, where the beam struck at +z.
-fn carve(q: vec3f) -> f32 {
-    let across = dot(q.xy, q.xy);
-    let radius = g.moon_at.w;
-    let width = g.pit.y;
-    return q.z - sqrt(max(radius * radius - across, 0.0)) + g.pit.x * exp(-across / (width * width));
-}
-
-// Water on the moon: dark where deep, pale in the shallows, and thick with
-// algae that the currents draw out into swirls. `bloom` is how much, 0 to 1.
-fn moon_water(p: vec3f, depth: f32, bloom: f32) -> vec3f {
-    let water = mix(vec3f(0.018, 0.066, 0.062), vec3f(0.007, 0.022, 0.040), smoothstep(0.0, 0.05, depth));
-    let drawn = p * 4.2 + 1.5 * vec3f(billows(p * 2.9 + 1.0), billows(p * 2.9 + 9.0), billows(p * 2.9 + 17.0));
-    let swirl = ragged(drawn);
-    let thick = smoothstep(0.62 - 0.26 * bloom, 0.70 - 0.16 * bloom, swirl);
-    var c = mix(water, vec3f(0.020, 0.105, 0.048), thick * 0.9);
-    // Bright threads where the bloom is densest, and along its edges.
-    let threads = smoothstep(0.035, 0.0, abs(swirl - (0.66 - 0.20 * bloom))) + smoothstep(0.70, 0.80, swirl);
-    c += vec3f(0.050, 0.150, 0.095) * threads * (0.35 + 0.65 * bloom);
-    return c;
-}
-
-// The rock that was laid bare: the moon's layers, down to its core.
-// `depth` is the share of the moon's radius below the old ground.
-fn moon_rock(q: vec3f, depth: f32, glass: f32) -> vec3f {
-    let grain = blotches(q / g.moon_at.w * 40.0);
-    // Layers follow the moon's roundness, with some waviness.
-    let layer = depth + (grain - 0.5) * 0.014 + (blotches(q / g.moon_at.w * 7.0) - 0.5) * 0.03;
-    var c = vec3f(0.105, 0.095, 0.085);                                        // crust
-    c = mix(c, vec3f(0.060, 0.048, 0.042), smoothstep(0.030, 0.040, layer));   // upper mantle
-    c = mix(c, vec3f(0.085, 0.052, 0.036), smoothstep(0.110, 0.125, layer));   // a rust-coloured band
-    c = mix(c, vec3f(0.038, 0.036, 0.042), smoothstep(0.200, 0.225, layer));   // deep rock
-    c = mix(c, vec3f(0.078, 0.056, 0.040), smoothstep(0.500, 0.520, layer));   // lower mantle
-    c = mix(c, vec3f(0.120, 0.110, 0.095), smoothstep(0.770, 0.785, layer));   // the small iron core
-    // Thin beds within the layers, and cracks running through them.
-    c *= 0.72 + 0.34 * fract(layer * 48.0 + grain * 0.6) * smoothstep(0.02, 0.05, layer) + 0.30 * grain;
-    c *= 1.0 - 0.55 * smoothstep(0.045, 0.0, abs(ragged(q / g.moon_at.w * 6.0) - 0.5));
-    // Glass where the rock melted and ran together.
-    return mix(c, vec3f(0.022, 0.020, 0.026) * (0.6 + 0.9 * grain), glass);
-}
-
-// Where a line of sight meets one piece of the moon.
-struct Hit {
-    far: f32,   // distance; negative: no hit
-    q: vec3f,   // the place, in the unbroken moon's frame
-    n: vec3f,   // which way the ground faces there, in the same frame
-    kind: i32,  // 1: old ground, 2: a cut face, 3: the pit
-    edge: f32,  // how fully the pixel is covered at the round edge
-};
-
-fn trace_piece(i: u32, seen: vec3f, seen_pixel: f32) -> Hit {
-    var hit: Hit;
-    hit.far = -1.0;
-    let piece = g.pieces[i];
-    let radius = g.moon_at.w;
-    // Drawn larger than life: look where a view that much closer to the
-    // middle of the group would look.
-    let middle = normalize(piece.about.xyz);
-    let forward = dot(seen, middle);
-    if (forward <= 0.0) { return hit; }
-    let dir = normalize(middle * forward + (seen - middle * forward) / g.pit.w);
-    let along = dot(dir, piece.origin.xyz);
-    // From the centre of the unbroken moon to the point of the line nearest to it.
-    let nearest = dir * along - piece.origin.xyz;
-    let miss = dot(nearest, nearest);
-    if (along <= 0.0 || miss >= radius * radius) { return hit; }
-    let half = sqrt(radius * radius - miss);
-    // Into the piece's own frame.
-    let o = vec3f(dot(nearest, piece.ax.xyz), dot(nearest, piece.ay.xyz), dot(nearest, piece.az.xyz));
-    let v = vec3f(dot(dir, piece.ax.xyz), dot(dir, piece.ay.xyz), dot(dir, piece.az.xyz));
-    let point = vec3f(piece.ax.w, piece.ay.w, piece.az.w);
-    var t0 = -half;
-    var t1 = half;
-    var face = vec3f(0.0);
-    hit.kind = 1;
-    // The piece is what the flat fractures leave of the ball.
-    for (var j = 0u; j < u32(g.pit.z); j++) {
-        if (j == i) { continue; }
-        let other = g.pieces[j];
-        let d = vec3f(other.ax.w, other.ay.w, other.az.w) - point;
-        let a = 2.0 * dot(v, d);
-        let b = 2.0 * dot(o, d) - (other.origin.w - piece.origin.w);
-        if (abs(a) < 1.0e-6 * length(d)) {
-            if (b > 0.0) { return hit; }
-            continue;
-        }
-        let t = -b / a;
-        if (a > 0.0) {
-            t1 = min(t1, t);
-        } else if (t > t0) {
-            t0 = t;
-            face = normalize(d);
-            hit.kind = 2;
-        }
-        if (t0 >= t1) { return hit; }
-    }
-    var q = o + v * t0;
-    var n = face;
-    if (hit.kind == 1) { n = q / radius; }
-    if (carve(q) > radius * 0.0005) {
-        // The line enters through the pit. Follow it until it meets rock or
-        // leaves the piece: then the sky shows through.
-        let step = (t1 - t0) / 24.0;
-        var before = t0;
-        var s = t0;
-        var found = false;
-        for (var k = 0; k < 24; k++) {
-            s += step;
-            if (carve(o + v * s) <= 0.0) { found = true; break; }
-            before = s;
-        }
-        if (!found) { return hit; }
-        for (var k = 0; k < 6; k++) {
-            let m = (before + s) * 0.5;
-            if (carve(o + v * m) <= 0.0) { s = m; } else { before = m; }
-        }
-        t0 = s;
-        q = o + v * s;
-        let across = dot(q.xy, q.xy);
-        let width = g.pit.y;
-        let deep = g.pit.x * exp(-across / (width * width));
-        let floor_height = sqrt(max(radius * radius - across, 1.0));
-        n = normalize(vec3f(q.xy * (1.0 / floor_height - 2.0 * deep / (width * width)), 1.0));
-        hit.kind = 3;
-    }
-    hit.far = along + t0;
-    hit.q = q;
-    hit.n = n;
-    hit.edge = clamp((radius - sqrt(miss)) / max(seen_pixel / g.pit.w * along, 1.0), 0.0, 1.0);
-    return hit;
-}
-
-// Colour of a place on a piece of the moon, without light.
-fn moon_ground(i: u32, hit: Hit) -> vec4f {
-    let piece = g.pieces[i];
-    let radius = g.moon_at.w;
-    let q = hit.q;
-    let p = normalize(q);
-    let lush = ragged(p * 3.1 + 4.0);
-    let sea_level = piece.about.w;
-    // Water settles around the piece's own centre of gravity.
-    let to_center = piece.body.xyz - piece.origin.xyz;
-    let center = vec3f(dot(to_center, piece.ax.xyz), dot(to_center, piece.ay.xyz), dot(to_center, piece.az.xyz));
-    let level = (length(q - center) - sea_level) / radius;
-    let old_sea = ragged(p * 1.7 + 11.0);
-    let across = length(q.xy) / g.pit.y;
-    if (hit.kind == 3) {
-        let melted = (1.0 - smoothstep(0.25, 0.60, across)) * smoothstep(0.5, 0.9, (radius - length(q)) / g.pit.x);
-        return vec4f(moon_rock(q, 1.0 - length(q) / radius, melted), 0.0);
-    }
-    if (hit.kind == 2) {
-        var rock = moon_rock(q, 1.0 - length(q) / radius, 0.0);
-        if (sea_level <= 0.0) { return vec4f(rock, 0.0); }
-        // A young, round sea on the cut face, where the piece is thinnest.
-        let h = level + (billows(q / radius * 9.0) - 0.5) * 0.035;
-        // Moss and algae creep up the rock around it.
-        rock = mix(rock, vec3f(0.030, 0.075, 0.035), (1.0 - smoothstep(0.0, 0.07, h)) * (0.35 + 0.5 * lush));
-        return vec4f(mix(rock, moon_water(q / radius * 1.6, -h, 1.0), smoothstep(0.004, -0.004, h)), 0.0);
-    }
-    // The old ground.
-    if (sea_level <= 0.0) {
-        // A shard: no air, no water. Dead soil, and salt where the sea was.
-        let soil = mix(vec3f(0.075, 0.064, 0.054), vec3f(0.130, 0.105, 0.080), lush);
-        return vec4f(mix(soil, vec3f(0.17, 0.165, 0.15), smoothstep(0.47, 0.44, old_sea) * 0.7), 0.0);
-    }
-    let h = level + (old_sea - 0.47) * 0.42;
-    // Green near the water, scrub further off, sand and rock at the dry rims.
-    var c = mix(vec3f(0.016, 0.050, 0.026), vec3f(0.058, 0.102, 0.040), lush);
-    let dryness = smoothstep(0.12, 0.50, h + (ragged(p * 2.3 + 21.0) - 0.5) * 0.30);
-    let scrub = smoothstep(0.25, 0.60, dryness + (blotches(p * 46.0) - 0.5) * 0.25);
-    c = mix(c, vec3f(0.100, 0.100, 0.048), scrub * 0.85);
-    let dunes = 0.80 + 0.40 * blotches(p * 60.0 + 9.0) * blotches(p * 23.0);
-    c = mix(c, vec3f(0.215, 0.140, 0.075) * dunes, smoothstep(0.62, 0.90, dryness));
-    // Where the old seas ran dry: pale beds of salt.
-    let bed = smoothstep(0.455, 0.43, old_sea) * smoothstep(0.02, 0.07, h);
-    c = mix(c, vec3f(0.21, 0.195, 0.165) * (0.85 + 0.3 * blotches(p * 90.0)), bed * 0.6 * smoothstep(0.3, 0.8, dryness));
-    // Ash thrown out around the pit, in rays.
-    let rays = 0.5 + 0.5 * sin(atan2(p.y, p.x) * 23.0 + lush * 9.0);
-    let ash = exp(-pow((across - 2.0) / 0.5, 2.0)) * (0.30 + 0.55 * rays) * step(0.0, p.z);
-    c = mix(c, vec3f(0.20, 0.185, 0.165), ash * 0.75);
-    let sea = smoothstep(0.004, -0.004, h);
-    c = mix(c, moon_water(p, -h, 0.45 + 0.4 * smoothstep(0.06, 0.0, -h)), sea);
-    // w: 1 where air lies over the ground.
-    return vec4f(c, 1.0);
-}
-
-// The moon's pieces along a line of sight: colour, and how much they hide.
-fn moon_seen(seen: vec3f, pixel: f32) -> vec4f {
-    // Nothing of the moon is anywhere near most of the sky.
-    var close = false;
-    for (var i = 0u; i < u32(g.pit.z); i++) {
-        let about = g.pieces[i].about.xyz;
-        let far = length(about);
-        close = close || dot(seen, about) > far * cos(min(8.0 * g.moon_at.w / far * g.pit.w, 1.5));
-    }
-    if (!close) { return vec4f(0.0); }
-    var best: Hit;
-    best.far = -1.0;
-    var which = 0u;
-    for (var i = 0u; i < u32(g.pit.z); i++) {
-        let hit = trace_piece(i, seen, pixel);
-        if (hit.far > 0.0 && (best.far < 0.0 || hit.far < best.far)) {
-            best = hit;
-            which = i;
-        }
-    }
-    if (best.far < 0.0) { return vec4f(0.0); }
-    let piece = g.pieces[which];
-    let radius = g.moon_at.w;
-    let ground = moon_ground(which, best);
-    var color = ground.rgb;
-    let air = ground.w;
-    let p = normalize(best.q);
-    // Clouds drift over the pieces that still hold air.
-    let drift = vec3f(g.heights.y, 0.0, g.heights.y * 0.6);
-    let cloud = smoothstep(0.56, 0.72, ragged(p * vec3f(3.4, 3.4, 5.6) + drift));
-    color = mix(color, vec3f(0.46, 0.48, 0.48), cloud * 0.65 * air);
-
-    let facing = piece.ax.xyz * best.n.x + piece.ay.xyz * best.n.y + piece.az.xyz * best.n.z;
-    // Sunlight, unless the pit's own wall is in the way, or the planet.
-    let sun_here = vec3f(dot(g.sun.xyz, piece.ax.xyz), dot(g.sun.xyz, piece.ay.xyz), dot(g.sun.xyz, piece.az.xyz));
-    var wall = 1.0;
-    if (best.kind == 3) {
-        let reach = max(g.pit.x, g.pit.y * 0.25) * 0.10;
-        for (var k = 1; k <= 14; k++) {
-            if (carve(best.q + sun_here * (reach * f32(k))) < -reach * 0.3) { wall = 0.0; break; }
-        }
-    }
-    let at = piece.origin.xyz + piece.ax.xyz * best.q.x + piece.ay.xyz * best.q.y + piece.az.xyz * best.q.z;
-    let from_planet = at - g.center.xyz;
-    let behind = -dot(from_planet, g.sun.xyz);
-    let beside = length(from_planet + g.sun.xyz * behind);
-    var shadow = 1.0;
-    if (behind > 0.0) {
-        let soft = behind * g.sun.w / g.pit.w;
-        shadow = smoothstep(g.center.w - soft, g.center.w + soft, beside);
-    }
-    let sunlit = max(dot(facing, g.sun.xyz), 0.0) * wall;
-    // The night side is faintly lit by the planet, and an eclipsed moon by
-    // the red light that the planet's air bends around it.
-    let planet_shine = vec3f(0.030, 0.042, 0.060) * max(dot(facing, -normalize(from_planet)), 0.0);
-    color *= vec3f(2.3, 2.2, 2.0) * sunlit * shadow + planet_shine + vec3f(0.012, 0.014, 0.018)
-        + vec3f(0.30, 0.055, 0.02) * sunlit * (1.0 - shadow);
-    // A thin skin of air along the edge of the old ground.
-    let rim = pow(1.0 - max(dot(facing, -seen), 0.0), 4.0);
-    color += vec3f(0.09, 0.20, 0.22) * rim * (0.15 + sunlit) * shadow * air;
-    return vec4f(color, select(1.0, best.edge, best.kind == 1));
-}
-
-// Dust and rocks along the moon's path: what the strike left behind.
-// One description at two scales: a glow from far, and single points of light.
-fn debris(dir: vec3f, pixel: f32) -> vec3f {
-    let axis = g.ring.xyz;
-    let height = dot(dir, axis);
-    if (abs(height) > 0.30) { return vec3f(0.0); }
-    let lat = asin(height);
-    let moon = g.pulls[0].xyz;
-    let e1 = normalize(moon - axis * dot(moon, axis));
-    let e2 = cross(axis, e1);
-    // Angle along the path: zero at the moon, growing the way it travels.
-    let lon = atan2(dot(dir, e2), dot(dir, e1));
-    let round = vec3f(cos(lon), sin(lon), 0.0);
-    // Thick near the pieces and in trails before and behind them; clumped.
-    let near = exp(-abs(lon) / 0.55);
-    let clumps = 0.35 + 1.3 * blotches(round * 5.0 + 3.0) * blotches(round * 13.0);
-    let thick = 0.030 + 0.050 * near;
-    let band = exp(-pow(lat / thick, 2.0));
-    let dust = band * (0.12 + 0.88 * near) * clumps;
-    // Dust shines most when lit from behind.
-    let lit = 0.45 + 0.55 * (0.5 + 0.5 * dot(dir, g.sun.xyz));
-    var c = vec3f(0.30, 0.27, 0.23) * dust * 0.05 * lit;
-    // Rocks: three rings. Those nearer the planet circle faster (Kepler).
-    let cells = vec2f(900.0, 1.0 / 0.007);
-    for (var s = 0; s < 3; s++) {
-        let pace = array<f32, 3>(0.17, 0.0, -0.16)[s];
-        let around = fract((lon - pace * g.ring.w) / 6.2831853 + 1.0) * cells.x;
-        let uv = vec2f(around, lat * cells.y + 64.0);
-        let cell = floor(uv);
-        let r = random3(vec3f(cell, f32(s) * 17.0 + 3.0));
-        if (r.x > 0.07) { continue; }
-        let off = (uv - cell - (0.2 + 0.6 * r.yz)) / cells * vec2f(6.2831853 * cos(lat), 1.0);
-        let size = clamp(0.0005, pixel * 0.6, pixel * 1.6);
-        let away = length(off) / size;
-        let bright = pow(fract(r.x * 137.7), 6.0) * 0.8 + 0.04;
-        c += vec3f(0.95, 0.88, 0.78) * bright * exp(-away * away) * min(dust * 2.2, 1.0) * lit;
-    }
-    return c;
 }
 
 @fragment
@@ -1421,7 +1095,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let c = g.center.xyz;
     daylight = sun_share(vec3f(0.0));
     let pixel = fwidth(in.dir.x) + fwidth(in.dir.y);
-    let body = moon_seen(dir, pixel);
+    let body = moons_seen(dir, pixel); // see moons.wgsl
     // The stars stand still while the planet turns under them.
     let fixed = vec3f(dir.x * g.misc.z + dir.z * g.misc.w, dir.y, dir.z * g.misc.z - dir.x * g.misc.w);
     let space = (stars(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
@@ -1429,7 +1103,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let here = normalize(-c);
     let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / 42000.0) * smoothstep(0.0, 0.2, daylight), 1.0);
     let glare = sun_seen(dir, pixel, body.a, lit); // see sun.wgsl
-    let seen = space * (1.0 - lit) + body.rgb * body.a * (1.0 - 0.4 * lit) + glare;
+    let seen = space * (1.0 - lit) + body.rgb * (1.0 - 0.4 * lit) + glare;
     // A look may keep the sky pale on high ground: it is then worked out for an
     // eye nearer the sea. Above 20 km that ends.
     let high = max(g.misc.x, 0.0);

@@ -157,8 +157,7 @@ struct Globals {
     /// x: camera height above sea level, y: angle of one pixel, z and w: the planet's turn.
     misc: Vec4,
     moon: Vec4,
-    moon_at: Vec4,
-    pit: Vec4,
+    moon_count: Vec4,
     ring: Vec4,
     heights: Vec4,
     pulls: [Vec4; MAX_PULLS],
@@ -180,12 +179,12 @@ struct Globals {
     /// Sunlight on the ground for each height of the sun, then sky light.
     day: [Vec4; 64],
     look: [Vec4; 8],
-    pieces: [[Vec4; 6]; MAX_PIECES],
+    moons: [[Vec4; 5]; MAX_MOONS],
     waves: [[Vec4; 3]; MAX_WAVES],
 }
 
 const MAX_WAVES: usize = 72;
-const MAX_PIECES: usize = 8;
+const MAX_MOONS: usize = 4;
 const MAX_PULLS: usize = 6;
 const MAX_SPOTS: usize = 10;
 
@@ -202,40 +201,30 @@ pub struct SeaWave {
     pub phase: f32,
 }
 
-/// One piece of the moon, as it stands in the sky.
+/// One moon, as it stands in the sky.
 #[derive(Clone, Copy, Debug)]
-pub struct PieceView {
-    /// Its frame: the axes of the unbroken moon, as this piece carries them.
-    pub turn: [Vec3; 3],
-    /// The point it was broken around, in that frame, and the offset of its fractures.
-    pub point: Vec3,
-    pub offset: f32,
-    /// Where the unbroken moon's centre would be for this piece.
-    pub origin: WorldPos,
-    /// The middle of what it belongs to: the group, or itself.
-    pub about: WorldPos,
-    /// Its centre of gravity, and the radius of a ball of its size.
+pub struct MoonView {
     pub center: WorldPos,
-    pub size: f32,
-    /// Distance from its centre of gravity at which its seas settle; 0 without air.
-    pub sea_level: f32,
+    pub radius: f32,
+    /// Its frame; z points at the planet.
+    pub turn: [Vec3; 3],
+    /// Lit share of its face.
+    pub lit: f32,
+    /// Air at its ground in bar, share under water and under ice.
+    pub air: f32,
+    pub water: f32,
+    pub ice: f32,
+    /// How volcanic it is, from 0 to 1.
+    pub fire: f32,
+    /// A number of its own, so that no two moons have the same face.
+    pub seed: f32,
 }
 
-/// The moon as it stands in the sky.
-#[derive(Clone, Debug)]
-pub struct MoonView {
-    /// The middle of the pieces that stayed together.
-    pub center: WorldPos,
-    /// Radius of the unbroken moon.
-    pub radius: f32,
-    pub pieces: Vec<PieceView>,
-    /// The pit that the beam left: depth and width in metres.
-    pub pit_depth: f32,
-    pub pit_width: f32,
-    /// Strength of its light, from 0 (new) to 1 (full).
-    pub light: f32,
-    /// Axis of its orbit, and how far it has gone around, in radians.
-    pub orbit_axis: Vec3,
+/// The last of the rubble from the old moon: a faint ring.
+#[derive(Clone, Copy, Debug)]
+pub struct RubbleView {
+    pub axis: Vec3,
+    /// How far it has gone around, in radians.
     pub gone_around: f32,
 }
 
@@ -298,7 +287,9 @@ pub struct Conditions {
     pub weather: crate::weather::WeatherView,
     /// The ground's pattern is made of squares; so many fit into the height of the picture.
     pub squares: f32,
-    pub moon: MoonView,
+    /// Greatest first.
+    pub moons: Vec<MoonView>,
+    pub rubble: RubbleView,
     /// How far the planet has turned against the stars, in radians.
     pub turn: f64,
     /// Every body that raises a tide: its direction from the planet's centre,
@@ -555,11 +546,12 @@ impl PlanetRenderer {
                 label: Some("planet"),
                 source: wgpu::ShaderSource::Wgsl(
                     format!(
-                        "{ground_table}\n{}\n{}\n{}\n{}",
+                        "{ground_table}\n{}\n{}\n{}\n{}\n{}",
                         include_str!("planet.wgsl"),
                         include_str!("air.wgsl"),
                         include_str!("clouds.wgsl"),
-                        include_str!("sun.wgsl")
+                        include_str!("sun.wgsl"),
+                        include_str!("moons.wgsl")
                     )
                     .into(),
                 ),
@@ -877,24 +869,37 @@ impl PlanetRenderer {
                 w.along.extend(shorter),
             ];
         }
-        let moon = &conditions.moon;
-        let moon_at = moon.center.relative_to(view.pos).0;
-        let mut pieces = [[Vec4::ZERO; 6]; MAX_PIECES];
+        let mut moons = [[Vec4::ZERO; 5]; MAX_MOONS];
         let sun = conditions.sun.normalize().as_vec3();
         let mut eclipse = false;
-        for (slot, p) in pieces.iter_mut().zip(&moon.pieces) {
-            let center = p.center.relative_to(view.pos).0;
+        // Moonlight comes from all moons that are up; for shading, from the
+        // middle of where it comes from. A moon counts by how large and how
+        // far lit it is. The green one, full, counts as 1.
+        let above = view.pos.0.normalize().as_vec3();
+        let mut moonlight = Vec3::ZERO;
+        let mut brightness = 0.0;
+        for (slot, m) in moons.iter_mut().zip(&conditions.moons) {
+            let center = m.center.relative_to(view.pos).0;
+            let towards = center.normalize();
             // Checking every pixel for an eclipse is only worth it near one.
-            eclipse |= center.normalize().dot(sun) > 0.985;
+            eclipse |= towards.dot(sun) > 0.985;
+            let wide = m.radius / center.length() * 152.0;
+            let up = (towards.dot(above) * 8.0 + 0.5).clamp(0.0, 1.0);
+            let light = m.lit * wide * wide * up;
+            moonlight += towards * light;
+            brightness += light;
             *slot = [
-                p.turn[0].extend(p.point.x),
-                p.turn[1].extend(p.point.y),
-                p.turn[2].extend(p.point.z),
-                p.origin.relative_to(view.pos).0.extend(p.offset),
-                p.about.relative_to(view.pos).0.extend(p.sea_level),
-                center.extend(p.size),
+                center.extend(m.radius),
+                m.turn[0].extend(m.air),
+                m.turn[1].extend(m.water),
+                m.turn[2].extend(m.ice),
+                Vec4::new(m.fire, m.seed, m.lit, 0.0),
             ];
         }
+        let moonlight = moonlight
+            .try_normalize()
+            .unwrap_or(-sun)
+            .extend(brightness.min(1.5));
         let mut pulls = [Vec4::ZERO; MAX_PULLS];
         for (slot, (towards, height)) in pulls.iter_mut().zip(&conditions.pulls) {
             *slot = towards.extend(*height);
@@ -943,15 +948,14 @@ impl PlanetRenderer {
                 turn_cos as f32,
                 turn_sin as f32,
             ),
-            moon: moon_at.normalize().extend(moon.light),
-            moon_at: moon_at.extend(moon.radius),
-            pit: Vec4::new(
-                moon.pit_depth,
-                moon.pit_width,
-                moon.pieces.len().min(MAX_PIECES) as f32,
+            moon: moonlight,
+            moon_count: Vec4::new(
+                conditions.moons.len().min(MAX_MOONS) as f32,
                 conditions.sky_size,
+                0.0,
+                0.0,
             ),
-            ring: moon.orbit_axis.extend(moon.gone_around),
+            ring: conditions.rubble.axis.extend(conditions.rubble.gone_around),
             heights: Vec4::new(
                 conditions.pulls.iter().map(|p| p.1).sum(),
                 conditions.clock,
@@ -977,7 +981,7 @@ impl PlanetRenderer {
             air_tint: air_tint.extend(1.0),
             day,
             look: look.packed(),
-            pieces,
+            moons,
             sea: Vec4::new(
                 count as f32,
                 conditions.wind,

@@ -850,7 +850,7 @@ impl State {
                 WorldKind::Planet if self.planet.viewpoints[i].name == MOON_WATCH => {
                     let (camera, clock) = self.planet.moon_watch();
                     self.planet.set_clock(clock);
-                    self.controls.note = "A night with the moon high. Z: telescope".into();
+                    self.controls.note = "A night with the green moon high. Z: telescope".into();
                     camera
                 }
                 WorldKind::Planet => self.planet.viewpoints[i].camera.clone(),
@@ -963,33 +963,32 @@ impl State {
                         let p = &self.planet;
                         let up = self.camera.pos.0.normalize();
                         let later = p.heavens.at(p.clock() + 60.0).tide(up);
-                        let orbit = p.heavens.strike;
-                        let p = &self.planet;
                         Box::new(SkyData {
                             day: (p.clock() / p.heavens.settings.day).floor() as i64 + 1,
                             hour: p.local_time(self.camera.pos),
-                            lit: p.sky.lit,
+                            moons: p
+                                .heavens
+                                .moons
+                                .iter()
+                                .zip(&p.sky.moons)
+                                .map(|(m, now)| {
+                                    let to = now.center - self.camera.pos.0;
+                                    panel::MoonNote {
+                                        name: m.row.name,
+                                        lit: now.lit,
+                                        up: to.dot(up) > 0.0,
+                                        distance: to.length(),
+                                        radius: m.radius,
+                                        days: m.orbit.period() / 86_400.0,
+                                        tide: m.tide,
+                                        heat: m.heat,
+                                    }
+                                })
+                                .collect(),
                             waxing: p.sky.waxing,
-                            moon_distance: p.sky.moon.length(),
-                            moon_up: (p.sky.moon - self.camera.pos.0).normalize().dot(up) > 0.0,
                             tide: p.tide(up),
                             rising: later > p.tide(up),
                             daylight: p.daylight(self.camera.pos),
-                            orbit_days: orbit.period / 86_400.0,
-                            nearest: orbit.perigee,
-                            farthest: orbit.apogee,
-                            pit_depth: orbit.pit_depth,
-                            mass_lost: orbit.mass_share,
-                            shock: orbit.shock_energy / orbit.binding_energy,
-                            pieces: p.heavens.pieces.len(),
-                            strays: p
-                                .heavens
-                                .pieces
-                                .iter()
-                                .zip(&p.sky.pieces)
-                                .filter(|(piece, _)| piece.is_stray())
-                                .map(|(_, now)| now.center.distance(p.sky.moon))
-                                .collect(),
                         })
                     },
                 },
