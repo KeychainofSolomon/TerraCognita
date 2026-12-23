@@ -5,6 +5,7 @@
 
 pub mod cube;
 pub mod field;
+pub mod heavens;
 pub mod noise;
 pub mod patch;
 pub mod seed;

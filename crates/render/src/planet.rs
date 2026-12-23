@@ -93,35 +93,93 @@ struct Globals {
     sun: Vec4,
     /// Planet centre as seen from the camera; w is the radius.
     center: Vec4,
-    /// x: camera height above sea level, y: angle of one pixel.
+    /// x: camera height above sea level, y: angle of one pixel, z and w: the planet's turn.
     misc: Vec4,
     moon: Vec4,
+    moon_at: Vec4,
+    pit: Vec4,
+    ring: Vec4,
+    heights: Vec4,
+    pulls: [Vec4; MAX_PULLS],
     /// Number of waves, wind, surf phase, swash phase.
     sea: Vec4,
     /// Camera position, repeating every 1024 m: anchors small patterns to the ground.
     anchor: Vec4,
-    waves: [[Vec4; 2]; MAX_WAVES],
+    pieces: [[Vec4; 6]; MAX_PIECES],
+    waves: [[Vec4; 3]; MAX_WAVES],
 }
 
 const MAX_WAVES: usize = 72;
+const MAX_PIECES: usize = 8;
+const MAX_PULLS: usize = 6;
 
 /// One of the waves that make up the sea.
 #[derive(Clone, Copy, Debug)]
 pub struct SeaWave {
     /// Direction of travel, times 2 pi over the wavelength.
     pub k: Vec3,
+    /// `k` without its upward part.
+    pub along: Vec3,
+    /// Height of the crest around the camera, in metres.
     pub amplitude: f32,
     /// Phase at the camera, now.
     pub phase: f32,
-    /// The same without movement.
-    pub still_phase: f32,
+}
+
+/// One piece of the moon, as it stands in the sky.
+#[derive(Clone, Copy, Debug)]
+pub struct PieceView {
+    /// Its frame: the axes of the unbroken moon, as this piece carries them.
+    pub turn: [Vec3; 3],
+    /// The point it was broken around, in that frame, and the offset of its fractures.
+    pub point: Vec3,
+    pub offset: f32,
+    /// Where the unbroken moon's centre would be for this piece.
+    pub origin: WorldPos,
+    /// The middle of what it belongs to: the group, or itself.
+    pub about: WorldPos,
+    /// Its centre of gravity, and the radius of a ball of its size.
+    pub center: WorldPos,
+    pub size: f32,
+    /// Distance from its centre of gravity at which its seas settle; 0 without air.
+    pub sea_level: f32,
+}
+
+/// The moon as it stands in the sky.
+#[derive(Clone, Debug)]
+pub struct MoonView {
+    /// The middle of the pieces that stayed together.
+    pub center: WorldPos,
+    /// Radius of the unbroken moon.
+    pub radius: f32,
+    pub pieces: Vec<PieceView>,
+    /// The pit that the beam left: depth and width in metres.
+    pub pit_depth: f32,
+    pub pit_width: f32,
+    /// Strength of its light, from 0 (new) to 1 (full).
+    pub light: f32,
+    /// Axis of its orbit, and how far it has gone around, in radians.
+    pub orbit_axis: Vec3,
+    pub gone_around: f32,
 }
 
 /// Lights and water of a planet at one moment.
 #[derive(Clone, Debug)]
 pub struct Conditions {
     pub sun: DVec3,
-    pub moon: DVec3,
+    /// Angular radius of the sun's disc as it is drawn.
+    pub sun_radius: f32,
+    /// The moon is drawn this many times larger than it is.
+    pub sky_size: f32,
+    pub moon: MoonView,
+    /// How far the planet has turned against the stars, in radians.
+    pub turn: f64,
+    /// Every body that raises a tide: its direction from the planet's centre,
+    /// and the greatest rise of the sea under it, in metres.
+    pub pulls: Vec<(Vec3, f32)>,
+    /// For clouds that drift.
+    pub clock: f32,
+    /// Longest first.
     pub waves: Vec<SeaWave>,
     /// Metres per second.
     pub wind: f32,
@@ -257,22 +315,78 @@ impl PlanetRenderer {
     ) {
         let lens = Lens::new(view, size);
         let center = WorldPos(DVec3::ZERO).relative_to(view.pos).0;
-        let mut waves = [[Vec4::ZERO; 2]; MAX_WAVES];
-        for (slot, w) in waves.iter_mut().zip(&conditions.waves) {
+        let count = conditions.waves.len().min(MAX_WAVES);
+        let mut waves = [[Vec4::ZERO; 3]; MAX_WAVES];
+        let mut shorter = 0.0;
+        for (slot, w) in waves.iter_mut().zip(&conditions.waves).take(count).rev() {
+            let size = w.k.length();
+            let roughness = 0.5 * w.amplitude * w.amplitude * w.along.length_squared();
+            shorter += roughness;
             *slot = [
                 w.k.extend(w.amplitude),
-                Vec4::new(w.phase, w.still_phase, 0.0, 0.0),
+                Vec4::new(w.phase, roughness, std::f32::consts::TAU / size, size),
+                w.along.extend(shorter),
             ];
         }
+        let moon = &conditions.moon;
+        let moon_at = moon.center.relative_to(view.pos).0;
+        let mut pieces = [[Vec4::ZERO; 6]; MAX_PIECES];
+        let sun = conditions.sun.normalize().as_vec3();
+        let mut eclipse = false;
+        for (slot, p) in pieces.iter_mut().zip(&moon.pieces) {
+            let center = p.center.relative_to(view.pos).0;
+            // Checking every pixel for an eclipse is only worth it near one.
+            eclipse |= center.normalize().dot(sun) > 0.985;
+            *slot = [
+                p.turn[0].extend(p.point.x),
+                p.turn[1].extend(p.point.y),
+                p.turn[2].extend(p.point.z),
+                p.origin.relative_to(view.pos).0.extend(p.offset),
+                p.about.relative_to(view.pos).0.extend(p.sea_level),
+                center.extend(p.size),
+            ];
+        }
+        let mut pulls = [Vec4::ZERO; MAX_PULLS];
+        for (slot, (towards, height)) in pulls.iter_mut().zip(&conditions.pulls) {
+            *slot = towards.extend(*height);
+        }
+        let (turn_sin, turn_cos) = conditions.turn.rem_euclid(std::f64::consts::TAU).sin_cos();
         let globals = Globals {
             view_proj: lens.view_proj,
             cam_x: lens.right.extend(0.0),
             cam_y: lens.up.extend(0.0),
             cam_z: lens.forward.extend(0.0),
-            sun: conditions.sun.normalize().as_vec3().extend(0.0),
-            moon: conditions.moon.normalize().as_vec3().extend(0.0),
+            sun: conditions
+                .sun
+                .normalize()
+                .as_vec3()
+                .extend(conditions.sun_radius),
+            center: center.extend(radius as f32),
+            misc: Vec4::new(
+                (view.pos.0.length() - radius) as f32,
+                2.0 * lens.up.length() / size.1 as f32,
+                turn_cos as f32,
+                turn_sin as f32,
+            ),
+            moon: moon_at.normalize().extend(moon.light),
+            moon_at: moon_at.extend(moon.radius),
+            pit: Vec4::new(
+                moon.pit_depth,
+                moon.pit_width,
+                moon.pieces.len().min(MAX_PIECES) as f32,
+                conditions.sky_size,
+            ),
+            ring: moon.orbit_axis.extend(moon.gone_around),
+            heights: Vec4::new(
+                conditions.pulls.iter().map(|p| p.1).sum(),
+                conditions.clock,
+                conditions.pulls.len().min(MAX_PULLS) as f32,
+                f32::from(u8::from(eclipse)),
+            ),
+            pulls,
+            pieces,
             sea: Vec4::new(
-                conditions.waves.len().min(MAX_WAVES) as f32,
+                count as f32,
                 conditions.wind,
                 conditions.surf,
                 conditions.swash,
@@ -284,13 +398,6 @@ impl PlanetRenderer {
                 .as_vec3()
                 .extend(0.0),
             waves,
-            center: center.extend(radius as f32),
-            misc: Vec4::new(
-                (view.pos.0.length() - radius) as f32,
-                2.0 * lens.up.length() / size.1 as f32,
-                0.0,
-                0.0,
-            ),
         };
         gpu.queue
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));

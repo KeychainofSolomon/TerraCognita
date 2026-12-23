@@ -48,8 +48,20 @@ The sea is a sum of several dozen waves. Each moves at the speed that physics gi
 
 - **Rogue waves** arise by themselves where many waves peak together, and can be arranged on purpose.
 - **Tsunamis** are a different kind of wave and need a coarse simulation of the ocean surface over our sea floor, run only while one lasts.
-- **Tides** move the sea level with the moon and the sun.
+- **Tides** move the sea level with the sun and every piece of the moon: the textbook tide of two bulges per body, the same on the processor and the graphics card.
 - **True fluid simulation** (splashing, flowing around rocks) is far too expensive for a planet and is not planned for open water.
+
+## The sky
+
+Sun, moon and tides follow from a few settings and the time (`heavens.rs`); nothing is stored and nothing is animated by hand.
+
+- **The strike.** A beam of given energy and width boils a pit into the moon. The vapour's recoil changes the moon's velocity, and Kepler's laws turn that into today's orbit: stretched, tilted, 30,000 km closer. The rest of the beam is a shock; if it exceeds the energy that holds the moon together (three fifths of G M² / R), the moon breaks.
+- **The pieces** are the cells around a few points inside the moon, cut out of the sphere. A line of sight is cut against the ball and the flat fractures, which gives the exact shape for a few dozen operations per pixel. The ground pattern belongs to the unbroken moon, so it still fits across the pieces.
+- **Staying together.** The large pieces share the orbit and circle the largest, each showing it the same face, as close companions do. Stray pieces follow orbits of their own.
+- **Water on a piece** settles at one level around that piece's centre of gravity. Old seas near the edges are dry, and new seas lie on the cut faces.
+- **The debris field** follows the rules of everything else: one description (a density along the moon's path, thick near the pieces, clumped), drawn as a glow from far and as single points in between, every rock from the number of its cell. Rings nearer the planet circle faster. Rocks to fly between are a third scale, not built yet.
+
+Known simplifications: pieces that fly together would in truth merge again or spread into a ring; the orbits do not disturb each other or turn over the years; tides answer at once and do not pile up in bays; for eclipses of the sun every piece counts as a disc.
 
 ## Performance budget
 

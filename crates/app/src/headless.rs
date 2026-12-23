@@ -1,5 +1,6 @@
 //! Drawing without a window, for tests and screenshots.
 
+use crate::config::Config;
 use crate::planet::PlanetWorld;
 use crate::scene::{TestScene, VIEWPOINTS};
 use std::path::Path;
@@ -98,15 +99,31 @@ pub fn planet_screenshots(
     gpu: &Gpu,
     planet: Planet,
     settings: Settings,
-    wind: f64,
-    fov: f32,
+    config: &Config,
     folder: &Path,
 ) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let mut world = PlanetWorld::new(gpu, OffscreenTarget::FORMAT, planet, settings, 9.81, wind);
+    let fov = config.camera.field_of_view;
+    let mut world = PlanetWorld::new(
+        gpu,
+        OffscreenTarget::FORMAT,
+        planet,
+        settings,
+        config.heavens(),
+        config.sky.size,
+        config.sea.wind,
+    );
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();
-        let camera = &world.viewpoints[i].camera;
+        let mut camera = world.viewpoints[i].camera.clone();
+        let mut fov = fov;
+        if world.viewpoints[i].name == crate::planet::MOON_WATCH {
+            // The moon through the telescope.
+            let (watch, clock) = world.moon_watch();
+            world.set_clock(clock);
+            camera = watch;
+            fov = 8.0;
+        }
         let view = camera.view(world.place(camera.pos).up, fov);
         let pixels = draw_planet(gpu, &mut world, &view, (1600, 900))?;
         let name = format!("planet-{}-view-{}.png", planet.seed, i + 1);

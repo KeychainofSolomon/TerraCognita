@@ -122,14 +122,7 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
                 radius: config.planet.radius,
             };
             let settings = planet::streaming_settings(&planet, &config.terrain);
-            headless::planet_screenshots(
-                &gpu,
-                planet,
-                settings,
-                config.sea.wind,
-                config.camera.field_of_view,
-                &to,
-            )
+            headless::planet_screenshots(&gpu, planet, settings, &config, &to)
         }
     }
 }

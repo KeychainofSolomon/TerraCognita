@@ -34,7 +34,16 @@ fn globe_is_closed_and_surrounded_by_space() {
         max_patches: 6000,
         workers: 2,
     };
-    let mut world = PlanetWorld::new(&gpu, OffscreenTarget::FORMAT, planet, settings, 9.81, 9.0);
+    let config = terracognita::config::Config::default();
+    let mut world = PlanetWorld::new(
+        &gpu,
+        OffscreenTarget::FORMAT,
+        planet,
+        settings,
+        config.heavens(),
+        config.sky.size,
+        9.0,
+    );
     let camera = world.viewpoints[0].camera.clone();
     let view = camera.view(world.place(camera.pos).up, 60.0);
 

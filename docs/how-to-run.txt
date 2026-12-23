@@ -16,12 +16,32 @@ CONTROLS
   Space                     jump (walking) or rise (flying)
   Mouse wheel               faster / slower (also adapts to your height)
   Shift                     faster still
-  1 2 3 4 5 6               jump to a viewpoint; 5 is the ground, 6 a beach
+  1 2 3 4 5 6 7             jump to a viewpoint; 5 is the ground, 6 a beach,
+                            7 a night with the moon high
+  Z                         telescope; the mouse wheel then brings things closer
+  H                         one hour later
   T                         switch between planet and test scene
   P                         show the precision problem (test scene)
   V                         match the monitor's refresh rate, on or off
   F1                        hide the panel
   F11                       full screen
+
+TIME, MOON AND TIDES
+
+Time runs sixty times faster than in reality: a day takes 24 minutes.
+The panel has a slider for that, buttons to skip ahead, and buttons that
+find the next eclipse of the sun or of the moon.
+
+The moon is broken. Its large pieces travel together and circle each
+other; two went their own way and come by every few months. Look at
+them with the telescope (Z): the cut faces show the moon's inside, and
+its seas have crept onto them.
+
+The sea rises and falls with the moon. On a beach, speed time up and
+watch the waterline move.
+
+Sun and moon are drawn four times larger than they are. Set "size" under
+[sky] in terracognita.toml to 1 for their true size.
 
 THE SEA
   The Wind slider in the panel goes from still water to a hurricane.

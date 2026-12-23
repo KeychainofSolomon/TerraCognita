@@ -6,16 +6,21 @@ use glam::DVec3;
 use std::collections::HashMap;
 use tc_coords::{LocalFrame, WorldPos};
 use tc_render::{
-    Conditions, DrawPatch, Gpu, GroundPoint, PatchSlot, PatchVertex, PlanetRenderer, SeaWave, wgpu,
+    Conditions, DrawPatch, Gpu, GroundPoint, MoonView, PatchSlot, PatchVertex, PieceView,
+    PlanetRenderer, SeaWave, wgpu,
 };
 use tc_streaming::{Plan, Settings, Streamer};
-use tc_worldgen::waves::WaveField;
+use tc_worldgen::heavens::{self, Heavens, Sky};
+use tc_worldgen::waves::{WaveField, weight};
 use tc_worldgen::{PATCH_CELLS, PatchData, PatchId, Planet};
 
 /// Patches handed to the graphics card per frame, to keep frames even.
 const UPLOADS_PER_FRAME: usize = 24;
 /// Finest ground: a point about every 60 cm on an Earth-sized planet.
 const FINEST_SPACING: f64 = 0.7;
+
+/// The viewpoint that waits for a night with the moon high.
+pub const MOON_WATCH: &str = "Moon";
 
 pub struct Viewpoint {
     pub name: &'static str,
@@ -24,12 +29,19 @@ pub struct Viewpoint {
 
 pub struct PlanetWorld {
     pub planet: Planet,
+    /// Direction to the sun, now.
     pub sun: DVec3,
-    pub moon: DVec3,
+    pub heavens: Heavens,
+    /// Sun, moon and tides, now.
+    pub sky: Sky,
+    /// Sun and moon are drawn this many times larger than they are.
+    pub sky_size: f64,
     /// Metres per second.
     pub wind: f64,
-    /// Seconds since the world was opened.
+    /// Seconds since the program started: moves the waves.
     pub time: f64,
+    /// Seconds of the world's own time, which can run faster: moves sun, moon and tides.
+    clock: f64,
     waves: WaveField,
     gravity: f64,
     pub renderer: PlanetRenderer,
@@ -67,16 +79,23 @@ impl PlanetWorld {
         format: wgpu::TextureFormat,
         planet: Planet,
         settings: Settings,
-        gravity: f64,
+        sky: heavens::Settings,
+        sky_size: f64,
         wind: f64,
     ) -> Self {
+        let gravity = sky.gravity;
+        let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
+        let sky = heavens.at(0.0);
+        let sun = sky.sun;
         let mut world = Self {
             planet,
-            sun: DVec3::new(0.62, 0.24, 0.75).normalize(),
-            // Nearly full, so it lights the side that the sun does not.
-            moon: DVec3::new(-0.42, -0.50, -0.76).normalize(),
+            sun,
+            heavens,
+            sky,
+            sky_size,
             wind,
             time: 0.0,
+            clock: 0.0,
             waves: WaveField::new(planet.seed, gravity),
             gravity,
             renderer: PlanetRenderer::new(gpu, format, &PatchData::triangles()),
@@ -92,8 +111,61 @@ impl PlanetWorld {
         world
     }
 
+    pub fn clock(&self) -> f64 {
+        self.clock
+    }
+
+    /// Sets the world's time, in seconds since its first morning.
+    pub fn set_clock(&mut self, clock: f64) {
+        self.clock = clock;
+        self.sky = self.heavens.at(clock);
+        self.sun = self.sky.sun;
+    }
+
+    /// Hour of the day at a place, by the sun: 12 is noon.
+    pub fn local_time(&self, pos: WorldPos) -> f64 {
+        let angle = pos.0.x.atan2(pos.0.z) - self.sun.x.atan2(self.sun.z);
+        (12.0 + angle * 24.0 / std::f64::consts::TAU).rem_euclid(24.0)
+    }
+
+    /// Height of the tide at a place now, in metres above the average sea.
+    pub fn tide(&self, direction: DVec3) -> f64 {
+        self.sky.tide(direction)
+    }
+
+    /// Share of the sun that the moon leaves uncovered at a place, from 0 to 1.
+    pub fn daylight(&self, pos: WorldPos) -> f64 {
+        self.heavens.sun_share(&self.sky, pos.0, self.sky_size)
+    }
+
+    /// The next night with the moon high over the ground viewpoint: a camera
+    /// that looks at it, and the time.
+    pub fn moon_watch(&self) -> (Camera, f64) {
+        let spot = self.valley.0;
+        let frame = LocalFrame::on_sphere(spot, self.planet.radius);
+        let clock = (1..6000)
+            .map(|i| self.clock + f64::from(i) * 600.0)
+            .find(|c| {
+                let sky = self.heavens.at(*c);
+                let moon = (sky.moon - spot * self.planet.radius).normalize();
+                moon.dot(spot) > 0.45 && sky.sun.dot(spot) < -0.25 && sky.lit > 0.35
+            })
+            .unwrap_or(self.clock);
+        let sky = self.heavens.at(clock);
+        let ground = self.height(spot, FINEST_SPACING).max(0.0);
+        let eye = frame.at(0.0, 0.0, ground + EYE_HEIGHT);
+        let to_moon = (sky.moon - eye.0).normalize();
+        let yaw = to_moon
+            .dot(frame.east)
+            .atan2(to_moon.dot(frame.north))
+            .to_degrees();
+        let pitch = to_moon.dot(spot).asin().to_degrees();
+        (Camera::new(&frame, eye, yaw, pitch, 5.0), clock)
+    }
+
     /// Replaces the world by the one belonging to another seed.
     pub fn regenerate(&mut self, seed: u64) {
+        self.set_clock(0.0);
         self.planet.seed = seed;
         self.waves = WaveField::new(seed, self.gravity);
         self.streamer = Streamer::new(self.planet, self.settings);
@@ -153,19 +225,67 @@ impl PlanetWorld {
     /// Lights and water around a camera, now.
     pub fn conditions(&self, camera: WorldPos) -> Conditions {
         let turn = std::f64::consts::TAU;
-        let waves = self.waves.around(camera.0, self.time, self.wind);
+        let up = camera.0.normalize();
+        // Each wave's share here is worked out once, and not for every pixel.
+        let mut waves: Vec<SeaWave> = self
+            .waves
+            .around(camera.0, self.time, self.wind)
+            .iter()
+            .map(|w| SeaWave {
+                k: w.k.as_vec3(),
+                along: (w.k - up * w.k.dot(up)).as_vec3(),
+                amplitude: (w.amplitude * weight(w.k, up)) as f32,
+                phase: w.phase as f32,
+            })
+            .filter(|w| w.amplitude > 1.0e-5)
+            .collect();
+        waves.sort_by(|a, b| a.k.length_squared().total_cmp(&b.k.length_squared()));
+        let moon = self.heavens.settings.moon;
+        let pieces = self
+            .heavens
+            .pieces
+            .iter()
+            .zip(&self.sky.pieces)
+            .map(|(p, now)| PieceView {
+                turn: [
+                    now.turn.x_axis.as_vec3(),
+                    now.turn.y_axis.as_vec3(),
+                    now.turn.z_axis.as_vec3(),
+                ],
+                point: p.point.as_vec3(),
+                offset: (p.point.length_squared() - p.weight) as f32,
+                origin: WorldPos(now.origin),
+                about: WorldPos(now.about),
+                center: WorldPos(now.center),
+                size: p.size as f32,
+                sea_level: p.sea_level as f32,
+            })
+            .collect();
+        let around = self.heavens.orbit.mean_motion * self.clock;
         Conditions {
-            sun: self.sun,
-            moon: self.moon,
-            waves: waves
+            sun: self.sky.sun,
+            sun_radius: (self.heavens.sun_size() * self.sky_size) as f32,
+            sky_size: self.sky_size as f32,
+            moon: MoonView {
+                center: WorldPos(self.sky.moon),
+                radius: moon.radius as f32,
+                pieces,
+                pit_depth: self.heavens.strike.pit_depth as f32,
+                pit_width: moon.beam_width as f32,
+                light: self.sky.lit as f32,
+                orbit_axis: self.sky.orbit_axis.as_vec3(),
+                // Repeats after a hundred orbits, where the rings of rocks fit again.
+                gone_around: around.rem_euclid(turn * 100.0) as f32,
+            },
+            turn: self.sky.turn,
+            pulls: self
+                .sky
+                .pulls
                 .iter()
-                .map(|w| SeaWave {
-                    k: w.k.as_vec3(),
-                    amplitude: w.amplitude as f32,
-                    phase: w.phase as f32,
-                    still_phase: w.still_phase as f32,
-                })
+                .map(|p| (p.towards.as_vec3(), p.height as f32))
                 .collect(),
+            clock: (self.clock * 2.0e-6).rem_euclid(1000.0) as f32,
+            waves,
             wind: self.wind as f32,
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
@@ -228,15 +348,17 @@ impl PlanetWorld {
     pub fn place(&self, pos: WorldPos) -> Place {
         let up = pos.0.normalize();
         let mut ground = self.height(up, self.finest());
-        if ground < 0.0 {
+        let tide = self.tide(up);
+        if ground < tide {
             // Float on the waves; far above them, their exact height is of no use.
             let sea = up * self.planet.radius;
             let near = pos.0.length() - self.planet.radius < 200.0;
-            ground = if near {
-                self.waves.height(sea, self.time, self.wind, -ground)
-            } else {
-                0.0
-            };
+            ground = tide
+                + if near {
+                    self.waves.height(sea, self.time, self.wind, tide - ground)
+                } else {
+                    0.0
+                };
         }
         Place {
             up,
@@ -251,7 +373,7 @@ impl PlanetWorld {
         let up = pos.0.normalize();
         match self.spacing_below(pos) {
             Some(shown) if shown > self.finest() * 1.5 => {
-                let ground = self.height(up, shown).max(0.0) + shown * 0.05 + EYE_HEIGHT;
+                let ground = self.height(up, shown).max(self.tide(up)) + shown * 0.05 + EYE_HEIGHT;
                 pos.offset(up * (self.planet.radius + ground - pos.0.length()).max(0.0))
             }
             _ => pos,
@@ -288,7 +410,9 @@ impl PlanetWorld {
                 let (s, c) = yaw.to_radians().sin_cos();
                 let ahead = frame.north * c + frame.east * s;
                 let at = |m: f64| (start + ahead * (m / r)).normalize();
-                let height = |m: f64| self.height(at(m), self.finest());
+                // Counted from the water as it stands on the first morning.
+                let tide = self.tide(start);
+                let height = |m: f64| self.height(at(m), self.finest()) - tide;
                 let Some(wet) = (1..12)
                     .map(|n| f64::from(n) * 5_000.0)
                     .find(|m| height(*m) < 0.0)
@@ -382,6 +506,11 @@ impl PlanetWorld {
             Viewpoint {
                 name: "Beach",
                 camera: at(self.beach.0, EYE_HEIGHT, self.beach.1, -3.0, 5.0),
+            },
+            // Replaced by `moon_watch` when it is chosen.
+            Viewpoint {
+                name: MOON_WATCH,
+                camera: at(foot, EYE_HEIGHT, yaw, 30.0, 5.0),
             },
         ]
     }

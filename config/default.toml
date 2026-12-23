@@ -38,6 +38,44 @@ memory_mb = 1024
 # Wind in metres per second, 0 to 40. 3: ripples. 9: lively sea. 20: storm.
 wind = 9.0
 
+[time]
+# How fast time passes. 1: as in reality. 60: a day takes 24 minutes. 0: time stands still.
+speed = 60.0
+# Hours for one turn of the planet. Earth: 23.93
+day_hours = 23.93
+# Days for one journey around the sun. Earth: 365.25
+year_days = 365.25
+# Tilt of the planet's axis in degrees. It makes the seasons. Earth: 23.4
+tilt = 23.4
+
+[sky]
+# Sun and moon are drawn this many times larger than they are, as painters do. 1: true size.
+size = 4.0
+
+[moon]
+# Metres from its centre to its ground. Our moon: 1737400
+radius = 1737400.0
+# Kilograms per cubic metre. Our moon: 3344
+density = 3344.0
+# Distance from the planet before it was struck, in metres. Our moon: 384400000
+distance_before = 384400000.0
+# Average distance today, in metres. The beam's direction is worked out to give
+# this, if the beam is strong enough.
+distance = 354400000.0
+# Energy of the beam that struck it, in joules. The sun gives off 3.8e26 every second.
+# The moon's own gravity holds it together with about 1.2e29. Under 1e29 the moon
+# stays whole and keeps a pit.
+strike_energy = 3.0e29
+# Width of the beam, in metres.
+beam_width = 420000.0
+# Large pieces it broke into, 3 to 5. A few shards come on top.
+pieces = 4
+
+[tides]
+# 1: the tide of the open ocean as physics gives it, about half a metre.
+# Coasts make real tides a few times higher.
+strength = 3.0
+
 [scene]
 # Number of blocks in the test scene.
 blocks = 2000

@@ -19,10 +19,38 @@ pub enum WorldData {
         drawn: usize,
         spacing: Option<f64>,
         waves: f64,
+        sky: SkyData,
     },
     Test {
         objects: usize,
     },
+}
+
+/// Sun, moon and tide where the camera is.
+pub struct SkyData {
+    pub day: i64,
+    /// Hour by the sun: 12 is noon.
+    pub hour: f64,
+    /// Lit share of the moon.
+    pub lit: f64,
+    pub waxing: bool,
+    pub moon_distance: f64,
+    pub moon_up: bool,
+    /// Metres above the average sea.
+    pub tide: f64,
+    pub rising: bool,
+    /// Share of the sun that the moon leaves uncovered.
+    pub daylight: f64,
+    pub orbit_days: f64,
+    pub nearest: f64,
+    pub farthest: f64,
+    pub pit_depth: f64,
+    pub mass_lost: f64,
+    /// Energy of the shock, in units of what held the moon together.
+    pub shock: f64,
+    pub pieces: usize,
+    /// Distance of each stray piece from the group.
+    pub strays: Vec<f64>,
 }
 
 pub struct PanelData<'a> {
@@ -55,6 +83,18 @@ pub struct Controls {
     pub world: WorldKind,
     pub seed_text: String,
     pub new_seed: Option<u64>,
+    /// Seconds of the world's time per second.
+    pub time_speed: f64,
+    /// Seconds of the world's time to jump ahead.
+    pub skip: f64,
+    pub first_morning: bool,
+    pub sun_eclipse: bool,
+    pub moon_eclipse: bool,
+    pub telescope: bool,
+    /// Degrees from top to bottom through the telescope.
+    pub telescope_view: f64,
+    /// What the last jump in time found.
+    pub note: String,
 }
 
 pub fn distance(m: f64) -> String {
@@ -128,6 +168,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     drawn,
                     spacing,
                     waves,
+                    ref sky,
                 } => {
                     planet_controls(ui, c, seed);
                     ui.checkbox(&mut c.walking, "Walk (G)");
@@ -148,6 +189,8 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ui.label(format!(
                         "Patches: {drawn} drawn, {patches} kept, {missing} in the making"
                     ));
+                    ui.separator();
+                    sky_controls(ui, c, sky);
                 }
                 WorldData::Test { objects } => {
                     ui.label(format!("Objects: {objects}"));
@@ -173,7 +216,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     "E / Q: up / down",
                     "Mouse wheel: faster / slower",
                     "Shift: five times faster",
-                    "1 to 6: jump to a viewpoint",
+                    "1 to 7: jump to a viewpoint",
+                    "Z: telescope; the mouse wheel then brings things closer",
+                    "H: one hour later",
                     "G: walk or fly",
                     "Space: jump (walking) or rise (flying)",
                     "T: planet or test scene",
@@ -184,6 +229,108 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                 }
             });
         });
+}
+
+fn moon_phase(lit: f64, waxing: bool) -> &'static str {
+    match (lit, waxing) {
+        (l, _) if l < 0.03 => "New moon",
+        (l, _) if l > 0.97 => "Full moon",
+        (l, true) if l < 0.45 => "Waxing crescent",
+        (l, true) if l < 0.55 => "First quarter",
+        (_, true) => "Waxing gibbous",
+        (l, false) if l < 0.45 => "Waning crescent",
+        (l, false) if l < 0.55 => "Last quarter",
+        (_, false) => "Waning gibbous",
+    }
+}
+
+fn sky_controls(ui: &mut egui::Ui, c: &mut Controls, sky: &SkyData) {
+    let minutes = (sky.hour * 60.0).floor() as u32;
+    let mut line = format!(
+        "Day {}, {:02}:{:02} by the sun",
+        sky.day,
+        minutes / 60,
+        minutes % 60
+    );
+    if sky.daylight < 0.995 {
+        line += &format!("  ·  sun {:.0}% covered", 100.0 * (1.0 - sky.daylight));
+    }
+    ui.label(line);
+    ui.add(
+        egui::Slider::new(&mut c.time_speed, 0.0..=20_000.0)
+            .logarithmic(true)
+            .smallest_positive(1.0)
+            .fixed_decimals(0)
+            .text("Time, × real"),
+    );
+    ui.horizontal(|ui| {
+        for (name, seconds) in [
+            ("+1 hour", 3600.0),
+            ("+6 hours", 21_600.0),
+            ("+1 day", 86_400.0),
+            ("+1 week", 604_800.0),
+        ] {
+            if ui.button(name).clicked() {
+                c.skip += seconds;
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        if ui.button("Eclipse of the sun").clicked() {
+            c.sun_eclipse = true;
+        }
+        if ui.button("of the moon").clicked() {
+            c.moon_eclipse = true;
+        }
+        if ui.button("First morning").clicked() {
+            c.first_morning = true;
+        }
+    });
+    if !c.note.is_empty() {
+        ui.colored_label(Color32::from_rgb(200, 190, 140), &c.note);
+    }
+    ui.label(format!(
+        "{}, {:.0}% lit, {}, {} away",
+        moon_phase(sky.lit, sky.waxing),
+        sky.lit * 100.0,
+        if sky.moon_up {
+            "up"
+        } else {
+            "below the horizon"
+        },
+        distance(sky.moon_distance)
+    ));
+    ui.label(format!(
+        "Tide here: {:+.2} m, {}",
+        sky.tide,
+        if sky.rising { "rising" } else { "falling" }
+    ));
+    ui.checkbox(&mut c.telescope, "Telescope (Z), mouse wheel: closer");
+    ui.collapsing("The broken moon", |ui| {
+        let strays: Vec<String> = sky.strays.iter().map(|d| distance(*d)).collect();
+        for line in [
+            format!("Shock: {:.1} times what held the moon together", sky.shock),
+            format!(
+                "Pieces: {}, of which {} went their own way",
+                sky.pieces,
+                sky.strays.len()
+            ),
+            format!("Those are now {} from the others", strays.join(" and ")),
+            format!("Pit: {} deep", distance(sky.pit_depth)),
+            format!(
+                "Rock boiled away: {:.1}% of the moon",
+                sky.mass_lost * 100.0
+            ),
+            format!("One orbit: {:.1} days", sky.orbit_days),
+            format!(
+                "Nearest {}, farthest {}",
+                distance(sky.nearest),
+                distance(sky.farthest)
+            ),
+        ] {
+            ui.label(line);
+        }
+    });
 }
 
 fn sea_state(wind: f64) -> &'static str {

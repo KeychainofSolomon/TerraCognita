@@ -3,8 +3,8 @@
 use crate::benchmark::{self, PARTS, Part, Run, WARM_UP_SECONDS};
 use crate::camera::{Camera, Input, Place};
 use crate::config::Config;
-use crate::panel::{self, Controls, PanelData, WorldData, WorldKind};
-use crate::planet::{PlanetWorld, streaming_settings};
+use crate::panel::{self, Controls, PanelData, SkyData, WorldData, WorldKind};
+use crate::planet::{MOON_WATCH, PlanetWorld, streaming_settings};
 use crate::platform;
 use crate::scene::{TestScene, VIEWPOINTS};
 use crate::stats::History;
@@ -98,6 +98,18 @@ impl App {
                 note("ground");
                 s.key_pressed(KeyCode::Digit5);
             }
+            72 => {
+                note("moon watch, telescope, an hour later");
+                s.key_pressed(KeyCode::Digit7);
+                s.key_pressed(KeyCode::KeyZ);
+                s.key_pressed(KeyCode::KeyH);
+            }
+            76 => {
+                note("eclipses");
+                s.controls.sun_eclipse = true;
+                s.controls.moon_eclipse = true;
+            }
+            78 => s.key_pressed(KeyCode::KeyZ),
             80 => {
                 note("reopen");
                 self.state = None;
@@ -172,10 +184,17 @@ impl ApplicationHandler for App {
                 state.set_looking(s == ElementState::Pressed && !used_by_panel);
             }
             WindowEvent::MouseWheel { delta, .. } if !used_by_panel => {
-                state.input.speed_steps += match delta {
+                let steps = match delta {
                     MouseScrollDelta::LineDelta(_, y) => f64::from(y),
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
                 };
+                if state.controls.telescope {
+                    // The wheel brings things closer.
+                    state.controls.telescope_view =
+                        (state.controls.telescope_view * 0.85f64.powf(steps)).clamp(0.5, 25.0);
+                } else {
+                    state.input.speed_steps += steps;
+                }
             }
             WindowEvent::RedrawRequested if self.benchmark.is_none() => {
                 match state.frame(&self.config, &self.mode) {
@@ -205,7 +224,13 @@ impl ApplicationHandler for App {
         if let (Some(state), DeviceEvent::MouseMotion { delta: (x, y) }) = (&mut self.state, event)
             && state.looking
         {
-            let k = LOOK_SPEED * self.config.camera.mouse_sensitivity;
+            // Through the telescope, the view turns as slowly as it is narrow.
+            let narrow = if state.controls.telescope {
+                state.controls.telescope_view / f64::from(self.config.camera.field_of_view)
+            } else {
+                1.0
+            };
+            let k = LOOK_SPEED * self.config.camera.mouse_sensitivity * narrow;
             state.input.yaw += x * k;
             state.input.pitch -= y * k;
         }
@@ -251,6 +276,8 @@ struct BenchmarkProgress {
     now: Option<usize>,
     restarts: u32,
     at_sea: bool,
+    /// Frames in a row in which nothing in view was missing or late.
+    ready: u32,
 }
 
 impl BenchmarkProgress {
@@ -261,6 +288,7 @@ impl BenchmarkProgress {
             now: None,
             restarts,
             at_sea: false,
+            ready: 0,
         }
     }
 }
@@ -366,7 +394,8 @@ impl State {
             surface_config.format,
             planet,
             streaming_settings(&planet, &config.terrain),
-            config.planet.gravity,
+            config.heavens(),
+            config.sky.size,
             if measuring { 9.0 } else { config.sea.wind },
         );
         let world = WorldKind::Planet;
@@ -393,6 +422,15 @@ impl State {
                 world,
                 seed_text: planet.planet.seed.to_string(),
                 new_seed: None,
+                // Every benchmark sees the same sky.
+                time_speed: if measuring { 0.0 } else { config.time.speed },
+                skip: 0.0,
+                first_morning: false,
+                sun_eclipse: false,
+                moon_eclipse: false,
+                telescope: false,
+                telescope_view: 8.0,
+                note: String::new(),
             },
             panel_visible: !measuring,
             benchmark: measuring.then(|| BenchmarkProgress::new(0)),
@@ -513,6 +551,9 @@ impl State {
             KeyCode::Digit4 => self.controls.viewpoint = Some(3),
             KeyCode::Digit5 => self.controls.viewpoint = Some(4),
             KeyCode::Digit6 => self.controls.viewpoint = Some(5),
+            KeyCode::Digit7 => self.controls.viewpoint = Some(6),
+            KeyCode::KeyZ => self.controls.telescope = !self.controls.telescope,
+            KeyCode::KeyH => self.controls.skip += 3600.0,
             KeyCode::KeyG => self.controls.walking = !self.controls.walking,
             KeyCode::KeyT => {
                 self.controls.world = match self.world {
@@ -592,21 +633,27 @@ impl State {
             if let Some(i) = b.now {
                 b.parts[i].add_frame(ms, self.planet.late() > 0);
             }
-            if b.started.is_none()
-                && self.planet.patches_kept() > 0
+            // The plan of one frame ago may still belong to another place, so a
+            // single good frame is not enough.
+            let ready = self.planet.patches_kept() > 0
                 && self.planet.patches_missing() == 0
-            {
+                && self.planet.late() == 0;
+            b.ready = if ready { b.ready + 1 } else { 0 };
+            if b.started.is_none() && b.ready >= 4 {
                 b.started = Some(now);
             }
             if passed >= seconds && !b.at_sea {
                 // Move to the coast, and wait until it is ready.
                 b.at_sea = true;
                 b.started = None;
+                b.ready = 0;
                 self.controls.wind = benchmark::SEA_WIND;
             } else {
                 finished = b.at_sea && passed >= seconds * benchmark::SEA_SHARE;
             }
         } else {
+            let clock = self.planet.clock() + dt.as_secs_f64().min(0.1) * self.controls.time_speed;
+            self.planet.set_clock(clock);
             let axis = |plus, minus| {
                 f64::from(u8::from(self.keys.contains(&plus)))
                     - f64::from(u8::from(self.keys.contains(&minus)))
@@ -657,7 +704,12 @@ impl State {
         let patches = self.planet.draw_list();
         let conditions = self.planet.conditions(self.planet.eye(self.camera.pos));
         let up = self.place().up;
-        let mut camera = self.camera.view(up, config.camera.field_of_view);
+        let fov = if self.controls.telescope && self.world == WorldKind::Planet {
+            self.controls.telescope_view as f32
+        } else {
+            config.camera.field_of_view
+        };
+        let mut camera = self.camera.view(up, fov);
         if self.world == WorldKind::Planet {
             camera.pos = self.planet.eye(camera.pos);
         }
@@ -765,8 +817,63 @@ impl State {
                 WorldKind::Test => {
                     VIEWPOINTS[i.min(VIEWPOINTS.len() - 1)].camera(&self.scene.frame)
                 }
+                WorldKind::Planet if self.planet.viewpoints[i].name == MOON_WATCH => {
+                    let (camera, clock) = self.planet.moon_watch();
+                    self.planet.set_clock(clock);
+                    self.controls.note = "A night with the moon high. Z: telescope".into();
+                    camera
+                }
                 WorldKind::Planet => self.planet.viewpoints[i].camera.clone(),
             };
+        }
+        let skip = std::mem::take(&mut self.controls.skip);
+        if skip != 0.0 {
+            self.planet.set_clock(self.planet.clock() + skip);
+            self.controls.note.clear();
+        }
+        if std::mem::take(&mut self.controls.first_morning) {
+            self.planet.set_clock(0.0);
+            self.controls.note.clear();
+        }
+        // Arrive twenty minutes of the world's time before the darkest moment.
+        const BEFORE: f64 = 1200.0;
+        let heavens = &self.planet.heavens;
+        let place = self.camera.pos.0.normalize() * self.planet.planet.radius;
+        let found = if std::mem::take(&mut self.controls.sun_eclipse) {
+            Some(
+                heavens
+                    .next_sun_eclipse(self.planet.clock() + BEFORE, place, self.planet.sky_size)
+                    .map(|(clock, left)| {
+                        let covered = 100.0 * (1.0 - left);
+                        (
+                            clock,
+                            format!(
+                                "Eclipse of the sun: {covered:.0}% covered at most. Look at the sun"
+                            ),
+                        )
+                    }),
+            )
+        } else if std::mem::take(&mut self.controls.moon_eclipse) {
+            Some(
+                heavens
+                    .next_moon_eclipse(self.planet.clock() + BEFORE)
+                    .map(|(clock, _)| {
+                        (
+                            clock,
+                            "Eclipse of the moon. It may be below the horizon here".to_string(),
+                        )
+                    }),
+            )
+        } else {
+            None
+        };
+        match found {
+            Some(Some((clock, note))) => {
+                self.planet.set_clock(clock - BEFORE);
+                self.controls.note = note;
+            }
+            Some(None) => self.controls.note = "None in the next thirty years".into(),
+            None => {}
         }
     }
 
@@ -819,6 +926,39 @@ impl State {
                     drawn: self.planet.renderer.patches_drawn(),
                     spacing: self.planet.spacing_below(self.camera.pos),
                     waves: self.planet.wave_height(),
+                    sky: {
+                        let p = &self.planet;
+                        let up = self.camera.pos.0.normalize();
+                        let later = p.heavens.at(p.clock() + 60.0).tide(up);
+                        let orbit = p.heavens.strike;
+                        let p = &self.planet;
+                        SkyData {
+                            day: (p.clock() / p.heavens.settings.day).floor() as i64 + 1,
+                            hour: p.local_time(self.camera.pos),
+                            lit: p.sky.lit,
+                            waxing: p.sky.waxing,
+                            moon_distance: p.sky.moon.length(),
+                            moon_up: (p.sky.moon - self.camera.pos.0).normalize().dot(up) > 0.0,
+                            tide: p.tide(up),
+                            rising: later > p.tide(up),
+                            daylight: p.daylight(self.camera.pos),
+                            orbit_days: orbit.period / 86_400.0,
+                            nearest: orbit.perigee,
+                            farthest: orbit.apogee,
+                            pit_depth: orbit.pit_depth,
+                            mass_lost: orbit.mass_share,
+                            shock: orbit.shock_energy / orbit.binding_energy,
+                            pieces: p.heavens.pieces.len(),
+                            strays: p
+                                .heavens
+                                .pieces
+                                .iter()
+                                .zip(&p.sky.pieces)
+                                .filter(|(piece, _)| piece.is_stray())
+                                .map(|(_, now)| now.center.distance(p.sky.moon))
+                                .collect(),
+                        }
+                    },
                 },
             },
         };

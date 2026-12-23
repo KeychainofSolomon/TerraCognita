@@ -16,6 +16,11 @@ pub struct Config {
     pub planet: Planet,
     pub terrain: Terrain,
     pub sea: Sea,
+    pub time: Time,
+    pub sky: Sky,
+    pub moon: Moon,
+    pub tides: Tides,
+
     pub scene: Scene,
     pub benchmark: Benchmark,
 }
@@ -78,6 +83,39 @@ pub struct Terrain {
 #[serde(deny_unknown_fields)]
 pub struct Sea {
     pub wind: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Time {
+    pub speed: f64,
+    pub day_hours: f64,
+    pub year_days: f64,
+    pub tilt: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sky {
+    pub size: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Moon {
+    pub radius: f64,
+    pub density: f64,
+    pub distance_before: f64,
+    pub distance: f64,
+    pub strike_energy: f64,
+    pub beam_width: f64,
+    pub pieces: u32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tides {
+    pub strength: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -177,6 +215,69 @@ impl Config {
             "between 0 and 40",
         )?;
         check(
+            (0.0..=100_000.0).contains(&c.time.speed),
+            "speed",
+            "between 0 and 100000",
+        )?;
+        check(
+            (1.0..=1000.0).contains(&c.time.day_hours),
+            "day_hours",
+            "between 1 and 1000",
+        )?;
+        check(
+            (10.0..=10_000.0).contains(&c.time.year_days),
+            "year_days",
+            "between 10 and 10000",
+        )?;
+        check(
+            (1.0..=60.0).contains(&c.time.tilt),
+            "tilt",
+            "between 1 and 60",
+        )?;
+        check(
+            (1.0..=10.0).contains(&c.sky.size),
+            "sky size",
+            "between 1 and 10",
+        )?;
+        check(
+            (1.0e5..=1.0e7).contains(&c.moon.radius),
+            "moon radius",
+            "between 100000 and 10000000",
+        )?;
+        check(
+            (500.0..=20_000.0).contains(&c.moon.density),
+            "density",
+            "between 500 and 20000",
+        )?;
+        let near = (c.planet.radius + c.moon.radius) * 4.0;
+        check(
+            c.moon.distance >= near
+                && c.moon.distance <= c.moon.distance_before
+                && c.moon.distance_before <= 2.0e9,
+            "moon distance",
+            "at least four times the two radii together, and not more than distance_before",
+        )?;
+        check(
+            (0.0..=1.0e30).contains(&c.moon.strike_energy),
+            "strike_energy",
+            "between 0 and 1e30",
+        )?;
+        check(
+            c.moon.beam_width >= c.moon.radius * 0.05 && c.moon.beam_width <= c.moon.radius * 0.6,
+            "beam_width",
+            "between 5 and 60 percent of the moon's radius",
+        )?;
+        check(
+            (1..=5).contains(&c.moon.pieces),
+            "pieces",
+            "between 1 and 5",
+        )?;
+        check(
+            (0.0..=20.0).contains(&c.tides.strength),
+            "tides strength",
+            "between 0 and 20",
+        )?;
+        check(
             c.scene.blocks <= 1_000_000,
             "scene blocks",
             "at most 1000000",
@@ -188,6 +289,33 @@ impl Config {
             "between 1 and 600",
         )?;
         Ok(c)
+    }
+
+    /// Sun, moon and tides as the settings describe them.
+    pub fn heavens(&self) -> tc_worldgen::heavens::Settings {
+        tc_worldgen::heavens::Settings {
+            seed: self.planet.seed,
+            day: self.time.day_hours * 3600.0,
+            year: self.time.year_days * 86_400.0,
+            tilt: self.time.tilt.to_radians(),
+            planet_radius: self.planet.radius,
+            gravity: self.planet.gravity,
+            // A sun like ours, at the distance of ours.
+            sun_distance: 1.496e11,
+            sun_radius: 6.957e8,
+            sun_mass: 1.989e30,
+            tide_strength: self.tides.strength,
+            moon: tc_worldgen::heavens::MoonSettings {
+                radius: self.moon.radius,
+                density: self.moon.density,
+                distance_before: self.moon.distance_before,
+                distance_now: self.moon.distance,
+                strike_energy: self.moon.strike_energy,
+                beam_width: self.moon.beam_width,
+                plume_speed: 12_000.0,
+                pieces: self.moon.pieces,
+            },
+        }
     }
 
     /// Loads the settings file, creating it with default values if there is none.

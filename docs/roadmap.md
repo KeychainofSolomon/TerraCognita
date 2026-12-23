@@ -79,6 +79,7 @@ Each step ends with something that runs.
 | 6 | Smooth detail changes | No visible popping on a recorded flight | Built; to be judged by eye on the PC |
 | 7 | Round-planet camera and walking on terrain | Walk around the pole without the view flipping | Done |
 | 8 | Sun, haze, sky from orbit, driver reset recovery | Day and night sides visible | Sun, sky, mist done. Driver recovery open |
+| 8b | Time, the broken moon, tides | A day can be watched; the waterline moves; eclipses can be found | Done in 0.5.0 |
 | 9 | Style experiment | Test views in two palettes and one engraving style | Next |
 
 ### Requirement: detail must keep up

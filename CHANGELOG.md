@@ -27,6 +27,8 @@ A point of reference for every version. **A change is written here before it is 
 | 4e | The laser | Part of the beam boils the pit (recoil, as planned); the rest must exceed the energy that holds the moon together | Test |
 | 5a | Tides | Every piece raises its own tide | Processor and graphics card agree |
 | 8 | Algae bloom seas on the moon pieces (corrected: not on the planet) | The seas on the pieces carry swirls of green and turquoise bloom | Visible through the telescope |
+| 4f | Air on the pieces | The large pieces keep thin air, clouds and a rim of light; shards are bare | Through the telescope |
+| 4g | The seas creep towards the cut faces | Water on a piece settles at one level around that piece's centre of gravity. Old seas near its edges are dry seabeds (the deserts), the water gathers in the middle of its outer face, and new round seas lie on the cut faces, with the heaviest bloom | Through the telescope |
 
 **The asteroid field, by the rules used so far.** Looked at first: rings in Elite Dangerous and similar projects (a ring is one description, drawn at different levels of detail by distance), endless fields in space games (only the rocks around the player exist, and a zone decides where the field is), the torus-shaped Aaron Halo of Star Citizen, and the wish in other games for clumps and "strings of pearls" instead of an even cloud.
 
@@ -48,6 +50,21 @@ Dropped from item 4: polar wander, the tidal figure and the swaying of the moon.
 - A real moon of this size would sag back towards a sphere over the ages. The wound stays deep by choice; its size is a setting.
 - Tides are the textbook kind: two bulges that follow the moon. Real oceans answer late and pile up in bays; that is not simulated.
 - The slow turning of the moon's orbit over decades is left out.
+
+**Results**
+
+- Time: the planet turns about a tilted axis, the stars turn with it, time runs at 60 times real speed by default (slider, skip buttons, key H).
+- The strike, as calculated for the default settings: 1.4% of the moon boiled away, pit 552 km deep, recoil 169 m/s; orbit of 354,400 km on average (324,400 to 384,400 km), tilted 9.4°, 24.2 days. Shock of 2.1e29 J against 1.24e29 J that held the moon together: it broke.
+- Pieces for seed 1: 36.5%, 28.7% and 16.3% of the moon stay together with two shards; 12.7% and one shard went their own way at about 115 m/s and meet the group again about every half year.
+- Tested: the orbit follows from the strike; a weaker beam leaves one pitted moon; the pieces add up to the moon and fit together; the group stays within 9 moon radii over a year while strays drift away, stay bound and stay clear of the planet; equal areas in equal times; all phases within a month; tides hold no water in total; eclipses of sun and moon are found.
+- Tide with strength 3: between about -0.8 m and +1.8 m at the beach viewpoint on the first day.
+- Eclipses of the moon are rare (the first after 4.4 years), because the strike tilted the orbit steeply. Eclipses of the sun: the first at the test place after 146 days.
+- Telescope (Z, mouse wheel to zoom), viewpoint 7 (a night with the moon high), panel section for sky, moon and tide.
+- Sea: each wave's share is worked out once per frame and the loops stop at the first wave too small to see. **Not measured yet** on the development PC; the build server has no real graphics card.
+- Benchmark: the sea part starts only after four frames in a row with nothing missing or late; time stands still during the benchmark.
+- Scripted window test extended with telescope, time skip and eclipse search.
+
+**Not done from the plan:** shadows that one piece throws on another; rocks near enough to fly between.
 
 **Seen in the 0.4.0 benchmark, not explained yet:** single frames of 14 to 15 ms while landing and in low flight.
 
