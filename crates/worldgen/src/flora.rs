@@ -1959,6 +1959,38 @@ mod tests {
     }
 
     #[test]
+    fn mangroves_stand_in_the_tide_and_nothing_on_the_sea_floor() {
+        let (planet, d) = forest(DVec3::new(0.13905, 0.23337, 0.96240));
+        let level = cell_level(planet.radius) - 6;
+        let near = PatchId::containing(d, level);
+        let mut patches = vec![near];
+        patches.extend(crate::cube::Edge::ALL.map(|e| near.neighbour(e)));
+        let (mut mangroves, mut others) = (0, 0);
+        for id in patches {
+            let patch = PatchData::generate(&planet, id);
+            for plant in &patch.plants {
+                let up = (patch.center + Vec3::from(plant.offset).as_dvec3()).normalize();
+                let height = planet.height(up, 2.0).value;
+                assert!(
+                    height > -1.3,
+                    "{} stands {height:.1} m under water",
+                    plant.kind().name
+                );
+                if plant.kind().on == Stand::Shore {
+                    assert!(height < 2.8, "a mangrove at {height:.1} m");
+                    mangroves += 1;
+                } else {
+                    others += 1;
+                }
+            }
+        }
+        println!(
+            "{mangroves} mangroves between 1.3 m under and 2.8 m over the sea, {others} other plants"
+        );
+        assert!(mangroves > 20);
+    }
+
+    #[test]
     fn coarse_ground_carries_no_plants() {
         let (planet, d) = forest(DVec3::new(0.40318, 0.86938, 0.28569));
         let level = cell_level(planet.radius) - 8;

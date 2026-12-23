@@ -2,6 +2,14 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.21.1: mangroves stand in the tide
+
+Asked: "are the mangrove trees near water?" Looked at: their cover is tied to ground lower than 1.5 to 4.5 m above the sea, level, warm and rainy. That has no lower end, so the rule also put mangroves on any level sea floor, however deep; and its upper end is well above any tide.
+
+- Change: the mangrove's cover runs from 1 m below the sea's average level to 1.2 m above it, fading out by 2.5 m: the ground that the tide covers and bares. `flora.rs` no longer needs a rule of its own for this.
+- Done when: a test finds no plant standing more than 1.2 m under water on a warm coast, and mangroves only between those heights.
+- Result: on five patches of a mangrove coast, 648 mangroves, every one between 1.3 m under and 2.8 m over the sea's average level. Not looked at on a picture. Not checked: whether low ground far inland, which the rule would also take, occurs anywhere.
+
 ## 0.21.0: kinds of tree, each in its place
 
 Asked on 23 December 2026: "build appropriate trees for the biomes they're encountered in! ancient redwoods, sequoia. pine trees. willow trees. oaks. teak. yew trees. poinciana. mangrove tree. wild service tree. elm trees. ash trees. hazel trees" and "i want to see REAL biodiversity".
