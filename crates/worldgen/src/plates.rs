@@ -152,10 +152,35 @@ pub struct Plates {
     pub settings: Settings,
     pub plates: Vec<Plate>,
     pub hot_spots: Vec<HotSpot>,
+    /// The pieces that continents were welded together from.
+    terranes: Vec<Terrane>,
     seed: u64,
     /// Above this, the crust noise counts as continent.
     shore: f64,
 }
+
+/// One of the pieces that a continent was welded together from, long
+/// before today's plates. Old pieces are worn low and level; younger ones
+/// stand higher; along the seams lie the stumps of the ranges that rose
+/// when they were joined.
+struct Terrane {
+    middle: DVec3,
+    /// From 0, joined not long ago, to 1, among the oldest ground there is.
+    age: f64,
+}
+
+/// How many pieces the whole sphere is shared out among. Most lie under the
+/// sea, where they do not show.
+const TERRANES: u64 = 84;
+/// Metres that the youngest pieces stand over the oldest, well inland.
+const STEP: f64 = 900.0;
+/// Metres that the oldest ground stands over the coastal plain.
+const OLD_GROUND: f64 = 170.0;
+/// Metres that the stump of the youngest range still stands.
+const STUMP: f64 = 1300.0;
+/// Metres that the land bulges over a hot spot beneath a continent, and
+/// the metres from its middle at which the bulge has gone.
+const SWELL: (f64, f64) = (900.0, 900_000.0);
 
 /// Radians by which the largest plates reach further than the smallest.
 const GIANT: f64 = 0.55;
@@ -238,10 +263,20 @@ impl Plates {
                 }
             })
             .collect();
+        let terranes = (0..TERRANES)
+            .map(|i| {
+                let h = mix(seed ^ 0x7e44 ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+                Terrane {
+                    middle: on_sphere(unit(mix(h ^ 1)), unit(mix(h ^ 2))),
+                    age: unit(mix(h ^ 3)),
+                }
+            })
+            .collect();
         let mut world = Self {
             settings,
             plates,
             hot_spots,
+            terranes,
             seed,
             shore: 0.0,
         };
@@ -282,6 +317,34 @@ impl Plates {
             }
         }
         (first.0, second.0, second.1 - first.1)
+    }
+
+    /// The two pieces of old continent nearest to a place, and how much
+    /// nearer the first is, as an angle. Their seams wander.
+    fn pieces(&self, p: DVec3) -> (&Terrane, &Terrane, f64) {
+        let warp = |scale: f64, salt: u64| {
+            DVec3::new(
+                gradient(p * scale, self.seed ^ salt).value,
+                gradient(p * scale + 31.7, self.seed ^ salt).value,
+                gradient(p * scale + 71.3, self.seed ^ salt).value,
+            )
+        };
+        let q = cube_unit(p + warp(3.5, 31) * 0.10 + warp(12.0, 32) * 0.03);
+        let (mut first, mut second) = ((0, f64::MAX), (0, f64::MAX));
+        for (i, piece) in self.terranes.iter().enumerate() {
+            let away = angle(piece.middle, q);
+            if away < first.1 {
+                second = first;
+                first = (i, away);
+            } else if away < second.1 {
+                second = (i, away);
+            }
+        }
+        (
+            &self.terranes[first.0],
+            &self.terranes[second.0],
+            second.1 - first.1,
+        )
     }
 
     /// The crust noise: high where the crust is continent. It leans with the
@@ -449,11 +512,33 @@ impl Plates {
             height = height * (1.0 - continent) + (height.max(-200.0)) * continent;
         }
 
+        // What the continent was made of. Its pieces stand at different
+        // levels, the younger the higher, and the land steps from one to
+        // the next across their seam; along the seam lies what is left of
+        // the range that rose when they met. All of it fades towards the
+        // shore, which keeps its plain.
+        let inland = smooth(0.20, 0.50, crust);
+        if inland > 0.0 {
+            let (own, next, gap) = self.pieces(p);
+            let seam = 0.5 * gap * r / 1000.0;
+            let level = |piece: &Terrane| OLD_GROUND + STEP * libm::pow(1.0 - piece.age, 1.8);
+            let share = 0.5 + 0.5 * smooth(0.0, 140.0, seam);
+            let stands = level(own) * share + level(next) * (1.0 - share);
+            // A seam is as young as the younger of the two it joins.
+            let youth = 1.0 - own.age.min(next.age);
+            let stretch = smooth(-0.6, 0.5, gradient(p * 28.0, self.seed ^ 33).value);
+            let stump = libm::pow(youth, 1.5) * bump(seam, 0.0, 130.0) * (0.3 + 0.7 * stretch);
+            height += inland * (stands + STUMP * stump);
+            belt = belt.max(inland * 0.3 * stump);
+        }
+
         // Hot spots: a volcano above each, and a fading trail where the plate
         // has carried older ones away.
         let drift = self.motion(plate, p);
         for spot in &self.hot_spots {
             let away = angle(spot.at, p) * r;
+            // Under a continent the heat lifts the land broadly.
+            height += SWELL.0 * spot.strength * bump(away, 0.0, SWELL.1) * inland;
             let volcano = self.volcano(spot, plate);
             if away > volcano.trail + volcano.reach {
                 continue;
@@ -581,9 +666,11 @@ mod tests {
             }
             if here.meeting == Meeting::None {
                 deepest_plain = deepest_plain.min(here.height);
-                // Nothing high grows far from a boundary, except over a hot spot.
+                // Far from a boundary nothing is being built: what stands
+                // there is old ground, the stump of an old range, and the
+                // swell over a hot spot, none of them high mountains.
                 if here.volcanic == 0.0 {
-                    assert!(here.height < 1500.0, "{here:?}");
+                    assert!(here.height < 4200.0, "{here:?}");
                 }
             }
             if here.volcanic > 0.5 {

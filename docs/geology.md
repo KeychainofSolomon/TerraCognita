@@ -27,3 +27,16 @@ Changed on the day it was written, after the owner asked: "wouldn't it perhaps m
 - **Rain must be the same on every computer.** `biome::climate` works in single precision with the machine's own `exp`. For painting that was enough. Once rain decides how deep a valley is cut, it decides heights, and heights are held to a checksum.
 - **How fine.** 20 km finds the great rivers and lakes. Valleys of 100 m to 10 km need the net carried finer by rule, steered by this one.
 - **Dry country.** A hollow in a desert does not fill to its brim. Evaporation will set its level, and what is left dry is a salt pan.
+
+## Step 2a: continents that stand up
+
+`plates.rs`, since 23 December 2026. Numbers before and after are in the change log.
+
+- **Pieces.** `TERRANES` sites over the sphere, each with an age. A place belongs to the nearest, found after the place has been bent by noise, so that seams wander. Old pieces lie low (`OLD_GROUND` over the coastal plain), young ones up to `STEP` higher.
+- **Seams.** Across a seam the level passes from one piece to the next over 140 km. Along it stands what is left of a range, up to `STUMP` for the youngest seam, by stretches, and marked as a belt of mountains at low strength, so that the terrain gives it ridges.
+- **Swells.** `SWELL` over a hot spot under a continent.
+- **Shore.** All of it times `inland`, which is nothing up to a crust of 0.20 and one from 0.50.
+
+### What it does not do
+
+Edges. The atlas has a point every 26 km and blends neighbours; a step cannot be narrower than about 100 km there. Escarpments, canyon rims and tablelands have to be made in `terrain.rs`, finer than the atlas, with the seams' places handed down. That belongs to step 3, where valleys are cut and their rims appear.

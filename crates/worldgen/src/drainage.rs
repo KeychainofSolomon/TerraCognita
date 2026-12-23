@@ -315,6 +315,23 @@ mod tests {
             100.0 * f64::from(greatest) / d.fallen
         );
 
+        // How high the land stands. On Earth about a quarter lies below
+        // 200 m, half below 450 m, and a tenth above 2,000 m.
+        let mut heights: Vec<f32> = land.iter().map(|c| d.height[*c]).collect();
+        heights.sort_by(f32::total_cmp);
+        let below =
+            |m: f32| 100.0 * heights.partition_point(|h| *h < m) as f64 / heights.len() as f64;
+        println!(
+            "land below 100 m: {:.0}%, 200 m: {:.0}%, 500 m: {:.0}%, 1000 m: {:.0}%, 2000 m: {:.0}%; half lies below {:.0} m; on average {:.0} m",
+            below(100.0),
+            below(200.0),
+            below(500.0),
+            below(1000.0),
+            below(2000.0),
+            heights[heights.len() / 2],
+            heights.iter().map(|h| f64::from(*h)).sum::<f64>() / heights.len() as f64
+        );
+
         // The map: longitude across, latitude down.
         const WIDE: usize = 2048;
         const HIGH: usize = 1024;

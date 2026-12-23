@@ -2,6 +2,78 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Branch `geology`, step 2a: continents that stand up
+
+Asked on 23 December 2026: "so, continents luv?", after the order had been changed so that the land stands up before it is cut.
+
+**Measured first** (the drainage's cells of land, world 1): 47% of the land lies below 200 m and 75% below 500 m; half lies below 218 m; 9% above 2,000 m. On Earth about a quarter lies below 200 m and half below 450 m. The mountains are as they should be; all else is too low.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Continents made of pieces | `plates.rs`: terranes, some eighty over the sphere, their bounds bent by noise. Each has an age; old ones lie low, young ones stand higher. Across a seam the level steps from one to the other | Shaded pictures show steps and tablelands |
+| 2 | Old ranges | Along the seams, the stumps of the ranges that rose when the pieces were joined: higher the younger the seam, and by stretches | The same |
+| 3 | Swells | A broad rise over a hot spot that lies under a continent | Map |
+| 4 | Coasts stay | All of it fades to nothing towards the shore | Share of land unchanged |
+| 5 | Measured | The table above, aiming near Earth's; the drainage map before and after | Numbers |
+
+Every height inland changes: the generator's version becomes 6. Climate follows height.
+
+**Result**
+
+| World 1 | Before | After | Earth, about |
+|---|---|---|---|
+| Land below 200 m | 47% | 36% | a quarter |
+| Half the land lies below | 218 m | 377 m | 450 m |
+| Land below 500 m | 75% | 57% | half |
+| Land above 2,000 m | 9% | 11% | a tenth |
+| On average | 610 m | 790 m | 840 m |
+| The greatest river's share of all rain on land | 1.7% | 4.2% | the Amazon, a sixth |
+| Lakes, share of the land | 11.9% | 9.8% | a few in a hundred |
+| Cells of land | 424,549 | 428,601 | |
+
+- Built as planned: 84 pieces over the sphere; the old ground stands 170 m over the coastal plain and the youngest pieces 900 m more; the stump of the youngest seam 1,300 m; a swell of up to 900 m over a hot spot under a continent. All of it begins a little inland (from crust 0.20) and is in full from 0.50.
+- The share of land grew by one part in a hundred: the atlas blends each point with its neighbours, which lifts a little shelf over the sea beside raised ground. So "coasts stay" holds nearly, not exactly.
+- Water gathers more than twice as well as before, with no valley cut yet. Lakes fell only a little: the hollows are those of the noise at 20 to 100 km, which this step does not touch.
+- One test of the plates said that nothing high stands far from a boundary. That is no longer so, by design; it now allows old ground, a stump and a swell.
+
+**Seen on shaded pictures, and not as hoped:** the steps between pieces do not read as plateaus with edges. They rise over some 140 km, a third of a degree. A real escarpment is a few kilometres wide, and the atlas, with a point every 26 km, cannot hold one. Close up the land is as flat as before: at 100 km across, half of it still slopes less than 0.6 degrees. The land now has height to be cut into; the cutting, and edges, are still to come.
+
+**Not checked:** any picture of the program. Climate follows height, so forests, snow and all test places for pictures will have shifted; the tests of plants at fixed places still pass. Other seeds and other gravities.
+
+
+#### A crash while checking, and what it was
+
+With the new land, the drawing test crashed in its last part, where the
+same view is drawn in each of the six ways of reading the ground tables.
+
+What was found, by reading the processor's state at the crash and by
+switching parts of the change off:
+
+- It happens only on the software renderer these checks run on (it
+  stands in for a graphics card), and only in the two ways that read the
+  tables from the card's memory inside loops. The way the program itself
+  uses is not one of them.
+- The renderer shades pixels eight at a time. When a loop ends for all
+  eight, it still reads the table once more, for "the first pixel"; if
+  that pixel was not part of the ground at all, it has no table, and the
+  read crashes. Narrower instructions make no difference.
+- It is not caused by the new land. With the old land, six of the seven
+  viewpoints crash in the same way; only the one the test happened to
+  draw did not. The new land changed which pixels lie where.
+
+Plan: on the software renderer the test leaves these two ways out and
+says so; on a real card all six are still compared. Nothing in the
+program changes. Done when: the whole test passes here and prints what
+it left out.
+
+Result: the drawing test passes and prints the two ways it left out; the
+four others give the same picture, 0 numbers differ. Formatting, lints,
+all tests and the windowed self-test pass. Not checked: that those two
+ways draw the new land correctly. That needs a real graphics card, where
+the benchmark draws all six.
+
 ## Branch `geology`, step 1: where water goes
 
 Asked on 23 December 2026: "is it time to move to geology?", then "get on with what you said you would!" The plan of five steps is in `docs/geology.md`.
