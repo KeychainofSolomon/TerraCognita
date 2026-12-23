@@ -11,6 +11,7 @@ pub mod heavens;
 pub mod liquid;
 pub mod noise;
 pub mod patch;
+pub mod plates;
 pub mod seed;
 pub mod terrain;
 pub mod waves;

@@ -2,6 +2,33 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.16.0: plates and volcanoes, part 1: today, as numbers and a map
+
+Asked: the land's shape from causes, with volcanism as part of it, towards a history of the world that can be played from its molten start to today. Clouds at half size were asked for only if they could be done in a quarter of an hour; they cannot, and wait.
+
+This part changes nothing that is drawn. It makes the calculation and a flat map to judge it by. The terrain is moved onto it afterwards, and history through time follows that.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Plates | `plates.rs`: about a dozen, with ragged edges, from the seed; each turns about its own axis at centimetres a year | Test: every place has one plate |
+| 2 | Continents and oceans | Light and heavy crust riding on the plates; the share of ocean is a setting | Test: land share as set |
+| 3 | Boundaries | From how two plates move against each other: collision, one diving under the other, parting, sliding past | Test: both sides of a boundary agree |
+| 4 | The land's shape | Mountain belts, trenches, island arcs, ridges, rifts, sea floor that sinks with age, shelves | Tests: mountains only near boundaries; trenches below the open sea floor |
+| 5 | Volcanoes | Behind trenches, in rifts, and over fixed hot spots that leave a trail | Test: a trail points along its plate's motion |
+| 6 | Old stable cores | Middles of continents, far from any boundary | On the map |
+| 7 | A flat map | Plates, boundaries by kind, heights, volcanoes | Shown |
+
+**Results**
+
+- `plates.rs`: twelve plates with ragged edges, each turning about its own axis at 1 to 9 cm a year; continent and ocean floor riding on them, with the level between found so that the share of ocean comes out as set; for any place the plate, the plate across the nearest boundary, the distance to it, what the two do there and how fast, how much it is continent, how much an old stable core, the height that follows, how volcanic it is, and how the ground moves.
+- Tests: every plate has ground; continent is 40.7% of the surface for a setting of 40%; no ground moves faster than 10 cm a year, and all of it along the surface; all six kinds of meeting occur; nothing stands high far from a boundary unless over a hot spot; the deepest trench (8,500 m) lies well below the deepest plain (5,800 m); the same seed gives the same world; a hot spot's trail lies downstream of it.
+- A tool draws the result as a flat map: `cargo run --release -p tc-worldgen --example plates_map -- <seed> <file.ppm>`.
+- On maps of two seeds: continents of believable outline; a wide high land where two continents collide; volcanic belts along coasts where ocean floor dives, with a trench offshore; island arcs; cores marked in the quiet middles.
+- **Weak, seen on the map:** plate edges are still rather straight between corners; heights jump along some boundaries and where the kind of meeting changes, which will show as cliffs if used as they are; the sea floor's ageing draws hard-edged shapes; a rule decides which of two ocean floors dives, not their age. Which side overrides was not tested for agreement between both sides of a boundary, although the plan named that test.
+- Nothing drawn has changed. The settings file has no entry for plates yet.
+
 ## 0.15.2: no lines of dots in the clouds
 
 Seen on the development PC: curved rows of dots across thin cloud.
