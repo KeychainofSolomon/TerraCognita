@@ -90,6 +90,10 @@ pub struct PlantInstance {
     pub rain: f32,
     /// Its row of the ground table, plus a fraction that tells it from its neighbours.
     pub row_and_tint: f32,
+    /// How far it is drawn, as a share of the distance that trees are.
+    pub reach: f32,
+    /// 1 if a climber grows up its trunk.
+    pub clad: f32,
 }
 
 /// The shapes that plants are drawn with, all in one list of corners and
@@ -178,6 +182,8 @@ struct Globals {
     air_tint: Vec4,
     /// Sunlight on the ground for each height of the sun, then sky light.
     day: [Vec4; 64],
+    /// The wind along the ground at the camera, in m/s; w: its speed.
+    breeze: Vec4,
     look: [Vec4; 8],
     moons: [[Vec4; 5]; MAX_MOONS],
     waves: [[Vec4; 3]; MAX_WAVES],
@@ -309,6 +315,8 @@ pub struct Conditions {
     pub wind: f32,
     /// Seconds that pass as the viewer's do, for what moves on water; repeating.
     pub seconds: f32,
+    /// The weather's wind along the ground at the camera, in m/s.
+    pub breeze: glam::Vec3,
     /// Metres from the camera within which plants stand as objects. Beyond,
     /// they are the figures painted on the ground.
     pub plants_end: f32,
@@ -717,7 +725,7 @@ impl PlanetRenderer {
             Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<PlantInstance>() as u64,
                 step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4],
+                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2],
             }),
         ];
         // The leaf texture, with its smaller copies. Pixels stay hard-edged
@@ -1074,6 +1082,7 @@ impl PlanetRenderer {
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
             ticks: Vec4::new(conditions.seconds, conditions.plants_end, 0.0, 0.0),
+            breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
         };
         gpu.queue

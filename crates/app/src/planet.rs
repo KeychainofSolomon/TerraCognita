@@ -320,6 +320,8 @@ impl PlanetWorld {
                         warmth: plant.warmth,
                         rain: plant.rain,
                         row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
+                        reach: plant.kind().reach,
+                        clad: f32::from(u8::from(plant.clad)),
                     };
                     (plant.shape, instance)
                 })
@@ -426,6 +428,10 @@ impl PlanetWorld {
             waves,
             wind: self.wind as f32,
             seconds: self.time.rem_euclid(4096.0) as f32,
+            breeze: self
+                .weather
+                .wind(up, &self.weather.storms(self.clock))
+                .as_vec3(),
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
         }

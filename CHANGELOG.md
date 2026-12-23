@@ -2,6 +2,62 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.22.0: the forest floor
+
+Asked for on 23 December 2026. Also noted then: away from mountains the ground is very flat. Cause: nothing yet carves the land between 100 m and 10 km, where rivers do it in nature; what fills that range is smooth noise with slopes of a degree or two, made calmer still on old cores in 0.17.0. A stopgap of noise shaped like eroded ground is offered for the step after this.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | A fourth storey | `Storey::Floor` in `flora::KINDS`; a lattice of a quarter cell (about 0.6 m), on patches at most 16 cells wide | Tests: number per square metre; plants agree with themselves |
+| 2 | Kinds | Meadow grass, dry tussock, fern, bluebell, buttercup, poppy, ox-eye daisy, a large-leaved plant of hot wet shade, fallen trunk | Pictures |
+| 3 | Shade | A new column: the range of tree cover a kind lives under | Pictures of meadow and forest |
+| 4 | Congruence | Only on open ground and under trees: not where a cover that lies in a band (glass, pools, snow, rock) has the spot. Foliage in the open ground's own colour | Pictures |
+| 5 | Range | A reach of its own per plant, about 70 m for the floor | Counted |
+| 6 | A myriad, as asked ("flowers, ferns, bushes, ivy, kudzu") | Two new storeys, brush and herbs. Grasses: meadow grass, tussock, savanna grass, reeds, cotton grass. Ferns: bracken, sword fern, tree fern. Flowers: bluebell, wood anemone, foxglove, buttercup, poppy, ox-eye daisy, lupin, fireweed, an orchid-like flower. Bushes: gorse, heather, rhododendron, bramble, holly, sagebrush, juniper, oleander, dwarf willow. Climbers: ivy as a carpet and up the trunks, kudzu as mounds at warm wet wood edges. Fallen trunks | Test: every climate with plant cover has floor kinds; pictures |
+| 8 | Marshes, as asked ("rotting trees and the likes, lilypads") | The marsh row carries plants of its own, and each kind says where its feet are: dry, wading, or afloat. Afloat and wading kinds stand where the shader's pool lies (the low part of the band, by the same rule). Lily pads, reeds, drowned trees, rotting trunks, sedge, marsh marigold, alder, swamp cypress | Test: lily pads only in pools, sedge only out of them |
+| 9 | Moss on trees, as asked ("a moss-growth pattern effect on trees, mimicking that found irl. keep track of it for later geology questions as well since moss can grow on rocks") | One rule in the drawing code, `moss`, from a surface's direction, its height above the ground and the climate: more with rain; thickest at the foot; on the side away from the sun (towards the nearer pole, by latitude); on upper sides; in hard-edged patches; in the open ground's green. It knows nothing of trees, so rocks can use it | Pictures; noted in `docs/flora.md` and the roadmap for geology |
+| 10 | Grass, as asked ("grass is the key! grass grows tall. many types of grass too") | Eleven more grasses beside those of woods and marsh: hay grass and wild rye with seed heads, feather grass, short steppe grass, tundra sedge, taller savanna grass, elephant grass (3.2 m), pampas grass, and bamboo as canes (to 12 m). Grasses spread evenly; flowers stand in clumps of a few metres among them | Pictures through the Crunch look, as plants will be seen |
+| 11 | Movement, as asked ("i want it dense but moving!", "plants in general should have a bit of sway to them. trees a bit less", "except for the branches, those can have a little sway in strong winds") | Looked at Breath of the Wild, Ghost of Tsushima and Star Citizen (`docs/research/grass.md`). In `vs_plant`: every plant bends from its foot, by the square of the height above it; gusts roll over the land with the weather's wind at the camera (a new `breeze` in the globals); each plant flutters on its own. Herbs fully, bushes half, tree foliage a little, trunks not, branches a little in strong wind only. Tufts wider with more blades; grass height in clumps | Seen on two pictures a moment apart; the self-test still draws. Motion itself can only be judged on the user's screen |
+| 12 | Noted for later, as asked ("will the geology part also bring things like dirt? because i feel like regular dirt is kinda missing rn") | Not in this version. Open ground has no earth in it: only sand, straw and green. Soil belongs to geology (its kind from rock and climate, its depth from slope); a first part can come forward with the rolling ground. Asked further: "look how other games accomplished this" and "the dirt layer should be directly underneath the forestation. that grassiness texture should basically be like a thin layer over it": so earth is to be the ground itself, with green as a thin cover over it that thins where plants do | Written into the roadmap |
+| 7 | Pictures | The leaf texture's six free places: blades, frond, bloom, flower spike, vine leaves, fine twigs | Test of the texture |
+
+**Found on the way and fixed:** plant positions were worked out with too few digits far along a cube face, which put them on a hidden grid of a quarter to half a cell. They are now measured from the patch's own corner. Trees also stood in pools; no dry-footed tree does now.
+
+**Changed in how it is built:** what changes slowly over the ground (climate, the shares of the covers, how thick each kind stands) is worked out once for every two cells and shared by all plants near, at places that are the same on a patch and on the patches it splits into. Per plant only its own height and lie of the land are worked out.
+
+**Result**
+
+- 69 kinds of plant in the table, where there were 16: grasses and sedges with bamboo, ferns, flowers, bushes, ivy and kudzu, lying trunks, and the kinds of the marsh.
+- Counted on five patches each (tests): between 0.8 and 2.8 herbs to the square metre in an oak wood, redwoods, a teak forest and open woodland, and at least five low kinds in each. A marsh: sedge, reeds, water lilies, marsh marigold, alder, drowned trees, rotting trunks.
+- Shapes: a herb is 6 to 14 triangles, a bush up to 84. The leaf texture's sixteen places are all taken.
+- Making a patch of the finest plant-carrying ground: its plants take 4 to 7 ms of about 25 (before: under 1 ms on such a patch, which then had no herbs). A patch 32 cells wide: 1.7 ms of 18.
+- Checks: fmt, clippy, all tests with a graphics card required, and the windowed self-test to "finished". The self-test now needs more than 150 s on the build machine's software renderer, where it needed less before.
+
+**Looked at** (pictures, through Crunch and without): oak wood floor, meadow, marsh, teak forest, poinciana country, heath, dry scrub.
+
+**Weak, seen on those pictures**
+
+- Seed heads of the grasses come out bright yellow through Crunch, louder than set.
+- The floor of hot forests is loud: very large leaves and many white flower spikes.
+- Blossoms in deep forest look lit from within, because nothing casts a shadow yet.
+- Trunks in forests are near black on their shaded side.
+- Moss from very near is blocky diamonds.
+- In dry scrub the painted round figures of another cover still lie flat on the ground near the camera.
+
+**Not checked**
+
+- Motion. The pictures are stills; that the wind moves plants as written is unseen. Only that the drawing code runs.
+- Water lilies on a picture: counted in tests, never in view.
+- Bamboo, pampas and elephant grass, kudzu, tree ferns, holly, gorse and most bushes one by one.
+- Ivy on trunks against leaning or bent trunks from all sides.
+- The cost on the user's graphics card. Herbs are many: tens of thousands of see-through cards near the camera.
+- The speed test (ground keeping up while travelling) with the slower fine patches.
+- The other retro looks.
+- Whether the wind's direction in the drawing matches the panel's on screen.
+
+
 ## 0.21.1: mangroves stand in the tide
 
 Asked: "are the mangrove trees near water?" Looked at: their cover is tied to ground lower than 1.5 to 4.5 m above the sea, level, warm and rainy. That has no lower end, so the rule also put mangroves on any level sea floor, however deep; and its upper end is well above any tide.

@@ -16,7 +16,7 @@ struct Globals {
     pulls: array<vec4f, 6>, // direction from the planet's centre to each body that raises a tide; w: its height
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
     anchor: vec4f,    // camera position on the planet, repeating every 1024 m; w: pixels to one square of the ground's pattern
-    ticks: vec4f,     // x: seconds for what moves on water, repeating; y: metres within which plants stand as objects
+    ticks: vec4f,     // x: seconds for what moves on water, repeating every 4096; y: metres within which plants stand as objects
     sun_look: vec4f,       // colour of the sun; w: how busy it is, 0 to 1
     sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
     sun_counts: vec4f,     // x: number of spots, y: how cloudy the world is set to be, 1 as on Earth
@@ -25,6 +25,7 @@ struct Globals {
     air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light, and the ozone layer's height and half its thickness
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
+    breeze: vec4f,    // the weather's wind along the ground at the camera, in m/s; w: its speed
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
     moons: array<Moon, 4>,
     waves: array<Wave, 72>,
@@ -921,17 +922,81 @@ struct PatchPlace {
 struct Plant {
     @builtin(position) clip: vec4f,
     @location(0) rel: vec3f,
-    @location(1) part: f32,   // 0: wood. 1 to 2: a solid mass. 3 to 4: a card of foliage. The fraction tells one from the next
+    @location(1) part: f32,   // 0: wood. 1 to 2: a solid mass. 3 to 4: a card of foliage. 5 to 6: of blossom. 7 to 8: of a climber. The fraction tells one from the next
     @location(6) on_card: vec2f, // where in the leaf texture
     @location(7) tint: vec3f,    // wood and blossom: its colour, or below zero for the colour of its ground. Foliage: a tint on its cover's colour
-    @location(2) hues: vec4f, // warmth, rain, row of the ground table, tint
+    @location(2) hues: vec4f, // warmth, rain, row of the ground table (255: open ground), tint
     @location(3) own: vec3f,  // the place within the plant, one unit tall
     @location(4) @interpolate(flat) across: vec3f, // the plant's own sideways direction, in the world
     @location(5) @interpolate(flat) upward: vec3f, // and its upward one
+    @location(8) @interpolate(flat) tall: f32,     // metres
 };
 
+// Moss, lichen and whatever else takes to a damp surface: how much of a
+// spot it covers, from 0 to 1, with hard edges. It grows as it does in
+// nature: more the wetter the climate and not in hard frost; thickest near
+// the ground, where splash and damp reach; on the side away from the sun,
+// which is the side towards the nearer pole, and the more so the further
+// from the equator; and on upper sides, where water sits. `n` is the
+// surface's direction, `up` away from the planet, `above` metres over the
+// ground, `spot` a place on the surface in metres, for its patches. Nothing
+// here is about trees: rocks are to use the same rule.
+fn moss(n: vec3f, up: vec3f, above: f32, spot: vec3f, warmth: f32, rain: f32) -> f32 {
+    let damp = smoothstep(0.38, 0.75, rain) * smoothstep(-10.0, 0.0, warmth);
+    // The planet turns about its y axis.
+    let axis = vec3f(0.0, 1.0, 0.0);
+    var poleward = axis - up * up.y;
+    poleward = normalize(poleward + vec3f(1.0e-5, 0.0, 0.0)) * sign(up.y);
+    let shaded = 0.5 + 0.5 * dot(n, poleward);
+    let side = mix(0.5, shaded, smoothstep(0.08, 0.5, abs(up.y)));
+    let low = exp(-max(above, 0.0) / 1.3);
+    let top = max(dot(n, up), 0.0);
+    let grows = damp * (0.9 * low + 0.7 * top + 0.75 * side - 0.45);
+    // Patches the size of a hand to an arm, in two sizes.
+    let coarse = random3(floor(spot * 3.0)).x;
+    let fine = random3(floor(spot * 12.0) + 31.0).y;
+    return step(0.35 * coarse + 0.65 * fine, grows);
+}
+
+// How far the wind moves one corner of a plant, in metres. A plant bends
+// from its foot: the higher a corner, the further it goes, and nothing
+// slides over the ground. Gusts roll over the land with the weather's own
+// wind, and every plant flutters a little by itself. Low plants give way
+// altogether, bushes half, the foliage of trees a little; a trunk stands,
+// and branches stir only when the wind is strong. See docs/research/grass.md.
+fn sway(foot: vec3f, up: vec3f, corner: vec4f, tall: f32, own: f32) -> vec3f {
+    let speed = g.breeze.w;
+    var along = g.breeze.xyz / max(speed, 0.01);
+    if (speed < 0.01) {
+        along = normalize(cross(up, vec3f(0.0, 1.0, 0.0)) + vec3f(1.0e-4, 0.0, 0.0));
+    }
+    let strong = smoothstep(0.0, 18.0, speed);
+    // The clock repeats, so everything turns a whole number of times in it.
+    let t = g.ticks.x * (6.2831853 / 4096.0);
+    // Gusts: waves 64 m and 16 m long that travel downwind. Lengths divide
+    // the 1024 m after which places repeat.
+    let spot = g.anchor.xyz + foot;
+    let heading = sign(along + vec3f(1.0e-4));
+    let roll = dot(spot * heading, vec3f(1.0)) * (6.2831853 / 64.0);
+    let gust = 0.5 + 0.35 * sin(roll - t * 391.0 + 1.3 * sin(roll * 0.37 + t * 97.0))
+        + 0.15 * sin(roll * 4.0 - t * 1103.0 + own);
+    let flutter = sin(t * 1630.0 + own * 7.0) * 0.6 + sin(t * 2609.0 + own * 3.0) * 0.4;
+    // How readily it gives way: grass wholly, a tall tree hardly.
+    var gives = clamp(1.2 / max(tall, 0.1), 0.03, 1.0);
+    if (corner.w < 0.5) {
+        // Wood: the trunk stands; what reaches out from it stirs in strong wind.
+        gives *= smoothstep(0.03, 0.25, length(corner.xz)) * smoothstep(7.0, 20.0, speed);
+    }
+    let high = corner.y * corner.y;
+    let lean = (0.05 + 0.40 * strong * gust) + flutter * (0.02 + 0.05 * strong);
+    let side = cross(up, along);
+    let moved = (along * lean + side * flutter * 0.025) * high * tall * gives;
+    // What leans over also comes down a little, and does not grow longer.
+    return moved - up * dot(moved, moved) / max(2.0 * corner.y * tall, 0.05);
+}
+
 @vertex
-fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> Plant {
+fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(5) kept: vec2f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> Plant {
     var out: Plant;
     let foot = planted.center.xyz + place.xyz;
     let up = normalize(foot - g.center.xyz);
@@ -946,10 +1011,17 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     let z = cross(x, up);
     // Towards the end of their range plants sink into the ground, where the
     // painted ones take over.
-    let grown = 1.0 - smoothstep(0.8 * g.ticks.y, g.ticks.y, length(foot));
+    // Each as far as its kind is drawn: herbs near, bushes further, trees furthest.
+    let far = g.ticks.y * kept.x;
+    var grown = 1.0 - smoothstep(0.8 * far, far, length(foot));
+    // A climber's leaves are there only on a plant that carries one.
+    if (corner.w >= 6.5 && kept.y < 0.5) {
+        grown = 0.0;
+    }
     let tall = place.w * grown;
     // The foot goes a little into the ground, which is not level.
-    out.rel = foot - up * 0.25 + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    out.rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x + up * corner.y + z * corner.z) * tall;
+    out.rel += sway(foot, up, corner, place.w, more.x) * grown;
     out.part = corner.w;
     out.on_card = on_card;
     out.tint = tint;
@@ -957,6 +1029,7 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     out.own = corner.xyz;
     out.across = x;
     out.upward = up;
+    out.tall = place.w;
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
     return out;
 }
@@ -987,7 +1060,9 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     if (dot(n, to_eye) < 0.0) {
         n = -n;
     }
-    let l = tables.layers[u32(in.hues.z)];
+    // A plant of open ground has no row of the table.
+    let open = in.hues.z > 200.0;
+    let l = tables.layers[u32(select(in.hues.z, 0.0, open))];
     let warmth = in.hues.x;
     let floor_tone = open_ground(warmth, in.hues.y);
     var c: vec3f;
@@ -1003,13 +1078,29 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         c = akin(c, floor_tone, 0.3);
         // Darker towards the foot, where little light gets.
         c *= mix(0.75, 1.1, smoothstep(0.0, 0.5, in.own.y));
+        if (in.tint.r >= 0.0) {
+            // Moss, in the green of the ground of its climate.
+            let mossy = moss(n, up, in.own.y * in.tall, in.own * in.tall, warmth, in.hues.y);
+            c = mix(c, open_ground(warmth, 0.8) * vec3f(0.62, 0.80, 0.42), mossy);
+        }
     } else {
         // Foliage, in the colour its cover has from far; no two sprays and
         // no two plants quite alike, and darker inside the crown.
-        c = akin(ink(l.figure, warmth) * in.tint, floor_tone, l.kin);
-        if (in.part >= 4.5) {
-            // Blossom keeps its own colour.
-            c = in.tint;
+        // Where a cover's figures are its plants, they give the colour;
+        // elsewhere its ground does. Plants of open ground and climbers
+        // take the open ground's own colour, so that the floor does not
+        // change colour where they end.
+        var leaf_ink = ink(l.ground, warmth);
+        if (l.pattern == 2u) {
+            leaf_ink = ink(l.figure, warmth);
+        }
+        c = akin(leaf_ink * in.tint, floor_tone, l.kin);
+        if (open || in.part >= 6.5) {
+            c = floor_tone * in.tint;
+        }
+        if (in.part >= 4.5 && in.part < 6.5) {
+            // Blossom keeps its own colour, a little of the ground's in it.
+            c = akin(in.tint * 0.68, floor_tone, 0.15);
         }
         c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
         wrap = 0.35;
@@ -1022,6 +1113,17 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             // Light from behind comes through the leaves, yellower.
             through = light.sun * max(dot(-n, sun), 0.0) * 0.55 * vec3f(1.25, 1.15, 0.55);
             n = normalize(mix(n, body, 0.65));
+            if (in.tall < 3.0 && in.part < 6.5) {
+                // Low plants take the light as the ground they cover does.
+                n = normalize(mix(n, up, 0.75));
+            } else if (in.part >= 6.5) {
+                // A climber is no part of the crown: it takes the light as
+                // the trunk it covers.
+                n = normalize(mix(in.across * within.x + in.upward * within.y + sideways * within.z, up, 0.5));
+                if (dot(n, to_eye) < 0.0) {
+                    n = reflect(n, up) * -1.0;
+                }
+            }
             wrap = 0.5;
         }
     }
