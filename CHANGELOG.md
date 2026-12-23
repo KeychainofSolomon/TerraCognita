@@ -2,6 +2,15 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.12.1: fungal forest less loud
+
+Seen on the development PC in 0.12.0, from orbit: fungal forest is the brightest thing on a continent, a full-strength violet.
+
+- Cause: caps take three quarters of the ground and are bright violet, so the far view is nearly pure cap colour. A canopy seen from above is darker and duller than one cap, since gaps and shadow show too. This is not a placeholder problem; the far colour comes from the table and stays when real caps arrive.
+- Change, in the table only: caps take less of the ground (0.75 to 0.55), and their colour moves from violet to a dusky plum.
+- Done when: from orbit it reads as a dark, muted purple-brown, noticed after the land's shape.
+- Result, on a picture of the globe from the build machine: fungal forest is a grey plum, quieter than the green beside it. Red weed is now the loudest ground; left as it is until asked.
+
 ## 0.12.0: one system for everything that lies on the ground
 
 Seen on the development PC in 0.11.1, at 2560 x 1369 with the retro look off: fine fizz of white, pink and orange dots on a frost field; snow smeared into streaks with a cut-out edge; red weed as two flat reds with yellow and teal blobs; from 35 km a hard arc and a spotted pattern; from orbit hard edges between strange kinds and around crystal fields. The graphics card needs about 11 ms for the scene at that size.

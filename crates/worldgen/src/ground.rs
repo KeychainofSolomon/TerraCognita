@@ -424,9 +424,9 @@ pub const LAYERS: &[Layer] = &[
         spread: Spread::Patches(64.0),
         pattern: Pattern::Crowns,
         size: 4.0,
-        fill: 0.75,
-        ground: Ink::Fixed([0.045, 0.032, 0.052]),
-        figure: Ink::Fixed([0.150, 0.055, 0.170]),
+        fill: 0.55,
+        ground: Ink::Fixed([0.040, 0.032, 0.042]),
+        figure: Ink::Fixed([0.100, 0.058, 0.092]),
         accent: ([0.040, 0.200, 0.190], 0.06),
         ..PLAIN
     },
