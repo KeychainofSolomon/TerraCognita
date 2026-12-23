@@ -31,6 +31,40 @@ pub const SEA_WIND: f64 = 20.0;
 /// Length of the sea part compared to the rest.
 pub const SEA_SHARE: f64 = 0.25;
 
+/// After the journey the camera stands still and one thing at a time is left
+/// out. The difference from the first line is what that thing costs.
+pub const COSTS: [&str; 6] = [
+    "Everything",
+    "Without clouds",
+    "Without air",
+    "Without what lies on the ground",
+    "Without glow",
+    "A small picture (Crunch)",
+];
+pub const COST_SECONDS: f64 = 2.0;
+/// Not counted at the start of each: the card reports its times a few frames late.
+pub const COST_SETTLE: f64 = 0.4;
+
+/// Which of `COSTS` is measured so many seconds after the journey, and
+/// whether it has settled. None once all are done.
+pub fn cost(after: f64) -> Option<(usize, bool)> {
+    let i = (after.max(0.0) / COST_SECONDS) as usize;
+    (i < COSTS.len()).then_some((i, after - i as f64 * COST_SECONDS > COST_SETTLE))
+}
+
+/// Leaves out what belongs to line `i` of `COSTS`. None: draws everything.
+pub fn leave_out(world: &mut PlanetWorld, i: Option<usize>, usual: tc_render::Exposure) {
+    world.skip = tc_render::Skip {
+        clouds: i == Some(1),
+        air: i == Some(2),
+        ground: i == Some(3),
+    };
+    world.exposure = usual;
+    if i == Some(4) {
+        world.exposure.glow = 0.0;
+    }
+}
+
 /// Low over the water, away from the beach, `t` seconds after the start.
 pub fn over_the_sea(world: &PlanetWorld, t: f64) -> Camera {
     let (beach, yaw) = world.beach;
@@ -131,7 +165,9 @@ impl Run {
         if self.size != SIZE {
             text += "  WARNING: the window did not keep its size. Do not compare this run with others.\n";
         }
-        for ((name, _), p) in PARTS.iter().zip(self.parts) {
+        let mut parts = self.parts;
+        let costs = parts.split_off(PARTS.len());
+        for ((name, _), p) in PARTS.iter().zip(parts) {
             let frames = p.frame_ms.len();
             let (longest, when) = p.longest;
             text += &format!("  {name}\n");
@@ -155,6 +191,18 @@ impl Run {
                 "    Ground detail   late in {} of {frames} frames\n",
                 p.late
             );
+        }
+        text += "  What costs what, standing still at the end of the flight\n";
+        let times: Vec<_> = costs.into_iter().map(|p| Summary::of(p.gpu_ms)).collect();
+        let all = times.first().and_then(|s| s.as_ref()).map(|s| s.mean);
+        for (name, time) in COSTS.iter().zip(&times) {
+            if let (Some(s), Some(all)) = (time, all) {
+                text += &format!(
+                    "    {name:<33} {:>7.3} ms   difference {:>7.3} ms\n",
+                    s.mean,
+                    all - s.mean
+                );
+            }
         }
         text
     }
@@ -186,4 +234,42 @@ pub fn run_all(folder: &Path) -> Result<String, String> {
 
     std::fs::write(folder.join(RESULT_FILE), &text).map_err(|e| e.to_string())?;
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_cost_gets_its_time_and_its_line() {
+        assert_eq!(cost(0.0), Some((0, false)));
+        assert_eq!(cost(1.0), Some((0, true)));
+        let last = COST_SECONDS * COSTS.len() as f64;
+        assert_eq!(cost(last - 0.1), Some((COSTS.len() - 1, true)));
+        assert_eq!(cost(last), None);
+        let parts = (0..PARTS.len() + COSTS.len()).map(|i| {
+            let mut p = Part::default();
+            p.gpu_ms = vec![if i == PARTS.len() { 9.0 } else { 6.5 }; 40];
+            p.frame_ms = p.gpu_ms.clone();
+            p
+        });
+        let run = Run {
+            backend: "b".into(),
+            card: "c".into(),
+            driver: "d".into(),
+            size: SIZE,
+            parts: parts.collect(),
+            graphics_memory: None,
+            program_memory: None,
+        };
+        let text = run.report();
+        println!("{text}");
+        for name in PARTS.iter().map(|p| p.0).chain(COSTS) {
+            assert!(text.contains(name), "{name} is missing");
+        }
+        assert_eq!(
+            text.matches("difference   2.500 ms").count(),
+            COSTS.len() - 1
+        );
+    }
 }

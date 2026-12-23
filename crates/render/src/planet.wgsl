@@ -22,6 +22,7 @@ struct Globals {
     sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
     sun_counts: vec4f,     // x: number of spots
     spots: array<vec4f, 10>, // direction from the sun's middle; w: radius as a share of the sun's
+    skip: vec4f,           // above 0 for what is left out while measuring: clouds, air, what lies on the ground
     air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light, and the ozone layer's height and half its thickness
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
@@ -357,6 +358,7 @@ fn cloud_at(p: vec3f, stride: f32) -> vec2f {
 // result is laid over what lies behind: rgb is the clouds' light, already
 // weighed by how much they hide, and a is how much they hide.
 fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
+    if (g.skip.x > 0.0) { return vec4f(0.0); }
     let outer = ball_span(origin, dir, g.center.w + CLOUD_BASE + CLOUD_DEPTH);
     if (outer.x > outer.y || outer.y <= 0.0) {
         return vec4f(0.0);
@@ -568,6 +570,7 @@ fn crowns(flat: vec2f, size: f32, density: f32, sunward: vec2f, salt: f32) -> ve
 // `footprint` the size of a pixel on the ground, `baked` what was worked out
 // once per ground point when the patch was made.
 fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, footprint: f32, baked: vec4f, baked_more: vec2f) -> vec3f {
+    if (g.skip.z > 0.0) { return vec3f(0.2); }
     var at: array<f32, 8>;
     at[0] = baked.x * 70.0 - 30.0 - max(height, 0.0) * 0.0065;
     at[1] = baked.y;

@@ -43,6 +43,8 @@ pub struct PlanetWorld {
     pub squares: f32,
     /// Glow of what dazzles, and eyes that adapt.
     pub exposure: tc_render::Exposure,
+    /// Parts left out while the benchmark measures what each costs.
+    pub skip: tc_render::Skip,
     air: tc_render::AirView,
     /// Wind and storms.
     pub weather: Weather,
@@ -135,6 +137,7 @@ impl PlanetWorld {
             sky_size,
             squares: 180.0,
             exposure: Default::default(),
+            skip: Default::default(),
             air: air_view(&Air::like_earth(planet.radius)),
             look: 0,
             retro: None,
@@ -320,6 +323,7 @@ impl PlanetWorld {
             sun_look: self.sun_view(),
             air: self.air,
             exposure: self.exposure,
+            skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
             weather: self.weather_view(),

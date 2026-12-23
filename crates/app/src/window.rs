@@ -288,7 +288,9 @@ impl BenchmarkProgress {
     fn new(restarts: u32) -> Self {
         Self {
             started: None,
-            parts: PARTS.iter().map(|_| Part::default()).collect(),
+            parts: (0..PARTS.len() + benchmark::COSTS.len())
+                .map(|_| Part::default())
+                .collect(),
             now: None,
             restarts,
             at_sea: false,
@@ -641,13 +643,19 @@ impl State {
             } else {
                 benchmark::journey(&self.planet, t, seconds)
             };
-            b.now = (passed > 0.0).then(|| {
-                if b.at_sea {
-                    benchmark::SEA
-                } else {
-                    benchmark::part(t)
-                }
-            });
+            let cost = benchmark::cost(passed - seconds).filter(|_| !b.at_sea && passed >= seconds);
+            b.now = if passed <= 0.0 {
+                None
+            } else if b.at_sea {
+                Some(benchmark::SEA)
+            } else if let Some((i, settled)) = cost {
+                settled.then_some(PARTS.len() + i)
+            } else {
+                Some(benchmark::part(t))
+            };
+            let left_out = cost.map(|c| c.0);
+            benchmark::leave_out(&mut self.planet, left_out, config.exposure());
+            self.controls.retro = (left_out == Some(5)).then_some(0);
             if let Some(i) = b.now {
                 b.parts[i].add_frame(ms, self.planet.late() > 0);
             }
@@ -660,7 +668,7 @@ impl State {
             if b.started.is_none() && b.ready >= 4 {
                 b.started = Some(now);
             }
-            if passed >= seconds && !b.at_sea {
+            if passed >= seconds && cost.is_none() && !b.at_sea {
                 // Move to the coast, and wait until it is ready.
                 b.at_sea = true;
                 b.started = None;

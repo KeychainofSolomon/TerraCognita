@@ -127,6 +127,8 @@ struct Globals {
     sun_pole: Vec4,
     sun_counts: Vec4,
     spots: [Vec4; MAX_SPOTS],
+    /// 1 for what is left out: clouds, air, what lies on the ground.
+    skip: Vec4,
     /// What the air is made of, see air.rs, and what tint the look gives it.
     air: [Vec4; 3],
     air_tint: Vec4,
@@ -224,6 +226,15 @@ pub struct AirView {
     pub day: [(Vec3, Vec3); 32],
 }
 
+/// Parts of the picture that can be left out, to measure what each costs.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Skip {
+    pub clouds: bool,
+    pub air: bool,
+    /// What lies on the ground: its covers and their patterns.
+    pub ground: bool,
+}
+
 /// Lights and water of a planet at one moment.
 #[derive(Clone, Debug)]
 pub struct Conditions {
@@ -233,6 +244,7 @@ pub struct Conditions {
     pub sun_look: SunView,
     pub air: AirView,
     pub exposure: crate::Exposure,
+    pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
     pub weather: crate::weather::WeatherView,
@@ -615,6 +627,7 @@ impl PlanetRenderer {
         }
         let look = &crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)];
         let air = &conditions.air;
+        let skip = conditions.skip;
         let mut day = [Vec4::ZERO; 64];
         for (i, (sun, sky)) in air.day.iter().enumerate() {
             day[i] = sun.extend(0.0);
@@ -669,6 +682,9 @@ impl PlanetRenderer {
             sun_pole: conditions.sun_look.pole.extend(conditions.sun_look.clock),
             sun_counts: Vec4::new(spot_count as f32, 0.0, 0.0, 0.0),
             spots,
+            skip: Vec4::from_array(
+                [skip.clouds, skip.air, skip.ground, false].map(|s| f32::from(u8::from(s))),
+            ),
             air: [
                 air.clear.extend(air.height),
                 air.ozone.extend(air.dust_height),
@@ -697,11 +713,15 @@ impl PlanetRenderer {
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));
 
         let sight = Sight::new(view, &lens, radius);
-        let visible: Vec<(&Patch, &DrawPatch)> = patches
+        let mut visible: Vec<(&Patch, &DrawPatch)> = patches
             .iter()
             .filter_map(|d| Some((self.patches.get(d.slot.0)?.as_ref()?, d)))
             .filter(|(p, _)| sight.reaches(p))
             .collect();
+        // Nearest first: land that hides other land then saves the work of colouring it.
+        visible.sort_by_cached_key(|(p, _)| {
+            (p.center.0.distance(view.pos.0) - p.reach).max(0.0) as u64
+        });
         self.drawn = visible.len();
         let offsets: Vec<PatchInstance> = visible
             .iter()

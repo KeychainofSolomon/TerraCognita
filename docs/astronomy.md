@@ -171,6 +171,28 @@ Together 4.5 ms. `world-theory.md` allows 2.0 for shadows and 2.5 for sky, air a
 
 **Still weak:** high up, the dusk sky is still a little pale. The eye's adapting has not been judged in motion.
 
+### First benchmark on the development PC, 23 December 2026
+
+Version number 0.16.1, 1600 x 900. That number belongs both to the main line and to this branch joined with it, so **it is not known whether the new light is in these figures**.
+
+| Graphics card, average | Direct3D 12 | Vulkan |
+|---|---|---|
+| Landing | 13.1 ms | 11.2 ms |
+| Car | 21.9 ms | 16.8 ms |
+| Low jet | 24.8 ms | 19.4 ms |
+| Stormy sea | 5.5 ms | 5.5 ms |
+
+One frame may take 16.7 ms. In 0.5.0 the car took 1.3 ms, in 0.9.0 3.9 ms.
+
+**Done about it:**
+
+- *Nearest land first.* Patches were drawn in no order, so land was coloured and then hidden by nearer land. On the software renderer this saves 40% in the car and 27% in the jet. The picture does not change.
+- *The benchmark now says what costs what.* At the end of the flight it leaves out one thing at a time: clouds, air, what lies on the ground, glow; and draws one small picture.
+
+**Suspected, to be settled by that list, and for the planetary line:** `land_color` copies the whole table of covers for every pixel (`var layers = LAYERS`), which may explain why Direct3D 12 is slower than Vulkan; some six million triangles are sent for 1.4 million pixels.
+
+**Until the frame fits again, no shadows are added.**
+
 ## Order of work
 
 1. Real brightness, then real air. *(Built.)*

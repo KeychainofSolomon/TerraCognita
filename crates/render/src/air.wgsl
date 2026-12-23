@@ -70,6 +70,7 @@ fn air_seen(origin: vec3f, dir: vec3f, reach: f32, steps: i32) -> Veil {
     var out: Veil;
     out.light = vec3f(0.0);
     out.through = vec3f(1.0);
+    if (g.skip.y > 0.0) { return out; }
     let span = ball_span(origin, dir, g.center.w + 7.0 * g.air[0].w);
     let t0 = max(span.x, 0.0);
     let t1 = min(span.y, reach);
