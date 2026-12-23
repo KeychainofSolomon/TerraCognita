@@ -180,8 +180,8 @@ pub struct Conditions {
     pub pulls: Vec<(Vec3, f32)>,
     /// Which of `LOOKS` to draw with.
     pub look: usize,
-    /// 0: shaded as usual. 1: drawn, with steps of tone, hatching and ink lines.
-    pub drawn: f32,
+    /// The retro look: one of `RETRO`, or none.
+    pub retro: Option<usize>,
     /// For clouds that drift.
     pub clock: f32,
     /// Longest first.
@@ -201,6 +201,148 @@ struct Patch {
     vertices: wgpu::Buffer,
 }
 
+/// The second step of the retro look: a small picture, enlarged and dithered.
+struct Retro {
+    format: wgpu::TextureFormat,
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+    settings: wgpu::Buffer,
+    /// The small picture, for its size.
+    small: Option<((u32, u32), wgpu::TextureView, wgpu::BindGroup)>,
+}
+
+impl Retro {
+    fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
+        let device = &gpu.device;
+        let module = device.create_shader_module(wgpu::include_wgsl!("retro.wgsl"));
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("retro"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("retro"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("retro"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_retro"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_retro"),
+                compilation_options: Default::default(),
+                targets: &[Some(format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        Self {
+            format,
+            pipeline,
+            layout,
+            // Hard pixel edges: no blending between neighbours.
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor::default()),
+            settings: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("retro"),
+                size: 16 * 19,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            small: None,
+        }
+    }
+
+    /// Makes sure there is a small picture of this size to draw into.
+    fn prepare(&mut self, gpu: &Gpu, size: (u32, u32), style: &crate::look::RetroStyle) {
+        let mut numbers = [Vec4::ZERO; 19];
+        numbers[0] = Vec4::new(size.0 as f32, size.1 as f32, style.steps, style.way as f32);
+        numbers[1] = Vec3::from(style.ink).extend(style.lines_strength);
+        numbers[2] = Vec3::from(style.paper).extend(style.middle);
+        for (slot, colour) in numbers[3..].iter_mut().zip(crate::look::SIXTEEN) {
+            *slot = Vec3::from(colour).extend(1.0);
+        }
+        gpu.queue
+            .write_buffer(&self.settings, 0, bytemuck::bytes_of(&numbers));
+        if self.small.as_ref().is_some_and(|s| s.0 == size) {
+            return;
+        }
+        let view = gpu
+            .device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("retro"),
+                size: wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("retro"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.settings.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        self.small = Some((size, view, bind));
+    }
+}
+
 pub struct PlanetRenderer {
     globals: UniformBlock,
     ground: wgpu::RenderPipeline,
@@ -212,6 +354,7 @@ pub struct PlanetRenderer {
     spare: Vec<wgpu::Buffer>,
     offsets: wgpu::Buffer,
     drawn: usize,
+    retro: Retro,
 }
 
 impl PlanetRenderer {
@@ -253,6 +396,7 @@ impl PlanetRenderer {
             spare: Vec::new(),
             offsets: offsets_buffer(gpu, 64),
             drawn: 0,
+            retro: Retro::new(gpu, format),
             globals,
         }
     }
@@ -318,6 +462,18 @@ impl PlanetRenderer {
         conditions: &Conditions,
         patches: &[DrawPatch],
     ) {
+        // The retro look draws a small picture first.
+        let style = conditions.retro.and_then(|i| crate::look::RETRO.get(i));
+        let small = style.filter(|s| s.lines < size.1).map(|s| {
+            (
+                (u64::from(size.0) * u64::from(s.lines) / u64::from(size.1)).max(1) as u32,
+                s.lines,
+            )
+        });
+        if let (Some(small), Some(style)) = (small, style) {
+            self.retro.prepare(gpu, small, style);
+        }
+        let size = small.unwrap_or(size);
         let lens = Lens::new(view, size);
         let center = WorldPos(DVec3::ZERO).relative_to(view.pos).0;
         let count = conditions.waves.len().min(MAX_WAVES);
@@ -389,12 +545,7 @@ impl PlanetRenderer {
                 f32::from(u8::from(eclipse)),
             ),
             pulls,
-            look: {
-                let mut look =
-                    crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)].packed();
-                look[4].w = conditions.drawn;
-                look
-            },
+            look: crate::look::LOOKS[conditions.look.min(crate::look::LOOKS.len() - 1)].packed(),
             pieces,
             sea: Vec4::new(
                 count as f32,
@@ -437,7 +588,11 @@ impl PlanetRenderer {
         }
 
         {
-            let mut pass = scene.begin(gpu, encoder, target, size);
+            let first = match (&small, &self.retro.small) {
+                (Some(_), Some((_, view, _))) => view,
+                _ => target,
+            };
+            let mut pass = scene.begin(gpu, encoder, first, size);
             pass.set_bind_group(0, &self.globals.bind, &[]);
             if !visible.is_empty() {
                 pass.set_pipeline(&self.ground);
@@ -452,6 +607,25 @@ impl PlanetRenderer {
             pass.draw(0..3, 0..1);
         }
         scene.finish(encoder);
+        if let (Some(_), Some((_, _, bind))) = (&small, &self.retro.small) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("retro"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.retro.pipeline);
+            pass.set_bind_group(0, bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
     }
 }
 

@@ -435,7 +435,7 @@ impl State {
                 moon_eclipse: false,
                 telescope: false,
                 look: 0,
-                drawn: false,
+                retro: None,
 
                 telescope_view: 8.0,
                 note: String::new(),
@@ -561,7 +561,16 @@ impl State {
             KeyCode::Digit6 => self.controls.viewpoint = Some(5),
             KeyCode::Digit7 => self.controls.viewpoint = Some(6),
             KeyCode::KeyZ => self.controls.telescope = !self.controls.telescope,
-            KeyCode::KeyK => self.controls.drawn = !self.controls.drawn,
+            KeyCode::KeyK => {
+                self.controls.retro = match self.controls.retro {
+                    None => Some(0),
+                    Some(i) if i + 1 < tc_render::RETRO.len() => Some(i + 1),
+                    Some(_) => None,
+                };
+                if let Some(i) = self.controls.retro {
+                    self.controls.look = tc_render::RETRO[i].look;
+                }
+            }
             KeyCode::KeyL => self.controls.look = (self.controls.look + 1) % tc_render::LOOKS.len(),
             KeyCode::KeyH => self.controls.skip += 3600.0,
             KeyCode::KeyG => self.controls.walking = !self.controls.walking,
@@ -810,7 +819,7 @@ impl State {
     fn apply_controls(&mut self) {
         self.planet.wind = self.controls.wind;
         self.planet.look = self.controls.look;
-        self.planet.drawn = self.controls.drawn;
+        self.planet.retro = self.controls.retro;
         if self.controls.world != self.world {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);

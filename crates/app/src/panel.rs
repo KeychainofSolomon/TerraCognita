@@ -93,7 +93,8 @@ pub struct Controls {
     pub telescope: bool,
     /// Which art direction for colour and light.
     pub look: usize,
-    pub drawn: bool,
+    /// The retro look: one of `tc_render::RETRO`, or none.
+    pub retro: Option<usize>,
 
     /// Degrees from top to bottom through the telescope.
     pub telescope_view: f64,
@@ -175,7 +176,19 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ref sky,
                 } => {
                     planet_controls(ui, c, seed);
-                    ui.checkbox(&mut c.drawn, "Drawn look: hatching and ink (K)");
+                    ui.horizontal(|ui| {
+                        ui.label("Retro (K)");
+                        ui.selectable_value(&mut c.retro, None, "Off");
+                        for (i, style) in tc_render::RETRO.iter().enumerate() {
+                            if ui
+                                .selectable_value(&mut c.retro, Some(i), style.name)
+                                .clicked()
+                            {
+                                // Each style comes with the look made for it.
+                                c.look = style.look;
+                            }
+                        }
+                    });
                     egui::ComboBox::from_label("Look (L)")
                         .selected_text(tc_render::LOOKS[c.look].name)
                         .show_ui(ui, |ui| {
@@ -231,7 +244,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     "1 to 7: jump to a viewpoint",
                     "Z: telescope; the mouse wheel then brings things closer",
                     "L: next look (colour and light)",
-                    "K: drawn look on or off",
+                    "K: next retro style, or off",
                     "H: one hour later",
                     "G: walk or fly",
                     "Space: jump (walking) or rise (flying)",

@@ -2,7 +2,7 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
-## 0.8.0: the retro look (planned, not started)
+## 0.8.0: the retro look, four attempts
 
 The hatching of 0.7.0 was judged and rejected: it reads as a filter over a smooth picture. The target is now named by three games: the vibrancy of Queen's Domain, and a style near Return of the Obra Dinn and the first Deus Ex. What those share is the picture of early 3D hardware, made on purpose: few pixels, few colours, dither between them, hard light.
 
@@ -15,6 +15,27 @@ The hatching of 0.7.0 was judged and rejected: it reads as a filter over a smoot
 | 3 | Hard light, strong colour | Light in two or three flat steps; more colour, not less; black shade | Compared against the seven looks |
 | 4 | Ink lines, optional | Edges found in depth in the same second step | Outlines around mountains against the sky |
 | 5 | The hatching of 0.7.0 | Removed, unless the dither turns out to need it | |
+
+**Asked for overnight:** four separate attempts from different angles, hard and authentic, shown on water and on terrain. Screenshots of Queen's Domain showed that its base picture is rich and smoothly lit; the crunch is all in the second step. So item 3 (flat light) is dropped, and the four attempts differ in the second step:
+
+| Attempt | Angle | Second step |
+|---|---|---|
+| 1. Crunch | Queen's Domain | 360 lines, 32 steps per colour channel with ordered dither, one strong cast of colour |
+| 2. One bit | Return of the Obra Dinn | 360 lines, two colours only; brightness becomes a pattern of dots; lines where the picture changes sharply |
+| 3. 1999 | The first Deus Ex | 480 lines, colour as on a 16-bit graphics card, dark and hard |
+| 4. Sixteen colours | Indexed colour of the early nineties | 300 lines; every pixel takes one of sixteen chosen colours, dithered between the two nearest |
+
+**Results**
+
+- The second step exists: the planet is drawn into a small picture, which is enlarged with hard pixel edges and reduced in colour by an ordered (Bayer) pattern. Key K steps through the four attempts and off; each selects the look made for it. A new look, "Sunken isle", gives one strong cast of colour.
+- The hatching of 0.7.0 is removed.
+- Judged on pictures of the beach and of mountains from the air, from the build machine:
+  - **1. Crunch:** holds together on both. Dither is visible in sky and haze. Closest to the Queen's Domain pictures in method; it lacks their detail, because the world has no trees, stone or texture yet.
+  - **2. One bit:** first version was wrong (everything half dots, lines everywhere); repaired so that most of the picture is plain dark or light and dots appear only between. Mountains read well. Flat sand and sky are dull fields of dots.
+  - **3. 1999:** holds together; the least different from the plain picture.
+  - **4. Sixteen colours:** first version put brown bands in the sky (it mixed the two nearest colours badly, and the set had no colours for hazy air). Repaired with the usual method (push by the pattern, take the nearest colour) and two more greens. Now the most vivid and the hardest of the four.
+- Not done: ink lines from depth (attempt 2 finds its lines in brightness instead), a palette per look, and turning the pattern with the view.
+- Not judged: shimmer in motion, and cost. Both need the development PC.
 
 **Cost:** drawing fewer pixels makes the first step cheaper; the second step is a few operations per screen pixel. To be measured.
 

@@ -20,4 +20,4 @@ pub use renderer::{Object, Precision, Renderer, Shape, View};
 pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;
 
-pub use look::{LOOKS, Look};
+pub use look::{LOOKS, Look, RETRO, RetroStyle};

@@ -34,7 +34,7 @@ pub struct Look {
     pub grain: f32,
 }
 
-pub const LOOKS: [Look; 7] = [
+pub const LOOKS: [Look; 8] = [
     Look {
         name: "As built",
         sun: [2.05, 1.78, 1.42],
@@ -174,6 +174,27 @@ pub const LOOKS: [Look; 7] = [
         accent_from: 0.45,
         grain: 0.05,
     },
+    // One strong cast of colour over everything, rich and sunlit, with deep
+    // shade and a bright, hazy sky. Made for the retro look.
+    Look {
+        name: "Sunken isle",
+        sun: [2.60, 2.25, 1.35],
+        moon: [0.07, 0.13, 0.11],
+        air_day: [0.42, 0.50, 0.30],
+        air_dusk: [0.55, 0.30, 0.10],
+        air_night: [0.006, 0.014, 0.012],
+        mist: 1.3,
+        exposure: 1.1,
+        contrast: 1.25,
+        saturation: 1.45,
+        lift: 0.0,
+        shadows: [0.72, 1.00, 0.70],
+        highlights: [1.12, 1.08, 0.80],
+        mono: 0.12,
+        black: 0.006,
+        accent_from: 0.35,
+        grain: 0.0,
+    },
 ];
 
 impl Look {
@@ -192,3 +213,92 @@ impl Look {
         ]
     }
 }
+
+/// One way of making the retro look: how small the first picture is, and how
+/// its colours are reduced in the second step.
+#[derive(Clone, Copy, Debug)]
+pub struct RetroStyle {
+    pub name: &'static str,
+    /// Height of the small picture, in lines.
+    pub lines: u32,
+    /// 0: few steps per colour channel. 1: two colours. 2: sixteen chosen colours.
+    pub way: u32,
+    /// Steps per colour channel, for way 0.
+    pub steps: f32,
+    /// The two colours of way 1, as shown on screen; strength of its lines;
+    /// and the brightness that becomes half dots.
+    pub ink: [f32; 3],
+    pub paper: [f32; 3],
+    pub lines_strength: f32,
+    pub middle: f32,
+    /// The look that belongs to it: one of `LOOKS`.
+    pub look: usize,
+}
+
+pub const RETRO: [RetroStyle; 4] = [
+    RetroStyle {
+        name: "Crunch",
+        lines: 360,
+        way: 0,
+        steps: 20.0,
+        ink: [0.0; 3],
+        paper: [1.0; 3],
+        lines_strength: 0.0,
+        middle: 0.5,
+        look: 7,
+    },
+    RetroStyle {
+        name: "One bit",
+        lines: 360,
+        way: 1,
+        steps: 2.0,
+        ink: [0.06, 0.07, 0.09],
+        paper: [0.84, 0.88, 0.74],
+        lines_strength: 1.0,
+        middle: 0.30,
+        look: 0,
+    },
+    RetroStyle {
+        name: "1999",
+        lines: 480,
+        way: 0,
+        steps: 16.0,
+        ink: [0.0; 3],
+        paper: [1.0; 3],
+        lines_strength: 0.0,
+        middle: 0.5,
+        look: 3,
+    },
+    RetroStyle {
+        name: "Sixteen colours",
+        lines: 300,
+        way: 2,
+        steps: 2.0,
+        ink: [0.0; 3],
+        paper: [1.0; 3],
+        lines_strength: 0.0,
+        middle: 0.5,
+        look: 7,
+    },
+];
+
+/// The sixteen colours of the last style, as shown on screen: black, greens,
+/// sea colours, earths, two greens of hazy air, and night blue.
+pub const SIXTEEN: [[f32; 3]; 16] = [
+    [0.04, 0.04, 0.05],
+    [0.07, 0.14, 0.10],
+    [0.18, 0.28, 0.14],
+    [0.33, 0.45, 0.18],
+    [0.62, 0.68, 0.28],
+    [0.90, 0.86, 0.66],
+    [0.42, 0.50, 0.32],
+    [0.05, 0.20, 0.22],
+    [0.10, 0.42, 0.40],
+    [0.30, 0.68, 0.56],
+    [0.66, 0.88, 0.78],
+    [0.24, 0.16, 0.10],
+    [0.55, 0.40, 0.18],
+    [0.78, 0.64, 0.38],
+    [0.58, 0.66, 0.44],
+    [0.08, 0.09, 0.20],
+];

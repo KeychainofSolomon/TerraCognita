@@ -49,38 +49,6 @@ const FOAM = vec3f(0.52, 0.55, 0.54);
 var<private> daylight: f32 = 1.0;
 
 
-// One set of parallel ruled strokes, as an engraver cuts them. `u` is a
-// position across the strokes in metres, `footprint` the size of a pixel on
-// the ground, `weight` from 0 (hairline) to 1 (heavy). Strokes lie about
-// seven pixels apart at any distance: the spacing doubles as the view draws
-// back, and the strokes in between fade away, so none ever jumps.
-fn strokes(u: f32, footprint: f32, weight: f32) -> f32 {
-    let want = max(footprint * 7.0, 0.02);
-    let level = log2(want);
-    let fine = exp2(floor(level));
-    let fading = level - floor(level);
-    let half = want * (0.035 + 0.085 * weight);
-    let soft = footprint * 0.8;
-    let to_coarse = abs(fract(u / (2.0 * fine) + 0.5) - 0.5) * 2.0 * fine;
-    let to_fine = abs(fract(u / fine + 0.5) - 0.5) * fine;
-    let coarse = 1.0 - smoothstep(half - soft, half + soft, to_coarse);
-    let between = 1.0 - smoothstep(half - soft, half + soft, to_fine);
-    return max(coarse, between * (1.0 - fading));
-}
-
-// Ink for a tone from 0 (lit) to 1 (dark): no strokes, one set, crossed
-// sets, heavy strokes. Every darker tone keeps the strokes of the lighter ones.
-fn hatching(p: vec3f, footprint: f32, dark: f32) -> f32 {
-    let one = smoothstep(0.10, 0.40, dark);
-    let two = smoothstep(0.55, 0.78, dark);
-    let three = smoothstep(0.85, 0.98, dark);
-    var ink = one * strokes(p.x + p.y + p.z, footprint, one * 0.6 + two * 0.4);
-    if (two > 0.0) { ink = max(ink, two * strokes(p.x - p.y + p.z * 2.0, footprint * 1.6, two)); }
-    // The darkest ground: the first set again, heavier, until it nearly closes.
-    ink = max(ink, three * strokes(p.x + p.y + p.z, footprint, 1.6));
-    return ink;
-}
-
 // The last step of every pixel: the grade of the chosen look.
 fn grade(seen: vec3f, at: vec2f) -> vec3f {
     let look = g.look[5];
@@ -442,27 +410,6 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         let damp = sand * (1.0 - steep) * (1.0 - smoothstep(mark - 0.05, mark + 0.12, in.height));
         land = mix(land, mix(WET_SAND * 1.35, vec3f(0.030, 0.042, 0.026), 0.35 * ground_blotches(in.still, 0.6)), damp * 0.8);
         color = land * lamps;
-        if (g.look[4].w > 0.0) {
-            // Drawn: flat steps of tone, and strokes that carry the shade.
-            let grey = vec3f(0.2126, 0.7152, 0.0722);
-            let most = light.sun + light.moon + light.base;
-            let tone = clamp(dot(lamps, grey) / max(dot(most, grey), 1.0e-5), 0.0, 1.0);
-            let stepped = (floor(tone * 4.0 + 0.35 * (ground_blotches(in.still, 0.125) - 0.5)) + 0.5) / 4.0;
-            let footprint = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
-            // Near, strokes are fixed to the ground; from far, to the globe.
-            var place = g.anchor.xyz + in.still;
-            if (footprint > 30.0) { place = up * g.center.w; }
-            // Strokes show relief, as hachures do: level ground stays clean,
-            // and ground that is darker than level ground gets ink.
-            let level_light = max(dot(light.sun * max(dot(up, sun), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base, grey) / max(dot(most, grey), 1.0e-5), 0.06);
-            var ink = hatching(place, footprint, clamp((level_light - tone) / level_light * 1.5, 0.0, 1.0));
-            // Lines along sharp folds of the ground, and along the water.
-            let fold = length(fwidth(real));
-            ink = max(ink, 0.85 * smoothstep(0.10, 0.30, fold));
-            ink = max(ink, 0.9 * (1.0 - smoothstep(0.8, 1.6, (in.height - shore) / max(fwidth(in.height), 1.0e-5))));
-            let flat = land * most * mix(stepped, 1.0, 0.15);
-            color = mix(color, flat * (1.0 - 0.92 * ink), g.look[4].w);
-        }
         if (at_shore && in.height < top + 0.05) {
             // Just above the water the sand is a mirror, like the water beside it.
             let above = in.height - shore;
