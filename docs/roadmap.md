@@ -17,6 +17,13 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 
 ## Next
 
+Depth, asked for on 23 December 2026. In order of what each adds:
+- **Cast shadows**: mountains and ridges throwing shadows across the land. The strongest cue for depth; a share of the frame is set aside for it and unused.
+- **The air in layers**: distance in bands, each paler and bluer, not one smooth fade.
+- **Depth of field, subtle, following what is looked at**: strongest when the middle of the view is close, none when it is far (a blurred distance over a wide view makes a landscape look like a model). In the telescope: sharp target, soft foreground. Off under the retro looks, whose hard pixels it would turn to mush.
+- **Clouds at half size, spread over several frames**: the cure for their cost, and for the dots that few steps leave.
+
+
 1. **Clouds, further.** They have body since 0.14.0. Still to do: kinds of cloud and rain as further parts of the weather map, the cost spread over several frames if needed, then rain and snow falling, and waves that follow the local wind.
 1. **Liquids as bodies** (their table and surface exist since 0.15.0). Every liquid is a liquid: the sea, lakes, swamp water, creeks, acid and tar as one system. A body fills a hollow in the terrain to a level and has a depth. Its kind sets colour, viscosity (tar barely moves, acid ripples like water), bubbling and glow. Hollows that fill are needed first; that is the smallest part of the geology step and is brought forward for this.
 2. **Sun glint on the sea from orbit** is a dull tan disc. It should be silver and broken up by wind that differs from place to place.

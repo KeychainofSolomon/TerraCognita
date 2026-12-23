@@ -47,10 +47,11 @@ struct Wave {
 
 // Clouds fill the air from their base up to this much higher where they
 // are thickest. Where they are, and how thick, the weather map says.
-const CLOUD_BASE = 1500.0;
-const CLOUD_DEPTH = 8500.0;
+// The lowest base, of the thickest cloud.
+const CLOUD_BASE = 900.0;
+const CLOUD_DEPTH = 9500.0;
 // The view is stepped through them so many times.
-const CLOUD_STEPS = 30.0;
+const CLOUD_STEPS = 24.0;
 
 const MIST_HEIGHT = 900.0;
 const AIR_HEIGHT = 42000.0; // thicker than on Earth, so that it can be seen from far away
@@ -282,7 +283,7 @@ fn weather_wind(dir: vec3f) -> f32 {
 // How much of the sun's light the clouds above a place let through.
 fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
     // Follow the light back up into the clouds.
-    let climb = (CLOUD_BASE + 1500.0 - height) / max(dot(up, g.sun.xyz), 0.08);
+    let climb = (CLOUD_BASE + 2500.0 - height) / max(dot(up, g.sun.xyz), 0.08);
     if (climb <= 0.0) {
         return 1.0;
     }
@@ -305,8 +306,9 @@ fn ball_span(origin: vec3f, dir: vec3f, r: f32) -> vec2f {
 
 // The cloud at a point (from the planet's centre). x: how dense, from 0 to
 // 1; y: how high within the cloud, from 0 at its base to 1 at its top.
-// `fine` is 1 near the camera, where lumps carve the shapes, and 0 far away.
-fn cloud_at(p: vec3f, fine: f32) -> vec2f {
+// `fine` is 1 near the camera, where lumps carve the shapes, and 0 far away;
+// `close` is 1 within some kilometres, where the smallest crumbs show.
+fn cloud_at(p: vec3f, fine: f32, close: f32) -> vec2f {
     let far = length(p);
     let h = far - g.center.w - CLOUD_BASE;
     if (h < 0.0 || h > CLOUD_DEPTH) {
@@ -316,24 +318,32 @@ fn cloud_at(p: vec3f, fine: f32) -> vec2f {
     if (w.x < 0.02) {
         return vec2f(0.0);
     }
-    // Thin cover stays shallow; thick cloud towers.
-    let hn = h / mix(1400.0, CLOUD_DEPTH, w.y);
+    // Height by kind. Thin cover floats high, as a thin sheet. Thick cloud
+    // has a low base and towers.
+    let own = h - mix(3200.0, 0.0, smoothstep(0.0, 0.5, w.y));
+    if (own < 0.0) {
+        return vec2f(0.0);
+    }
+    let hn = own / mix(600.0, CLOUD_DEPTH, w.y * w.y);
     if (hn > 1.0) {
         return vec2f(0.0);
     }
     // A flat base and a rounded top.
-    let shape = smoothstep(0.0, 0.08, hn) * (1.0 - smoothstep(0.45, 1.0, hn));
+    let shape = smoothstep(0.0, 0.06, hn) * (1.0 - smoothstep(0.40, 1.0, hn));
     var d = w.x * 0.7;
     if (fine > 0.0) {
         // Lumps drift slowly with the air.
-        let drift = p + vec3f(g.heights.y * 6.0, 0.0, g.heights.y * 3.0);
-        let lumps = smoothstep(0.25, 0.75, blotches(drift / 7000.0) * 0.6 + blotches(drift / 2600.0) * 0.4);
-        let crumbs = blotches(drift / 800.0);
+        let drift = p + vec3f(g.ticks.x * 4.0, 0.0, g.ticks.x * 2.0);
+        // Many small clouds, not one mass: shapes of three, one and
+        // less than half a kilometre.
+        let lumps = smoothstep(0.28, 0.72, blotches(drift / 3000.0) * 0.5 + blotches(drift / 1100.0) * 0.32 + blotches(drift / 400.0) * 0.18);
         // Under partial cover only the tops of the lumps are cloud: puffs.
         // Under full cover all of it is: a deck, denser here than there.
         let puffs = clamp((lumps - (1.0 - w.x)) / max(w.x, 0.05), 0.0, 1.0);
-        // Small crumbs eat the edges, more so towards the top.
-        let eaten = clamp(puffs * 1.5 - (1.0 - crumbs) * mix(0.25, 0.55, hn), 0.0, 1.0);
+        // Crumbs eat the edges, more so towards the top. Close by they are
+        // small enough to give a cloud its size.
+        let crumbs = mix(blotches(drift / 400.0), blotches(drift / 150.0), close);
+        let eaten = clamp((puffs * 1.5 - (1.0 - crumbs) * mix(0.25, 0.55, hn)) * 1.8, 0.0, 1.0);
         d = mix(d, eaten, fine);
     }
     return vec2f(d * shape, hn);
@@ -379,7 +389,7 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
     var t = t0;
     // Never longer than an eighth of the whole way: from orbit the layer is thin.
     let longest = (t1 - t0) / 8.0;
-    var stride = min(max(350.0, 0.06 * t0), longest);
+    var stride = min(max(250.0, 0.07 * t0), longest);
     for (var i = 0.0; i < CLOUD_STEPS; i += 1.0) {
         if (i == CLOUD_STEPS - 6.0) {
             stride = max(stride, (t1 - t) / 6.0);
@@ -390,20 +400,19 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
             break;
         }
         let p = origin + dir * here;
-        let c = cloud_at(p, 1.0 - smoothstep(1.5e5, 5.0e5, here));
+        let c = cloud_at(p, 1.0 - smoothstep(1.5e5, 5.0e5, here), 1.0 - smoothstep(6.0e3, 2.5e4, here));
         if (i < CLOUD_STEPS - 6.0) {
-            stride = min(max(350.0, 0.06 * t), longest);
+            stride = min(max(250.0, 0.07 * t), longest);
         }
         if (c.x <= 0.002) {
             continue;
         }
         // How much cloud lies between here and the sun decides how bright it is.
-        let before = cloud_at(p + sun * 500.0, 0.0).x + 2.5 * cloud_at(p + sun * 1800.0, 0.0).x
-            + 4.0 * cloud_at(p + sun * 5000.0, 0.0).x;
+        let before = 2.0 * cloud_at(p + sun * 700.0, 0.0, 0.0).x + 5.0 * cloud_at(p + sun * 3500.0, 0.0, 0.0).x;
         // Deep inside, light that has bounced about fills in; at thin edges
         // facing the sun there is less of it than one would think. Low in
         // the cloud less light arrives from the sky around.
-        let lit = exp(-before * 0.9) * mix(0.55, 1.0, 1.0 - exp(-c.x * 5.0)) * mix(0.50, 1.0, smoothstep(0.0, 0.6, c.y));
+        let lit = exp(-before * 0.9) * mix(0.55, 1.0, 1.0 - exp(-c.x * 5.0)) * mix(0.30, 1.0, smoothstep(0.0, 0.55, c.y));
         let up = p / length(p);
         let day = smoothstep(-0.12, 0.25, dot(up, sun)) * daylight;
         // A few steps of shade, by the same pattern: drawn, not airbrushed.
@@ -411,7 +420,8 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32, at_pixel: vec2f) -> vec4f {
         let color = g.look[0].rgb * day * (0.04 + 0.30 * shade)
             + g.look[1].rgb * (1.0 - day) * g.moon.w * 0.4
             + mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day) * (1.2 + 2.0 * c.y);
-        let hides = 1.0 - exp(-c.x * (t - here + grain * stride) * 0.0014);
+        // Small clouds are dense: a few hundred metres of one hide what is behind.
+        let hides = 1.0 - exp(-c.x * (t - here + grain * stride) * 0.0040);
         light += through * hides * color;
         through *= 1.0 - hides;
         if (through < 0.03) {

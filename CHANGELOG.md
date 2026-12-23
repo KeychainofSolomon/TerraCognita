@@ -2,6 +2,25 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.15.1: clouds that look as far away as they are
+
+Seen on the development PC in 0.14.0, from the ground: a cloud feels much too close. The scene takes 10.9 ms at 2560 x 1369.
+
+- Causes: the finest shapes are 800 m across, so there is nothing to tell the eye the size; under partial cover there is one smooth mass tens of kilometres wide where there should be many small clouds; everything starts at one height; undersides are nearly as bright as sides. And the stepping costs far too much.
+
+| # | Change | Done when |
+|---|---|---|
+| 1 | Finer lumps (3 km, 1 km, 400 m) and crumbs of 150 m close by; crisper edges | Cauliflower edges on a near cloud |
+| 2 | Small, separate puffs under partial cover | A field of clouds receding to the horizon |
+| 3 | Height by kind: thin cover floats high as a thin sheet; thick cloud has a low base and a high top | Layers overlap |
+| 4 | Darker undersides | Bases read as bases |
+| 5 | Two looks towards the sun instead of three; 24 steps instead of 30 | A lower number on the development PC |
+
+- Result, on pictures from the reported spot: many small, separate clouds at more than one height, shrinking towards the horizon. They read as far away. From orbit the cover looks as before.
+- **Weak:** thin, high clouds are crossed by only one to three steps, so they come out as a pattern of dots, like a coarse print. That is the stepping showing, not a chosen look. Cauliflower edges on a cloud close by were not seen on any picture; none was near enough.
+- **Not measured:** whether the cost fell. Wanted: the "scene only" number from the same spot.
+- Also changed: the lumps now drift by the viewer's seconds; before, they stood nearly still.
+
 ## 0.15.0: liquids, and the sea's surface
 
 Seen in 0.13.0 on the development PC, at dusk over open sea: the water looks like dark woven cloth. Asked earlier: acid should register as a liquid; all liquids should be liquid, with their thickness and whether they bubble.
