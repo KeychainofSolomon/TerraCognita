@@ -1160,11 +1160,16 @@ struct PatchPlace {
     center: vec4f,
 };
 @group(2) @binding(0) var<uniform> planted: PatchPlace;
+// Four pictures of foliage, drawn by flora.rs: red is how light a spot of a
+// leaf is, alpha whether there is leaf there at all.
+@group(2) @binding(1) var leaves: texture_2d<f32>;
+@group(2) @binding(2) var leaves_look: sampler;
 
 struct Plant {
     @builtin(position) clip: vec4f,
     @location(0) rel: vec3f,
-    @location(1) part: f32,   // 0: wood. 1 to 2: foliage, the fraction telling tufts apart
+    @location(1) part: f32,   // 0: wood. 1 to 2: a solid mass. 3 to 4: a card of foliage. The fraction tells one from the next
+    @location(6) on_card: vec2f, // where in the leaf texture
     @location(2) hues: vec4f, // warmth, rain, row of the ground table, tint
     @location(3) own: vec3f,  // the place within the plant, one unit tall
     @location(4) @interpolate(flat) across: vec3f, // the plant's own sideways direction, in the world
@@ -1172,7 +1177,7 @@ struct Plant {
 };
 
 @vertex
-fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f) -> Plant {
+fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(3) on_card: vec2f) -> Plant {
     var out: Plant;
     let foot = planted.center.xyz + place.xyz;
     let up = normalize(foot - g.center.xyz);
@@ -1192,6 +1197,7 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     // The foot goes a little into the ground, which is not level.
     out.rel = foot - up * 0.25 + (x * corner.x + up * corner.y + z * corner.z) * tall;
     out.part = corner.w;
+    out.on_card = on_card;
     out.hues = vec4f(more.y, more.z, floor(more.w), fract(more.w));
     out.own = corner.xyz;
     out.across = x;
@@ -1215,11 +1221,18 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
         mix(vec3f(0.006, 0.010, 0.017), vec3f(0.035, 0.055, 0.085), day * daylight),
     );
+    // A card shows a picture of leaves, and is not there between them.
+    let card = in.part >= 2.5;
+    let leaf = textureSample(leaves, leaves_look, in.on_card);
+    if (card && leaf.a < 0.5) {
+        discard;
+    }
     // Flat faces, as cut: each takes the light as a whole. The face's
     // direction is found within the plant, where numbers are small and
     // exact, and then turned into the world.
+    let sideways = cross(in.across, in.upward);
     let within = normalize(cross(dpdx(in.own), dpdy(in.own)));
-    var n = normalize(in.across * within.x + in.upward * within.y + cross(in.across, in.upward) * within.z);
+    var n = normalize(in.across * within.x + in.upward * within.y + sideways * within.z);
     if (dot(n, to_eye) < 0.0) {
         n = -n;
     }
@@ -1229,6 +1242,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     let floor_tone = open_ground(warmth, in.hues.y);
     var c: vec3f;
     var wrap = 0.0;
+    var through = vec3f(0.0);
     if (in.part < 0.5) {
         // Wood, or the stem of whatever this is.
         c = vec3f(0.060, 0.046, 0.036);
@@ -1236,15 +1250,28 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             c = ink(l.ground, warmth) * 1.9;
         }
         c = akin(c, floor_tone, 0.3);
+        // Darker towards the foot, where little light gets.
+        c *= mix(0.75, 1.1, smoothstep(0.0, 0.5, in.own.y));
     } else {
-        // Foliage, in the colour its cover has from far; no two tufts and
+        // Foliage, in the colour its cover has from far; no two sprays and
         // no two plants quite alike, and darker inside the crown.
         c = akin(ink(l.figure, warmth), floor_tone, l.kin);
         c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
         wrap = 0.35;
+        if (card) {
+            c *= 0.55 + 0.75 * leaf.r;
+            // A crown takes the light as one body: a spray is lit by where
+            // in the crown it hangs more than by how it happens to lie.
+            let from_heart = in.own - vec3f(0.0, 0.72, 0.0);
+            let body = normalize(in.across * from_heart.x + in.upward * from_heart.y + sideways * from_heart.z);
+            // Light from behind comes through the leaves, yellower.
+            through = light.sun * max(dot(-n, sun), 0.0) * 0.55 * vec3f(1.25, 1.15, 0.55);
+            n = normalize(mix(n, body, 0.65));
+            wrap = 0.5;
+        }
     }
     // Leaves let light around their edges; wood does not.
-    let lamps = light.sun * max((dot(n, sun) + wrap) / (1.0 + wrap), 0.0)
+    let lamps = light.sun * max((dot(n, sun) + wrap) / (1.0 + wrap), 0.0) + through
         + light.moon * max((dot(n, g.moon.xyz) + wrap) / (1.0 + wrap), 0.0)
         + light.base * (1.0 + 0.6 * max(dot(n, up), 0.0));
     return vec4f(through_air(c * lamps, up, to_eye, distance, height, in.clip.xy), 1.0);

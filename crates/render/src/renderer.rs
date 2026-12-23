@@ -165,6 +165,7 @@ impl Renderer {
                 (vs, fs),
                 buffers,
                 sky,
+                false,
             )
         };
 
