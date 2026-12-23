@@ -507,8 +507,10 @@ struct Layer {
     first: u32,   // its ranges
     count: u32,
     most: f32,
-    spans: f32,   // it spreads in patches of so many metres...
-    single: u32,  // ...or, if 1, as single figures of its pattern
+    seat: f32,    // where on the lie of the land it lies, from low to high
+    edge: f32,    // its rim: 0 crisp, 1 feathered
+    kin: f32,     // how far its colours lean to the ground it lies on
+    single: u32,  // if 1, it spreads as single figures of its pattern
     pattern: u32,
     size: f32,    // of a figure, in metres
     fill: f32,    // share of a patch that the figures take
@@ -527,6 +529,34 @@ fn ink(i: vec4f, warmth: f32) -> vec3f {
     var zoned = ZONED;
     let z = zoned[u32(i.w)];
     return by_zone(warmth, z[0], z[1], z[2], z[3], z[4]) * i.x;
+}
+
+// The brightness the eye gives a colour.
+fn weight(c: vec3f) -> f32 {
+    return max(dot(c, vec3f(0.30, 0.55, 0.15)), 1.0e-4);
+}
+
+// A cover's colour as it looks on a given ground: dust and light are shared
+// by all that lies together, so its hue leans to the ground's and its
+// brightness comes some way towards it.
+fn akin(c: vec3f, ground: vec3f, kin: f32) -> vec3f {
+    let ratio = weight(c) / weight(ground);
+    return mix(c, ground * ratio, kin) * mix(1.0, pow(ratio, -0.55), kin);
+}
+
+// How wide the largest shapes of the lie of the land are, in metres.
+const LIE = 128.0;
+
+// The lie of the land at a place, from 0 (low, sheltered, damp) to 1 (high,
+// exposed, dry): one field for everything that lies on the ground, so that
+// covers nest around its hollows and rises and never cut across each other.
+// Large shapes with smaller lobes inside, and every value about equally
+// common. y is a finer waviness, from -0.5 to 0.5, for rims that feather.
+fn lie_of_the_land(still: vec3f) -> vec2f {
+    let lobes = vec3f(ground_blotches(still + 91.0, 0.03125), 0.0, ground_blotches(still - 57.0, 0.03125)) - 0.5;
+    let crumbs = vec3f(ground_blotches(still + 23.0, 0.125), 0.0, ground_blotches(still - 141.0, 0.125)) - 0.5;
+    let bent = still + lobes * 56.0 + crumbs * 10.0;
+    return vec2f(even_blotches(bent, 1.0 / LIE), ground_blotches(still + 300.0, 0.0625) - 0.5);
 }
 
 // Noise from 0 to 1 in which every value is about equally common, so that
@@ -630,34 +660,101 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     var ranges = RANGES;
     var glow = vec3f(0.0);
     pool = 0.0;
+    // The ground that everything here lies on: all colours lean to it.
+    let floor_tone = c;
+
+    // 1. The amount of every cover.
+    var amounts: array<f32, LAYER_COUNT>;
+    var total = 0.0;
     for (var i = 0u; i < LAYER_COUNT; i++) {
         let l = layers[i];
-        // 1. Its amount.
         var amount = l.most;
         for (var k = l.first; k < l.first + l.count; k++) {
             let x = at[ranges[k].axis];
             let r = ranges[k].at;
             amount *= smoothstep(r.x, r.y, x) * (1.0 - smoothstep(r.z, r.w, x));
         }
+        amounts[i] = amount;
+        if (l.single == 0u) {
+            total += amount;
+        }
+    }
+    // 2. They share out the lie of the land in bands, in the order of their
+    // seats: those seated low from the low end up, those seated high from the
+    // high end down, each as wide as its amount. Open ground keeps the middle.
+    let fit = 1.0 / max(total, 1.0);
+    var starts: array<f32, LAYER_COUNT>;
+    // How feathered each band's two rims are. Two bands that touch share one
+    // rim, as feathered as the softer of the two: no gap and no overlap.
+    var rims: array<vec2f, LAYER_COUNT>;
+    var low_rows = LOW;
+    var high_rows = HIGH;
+    var edge_low = 0.0;
+    var last = 99u;
+    for (var k = 0u; k < LOW_COUNT; k++) {
+        let i = low_rows[k];
+        starts[i] = edge_low;
+        if (amounts[i] < 0.002) {
+            continue;
+        }
+        edge_low += amounts[i] * fit;
+        rims[i] = vec2f(0.0, layers[i].edge);
+        if (last < 99u) {
+            let softer = max(layers[i].edge, layers[last].edge);
+            rims[last].y = softer;
+            rims[i].x = softer;
+        }
+        last = i;
+    }
+    var edge_high = 1.0;
+    last = 99u;
+    for (var k = 0u; k < HIGH_COUNT; k++) {
+        let i = high_rows[k];
+        if (amounts[i] < 0.002) {
+            starts[i] = edge_high;
+            continue;
+        }
+        edge_high -= amounts[i] * fit;
+        starts[i] = edge_high;
+        rims[i] = vec2f(layers[i].edge, 0.0);
+        if (last < 99u) {
+            let softer = max(layers[i].edge, layers[last].edge);
+            rims[last].x = softer;
+            rims[i].y = softer;
+        }
+        last = i;
+    }
+    let lay = lie_of_the_land(still);
+    // From far, bands melt into their shares.
+    let melted = smoothstep(0.5, 2.0, square / (LIE * 0.25));
+    var rest = 1.0;
+
+    for (var i = 0u; i < LAYER_COUNT; i++) {
+        let l = layers[i];
+        let amount = amounts[i];
         if (amount < 0.002) {
             continue;
         }
-        // Every row has noise of its own.
+        // Noise of its own only for the figures inside its ground, never for
+        // where it lies.
         let apart = vec3f(f32(i) * 37.0, f32(i) * 11.0, f32(i) * 53.0);
-        // 2. The share of this spot that is its own.
+        // 3. The share of this spot that is its own.
         var own = 1.0;
         var density = l.fill;
+        // How far across its band this spot lies, from its low rim to its high one.
+        let across = (lay.x - starts[i]) / max(amount * fit, 0.001);
         if (l.single == 1u) {
             density = amount;
         } else {
-            let blended = smoothstep(0.5, 2.0, square / l.spans);
-            own = amount;
-            if (blended < 1.0) {
-                // Large patches with ragged rims: lobes a quarter their size. No
-                // fraying square by square: wherever the noise runs level with
-                // the amount over a wide stretch, that turns into confetti.
-                let spread = even_blotches(still + apart, 1.0 / l.spans) * 0.70 + even_blotches(still - apart, 4.0 / l.spans) * 0.30;
-                own = mix(step(spread, amount), amount, blended);
+            let width = amount * fit;
+            let share = clamp(width / max(rest, 0.001), 0.0, 1.0);
+            rest -= width;
+            own = share;
+            if (melted < 1.0) {
+                // A feathered rim wanders; a crisp one keeps to the lie of the land.
+                let x = clamp(vec2f(lay.x) + lay.y * rims[i] * 0.22, vec2f(0.0), vec2f(0.9999));
+                let inside = step(starts[i], x.x) * step(x.y, starts[i] + width);
+                own = mix(inside, share, melted);
             }
             if (own <= 0.0) {
                 continue;
@@ -677,7 +774,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
         } else if (l.pattern == 4u) {
             average = 0.30;
         } else if (l.pattern == 5u) {
-            average = 0.12;
+            average = 0.09;
         }
         if (shows > 0.0) {
             if (l.pattern <= 1u) {
@@ -694,18 +791,31 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
                 let plate = abs(fract(cell * fine / (size * 2.0) + (clump - 0.5) * 0.3) - 0.5);
                 figure = step(0.42, max(plate.x, plate.y));
             } else {
-                figure = step(abs(ground_blotches(still - apart, 1.0 / min(size * 4.0, 512.0)) - 0.5), 0.04);
+                // Lines that run with the rim of its own ground, as the
+                // shores of a pan that dried in stages: they follow the lie
+                // of the land, like everything else here.
+                let rings = max(1.0, floor(amount * fit * 9.0));
+                figure = step(abs(fract(across * rings + 0.5) - 0.5), 0.045) * step(0.02, across) * step(across, 0.98);
             }
         }
         figure = mix(average, figure, shows);
+        if (l.pattern == 1u && l.single == 0u) {
+            // A liquid gathers in the low part of its ground, with the rest
+            // as its shore: one body, not a scatter of puddles.
+            figure = mix(l.fill, step(across, l.fill), 1.0 - melted);
+        }
         var under = own;
         if (l.single == 1u) {
             // Under many figures, the ground lies in their shade.
             under = amount * amount * 0.85;
         }
-        c = mix(c, ink(l.ground, warmth), under);
+        c = mix(c, akin(ink(l.ground, warmth), floor_tone, l.kin), under);
         c = mix(c, c * 0.45, shadow * shows * own);
-        c = mix(c, ink(l.figure, warmth) * mix(1.0, lit, shows), figure * own);
+        var figure_ink = ink(l.figure, warmth);
+        if (l.liquid >= 99u) {
+            figure_ink = akin(figure_ink, floor_tone, l.kin);
+        }
+        c = mix(c, figure_ink * mix(1.0, lit, shows), figure * own);
         // Single squares of another colour: stones, seed heads, crystals.
         // Not on what lies flat and smooth.
         var free = own;
@@ -720,7 +830,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
             }
         }
         // They keep together: a few to a lump, none between the lumps.
-        c = mix(c, l.accent.rgb, mix(l.accent.w, step(1.0 - 2.5 * l.accent.w, near.z) * step(0.6, clump), detail) * free);
+        c = mix(c, akin(l.accent.rgb, floor_tone, l.kin), mix(l.accent.w, step(1.0 - 2.5 * l.accent.w, near.z) * step(0.6, clump), detail) * free);
         glow = glow * (1.0 - own) + l.glow.rgb * step(1.0 - l.glow.w, near.y) * detail * own;
     }
     ground_glow = glow;
