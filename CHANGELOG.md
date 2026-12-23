@@ -2,6 +2,37 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.18.0: covers that agree with each other
+
+Seen on the development PC in 0.17.0, from 259 m over glass barrens (scene 11.10 ms at 2560 x 1369): black, red, tan and grey patches like a camouflage print. Said: "everything should be congruent when it comes to biomes... make no exceptions!"
+
+Causes: every row of the ground table spreads by noise of its own, so patches of different covers cut across each other; all patches are one size with one kind of edge; the colours of covers that meet have nothing in common. The table of 0.12.0 settled which covers occur in a region, not how they lie together within a few hundred metres.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | One shared lie of the land | One field per place for all covers, from low and sheltered to high and exposed, with large shapes and smaller lobes inside. The noise per row is removed | No row has noise of its own for where it lies |
+| 2 | A seat for every cover | New column `seat`: covers take nested bands of the field, in the order of their seats, as wide as their amounts; open ground keeps the middle | Pictures: no patch of one cover cuts across another. Test: every patch row has a seat of its own |
+| 3 | Edges by material | New column `edge`: crisp for glass, salt and liquids, feathered for plants and sand | Pictures |
+| 4 | One tone per place | New column `kin`: how far a cover's colours lean to the hue and brightness of the ground under it | Pictures |
+| 5 | Calmer inks | Glass barrens and red weed | The reported spot, before and after |
+| 6 | Everywhere | Pictures of six kinds of country from one height | Shown |
+
+Not in this step: relief and thickness from the same field.
+
+**Results**
+
+- **One lie of the land.** `lie_of_the_land` in the drawing code: one field of 128 m shapes bent by lobes of 32 m and 8 m, with every value about equally common. The noise that each row had for where it lies is gone; a row keeps noise of its own only for texture inside its ground.
+- **Seats.** Three new columns in the ground table: `seat`, `edge`, `kin`. The table hands the drawing code the rows in the order of their seats. Bands are shared out from the low end up and from the high end down, each as wide as its amount, scaled down together where they would need more than all the ground. The sizes of patches per row are gone from the table. Test: every row that spreads in patches has a seat of its own, liquids lowest, snow highest.
+- **Rims.** Two bands that touch share one rim, as feathered as the softer of the two. The first try gave each row a rim of its own, which left speckle where a crisp and a feathered band met; seen on a picture and changed.
+- **Liquids.** A liquid takes the low part of its band as one body, with the rest as its shore, instead of a scatter of puddles. Lines on glass run with the rim of their own ground instead of looping across it.
+- **Tone.** `akin`: a cover's hue leans to the open ground's, and its brightness comes part of the way, by its `kin`. Glass barrens and red weed are calmer in the table; the ground of a tar lake is dark earth, not black.
+- **On pictures from 259 m, eight kinds of country** (glass barrens at the reported spot, acid flats, seep heath, salt pan, glowmire, fungal forest, tar lake, frost needles): no patch cuts across another anywhere; pools lie in the lows with shores around them, weed around those, open ground or snow on the rises.
+- **Weak, seen on the same pictures:** where tar and acid lie together, the tar's band draws a black outline round the acid's shore, and tar sits inside an acid pool; acid is a loud teal beside everything else; snow lies in crisp white blobs; the far distance in cold places fades to white rather abruptly. The field is noise, not the ground's own hollows: the ground does not yet dip where a pool lies. That is the relief step, which will read the same field.
+- **Not checked:** the cost on the development PC (one field is read where each cover read two, so it should not be more); the retro looks; trees and other single figures against the new bands; steep ground.
+- Checked: format, lint, all tests with a graphics device, the windowed self-test.
+
 ## 0.17.0: the ground moves onto the plates
 
 Agreed on 23 December 2026. Until now the plates were numbers and a flat map, and the ground was layered noise arranged to look like continents. Every seed gives a different world after this.

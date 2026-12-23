@@ -31,14 +31,21 @@ What a colour grade cannot give, and what those pictures also depend on: drawn l
 
 ## The ground rule
 
-Everything that lies or grows on the ground follows four rules. They are built into one routine, so that no kind of ground can break them by accident.
+Everything that lies or grows on the ground follows eight rules. There are no exceptions: a cover that needs one is wrong, or the rules are. They are built into one routine, so that no kind of ground can break them by accident.
 
 1. **Nothing is chosen, everything has an amount.** A cover is never "here or not" by a rule. Its amount rises and falls smoothly with climate and terrain. Only the terrain itself (a coast, a cliff) draws a sharp line.
 2. **From near, patches; from far, a share.** Close up, a cover takes ground in ragged patches. Where its patches would be smaller than a square of the picture, its share is mixed in.
 3. **Patterns have a true size.** A crown is four metres, not "some squares". A pattern melts into its average colour before its figures become smaller than the squares. Nothing scales with distance without end.
 4. **Squares are a share of the picture.** So many to its height, on any screen and with any retro look.
 
+5. **One lie of the land.** Every place has one field, from low, sheltered and damp to high, exposed and dry, with large shapes and smaller lobes inside. No cover has noise of its own for where it lies. Each has a *seat* on that field and takes a band of it as wide as its amount: liquids lowest, then pans and flats, then plants, open ground in the middle, then rock and snow. So covers nest around hollows and rises and never cut across each other.
+6. **Two covers that touch share one rim**, as crisp or as feathered as the softer of the two: crisp for glass, salt and liquids, feathered for plants and drifted sand. No gap, no overlap, no speckle between them.
+7. **A liquid is one body.** It gathers in the low part of its ground, with the rest as its shore. Lines on a pan run with its rim, as the shores of something that dried in stages.
+8. **One tone to a place.** Every cover's colours lean to the hue and brightness of the ground it lies on, by an amount the table gives it. Dust and light are shared by all that lies together.
+
 Single squares of another colour are used sparingly and in lumps: strewn evenly, they read as static.
+
+What broke these rules, for the record: in 0.17.0 each cover spread by noise of its own, and glass, weed and sand lay over each other like a camouflage print.
 
 ## Two families of technique
 

@@ -76,10 +76,10 @@ impl Range {
 }
 
 /// How a cover takes ground as its amount grows.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spread {
-    /// In patches of so many metres (a power of two), more and larger ones.
-    Patches(f32),
+    /// As its band of the lie of the land, which widens. See [`Layer::seat`].
+    Patches,
     /// As single figures of its pattern, more and more of them.
     Single,
 }
@@ -173,6 +173,21 @@ pub struct Layer {
     /// The greatest share of the ground it ever takes.
     pub most: f32,
     pub spread: Spread,
+    /// Where it lies. All covers of a place read one shared field, the lie
+    /// of the land, from 0 (low, sheltered, damp) to 1 (high, exposed, dry),
+    /// and share it out in bands: those seated below one half from the low
+    /// end upwards in the order of their seats, those above from the high
+    /// end downwards, each as wide as its amount. Open ground keeps the
+    /// middle. So covers nest around hollows and rises and never cut across
+    /// each other. No two rows that spread in patches may share a seat.
+    pub seat: f32,
+    /// How its rim runs: 0 crisp, as glass, salt and liquids; 1 feathered,
+    /// as plants and drifted sand.
+    pub edge: f32,
+    /// How far its colours lean to the hue and brightness of the ground it
+    /// lies on, from 0 to 1. Dust and light are shared by all that lies
+    /// together; only snow keeps nearly all of its own.
+    pub kin: f32,
     pub pattern: Pattern,
     /// Size of the pattern's figures in metres, a power of two.
     pub size: f32,
@@ -194,7 +209,10 @@ const PLAIN: Layer = Layer {
     cover: None,
     ranges: &[],
     most: 1.0,
-    spread: Spread::Patches(32.0),
+    spread: Spread::Patches,
+    seat: 0.5,
+    edge: 0.5,
+    kin: 0.35,
     pattern: Pattern::Blotches,
     size: 8.0,
     fill: 0.4,
@@ -231,6 +249,9 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "marsh",
+        seat: 0.08,
+        edge: 0.35,
+        kin: 0.35,
         cover: Some(Cover::Swamp),
         ranges: &[
             above(Rain, 0.44, 0.64),
@@ -248,6 +269,9 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "tidal flats",
+        seat: 0.09,
+        edge: 0.35,
+        kin: 0.35,
         cover: Some(Cover::Tidal),
         ranges: &[
             below(Height, 1.5, 4.5),
@@ -291,9 +315,11 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "bare rock",
+        seat: 0.92,
+        edge: 0.30,
+        kin: 0.45,
         cover: Some(Cover::Rock),
         ranges: &[above(Steep, 0.30, 0.85)],
-        spread: Spread::Patches(8.0),
         size: 4.0,
         ground: Ink::Zoned(ROCK, 1.0),
         figure: Ink::Zoned(ROCK, 0.78),
@@ -303,9 +329,11 @@ pub const LAYERS: &[Layer] = &[
     // it where the place suits them.
     Layer {
         name: "gypsum blades",
+        seat: 0.70,
+        edge: 0.30,
+        kin: 0.40,
         cover: Some(Cover::GypsumBlades),
         ranges: &[CRYSTALS, OPEN],
-        spread: Spread::Patches(16.0),
         pattern: Pattern::Crowns,
         size: 2.0,
         fill: 0.3,
@@ -316,9 +344,11 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "salt pan",
+        seat: 0.14,
+        edge: 0.15,
+        kin: 0.30,
         cover: Some(Cover::SaltPan),
         ranges: &[CRYSTALS, OPEN, below(Rain, 0.16, 0.24)],
-        spread: Spread::Patches(16.0),
         pattern: Pattern::Plates,
         ground: Ink::Fixed([0.400, 0.390, 0.370]),
         figure: Ink::Fixed([0.600, 0.590, 0.560]),
@@ -327,9 +357,11 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "sabkha",
+        seat: 0.10,
+        edge: 0.25,
+        kin: 0.35,
         cover: Some(Cover::Sabkha),
         ranges: &[CRYSTALS, OPEN, below(Height, 8.0, 16.0), LEVEL],
-        spread: Spread::Patches(16.0),
         pattern: Pattern::Pools,
         ground: Ink::Fixed([0.085, 0.075, 0.062]),
         figure: Ink::Fixed(LIQUIDS[liquid::QUICKSAND].body),
@@ -339,9 +371,11 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "quartz spires, on heights",
+        seat: 0.85,
+        edge: 0.30,
+        kin: 0.35,
         cover: Some(Cover::QuartzSpires),
         ranges: &[CRYSTALS, OPEN, above(Height, 1000.0, 1400.0)],
-        spread: Spread::Patches(16.0),
         pattern: Pattern::Crowns,
         size: 2.0,
         fill: 0.2,
@@ -352,9 +386,11 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "quartz spires, on slopes",
+        seat: 0.80,
+        edge: 0.30,
+        kin: 0.35,
         cover: Some(Cover::QuartzSpires),
         ranges: &[CRYSTALS, OPEN, above(Steep, 0.22, 0.38)],
-        spread: Spread::Patches(16.0),
         pattern: Pattern::Crowns,
         size: 2.0,
         fill: 0.2,
@@ -365,9 +401,11 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "frost needles",
+        seat: 0.62,
+        edge: 0.50,
+        kin: 0.30,
         cover: Some(Cover::FrostNeedles),
         ranges: &[CRYSTALS, OPEN, below(Warmth, -5.0, -1.0)],
-        spread: Spread::Patches(16.0),
         pattern: Pattern::Streaks,
         size: 1.0,
         ground: Ink::Fixed([0.300, 0.330, 0.360]),
@@ -393,21 +431,25 @@ pub const LAYERS: &[Layer] = &[
     // to glowmire, basin floors to acid flats. Seeps gather in warm lowland.
     Layer {
         name: "red weed",
+        seat: 0.40,
+        edge: 0.70,
+        kin: 0.40,
         cover: Some(Cover::RedWeed),
         ranges: &[ODD, ODD_MIDDLING],
-        spread: Spread::Patches(64.0),
         fill: 0.45,
-        ground: Ink::Fixed([0.200, 0.028, 0.034]),
-        figure: Ink::Fixed([0.120, 0.018, 0.030]),
+        ground: Ink::Fixed([0.150, 0.040, 0.036]),
+        figure: Ink::Fixed([0.095, 0.026, 0.030]),
         accent: ([0.300, 0.085, 0.060], 0.03),
         ..PLAIN
     },
     Layer {
         name: "acid flats",
+        seat: 0.06,
+        edge: 0.15,
+        kin: 0.35,
         cover: Some(Cover::AcidFlats),
         ranges: &[ODD, ODD_MIDDLING, LEVEL, BASIN, above(Pocket, 0.56, 0.72)],
         most: 0.6,
-        spread: Spread::Patches(64.0),
         pattern: Pattern::Pools,
         fill: 0.44,
         ground: Ink::Fixed([0.230, 0.200, 0.075]),
@@ -418,20 +460,24 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "glass barrens",
+        seat: 0.20,
+        edge: 0.12,
+        kin: 0.50,
         cover: Some(Cover::GlassBarrens),
         ranges: &[ODD, below(Rain, 0.10, 0.30)],
-        spread: Spread::Patches(64.0),
         pattern: Pattern::Cracks,
         size: 16.0,
-        ground: Ink::Fixed([0.022, 0.022, 0.030]),
-        figure: Ink::Fixed([0.300, 0.330, 0.340]),
+        ground: Ink::Fixed([0.052, 0.050, 0.056]),
+        figure: Ink::Fixed([0.150, 0.160, 0.165]),
         ..PLAIN
     },
     Layer {
         name: "fungal forest",
+        seat: 0.30,
+        edge: 0.60,
+        kin: 0.40,
         cover: Some(Cover::FungalForest),
         ranges: &[ODD, above(Rain, 0.40, 0.60)],
-        spread: Spread::Patches(64.0),
         pattern: Pattern::Crowns,
         size: 4.0,
         fill: 0.55,
@@ -442,6 +488,9 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "glowmire",
+        seat: 0.04,
+        edge: 0.25,
+        kin: 0.35,
         cover: Some(Cover::Glowmire),
         ranges: &[
             ODD,
@@ -449,7 +498,6 @@ pub const LAYERS: &[Layer] = &[
             below(Height, 120.0, 180.0),
             LEVEL,
         ],
-        spread: Spread::Patches(64.0),
         pattern: Pattern::Pools,
         fill: 0.44,
         ground: Ink::Fixed([0.020, 0.036, 0.040]),
@@ -460,6 +508,9 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "seep heath",
+        seat: 0.12,
+        edge: 0.55,
+        kin: 0.40,
         cover: Some(Cover::SeepHeath),
         ranges: &[
             above(Strange, 0.560, 0.620),
@@ -467,7 +518,6 @@ pub const LAYERS: &[Layer] = &[
             below(Height, 300.0, 700.0),
             above(Pocket, 0.50, 0.66),
         ],
-        spread: Spread::Patches(64.0),
         pattern: Pattern::Pools,
         fill: 0.44,
         ground: Ink::Fixed([0.090, 0.076, 0.060]),
@@ -479,6 +529,9 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "tar lake",
+        seat: 0.02,
+        edge: 0.10,
+        kin: 0.30,
         cover: Some(Cover::TarLake),
         ranges: &[
             above(Strange, 0.570, 0.630),
@@ -487,11 +540,10 @@ pub const LAYERS: &[Layer] = &[
             below(Height, 250.0, 400.0),
             above(Pocket, 0.62, 0.72),
         ],
-        spread: Spread::Patches(64.0),
         pattern: Pattern::Pools,
         size: 32.0,
         fill: 0.5,
-        ground: Ink::Fixed([0.010, 0.009, 0.011]),
+        ground: Ink::Fixed([0.046, 0.039, 0.032]),
         figure: Ink::Fixed(LIQUIDS[liquid::TAR].body),
         liquid: Some(liquid::TAR),
         glow: ([0.600, 0.260, 0.050], 0.010),
@@ -499,6 +551,9 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "snow",
+        seat: 0.97,
+        edge: 0.45,
+        kin: 0.08,
         cover: Some(Cover::Ice),
         ranges: &[below(Warmth, -14.0, -5.0), below(Steep, 0.55, 0.90)],
         fill: 0.35,
@@ -555,6 +610,18 @@ pub fn liquids(c: Climate, height: f32, steep: f32) -> Vec<&'static str> {
     found.into_iter().map(|f| f.1).collect()
 }
 
+/// The rows that spread in patches, in the order in which they take their
+/// bands of the lie of the land: those seated low, from the lowest up; and
+/// those seated high, from the highest down.
+pub fn seated() -> (Vec<usize>, Vec<usize>) {
+    let mut rows: Vec<usize> = (0..LAYERS.len())
+        .filter(|i| LAYERS[*i].spread == Spread::Patches)
+        .collect();
+    rows.sort_by(|a, b| LAYERS[*a].seat.total_cmp(&LAYERS[*b].seat));
+    let high = rows.split_off(rows.partition_point(|i| LAYERS[*i].seat < 0.5));
+    (rows, high.into_iter().rev().collect())
+}
+
 fn vec3(c: [f32; 3]) -> String {
     format!("vec3f({:?}, {:?}, {:?})", c[0], c[1], c[2])
 }
@@ -579,14 +646,14 @@ pub fn shader_table() -> String {
                 r.axis as u32, r.from, r.full, r.until, r.gone
             ));
         }
-        let (patch, single) = match l.spread {
-            Spread::Patches(metres) => (metres, 0),
-            Spread::Single => (1.0, 1),
-        };
+        let single = u32::from(l.spread == Spread::Single);
         layers.push(format!(
-            "    Layer({first}u, {}u, {:?}, {patch:?}, {single}u, {}u, {:?}, {:?}, {}, {}, vec4f({:?}, {:?}, {:?}, {:?}), vec4f({:?}, {:?}, {:?}, {:?}), {}u), // {}",
+            "    Layer({first}u, {}u, {:?}, {:?}, {:?}, {:?}, {single}u, {}u, {:?}, {:?}, {}, {}, vec4f({:?}, {:?}, {:?}, {:?}), vec4f({:?}, {:?}, {:?}, {:?}), {}u), // {}",
             l.ranges.len(),
             l.most,
+            l.seat,
+            l.edge,
+            l.kin,
             l.pattern as u32,
             l.size,
             l.fill,
@@ -611,12 +678,23 @@ pub fn shader_table() -> String {
             format!("    array<vec3f, 5>({}),", c.join(", "))
         })
         .collect();
+    let (low, high) = seated();
+    let list = |rows: &[usize]| {
+        let rows: Vec<String> = rows.iter().map(|i| format!("{i}u")).collect();
+        format!("array<u32, {}>({})", rows.len(), rows.join(", "))
+    };
     format!(
         "// Written by ground.rs when the program starts. Do not change it here.\n\
+         const LOW_COUNT = {}u;\nconst LOW = {};\n\
+         const HIGH_COUNT = {}u;\nconst HIGH = {};\n\
          const RANGES = array<Range, {}>(\n{}\n);\n\
          const LAYER_COUNT = {}u;\n\
          const LAYERS = array<Layer, {}>(\n{}\n);\n\
          const ZONED = array<array<vec3f, 5>, {}>(\n{}\n);\n{}",
+        low.len(),
+        list(&low),
+        high.len(),
+        list(&high),
         ranges.len(),
         ranges.join("\n"),
         layers.len(),
@@ -635,13 +713,46 @@ mod tests {
     use glam::Vec3;
 
     #[test]
+    fn every_patch_cover_has_a_seat_of_its_own() {
+        let (low, high) = seated();
+        let all: Vec<usize> = low.iter().chain(&high).copied().collect();
+        for (n, i) in all.iter().enumerate() {
+            let seat = LAYERS[*i].seat;
+            assert!(
+                seat > 0.0 && seat < 1.0 && seat != 0.5,
+                "{}",
+                LAYERS[*i].name
+            );
+            for j in &all[..n] {
+                assert!(
+                    LAYERS[*j].seat != seat,
+                    "{} and {}",
+                    LAYERS[*i].name,
+                    LAYERS[*j].name
+                );
+            }
+        }
+        // Liquids lie lowest of all, snow highest.
+        let lowest = low
+            .iter()
+            .take_while(|i| LAYERS[**i].liquid.is_some())
+            .count();
+        assert!(lowest >= 3);
+        assert_eq!(LAYERS[high[0]].name, "snow");
+        // Nothing that spreads in patches is left without a seat.
+        let patches = LAYERS
+            .iter()
+            .filter(|l| l.spread == Spread::Patches)
+            .count();
+        assert_eq!(all.len(), patches);
+    }
+
+    #[test]
     fn sizes_are_powers_of_two() {
         let power = |x: f32| x > 0.0 && x.log2().fract() == 0.0;
         for l in LAYERS {
             assert!(power(l.size), "{}", l.name);
-            if let Spread::Patches(metres) = l.spread {
-                assert!(power(metres), "{}", l.name);
-            }
+            assert!((0.0..=1.0).contains(&l.edge) && (0.0..=1.0).contains(&l.kin));
             for r in l.ranges {
                 assert!(
                     r.from < r.full && r.full <= r.until && r.until < r.gone,
