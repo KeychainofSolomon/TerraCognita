@@ -39,7 +39,7 @@ pub const COSTS: [&str; 6] = [
     "Without air",
     "Without what lies on the ground",
     "Without glow",
-    "A small picture (Crunch)",
+    "The soft look, 448 lines",
 ];
 pub const COST_SECONDS: f64 = 2.0;
 /// Not counted at the start of each: the card reports its times a few frames late.

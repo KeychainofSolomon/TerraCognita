@@ -41,6 +41,14 @@ fn shown(cell: vec2f) -> vec3f {
     return pow(max(seen, vec3f(0.0)), vec3f(1.0 / 2.2));
 }
 
+// The same between pixels: a soft blend of the four nearest.
+fn softly(at: vec2f) -> vec3f {
+    let corner = floor(at - 0.5);
+    let f = at - 0.5 - corner;
+    return mix(mix(shown(corner), shown(corner + vec2f(1.0, 0.0)), f.x),
+        mix(shown(corner + vec2f(0.0, 1.0)), shown(corner + 1.0), f.x), f.y);
+}
+
 fn brightness(c: vec3f) -> f32 {
     return dot(c, vec3f(0.30, 0.59, 0.11));
 }
@@ -53,7 +61,11 @@ fn fs_retro(in: Out) -> @location(0) vec4f {
     let threshold = (PATTERN[at] + 0.5) / 16.0;
     var out = here;
     let way = u32(settings.size.w);
-    if (way == 0u) {
+    if (way == 3u) {
+        // The dots of the few colours belong to the small picture too.
+        let dots = (threshold - 0.5) / settings.size.z;
+        out = softly(in.uv * settings.size.xy) + dots * 0.6;
+    } else if (way == 0u) {
         // Few steps per colour channel.
         out = floor(here * settings.size.z + threshold) / settings.size.z;
     } else if (way == 1u) {

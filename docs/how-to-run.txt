@@ -21,7 +21,7 @@ CONTROLS
   Z                         telescope; the mouse wheel then brings things closer
   H                         one hour later
   L                         next look: eight art directions for colour and light
-  K                         retro look: four attempts in turn, then off
+  K                         retro look: five attempts in turn, then off
   T                         switch between planet and test scene
   P                         show the precision problem (test scene)
   V                         match the monitor's refresh rate, on or off

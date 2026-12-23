@@ -644,6 +644,11 @@ impl PlanetRenderer {
             spots[spot_count] = towards.extend(size.max(1.0e-4));
             spot_count += 1;
         }
+        // Soft edges ask for a finer pattern than hard ones.
+        let squares = match style {
+            Some(s) if s.way == 3 => conditions.squares * 2.0,
+            _ => conditions.squares,
+        };
         let (turn_sin, turn_cos) = conditions.turn.rem_euclid(std::f64::consts::TAU).sin_cos();
         let globals = Globals {
             view_proj: lens.view_proj,
@@ -708,7 +713,7 @@ impl PlanetRenderer {
                 .0
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
-                .extend(size.1 as f32 / conditions.squares.max(1.0)),
+                .extend(size.1 as f32 / squares.max(1.0)),
             ticks: Vec4::new(conditions.seconds, 0.0, 0.0, 0.0),
             waves,
         };

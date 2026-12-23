@@ -244,7 +244,12 @@ impl Develop {
         timer: Option<&GpuTimer>,
     ) {
         let numbers = [
-            Vec4::new(0.16 * exposure.glow, 1.1, exposure.adapt, 0.0),
+            Vec4::new(
+                look.glow[0] * exposure.glow,
+                look.glow[1],
+                exposure.adapt,
+                0.0,
+            ),
             Vec4::new(look.exposure, look.contrast, look.saturation, look.lift),
             Vec3::from(look.shadows).extend(look.mono),
             Vec3::from(look.highlights).extend(look.grain),
