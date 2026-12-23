@@ -2,6 +2,32 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.25.0: ground that rolls
+
+Noted on 23 December 2026: "mountains aside the ground seems frighteningly flat in most places". Cause, as written under 0.22.0: nothing carves the land between 100 m and 10 km. Method looked up under 0.23.0 (`docs/research/ground.md`): a noise that makes gullies down the slope of the land, each point by itself.
+
+**Planned**
+
+| # | What | How | Done when |
+|---|---|---|---|
+| 1 | Valleys and gullies between 150 m and 10 km | `terrain.rs`: `carved`, in five sizes from 6 km down, halving. For each size, stripes that run down the slope in cells whose stripes are blended; each size is fed the slope left by the one before, so that small gullies branch off the sides of large ones. Faded where the land is level | Shaded pictures of the bare land from above, at three scales |
+| 2 | By region | Depth follows the roughness of the region and the belts of mountains | Plains still read as plains |
+| 3 | Coasts untouched | Fades out below 60 m above the sea | Share of land unchanged; mangroves where they were |
+| 4 | One seam | The function is the "relief between 100 m and 10 km" of the roadmap's seams | Named in the notes |
+| 5 | Cost | Per patch, before and after | Number here |
+
+Every height on land changes: the generator's version becomes 6.
+
+**Result: not built. Two tries, neither kept; the land is as it was.**
+
+A tool came out of it and stays: the test `shade_the_land` in `terrain.rs` draws the bare land from above, shaded, at any scale, and reports how steep it is. It measures the complaint: around three places looked at, **half the land slopes less than 0.7 to 1.1 degrees and nine tenths less than 1.3 to 1.9**, and nothing over 3. Rolling lowland in nature has 5 to 10.
+
+1. **Gullies down the slope** (the erosion filter of the plan). Built as planned, with six sizes. On our land it drew bundles of thin ribbons and swirls, like crumpled foil, not valleys. Two causes. Away from mountains our land has no slope to speak of at the scale of kilometres, so the largest gullies had nothing to run down and took the direction of whatever small bump was near; the method is made for land that already has steep sides. And where one size's crests and floors lie, the direction handed to the next swings round within a few metres, which packs its stripes into ribbons. Widening the level parts softened it without making valleys of it.
+2. **Dales by folding the existing noise** along its middle lines. It drew pillows with creases between them, like cauliflower, and the creases ran below sea level along every coast and let the sea in. Slopes doubled and were still small: half under 1.6 to 2.5 degrees.
+
+**What this says about the next try.** Valleys are not a texture to lay over the land: they are what the land is, and they run to the sea in trees. A stand-in has to start from where water goes. Two ways to look at: a drainage net worked out once on the atlas (rivers, which the roadmap wants in any case) with the land shaped towards it; or a noise that makes branching nets by itself at every scale ("Dendry", Gaillard and others, 2019, found while looking up the first method). Either belongs with the geology step on rivers, not before it.
+
+
 ## 0.24.1: straight edges in the clouds
 
 Reported on 23 December 2026 with a screenshot of the night sky: clouds ending along two dead straight lines that meet in a corner.
