@@ -16,7 +16,7 @@ use super::fungi::{self, BARE, LITTER, TRUNK, TURF, WOOD};
 use super::{
     Dice, History, Lineage, Member, afloat, builds, capital, invented, rank, root, shape, syllable,
 };
-use crate::flora::{Build, Feet, Picture, Roots, Stand, Storey};
+use crate::flora::{Build, Feet, Form, Picture, Roots, Stand, Storey, Trunk};
 use crate::seed::mix;
 
 /// Sites along the strip.
@@ -79,7 +79,142 @@ pub struct Land {
 }
 
 /// What a body is to the land, worked out from the kind the engine grows.
+/// What a body of flesh is good for. One row for each in `flesh_use`.
+#[derive(Clone, Copy)]
+struct Use {
+    /// Water kept in the body.
+    store: f32,
+    /// Water it gets however dry the ground: rain caught, or mist combed.
+    drink: f32,
+    guard: f32,
+    /// How much more light it takes than a leaf of its size.
+    bright: f32,
+    /// The least it earns for warmth, however cold its place.
+    warm: f32,
+}
+
+impl Use {
+    const NONE: Self = Self {
+        store: 0.0,
+        drink: 0.0,
+        guard: 0.0,
+        bright: 1.0,
+        warm: 0.0,
+    };
+}
+
+fn flesh_use(form: Form) -> Use {
+    // Flesh opens its pores by night and works slowly for it.
+    let none = Use {
+        bright: 0.52,
+        guard: 0.3,
+        ..Use::NONE
+    };
+    match form {
+        // Cactus and spurge: a season's water in the body.
+        Form::Column | Form::Club | Form::Ball => Use { store: 0.5, ..none },
+        // Candelabra: tall, with less in each arm.
+        Form::Arms => Use { store: 0.3, ..none },
+        // A dish that catches the rain.
+        Form::Cup => Use {
+            drink: 0.5,
+            store: 0.2,
+            ..none
+        },
+        // A net that combs water out of mist.
+        Form::Veil => Use { drink: 0.6, ..none },
+        // A lattice: wind goes through it, light comes in from all sides.
+        Form::Cage => Use {
+            bright: 0.72,
+            ..none
+        },
+        // Flat on the ground, in the ground's own warmth.
+        Form::Star => Use { warm: 0.6, ..none },
+        // Nothing eats it.
+        Form::Spines => Use {
+            guard: 1.0,
+            store: 0.25,
+            ..none
+        },
+        _ => none,
+    }
+}
+
+/// The measures of each body of flesh: how tall in metres, how wide, how
+/// tall against thick, how many stems.
+type Span = (f32, f32);
+type FleshRow = (Form, Span, Span, Span, (u8, u8));
+const FLESH: [FleshRow; 10] = [
+    (Form::Column, (1.0, 14.0), (0.2, 0.4), (7.0, 20.0), (1, 1)),
+    (Form::Club, (0.5, 8.0), (0.25, 0.5), (9.0, 16.0), (3, 7)),
+    (Form::Ball, (0.05, 1.2), (0.4, 0.6), (8.0, 8.0), (1, 1)),
+    (Form::Arms, (0.5, 9.0), (0.6, 1.1), (7.0, 14.0), (4, 7)),
+    (Form::Cup, (0.2, 2.5), (0.5, 1.4), (8.0, 8.0), (1, 1)),
+    (Form::Veil, (0.5, 6.0), (0.3, 0.5), (7.0, 14.0), (1, 1)),
+    (Form::Cage, (0.3, 5.0), (0.38, 0.55), (9.0, 16.0), (1, 1)),
+    (Form::Star, (0.05, 0.4), (0.7, 1.1), (8.0, 8.0), (1, 1)),
+    (Form::Spines, (0.2, 3.0), (0.3, 0.7), (14.0, 30.0), (1, 1)),
+    (Form::Jelly, (0.05, 0.5), (0.8, 1.6), (8.0, 8.0), (2, 5)),
+];
+
+/// Makes a child a body of flesh: its parent's, a little changed, or
+/// another from the table.
+fn flesh(c: &mut Member, from: &Member, dice: &mut Dice) {
+    let was = FLESH
+        .iter()
+        .find(|row| from.kind.build == Build::Cap && row.0 == from.kind.form);
+    let same = was.filter(|_| dice.roll() < 0.8);
+    let row = *same.unwrap_or(&FLESH[dice.below(FLESH.len())]);
+    let (form, tall, wide, slender, stems) = row;
+    let mut keep = |was: f32, span: (f32, f32)| {
+        if same.is_some() {
+            (was * dice.between(0.8, 1.25)).clamp(span.0, span.1)
+        } else {
+            dice.between(span.0, span.1)
+        }
+    };
+    let old = from.kind;
+    let k = &mut c.kind;
+    k.build = Build::Cap;
+    k.form = form;
+    k.tallest = keep(old.tallest, tall);
+    k.slender = keep(old.slender, slender);
+    let across = keep(old.crown.0, wide);
+    k.crown = match form {
+        Form::Ball => (across, dice.between(0.9, 1.3), 0.0),
+        Form::Star => (across, 1.0, 0.0),
+        Form::Veil => (across, dice.between(0.12, 0.2), 0.8),
+        _ => (across, 0.0, 0.0),
+    };
+    k.stems = stems.0 + dice.below(usize::from(stems.1 - stems.0) + 1) as u8;
+    k.storey = match k.tallest {
+        t if t < 0.6 => Storey::Herb,
+        t if t < 5.0 => Storey::Brush,
+        _ => Storey::Under,
+    };
+    k.on = Stand::Floor;
+    k.feet = if form == Form::Jelly {
+        Feet::Wading
+    } else {
+        Feet::Dry
+    };
+    k.trunk = Trunk::NONE;
+    k.bloom = ([0.0; 3], 0.0);
+    if same.is_none() {
+        // Green flesh, greyer or bluer by chance.
+        let hue = dice.between(0.8, 1.3);
+        k.foliage = [0.10 * hue, 0.17, 0.09 + 0.06 * dice.roll()];
+        k.bark = k.foliage;
+    }
+    c.light = 0;
+}
+
 struct Body {
+    /// How well it is guarded from what eats it, from 0 to 1.
+    guard: f32,
+    drink: f32,
+    bright: f32,
+    warm: f32,
     /// Metres through the trunk; 0 where there is none.
     girth: f32,
     /// How much of a dry spell the water in its trunk makes good, from 0.
@@ -135,8 +270,18 @@ fn body(m: &Member) -> Body {
     } else {
         0.09 * k.tallest.powf(1.15)
     };
+    // Flesh: no leaves, water in a green body. Each body has its use.
+    let fleshy = !m.fungus && k.build == Build::Cap;
+    let use_of = if fleshy { flesh_use(k.form) } else { Use::NONE };
+    let (leaf, thick) = if fleshy { (1.3, 0.9) } else { (leaf, thick) };
+    let stem = if fleshy {
+        0.045 * k.tallest.powf(0.9)
+    } else {
+        stem * (1.0 + 0.8 * k.trunk.swell)
+    };
     let cost = 0.07 * leaf * (1.0 + 0.8 * thick)
         + 0.3 * roots.share
+        + 0.05 * k.trunk.thorns
         + stem
         + 0.004 * m.has.count_ones() as f32
         + if k.bloom.1 > 0.0 { 0.02 } else { 0.0 };
@@ -146,11 +291,23 @@ fn body(m: &Member) -> Body {
     let girth = if trunk { k.tallest / k.slender } else { 0.0 };
     // Water kept in the wood, by how thick the trunk is against its height.
     let store = if trunk {
-        (0.12 * (40.0 / k.slender - 1.0)).clamp(0.0, 0.45)
+        (0.12 * (40.0 / k.slender - 1.0) + 0.3 * k.trunk.swell).clamp(0.0, 0.6)
     } else {
-        0.0
+        use_of.store
+    };
+    // How well it is guarded from what eats it.
+    let guard = if fleshy {
+        use_of.guard
+    } else if trunk {
+        k.trunk.thorns
+    } else {
+        0.3 * thick
     };
     Body {
+        guard,
+        drink: use_of.drink,
+        bright: use_of.bright,
+        warm: use_of.warm,
         girth,
         store,
         h: k.tallest,
@@ -264,6 +421,7 @@ impl Land {
                     on_trunks += self.alive[i].a[x];
                 }
             }
+            let browse = 0.3 * self.readings.last().map_or(0.0, |r| r.cover.min(1.0));
             let mut light = 1.0f32;
             let mut cover = 0.0;
             let mut growth = Vec::with_capacity(here.len());
@@ -274,20 +432,24 @@ impl Land {
                 let has = |bit: u16| m.has & bit != 0;
                 let pmax = (1.0 - 0.55 * b.sigma) * (1.0 - 0.35 * b.thick);
                 let half = 0.03 + 0.45 * (1.0 - b.sigma);
-                let earn = pmax * light / (light + half);
+                let earn = b.bright * pmax * light / (light + half);
                 let need = b.leaf * (1.0 - 0.6 * b.thick) * (0.5 + 0.5 * light);
                 let reach = 0.42 + 1.6 * b.root;
                 let mut water = (3.2 * w * reach / (need + 0.05)).min(1.0);
+                water = water.max(b.drink);
                 water += b.store * (1.0 - water);
                 if !has(invented::UPRIGHT) && w < 0.75 {
                     water *= 0.08;
                 }
-                let heat = (-((t - m.lives[0].0) / 8.5).powi(2)).exp();
+                let heat = (-((t - m.lives[0].0) / 8.5).powi(2)).exp().max(b.warm);
                 let food = (0.45 + 0.55 * self.soil[x]) * (0.75 + 0.9 * b.forage).min(1.25);
                 let mut gain = 2.0 * earn * b.leaf * water * heat * food;
                 if !has(invented::SEED) && w < 0.55 {
                     gain *= 0.25;
                 }
+                // Something eats what is low and unguarded, the more the
+                // more there is to eat. Nothing that eats is simulated.
+                gain *= 1.0 - browse * (1.0 - b.guard) * (4.0 / b.h.max(4.0));
                 // Standing water drowns roots that are not made for it; what
                 // is made for it pays for that on dry ground; what floats
                 // lives nowhere else.
@@ -563,7 +725,13 @@ impl Land {
             };
             fungi::shape(&mut c, &from, form, dice);
             fungi::settle(&mut c);
+        } else if (from.kind.build == Build::Cap && dice.roll() < 0.93)
+            || (c.has & invented::SEED != 0 && rank(from.kind.storey) <= 2 && dice.roll() < 0.012)
+        {
+            flesh(&mut c, &from, dice);
+            c.settle();
         } else {
+            c.kind.form = Form::Plain;
             if dice.roll() < 0.2 {
                 c.light = dice.below(3) as u8;
             }
@@ -607,6 +775,25 @@ impl Land {
                 && matches!(build, Build::Grown | Build::Whorled | Build::Bush)
             {
                 c.kind.slender = (from.kind.slender * dice.between(0.84, 1.19)).clamp(3.5, 140.0);
+            }
+            // What is odd about a trunk comes and goes in steps.
+            if matches!(build, Build::Grown | Build::Whorled) {
+                let t = &mut c.kind.trunk;
+                if dice.roll() < 0.2 {
+                    t.swell = (t.swell + dice.between(-0.25, 0.3)).clamp(0.0, 1.0);
+                    t.at = (t.at + dice.between(-0.08, 0.08)).clamp(0.04, 0.4);
+                    if t.swell < 0.1 {
+                        t.swell = 0.0;
+                    }
+                }
+                if dice.roll() < 0.2 {
+                    t.thorns = (t.thorns + dice.between(-0.25, 0.3)).clamp(0.0, 1.0);
+                    if t.thorns < 0.1 {
+                        t.thorns = 0.0;
+                    }
+                }
+            } else {
+                c.kind.trunk = Trunk::NONE;
             }
             // Feet for water are kept by most children and come up now and
             // then in the rest. Floating takes its invention.
@@ -798,7 +985,30 @@ impl Land {
             )
         };
         let trunk = if matches!(m.kind.build, Build::Grown | Build::Whorled) {
-            format!(" · trunk {:.2} m thick", m.kind.tallest / m.kind.slender)
+            let odd = m.kind.trunk;
+            format!(
+                " · trunk {:.2} m thick{}{}",
+                m.kind.tallest / m.kind.slender,
+                if odd.swell > 0.0 { ", swollen" } else { "" },
+                if odd.thorns > 0.0 { ", thorned" } else { "" }
+            )
+        } else if m.kind.build == Build::Cap {
+            format!(
+                " · flesh: {}",
+                match m.kind.form {
+                    Form::Column => "a column",
+                    Form::Club => "clubs",
+                    Form::Ball => "a ball",
+                    Form::Arms => "arms",
+                    Form::Cup => "a cup for rain",
+                    Form::Veil => "a veil for mist",
+                    Form::Cage => "a cage",
+                    Form::Star => "a star on the ground",
+                    Form::Spines => "spines",
+                    Form::Jelly => "jelly",
+                    _ => "a body",
+                }
+            )
         } else {
             String::new()
         };
@@ -865,6 +1075,7 @@ mod tests {
     #[test]
     fn trees_arise_by_selection_and_every_kind_can_be_grown() {
         let mut with_trees = 0;
+        let mut odd = (0, 0, 0);
         for seed in 1..=5 {
             let mut land = Land::new(seed);
             land.by_chance = false;
@@ -891,6 +1102,33 @@ mod tests {
                 .map(|b| b.m.kind.slender)
                 .collect();
             thin.sort_by(f32::total_cmp);
+            let count = |f: &dyn Fn(&&Being) -> bool| land.alive.iter().filter(f).count();
+            let fleshy = count(&|b| !b.m.fungus && b.m.kind.build == Build::Cap);
+            let swollen = count(&|b| b.m.kind.trunk.swell > 0.0);
+            let thorned = count(&|b| b.m.kind.trunk.thorns > 0.0);
+            let land_of = |flesh: bool| -> f32 {
+                land.alive
+                    .iter()
+                    .filter(|b| !b.m.fungus && (!flesh || b.m.kind.build == Build::Cap))
+                    .map(|b| b.total)
+                    .sum()
+            };
+            let mut forms: Vec<String> = land
+                .alive
+                .iter()
+                .filter(|b| !b.m.fungus && b.m.kind.build == Build::Cap)
+                .map(|b| format!("{:?}", b.m.kind.form))
+                .collect();
+            forms.sort();
+            forms.dedup();
+            println!(
+                "    {fleshy} kinds of flesh on {:.0}% of the plants' land ({}), {swollen} with a swollen trunk, {thorned} with thorns",
+                100.0 * land_of(true) / land_of(false).max(1e-6),
+                forms.join(" ")
+            );
+            odd.0 += usize::from(fleshy > 0);
+            odd.1 += usize::from(swollen > 0);
+            odd.2 += usize::from(thorned > 0);
             if !thin.is_empty() {
                 println!(
                     "    {} kinds with a trunk: height over thickness from {:.0} to {:.0}, middle {:.0}; {} under 15",
@@ -907,6 +1145,13 @@ mod tests {
             }
         }
         assert!(with_trees >= 3, "trees in {with_trees} of 5 seeds");
+        assert!(odd.0 >= 3, "flesh in {} of 5 seeds", odd.0);
+        assert!(
+            odd.1 >= 1 && odd.2 >= 1,
+            "swollen in {}, thorned in {}",
+            odd.1,
+            odd.2
+        );
     }
 
     /// By the water stand kinds with feet for it, and the warm end of the

@@ -204,6 +204,31 @@ impl Roots {
     };
 }
 
+/// What is odd about the trunk of a kind.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trunk {
+    /// How much it swells, from 0: at 1 it is well over twice as thick
+    /// there as a plain trunk.
+    pub swell: f32,
+    /// Where it swells most, in heights of the tree.
+    pub at: f32,
+    /// How thickly it is set with thorns, from 0 to 1.
+    pub thorns: f32,
+}
+
+impl Trunk {
+    pub const NONE: Self = Self {
+        swell: 0.0,
+        at: 0.15,
+        thorns: 0.0,
+    };
+
+    /// How many times thicker the trunk is at this height for its swelling.
+    fn swollen(&self, high: f32) -> f32 {
+        1.0 + 1.6 * self.swell * (-((high - self.at) / 0.16).powi(2)).exp()
+    }
+}
+
 /// One kind of plant. Measures are those of the living tree.
 #[derive(Clone, Copy, Debug)]
 pub struct Kind {
@@ -260,6 +285,7 @@ pub struct Kind {
     /// is, and its stalk the colour `bark`.
     pub form: Form,
     pub roots: Roots,
+    pub trunk: Trunk,
 }
 
 const TREE: Kind = Kind {
@@ -292,6 +318,7 @@ const TREE: Kind = Kind {
     dense: 1.0,
     form: Form::Plain,
     roots: Roots::NONE,
+    trunk: Trunk::NONE,
 };
 
 /// Lives in the open.
@@ -1623,7 +1650,16 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     let mut full = Shape::tinted(kind.bark);
     let mut simple = Shape::tinted(kind.bark);
     // The foot of a tree spreads into its roots.
-    let flare = |at: Vec3| 1.0 + 1.0 * (-at.y / 0.022).exp();
+    let odd = kind.trunk;
+    let flare = |at: Vec3| {
+        // Only the trunk swells, not a bough that passes the same height.
+        let swell = if odd.swell > 0.0 && at.x.hypot(at.z) < 0.1 {
+            odd.swollen(at.y)
+        } else {
+            1.0
+        };
+        (1.0 + 1.0 * (-at.y / 0.022).exp()) * swell
+    };
     let thinnest = habit.stout * habit.twigs;
     let mut branches: Vec<Vec<usize>> = vec![Vec::new(); joints.len()];
     for k in 1..joints.len() {
@@ -1668,7 +1704,9 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
                 if here.thick < thinnest {
                     break;
                 }
-                if since >= 3 || turned.dot(heading) < 0.94 {
+                // A swelling needs corners to show.
+                let swells = odd.swell > 0.0 && here.at.y < odd.at + 0.3;
+                if since >= 3 || swells || turned.dot(heading) < 0.94 {
                     places.push((here.at, here.thick * flare(here.at)));
                     heading = turned;
                     since = 0;
@@ -1696,6 +1734,33 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
             }
             starts.push(end);
         }
+    }
+    if odd.thorns > 0.0 {
+        // Thorns up the trunk, to where it forks.
+        let ink = full.tint;
+        full.tint = kind.bark.map(|c| c.max(0.0) * 0.6 + 0.22);
+        let count = (odd.thorns * 36.0) as usize;
+        let top = joints[fork].at.y.max(0.1);
+        let mut at = 0;
+        for k in 0..count {
+            let high = 0.03 + (top - 0.03) * k as f32 / count as f32;
+            while at != fork && joints[at].at.y < high {
+                at = branches[at][0];
+            }
+            let turn = 2.4 * k as f32 + dice.between(-0.5, 0.5);
+            let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+            let through = joints[at].thick * flare(joints[at].at);
+            let long = (through * 0.9).clamp(0.008, 0.035);
+            let base = joints[at].at + out * through * 0.85;
+            full.stem(
+                base,
+                base + (out + Vec3::Y * 0.25) * long,
+                (long * 0.22, 0.0),
+                3,
+                0.0,
+            );
+        }
+        full.tint = ink;
     }
     if !kind.bare && kind.storey != Storey::Under {
         // A climber up the trunk, drawn only on trees that carry one.
@@ -1826,7 +1891,9 @@ fn whorled(kind: &Kind, dice: &mut Dice) -> (Shape, Shape) {
     let lean = Vec3::new(dice.between(-0.03, 0.03), 0.0, dice.between(-0.03, 0.03));
     let at = |h: f32| Vec3::Y * h + lean * h * h;
     let thick = 0.5 / kind.slender * dice.between(0.9, 1.1);
-    let taper = |h: f32| thick * (1.03 - h).powf(0.8) * (1.0 + 0.8 * (-h / 0.03).exp());
+    let taper = |h: f32| {
+        thick * (1.03 - h).powf(0.8) * (1.0 + 0.8 * (-h / 0.03).exp()) * kind.trunk.swollen(h)
+    };
     let stem: Vec<(Vec3, f32)> = (0..=6)
         .map(|k| {
             let h = k as f32 / 6.0 * 0.97;
@@ -1834,6 +1901,26 @@ fn whorled(kind: &Kind, dice: &mut Dice) -> (Shape, Shape) {
         })
         .collect();
     full.limb(&stem, if kind.storey == Storey::Giant { 8 } else { 5 });
+    if kind.trunk.thorns > 0.0 {
+        let ink = full.tint;
+        full.tint = kind.bark.map(|c| c.max(0.0) * 0.6 + 0.22);
+        let count = (kind.trunk.thorns * 36.0) as usize;
+        for k in 0..count {
+            let h = 0.03 + 0.5 * k as f32 / count as f32;
+            let turn = 2.4 * k as f32 + dice.between(-0.5, 0.5);
+            let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+            let long = (taper(h) * 0.9).clamp(0.008, 0.035);
+            let base = at(h) + out * taper(h) * 0.85;
+            full.stem(
+                base,
+                base + (out + Vec3::Y * 0.25) * long,
+                (long * 0.22, 0.0),
+                3,
+                0.0,
+            );
+        }
+        full.tint = ink;
+    }
     simple.limb(&[stem[0], stem[2], stem[4]], 4);
     let (widest, deep, middle) = kind.crown;
     let bare_below = (middle - deep).max(0.1) * dice.between(0.85, 1.1);

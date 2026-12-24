@@ -356,6 +356,82 @@ Written before building.
 leaf is wide; the mean trunk of the trees in a run is thicker than before,
 with some under a 15th; the tests pass.
 
+**Result.** Built as planned. A test grows bushes with crowns from 0.3 to
+1.4 wide on one to five stems and finds no leaf further from a stem than
+it is wide. Five of the world's thirteen bushes change by this, slightly
+(their spread by at most 0.07 of their height): they had the fault too.
+After 2,000 million years in five seeds, the kinds with a trunk stand
+between 8 and 88 times as tall as thick, with the middle kind at 21, 52,
+59, 37 and 29; before, none could be under 12 and most were over 40. Only
+one seed had kinds under 15. Lints clean, every test passes.
+
+## Trunks that swell and trunks with thorns; flesh; stranger bodies
+
+The owner on 24 December 2026: "bulbous trunks too, thorny trunks, you get
+it!", "i feel like this isnt capturing a good range yet", "i dont feel
+like i've seen many succulents", and "implement some weirder branches too
+from speculative xenobiology for plants".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | A kind carries `Trunk`: how much its trunk swells and at what height, and how thickly it is set with thorns. The grower swells the trunk there and sets thorns on it. None on the world's kinds, whose shapes do not change | `flora.rs` |
+| 2 | Selection: a swollen trunk stores water and costs wood. Thorns cost, and guard against being eaten. For that the land gets browsers as one number: something eats a share of all low growth; nothing is simulated that eats | `descent/evolve.rs` |
+| 3 | Flesh: a plant with seeds may now and then give up its leaves and keep its water in a green body. Its children mostly stay so. These are the bodies the grower already turns for fungi, each with its own use, in one table: column, club and ball store water; a cup catches rain; a veil combs water out of the air; a cage lets wind through and takes light from all sides; a star lies flat and keeps the ground's warmth; arms stand tall; spines guard; jelly swells in standing water. The last six are not of this Earth | `descent/evolve.rs` |
+
+**Done when:** in most seeds some kind with flesh lives after 2,000 million
+years; trunks that swell and trunks with thorns both occur; the world's
+shapes are unchanged by this step; the tests pass.
+
+**Result.** Built as planned. The world's shapes are the same before and
+after this step (sum `0xf4ff511cbc220aa2`, the value since the bushes were
+mended). After 2,000 million years in five seeds: 20 to 32 of the 60 plant
+kinds are flesh, on 13 to 16% of the plants' land, as columns, clubs, arms,
+cages and a cup; 0 to 4 kinds have a swollen trunk and 0 or 1 have thorns.
+Lints clean, every test passes, the self-test finishes, and the window was
+run here after 1,400 million years.
+
+**Weak, and said plainly.**
+- How fast flesh works is one number, and the outcome turns on it sharply:
+  at 0.45 of a leaf's rate flesh all but dies out, at 0.58 it holds a
+  quarter of the land. It stands at 0.52. A rule that sharp is a sign that
+  something real is missing, most likely that flesh should win only where
+  it is dry for long and lose elsewhere.
+- Flesh takes a third to a half of the sixty kinds the lab keeps, on a
+  sixth of the land.
+- Thorns hardly pay: the browsers are one number and a weak one.
+- Veil, star, spines and jelly were reached in some runs and not kept.
+- Swollen and thorned trunks have been grown but not looked at one by one.
+
+## Roots that follow the ground (planned, not built)
+
+The owner on 24 December 2026, with pictures of an oak on a bank with its
+roots bared, a fig with roots like walls snaking over the ground, a tree
+standing on its roots over a hollow, and two banyans: "ideally you should
+implement it so roots grow according to the flow of the terrain. that way,
+you'll end up with cool variations like tree-hollows under root". The
+pictures are other people's and are not kept here.
+
+What they show that the grower cannot do yet:
+
+| Seen | What it needs |
+|---|---|
+| Roots as thick as boughs, lying on the ground for many metres, branching and crossing | Roots that show grown like limbs, with forks, and far thicker and longer than now |
+| Roots like walls at the foot (fig) | Tall narrow ridges: a root with a height of its own, not round |
+| On a bank the ground has gone from under the roots and left a hollow | Each tree knowing the ground about its own foot |
+| Roots let down from boughs that become trunks (banyan) | Stems from the boughs to the ground; the grower has stilts from the trunk only |
+| Moss on the upper side | Moss by which way a face looks, as on trunks |
+
+The hard part is the third. A kind's shape is grown once and set down many
+times; no tree knows its own ground. Two ways, to be weighed before any is
+built: the corners of a root carry how far along the root they are, and
+the graphics card lays them on the ground where the tree stands (cheap,
+and the ground tables are already in its memory); or trees near the viewer
+are grown one by one against their own ground (the owner has asked that
+near trees be one of a kind in any case). A hollow comes where the ground
+falls away faster than a root may bend.
+
 ## Next, written before building: leaves of their own
 
 The owner on 24 December 2026: "i'm noticing there's little variety in the
