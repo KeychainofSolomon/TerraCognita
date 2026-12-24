@@ -2,7 +2,7 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
-## Branch `geology`, step 2a: continents that stand up
+## 0.26.0: geology, step 2a: continents that stand up
 
 Asked on 23 December 2026: "so, continents luv?", after the order had been changed so that the land stands up before it is cut.
 
@@ -74,7 +74,7 @@ all tests and the windowed self-test pass. Not checked: that those two
 ways draw the new land correctly. That needs a real graphics card, where
 the benchmark draws all six.
 
-## Branch `geology`, step 1: where water goes
+## 0.26.0: geology, step 1: where water goes
 
 Asked on 23 December 2026: "is it time to move to geology?", then "get on with what you said you would!" The plan of five steps is in `docs/geology.md`.
 
