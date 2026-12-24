@@ -25,6 +25,7 @@ struct Globals {
     air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light, and the ozone layer's height and half its thickness
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
+    fall: vec4f,      // what falls from clouds: how much, 1 as nature has it; the weather that is asked for here (see weather_read); warmth at the camera
     breeze: vec4f,    // the weather's wind along the ground at the camera, in m/s; w: its speed
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
     moons: array<Moon, 4>,
@@ -91,14 +92,17 @@ fn random3(p: vec3f) -> vec3f {
 
 // Soft random blotches, about one unit across, from 0 to 1.
 fn blotches(p: vec3f) -> f32 {
-    let i = floor(p) + 500.0;
+    // Corners are counted in whole numbers: cards round sums of broken ones
+    // each in their own way, and then two cells do not agree on the corner
+    // they share, which shows as straight edges.
+    let i = vec3i(floor(p)) + 500;
     let f = fract(p);
     let u = f * f * (3.0 - 2.0 * f);
-    let e = vec2f(0.0, 1.0);
-    let x00 = mix(random3(i).x, random3(i + e.yxx).x, u.x);
-    let x10 = mix(random3(i + e.xyx).x, random3(i + e.yyx).x, u.x);
-    let x01 = mix(random3(i + e.xxy).x, random3(i + e.yxy).x, u.x);
-    let x11 = mix(random3(i + e.xyy).x, random3(i + e.yyy).x, u.x);
+    let e = vec2i(0, 1);
+    let x00 = mix(random3(vec3f(i)).x, random3(vec3f(i + e.yxx)).x, u.x);
+    let x10 = mix(random3(vec3f(i + e.xyx)).x, random3(vec3f(i + e.yyx)).x, u.x);
+    let x01 = mix(random3(vec3f(i + e.xxy)).x, random3(vec3f(i + e.yxy)).x, u.x);
+    let x11 = mix(random3(vec3f(i + e.xyy)).x, random3(vec3f(i + e.yyy)).x, u.x);
     return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
 }
 
@@ -117,7 +121,7 @@ fn ground_blotches(rel: vec3f, per_metre: f32) -> f32 {
         var cell = i + o;
         cell -= floor(cell / period) * period;
         let w = mix(1.0 - u, u, o);
-        sum += random3(cell + 0.5).x * w.x * w.y * w.z;
+        sum += random3(vec3f(vec3i(cell * 2.0) + 1) * 0.5).x * w.x * w.y * w.z;
     }
     return sum;
 }
@@ -237,7 +241,16 @@ fn weather_read(dir: vec3f) -> vec4f {
     let whole = floor(at);
     let part = at - whole;
     let eased = part * part * part * (part * (part * 6.0 - 15.0) + 10.0);
-    return textureSampleLevel(weather_map, weather_look, (whole + eased + 0.5) / size, 0.0);
+    let own = textureSampleLevel(weather_map, weather_look, (whole + eased + 0.5) / size, 0.0);
+    if (g.fall.y < 0.5) { return own; }
+    // A weather that was asked for, over some hundred kilometres around the
+    // camera: clear, rain, thunderstorm, snow.
+    var asked = vec4f(0.03, 0.0, own.z, 0.0);
+    if (g.fall.y > 3.5) { asked = vec4f(0.97, 0.80, own.z, 0.75); }
+    else if (g.fall.y > 2.5) { asked = vec4f(0.99, 1.0, 0.45, 1.0); }
+    else if (g.fall.y > 1.5) { asked = vec4f(0.97, 0.80, own.z, 0.70); }
+    let near = dot(dir, normalize(-g.center.xyz));
+    return mix(own, asked, smoothstep(0.9988, 0.9997, near));
 }
 
 // The wind of the weather over a place, in m/s.
@@ -903,8 +916,11 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         let mark = g.heights.x * 0.8 - in.tide;
         let damp = sand * (1.0 - steep) * (1.0 - smoothstep(mark - 0.05, mark + 0.12, in.height));
         land = mix(land, mix(WET_SAND * 1.35, vec3f(0.030, 0.042, 0.026), 0.35 * ground_blotches(in.still, 0.6)), damp * 0.8);
+        let even_ground = 1.0 - smoothstep(0.02, 0.10, slope);
+        land = wet_ground(land, in.still, up, even_ground); // see falling.wgsl
         // What glows by itself shows when it is dark.
         color = land * lamps;
+        color = puddles(color, in.still, up, to_eye, even_ground, distance);
         if (pool > 0.0) {
             // Pools are liquid: the same surface as the sea's, by their kind.
             color = mix(color, pool_color(pool_liquid, in.still, up, to_eye, footprint, light), pool * (1.0 - smoothstep(0.8, 3.0, footprint)));
@@ -952,6 +968,8 @@ fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32
     // Clouds between the eye and the ground.
     let cloud = clouds(-g.center.xyz, -to_eye, distance);
     color = color * (1.0 - cloud.a) + cloud.rgb;
+    let rain = curtain(-to_eye, distance);
+    color = color * (1.0 - rain.a) + rain.rgb;
     return min(color, vec3f(60.0));
 }
 
@@ -1273,5 +1291,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     // Clouds against the sky.
     let cloud = clouds(-c, dir, 1.0e9);
     color = color * (1.0 - cloud.a) + cloud.rgb;
+    let rain = curtain(dir, 6.0e4); // see falling.wgsl
+    color = color * (1.0 - rain.a) + rain.rgb;
     return vec4f(min(color, vec3f(60.0)), 1.0);
 }

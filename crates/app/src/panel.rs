@@ -96,6 +96,9 @@ pub struct Controls {
     pub sun_eclipse: bool,
     pub moon_eclipse: bool,
     pub telescope: bool,
+    /// The weather asked for around the camera.
+    pub asked: tc_render::Asked,
+    pub storm_watch: bool,
     /// Which art direction for colour and light.
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
@@ -217,6 +220,22 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ));
                     ui.label(format!("Below: {biome}"));
                     ui.label(weather);
+                    ui.horizontal(|ui| {
+                        let name = tc_render::Asked::ALL
+                            .iter()
+                            .find(|a| a.0 == c.asked)
+                            .map_or("", |a| a.1);
+                        egui::ComboBox::from_label("Weather here")
+                            .selected_text(name)
+                            .show_ui(ui, |ui| {
+                                for (asked, name) in tc_render::Asked::ALL {
+                                    ui.selectable_value(&mut c.asked, asked, name);
+                                }
+                            });
+                        if ui.button("Go to the nearest storm").clicked() {
+                            c.storm_watch = true;
+                        }
+                    });
                     ui.label(match spacing {
                         Some(s) => format!("Ground below: a point every {}", distance(s)),
                         None => "Ground below: being made".into(),

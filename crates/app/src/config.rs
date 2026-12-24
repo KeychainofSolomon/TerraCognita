@@ -121,6 +121,7 @@ pub struct Ground {
 #[serde(deny_unknown_fields)]
 pub struct Weather {
     pub clouds: f32,
+    pub rain: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]

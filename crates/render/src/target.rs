@@ -245,6 +245,12 @@ pub(crate) enum Drawn {
     /// Plants, second pass: their colours, only where a plant is the
     /// nearest thing. So no pixel is coloured that is then hidden.
     PlantColours,
+    /// Rain and snow: laid over what lies behind, thinly.
+    Veil,
+    /// Lightning: its light is added.
+    Light,
+    /// A flash: what is there already becomes brighter by a share.
+    Flash,
 }
 
 /// A pipeline for the ground, the sky behind it, or plants.
@@ -258,8 +264,21 @@ pub(crate) fn pipeline(
     drawn: Drawn,
 ) -> wgpu::RenderPipeline {
     let sky = drawn == Drawn::Sky;
-    // Cards of foliage are seen from both sides.
-    let both_sides = matches!(drawn, Drawn::PlantOutlines | Drawn::PlantColours);
+    let falling = matches!(drawn, Drawn::Veil | Drawn::Light | Drawn::Flash);
+    // Cards of foliage are seen from both sides, and so is what falls.
+    let both_sides = falling || matches!(drawn, Drawn::PlantOutlines | Drawn::PlantColours);
+    let blend = |src_factor, dst_factor| {
+        let part = wgpu::BlendComponent {
+            src_factor,
+            dst_factor,
+            operation: wgpu::BlendOperation::Add,
+        };
+        Some(wgpu::BlendState {
+            color: part,
+            alpha: part,
+        })
+    };
+    use wgpu::BlendFactor as F;
     gpu.device
         .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(fs),
@@ -276,11 +295,12 @@ pub(crate) fn pipeline(
             },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
-                depth_write_enabled: Some(!sky && drawn != Drawn::PlantColours),
+                depth_write_enabled: Some(!sky && !falling && drawn != Drawn::PlantColours),
                 // Reversed depth: larger is closer. The sky passes only where nothing was drawn.
                 depth_compare: Some(match drawn {
                     Drawn::Sky => wgpu::CompareFunction::GreaterEqual,
                     Drawn::PlantColours => wgpu::CompareFunction::Equal,
+                    Drawn::Flash => wgpu::CompareFunction::Always,
                     _ => wgpu::CompareFunction::Greater,
                 }),
                 stencil: Default::default(),
@@ -296,9 +316,17 @@ pub(crate) fn pipeline(
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: None,
+                    blend: match drawn {
+                        Drawn::Veil => blend(F::SrcAlpha, F::OneMinusSrcAlpha),
+                        Drawn::Light => blend(F::One, F::One),
+                        Drawn::Flash => blend(F::Dst, F::One),
+                        _ => None,
+                    },
                     write_mask: if drawn == Drawn::PlantOutlines {
                         wgpu::ColorWrites::empty()
+                    } else if falling {
+                        // What the scene keeps beside its colour stays.
+                        wgpu::ColorWrites::COLOR
                     } else {
                         wgpu::ColorWrites::ALL
                     },

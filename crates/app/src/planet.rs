@@ -5,6 +5,7 @@ use crate::config::Terrain;
 use glam::DVec3;
 use std::collections::HashMap;
 use tc_coords::{LocalFrame, WorldPos};
+use tc_render::Asked;
 use tc_render::{
     Conditions, DrawPatch, Gpu, GroundPoint, MoonView, PatchSlot, PatchVertex, PlanetRenderer,
     PlantInstance, PlantShapes, RubbleView, SeaWave, wgpu,
@@ -51,6 +52,10 @@ pub struct PlanetWorld {
     pub weather: Weather,
     /// How cloudy: 1 as on Earth, 0 for none.
     pub clouds: f32,
+    /// How much falls from the clouds: 1 as nature has it, 0 for none.
+    pub rain: f32,
+    /// The weather asked for around the camera.
+    pub asked: Asked,
     /// The art direction for colour and light: one of `tc_render::LOOKS`.
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
@@ -181,6 +186,8 @@ impl PlanetWorld {
         let mut world = Self {
             weather,
             clouds: 1.0,
+            rain: 1.0,
+            asked: Asked::default(),
             planet: planet.clone(),
             sun,
             heavens,
@@ -426,6 +433,7 @@ impl PlanetWorld {
             sky_size: self.sky_size as f32,
             squares: self.squares,
             weather: self.weather_view(),
+            fall: self.fall(camera),
             moons,
             rubble: RubbleView {
                 axis: self.sky.orbit_axis.as_vec3(),
@@ -446,10 +454,7 @@ impl PlanetWorld {
             waves,
             wind: self.wind as f32,
             seconds: self.time.rem_euclid(4096.0) as f32,
-            breeze: self
-                .weather
-                .wind(up, &self.weather.storms(self.clock))
-                .as_vec3(),
+            breeze: self.breeze(up).as_vec3(),
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
         }
@@ -471,6 +476,79 @@ impl PlanetWorld {
                 .map(|s| (s.towards.as_vec3(), s.size as f32))
                 .collect(),
         }
+    }
+
+    /// The wind along the ground at a place, in m/s.
+    fn breeze(&self, up: DVec3) -> DVec3 {
+        let wind = self.weather.wind(up, &self.weather.storms(self.clock));
+        // A thunderstorm that was asked for brings its own wind.
+        if self.asked == Asked::Thunderstorm && wind.length() < 13.0 {
+            return wind.try_normalize().unwrap_or(DVec3::Y.cross(up)) * 13.0;
+        }
+        wind
+    }
+
+    /// What falls around a camera, and as what.
+    fn fall(&self, camera: WorldPos) -> tc_render::FallView {
+        let up = camera.0.normalize();
+        let height = (camera.0.length() - self.planet.radius).max(0.0);
+        let here = tc_worldgen::biome::climate(up.as_vec3(), height as f32);
+        // In deserts little of what falls reaches the ground.
+        let dry = (here.rain / 0.22).clamp(0.0, 1.0);
+        let asked = self.asked != Asked::AsItComes;
+        tc_render::FallView {
+            strength: self.rain * if asked { 1.0 } else { dry },
+            asked: self.asked,
+            warmth: match self.asked {
+                Asked::Snow => here.warmth.min(-4.0),
+                Asked::Rain | Asked::Thunderstorm => here.warmth.max(12.0),
+                _ => here.warmth,
+            },
+        }
+    }
+
+    /// A place on land where it rains or snows hard, inside the nearest storm
+    /// that has one; and the weather that it reads for this.
+    pub fn storm_watch(&self, gpu: &Gpu, pos: WorldPos) -> Option<Camera> {
+        let up = pos.0.normalize();
+        let map = self.renderer.weather_sheet(gpu);
+        let mut storms = self.weather.storms(self.clock);
+        storms.retain(|s| s.strength > 0.4);
+        storms.sort_by(|a, b| {
+            a.center
+                .angle_between(up)
+                .total_cmp(&b.center.angle_between(up))
+        });
+        let spot = storms.iter().find_map(|storm| {
+            let frame = LocalFrame::on_sphere(storm.center, self.planet.radius);
+            let reach = storm.radius / self.planet.radius;
+            (0..600)
+                .map(|i| {
+                    // Evenly spread over the storm, like seeds in a sunflower.
+                    let (turn, out) = (f64::from(i) * 2.39996, (f64::from(i) / 600.0).sqrt());
+                    (storm.center
+                        + (frame.east * turn.cos() + frame.north * turn.sin()) * reach * out)
+                        .normalize()
+                })
+                .filter(|d| map.falls(d.as_vec3()) > 0.85)
+                .filter_map(|d| {
+                    let height = self.true_height(d);
+                    let here = tc_worldgen::biome::climate(d.as_vec3(), height as f32);
+                    // Open country, where the sky can be seen, but no desert.
+                    (height > 5.0 && here.rain > 0.2).then_some((d, here.rain))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(d, _)| d)
+        })?;
+        let frame = LocalFrame::on_sphere(spot, self.planet.radius);
+        let height = self.true_height(spot) + EYE_HEIGHT;
+        Some(Camera::new(
+            &frame,
+            frame.at(0.0, 0.0, height),
+            0.0,
+            6.0,
+            5.0,
+        ))
     }
 
     /// The weather now, for drawing.

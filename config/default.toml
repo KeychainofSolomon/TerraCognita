@@ -70,6 +70,8 @@ squares = 180
 # How cloudy the world is. 1: about as cloudy as Earth. 0: no clouds.
 # Wind belts and the size of storms follow from day_hours under [time].
 clouds = 1.0
+# How much rain and snow falls from them. 1: as nature has it. 0: none.
+rain = 1.0
 
 [moon]
 # The old moon, before it came apart. What is left of it are four lesser moons.

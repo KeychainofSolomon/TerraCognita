@@ -35,7 +35,7 @@ pub const SEA_SHARE: f64 = 0.25;
 
 /// After the journey the camera stands still and one thing at a time is left
 /// out. The difference from the first line is what that thing costs.
-pub const COSTS: [&str; 7] = [
+pub const COSTS: [&str; 8] = [
     "Everything",
     "Without clouds",
     "Without air",
@@ -43,6 +43,7 @@ pub const COSTS: [&str; 7] = [
     "Without glow",
     "Every pixel, not 448 lines",
     "Without plants",
+    "In a thunderstorm",
 ];
 pub const COST_SECONDS: f64 = 2.0;
 /// Not counted at the start of each: the card reports its times a few frames late.
@@ -62,6 +63,10 @@ pub fn leave_out(world: &mut PlanetWorld, i: Option<usize>, usual: tc_render::Ex
         air: i == Some(2),
         ground: i == Some(3),
         plants: i == Some(6),
+    };
+    world.asked = match i {
+        Some(7) => tc_render::Asked::Thunderstorm,
+        _ => tc_render::Asked::AsItComes,
     };
     world.exposure = usual;
     if i == Some(4) {
@@ -236,6 +241,7 @@ pub fn trial(gpu: &Gpu, config: &Config) -> String {
     );
     world.squares = config.ground.squares;
     world.clouds = config.weather.clouds;
+    world.rain = config.weather.rain;
     world.exposure = config.exposure();
     world.look = tc_render::RETRO[0].look;
     world.retro = Some(0);

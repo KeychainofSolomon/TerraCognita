@@ -42,6 +42,10 @@ The old moon came apart long ago. Four lesser moons are left:
   the far moon     small, of cracked ice, on a tilted path of its own
 Look at them with the telescope (Z). The panel says where each one is.
 
+It rains and snows where the clouds are thickest, and storms bring lightning.
+In the panel, "Weather here" makes any weather at once, and "Go to the nearest
+storm" takes you into a real one.
+
 The sea rises and falls with the moons, up to four metres when they
 stand in line. On a beach, speed time up and
 watch the waterline move.

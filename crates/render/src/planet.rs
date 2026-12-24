@@ -186,6 +186,7 @@ struct Globals {
     /// Sunlight on the ground for each height of the sun, then sky light.
     day: [Vec4; 64],
     /// The wind along the ground at the camera, in m/s; w: its speed.
+    fall: Vec4,
     breeze: Vec4,
     look: [Vec4; 8],
     moons: [[Vec4; 5]; MAX_MOONS],
@@ -194,6 +195,10 @@ struct Globals {
 
 const MAX_WAVES: usize = 72;
 const MAX_MOONS: usize = 4;
+/// Drops or flakes around the eye at most.
+const DROPS: u32 = 16000;
+/// A glow, 26 pieces of trunk and 4 twigs of 7 pieces.
+const BOLT_CORNERS: u32 = 6 * (1 + 26 + 28);
 /// Bytes kept for the tables; they take about a tenth of it.
 const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
@@ -298,6 +303,8 @@ pub struct Conditions {
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
     pub weather: crate::weather::WeatherView,
+    /// Rain and snow.
+    pub fall: crate::FallView,
     /// The ground's pattern is made of squares; so many fit into the height of the picture.
     pub squares: f32,
     /// Greatest first.
@@ -620,6 +627,9 @@ struct Pipelines {
     plants: wgpu::RenderPipeline,
     /// The same plants, drawn first without colour: see [`Drawn::PlantOutlines`].
     plant_outlines: wgpu::RenderPipeline,
+    drops: wgpu::RenderPipeline,
+    bolts: wgpu::RenderPipeline,
+    flash: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
@@ -638,6 +648,7 @@ impl Pipelines {
             include_str!("clouds.wgsl"),
             include_str!("sun.wgsl"),
             include_str!("moons.wgsl"),
+            include_str!("falling.wgsl"),
         ]
         .join("\n");
         let checks = wgpu::ShaderRuntimeChecks {
@@ -686,9 +697,13 @@ impl Pipelines {
             let drawn = if sky { Drawn::Sky } else { Drawn::Solid };
             pipeline(gpu, light, layout, &module, stages, buffers, drawn)
         };
+        let falling = |stages, drawn| pipeline(gpu, light, layout, &module, stages, &[], drawn);
         Self {
             ground: make(("vs_ground", "fs_ground"), &buffers, false),
             sky: make(("vs_sky", "fs_sky"), &[], true),
+            drops: falling(("vs_drop", "fs_drop"), Drawn::Veil),
+            bolts: falling(("vs_bolt", "fs_bolt"), Drawn::Light),
+            flash: falling(("vs_flash", "fs_flash"), Drawn::Flash),
             plant_outlines: pipeline(
                 gpu,
                 light,
@@ -712,6 +727,11 @@ impl Pipelines {
 }
 
 impl PlanetRenderer {
+    /// The weather of the last picture, for the program to look at.
+    pub fn weather_sheet(&self, gpu: &Gpu) -> crate::WeatherSheet {
+        self.weather.read(gpu)
+    }
+
     /// Draws in another way from now on. The picture stays the same.
     pub fn set_way(&mut self, gpu: &Gpu, way: Way) {
         let (layout, plants) = &self.layouts;
@@ -1141,6 +1161,12 @@ impl PlanetRenderer {
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
             ticks: Vec4::new(conditions.seconds, conditions.plants_end, 0.0, 0.0),
+            fall: Vec4::new(
+                conditions.fall.strength,
+                f32::from(conditions.fall.asked as u8),
+                conditions.fall.warmth,
+                0.0,
+            ),
             breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
         };
@@ -1254,6 +1280,16 @@ impl PlanetRenderer {
             }
             pass.set_pipeline(&self.pipelines.sky);
             pass.draw(0..3, 0..1);
+            // What falls, over all the rest. Where nothing does, the card
+            // finds that out corner by corner and draws nothing.
+            if conditions.fall.strength > 0.0 && f64::from(globals.misc.x) < 30_000.0 {
+                pass.set_pipeline(&self.pipelines.bolts);
+                pass.draw(0..BOLT_CORNERS, 0..27);
+                pass.set_pipeline(&self.pipelines.drops);
+                pass.draw(0..6, 0..DROPS);
+                pass.set_pipeline(&self.pipelines.flash);
+                pass.draw(0..3, 0..1);
+            }
         }
         let first = match (&small, &self.retro.small) {
             (Some(_), Some((_, view, _))) => view,

@@ -154,6 +154,7 @@ pub fn planet_screenshots(
     );
     world.squares = config.ground.squares;
     world.clouds = config.weather.clouds;
+    world.rain = config.weather.rain;
     world.exposure = config.exposure();
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();

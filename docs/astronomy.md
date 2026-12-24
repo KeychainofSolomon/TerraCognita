@@ -256,6 +256,35 @@ Longest single frames were 24 ms on Direct3D 12 and 30 ms on Vulkan: rare hitche
 
 **The main look is now the soft one**, 448 lines high: see `research/soft-look.md`. It holds a request for the planetary line: rivers, cliffs and canyons.
 
+## Weather
+
+Given to this line by the owner on 24 December 2026: "i dare say weather is also your ballpark, so maybe we could get our first weather effects through you into the engine".
+
+**Built, 24 December 2026**: rain, snow, lightning, wet ground (`falling.wgsl`).
+
+- **Where.** The weather map says, in its last channel: in the heart of a mass of cloud, and around the middle of a storm. Nothing else decides it. At three moments it fell on 11 to 12% of the world; a test holds it between 5 and 16%. On Earth it is roughly a tenth. Within a wet region it comes in showers some kilometres wide. In deserts little arrives.
+- **Rain or snow** follows from the warmth at the camera, so it is one or the other for all that is in sight. Rain on the plain and snow on the peak above it, in one picture, is not told.
+- **Three distances.** Up to 16,000 drops or flakes around the eye, in a box that repeats; a grey curtain further off, which hides far land; wet, darker ground with puddles, and rings in them. Flakes leave a thin cover on flat ground, which is gone when the snow stops: nothing is remembered.
+- **Wind** bends the paths. They are told by height, not by time, so a change of wind makes nothing jump.
+- **Clouds** close and darken where it rains hard.
+- **Lightning** where it is warm and rains hardest: cells of 8 km, each with its own moments. A bolt with twigs, a glow in the cloud, and the whole picture brighter by a share.
+- **In the panel:** "Weather here" asks for clear sky, rain, a thunderstorm or snow for some hundred kilometres around, whatever the world would have; "Go to the nearest storm" finds a place on land where it rains hard now. For that the program reads the map back from the card, once.
+- `[weather] rain` in the settings; 0 switches it all off.
+
+**Cost, on a software renderer at 1280 x 720:** in dry weather too little to tell from chance (between 1% less and 8% more in two runs), in a thunderstorm a quarter more. The benchmark has a line "In a thunderstorm". Not measured on the development PC.
+
+**Weak, or missing.** Rain falls through roofs of leaves. No sound, no thunder. Lightning throws no shadows, and lights up all alike, however far from it. Trees and grass do not get wet or white. No splashes. Not seen in motion.
+
+**The ring of rubble** is now a belt, as the owner asked: three lanes with darker gaps, clumps, and larger rocks that glint as they tumble.
+
+**Straight edges.** `blotches` and `ground_blotches`, in `planet.wgsl` and `weather.wgsl`, now count corners in whole numbers, as the lighting line advised. The numbers are the same; the fault never showed here, so whether it is gone can only be seen on the owner's card.
+
+**For the lighting line, when joining.** What falls is drawn after the sky, writes colour only and leaves the alpha of the scene alone. `curtain` in `fs_sky` and `through_air` is a haze of its own beside your mist. `clouds.wgsl` reads `weather_read` instead of `weather_at`, for its last channel. If the map of what stands overhead is at hand, `vs_drop` is the place to stop rain under trees.
+
+## Walking on the moons
+
+Asked on 24 December 2026: "the moons should all be viewable from the ground, you should be able to walk on them". Agreed as a goal; nothing built. The land of the planet already takes any radius and gravity, but the program holds one world only. Order: the follower first, since it has neither air, water nor plants; then the others. The land must match the face seen from below, and the moons, drawn four times too large, must shrink to their true size on the way there.
+
 ## Order of work
 
 1. Real brightness, then real air. *(Built.)*

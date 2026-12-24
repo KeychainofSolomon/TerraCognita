@@ -404,6 +404,7 @@ impl State {
         );
         planet.squares = config.ground.squares;
         planet.clouds = config.weather.clouds;
+        planet.rain = config.weather.rain;
         planet.exposure = config.exposure();
         let world = WorldKind::Planet;
         let camera = match world {
@@ -436,6 +437,8 @@ impl State {
                 sun_eclipse: false,
                 moon_eclipse: false,
                 telescope: false,
+                asked: Default::default(),
+                storm_watch: false,
                 // The soft look is the main one.
                 look: tc_render::RETRO[0].look,
                 retro: Some(0),
@@ -831,6 +834,9 @@ impl State {
         self.planet.wind = self.controls.wind;
         self.planet.look = self.controls.look;
         self.planet.retro = self.controls.retro;
+        if self.benchmark.is_none() {
+            self.planet.asked = self.controls.asked;
+        }
         if self.controls.world != self.world {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);
@@ -856,6 +862,17 @@ impl State {
                     camera
                 }
                 WorldKind::Planet => self.planet.viewpoints[i].camera.clone(),
+            };
+        }
+        if std::mem::take(&mut self.controls.storm_watch) {
+            self.controls.asked = Default::default();
+            self.controls.note = match self.planet.storm_watch(&self.gpu, self.camera.pos) {
+                Some(camera) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    "Inside the nearest storm".into()
+                }
+                None => "No storm rains on land just now. Try a day later".into(),
             };
         }
         let skip = std::mem::take(&mut self.controls.skip);
