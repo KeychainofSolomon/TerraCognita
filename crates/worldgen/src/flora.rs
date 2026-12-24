@@ -98,6 +98,25 @@ pub enum Build {
     Cane,
 }
 
+/// The form of a fungus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// The one fungus the world has had from the start, of fixed shape.
+    Plain,
+    /// A cap on a stalk. Its crown is: half the cap's width in its own
+    /// heights; how far the cap's middle stands over its rim, or below it
+    /// for a funnel; and the share of its height that is stalk.
+    Dome,
+    /// Shelves on a trunk, as many as it has stems.
+    Bracket,
+    /// A ball on the ground, or a crust if it is flat.
+    Ball,
+    /// Fingers from one foot, as many as it has stems.
+    Club,
+    /// One trunk with a blunt top and no cap.
+    Column,
+}
+
 /// The pictures in the leaf texture: sixteen places, four by four, all taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Picture {
@@ -201,6 +220,9 @@ pub struct Kind {
     pub climbs: bool,
     /// How full its crown is, against a usual one.
     pub dense: f32,
+    /// A fungus: its form. Its cap has the colour `foliage`, taken as it
+    /// is, and its stalk the colour `bark`.
+    pub form: Form,
 }
 
 const TREE: Kind = Kind {
@@ -231,6 +253,7 @@ const TREE: Kind = Kind {
     feet: Feet::Dry,
     climbs: false,
     dense: 1.0,
+    form: Form::Plain,
 };
 
 /// Lives in the open.
@@ -1886,6 +1909,142 @@ fn cap(dice: &mut Dice) -> (Shape, Shape) {
     (shape, simple)
 }
 
+/// Rings about an upright line, joined into a skin: each ring is its
+/// radius and its height over `foot`. `sweep` is how far round they go.
+fn lathe(
+    shape: &mut Shape,
+    foot: Vec3,
+    rings: &[(f32, f32)],
+    sweep: f32,
+    part: f32,
+    dice: &mut Dice,
+) {
+    let sides = 7usize;
+    let whole = sweep > 6.0;
+    let points = if whole { sides } else { sides + 1 };
+    let inside = foot + Vec3::Y * rings.iter().map(|r| r.1).sum::<f32>() / rings.len() as f32;
+    let turn = dice.between(0.0, std::f32::consts::TAU);
+    let wobble: Vec<f32> = (0..points).map(|_| dice.between(0.9, 1.1)).collect();
+    let mut last: Vec<u16> = Vec::new();
+    for (radius, lift) in rings {
+        let ring: Vec<u16> = (0..points)
+            .map(|k| {
+                let angle = turn + sweep * k as f32 / sides as f32;
+                let out = Vec3::new(angle.cos(), 0.0, angle.sin()) * radius.max(0.001) * wobble[k];
+                shape.corner(foot + out + Vec3::Y * *lift, part)
+            })
+            .collect();
+        if !last.is_empty() {
+            let spans = if whole { points } else { points - 1 };
+            for k in 0..spans {
+                let next = (k + 1) % points;
+                shape.triangle(last[k], last[next], ring[next], inside);
+                shape.triangle(last[k], ring[next], ring[k], inside);
+            }
+        }
+        last = ring;
+    }
+}
+
+/// A fungus of any form but the plain one.
+fn fungus(kind: &Kind, dice: &mut Dice) -> Shape {
+    use std::f32::consts::{PI, TAU};
+    let (wide, rise, stalk) = kind.crown;
+    let thick = 0.5 / kind.slender;
+    let mut shape = Shape::tinted(kind.bark);
+    let part = 1.0 + dice.roll() * 0.99;
+    let many = usize::from(kind.stems.max(1));
+    match kind.form {
+        Form::Plain | Form::Dome => {
+            for k in 0..many {
+                let turn = TAU * k as f32 / many as f32 + dice.between(-0.3, 0.3);
+                let apart = if many > 1 { wide * 0.9 } else { 0.0 };
+                let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * apart * dice.between(0.4, 1.0);
+                let size = if k == 0 { 1.0 } else { dice.between(0.45, 0.9) };
+                let lean = Vec3::new(dice.between(-0.1, 0.1), 0.0, dice.between(-0.1, 0.1));
+                let head = foot + (Vec3::Y * stalk + lean * stalk) * size;
+                shape.tint = kind.bark;
+                shape.stem(foot, head, (thick * 1.4 * size, thick * size), 5, 0.0);
+                shape.tint = kind.foliage;
+                let w = wide * size;
+                let rings: Vec<(f32, f32)> = if rise >= 0.0 {
+                    let r = rise * size;
+                    vec![
+                        (thick, -0.01),
+                        (w, 0.0),
+                        (w * 0.86, r * 0.5),
+                        (w * 0.5, r * 0.87),
+                        (0.0, r),
+                    ]
+                } else {
+                    let r = -rise * size;
+                    vec![
+                        (thick, 0.0),
+                        (w * 0.6, r * 0.55),
+                        (w, r),
+                        (w * 0.55, r * 0.6),
+                        (0.0, r * 0.15),
+                    ]
+                };
+                lathe(&mut shape, head, &rings, TAU, part, dice);
+            }
+        }
+        Form::Bracket => {
+            shape.tint = kind.foliage;
+            for k in 0..many {
+                let at = Vec3::Y * (0.15 + 0.85 * k as f32 / many as f32);
+                let w = wide * dice.between(0.6, 1.0);
+                let rings = [
+                    (0.0, 0.05),
+                    (w * 0.6, 0.03),
+                    (w, 0.0),
+                    (w * 0.5, -0.07),
+                    (0.0, -0.1),
+                ];
+                lathe(&mut shape, at, &rings, PI, part, dice);
+            }
+        }
+        Form::Ball => {
+            shape.tint = kind.foliage;
+            let rings: Vec<(f32, f32)> = (0..=4)
+                .map(|k| {
+                    let a = PI * k as f32 / 4.0;
+                    (wide * a.sin(), rise * 0.5 * (1.0 - a.cos()))
+                })
+                .collect();
+            lathe(&mut shape, Vec3::ZERO, &rings, TAU, part, dice);
+        }
+        Form::Club => {
+            shape.tint = kind.foliage;
+            for k in 0..many {
+                let turn = 2.4 * k as f32 + dice.between(-0.3, 0.3);
+                let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+                let tall = if k == 0 { 1.0 } else { dice.between(0.5, 0.95) };
+                let top = out * wide * dice.between(0.2, 1.0) + Vec3::Y * tall;
+                let knee = top * 0.5 - out * wide * 0.1;
+                shape.stem(out * thick, knee, (thick, thick * 0.9), 4, part);
+                shape.stem(knee, top, (thick * 0.9, thick * 0.35), 4, part);
+            }
+        }
+        Form::Column => {
+            shape.tint = kind.foliage;
+            let lean = Vec3::new(dice.between(-0.04, 0.04), 0.0, dice.between(-0.04, 0.04));
+            let rings: Vec<(f32, f32)> = [
+                (1.25, 0.0),
+                (1.0, 0.06),
+                (0.92, 0.4),
+                (0.8, 0.75),
+                (0.62, 0.93),
+                (0.0, 1.0),
+            ]
+            .map(|(r, h): (f32, f32)| (thick * r, h))
+            .to_vec();
+            lathe(&mut shape, lean, &rings, TAU, part, dice);
+        }
+    }
+    shape
+}
+
 /// A tuft: blades or leaves from one foot, and flowers above them.
 fn tuft(kind: &Kind, dice: &mut Dice) -> Shape {
     let mut shape = Shape::tinted(kind.foliage);
@@ -2138,7 +2297,8 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
     let mut dice = Dice(mix(0xf10a ^ row << 8 ^ variant as u64));
     let open = variant == 0 && kind.storey == Storey::Canopy;
     let (mut full, mut simple) = match kind.build {
-        Build::Cap => cap(&mut dice),
+        Build::Cap if kind.form == Form::Plain => cap(&mut dice),
+        Build::Cap => twice(fungus(kind, &mut dice)),
         Build::Whorled => whorled(kind, &mut dice),
         // Low plants are only ever seen from near: one form.
         Build::Tuft => twice(tuft(kind, &mut dice)),

@@ -7,7 +7,7 @@
 //! own grower makes for it.
 
 use std::fmt::Write as _;
-use tc_worldgen::descent::{History, Lineage, Member, invented};
+use tc_worldgen::descent::{History, Lineage, Member, fungi, invented};
 use tc_worldgen::flora::{Build, LEAF_TEXTURE, Shape, Storey, grow, leaf_texture};
 
 struct Sprite {
@@ -113,7 +113,12 @@ fn draw(m: &Member, shape: &Shape, leaves: &[u8], high: usize) -> Sprite {
                     } else {
                         tint
                     };
-                    own.map(|c| c * lit)
+                    if m.glows && part >= 1.0 {
+                        // Its own light, as it shows in the dark.
+                        [0.25 + own[0] * 0.3, 0.85, 0.45 + own[2] * 0.3]
+                    } else {
+                        own.map(|c| c * lit)
+                    }
                 } else {
                     let u = w0 * c[0].on_card[0] + w1 * c[1].on_card[0] + w2 * c[2].on_card[0];
                     let v = w0 * c[0].on_card[1] + w1 * c[1].on_card[1] + w2 * c[2].on_card[1];
@@ -128,7 +133,10 @@ fn draw(m: &Member, shape: &Shape, leaves: &[u8], high: usize) -> Sprite {
                     let shade = 0.45 + 0.85 * f32::from(texel[0]) / 255.0;
                     // Higher leaves get more of the light.
                     let height = 0.7 + 0.45 * (1.0 - py / high as f32);
-                    if part < 5.0 {
+                    if let Some(pale) = m.pale {
+                        // No green: the colour it has instead.
+                        pale.map(|c| c * 0.5 * shade)
+                    } else if part < 5.0 {
                         [0, 1, 2].map(|k| green[k] * tint[k] * shade * height * 1.25)
                     } else {
                         tint.map(|c| c * 0.55 * shade)
@@ -183,6 +191,9 @@ fn base64(bytes: &[u8]) -> String {
 
 /// Pixels a kind's picture is tall when it is made.
 fn made_tall(m: &Member) -> usize {
+    if m.fungus {
+        return (30.0 + 26.0 * (m.kind.tallest * 100.0).log10().max(0.0)) as usize;
+    }
     match m.kind.storey {
         Storey::Giant => 170,
         Storey::Canopy => 130,
@@ -200,12 +211,21 @@ fn family(name: &str) -> &str {
 /// Kinds side by side, each band of sizes to its own scale.
 fn lineup(page: &mut String, tree: &Lineage, sprites: &[Sprite], who: &[usize]) {
     // The name of a band, kinds up to this many metres, and the pixels its tallest gets.
-    let bands: [(&str, f32, f32); 4] = [
-        ("Mats and carpets", 0.3, 70.0),
-        ("Herbs", 2.5, 170.0),
-        ("Bushes, canes and small trees", 16.0, 230.0),
-        ("Trees", 1000.0, 330.0),
-    ];
+    let bands: [(&str, f32, f32); 4] = if tree.members[0].fungus {
+        [
+            ("Crusts and the smallest", 0.06, 40.0),
+            ("Up to the ankle", 0.3, 110.0),
+            ("Up to the knee and the hip", 1.6, 200.0),
+            ("Taller than a person", 1000.0, 300.0),
+        ]
+    } else {
+        [
+            ("Mats and carpets", 0.3, 70.0),
+            ("Herbs", 2.5, 170.0),
+            ("Bushes, canes and small trees", 16.0, 230.0),
+            ("Trees", 1000.0, 330.0),
+        ]
+    };
     let mut from = 0.0;
     for (name, upto, pixels) in bands {
         let mut here: Vec<usize> = who
@@ -257,7 +277,8 @@ fn lineup(page: &mut String, tree: &Lineage, sprites: &[Sprite], who: &[usize]) 
             let wide = high * s.wide as f32 / s.high as f32;
             let _ = write!(
                 page,
-                "<figure><img src='{}' style='height:{high:.0}px;width:{wide:.0}px'><figcaption><b>{}</b><br>{}</figcaption></figure>",
+                "<figure{}><img src='{}' style='height:{high:.0}px;width:{wide:.0}px'><figcaption><b>{}</b><br>{}</figcaption></figure>",
+                if m.glows { " class=glow" } else { "" },
                 s.data,
                 m.name,
                 m.describe()
@@ -277,7 +298,50 @@ fn colour_of(storey: Storey) -> &'static str {
     }
 }
 
-fn page(seed: u64, tree: &Lineage, sprites: &[Sprite], quiet: bool) -> String {
+/// A list of inventions and when each was made, and the family tree.
+fn descent(
+    page: &mut String,
+    tree: &Lineage,
+    sprites: &[Sprite],
+    table: &[(u16, &str, u16, f32)],
+    of: &str,
+) {
+    let today = tree.alive(0.0);
+    let _ = write!(page, "<h2>Inventions of the {of}</h2><ul>");
+    for (bit, name, _, _) in table {
+        let by: Vec<&Member> = tree.members.iter().filter(|m| m.gained == *bit).collect();
+        match by.first() {
+            Some(first) => {
+                let have = today
+                    .iter()
+                    .filter(|i| tree.members[**i].has & bit != 0)
+                    .count();
+                let _ = write!(
+                    page,
+                    "<li><b>{name}</b>: first by {} {:.0} million years ago; invented {} time{}; {have} of today's kinds have it</li>",
+                    first.name,
+                    first.since,
+                    by.len(),
+                    if by.len() == 1 { "" } else { "s" }
+                );
+            }
+            None => {
+                let _ = write!(page, "<li><b>{name}</b>: never invented on this world</li>");
+            }
+        }
+    }
+    page.push_str("</ul>");
+    family_tree(page, tree, sprites, table, of);
+}
+
+fn page(
+    seed: u64,
+    tree: &Lineage,
+    sprites: &[Sprite],
+    moulds: &Lineage,
+    mould_sprites: &[Sprite],
+    quiet: bool,
+) -> String {
     let today = tree.alive(0.0);
     let mut page = String::new();
     let _ = write!(
@@ -292,6 +356,7 @@ figure{{margin:0;display:flex;flex-direction:column;align-items:center;justify-c
 img,image{{image-rendering:pixelated}}
 figcaption{{font-size:11px;text-align:center;max-width:120px;color:#a89c80;margin-top:4px}}figcaption b{{color:#e6dcc2}}
 .bar{{width:5px;background:#d9cfb8;position:relative;margin-right:26px}}.bar span{{position:absolute;left:9px;bottom:0;font-size:11px;white-space:nowrap}}
+.glow img{{filter:drop-shadow(0 0 4px #7dffb4) drop-shadow(0 0 11px #2fd184)}}
 ul{{columns:2;max-width:1000px}}svg text{{font:11px Georgia,serif;fill:#cfc4a8}}
 </style><h1>Plant lab: world {seed}</h1>"
     );
@@ -325,31 +390,38 @@ ul{{columns:2;max-width:1000px}}svg text{{font:11px Georgia,serif;fill:#cfc4a8}}
         lineup(&mut page, tree, sprites, &before);
     }
 
-    page.push_str("<h2>Inventions</h2><ul>");
-    for (bit, name, _, _) in invented::ALL {
-        let by: Vec<&Member> = tree.members.iter().filter(|m| m.gained == bit).collect();
-        match by.first() {
-            Some(first) => {
-                let have = today
-                    .iter()
-                    .filter(|i| tree.members[**i].has & bit != 0)
-                    .count();
-                let _ = write!(
-                    page,
-                    "<li><b>{name}</b>: first by {} {:.0} million years ago; invented {} time{}; {have} of today's kinds have it</li>",
-                    first.name,
-                    first.since,
-                    by.len(),
-                    if by.len() == 1 { "" } else { "s" }
-                );
-            }
-            None => {
-                let _ = write!(page, "<li><b>{name}</b>: never invented on this world</li>");
-            }
-        }
-    }
-    page.push_str("</ul>");
+    let fungi_today = moulds.alive(0.0);
+    let glowing = fungi_today
+        .iter()
+        .filter(|i| moulds.members[**i].glows)
+        .count();
+    let _ = write!(
+        page,
+        "<h2>Fungi today</h2><p>{} kinds of fungus have lived here; {} live today, {} of them giving light at night. All descend from one crust on wet ground, <b>{}</b>. They follow the plants: wood, litter and trunks exist only where this world has trees.</p>",
+        moulds.members.len(),
+        fungi_today.len(),
+        glowing,
+        moulds.members[0].name
+    );
+    lineup(&mut page, moulds, mould_sprites, &fungi_today);
+    descent(&mut page, tree, sprites, &invented::ALL, "plants");
+    descent(
+        &mut page,
+        moulds,
+        mould_sprites,
+        &fungi::invented::ALL,
+        "fungi",
+    );
+    page
+}
 
+fn family_tree(
+    page: &mut String,
+    tree: &Lineage,
+    sprites: &[Sprite],
+    table: &[(u16, &str, u16, f32)],
+    of: &str,
+) {
     // The tree: one row a kind, in the order of descent.
     let mut children = vec![Vec::new(); tree.members.len()];
     for (i, m) in tree.members.iter().enumerate() {
@@ -373,7 +445,7 @@ ul{{columns:2;max-width:1000px}}svg text{{font:11px Georgia,serif;fill:#cfc4a8}}
     let tall = y(order.len()) + 10.0;
     let _ = write!(
         page,
-        "<h2>The family tree</h2><p>Left is long ago, right is today. A line is a kind, for as long as it lived; a cross marks where it died out. Colours: <span style='color:{}'>herbs</span>, <span style='color:{}'>bushes</span>, <span style='color:{}'>small trees</span>, <span style='color:{}'>trees</span>, <span style='color:{}'>giants</span>.</p><svg width=1480 height={tall:.0}>",
+        "<h2>The family tree of the {of}</h2><p>Left is long ago, right is today. A line is a kind, for as long as it lived; a cross marks where it died out. Colours: <span style='color:{}'>herbs</span>, <span style='color:{}'>bushes</span>, <span style='color:{}'>small trees</span>, <span style='color:{}'>trees</span>, <span style='color:{}'>giants</span>.</p><svg width=1480 height={tall:.0}>",
         colour_of(Storey::Herb),
         colour_of(Storey::Brush),
         colour_of(Storey::Under),
@@ -438,7 +510,8 @@ ul{{columns:2;max-width:1000px}}svg text{{font:11px Georgia,serif;fill:#cfc4a8}}
             yy - high + 6.0
         );
         let invented = if m.gained != 0 {
-            format!(" — invents {}", invented::name(m.gained))
+            let name = table.iter().find(|t| t.0 == m.gained).map_or("", |t| t.1);
+            format!(" — invents {name}")
         } else {
             String::new()
         };
@@ -453,7 +526,6 @@ ul{{columns:2;max-width:1000px}}svg text{{font:11px Georgia,serif;fill:#cfc4a8}}
         );
     }
     page.push_str("</svg>");
-    page
 }
 
 fn main() {
@@ -494,7 +566,27 @@ fn main() {
         );
         let name = format!("plant-lab-{seed}{}.html", if quiet { "-quiet" } else { "" });
         let path = out.join(name);
-        std::fs::write(&path, page(seed, &tree, &sprites, quiet)).expect("a page");
+        let moulds = Lineage::fungi(seed, &tree);
+        let mould_sprites: Vec<Sprite> = moulds
+            .members
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let shape = grow(&m.kind, 5000 + i as u64, 1).full;
+                draw(m, &shape, &leaves, made_tall(m))
+            })
+            .collect();
+        let mut fungal = std::collections::BTreeMap::new();
+        for i in moulds.alive(0.0) {
+            let m = &moulds.members[i];
+            let what = m.describe();
+            let what = what.split(',').next().unwrap_or("");
+            let form = what.split_once(' ').map_or(what, |w| w.1).to_string();
+            *fungal.entry(form).or_insert(0) += 1;
+        }
+        println!("  fungi: {} in all, today {fungal:?}", moulds.members.len());
+        let text = page(seed, &tree, &sprites, &moulds, &mould_sprites, quiet);
+        std::fs::write(&path, text).expect("a page");
         println!("  written to {}", path.display());
     }
 }

@@ -65,6 +65,62 @@ Checks: formatting, lints, the world generator's tests (66 and 5 passed).
 world with denser crowns, more spread in height, fewer gaps and truly dark
 places.
 
+## Branch `plant-lab`: fungi, glowing, and plants without green
+
+Asked for by the owner on 24 December 2026: "i want you to do the same for
+fungevolution btw", and "consider also the element of bioluminescence,
+phosphorescence, lack of chlorophyll, etc".
+
+Looked up: about 70 kinds of fungus are known to glow, all of them
+mushrooms that rot wood, most in wet tropical forest; the light is green,
+made mostly at night, and in at least one kind it draws insects that carry
+the spores, where under a canopy there is little wind to do it. Plants
+without green live off fungi in deep shade. Light stored and given back
+after dark (phosphorescence) is not known from plants or fungi; it is left
+out, and said so.
+
+**Plan.** Nothing in the world changes.
+
+| # | What | Where |
+|---|---|---|
+| 1 | The fungus grower takes numbers and has forms: cap on a stalk (dome or funnel), bracket, ball, club, column. The one existing fungus keeps its shape | `flora.rs`: `Form`, `fungus` |
+| 2 | A family tree of fungi that follows the plants of the same world: rotting wood, litter and living trunks exist only where that world has trees at that time; turf only where it has herbs. Inventions: a stalk, a cap, brackets, balls, glowing, great size. Columns as tall as trees can stand only where no trees are | `descent.rs` |
+| 3 | Plants gain one invention: living off fungi, in shade only. Such a plant has no green | `descent.rs` |
+| 4 | The page gains the fungi: today's, and their tree | `plant_lab.rs` |
+
+**Done when:** pages for several seeds show both; the same seed gives the
+same page; existing shapes unchanged; tests and lints pass.
+
+**Result.** Six worlds, as pages with plants and fungi.
+
+| Asked | Found |
+|---|---|
+| Do fungi come out as distinct things? | Yes: crusts, balls, fingers, caps and funnels on stalks, shelves, and columns. 35 to 40 kinds alive per world |
+| Do they follow the plants? | Yes, and it shows. World 1 got its first tree only 35 million years before today, has 20 plant kinds, and no shelf fungus at all; world 3, with trees for 240 million years, has 10 kinds of shelves. A test holds that nothing lives on wood, litter or trunks before the first tree |
+| Great size | Columns arose in four of six worlds and stand today in none: trees took their sky. Caps as tall as trees stand today in worlds 2, 4 and 6 (7 to 10 m), under trees, which is what the world's one existing fungus is |
+| Light | Invented in every world, between 340 and 50 million years before today; alive today in two of six, one kind each. Rare, as on Earth |
+| Plants without green | Arose in three of six worlds; alive today in one |
+| The same seed, the same page? | Yes |
+| Existing shapes | Unchanged: the same sum as before (`0x3c709f227d36730f`) |
+
+Checks: formatting, lints over the whole workspace, the world generator's
+tests.
+
+**Weak, and not checked.**
+- Adding plants without green changed the dice, so the plant worlds of
+  this run are not those of the run before. World 1 is now a poor, late
+  world. That is what a seed does, but it shows how much hangs on a few
+  early rolls: wood came 495 million years before today in the first run
+  and far later in this one.
+- Fungal inventions are made again and again (a cap 17 times in one
+  world). For fungi that is not wrong, but it makes the family names mean
+  less.
+- Yellow is too common among fungi: its rule is too wide.
+- Glow is drawn as a green halo on the page. What it does in the world's
+  night belongs to the lighting line, which already has a glowing fungus.
+- Phosphorescence is left out: it is not known from plants or fungi.
+- Nothing here stands in the world.
+
 ## Research: landforms and deep time
 
 `docs/research/landforms-and-deep-time.md`, asked for by the owner on 24

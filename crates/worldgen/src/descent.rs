@@ -25,6 +25,8 @@
 use crate::flora::{Build, Feet, Kind, Picture, Stand, Storey, share};
 use crate::seed::mix;
 
+pub mod fungi;
+
 /// What a line of plants has invented.
 pub mod invented {
     /// Leaves that stand up from the ground.
@@ -44,10 +46,13 @@ pub mod invented {
     pub const FLOAT: u16 = 1 << 7;
     /// Climbing other plants.
     pub const CLIMB: u16 = 1 << 8;
+    /// Living off the fungi of the forest floor, and no longer off light.
+    /// It is not drawn by lot like the others: see `Lineage::child`.
+    pub const THIEF: u16 = 1 << 9;
 
     /// Each invention: its name, what it needs first, and the chance that
     /// a child which could invent it does.
-    pub const ALL: [(u16, &str, u16, f32); 9] = [
+    pub const ALL: [(u16, &str, u16, f32); 10] = [
         (UPRIGHT, "standing leaves", 0, 0.30),
         (STEM, "a woody stem", UPRIGHT, 0.14),
         (WHORL, "whorls", STEM, 0.09),
@@ -57,6 +62,7 @@ pub mod invented {
         (BLADE, "blades", UPRIGHT, 0.03),
         (FLOAT, "floating leaves", UPRIGHT, 0.03),
         (CLIMB, "climbing", UPRIGHT, 0.03),
+        (THIEF, "living off fungi", UPRIGHT, 0.0),
     ];
 
     pub fn name(bit: u16) -> &'static str {
@@ -92,6 +98,13 @@ pub struct Member {
     pub sport: &'static str,
     /// The name of its bark, likewise.
     pub rind: &'static str,
+    /// It is a fungus. Then `light` is what it lives on, and `sport` the
+    /// name of its colour.
+    pub fungus: bool,
+    /// A fungus that gives light at night.
+    pub glows: bool,
+    /// A plant without green, and the colour it has instead.
+    pub pale: Option<[f32; 3]>,
 }
 
 /// Something that happens to all plants at once.
@@ -382,7 +395,17 @@ impl Member {
 
     /// In words: what it is.
     pub fn describe(&self) -> String {
+        if self.fungus {
+            return self.describe_fungus();
+        }
         let k = &self.kind;
+        if self.pale.is_some() {
+            return format!(
+                "ghost plant, {}, no green, {:.0} cm",
+                self.sport,
+                k.tallest * 100.0
+            );
+        }
         let leaf = match k.leaf {
             Picture::Broad => "broad leaves",
             Picture::Needle => "needles",
@@ -800,6 +823,9 @@ impl Lineage {
             light: 0,
             sport: "",
             rind: "",
+            fungus: false,
+            glows: false,
+            pale: None,
         };
         founder.kind.bloom = ([0.0; 3], 0.0);
         founder.kind.stems = 1;
@@ -930,6 +956,22 @@ impl Lineage {
         if (rank(place.storey) - rank(from.kind.storey)).abs() > 1 {
             return None;
         }
+        // What lives off fungi cannot go back into the light, nor grow up.
+        let ghostly = place.shaded && place.storey == Storey::Herb;
+        if from.pale.is_some() && !ghostly {
+            return None;
+        }
+        // On the forest floor a herb may give up its green and take what
+        // it needs from the fungi there.
+        let turns = from.pale.is_none()
+            && ghostly
+            && child.gained == 0
+            && child.has & UPRIGHT != 0
+            && dice.roll() < 0.05;
+        if turns {
+            child.has |= THIEF;
+            child.gained = THIEF;
+        }
         if child.gained == FLOAT {
             afloat(&mut child, dice);
             child.lives[2] = (0.1, WIDTHS[2].0);
@@ -944,6 +986,26 @@ impl Lineage {
                 dice.one_of(&can)
             };
             shape(&mut child, from, place.storey, build, dice);
+            if child.has & THIEF != 0 {
+                let k = &mut child.kind;
+                k.build = Build::Tuft;
+                k.leaf = Picture::Spike;
+                k.tallest = dice.between(0.08, 0.35);
+                k.crown = (dice.between(0.12, 0.25), 0.1, 0.95);
+                k.bloom = ([0.0; 3], 0.0);
+                if turns || dice.roll() < 0.15 {
+                    let (name, colour) = dice.one_of(&[
+                        ("white", [0.80, 0.78, 0.72]),
+                        ("pink", [0.80, 0.50, 0.52]),
+                        ("blood-red", [0.55, 0.07, 0.07]),
+                        ("waxy yellow", [0.80, 0.68, 0.25]),
+                        ("violet", [0.45, 0.30, 0.60]),
+                    ]);
+                    child.sport = name;
+                    child.pale = Some(colour);
+                }
+                child.light = 1;
+            }
         }
         child.vigour =
             (from.vigour * dice.near_one(0.18) * if child.gained != 0 { 1.12 } else { 1.0 })
