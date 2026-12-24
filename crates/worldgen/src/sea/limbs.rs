@@ -28,7 +28,9 @@
 //!   each with a sucker. Sea stars and urchins. It cannot carry weight in
 //!   air, which is why nothing of this kind ever left the sea.
 //! - **Arm.** Muscle against muscle, with no skeleton at all: an arm that
-//!   bends anywhere. Squids and octopuses made theirs from a snail's foot.
+//!   bends anywhere. Squids and octopuses made theirs from a snail's foot;
+//!   an elephant's trunk and a tail that grips are the same thing on a
+//!   body that has bones elsewhere.
 
 use glam::Vec2;
 
@@ -52,8 +54,12 @@ pub struct Hand {
     pub long: f32,
     /// From free fingers, 0, to one blade, 1.
     pub web: f32,
-    /// One finger stands against the others.
-    pub opposed: bool,
+    /// How many fingers stand against the rest, so that the hand closes
+    /// like tongs: none; one, a thumb; two, as a koala has; or half of
+    /// them, as a chameleon's and a parrot's foot are split.
+    pub against: u8,
+    /// A knob of the wrist grown out into a false thumb, as a panda's.
+    pub spur: bool,
     pub claw: Option<Claw>,
 }
 
@@ -253,7 +259,16 @@ impl Limb {
                 let fine = 0.25
                     + 0.2 * f32::from(h.joints.min(3)) / 3.0
                     + 0.3 * jointed
-                    + if h.opposed { 0.25 } else { 0.0 };
+                    + match h.against {
+                        0 => 0.0,
+                        // One against the rest pinches finely; more against
+                        // more clamps hard and less finely.
+                        1 => 0.25,
+                        _ => 0.18,
+                    }
+                    + if h.spur { 0.12 } else { 0.0 }
+                    // Long, many-jointed fingers hook on without any thumb.
+                    + if h.long > 0.4 && h.joints >= 3 { 0.08 } else { 0.0 };
                 // A hoof holds nothing.
                 (1.0 - h.web)
                     * (f32::from(h.fingers) / 5.0).min(1.0)
@@ -323,7 +338,13 @@ impl Limb {
                 ", {} {}fingers{}{}",
                 h.fingers,
                 if h.web > 0.6 { "webbed " } else { "" },
-                if h.opposed { ", one a thumb" } else { "" },
+                match (h.against, h.spur) {
+                    (0, false) => "",
+                    (0, true) => ", a false thumb at the wrist",
+                    (1, _) => ", one a thumb",
+                    (2, _) => ", two against the rest",
+                    _ => ", split like tongs",
+                },
                 h.claw.map_or(String::new(), |c| format!(", {}", claw(c)))
             ),
             Tip::Rays(n) if n > 0 => format!(" on {n} rays"),
@@ -419,7 +440,11 @@ impl Limb {
                         0.0
                     };
                     // A thumb stands away from the rest.
-                    let apart = if h.opposed && f == 0 { -0.9 } else { 0.0 };
+                    let apart = if f < usize::from(h.against) {
+                        -0.9
+                    } else {
+                        0.0
+                    };
                     let mut way = turn + t * spread + apart;
                     let mut from = at;
                     let joints = usize::from(h.joints.max(1));
@@ -437,6 +462,13 @@ impl Limb {
                     if let Some(c) = h.claw {
                         horn(&mut lines, from, way, c, 1.0);
                     }
+                }
+                if h.spur {
+                    lines.push((
+                        at,
+                        at + Vec2::from_angle(turn - 1.2) * rest * 0.4,
+                        thin * 1.6,
+                    ));
                 }
             }
             Tip::Claw(c) => {
@@ -556,7 +588,8 @@ pub fn child(p: &Limb, roll: &mut dyn FnMut() -> f32) -> Limb {
                     joints: 2,
                     long: 0.3,
                     web: 1.0,
-                    opposed: false,
+                    against: 0,
+                    spur: false,
                     claw: None,
                 })
             } else if lot < 0.12 {
@@ -570,6 +603,7 @@ pub fn child(p: &Limb, roll: &mut dyn FnMut() -> f32) -> Limb {
             }
         }
         Tip::Hand(mut h) => {
+            h.against = h.against.min(h.fingers / 2);
             h.web = (h.web + (roll() - 0.5) * 0.16).clamp(0.0, 1.0);
             h.long = (h.long * ((roll() - 0.5) * 0.2).exp()).clamp(0.1, 0.6);
             if lot < 0.03 {
@@ -587,7 +621,15 @@ pub fn child(p: &Limb, roll: &mut dyn FnMut() -> f32) -> Limb {
                     (h.joints + 1).min(most)
                 };
             } else if lot < 0.08 && h.fingers >= 3 && h.web < 0.3 {
-                h.opposed = !h.opposed;
+                // Fingers turn to stand against the others, one at a time,
+                // up to half the hand; or turn back.
+                h.against = if roll() < 0.6 {
+                    (h.against + 1).min(h.fingers / 2)
+                } else {
+                    h.against.saturating_sub(1)
+                };
+            } else if lot < 0.085 && c.pieces >= 3 {
+                h.spur = !h.spur;
             } else if lot < 0.12 && h.claw.is_none() && h.web < 0.5 {
                 h.claw = Some(FIRST_CLAW);
             } else if lot < 0.125 {

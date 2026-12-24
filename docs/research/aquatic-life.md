@@ -80,10 +80,26 @@ Built as `crates/worldgen/src/sea/limbs.rs`. A limb is a shaft, and what it ends
 What ends a limb, each its own thing:
 
 - **Rays**: the stiffeners of a fin. Lost for good when fingers come.
-- **A hand**: so many fingers, so many bones in each, how long, how webbed, and whether one stands against the others (a thumb). Fingers are lost one at a time and almost never regained: all living four-legged animals have five or fewer. Bones in a finger can multiply far beyond a walking hand's in a flipper.
+- **A hand**: so many fingers, so many bones in each, how long, how webbed, and how it closes (see "Holding without a thumb"). Fingers are lost one at a time and almost never regained: all living four-legged animals have five or fewer. Bones in a finger can multiply far beyond a walking hand's in a flipper.
 - **A claw**: of horn. Its length, how hooked, how broad. Narrow and hooked it climbs and tears; broad and blunt it is a nail, then a hoof, and holds nothing.
 - **Pincers, suckers**.
 - **Fins on the body's middle line** (back, tail, belly) are things of their own, whatever the limbs are (`Fin`): rays, length, height, spines, and for a tail its shape from a round paddle to a crescent. The crescent wastes least at a steady pace, and sharks, tunas, fish-lizards and whales each came to it alone; sharks and the old sea reptiles beat it from side to side, whales up and down, because of how their forebears' backs bent.
+
+**Holding without a thumb.** Given to us by the owner on 24 December 2026 as a list; general knowledge†, not checked by us. A thumb is one answer among many, so the model has no "thumb" switch. A hand has a number of fingers that stand **against** the rest, and may have a **spur**:
+
+| How it holds | In the model | On Earth |
+|---|---|---|
+| One finger against the rest | against 1 | apes |
+| Two against the rest | against 2 | koalas |
+| Split in two bundles, like tongs | against half the fingers | chameleons, parrots |
+| A knob of the wrist grown into a false thumb | spur | giant panda |
+| No thumb at all: long fingers that hook | long fingers of three or more bones | spider monkeys |
+| The hind limbs hold as well | every pair of limbs has its own hand | opossums, tree frogs |
+| An arm of muscle that wraps | the Arm way, with suckers or without | octopus; an elephant's trunk; a gripping tail |
+| Two hard fingers of the shaft that close | pincers | crabs, scorpions |
+| The mouth | not built: beaks | parrots, squids |
+
+One against the rest pinches most finely; more against more clamps harder and less finely; a spur and hooking fingers each help a little. What a line ends up with is whatever its hand could reach from where it was.
 
 **What the tests show** (the model is given only chance changes and a count of what each limb is good for): under selection first for the floor of the shallows, then the shore, then land, all 40 of 40 fin lines became legs, every one in the order of the table, every one with more than five fingers at first. Stumps and flaps become legs that walk; water feet and arms never do, whatever is selected. A leg sent back to sea becomes a blade again but keeps its fingers inside: a flipper, not a fin.
 
