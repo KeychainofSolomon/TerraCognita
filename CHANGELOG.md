@@ -2,6 +2,15 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Clouds without straight edges
+
+Reported on 24 December 2026 with a picture (seed 261585, 3.8 km up, an AMD card with Vulkan): a slab of cloud with straight edges.
+
+- **Why.** The noise behind the clouds asks for the number of a shared corner from either side, by a decimal formula so sharp that one step of rounding gives another number. A driver may add in another order; then two neighbouring cells disagree about their corner. Written out that way by hand, the software renderer draws the same kind of slab at the same spot.
+- **What changed.** `clouds.wgsl` has its own noise, `puffs`, made of whole numbers, which come out the same on every card. The weather stays where it was; single clouds have new shapes.
+- **Not checked.** On the owner's card. That its driver really adds in that order was concluded, not seen.
+- **Still open.** `blotches` and `ground_blotches` in `planet.wgsl` have the same weakness: sea ice, patches of ground, moss, the moons, the sun. A cure that changes no number: work out the corner in whole numbers first, `random3(vec3f(vec3i(i) + offset))`.
+
 ## Research: landforms and deep time
 
 `docs/research/landforms-and-deep-time.md`, asked for by the owner on 24
