@@ -50,15 +50,18 @@ pub enum Asked {
     Rain,
     Thunderstorm,
     Snow,
+    /// Ash from a volcano, without one: to look at.
+    Ashfall,
 }
 
 impl Asked {
-    pub const ALL: [(Self, &str); 5] = [
+    pub const ALL: [(Self, &str); 6] = [
         (Self::AsItComes, "As it comes"),
         (Self::Clear, "Clear"),
         (Self::Rain, "Rain"),
         (Self::Thunderstorm, "Thunderstorm"),
         (Self::Snow, "Snow"),
+        (Self::Ashfall, "Ashfall"),
     ];
 }
 
@@ -72,6 +75,9 @@ pub struct FallView {
     pub warmth: f32,
     /// How far the northern year has come, 0 to 1 from the start of spring.
     pub season: f32,
+    /// Ash from a volcano around the camera, each from 0 to 1: how thickly
+    /// it falls, and how much lies.
+    pub ash: (f32, f32),
 }
 
 #[repr(C)]

@@ -79,6 +79,28 @@ pub struct Eruption {
     pub surfaced: f64,
 }
 
+impl Eruption {
+    /// Years that it goes on: days for a small one, months for a great one.
+    /// A stand-in until the kinds of eruption are told apart; a great
+    /// explosive one is really over in days, a flood of lava takes years.
+    pub fn lasts(&self) -> f64 {
+        (2.0 + 20.0 * libm::cbrt(self.surfaced)) / 365.25
+    }
+}
+
+/// Ash in the air and on the ground at a place.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ash {
+    /// From 0 to 1: how thickly it is falling.
+    pub falls: f64,
+    /// From 0 to 1: how much of it lies.
+    pub lies: f64,
+    /// Kilometres that the column of the volcano it comes from stands high.
+    pub column: f64,
+    /// Metres to that volcano.
+    pub away: f64,
+}
+
 fn unit(h: u64) -> f64 {
     (h >> 11) as f64 / (1u64 << 53) as f64
 }
@@ -210,6 +232,30 @@ impl Mount {
             }
             number += 1;
         }
+    }
+
+    /// The eruption that is going on at a time, if one is.
+    pub fn erupting(&self, when: f64) -> Option<Eruption> {
+        let had = self.before(when);
+        let last = self.eruption(had.checked_sub(1)?)?;
+        (when < last.when + last.lasts()).then_some(last)
+    }
+
+    /// Of what an eruption brings up, the share that is blown out as ash.
+    /// Sticky melt full of gas is torn to dust; runny melt flows.
+    pub fn ashy(&self) -> f64 {
+        match self.source {
+            Source::Arc => 0.8,
+            Source::HotSpot | Source::Rift => 0.05,
+        }
+    }
+
+    /// Kilometres that the column of an eruption stands above its vent: two
+    /// times the flow of rock in cubic metres a second, to the power 0.241,
+    /// as found for the eruptions of the Earth.
+    pub fn column(&self, e: &Eruption) -> f64 {
+        let flow = e.surfaced * self.ashy() * 1.0e9 / (e.lasts() * 31_557_600.0);
+        2.0 * libm::pow(flow.max(0.0), 0.241)
     }
 
     /// From 0 to 1: how far its chamber has filled since its last eruption,
@@ -350,6 +396,54 @@ impl Volcanoes {
             mounts.push(mount);
         }
         Self { mounts }
+    }
+
+    /// The ash at a place and a time: from every volcano near enough that
+    /// is erupting then, carried by the wind. `wind` is in metres a second
+    /// along the ground; `radius` is the planet's, in metres.
+    pub fn ash(&self, up: DVec3, radius: f64, when: f64, wind: DVec3) -> Ash {
+        let mut out = Ash::default();
+        for m in &self.mounts {
+            // Ash that matters falls within some hundreds of kilometres.
+            let away = libm::acos(m.at.dot(up).clamp(-1.0, 1.0)) * radius;
+            if away > 1.5e6 || when <= m.born || when >= m.dies {
+                continue;
+            }
+            let Some(e) = m.erupting(when) else {
+                continue;
+            };
+            let column = m.column(&e);
+            // Along the wind and across it, in kilometres from the vent.
+            let to = (up - m.at * m.at.dot(up)).normalize_or_zero() * (away / 1000.0);
+            let blows = (wind - m.at * m.at.dot(wind)).try_normalize();
+            let (along, across) = match blows {
+                Some(dir) => (to.dot(dir), (to - dir * to.dot(dir)).length()),
+                None => (0.0, to.length()),
+            };
+            // It thins with distance, the slower the higher the column and
+            // the stronger the wind; and it spreads sideways as it goes.
+            let reach = column * (3.0 + 0.6 * wind.length());
+            let wide = column * 0.8 + 0.3 * along.max(0.0);
+            let lee = if along >= 0.0 {
+                libm::exp(-along / reach.max(1.0))
+            } else {
+                libm::exp(along / column.max(1.0))
+            };
+            let falls = (column / 15.0).clamp(0.1, 1.0)
+                * lee
+                * libm::exp(-(across / wide.max(1.0)) * (across / wide.max(1.0)));
+            if falls > out.falls {
+                // What lies grows through the first fifth of the eruption.
+                let since = ((when - e.when) / (0.2 * e.lasts())).clamp(0.0, 1.0);
+                out = Ash {
+                    falls,
+                    lies: falls * since,
+                    column,
+                    away,
+                };
+            }
+        }
+        out
     }
 
     /// The eruptions of a span that brought at least so many cubic
@@ -573,6 +667,43 @@ mod tests {
         assert_eq!(m.before(-2.0e7), 0);
         assert_eq!(m.fill(2.0e7), 0.0);
         assert!(m.next(2.0e7).is_none());
+    }
+
+    /// Ash falls thickest by the volcano and downwind of it, not at all far
+    /// away, and only while the volcano erupts.
+    #[test]
+    fn ash_falls_downwind_of_a_volcano_that_erupts() {
+        let mut m = lone(0.004, 2000.0, 0.02, (-1.0e6, 1.0e6));
+        m.at = DVec3::Y;
+        let e = m.next(0.0).unwrap();
+        let all = Volcanoes { mounts: vec![m] };
+        let radius = 6_371_000.0;
+        let during = e.when + 0.5 * e.lasts();
+        let wind = DVec3::X * 10.0;
+        let at = |east_km: f64, north_km: f64, when: f64| {
+            let up = (DVec3::Y
+                + DVec3::X * (east_km * 1000.0 / radius)
+                + DVec3::Z * (north_km * 1000.0 / radius))
+                .normalize();
+            all.ash(up, radius, when, wind)
+        };
+        let column = at(0.0, 0.0, during).column;
+        assert!((3.0..45.0).contains(&column), "a column of {column} km");
+        assert!(at(0.0, 0.0, during).falls > 0.3);
+        // Downwind more than upwind, and more than off to the side.
+        assert!(at(40.0, 0.0, during).falls > 4.0 * at(-40.0, 0.0, during).falls);
+        assert!(at(40.0, 0.0, during).falls > 2.0 * at(40.0, 60.0, during).falls);
+        assert!(at(1400.0, 0.0, during).falls < 0.01);
+        // What lies comes with time.
+        let early = e.when + 0.01 * e.lasts();
+        assert!(at(10.0, 0.0, early).lies < 0.3 * at(10.0, 0.0, during).lies);
+        // Before and after: clear air.
+        assert_eq!(at(10.0, 0.0, e.when - 1.0e-4), Ash::default());
+        assert_eq!(at(10.0, 0.0, e.when + 1.01 * e.lasts()), Ash::default());
+        // A runny volcano blows out far less.
+        let mut runny = m;
+        runny.source = Source::HotSpot;
+        assert!(runny.column(&e) < 0.6 * m.column(&e));
     }
 
     /// A world like Earth has eruptions at the rate the Earth has: about

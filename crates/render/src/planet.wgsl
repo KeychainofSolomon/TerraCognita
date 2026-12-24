@@ -16,7 +16,7 @@ struct Globals {
     pulls: array<vec4f, 6>, // direction from the planet's centre to each body that raises a tide; w: its height
     sea: vec4f,       // number of waves, wind in m/s, surf and swash phase
     anchor: vec4f,    // camera position on the planet, repeating every 1024 m; w: pixels to one square of the ground's pattern
-    ticks: vec4f,     // x: seconds for what moves on water, repeating every 4096; y: metres within which plants stand as objects
+    ticks: vec4f,     // x: seconds for what moves on water, repeating every 4096; y: metres within which plants stand as objects; z, w: ash from a volcano around the camera, how thickly it falls and how much lies
     breeze: vec4f,    // the weather's wind along the ground at the camera, in m/s; w: its speed
     sun_look: vec4f,       // colour of the sun; w: how busy it is, 0 to 1
     sun_pole: vec4f,       // direction of its axis; w: clock for its slow boiling
@@ -250,7 +250,8 @@ fn weather_read(dir: vec3f) -> vec4f {
     let part = at - whole;
     let eased = part * part * part * (part * (part * 6.0 - 15.0) + 10.0);
     let own = textureSampleLevel(weather_map, weather_look, (whole + eased + 0.5) / size, 0.0);
-    if (g.fall.y < 0.5) { return own; }
+    // Ash that is asked for changes no cloud.
+    if (g.fall.y < 0.5 || g.fall.y > 4.5) { return own; }
     // A weather that was asked for, over some hundred kilometres around the
     // camera: clear, rain, thunderstorm, snow.
     var asked = vec4f(0.03, 0.0, own.z, 0.0);

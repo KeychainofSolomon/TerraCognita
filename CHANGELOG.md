@@ -2,6 +2,55 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Ashfall: the first weather that a volcano makes
+
+By the window that has volcanism and the astronomical line. No version is
+raised here. This branch now holds the astronomical line's branch as well,
+since the weather lives there: it can join `main` only after that one has.
+
+The owner on 24 December 2026: "ashfall should help plants take root ... so
+as a weather effect it might be a good thing to consider how volcanism
+alters the skies in its vicinity and when it erupts", and then, told that
+ash as weather was not built: "throw it in rn".
+
+| # | What | Where |
+|---|---|---|
+| 1 | An eruption lasts: days for a small one, months for a great one. A stand-in until the kinds of eruption are told apart | `volcano.rs`: `Eruption::lasts` |
+| 2 | How high its column stands, from the flow of rock, by the rule found for the Earth's eruptions; sticky gassy melt is blown to ash, runny melt hardly | `Mount::column`, `ashy` |
+| 3 | **Ash at a place and a time:** from every erupting volcano within reach, carried downwind by the weather's own wind, thinning with distance and spreading sideways; what lies grows as the eruption goes on | `Volcanoes::ash` |
+| 4 | A world knows its volcanoes | `Planet::volcanoes` |
+| 5 | **In the picture:** the day turns dim and brown and the sun red; a brown-grey veil hides what is far; grey flakes come down slowly, without a crystal's arms; ash lies on flat ground in patches and on what faces the sky of every plant, less under trees | `air.wgsl`: `day_at`; `falling.wgsl`: `curtain`, `ashen`, `on_plant`, the drops |
+| 6 | "Ashfall" among the weathers that can be asked for, to look at it without a volcano | `Asked::Ashfall` |
+| 7 | The weather note names the nearest volcano: how far, how full, and when it erupts | `PlanetWorld::weather_note` |
+
+It costs no new pass and no new picture: two numbers that were free in the
+frame's own, and a few sums where rain and snow already ask.
+
+**Not in it, said plainly:** ash is told for the camera's place alone, so
+the whole view has the same ash, and from high up it is let go. No column
+or cloud is seen standing over the volcano. Ash stops lying the moment the
+eruption ends: nothing is kept on the ground, since the ground keeps no
+changes yet. Rain does not wash it off or turn it to mud. No lightning in
+the column. Plants do not gain from it yet. And at the hour a world begins
+the nearest eruption is as a rule years off, so one sees it by asking for
+it, or by letting the clock run to the date the note gives.
+
+**Found with it, and mended:** the owner saw "blood splotches" where
+plants throw shadows. One look gives the soft rim of a shadow a red tint.
+That suits the long shadows of the land; the shadow of a tuft of grass is
+all rim, so all of it turned red. Since then only shadows of the land have
+the tint (`shade.wgsl`: `shaded`). This changes clear weather too.
+
+And: "the shadows on the ground cast by grass feel too harsh". What stands
+low over the ground is blades with air between them, so its shadow is now
+a dimming and no black patch; a crown some metres up still shades in full
+(`plant_shade`). Told apart by how far above the ground the thing hangs
+that stands in the light's way, which the shadow map already knows.
+
+**Tested:** ash falls thickest by the volcano and downwind, not at all far
+off, and only while it erupts; all other tests and the window's own test
+pass. Looked at in pictures of a wood and of open land.
+
 ## Volcanism V1: every volcano as numbers, and its eruptions for any date
 
 By the window that has volcanism (branch `volcanism`). No version is raised here.

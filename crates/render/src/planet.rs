@@ -1416,7 +1416,12 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
-            ticks: Vec4::new(conditions.seconds, conditions.plants_end, 0.0, 0.0),
+            ticks: Vec4::new(
+                conditions.seconds,
+                conditions.plants_end,
+                conditions.fall.ash.0,
+                conditions.fall.ash.1,
+            ),
             fall: Vec4::new(
                 conditions.fall.strength,
                 f32::from(conditions.fall.asked as u8),
@@ -1652,7 +1657,9 @@ impl PlanetRenderer {
             pass.draw(0..3, 0..1);
             // What falls, over all the rest. Where nothing does, the card
             // finds that out corner by corner and draws nothing.
-            if conditions.fall.strength > 0.0 && f64::from(globals.misc.x) < 30_000.0 {
+            if (conditions.fall.strength > 0.0 || conditions.fall.ash.0 > 0.0)
+                && f64::from(globals.misc.x) < 30_000.0
+            {
                 pass.set_pipeline(&self.pipelines.bolts);
                 pass.draw(0..BOLT_CORNERS, 0..27);
                 pass.set_pipeline(&self.pipelines.drops);

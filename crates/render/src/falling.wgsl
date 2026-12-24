@@ -8,6 +8,14 @@
 const RAIN_FALLS = 9.0;  // m/s
 const SNOW_FALLS = 1.3;
 const RAIN_CLOUD = 3000.0; // rain falls from about this height
+const ASH_FALLS = 0.9;
+const ASH = vec3f(0.19, 0.18, 0.17); // the colour of ash that lies
+
+// Ash from a volcano. It is told for the place of the camera alone, so from
+// high up it is let go: a whole world must not turn grey.
+fn ash_near() -> vec2f {
+    return g.ticks.zw * (1.0 - smoothstep(8.0e3, 2.5e4, g.misc.x));
+}
 
 // How hard it falls over a place, from 0 to 1. Within a wet region it falls in
 // showers some kilometres wide; in the heart of a storm everywhere.
@@ -35,7 +43,7 @@ fn grey_light(up: vec3f, dir: vec3f) -> vec3f {
 
 // Rain and snow along a line of sight, as a curtain: its light, already
 // weighed, and how much it hides.
-fn curtain(dir: vec3f, reach: f32) -> vec4f {
+fn rain_curtain(dir: vec3f, reach: f32) -> vec4f {
     if (g.fall.x <= 0.0 || g.misc.x > 9000.0) { return vec4f(0.0); }
     let from_center = -g.center.xyz;
     // Steps that grow with distance.
@@ -57,9 +65,37 @@ fn curtain(dir: vec3f, reach: f32) -> vec4f {
     return vec4f(grey_light(up, dir) * mix(1.0, 1.35, snowy()) * hides, hides);
 }
 
+// All that hangs in the air along a line of sight: rain and snow, and over
+// them the ash of a volcano, which is brown-grey and lets little light by.
+fn curtain(dir: vec3f, reach: f32) -> vec4f {
+    var out = rain_curtain(dir, reach);
+    let ash = ash_near().x;
+    if (ash > 0.0) {
+        let veil = (1.0 - exp(-min(reach, 6.0e4) * ash / 2600.0)) * 0.93;
+        let light = grey_light(normalize(-g.center.xyz), dir) * vec3f(0.26, 0.23, 0.20) * mix(1.0, 0.45, ash);
+        out = vec4f(out.rgb * (1.0 - veil) + light * veil, 1.0 - (1.0 - out.a) * (1.0 - veil));
+    }
+    return out;
+}
+
+// Ash that lies: on what is flat first, in patches. Under plants hardly
+// less: it drifts in, and bare soil left in every shadow looked like stains.
+fn ashen(land: vec3f, rel: vec3f, still: vec3f, flat: f32) -> vec3f {
+    let lies = ash_near().y;
+    if (lies <= 0.0) { return land; }
+    let open = overhead(rel, 4);
+    let cover = smoothstep(0.10, 0.50, lies * 1.15 + ground_blotches(still, 0.5) * 0.30 - 0.12)
+        * (0.35 + 0.65 * flat) * mix(0.85, 1.0, open);
+    return mix(land, ASH * (0.8 + 0.4 * ground_blotches(still + 3.0, 2.0)), cover * 0.92);
+}
+
 // Ground where it rains: dark and wet, with puddles that mirror the sky.
 // Where it snows, a thin cover on what is flat.
 fn wet_ground(land: vec3f, rel: vec3f, still: vec3f, up: vec3f, flat: f32) -> vec3f {
+    return ashen(wet_only(land, rel, still, up, flat), rel, still, flat);
+}
+
+fn wet_only(land: vec3f, rel: vec3f, still: vec3f, up: vec3f, flat: f32) -> vec3f {
     let falls = falls_at(up);
     if (falls <= 0.0) { return land; }
     // Under trees it stays drier, and little snow comes down.
@@ -96,6 +132,16 @@ fn puddles(color: vec3f, rel: vec3f, still: vec3f, up: vec3f, to_eye: vec3f, fla
 // no two plants whiten at the same moment. a: how much of it is under snow,
 // where no light comes through.
 fn on_plant(c: vec3f, rel: vec3f, n: vec3f, up: vec3f, own: f32, leafy: bool) -> vec4f {
+    let wet = wet_plant(c, rel, n, up, own, leafy);
+    let ash = ash_near().y;
+    if (ash <= 0.0) { return wet; }
+    // Ash lies as snow does, on what faces the sky, and is as dark as it is.
+    let hold = smoothstep(select(0.30, -0.10, leafy), select(0.75, 0.70, leafy), dot(n, up));
+    let lies = smoothstep(own * 0.5, own * 0.5 + 0.30, ash * hold * mix(0.3, 1.0, overhead(rel, 3)));
+    return vec4f(mix(wet.rgb, ASH, lies * 0.86), max(wet.a, lies * 0.8));
+}
+
+fn wet_plant(c: vec3f, rel: vec3f, n: vec3f, up: vec3f, own: f32, leafy: bool) -> vec4f {
     let falls = falls_at(up);
     if (falls <= 0.0) { return vec4f(c, 0.0); }
     let snow = snowy();
@@ -139,10 +185,14 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     let falls = falls_at(up) * (1.0 - smoothstep(RAIN_CLOUD * 0.8, RAIN_CLOUD * 1.2, g.misc.x));
     let r = random3(vec3f(f32(i % 97u), f32(i / 97u), 5.0));
     let more = random3(vec3f(f32(i / 89u), f32(i % 89u), 23.0));
-    if (more.x > sqrt(falls) * 1.05 || falls <= 0.0) { return out; }
-    let snow = step(more.y, snowy());
+    let ash = ash_near().x;
+    let both = max(falls, ash);
+    if (more.x > sqrt(both) * 1.05 || both <= 0.0) { return out; }
+    // Which of them this one is. Ash comes down as a flake does.
+    let ashen = fract(more.z * 7.13) < ash / (ash + falls + 1.0e-5);
+    let snow = select(step(more.y, snowy()), 1.0, ashen);
     let box = select(16.0, 64.0, i % 5u > 2u);
-    let speed = mix(RAIN_FALLS, SNOW_FALLS, snow) * (0.8 + 0.4 * more.z);
+    let speed = select(mix(RAIN_FALLS, SNOW_FALLS, snow), ASH_FALLS, ashen) * (0.8 + 0.4 * more.z);
     // All this in the frame that stands still on the planet, so that walking
     // moves the eye through the rain and does not drag the rain along.
     var p = r * box - up * (speed * g.ticks.x) - g.anchor.xyz;
@@ -165,7 +215,7 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     let along = normalize(wind - up * speed);
     var side = normalize(cross(along, to_eye));
     // At least about a pixel wide; the wider that makes it, the fainter.
-    let real = mix(0.006, 0.030 + 0.022 * (1.0 - smoothstep(2.0, 6.0, far)), snow) * (0.7 + 0.6 * r.y);
+    let real = mix(0.006, 0.030 + 0.022 * (1.0 - smoothstep(2.0, 6.0, far)), snow) * (0.7 + 0.6 * r.y) * select(1.0, 0.55, ashen);
     let half_wide = max(real, pixel * mix(0.42, 0.62, snow));
     var length_axis = along * mix(0.22 + 0.012 * box, 0.0, snow);
     if (snow > 0.5) {
@@ -188,7 +238,9 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     out.at = c;
     let faint = clamp(sqrt(real / half_wide) * 1.5, 0.25, 1.0);
     out.color = vec4f(grey_light(up, -to_eye) * mix(2.3, 3.6, snow), shows * faint * mix(0.42, 0.95, snow));
-    out.snow = snow;
+    if (ashen) { out.color = vec4f(out.color.rgb * vec3f(0.42, 0.39, 0.36), out.color.a); }
+    // 2 for ash: a flake without arms.
+    out.snow = select(snow, 2.0, ashen);
     let last = random3(vec3f(f32(i % 83u), f32(i / 83u), 61.0));
     out.own = vec4f(last, more.z);
     out.middle = p;
@@ -234,8 +286,8 @@ fn fs_drop(in: Drop) -> @location(0) vec4f {
     let near = 1.0 - smoothstep(0.30, 0.55, pixel);
     let tiny = smoothstep(0.7, 1.6, pixel);
     let round = (1.0 - smoothstep(0.10, mix(0.62, 1.0, tiny), length(in.at))) * mix(0.75, 1.0, tiny);
-    let flake = mix(round, crystal(in.at, in.own), near);
-    return vec4f(in.color.rgb * mix(0.20, 1.0, open), in.color.a * mix(streak, flake, in.snow));
+    let flake = mix(round, crystal(in.at, in.own), near * step(in.snow, 1.5));
+    return vec4f(in.color.rgb * mix(0.20, 1.0, open), in.color.a * mix(streak, flake, min(in.snow, 1.0)));
 }
 
 // ---- Lightning.

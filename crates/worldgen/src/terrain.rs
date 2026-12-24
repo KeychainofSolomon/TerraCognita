@@ -30,6 +30,8 @@ pub struct Planet {
     /// Metres per second, every second, at the ground.
     pub gravity: f64,
     land: Land,
+    /// Every volcano of this world. A moon has none yet.
+    volcanoes: Option<Arc<crate::volcano::Volcanoes>>,
 }
 
 /// What the ground is made by.
@@ -113,6 +115,7 @@ impl Planet {
             radius,
             sea,
             gravity,
+            volcanoes: Some(Arc::new(crate::volcano::Volcanoes::new(&plates))),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         }
     }
@@ -126,7 +129,13 @@ impl Planet {
             sea: 0.0,
             gravity,
             land: Land::Moon(land),
+            volcanoes: None,
         }
+    }
+
+    /// Every volcano of this world, with its eruptions for any date.
+    pub fn volcanoes(&self) -> Option<&crate::volcano::Volcanoes> {
+        self.volcanoes.as_deref()
     }
 
     /// The land of a moon, if this is one.

@@ -864,6 +864,18 @@ impl PlanetWorld {
         wind
     }
 
+    /// The world's own time in years, as its volcanoes count it.
+    fn years(&self) -> f64 {
+        self.clock / 31_557_600.0
+    }
+
+    /// The ash of erupting volcanoes over a place.
+    fn ash(&self, up: DVec3) -> tc_worldgen::volcano::Ash {
+        self.planet.volcanoes().map_or_else(Default::default, |v| {
+            v.ash(up, self.planet.radius, self.years(), self.breeze(up))
+        })
+    }
+
     /// What falls around a camera, and as what.
     fn fall(&self, camera: WorldPos) -> tc_render::FallView {
         let up = camera.0.normalize();
@@ -881,6 +893,12 @@ impl PlanetWorld {
                 _ => here.warmth + self.heavens.season_warmth(up, self.clock) as f32,
             },
             season: self.heavens.season(self.clock) as f32,
+            ash: if self.asked == Asked::Ashfall {
+                (0.8, 0.9)
+            } else {
+                let ash = self.ash(up);
+                (ash.falls as f32, ash.lies as f32)
+            },
         }
     }
 
@@ -1003,6 +1021,29 @@ impl PlanetWorld {
                 away / 1000.0,
                 2.0 * s.radius / 1000.0
             );
+        }
+        // The nearest volcano that is fed today, and how near it is to going off.
+        let when = self.years();
+        if let Some((away, m)) = self.planet.volcanoes().and_then(|v| {
+            v.mounts
+                .iter()
+                .filter(|m| m.born < when && when < m.dies)
+                .map(|m| (m.at.angle_between(up) * self.planet.radius, m))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+        }) {
+            note += &format!("\nNearest volcano: {:.0} km away, ", away / 1000.0);
+            note += &match (m.erupting(when), m.next(when)) {
+                (Some(e), _) => format!("erupting, its column {:.0} km high", m.column(&e)),
+                (None, Some(next)) => format!(
+                    "{:.0}% full, erupts in {}",
+                    100.0 * m.fill(when),
+                    match next.when - when {
+                        y if y >= 2.0 => format!("{y:.0} years"),
+                        y => format!("{:.0} days", y * 365.25),
+                    }
+                ),
+                (None, None) => "at rest for good".into(),
+            };
         }
         note
     }
