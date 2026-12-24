@@ -21,6 +21,7 @@ pub mod plates;
 pub mod seed;
 pub mod strand;
 pub mod terrain;
+pub mod volcano;
 pub mod waves;
 pub mod weather;
 

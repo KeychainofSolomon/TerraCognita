@@ -37,6 +37,36 @@ the list is ready for it to take.
 **Done when:** the five tests pass, and the count of eruptions a year on a
 world like Earth is of the size the Earth has.
 
+**Results.** Built as `crates/worldgen/src/volcano.rs`; no other file was
+changed but `lib.rs`, by one line. Seven tests, all passing: the five, one
+that a chamber fills evenly between its eruptions, and one against the
+Earth's own counts.
+
+| Measured on five worlds like Earth | Here | The Earth |
+|---|---|---|
+| Volcanoes | 870 to 1,300: 8 over hot spots, 550 to 1,000 over diving plates, 275 to 380 where plates part | about 1,350 that erupted since the ice went |
+| Eruptions a year on land and islands, of a million m3 or more | 12 to 14 | about 15 |
+| of ten million m3 or more | 1.6 to 2.6 | 4.6 |
+| of a hundred million m3 or more | 0.36 to 0.54 | 0.55 |
+| of a cubic kilometre or more | 0.05 to 0.12 | 0.07 |
+| of ten or more | 0.007 to 0.013 | 0.014 |
+| Eruptions of a hundred cubic kilometres or more in 100,000 years | 1 to 7 | some 36 |
+| Time to find all volcanoes of a world | 0.15 s on one core, once | |
+| Time to ask every volcano how full it is | 0.03 s for 1,300 | |
+
+Three numbers were set to reach this and are marked in the code: how much
+melt a diving plate gives, how the sizes of chambers are spread, and the
+share that reaches the surface. The greatest eruptions come too seldom by
+a factor of ten: chambers above 30 km3 a time are not made yet.
+
+**What was learned:** to have great eruptions as often as the Earth, a
+world needs more volcanoes with great chambers than with small ones, since
+a tenfold chamber erupts a tenth as often.
+
+**For the planetary line:** `Volcanoes::great(from, to, least)` gives the
+dated list asked for. `Strike` in `descent/evolve.rs` has no eruption yet;
+that file is yours.
+
 ## What eating a thing does, kept unknown until it is eaten
 
 The owner on 24 December 2026: "give plants and mushrooms abstract

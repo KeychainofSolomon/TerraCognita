@@ -315,6 +315,12 @@ Only cells that hold lava are visited: about 17 thousand-millionths of a second 
 
 **The weather acts on the volcano too:** wind decides who is buried; rain makes the mudflows and cools lava; snow and ice on a summit make floods and decide whether an eruption is a steam blast; the season decides whether ash falls on leaves or on snow. Weight of ash on branches belongs with the snow load noted in `astronomy.md` under gravity.
 
+### Ash as a gift, and the sky near a volcano
+
+The owner on 24 December 2026: "ashfall should help plants take root (i dont know if it does the same for mycelia). so as a weather effect it might be a good thing to consider how volcanism alters the skies in its vicinity and when it erupts. but for now, keep working on volcanism proper".
+
+Kept here for when ash and weather are built (V5 and V6), not looked up yet: a thin fall of ash as food for the ground and a thick one as burial; whether fungi gain as plants do; and the sky around a volcano at rest and in eruption: its plume and haze, the colour of the sun through it, dark at noon under a great column, lightning in the column, rain made muddy and sour.
+
 ## 7. Gases and the climate
 
 ### What is known
