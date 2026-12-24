@@ -1150,6 +1150,22 @@ fn gills(t: Traits) -> Field {
     })
 }
 
+/// A picture of the make described at [`textures`] from plain fields: how
+/// high each spot stands, its tone, and whether anything is there. For
+/// `crate::pattern`.
+pub(crate) fn picture_of(spots: impl Fn(usize) -> (f32, f32, bool)) -> Vec<Vec<u8>> {
+    let field: Field = (0..N * N)
+        .map(|k| {
+            let (high, tone, there) = spots(k);
+            Spot {
+                there: f32::from(u8::from(there)),
+                ..solid(high, tone)
+            }
+        })
+        .collect();
+    lit(&field)
+}
+
 /// Grows one surface from its numbers. See [`textures`] for what it holds.
 pub fn picture(skin: Skin, t: Traits) -> Vec<Vec<u8>> {
     let field = match skin {

@@ -1,6 +1,6 @@
 # Patterns: one framework for the surfaces of living things
 
-**Status on 24 December 2026: plan, being built on the branch `ocean` in `crates/worldgen/src/pattern.rs`.** Written first so that the other lines know what is coming and need not wait or build the same thing. Asked for as: "build the framework which will allow what we've been doing so far to be automated on the engine level: mathematically sound texture patterns suited to the lifeform's shape, informed by evolutionary principles", with the limit that in play nothing evolves, so nothing may be reckoned then that would not change what is seen.
+**Status on 24 December 2026: the core is built and tested on the branch `ocean`, in `crates/worldgen/src/pattern.rs`; nothing in the world or the labs uses it yet.** See "What is built" at the end. Written first as a plan so that the other lines know what is coming and need not wait or build the same thing. Asked for as: "build the framework which will allow what we've been doing so far to be automated on the engine level: mathematically sound texture patterns suited to the lifeform's shape, informed by evolutionary principles", with the limit that in play nothing evolves, so nothing may be reckoned then that would not change what is seen.
 
 ## What it replaces
 
@@ -41,3 +41,17 @@ Everything above happens **while a world is made**. At the end each kind's patte
 - Colour is not part of this yet; only form. Colour should follow light (see research/life-unlike-ours.md).
 - The pictures are flat tiles laid on the body by the grower. Patterns that must know the whole body at once (one eye-spot, a stripe down the back) are not covered.
 - Not yet measured: how many different pictures a world ends up with, and what that costs in memory.
+
+## What is built
+
+`pattern.rs`: `Pattern` (what a line inherits), `child` (descent in a place), `settle` (fit to a part: plain, rings or figures; rounded to what can be seen), `bake` (the picture, of the make of the sea's skins), `of_skin` (the 29 hand-made sea skins as points of this space). A sheet of all six ways on parts from a thread to a trunk: `cargo run --release --example patterns -- patterns.ppm`.
+
+Measured: 5 ms a picture. After 60 generations relief stands at 0.77 where a line is hunted and 0.22 where it is not. 1,000 kinds on three parts each, 3,000 parts, need 1,418 pictures.
+
+Weak points, said plainly:
+
+- **1,418 pictures is too many** to keep as full pictures for one world (about 90 MB). The rounding must get coarser, or pictures be made only for the kinds near the player. Not decided.
+- The six ways are simpler than the hand-made skins. Packing, branching, buckling and waves look right. **Laying on at a rim is weak**: ribs drown the growth lines. Hand-made shells are better for now.
+- Waves are the first stage of the real process (a sum of waves of one length, then all-or-nothing), not the process run to its end. It gives the right kinds of figure at a five-hundredth of the cost.
+- `of_skin` maps by kinship of making, not by likeness: a baked picture is not yet a stand-in for the hand-made one.
+- Not done: the labs calling `child`; the grower telling `settle` its parts; the renderer taking a world's own list of pictures; bark and leaves of the land.
