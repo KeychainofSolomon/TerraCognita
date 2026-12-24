@@ -739,17 +739,6 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
         include_str!("mist.wgsl"),
     ]
     .join("\n");
-    let text = match std::env::var("TC_VARIANT").unwrap_or_default().as_str() {
-        "noop" => text.replace("    if (falls <= 0.0) { return vec4f(c, 0.0); }\n    let snow", "    if (falls <= 9.0) { return vec4f(c, 0.0); }\n    let snow"),
-        "noopen" => text.replace("let open = overhead(rel, 3);", "let open = 1.0;"),
-        "noreturn" => text.replace("    if (falls <= 0.0) { return vec4f(c, 0.0); }\n    let snow", "    let snow"),
-        "fixedfalls" => text.replace("    if (falls <= 0.0) { return vec4f(c, 0.0); }\n    let snow", "    let snow").replace("leafy: bool) -> vec4f {\n    let falls = falls_at(up);", "leafy: bool) -> vec4f {\n    let falls = 0.5 * g.fall.x;"),
-        "nosnow" => text.replace("* mix(0.25, 1.0, open)) * snow;", "* mix(0.25, 1.0, open)) * 0.0;"),
-        "nodrops" => text.replace("    let falls = falls_at(up) * (1.0 - smoothstep(RAIN_CLOUD * 0.8", "    if (g.fall.x < 100.0) { return out; }\n    let falls = falls_at(up) * (1.0 - smoothstep(RAIN_CLOUD * 0.8"),
-        "dropsopen" => text.replace("let open = overhead(p, 6);", "let open = 1.0;").replace("if (covered(p)) { return out; }", ""),
-        "falls0" => text.replace("leafy: bool) -> vec4f {\n    let falls = falls_at(up);", "leafy: bool) -> vec4f {\n    if (g.fall.x < 100.0) { return vec4f(c, 0.0); }\n    let falls = falls_at(up);"),
-        _ => text,
-    };
     let checks = wgpu::ShaderRuntimeChecks {
         force_loop_bounding: way.guarded,
         ..Default::default()
