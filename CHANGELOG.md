@@ -180,6 +180,53 @@ complexity keeps rising or flattens.
 - Complexity is a count of inventions from a list that was written by
   hand. That is the ceiling.
 
+## Branch `plant-lab`: the evolution lab, bodies made of parts
+
+The owner on 24 December 2026, after trying the first version: "try that
+yea" (bodies built from parts that can be copied and changed), "i'm
+noticing only rarely that a plant shoots above 10m", and "hardly anything
+seems to die off even when i'm spamming impacts and ice ages and droughtd".
+
+**Plan.**
+
+| # | What | Why |
+|---|---|---|
+| 1 | A plant is a tree of parts: stems (length, thickness, stiffness, pipes, angle, how many), blades (area, thickness, wax, red), roots, spore organs (size, protection, lure), stores of water. A child may change a number, copy a part, add a small new one, or lose one | Nothing is picked from a list any more. Wood is a stiff thick stem; a seed is a protected spore organ; a flower is one with a lure. The page names these when it sees them |
+| 2 | What a body earns follows from its parts: leaf area by height, in twelve storeys of light; whether its stems carry it; how high its pipes lift water; what its roots reach; whether its spores need a film of water | The same four tasks as before, now worked out from the body |
+| 3 | Stems cost less per metre than in the first version, and light is shared out by storey | Trees stopped near 10 m because height cost more than the light it won |
+| 4 | An impact kills kinds outright, the large and the narrowly spread first; ice ages and droughts last tens of millions of years | Survivors refilled the land within one step, so nothing died out |
+| 5 | Complexity is the number of parts in a body | It has no ceiling written into it |
+
+Left as they were: fungi, which still invent from a list. Dropped for now:
+climbing, living on boughs, living off fungi, trapping insects, and the
+ways of feeding; they were list entries and have no parts yet.
+
+**Done when:** it runs, forests pass 30 m in most seeds, catastrophes end
+kinds, and the curve of parts per body is shown.
+
+**Result.** Not all of "done when" is met.
+
+| Asked | Found |
+|---|---|
+| Does a body of parts evolve at all? | Only after two changes found by running it. Light had to be shared out in 30 storeys instead of 12, or a little more height won nothing. And the commonest change in nature had to be added, the same body larger or smaller; with changes to single numbers only, plants stayed 4 cm high for 3,000 million years |
+| What limits how full the ground gets? | Light alone. The rule about crowding was taken out; it had made height worthless |
+| How tall? | At 2,000 million years: 5 m, 15 m and 16 m in seeds 1, 2 and 3; seed 1 reaches 23 m at 5,000. **Not past 30 m in any of the three** |
+| What arises unasked? | Upright stems, pipes, roots, wax, leaves on stems, branching, water stores in all three seeds; wood in two; seeds in two; a tree by the page's own test in one. **Flowers in none** |
+| Do catastrophes end kinds? | Yes: one impact took 115 kinds to 53 |
+| Parts per body | Between 7 and 43 in the leading kinds. It rises and falls; it is not a steady climb |
+| The same seed, the same history? | Yes |
+
+**Weak.**
+- Trees stop near 15 to 20 m. What holds them there is not yet known:
+  the pipes, the cost of a thick stem, or the catastrophes that take the
+  tall first.
+- A lure pays too little for flowers to arise.
+- More parts are not more able. Copies pile up where a part is cheap.
+- The pictures of plants are blocks: thick stems with blades on top.
+- Fungi are still on their list, and the list entries for climbing,
+  living on boughs, living off fungi and trapping insects are gone until
+  they have parts.
+
 ## Branch `plant-lab`: giants, odd fungi, odd plants
 
 Asked for by the owner on 24 December 2026, one after another: "account for
