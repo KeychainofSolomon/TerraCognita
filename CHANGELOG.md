@@ -2,6 +2,81 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Smoke and fire: a volcano shows what state it is in
+
+By the window that has volcanism. No version is raised.
+
+The owner on 24 December 2026, on the first pictures of volcanoes: "also
+magma, i dont see it yet in these screenshots, nor smoke. at least for
+active/dormant but not dead volcanos", and: "vents and fissure eruptions
+are really good calls for what could occur within range of a volcano
+within scientific parameters."
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **The state of a volcano at a moment, from its numbers:** how much it smokes and how much it glows. Erupting: all of both. After an eruption the glow dies over years and the steam over a century or two. A chamber that is nearly full steams again. A volcano that erupts every few years keeps an open vent: runny ones a lake of lava, sticky ones a faint glow. One whose source has stopped shows nothing, for good | `volcano.rs`: `Mount::mood`, `Mood` |
+| 2 | **Smoke in the picture:** a plume over the nearest volcano, standing as high as its state says (steam some hundred metres to two kilometres; an eruption's column by its own rule, kilometres), leaning with the weather's wind, widening as it rises, white for steam and dark for ash, lit by day and from below by the fire at night. Hidden by the mountains in front of it | `falling.wgsl`: `smoke`, within `curtain` |
+| 3 | **Fire in the picture:** the floor of the crater is a dark crust with glowing cracks, bright by night | `planet.wgsl`: `lava_floor` |
+| 4 | One volcano at a time is shown so: the nearest that is alive | `PlanetWorld::vent` |
+
+Not in this step: more than one plume in a picture; vents and cracks on a
+volcano's flanks and rows of fountains along a rift (written into the
+research as the next shapes to make: they need ground that changes);
+lava that flows; the plume's shadow on the ground.
+
+**Done when:** the state follows the eruption list in a test; plume and
+glow are seen in pictures by day and by night; all tests pass.
+
+**Results, and what the owner said on the way.** Built as planned, then
+changed three times the same evening:
+
+1. "the lava inside the volcano mouth also feels a bit cheap, like it's
+   just a circle. volcanos arent really ike that?" They are not. A lake of
+   lava is rare: it needs runny melt and a vent that never closes. So a
+   crater now holds one of three things, by the volcano's numbers
+   (`Inner`, `Within`): a pit of rubble over a closed vent; a mound of
+   stiff lava that plugs it, on volcanoes of sticky melt that erupt every
+   century or so; or, only where runny melt comes every few years, a pit
+   with a lake. Each lies off the crater's middle. A great fallen roof
+   has a young hill on its floor. The fire shows as seams between the
+   plates of a lake's skin and along its shore, or as sparks deep in a
+   mound's cracks, no longer as a lit disc. `GENERATOR_VERSION` stays 7;
+   the stored number is new again.
+2. "make the smoke trail more accurate to science please, and wire it
+   into the wind directions ... is volume accounted for already?" Volume
+   was and is: the column's height follows from the rock that comes out
+   each second. New: the wind is the weather's own at the volcano, not at
+   the camera; the plume climbs in a bow, steep first and flatter as it
+   slows; at its height it goes off level with the wind, for as far as
+   the wind has had time to carry it.
+3. "the plume using wind looks bad ... looks dirt cheap". It was a tube.
+   Now it is heaps of billows, large with smaller on them, its edge where
+   a billow ends; bright towards the sun and dim beneath; and what the
+   wind carries off thins by as much as it widens, to a veil.
+
+Also built, at "have a generative process for these tunnels and tubes ...
+including pressure systems that determine whether a volcano blows up one
+way or another way. early warning systems too", as numbers and no shapes
+yet:
+
+| What | Where |
+|---|---|
+| The ways inside a volcano, from its own seed: how deep its chamber, how wide its pipe, its side vents, the two or three lines along which a runny one splits, the tubes its lava left | `Mount::plumbing` |
+| How each eruption comes out: on top; from a side vent, the likelier the higher the mountain; as a crack with a row of fountains; sideways, where a high steep one was long plugged; with the roof falling in, when much leaves at once; or as steam alone where water lies on the vent | `Mount::way` |
+| What can be measured beforehand, from the depths up, as real ones warn: slow deep quakes, then the ground rising (by the melt that came in over the square of the depth), then swarms of small quakes and sharp gas, then heat at the top | `Mount::signs` |
+| The weather note says it in words: quiet, stirring, swelling, restless, about to erupt | `PlanetWorld::weather_note` |
+
+**Not good yet:** the plume is better and not yet good: its far end stops
+too plainly, and one sees it is made of five pieces if one looks for it.
+Steam over a quiet volcano is a small wisp, easily lost against cloud.
+Only the nearest volcano smokes. None of the inner ways is a shape one
+can walk into: tubes and pipes need the caves of
+`docs/research/stone-that-curls.md`. The way an eruption comes out is
+reckoned and not yet shown: every eruption still looks like one from the
+top.
+
 ## Volcanism V2, first part: the volcanoes stand in the land
 
 By the window that has volcanism. No version of the program is raised;

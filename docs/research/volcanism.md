@@ -335,6 +335,28 @@ A first ashfall was built the same day (see `CHANGELOG.md`): dim brown daylight,
 | 8 | Ash on water, on snow, on the sea's surface; rafts of floating stone | The ocean line |
 | 9 | Looked at on the owner's own card, and its cost measured | A build for Windows |
 
+### Inside a volcano, by the owner's pictures
+
+On 24 December 2026 the owner sent eleven drawings from the sciences: a mound of stiff lava with its spines and its apron of rubble; a layered cone with its pipe, side vents and chamber; a volcano in eruption with all that it throws; the outline of a real cone from above; two fallen roofs with their hot waters and their young hills; the signs before an eruption; the rock altered by heat and water; the sea floor's small volcanoes; the plates and where each kind of volcano stands; and a steam blast where melt meets ground water. What each shows, and where the engine stands:
+
+| Shown | Stands |
+|---|---|
+| Layers of lava and of ash, one on another | Not there: the ground has no rock yet. First step of `stone-that-curls.md` |
+| Pipe, side vents, chamber | As numbers: `Mount::plumbing`. No shape |
+| Eruption from a side vent | Reckoned: `Mount::way`. Not shown |
+| Column, and its cloud going with the wind | Built, for the nearest volcano |
+| Ash falling under the cloud | Built, for the camera's place; see the to-do above |
+| Glowing avalanches down the flanks; mudflows in the valleys; a flank sliding off | Not there. `ground-that-slides.md` |
+| A mound of stiff lava in the crater | Built as a smooth mound with fire in its cracks. Its spines, its rough blocks and its apron of rubble are not there |
+| Steam vents on the flanks; hot springs far out along cracks | Not there |
+| An outline that is no circle, a crater off the middle, lesser tops | Outline in lobes, and what lies in the crater is off its middle. No lesser tops |
+| A fallen roof: ring of faults, sunken floor, a young hill, vents at the rim | Hole and young hill built. No ring faults, no rim vents, no lake |
+| Signs from the depths up: slow quakes and a gas without smell; the ground rising; swarms of sharp quakes; sharp gas; springs changing; snow melting | As numbers: `Mount::signs`. Told in the weather note. Nothing to see or hear |
+| Rock bleached and stained by hot water around the vent | Not there. Colours for the crater, with rock |
+| Under the sea: rough hummocks, cones, flows, aprons, terraces | Shields along parting plates only |
+| Which volcano stands where on the plates | Built: `Volcanoes::new` |
+| Melt meeting ground water: a blast that digs a wide hole | In `fire-meets-water.md`; `Way::Steam` reckons when. No shape |
+
 ## 7. Gases and the climate
 
 ### What is known

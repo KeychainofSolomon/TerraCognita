@@ -29,6 +29,9 @@ struct Globals {
     fall: vec4f,      // what falls from clouds: how much, 1 as nature has it; the weather that is asked for here (see weather_read); warmth at the camera; how far the northern year has come, 0 to 1 from the start of spring
     body: vec4f,      // above 0 if the world below is a moon; its own number, radius
     body_more: vec4f, // its air, water, ice and how volcanic it is
+    vent: vec4f,      // the floor of the nearest volcano's crater, from the camera; w: metres from its middle to its edge
+    vent_wind: vec4f, // the weather's wind at that volcano, in m/s; w: metres that the wind has carried its smoke
+    vent_more: vec4f, // how much it smokes, how much it glows, metres that its plume stands, 0 for steam to 1 for ash
     home: vec4f,      // the planet that the moons circle: its centre from the camera; w: radius
     home_x: vec4f,    // while on a moon: right and up in the portrait of the planet,
     home_y: vec4f,    // each made longer so that 1 is its edge; w of the first: above 0 if there is one, w of the second: lit share
@@ -945,6 +948,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         // What glows by itself shows when it is dark.
         color = land * lamps;
         color = puddles(color, in.rel, in.still, up, to_eye, even_ground, distance);
+        color = lava_floor(color, in.rel, in.still); // see falling.wgsl
         if (pool > 0.0) {
             // Pools are liquid: the same surface as the sea's, by their kind.
             color = mix(color, pool_color(pool_liquid, in.still, up, to_eye, footprint, light), pool * (1.0 - smoothstep(0.8, 3.0, footprint)));
@@ -994,7 +998,7 @@ fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32
     // Clouds between the eye and the ground.
     let cloud = clouds(-g.center.xyz, -to_eye, distance);
     color = color * (1.0 - cloud.a) + cloud.rgb;
-    let rain = curtain(-to_eye, distance);
+    let rain = curtain(-to_eye, distance, distance);
     color = color * (1.0 - rain.a) + rain.rgb;
     return min(color, vec3f(60.0));
 }
@@ -1380,7 +1384,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     // Clouds against the sky.
     let cloud = clouds(-c, dir, 1.0e9);
     color = color * (1.0 - cloud.a) + cloud.rgb;
-    let rain = curtain(dir, 6.0e4); // see falling.wgsl
+    let rain = curtain(dir, 6.0e4, 1.0e9); // see falling.wgsl
     color = color * (1.0 - rain.a) + rain.rgb;
     return vec4f(min(color, vec3f(60.0)), 0.0);
 }

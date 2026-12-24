@@ -31,6 +31,8 @@ By the window of the astronomical line, on the branch `volcanism`. Nothing built
 
 **Fire meets water:** asked by the owner, who wants it in the game and true to the science. `docs/research/fire-meets-water.md`: how lava builds land into the sea and islands from below, how the ground tears in quakes and over rising melt, when water on melt is quiet and when it bursts, what to leave room for in a later water system, and how biomes follow. It adds no machinery of its own; it slots into the steps of the other three pages.
 
+**Wind:** a volcano's plume showed that the weather's wind knows no height, no ground under it and no gusts. `docs/research/wind.md`: wind by height and roughness, over and around mountains, the breezes of day and night, and whirls from dust devils to storms of fire, as one question that plume, rain, snow, clouds and waves could all ask. It belongs to the weather, which is the astronomical line's.
+
 **Found on the way, about step 2a:** a check of the continents as they stand, section 11 of that page. Six flaws; the panes that show on the sea floor at plate edges lie in `plates.rs` and would be mended with this step.
 
 ## Step 1: where water goes

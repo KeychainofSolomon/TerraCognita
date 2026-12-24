@@ -775,6 +775,7 @@ impl PlanetWorld {
             squares: self.squares,
             weather: self.weather_view(),
             fall: self.fall(camera),
+            vent: self.vent(camera),
             moons,
             rubble: RubbleView {
                 axis: self.sky.orbit_axis.as_vec3(),
@@ -874,6 +875,56 @@ impl PlanetWorld {
         self.planet.volcanoes().map_or_else(Default::default, |v| {
             v.ash(up, self.planet.radius, self.years(), self.breeze(up))
         })
+    }
+
+    /// The nearest living volcano, as it is to be shown: where the floor of
+    /// its crater is, and how much it smokes and glows.
+    fn vent(&self, camera: WorldPos) -> tc_render::VentView {
+        let up = camera.0.normalize();
+        let when = self.years();
+        let Some((volcanoes, (which, away))) = self
+            .planet
+            .volcanoes()
+            .and_then(|v| Some((v, v.nearest(up, when)?)))
+        else {
+            return Default::default();
+        };
+        // Beyond this its plume is below the horizon or a speck.
+        if away > 600_000.0 {
+            return Default::default();
+        }
+        let m = &volcanoes.mounts[which];
+        let mood = m.mood(when);
+        let wind = self.breeze(m.at);
+        // Where its vent opens: the pit or the mound in its crater.
+        let at = volcanoes.vent(which);
+        let floor = self.planet.height(at, 30.0).value;
+        use tc_worldgen::volcano::Within;
+        let wide = volcanoes.shape(which).map_or(0.0, |s| match s.inner.kind {
+            Within::Lake => 0.6 * s.inner.wide,
+            Within::Pit => 0.5 * s.inner.wide,
+            // Below 0 tells the drawing that it is a mound.
+            Within::Dome => -s.inner.wide,
+        });
+        tc_render::VentView {
+            at: (at * (self.planet.radius + floor) - camera.0).as_vec3(),
+            wide: wide as f32,
+            smoke: mood.smoke as f32,
+            glow: mood.glow as f32,
+            high: if mood.column > 0.0 {
+                (mood.column * 1000.0) as f32
+            } else {
+                (250.0 + 1800.0 * mood.smoke) as f32
+            },
+            ash: mood.ash as f32,
+            wind: wind.as_vec3(),
+            // An eruption's cloud goes with the wind for as long as it has
+            // lasted; steam is gone within a quarter of an hour.
+            trail: (wind.length()
+                * m.erupting(when)
+                    .map_or(900.0 * mood.smoke, |e| (when - e.when) * 31_557_600.0))
+            .min(250_000.0) as f32,
+        }
     }
 
     /// What falls around a camera, and as what.
@@ -1034,14 +1085,41 @@ impl PlanetWorld {
             note += &format!("\nNearest volcano: {:.0} km away, ", away / 1000.0);
             note += &match (m.erupting(when), m.next(when)) {
                 (Some(e), _) => format!("erupting, its column {:.0} km high", m.column(&e)),
-                (None, Some(next)) => format!(
-                    "{:.0}% full, erupts in {}",
-                    100.0 * m.fill(when),
-                    match next.when - when {
-                        y if y >= 2.0 => format!("{y:.0} years"),
-                        y => format!("{:.0} days", y * 365.25),
-                    }
-                ),
+                (None, Some(next)) => {
+                    use tc_worldgen::volcano::Unrest;
+                    let signs = m.signs(when);
+                    let state = match signs.unrest {
+                        Unrest::Quiet => "quiet".to_string(),
+                        Unrest::Stirring => {
+                            format!(
+                                "stirring: {:.0} slow quakes a day far down",
+                                signs.deep_quakes
+                            )
+                        }
+                        Unrest::Swelling => {
+                            format!("swelling: the ground has risen {:.2} m", signs.risen)
+                        }
+                        Unrest::Restless | Unrest::Imminent => format!(
+                            "{}: {:.0} small quakes a day, the ground risen {:.2} m, sharp gas",
+                            if signs.unrest == Unrest::Imminent {
+                                "about to erupt"
+                            } else {
+                                "restless"
+                            },
+                            signs.quakes,
+                            signs.risen
+                        ),
+                        Unrest::Dead | Unrest::Erupting => String::new(),
+                    };
+                    format!(
+                        "{state}\n  ({:.0}% full, erupts in {})",
+                        100.0 * m.fill(when),
+                        match next.when - when {
+                            y if y >= 2.0 => format!("{y:.0} years"),
+                            y => format!("{:.0} days", y * 365.25),
+                        }
+                    )
+                }
                 (None, None) => "at rest for good".into(),
             };
         }

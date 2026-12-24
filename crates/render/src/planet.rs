@@ -193,6 +193,9 @@ struct Globals {
     fall: Vec4,
     body: Vec4,
     body_more: Vec4,
+    vent: Vec4,
+    vent_wind: Vec4,
+    vent_more: Vec4,
     home: Vec4,
     home_x: Vec4,
     home_y: Vec4,
@@ -357,6 +360,8 @@ pub struct Conditions {
     pub home: HomeView,
     /// Rain and snow.
     pub fall: crate::FallView,
+    /// The volcano whose smoke and fire are shown.
+    pub vent: crate::VentView,
     /// The ground's pattern is made of squares; so many fit into the height of the picture.
     pub squares: f32,
     /// Greatest first.
@@ -1434,6 +1439,14 @@ impl PlanetRenderer {
             body_more: conditions
                 .body
                 .map_or(Vec4::ZERO, |b| Vec4::new(b.air, b.water, b.ice, b.fire)),
+            vent: conditions.vent.at.extend(conditions.vent.wide),
+            vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
+            vent_more: Vec4::new(
+                conditions.vent.smoke,
+                conditions.vent.glow,
+                conditions.vent.high,
+                conditions.vent.ash,
+            ),
             home: conditions
                 .home
                 .center

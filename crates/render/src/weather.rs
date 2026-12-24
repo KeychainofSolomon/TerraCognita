@@ -65,6 +65,26 @@ impl Asked {
     ];
 }
 
+/// The volcano that is shown smoking and glowing. See `falling.wgsl`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct VentView {
+    /// The floor of its crater, from the camera, in metres.
+    pub at: glam::Vec3,
+    /// Metres from the middle of that floor to its edge.
+    pub wide: f32,
+    /// From 0 to 1 each.
+    pub smoke: f32,
+    pub glow: f32,
+    /// Metres that its plume stands.
+    pub high: f32,
+    /// From 0, white steam, to 1, dark ash.
+    pub ash: f32,
+    /// The weather's wind at the volcano, in m/s.
+    pub wind: glam::Vec3,
+    /// Metres that the wind has carried its smoke away from it.
+    pub trail: f32,
+}
+
 /// What falls from the clouds. See `falling.wgsl`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FallView {

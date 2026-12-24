@@ -30,4 +30,4 @@ pub use wgpu;
 
 pub use look::{LOOKS, Look, Mood, RETRO, RetroStyle};
 pub use ways::{GroundText, WAYS, Way};
-pub use weather::{Asked, FallView, MAX_STORMS, StormView, WeatherSheet, WeatherView};
+pub use weather::{Asked, FallView, MAX_STORMS, StormView, VentView, WeatherSheet, WeatherView};

@@ -66,6 +66,8 @@ pub struct Mount {
     pub dies: f64,
     /// Metres up for each metre along: how steep its rock lies.
     pub slope: f64,
+    /// Metres from the ground down to the top of its chamber.
+    pub deep: f64,
     seed: u64,
 }
 
@@ -95,6 +97,64 @@ pub struct Shape {
     /// Its crater or the hole of its fallen roof: how wide from the middle,
     /// and how deep.
     pub hole: (f64, f64),
+    /// What lies on the floor of that hole.
+    pub inner: Inner,
+}
+
+/// What a crater holds. Few are a round bowl with fire in it: most have a
+/// floor of rubble with a smaller pit off to one side where the vent is, or
+/// a mound of stiff lava that was squeezed up and plugs it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Inner {
+    pub kind: Within,
+    /// Where its middle lies from the crater's: metres, and the bearing in
+    /// radians.
+    pub off: (f64, f64),
+    /// Metres from its middle to its edge.
+    pub wide: f64,
+    /// Metres that it lies under the crater's floor; a mound stands over it
+    /// by as much.
+    pub deep: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Within {
+    /// A pit with a lake of molten rock: only where runny melt comes often
+    /// enough to keep the vent open. Rare.
+    Lake,
+    /// A mound of stiff lava over the vent.
+    Dome,
+    /// A pit of rubble over a vent that has closed.
+    Pit,
+}
+
+impl Inner {
+    /// Metres that it adds to the floor at a distance from its own middle,
+    /// and how that changes with the distance.
+    pub fn at(&self, away: f64) -> (f64, f64) {
+        if away >= self.wide || self.wide <= 0.0 {
+            return (0.0, 0.0);
+        }
+        let s = away / self.wide;
+        match self.kind {
+            Within::Dome => {
+                let left = 1.0 - s * s;
+                (
+                    self.deep * left * left,
+                    -4.0 * self.deep * left * s / self.wide,
+                )
+            }
+            Within::Lake | Within::Pit => {
+                // A level floor and a steep wall.
+                let t = ((s - 0.62) / 0.38).clamp(0.0, 1.0);
+                let wall = t * t * (3.0 - 2.0 * t);
+                (
+                    -self.deep * (1.0 - wall),
+                    self.deep * 6.0 * t * (1.0 - t) / (0.38 * self.wide),
+                )
+            }
+        }
+    }
 }
 
 impl Shape {
@@ -148,6 +208,89 @@ impl Eruption {
     }
 }
 
+/// The ways that melt has made for itself inside a volcano and on it. Made
+/// from the volcano's own seed, so the same volcano always has the same.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plumbing {
+    /// Metres from the ground down to the top of the chamber.
+    pub deep: f64,
+    /// Metres across of the pipe from the chamber to the main vent.
+    pub pipe: f64,
+    /// Vents on its sides, each fed by a sheet of melt that left the pipe:
+    /// the bearing in radians, and how far out as a share of its reach.
+    pub side_vents: Vec<(f64, f64)>,
+    /// The bearings of the lines along which its flanks split open. Runny
+    /// volcanoes have two or three, and erupt along them more than on top.
+    pub rifts: Vec<f64>,
+    /// Tubes that runny lava left under its own crust as it drained: the
+    /// bearing, and from where to where as shares of the reach.
+    pub tubes: Vec<(f64, f64, f64)>,
+}
+
+/// How an eruption comes out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// From the main vent on top.
+    Summit,
+    /// From a vent on its side.
+    Flank,
+    /// From a crack that opens along one of its rifts: a row of fountains.
+    Fissure,
+    /// Sideways: a flank slides off and what was held in bursts out there.
+    Blast,
+    /// So much leaves that the roof of the chamber falls in.
+    Collapse,
+    /// Steam alone: water met hot rock. Little warning.
+    Steam,
+}
+
+/// How restless a volcano is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Unrest {
+    /// Its source has stopped for good.
+    Dead,
+    Quiet,
+    /// Something moves deep down: slow quakes, a gas without smell.
+    Stirring,
+    /// The ground over it rises.
+    Swelling,
+    /// Swarms of small quakes, sharp gas, warm ground.
+    Restless,
+    /// Days at most.
+    Imminent,
+    Erupting,
+}
+
+/// What can be measured on a volcano before it erupts, from the depths up:
+/// the order in which real ones give warning.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Signs {
+    pub unrest: Unrest,
+    /// Slow, deep quakes a day: melt on the move far down.
+    pub deep_quakes: f64,
+    /// Metres that the ground over the chamber has risen since it last let go.
+    pub risen: f64,
+    /// Small sharp quakes a day: rock breaking around the rising melt.
+    pub quakes: f64,
+    /// From 0 to 1: the sharp gases at its vents.
+    pub gas: f64,
+    /// From 0 to 1: heat at its top. Snow melts, springs change.
+    pub warm: f64,
+}
+
+/// What a volcano shows of itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mood {
+    /// From 0 to 1: how much steam or smoke stands over it.
+    pub smoke: f64,
+    /// From 0 to 1: how much fire shows in its crater.
+    pub glow: f64,
+    /// Kilometres that its column stands, while it erupts; else 0.
+    pub column: f64,
+    /// From 0 to 1: how much of what it throws up is ash.
+    pub ash: f64,
+}
+
 /// Ash in the air and on the ground at a place.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ash {
@@ -189,6 +332,7 @@ impl Mount {
             born,
             dies,
             slope,
+            deep: 5000.0,
             seed,
         }
     }
@@ -318,6 +462,187 @@ impl Mount {
         2.0 * libm::pow(flow.max(0.0), 0.241)
     }
 
+    /// The ways inside it and on it.
+    pub fn plumbing(&self) -> Plumbing {
+        let pick = |salt: u64, i: u64| {
+            unit(mix(self.seed
+                ^ salt
+                ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15)))
+        };
+        let runny = self.source != Source::Arc;
+        // Runny volcanoes split along two or three lines set by the pull of
+        // their own weight; the lines stand well apart.
+        let rifts: Vec<f64> = if runny {
+            let first = 2.0 * PI * pick(0x41f7, 0);
+            let count = 2 + (pick(0x41f7, 1) * 2.0) as u64;
+            (0..count)
+                .map(|i| {
+                    first + 2.0 * PI * (i as f64 + 0.3 * (pick(0x41f7, 2 + i) - 0.5)) / count as f64
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let vents = 1 + (pick(0x51de, 0) * if runny { 3.0 } else { 5.0 }) as u64;
+        let side_vents = (0..vents)
+            .map(|i| {
+                // On a runny volcano they sit on its rifts.
+                let bearing = match rifts.len() {
+                    0 => 2.0 * PI * pick(0x51de, 10 + i),
+                    n => rifts[i as usize % n],
+                };
+                (bearing, 0.2 + 0.6 * pick(0x51de, 20 + i))
+            })
+            .collect();
+        let tubes = if runny {
+            (0..1 + (pick(0x70be, 0) * 4.0) as u64)
+                .map(|i| {
+                    let from = 0.05 + 0.3 * pick(0x70be, 10 + i);
+                    (
+                        2.0 * PI * pick(0x70be, 20 + i),
+                        from,
+                        from + 0.15 + 0.5 * pick(0x70be, 30 + i),
+                    )
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Plumbing {
+            deep: self.deep,
+            // Wider where more comes through at a time.
+            pipe: (8.0 + 30.0 * libm::cbrt(self.usual())).min(120.0),
+            side_vents,
+            rifts,
+            tubes,
+        }
+    }
+
+    /// How one of its eruptions comes out. `rise` is its height over its
+    /// foot then, in metres; `wet` says whether water or ice lies on its
+    /// vent. What decides, as with real ones: how much leaves at once, how
+    /// long it was plugged, how high the melt must climb, and water.
+    pub fn way(&self, e: &Eruption, rise: f64, wet: bool) -> Way {
+        let chance = unit(mix(self.seed
+            ^ 0x3a7
+            ^ e.number.wrapping_mul(0xc2b2_ae3d_27d4_eb4f)));
+        let much = e.let_out / self.usual();
+        if wet && much < 0.6 {
+            // Too little melt to clear the water: it flashes to steam.
+            return Way::Steam;
+        }
+        match self.source {
+            Source::Rift => Way::Fissure,
+            // The higher the mountain, the harder for melt to reach its top:
+            // it breaks out along a rift instead.
+            Source::HotSpot => {
+                if chance < (0.25 + rise / 8000.0).clamp(0.25, 0.8) {
+                    Way::Fissure
+                } else {
+                    Way::Summit
+                }
+            }
+            Source::Arc => {
+                if e.surfaced >= GREAT && much >= 2.0 {
+                    Way::Collapse
+                } else if rise >= 2500.0 && much >= 3.0 && chance < 0.35 {
+                    // Long plugged, high and steep: a flank gives way first.
+                    Way::Blast
+                } else if chance < ((rise - 1500.0) / 5000.0).clamp(0.05, 0.45) {
+                    Way::Flank
+                } else {
+                    Way::Summit
+                }
+            }
+        }
+    }
+
+    /// What can be measured on it at a time. The warning comes from the
+    /// depths up: first slow quakes far down, then the ground rises, then
+    /// swarms of small quakes and sharp gas, then heat at the top.
+    pub fn signs(&self, when: f64) -> Signs {
+        let quiet = Signs {
+            unrest: Unrest::Quiet,
+            deep_quakes: 0.0,
+            risen: 0.0,
+            quakes: 1.0,
+            gas: 0.1,
+            warm: 0.0,
+        };
+        if when <= self.born || when >= self.dies {
+            return Signs {
+                unrest: Unrest::Dead,
+                quakes: 0.0,
+                gas: 0.0,
+                ..quiet
+            };
+        }
+        let Some(next) = self.next(when) else {
+            return quiet;
+        };
+        let full = self.fill(when);
+        let days = (next.when - when) * 365.25;
+        // The ground rises by the melt that has come in, spread over the
+        // square of the depth; a chamber full of gas swallows most of it.
+        let stiff = (0.001 / self.give).clamp(0.05, 1.0);
+        let risen = 0.75 * full * next.let_out * 1.0e9 / (PI * self.deep * self.deep) * stiff;
+        let unrest = if self.erupting(when).is_some() {
+            Unrest::Erupting
+        } else if days < 3.0 {
+            Unrest::Imminent
+        } else if days < 60.0 {
+            Unrest::Restless
+        } else if full > 0.7 {
+            Unrest::Swelling
+        } else if full > 0.5 {
+            Unrest::Stirring
+        } else {
+            Unrest::Quiet
+        };
+        Signs {
+            unrest,
+            deep_quakes: 4.0 * ((full - 0.5) / 0.5).max(0.0),
+            risen,
+            quakes: 1.0 + 400.0 * libm::exp(-days / 15.0) + 2000.0 * libm::exp(-days / 1.5),
+            gas: 0.1 + 0.9 * libm::exp(-days / 30.0),
+            warm: libm::exp(-days / 60.0),
+        }
+    }
+
+    /// What it shows of itself at a time.
+    pub fn mood(&self, when: f64) -> Mood {
+        if when <= self.born || when >= self.dies {
+            return Mood::default();
+        }
+        if let Some(e) = self.erupting(when) {
+            return Mood {
+                smoke: 1.0,
+                glow: 1.0,
+                column: self.column(&e),
+                ash: self.ashy(),
+            };
+        }
+        let had = self.before(when);
+        let since = had
+            .checked_sub(1)
+            .and_then(|n| self.eruption(n))
+            .map_or(f64::MAX, |e| when - e.when);
+        // One that erupts every few years never closes its vent.
+        let open = if self.every() < 30.0 { 1.0 } else { 0.0 };
+        let runny = self.source != Source::Arc;
+        let full = self.fill(when);
+        Mood {
+            // Steam for a century or two after; and again when nearly full.
+            smoke: libm::exp(-since / 150.0)
+                .max(0.6 * libm::pow(full, 6.0))
+                .max(0.5 * open),
+            // Rock that came out glows for years; an open vent for good.
+            glow: libm::exp(-since / 8.0).max(open * if runny { 0.5 } else { 0.2 }),
+            column: 0.0,
+            ash: 0.0,
+        }
+    }
+
     /// From 0 to 1: how far its chamber has filled since its last eruption,
     /// of what its next one will let out. What the signs before an eruption
     /// are read from. 0 for a volcano whose source has stopped.
@@ -354,6 +679,7 @@ impl Mount {
             return None;
         }
         let brought = self.usual() * self.share;
+        let bearing = 2.0 * PI * unit(mix(self.seed ^ 0xbea5));
         Some(match self.source {
             // The land builds these itself, from the plate's speed.
             Source::HotSpot => return None,
@@ -368,6 +694,14 @@ impl Mount {
                     rise,
                     reach: (rise / 0.07).max(2.4 * wide),
                     hole: (wide, depth),
+                    // Melt that came back after the roof fell built a new
+                    // hill on the floor, off to one side.
+                    inner: Inner {
+                        kind: Within::Dome,
+                        off: (0.32 * wide, bearing),
+                        wide: 0.2 * wide,
+                        deep: 0.4 * depth,
+                    },
                 }
             }
             Source::Arc => {
@@ -375,20 +709,43 @@ impl Mount {
                 // sides. Higher than this, such a pile slides apart.
                 let rise = rise.min(3800.0);
                 let reach = rise / 0.22;
+                let hole = (0.035 * reach, 0.06 * rise);
+                // One that erupts every century or so is plugged by a mound
+                // of its own stiff lava; one long quiet has a pit of rubble.
+                let dome = self.every() < 300.0;
                 Shape {
                     kind: Kind::Cone,
                     rise,
                     reach,
-                    hole: (0.035 * reach, 0.06 * rise),
+                    hole,
+                    inner: Inner {
+                        kind: if dome { Within::Dome } else { Within::Pit },
+                        off: (0.2 * hole.0, bearing),
+                        wide: if dome { 0.42 } else { 0.3 } * hole.0,
+                        deep: if dome { 0.5 } else { 0.45 } * hole.1,
+                    },
                 }
             }
             Source::Rift => {
                 let rise = rise.min(900.0);
+                let hole = (0.05 * rise / self.slope, (0.12 * rise).max(30.0));
                 Shape {
                     kind: Kind::Shield,
                     rise,
                     reach: rise / self.slope,
-                    hole: (0.0, 0.0),
+                    hole,
+                    inner: Inner {
+                        // Runny melt that comes every few years keeps a
+                        // lake of it open.
+                        kind: if self.every() < 30.0 {
+                            Within::Lake
+                        } else {
+                            Within::Pit
+                        },
+                        off: (0.25 * hole.0, bearing),
+                        wide: 0.38 * hole.0,
+                        deep: 0.5 * hole.1,
+                    },
                 }
             }
         })
@@ -480,6 +837,7 @@ impl Volcanoes {
                 born,
                 dies: born + stay,
                 slope: built.rise / built.reach,
+                deep: 3000.0 + 2000.0 * unit(mix(h ^ 4)),
                 seed: mix(h ^ 3),
             });
         }
@@ -517,6 +875,7 @@ impl Volcanoes {
                         born,
                         dies: born + life,
                         slope: 0.25,
+                        deep: 4000.0 + 6000.0 * unit(mix(h ^ 8)),
                         seed: mix(h ^ 7),
                     }
                 }
@@ -531,6 +890,7 @@ impl Volcanoes {
                     born,
                     dies: born + life,
                     slope: 0.04,
+                    deep: 2000.0 + 2000.0 * unit(mix(h ^ 8)),
                     seed: mix(h ^ 7),
                 },
                 _ => continue,
@@ -587,6 +947,17 @@ impl Volcanoes {
             .filter_map(|&i| Some((&self.mounts[i as usize], self.shapes[i as usize].as_ref()?)))
     }
 
+    /// The nearest volcano to a place that is fed at a time, with its
+    /// number and how far it is, in metres.
+    pub fn nearest(&self, up: DVec3, when: f64) -> Option<(usize, f64)> {
+        self.mounts
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.born < when && when < m.dies)
+            .map(|(i, m)| (i, libm::acos(m.at.dot(up).clamp(-1.0, 1.0)) * self.radius))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     /// The mountain of one volcano as the world begins.
     pub fn shape(&self, which: usize) -> Option<&Shape> {
         self.shapes.get(which)?.as_ref()
@@ -623,10 +994,45 @@ impl Volcanoes {
             slope: to / to.length() * self.radius,
         } * bent;
         let (height, change) = shape.at(away.value);
-        Field {
+        let mut out = Field {
             value: height,
             slope: away.slope * change,
+        };
+        // What lies on the crater's floor.
+        let middle = self.inner_at(m, shape);
+        let to = direction - middle;
+        let off = to.length() * self.radius;
+        if off < shape.inner.wide && off > 0.0 {
+            let (height, change) = shape.inner.at(off);
+            out = out
+                + Field {
+                    value: height,
+                    slope: to / to.length() * (self.radius * change),
+                };
         }
+        out
+    }
+
+    /// The direction from the planet's middle in which the pit or mound of
+    /// a volcano's crater lies.
+    fn inner_at(&self, m: &Mount, shape: &Shape) -> DVec3 {
+        let aside = if m.at.y.abs() < 0.9 {
+            DVec3::Y
+        } else {
+            DVec3::X
+        };
+        let east = m.at.cross(aside).normalize();
+        let north = m.at.cross(east);
+        let (away, bearing) = shape.inner.off;
+        (m.at + (east * libm::cos(bearing) + north * libm::sin(bearing)) * (away / self.radius))
+            .normalize()
+    }
+
+    /// Where the vent of a volcano opens: the middle of what lies in its
+    /// crater. For one without a mountain of its own, its own place.
+    pub fn vent(&self, which: usize) -> DVec3 {
+        let m = &self.mounts[which];
+        self.shape(which).map_or(m.at, |s| self.inner_at(m, s))
     }
 
     /// The ash at a place and a time: from every volcano near enough that
@@ -900,6 +1306,88 @@ mod tests {
         assert!(m.next(2.0e7).is_none());
     }
 
+    /// A volcano's smoke and fire follow its eruptions: all of both while it
+    /// erupts, fading after, nothing once its source has gone.
+    #[test]
+    fn smoke_and_fire_follow_the_eruptions() {
+        let m = lone(0.004, 2000.0, 0.02, (-1.0e6, 1.0e6));
+        let e = m.next(0.0).unwrap();
+        let during = m.mood(e.when + 0.5 * e.lasts());
+        assert_eq!((during.smoke, during.glow), (1.0, 1.0));
+        assert!(during.column > 3.0 && during.ash > 0.5);
+        let after = |years: f64| m.mood(e.when + e.lasts() + years);
+        assert!(after(1.0).glow > 0.8 && after(1.0).column == 0.0);
+        assert!(after(40.0).glow < 0.01);
+        assert!(after(40.0).smoke > 0.7 && after(600.0).smoke < 0.05);
+        // Nearly full again: it steams before it goes.
+        let next = m.next(e.when + 1.0).unwrap();
+        assert!(m.mood(next.when - 1.0e-3 * m.every()).smoke > 0.5);
+        // Dead or unborn: nothing.
+        assert_eq!(m.mood(2.0e6), Mood::default());
+        assert_eq!(m.mood(-2.0e6), Mood::default());
+        // One that erupts every few years keeps an open vent.
+        let mut restless = lone(0.01, 10.0, 0.001, (-1.0e6, 1.0e6));
+        restless.source = Source::HotSpot;
+        let quiet = restless.next(0.0).unwrap().when - 0.2;
+        if restless.erupting(quiet).is_none() {
+            assert!(restless.mood(quiet).glow >= 0.5 && restless.mood(quiet).smoke >= 0.5);
+        }
+    }
+
+    /// The warning comes from the depths up and grows to the end; and how
+    /// an eruption comes out follows from the volcano and the eruption.
+    #[test]
+    fn a_volcano_warns_and_chooses_its_way() {
+        let m = lone(0.004, 2000.0, 0.02, (-1.0e6, 1.0e6));
+        let a = m.next(0.0).unwrap();
+        let b = m.next(a.when + a.lasts()).unwrap();
+        let span = b.when - a.when - a.lasts();
+        let at = |share: f64| m.signs(a.when + a.lasts() + share * span);
+        assert_eq!(at(0.2).unrest, Unrest::Quiet);
+        // Deep quakes first, while the top is still cold.
+        assert!(at(0.6).deep_quakes > 0.0 && at(0.6).warm < 0.01);
+        assert!(at(0.2).deep_quakes == 0.0);
+        let mut last = at(0.0);
+        for i in 1..200 {
+            let now = at(f64::from(i) / 200.0);
+            assert!(now.risen >= last.risen && now.quakes >= last.quakes);
+            assert!(now.gas >= last.gas && now.unrest >= last.unrest);
+            last = now;
+        }
+        let eve = m.signs(b.when - 1.0 / 365.25);
+        assert_eq!(eve.unrest, Unrest::Imminent);
+        assert!(eve.quakes > 1000.0 && eve.gas > 0.9 && eve.risen > 0.05);
+        assert_eq!(m.signs(b.when + 0.5 * b.lasts()).unrest, Unrest::Erupting);
+        assert_eq!(m.signs(2.0e6).unrest, Unrest::Dead);
+
+        // Where plates part it is always a crack. A high runny volcano
+        // erupts from its rifts more often than a low one. Only a great
+        // eruption brings a roof down; water makes steam of a small one.
+        let mut rift = m;
+        rift.source = Source::Rift;
+        let mut hot = m;
+        hot.source = Source::HotSpot;
+        let (mut low, mut high, mut down, mut small_down) = (0, 0, 0, 0);
+        for n in 0..150 {
+            let e = m.eruption(n).unwrap();
+            assert_eq!(rift.way(&e, 500.0, false), Way::Fissure);
+            low += usize::from(hot.way(&e, 500.0, false) == Way::Fissure);
+            high += usize::from(hot.way(&e, 6000.0, false) == Way::Fissure);
+            let way = m.way(&e, 3000.0, false);
+            down += usize::from(way == Way::Collapse);
+            small_down += usize::from(way == Way::Collapse && e.surfaced < GREAT);
+            if e.let_out < 0.6 * m.usual() {
+                assert_eq!(m.way(&e, 3000.0, true), Way::Steam);
+            }
+        }
+        assert!(high > low + 30, "{high} against {low}");
+        assert!(down > 2 && small_down == 0, "{down} {small_down}");
+        // The same volcano has the same ways inside, always.
+        assert_eq!(m.plumbing(), m.plumbing());
+        assert!(m.plumbing().rifts.is_empty() && !hot.plumbing().rifts.is_empty());
+        assert!(!hot.plumbing().tubes.is_empty() && !m.plumbing().side_vents.is_empty());
+    }
+
     /// Ash falls thickest by the volcano and downwind of it, not at all far
     /// away, and only while the volcano erupts.
     #[test]
@@ -959,14 +1447,18 @@ mod tests {
             let side = m.at.cross(DVec3::new(0.3, 0.5, 0.8)).normalize();
             let at = |metres: f64| (m.at + side * (metres / all.radius)).normalize();
             let rim = 1.2 * shape.hole.0;
-            assert!(all.relief(m.at).value >= shape.at(0.0).0, "{shape:?}");
+            assert!(
+                all.relief(m.at).value >= shape.at(0.0).0 - shape.inner.deep,
+                "{shape:?}"
+            );
             assert!(all.relief(at(0.5 * shape.reach)).value > 0.1 * shape.rise);
             assert_eq!(shape.at(shape.reach * 1.01), (0.0, 0.0));
             assert_eq!(all.one(m, shape, at(1.2 * shape.reach)).value, 0.0);
             // The hole is a hole: its floor lies below its rim.
-            if shape.kind != Kind::Shield {
-                assert!(shape.at(0.0).0 < shape.at(rim).0 - 0.5 * shape.hole.1);
-            }
+            assert!(shape.at(0.0).0 < shape.at(rim).0 - 0.5 * shape.hole.1);
+            // What lies in it stays within it.
+            assert!(shape.inner.off.0 + shape.inner.wide < 0.7 * shape.hole.0);
+            assert!(shape.inner.deep > 0.0 && shape.inner.deep <= shape.hole.1);
             // Slopes against measured change, along the way out.
             for part in [0.1, 0.3, 0.6, 0.9] {
                 let away = part * shape.reach;

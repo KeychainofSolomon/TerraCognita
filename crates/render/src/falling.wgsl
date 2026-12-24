@@ -65,10 +65,161 @@ fn rain_curtain(dir: vec3f, reach: f32) -> vec4f {
     return vec4f(grey_light(up, dir) * mix(1.0, 1.35, snowy()) * hides, hides);
 }
 
+const LAVA = vec3f(13.0, 2.9, 0.35); // the light of molten rock
+
+// One stretch of smoke along a straight middle line, for a line of sight.
+// `start` is from the camera. Its section is `wide` at the start and grows by
+// `grows` for each metre along; it is `flat` times less high than wide.
+// `thins` says how fast it gets thinner as it spreads; `fades` is how thin it
+// already is at the start and at the end, each from 0 to 1.
+// x of the result: how much of it lies in the way, in metres of thick smoke.
+// y: how much of that is on the side the sun shines on. z: how far along the
+// middle line the sight passes most closely.
+fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, wide: f32, grows: f32,
+                 flat: f32, up: vec3f, thins: f32, fades: vec2f, drift: vec3f) -> vec3f {
+    if (long <= 0.0) { return vec3f(0.0); }
+    let along = dot(dir, axis);
+    let s = clamp((dot(axis, -start) - along * dot(dir, -start)) / max(1.0 - along * along, 1.0e-4), 0.0, long);
+    let nearest = dot(start + axis * s, dir);
+    let here = wide + grows * s;
+    let miss = length(start + axis * s - dir * nearest);
+    if (nearest < -2.0 * here || nearest - 2.0 * here > reach || miss > 2.0 * here) { return vec3f(0.0, 0.0, s); }
+    var thick = 0.0;
+    var lit = 0.0;
+    let span = 1.9 * here;
+    for (var i = 0; i < 10; i++) {
+        let t = nearest + ((f32(i) + 0.5) / 10.0 * 2.0 - 1.0) * span;
+        if (t < 0.0 || t > reach) { continue; }
+        let p = dir * t - start;
+        let a = dot(p, axis);
+        // A little past either end, so that stretches join without a seam.
+        if (a < -0.5 * wide || a > long + 0.5 * here) { continue; }
+        let r = wide + grows * clamp(a, 0.0, long);
+        let off = p - axis * a;
+        let rise = dot(off, up);
+        let side = length(off - up * rise);
+        let d = sqrt(side * side + rise * rise * flat * flat) / r;
+        if (d > 1.5) { continue; }
+        // Smoke is no tube: it is heaps of billows, large with smaller ones
+        // on them, and its edge is where a billow ends. They go with it.
+        let q = (p + start - g.vent.xyz - drift) / (0.75 * r);
+        let rough = 0.58 * blotches(q) + 0.28 * blotches(q * 2.3 + 7.0) + 0.14 * blotches(q * 5.1 + 13.0);
+        let billows = clamp(0.5 + (rough - 0.5) * 2.8, 0.0, 1.0);
+        // A billow reaches out, the gap beside it reaches in.
+        let body = (1.0 - smoothstep(0.45, 0.95, d + (0.5 - billows) * 0.8)) * (0.55 + 0.9 * billows);
+        let end = mix(fades.x, 1.0, smoothstep(0.0, 0.25, a / long)) * mix(1.0, fades.y, smoothstep(0.35, 1.0, a / long));
+        let piece = body * pow(wide / r, thins) * end * span / 5.0;
+        thick += piece;
+        // The side towards the sun is bright, the far side and the underside dim.
+        lit += piece * (0.5 + 0.5 * dot(off / max(length(off), 1.0), g.sun.xyz));
+    }
+    return vec3f(thick, lit, s);
+}
+
+// The plume over a volcano, along a line of sight: its light, already
+// weighed, and how much it hides.
+//
+// As it is with real ones. Hot gas and ash rise because they are lighter
+// than the air, mixing air in and widening as they go, until they are no
+// lighter than the air around them: that height follows from how much rock
+// comes out each second (see `Mount::column`). All the while the wind
+// pushes them along, so the plume climbs in a bow, steep at first and
+// flatter as it slows: the way downwind goes with the height to the power
+// of three halves. At its height it stops rising and is carried off level,
+// spreading sideways far more than up and down, thinning to a veil. A weak
+// plume in a strong wind lies over from the vent on; a strong one stands
+// nearly straight and spreads at its top.
+fn smoke(dir: vec3f, reach: f32) -> vec4f {
+    let much = g.vent_more.x;
+    if (much <= 0.0) { return vec4f(0.0); }
+    let vent = g.vent.xyz;
+    let up = normalize(vent - g.center.xyz);
+    let ash = g.vent_more.w;
+    // Steam drifts up at a few metres a second; an eruption shoots.
+    let rises = mix(5.0, 45.0, ash);
+    // The wind at the volcano, along its ground.
+    let wind = g.vent_wind.xyz - up * dot(g.vent_wind.xyz, up);
+    let blows = length(wind);
+    let lee = wind / max(blows, 1.0e-3);
+    let high = g.vent_more.z;
+    // How far downwind it is when it has come to its height.
+    let carried = min(blows * high / rises, 3.0 * high);
+    let foot = max(abs(g.vent.w) * 0.5, 25.0);
+    let time = g.ticks.x;
+    var sum = vec3f(0.0);
+    var low = 1.0e9;
+    // The bow, in four straight pieces.
+    var from_high = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let to_high = array<f32, 4>(0.22, 0.48, 0.76, 1.0)[k] * high;
+        let a = vent + up * from_high + lee * carried * pow(from_high / high, 1.5);
+        let b = vent + up * to_high + lee * carried * pow(to_high / high, 1.5);
+        let long = length(b - a);
+        let axis = (b - a) / long;
+        let wide = foot + 0.17 * from_high;
+        // At its top an eruption's column spreads into a cap.
+        let grows = (0.17 * (to_high - from_high) + select(0.0, 0.9 * foot + 0.12 * high, k == 3) * ash) / long;
+        let piece = smoke_stretch(dir, reach, a, axis, long, wide, grows, 1.0, up, mix(0.8, 0.2, ash),
+            vec2f(1.0, 1.0), axis * (time * rises * 0.5));
+        sum += vec3f(piece.xy, 0.0);
+        if (piece.x > 0.0) { low = min(low, from_high + piece.z); }
+        from_high = to_high;
+    }
+    // What the wind carries off from its top: wide, shallow, and soon a veil.
+    if (blows > 0.3 && g.vent_wind.w > 0.0) {
+        let top = foot + 0.17 * high + (0.9 * foot + 0.12 * high) * ash;
+        // Seen from the side, a cloud that spreads thins by as much as it
+        // widens: the same smoke over more room.
+        let piece = smoke_stretch(dir, reach, vent + up * high + lee * carried, lee, g.vent_wind.w, top * 0.9, 0.045,
+            mix(1.8, 3.2, ash), up, 2.0, vec2f(1.0, 0.0), lee * (time * blows * 0.5));
+        sum += vec3f(piece.xy, 0.0) * 0.8;
+    }
+    let hides = (1.0 - exp(-sum.x * much / mix(170.0, 110.0, ash))) * 0.96;
+    if (hides <= 0.0) { return vec4f(0.0); }
+    let here = normalize(-g.center.xyz);
+    let sunny = sum.y / max(sum.x, 1.0e-3);
+    var light = grey_light(here, dir) * mix(vec3f(3.4), vec3f(0.20, 0.18, 0.165), ash) * mix(0.45, 1.35, sunny);
+    // Lit from below by the fire.
+    light += LAVA * g.vent_more.y * 0.03 * exp(-low / (4.0 * foot));
+    return vec4f(light * hides, hides);
+}
+
+// Molten rock in a volcano's crater. A lake of it (the width is above 0): a
+// dark skin in plates that drift, fire in the seams between them, and
+// brightest along the shore where the skin is torn. Or a mound of stiff
+// lava (the width is below 0): dark blocks, with fire deep in a few cracks.
+fn lava_floor(color: vec3f, rel: vec3f, still: vec3f) -> vec3f {
+    let glow = g.vent_more.y;
+    let wide = abs(g.vent.w);
+    if (glow <= 0.0 || wide <= 0.0) { return color; }
+    let up = normalize(g.vent.xyz - g.center.xyz);
+    let there = rel - g.vent.xyz;
+    let high = dot(there, up);
+    let off = length(there - up * high) / wide;
+    let slow = g.ticks.x * 0.008;
+    if (g.vent.w > 0.0) {
+        if (off > 1.0 || abs(high) > 0.15 * wide + 6.0) { return color; }
+        let share = 1.0 - smoothstep(0.94, 1.0, off);
+        let plates = abs(ground_blotches(still + slow, 0.03125) - 0.5) + 0.35 * abs(ground_blotches(still - slow + 17.0, 0.125) - 0.5);
+        let seams = 1.0 - smoothstep(0.012, 0.035 + 0.05 * glow, plates);
+        let shore = smoothstep(0.80, 0.97, off + 0.12 * (ground_blotches(still, 0.0625) - 0.5)) * 0.6;
+        let skin = mix(color, vec3f(0.014, 0.011, 0.010), share);
+        return skin + LAVA * max(seams, shore) * share * (0.15 + 0.5 * glow);
+    }
+    if (off > 1.0 || abs(high) > wide) { return color; }
+    let share = 1.0 - smoothstep(0.7, 1.0, off);
+    let blocks = abs(ground_blotches(still, 0.125) - 0.5) + 0.5 * abs(ground_blotches(still + 31.0, 0.5) - 0.5);
+    let cracks = (1.0 - smoothstep(0.004, 0.012 + 0.03 * glow, blocks)) * smoothstep(0.35, 0.6, ground_blotches(still + slow + 5.0, 0.03125));
+    return mix(color, color * 0.45, share) + LAVA * cracks * share * 0.35 * glow;
+}
+
 // All that hangs in the air along a line of sight: rain and snow, and over
 // them the ash of a volcano, which is brown-grey and lets little light by.
-fn curtain(dir: vec3f, reach: f32) -> vec4f {
-    var out = rain_curtain(dir, reach);
+fn curtain(dir: vec3f, reach: f32, far: f32) -> vec4f {
+    // The smoke of a volcano stands behind the rain that is near.
+    var out = smoke(dir, far);
+    let rain = rain_curtain(dir, reach);
+    out = vec4f(out.rgb * (1.0 - rain.a) + rain.rgb, 1.0 - (1.0 - out.a) * (1.0 - rain.a));
     let ash = ash_near().x;
     if (ash > 0.0) {
         let veil = (1.0 - exp(-min(reach, 6.0e4) * ash / 2600.0)) * 0.93;
