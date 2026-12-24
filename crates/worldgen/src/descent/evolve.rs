@@ -354,6 +354,10 @@ fn read_off(m: &mut Member, p: &Plan, leaf: &Leaf) {
         (Build::Pad, (l(3.0, 5.0, p.wide), l(0.6, 1.0, p.deep), 0.0))
     } else if has & invented::UPRIGHT == 0 {
         (Build::Mound, (l(1.5, 4.0, p.wide), 0.0, 0.0))
+    } else if p.forks >= 1 && !tree {
+        // Whatever stands and forks, soft or woody, below a tree: stems
+        // that fork, with their leaves on the last twigs.
+        (Build::Bush, (l(0.45, 1.0, p.wide), 0.0, 0.0))
     } else if !woody && p.tall >= 2.0 {
         // A great herb: canes if slender, else a stem with its leaves on top.
         if p.slender > 70.0 {
@@ -413,6 +417,15 @@ fn read_off(m: &mut Member, p: &Plan, leaf: &Leaf) {
     if k.build == Build::Whorled {
         k.stems = 1;
     }
+    if k.build == Build::Bush {
+        // The sprays of a bush cover its crown: each is a bough, a third
+        // as long as the bush is tall or more.
+        k.spray = k.spray.max(0.34 * p.tall).min(4.0);
+    }
+    // A stem is green while it is soft and takes the colour of bark as it
+    // turns to wood.
+    let barked = ((p.wood - 0.02) / 0.2).clamp(0.0, 1.0);
+    k.bark = [0, 1, 2].map(|c| l([0.060, 0.115, 0.035][c], [0.085, 0.068, 0.052][c], barked));
     let wading = k.feet == Feet::Wading;
     k.stilts = wading && tree;
     k.on = match k.feet {
@@ -479,7 +492,7 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
     let fill =
         (foliage.leaves_borne(k.spray) * worth.area / (0.5 * k.spray * k.spray).max(1e-8)).min(1.0);
     // A stem that forks bears more twigs, and so more leaf.
-    let leaf = leaf * (0.2 + 0.8 * fill) * (1.0 + 0.2 * f32::from(plan.forks));
+    let leaf = leaf * (0.2 + 0.8 * fill) * (1.0 + 0.1 * f32::from(plan.forks));
     let sigma = match m.light {
         1 => 0.85,
         2 => 0.5,
@@ -499,7 +512,7 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
     let stem =
         (woody * 0.03 * k.tallest.powf(0.72) + (1.0 - woody) * 0.09 * k.tallest.powf(1.15)) * stout;
     // Every fork is more stem.
-    let stem = stem * (1.0 + 0.8 * k.trunk.swell) * (1.0 + 0.15 * f32::from(plan.forks));
+    let stem = stem * (1.0 + 0.8 * k.trunk.swell) * (1.0 + 0.1 * f32::from(plan.forks));
     let cost = 0.07 * leaf * (0.55 + 0.45 * worth.cost)
         + 0.3 * roots.share
         + 0.05 * k.trunk.thorns

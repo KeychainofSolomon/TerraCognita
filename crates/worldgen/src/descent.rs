@@ -57,7 +57,7 @@ pub mod invented {
         (UPRIGHT, "standing leaves", 0, 0.30),
         (STEM, "a woody stem", UPRIGHT, 0.14),
         (WHORL, "whorls", STEM, 0.09),
-        (FORK, "forking", STEM, 0.35),
+        (FORK, "forking", UPRIGHT, 0.35),
         (SEED, "seeds", STEM, 0.07),
         (FLOWER, "flowers", SEED, 0.06),
         (BLADE, "blades", UPRIGHT, 0.03),

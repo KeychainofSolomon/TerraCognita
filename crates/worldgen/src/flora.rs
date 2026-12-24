@@ -2563,18 +2563,31 @@ fn bush_and_twigs(kind: &Kind, full: bool, dice: &mut Dice) -> (Shape, Vec<[Vec3
     let size = (kind.spray / kind.tallest).min(0.8);
     let mut shape = Shape::tinted(kind.bark);
     let first = dice.between(0.0, std::f32::consts::TAU);
-    let stems = if full {
-        usize::from(kind.stems.max(1))
-    } else {
-        1
-    };
     // What it may spend: see `every_kind_is_grown_whole_and_within_budget`.
-    let budget = if full { 84 } else { 24 };
+    // A herb is a handful of triangles, so its stems are slim: every piece
+    // of them a point of three.
+    let slim = kind.storey == Storey::Herb;
+    let budget = match (full, slim) {
+        (true, true) => 14,
+        (true, false) => 84,
+        (false, true) => 10,
+        (false, false) => 24,
+    };
+    let stems = if !full {
+        1
+    } else if slim {
+        // A leaf on every stem must still be paid for.
+        usize::from(kind.stems.max(1)).min(budget / 5)
+    } else {
+        usize::from(kind.stems.max(1))
+    };
     // A stem that does not fork bows and ends in a point: nine triangles.
     // One that forks is six for every piece that bears two arms and three
     // for every last twig.
     let wood = |forks: u32| {
-        if forks == 0 {
+        if slim {
+            stems * 3 * ((2 << forks) - 1)
+        } else if forks == 0 {
             stems * 9
         } else {
             stems * (6 * ((1 << forks) - 1) + 3 * (1 << forks))
@@ -2612,7 +2625,7 @@ fn bush_and_twigs(kind: &Kind, full: bool, dice: &mut Dice) -> (Shape, Vec<[Vec3
             top,
             thick,
             forks,
-            forks == 0,
+            (forks == 0 && !slim, slim),
             &mut twigs,
             dice,
         );
@@ -2622,9 +2635,10 @@ fn bush_and_twigs(kind: &Kind, full: bool, dice: &mut Dice) -> (Shape, Vec<[Vec3
         // across the first, then leaves lower down it.
         let [foot, tip] = twigs[k % twigs.len()];
         let round = k / twigs.len();
+        // Low on the twig, so that the twig stands in its leaves.
         let along = match round {
-            0 | 1 => 0.6,
-            n => (0.6 - 0.2 * (n - 1) as f32).max(0.1),
+            0 | 1 => 0.4,
+            n => (0.4 - 0.15 * (n - 1) as f32).max(0.05),
         };
         // A leaf sits on a twig: at a point of the twig's own line.
         let at = foot.lerp(tip, along);
@@ -2668,7 +2682,7 @@ fn arm(
     b: Vec3,
     thick: f32,
     forks: u32,
-    bows: bool,
+    (bows, slim): (bool, bool),
     twigs: &mut Vec<[Vec3; 2]>,
     dice: &mut Dice,
 ) {
@@ -2690,7 +2704,9 @@ fn arm(
         return;
     }
     let fork = a + along * 0.45;
-    shape.stem(a, fork, (thick, thick * 0.85), 3, 0.0);
+    // A slim stem narrows to a point where it forks.
+    let above = if slim { 0.0 } else { thick * 0.85 };
+    shape.stem(a, fork, (thick, above), 3, 0.0);
     // Of the stem's thickness through, the lesser arm takes this share.
     let share = 0.15 + 0.35 * kind.even.clamp(0.0, 1.0);
     let open = 0.35 + 0.5 * kind.crown.0.min(1.2);
@@ -2711,7 +2727,7 @@ fn arm(
             fork + to * long,
             thick * 0.85 * part.sqrt(),
             forks - 1,
-            false,
+            (false, slim),
             twigs,
             dice,
         );
@@ -4206,16 +4222,31 @@ mod tests {
                     kind.even = even;
                     kind.bend = bend;
                     kind.spray = kind.tallest * spray * 0.3;
-                    for full in [true, false] {
+                    for (full, storey) in [
+                        (true, Storey::Brush),
+                        (false, Storey::Brush),
+                        (true, Storey::Herb),
+                        (false, Storey::Herb),
+                    ] {
+                        kind.storey = storey;
+                        let herb = storey == Storey::Herb;
                         let (shape, twigs) = bush_and_twigs(&kind, full, &mut Dice(7));
-                        let what = format!("{stems} stems, {forks} forks, crown {wide}");
+                        let what =
+                            format!("{stems} stems, {forks} forks, crown {wide}, {storey:?}");
+                        let most = if herb { 14 } else { 84 };
                         assert!(
-                            shape.triangles.len() / 3 <= 84,
-                            "{what}: too many triangles"
+                            shape.triangles.len() / 3 <= most,
+                            "{what}: {} triangles",
+                            shape.triangles.len() / 3
                         );
                         if full && stems == 1 {
-                            // One stem alone can always afford to fork twice.
-                            assert!(twigs.len() >= 1 << forks.min(2), "{what}: it does not fork");
+                            // One stem alone can always afford to fork: twice
+                            // as a bush, once as a herb.
+                            let can = if herb { 1 } else { 2 };
+                            assert!(
+                                twigs.len() >= 1 << forks.min(can),
+                                "{what}: it does not fork"
+                            );
                         }
                         forked += usize::from(twigs.len() > usize::from(stems));
                         let to_line = |p: Vec3, a: Vec3, b: Vec3| {

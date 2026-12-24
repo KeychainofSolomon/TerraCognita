@@ -58,6 +58,70 @@ and what the lab has wrong. The plan that follows from it is stage F of
 
 Nothing of F1 to F4 is built in this entry.
 
+## Soft plants that fork; a bush as a mass of leaf
+
+The owner on 24 December 2026, of 0.33.0: "this already looks WAY ...
+better"; "soft plants should be able to fork. 100%"; "bushes should be
+fixed too."
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **Forking needs only a plant that stands**, no longer wood. That is the order of the plant ladder: the first plants that stood, forked | `descent.rs`: what forking needs |
+| 2 | **One routine for whatever forks below a tree.** A plant that stands and forks is grown by the routine that was the bush's, soft or woody. Its stems are green where they are soft and take the colour of bark as they turn to wood, by degrees | `evolve.rs`: `read_off`; `flora.rs` |
+| 3 | **Within what a small plant may spend.** In the world a herb is 14 triangles. A herb that forks shows one fork, each piece a slim point of three triangles | `flora.rs`: the forking routine takes its budget from the storey |
+| 4 | **A bush as a mass of leaf.** The sprays of a plant that forks are made large enough to cover its crown, and the picture of a spray is drawn for that size: so a card shows a bough full of twigs, not a sprig. Leaves start lower on the twig, so that the twig stands in its leaves | `read_off`: the spray's size; `flora.rs`: where leaves sit |
+
+**Done when:** soft plants in the lab fork and are drawn forking; a herb
+that forks stays within 14 triangles, a bush within 84; every leaf still
+sits on a twig; bushes in the window are full; nothing leaps; the tests
+and the self-test pass.
+
+### Result: 0.34.0
+
+Built as planned, with two changes made on looking at the first picture.
+
+| # | What | How |
+|---|---|---|
+| 1 | Forking needs only a plant that stands | It comes to soft lines long before wood now |
+| 2 | One routine for whatever forks below a tree | A plant that stands and forks is grown as stems that fork, soft or woody. Its stems go from green to the colour of bark as they turn to wood |
+| 3 | A herb that forks stays a herb's handful | Every piece of a slim stem is a point of three triangles; a herb shows one fork and at most two stems |
+| 4 | A bush as a mass of leaf | A bush's sprays are a third of its height or more, and the picture is drawn for that size: a bough of up to nineteen twigs with leaves all along. Leaves sit low on the twig |
+| 5 | **Changed on looking:** soft stems were fat again | The formula of 0.32.0 took a green stem to be as soft as flesh held taut by sap, and with the margin that made a soft plant a metre tall need a stem 6.5 cm thick. A green stem has fibres: it is now taken at a fifth of the stiffness of wood, not a thirtieth. Round values, not looked up |
+| 6 | **Changed on measuring:** what a fork adds | A tenth more leaf and a tenth more stem for each fork (it was a fifth and a seventh). At the first figures small plants vanished under what forked |
+
+| Checked | Found |
+|---|---|
+| A herb of 1 to 7 stems forking 0 to 3 times, near and far | Never over 14 triangles; every last twig bears a leaf |
+| A bush likewise | Never over 84 |
+| Every leaf on its twig; nothing leaps; no picture cut off; none floating | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 88 in the world's crate and the program's passed; self-test finished |
+| The window at 220 million years | Soft plants and bushes that fork, slim green stems, leaves massed at the twigs, a herb of 25 cm with one fork |
+
+Measured, five seeds, 400 million years: trees in 5 of 5 after 125 to 232
+million years; tallest ever 11 to 14 m. Stems from 7 to 64 times as tall
+as thick. At the end 40 to 54 of 60 kinds fork three times.
+
+**Weak points.**
+
+- **The small have gone.** At the end of these runs the lowest plant
+  alive stands 0.4 to 1.4 m; nothing is a herb, where before a fifth of
+  the kinds stood under half a metre. Every line forks now, every forking
+  plant is grown as a bush, and for a soft plant height costs next to
+  nothing. Nothing in the lab gives a small plant a living of its own: no
+  gaps where a tree has fallen, no seasons, no time that a large body
+  takes to grow. This is the largest fault of the lab's balance and is
+  written into the plan as its own piece of work.
+- In four seeds of five most kinds at the end are trees.
+- What a body holds in leaf still comes from a table by the name of its
+  build. A soft herb that comes to forking is named a bush and takes a
+  bush's leaf at a stroke: a border, and part of why the small go.
+- Forking still goes to its most in nearly every line.
+- Only below a tree: a tree keeps its own routine for boughs.
+- Stiffness of stems: round values.
+- Seen on a software renderer only.
+
 ## Stems that fork; leaves that fit their card; no colour or thickness that drifts for nothing
 
 The owner on 24 December 2026, with pictures of the lab in 0.31.0 run to
