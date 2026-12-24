@@ -207,6 +207,12 @@ pub struct Plan {
     /// How much of the stem is wood, from 0 to 1. A line has none until it
     /// comes to a woody stem, and then a thin ring.
     pub wood: f32,
+    /// How many times a stem forks on its way up. None until a line comes
+    /// to forking, and then once.
+    pub forks: u8,
+    /// How alike the two arms of a fork are, from 0 (one leads, and the
+    /// other is a side twig) to 1 (two equal arms).
+    pub even: f32,
 }
 
 impl Plan {
@@ -222,6 +228,8 @@ impl Plan {
         spray: 0.5,
         stems: 1,
         wood: 0.0,
+        forks: 0,
+        even: 0.5,
     };
 
     /// How tall a body of this make can stand at all. Rules that forbid:
@@ -254,10 +262,12 @@ fn unlike(a: &Being, b: &Being) -> f32 {
             + (p.splay - q.splay).abs()
             + (p.wood - q.wood).abs()
             + (p.spray - q.spray).abs()
+            + (p.even - q.even).abs()
             + (k.roots.share - l.roots.share).abs()
             + (k.roots.deep - l.roots.deep).abs())
             / SHIFT
         + f32::from(p.stems.abs_diff(q.stems))
+        + 3.0 * f32::from(p.forks.abs_diff(q.forks))
         + (a.m.lives[0].0 - b.m.lives[0].0).abs()
         + (a.m.lives[1].0 - b.m.lives[1].0).abs() / 0.03
         + 20.0 * (a.m.has ^ b.m.has).count_ones() as f32
@@ -289,8 +299,18 @@ fn read_off(m: &mut Member, p: &Plan, leaf: &Leaf) {
     k.tallest = p.tall;
     k.slender = p.slender.clamp(3.5, 140.0);
     k.stems = p.stems;
-    // A spray of leaves grows with the plant, but not as fast.
-    k.spray = (p.tall.powf(0.6) * l(0.25, 0.9, p.spray)).clamp(0.02, 4.0);
+    k.forks = p.forks;
+    k.even = p.even;
+    // A leaf's tint does not move by itself: it once did, with neither
+    // cost nor use, and wandered to the colour of bark. A leaf's colour is
+    // from where the plant is at home, until colour has numbers of its own.
+    k.foliage = [1.0; 3];
+    // A spray of leaves grows with the plant, but not as fast. And it is
+    // never smaller than the leaf it must show: a card that shows a piece
+    // of a leaf shows a square.
+    k.spray = (p.tall.powf(0.6) * l(0.25, 0.9, p.spray))
+        .max(1.25 * leaf.long)
+        .clamp(0.02, 4.0);
     k.form = Form::Plain;
     // The world still draws leaves from its sheet of sixteen. Which of them
     // comes nearest is a name read off the leaf, as a build is off the plan.
@@ -457,8 +477,9 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
     // How much of a spray is green: scales on a twig leave most of it
     // bare. More and larger leaves fill it, and then no more is gained.
     let fill =
-        (f32::from(foliage.many) * worth.area / (0.5 * k.spray * k.spray).max(1e-8)).min(1.0);
-    let leaf = leaf * (0.2 + 0.8 * fill);
+        (foliage.leaves_borne(k.spray) * worth.area / (0.5 * k.spray * k.spray).max(1e-8)).min(1.0);
+    // A stem that forks bears more twigs, and so more leaf.
+    let leaf = leaf * (0.2 + 0.8 * fill) * (1.0 + 0.2 * f32::from(plan.forks));
     let sigma = match m.light {
         1 => 0.85,
         2 => 0.5,
@@ -471,9 +492,14 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
     let forage = roots.share * roots.wide * (1.0 - 0.6 * roots.deep);
     // Wood is paid for by its bulk, the stout more for each metre than the
     // slender; a soft stem costs little when low and much when tall.
-    let stem = woody * 0.03 * k.tallest.powf(0.72) * (40.0 / k.slender.clamp(3.5, 140.0)).powf(0.8)
-        + (1.0 - woody) * 0.09 * k.tallest.powf(1.15);
-    let stem = stem * (1.0 + 0.8 * k.trunk.swell);
+    // The same of a soft stem: a stem is paid for by its bulk, whatever it
+    // is made of. Else how thick a soft stem is would cost nothing, and
+    // drift.
+    let stout = (40.0 / k.slender.clamp(3.5, 140.0)).powf(0.8);
+    let stem =
+        (woody * 0.03 * k.tallest.powf(0.72) + (1.0 - woody) * 0.09 * k.tallest.powf(1.15)) * stout;
+    // Every fork is more stem.
+    let stem = stem * (1.0 + 0.8 * k.trunk.swell) * (1.0 + 0.15 * f32::from(plan.forks));
     let cost = 0.07 * leaf * (0.55 + 0.45 * worth.cost)
         + 0.3 * roots.share
         + 0.05 * k.trunk.thorns
@@ -482,6 +508,8 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
         + 0.05 * roots.hang
         + stem
         + 0.004 * m.has.count_ones() as f32
+        // Twigs are paid for too: a spray of small leaves needs many.
+        + 0.003 * (foliage.twigs_borne(k.spray) - 1.0)
         + if k.bloom.1 > 0.0 { 0.02 } else { 0.0 };
     // A trunk: how thick, in metres, and what that is good for.
     let trunk = matches!(k.build, Build::Grown | Build::Whorled)
@@ -1088,6 +1116,20 @@ impl Land {
                 (plan.stems + 1).min(7)
             };
         }
+        // Forking: not before a line comes to it, then once, and after that
+        // one more or one fewer at a time. How alike the arms are slides.
+        if c.has & invented::FORK == 0 {
+            plan.forks = 0;
+        } else if new == invented::FORK {
+            plan.forks = 1;
+        } else if dice.roll() < 0.06 {
+            plan.forks = if dice.roll() < 0.5 {
+                plan.forks.saturating_sub(1)
+            } else {
+                (plan.forks + 1).min(3)
+            };
+        }
+        plan.even = shift(plan.even, dice);
         // Wood: none before the woody stem, then a thin ring that may thicken.
         if c.has & invented::STEM == 0 {
             plan.wood = 0.0;
@@ -1191,9 +1233,6 @@ impl Land {
         *leaf = leaf.child(&mut || dice.roll());
         // What is in its flesh, likewise.
         *chem = chem.child(&mut || dice.roll());
-        k.foliage = k
-            .foliage
-            .map(|c| (c * dice.between(0.98, 1.02)).clamp(0.2, 1.7));
         k.bend = (k.bend * dice.between(0.95, 1.05)).clamp(0.02, 0.35);
         k.dense = (k.dense * dice.between(0.97, 1.03)).clamp(0.6, 1.3);
         read_off(c, plan, leaf);
@@ -1793,6 +1832,11 @@ mod tests {
                 );
             }
             assert!(p.stems.abs_diff(was.stems) <= 1, "{name}: stems");
+            assert!(p.forks.abs_diff(was.forks) <= 1, "{name}: forks");
+            assert!(
+                (p.even - was.even).abs() <= SHIFT + 1e-4,
+                "{name}: evenness"
+            );
             assert!(
                 b.leaf.greatest_step(leaf) <= 1.0001,
                 "{name}: its leaf leaps from {leaf:?} to {:?}",
@@ -1975,6 +2019,27 @@ mod tests {
                 }
             }
             println!("    alive at the end, by what the grower makes: {counted:?}");
+            let forking = |n: u8| {
+                land.alive
+                    .iter()
+                    .filter(|b| !b.m.fungus && b.plan.forks == n)
+                    .count()
+            };
+            let slender: Vec<f32> = land
+                .alive
+                .iter()
+                .filter(|b| !b.m.fungus)
+                .map(|b| b.plan.slender)
+                .collect();
+            println!(
+                "    stems that fork not at all, once, twice, three times: {} {} {} {}; times as tall as thick, least to greatest: {:.0} to {:.0}",
+                forking(0),
+                forking(1),
+                forking(2),
+                forking(3),
+                slender.iter().copied().fold(f32::MAX, f32::min),
+                slender.iter().copied().fold(0.0, f32::max),
+            );
             for fungus in [false, true] {
                 let of: Vec<Fare> = land
                     .alive

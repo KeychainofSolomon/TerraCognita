@@ -58,6 +58,89 @@ and what the lab has wrong. The plan that follows from it is stage F of
 
 Nothing of F1 to F4 is built in this entry.
 
+## Stems that fork; leaves that fit their card; no colour or thickness that drifts for nothing
+
+The owner on 24 December 2026, with pictures of the lab in 0.31.0 run to
+400 and to 1,100 million years: "i'm noticing basically no plants generate
+branches off the trunk / stem?"; "tou-naes looks nonsensical. i'm seeing
+leaves elsewhere that render as squares. that should not be allowed."
+
+Written before building. All four faults are real.
+
+| # | Fault | Cause | What changes |
+|---|---|---|---|
+| 1 | **Leaves as squares** | A leaf is drawn at its true size against its card. Where the leaf is larger than the card, the card shows a piece cut out of one leaf: a square. Nothing forbade it | A spray is drawn whole and then fitted into its card with a margin, never cut. The card is made as large as the leaf it must show. A test fails on any picture with anything on its border but the twig's foot |
+| 2 | **Brown leaves** | A leaf's tint moved a little, each colour by itself, at every change, with no cost and no use. After hundreds of millions of years it had wandered to the colour of bark | The tint no longer moves. A leaf's colour is from where the plant is at home, as it was meant. Colour as numbers that follow the light is stage 6 of the plan |
+| 3 | **Fat stems on small plants** | A woody stem is paid for by its bulk; a soft one only by its height. So the thickness of a soft stem cost nothing and drifted | A stem is paid for by its bulk, soft or woody |
+| 4 | **No branches below a tree** | Only the routine for trees (woody, over three metres) grows boughs. A bush is a fan of bare stems from one foot. "Forking" is an invention that draws nothing below a tree | **Forking as numbers**: how many times a stem forks on its way up, and how evenly (two equal arms, or one that leads and a side twig). Drawn on bushes of any height, the arms thinner so that together they are as thick as what bears them; leaves on the last twigs. Its use: more twigs bear more leaf. Its cost: more stem |
+
+Not in this step: forking on a stem that bears one crown of leaves, and on
+soft plants; the tree's routine joined to this one (a tree is forking in
+which one arm always leads); the one grower for all plants. Those are
+stage 5 of the plan, of which this is the first piece.
+
+**Done when:** no leaf picture touches the border of its card, at any size
+and for any leaf the lab can come to; leaves in the lab are green; a bush
+with forking shows it, within its budget of triangles, with every leaf on
+a twig; the tests and the self-test pass; and the window has been looked
+at.
+
+### Result: 0.33.0
+
+Built as planned, and more, because the owner asked for more while it was
+being built: "please look into avoiding the issue that exists currently
+where a trunk has a flat top, that's not nature"; "look into giving leaves
+more density too, right now they're not impressive at all"; "like how are
+most of these supposed to form canopies?"
+
+| # | What | How |
+|---|---|---|
+| 1 | **No leaf is cut off into a square** | A spray is drawn whole on a sheet five times its card and then fitted into the card with a margin, the twig's foot at the middle of the lower edge. Made smaller where it must be, never larger. The card is made at least a quarter longer than the leaf |
+| 2 | **Leaves are green** | The tint no longer moves by itself |
+| 3 | **Soft stems are paid for by their bulk**, as woody ones were | Stems in the lab now run from 4 to 112 times as tall as thick; before, soft ones drifted stout |
+| 4 | **Stems fork** | Two numbers a line inherits: how many times a stem forks, and how alike the two arms are. A bush draws them: each arm thinner, so that the two together are as thick through as what bears them; leaves on the last twigs, a second leaf set across the first where the triangles allow. Use: each fork bears a fifth more leaf. Cost: a seventh more stem |
+| 5 | **Nothing ends flat** | The last twig of a bush ends in a point; so do the single stem under a crown of leaves, and canes |
+| 6 | **Sprays are full** | A twig bears leaves all the way along: what a line inherits is how closely its leaves are set, no longer how many there are. And a spray bears as many twigs as its leaves need to fill it: one where a leaf is a third as long as the spray, up to nineteen where leaves are small. The lab reckons with the same number of leaves that the picture shows, and twigs are paid for |
+
+| Checked | Found |
+|---|---|
+| No picture cut off at its card | 4,320 pictures, of leaves that had wandered for up to 3,000 changes, on sprays from a tenth of the leaf's length to four times: nothing on any edge but the twig's foot; the fullest fills 0.66 of its card |
+| No pixel floats free | 3,240 pictures |
+| A bush of 1 to 7 stems forking 0 to 3 times, four shapes each, near and far | Never over 84 triangles; every last twig bears a leaf; every leaf's foot within a hundredth of its twig's line |
+| The world's 69 kinds | All within their budgets; the 13 bushes now have pointed stems and more leaves for fewer triangles |
+| Nothing leaps, forks and evenness included | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 88 in the world's crate and the program's passed; self-test finished |
+| The window at 360 million years | Forked trees with full green crowns, bushes that fork with leaves at their twigs' ends, no squares, no flat ends |
+
+Measured, five seeds, 400 million years: trees in 5 of 5, after 161 to 312
+million years; tallest ever 8 to 22 m (before: 6 to 18). At the end 18 to
+55 of 60 kinds fork three times and none to 38 not at all.
+
+**Changed besides.** Forking comes to a parting line three and a half
+times as often as it did (it was among the rarest of the things a line can
+come to, and most bushes never had it). It still needs a woody stem first,
+which is wrong by the plant ladder: the first plants that stood, forked,
+long before wood. It stays so in this step only because soft plants cannot
+yet be drawn forking.
+
+**Weak points.**
+
+- **Forking is all or nothing in practice.** Once a line has it, it goes
+  to three forks, the most allowed, because a fork pays more than it
+  costs. Both figures are rules of thumb.
+- **Only bushes draw it.** A tree keeps its own routine for boughs; soft
+  plants, a single stem under a crown, and canes do not fork. So a bush
+  that grows past three metres still changes its look at a stroke.
+- **How alike the arms are** has no cost or use yet. It shapes the plant
+  and drifts.
+- In two seeds of five nearly every kind at the end is a tree.
+- A low bush counts as a herb in the world and may spend 14 triangles
+  there, not 84. The lab does not hold it to that.
+- The trunk of a tree, and boughs, may still end flat: not looked at.
+- Leaves on bushes are still few cards. Fuller, but a bush is not yet a
+  mass of leaf.
+- Seen on a software renderer only.
+
 ## The strand: the way from the sea onto the land, begun
 
 The owner on 24 December 2026, after asking whether life can come ashore

@@ -25,14 +25,14 @@ the first changed. Three questions settle it:
 3. **Does it only add a term, a part, or a place?** Then it can wait, and
    comes in the order life or the land came to it.
 
-## Where things stand (0.32.0, 24 December 2026)
+## Where things stand (0.33.0, 24 December 2026)
 
 | | State |
 |---|---|
 | The planet | Seeded, streamed from orbit to walking; plates, continents that stand up, where water goes (geology steps 1 and 2a) |
 | Plants in the world | 69 kinds made by hand, grown by `flora.rs`; not yet from evolution |
 | The land lab | In the program. A plant is numbers that slide (0.28.0); its leaf is 28 numbers of its own (0.29.0). What a body earns is one reckoning, light has no edge, and a line slides in place (0.30.0). Fungi still leap |
-| Known faults of the lab | Traits that cost nothing pile up; trees are low and come and go; one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
+| Known faults of the lab | Traits that cost nothing pile up; only bushes draw forking, so a plant's look still changes at a stroke where it becomes a tree; one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
 | What a thing is to eat | Every kind in the lab carries its chemistry, which descends with a cost and a use; what eating, touching or breathing by it does is reckoned when asked and not known until met (0.31.0, `fare.rs`, for all kingdoms). Nothing in the world can be eaten yet |
 | The strand | The way from the sea onto the land, begun: one shared file with the place, the first formula of what air asks, and the door by which a kind is handed over (0.32.0, `strand.rs`, `docs/strand.md`). Nothing can cross yet |
 | Fungi | The old model: thirteen forms from a list, leaps, flat colours, no surface. Looked into in `research/fungi.md` |
@@ -135,7 +135,7 @@ picture slides when the numbers do.
 
 | # | Step |
 |---|---|
-| 5.1 | A film, a stalk, a stalk that forks. Forking at any height, as numbers: how often, at what angle, how even |
+| 5.1 | A film, a stalk, a stalk that forks. Forking at any height, as numbers: how often, at what angle, how even. **Begun, 0.33.0:** how often and how even are numbers a line inherits, and a bush draws them, with pointed twigs and leaves on them. Still to do: soft plants, single stems and canes; forking before wood, as the ladder has it |
 | 5.2 | Pipes, a rooting thread, leaves as scales, wood: each a part with its own numbers, as the ocean line's limbs are |
 | 5.3 | The leader and boughs: a tree is what forking becomes when one fork leads |
 | 5.4 | Bodies for leaves that are fat, curled or folded; today they are shading on a flat card |
