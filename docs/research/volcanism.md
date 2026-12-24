@@ -321,6 +321,20 @@ The owner on 24 December 2026: "ashfall should help plants take root (i dont kno
 
 A first ashfall was built the same day (see `CHANGELOG.md`): dim brown daylight, a veil, grey flakes, ash lying on ground and plants, from the eruption list and the weather's wind. Still kept here for V5 and V6, not looked up yet: a thin fall of ash as food for the ground and a thick one as burial; whether fungi gain as plants do; and the sky around a volcano at rest and in eruption: its plume and haze, the colour of the sun through it, dark at noon under a great column, lightning in the column, rain made muddy and sour.
 
+**To do on ashfall**, noted at the owner's word on 24 December 2026 ("note the to-do on ashfall"):
+
+| # | What | Waits for |
+|---|---|---|
+| 1 | Ash by place in the view, not for the camera alone: thick near the volcano, thin far off, in one picture | A small map of ash around the camera, as the weather has one |
+| 2 | The column and its cloud standing over the volcano, seen from afar and from orbit; lightning in it | The clouds' own drawing |
+| 3 | Ash that stays after the eruption, and is thicker the longer it fell | The dated list of changes to the ground (sheets) |
+| 4 | Rain washes it off leaves and turns it to mud on the ground; wind lifts it again when dry | 3, and wetness of the ground |
+| 5 | A thin fall feeds the ground, a thick one buries: plants gain or die by it; whether fungi gain too, to be looked up | 3; the plant line |
+| 6 | The sun as a dim red disc through the ash, and red dusks for months after a great eruption anywhere on the world | The haze tank of section 7 |
+| 7 | Softer shadows under an ashen sky: the sun is nearly gone, yet plants still throw dark shade | The lighting |
+| 8 | Ash on water, on snow, on the sea's surface; rafts of floating stone | The ocean line |
+| 9 | Looked at on the owner's own card, and its cost measured | A build for Windows |
+
 ## 7. Gases and the climate
 
 ### What is known
