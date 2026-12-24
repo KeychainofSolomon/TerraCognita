@@ -336,6 +336,26 @@ see. Roots do not yet hold a tree up: nothing falls over for want of them.
 Roots are in the lab only; the world's kinds have none. Trees still arise
 within tens of millions of years. One seed in four has no floating kind.
 
+## Leaves on their stems, trunks that may be thick, bark on roots
+
+The owner on 24 December 2026, with two pictures of the lab on their own
+card: "i've noticed some leaves dont map onto the branches in generation.
+make sure some roots have bark on them too. also is it just me or do trees
+on the whole still seem too thin? ... arent there some really thick ones
+too irl?", then "see how evolution handles that".
+
+Written before building.
+
+| # | Found | Change |
+|---|---|---|
+| 1 | A bush places its stems by one rule and its leaves by another; neither looks at the other. With a wide crown and few stems, leaves hang in the air | A leaf of a bush that does not touch a stem is moved onto the nearest. The stems of a bush take their thickness from the kind, as trees do |
+| 2 | In the lab a thick trunk costs more and earns nothing, so kinds drift thin. The sandbox's bounds also kept trunks between a 12th and a 140th of the height; a baobab is a third | Thickness is inherited freely, from a 3.5th to a 140th. It earns three ways: a trunk bears only so much height before it bends under itself, less where the world pulls harder (the land has a `gravity`); a thick trunk stores water; the stout die more slowly. Wood is paid for more nearly by its bulk |
+| 3 | Roots under the ground are drawn in one pale colour | On plants with a trunk the thick run of a root next to the trunk has the bark's colour; roots that show are thicker |
+
+**Done when:** no bush in a run has a leaf further from a stem than the
+leaf is wide; the mean trunk of the trees in a run is thicker than before,
+with some under a 15th; the tests pass.
+
 ## Next, written before building: leaves of their own
 
 The owner on 24 December 2026: "i'm noticing there's little variety in the

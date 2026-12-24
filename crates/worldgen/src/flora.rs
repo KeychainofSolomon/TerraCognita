@@ -2276,11 +2276,15 @@ fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
     let mut shape = Shape::tinted(kind.bark);
     let first = dice.between(0.0, std::f32::consts::TAU);
     let stems = if full { kind.stems } else { 1 };
+    let mut tops: Vec<Vec3> = Vec::new();
     for k in 0..stems {
         let turn = first + std::f32::consts::TAU * f32::from(k) / f32::from(stems);
         let lean = if kind.stems > 1 { wide * 0.45 } else { 0.0 };
         let top = Vec3::new(turn.cos() * lean, 0.55, turn.sin() * lean);
-        shape.stem(Vec3::ZERO, top, (0.03, 0.014), 3, 0.0);
+        // As thick as the kind is stout, and never a thread.
+        let thick = (0.72 / kind.slender).max(0.03);
+        shape.stem(Vec3::ZERO, top, (thick, thick * 0.47), 3, 0.0);
+        tops.push(top);
     }
     let cards = if full { 8 } else { 3 };
     for k in 0..cards {
@@ -2290,6 +2294,18 @@ fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
         let out = Vec3::new(turn.cos(), 0.0, turn.sin());
         let heading = (out * (1.0 - 0.8 * lift) + Vec3::Y * (0.35 + lift)).normalize();
         let at = out * wide * (1.0 - lift) * 0.55 + Vec3::Y * (0.22 + 0.36 * lift);
+        // A leaf sits on a stem: one that would hang in the air is moved
+        // to the nearest.
+        let nearest = tops
+            .iter()
+            .map(|top| *top * (at.dot(*top) / top.length_squared()).clamp(0.0, 1.0))
+            .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
+            .unwrap_or(at);
+        let at = if nearest.distance(at) > size * 0.5 {
+            nearest + (at - nearest).normalize_or_zero() * size * 0.3
+        } else {
+            at
+        };
         let across = out.cross(Vec3::Y) * size * 1.1;
         shape.tint = kind.foliage;
         shape.card(at, heading * size, across, kind.leaf, 3.0, dice);
@@ -2559,7 +2575,7 @@ fn foot_of(shape: &Shape) -> f32 {
         .filter(|c| c.part < 1.0 && c.at[1] < 0.012)
         .map(|c| (c.at[0] * c.at[0] + c.at[2] * c.at[2]).sqrt())
         .fold(0.012, f32::max)
-        .min(0.12)
+        .min(0.25)
 }
 
 fn has_a_trunk(kind: &Kind) -> bool {
@@ -2607,15 +2623,15 @@ fn roots_shown(kind: &Kind, foot: f32, dice: &mut Dice) -> Shape {
         let dir = Vec3::new(angle.cos(), 0.0, angle.sin());
         let aside = Vec3::new(-dir.z, 0.0, dir.x) * dice.between(-0.3, 0.3);
         let length = (foot + out) * dice.between(0.6, 1.0);
-        let on_trunk = (dir * foot * 0.5 + Vec3::Y * foot * 3.0 * show, foot * 0.5);
-        let knee = (dir * foot * 1.3 + Vec3::Y * foot * 0.9 * show, foot * 0.42);
+        let on_trunk = (dir * foot * 0.5 + Vec3::Y * foot * 3.0 * show, foot * 0.62);
+        let knee = (dir * foot * 1.3 + Vec3::Y * foot * 0.9 * show, foot * 0.54);
         let along = (
             (dir + aside) * (foot + (length - foot) * 0.5) + Vec3::Y * foot * 0.2,
-            foot * 0.3,
+            foot * 0.4,
         );
         let gone = (
             (dir + aside * 2.0) * length - Vec3::Y * foot * 0.4,
-            foot * 0.1,
+            foot * 0.15,
         );
         shape.limb(&[on_trunk, knee], 4);
         outer.limb(&[knee, along, gone], 4);
@@ -2683,14 +2699,18 @@ fn roots_under(kind: &Kind, foot: f32, dice: &mut Dice) -> Shape {
         let sink = deep * (0.15 + 0.85 * roots.deep) * dice.between(0.3, 0.9) + foot * 0.4;
         let middle = dir * long * 0.5 - Vec3::Y * sink * 0.6;
         let end = dir * long - Vec3::Y * sink;
-        shape.limb(
-            &[
-                (dir * foot * 0.4 - Vec3::Y * foot * 0.3, thick),
-                (middle, thick * 0.5),
-                (end, thick * 0.08),
-            ],
-            4,
-        );
+        // Next to a trunk a root is wood with bark on it; further out it
+        // is bare root.
+        let from = (dir * foot * 0.4 - Vec3::Y * foot * 0.3, thick);
+        if trunk {
+            let barked = (from.0.lerp(middle, 0.55), thick * 0.7);
+            let mut wood = Shape::tinted(kind.bark);
+            wood.limb(&[from, barked], 4);
+            shape.add(&wood);
+            shape.limb(&[barked, (middle, thick * 0.5), (end, thick * 0.08)], 4);
+        } else {
+            shape.limb(&[from, (middle, thick * 0.5), (end, thick * 0.08)], 4);
+        }
         // Each forks once, and the fork goes down.
         let turn = dice.between(0.4, 0.9) * if dice.roll() < 0.5 { -1.0 } else { 1.0 };
         let side = Quat::from_rotation_y(turn) * dir;
@@ -3713,6 +3733,47 @@ pub fn stand(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// However wide its crown and however few its stems, a bush has no
+    /// leaf hanging in the air.
+    #[test]
+    fn the_leaves_of_a_bush_sit_on_its_stems() {
+        let from = KINDS
+            .iter()
+            .find(|k| k.build == Build::Bush)
+            .expect("a bush");
+        for (wide, stems) in [(0.3, 5u8), (0.9, 2), (1.4, 1), (0.6, 3)] {
+            let mut kind = *from;
+            kind.crown.0 = wide;
+            kind.stems = stems;
+            let shape = bush(&kind, true, &mut Dice(7));
+            let wood = usize::from(stems) * 6;
+            let tops: Vec<Vec3> = (0..usize::from(stems))
+                .map(|k| {
+                    (3..6)
+                        .map(|n| Vec3::from(shape.corners[k * 6 + n].at))
+                        .sum::<Vec3>()
+                        / 3.0
+                })
+                .collect();
+            for card in shape.corners[wood..].chunks_exact(4) {
+                let (a, b) = (Vec3::from(card[0].at), Vec3::from(card[1].at));
+                let foot = (a + b) * 0.5;
+                let off = tops
+                    .iter()
+                    .map(|t| {
+                        foot.distance(*t * (foot.dot(*t) / t.length_squared()).clamp(0.0, 1.0))
+                    })
+                    .fold(f32::MAX, f32::min);
+                assert!(
+                    off <= a.distance(b),
+                    "crown {wide}, {stems} stems: a leaf {off} from its stem, {} wide",
+                    a.distance(b)
+                );
+            }
+        }
+    }
+
     use crate::patch::PatchData;
     use crate::terrain::Planet;
 

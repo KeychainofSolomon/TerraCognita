@@ -64,6 +64,8 @@ pub struct Land {
     pub log: Vec<(f64, String)>,
     pub readings: Vec<Reading>,
     pub by_chance: bool,
+    /// How hard this world pulls, in m/s². A heavier world bears less tree.
+    pub gravity: f32,
     /// How many kinds there have ever been.
     pub ever: u32,
     soil: Vec<f32>,
@@ -78,6 +80,10 @@ pub struct Land {
 
 /// What a body is to the land, worked out from the kind the engine grows.
 struct Body {
+    /// Metres through the trunk; 0 where there is none.
+    girth: f32,
+    /// How much of a dry spell the water in its trunk makes good, from 0.
+    store: f32,
     h: f32,
     leaf: f32,
     crown: f32,
@@ -125,7 +131,7 @@ fn body(m: &Member) -> Body {
     let forage = roots.share * roots.wide * (1.0 - 0.6 * roots.deep);
     let stem = if woody {
         // The stout pay more for each metre than the slender.
-        0.03 * k.tallest.powf(0.72) * (40.0 / k.slender.clamp(12.0, 140.0)).powf(0.3)
+        0.03 * k.tallest.powf(0.72) * (40.0 / k.slender.clamp(3.5, 140.0)).powf(0.5)
     } else {
         0.09 * k.tallest.powf(1.15)
     };
@@ -134,7 +140,19 @@ fn body(m: &Member) -> Body {
         + stem
         + 0.004 * m.has.count_ones() as f32
         + if k.bloom.1 > 0.0 { 0.02 } else { 0.0 };
+    // A trunk: how thick, in metres, and what that is good for.
+    let trunk = matches!(k.build, Build::Grown | Build::Whorled)
+        || (k.build == Build::Rosette && k.storey != Storey::Herb);
+    let girth = if trunk { k.tallest / k.slender } else { 0.0 };
+    // Water kept in the wood, by how thick the trunk is against its height.
+    let store = if trunk {
+        (0.12 * (40.0 / k.slender - 1.0)).clamp(0.0, 0.45)
+    } else {
+        0.0
+    };
     Body {
+        girth,
+        store,
         h: k.tallest,
         leaf,
         crown,
@@ -164,6 +182,7 @@ impl Land {
             log: Vec::new(),
             readings: Vec::new(),
             by_chance: true,
+            gravity: 9.81,
             ever: 0,
             soil: vec![0.05; SITES],
             litter: vec![0.0; SITES],
@@ -259,6 +278,7 @@ impl Land {
                 let need = b.leaf * (1.0 - 0.6 * b.thick) * (0.5 + 0.5 * light);
                 let reach = 0.42 + 1.6 * b.root;
                 let mut water = (3.2 * w * reach / (need + 0.05)).min(1.0);
+                water += b.store * (1.0 - water);
                 if !has(invented::UPRIGHT) && w < 0.75 {
                     water *= 0.08;
                 }
@@ -306,7 +326,16 @@ impl Land {
                 } else {
                     0.0
                 };
-                let death = 0.035 + on_it;
+                // A trunk bears only so much height before it bends under
+                // its own weight: with the thickness to the power of two
+                // thirds, and less where the world pulls harder. The stout
+                // also die more slowly.
+                let mut death = 0.035 + on_it;
+                if b.girth > 0.0 {
+                    let bears = 48.0 * b.girth.powf(2.0 / 3.0) * (9.81 / self.gravity).cbrt();
+                    death += 0.3 * (b.h / bears - 1.0).max(0.0);
+                    death -= 0.012 * (1.0 - (b.h / b.girth / 45.0).min(1.0));
+                }
                 let grown = if r > 0.0 { r * (1.0 - crowd) } else { r };
                 growth.push((i, a * (grown - death)));
                 light *= (-1.2 * b.leaf * a * b.crown).exp();
@@ -572,6 +601,13 @@ impl Land {
                 dice.one_of(&can)
             };
             shape(&mut c, &from, storey, build, dice);
+            // How thick the trunk is against its height is handed down
+            // with small changes, wherever the build stays the same.
+            if build == from.kind.build
+                && matches!(build, Build::Grown | Build::Whorled | Build::Bush)
+            {
+                c.kind.slender = (from.kind.slender * dice.between(0.84, 1.19)).clamp(3.5, 140.0);
+            }
             // Feet for water are kept by most children and come up now and
             // then in the rest. Floating takes its invention.
             let floats = c.has & invented::FLOAT != 0
@@ -761,7 +797,12 @@ impl Land {
                 roots.share * 100.0
             )
         };
-        format!("{warmth}, {water}{light}{root}")
+        let trunk = if matches!(m.kind.build, Build::Grown | Build::Whorled) {
+            format!(" · trunk {:.2} m thick", m.kind.tallest / m.kind.slender)
+        } else {
+            String::new()
+        };
+        format!("{warmth}, {water}{light}{root}{trunk}")
     }
 
     /// The kinds that hold most land, plants or fungi: first the one that
@@ -843,6 +884,23 @@ mod tests {
                 last.tallest, last.plants, last.fungi, last.cover, land.ever
             );
             with_trees += usize::from(first_tree.is_some());
+            let mut thin: Vec<f32> = land
+                .alive
+                .iter()
+                .filter(|b| matches!(b.m.kind.build, Build::Grown | Build::Whorled))
+                .map(|b| b.m.kind.slender)
+                .collect();
+            thin.sort_by(f32::total_cmp);
+            if !thin.is_empty() {
+                println!(
+                    "    {} kinds with a trunk: height over thickness from {:.0} to {:.0}, middle {:.0}; {} under 15",
+                    thin.len(),
+                    thin[0],
+                    thin[thin.len() - 1],
+                    thin[thin.len() / 2],
+                    thin.iter().filter(|s| **s < 15.0).count()
+                );
+            }
             for b in &land.alive {
                 let v = grow(&b.m.kind, u64::from(b.id), 1);
                 assert!(!v.full.triangles.is_empty(), "{}", b.m.name);
