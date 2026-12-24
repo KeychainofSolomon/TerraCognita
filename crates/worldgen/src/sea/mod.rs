@@ -55,6 +55,16 @@ pub fn warmth(air: f32, depth: f32) -> f32 {
     deep + (top - deep) * libm::expf(-(depth - MIXED).max(0.0) / COOLS_OVER)
 }
 
+/// The climate at the sea's surface in a direction: as the land reckons it,
+/// but for the warmth, which is the sea's own (`heat`): by the sunshine of
+/// its latitude and by the currents that the winds drive along its shores.
+pub fn climate_of(planet: &crate::terrain::Planet, up: glam::DVec3) -> Climate {
+    Climate {
+        warmth: heat::Table::of(planet).at(up),
+        ..crate::biome::climate(up.as_vec3(), 0.0)
+    }
+}
+
 /// The climate of the air at sea level, carried down to the floor.
 pub fn water(air: Climate, depth: f32) -> Climate {
     Climate {
@@ -481,7 +491,7 @@ mod tests {
             sea += 1;
             let slope = 1.0 - planet.normal(d, h).dot(d).clamp(0.0, 1.0);
             let steep = (((slope - 0.05) / 0.15) as f32).clamp(0.0, 1.0);
-            let air = crate::biome::climate(d.as_vec3(), 0.0);
+            let air = climate_of(&planet, d);
             let depth = -h.value as f32;
             let what = cover(air, depth, steep);
             let there = warmth(air.warmth, depth);

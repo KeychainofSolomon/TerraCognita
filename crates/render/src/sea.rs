@@ -45,6 +45,10 @@ pub struct SeaShapes {
     /// The surfaces: points along the side of a picture, and each from full
     /// size down.
     pub skins: (u32, Vec<Vec<Vec<u8>>>),
+    /// How warm the sea's surface is over the whole planet: points across,
+    /// points down from the south pole by the sine of the latitude, one
+    /// number each, and the degrees that 0 and 255 stand for.
+    pub warmth: (u32, u32, Vec<u8>, [f32; 2]),
 }
 
 /// What lives on one patch, on the graphics card.
@@ -111,6 +115,7 @@ pub(crate) struct Sea {
     triangles: wgpu::Buffer,
     forms: Vec<[(u32, u32, i32); 2]>,
     skins: (wgpu::TextureView, wgpu::Sampler),
+    warmth: (wgpu::Texture, wgpu::TextureView, wgpu::Sampler),
     swimmers: Option<Life>,
     /// Bodies drawn in the last frame, and calls that drew them.
     pub drawn: usize,
@@ -129,13 +134,14 @@ fn exchange(text: &str, from: &str, to: &str) -> String {
 }
 
 /// `planet.wgsl` as it paints the sea floor.
-fn shader_text(ground: &GroundText) -> String {
+fn shader_text(ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
     let mut text = include_str!("planet.wgsl").to_string();
     for (from, to) in [
-        // The warmth is the water's.
+        // The warmth is the water's own, from the sea's table and not from
+        // the air's.
         (
             "at[0] = baked.x * 70.0 - 30.0 - max(height, 0.0) * 0.0065;",
-            "at[0] = water_warmth(baked.x * 70.0 - 30.0, -height);",
+            "at[0] = water_warmth(sea_warmth(up), -height);",
         ),
         // Under the covers lies sand or mud, not earth and turf.
         (
@@ -156,7 +162,10 @@ fn shader_text(ground: &GroundText) -> String {
     ] {
         text = exchange(&text, from, to);
     }
+    let degrees =
+        format!("const SEA_COLDEST: f32 = {coldest:?};\nconst SEA_WARMEST: f32 = {warmest:?};");
     [
+        degrees.as_str(),
         ground.tables.as_str(),
         include_str!("tables.wgsl"),
         &Way::usual().shader(&text, ground),
@@ -174,6 +183,7 @@ fn places(
     layout: &wgpu::BindGroupLayout,
     view: &wgpu::Buffer,
     skins: &(wgpu::TextureView, wgpu::Sampler),
+    warmth: &(wgpu::Texture, wgpu::TextureView, wgpu::Sampler),
     patches: u64,
 ) -> (wgpu::Buffer, wgpu::BindGroup) {
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -205,6 +215,14 @@ fn places(
             wgpu::BindGroupEntry {
                 binding: 3,
                 resource: wgpu::BindingResource::Sampler(&skins.1),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(&warmth.1),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&warmth.2),
             },
         ],
     });
@@ -272,7 +290,77 @@ fn skins(gpu: &Gpu, (side, all): &(u32, Vec<Vec<Vec<u8>>>)) -> (wgpu::TextureVie
     (view, look)
 }
 
+/// The warmth of the sea's surface as one picture round the planet, read
+/// smoothly between its points.
+fn warmth(
+    gpu: &Gpu,
+    picture: &(u32, u32, Vec<u8>, [f32; 2]),
+) -> (wgpu::Texture, wgpu::TextureView, wgpu::Sampler) {
+    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("warmth of the sea"),
+        size: wgpu::Extent3d {
+            width: picture.0,
+            height: picture.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::R8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    write_warmth(gpu, &texture, picture);
+    let look = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("warmth of the sea"),
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    (texture, view, look)
+}
+
+fn write_warmth(
+    gpu: &Gpu,
+    texture: &wgpu::Texture,
+    (wide, high, all, _): &(u32, u32, Vec<u8>, [f32; 2]),
+) {
+    assert_eq!(
+        (texture.width(), texture.height()),
+        (*wide, *high),
+        "the sea's warmth keeps its size"
+    );
+    gpu.queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        all,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(*wide),
+            rows_per_image: Some(*high),
+        },
+        wgpu::Extent3d {
+            width: *wide,
+            height: *high,
+            depth_or_array_layers: 1,
+        },
+    );
+}
+
 impl Sea {
+    /// Another planet's sea: its warmth in place of the last one's. The
+    /// degrees that 0 and 255 stand for stay as they were.
+    pub fn set_warmth(&self, gpu: &Gpu, picture: &(u32, u32, Vec<u8>, [f32; 2])) {
+        write_warmth(gpu, &self.warmth.0, picture);
+    }
+
     pub fn new(
         gpu: &Gpu,
         globals: &wgpu::BindGroupLayout,
@@ -314,6 +402,22 @@ impl Sea {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
         let pipes = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -331,7 +435,9 @@ impl Sea {
             device.create_shader_module_trusted(
                 wgpu::ShaderModuleDescriptor {
                     label: Some("sea"),
-                    source: wgpu::ShaderSource::Wgsl(shader_text(&shapes.ground).into()),
+                    source: wgpu::ShaderSource::Wgsl(
+                        shader_text(&shapes.ground, shapes.warmth.3).into(),
+                    ),
                 },
                 wgpu::ShaderRuntimeChecks {
                     force_loop_bounding: Way::usual().guarded,
@@ -348,7 +454,8 @@ impl Sea {
             mapped_at_creation: false,
         });
         let skins = skins(gpu, &shapes.skins);
-        let (places, bind) = places(gpu, &layout, &view, &skins, 64);
+        let warmth = warmth(gpu, &shapes.warmth);
+        let (places, bind) = places(gpu, &layout, &view, &skins, &warmth, 64);
         let fixed = |label, contents: &[u8], usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some(label),
@@ -382,6 +489,7 @@ impl Sea {
             ),
             forms: shapes.forms.clone(),
             skins,
+            warmth,
             swimmers: None,
             drawn: 0,
             calls: 0,
@@ -406,7 +514,14 @@ impl Sea {
             .write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
         if count * STEP > self.places.size() {
             let room = count.next_power_of_two();
-            (self.places, self.bind) = places(gpu, &self.layout, &self.view, &self.skins, room);
+            (self.places, self.bind) = places(
+                gpu,
+                &self.layout,
+                &self.view,
+                &self.skins,
+                &self.warmth,
+                room,
+            );
         }
         let mut bytes = vec![0u8; (count * STEP) as usize];
         for (k, center) in patches.iter().map(|p| p.center).chain([from]).enumerate() {
@@ -479,7 +594,7 @@ mod tests {
             amounts: String::new(),
             seats: String::new(),
         };
-        let text = shader_text(&ground);
+        let text = shader_text(&ground, [-2.0, 32.0]);
         assert!(text.contains("let soil = silt(height, warmth);"));
         assert!(!text.contains("let soil = earth(warmth, rain);"));
     }

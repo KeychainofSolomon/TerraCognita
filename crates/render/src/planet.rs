@@ -995,6 +995,11 @@ impl PlanetRenderer {
         }
     }
 
+    /// The warmth of another planet's sea (see `SeaShapes::warmth`).
+    pub fn set_sea_warmth(&self, gpu: &Gpu, picture: &(u32, u32, Vec<u8>, [f32; 2])) {
+        self.sea.set_warmth(gpu, picture);
+    }
+
     pub fn remove_patch(&mut self, slot: PatchSlot) {
         if let Some(p) = self.patches[slot.0].take() {
             self.spare.push(p.vertices);

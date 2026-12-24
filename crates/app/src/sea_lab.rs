@@ -287,6 +287,17 @@ impl SeaLab {
             ))
             .strong(),
         );
+        // The world's ages, which the sea follows.
+        ui.label(format!(
+            "{} age: {:+.1} degrees about the middle  ·  the sea stands {:.0} m lower",
+            match self.sea.age {
+                a if a < -2.5 => "A cold",
+                a if a > 2.5 => "A hot",
+                _ => "A mild",
+            },
+            self.sea.age,
+            -self.sea.level.min(0.0)
+        ));
         let lines: Vec<Being> = self.sea.leading(self.weeds).into_iter().cloned().collect();
         let pages = lines.len().div_ceil(SLOTS).max(1);
         self.page = self.page.min(pages - 1);

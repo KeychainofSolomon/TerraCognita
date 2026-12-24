@@ -112,7 +112,7 @@ impl PatchData {
             }
         }
         let plants = crate::flora::stand(planet.seed, planet.radius, id, center, &points);
-        let life = crate::sea::place::stand(planet.seed, planet.radius, id, center, &points);
+        let life = crate::sea::place::stand(planet, id, center, &points);
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {
             for k in 0..=N {

@@ -60,13 +60,8 @@ fn fullness(cover: Cover, size: Size) -> f32 {
 /// What lives on a patch of the sea floor. `shape` of each counts its row in
 /// [`DWELLERS`] times [`VARIANTS`], plus the variant; `warmth` holds its
 /// depth in metres, and `rain` how it gives light (`dwellers::Glow`).
-pub fn stand(
-    seed: u64,
-    radius: f64,
-    id: PatchId,
-    center: DVec3,
-    points: &[SurfacePoint],
-) -> Vec<Plant> {
+pub fn stand(planet: &Planet, id: PatchId, center: DVec3, points: &[SurfacePoint]) -> Vec<Plant> {
+    let (seed, radius) = (planet.seed, planet.radius);
     let Some(cells) = cells_across(radius, id) else {
         return Vec::new();
     };
@@ -74,6 +69,8 @@ pub fn stand(
         return Vec::new();
     }
     let world = seed;
+    // The warmth is the sea's own, not the air's that the ground carries.
+    let warm = super::heat::Table::of(planet);
     let n = PATCH_CELLS as usize;
     let mut out = Vec::new();
     // Covers are read at every eighth point: they change over kilometres.
@@ -97,7 +94,7 @@ pub fn stand(
                     .clamp(0.0, 1.0);
             let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
             let air = Climate {
-                warmth: p.climate[0],
+                warmth: warm.at(up.as_dvec3()),
                 rain: p.climate[1],
                 strange: p.climate[2],
                 crystal: p.climate[3],
@@ -241,7 +238,7 @@ const ROAM: f64 = 9.0;
 /// place as they are drawn. `offset` counts from the eye.
 pub fn swimmers(planet: &Planet, eye: DVec3, reach: f64) -> Vec<Plant> {
     let up = eye.normalize();
-    let air = crate::biome::climate(up.as_vec3(), 0.0);
+    let air = super::climate_of(planet, up);
     let seed = derive(planet.seed, Subsystem::Flora, 0x5eaf);
     let known = DWELLERS.len();
     let swim: Vec<(usize, f32)> = kinds()
@@ -365,7 +362,7 @@ mod tests {
             if h > -0.5 {
                 continue;
             }
-            let air = crate::biome::climate(d.as_vec3(), 0.0);
+            let air = crate::sea::climate_of(planet(), d);
             let bed = BEDS
                 .iter()
                 .position(|b| b.cover == Some(want))
@@ -482,7 +479,7 @@ mod tests {
         let id = finest(d);
         let a = PatchData::generate(planet(), id);
         let start = std::time::Instant::now();
-        let again = stand(planet().seed, planet().radius, id, a.center, &a.points);
+        let again = stand(planet(), id, a.center, &a.points);
         println!(
             "{} on a patch of {} cells, in {:.1} ms",
             again.len(),

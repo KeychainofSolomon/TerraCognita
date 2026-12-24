@@ -83,6 +83,9 @@ pub struct PlanetWorld {
     pub lamp: bool,
     /// What swims around a place, for as long as the eye stays near it.
     swimming: std::cell::RefCell<Option<Swimming>>,
+    /// A new world has come and the drawing has not yet been told how warm
+    /// its sea is.
+    sea_warmth_due: bool,
 }
 
 /// Swimmers, and the place they were looked up from.
@@ -142,8 +145,14 @@ fn plant_shapes() -> PlantShapes {
     shapes
 }
 
+/// How warm the sea of a planet is at its surface, as a picture for drawing.
+fn sea_warmth(planet: &Planet) -> (u32, u32, Vec<u8>, [f32; 2]) {
+    let (wide, high, all) = sea::heat::Table::of(planet).picture();
+    (wide, high, all, [sea::heat::LOWEST, sea::heat::HIGHEST])
+}
+
 /// What lives in the sea and the ground it lives on, for drawing.
-fn sea_shapes() -> SeaShapes {
+fn sea_shapes(planet: &Planet) -> SeaShapes {
     let mut shapes = SeaShapes {
         ground: {
             let (amounts, seats) = tc_worldgen::ground::shader_sums_of(sea::BEDS);
@@ -157,6 +166,7 @@ fn sea_shapes() -> SeaShapes {
         triangles: Vec::new(),
         forms: Vec::new(),
         skins: (sea::skins::SIDE, sea::skins::textures()),
+        warmth: sea_warmth(planet),
     };
     for body in sea::body::all() {
         let forms = [&body.full, &body.simple].map(|shape| {
@@ -280,7 +290,7 @@ impl PlanetWorld {
                 &PatchData::triangles(),
                 &ground_text(),
                 &plant_shapes(),
-                &sea_shapes(),
+                &sea_shapes(&planet),
             ),
             viewpoints: Vec::new(),
             valley: (DVec3::Z, 0.0),
@@ -291,6 +301,7 @@ impl PlanetWorld {
             plan: Plan::default(),
             lamp: true,
             swimming: Default::default(),
+            sea_warmth_due: false,
         };
         world.find_places();
         world
@@ -368,6 +379,7 @@ impl PlanetWorld {
         self.planet = Planet::new(seed, old.radius, old.sea, old.gravity);
         self.waves = WaveField::new(seed, self.gravity);
         self.swimming.take();
+        self.sea_warmth_due = true;
         self.streamer = Streamer::new(self.planet.clone(), self.settings);
         for (_, slot) in self.slots.drain() {
             self.renderer.remove_patch(slot);
@@ -383,6 +395,9 @@ impl PlanetWorld {
     }
 
     fn update_with(&mut self, gpu: &Gpu, camera: WorldPos, now: f64, uploads: usize) {
+        if std::mem::take(&mut self.sea_warmth_due) {
+            self.renderer.set_sea_warmth(gpu, &sea_warmth(&self.planet));
+        }
         for p in self.streamer.take_finished(uploads) {
             let vertices: Vec<PatchVertex> = p
                 .points
@@ -786,7 +801,7 @@ impl PlanetWorld {
             *kept = Some((camera, all.iter().map(sea_instance).collect()));
         }
         let (from, swimmers) = kept.clone()?;
-        let air = biome::climate(here.up.as_vec3(), 0.0);
+        let air = sea::climate_of(&self.planet, here.up);
         Some(UnderView {
             depth: -here.height as f32,
             food: sea::cloudy(air.warmth, air.rain),
@@ -802,7 +817,7 @@ impl PlanetWorld {
         let h = self.planet.height(up, spacing);
         let slope = 1.0 - self.planet.normal(up, h).dot(up).clamp(0.0, 1.0);
         let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0) as f32;
-        (biome::climate(up.as_vec3(), 0.0), -h.value as f32, steep)
+        (sea::climate_of(&self.planet, up), -h.value as f32, steep)
     }
 
     /// What the floor of the sea is called there.

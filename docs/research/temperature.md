@@ -93,6 +93,29 @@ The owner: "do implement cold and warm years/periods. ice ages, hot ages"; "do s
 | The length of the beats: Earth's, as settings | The world's own path, tilt and moons: the astronomical line |
 | No sea gates opening or shutting | The lands' drift |
 
+## What reads it now (24 December, later)
+
+Until today the sea's temperature stood beside the world and nothing used it. Now:
+
+- **The sea floor and all that lives on it read the sea's own warmth.** For each planet a table is worked out once: 192 points round by 96 from pole to pole, the year's mean at the surface, from the sunshine of the latitude and the currents along the shores. It takes 0.6 seconds on two cores and is kept. Which biome lies on the floor, which kinds stand on it and what swims above all ask this table; before, they asked the air.
+- **The drawing reads the same table,** as a small picture that the sea's own shader looks up by direction. The table is kept in steps of a 255th of its range (0.13 degrees) so that the picture and the table say exactly the same and bodies stand on the ground that is drawn for them.
+- **The land is untouched.** The warmth that the ground carries for the land's biomes is still the air's. The first attempt changed that number for points under water; it was taken back, because a triangle of ground that straddles the shore would have blended the sea's warmth into the land's biome at the waterline, more so from far away.
+- **The sea lab follows the world's ages** (below).
+
+How much of the sea floor each biome covers hardly moved (in a hundred parts of the floor: coral reef 2.0 to 2.2, kelp forest 0.3 to 0.5, sponge garden 4.3 to 4.6, polar garden 1.5 to 0.8, the rest within two tenths). The reef and kelp viewpoints were looked at again and are right: 27 degrees over the reef, 13 in the kelp.
+
+**Still not read by anything:** the seasons (the table holds the year's mean; `surface` gives any day of the year but nothing asks it yet), and the ages in the world itself (they run in the sea lab only). The sea ice that is drawn from above is still the sky's own rule and does not yet follow this table.
+
+### The ages in the sea lab
+
+The lab's strip had a climate of its own: a slow wave of a degree and a half, and an "ice age" that fell from the dice. Now it has the world's (`Ages`, by the lab's seed):
+
+- Every step asks the ages for the warmth and the sea level of its time. A step is a hundred thousand years, as long as one ice age, so it takes the mean of eight moments within the step. Otherwise every step would catch the ice at the same point of its beat.
+- The cold shore of the strip changes more than the warm one, as the poles do.
+- Where the surface freezes, ice with snow on it lets a tenth of the light through.
+- When the sea falls, the shelf narrows. The strip is measured from the shore as it stands, so nothing falls dry; there is less room in the shallows, down to a fifth when the sea has fallen 130 m to the shelf's edge. The first attempt let the shelf fall dry site by site. In a cold age that lasted 250 million years it killed every animal of the shallows again and again, which is not what the record shows: shallow life followed the shore down. It was replaced.
+- Ice ages and hot seas no longer fall from the dice. Impacts and dead water still do. The two buttons in the lab's window still push the warmth by hand.
+
 ## Weak points
 
 - The currents shift warmth sideways but do not yet flatten the difference between equator and pole; that is folded into two settings.

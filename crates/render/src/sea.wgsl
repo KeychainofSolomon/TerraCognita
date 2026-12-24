@@ -23,6 +23,19 @@ struct LifePlace {
 // where nothing is there, else a tone of its own from a half to 1.
 @group(2) @binding(2) var skins: texture_2d_array<f32>;
 @group(2) @binding(3) var skins_look: sampler;
+// How warm the sea's surface is, the year's mean, over the whole planet
+// (sea/heat.rs): across by the turn round the axis, down by the sine of the
+// latitude, 0 to 1 for SEA_COLDEST to SEA_WARMEST degrees.
+@group(2) @binding(4) var warm_sea: texture_2d<f32>;
+@group(2) @binding(5) var warm_sea_look: sampler;
+
+// Degrees at the surface over a place. The same as `Table::at` in sea/heat.rs.
+fn sea_warmth(up: vec3f) -> f32 {
+    let across = fract(atan2(up.z, up.x) / 6.2831853);
+    let down = clamp(up.y * 0.5 + 0.5, 0.0, 1.0);
+    let read = textureSampleLevel(warm_sea, warm_sea_look, vec2f(across, down), 0.0).r;
+    return SEA_COLDEST + read * (SEA_WARMEST - SEA_COLDEST);
+}
 
 // Warmth of the water at a depth. The same as `warmth` in sea/mod.rs.
 fn water_warmth(air: f32, depth: f32) -> f32 {

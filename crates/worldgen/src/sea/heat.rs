@@ -209,6 +209,139 @@ pub fn surface(
     warm.max(s.freezing)
 }
 
+/// The year's mean at the surface, without the walk through the months.
+pub fn mean_surface(
+    up: DVec3,
+    s: &Settings,
+    land: &dyn Fn(DVec3) -> bool,
+    turn: &dyn Fn(f64) -> f64,
+) -> f64 {
+    let most = sunshine_of_year(0.0, s.tilt);
+    let whole = sunshine_of_year(up.y, s.tilt) / most;
+    let at_pole = sunshine_of_year(1.0, s.tilt) / most;
+    let by_sun = s.coldest
+        + (s.warmest - s.coldest) * ((whole - at_pole) / (1.0 - at_pole)).clamp(-0.5, 1.2);
+    (by_sun + current(up, s, land, turn)).max(s.freezing)
+}
+
+/// The sea's warmth over a whole planet, worked out once and then read.
+/// Rows run evenly from pole to pole by the sine of the latitude, columns
+/// evenly round.
+pub struct Table {
+    warm: Vec<f32>,
+}
+
+/// The table keeps its degrees in steps of a 255th between these two, so
+/// that the pictures made from it for drawing say exactly the same.
+pub const LOWEST: f32 = -2.0;
+pub const HIGHEST: f32 = 32.0;
+
+const ROWS: usize = 96;
+const COLUMNS: usize = 192;
+/// Until the sky's own numbers are read here: Earth's tilt, in radians, and
+/// its day, in seconds.
+const TILT: f64 = 0.409;
+const DAY: f64 = 86_164.0;
+
+impl Table {
+    pub fn new(planet: &crate::terrain::Planet) -> Self {
+        let s = Settings::earth(planet.radius, TILT);
+        let weather = Weather::new(crate::weather::Settings {
+            seed: planet.seed,
+            day: DAY,
+            radius: planet.radius,
+        });
+        let rows: Vec<usize> = (0..ROWS).collect();
+        let threads = std::thread::available_parallelism()
+            .map_or(2, usize::from)
+            .min(8);
+        let mut warm = vec![0.0f32; ROWS * COLUMNS];
+        std::thread::scope(|on| {
+            let (s, weather) = (&s, &weather);
+            for (part, out) in rows
+                .chunks(ROWS.div_ceil(threads))
+                .zip(warm.chunks_mut(ROWS.div_ceil(threads) * COLUMNS))
+            {
+                on.spawn(move || {
+                    let land = |up: DVec3| planet.height(up, 20_000.0).value > 0.0;
+                    let turns = |y: f64| turn(weather, y);
+                    for (k, row) in part.iter().enumerate() {
+                        let y = (*row as f64 + 0.5) / ROWS as f64 * 2.0 - 1.0;
+                        let r = (1.0 - y * y).sqrt();
+                        for column in 0..COLUMNS {
+                            let (sin, cos) =
+                                ((column as f64 + 0.5) / COLUMNS as f64 * TAU).sin_cos();
+                            out[k * COLUMNS + column] =
+                                mean_surface(DVec3::new(r * cos, y, r * sin), s, &land, &turns)
+                                    as f32;
+                        }
+                    }
+                });
+            }
+        });
+        for w in &mut warm {
+            let step = ((*w - LOWEST) / (HIGHEST - LOWEST) * 255.0)
+                .round()
+                .clamp(0.0, 255.0);
+            *w = LOWEST + step / 255.0 * (HIGHEST - LOWEST);
+        }
+        Self { warm }
+    }
+
+    /// The table as a picture for drawing: points across, points down, and
+    /// one number from 0 to 255 for each, `LOWEST` to `HIGHEST`.
+    pub fn picture(&self) -> (u32, u32, Vec<u8>) {
+        let bytes = self
+            .warm
+            .iter()
+            .map(|w| ((w - LOWEST) / (HIGHEST - LOWEST) * 255.0).round() as u8);
+        (COLUMNS as u32, ROWS as u32, bytes.collect())
+    }
+
+    /// Degrees of the sea's surface in a direction, the year's mean.
+    pub fn at(&self, up: DVec3) -> f32 {
+        let row =
+            ((up.y.clamp(-1.0, 1.0) + 1.0) * 0.5 * ROWS as f64 - 0.5).clamp(0.0, ROWS as f64 - 1.0);
+        let column = (up.z.atan2(up.x).rem_euclid(TAU) / TAU * COLUMNS as f64 - 0.5)
+            .rem_euclid(COLUMNS as f64);
+        let (r, c) = (row.floor() as usize, column.floor() as usize);
+        let (fr, fc) = ((row - row.floor()) as f32, (column - column.floor()) as f32);
+        let get = |r: usize, c: usize| self.warm[r.min(ROWS - 1) * COLUMNS + c % COLUMNS];
+        let low = get(r, c) + (get(r, c + 1) - get(r, c)) * fc;
+        let high = get(r + 1, c) + (get(r + 1, c + 1) - get(r + 1, c)) * fc;
+        low + (high - low) * fr
+    }
+
+    /// The table of a planet. It is made the first time it is asked for and
+    /// kept; the same planet always gives the same table.
+    pub fn of(planet: &crate::terrain::Planet) -> std::sync::Arc<Table> {
+        type Kept = Vec<((u64, u64, u64), std::sync::Arc<Table>)>;
+        static KEPT: std::sync::RwLock<Kept> = std::sync::RwLock::new(Vec::new());
+        let key = (planet.seed, planet.radius.to_bits(), planet.sea.to_bits());
+        // Many may read at once; only the first to ask for a planet waits.
+        let found = |kept: &Kept| kept.iter().find(|k| k.0 == key).map(|k| k.1.clone());
+        if let Some(table) = found(
+            &KEPT
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        ) {
+            return table;
+        }
+        let mut kept = KEPT
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(table) = found(&kept) {
+            return table;
+        }
+        let made = std::sync::Arc::new(Table::new(planet));
+        if kept.len() >= 4 {
+            kept.remove(0);
+        }
+        kept.push((key, made.clone()));
+        made
+    }
+}
+
 /// How much of what lies around a place is sea, from 0 to 1, within some
 /// hundred kilometres. For the land: near the sea, summers are cooler and
 /// winters milder.
@@ -865,5 +998,31 @@ mod tests {
                 && (-6.0..-3.0).contains(&young)
                 && from_the_sun(1.0, 0.8) == 0.0
         );
+    }
+
+    /// The table of the engine's planet: made once, quick to read, and warm
+    /// and cold where they should be.
+    #[test]
+    fn a_planets_table_is_made_once_and_read() {
+        let planet = crate::terrain::Planet::new(1, R, 0.0, 9.81);
+        let began = std::time::Instant::now();
+        let table = Table::of(&planet);
+        let made = began.elapsed().as_secs_f64();
+        let began = std::time::Instant::now();
+        let again = Table::of(&planet);
+        assert!(std::sync::Arc::ptr_eq(&table, &again) && began.elapsed().as_secs_f64() < 0.01);
+        println!(
+            "the table of a planet: {made:.2} s to make; equator {:.1}, 45 north {:.1}, pole {:.1}",
+            table.at(place(0.0, 10.0)),
+            table.at(place(45.0, 10.0)),
+            table.at(place(89.0, 10.0))
+        );
+        assert!(table.at(place(0.0, 10.0)) > 22.0 && table.at(place(89.0, 10.0)) < 0.0);
+        // Between two rows it is between them: no steps.
+        let (a, b) = (
+            f64::from(table.at(place(30.0, 50.0))),
+            f64::from(table.at(place(30.2, 50.0))),
+        );
+        assert!((a - b).abs() < 1.0);
     }
 }

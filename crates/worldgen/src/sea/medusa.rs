@@ -512,7 +512,14 @@ impl Dice {
 
 /// One step of descent: a child of `from`. The evolution lab uses it too.
 pub fn child(from: &Medusa, roll: &mut dyn FnMut() -> f32) -> Medusa {
-    let mut near = |by: f32| libm::expf((roll() * 2.0 - 1.0) * by);
+    child_at(from, roll, 1.0)
+}
+
+/// The same at a pace: at 1 a child stands as far from its parent as one
+/// living kind from the next; at a fifth, as a variant within a kind. The
+/// lab slides its lines by such small steps.
+pub fn child_at(from: &Medusa, roll: &mut dyn FnMut() -> f32, pace: f32) -> Medusa {
+    let mut near = |by: f32| libm::expf((roll() * 2.0 - 1.0) * by * pace);
     let mut k = *from;
     // Size, and what goes with it.
     let size = near(0.28);
@@ -527,9 +534,9 @@ pub fn child(from: &Medusa, roll: &mut dyn FnMut() -> f32) -> Medusa {
     k.winds = (k.winds + 0.7 * (near(0.2) - 1.0)).clamp(0.0, 1.0);
     // Counts double or halve; seldom.
     let double = |n: u8, least: u8, most: u8, lot: f32| {
-        if lot < 0.10 && n <= most / 2 {
+        if lot < 0.10 * pace && n <= most / 2 {
             n * 2
-        } else if lot > 0.90 && n / 2 >= least {
+        } else if lot > 1.0 - 0.10 * pace && n / 2 >= least {
             n / 2
         } else {
             n
@@ -542,16 +549,16 @@ pub fn child(from: &Medusa, roll: &mut dyn FnMut() -> f32) -> Medusa {
     if k.plan == Plan::Bell {
         // Discs that stay together.
         let lot = roll();
-        if lot < 0.07 {
+        if lot < 0.07 * pace {
             k.tiers = (k.tiers + 1).min(5);
-        } else if lot > 0.95 {
+        } else if lot > 1.0 - 0.05 * pace {
             k.tiers = (k.tiers - 1).max(1);
         }
-        if roll() < 0.018 && k.across > 0.3 {
+        if roll() < 0.018 * pace && k.across > 0.3 {
             k.plan = Plan::Bag;
             k.fine = 1.1;
         }
-        if roll() < 0.06 {
+        if roll() < 0.06 * pace {
             k.seat = if k.seat == Seat::Rim {
                 Seat::Bunches
             } else {
