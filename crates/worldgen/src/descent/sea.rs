@@ -999,7 +999,10 @@ impl Sea {
                         Way::Mud | Way::Vent => 0.10,
                         _ => 0.35,
                     };
-                    kept.push(self.dice.roll() >= risk + 0.2 * narrow);
+                    // The large die first: they are few, slow to breed and need
+                    // much. What is left after a catastrophe is small.
+                    let large = ((b.c.body.tallest / 0.05).max(1.0).log10() / 2.5).min(1.0);
+                    kept.push(self.dice.roll() >= risk * 0.8 + 0.2 * narrow + 0.25 * large);
                 }
                 let mut k = kept.into_iter();
                 self.alive.retain(|_| k.next().unwrap_or(true));
