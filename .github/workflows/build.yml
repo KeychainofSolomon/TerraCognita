@@ -36,4 +36,8 @@ jobs:
           name: TerraCognita-windows
           path: TerraCognita
           if-no-files-found: error
-      - run: cargo run --locked --release --example cost -p terracognita
+      - run: |
+          powershell -Command "Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List"
+          cargo run --locked --release --example cost -p terracognita
+      - name: Draw test pictures with Direct3D 12
+        run: ./target/release/terracognita.exe --backend dx12 --screenshots pictures

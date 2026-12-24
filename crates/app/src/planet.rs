@@ -683,6 +683,9 @@ impl PlanetWorld {
                 self.update_with(gpu, camera, 1.0e6, usize::MAX);
                 return;
             }
+            // The ground goes to the card in portions. All of it at once is
+            // a gigabyte in one go, which Windows takes for a card that hangs.
+            gpu.queue.submit([]);
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }

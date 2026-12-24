@@ -28,7 +28,9 @@ fn main() {
         let v = cam.view(w.place(cam.pos).up, fov);
         let t = Instant::now();
         w.settle(&gpu, cam.pos);
-        println!("view {}: land {:.1} s", view + 1, t.elapsed().as_secs_f32());
+        let made = t.elapsed().as_secs_f32();
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        println!("view {}: land {made:.1} s, then uploading {:.1} s more", view + 1, t.elapsed().as_secs_f32() - made);
         for (name, s) in [
             ("nothing", none),
             ("shadows", Shading { shadows: 1.0, ..none }),
