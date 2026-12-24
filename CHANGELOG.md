@@ -25,6 +25,46 @@ page twice, the shapes of the 69 existing kinds are unchanged, and the
 three questions in the research document's answer can be answered from
 the pages.
 
+**Added while it was built**, on the owner's word: "keep in mind btw weird
+colour mutations in nature", "look at how plants develop unorthodox leaf
+colours", "or bark styles". Looked up: red and purple leaves are a pigment
+that screens the leaf, common on young leaves, in cold, in hard light and
+under leaves of the forest floor; blue is a coat of wax and silver a coat
+of hairs, both against drought and light; a blue sheen from the build of
+the leaf itself is known from plants of the deepest shade; thick bark goes
+with fire, thin smooth or green bark does some of the work of leaves, and
+bark that is shed takes with it what grows on it. So a colour or bark is
+not drawn by lot: each has the place that asks for it, a child may take it
+on there, and its descendants mostly lose it when they leave.
+
+**Result.** Six worlds and two without catastrophes, as pages.
+
+| Asked | Found |
+|---|---|
+| Distinct plants, or one plant nudged? | Distinct across families: mats, carpets, ground ferns, herbs, grasses, bushes, canes, frond trees, whorl trees, forked trees, giants. Within a family, kinds that took neighbouring places look alike |
+| Do worlds differ? | Yes, in what they are made of. Of 64 kinds alive today, forked trees are 9, 13, 4, 13, 15 and 6 in worlds 1 to 6; whorl trees and their giants run from 0 to 11. Floating leaves were invented in one world of six. Wood first came between 495 and 300 million years before today |
+| What does a catastrophe do? | It changes which lines inherit the land. World 3 with the two falls has 4 forked trees today; without them 9 |
+| How many steps before it gets absurd? | Not found: bodies stay inside the ranges each build is given, so nothing absurd can be grown. The price is that no new build can arise either |
+| The same seed, the same page? | Yes, byte for byte |
+| Existing plants unchanged? | Yes: the sum over all shapes of the 69 kinds was the same before and after (`0x3c709f227d36730f`) |
+
+Checks: formatting, lints, the world generator's tests (66 and 5 passed).
+
+**Weak, and not checked.**
+- Crowns of grown trees are thin on these pictures. That is the same
+  complaint the owner made about the world's forests, and has the same
+  cause: the crown of a kind is small against its height.
+- Barks have a name and a colour only. Furrows, plates and peeling are
+  drawn by the bark code of the lighting line, which this does not touch.
+- The pictures are drawn by the tool, flat and from the side. How these
+  plants look standing in the world, in its light, is not shown.
+- The home world's named trees (oak, yew, redwood and the rest) are not
+  pinned: this is free descent on every seed.
+
+**Asked for next, not built:** the same for fungi; and forests in the
+world with denser crowns, more spread in height, fewer gaps and truly dark
+places.
+
 ## Research: landforms and deep time
 
 `docs/research/landforms-and-deep-time.md`, asked for by the owner on 24
