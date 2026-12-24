@@ -2,6 +2,45 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The whole plan, written down
+
+The owner on 24 December 2026: "lay out your full game-plan on the git so it doesn't get lost". It is `docs/game-plan.md`: eleven stages for life on land and the steps of the ground, in the order they are to be built and why in that order, what the lines owe each other, and what waits for the owner's decision. It is kept up to date; the roadmap points to it.
+
+## The land lab's reckoning as one question; lines that slide in place
+
+The owner on 24 December 2026, on leaf traits that cost nothing: "they do
+need cost and a use. look into how to facilitate that. but first, follow
+the hierarchy of things laid out, start with what's immediately necessary
+so systems aren't invalidated by developments."
+
+Written before building.
+
+**Why this comes before costs and uses.** A cost is a number in the lab's
+reckoning of what a body earns, and it is judged by how kinds are born and
+weeded. Both of those are about to change. Costs tuned now would be tuned
+against the old way and wrong under the new. So the order is:
+
+| # | What | Why it is first |
+|---|---|---|
+| 1 | **One reckoning.** What a body earns in a place becomes one question that can be asked of any body, standing or only thought of: `earns(body, what it meets)`. Today it is 150 lines inside the step and can be asked of nothing that is not standing | Everything to come adds a term to it: the cost and use of each part, wind, the year's warmth, what eats, each world's pull. One place to add them, or five |
+| 2 | **Light by height, without an edge.** Today the taller takes all the light from the shorter, however little taller. That is a border of the kind removed from every other rule in 0.28.0, and it was missed. Now a plant is shaded by each neighbour by how much taller that neighbour is: of an equal, half | Without it a variant tried in its parent's place gains nothing by being taller, and nothing would ever grow tall |
+| 3 | **A line slides in place,** as the ocean line has it. Each step a kind is tried against one variant of itself, a few parts in a hundred different, among the same neighbours, its own kind included. If it would earn more it may take the kind's place; if less, never. A new kind is made only when a line parts in two by where it lives; only a parting line may carry something new | Replaces "a child is half its parent" and the counting of twins as one, which made 220,000 kinds in 400 million years. It is how selection acts, so it must stand before anything is weighed by it |
+| 4 | Kinds that live apart are not counted as one, however alike; a parted line is left alone a while first | The ocean line's finding |
+| 5 | The lab reports the year plants first hold a third of the land | Owed to the ocean line; one number |
+
+Fungi keep their old way in this step and are said to. Their turn is with
+the ladder.
+
+**After this, in order:** the cost and use of every part of a leaf, and of
+thorns, swellings and odd roots (looked into below, built next); then the
+ladder as one table; then the grower's one routine.
+
+**Done when:** the same seed gives the same history; no kind's body leaps
+from one step to the next; plants still come to stand, to wood and to
+trees, by many small changes; the tests and the self-test pass. Measured
+and reported: how long to a hand's height and to a tree, kinds ever made,
+and whether dry ground and moist still sort leaves and roots.
+
 ## Leaves that descend
 
 The owner on 24 December 2026, on learning that a leaf in the lab is one of

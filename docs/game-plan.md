@@ -1,0 +1,239 @@
+# Game plan of the planetary line
+
+Asked for by the owner on 24 December 2026: "lay out your full game-plan on
+the git so it doesn't get lost". This is the whole of what the planetary
+line (land, sea and liquids, biomes, plants and fungi, the build) means to
+do, in the order it means to do it, and why in that order. It is kept up to
+date: a step that is done is marked, a step that changes is rewritten here
+first. Each step is still written into `CHANGELOG.md` before it is built.
+
+The other lines' work is in `working-together.md`; what the labs of life
+agree between them is in `life.md`.
+
+## The rule of the order
+
+The owner: "follow the hierarchy of things laid out, start with what's
+immediately necessary so systems aren't invalidated by developments."
+
+So a step comes before another when the second would have to be redone if
+the first changed. Three questions settle it:
+
+1. **Does it change how things are weighed?** Then it comes before anything
+   that is tuned by weighing.
+2. **Does it change what a thing is made of?** Then it comes before anything
+   drawn or reckoned from it.
+3. **Does it only add a term, a part, or a place?** Then it can wait, and
+   comes in the order life or the land came to it.
+
+## Where things stand (0.29.0, 24 December 2026)
+
+| | State |
+|---|---|
+| The planet | Seeded, streamed from orbit to walking; plates, continents that stand up, where water goes (geology steps 1 and 2a) |
+| Plants in the world | 69 kinds made by hand, grown by `flora.rs`; not yet from evolution |
+| The land lab | In the program. A plant is numbers that slide (0.28.0); its leaf is 28 numbers of its own (0.29.0). Kinds are born as half their parent; fungi still leap |
+| Known faults of the lab | Traits that cost nothing pile up; the taller takes all light (a border); one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
+| The sea lab (ocean line) | Slides in place; reads the world's ages; has senses for animals. On its own branch |
+
+## Part one: life on land
+
+### Stage 1. How selection acts (being built: 0.30.0)
+
+Everything after is weighed by this, so it is first.
+
+| # | Step | Done when |
+|---|---|---|
+| 1.1 | **One reckoning.** What a body earns in a place is one question, `earns(body, what it meets)`, that can be asked of a body that is only thought of | The step of the lab asks it and reckons nothing itself |
+| 1.2 | **Light by height without an edge.** A neighbour shades by how much taller it is; an equal, by half | No rule of earning turns on a border; a test moves a height across a neighbour's and finds no jump |
+| 1.3 | **A line slides in place.** A kind is tried each step against a variant of itself among the same neighbours, its own kind included. A new kind only when a line parts by where it lives; something new only on a parting line | No body leaps from step to step; trees still arise; far fewer kinds ever made |
+| 1.4 | Kinds that live apart are not counted as one | |
+| 1.5 | The year plants first hold a third of the land | Reported, for the ocean line's cooling of the world |
+
+### Stage 2. Every part has a cost and a use
+
+The owner: "they do need cost and a use." The rule, for every number a
+plant has: **it costs something in the one coin the lab reckons in, and it
+is good for something only where its cause is present.** A part with no
+cost drifts upward; a part with no use never arises; a use that holds
+everywhere is a rule in disguise.
+
+| # | Step |
+|---|---|
+| 2.1 | Sources looked up for each leaf trait: what it costs to build and keep, and what it is known to be good for (teeth, lobes, division into leaflets, spines, hair, wax, thickness, curl, fold, stalk, size, number) |
+| 2.2 | The leaf's `worth` rewritten from that: one line of cost and one of use for each number, each with its source or marked as a rule of thumb |
+| 2.3 | The same for what is on a trunk and a root: thorns, swelling, root walls, stilts, hanging roots, depth and spread of root, wood |
+| 2.4 | A test for every part: with its cause absent it shrinks; with its cause present it grows |
+| 2.5 | Measured again: do dry and moist, warm and cold, open and shaded ground come to bear different leaves and roots |
+
+Several uses need something the lab does not have yet (wind for the
+tearing of broad leaves, an eater for spines). Those parts get their cost
+now and their use when stage 3 or stage 8 brings the cause; until then they
+stay small, which is right.
+
+### Stage 3. The place, through one door
+
+The lab does not know where its weather comes from. It reads a place.
+`Ground`, `Site` and `Land::events` are that door; today a made-up strip
+stands behind it.
+
+| # | Step | From |
+|---|---|---|
+| 3.1 | Wind at a site: drying, the load on what stands tall, the tearing of broad limp leaves, and later the carrying of spores, pollen and seed | The engine's wind map; later geology |
+| 3.2 | Warmth as a year: its mean, its swing, its coldest night; frost by the swing and not by the mean | The astronomical line's year |
+| 3.3 | Warmth and sea level through the ages, as a mean over each step; the wet end narrows, it does not fall dry | The ocean line's `Ages`, once on `main` |
+| 3.4 | Each world's own pull, in place of 9.81 | The astronomical line |
+| 3.5 | What befalls the land as a dated list for each world: impacts, eruptions, ice, drought | Geology step 6 and the astronomical line; dice until then |
+| 3.6 | Light: its strength and colours at a site, and the length of day | The astronomical line |
+| 3.7 | Salt in the water at a site: fresh, brackish, salt | Geology step 3 |
+
+Tides and the moons reach plants through the shore that is wet and dry by
+turns, not through weight: see `research/rules-of-life.md`.
+
+### Stage 4. The ladder, as one table
+
+`plant-ladder.md` holds the audit and the fourteen rungs, from a film to a
+fruit. Its rungs are from general knowledge and **are to be checked against
+sources and the ocean line's `research/origins-of-life.md` before this is
+built.**
+
+| # | Step |
+|---|---|
+| 4.1 | The rungs checked and corrected |
+| 4.2 | One table in the code: each rung, what it needs before it, its smallest form, what it frees |
+| 4.3 | The seven tests of the audit: nothing arises before what it needs; everything starts as its smallest form; no rung is skipped |
+| 4.4 | Fungi under the same rule: numbers that slide, a ladder of their own, no leaps |
+
+### Stage 5. One grower, built from the bottom
+
+Today ten routines draw ten builds and the picture leaps where the name
+changes. One routine is to grow any plant from its numbers, so that the
+picture slides when the numbers do.
+
+| # | Step |
+|---|---|
+| 5.1 | A film, a stalk, a stalk that forks. Forking at any height, as numbers: how often, at what angle, how even |
+| 5.2 | Pipes, a rooting thread, leaves as scales, wood: each a part with its own numbers, as the ocean line's limbs are |
+| 5.3 | The leader and boughs: a tree is what forking becomes when one fork leads |
+| 5.4 | Bodies for leaves that are fat, curled or folded; today they are shading on a flat card |
+| 5.5 | Add-ons as parts that descend: thorns, hairs, swellings, root walls, stilts, hanging roots, hollows and knots by chance |
+| 5.6 | Stalks and petals as parts within bounds, as leaves are |
+| 5.7 | Roots that follow the ground, so that hollows form under them |
+| 5.8 | The old ten routines removed, and with them the sandbox and the browser pages |
+
+Budgets stay: a herb in 14 triangles, a bush in 84, a tree in 790, and
+everything through the same filter of the look.
+
+### Stage 6. Surfaces and colour
+
+| # | Step | With |
+|---|---|---|
+| 6.1 | Bark, leaf, stem and petal surfaces as the ocean line's patterns: one way of making a surface for all life | Ocean line |
+| 6.2 | Colour from the light a leaf lives by | Astronomical line |
+| 6.3 | **One bark system out of three** | The owner's decision |
+
+### Stage 7. One tree of life
+
+| # | Step | With |
+|---|---|---|
+| 7.1 | Founders from the ocean line's first act, in place of the lab's own mat and crust | Ocean line |
+| 7.2 | The first plants ashore have no roots and live with a partner fungus | |
+| 7.3 | Fungi have hosts: a kind of plant, not "trunks" | |
+
+### Stage 8. Multiplying, and who carries it
+
+The owner: "consider how propagation would happen irl. like pollen, or
+reproduction by seed, or self-cloning. this is important for when we
+implement bird and wind systems."
+
+| # | Step |
+|---|---|
+| 8.1 | Five numbers: the share of copies of itself; what carries the mixing cells (water, wind, an animal); what carries the young; how much each young is given; when |
+| 8.2 | Spores, kept young, seed, flower, fruit as rungs of the ladder, each read from those numbers |
+| 8.3 | Wind and water as carriers, from stage 3 |
+| 8.4 | Animals as carriers, when there are animals: a flower and a fruit are addressed to a sense |
+
+### Stage 9. Who eats whom
+
+The owner: "keep track of things like a foodchain. this may be the most
+important part."
+
+| # | Step | With |
+|---|---|---|
+| 9.1 | For every site and kind: what there is to eat (leaf, stem, wood, root, litter, dead wood, flower, nectar, seed, fruit), how much, how good, how guarded | Proposed in `life.md` |
+| 9.2 | How a plant shows to a sense: seen, smelled, tasted, touched | The ocean line's senses |
+| 9.3 | Eaters in place of the one number. Their feeding is the pressure that gives spines, poison and toughness their use | Ocean line, when animals come ashore |
+| 9.4 | Mimicry follows from eaters that remember; no rule is written for it | |
+
+### Stage 10. The checks
+
+The named rules of biology as tests of what the labs produce, each with
+the share of cases it should hold in: see `research/rules-of-life.md`. A
+run that breaks one is looked at. None is ever a cause.
+
+### Stage 11. From the lab into the world
+
+| # | Step |
+|---|---|
+| 11.1 | Evolution runs when a world is made, on that world's own places and history, and its kinds stand in the world in place of the 69 made by hand |
+| 11.2 | The lab's strip gives way to the planet's real places: its climates, its coasts, its islands, its drift of continents |
+| 11.3 | In the running world nothing evolves. Seasons, wind on plants and what the weather does are the running world's, with the astronomical line |
+| 11.4 | Forests as dense and dark as they should be |
+| 11.5 | Measured: making a world must stay within what was agreed, and a rider must not outrun the ground |
+
+## Part two: the ground
+
+In `geology.md`, with its research. In order:
+
+| # | Step | State |
+|---|---|---|
+| 1 | Where water goes | Done |
+| 2a | Continents that stand up | Done |
+| 2b | Volcanism: arcs, cones, lava plateaus, rifts. The two great falls as craters, before rivers | Next |
+| 3 | Valleys and rivers; lakes and rivers as bodies of water; salt, fresh and brackish | |
+| 4 | Wet and dry from the land | |
+| 5 | Rock, soil, outcrops; the covers that wait for it | |
+| 6 | History through time: drift, climates that change, events, on the clock agreed with the astronomical line | |
+
+Then caves and the underground, and the events of the running world
+(`roadmap.md`).
+
+## How the two parts meet
+
+Geology is an addition to the lab, not a rework, **because of the door**
+(stage 3). Each geology step puts something real behind it: step 3 the
+water and its salt, step 4 the wetness, step 6 the history. The lab's rules
+do not change when it does.
+
+The two parts are worked in turn. Part one is in hand now through stage 2.
+Geology 2b can come at any point after that; stages 3.5, 3.7 and 11 wait
+for it.
+
+## Owed between the lines
+
+| From | To | What |
+|---|---|---|
+| Plant | Ocean | The year plants cover the land (1.5). The record of what there is to eat (9.1) |
+| Ocean | Plant | `Ages` on `main`. The first act and its founders. Patterns. An answer on the food record |
+| Astronomical | Plant | Each world's pull. The year at a place. What falls, dated. Light and its colours |
+| Plant | Astronomical | Nothing asked yet |
+
+## For the owner to decide
+
+1. One bark system out of three (6.3).
+2. Whether "only the first cell is fixed" is meant as strongly as it was
+   written down in `life.md`.
+3. Whether the lab's pace is right: in 0.29.0 a tree in one seed of five
+   within 400 million years. To be measured again after stage 1.
+4. Benchmarks of the astronomical and lighting branches before they join.
+
+## Standing rules
+
+- A change is written down before it is built, and its result after, with
+  what was not checked.
+- One congruent system. Nothing strange that is not part of the natural
+  world; no exceptions among biomes.
+- Nothing is steered toward a wanted outcome. Bounds, costs and uses; never
+  a target.
+- Working software at every step.
+- Pictures used as reference are other people's work and are not stored
+  here.

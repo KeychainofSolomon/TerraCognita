@@ -17,6 +17,8 @@ A phase is finished when it builds, its tests pass, it has been run on the Windo
 
 ## Next
 
+**The planetary line's whole plan, in its order, is in [game-plan.md](game-plan.md).** What follows here is older and is kept for the items not yet taken up there.
+
 Depth, asked for on 23 December 2026. In order of what each adds:
 - **Cast shadows**: mountains and ridges throwing shadows across the land. The strongest cue for depth; a share of the frame is set aside for it and unused.
 - **The air in layers**: distance in bands, each paler and bluer, not one smooth fade.
