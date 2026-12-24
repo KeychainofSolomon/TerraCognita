@@ -295,6 +295,18 @@ fn vs_life(
             at.x += 0.035 * low * sin(t * 391.0 + rest * 80.0 + low * 7.0);
             at.z += 0.035 * low * cos(t * 326.0 + rest * 50.0 + low * 6.0);
         }
+    } else if (made == 9.0) {
+        // A lip or a jaw draws aside as its mouth opens: it works a little
+        // all the time, and now and then it gapes. Large ones slowly. Where
+        // it goes is carried in place of its place on a skin: see `lip` and
+        // `gape` in sea/body.rs, which this follows.
+        let n = max(floor(260.0 / (1.0 + 0.35 * place.w)), 1.0);
+        let open = 0.2 * (0.5 + 0.5 * sin(t * n * 4.0 + lot * 50.0)) + 0.8 * pow(max(sin(t * n + lot * 31.0), 0.0), 6.0);
+        if (on_card.x > 1.5) {
+            at = vec3f(at.x, at.y + (on_card.x - 3.0) * open, at.z + on_card.y * open);
+        } else {
+            at = vec3f(at.x + on_card.x * open, at.y, at.z + on_card.y * open);
+        }
     }
     let grown = 1.0 - smoothstep(0.80, 1.0, away / kept.x);
     let tall = place.w * grown;
@@ -319,7 +331,7 @@ fn vs_life(
         let own = sin(t * 391.0 + lot * 60.0 + at.y * 5.0) * 0.05 + sin(t * 977.0 + rest * 90.0) * 0.02;
         rel += along * push * gives + cross(up, along) * own * gives;
         rel -= up * push * push * gives * 0.4;
-    } else if (made == 2.0) {
+    } else if (made == 2.0 || made == 9.0) {
         let stir = sin(t * 521.0 + rest * 50.0 + at.y * 4.0 + lot * 30.0);
         rel += (along * (surge * swell * 0.10 + 0.02) + cross(up, along) * stir * 0.028) * tall * h;
     }

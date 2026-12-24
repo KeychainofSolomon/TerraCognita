@@ -78,7 +78,8 @@ fn main() {
             .corners
             .iter()
             .map(|p| {
-                let p = Vec3::from(p.at);
+                // Mouths are shown part open, so that they can be judged.
+                let p = Vec3::from(tc_worldgen::sea::body::opened(p, 0.6));
                 let p = Vec3::new(p.x * tc + p.z * ts, p.y, p.z * tc - p.x * ts);
                 Vec3::new(p.x, p.y * c - p.z * s, p.y * s + p.z * c)
             })

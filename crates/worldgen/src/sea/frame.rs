@@ -34,7 +34,7 @@
 //! The look is the project's: few corners, flat faces, hard joints. Nothing
 //! is rounded off.
 
-use super::body::{AFLOAT, BELL, Maker, TRAIL, blend};
+use super::body::{AFLOAT, BELL, MOUTH, Maker, TRAIL, blend, lip};
 use super::dwellers::Dweller;
 use super::skins::{Skin, Traits};
 use glam::{Quat, Vec3};
@@ -143,6 +143,10 @@ pub struct Frame {
     /// slides here: the body's senses say it. Where eyes sit follows from
     /// the build.
     pub eye: f32,
+    /// How wide its mouth is, from 0, none, to 1. Not a measure that
+    /// slides here either: the body's way of living says it. Where the
+    /// mouth lies follows from the build.
+    pub mouth: f32,
 }
 
 /// What a line may do with its frame. A line's inventions widen this; what
@@ -249,6 +253,7 @@ impl Frame {
         hollow: 0.0,
         hard: 0.0,
         eye: 0.0,
+        mouth: 0.0,
     };
 
     /// Half the width of the trunk at a place along it, as a share of the
@@ -458,6 +463,29 @@ impl Frame {
             r.side = r.side.clamp(-1.0, 1.0);
             r.feather = r.feather.min(if a.feathers { 4 } else { 0 });
             r.hard = r.hard.clamp(0.0, if a.hard { 1.0 } else { 0.0 });
+        }
+        // Two rings do not grow from one place: the roots of one would
+        // stand among the roots of the other and show as loose stubs. Each
+        // keeps an eighth of the trunk from those before it.
+        // Moving one may bring it near another, so this is done until
+        // nothing moves; a ring that finds no room stays where it is.
+        for _ in 0..8 {
+            let was = self.rings;
+            for k in 1..RINGS {
+                if self.rings[k].count == 0 {
+                    continue;
+                }
+                for j in 0..k {
+                    let before = self.rings[j];
+                    if before.count > 0 && (self.rings[k].at - before.at).abs() < 0.125 {
+                        let to = before.at + 0.126;
+                        self.rings[k].at = if to <= 1.0 { to } else { before.at - 0.126 };
+                    }
+                }
+            }
+            if was == self.rings {
+                break;
+            }
         }
         self
     }
@@ -702,8 +730,10 @@ struct Solid {
     limb: bool,
     /// Of horn, lime or glass.
     hard: bool,
-    /// An eye: dark, and smooth.
+    /// An eye, or the dark of a gullet: dark, and smooth.
     eye: bool,
+    /// A lip or a jaw: where it goes, in metres, when the mouth opens.
+    moves: Option<Vec3>,
 }
 
 /// The two directions across a part that runs `along`, the first as near
@@ -730,7 +760,7 @@ struct Detail {
     every: usize,
     orders: u8,
     limbs_on_all: bool,
-    /// Eyes are small: from afar they are not drawn.
+    /// Eyes and mouths are small: from afar they are not drawn.
     eyes: bool,
 }
 
@@ -911,12 +941,24 @@ impl Builder<'_> {
         // What is jointed bends at its joints; what is soft bends all
         // along, drawn as three stretches.
         let joints = usize::from(r.pieces.max(1));
-        let steps = if joints == 1 { 3 } else { joints };
+        let hard = r.hard > 0.5;
+        // A hard rod in pieces: a tube that bends only between them, as a
+        // crab's leg does. It is narrow at each joint.
+        let knuckled = hard && !blade && joints > 1;
+        // What is soft all through bends anywhere along it, as an arm of
+        // an octopus does: where it curls, it is drawn in more stretches.
+        let supple = !hard && !blade && joints == 1 && r.curl.abs() > 0.25;
+        let steps = if joints > 1 {
+            joints
+        } else if supple && self.d.limb_sides > 3 {
+            5
+        } else {
+            3
+        };
         let bend = r.curl * 0.7 * joints as f32 / steps as f32;
         // A blade lies with its face to the light and its width around the
         // trunk; it is widest two fifths along. A rod thins to its tip.
         let hint = if blade { hinge } else { row.along };
-        let hard = r.hard > 0.5;
         let thick = |t: f32| {
             if hard && !blade {
                 // A cone: laid down from the root, each layer wider.
@@ -976,9 +1018,28 @@ impl Builder<'_> {
         let near = 0.4 / steps as f32;
         push(near, at + way * (near * l), way, room(near, thick(near)));
         for k in 1..=steps {
+            if knuckled {
+                let t = (k as f32 - 0.5) / steps as f32;
+                push(
+                    t,
+                    at + way * (0.5 * l / steps as f32),
+                    way,
+                    room(t, thick(t)),
+                );
+            }
             at += way * (l / steps as f32);
             let t = k as f32 / steps as f32;
-            push(t, at, way, if k == steps { 0.0 } else { room(t, thick(t)) });
+            let joint = if knuckled { 0.55 } else { 1.0 };
+            push(
+                t,
+                at,
+                way,
+                if k == steps {
+                    0.0
+                } else {
+                    room(t, thick(t)) * joint
+                },
+            );
             if self.d.feathers && r.feather > 0 && k < steps {
                 let side = way.cross(out).normalize_or(hinge);
                 for q in 0..usize::from(r.feather) {
@@ -1005,11 +1066,24 @@ impl Builder<'_> {
                             limb: true,
                             hard: false,
                             eye: false,
+                            moves: None,
                         });
                     }
                 }
             }
-            way = Quat::from_axis_angle(hinge, bend) * way;
+            // What has left the trunk does not grow back into it: where a
+            // curl would carry the next stretch under the skin again, it
+            // runs on straight instead.
+            let bent = Quat::from_axis_angle(hinge, bend) * way;
+            let off = |p: Vec3| {
+                let from = p - row.at;
+                (from - row.along * from.dot(row.along)).length()
+            };
+            let next = at + bent * (l / steps as f32);
+            let beside = (next - row.at).dot(row.along).abs() < 1.5 * within + half;
+            if !(beside && off(next) < (1.15 * within + half).min(off(at))) {
+                way = bent;
+            }
         }
         self.out.push(Solid {
             rows,
@@ -1025,6 +1099,7 @@ impl Builder<'_> {
             limb: true,
             hard,
             eye: false,
+            moves: None,
         });
     }
 
@@ -1081,6 +1156,136 @@ impl Builder<'_> {
                 limb: true,
                 hard: false,
                 eye: true,
+                moves: None,
+            });
+        }
+    }
+
+    /// Its mouth, where the build puts it: a mouth lies where food is met.
+    /// What has two sides and lies has a fore end that goes first, and jaws
+    /// there, an upper and a lower. What stands has its mouth on top, on a
+    /// low cone, with lips around it that draw apart. A cup's opening is
+    /// its mouth already; a bell's hangs under it; and what lies with no
+    /// fore end has its mouth beneath it, on what it eats: none of those is
+    /// drawn. See `docs/research/mouths-and-limbs.md`.
+    ///
+    /// Lips and jaws are wedges that meet in a point over the dark of the
+    /// gullet, which shows when they part. The whole stands well within
+    /// the end of the trunk, open or shut, and is rooted under its skin.
+    fn mouth(&mut self, rows: &[Row]) {
+        let f = *self.f;
+        let jaws = f.around == 2 && f.stands < 0.5;
+        if f.hollow > 0.3 || f.stands < -0.3 || (!jaws && f.stands < 0.5) {
+            return;
+        }
+        let head = Self::row_at(rows, 0.85);
+        let back = if head.up.y >= 0.0 { head.up } else { -head.up };
+        let aside = back.cross(head.along).normalize_or(head.right);
+        let reach = |r: &Row, out: Vec3| {
+            1.0 / ((out.dot(r.right) / r.w.max(1e-5)).powi(2)
+                + (out.dot(r.up) / r.h.max(1e-5)).powi(2))
+            .sqrt()
+            .max(1e-5)
+        };
+        // Half its width and half its height: a share of the head's, the
+        // wider the mouth. On a round body both are the same.
+        let share = 0.18 + 0.27 * f.mouth.clamp(0.0, 1.0);
+        let (wide, high) = if jaws {
+            (
+                1.3 * share * reach(&head, aside),
+                share * reach(&head, back),
+            )
+        } else {
+            let least = share * head.w.min(head.h);
+            (least, least)
+        };
+        if wide.min(high) < 1e-4 {
+            return;
+        }
+        // Rooted where the trunk is wider than the mouth, under its skin.
+        let foot = (0..=18)
+            .map(|k| Self::row_at(rows, 1.0 - 0.01 * k as f32))
+            .find(|r| r.w.min(r.h) >= 1.2 * wide.max(high))
+            .unwrap_or(head);
+        let tip = rows[rows.len() - 1];
+        let at = if (tip.at - foot.at).length() < 1e-5 {
+            foot.at - foot.along * (0.15 * high)
+        } else {
+            foot.at
+        };
+        // Jaws reach forward as a snout; lips on top make a low cone.
+        let along = tip.along;
+        let long = (tip.at - at).dot(along).max(0.0) + if jaws { 1.3 } else { 0.7 } * high;
+        let ring = |centre: Vec3, right: Vec3, up: Vec3, w: f32, h: f32| Row {
+            t: 0.0,
+            at: centre,
+            along,
+            right,
+            up,
+            w,
+            h,
+        };
+        let point = |centre: Vec3| Row {
+            t: 1.0,
+            ..ring(centre, aside, back, 0.0, 0.0)
+        };
+        // The gullet: dark, within the lips.
+        self.out.push(Solid {
+            rows: vec![
+                ring(at, aside, back, 0.8 * wide, 0.8 * high),
+                point(at + along * (0.8 * long)),
+            ],
+            sides: if jaws { 4 } else { 6 },
+            open: false,
+            limb: true,
+            hard: false,
+            eye: true,
+            moves: None,
+        });
+        let n = if jaws {
+            2
+        } else if f.around < 3 {
+            4
+        } else {
+            usize::from(f.around).min(5)
+        };
+        for k in 0..n {
+            let (out, side) = if jaws {
+                (if k == 0 { back } else { -back }, aside)
+            } else {
+                let a = TAU * (k as f32 + 0.5) / n as f32;
+                (
+                    aside * a.cos() + back * a.sin(),
+                    back * a.cos() - aside * a.sin(),
+                )
+            };
+            // A box of four corners at its root: from the middle of the
+            // mouth outwards, and to both sides as far as its share goes.
+            let (a, b) = if jaws {
+                (0.5 * high, wide)
+            } else {
+                (0.5 * high, wide * (PI / n as f32).tan().min(1.0))
+            };
+            let size = (a * a + b * b).sqrt();
+            // A lower jaw drops; the upper lifts a little.
+            let by = if jaws && k == 0 { 0.35 } else { 1.0 };
+            self.out.push(Solid {
+                rows: vec![
+                    ring(
+                        at + out * a,
+                        (out * a + side * b) / size,
+                        (side * b - out * a) / size,
+                        size,
+                        size,
+                    ),
+                    point(at + along * long + out * (0.08 * high)),
+                ],
+                sides: 4,
+                open: false,
+                limb: true,
+                hard: false,
+                eye: false,
+                moves: Some(out * (high * (0.45 + 0.35 * f.mouth) * by)),
             });
         }
     }
@@ -1157,6 +1362,9 @@ impl Builder<'_> {
         if order == 0 && self.d.eyes && f.eye >= 0.15 {
             self.eyes(&rows);
         }
+        if order == 0 && self.d.eyes && f.mouth > 0.0 {
+            self.mouth(&rows);
+        }
         let end = rows[rows.len() - 1];
         // The widest place near the end: a bud is rooted within it.
         let root = Self::row_at(&rows, 0.85);
@@ -1167,6 +1375,7 @@ impl Builder<'_> {
             limb: false,
             hard: f.hard > 0.5,
             eye: false,
+            moves: None,
         });
         if last {
             return;
@@ -1359,15 +1568,19 @@ pub(super) fn grow(
     };
     let (skin, traits) = whole(d.skin, d.traits);
     let worn = m.wear(skin, traits);
+    // What sits on the trunk stirs as the trunk does.
+    let mut trunk = None;
     for part in parts.iter().filter(|p| !p.limb) {
-        sweep(
+        let own = sweep(
             m,
             part,
             hull_made,
             (blend(body, dark, 0.5), body),
             &to,
             scale,
+            None,
         );
+        trunk.get_or_insert(own);
     }
     m.wear(worn.0, worn.1);
     // What grows out of it wears the skin of blades, plumes and flesh.
@@ -1377,20 +1590,28 @@ pub(super) fn grow(
     let stone = blend(d.tip, [0.42, 0.39, 0.31], 0.7);
     let point = stone.map(|c| c * 0.55);
     for part in parts.iter().filter(|p| p.limb) {
-        if part.eye {
-            // Dark, smooth, and still.
+        if part.eye || part.moves.is_some() {
+            // An eye and a gullet are dark and smooth; lips and jaws are
+            // bare flesh. All ride on the trunk.
             m.wear(Skin::ALL[0], Skin::ALL[0].usual());
-            let dark = ([0.012, 0.012, 0.018], [0.07, 0.07, 0.10]);
-            sweep(m, part, if swims { AFLOAT } else { 0.0 }, dark, &to, scale);
+            let (made, ink) = if part.eye {
+                let dark = ([0.012, 0.012, 0.018], [0.07, 0.07, 0.10]);
+                (if swims { AFLOAT } else { hull_made }, dark)
+            } else if swims {
+                (AFLOAT, (flesh, d.tip))
+            } else if hull_made == 2.0 {
+                (MOUTH, (flesh, d.tip))
+            } else {
+                // In a hard body the mouth does not move: it is drawn shut.
+                (hull_made, (flesh, d.tip))
+            };
+            sweep(m, part, made, ink, &to, scale, trunk);
             continue;
         }
-        // Only what is thin as a blade may have holes.
-        let thin = part.rows.iter().all(|r| r.h < 0.3 * r.w);
-        let (skin, traits) = if thin {
-            (d.frill, d.frill_traits)
-        } else {
-            whole(d.frill, d.frill_traits)
-        };
+        // Nothing wears a surface with holes in it, a blade neither: a
+        // hole as wide as the blade cuts it into pieces that hang in the
+        // water by themselves.
+        let (skin, traits) = whole(d.frill, d.frill_traits);
         m.wear(skin, traits);
         if part.hard {
             sweep(
@@ -1400,9 +1621,10 @@ pub(super) fn grow(
                 (stone, point),
                 &to,
                 scale,
+                None,
             );
         } else {
-            sweep(m, part, limb_made, (flesh, d.tip), &to, scale);
+            sweep(m, part, limb_made, (flesh, d.tip), &to, scale, None);
         }
     }
     m.wear(before.0, before.1);
@@ -1419,9 +1641,16 @@ fn sweep(
     ink: super::body::Inks,
     to: &dyn Fn(Vec3) -> Vec3,
     scale: f32,
-) {
+    rides: Option<f32>,
+) -> f32 {
     let (rows, sides) = (&part.rows, part.sides);
-    let own = m.dice.roll();
+    // What rides on the trunk stirs with it, and gives no light.
+    let own = rides.unwrap_or_else(|| m.dice.roll());
+    let lights = rides.is_none();
+    let moves = part
+        .moves
+        .filter(|_| made == MOUTH)
+        .map(|by| lip(by * scale));
     let cover = m.covers();
     let widest = rows.iter().map(|r| r.w.max(r.h)).fold(0.0, f32::max) * scale;
     let times = if cover.0 > 0.0 {
@@ -1431,15 +1660,24 @@ fn sweep(
     };
     let ring_of = |m: &mut Maker, r: &Row, shrink: f32, t: f32, v: f32| -> Vec<u16> {
         let tint = blend(ink.0, ink.1, t);
+        let lit = lights && t > 0.7;
         if r.w * shrink <= 1e-6 {
-            return vec![m.point(to(r.at), made, t > 0.7, own, tint, (0.5 * times, v))];
+            let on = moves.unwrap_or((0.5 * times, v));
+            return vec![m.point(to(r.at), made, lit, own, tint, on)];
         }
         (0..=sides)
             .map(|n| {
                 let round = n as f32 / sides as f32;
                 let (s, c) = (TAU * round).sin_cos();
                 let at = r.at + (r.right * (r.w * c) + r.up * (r.h * s)) * shrink;
-                m.point(to(at), made, t > 0.7, own, tint, (round * times, v))
+                m.point(
+                    to(at),
+                    made,
+                    lit,
+                    own,
+                    tint,
+                    moves.unwrap_or((round * times, v)),
+                )
             })
             .collect()
     };
@@ -1480,6 +1718,7 @@ fn sweep(
         let cap = ring_of(m, &top, 0.0, 1.0, v);
         m.join(&last, &cap);
     }
+    own
 }
 
 #[cfg(test)]

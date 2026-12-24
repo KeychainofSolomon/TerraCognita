@@ -136,16 +136,15 @@ fn paint(
     let (sin, cos) = turn.sin_cos();
     // Seen from a little above.
     let (down, level) = 0.35f32.sin_cos();
+    // Its mouth works as it does in the sea.
+    let open = body::gape(clock, d.tallest, 0.0);
     let seen: Vec<Vec3> = shown
         .shape
         .corners
         .iter()
         .map(|c| {
-            let p = Vec3::new(
-                c.at[0] * cos + c.at[2] * sin,
-                c.at[1],
-                c.at[2] * cos - c.at[0] * sin,
-            );
+            let at = body::opened(c, open);
+            let p = Vec3::new(at[0] * cos + at[2] * sin, at[1], at[2] * cos - at[0] * sin);
             Vec3::new(p.x, p.y * level - p.z * down, p.y * down + p.z * level)
         })
         .collect();
@@ -455,9 +454,10 @@ impl SeaLab {
         ui.label(RichText::new(being.c.home()).small().weak());
         ui.label(
             RichText::new(format!(
-                "inside: {} · {}",
+                "inside: {} · {} · {}",
                 being.c.inside(),
-                being.c.sight()
+                being.c.sight(),
+                being.c.mouth()
             ))
             .small()
             .weak(),

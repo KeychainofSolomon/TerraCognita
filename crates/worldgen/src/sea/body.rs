@@ -66,6 +66,49 @@ pub(super) const BELL: f32 = 6.0;
 pub(super) const TRAIL: f32 = 7.0;
 /// Hard, on something that swims.
 pub(super) const AFLOAT: f32 = 8.0;
+/// A lip or a jaw of something soft: it stirs with its body, and draws
+/// aside as the mouth opens. Where it goes is carried in place of its place
+/// on a skin, which it does not wear: see `lip`.
+pub(super) const MOUTH: f32 = 9.0;
+
+/// What a corner of a lip or jaw carries: where it goes when its mouth
+/// opens wide, in the body's own measure, as two numbers. A mouth on top
+/// opens across the body's upright (x and z); a mouth in front opens up and
+/// down, or sideways (y and z). Whichever is more is kept, and the second
+/// is told from the first by adding 3.
+pub(super) fn lip(by: Vec3) -> (f32, f32) {
+    let by = by.clamp(Vec3::splat(-0.9), Vec3::splat(0.9));
+    if by.y.abs() > by.x.abs() {
+        (3.0 + by.y, by.z)
+    } else {
+        (by.x, by.z)
+    }
+}
+
+/// Where a corner is while its mouth is `open`, from 0, shut, to 1. The
+/// sea's drawing does the same (`sea.wgsl`).
+pub fn opened(c: &Corner, open: f32) -> [f32; 3] {
+    let [x, y, z] = c.at;
+    if (c.part % 10.0).floor() != MOUTH {
+        return c.at;
+    }
+    let [a, b] = c.on_card;
+    if a > 1.5 {
+        [x, y + (a - 3.0) * open, z + b * open]
+    } else {
+        [x + a * open, y, z + b * open]
+    }
+}
+
+/// How far open a mouth is at `clock` seconds: it works a little all the
+/// time, and now and then it gapes. A large one slowly. `lot` sets one
+/// body's time apart from another's. The sea's drawing does the same.
+pub fn gape(clock: f32, metres: f32, lot: f32) -> f32 {
+    let n = (260.0 / (1.0 + 0.35 * metres)).floor().max(1.0);
+    let t = clock * std::f32::consts::TAU / 4096.0;
+    0.2 * (0.5 + 0.5 * (t * n * 4.0 + lot * 50.0).sin())
+        + 0.8 * (t * n + lot * 31.0).sin().max(0.0).powi(6)
+}
 
 #[derive(Clone, Debug)]
 pub struct Body {

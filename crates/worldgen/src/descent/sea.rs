@@ -623,6 +623,24 @@ fn chemistry(c: &Creature) -> f32 {
     (c.chem.poison + 0.5 * c.chem.sting).min(1.0)
 }
 
+/// How wide a body's mouth is, from 0, none, to 1. A weed has none; a
+/// crust soaks up what it lives on, and a body that pumps takes water in
+/// by many small pores. A mouth comes with a gut: the one opening of a sac,
+/// and later the fore end of a gut that runs through. How wide follows
+/// from what it takes: what hunts swallows large things whole; what
+/// catches drift opens wide for it; what grazes rasps with a small one.
+fn mouth_of(has: u32, way: Way, weed: bool) -> f32 {
+    if weed || has & (POLYP | FRONT | COMBS) == 0 {
+        return 0.0;
+    }
+    match way {
+        Way::Hunt => 0.9,
+        Way::Strain | Way::Garden => 0.7,
+        Way::Mud => 0.55,
+        _ => 0.4,
+    }
+}
+
 /// How far the build of a body lets each element go. These are the grades
 /// of bodies: cells together; a body that pumps; two layers with a hollow
 /// that digests; three layers, where blood, gut and muscle can become all
@@ -1758,6 +1776,9 @@ impl Sea {
         if !can.contains(&b.way) || dice.roll() < 0.015 {
             b.way = dice.one_of(&can);
         }
+        if let Some(frame) = &mut b.frame {
+            frame.mouth = mouth_of(c.has, b.way, weed);
+        }
         // Its surface: the numbers it is grown from, and very seldom
         // another that the same process makes.
         let dim = ((c.deep - 2.7) / 2.0).clamp(0.0, 1.0);
@@ -2201,6 +2222,18 @@ impl Creature {
             k if k < 0.4 => "cups that tell where light comes from",
             k if k < 0.7 => "eyes that see shapes",
             _ => "eyes that see sharply",
+        }
+    }
+
+    /// Its mouth, in words.
+    pub fn mouth(&self) -> &'static str {
+        let wide = self.body.frame.map_or(0.0, |f| f.mouth);
+        if wide <= 0.0 {
+            "no mouth: it takes in through its skin or its pores"
+        } else if self.has & FRONT != 0 {
+            "a mouth at the fore end, a vent behind"
+        } else {
+            "one opening, mouth and vent in one"
         }
     }
 
@@ -3323,6 +3356,9 @@ mod tests {
                 f.shrink,
                 f.plane
             );
+            for r in f.rings.iter().filter(|r| r.count > 0) {
+                println!("    {r:?}");
+            }
         }
     }
 }
