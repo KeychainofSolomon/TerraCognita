@@ -1453,6 +1453,41 @@ impl Shape {
         }
     }
 
+    /// A stem that bows: from `a` to `b` through two places between, set
+    /// aside by `bend`, which is the share of its length it may stray.
+    fn bowed(
+        &mut self,
+        a: Vec3,
+        b: Vec3,
+        thick: (f32, f32),
+        sides: u16,
+        bend: f32,
+        dice: &mut Dice,
+    ) {
+        let along = b - a;
+        let side = along.any_orthonormal_vector();
+        let other = along.normalize_or(Vec3::Y).cross(side);
+        let turn = dice.between(0.0, std::f32::consts::TAU);
+        let aside = (side * turn.cos() + other * turn.sin()) * along.length() * bend;
+        // One way first, then back past the line: a stem sways as it grows.
+        let sway = dice.between(-0.5, 0.2);
+        self.limb(
+            &[
+                (a, thick.0),
+                (
+                    a + along * 0.35 + aside,
+                    thick.0 + (thick.1 - thick.0) * 0.35,
+                ),
+                (
+                    a + along * 0.7 + aside * sway,
+                    thick.0 + (thick.1 - thick.0) * 0.7,
+                ),
+                (b, thick.1),
+            ],
+            sides,
+        );
+    }
+
     /// A limb: one unbroken skin through a row of places, so thick at each.
     /// Rings of corners are carried along the limb without twisting, so that
     /// it has no seams where it bends.
@@ -1822,11 +1857,13 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
                 first + std::f32::consts::TAU * k as f32 / legs as f32 + dice.between(-0.3, 0.3);
             let out = Vec3::new(angle.cos(), 0.0, angle.sin());
             let reach = through * 3.0 + lift * dice.between(0.7, 1.2);
+            // Thick enough to carry it, however slender the trunk.
+            let leg = (through * 0.75).max(lift * 0.09);
             full.limb(
                 &[
-                    (out * through * 0.5 + Vec3::Y * lift * 1.15, through * 0.75),
-                    (out * reach * 0.6 + Vec3::Y * lift * 0.7, through * 0.6),
-                    (out * reach - Vec3::Y * 0.01, through * 0.42),
+                    (out * through * 0.5 + Vec3::Y * lift * 1.15, leg),
+                    (out * reach * 0.6 + Vec3::Y * lift * 0.7, leg * 0.8),
+                    (out * reach - Vec3::Y * 0.01, leg * 0.56),
                 ],
                 5,
             );
@@ -2477,7 +2514,16 @@ fn rosette(kind: &Kind, dice: &mut Dice) -> Shape {
     let mut shape = Shape::tinted(kind.bark);
     let top = Vec3::Y * heart;
     if heart > 0.05 {
-        shape.stem(Vec3::ZERO, top, (0.035, 0.028), 5, 0.0);
+        // As thick as the kind is stout, and bowed as it bends.
+        let thick = (0.84 / kind.slender).clamp(0.012, 0.09);
+        shape.bowed(
+            Vec3::ZERO,
+            top,
+            (thick * 1.25, thick),
+            5,
+            kind.bend * 0.6,
+            dice,
+        );
     }
     shape.tint = kind.foliage;
     let fronds = 7;
@@ -2510,7 +2556,19 @@ fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
         let top = Vec3::new(turn.cos() * lean, 0.55, turn.sin() * lean);
         // As thick as the kind is stout, and never a thread.
         let thick = (0.72 / kind.slender).max(0.03);
-        shape.stem(Vec3::ZERO, top, (thick, thick * 0.47), 3, 0.0);
+        // One bow each: a bush is many, and has a handful of triangles.
+        let aside = Vec3::new(-top.z, 0.0, top.x).normalize_or(Vec3::X)
+            * top.length()
+            * kind.bend
+            * dice.between(-0.9, 0.9);
+        shape.limb(
+            &[
+                (Vec3::ZERO, thick),
+                (top * 0.5 + aside + Vec3::Y * 0.04, thick * 0.75),
+                (top, thick * 0.47),
+            ],
+            3,
+        );
         tops.push(top);
     }
     let cards = if full { 8 } else { 3 };
@@ -4025,11 +4083,11 @@ mod tests {
             kind.crown.0 = wide;
             kind.stems = stems;
             let shape = bush(&kind, true, &mut Dice(7));
-            let wood = usize::from(stems) * 6;
+            let wood = usize::from(stems) * 9;
             let tops: Vec<Vec3> = (0..usize::from(stems))
                 .map(|k| {
-                    (3..6)
-                        .map(|n| Vec3::from(shape.corners[k * 6 + n].at))
+                    (6..9)
+                        .map(|n| Vec3::from(shape.corners[k * 9 + n].at))
                         .sum::<Vec3>()
                         / 3.0
                 })
