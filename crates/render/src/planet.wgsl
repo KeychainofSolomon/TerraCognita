@@ -827,12 +827,24 @@ fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pu
     let bend = 0.10 * sin(dot(g.anchor.xyz + in.still, vec3f(0.092, 0.110, 0.0798)));
     let p = fract(depth * 0.42 + g.sea.z + bend);
     let sharp = 1.0 - smoothstep(0.15, 0.5, fwidth(depth) * 0.42);
+    // Foam belongs to a shore. How steeply the sea floor falls here, from how
+    // the depth changes across the picture; and from that, how far off the
+    // waterline is. On a shelf that falls a metre in kilometres the water is
+    // shallow far out to sea, and nothing breaks there.
+    let across = max(distance * g.misc.y, 1.0e-3);
+    let along = across / max(dot(up, to_eye), 0.02);
+    let fall = length(vec2f(dpdx(depth) / across, dpdy(depth) / along));
+    let ashore = depth / max(fall, 1.0e-5);
+    let beach = smoothstep(0.004, 0.02, fall);
     var surf = smoothstep(0.60, 0.68, p) * (1.0 - smoothstep(0.68, 1.0, p))
-        * (1.0 - smoothstep(1.2, 4.2, depth)) * sharp * smoothstep(0.5, 4.0, wind);
+        * (1.0 - smoothstep(1.2, 4.2, depth)) * sharp * smoothstep(0.5, 4.0, wind)
+        * beach * (1.0 - smoothstep(3.0, 12.0, across));
     // The rim where water meets sand: thick while it advances, thin while it retreats.
-    var edge = (1.0 - smoothstep(0.0, mix(0.085, 0.035, pull), depth)) * sharp;
+    var edge = (1.0 - smoothstep(0.0, mix(0.085, 0.035, pull), depth)) * sharp
+        * (1.0 - smoothstep(3.0, 9.0, ashore));
     // Foam that the last line of surf left floating in the shallows.
-    var apron = (1.0 - smoothstep(0.10, 0.95, depth)) * sharp * smoothstep(0.5, 4.0, wind);
+    var apron = (1.0 - smoothstep(0.10, 0.95, depth)) * sharp * smoothstep(0.5, 4.0, wind)
+        * (1.0 - smoothstep(25.0, 70.0, ashore));
     if (caps + surf + edge + apron > 0.01) {
         // Dense where it forms, torn open as it fades.
         let web = lace(in.still, pixel);
