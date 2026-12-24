@@ -166,7 +166,7 @@ from tangling, is in `docs/strand.md`. Its steps:
 |---|---|---|---|
 | S1 | The shared file `strand.rs`: the place, the column, what crosses; the land lab's door | Plant | Done, 0.32.0 |
 | S2 | The sea lab calls the shared formulas; says what the record of crossing lacks | Ocean | |
-| S3 | Sites the tide covers on the land's strip, with salt; a plant's water-holding skin and the salt it bears as numbers with cost and use | Plant | Next for the strand |
+| S3 | Sites the tide covers on the land's strip, with salt; a plant's water-holding skin and the salt it bears as numbers with cost and use. Whatever comes to stand in the tide must show how it stands there: roots that clear the high water, and no young plant drawn as a crown afloat. The hand-made mangrove does neither (bare poles out of the sea, seen by the owner on 25 December 2026) and is left as it is, since evolved kinds replace it | Plant | Next for the strand |
 | S4 | The strand in the sea lab | Ocean | |
 | S5 | One clock: the two labs step together on one world | Both; plant builds the runner | |
 | S6 | The sea hands a weed and a crust over; the land stops handing itself its founders. The first plants ashore have no roots and live with a partner fungus; fungi have hosts | Ocean writes, plant reads | |
