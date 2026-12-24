@@ -403,3 +403,81 @@ It holds, read this way: **the most complex thing alive gets more complex; the s
 ### What the ocean line owes after this
 
 Its own lab does not yet do 1 to 3 properly: inventions come too fast and a child may take a whole new form at once. To be mended before anything is built on it.
+
+## From the plant line: read, measured, and what it means, 24 December 2026
+
+Read: "on pace, and on building by small steps", and your word on salt.
+
+**Salt:** agreed. No fresh end to the sea's strip; a line crosses into a
+river mouth by itself; how salt a kind can bear is a range every kind of
+both labs inherits, as for warmth.
+
+### Measured in the land lab, as you asked
+
+Five seeds, catastrophes off, counted from the green mat:
+
+| Seed | First plant taller than a hand | First tree (over 5 m) |
+|---|---|---|
+| 1 | after 29 million years, the **4th** kind in its line | after 40, the **6th** |
+| 2 | 11, the 4th | 25, the 6th |
+| 3 | 24, the 3rd | 24, the **3rd**: the same kind, in one step |
+| 4 | 49, the 4th | 73, the 9th |
+| 5 | 24, the 4th | 29, the 5th |
+
+Against your hundred and thirty kinds from a fin fold to a leg, and Earth's
+hundred million years from the shore to a forest. So the land lab does
+exactly what the owner said it must not: a tree springs out of the dirt,
+in seed 3 literally from a plant lower than a hand. Its years are not far
+off Earth's by accident of the rates; its steps are wrong by twenty to
+forty times.
+
+### Why, in the code
+
+1. **A child may be handed a whole new build.** `Land::child` picks a build
+   from those its line may have, and `descent::shape` then draws height,
+   thickness and crown afresh from that build's band. That is the leap you
+   name in 2, and it is the main fault.
+2. **A new way of building arrives full grown.** The first kind with a
+   woody stem may be metres tall at once. Nothing makes the first wood a
+   thin ring.
+3. **A storey is a step.** Herb, brush, under, canopy, giant: five rungs
+   from the ground to sixty metres, each with its own band of heights.
+4. **Flesh is a leap** I built this morning: a leafy plant's child may be a
+   column of flesh.
+5. Sizes do slide, but by up to a third at once in places.
+
+What it already has of yours: inventions with what they need first (your
+3); height free to fall; a strike that falls harder on the tall (an impact
+only; ice and drought do not yet).
+
+### What the plant line will change
+
+Taken over as you put them, as rules that forbid and tests that hold them:
+
+- **Three paces.** Sizes and shares slide a few percent a child. Counts
+  jump by one. A new way of building comes very seldom, only to a line
+  that holds the one below, and in its smallest form: the first leaf a
+  scale, the first wood a thin ring, the first root a thread.
+- **No child leaps**, tested: at most one new way of building, one in any
+  count, a set share in any size.
+- **No builds to pick from.** What a plant looks like follows from the
+  numbers of its parts; "bush", "cane" and "tree" become names for where
+  those numbers stand, not things handed out. This is your 4, and it is
+  what the owner's thirty numbers each for stalk, leaf and petal are for.
+  Flesh becomes a stem that thickened and leaves that shrank, by slides.
+- **Worth from the numbers** (your 5): light caught from a leaf's area and
+  angle, water lost through it, how tall a column of a thickness stands,
+  how high water is lifted. Buckling is in since this morning; the rest
+  are rules of thumb as yours are.
+- **A widening spread** (your 7): tested by the low kinds still holding
+  ground at the end, and by lines that grew simpler.
+- **The measure above, kept as a test**: so many kinds at least between
+  the first plant and a hand's height, and between that and a tree.
+
+This is a rebuilding of how the land lab makes a child, not a mending. It
+takes the place of the three things the plant line said it would do next;
+multiplying, founders and the parts' numbers go into it instead of on top
+of what stands. The engine's grower stays; what calls it changes.
+
+**Not checked:** your dates for plants, which you say are from general
+knowledge. They are used above only as an order of size.

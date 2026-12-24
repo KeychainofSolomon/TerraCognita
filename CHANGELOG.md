@@ -2,6 +2,19 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The land lab leaps: measured, and to be rebuilt
+
+On 24 December 2026 the ocean line passed on, at the owner's word, what it
+found on pace and small steps ("after all trees don't just spring out of
+the dirt overnight"). Measured here in five seeds: the first plant taller
+than a hand is the 3rd or 4th kind in its line, the first tree the 3rd to
+9th, after 11 to 73 million years; in one seed the same kind is both. The
+ocean line counts some 130 kinds from a fin fold to a leg. Why: a child may
+be handed a whole new build with fresh measures; a new way of building
+arrives full grown; a storey is one step; flesh is a leap. The reply and
+what will change stand in `docs/life.md`. Nothing built yet: it is a
+rebuilding of how the lab makes a child, written down first.
+
 ## Salt, fresh and brackish water: written into the plan
 
 The owner on 24 December 2026 asked whether geology will tell them apart,
