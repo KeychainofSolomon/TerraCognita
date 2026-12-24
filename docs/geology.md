@@ -23,6 +23,8 @@ By the window of the astronomical line, on the branch `volcanism`. Nothing built
 
 **The order holds:** volcanoes before rivers. **Changed:** eruptions come from a list worked out by formula for each volcano, and the same list writes history and plays. The list is also what the labs of life asked for as "what befalls the land".
 
+**Rock that overhangs, towers, layers:** asked by the owner with fifteen pictures, since "there's no 'curvature' possible in the landscape". A proposal is in `docs/research/stone-that-curls.md`: rock in layers as the one cause, and the ground turned upright where a height map cannot hold the shape, with no models set on top. It reaches into step 5 and is for the owner and the planetary line to place.
+
 **Found on the way, about step 2a:** a check of the continents as they stand, section 11 of that page. Six flaws; the panes that show on the sea floor at plate edges lie in `plates.rs` and would be mended with this step.
 
 ## Step 1: where water goes

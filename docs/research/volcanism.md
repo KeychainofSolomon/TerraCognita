@@ -112,6 +112,51 @@ Two worked cases, with round numbers:
 
 Both are of the size seen on Earth. Nothing is set by hand except the four numbers.
 
+### What sets eruptions off: the ground's own movement
+
+The owner on 24 December 2026, asked how often eruptions should come: "eruptions should be triggered by geological movements just like on earth. if it's an era where there's a lot of that, then yes. refer back to tectonic plate movement, for one. look into what other causes of volcanism might be."
+
+So the rate is not a setting. It follows from causes, and there are two kinds: what makes melt, and what lets it out.
+
+**What makes melt (the supply).**
+
+| Cause | How | Follows in the engine from |
+|---|---|---|
+| **A plate dives** | Water carried down lowers the melting point above it | Which edges close, and how fast. Faster closing, more melt (the proportion: not looked up) |
+| **Plates part** | Rock rises into the gap and melts as the pressure falls | Which edges open, and how fast |
+| **A hot column from deep down** | Steady for tens of millions of years | Hot spots |
+| **The head of a new column arriving** | A flood of lava, far beyond anything else, for under a million years. Many lie at the edges of continents and came with a continent's breaking; a few million years lie between the flood and the break | A dated event of the world's history. With plates through time (step 6): when a land splits |
+| **The root of a mountain belt drops off** | Thickened crust has a heavy root; when it sinks, hot rock rises into its place. Volcanoes long after the mountains rose, with no plate edge near | Old seams between the pieces of continents (step 2a has them, with ages) |
+| **The edge of thick old land beside thin crust** | A slow roll in the mantle at the step | The inner edges of continents |
+| **Old cracks pulled open again** | Stretching far from any edge, along an old seam | Stress from the plates on old seams |
+| **A great fall from the sky** | Proposed as a cause of melting; argued | The two falls |
+| **A moon kneaded by its planet** | Tides heat it through | `heavens.rs`, already reckoned for each moon |
+
+**What lets it out (triggers on a chamber that is nearly full).**
+
+| Trigger | Found | In the engine |
+|---|---|---|
+| **A great quake nearby** | Within 750 km and a year of a great quake, eruptions are about a quarter more frequent than usual, perhaps for two to four years; an older count found four times the expected number within days. Along one coast of diving plate, more eruptions for months after the greatest quakes | A list of quakes by formula from the plates' edges, as eruptions have theirs. A quake shortens the wait of volcanoes near it that are already nearly full |
+| **Weight taken off** | When the ice left Iceland, eruptions came 5 to 30 times as often as before, by some counts up to 100 times, and it was over within 2,000 years. Less weight means less pressure on the hot rock below, so more of it melts. Wear by ice adds to it | The ice ages of `sea::heat`: a world leaving an ice age has a burst of volcanism at its high latitudes. Also a volcano's own flank collapsing |
+| **Weight put on** | Under the ice, melting is held down | The same, the other way |
+| **The chamber's own life** | Three are named in one framework: fresh melt pushed in; gas coming out of the melt as it cools and crystals grow; and the lightness of the melt itself | Already the model: supply, give, hold |
+
+**What changes in the model.** Supply is no longer one number for a volcano:
+
+supply = (strength of its source) × (how fast its plates move there) × (how hot the planet still is) × (weight coming off or going on)
+
+and the hold drops for a while after a great quake nearby. Everything else stands. Because each factor is itself a formula of time, the list can still be asked for any date.
+
+**Eras then come out of the world's own history:**
+
+- lands gathering: long belts of diving edges, many explosive volcanoes; later, where the mountains stood, the late volcanoes of fallen roots;
+- a land breaking: floods of lava, then long cracks, then a new sea;
+- fast plates: more of everything; slow ones: few, large volcanoes;
+- the end of an ice age: a burst at high latitudes;
+- a young hot planet: more throughout.
+
+**What this needs that is not there:** a list of quakes; and, for true eras, plates that move through time (geology step 6). Until then a world has today's speeds for all of its past, and its written history's flood of lava and two falls as dated events. The model is built so that step 6 slots in.
+
 ### Any moment, without stepping
 
 Pressure is a saw: it climbs straight for T years and drops. So "where is this volcano in its filling, at this moment?" is a division, not a simulation.
@@ -145,7 +190,7 @@ Read as: the engine itself must never blow up or surprise. Then:
 1. **Eruptions come only from the list.** No number that drifts or overflows can set one off. The same seed gives the same eruptions on every computer.
 2. **Tests to write before anything is drawn:** the same world twice gives the same list; rock erupted over a billion years equals supply × share; no volcano exceeds `tallest`; no gap is shorter than a floor; jumping to a date equals stepping to it.
 3. **A setting:** eruptions while playing off, usual, or frequent. Off still leaves every volcano that history made.
-4. **A rate that is right by itself.** By the Earth's own figures, a world like it has an eruption of a million m3 somewhere every 24 days and a truly great one every few thousand years. In an afternoon a player sees none, or one far off. Grand ones are for those who let the clock run, as with seasons.
+4. **A rate that follows from causes** (above), not from a setting: a world of fast plates, or one leaving an ice age, erupts more. For a world like Earth that is an eruption of a million m3 somewhere every 24 days and a truly great one every few thousand years; in an afternoon a player sees none, or one far off.
 5. **A limit of one detailed eruption at a time** near the player; others are reckoned by formula (section 5).
 
 ## 4. The hierarchy: what does what, and when
@@ -386,12 +431,14 @@ None of these is a bug in the sense of a mistake in code. 1, 3 and 4 are the one
 
 ## 12. Questions for the owner
 
-1. **How often, while playing?** Earth's own rate means most afternoons pass without an eruption nearby. Truer to keep it, or a setting for a world more restless than Earth?
+1. **How often, while playing?** Answered on 24 December: by the ground's own movement, as on Earth; more in eras of much movement. See section 3.
 2. **May an eruption destroy what a player cares about** (a place, later a base), with only the signs as warning?
 3. **How long does the carbon stay?** Some 300,000 years is proposed; it sets how long ages of warmth last.
-4. **The continents:** mend the panes of the sea floor (4) with 2b, and leave coasts (1) for rivers?
+4. **The continents.** Answered in part on 24 December: "yes, frothy coasts are a flaw. as are the straight mountain ranges." And a seventh flaw, the owner's own and the greatest: "there's no 'curvature' possible in the landscape ... no overhangs, no curling of stone". That one has a page of its own: `stone-that-curls.md`.
 
 ## Sources
+
+- What sets eruptions off. Ice leaving Iceland. https://agris.fao.org/search/es/records/676586c4c0e94e3bc291a28e ; https://hal-insu.archives-ouvertes.fr/insu-03597790 ; wear by ice as well. https://cam.ac.uk/node/166422 . Quakes: a world-wide count, 2024. https://research-information.bris.ac.uk/en/publications/the-relationship-between-large-earthquakes-and-volcanic-eruptions/ ; within days. https://escholarship.org/content/qt56g272dg/qt56g272dg.pdf?t=pzffeu ; one coast. https://earth.web.ox.ac.uk/node/411456 . Volcanoes far from plate edges. https://en.wikipedia.org/wiki/Intraplate_volcanism ; fallen roots and the edge of old land. https://vtechworks.lib.vt.edu/items/f2497dcb-fe28-4394-af2f-0ed90f408e26 ; floods of lava and the breaking of continents. https://link.springer.com/10.1038/s43247-023-01191-9
 
 - From Dust: how its world was built (report of a conference talk, 2010). https://www.engadget.com/2010/08/17/how-project-dusts-world-building-world-was-built/ ; the game. https://en.wikipedia.com/wiki/From_Dust
 - Dwarf Fortress wiki, Volcano. https://dwarffortresswiki.org/index.php/DF2014:Volcano
