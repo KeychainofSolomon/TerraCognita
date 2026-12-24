@@ -125,6 +125,7 @@ struct Drop {
     @location(1) color: vec4f,
     @location(2) @interpolate(flat) snow: f32,
     @location(3) @interpolate(flat) own: vec4f, // four numbers that are this flake's alone
+    @location(4) @interpolate(flat) middle: vec3f, // where it is, from the camera
 };
 
 // Two triangles for each. They fill a box around the eye that repeats: what
@@ -155,12 +156,6 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
         let sway = g.ticks.x * 1.7 + r.x * 40.0;
         p += (g.cam_x.xyz * sin(sway) + g.cam_z.xyz * cos(sway * 0.8)) * 0.10;
     }
-    // Nothing falls where something stands overhead: the same map that
-    // darkens the ground under trees tells.
-    if (covered(p)) { return out; }
-    // Through a thin roof fewer come, and what light they catch is dimmer.
-    let open = overhead(p, 6);
-    if (more.z > 0.12 + open) { return out; }
     let far = length(p);
     // Gone before the edge of the box, and none in the eye itself.
     let shows = (1.0 - smoothstep(0.36, 0.50, far / box)) * smoothstep(0.5, mix(1.5, 1.9, snow), far);
@@ -192,10 +187,11 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     out.clip = g.view_proj * vec4f(p + side * half_wide * c.x + length_axis * c.y, 1.0);
     out.at = c;
     let faint = clamp(sqrt(real / half_wide) * 1.5, 0.25, 1.0);
-    out.color = vec4f(grey_light(up, -to_eye) * mix(2.3, 3.6, snow) * mix(0.20, 1.0, open), shows * faint * mix(0.42, 0.95, snow));
+    out.color = vec4f(grey_light(up, -to_eye) * mix(2.3, 3.6, snow), shows * faint * mix(0.42, 0.95, snow));
     out.snow = snow;
     let last = random3(vec3f(f32(i % 83u), f32(i / 83u), 61.0));
     out.own = vec4f(last, more.z);
+    out.middle = p;
     return out;
 }
 
@@ -223,6 +219,12 @@ fn crystal(at: vec2f, own: vec4f) -> f32 {
 
 @fragment
 fn fs_drop(in: Drop) -> @location(0) vec4f {
+    // Nothing falls where something stands overhead: the same map that
+    // darkens the ground under trees tells. Through a thin roof fewer come,
+    // and what light they catch is dimmer. Asked here and not in `vs_drop`:
+    // there Direct3D 12 lost the card over it.
+    let open = overhead(in.middle, 6);
+    if (covered(in.middle) || in.own.w > 0.12 + open) { discard; }
     // A streak fades towards both ends, a flake towards its rim.
     let streak = 1.0 - in.at.y * in.at.y;
     // Too small to see its arms, it is a soft dot: no wider to the eye than the
@@ -233,7 +235,7 @@ fn fs_drop(in: Drop) -> @location(0) vec4f {
     let tiny = smoothstep(0.7, 1.6, pixel);
     let round = (1.0 - smoothstep(0.10, mix(0.62, 1.0, tiny), length(in.at))) * mix(0.75, 1.0, tiny);
     let flake = mix(round, crystal(in.at, in.own), near);
-    return vec4f(in.color.rgb, in.color.a * mix(streak, flake, in.snow));
+    return vec4f(in.color.rgb * mix(0.20, 1.0, open), in.color.a * mix(streak, flake, in.snow));
 }
 
 // ---- Lightning.

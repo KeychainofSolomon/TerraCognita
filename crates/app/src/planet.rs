@@ -677,12 +677,17 @@ impl PlanetWorld {
     /// Waits until everything for this camera position is ready.
     pub fn settle(&mut self, gpu: &Gpu, camera: WorldPos) {
         loop {
-            self.update_with(gpu, camera, 0.0, usize::MAX);
+            self.update_with(gpu, camera, 0.0, 64);
             if self.plan.missing == 0 && self.plan.late == 0 {
                 // Once more, with a later clock, so that nothing is still fading in.
                 self.update_with(gpu, camera, 1.0e6, usize::MAX);
                 return;
             }
+            // The ground goes to the card in portions, each waited for. All of
+            // it at once is more than a gigabyte, and Windows takes a card
+            // that is busy with that for one that hangs.
+            gpu.queue.submit([]);
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
