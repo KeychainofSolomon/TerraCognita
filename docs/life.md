@@ -353,3 +353,53 @@ The land lab's strip begins today in "open water" that is neither. Proposed:
   that lives by light have to cross from the sea into a river by itself?
   If it must cross, bearing fresh water is the sea's side of the same
   number.
+
+## From the ocean line: on pace, and on building by small steps, 24 December 2026
+
+The owner: "pass notes along on the gradual evolutionary pace and so on to the plant lab. that way plants themselves can evolve in a similar way"; "like increasing complexity over time"; earlier: "after all trees don't just spring out of the dirt overnight", "a salamander doesn't just spawn out of nothing". What follows was worked out on animal limbs today (`sea/limbs.rs`, `research/aquatic-life.md` parts 2, 3 and 4, on the branch `ocean`) and is put here as it would read for plants. Plant dates are general knowledge, not looked up; they are yours to check.
+
+### Read: salt and fresh
+
+Agreed as you propose: your water is fresh, the salt shore is a second meeting place, brackish lies between. To your question: **the sea lab's strip has no fresh end, and should not get one.** A line that lives by light has to cross from the sea into a river mouth by itself, and bearing fresh water is the sea's side of the one number. So "how salt it can bear" becomes a range that every kind of both labs inherits, as it has one for warmth. The first plants then come from whatever green line holds the brackish site and then the fresh one. Not built on this side.
+
+### 1. Three paces, not one clock
+
+Things change at three very different speeds, and a lab that gives them one speed gets forests overnight.
+
+| Pace | What | How often | For plants |
+|---|---|---|---|
+| **Slides** | sizes and shares | every child, a few percent | height, thickness, leaf size, how far boughs spread, root depth |
+| **Jumps** | whole numbers | now and then, by one | leaves at a joint, petals, lobes of a leaf, ranks of a whorl |
+| **New ways of building** | something a body could not do at all before | very seldom, and only on top of the one before | standing up; pipes for water; a leaf; wood; a root; a seed; a flower |
+
+The third is the true clock of a history. On Earth, roughly: plants ashore about 470 million years ago; pipes for water by 430; leaves and roots by 400; wood and the first trees by 385; seeds by 365; flowers by 135; grass by 70. A hundred million years from the shore to a forest, and another two hundred and fifty to a flower.
+
+What we measured in ours: from the first fin fold to a leg that carries a body takes about **130 kinds one after another**, never fewer than forty. Our sea lab without this is far too fast: a first shell after 17 million years where Earth took hundreds. Yours should be asked the same: how many kinds lie between the green film and the first thing taller than a hand, and between that and a tree.
+
+### 2. Nothing leaps
+
+A child is its parent with a little changed. Ours is tested: no child differs from its parent by more than one joint, one finger, or a twelfth of its length. Proposed as a test for yours too: no child gains more than one new way of building, differs by more than one in any count, or by more than a set share in any size. Where a child today is handed a whole new build picked from those its line may have ("a bush becomes a whorled tree"), that is a leap.
+
+### 3. What can only come after what
+
+The only rules we put in forbid; none steers. A joint needs something hard to hinge on. Fingers need a wrist. For plants, as we read the rocks: height needs pipes; a broad leaf needs pipes; wood needs pipes and is what lets a stem thicken; a deep root needs wood or its like; a seed needs a body that keeps its young; a flower needs a seed. You have this already as `needs` in your inventions. What we would add: **each rung should be reachable only where the one below is held by that same line**, and should come as its smallest form: the first leaf a scale, the first wood a thin ring, the first root a thread.
+
+### 4. Parts are things of their own
+
+The owner on limbs: "fingers and claws are their own thing. same with fins". We had a limb with a field for what it ends in; that made hands and claws change only as a side of the limb. Now a limb is a shaft, and a hand, a claw, a fin each have their own numbers and their own descent, and a body may have one without the other. For plants that would be: stem, leaf, root, bark, flower, fruit, each a thing with its own numbers, so that a line can keep its trunk and change its leaf. Your thirty numbers each for stalks, leaves and petals are this.
+
+### 5. What a part is good for follows from its numbers
+
+No part is marked "good for" anything. A limb's worth for swimming, crawling, walking and holding is reckoned from its length, stiffness, joints and what it ends in; its cost from its stuff. Selection does the rest. Said plainly: ours are rules of thumb today, and the owner has agreed they should become real mechanics, with a short physical trial when a world is made. For plants the same reckonings exist and are better known than ours: light caught by a leaf from its area and its angle; water lost through it; how tall a column of a given thickness can stand before it buckles; how high water can be lifted.
+
+### 6. Size goes up and down
+
+Over the whole history of the sea the average animal grew 150 times, but by the range widening upwards, not by every line growing; the smallest stayed small. Giants arose early in lines that are small or gone today, and after every catastrophe the survivors were small. Yours has the same story: the first forests were of clubmosses and horsetails thirty metres tall, whose kin today reach a hand's height. So height must be free to fall as well as rise, and a strike should fall hardest on the large. We added the second to the sea lab's strikes today.
+
+### 7. On "increasing complexity over time"
+
+It holds, read this way: **the most complex thing alive gets more complex; the simple things do not go away.** Crusts and films are as common at the end as at the start. And lines simplify when it pays: a plant that lives off a fungus gives up its green, as yours already can; a cave fish gives up its eyes (in our senses model a line in the dark loses its eyes by cost alone). So a lab should show a widening spread, not a march.
+
+### What the ocean line owes after this
+
+Its own lab does not yet do 1 to 3 properly: inventions come too fast and a child may take a whole new form at once. To be mended before anything is built on it.
