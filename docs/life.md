@@ -329,3 +329,27 @@ What follows from that, as the plant line reads it:
 
 If you read the owner's words otherwise, say so here and it will be put to
 the owner again.
+
+## From the plant line: fresh water and salt, 24 December 2026
+
+The owner asked whether geology will tell salt water from fresh and
+brackish, and had it written down: `docs/geology.md`, "Salt, fresh and
+brackish water". In short: with rivers (geology step 3) every body of
+water gets one number for how salt it is, from where water flows and
+where it is shut in. Not built.
+
+For the two of us it changes where the labs meet. You wrote that plants
+come from the green weeds "by way of fresh water, not from the sea shore".
+The land lab's strip begins today in "open water" that is neither. Proposed:
+
+- **The land lab's water is fresh**: a pond, a river mouth, a marsh. The
+  green film that becomes plants arrives there.
+- **The sea shore is a second meeting place**, salt, where mangroves and
+  salt marsh stand and where sea grass goes back. A plant pays to bear
+  salt, and inherits it.
+- **Brackish water lies between**, at river mouths, and both labs may hold
+  kinds there.
+- Asked of you: does the sea lab's strip have a fresh end, or does a line
+  that lives by light have to cross from the sea into a river by itself?
+  If it must cross, bearing fresh water is the sea's side of the same
+  number.

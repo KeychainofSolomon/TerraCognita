@@ -2,6 +2,49 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Salt, fresh and brackish water: written into the plan
+
+The owner on 24 December 2026 asked whether geology will tell them apart,
+and said "write it down yes". `docs/geology.md` has a new section: with
+rivers in step 3, every body of water gets one number for how salt it is,
+from where water flows and where it is shut in, and what reads that number.
+`docs/life.md` tells the ocean line, since fresh water and sea shore become
+two different places where the labs meet. Nothing built.
+
+## Foam in stripes over shallow water
+
+Reported by the owner on 24 December 2026 with two pictures from high up:
+broad white bands across whole bays, in rows. "not sure whose job this is":
+the sea is the planetary line's, and no other line has touched this part.
+
+**Why.** Surf and the foam it leaves are placed by the depth of the water
+alone: a line of surf wherever the depth passes a fixed step, and foam
+wherever it is under a metre. On a beach that falls a metre in twenty, that
+gives lines some tens of metres apart, as meant. Since the continents of
+0.26.0 there are wide shelves that fall a metre in kilometres. There the
+same rule paints bands hundreds of metres wide over the whole shallow, and
+they follow the rows of the far ground's points, since the sea floor
+between two points is flat.
+
+**Change, in `sea_color`.** Foam belongs to a shore, so it now asks how
+far the shore is, not only how deep the water: the fall of the sea floor
+is taken from how the depth changes across the picture, and the distance
+to the waterline is the depth over that fall. Surf rolls only where the
+floor rises towards a beach; what it leaves floating lies within some tens
+of metres of the waterline; the rim where water meets sand is a few metres
+wide at most. Lines of surf too fine to see from far are no longer drawn
+as lines.
+
+**Done when:** the shader compiles, the picture tests pass, and the owner
+no longer sees bands. The last cannot be checked here.
+
+**Result (0.27.4).** Built as planned. The program's tests pass and its
+standard pictures were drawn; the one that shows a beach from the ground
+still has its rim of foam. **Not checked:** the owner's view. No place
+with a wide shallow shelf seen from high up is among the standard
+pictures, so the fault itself was not reproduced here and the mend was not
+seen to work. One should be added to them.
+
 ## One tree of life: a note to the ocean line
 
 The owner on 24 December 2026: a fourth line makes life in the oceans, and

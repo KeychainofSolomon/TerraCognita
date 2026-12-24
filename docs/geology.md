@@ -30,6 +30,45 @@ Research behind steps 2b to 6, and the order of the world's history from a molte
 - **How fine.** 20 km finds the great rivers and lakes. Valleys of 100 m to 10 km need the net carried finer by rule, steered by this one.
 - **Dry country.** A hollow in a desert does not fill to its brim. Evaporation will set its level, and what is left dry is a salt pan.
 
+## Salt, fresh and brackish water (planned, in step 3)
+
+The owner on 24 December 2026: "will there be a difference between salt and
+freshwater + brackwater during the geology phase?", then "write it down
+yes".
+
+Today all water is one thing. The sea, lakes and pools do not know whether
+they are salt or fresh.
+
+**What is to be built, with rivers in step 3.** Every body of water gets one
+number, how salt it is, worked out once when the world is made. It follows
+from what steps 1 and 3 already know and is nowhere set by hand:
+
+| Water | How salt, and why |
+|---|---|
+| Rivers; lakes with an outlet | Fresh: water passes through, so salt does not gather |
+| Lakes in a basin without an outlet | Salt, and more so the more is lost to the air against what flows in. Step 1 already finds which basins are closed |
+| Where a river meets the sea | Brackish. How far the mixing reaches follows from the river's water against the tide. Tides here reach some 4 m in open sea, so mouths of rivers are long and well mixed |
+| Lagoons and seas that are nearly shut in | Salter than the ocean where it is hot and dry and little flows in; fresher where rivers pour in |
+| The ocean | A setting for today. Through history it grows salter as rivers carry salt down (step 6) |
+
+**What reads it.**
+
+- **Rock and soil (step 5):** crusts and flats of salt around lakes that
+  shrink. "Salt" is already among the covers that wait for step 5.
+- **Plants:** kinds that bear salt (mangrove, salt marsh) apart from those
+  that do not (reed, water lily). In the land lab bearing salt is to be
+  paid for and inherited, as wading and floating are.
+- **The sea's life:** see `docs/life.md`. The ocean line's research has
+  land plants descend from green weed by way of fresh water, not from the
+  sea shore. So fresh water and sea shore are two different places where
+  the labs meet.
+- **Ice:** salt water freezes colder.
+- **The look:** salt lakes have colours of their own; `liquid.rs` holds
+  liquids as one table and is where this belongs.
+
+**Not decided:** how fine. One number for a lake is enough; a river mouth
+needs it to change along its length.
+
 ## Step 2a: continents that stand up
 
 `plates.rs`, since 23 December 2026. Numbers before and after are in the change log.
