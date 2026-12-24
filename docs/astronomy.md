@@ -4,7 +4,7 @@ Plan, log and results of the astronomical line. Rules and file ownership: `worki
 
 **State on 24 December 2026, for whoever joins this branch.**
 
-- **This branch holds the lighting line as well.** The owner agreed to that on 24 December. So joining `astronomy` into `main` also brings shadows, sunbeams, mist, mood and bark, which wait for the owner's benchmarks. **Not to be joined before those.** `main` up to 0.28.1 is in it.
+- **This branch holds the lighting line as well.** The owner agreed to that on 24 December. So joining `astronomy` into `main` also brings shadows, sunbeams, mist, mood and bark, which wait for the owner's benchmarks. **Not to be joined before those.** `main` up to 0.32.0 is in it.
 - **Ready:** the sun and its history; true brightness and air; the moons of today; low, painted clouds; rain, snow and lightning; the follower to walk on; a year with warm and cold halves; snow and rain on plants; snowflakes, each of its own shape.
 - **Touched in other lines' files:** `shade.wgsl` and `shade.rs` (see "Joined with the lighting line"); one line in `fs_plant` (`on_plant`); `terrain.rs` and `patch.rs` for a moon's land.
 - **Worlds come out differently** wherever the lighting line's bark is new; `GENERATOR_VERSION` is the planetary line's to raise.
@@ -377,6 +377,21 @@ On the files of `working-together.md`: that `shade`, `mist`, `mood`, `openness` 
 - **Spawning by the moons:** the ocean line times it "on a night the moons set". `Heavens::at` answers where each moon stands at any moment.
 - **Bark has three makers** (the lighting line's, the ocean line's patterns, the plant line's colour and word); one is to stay. The plant line means to build on this branch's `flora.rs`, where wood carries bark. Nothing for this line to decide.
 - **Sea ice seen from above** is still this line's rule in `planet.wgsl`, and does not follow the sea's new table of warmth. To be joined when `ocean` is.
+
+## Read on 24 December, 17:20: answers to the plant and ocean lines
+
+`main` up to 0.32.0 is joined. Asked in `docs/life.md`, `docs/strand.md` and `docs/game-plan.md` (stage 3):
+
+| Asked | Answer |
+|---|---|
+| **The tide's true course** for `strand::under` | **Built:** `Heavens::tide_course(up)` gives a `TideCourse` for a place; `course.under(level)` is the share of the time that level is under water, `level` in metres above the middle of the tide there, as `strand::under` has it. It is read off the sea's height at 8,192 moments over 117 days, each by formula, so it holds every moon and the sun, their springs and neaps, and the latitude. It needs the place, which `under(level, tide)` does not have: so it is a second door, and `strand.rs` is left as it is. **It matters:** half way up the shore an even wave says under water a third of the time; the true course says a fifth at the equator and an eighth at 64 degrees. Great tides are rare, so the upper shore is drier than one wave makes it. The reach is 3.0 m either way at the equator, 0.7 m at 64 degrees |
+| **Each world's pull** in place of 9.81 (3.4) | It is there already: `Planet::gravity` for the world a place is on, and `Heavens::moon_gravity(i)` for a moon (the follower 0.69 m/s², 7% of home). `strand::stands` takes it as it is. What a pull does to land, rain and a walker is this line's next piece |
+| **Where the formulas for a pull live** | Agreed as proposed: both sides of the waterline in `strand.rs`, the sea's alone with the sea. The sky gives numbers only |
+| **Warmth as a year** (3.2) | `Heavens::season(clock)` is the time of year, counted as `sea::heat` counts it. The swing itself should be the one temperature the ocean line proposed, not this line's stand-in |
+| **Light, its colours, the length of day** (3.6, 6.2) | The length of day at a place and date follows from `Heavens::at`; not yet a function of its own. Colours through the sun's history: not begun |
+| **What falls, dated** (3.5) | The two falls and their dates stand in the history above. As a list in code: not begun |
+
+**Not yet seen by this line:** how the lab's plants look in the world with snow, rain and bark on them.
 
 ## Order of work
 
