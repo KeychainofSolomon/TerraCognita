@@ -63,3 +63,18 @@ Limbs are made within measures that slide (how many, where, how long, how thick,
 - A polyp's mouth: Carter and others, "Dynamics of Mouth Opening in Hydra" (2016): https://pmc.ncbi.nlm.nih.gov/articles/PMC4788721/
 - Sucking and overtaking: https://biomechanics.ucr.edu/Higham%202011%20Fish%20Physiology.pdf ; https://graphsearch.epfl.ch/concept/28103715 ; the rasp: https://pmc.ncbi.nlm.nih.gov/articles/PMC6739808
 - Arms without a skeleton: Kier, "The Musculature of Coleoid Cephalopod Arms and Tentacles" (2016): https://pmc.ncbi.nlm.nih.gov/articles/PMC4757648 ; Kier, "The diversity of hydrostatic skeletons" (2012): https://cob.silverchair.com/jeb/article/215/8/1247/11327/The-diversity-of-hydrostatic-skeletons
+
+## 7. A trial: one skin over the whole body (24 December, late)
+
+The owner asked whether the drawing of bodies can be made less glacial to get right, and how others do it. Others: Spore lays one skin over a skeleton, made from blobs that run together; No Man's Sky does not grow bodies but varies hand-made ones; the evolved creatures of research are plain blocks. None grows free bodies from loose parts and has them look whole.
+
+Tried here (`meld` in `sea/frame.rs`, off in the game; `cargo run --release --example frames -- out.ppm skin 16`): the space a body takes is cut into cells, and one closed skin is laid through them over the trunk and every stout soft part. Thin parts, hard parts, eyes and lips stay as they are.
+
+| | Parts, as now | One skin, 16 cells | One skin, 11 cells |
+|---|---|---|---|
+| Triangles, mean of 39 bodies | 435 | 971 | 608 |
+| Most in one body | 672 | 2,366 | 1,370 |
+
+What it gives: every body whole and closed; outgrowths run into the trunk with no seam; nothing can show through anything. What it costs: one and a half to two times the triangles; steps and ledges are smoothed away, so a terraced shell becomes a plain dome; at 16 cells it looks soft, at 11 it is faceted but with small dents that mean nothing. Skins lie on it well enough. How long it takes to grow one body was not measured.
+
+Not adopted as it stands. What is worth keeping is the measure under it (`far_from`): for any point, how far inside or outside any part it is. With it the grower can ask of every outgrowth, once, "does this run through another part?", in place of a rule for each way that can happen.

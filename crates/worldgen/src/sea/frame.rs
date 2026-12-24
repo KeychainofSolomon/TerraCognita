@@ -1593,9 +1593,34 @@ pub(super) fn grow(
     };
     let (skin, traits) = whole(d.skin, d.traits);
     let worn = m.wear(skin, traits);
+    // A trial: one skin over the trunk and all that is stout, in place of a
+    // solid for each. See `meld`.
+    let cell = extent / CELLS.load(std::sync::atomic::Ordering::Relaxed) as f32;
+    let one_skin = ONE_SKIN.load(std::sync::atomic::Ordering::Relaxed) && !swims;
+    let stout = |p: &Solid| {
+        one_skin
+            && !p.open
+            && !p.eye
+            && !p.hard
+            && p.moves.is_none()
+            && (!p.limb || p.rows.get(2).is_some_and(|r| r.w.min(r.h) >= 0.6 * cell))
+    };
+    let melded: Vec<&Solid> = parts.iter().filter(|p| stout(p)).collect();
     // What sits on the trunk stirs as the trunk does.
     let mut trunk = None;
-    for part in parts.iter().filter(|p| !p.limb) {
+    if !melded.is_empty() {
+        trunk = Some(meld(
+            m,
+            &melded,
+            (low, high),
+            cell,
+            hull_made,
+            (blend(body, dark, 0.5), body),
+            &to,
+            scale,
+        ));
+    }
+    for part in parts.iter().filter(|p| !p.limb && !stout(p)) {
         let own = sweep(
             m,
             part,
@@ -1614,7 +1639,7 @@ pub(super) fn grow(
     // from, and do not move.
     let stone = blend(d.tip, [0.42, 0.39, 0.31], 0.7);
     let point = stone.map(|c| c * 0.55);
-    for part in parts.iter().filter(|p| p.limb) {
+    for part in parts.iter().filter(|p| p.limb && !stout(p)) {
         if part.eye || part.moves.is_some() {
             // An eye and a gullet are dark and smooth; lips and jaws are
             // bare flesh. All ride on the trunk.
@@ -1654,6 +1679,174 @@ pub(super) fn grow(
     }
     m.wear(before.0, before.1);
     extent
+}
+
+/// A trial switch: whether bodies are grown with one skin. Off in the game.
+pub static ONE_SKIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A trial: how many cells the longest side of a body is cut into.
+pub static CELLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(16);
+
+/// How far `p` is from the skin of a solid, in metres: below 0 inside it.
+/// Each stretch between two rows is a cone with a cut that is an ellipse.
+fn far_from(part: &Solid, p: Vec3) -> f32 {
+    let mut least = f32::MAX;
+    for pair in part.rows.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let along = b.at - a.at;
+        let t = ((p - a.at).dot(along) / along.length_squared().max(1e-12)).clamp(0.0, 1.0);
+        let (w, h) = (a.w + (b.w - a.w) * t, a.h + (b.h - a.h) * t);
+        let q = p - a.at.lerp(b.at, t);
+        let lean = along.normalize_or(a.along);
+        let off = q - lean * q.dot(lean);
+        let (x, y) = (off.dot(a.right), off.dot(a.up));
+        let thin = w.min(h).max(1e-5);
+        // Across it, measured in the ellipse's own measure; along it, past
+        // its ends, as it is.
+        let across = ((x / w.max(1e-5)).powi(2) + (y / h.max(1e-5)).powi(2)).sqrt();
+        // Past an end it is as far as it is past it; beside the stretch,
+        // as far as it is from its side.
+        let (side, past) = ((across - 1.0) * thin, q.dot(lean).abs());
+        least = least.min(if past > 1e-6 { side.max(past) } else { side });
+    }
+    least
+}
+
+/// One skin over many solids: where they meet they run into one another,
+/// and nothing of one shows through another. The space the body takes is
+/// cut into cells; the skin has one corner in every cell it passes
+/// through, and flat faces between them. So it is whole and closed, and
+/// faceted by the size of a cell. Returns what the trunk's own stir is.
+#[allow(clippy::too_many_arguments)]
+fn meld(
+    m: &mut Maker,
+    parts: &[&Solid],
+    span: (Vec3, Vec3),
+    cell: f32,
+    made: f32,
+    ink: super::body::Inks,
+    to: &dyn Fn(Vec3) -> Vec3,
+    scale: f32,
+) -> f32 {
+    let own = m.dice.roll();
+    let cover = m.covers();
+    let low = span.0 - Vec3::splat(1.5 * cell);
+    let size = ((span.1 - span.0) / cell + Vec3::splat(4.0)).ceil();
+    let (nx, ny, nz) = (size.x as usize, size.y as usize, size.z as usize);
+    let soft = 0.6 * cell;
+    let value = |p: Vec3| {
+        // The least, rounded where two are near: they join with a fillet.
+        parts.iter().fold(f32::MAX, |d, part| {
+            let e = far_from(part, p);
+            let h = (0.5 + 0.5 * (e - d) / soft).clamp(0.0, 1.0);
+            e + (d - e) * h - soft * h * (1.0 - h)
+        })
+    };
+    let at = |i: usize, j: usize, k: usize| low + Vec3::new(i as f32, j as f32, k as f32) * cell;
+    let index = |i: usize, j: usize, k: usize| (i * (ny + 1) + j) * (nz + 1) + k;
+    let mut field = vec![0.0f32; (nx + 1) * (ny + 1) * (nz + 1)];
+    for i in 0..=nx {
+        for j in 0..=ny {
+            for k in 0..=nz {
+                field[index(i, j, k)] = value(at(i, j, k));
+            }
+        }
+    }
+    let (top, foot) = (span.1.y, span.0.y);
+    let widest = (span.1.x - span.0.x).max(span.1.z - span.0.z) * 0.5 * scale;
+    let times = if cover.0 > 0.0 {
+        (TAU * widest / cover.0).round().max(1.0)
+    } else {
+        1.0
+    };
+    // One corner in every cell the skin passes through.
+    let mut corner = vec![u16::MAX; nx * ny * nz];
+    let cell_of = |i: usize, j: usize, k: usize| (i * ny + j) * nz + k;
+    for i in 0..nx {
+        for j in 0..ny {
+            for k in 0..nz {
+                let (mut sum, mut n) = (Vec3::ZERO, 0.0);
+                for e in 0..12 {
+                    let (a, b): ([usize; 3], [usize; 3]) = match e {
+                        0..=3 => ([0, e & 1, e >> 1], [1, e & 1, e >> 1]),
+                        4..=7 => ([e & 1, 0, (e >> 1) & 1], [e & 1, 1, (e >> 1) & 1]),
+                        _ => ([e & 1, (e >> 1) & 1, 0], [e & 1, (e >> 1) & 1, 1]),
+                    };
+                    let (fa, fb) = (
+                        field[index(i + a[0], j + a[1], k + a[2])],
+                        field[index(i + b[0], j + b[1], k + b[2])],
+                    );
+                    if (fa < 0.0) != (fb < 0.0) {
+                        let t = fa / (fa - fb);
+                        sum += at(i + a[0], j + a[1], k + a[2])
+                            .lerp(at(i + b[0], j + b[1], k + b[2]), t);
+                        n += 1.0;
+                    }
+                }
+                if n > 0.0 {
+                    let p = sum / n;
+                    let high = ((p.y - foot) / (top - foot).max(1e-5)).clamp(0.0, 1.0);
+                    let round = p.z.atan2(p.x) / TAU + 0.5;
+                    let v = if cover.1 > 0.0 {
+                        own * 7.0 + (p.y - foot) * scale / cover.1
+                    } else {
+                        high
+                    };
+                    corner[cell_of(i, j, k)] = m.point(
+                        to(p),
+                        made,
+                        high > 0.7,
+                        own,
+                        blend(ink.0, ink.1, high),
+                        (round * times, v),
+                    );
+                }
+            }
+        }
+    }
+    // A face across every edge of the grid that the skin cuts.
+    for i in 0..nx {
+        for j in 0..ny {
+            for k in 0..nz {
+                let here = field[index(i, j, k)] < 0.0;
+                for axis in 0..3 {
+                    let (di, dj, dk) = [(1, 0, 0), (0, 1, 0), (0, 0, 1)][axis];
+                    if (i + di > nx) || (j + dj > ny) || (k + dk > nz) {
+                        continue;
+                    }
+                    if here == (field[index(i + di, j + dj, k + dk)] < 0.0) {
+                        continue;
+                    }
+                    // The four cells around this edge.
+                    let around: [(usize, usize, usize); 4] = match axis {
+                        0 if j > 0 && k > 0 => {
+                            [(i, j - 1, k - 1), (i, j, k - 1), (i, j, k), (i, j - 1, k)]
+                        }
+                        1 if i > 0 && k > 0 => {
+                            [(i - 1, j, k - 1), (i - 1, j, k), (i, j, k), (i, j, k - 1)]
+                        }
+                        2 if i > 0 && j > 0 => {
+                            [(i - 1, j - 1, k), (i, j - 1, k), (i, j, k), (i - 1, j, k)]
+                        }
+                        _ => continue,
+                    };
+                    if around.iter().any(|c| c.0 >= nx || c.1 >= ny || c.2 >= nz) {
+                        continue;
+                    }
+                    let q = around.map(|c| corner[cell_of(c.0, c.1, c.2)]);
+                    if q.contains(&u16::MAX) {
+                        continue;
+                    }
+                    if here {
+                        m.quad(q[0], q[1], q[2], q[3]);
+                    } else {
+                        m.quad(q[3], q[2], q[1], q[0]);
+                    }
+                }
+            }
+        }
+    }
+    own
 }
 
 /// One solid: rings of corners joined by flat faces, closed at both ends,

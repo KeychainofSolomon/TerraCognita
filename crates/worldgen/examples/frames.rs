@@ -54,7 +54,13 @@ fn walked() -> Vec<(Dweller, String)> {
 fn main() {
     let mut args = std::env::args().skip(1);
     let file = args.next().unwrap_or_else(|| "frames.ppm".into());
-    let walk = args.next().is_some_and(|a| a == "walk");
+    let how = args.next().unwrap_or_default();
+    let walk = how == "walk";
+    // A trial: one skin over each body. See `meld` in sea/frame.rs.
+    tc_worldgen::sea::frame::ONE_SKIN.store(how == "skin", std::sync::atomic::Ordering::Relaxed);
+    if let Some(n) = args.next().and_then(|n| n.parse().ok()) {
+        tc_worldgen::sea::frame::CELLS.store(n, std::sync::atomic::Ordering::Relaxed);
+    }
     let all = if walk {
         walked()
     } else {
@@ -70,6 +76,7 @@ fn main() {
     for (k, (d, name)) in all.iter().enumerate() {
         println!("{k:>3}: {:.2} m, {name}", d.tallest);
         let shape: Shape = body::grow(d, k as u64 + 1, 0).full;
+        println!("     {} triangles", shape.triangles.len() / 3);
         // Seen from above, as a diver sees what sits on the ground: not
         // from below, which shows the foot it stands on.
         let (s, c) = (-0.45f32).sin_cos();
