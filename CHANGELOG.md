@@ -16,6 +16,16 @@ Not in it: thickness for heaps; a top of the weather that comes from the world's
 
 Done when: all tests and the self-test pass on fresh logs, and a picture from the ground has been looked at.
 
+**Result (0.36.0).** Built as planned. The world's tests (89), the app's tests with the planet test, and the self-test pass on fresh logs. Pictures of the same place were taken before and after (a plain before a mountain, by day): after, the lumps are smaller, they draw together towards the horizon, and the sky reads as a layer well above the mountain.
+
+What it did not mend, and what was not checked:
+
+- The lumps are drawn out and smeared, not heaped. That is how the sheets were drawn before as well (each lump is bent along one slanting line), and it is part of what thickness would mend. Left to the astronomical line.
+- The picture after shows much more cloud than the one before. The share of sky covered is reckoned as it was; before, the masses were 23 km across and the camera stood under a gap, now they are 5.5 km and several are always in view. Not measured as a share of the sky.
+- The lift was not seen at work: no picture was taken on a plateau. That it is right there rests on the formula alone.
+- Seen on a software renderer only; what it costs on the owner's card was not measured. The number of looks at noise and at the map for each pixel is as before.
+- Trial joins with `astronomy` and `volcanism` were made and thrown away. The first form of the change clashed in four files; it was reworked until two lines clash, each of one line, named in `docs/working-together.md`. After the rework the program was built and the self-test run again; the tests were not, since what changed was where a number is set, not the number.
+
 ## What eating a thing does, kept unknown until it is eaten
 
 The owner on 24 December 2026: "give plants and mushrooms abstract

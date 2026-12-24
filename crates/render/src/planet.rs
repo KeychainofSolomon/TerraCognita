@@ -1114,7 +1114,12 @@ impl PlanetRenderer {
                 .color
                 .extend(conditions.sun_look.activity),
             sun_pole: conditions.sun_look.pole.extend(conditions.sun_look.clock),
-            sun_counts: Vec4::new(spot_count as f32, conditions.weather.cloudiness, 0.0, 0.0),
+            sun_counts: Vec4::new(
+                spot_count as f32,
+                conditions.weather.cloudiness,
+                0.0,
+                conditions.weather.lift,
+            ),
             spots,
             skip: Vec4::from_array(
                 [skip.clouds, skip.air, skip.ground, false].map(|s| f32::from(u8::from(s))),

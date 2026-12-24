@@ -177,12 +177,13 @@ The heights are sound. They look wrong because the lumps are too large for their
 | File | What | Change |
 |---|---|---|
 | `clouds.wgsl` | the three lines of `SHEETS` | sizes of the low and middle lumps |
-| `clouds.wgsl` | a new function `sheet_height(k)`, and the two lines in `clouds()` that take `s.height` for the ball and for the eye passing through | sheets lifted over high ground |
+| `clouds.wgsl` | a new function `sheet_height`, and in `clouds()` the line that sets `falling` and the line that takes a sheet out of `sheets` (now two: the sheet's height is lifted there, and all that follows reads `s.height` as before) | sheets lifted over high ground |
 | `planet.wgsl` | `CLOUD_SHADE` and the one line in `cloud_light` that uses it | shade looked up at the low sheet's height |
-| `planet.wgsl` | the comment on `sun_counts` | `w` is taken: metres of broad ground under the camera |
-| `render/src/planet.rs` | the line that fills `sun_counts` | its fourth number, which was 0.0 on every branch. Yours has `z` for lamps; that stays yours |
+| `render/src/planet.rs` | the line that fills `sun_counts` | its fourth number, `w`, which was 0.0 on every branch, is now metres of broad ground under the camera. Yours has `z` for lamps; that stays yours. **This line clashes when joined**: keep your third number and this fourth |
 | `render/src/weather.rs` | `WeatherView` | one new field, `lift`, after `cloudiness` |
-| `app/src/planet.rs` | `weather_view()` | fills `lift` |
+| `app/src/planet.rs` | `weather_view(lift)`, and a new `broad_ground` above `plants_end` | fills `lift`. **The line that calls `weather_view` clashes when joined**: keep this call and your `fall` line after it |
+
+Trial joins of 0.36.0 with `astronomy` and with `volcanism` were made and thrown away: those two lines are the only clashes in code. The planetary line settles them when it joins.
 
 **What is not touched, and is yours as before:** the weather map and all it holds (cover, thickness, wind, rain), `weather.wgsl`, how clouds take their light and colour, `fall`, `ticks` (your ash sits in `z` and `w`; left alone), `air.wgsl`, `heavens/`.
 

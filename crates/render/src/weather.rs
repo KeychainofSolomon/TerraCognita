@@ -38,6 +38,9 @@ pub struct WeatherView {
     pub belt_pace: f32,
     /// 1 is as cloudy as Earth; 0 switches clouds off.
     pub cloudiness: f32,
+    /// Metres above the sea of the land under the camera, broadly taken: a
+    /// plateau counts, a peak does not. Clouds ride up by it.
+    pub lift: f32,
     pub storms: Vec<StormView>,
 }
 
