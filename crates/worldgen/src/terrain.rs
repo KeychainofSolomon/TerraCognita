@@ -10,6 +10,7 @@
 
 use crate::atlas::Atlas;
 use crate::field::Field;
+use crate::moonland::{self, MoonLand};
 use crate::noise::{Layers, gradient};
 use crate::plates::{self, Plates};
 use crate::seed::{Subsystem, derive};
@@ -28,7 +29,16 @@ pub struct Planet {
     pub sea: f64,
     /// Metres per second, every second, at the ground.
     pub gravity: f64,
-    atlas: Arc<Atlas>,
+    land: Land,
+}
+
+/// What the ground is made by.
+#[derive(Clone)]
+enum Land {
+    /// Plates, by way of the atlas.
+    Plates(Arc<Atlas>),
+    /// A moon's: craters and old lava.
+    Moon(MoonLand),
 }
 
 impl PartialEq for Planet {
@@ -103,7 +113,27 @@ impl Planet {
             radius,
             sea,
             gravity,
-            atlas: Arc::new(Atlas::build(&plates)),
+            land: Land::Plates(Arc::new(Atlas::build(&plates))),
+        }
+    }
+
+    /// A moon as a world of its own. `radius` is that of its average ground;
+    /// `Planet::radius` lies `moonland::DEEP` below that.
+    pub fn moon(seed: u64, land: MoonLand, gravity: f64) -> Self {
+        Self {
+            seed,
+            radius: land.radius - moonland::DEEP,
+            sea: 0.0,
+            gravity,
+            land: Land::Moon(land),
+        }
+    }
+
+    /// The land of a moon, if this is one.
+    pub fn moon_land(&self) -> Option<&MoonLand> {
+        match &self.land {
+            Land::Moon(land) => Some(land),
+            Land::Plates(_) => None,
         }
     }
 
@@ -117,7 +147,10 @@ impl Planet {
 
     /// Metres: no ground of this world stands higher above the sea as made.
     pub fn highest_ground(&self) -> f64 {
-        plates::tallest(self.gravity).max(10_000.0) + 2_000.0
+        match self.land {
+            Land::Moon(_) => moonland::DEEP + 9_000.0,
+            Land::Plates(_) => plates::tallest(self.gravity).max(10_000.0) + 2_000.0,
+        }
     }
 
     /// Height above sea level in metres (negative under water) in a direction
@@ -127,8 +160,12 @@ impl Planet {
     /// Detail finer than that is left out.
     pub fn height(&self, direction: DVec3, spacing: f64) -> Field {
         let spacing = spacing / self.radius;
+        let atlas = match &self.land {
+            Land::Moon(land) => return land.height(direction, spacing),
+            Land::Plates(atlas) => atlas,
+        };
         let raw = |f: Field| f;
-        let plates = self.atlas.at(direction);
+        let plates = atlas.at(direction);
 
         // Coasts wander at every size below what the plates decide.
         let land = plates.crust + COAST.sum(self.seed, direction, spacing, raw) * 0.10;

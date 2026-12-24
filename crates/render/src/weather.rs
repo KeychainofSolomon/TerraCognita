@@ -122,12 +122,37 @@ pub(crate) struct WeatherMap {
     view: wgpu::TextureView,
     /// For those who read the map.
     pub layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
     pub bind: wgpu::BindGroup,
     /// Clock, seed and cloudiness of the map as it is now.
     drawn: Option<(f64, u64, f32)>,
 }
 
 impl WeatherMap {
+    fn bind(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        map: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
+        portrait: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("weather map"),
+            layout,
+            entries: &[
+                entry(0, wgpu::BindingResource::TextureView(map)),
+                entry(1, wgpu::BindingResource::Sampler(sampler)),
+                entry(2, wgpu::BindingResource::TextureView(portrait)),
+            ],
+        })
+    }
+
+    /// Hangs a portrait of the planet into the sky.
+    pub fn set_portrait(&mut self, gpu: &Gpu, portrait: &wgpu::TextureView) {
+        self.bind = Self::bind(gpu, &self.layout, &self.view, &self.sampler, portrait);
+    }
+
     pub fn new(gpu: &Gpu) -> Self {
         let device = &gpu.device;
         let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -221,6 +246,17 @@ impl WeatherMap {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                // The planet, painted for those who stand on a moon.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         // The map joins up around the planet; at the poles it ends.
@@ -230,20 +266,8 @@ impl WeatherMap {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("weather map"),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
+        // Until there is a portrait, the map itself takes its place, unread.
+        let bind = Self::bind(gpu, &layout, &view, &sampler, &view);
         Self {
             pipeline,
             numbers,
@@ -251,6 +275,7 @@ impl WeatherMap {
             texture,
             view,
             layout,
+            sampler,
             bind,
             drawn: None,
         }

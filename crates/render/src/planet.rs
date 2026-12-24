@@ -187,6 +187,11 @@ struct Globals {
     day: [Vec4; 64],
     /// The wind along the ground at the camera, in m/s; w: its speed.
     fall: Vec4,
+    body: Vec4,
+    body_more: Vec4,
+    home: Vec4,
+    home_x: Vec4,
+    home_y: Vec4,
     breeze: Vec4,
     look: [Vec4; 8],
     moons: [[Vec4; 5]; MAX_MOONS],
@@ -234,6 +239,31 @@ pub struct MoonView {
     pub fire: f32,
     /// A number of its own, so that no two moons have the same face.
     pub seed: f32,
+}
+
+/// A moon that is the world below.
+#[derive(Clone, Copy, Debug)]
+pub struct BodyView {
+    /// The same number as in its `MoonView`.
+    pub seed: f32,
+    pub radius: f32,
+    pub air: f32,
+    pub water: f32,
+    pub ice: f32,
+    pub fire: f32,
+}
+
+/// The planet that all moons circle.
+#[derive(Clone, Copy, Debug)]
+pub struct HomeView {
+    pub center: WorldPos,
+    pub radius: f32,
+    /// Right and up in its portrait, each divided by the tangent of half the
+    /// portrait's angle. Zero while we stand on it.
+    pub right: Vec3,
+    pub up: Vec3,
+    /// Lit share of its face.
+    pub lit: f32,
 }
 
 /// The last of the rubble from the old moon: a faint ring.
@@ -303,6 +333,10 @@ pub struct Conditions {
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
     pub weather: crate::weather::WeatherView,
+    /// If the world below is a moon.
+    pub body: Option<BodyView>,
+    /// The planet, whether we stand on it or on one of its moons.
+    pub home: HomeView,
     /// Rain and snow.
     pub fall: crate::FallView,
     /// The ground's pattern is made of squares; so many fit into the height of the picture.
@@ -727,6 +761,11 @@ impl Pipelines {
 }
 
 impl PlanetRenderer {
+    /// Hangs a portrait of the planet into the sky. See `HomeView`.
+    pub fn set_portrait(&mut self, gpu: &Gpu, portrait: &wgpu::TextureView) {
+        self.weather.set_portrait(gpu, portrait);
+    }
+
     /// The weather of the last picture, for the program to look at.
     pub fn weather_sheet(&self, gpu: &Gpu) -> crate::WeatherSheet {
         self.weather.read(gpu)
@@ -1062,10 +1101,21 @@ impl PlanetRenderer {
                 Vec4::new(m.fire, m.seed, m.lit, 0.0),
             ];
         }
+        // From a moon, the planet is by far the brightest thing in the night.
+        let mut most = 1.5;
+        if conditions.home.right != Vec3::ZERO {
+            let center = conditions.home.center.relative_to(view.pos).0;
+            let towards = center.normalize();
+            let up = (towards.dot(above) * 8.0 + 0.5).clamp(0.0, 1.0);
+            let light = 6.0 * conditions.home.lit * up;
+            moonlight += towards * light;
+            brightness += light;
+            most = 6.0;
+        }
         let moonlight = moonlight
             .try_normalize()
             .unwrap_or(-sun)
-            .extend(brightness.min(1.5));
+            .extend(brightness.min(most));
         let mut pulls = [Vec4::ZERO; MAX_PULLS];
         for (slot, (towards, height)) in pulls.iter_mut().zip(&conditions.pulls) {
             *slot = towards.extend(*height);
@@ -1167,6 +1217,23 @@ impl PlanetRenderer {
                 conditions.fall.warmth,
                 0.0,
             ),
+            body: conditions
+                .body
+                .map_or(Vec4::ZERO, |b| Vec4::new(1.0, b.seed, b.radius, 0.0)),
+            body_more: conditions
+                .body
+                .map_or(Vec4::ZERO, |b| Vec4::new(b.air, b.water, b.ice, b.fire)),
+            home: conditions
+                .home
+                .center
+                .relative_to(view.pos)
+                .0
+                .extend(conditions.home.radius),
+            home_x: conditions
+                .home
+                .right
+                .extend(f32::from(u8::from(conditions.home.right != Vec3::ZERO))),
+            home_y: conditions.home.up.extend(conditions.home.lit),
             breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
         };

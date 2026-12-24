@@ -237,6 +237,17 @@ pub struct MoonNow {
     pub lit: f64,
 }
 
+/// Where the planet stands, seen from one of its moons.
+#[derive(Clone, Copy, Debug)]
+pub struct HomeNow {
+    /// Its centre from the moon's, in the moon's frame.
+    pub center: DVec3,
+    /// From the moon's frame into the planet's.
+    pub turn: DMat3,
+    pub lit: f64,
+}
+
+#[derive(Clone, Debug)]
 pub struct Heavens {
     pub settings: Settings,
     /// Greatest first.
@@ -448,6 +459,53 @@ impl Heavens {
             pulls,
             waxing,
         }
+    }
+
+    /// The sky as it is seen from one of the moons, in that moon's own frame:
+    /// z points at the planet, and stays there. The moon itself stays in the
+    /// list, at the middle. Tides are left out: there is no sea.
+    pub fn from_moon(&self, moon: usize, clock: f64) -> (Sky, HomeNow) {
+        let sky = self.at(clock);
+        let here = sky.moons[moon];
+        // From the planet's frame into the moon's.
+        let into = here.turn.transpose();
+        let sun = into * sky.sun;
+        let lit = |towards: DVec3| (1.0 - towards.normalize_or(-sun).dot(sun)) * 0.5;
+        let moons = sky
+            .moons
+            .iter()
+            .map(|m| {
+                let center = into * (m.center - here.center);
+                MoonNow {
+                    center,
+                    turn: into * m.turn,
+                    lit: lit(center),
+                }
+            })
+            .collect();
+        let center = into * -here.center;
+        let orbit = &self.moons[moon].orbit;
+        let home = HomeNow {
+            center,
+            turn: here.turn,
+            lit: lit(center),
+        };
+        let sky = Sky {
+            sun,
+            moons,
+            orbit_axis: into * sky.orbit_axis,
+            // It turns against the stars once in an orbit.
+            turn: orbit.start + orbit.mean_motion * clock,
+            pulls: Vec::new(),
+            waxing: sky.waxing,
+        };
+        (sky, home)
+    }
+
+    /// The pull at the ground of a moon, in m/s².
+    pub fn moon_gravity(&self, moon: usize) -> f64 {
+        let m = &self.moons[moon];
+        G * m.mass / m.radius.powi(2)
     }
 
     /// Share of the sun's disc that the moons leave uncovered, seen from
@@ -761,6 +819,36 @@ mod tests {
             sum += start.tide(DVec3::new(r * c, y, r * s));
         }
         assert!((sum / 5000.0).abs() < 5.0e-3);
+    }
+
+    /// Seen from a moon the planet hangs still, and the stars wheel with the sun.
+    #[test]
+    fn the_sky_of_a_moon() {
+        let h = heavens();
+        assert!(
+            (h.moon_gravity(2) - 0.70).abs() < 0.02,
+            "{}",
+            h.moon_gravity(2)
+        );
+        let among_stars = |clock: f64| {
+            let (sky, _) = h.from_moon(2, clock);
+            turn_y(sky.sun, sky.turn)
+        };
+        let start = among_stars(0.0);
+        for i in 0..40 {
+            let clock = f64::from(i) * 40_000.0;
+            let (sky, home) = h.from_moon(2, clock);
+            assert!(home.center.normalize().z > 0.999, "the planet wanders");
+            // Back in the planet's frame, everything is where it was.
+            let there = h.at(clock);
+            assert!((home.turn * sky.sun - there.sun).length() < 1.0e-9);
+            let fire = home.turn * (sky.moons[1].center - home.center);
+            assert!((fire - there.moons[1].center).length() < 1.0);
+            // In eighteen days the sun moves by as many degrees among the stars.
+            let moved = among_stars(clock).angle_between(start).to_degrees();
+            let days = clock / 86_400.0;
+            assert!(moved < days * 1.2 + 0.1, "{moved} degrees in {days} days");
+        }
     }
 
     #[test]

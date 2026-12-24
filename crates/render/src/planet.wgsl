@@ -26,6 +26,11 @@ struct Globals {
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
     fall: vec4f,      // what falls from clouds: how much, 1 as nature has it; the weather that is asked for here (see weather_read); warmth at the camera
+    body: vec4f,      // above 0 if the world below is a moon; its own number, radius
+    body_more: vec4f, // its air, water, ice and how volcanic it is
+    home: vec4f,      // the planet that the moons circle: its centre from the camera; w: radius
+    home_x: vec4f,    // while on a moon: right and up in the portrait of the planet,
+    home_y: vec4f,    // each made longer so that 1 is its edge; w of the first: above 0 if there is one, w of the second: lit share
     breeze: vec4f,    // the weather's wind along the ground at the camera, in m/s; w: its speed
     look: array<vec4f, 8>, // colour and light of the chosen art direction. See look.rs.
     moons: array<Moon, 4>,
@@ -52,6 +57,8 @@ struct Wave {
 // that cloud covers, green how thick it is. See weather.wgsl.
 @group(1) @binding(0) var weather_map: texture_2d<f32>;
 @group(1) @binding(1) var weather_look: sampler;
+// The planet as it is seen from the moon we stand on. See away.rs.
+@group(1) @binding(2) var portrait: texture_2d<f32>;
 
 // Height at which the clouds that shade the ground are looked up. The clouds
 // themselves are drawn by clouds.wgsl.
@@ -863,6 +870,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let up = normalize(in.rel - g.center.xyz);
     let distance = length(in.rel);
     let to_eye = -in.rel / max(distance, 1e-3);
+    if (g.body.x > 0.0) { return vec4f(moon_land(in, up, to_eye, distance), 1.0); } // see moons.wgsl
     let sun = g.sun.xyz;
     daylight = sun_share(in.rel);
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
@@ -1279,7 +1287,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let space = (stars(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
     // By day, the lit air outshines the stars, and the moon turns pale.
     let here = normalize(-c);
-    let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / 42000.0) * smoothstep(0.0, 0.2, daylight), 1.0);
+    let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / 42000.0) * smoothstep(0.0, 0.2, daylight), 1.0) * (1.0 - g.body.x);
     let glare = sun_seen(dir, pixel, body.a, lit); // see sun.wgsl
     let seen = space * (1.0 - lit) + body.rgb * (1.0 - 0.4 * lit) + glare;
     // A look may keep the sky pale on high ground: it is then worked out for an

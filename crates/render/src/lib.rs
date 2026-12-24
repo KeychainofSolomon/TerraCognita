@@ -17,8 +17,8 @@ pub use egui_wgpu::ScreenDescriptor;
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{
-    AirView, Conditions, DrawPatch, GroundPoint, MoonView, PatchSlot, PatchVertex, PlanetRenderer,
-    PlantInstance, PlantShapes, RubbleView, SeaWave, Skip, SunView,
+    AirView, BodyView, Conditions, DrawPatch, GroundPoint, HomeView, MoonView, PatchSlot,
+    PatchVertex, PlanetRenderer, PlantInstance, PlantShapes, RubbleView, SeaWave, Skip, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};
 pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};

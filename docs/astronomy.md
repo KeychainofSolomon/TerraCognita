@@ -283,7 +283,22 @@ Given to this line by the owner on 24 December 2026: "i dare say weather is also
 
 ## Walking on the moons
 
-Asked on 24 December 2026: "the moons should all be viewable from the ground, you should be able to walk on them". Agreed as a goal; nothing built. The land of the planet already takes any radius and gravity, but the program holds one world only. Order: the follower first, since it has neither air, water nor plants; then the others. The land must match the face seen from below, and the moons, drawn four times too large, must shrink to their true size on the way there.
+Asked on 24 December 2026: "the moons should all be viewable from the ground, you should be able to walk on them"; then, for the order: "follower".
+
+**Built, 24 December 2026: the follower.** "Land on the follower" and "Back to the planet" stand in the panel. On the moon the keys 1 to 5 lead to places on it.
+
+- **A moon is a world like the planet** (`Planet::moon`, `PlanetWorld::on_moon`): 749 km from middle to ground, a pull of 0.70 m/s², 7% of the planet's. A jump that is 1.2 m high at home is 17 m high there. Jumps now follow the pull on every world.
+- **Its land** (`moonland.rs`): craters of eleven sizes, from 90 km to a few metres; small ones are bowls a fifth as deep as wide, great ones flat pans with a hill in the middle; dark plains where lava drowned the old ones; soft swells between.
+- **The face in the planet's sky and the land are one.** `moons.wgsl` draws the three greatest sizes of crater from the same cells, reckoned in whole numbers (`whole3`, in both files; change both together), and the ground underfoot gets its colour from the same `moon_ground` as the face. The moon's face has changed by this: its craters are new.
+- **Its sky** (`Heavens::from_moon`): the planet stands still over one place and turns; sun and stars wheel once in 11 days. No air: black by day, no dusk, sharp shade.
+- **The planet in it is the real one** (`away.rs`). Its world lives on, and paints a portrait of itself, 1,024 points wide, anew whenever its time has moved 80 seconds. So lands, clouds, night and seasons are the true ones. It lights the moon's nights.
+- The planet darkens the sun there, and the ground turns red: the other side of an eclipse of the moon.
+
+**Not built.** Flying there: the way is a jump. The other three moons. The moon keeps half the memory for its ground, while the planet keeps what it has. Ground takes about twice as long to make as the planet's (31 ms for a patch, against 15).
+
+**Weak.** Crater walls throw no shadows; the lighting line's shadows of land should do that, once joined. The stars seen from a moon are not the same constellations as from the planet. Through the telescope the planet is a blurred portrait. Only seen in still pictures.
+
+**For the planetary line:** `Planet` now holds a `Land`: plates, or a moon's. Nothing of the planet's land has changed. A green moon will need your plants on a second kind of land.
 
 ## Order of work
 

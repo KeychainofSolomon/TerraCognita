@@ -69,6 +69,15 @@ pub struct PlanetWorld {
     clock: f64,
     waves: WaveField,
     gravity: f64,
+    /// The moon that this world is, by its place in the table; none for the planet.
+    pub moon: Option<usize>,
+    /// The moon that we are on while this planet paints its portrait: it is
+    /// too near to be drawn, or to shine on anything.
+    pub left_for: Option<usize>,
+    /// Where the planet stands, if this is a moon.
+    home: Option<heavens::HomeNow>,
+    /// The planet's radius, whichever world this is.
+    home_radius: f64,
     pub renderer: PlanetRenderer,
     pub viewpoints: Vec<Viewpoint>,
     /// A low spot before mountains, and the direction towards them in degrees.
@@ -174,16 +183,58 @@ impl PlanetWorld {
         sky_size: f64,
         wind: f64,
     ) -> Self {
-        let gravity = sky.gravity;
+        let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
+        let mut world = Self::build(gpu, format, planet, settings, heavens, sky_size, wind);
+        world.find_places();
+        world
+    }
+
+    /// A moon as a world of its own, with the settings and the time of `home`.
+    pub fn on_moon(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        home: &PlanetWorld,
+        planet: Planet,
+        settings: Settings,
+        moon: usize,
+    ) -> Self {
+        let heavens = home.heavens.clone();
+        let (size, wind) = (home.sky_size, home.wind);
+        let mut world = Self::build(gpu, format, planet, settings, heavens, size, wind);
+        world.moon = Some(moon);
+        world.home_radius = home.planet.radius;
+        world.squares = home.squares;
+        world.exposure = home.exposure;
+        (world.look, world.retro) = (home.look, home.retro);
+        // Neither air nor cloud.
+        (world.clouds, world.rain) = (0.0, 0.0);
+        world.skip = tc_render::Skip {
+            air: true,
+            clouds: true,
+            ..Default::default()
+        };
+        world.set_clock(home.clock);
+        world
+    }
+
+    fn build(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        planet: Planet,
+        settings: Settings,
+        heavens: Heavens,
+        sky_size: f64,
+        wind: f64,
+    ) -> Self {
+        let gravity = planet.gravity;
         let weather = Weather::new(weather::Settings {
             seed: planet.seed,
-            day: sky.day,
+            day: heavens.settings.day,
             radius: planet.radius,
         });
-        let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
         let sky = heavens.at(0.0);
         let sun = sky.sun;
-        let mut world = Self {
+        Self {
             weather,
             clouds: 1.0,
             rain: 1.0,
@@ -205,6 +256,10 @@ impl PlanetWorld {
             clock: 0.0,
             waves: WaveField::new(planet.seed, gravity),
             gravity,
+            moon: None,
+            left_for: None,
+            home: None,
+            home_radius: planet.radius,
             renderer: PlanetRenderer::new(
                 gpu,
                 format,
@@ -219,9 +274,17 @@ impl PlanetWorld {
             streamer: Streamer::new(planet, settings),
             slots: HashMap::new(),
             plan: Plan::default(),
-        };
-        world.find_places();
-        world
+        }
+    }
+
+    /// The number that tells a moon's face apart from the others', times ten.
+    pub fn moon_salt(&self, moon: usize) -> u32 {
+        (self.planet.seed % 97) as u32 * 17 + moon as u32 * 130
+    }
+
+    /// Where the planet stands in the sky, if this is one of its moons.
+    pub fn home_now(&self) -> Option<heavens::HomeNow> {
+        self.home
     }
 
     pub fn clock(&self) -> f64 {
@@ -231,7 +294,14 @@ impl PlanetWorld {
     /// Sets the world's time, in seconds since its first morning.
     pub fn set_clock(&mut self, clock: f64) {
         self.clock = clock;
-        self.sky = self.heavens.at(clock);
+        self.sky = match self.moon {
+            Some(moon) => {
+                let (sky, home) = self.heavens.from_moon(moon, clock);
+                self.home = Some(home);
+                sky
+            }
+            None => self.heavens.at(clock),
+        };
         self.sun = self.sky.sun;
     }
 
@@ -248,6 +318,14 @@ impl PlanetWorld {
 
     /// Share of the sun that the moon leaves uncovered at a place, from 0 to 1.
     pub fn daylight(&self, pos: WorldPos) -> f64 {
+        if let Some(home) = self.home {
+            // Only the planet covers the sun here for long.
+            let to = home.center - pos.0;
+            let apart = to.angle_between(self.sun);
+            let disc = (self.home_radius / to.length()).asin();
+            let sun = self.heavens.sun_size();
+            return ((apart - disc + sun) / (2.0 * sun)).clamp(0.0, 1.0);
+        }
         self.heavens.sun_share(&self.sky, pos.0, self.sky_size)
     }
 
@@ -403,6 +481,8 @@ impl PlanetWorld {
             .iter()
             .zip(&self.sky.moons)
             .enumerate()
+            // The one we stand on is not in the sky.
+            .filter(|(i, _)| self.moon != Some(*i) && self.left_for != Some(*i))
             .map(|(i, (m, now))| MoonView {
                 center: WorldPos(now.center),
                 radius: m.radius as f32,
@@ -412,7 +492,7 @@ impl PlanetWorld {
                 water: m.row.water as f32,
                 ice: m.row.ice as f32,
                 fire: m.fire() as f32,
-                seed: (self.planet.seed % 97) as f32 * 1.7 + i as f32 * 13.0,
+                seed: self.moon_salt(i) as f32 * 0.1,
             })
             .collect();
         let around = self
@@ -444,6 +524,18 @@ impl PlanetWorld {
             look: self.look,
             retro: self.retro,
 
+            body: self.moon.map(|i| {
+                let m = &self.heavens.moons[i];
+                tc_render::BodyView {
+                    seed: self.moon_salt(i) as f32 * 0.1,
+                    radius: m.radius as f32,
+                    air: m.row.air as f32,
+                    water: m.row.water as f32,
+                    ice: m.row.ice as f32,
+                    fire: m.fire() as f32,
+                }
+            }),
+            home: self.home_view(camera),
             pulls: self
                 .sky
                 .pulls
@@ -476,6 +568,29 @@ impl PlanetWorld {
                 .map(|s| (s.towards.as_vec3(), s.size as f32))
                 .collect(),
         }
+    }
+
+    /// The planet, for drawing: below us, or a portrait in the sky.
+    fn home_view(&self, camera: WorldPos) -> tc_render::HomeView {
+        let mut view = tc_render::HomeView {
+            center: WorldPos(DVec3::ZERO),
+            radius: self.home_radius as f32,
+            right: glam::Vec3::ZERO,
+            up: glam::Vec3::ZERO,
+            lit: 0.0,
+        };
+        if let Some(home) = self.home {
+            let to = home.center - camera.0;
+            let half = crate::away::half_angle(self.home_radius, to.length()).tan();
+            // The same axes as the view that the portrait is painted by.
+            let right = to.normalize().cross(DVec3::Y).normalize();
+            let up = right.cross(to.normalize());
+            view.center = WorldPos(home.center);
+            view.right = (right / half).as_vec3();
+            view.up = (up / half).as_vec3();
+            view.lit = home.lit as f32;
+        }
+        view
     }
 
     /// The wind along the ground at a place, in m/s.
@@ -580,6 +695,12 @@ impl PlanetWorld {
 
     /// Wind at a place, and the nearest storm, in words.
     pub fn weather_note(&self, pos: WorldPos) -> String {
+        if self.moon.is_some() {
+            return format!(
+                "No air, no weather. Things weigh {:.0}% of what they do at home",
+                100.0 * self.planet.gravity / self.heavens.settings.gravity
+            );
+        }
         let up = pos.0.normalize();
         let storms = self.weather.storms(self.clock);
         let wind = self.weather.wind(up, &storms);
@@ -628,6 +749,18 @@ impl PlanetWorld {
     pub fn biome(&self, pos: WorldPos) -> String {
         use tc_worldgen::biome;
         let up = pos.0.normalize();
+        if let Some(land) = self.planet.moon_land() {
+            let inside = (0..7).rev().any(|size| {
+                land.craters(up, size)
+                    .any(|c| up.distance(c.middle) < c.size * 0.9 && c.fresh > 0.3)
+            });
+            let ground = if land.plains(up) > 0.5 {
+                "dark plain of old lava"
+            } else {
+                "bright highland of dust"
+            };
+            return format!("{ground}{}", if inside { ", inside a crater" } else { "" });
+        }
         let height = self.height(up, self.finest());
         if height < self.tide(up) {
             return "Sea".into();
