@@ -121,6 +121,65 @@ tests.
 - Phosphorescence is left out: it is not known from plants or fungi.
 - Nothing here stands in the world.
 
+## Branch `plant-lab`: the evolution lab, a page that runs without end
+
+Asked for by the owner on 24 December 2026: "open pandora's box on
+evolution. make a standalone app for it rq so we can test the evolutionary
+process for fungi and plants from their simplest form to their most
+complex. i want no upper limit on evolutionary timescale, and i want to see
+it go through those branches of development", and "see how other research
+models have simulated genuinely new branches of evolution before".
+
+**Looked up.**
+- Niklas (1994, 1997, 1999) let early land plants walk through a space of
+  branching forms, scored on four tasks at once: catching light, standing
+  up, spreading spores, and saving water. The forms on the peaks looked
+  like fossils, and the more tasks counted at once, the more different
+  good forms there were. So: score bodies on several real tasks that pull
+  against each other.
+- Tierra and Avida gave a burst of new kinds and then petered out. Taylor
+  (2015) and the reviews after it put the missing part in the ties between
+  organisms: they must be each other's surroundings, make new places to
+  live for one another, and chase one another.
+
+**Plan.** `tools/evolution-lab/index.html`, one file, nothing to install.
+This is selection on populations, which the sandbox did not have.
+
+| # | What |
+|---|---|
+| 1 | A strip of land from wet lowland to dry upland. Light comes from above, and the taller takes it from the shorter: height is an arms race, and shade is a place to live that trees make |
+| 2 | A plant is scored by what it earns (light, water, warmth, food from the soil) less what its body costs (stem, leaves, roots, defence). Kinds spread where they earn, and die where they do not |
+| 3 | Fungi are the other half: rotters turn litter into soil, and without one that can eat wood, wood piles up; partners feed roots; lichens make the first soil on bare rock; attackers go for whatever is common, and plants change their chemistry to shake them off. That chase has no end |
+| 4 | Inventions with prerequisites, for both; they change the rules a body lives by |
+| 5 | Time runs until stopped. Climate drifts, catastrophes come by chance or by button |
+| 6 | Shown: the land with what grows on it, the family tree as it grows, a clicked kind with its line of descent, and curves of kinds alive, height and complexity |
+
+**Done when:** it runs for thousands of million years without error in a
+browser, the same seed gives the same history, and a run shows whether
+complexity keeps rising or flattens.
+
+**Result,** first version.
+
+| Asked | Found |
+|---|---|
+| Does it run without end? | 3,000 million years in 68 seconds in a headless browser, no error. Dead twigs are dropped and dead ancestors that neither forked nor invented are folded away, so memory stays level (about 1,500 kinds kept) |
+| The same seed, the same history? | Yes; another seed, another history |
+| Does a forest arise by itself? | Yes. Seed 1: 60 cm at 150 million years, 8 m at 500, 34 m at 3,000, in storeys: a canopy, small trees beneath, a ground layer. Nothing says that trees should exist; taking light from the shorter does it |
+| Does complexity keep rising? | No. The most inventions in one plant plus one fungus reached 14 by 500 million years and stayed between 13 and 20 of 33 to 3,000. It flattens |
+
+**Weak.**
+- The rates were set by trial until life got going and forests came in a
+  few hundred million years. They are not measured from anything.
+- The count of kinds sits at the ceiling of 70 and 45 that keeps the page
+  fast; it says nothing.
+- Fungi mostly stay crusts a few millimetres high. Their fruit has too
+  little to gain.
+- The dry quarter of the land stays bare for very long.
+- The family tree is hard to read: long lines from the deep past, and a
+  thicket at the present.
+- Complexity is a count of inventions from a list that was written by
+  hand. That is the ceiling.
+
 ## Branch `plant-lab`: giants, odd fungi, odd plants
 
 Asked for by the owner on 24 December 2026, one after another: "account for

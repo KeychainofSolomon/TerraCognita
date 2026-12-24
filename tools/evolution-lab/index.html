@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Evolution lab</title>
+<style>
+  body { background:#17140f; color:#d9cfb8; font:13px/1.4 Georgia,serif; margin:14px; }
+  h1 { font-size:20px; margin:0 12px 0 0; display:inline; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
+  button, input, select { background:#2a241b; color:#e6dcc2; border:1px solid #5a4f3a; border-radius:4px; padding:3px 8px; font:inherit; }
+  button:hover { background:#3a3226; cursor:pointer; }
+  input[type=number] { width:70px; }
+  canvas { image-rendering:pixelated; background:#100e0a; border-radius:5px; display:block; }
+  .cols { display:flex; gap:12px; align-items:flex-start; }
+  .side { width:330px; flex:none; }
+  .box { background:#211c15; border-radius:5px; padding:8px 10px; margin-bottom:10px; }
+  .box h2 { font-size:13px; margin:0 0 4px; color:#b9ab86; }
+  #tree-wrap { max-height:520px; overflow:auto; border-radius:5px; }
+  #log div { color:#a89c80; font-size:12px; }
+  #log b { color:#e8d27a; font-weight:normal; }
+  .dim { color:#8a7f66; }
+  #clock { font-size:16px; color:#e6dcc2; min-width:230px; }
+  .anc { display:flex; flex-wrap:wrap; gap:4px; align-items:flex-end; }
+  .anc figure { margin:0; text-align:center; font-size:10px; color:#8a7f66; cursor:pointer; }
+  p.note { max-width:1100px; color:#8a7f66; font-size:12px; }
+</style>
+<div class="bar">
+  <h1>Evolution lab</h1>
+  <button id="play">Pause</button>
+  <label>Speed <input id="speed" type="range" min="1" max="200" value="12"></label>
+  <label>Seed <input id="seed" type="number" value="1"></label>
+  <button id="restart">Start again</button>
+  <span class="dim">Strike it with:</span>
+  <button data-hit="impact">an impact</button>
+  <button data-hit="ice">an ice age</button>
+  <button data-hit="drought">a drought</button>
+  <label><input id="chance" type="checkbox" checked> catastrophes by chance</label>
+  <span id="clock"></span>
+</div>
+<div class="cols">
+  <div>
+    <canvas id="land" width="1104" height="400"></canvas>
+    <div class="dim" style="display:flex;justify-content:space-between;width:1104px"><span>wet, warm lowland</span><span>height is drawn so that each step up is ten times taller: 1 cm, 10 cm, 1 m, 10 m, 100 m</span><span>dry, cool upland</span></div>
+    <canvas id="curves" width="1104" height="150" style="margin-top:8px"></canvas>
+    <div class="box" style="margin-top:8px"><h2>The family tree <span class="dim">(left is long ago; plants green, fungi orange; bright lines are alive; click a line)</span></h2>
+      <div id="tree-wrap"><canvas id="tree" width="1084" height="300"></canvas></div></div>
+  </div>
+  <div class="side">
+    <div class="box"><h2>Chosen kind</h2><canvas id="portrait" width="96" height="144" style="width:192px;height:288px;float:right"></canvas><div id="chosen" class="dim">Click a plant on the land or a line in the tree.</div><div style="clear:both"></div>
+      <h2 style="margin-top:6px">Its line of descent</h2><div id="line" class="anc"></div></div>
+    <div class="box"><h2>What happened</h2><div id="log"></div></div>
+  </div>
+</div>
+<p class="note">What this is: selection on populations. A kind spreads where its body earns more than it costs, and dies where it does not. Nothing here says which plants should exist. The drawings are this page's own and are simpler than the engine's plants. What it is not: endless in the strict sense. The list of inventions is finite, so the complexity curve must flatten once all are found; what does not end is the chase between attackers and the chemistry of their hosts, the turnover of kinds, and the reshuffling after each catastrophe.</p>
+<script>
+"use strict";
+// ------------------------------------------------------------------ chance
+function dice(seed) {
+  let a = seed >>> 0;
+  return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+let roll;
+const gauss = () => (roll() + roll() + roll() + roll() - 2) * 0.87;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const pick = list => list[Math.floor(roll() * list.length)];
+
+// ------------------------------------------------------------- inventions
+// Each: name, what it needs first, and the chance weight that a child finds it.
+const PLANT = [
+  ["a skin against drying", [], 1.0],             // 0 cuticle
+  ["upright stems with pipes", [0], 0.8],         // 1 vascular
+  ["roots", [1], 0.8],                            // 2
+  ["true leaves", [1], 0.8],                      // 3
+  ["wood", [1], 0.5],                             // 4
+  ["seeds", [2, 4], 0.4],                         // 5
+  ["pipes that lift water very high", [4, 3], 0.4], // 6
+  ["flowers", [5], 0.35],                         // 7
+  ["fruit that animals carry", [7], 0.4],         // 8
+  ["shedding leaves in hard seasons", [3], 0.4],  // 9
+  ["water stored in flesh", [0, 1], 0.3],         // 10
+  ["a hot-sun way of feeding", [3, 5], 0.25],     // 11
+  ["making its own soil food", [2], 0.25],        // 12
+  ["climbing on others", [1], 0.3],               // 13
+  ["living on the boughs of others", [5], 0.25],  // 14
+  ["living off fungi, no green", [2], 0.15],      // 15
+  ["trapping insects", [3], 0.15],                // 16
+  ["a coat of wax", [0], 0.3],                    // 17
+  ["red screening pigment", [0], 0.3],            // 18
+  ["poisons and resin", [1], 0.35],               // 19
+];
+const FUNGUS = [
+  ["a stalk", [], 0.8],                           // 0
+  ["a cap", [0], 0.7],                            // 1
+  ["gills", [1], 0.5],                            // 2
+  ["eating wood", [], 0.35],                      // 3
+  ["shelves that last for years", [3], 0.5],      // 4
+  ["a ball that bursts", [], 0.4],                // 5
+  ["a smell that draws flies", [0], 0.3],         // 6
+  ["light of its own", [1], 0.15],                // 7
+  ["an alga within", [], 0.3],                    // 8  -> lichen
+  ["feeding roots for sugar", [], 0.35],          // 9  -> partner
+  ["attacking the living", [], 0.35],             // 10 -> attacker
+  ["flesh that lasts", [0], 0.12],                // 11 giant
+  ["fruit below ground", [9], 0.2],               // 12 truffle
+];
+const has = (k, i) => (k.inv & (1 << i)) !== 0;
+const count = k => { let n = 0, v = k.inv; while (v) { n += v & 1; v >>>= 1; } return n; };
+
+// ------------------------------------------------------------------- world
+const N = 46, STEP = 0.1;   // sites; million years a step
+let firsts, marks, W, kinds, alive, nextId, clock, soil, litter, deadwood, coal, cold, dry, curves, logs, chosen, running = true, sprites;
+
+const ONS = ["b","d","f","g","h","k","l","m","n","r","s","t","v","th","sh","br","z","p"], VOW = ["a","e","i","o","u","ae","ia","ou"], END = ["","","n","l","r","s","th","m"];
+const syll = end => pick(ONS) + pick(VOW) + (end ? pick(END) : "");
+const cap = s => s[0].toUpperCase() + s.slice(1);
+
+function kind(base) {
+  const k = Object.assign({ id: nextId++, born: clock, died: null, kids: 0, a: new Float32Array(N), total: 0 }, base);
+  kinds.set(k.id, k); alive.push(k); return k;
+}
+function start(seed) {
+  roll = dice(seed * 7919 + 13);
+  kinds = new Map(); alive = []; nextId = 1; clock = 0; coal = 0; cold = 0; dry = 0; chosen = null;
+  soil = new Float32Array(N).fill(0.05); litter = new Float32Array(N); deadwood = new Float32Array(N);
+  curves = []; logs = []; sprites = new Map(); firsts = new Set(); marks = [0.1, 1, 10, 30, 60, 100];
+  const p = kind({ plant: true, parent: 0, name: cap(syll(true)), fam: 0, inv: 0,
+    g: { h: 0.004, leaf: 0.5, sigma: 0.2, thick: 0.1, root: 0.2, topt: 20, crown: 0.6, def: 0.1, br: 2, ang: 0.5, c: [0, 0, 0, 0] } });
+  for (let x = 0; x < 4; x++) p.a[x] = 0.2;
+  const f = kind({ plant: false, parent: 0, name: cap(syll(true)), fam: 0, inv: 0, mode: "rot",
+    g: { fh: 0.004, wide: 1, dryok: 0.2, topt: 20, c: [0, 0, 0, 0], hue: 30 } });
+  for (let x = 0; x < 4; x++) f.a[x] = 0.1;
+  say("Life reaches the land: a green film, <b>" + p.name + "</b>, and a rotting crust, <b>" + f.name + "</b>");
+}
+function say(text) { logs.unshift([clock, text]); if (logs.length > 40) logs.pop(); }
+
+// What the land is like at a site.
+function wet(x) { return clamp(1.0 - 0.92 * x / (N - 1) - dry + 0.05 * Math.sin(clock * 0.03 + x), 0.03, 1); }
+function warm(x) { return 25 - 17 * x / (N - 1) - cold - Math.min(6, coal * 0.02) + 2.5 * Math.sin(clock * 0.011); }
+// The tallest a plant's inventions let it stand, in metres.
+function tallest(k) { return has(k, 6) ? 110 : has(k, 4) ? 38 : has(k, 1) ? 1.8 : 0.03; }
+function stem_cost(k) { const h = k.g.h; return has(k, 4) ? 0.03 * Math.pow(h, 0.72) : 0.09 * Math.pow(h, 1.15); }
+
+function step() {
+  clock += STEP;
+  const plants = alive.filter(k => k.plant), fungi = alive.filter(k => !k.plant);
+  const extra = new Map();           // deaths by attackers, per plant
+  for (let x = 0; x < N; x++) {
+    const w = wet(x), t = warm(x);
+    // ---- plants at this site, tallest first
+    const here = plants.filter(k => k.a[x] > 1e-6).sort((p, q) => q.g.h - p.g.h || p.id - q.id);
+    let tree_top = 0, cover = 0, partners = 0, rotters = 0;
+    for (const f of fungi) { if (f.mode === "partner") partners += f.a[x]; if (f.mode === "rot") rotters += f.a[x]; }
+    for (const k of here) if (k.g.h > 3 && k.a[x] > 0.05) tree_top = Math.max(tree_top, k.g.h);
+    let light = 1;
+    const shade_at = [];               // light under each, for those that ride on others
+    for (const k of here) {
+      const g = k.g, a = k.a[x];
+      let mine = light;
+      if (has(k, 13) && tree_top > g.h) mine = Math.max(mine, 0.7);      // climbers reach the top
+      if (has(k, 14) && tree_top > 3) mine = Math.max(mine, 0.45);       // on the boughs
+      // earning
+      const pmax = (1 - 0.55 * g.sigma) * (1 - 0.35 * g.thick) * (has(k, 10) ? 0.6 : 1) * (has(k, 11) && t > 21 && mine > 0.6 ? 1.35 : 1);
+      const half = 0.03 + 0.45 * (1 - g.sigma);
+      let earn = pmax * mine / (mine + half);
+      const need = g.leaf * (1 - 0.6 * g.thick) * (has(k, 17) ? 0.8 : 1) * (has(k, 10) ? 0.3 : 1) * (0.5 + 0.5 * mine);
+      const reach = (has(k, 2) ? 0.5 + 1.6 * g.root : 0.42) * (1 + 1.5 * Math.min(1, partners));
+      let water = Math.min(1, 3.2 * w * reach / (need + 0.05));
+      if (!has(k, 0) && w < 0.75) water *= 0.08;
+      if (has(k, 14)) water = Math.min(water, w > 0.55 ? 0.9 : 0.2);
+      const width = has(k, 9) ? 14 : 8.5;
+      const heat = Math.exp(-Math.pow((t - g.topt) / width, 2));
+      let food = 0.45 + 0.55 * soil[x];
+      if (has(k, 12)) food = Math.max(food, 0.75);
+      if (has(k, 16) && w > 0.6) food = Math.max(food, 0.65);
+      if (has(k, 14)) food = 0.55;
+      let gain = 2 * earn * g.leaf * water * heat * food;
+      if (has(k, 15)) gain = 2.2 * Math.min(1, partners * 3) * heat * (light < 0.5 ? 1 : 0.3);   // no green: fed by fungi, in shade
+      if (!has(k, 5) && w < 0.55) gain *= 0.25;                      // spores need a film of water
+      if (has(k, 18)) gain *= (t < 6 || (mine > 0.8 && w < 0.35)) ? 1.12 : 0.9;   // the screen pays in cold, and in hard light on dry ground   // the screen pays in hard light and cold
+      const rides = (has(k, 13) && tree_top > g.h) || has(k, 14);
+      const cost = 0.07 * g.leaf * (1 + 0.8 * g.thick) + 0.09 * g.root + (rides ? 0.05 : stem_cost(k))
+        + 0.06 * g.def * (has(k, 19) ? 0.6 : 1) + 0.004 * count(k) + (has(k, 9) ? 0.03 : 0) + (has(k, 12) ? 0.05 : 0) + 0.03 * Math.min(1, partners);
+      let r = gain - cost;
+      r = r > 0 ? 0.3 * r / (r + 0.3) : Math.max(-0.5, r);
+      if (has(k, 7)) r += 0.05 * (1 - a);                             // flowers find a mate when rare
+      // crowding by those of like height
+      let crowd = 0;
+      for (const o of here) { const q = o.g.h / g.h; if (q > 0.5 && q < 2) crowd += o.a[x] * o.g.crown; }
+      const eaten = 0.02 * (1 - g.def * (has(k, 19) ? 1 : 0.6)) * (0.3 + 0.7 * (1 - g.thick));
+      const death = 0.02 + eaten + (extra.get(k.id + ":" + x) || 0);
+      k.r = r;
+      const da = a * ((r > 0 ? r * (1 - crowd) : r) - death) * 1.0;
+      shade_at.push([k, da]);
+      light *= Math.exp(-1.2 * g.leaf * a * g.crown);
+      cover += a * g.crown;
+      litter[x] += a * g.leaf * 0.02;
+      if (g.h > 0.5) deadwood[x] += a * Math.pow(g.h, 0.6) * 0.004 * (has(k, 4) ? 1 : 0.2);
+    }
+    // ---- fungi at this site
+    let rot_crowd = 0, by_mode = {};
+    for (const f of fungi) if (f.a[x] > 1e-6) by_mode[f.mode] = (by_mode[f.mode] || 0) + f.a[x];
+    for (const f of fungi) {
+      const a = f.a[x]; if (a <= 1e-6) continue;
+      const g = f.g, heat = Math.exp(-Math.pow((t - g.topt) / 11, 2));
+      const damp = Math.min(1, (w + g.dryok) / 0.7);
+      let r = 0;
+      if (f.mode === "rot") {
+        const meal = litter[x] + deadwood[x] * (has(f, 3) ? 1 : 0.03);
+        const still = light < 0.4 ? 1 : 0.6;         // under a canopy there is no wind for spores
+        const carry = 1 + (has(f, 0) ? 0.3 : 0) + (has(f, 1) ? 0.2 : 0) + (has(f, 2) ? 0.2 : 0) + 0.08 * Math.log10(g.fh / 0.004) - 0.03 * Math.pow(g.fh, 0.7)
+          + (has(f, 6) && still === 1 ? 0.25 : 0) + (has(f, 7) && still === 1 && w > 0.5 ? 0.2 : 0) + (has(f, 5) && w < 0.5 ? 0.25 : 0) + (has(f, 4) && deadwood[x] > 0.2 ? 0.25 : 0);
+        r = 0.7 * meal / (meal + 0.4) * damp * heat * carry - 0.10 - 0.004 * count(f);
+        const ate = a * 0.25 * damp;
+        const from_litter = Math.min(litter[x], ate), from_wood = has(f, 3) ? Math.min(deadwood[x], ate * 0.5) : 0;
+        litter[x] -= from_litter; deadwood[x] -= from_wood;
+        soil[x] = Math.min(1, soil[x] + (from_litter + from_wood) * 0.5);
+      } else if (f.mode === "lichen") {
+        r = 0.22 * Math.max(0, 1 - cover) * Math.min(1, (w + 0.45)) * Math.exp(-Math.pow((t - g.topt) / 16, 2)) - 0.05;
+        soil[x] = Math.min(1, soil[x] + a * 0.004);
+      } else if (f.mode === "partner") {
+        let hosts = 0; for (const k of here) if (has(k, 2)) hosts += k.a[x];
+        r = 0.55 * hosts / (hosts + 0.3) * heat * (has(f, 12) ? 1.15 : 1) * (1 + 0.05 * Math.log10(g.fh / 0.004)) - 0.09 - 0.004 * count(f);
+      } else {                                         // attacker: goes for whatever matches its chemistry
+        let hosts = 0;
+        for (const k of here) {
+          let d = 0; for (let i = 0; i < 4; i++) d += (k.g.c[i] - g.c[i]) ** 2;
+          const fit = Math.exp(-d / 0.06) * (1 - 0.5 * k.g.def);
+          hosts += k.a[x] * fit;
+          if (fit > 0.02) { const key = k.id + ":" + x; extra.set(key, (extra.get(key) || 0) + 0.9 * a * fit); }
+        }
+        r = 1.1 * hosts / (hosts + 0.25) * heat * damp - 0.12;
+      }
+      const crowd = (by_mode[f.mode] || 0);
+      f.a[x] = Math.max(0, a + a * (r > 0 ? r * (1 - crowd) : r));
+    }
+    for (const [k, da] of shade_at) k.a[x] = clamp(k.a[x] + da, 0, 1.5);
+    // what is not eaten is buried
+    const buried = deadwood[x] * 0.01; deadwood[x] -= buried; coal += buried;
+    litter[x] *= 0.97; soil[x] *= 0.995;
+  }
+  coal *= 0.9995;
+  // ---- spreading to neighbouring ground, and counting
+  for (const k of alive) {
+    const far = k.plant ? 1 + (has(k, 8) ? 3 : 0) + (has(k, 5) ? 1 : 0) + (k.g.h > 8 ? 1 : 0) : 2 + (has(k, 0) ? 1 : 0) + (has(k, 2) ? 1 : 0);
+    let total = 0; const src = Array.from(k.a);
+    for (let x = 0; x < N; x++) {
+      total += src[x];
+      if (src[x] > 0.02) for (let d = -far; d <= far; d++) { const y = x + d; if (d && y >= 0 && y < N && k.a[y] < 3e-4) k.a[y] = 3e-4; }
+    }
+    k.total = total;
+  }
+  // ---- dying out
+  for (const k of alive) if (k.total < 2e-3) { k.died = clock; k.a = null; if (count(k) >= 3 || clock - k.born > 20) saidDeath(k); }
+  alive = alive.filter(k => k.died === null);
+  if (!alive.some(k => k.plant) || !alive.some(k => !k.plant)) reseed();
+  // ---- children
+  for (const k of alive.slice()) if (roll() < 0.05 * Math.min(1.5, k.total) + 0.004) child(k);
+  for (const plantly of [true, false]) {
+    const set = alive.filter(k => k.plant === plantly), most = plantly ? 70 : 45;
+    if (set.length > most) { set.sort((a, b) => a.total - b.total); for (const k of set.slice(0, set.length - most)) { k.died = clock; k.a = null; } alive = alive.filter(k => k.died === null); }
+  }
+  // ---- chance
+  if (document.getElementById("chance").checked && roll() < STEP / 180) strike(pick(["impact", "ice", "drought"]));
+  cold *= 0.985; dry *= 0.985;
+  if (Math.round(clock / STEP) % 10 === 0) record();
+  if (Math.round(clock / STEP) % 100 === 0) prune();
+}
+function saidDeath(k) { if (roll() < 0.15) say("<span class=dim>" + k.name + " dies out after " + (clock - k.born).toFixed(0) + " million years</span>"); }
+function reseed() {   // nothing must end a run: life comes back from what survives in the sea
+  if (!alive.some(k => k.plant)) { const p = kind({ plant: true, parent: 0, name: cap(syll(true)), fam: nextId, inv: 0, g: { h: 0.004, leaf: 0.5, sigma: 0.2, thick: 0.1, root: 0.2, topt: warm(0), crown: 0.6, def: 0.1, br: 2, ang: 0.5, c: [0, 0, 0, 0] } }); p.a[0] = p.a[1] = 0.2; say("The land is bare. A green film comes ashore again: <b>" + p.name + "</b>"); }
+  if (!alive.some(k => !k.plant)) { const f = kind({ plant: false, parent: 0, name: cap(syll(true)), fam: nextId, inv: 0, mode: "rot", g: { fh: 0.004, wide: 1, dryok: 0.2, topt: warm(0), c: [0, 0, 0, 0], hue: 30 } }); f.a[0] = f.a[1] = 0.1; }
+}
+
+function child(from) {
+  const g = JSON.parse(JSON.stringify(from.g));
+  let inv = from.inv, found = -1;
+  const table = from.plant ? PLANT : FUNGUS;
+  if (roll() < 0.3) {
+    const open = table.map((row, i) => i).filter(i => !(inv & 1 << i) && table[i][1].every(n => inv & 1 << n) && roll() < table[i][2]);
+    if (open.length) { found = pick(open); inv |= 1 << found; }
+  } else if (roll() < 0.01 && inv) {   // something is lost again
+    const got = table.map((row, i) => i).filter(i => inv & 1 << i && !table.some((row, j) => inv & 1 << j && row[1].includes(i)));
+    if (got.length) inv &= ~(1 << pick(got));
+  }
+  let mode = from.mode;
+  const nudge = (key, low, high, by, log) => {
+    if (roll() < 0.45) g[key] = log ? clamp(g[key] * Math.exp(gauss() * by), low, high) : clamp(g[key] + gauss() * by * (high - low), low, high);
+  };
+  for (let i = 0; i < 4; i++) g.c[i] += gauss() * 0.12;
+  g.topt = clamp(g.topt + gauss() * 2.5, -8, 32);
+  const k = { plant: from.plant, parent: from.id, inv, g, mode };
+  if (from.plant) {
+    nudge("leaf", 0.1, has(k, 3) ? 6 : 1.2, 0.3, true); nudge("sigma", 0, 1, 0.15); nudge("thick", 0, 1, 0.15); nudge("root", 0, 1, 0.15);
+    nudge("crown", 0.25, 1.4, 0.15); nudge("def", 0, 1, 0.15); nudge("ang", 0.15, 1.2, 0.15);
+    if (roll() < 0.2) g.br = clamp(g.br + (roll() < 0.5 ? -1 : 1), 1, 4);
+    g.leaf = Math.min(g.leaf, has(k, 3) ? 6 : 1.2);
+    g.h = g.h * Math.exp(gauss() * 0.5);
+    g.h = clamp(g.h, 0.002, tallest(k));
+  } else {
+    nudge("fh", 0.003, has(k, 11) ? 30 : has(k, 0) ? 0.5 : 0.03, 0.4, true); nudge("wide", 0.3, 2.5, 0.2); nudge("dryok", 0, 0.6, 0.2);
+    g.fh = clamp(g.fh, 0.003, has(k, 11) ? 30 : has(k, 0) ? 0.5 : 0.03);
+    if (roll() < 0.3) g.hue = (g.hue + gauss() * 40 + 360) % 360;
+    if (found === 8) k.mode = "lichen"; if (found === 9) k.mode = "partner"; if (found === 10) k.mode = "attacker";
+    if (k.mode === "attacker" && found === 10) {   // it starts on what is commonest
+      const host = alive.filter(q => q.plant).sort((a, b) => b.total - a.total)[0]; if (host) g.c = host.g.c.slice();
+    }
+  }
+  // A new invention comes with a first use of it.
+  if (from.plant && found >= 0) {
+    if (found === 1) g.h = Math.max(g.h, 0.03) * 2;
+    if (found === 2) g.root = Math.min(1, g.root + 0.25);
+    if (found === 3) g.leaf = Math.min(6, g.leaf * 2);
+    if (found === 4 || found === 6) g.h = Math.min(tallest(k), g.h * 3);
+    if (found === 10) { g.thick = Math.min(1, g.thick + 0.3); g.leaf = Math.min(g.leaf, 1.2); }
+    if (found === 15) g.sigma = 0.9;
+  }
+  const baby = kind(k);
+  baby.fam = found >= 0 ? baby.id : from.fam;
+  baby.name = (found >= 0 ? cap(syll(false)) : from.name.split("-")[0]) + "-" + syll(true);
+  baby.found = found;
+  from.kids++;
+  // It starts where its parent does best.
+  let best = 0; for (let x = 1; x < N; x++) if (from.a[x] > from.a[best]) best = x;
+  for (let d = -1; d <= 1; d++) { const x = best + d; if (x >= 0 && x < N) { const share = from.a[x] * 0.1; baby.a[x] = share + 1e-3; from.a[x] -= share; } }
+  // And it is tried on ground just past where its parent lives: the edge is where something new pays.
+  let edge = best; while (edge < N - 1 && from.a[edge] > 0.03) edge++;
+  for (const x of [edge, Math.min(N - 1, edge + 1), Math.floor(roll() * N)]) baby.a[x] = Math.max(baby.a[x], 0.01);
+  if (found >= 0) {
+    const key = (from.plant ? "p" : "f") + found;
+    if (!firsts.has(key)) { firsts.add(key); say("<b>" + baby.name + "</b>, a " + (from.plant ? "plant" : "fungus") + ", is the first to invent <b>" + table[found][0] + "</b>"); }
+  }
+}
+
+function strike(what) {
+  if (what === "impact") {
+    for (const k of alive) { const keep = k.plant ? (k.g.h > 3 ? 0.02 : 0.25) : 0.6; for (let x = 0; x < N; x++) k.a[x] *= keep * (0.5 + roll()); }
+    for (let x = 0; x < N; x++) { deadwood[x] += 0.6; litter[x] += 0.5; }
+    cold += 7; say("<b style='color:#d0604c'>An impact.</b> Dark and cold; what stood tall is dead wood now");
+  } else if (what === "ice") { cold += 12; say("<b style='color:#7fb6d9'>An ice age begins</b>"); }
+  else { dry += 0.35; say("<b style='color:#d9a94c'>A long drought begins</b>"); }
+}
+
+// Extinct twigs that left nothing are dropped, so that a run can go on for ever.
+function prune() {
+  const keep = new Set();
+  for (const k of alive) { let p = k; while (p && !keep.has(p.id)) { keep.add(p.id); p = kinds.get(p.parent); } }
+  for (const [id, k] of kinds) if (!keep.has(id) && clock - k.died > 25) { kinds.delete(id); sprites.delete(id); }
+  // A dead ancestor that neither forked nor invented needs no row: its child takes its place.
+  let cut = true;
+  while (cut) {
+    cut = false;
+    const kids = new Map();
+    for (const k of kinds.values()) kids.set(k.parent, (kids.get(k.parent) || 0) + 1);
+    for (const [id, k] of kinds) {
+      if (k.died === null || k.found >= 0 || !kinds.has(k.parent) || kids.get(id) !== 1 || clock - k.died < 25) continue;
+      for (const q of kinds.values()) if (q.parent === id) { q.parent = k.parent; break; }
+      kinds.delete(id); sprites.delete(id); cut = true;
+    }
+  }
+}
+function record() {
+  const plants = alive.filter(k => k.plant), fungi = alive.filter(k => !k.plant);
+  const most = list => list.reduce((m, k) => Math.max(m, count(k)), 0);
+  const mean = list => list.length ? list.reduce((m, k) => m + count(k), 0) / list.length : 0;
+  curves.push({ t: clock, plants: plants.length, fungi: fungi.length, tall: plants.reduce((m, k) => Math.max(m, k.total > 0.05 ? k.g.h : 0), 0.004),
+    most: most(plants) + most(fungi), mean: mean(plants) + mean(fungi), temp: warm(N >> 1) });
+  if (curves.length > 2200) curves = curves.filter((c, i) => i % 2 === 0);
+  const top = curves[curves.length - 1].tall;
+  while (marks.length && top >= marks[0]) say("Something stands <b>" + size(marks.shift()) + "</b> tall for the first time");
+}
+
+// ----------------------------------------------------------------- drawing
+function leaf_colour(k) {
+  const g = k.g;
+  if (has(k, 15)) return [225, 215, 205];
+  let rgb = [62 + 60 * g.thick, 128 + 30 * (1 - g.sigma) - 30 * g.thick, 52 + 30 * g.thick];
+  if (g.sigma > 0.6) rgb = [rgb[0] * 0.7, rgb[1] * 0.75, rgb[2] * 0.8];
+  if (has(k, 17) && !has(k, 18)) rgb = [rgb[0] * 0.75, rgb[1] * 0.95, rgb[2] * 1.7];
+  if (has(k, 18)) rgb = [rgb[0] * 1.9, rgb[1] * 0.6, rgb[2] * 0.7];
+  return rgb.map(v => clamp(Math.round(v), 0, 255));
+}
+const css = rgb => "rgb(" + rgb.join(",") + ")";
+// A kind's picture, 48 by 72, standing on the bottom edge.
+function sprite(k) {
+  let s = sprites.get(k.id); if (s) return s;
+  s = document.createElement("canvas"); s.width = 48; s.height = 72;
+  const c = s.getContext("2d"), r = dice(k.id * 977 + 5), mid = 24, base = 71;
+  if (k.plant) {
+    const g = k.g, green = css(leaf_colour(k)), bark = has(k, 4) ? "#5b4636" : green;
+    if (!has(k, 1)) { c.fillStyle = green; for (let i = 0; i < 26; i++) c.fillRect(8 + r() * 32, base - 1 - r() * 3, 3, 2); }
+    else if (has(k, 10) && g.leaf < 1.5) {          // flesh, no leaves
+      c.fillStyle = green; const arms = g.br;
+      c.fillRect(mid - 3, 14, 6, base - 14);
+      for (let i = 1; i < arms; i++) { const side = i % 2 ? -1 : 1, y = 30 + i * 9; c.fillRect(mid + side * 3, y, side * 8, 4); c.fillRect(mid + side * 9, y - 14, 4, 16); }
+    } else {
+      const depth = has(k, 3) ? clamp(2 + Math.round(g.br * 0.8), 2, 4) : 2;
+      const bare = has(k, 4) ? 0.25 + 0.3 * (1 - g.crown / 1.4) : 0.12;
+      const twig = (x, y, len, ang, d, wide) => {
+        const x2 = x + Math.sin(ang) * len, y2 = y - Math.cos(ang) * len;
+        c.strokeStyle = bark; c.lineWidth = Math.max(1, wide); c.beginPath(); c.moveTo(x, y); c.lineTo(x2, y2); c.stroke();
+        if (d === 0) {
+          c.fillStyle = green;
+          if (!has(k, 3)) c.fillRect(x2 - 1, y2 - 2, 3, 3);
+          else if (g.thick > 0.6) for (let i = 0; i < 5; i++) c.fillRect(x2 - 4 + r() * 8, y2 - 3 + r() * 5, 1, 3);
+          else { const size = 4 + g.leaf * 1.6; c.fillRect(x2 - size / 2, y2 - size / 2, size, size * 0.8); c.fillStyle = '#00000030'; c.fillRect(x2 - size / 2, y2 + size * 0.2, size, size * 0.2); }
+          if (has(k, 7) && r() < 0.4) { c.fillStyle = "hsl(" + ((k.fam * 47) % 360) + ",75%,70%)"; c.fillRect(x2 - 1, y2 - 1, 2, 2); }
+          return;
+        }
+        for (let i = 0; i < g.br + (d === depth - 1 ? 0 : 0); i++) {
+          const spread = g.br === 1 ? (r() - 0.5) * 0.3 : (i / (g.br - 1) - 0.5) * 2 * g.ang;
+          twig(x2, y2, len * 0.68, ang + spread + (r() - 0.5) * 0.25, d - 1, wide * 0.6);
+        }
+      };
+      const trunk = 66 * bare;
+      c.strokeStyle = bark; c.lineWidth = has(k, 4) ? 3 : 1.5; c.beginPath(); c.moveTo(mid, base); c.lineTo(mid, base - trunk); c.stroke();
+      if (has(k, 13)) { c.strokeStyle = green; c.lineWidth = 1; c.beginPath(); for (let y = base; y > 6; y -= 4) c.lineTo(mid + Math.sin(y * 0.5) * 5, y); c.stroke(); }
+      twig(mid, base - trunk, (66 - trunk) * 0.42, 0, depth, has(k, 4) ? 2.4 : 1.2);
+    }
+  } else {
+    const g = k.g, body = "hsl(" + g.hue + "," + (k.mode === "lichen" ? 35 : 55) + "%," + (has(k, 7) ? 75 : 45) + "%)", pale = "#cfc4a8";
+    c.fillStyle = body;
+    if (k.mode === "lichen") { for (let i = 0; i < 30; i++) c.fillRect(6 + r() * 36, base - 2 - r() * (has(k, 0) ? 14 : 4), 3, 2); }
+    else if (has(k, 4)) { for (let i = 0; i < 4; i++) c.fillRect(mid - 2 - (i % 2 ? 0 : 14), 16 + i * 13, 16, 5); c.fillStyle = "#3a2e22"; c.fillRect(mid - 2, 6, 4, 66); }
+    else if (has(k, 5) && !has(k, 1)) { c.beginPath(); c.arc(mid, base - 14, 14, 0, 7); c.fill(); }
+    else if (!has(k, 0)) { c.fillRect(6, base - 3, 36, 3); }
+    else {
+      const wide = clamp(8 + 9 * g.wide, 8, 22);
+      c.fillStyle = pale; c.fillRect(mid - 2, 24, 4, base - 24);
+      c.fillStyle = body;
+      if (has(k, 1)) { c.beginPath(); c.ellipse(mid, 24, wide, 12, 0, Math.PI, 0); c.fill(); if (has(k, 2)) { c.fillStyle = "#00000055"; for (let x = -wide + 2; x < wide; x += 3) c.fillRect(mid + x, 24, 1, 3); } }
+      else c.fillRect(mid - 3, 14, 6, 12);
+      if (has(k, 6)) { c.strokeStyle = pale; c.beginPath(); c.moveTo(mid - 4, 28); c.lineTo(mid - 14, 60); c.moveTo(mid + 4, 28); c.lineTo(mid + 14, 60); c.stroke(); }
+    }
+    if (has(k, 7)) { c.globalCompositeOperation = "destination-over"; c.fillStyle = "rgba(110,255,170,0.25)"; c.beginPath(); c.arc(mid, 36, 23, 0, 7); c.fill(); c.globalCompositeOperation = "source-over"; }
+  }
+  sprites.set(k.id, s); return s;
+}
+const yOf = h => 4 + 62 * Math.max(0, Math.log10(h / 0.004));   // pixels over the ground
+let hits = [];
+function draw() {
+  const land = document.getElementById("land"), c = land.getContext("2d"), wide = land.width / N, ground = 330;
+  c.imageSmoothingEnabled = false; hits = [];
+  const sky = c.createLinearGradient(0, 0, 0, ground); const chill = clamp((warm(N >> 1) - 5) / 20, 0, 1);
+  sky.addColorStop(0, "rgb(" + Math.round(20 + 14 * chill) + "," + Math.round(26 + 10 * chill) + "," + Math.round(40 - 6 * chill) + ")"); sky.addColorStop(1, "#16130e");
+  c.fillStyle = sky; c.fillRect(0, 0, land.width, ground);
+  c.fillStyle = "#3b352a"; c.font = "10px Georgia";
+  for (const [h, label] of [[0.01, "1 cm"], [0.1, "10 cm"], [1, "1 m"], [10, "10 m"], [100, "100 m"]]) { const y = ground - yOf(h); c.fillRect(0, y, land.width, 1); c.fillText(label, 3, y - 2); }
+  for (let x = 0; x < N; x++) {
+    const w = wet(x), t = warm(x);
+    c.fillStyle = "rgb(" + Math.round(70 - 30 * soil[x] + 20 * (1 - w)) + "," + Math.round(56 - 18 * soil[x] + 8 * (1 - w)) + "," + Math.round(40 - 14 * soil[x]) + ")";
+    c.fillRect(x * wide, ground, wide + 1, 70);
+    if (t < 0) { c.fillStyle = "rgba(230,240,250," + clamp(-t / 10, 0.15, 0.8) + ")"; c.fillRect(x * wide, ground, wide + 1, 5); }
+    c.fillStyle = "#2b2118"; c.fillRect(x * wide, ground + 6, wide + 1, Math.min(14, deadwood[x] * 10));
+    c.fillStyle = "rgba(60,110,160," + (0.5 * w * w) + ")"; c.fillRect(x * wide, ground + 62, wide + 1, 8);
+    const here = alive.filter(k => k.a[x] > 0.03).sort((p, q) => q.a[x] - p.a[x]);
+    const plants = here.filter(k => k.plant).slice(0, 3).sort((p, q) => q.g.h - p.g.h), fungi = here.filter(k => !k.plant).slice(0, 2);
+    plants.forEach((k, i) => {
+      const tall = Math.max(5, yOf(k.g.h)), broad = clamp(tall * 0.66, 6, wide * 2.2), left = x * wide + wide / 2 - broad / 2 + (i - 1) * 3;
+      c.globalAlpha = clamp(0.35 + k.a[x] * 1.6, 0.35, 1); c.drawImage(sprite(k), left, ground - tall, broad, tall); c.globalAlpha = 1;
+      hits.push([left, ground - tall, broad, tall, k.id]);
+    });
+    fungi.forEach((k, i) => { const size = clamp(12 + 7 * Math.log10(k.g.fh / 0.004), 11, 34), left = x * wide + i * 11; c.drawImage(sprite(k), left, ground + 44 - size * 1.5 + 14, size, size * 1.5); hits.push([left, ground + 58 - size * 1.5, size, size * 1.5, k.id]); });
+  }
+  if (chosen && kinds.get(chosen) && kinds.get(chosen).a) { const k = kinds.get(chosen); c.fillStyle = "#e8d27a"; for (let x = 0; x < N; x++) if (k.a[x] > 0.01) c.fillRect(x * wide, ground + 72, wide, Math.min(8, 2 + k.a[x] * 8)); }
+  document.getElementById("clock").textContent = clock.toFixed(0) + " million years · " + alive.filter(k => k.plant).length + " plants, " + alive.filter(k => !k.plant).length + " fungi";
+  draw_curves(); draw_tree(); draw_side();
+}
+function draw_curves() {
+  const cv = document.getElementById("curves"), c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
+  if (curves.length < 2) return;
+  const t0 = curves[0].t, t1 = curves[curves.length - 1].t, X = t => 40 + (t - t0) / (t1 - t0 + 1e-9) * (cv.width - 50);
+  const lines = [["kinds of plant", "#5fae6b", p => p.plants / 70], ["kinds of fungus", "#d98a3c", p => p.fungi / 70],
+    ["tallest plant (each line ten times taller)", "#9fd0e8", p => Math.log10(p.tall / 0.004) / 4.6], ["most inventions in one plant plus one fungus", "#e8d27a", p => p.most / 33], ["mean inventions", "#a8904c", p => p.mean / 33]];
+  c.font = "11px Georgia";
+  lines.forEach(([name, colour, f], i) => {
+    c.strokeStyle = colour; c.lineWidth = 1.5; c.beginPath();
+    curves.forEach((p, j) => { const y = cv.height - 8 - clamp(f(p), 0, 1) * (cv.height - 30); j ? c.lineTo(X(p.t), y) : c.moveTo(X(p.t), y); }); c.stroke();
+    c.fillStyle = colour; c.fillText(name, 44 + i * 215, 12);
+  });
+  c.fillStyle = "#8a7f66"; c.fillText(t0.toFixed(0), 40, cv.height - 1); c.fillText(t1.toFixed(0) + " My", cv.width - 60, cv.height - 1);
+}
+let rows = [];
+function draw_tree() {
+  const cv = document.getElementById("tree");
+  const kids = new Map(); let roots = [];
+  for (const k of kinds.values()) { if (kinds.has(k.parent)) { if (!kids.has(k.parent)) kids.set(k.parent, []); kids.get(k.parent).push(k); } else roots.push(k); }
+  const order = []; const stack = roots.sort((a, b) => b.born - a.born);
+  while (stack.length) { const k = stack.pop(); order.push(k); const list = (kids.get(k.id) || []).sort((a, b) => b.born - a.born); for (const q of list) stack.push(q); }
+  const pitch = order.length > 220 ? 3 : order.length > 120 ? 5 : 8; const tall = Math.max(120, order.length * pitch + 24);
+  if (cv.height !== tall) cv.height = tall;
+  const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
+  const t0 = order.reduce((m, k) => Math.min(m, k.born), clock), X = t => 6 + (t - t0) / (clock - t0 + 1e-9) * (cv.width - 150);
+  const Y = new Map(); order.forEach((k, i) => Y.set(k.id, 14 + i * pitch)); rows = order.map(k => [Y.get(k.id), k.id]);
+  c.font = "10px Georgia";
+  for (const k of order) {
+    const y = Y.get(k.id), x0 = X(k.born), x1 = X(k.died === null ? clock : k.died), living = k.died === null;
+    const hue = k.plant ? 95 + (k.fam * 29) % 70 : 15 + (k.fam * 17) % 40;
+    c.strokeStyle = "hsl(" + hue + "," + (living ? 60 : 25) + "%," + (living ? 58 : 30) + "%)"; c.lineWidth = k.id === chosen ? 3 : living ? 1.6 : 1;
+    c.beginPath(); if (Y.has(k.parent)) { c.moveTo(x0, Y.get(k.parent)); c.lineTo(x0, y); } else c.moveTo(x0, y); c.lineTo(x1, y); c.stroke();
+    if (k.found >= 0 && pitch >= 3) { c.fillStyle = "#e8d27a"; c.fillRect(x0 - 1.5, y - 1.5, 3, 3); }
+    if (living && pitch >= 8) { c.fillStyle = k.id === chosen ? "#fff" : "#a89c80"; c.fillText(k.name, x1 + 4, y + 3); }
+  }
+}
+function words(k) {
+  if (!k.plant) {
+    const what = k.mode === "lichen" ? "lichen" : k.mode === "partner" ? "partner of roots" : k.mode === "attacker" ? "attacker of plants" : has(k, 3) ? "rotter of wood and litter" : "rotter of litter";
+    return what + ", fruit " + size(k.g.fh);
+  }
+  const g = k.g;
+  const what = !has(k, 1) ? "film or mat" : has(k, 15) ? "ghost plant" : has(k, 13) ? "climber" : has(k, 14) ? "plant of the boughs" : has(k, 10) && g.leaf < 1.5 ? "fleshy plant" : g.h > 30 ? "giant tree" : g.h > 5 ? "tree" : g.h > 1 ? (has(k, 4) ? "small tree or bush" : "tall herb") : "herb";
+  return what + ", " + size(g.h) + (g.sigma > 0.6 ? ", of the shade" : g.sigma < 0.25 ? ", of the open" : "") + (g.thick > 0.6 ? ", tough leaves" : "");
+}
+const size = h => h >= 1 ? h.toFixed(1) + " m" : h >= 0.01 ? (h * 100).toFixed(0) + " cm" : (h * 1000).toFixed(0) + " mm";
+function draw_side() {
+  const box = document.getElementById("chosen"), line = document.getElementById("line"), pc = document.getElementById("portrait").getContext("2d");
+  const log = document.getElementById("log"); log.innerHTML = logs.slice(0, 16).map(([t, s]) => "<div>" + t.toFixed(0) + " My: " + s + "</div>").join("");
+  const k = kinds.get(chosen); pc.clearRect(0, 0, 96, 144);
+  if (!k) { box.innerHTML = "Click a plant on the land or a line in the tree."; line.innerHTML = ""; return; }
+  pc.imageSmoothingEnabled = false; pc.drawImage(sprite(k), 0, 0, 96, 144);
+  const table = k.plant ? PLANT : FUNGUS, got = table.map((r, i) => i).filter(i => has(k, i)).map(i => table[i][0]);
+  box.innerHTML = "<b style='color:#e6dcc2'>" + k.name + "</b><br>" + words(k) + "<br>since " + k.born.toFixed(0) + " My" + (k.died !== null ? ", died out " + k.died.toFixed(0) + " My" : ", alive") + "<br>" + k.kids + " kinds split off from it<br><span class=dim>" + (got.length ? "Has: " + got.join("; ") : "Has invented nothing yet") + "</span>";
+  const chain = []; let p = k; while (p) { chain.unshift(p); p = kinds.get(p.parent); }
+  const shown = chain.length > 14 ? chain.filter((q, i) => i === 0 || i === chain.length - 1 || q.found >= 0 || i % Math.ceil(chain.length / 10) === 0) : chain;
+  line.innerHTML = "";
+  for (const q of shown) { const f = document.createElement("figure"); const img = sprite(q); const cv = document.createElement("canvas"); cv.width = 48; cv.height = 72; cv.style.width = "36px"; cv.getContext("2d").drawImage(img, 0, 0); f.appendChild(cv); f.appendChild(document.createElement("br")); f.append(q.born.toFixed(0)); f.title = q.name + ": " + words(q); f.onclick = () => { chosen = q.id; draw(); }; line.appendChild(f); }
+}
+
+// ---------------------------------------------------------------- controls
+document.getElementById("play").onclick = e => { running = !running; e.target.textContent = running ? "Pause" : "Run"; };
+document.getElementById("restart").onclick = () => { start(+document.getElementById("seed").value || 1); draw(); };
+for (const b of document.querySelectorAll("[data-hit]")) b.onclick = () => { strike(b.dataset.hit); draw(); };
+document.getElementById("land").onclick = e => { const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) * e.target.width / r.width, y = (e.clientY - r.top) * e.target.height / r.height;
+  for (let i = hits.length - 1; i >= 0; i--) { const [l, t, w, h, id] = hits[i]; if (x >= l && x <= l + w && y >= t && y <= t + h) { chosen = id; break; } } draw(); };
+document.getElementById("tree").onclick = e => { const r = e.target.getBoundingClientRect(), y = (e.clientY - r.top) * e.target.height / r.height; let best = null, far = 1e9;
+  for (const [ry, id] of rows) if (Math.abs(ry - y) < far) { far = Math.abs(ry - y); best = id; } chosen = best; draw(); };
+
+const ask = new URLSearchParams(location.search);
+start(+(ask.get("seed") || 1)); document.getElementById("seed").value = ask.get("seed") || 1;
+if (ask.get("run")) {       // for checking: run so many steps at once, and say what came of it
+  try { for (let i = 0; i < +ask.get("run"); i++) step();
+    const last = curves[curves.length - 1];
+    document.title = "ok t=" + clock.toFixed(0) + " plants=" + last.plants + " fungi=" + last.fungi + " tall=" + last.tall.toFixed(2) + " most=" + last.most + " kept=" + kinds.size + " next=" + nextId + " | " + alive.sort((a, b) => b.total - a.total).slice(0, 14).map(k => (k.plant ? "P" : "F" + k.mode[0]) + count(k) + ":" + (k.plant ? size(k.g.h) : size(k.g.fh)) + "@" + k.total.toFixed(1)).join(" ");
+  } catch (err) { document.title = "error " + err.message + " " + (err.stack || "").split("\n")[1]; }
+  running = false; document.getElementById("play").textContent = "Run";
+}
+function frame() { if (running) { const n = +document.getElementById("speed").value; for (let i = 0; i < n; i++) step(); draw(); } requestAnimationFrame(frame); }
+draw(); requestAnimationFrame(frame);
+</script>
+</html>
