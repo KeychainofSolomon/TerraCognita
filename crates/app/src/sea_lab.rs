@@ -453,6 +453,11 @@ impl SeaLab {
         ui.label(RichText::new(being.c.describe()).small());
         ui.label(RichText::new(being.c.home()).small().weak());
         ui.label(
+            RichText::new(format!("to eat: {}", being.c.fare()))
+                .small()
+                .weak(),
+        );
+        ui.label(
             RichText::new(format!(
                 "colour: {} · surface: {}",
                 being.c.colour(),

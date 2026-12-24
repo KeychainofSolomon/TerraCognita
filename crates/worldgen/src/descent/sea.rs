@@ -60,6 +60,7 @@
 
 use super::{Dice, capital, root, syllable};
 use crate::biome::Cover;
+use crate::fare::{Chem, Fare, Flesh};
 use crate::sea::dwellers::{DWELLERS, Dweller, Form, Glow, Size, Way};
 use crate::sea::frame::{Allow, Frame, Ring, Worth};
 use crate::sea::heat::Ages;
@@ -160,7 +161,13 @@ pub struct Creature {
     pub deep: f32,
     /// How armoured it is, and how armed, from 0 to 1.
     pub guard: f32,
-    pub sting: f32,
+    /// Poison in its flesh and what it does to skin: the same record as on
+    /// land, `crate::fare`.
+    pub chem: Chem,
+    /// What its food brought it last: how much of the warm stuff of
+    /// colour, and how much poison. Not inherited; a child has it from
+    /// what it eats.
+    pub fed: (f32, f32),
     /// How many times its surface has turned into another.
     pub turns: u32,
     /// What colours it: see `sea::pigment`.
@@ -255,6 +262,8 @@ struct Site {
     on: [f32; 8],
     /// The same of what is small enough for cracks and undersides.
     on_low: [f32; 8],
+    /// The same of what is afloat in the water above.
+    afloat: [f32; 8],
     /// The colour of the ground here, with what grows on it.
     back: Bands,
 }
@@ -353,6 +362,11 @@ pub fn allowed(has: u32, weed: bool) -> Allow {
     if got(COLONY) {
         a.buds = 4;
     }
+    if got(BELL) {
+        // Set free, a polyp may tip over and hang mouth down: a bell.
+        a.stands = (-1.0, 1.0);
+        a.hollow = 1.0;
+    }
     if got(LIME | HORN) {
         (a.long, a.slender) = (6.0, 30.0);
     }
@@ -408,8 +422,9 @@ fn ways(has: u32, f: &Frame, weed: bool) -> Vec<Way> {
     if has & COMBS != 0 || (limbs && has & (POLYP | FRONT) != 0) {
         can.push(Way::Hunt);
     }
-    // To graze or to eat its way through mud it must move.
-    if has & (FRONT | LEGS) != 0 {
+    // To graze or to eat its way through mud it must move, and on the
+    // ground: what is afloat cannot.
+    if has & (FRONT | LEGS) != 0 && has & (BELL | COMBS | COIL) == 0 {
         can.extend([Way::Graze, Way::Mud]);
     }
     if has & GUESTS != 0 {
@@ -507,8 +522,10 @@ fn change_skin(
 struct Life {
     h: f32,
     cost: f32,
-    /// How much of it can be eaten.
+    /// How much of it can be eaten, and how much its poison and its sting
+    /// keep off what would eat it.
     soft: f32,
+    guards: f32,
     swims: bool,
     moves: bool,
     /// Metres down, of its own if it swims.
@@ -532,6 +549,8 @@ struct Life {
     throws: Bands,
     clear: f32,
     shield: f32,
+    /// How much of a bell it is: hollow, and hanging mouth down.
+    stroke: f32,
 }
 
 /// How much of the warm stuff its food brings it. Only what lives by light
@@ -548,11 +567,37 @@ fn supply(way: Way) -> f32 {
     }
 }
 
+/// How strong what it makes itself to poison or to sting is. That, and not
+/// what it has gathered, is what colours it.
+fn chemistry(c: &Creature) -> f32 {
+    (c.chem.poison + 0.5 * c.chem.sting).min(1.0)
+}
+
+/// The poison a kind carries: its own, and half of what its food brought.
+/// What is gathered costs nothing to make.
+fn carried(c: &Creature) -> Chem {
+    Chem {
+        poison: (c.chem.poison + 0.5 * c.fed.1).min(1.0),
+        ..c.chem
+    }
+}
+
+/// What a mouthful of it gives, against soft flesh with nothing in it.
+fn food_in(soft: f32, chem: &Chem) -> f32 {
+    let flesh = Flesh {
+        soft,
+        rich: 0.0,
+        dust: 0.0,
+    };
+    Fare::of(&flesh, chem).food / 0.5
+}
+
 /// Its colours, as they follow from what it is made of. Of one kind some
 /// are a little darker and some a little warmer; tips and young growth
 /// show most of what is vivid in it.
 fn paint(c: &mut Creature) {
     let p = c.pig;
+    let chemistry = chemistry(c);
     let within = |v: Bands| v.map(|x| x.clamp(0.015, 0.9));
     if c.weed {
         let of = |dense: f32, warm: f32| {
@@ -562,7 +607,7 @@ fn paint(c: &mut Creature) {
                     warm: warm.min(1.0),
                     ..p
                 }
-                .throws_as_weed(),
+                .throws_as_weed(chemistry),
             )
         };
         c.body.colours = [
@@ -573,7 +618,7 @@ fn paint(c: &mut Creature) {
         c.body.tip = of(p.dense * 0.6, p.warm);
         return;
     }
-    let food = supply(c.body.way);
+    let food = c.fed.0;
     // Clear flesh is drawn as glass: the water seen through it.
     let glass = |v: Bands| {
         let t = 0.7 * p.clear;
@@ -587,7 +632,7 @@ fn paint(c: &mut Creature) {
                 screen: screen.min(1.0),
                 ..p
             }
-            .throws(food),
+            .throws(food, chemistry),
         )
     };
     c.body.colours = [
@@ -685,7 +730,6 @@ fn life(c: &Creature, world: &World) -> Life {
         cost: 0.10
             + size
             + 0.11 * c.guard * c.guard
-            + 0.07 * c.sting * c.sting
             + if d.glow == Glow::None { 0.0 } else { 0.04 }
             + 0.003 * c.has.count_ones() as f32
             + 0.004 * rings
@@ -694,8 +738,9 @@ fn life(c: &Creature, world: &World) -> Life {
             + 0.6 * w.hard_bulk.cbrt().powf(0.8) * 0.05
             + carries
             + 0.03 * odd
-            + c.pig.cost(supply(d.way), c.weed),
-        soft: (1.0 - 0.85 * c.guard) * (1.0 - 0.6 * c.sting),
+            + c.pig.cost(c.fed.0, c.weed),
+        soft: 1.0 - 0.85 * c.guard,
+        guards: carried(c).guards(),
         swims,
         moves,
         at: c.deep.exp(),
@@ -719,10 +764,11 @@ fn life(c: &Creature, world: &World) -> Life {
         // The small multiply faster: by about the fourth root of bulk.
         quick: (0.3 * (0.1 / h).powf(0.12)).clamp(0.16, 0.5),
         hidden: 1.0 - ease((h - 0.02) / 0.06),
-        throws: c.pig.throws(supply(d.way)),
+        throws: c.pig.throws(c.fed.0, chemistry(c)),
         clear: c.pig.see_through(hard),
+        stroke: f.hollow * (0.5 - 0.5 * f.stands).clamp(0.0, 1.0),
         // A hard coat keeps the sun out as well.
-        shield: 1.0 - (1.0 - c.pig.shields(supply(d.way), hard)) * (1.0 - 0.8 * hard),
+        shield: 1.0 - (1.0 - c.pig.shields(c.fed.0, hard)) * (1.0 - 0.8 * hard),
     }
 }
 
@@ -828,7 +874,8 @@ impl Sea {
             bears: 5.5,
             deep: 1.2,
             guard: 0.1,
-            sting: 0.0,
+            chem: Chem::NONE,
+            fed: (supply(body.way), 0.0),
             turns: 0,
             pig: if weed {
                 Pigments::FIRST_WEED
@@ -951,7 +998,12 @@ impl Sea {
         // Near the top food drifts by; far down only what falls is left.
         let above = 0.95 * s.drifting.max(s.falls) * if l.swims { 1.0 } else { up * in_flow };
         let below = 0.95 * s.falls * up * in_flow * 1.5;
-        let strains = (above + (below - above) * ease((at - 100.0) / 100.0)) * catches;
+        // A bell beats: water is driven out of its hollow and drawn in past
+        // the arms that hang from it. The more hollow and the more turned
+        // over, the more of the water it works. (A stand-in until moving
+        // is reckoned.)
+        let beats = if l.swims { 0.8 + 0.6 * l.stroke } else { 1.0 };
+        let strains = (above + (below - above) * ease((at - 100.0) / 100.0)) * catches * beats;
         let lure = match d.glow {
             Glow::Steady => 1.0 + 0.3 * ease((at - 80.0) / 80.0),
             _ => 1.0,
@@ -996,7 +1048,8 @@ impl Sea {
             Way::Graze => 0.9 * s.graze / (s.graze + 0.5 + s.grazers) * walks,
             Way::Hunt => {
                 // Seizing drifting food as well, a little.
-                (0.95 * s.prey / (s.prey + 0.5 + s.hunters) * (0.6 + 0.6 * c.sting) * seizes / 0.85
+                (0.95 * s.prey / (s.prey + 0.5 + s.hunters) * (0.6 + 0.6 * c.chem.sting) * seizes
+                    / 0.85
                     + 0.25 * strains)
                     * lure
             }
@@ -1050,7 +1103,8 @@ impl Sea {
             // Under ice the shallows are scraped bare.
             lost += 0.3 * s.ice * ease((15.0 - s.floor) / 10.0) * (1.0 - 0.7 * l.hidden);
         }
-        let r = gain * fits - cost;
+        // Poison and sting are paid for out of what it earns.
+        let r = gain * fits * (1.0 - c.chem.toll()) - cost;
         let r = if r > 0.0 {
             l.quick * r / (r + l.quick)
         } else {
@@ -1060,9 +1114,14 @@ impl Sea {
         // small have the cracks and the undersides to themselves: a third
         // of the ground, where the large cannot crowd them out.
         let way = d.way as usize;
-        let crowd = (l.hidden * s.on_low[way] / 0.35 + (1.0 - l.hidden) * s.on[way]).max(0.0)
-            * if l.swims { 1.4 } else { 1.0 }
-            / s.room;
+        // What is afloat has the water above the ground to itself, and of
+        // that there is the more the deeper the sea: shallows hold little
+        // open water, the deep a great deal.
+        let crowd = if l.swims {
+            s.afloat[way] / (s.floor / 40.0).clamp(0.25, 4.0)
+        } else {
+            (l.hidden * s.on_low[way] / 0.35 + (1.0 - l.hidden) * s.on[way]).max(0.0) / s.room
+        };
         // An alarm in the dark brings what eats the hunter.
         let alarm = match d.glow {
             Glow::Ring | Glow::Wave | Glow::Points => 1.0 - 0.45 * ease((0.08 - light) / 0.06),
@@ -1073,6 +1132,7 @@ impl Sea {
             Way::Hunt => 0.05 * s.hunters,
             _ => 0.17 * s.hunters,
         } * l.soft
+            * (1.0 - l.guards)
             * alarm
             * (1.0 - 0.8 * l.hidden)
             // Hard points that stand out as far as the body is long make it
@@ -1087,7 +1147,7 @@ impl Sea {
                 let day = colours.map(|b| b * s.sun * (1.0 - self.dark) * (1.0 - 0.9 * s.ice));
                 let lamps = 0.02 * ease((at - 100.0) / 200.0);
                 let behind = if l.swims { None } else { Some(s.back) };
-                0.6 + 0.8 * pigment::seen(l.throws, l.clear, day, lamps, behind)
+                0.4 + 1.2 * pigment::seen(l.throws, l.clear, day, lamps, behind)
             };
         let grown = if r > 0.0 { r * (1.0 - crowd) } else { r };
         grown - 0.03 - eaten - lost
@@ -1104,13 +1164,16 @@ impl Sea {
         let mut met = vec![0.0f32; n * SITES];
         let mut sites = Vec::with_capacity(SITES);
         let mut standing = Vec::with_capacity(SITES);
+        let mut brought = Vec::with_capacity(SITES);
         for x in 0..SITES {
             let floor = depth(x);
             let drifting = food(x);
             // How much there is to graze and to hunt here.
             let (mut graze, mut prey) = (0.0f32, 0.0f32);
             let (mut grazers, mut hunters) = (0.0f32, 0.0f32);
-            let (mut on, mut on_low) = ([0.0f32; 8], [0.0f32; 8]);
+            let (mut on, mut on_low, mut afloat) = ([0.0f32; 8], [0.0f32; 8], [0.0f32; 8]);
+            // What the weeds and the prey here hand on to who eats them.
+            let (mut weeds_bring, mut prey_brings) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
             // What grows on the ground colours it.
             let (mut grown, mut cover) = ([0.0f32; 3], 0.0f32);
             for (i, l) in lives.iter().enumerate() {
@@ -1124,19 +1187,37 @@ impl Sea {
                         *sum += a * c;
                     }
                 }
+                // What it is to one who eats it: how much a mouthful gives,
+                // less what its poison and sting keep off; and what it
+                // hands on with the mouthful.
+                let c = &self.alive[i].c;
+                let chem = carried(c);
+                let worth = a * food_in(l.soft, &chem) * (1.0 - l.guards);
                 match d.way {
-                    Way::Light => graze += a * l.soft * l.h.powf(0.2),
-                    Way::Hunt => {
-                        hunters += a;
-                        prey += 0.3 * a * l.soft;
+                    Way::Light => {
+                        let worth = worth * l.h.powf(0.2);
+                        graze += worth;
+                        // Whatever lives by light holds the warm stuff.
+                        weeds_bring.0 += worth * (0.5 + 0.5 * c.pig.warm);
+                        weeds_bring.1 += worth * chem.poison;
                     }
                     w => {
+                        let worth = if w == Way::Hunt { 0.3 * worth } else { worth };
+                        hunters += if w == Way::Hunt { a } else { 0.0 };
                         grazers += if w == Way::Graze { a } else { 0.0 };
-                        prey += a * l.soft;
+                        prey += worth;
+                        prey_brings.0 += worth * c.pig.held(c.fed.0);
+                        prey_brings.1 += worth * chem.poison;
                     }
                 }
-                on[d.way as usize] += a;
-                on_low[d.way as usize] += a * l.hidden;
+                // Open water is a room of its own: what is afloat stands
+                // in the way of what is afloat, and not of the ground.
+                if l.swims {
+                    afloat[d.way as usize] += a;
+                } else {
+                    on[d.way as usize] += a;
+                    on_low[d.way as usize] += a * l.hidden;
+                }
             }
             // Rain of what dies above, thinner the deeper it has to sink. On a
             // world that pulls harder it sinks faster, and more of it arrives.
@@ -1162,6 +1243,7 @@ impl Sea {
                 hunters,
                 on,
                 on_low,
+                afloat,
                 back: {
                     let share = 0.7 * cover.min(1.0);
                     [0, 1, 2].map(|k| {
@@ -1192,6 +1274,35 @@ impl Sea {
             }
             sites.push(site);
             standing.push(stands);
+            brought.push((
+                (
+                    weeds_bring.0 / graze.max(1e-6),
+                    weeds_bring.1 / graze.max(1e-6),
+                ),
+                (
+                    prey_brings.0 / prey.max(1e-6),
+                    prey_brings.1 / prey.max(1e-6),
+                ),
+            ));
+        }
+        // What each kind's food brought it, over all the places it lives.
+        for being in &mut self.alive {
+            let way = being.c.body.way;
+            if way != Way::Graze && way != Way::Hunt {
+                being.c.fed = (supply(way), 0.0);
+                continue;
+            }
+            let (mut warm, mut poison, mut held) = (0.0, 0.0, 0.0);
+            for (x, a) in being.a.iter().enumerate().filter(|(_, a)| **a > 1e-6) {
+                let (weeds, prey) = brought[x];
+                let from = if way == Way::Graze { weeds } else { prey };
+                warm += a * from.0;
+                poison += a * from.1;
+                held += a;
+            }
+            if held > 0.0 {
+                being.c.fed = (warm / held, poison / held);
+            }
         }
         // A line slides: each kind against a variant of itself, where it
         // lives and by what both would earn there.
@@ -1321,7 +1432,13 @@ impl Sea {
         let guard = dice.between(-0.03, 0.03);
         c.guard = (c.guard + guard).clamp(0.0, if hard { 1.0 } else { 0.35 });
         let stings = c.has & POLYP != 0;
-        c.sting = (c.sting + dice.between(-0.03, 0.03)).clamp(0.0, if stings { 1.0 } else { 0.3 });
+        // Poison and sting descend as on land. Without stinging cells a
+        // skin can only do so much.
+        c.chem = {
+            let mut roll = || dice.roll();
+            c.chem.child(&mut roll)
+        };
+        c.chem.sting = c.chem.sting.min(if stings { 1.0 } else { 0.3 });
         // Its frame.
         let allow = allowed(c.has, weed);
         let old = frame_of(c);
@@ -1453,7 +1570,7 @@ impl Sea {
         match c.gained {
             // A few stinging stubs around a mouth.
             POLYP => {
-                c.sting = c.sting.max(0.08);
+                c.chem.sting = c.chem.sting.max(0.08);
                 frame.rings[0] = Ring {
                     count: 3,
                     long: 0.25,
@@ -1551,12 +1668,14 @@ impl Sea {
             + (c.warm - d.warm).abs() / 0.4
             + (c.deep - d.deep).abs() / 0.08
             + (c.guard - d.guard).abs() / 0.03
-            + (c.sting - d.sting).abs() / 0.03;
+            + c.chem.apart(&d.chem);
         let (m, n) = (&c.pig, &d.pig);
         for (one, other) in [
             (m.dark, n.dark),
             (m.warm, n.warm),
             (m.ruddy, n.ruddy),
+            (m.bound, n.bound),
+            (m.odd, n.odd),
             (m.pale, n.pale),
             (m.clear, n.clear),
             (m.screen, n.screen),
@@ -1751,9 +1870,23 @@ impl Creature {
         s
     }
 
+    /// What it is to one who eats or touches it, in words.
+    pub fn fare(&self) -> String {
+        let soft = 1.0 - 0.85 * self.guard;
+        let f = Fare::of(
+            &Flesh {
+                soft,
+                rich: 0.0,
+                dust: 0.0,
+            },
+            &carried(self),
+        );
+        format!("{}; {}", f.eaten(), f.touched())
+    }
+
     /// Its colour in white light, in a word or two.
     pub fn colour(&self) -> &'static str {
-        self.pig.name(supply(self.body.way), self.weed)
+        self.pig.name(self.fed.0, chemistry(self), self.weed)
     }
 
     /// Where it lives and off what.
@@ -2047,8 +2180,16 @@ mod tests {
                             f.around,
                             b.c.has
                         );
-                        if r.count > 0 {
-                            assert!((r.long / w.long).ln().abs() <= 2.0 * SLIDE + 1e-3);
+                        // A ring that is lost and one begun in its place
+                        // within one step are two small things, not one
+                        // great one: the new ring is a single stub.
+                        let begun = r.count == 1 && r.long <= 0.06 + 1e-4;
+                        if r.count > 0 && !begun {
+                            assert!(
+                                (r.long / w.long).ln().abs() <= 2.0 * SLIDE + 1e-3,
+                                "{}: {w:?} became {r:?}",
+                                b.c.name
+                            );
                         }
                     }
                 }
@@ -2229,6 +2370,7 @@ mod tests {
                 hunters: 0.0,
                 on: [0.0; 8],
                 on_low: [0.0; 8],
+                afloat: [0.0; 8],
                 back: pigment::GROUND,
             };
             (
@@ -2288,6 +2430,7 @@ mod tests {
             hunters: 0.3,
             on: [0.0; 8],
             on_low: [0.0; 8],
+            afloat: [0.0; 8],
             back: pigment::GROUND,
         };
         let at_home = |from: &Creature, x: usize, pig: Pigments| {
@@ -2385,37 +2528,113 @@ mod tests {
 
     #[test]
     #[ignore = "a look, not a check"]
-    fn the_largest() {
-        for (seed, steps) in [(4, 1500), (4, 3000), (4, 6000)] {
-            let sea = run(seed, steps);
-            let weeds = sea.alive.iter().filter(|b| b.c.weed);
-            println!(
-                "after {steps} steps: {} weeds, {} with a holdfast; animals taller than 0.3 m: {}",
-                weeds.clone().count(),
-                weeds.filter(|b| b.c.has & HOLDFAST != 0).count(),
-                sea.alive
-                    .iter()
-                    .filter(|b| !b.c.weed && life(&b.c, &sea.world).h > 0.3)
-                    .count()
-            );
-            let mut all: Vec<&Being> = sea
+    fn those_afloat() {
+        for seed in [1, 5, 6] {
+            let sea = run(seed, 12_000);
+            let afloat: Vec<&Being> = sea
                 .alive
                 .iter()
-                .filter(|b| b.total > 0.02 && b.c.weed)
+                .filter(|b| b.total > 0.02 && life(&b.c, &sea.world).swims)
                 .collect();
-            all.sort_by(|p, q| q.c.body.tallest.total_cmp(&p.c.body.tallest));
-            for b in all.iter().take(3) {
-                let l = life(&b.c, &sea.world);
+            let bells = afloat
+                .iter()
+                .filter(|b| frame_of(&b.c).stands < -0.5)
+                .count();
+            println!(
+                "seed {seed}: {} kinds afloat of {}, {bells} of them bells",
+                afloat.len(),
+                sea.alive.len()
+            );
+            for b in afloat.iter().take(4) {
                 println!(
-                    "seed {seed}: {} · {} · stands {:.1} m, may stand {:.1} m, cost {:.3}, holds {:.2}",
+                    "    {}, {} · {} · holds {:.2}, stands {:.2}",
                     b.c.describe(),
+                    b.c.colour(),
                     b.c.home(),
-                    l.w.stands,
-                    l.buckles,
-                    l.cost,
-                    b.total
+                    b.total,
+                    frame_of(&b.c).stands
                 );
             }
+        }
+    }
+
+    /// As on land: poison costs growth and guards against what eats, so
+    /// it is kept where a kind is eaten and lost where it is not.
+    #[test]
+    fn poison_is_kept_where_it_is_eaten() {
+        let sea = run(1, 600);
+        let x = 4;
+        let site = |hunters: f32| Site {
+            floor: depth(x),
+            room: 1.0,
+            ice: 0.0,
+            sun: 1.0,
+            swing: 0.0,
+            wave: 0.0,
+            drifting: 0.5,
+            cloud: 0.2,
+            falls: 0.5,
+            mud: 0.3,
+            graze: 0.0,
+            prey: 0.0,
+            grazers: 0.0,
+            hunters,
+            on: [0.0; 8],
+            on_low: [0.0; 8],
+            afloat: [0.0; 8],
+            back: pigment::GROUND,
+        };
+        // A body too large for cracks, at home here.
+        let mut plain = sea
+            .alive
+            .iter()
+            .find(|b| !b.c.weed)
+            .expect("an animal")
+            .c
+            .clone();
+        plain.body.frame = Some(Frame {
+            long: 0.3,
+            ..Frame::CRUST
+        });
+        plain.warm = sea.water(x, depth(x));
+        plain.deep = depth(x).ln();
+        (plain.chem, plain.fed) = (Chem::NONE, (0.5, 0.0));
+        let mut armed = plain.clone();
+        armed.chem.poison = 0.4;
+        let pays = |hunters: f32| {
+            let earns =
+                |c: &Creature| sea.earns(c, &life(c, &sea.world), x, &site(hunters), 1.0, 1.0);
+            earns(&armed) - earns(&plain)
+        };
+        println!(
+            "poison against none: {:+.3} where much hunts, {:+.3} where nothing does",
+            pays(1.5),
+            pays(0.0)
+        );
+        assert!(pays(1.5) > 0.0 && pays(0.0) < 0.0);
+        // What eats the poisonous carries poison it did not make.
+        let mut eater = plain.clone();
+        eater.fed = (0.5, 0.6);
+        assert!(carried(&eater).poison > 0.25 && eater.chem.poison == 0.0);
+        // Whole seas: told, not asked.
+        for seed in 1..=3 {
+            let sea = run(seed, 6000);
+            let all: Vec<&Being> = sea.alive.iter().filter(|b| b.total > 0.02).collect();
+            let count = |from: f32| all.iter().filter(|b| carried(&b.c).poison >= from).count();
+            let gathered = all
+                .iter()
+                .filter(|b| b.c.chem.poison < 0.15 && carried(&b.c).poison >= 0.15)
+                .count();
+            let stings = all.iter().filter(|b| b.c.chem.sting >= 0.2).count();
+            println!(
+                "seed {seed}: of {} kinds {} sicken or worse, {} are poisonous, {} deadly; {} of them by what they ate alone; {} sting",
+                all.len(),
+                count(0.15),
+                count(0.45),
+                count(0.75),
+                gathered,
+                stings
+            );
         }
     }
 }

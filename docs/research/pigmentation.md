@@ -21,6 +21,8 @@ Three things follow, and they are the heart of it:
 | **Catching stuffs** of weeds | Green (catches red and blue), brown (blue and green), red (green and blue-green) | What lives by light | It *is* their living. Their colour is what they do not take |
 | **Crystals and lime** | White, silver, and the colours of thin layers | The body: stacks of fine crystal plates under the skin of fishes†; lime in shells | Throws light back |
 | **The vivid stuff of corals** | Green through blue and purple to pink and red; much of it glows under blue light | The coral itself, not its algae. The algae give only yellow-brown† | Shades the algae from too much light in the shallows†; deeper down some turn the blue that is left into orange-red that reaches further into the flesh†. It is dear: 7 to 14 parts in a hundred of the coral's dissolved protein†. Much is good at the shallow end of a coral's range and bad at the deep end† |
+| **The warm stuff bound to the body's own** | Purple and blue | The body, out of the warm stuff it ate‡: the blue of a lobster, the purple of some starfish | Unknown‡ |
+| **The body's chemistry** | Any | The body, or microbes living in it‡ | **None known.** What a sponge, a sea squirt or a sea slug makes to defend itself is often brightly coloured as a side effect‡ |
 | Blood | Red, and other colours | The body | Carries air‡ |
 | Other families (in shells, in the skin of squids, in wings) | Many | The body | Mostly unknown‡ |
 
@@ -64,7 +66,7 @@ All of this needs an eater with eyes and a memory. Among mushrooms the poisonous
 
 ## 6. What does not hold, or is not known
 
-- That colour is always for something. Animals of the dark are often bright for no reason anyone has shown†; some colour is a side effect of chemistry.
+- That colour is always for something. Animals of the dark are often bright for no reason anyone has shown†; some colour is a side effect of chemistry. The owner asked after exactly this ("what about non-standard pigmentation? did that get removed?", naming corals, kelps, sea cucumbers, starfish and fish): the first build made every colour cost and so lost all colour that is for nothing. It is back: see below.
 - What the vivid stuff of corals is for is not settled†.
 - The body's own dark costs something to make†, but how much is not well measured‡.
 
@@ -74,8 +76,8 @@ All of this needs an eater with eyes and a memory. Among mushrooms the poisonous
 
 | Thing | What it is |
 |---|---|
-| `Pigments` | What a line inherits, numbers from 0 to 1 that slide by small steps: `dark`; `warm` and how `ruddy`; `pale`; `clear`; `screen` and its `hue`; and for what lives by light how `dense` its catching stuff is and of which `kind` (green, brown, red) |
-| `throws(supply)` | What an animal's body throws back of red, green and blue. **An animal holds only as much of the warm stuff as its food brings** (`supply`) |
+| `Pigments` | What a line inherits, numbers from 0 to 1 that slide by small steps: `dark`; `warm`, how `ruddy`, and how much of it is `bound` (purple and blue); `odd`, the hue of its chemistry; `pale`; `clear`; `screen` and its `hue`; and for what lives by light how `dense` its catching stuff is and of which `kind` (green, brown, red) |
+| `throws(supply, chemistry)` | What an animal's body throws back of red, green and blue. **An animal holds only as much of the warm stuff as its food brings** (`supply`). **Its chemistry shows through in its own hue, the more the stronger it is, at no cost**: `chemistry` is how much poison and sting it makes itself (`fare.rs`) |
 | `throws_as_weed()`, `catches(light)` | A weed's colour is what its catching stuff does not take; what it takes of the colours left at its depth is what it lives on |
 | `daylight(depth, cloud)` | What is left of red, green and blue |
 | `seen(...)` | How well a thing is seen: what it throws back against what lies behind it, in the daylight left there and in the blue lamps of the dark; nothing in no light |
@@ -88,7 +90,8 @@ All of this needs an eater with eyes and a memory. Among mushrooms the poisonous
 - **Animals with algae in their flesh**: their own colours stand in the algae's light; the vivid stuff shades least for what it shields.
 - **The sun burns** what lies bare in the top metres. Dark, vivid, pale and warm stuff, a hard coat, and a crack to sit in all keep it out.
 - **What is seen is eaten more.** By day by the light left there; in the dark by lamps. The ground behind a body has the colour of what grows on it.
-- Every stuff costs upkeep.
+- Every stuff costs upkeep, but two colours are free: the warm stuff bound to purple or blue, and the hue of a line's chemistry. So colour for no reason exists again, and a poisonous thing tends to look like nothing else before anything has learnt to leave it alone.
+- **How much of the warm stuff an animal gets** is no longer a table for those that graze and hunt: it is what the weeds or the prey where they live hold, handed up with the mouthful, as poison is.
 
 ### Tested
 
@@ -96,7 +99,16 @@ In `sea/pigment.rs`, as physics: on the ground in the shallows what is dun like 
 
 In the lab, as mechanism (`colour_has_its_reasons`): a red weed out-earns a green one at 24 m in cloudy water; dense catching stuff pays more in the dim than in the bright; the body's dark pays in the top metres and costs below.
 
+### What came out
+
+Leaders of three seas after 800 million years (`sea-bodies.png`): among 33 animals 9 yellow, 4 scarlet, 4 green, 2 blue, 1 clear, the rest cream, dun and dark; nearly all of the named hues are the colour of chemistry. Weeds: almost all green, a few teal or brown. One sea counted whole after 600 million years, before the hue of chemistry was added: of 75 animals 39 dun, 11 cream, 11 orange, 7 dark, 2 black, 2 brown, 1 vivid green; of 33 weeds 27 green and 6 dark brown.
+
 ### What is wrong with it
+
+- **It is still pale.** Flesh with little in it is cream, and most stuffs are held in small amounts, so the sheet reads as pastel where the game wants dark. The sheet's own lighting is also brighter than the sea's. Not yet looked at in the game.
+- **Too much of the odd colour is the colour of poison**, because the sea lab is far too poisonous (`docs/sea-ladder.md`, section 10). When that is mended, much of this colour goes with it unless the hue is tied to chemistry more widely than to poison.
+- **Weeds are nearly all green.** Brown and red pay only in cloudy or deep water. Real coasts hold far more brown and red weeds.
+- **White was the cheapest sunscreen** in the first numbers and everything paled; crystals now shield little. It shows how much hangs on numbers that are choices.
 
 - **Who sees is not asked.** Being seen counts by the light alone, as if every eater had eyes. With the doors of the senses it must count by the eyes of those that hunt there.
 - **No warnings, no mimicry.** They need eaters that remember (section 5).

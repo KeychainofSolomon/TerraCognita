@@ -115,7 +115,8 @@ pub struct Frame {
     /// Pieces along it, and how deeply it is waisted between them.
     pub pieces: u8,
     pub pinch: f32,
-    /// 0 lies, 1 stands.
+    /// 0 lies, 1 stands. Below 0 it hangs, mouth down, which only what is
+    /// afloat can do: at -1 a cup has become a bell.
     pub stands: f32,
     /// Turns its axis coils through, and how far the coil is drawn out
     /// sideways: 0 a flat spiral, 1 a corkscrew.
@@ -284,6 +285,8 @@ impl Frame {
 
     /// What the body is worth. See [`Worth`].
     pub fn worth(&self) -> Worth {
+        // Hanging counts as standing for its measures: it is as tall.
+        let stands = self.stands.abs();
         let half = 0.5 * self.girth * self.long;
         let (w, h) = (half, half * self.flat);
         let (n, longs, bulks) = self.modules();
@@ -318,25 +321,23 @@ impl Frame {
             catches += many * face * twigs * (1.0 - 0.6 * r.flat) * (1.0 - r.hard);
             lit += many * face * r.flat;
             reach += many * l;
-            if self.stands > 0.5 {
+            if stands > 0.5 {
                 up = up.max(l * r.lean.max(0.0) * (0.3 + 0.7 * r.at));
             } else if r.side < -0.3 && r.flat < 0.5 {
                 legs += many as u32;
                 up = up.max(l * 0.6 * (-r.side));
             }
         }
-        let own_high = self.long * self.stands + 2.0 * h * (1.0 - self.stands);
+        let own_high = self.long * stands + 2.0 * h * (1.0 - stands);
         let coiled = 1.0 / (1.0 + 1.5 * self.coil);
-        let high = (own_high * longs.max(1.0) * (self.stands + (1.0 - self.stands) / longs))
-            * coiled.max(0.35)
-            + up;
-        let lying = self.long * (1.0 - self.stands) * coiled;
+        let high =
+            (own_high * longs.max(1.0) * (stands + (1.0 - stands) / longs)) * coiled.max(0.35) + up;
+        let lying = self.long * (1.0 - stands) * coiled;
         let bulk = trunk_bulk * bulks + limb_bulk * n;
         let surface = trunk_surface * n.min(bulks * 1.6) + limb_surface * n;
         // The top of a low wide thing lies open to the light.
         lit += PI * w * w * (0.3 + 0.7 * (1.0 - self.hollow)) * (1.0 + 0.5 * (n - 1.0).min(6.0));
-        let foot =
-            w.min(h) * self.aft.max(0.25) * (0.4 + 0.6 * self.stands) + w * (1.0 - self.stands);
+        let foot = w.min(h) * self.aft.max(0.25) * (0.4 + 0.6 * stands) + w * (1.0 - stands);
         let side = 2.0 * w * high.max(1e-3) * (1.0 + 0.5 * (n - 1.0).min(8.0).sqrt());
         Worth {
             high,
@@ -349,7 +350,7 @@ impl Frame {
             reach,
             foot,
             lever: side * high * high / foot.powi(3).max(1e-9),
-            stands: own_high * longs * self.stands,
+            stands: own_high * longs * stands,
             legs,
             armed,
             hard_bulk,
@@ -554,7 +555,9 @@ impl Frame {
             } else {
                 "a coil"
             }
-        } else if self.stands > 0.5 {
+        } else if self.stands < -0.5 && self.hollow > 0.3 {
+            "a bell"
+        } else if self.stands.abs() > 0.5 {
             match (slender, self.hollow > 0.45) {
                 (s, _) if s < 0.5 => "a crust",
                 (s, true) if s < 2.5 => "a cup",
@@ -590,10 +593,10 @@ impl Frame {
                 (true, _, _) if self.stands > 0.5 => "blades",
                 (true, _, _) => "fins",
                 (_, _, true) => "plumes",
-                (_, true, _) if self.stands < 0.5 && r.side < -0.3 => "legs",
+                (_, true, _) if self.stands.abs() < 0.5 && r.side < -0.3 => "legs",
                 (_, true, _) => "arms",
                 _ if r.stout < 0.04 && r.long < 0.5 => "spines",
-                _ if self.stands < 0.5 && r.side < -0.3 => "feet",
+                _ if self.stands.abs() < 0.5 && r.side < -0.3 => "feet",
                 _ => "tentacles",
             };
             let what = if many == 1 {
@@ -1026,7 +1029,7 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
         },
         limbs_on_all: !plain,
     };
-    let lean = f.stands.clamp(0.0, 1.0) * PI * 0.5;
+    let lean = f.stands.clamp(-1.0, 1.0) * PI * 0.5;
     for _ in 0..80 {
         let mut b = Builder {
             f,

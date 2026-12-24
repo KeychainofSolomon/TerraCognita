@@ -88,6 +88,14 @@ What covers a body and what it strikes with are the earth element where it shows
 
 **Built today**, as a first step: an outgrowth of the frame has a hardness that slides like its other measures, in lines that can lay down hard stuff. Hard rods are spines and horns, hard jointed ones claws, hard flat ones plates. They catch nothing any more; they cost more than flesh; and hard points that stand out as far as the body is long halve what is eaten of it. That last number is a stand-in until section 5 is built.
 
+**Scales, as the owner set them out** (24 December): "scales could work similar to moss in that they layer over the body except around the mouth orifice, eyes, and whatever passes for limbs." That is how they will be built. Moss in this engine is not a shape: it is a cover laid over a surface by an amount that differs from place to place, through which what lies beneath still shows (`planet.wgsl`, `moss`). So a coat of scales is:
+
+- one number for the line, **how much of the trunk it covers**, sliding from nothing like any other measure, in lines that can lay down hard stuff;
+- an amount at each place on the body that the grower works out and the surface is drawn by: full on the trunk's flanks and back, **fading to nothing towards the mouth, around each eye, at the root of each outgrowth and along the outgrowths themselves**, and thinner where the body bends most;
+- its own surface, from `pattern.rs` (scutes and flakes are there), its own colour from what it is made of, and its hardness and weight in the body's reckoning: it guards what it covers and nothing else, so the bare places are where a strike goes in (section 5).
+
+A coat begins as a few hard grains in the skin and closes over ages: no leap. It needs the mouth and the eyes to be places on the body first, which is the rung of the doors.
+
 **Not built:** thickness and toughness of the hide as numbers of their own; the grades; scales as a covering of the trunk (the surface patterns for them exist in `pattern.rs`: scutes, flakes); beaks and teeth, which need a mouth that is a part of the frame.
 
 ## 4. Moving
@@ -160,6 +168,8 @@ Today the lab adds up "what hunts" and "what can be eaten" at each site. That be
 
 Each is a share between 0 and 1, by degrees; the four multiplied are what a hunter earns from a kind of prey. A grazer on weed is the same chain with a prey that does not flee. Size then matters as it does in the sea: most hunters take prey a tenth of their own length, because of gape, speed and the worth of the meal, and none of that is written in.
 
+**What a mouthful is**, beyond whether it is caught, is one record for land and sea: `crates/worldgen/src/fare.rs`, the plant line's (how much it gives; what its poison does and how late; what touching it does). Since 24 December every kind of the sea lab carries it. Two things go up the chain with a mouthful and are the same mechanism: **poison**, which the eater then carries without having made it, and **the warm stuff of colour**, which no animal can make (`docs/research/pigmentation.md`).
+
 **Diet shapes the body through fire**: a long ripening for plants needs a long gut, and a long gut is bulk, and bulk is drag. That is why a grazer is not built like a hunter, and it follows from sections 3 and 4.
 
 ## 7. The strand: from the sea to the land, by degrees
@@ -213,6 +223,14 @@ Built in the sea lab, each tied to what it needs:
 `soaking` → `a front and a back` → `tubes` or `a shell` → `a shell that floats`; → `a body of plates` → `legs of water`; → `microbes that feed it`
 weeds: `a holdfast and blades` → `bladders of gas`; → `roots in sand`
 
+Built on 24 December, out of this order because the owner asked for them and because they stand on what is there already:
+
+- **Light and flow shared by height** (the plant line's finding on land, `docs/life.md`): a stand takes from another by how much taller it is.
+- **Colour from what a body is made of**: `docs/research/pigmentation.md`. How well a thing is seen is reckoned from the light that is left and what lies behind it; *who* sees waits for the doors.
+- **Open water as a room of its own.** What is afloat stands in the way of what is afloat and not of the ground, and has the more room the deeper the sea (a quarter of a floor's room over shallows, four times over the deep). What is afloat cannot graze or eat mud. After 600 million years two seas of four held 15 and 24 kinds afloat, of 110; after 1,200 million, three of three held 12 to 33.
+- **The bell as a body.** A polyp that has been set free may tip over by small steps and hang mouth down: the frame's measure of standing now runs below nothing, to -1. A bell beats, and works the more water the more hollow it is and the further it has turned over; that number is a stand-in until moving is reckoned. In one sea of three, after 1,200 million years, 13 of 29 kinds afloat were bells, 10 to 27 cm across, with 16 to 25 arms. In the other two none had the invention. The old builder of bells (`sea/medusa.rs`) and its exotic kinds are still not used: what a frame cannot say (a float with a sail, a colony strung along a stem) cannot arise.
+- **Poison and sting** by the shared record, costing growth and guarding against what eats; poison and the warm stuff of colour handed up to who eats.
+
 Missing, in the order to build them:
 
 | Rung | Needs | Begins as |
@@ -232,6 +250,10 @@ Missing, in the order to build them:
 ## 10. What stays wrong until then
 
 - **No fishes.** There is nothing in the lab yet that could make one: no stiff rod, no muscle in blocks, nothing judged by its speed. The bodies that crawl do so on rows of feet, because that is all a front and a back can grow today.
+- **What swims earns nothing by moving.** The owner asked (24 December): "why would swimmers be losing? is this congruent with the science?" It was not: open water is the largest place there is and jellies are among the oldest animals. Two of the causes are mended (below, "Built on 24 December"). The third stands: speed is not reckoned, so what swims cannot chase, flee or follow its food, and no body is ever shaped by the water it moves through. That is "moving reckoned".
 - **Hunting is a sum, not a meeting.** Section 6.
+- **The sea is far too poisonous.** After 600 million years more than eight kinds in ten sicken whoever eats them, a third are poisonous and up to one in six deadly; on land it is a third that sicken, and a few in a hundred that are poisonous. The cause is known: what hunts is a sum that never grows used to a poison, and never learns which kinds to leave. Real eaters, with tolerance and memory, are section 6.
+- **Weeds are still mostly crusts.** Since light is shared by height a few rise to 5, 17 and 69 m; most do not. Nothing rewards a wide canopy over a small foot.
+- **A body has no youth.** One border stands in for it: a weed must be able to live, small, on its own ground.
 - **Gravity shows little** in the sea lab, and rightly: water carries most bodies there. It will show on the strand, in armour that must be carried, and in bone.
 - **The lab's seven ways of feeding are still a list**, and so is its list of inventions. Sections 3 to 6 are what lets both follow from the body.

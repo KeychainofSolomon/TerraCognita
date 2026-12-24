@@ -8,9 +8,13 @@
 //!   toughens what it is laid into.
 //! - **warm**: yellow, orange and red. Only what lives by light makes it;
 //!   an animal has what it eats, and no more.
+//!   Bound to the body's own stuff it turns purple and blue.
 //! - **pale**: white and silver, of crystals and lime. It throws light back.
 //! - **clear**: flesh that lets light through.
 //! - **screen**: vivid stuff a body makes to shade the algae in its flesh.
+//! - **The colour of its chemistry.** What a line makes to poison or to
+//!   sting has a colour of its own, for no reason and at no cost: the
+//!   stronger the chemistry, the more it shows.
 //! - For what lives by light: how **dense** its catching stuff is, and which
 //!   **kind**: green, brown or red.
 //!
@@ -30,6 +34,11 @@ pub struct Pigments {
     /// between yellow, 0, and red, 1.
     pub warm: f32,
     pub ruddy: f32,
+    /// How much of the warm stuff is bound to the body's own, which turns
+    /// orange to purple and yellow to blue.
+    pub bound: f32,
+    /// The hue of its chemistry, once around the colours from 0 to 1.
+    pub odd: f32,
     pub pale: f32,
     pub clear: f32,
     /// How much it makes of the vivid stuff, and its hue: 0 green, towards
@@ -70,6 +79,14 @@ pub fn burning(depth: f32, cloud: f32) -> f32 {
     libm::expf(-depth * (0.15 + 0.6 * cloud))
 }
 
+/// A colour for a place on the circle of hues: strong, not glaring.
+fn wheel(at: f32) -> Bands {
+    let h = at.rem_euclid(1.0) * 6.0;
+    let rise =
+        |from: f32| (1.0 - (h - from).abs().min(6.0 - (h - from).abs()) / 2.0).clamp(0.0, 1.0);
+    [rise(0.0), rise(2.0), rise(4.0)].map(|v| 0.12 + 0.62 * v)
+}
+
 /// How much of each colour the three kinds of catching stuff take.
 fn takes(kind: f32) -> Bands {
     const GREEN: Bands = [0.85, 0.25, 0.90];
@@ -88,6 +105,8 @@ impl Pigments {
         dark: 0.10,
         warm: 0.25,
         ruddy: 0.3,
+        bound: 0.0,
+        odd: 0.15,
         pale: 0.0,
         clear: 0.0,
         screen: 0.0,
@@ -100,6 +119,8 @@ impl Pigments {
         dark: 0.0,
         warm: 0.10,
         ruddy: 0.0,
+        bound: 0.0,
+        odd: 0.75,
         pale: 0.0,
         clear: 0.0,
         screen: 0.0,
@@ -116,10 +137,12 @@ impl Pigments {
         p.warm = by(p.warm, 0.03);
         p.ruddy = by(p.ruddy, 0.03);
         p.dark = by(p.dark, 0.03);
+        p.odd = by(p.odd, 0.03);
         if weed {
             p.dense = by(p.dense, 0.03).max(0.05);
             p.kind = by(p.kind, 0.025);
         } else {
+            p.bound = by(p.bound, 0.03);
             p.pale = by(p.pale, 0.03);
             p.clear = by(p.clear, 0.03);
             p.screen = by(p.screen, 0.03);
@@ -134,13 +157,26 @@ impl Pigments {
         self.warm.min(supply)
     }
 
-    /// How much of each colour an animal's body throws back.
-    pub fn throws(&self, supply: f32) -> Bands {
+    /// How much of each colour an animal's body throws back. `chemistry`
+    /// is how strong what it makes to poison or sting is, from 0 to 1.
+    pub fn throws(&self, supply: f32, chemistry: f32) -> Bands {
         let warm = self.held(supply);
-        let mut c = FLESH;
-        // The warm stuff takes blue, and green the redder it is.
-        c[1] *= 1.0 - warm * (0.30 + 0.60 * self.ruddy);
-        c[2] *= 1.0 - 0.92 * warm;
+        // The warm stuff takes blue, and green the redder it is. Bound, it
+        // takes red and green and leaves blue, and of red the more the
+        // ruddier it was: purple.
+        let free = [
+            1.0,
+            1.0 - warm * (0.30 + 0.60 * self.ruddy),
+            1.0 - 0.92 * warm,
+        ];
+        let bound = [
+            1.0 - warm * (0.80 - 0.45 * self.ruddy),
+            1.0 - 0.80 * warm,
+            1.0 - 0.15 * warm,
+        ];
+        let mut c = [0, 1, 2].map(|k| FLESH[k] * (free[k] + (bound[k] - free[k]) * self.bound));
+        // Its chemistry shows through.
+        c = blend(c, wheel(self.odd), 0.85 * chemistry.clamp(0.0, 1.0));
         // The vivid stuff lies over it.
         if self.screen > 0.0 {
             let h = self.hue;
@@ -168,11 +204,18 @@ impl Pigments {
     }
 
     /// How much of each colour something that lives by light throws back:
-    /// what its catching stuff does not take.
-    pub fn throws_as_weed(&self) -> Bands {
+    /// what its catching stuff does not take, tinged by its chemistry.
+    pub fn throws_as_weed(&self, chemistry: f32) -> Bands {
         let takes = takes(self.kind);
-        let mut c = [0, 1, 2].map(|k| 0.70 * libm::expf(-2.6 * self.dense * takes[k]));
+        // Even the colour it takes least of, it takes most of: a weed is
+        // dark.
+        let mut c = [0, 1, 2].map(|k| 0.36 * libm::expf(-2.6 * self.dense * takes[k]));
         c[2] *= 1.0 - 0.6 * self.warm;
+        c = blend(
+            c,
+            wheel(self.odd).map(|v| 0.6 * v),
+            0.6 * chemistry.clamp(0.0, 1.0),
+        );
         let d = self.dark;
         [
             c[0] * (1.0 - 0.9 * d),
@@ -200,7 +243,8 @@ impl Pigments {
         let through = (1.0 - 0.9 * self.dark * (1.0 - self.see_through(hard)))
             * (1.0 - 0.8 * self.screen)
             * (1.0 - 0.3 * self.held(supply))
-            * (1.0 - 0.7 * self.pale);
+            // Crystals throw the light about more than they stop it.
+            * (1.0 - 0.3 * self.pale);
         1.0 - through
     }
 
@@ -217,14 +261,26 @@ impl Pigments {
         } else {
             0.03 * self.dark
                 + 0.012 * self.held(supply)
-                + 0.02 * self.pale
+                + 0.03 * self.pale
                 + 0.03 * self.clear
                 + 0.05 * self.screen
         }
     }
 
     /// Its colour in a word or two, as it looks in white light.
-    pub fn name(&self, supply: f32, weed: bool) -> &'static str {
+    pub fn name(&self, supply: f32, chemistry: f32, weed: bool) -> &'static str {
+        let odd = || match self.odd {
+            h if h < 0.08 => "scarlet",
+            h if h < 0.25 => "yellow",
+            h if h < 0.42 => "green",
+            h if h < 0.58 => "teal",
+            h if h < 0.75 => "blue",
+            h if h < 0.92 => "violet",
+            _ => "scarlet",
+        };
+        if weed && chemistry > 0.6 {
+            return odd();
+        }
         if weed {
             return match (self.kind, self.dense) {
                 (k, d) if k < 0.3 && d < 0.35 => "pale green",
@@ -249,6 +305,10 @@ impl Pigments {
             }
         } else if self.dark > 0.65 {
             "black"
+        } else if chemistry > 0.45 {
+            odd()
+        } else if warm > 0.45 && self.bound > 0.5 {
+            if self.ruddy > 0.5 { "purple" } else { "blue" }
         } else if warm > 0.45 && self.ruddy > 0.55 {
             if self.dark > 0.35 { "dark red" } else { "red" }
         } else if warm > 0.45 {
@@ -316,7 +376,7 @@ mod tests {
     fn what_hides_changes_with_depth() {
         let on_ground = |p: &Pigments, depth: f32, lamps: f32| {
             seen(
-                p.throws(1.0),
+                p.throws(1.0, 0.0),
                 0.0,
                 daylight(depth, 0.1),
                 lamps,
@@ -324,7 +384,7 @@ mod tests {
             )
         };
         let afloat = |p: &Pigments, clear: f32, depth: f32, lamps: f32| {
-            seen(p.throws(1.0), clear, daylight(depth, 0.1), lamps, None)
+            seen(p.throws(1.0, 0.0), clear, daylight(depth, 0.1), lamps, None)
         };
         // In the shallows, on the ground, what is dun like the ground
         // hides, and red and cream are plain to see.
@@ -409,17 +469,17 @@ mod tests {
         assert!(weed(0.0, 0.9).catches(top) > green.catches(top));
         // And what takes more throws back less: it is darker.
         let sum = |c: Bands| c.iter().sum::<f32>();
-        assert!(sum(weed(0.0, 0.9).throws_as_weed()) < sum(green.throws_as_weed()));
+        assert!(sum(weed(0.0, 0.9).throws_as_weed(0.0)) < sum(green.throws_as_weed(0.0)));
     }
 
     #[test]
     fn an_animal_is_only_as_warm_coloured_as_its_food() {
-        let fed = RED.throws(1.0);
-        let unfed = RED.throws(0.1);
+        let fed = RED.throws(1.0, 0.0);
+        let unfed = RED.throws(0.1, 0.0);
         // Fed, it is red: far more red than blue. Unfed, nearly flesh.
         assert!(fed[0] > 4.0 * fed[2]);
         assert!(unfed[2] > 2.0 * fed[2]);
-        assert_eq!(RED.name(1.0, false), "red");
-        assert_ne!(RED.name(0.1, false), "red");
+        assert_eq!(RED.name(1.0, 0.0, false), "red");
+        assert_ne!(RED.name(0.1, 0.0, false), "red");
     }
 }

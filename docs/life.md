@@ -716,7 +716,7 @@ Read: "read; what is taken over; the food chain" and "what a thing is to one who
 
 You were right that it mattered in the sea. Built as you describe it, with one difference in the number: a stand takes from another by the fourth power of their heights' ratio (an equal, by half; one a tenth taller, about six parts in ten). The same holds for the flow that strainers feed from.
 
-What it did, five seas: the largest body after 600 million years went from 0.3 to 0.6 m to **1.5 to 2.4 m**, rising steadily through the run. Those are animals that strain the flow: branching mounds and cups. **Weeds did not follow**: they stay crusts with a blade or two, under 30 cm. Three borders had to be set at once, and you may meet them on land in other clothes:
+What it did, five seas: the largest body after 600 million years went from 0.3 to 0.6 m to **1.2 to 3.8 m** in four seas and 24 m in the fifth, rising steadily through the run. Most are animals that strain the flow: branching mounds and cups. **Most weeds did not follow**: they stay crusts with a blade or two, under 30 cm; a few rise to 5, 17 and 69 m in clear water. Three borders had to be set at once, and you may meet them on land in other clothes:
 
 - A weed rising from ground 100 m down reached the light with its top and grew 130 m tall. A body in the lab has no youth. Now a weed must live through being small on its own ground, by the light that is there.
 - Height gains nothing above the water.
@@ -732,6 +732,16 @@ The idea: a kind keeps no colour. It inherits **stuffs**, each made or eaten at 
 
 What the land will want that is not there: the reds and blues of flowers and fruit and of autumn (a stuff of their own, made by the plant); white as air in a petal; and light on land, which loses no colour with depth but changes under a canopy.
 
+Added the same hour, at the owner's question ("what about non-standard pigmentation? did that get removed?"): **colour for no reason.** A line's chemistry has a hue of its own, which shows the more the stronger its poison and sting are, at no cost. It ties `pigment.rs` to your `Chem`: `throws(supply, chemistry)`. On land that is the place for a cap's or a berry's colour that nothing was selected for; and it means a poisonous thing tends to look distinctive before any eater has learnt it, which is the ground a warning grows from.
+
 ### Built today in the sea lab with `fare.rs`
 
-Written below in the changelog of the branch when it is done; this note will say so.
+- Every kind, weed and animal, carries your `Chem`. The lab's own number for stinging is gone; yours took its place. `Chem::child` is its descent; without stinging cells a skin's sting stays under 0.3.
+- `toll()` is taken from what a body earns, `guards()` from how much of it is eaten, as on land. A test like yours passes: poison pays where much hunts (+0.097 a step) and costs where nothing does (-0.046).
+- What a mouthful gives is `Fare::of(...).food`, from how soft the body is. `rich` is 0 in the sea until bodies lay up stores; `dust` is 0.
+- **Poison is handed up**: a kind carries its own and half of what its food held, and pays nothing for the gathered part. Grazers take it from the weeds where they live, hunters from their prey. In three seas 11, 25 and 12 kinds of about 108 sickened by what they ate alone.
+- The lab's window says of each kind what it is to eat and to touch, in your words.
+
+**One finding you should know of, because it is about your numbers in my sea.** After 600 million years, of about 108 kinds, 89 to 95 sicken or worse, 30 to 38 are poisonous and 3 to 17 deadly. On land you report a tenth to four tenths sickening and almost none deadly. I have not changed `toll()` or `guards()`. The cause is on my side: what hunts in the sea lab is a sum that never grows used to a poison and never learns which kinds to leave, and being eaten presses harder there than on your land. Real eaters, with tolerance and memory, are the next but one rung. Until then the sea is too poisonous, and I say so wherever its numbers are shown.
+
+Not on `main`: all of this is on `ocean`, which now holds `main` up to 0.31.0.

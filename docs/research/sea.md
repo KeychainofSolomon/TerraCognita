@@ -134,6 +134,15 @@ Eight tests of the lab pass, among them: the same seed gives the same sea; in th
 
 **Hard parts, the first step.** An outgrowth can harden, by small steps, in lines that can lay down hard stuff. After 800 million years, among the 46 leaders of three seas, three bore them: a slug with eight spines, a disc with twelve, and a crust with two horns. They are drawn with three flat sides and pale. Spines halve what eats the body; hard stuff costs to make and weighs. That is all hardness does so far: `docs/sea-ladder.md` says what it is to do.
 
+### Later the same day: light by height, colour, poison, open water
+
+Each has its own note; here only what moved the numbers above.
+
+- **Light and flow shared by height** (`docs/life.md`, the plant line's finding). The largest body after 600 million years, five seas: from 0.3 to 0.6 m before, to 1.2 to 3.8 m in four and 24 m in the fifth. Those are animals that strain the flow, branching mounds and cups. Most weeds stay crusts; a few rise to 5, 17 and 69 m where the water is clear enough for their young to live on the ground below.
+- **Colour**: `docs/research/pigmentation.md`.
+- **Poison and sting** by `fare.rs`: `docs/sea-ladder.md`, sections 6 and 10. Armour fell (the mean of the lab's reading from about 0.45 to about 0.17) and light of their own fell (from about 80 of 380 animals to 38), because what is poisonous is eaten less and needs neither. Both follow from the sea being far too poisonous, which is a fault.
+- **Open water and bells**: `docs/sea-ladder.md`, section 9.
+
 ### What is wrong with it
 
 - **Nothing grows large.** After 600 million years the largest thing is 20 to 70 cm; before the frames it was about a metre. Height pays a little, and everything that comes with it costs. Whether that is right or too mean I cannot say; kelp forests and sea fans do not arise.
