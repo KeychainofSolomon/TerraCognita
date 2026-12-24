@@ -2,6 +2,22 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The lighting and astronomical lines joined into main (planned 24 December 2026, for 0.37.0)
+
+The owner: "get the lighting committed into main. do the same for astronomy."
+
+Found before starting: `astronomy` (at 2087a9e) holds all of `lighting-joined`, and took `main` in at 0.35.0, so the clash in `Shape::stem` that stopped the trial of this morning was settled on that side. One join brings both.
+
+| # | What |
+|---|---|
+| 1 | `astronomy` joined into `main`: shadows, sunbeams, mist, the mood of the Gloaming look, bark; rain, snow and lightning; the clearer belt of rubble; the follower moon to walk on |
+| 2 | The two lines that clash with 0.36.0 settled as `docs/working-together.md` says: `sun_counts` keeps the lamps in its third number and the clouds' lift in its fourth; the call of `weather_view` keeps the lift, and the `fall` line after it |
+| 3 | `volcanism` is not joined: it is another branch of the same window and the owner has not called it finished |
+
+Done when: it builds; the world's tests, the app's tests (with the two that the branch brings, for shadows and for leaving the planet) and the self-test pass on fresh logs; a picture has been looked at.
+
+Not checked by this: what shadows and mist cost on the owner's card. The lighting branch waited for those benchmarks.
+
 ## Clouds at a height that reads right (planned 24 December 2026, for 0.36.0)
 
 The owner: "distance from ground to the clouds still feels off, but i could be wrong. can you measure that?" Measured: the heights are true (1700, 3900 and 8800 m), but the low lumps are 4600 m across where a heap is about 1 km, and all heights are counted from the sea, while a tenth of the land stands above 2000 m. The owner then: "we do need this to make sense because else clouds hang too low", "i think you should work on it". The files are the astronomical line's; what is touched is listed for it in `docs/working-together.md`.
