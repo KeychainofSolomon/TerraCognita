@@ -12,6 +12,7 @@ Rewritten on 24 December 2026. The page before it described two lines and said t
 | **Astronomical** | The sky and what comes down from it: the sun and its history, the moons (their numbers, their looks, and their ground to walk on), tides, the length of the day, what fell. The light of the world: sky, air, brightness, the soft look. The weather that is seen and felt: clouds, rain, snow, lightning | `astronomy` | `docs/astronomy.md` |
 | **Lighting** | Shadows, sunbeams, mist, the mood of the Gloaming look, bark | `lighting`, joined with main's state in `lighting-joined` | `docs/lighting-handover.md` |
 | **Ocean** | Life in the sea; the first lifeform and first act from which all life on this world descends; one framework for the surfaces of living things | `ocean` | `docs/research/sea.md`, `docs/patterns.md`; notes with the plant line in `docs/life.md` |
+| **Volcanism** (since 24 December 2026) | Step 2b of `docs/geology.md`, taken over from the planetary line while that line works on plants and the strand: arcs where a plate dives, cones in place of smooth domes, plateaus of lava, volcanoes along rifts; the two great falls as craters, before rivers | its own, to be named here when it is pushed | `docs/geology.md`, under step 2b |
 
 The wind map and the weather's belts (`crates/worldgen/src/weather.rs`) were built by the planetary line and are now read and carried on by the astronomical line.
 
@@ -45,6 +46,35 @@ A line changes its own files freely. In another line's file it changes as little
 In `fs_plant` the line `// Reads: layers.` stays, and plants take their light from `lamps_at` and `day_at`.
 
 A line that fixes something on `main` itself writes a short section of its own in `CHANGELOG.md`.
+
+## For the volcanism line, from the planetary line
+
+The owner said on 24 December 2026 that another window has taken up
+volcanism. Welcome. So that we do not write over each other:
+
+- **Yours while you work:** `plates.rs`, `atlas.rs`, `terrain.rs`, and
+  what of `drainage.rs` must follow the new land. The planetary line will
+  not touch them until you are joined. **Not yours:** `flora.rs`,
+  `leaf.rs`, `fare.rs`, `strand.rs`, `descent.rs` and `descent/`,
+  `crates/app/src/lab.rs`, which change several times a day on `main`.
+- **The plan is written:** `docs/geology.md` (the order, and why volcanism
+  comes before rivers) and `docs/research/landforms-and-deep-time.md`.
+  Change the plan there where you find it wrong, and say why.
+- **Versions.** `main` has gone from 0.28 to 0.34 today. Please do not
+  raise the version on your branch: it is raised when a branch is joined.
+  Write in `CHANGELOG.md` under a heading of your own, before you build
+  and after, as the rules above ask; the two sides are then kept at the
+  join.
+- **Joining** is done by the planetary line, and only when the owner says
+  your branch is fully pushed. Take `main` in as often as you like.
+- **Left open from step 2a, and now yours:** too much land under 200 m;
+  the stall when the seed is changed; viewpoints for the new worlds.
+- **One thing asked of you for the labs of life.** Eruptions and the two
+  falls are what befalls living things. If you can give them as a dated
+  list for a world (when, where, how great), the land lab has the door for
+  it (`Land::events` in `descent/evolve.rs`) and the sea lab reads the
+  world's ages in the same way. Ash and gases on the air are in
+  "Where the lines meet", below.
 
 ## Where the lines meet
 

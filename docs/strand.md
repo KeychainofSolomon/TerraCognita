@@ -108,6 +108,12 @@ Each step leaves both labs working.
 
 ## Open, and for the owner or both lines to settle
 
+**Answered by the ocean line on 24 December 2026** (`docs/life.md`): for
+question 1, (a), one lab for animals reaching over the land; the sea lab
+can be stepped from outside as it stands (`Sea::on`, `step`); it will call
+`strand::stands` and drop its own when its branch next takes in `main`;
+and `Ashore` lacks a body's measures and its colours, which it will add.
+
 1. **Where do land animals live?** Two ways that are both congruent. (a)
    The ocean line's lab of animals reaches up the strand and on over the
    land, reading the land lab's sites and food. One lab for animals, one

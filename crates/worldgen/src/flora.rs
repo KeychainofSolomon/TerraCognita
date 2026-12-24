@@ -301,6 +301,11 @@ pub struct Kind {
     pub form: Form,
     pub roots: Roots,
     pub trunk: Trunk,
+    /// How many times a stem forks on its way up.
+    pub forks: u8,
+    /// How alike the two arms of a fork are, from 0 (one leads, and the
+    /// other is a side twig) to 1 (two equal arms).
+    pub even: f32,
 }
 
 const TREE: Kind = Kind {
@@ -335,6 +340,8 @@ const TREE: Kind = Kind {
     form: Form::Plain,
     roots: Roots::NONE,
     trunk: Trunk::NONE,
+    forks: 0,
+    even: 0.5,
 };
 
 /// Lives in the open.
@@ -2663,6 +2670,8 @@ fn rosette(kind: &Kind, dice: &mut Dice) -> Shape {
             kind.bend * 0.6,
             dice,
         );
+        // Closed to a point among its leaves: nothing that grows ends flat.
+        shape.stem(top, top + Vec3::Y * thick * 2.0, (thick, 0.0), 5, 0.0);
     }
     shape.tint = kind.foliage;
     let fronds = 7;
@@ -2683,58 +2692,113 @@ fn rosette(kind: &Kind, dice: &mut Dice) -> Shape {
 
 /// A bush: a few stems and a dome of sprays, some in flower.
 fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
+    bush_and_twigs(kind, full, dice).0
+}
+
+/// A bush: stems from one foot, each forking as often as its kind does
+/// and as a bush's handful of triangles allows, with its leaves on the
+/// last twigs. Returns the shape and, for each last twig, the line it
+/// follows from its foot to its tip.
+fn bush_and_twigs(kind: &Kind, full: bool, dice: &mut Dice) -> (Shape, Vec<[Vec3; 2]>) {
     let wide = kind.crown.0;
     let size = (kind.spray / kind.tallest).min(0.8);
     let mut shape = Shape::wooden(kind);
     let first = dice.between(0.0, std::f32::consts::TAU);
-    let stems = if full { kind.stems } else { 1 };
-    // Each stem as the line it follows: foot, bow, tip.
-    let mut lines: Vec<[Vec3; 3]> = Vec::new();
-    for k in 0..stems {
-        let turn = first + std::f32::consts::TAU * f32::from(k) / f32::from(stems);
-        let lean = if kind.stems > 1 { wide * 0.45 } else { 0.0 };
-        let top = Vec3::new(turn.cos() * lean, 0.55, turn.sin() * lean);
-        // As thick as the kind is stout, and never a thread.
-        let thick = (0.72 / kind.slender).max(0.03);
-        // One bow each: a bush is many, and has a handful of triangles.
-        let aside = Vec3::new(-top.z, 0.0, top.x).normalize_or(Vec3::X)
-            * top.length()
-            * kind.bend
-            * dice.between(-0.9, 0.9);
-        let bow = top * 0.5 + aside + Vec3::Y * 0.04;
-        shape.limb(
-            &[
-                (Vec3::ZERO, thick),
-                (bow, thick * 0.75),
-                (top, thick * 0.47),
-            ],
-            3,
-        );
-        lines.push([Vec3::ZERO, bow, top]);
-    }
-    let cards = if full { 8 } else { 3 };
-    for k in 0..cards {
-        let turn = first + 2.4 * k as f32 + dice.between(-0.3, 0.3);
-        // From the rim up to the top.
-        let lift = (k as f32 + 0.5) / cards as f32;
-        let out = Vec3::new(turn.cos(), 0.0, turn.sin());
-        let heading = (out * (1.0 - 0.8 * lift) + Vec3::Y * (0.35 + lift)).normalize();
-        // A leaf sits on a stem: each in turn on one of them, at a point
-        // along that stem's own line, the lower leaves lower.
-        let [foot, bow, tip] = lines[k % lines.len()];
-        let along = 0.45 + 0.55 * lift;
-        let at = if along < 0.5 {
-            foot.lerp(bow, along * 2.0)
+    // What it may spend: see `every_kind_is_grown_whole_and_within_budget`.
+    // A herb is a handful of triangles, so its stems are slim: every piece
+    // of them a point of three.
+    let slim = kind.storey == Storey::Herb;
+    let budget = match (full, slim) {
+        (true, true) => 14,
+        (true, false) => 84,
+        (false, true) => 10,
+        (false, false) => 24,
+    };
+    let stems = if !full {
+        1
+    } else if slim {
+        // A leaf on every stem must still be paid for.
+        usize::from(kind.stems.max(1)).min(budget / 5)
+    } else {
+        usize::from(kind.stems.max(1))
+    };
+    // A stem that does not fork bows and ends in a point: nine triangles.
+    // One that forks is six for every piece that bears two arms and three
+    // for every last twig.
+    let wood = |forks: u32| {
+        if slim {
+            stems * 3 * ((2 << forks) - 1)
+        } else if forks == 0 {
+            stems * 9
         } else {
-            bow.lerp(tip, along * 2.0 - 1.0)
+            stems * (6 * ((1 << forks) - 1) + 3 * (1 << forks))
+        }
+    };
+    let mut forks = u32::from(kind.forks).min(if full { 3 } else { 1 });
+    // Every last twig bears a leaf; where that cannot be paid for, the
+    // stems fork once less.
+    while forks > 0 && wood(forks) + 2 * (stems << forks) > budget {
+        forks -= 1;
+    }
+    let tips = stems << forks;
+    let cards = ((budget - wood(forks)) / 2)
+        .min((2 * tips).max(8))
+        .min(if full { 14 } else { 4 });
+    // A kind that flowers keeps some of its leaves' triangles for blossom,
+    // but never a twig's one leaf.
+    let cards = if kind.bloom.1 > 0.0 {
+        (cards - cards / 4).max(tips.min(cards))
+    } else {
+        cards
+    };
+    let mut left = budget - wood(forks) - 2 * cards;
+    // As thick as the kind is stout, and never a thread.
+    let thick = (0.72 / kind.slender).max(0.012);
+    let mut twigs: Vec<[Vec3; 2]> = Vec::new();
+    for k in 0..stems {
+        let turn = first + std::f32::consts::TAU * k as f32 / stems as f32;
+        let lean = if kind.stems > 1 { wide * 0.45 } else { 0.0 };
+        let top = Vec3::new(turn.cos() * lean, 0.6, turn.sin() * lean);
+        arm(
+            &mut shape,
+            kind,
+            Vec3::ZERO,
+            top,
+            thick,
+            forks,
+            (forks == 0 && !slim, slim),
+            &mut twigs,
+            dice,
+        );
+    }
+    for k in 0..cards {
+        // Each twig in turn: first one leaf at its end, then a second
+        // across the first, then leaves lower down it.
+        let [foot, tip] = twigs[k % twigs.len()];
+        let round = k / twigs.len();
+        // Low on the twig, so that the twig stands in its leaves.
+        let along = match round {
+            0 | 1 => 0.4,
+            n => (0.4 - 0.15 * (n - 1) as f32).max(0.05),
         };
-        let across = out.cross(Vec3::Y) * size * 1.1;
+        // A leaf sits on a twig: at a point of the twig's own line.
+        let at = foot.lerp(tip, along);
+        let way = (tip - foot).normalize_or(Vec3::Y);
+        let heading = (way + Vec3::Y * 0.6).normalize_or(Vec3::Y);
+        let flat = heading.cross(Vec3::Y).normalize_or(Vec3::X);
+        let across = if round.is_multiple_of(2) {
+            flat
+        } else {
+            heading.cross(flat).normalize_or(Vec3::Z)
+        } * size
+            * 1.1;
         shape.tint = kind.foliage;
         shape.card(at, heading * size, across, kind.leaf, 3.0, dice);
-        if dice.roll() < kind.bloom.1 {
+        if left >= 2 && dice.roll() < kind.bloom.1 {
+            left -= 2;
             shape.tint = kind.bloom.0;
             shape.card(
-                at + out * 0.03 + heading * size * 0.12,
+                at + heading * size * 0.12,
                 heading * size * 0.9,
                 across * 0.9,
                 kind.flower,
@@ -2743,7 +2807,72 @@ fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
             );
         }
     }
-    shape
+    (shape, twigs)
+}
+
+/// A stem that forks: from `a` towards `b`, and `forks` times on the way
+/// into two arms. The arms are thinner, so that together they are as thick
+/// through as what bears them; how alike they are is the kind's (`even`:
+/// two equal arms, or one that leads and a side twig). The last twigs end
+/// in a point: nothing that grows ends flat.
+#[allow(clippy::too_many_arguments)]
+fn arm(
+    shape: &mut Shape,
+    kind: &Kind,
+    a: Vec3,
+    b: Vec3,
+    thick: f32,
+    forks: u32,
+    (bows, slim): (bool, bool),
+    twigs: &mut Vec<[Vec3; 2]>,
+    dice: &mut Dice,
+) {
+    let along = b - a;
+    let way = along.normalize_or(Vec3::Y);
+    let side = Quat::from_axis_angle(way, dice.between(0.0, std::f32::consts::TAU))
+        * way.any_orthonormal_vector();
+    if forks == 0 {
+        if bows {
+            // A stem that never forks: one bow, and on to a point.
+            let bow = a + along * 0.5 + side * along.length() * kind.bend * dice.between(-0.9, 0.9);
+            shape.stem(a, bow, (thick, thick * 0.6), 3, 0.0);
+            shape.stem(bow, b, (thick * 0.6, 0.0), 3, 0.0);
+            twigs.push([bow, b]);
+        } else {
+            shape.stem(a, b, (thick, 0.0), 3, 0.0);
+            twigs.push([a, b]);
+        }
+        return;
+    }
+    let fork = a + along * 0.45;
+    // A slim stem narrows to a point where it forks.
+    let above = if slim { 0.0 } else { thick * 0.85 };
+    shape.stem(a, fork, (thick, above), 3, 0.0);
+    // Of the stem's thickness through, the lesser arm takes this share.
+    let share = 0.15 + 0.35 * kind.even.clamp(0.0, 1.0);
+    let open = 0.35 + 0.5 * kind.crown.0.min(1.2);
+    let rest = along.length() * 0.62;
+    for (turn, part, long) in [
+        (open * 0.5 * kind.even, 1.0 - share, rest),
+        (
+            -open * (1.0 - 0.5 * kind.even),
+            share,
+            rest * (0.6 + 0.4 * kind.even),
+        ),
+    ] {
+        let to = way * turn.cos() + side * turn.sin();
+        arm(
+            shape,
+            kind,
+            fork,
+            fork + to * long,
+            thick * 0.85 * part.sqrt(),
+            forks - 1,
+            (false, slim),
+            twigs,
+            dice,
+        );
+    }
 }
 
 /// A blanket of leaves over a low dome.
@@ -2821,7 +2950,9 @@ fn cane(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
         let knee = foot.lerp(top, 0.5) - out * wide * 0.12;
         let thick = 0.5 / kind.slender;
         shape.tint = kind.bark;
-        shape.limb(&[(foot, thick), (knee, thick * 0.8), (top, thick * 0.3)], 3);
+        // Up to its bend as one skin, and from there on to a point.
+        shape.limb(&[(foot, thick), (knee, thick * 0.8)], 3);
+        shape.stem(knee, top, (thick * 0.8, 0.0), 3, 0.0);
         shape.tint = kind.foliage;
         let size = kind.spray / kind.tallest;
         for n in 0..2 {
@@ -4207,62 +4338,92 @@ pub fn stand(
 mod tests {
     use super::*;
 
-    /// However wide its crown and however few its stems, a bush has no
-    /// leaf hanging in the air.
+    /// However wide its crown, however many its stems and however often
+    /// they fork, a bush has no leaf hanging in the air, spends no more
+    /// triangles than a bush may, and no stem of it ends flat.
     #[test]
-    fn the_leaves_of_a_bush_sit_on_its_stems() {
+    fn the_leaves_of_a_bush_sit_on_its_twigs() {
         let from = KINDS
             .iter()
             .find(|k| k.build == Build::Bush)
             .expect("a bush");
-        for (wide, stems, bend, spray) in [
-            (0.3, 5u8, 0.1, 1.0),
-            (0.9, 2, 0.3, 1.0),
-            (1.4, 1, 0.3, 3.0),
-            (0.6, 3, 0.0, 0.3),
-        ] {
-            let mut kind = *from;
-            kind.crown.0 = wide;
-            kind.stems = stems;
-            kind.bend = bend;
-            kind.spray = kind.tallest * spray * 0.3;
-            let shape = bush(&kind, true, &mut Dice(7));
-            // A stem is three rings: foot, bow, tip. How many corners a ring has
-            // is counted, since bark needs one more than the three that show.
-            let wood = shape.corners.iter().take_while(|c| c.part < 0.5).count();
-            let round = wood / (usize::from(stems) * 3);
-            assert!(round >= 3 && round * usize::from(stems) * 3 == wood);
-            let ring = |k: usize, n: usize| {
-                (0..3)
-                    .map(|c| Vec3::from(shape.corners[(k * 3 + n) * round + c].at))
-                    .sum::<Vec3>()
-                    / 3.0
-            };
-            let to_line = |p: Vec3, a: Vec3, b: Vec3| {
-                let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
-                p.distance(a.lerp(b, t))
-            };
-            for card in shape.corners[wood..].chunks_exact(4) {
-                if card[0].part >= 5.0 {
-                    // A blossom rides on the leaf before it.
-                    continue;
+        let mut forked = 0;
+        for stems in 1..=7u8 {
+            for forks in 0..=3u8 {
+                for (wide, bend, spray, even) in [
+                    (0.3, 0.1, 1.0, 1.0),
+                    (0.9, 0.3, 1.0, 0.5),
+                    (1.4, 0.3, 3.0, 0.0),
+                    (0.6, 0.0, 0.3, 0.7),
+                ] {
+                    let mut kind = *from;
+                    kind.crown.0 = wide;
+                    kind.stems = stems;
+                    kind.forks = forks;
+                    kind.even = even;
+                    kind.bend = bend;
+                    kind.spray = kind.tallest * spray * 0.3;
+                    for (full, storey) in [
+                        (true, Storey::Brush),
+                        (false, Storey::Brush),
+                        (true, Storey::Herb),
+                        (false, Storey::Herb),
+                    ] {
+                        kind.storey = storey;
+                        let herb = storey == Storey::Herb;
+                        let (shape, twigs) = bush_and_twigs(&kind, full, &mut Dice(7));
+                        let what =
+                            format!("{stems} stems, {forks} forks, crown {wide}, {storey:?}");
+                        let most = if herb { 14 } else { 84 };
+                        assert!(
+                            shape.triangles.len() / 3 <= most,
+                            "{what}: {} triangles",
+                            shape.triangles.len() / 3
+                        );
+                        if full && stems == 1 {
+                            // One stem alone can always afford to fork: twice
+                            // as a bush, once as a herb.
+                            let can = if herb { 1 } else { 2 };
+                            assert!(
+                                twigs.len() >= 1 << forks.min(can),
+                                "{what}: it does not fork"
+                            );
+                        }
+                        forked += usize::from(twigs.len() > usize::from(stems));
+                        let to_line = |p: Vec3, a: Vec3, b: Vec3| {
+                            let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+                            p.distance(a.lerp(b, t))
+                        };
+                        let mut leaves = 0;
+                        // The wood comes first, then the cards, four corners each.
+                        let wood = shape
+                            .corners
+                            .iter()
+                            .position(|c| c.part >= 3.0)
+                            .expect("a leaf");
+                        for card in shape.corners[wood..]
+                            .chunks_exact(4)
+                            .filter(|c| c[0].part < 5.0)
+                        {
+                            let foot = (Vec3::from(card[0].at) + Vec3::from(card[1].at)) * 0.5;
+                            let off = twigs
+                                .iter()
+                                .map(|[a, b]| to_line(foot, *a, *b))
+                                .fold(f32::MAX, f32::min);
+                            assert!(off < 0.01, "{what}: a leaf {off} from its twig");
+                            leaves += 1;
+                        }
+                        // Every last twig bears a leaf.
+                        assert!(
+                            leaves >= twigs.len(),
+                            "{what}: {leaves} leaves on {} twigs",
+                            twigs.len()
+                        );
+                    }
                 }
-                let foot = (Vec3::from(card[0].at) + Vec3::from(card[1].at)) * 0.5;
-                let off = (0..usize::from(stems))
-                    .map(|k| {
-                        to_line(foot, ring(k, 0), ring(k, 1)).min(to_line(
-                            foot,
-                            ring(k, 1),
-                            ring(k, 2),
-                        ))
-                    })
-                    .fold(f32::MAX, f32::min);
-                assert!(
-                    off < 0.01,
-                    "crown {wide}, {stems} stems, bend {bend}: a leaf {off} from its stem"
-                );
             }
         }
+        assert!(forked > 50, "bushes hardly ever fork: {forked}");
     }
 
     use crate::patch::PatchData;

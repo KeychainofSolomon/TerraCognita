@@ -40,8 +40,8 @@ const WATER: f32 = 1000.0;
 pub struct Stuff {
     /// How stiff: the force over an area that stretches it to twice its
     /// length, in pascals. Wood along the grain is some ten thousand
-    /// million; a soft green stem held taut by its sap a few hundred
-    /// million.
+    /// million; a green stem with its strands of fibre some two thousand
+    /// million; soft flesh held taut only by its sap far less.
     pub stiff: f32,
     /// How much a cubic metre of it weighs, in kilograms.
     pub dense: f32,
@@ -53,7 +53,7 @@ impl Stuff {
     pub fn stem(wood: f32) -> Self {
         let wood = wood.clamp(0.0, 1.0);
         Self {
-            stiff: 3.0e8 + 9.7e9 * wood,
+            stiff: 2.0e9 + 8.0e9 * wood,
             dense: 1000.0 - 400.0 * wood,
         }
     }
@@ -178,7 +178,7 @@ mod tests {
         let heavy = stands(wood, 1.0, 8.0 * 9.81, 1.0);
         assert!((tree / heavy - 2.0).abs() < 1e-3);
         // Wood stands taller than a soft stem of the same thickness.
-        assert!(tree > 2.0 * stands(Stuff::stem(0.0), 1.0, 9.81, 1.0));
+        assert!(tree > 1.5 * stands(Stuff::stem(0.0), 1.0, 9.81, 1.0));
     }
 
     #[test]

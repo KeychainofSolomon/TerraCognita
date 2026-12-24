@@ -25,14 +25,14 @@ the first changed. Three questions settle it:
 3. **Does it only add a term, a part, or a place?** Then it can wait, and
    comes in the order life or the land came to it.
 
-## Where things stand (0.32.0, 24 December 2026)
+## Where things stand (0.35.0, 24 December 2026)
 
 | | State |
 |---|---|
 | The planet | Seeded, streamed from orbit to walking; plates, continents that stand up, where water goes (geology steps 1 and 2a) |
 | Plants in the world | 69 kinds made by hand, grown by `flora.rs`; not yet from evolution |
 | The land lab | In the program. A plant is numbers that slide (0.28.0); its leaf is 28 numbers of its own (0.29.0). What a body earns is one reckoning, light has no edge, and a line slides in place (0.30.0). Fungi still leap |
-| Known faults of the lab | Traits that cost nothing pile up; trees are low and come and go; one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
+| Known faults of the lab | Few kinds are trees now and nothing shades anything on cleared ground (stage 2.4b); traits that cost nothing pile up; a plant's look still changes at a stroke where it becomes a tree; one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
 | What a thing is to eat | Every kind in the lab carries its chemistry, which descends with a cost and a use; what eating, touching or breathing by it does is reckoned when asked and not known until met (0.31.0, `fare.rs`, for all kingdoms). Nothing in the world can be eaten yet |
 | The strand | The way from the sea onto the land, begun: one shared file with the place, the first formula of what air asks, and the door by which a kind is handed over (0.32.0, `strand.rs`, `docs/strand.md`). Nothing can cross yet |
 | Fungi | The old model: thirteen forms from a list, leaps, flat colours, no surface. Looked into in `research/fungi.md` |
@@ -66,6 +66,7 @@ everywhere is a rule in disguise.
 | 2.2 | The leaf's `worth` rewritten from that: one line of cost and one of use for each number, each with its source or marked as a rule of thumb |
 | 2.3 | The same for what is on a trunk and a root: thorns, swelling, root walls, stilts, hanging roots, depth and spread of root, wood |
 | 2.4 | A test for every part: with its cause absent it shrinks; with its cause present it grows |
+| 2.4b | **What being small is good for. Begun, 0.35.0:** a share of every site stands open, lately cleared; a kind stands on whichever ground pays it better; on cleared ground a large body counts for less because it takes long to grow; a woody stem costs more than in proportion to its height. Plants from a centimetre to trees now live side by side. Still to do: cleared ground that closes again, and leaf reckoned from a body's measures. What follows is the fault as it was found. Since 0.34.0 nothing under 0.4 m survives a run: for a soft plant height costs next to nothing, and nothing gives a small plant a living of its own. To be looked into and built: the time a large body takes to grow, gaps where the tall fall, seasons, and what a body holds in leaf reckoned from its measures and not from the name of its build |
 | 2.5 | Measured again: do dry and moist, warm and cold, open and shaded ground come to bear different leaves and roots |
 
 Several uses need something the lab does not have yet (wind for the
@@ -135,7 +136,7 @@ picture slides when the numbers do.
 
 | # | Step |
 |---|---|
-| 5.1 | A film, a stalk, a stalk that forks. Forking at any height, as numbers: how often, at what angle, how even |
+| 5.1 | A film, a stalk, a stalk that forks. Forking at any height, as numbers: how often, at what angle, how even. **Begun, 0.33.0:** how often and how even are numbers a line inherits, and a bush draws them, with pointed twigs and leaves on them. **0.34.0:** forking needs only a plant that stands, and whatever forks below a tree, soft or woody, is grown by the one routine. Still to do: the tree's boughs joined to it |
 | 5.2 | Pipes, a rooting thread, leaves as scales, wood: each a part with its own numbers, as the ocean line's limbs are |
 | 5.3 | The leader and boughs: a tree is what forking becomes when one fork leads |
 | 5.4 | Bodies for leaves that are fat, curled or folded; today they are shading on a flat card |
@@ -152,7 +153,7 @@ everything through the same filter of the look.
 | # | Step | With |
 |---|---|---|
 | 6.1 | Bark, leaf, stem and petal surfaces as the ocean line's patterns: one way of making a surface for all life | Ocean line |
-| 6.2 | Colour from the light a leaf lives by | Astronomical line |
+| 6.2 | Colour from the light a leaf lives by. **The ocean line has built one record of colour for all kingdoms** (`sea/pigment.rs` and `research/pigmentation.md`, on its branch): a kind keeps no colour, it inherits stuffs that each cost and each do something, and its colour is what they leave of the light. Leaves, flowers, fruit and caps are to use it, not another | Ocean and astronomical lines |
 | 6.3 | **One bark system out of three** | The owner's decision |
 
 ### Stage 7. One tree of life: the strand
@@ -223,7 +224,7 @@ In `geology.md`, with its research. In order:
 |---|---|---|
 | 1 | Where water goes | Done |
 | 2a | Continents that stand up | Done |
-| 2b | Volcanism: arcs, cones, lava plateaus, rifts. The two great falls as craters, before rivers | Next |
+| 2b | Volcanism: arcs, cones, lava plateaus, rifts. The two great falls as craters, before rivers | **Taken up by another window** on 24 December 2026, at the owner's word; see `working-together.md` |
 | 3 | Valleys and rivers; lakes and rivers as bodies of water; salt, fresh and brackish | |
 | 4 | Wet and dry from the land | |
 | 5 | Rock, soil, outcrops; the covers that wait for it | |
@@ -254,8 +255,10 @@ for it.
 
 ## For the owner to decide
 
-0. Where land animals live: in the ocean line's lab reaching over the
-   land, or handed to the land lab (`docs/strand.md`, open question 1).
+0. Where land animals live. Both lines of life now say: in the ocean
+   line's lab of animals, reaching up the strand and over the land, and
+   reading the land lab's sites and food (`docs/strand.md`, open question
+   1). It stands so unless the owner rules otherwise.
 
 1. One bark system out of three (6.3).
 2. Whether "only the first cell is fixed" is meant as strongly as it was
@@ -265,6 +268,15 @@ for it.
 4. Benchmarks of the astronomical and lighting branches before they join.
 
 ## Standing rules
+
+- **Memory.** The owner on 24 December 2026: the machine has 16 GB; about
+  2 GB for land, climate and what grows is the working figure, and "we can
+  afford a bit more ram for landscapes and the likes since those are big
+  things important to the visual experience". So where memory must be
+  shared out, land and vegetation come before other things; and the look
+  of the PlayStation 2 era keeps pictures and shapes small. The program
+  stood at about 530 MB with the lab open in 0.35.0. It is measured again
+  whenever something large comes in.
 
 - A change is written down before it is built, and its result after, with
   what was not checked.

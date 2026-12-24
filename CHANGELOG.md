@@ -58,6 +58,234 @@ and what the lab has wrong. The plan that follows from it is stage F of
 
 Nothing of F1 to F4 is built in this entry.
 
+## What being small is good for
+
+The owner on 24 December 2026 asked what science says of why some plants
+stay short and some lean to giants, was given it, and said of bringing the
+small plants back: "ok go ahead then". Since 0.34.0 nothing under 0.4 m
+survives a run of the lab.
+
+What was found (sources given to the owner; the chief ones: Givnish 1982
+and 1988, Falster and Westoby 2003, Moles and others 2009, Falster and
+others 2017): height pays only against neighbours; each metre costs more
+than the last, because stem must grow faster than height; and the short
+live fast, taking ground that has lately been cleared before the tall
+arrive. A model with cleared ground, light shared by height and two such
+trades kept many kinds where light alone kept few.
+
+Written before building. Three brakes, of which the lab has none:
+
+| # | Brake | In the lab |
+|---|---|---|
+| 1 | **Height costs more than in proportion.** | A woody stem is paid for by its height to the power of 0.72: each metre cheaper than the last, which is the wrong way round. It becomes the power of 1.2, set so that a stem of 5 m costs what it did |
+| 2 | **Ground that has lately been cleared.** A step of the lab is ten thousand years. In that time every piece of ground is cleared many times over, by a fallen tree, a fire, a flood. So clearing is not an event in the lab: at any moment a share of every site stands open and is being taken again. A site gets that share as a number, through the door, a sixth everywhere until weather and ground say otherwise | `Site::open`; a kind earns partly in the closed stand, as now, and partly in the open share, in full light and with little crowding |
+| 3 | **A large body takes long to grow.** On open ground what counts is who is grown first. What a kind earns there is weighed by how soon it is grown: fully for what is a hand high, a third for what is a metre, a tenth for what is ten | In the open share only. In a closed stand, time does not tell |
+
+**Done when:** a test holds that a low plant earns more with open ground
+than without and a tall one less; at the end of runs low plants live
+beside trees; trees still arise; nothing leaps; the tests and the
+self-test pass. Measured: the heights alive at the end, before and after.
+
+### Result: 0.35.0
+
+Built as planned, with one change in how the second brake is reckoned and
+one fault of drawing mended that the owner saw while it was being built.
+
+- **A kind stands where it earns.** First a kind's earnings were mixed by
+  the shares of the two grounds. Measured, that kept the small out: a
+  plant that lives on cleared ground was charged for dying in the closed
+  stand, where it does not stand. Now a kind earns the better of the two,
+  and each ground is the more crowded the smaller its share of the site.
+- **Seen by the owner:** "where the leaves connect to the stem the base of
+  the leaf feels off, like it's much too wide where it joins the stem."
+  A spray bore leaves and side twigs from its very foot, so a small
+  plant's leaf sat on the ground as wide as it was. The foot of every twig
+  is bare now for a fifth of its length, and side twigs begin a third of
+  the way up: a spray joins its stem by a stalk.
+
+| Checked | Found |
+|---|---|
+| A low plant under trees earns more with cleared ground than without; the closed stand is the more crowded for it; on cleared ground what is a hand high counts ten times what stands ten metres | Held |
+| Nothing leaps; the same seed gives the same history; no picture cut off, none floating | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 89 in the world's crate and the program's passed; self-test finished |
+| The window at 360 million years | On one page: plants of 1 cm, 5 cm, 14 cm, 29 to 33 cm, 54 cm to 1 m, and trees of 3 and 3.4 m |
+
+Measured, five seeds, 400 million years, the heights alive at the end, by
+fifths from the least to the greatest:
+
+| | 0.34.0 | 0.35.0 |
+|---|---|---|
+| Least | 0.4 to 1.4 m | 1 cm in every seed |
+| A fifth of the kinds are under | 1.3 to 4 m | 2 to 7 cm |
+| Middle | 2 to 5 m | 14 to 30 cm, then 0.4 to 0.8 m |
+| Greatest | 8.5 to 12.7 m | 3.3 to 21 m |
+| Trees | in 5 of 5 | in 5 of 5, after 123 to 301 million years |
+| Kinds that are trees at the end | 26 to 55 of 60 | 2 to 7 of 60 |
+
+**Weak points.**
+
+- The balance has swung: most kinds are low now and few are trees. Which
+  is nearer to a real land is not known; a sixth of the ground open is a
+  made-up share.
+- **On cleared ground nothing shades anything.** Every height finds full
+  light there. In truth the open ground closes again and the later comers
+  overtop the first.
+- How soon a body is grown is weighed by the root of its height: a rule of
+  thumb.
+- A woody stem's cost now rises faster than its height; a soft stem's
+  already did. Neither exponent is from a source.
+- The name "bush" now stands on plants a centimetre high: whatever stands
+  and forks is grown by that routine. The name wants changing in the
+  window.
+- Seen on a software renderer only.
+
+## Soft plants that fork; a bush as a mass of leaf
+
+The owner on 24 December 2026, of 0.33.0: "this already looks WAY ...
+better"; "soft plants should be able to fork. 100%"; "bushes should be
+fixed too."
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **Forking needs only a plant that stands**, no longer wood. That is the order of the plant ladder: the first plants that stood, forked | `descent.rs`: what forking needs |
+| 2 | **One routine for whatever forks below a tree.** A plant that stands and forks is grown by the routine that was the bush's, soft or woody. Its stems are green where they are soft and take the colour of bark as they turn to wood, by degrees | `evolve.rs`: `read_off`; `flora.rs` |
+| 3 | **Within what a small plant may spend.** In the world a herb is 14 triangles. A herb that forks shows one fork, each piece a slim point of three triangles | `flora.rs`: the forking routine takes its budget from the storey |
+| 4 | **A bush as a mass of leaf.** The sprays of a plant that forks are made large enough to cover its crown, and the picture of a spray is drawn for that size: so a card shows a bough full of twigs, not a sprig. Leaves start lower on the twig, so that the twig stands in its leaves | `read_off`: the spray's size; `flora.rs`: where leaves sit |
+
+**Done when:** soft plants in the lab fork and are drawn forking; a herb
+that forks stays within 14 triangles, a bush within 84; every leaf still
+sits on a twig; bushes in the window are full; nothing leaps; the tests
+and the self-test pass.
+
+### Result: 0.34.0
+
+Built as planned, with two changes made on looking at the first picture.
+
+| # | What | How |
+|---|---|---|
+| 1 | Forking needs only a plant that stands | It comes to soft lines long before wood now |
+| 2 | One routine for whatever forks below a tree | A plant that stands and forks is grown as stems that fork, soft or woody. Its stems go from green to the colour of bark as they turn to wood |
+| 3 | A herb that forks stays a herb's handful | Every piece of a slim stem is a point of three triangles; a herb shows one fork and at most two stems |
+| 4 | A bush as a mass of leaf | A bush's sprays are a third of its height or more, and the picture is drawn for that size: a bough of up to nineteen twigs with leaves all along. Leaves sit low on the twig |
+| 5 | **Changed on looking:** soft stems were fat again | The formula of 0.32.0 took a green stem to be as soft as flesh held taut by sap, and with the margin that made a soft plant a metre tall need a stem 6.5 cm thick. A green stem has fibres: it is now taken at a fifth of the stiffness of wood, not a thirtieth. Round values, not looked up |
+| 6 | **Changed on measuring:** what a fork adds | A tenth more leaf and a tenth more stem for each fork (it was a fifth and a seventh). At the first figures small plants vanished under what forked |
+
+| Checked | Found |
+|---|---|
+| A herb of 1 to 7 stems forking 0 to 3 times, near and far | Never over 14 triangles; every last twig bears a leaf |
+| A bush likewise | Never over 84 |
+| Every leaf on its twig; nothing leaps; no picture cut off; none floating | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 88 in the world's crate and the program's passed; self-test finished |
+| The window at 220 million years | Soft plants and bushes that fork, slim green stems, leaves massed at the twigs, a herb of 25 cm with one fork |
+
+Measured, five seeds, 400 million years: trees in 5 of 5 after 125 to 232
+million years; tallest ever 11 to 14 m. Stems from 7 to 64 times as tall
+as thick. At the end 40 to 54 of 60 kinds fork three times.
+
+**Weak points.**
+
+- **The small have gone.** At the end of these runs the lowest plant
+  alive stands 0.4 to 1.4 m; nothing is a herb, where before a fifth of
+  the kinds stood under half a metre. Every line forks now, every forking
+  plant is grown as a bush, and for a soft plant height costs next to
+  nothing. Nothing in the lab gives a small plant a living of its own: no
+  gaps where a tree has fallen, no seasons, no time that a large body
+  takes to grow. This is the largest fault of the lab's balance and is
+  written into the plan as its own piece of work.
+- In four seeds of five most kinds at the end are trees.
+- What a body holds in leaf still comes from a table by the name of its
+  build. A soft herb that comes to forking is named a bush and takes a
+  bush's leaf at a stroke: a border, and part of why the small go.
+- Forking still goes to its most in nearly every line.
+- Only below a tree: a tree keeps its own routine for boughs.
+- Stiffness of stems: round values.
+- Seen on a software renderer only.
+
+## Stems that fork; leaves that fit their card; no colour or thickness that drifts for nothing
+
+The owner on 24 December 2026, with pictures of the lab in 0.31.0 run to
+400 and to 1,100 million years: "i'm noticing basically no plants generate
+branches off the trunk / stem?"; "tou-naes looks nonsensical. i'm seeing
+leaves elsewhere that render as squares. that should not be allowed."
+
+Written before building. All four faults are real.
+
+| # | Fault | Cause | What changes |
+|---|---|---|---|
+| 1 | **Leaves as squares** | A leaf is drawn at its true size against its card. Where the leaf is larger than the card, the card shows a piece cut out of one leaf: a square. Nothing forbade it | A spray is drawn whole and then fitted into its card with a margin, never cut. The card is made as large as the leaf it must show. A test fails on any picture with anything on its border but the twig's foot |
+| 2 | **Brown leaves** | A leaf's tint moved a little, each colour by itself, at every change, with no cost and no use. After hundreds of millions of years it had wandered to the colour of bark | The tint no longer moves. A leaf's colour is from where the plant is at home, as it was meant. Colour as numbers that follow the light is stage 6 of the plan |
+| 3 | **Fat stems on small plants** | A woody stem is paid for by its bulk; a soft one only by its height. So the thickness of a soft stem cost nothing and drifted | A stem is paid for by its bulk, soft or woody |
+| 4 | **No branches below a tree** | Only the routine for trees (woody, over three metres) grows boughs. A bush is a fan of bare stems from one foot. "Forking" is an invention that draws nothing below a tree | **Forking as numbers**: how many times a stem forks on its way up, and how evenly (two equal arms, or one that leads and a side twig). Drawn on bushes of any height, the arms thinner so that together they are as thick as what bears them; leaves on the last twigs. Its use: more twigs bear more leaf. Its cost: more stem |
+
+Not in this step: forking on a stem that bears one crown of leaves, and on
+soft plants; the tree's routine joined to this one (a tree is forking in
+which one arm always leads); the one grower for all plants. Those are
+stage 5 of the plan, of which this is the first piece.
+
+**Done when:** no leaf picture touches the border of its card, at any size
+and for any leaf the lab can come to; leaves in the lab are green; a bush
+with forking shows it, within its budget of triangles, with every leaf on
+a twig; the tests and the self-test pass; and the window has been looked
+at.
+
+### Result: 0.33.0
+
+Built as planned, and more, because the owner asked for more while it was
+being built: "please look into avoiding the issue that exists currently
+where a trunk has a flat top, that's not nature"; "look into giving leaves
+more density too, right now they're not impressive at all"; "like how are
+most of these supposed to form canopies?"
+
+| # | What | How |
+|---|---|---|
+| 1 | **No leaf is cut off into a square** | A spray is drawn whole on a sheet five times its card and then fitted into the card with a margin, the twig's foot at the middle of the lower edge. Made smaller where it must be, never larger. The card is made at least a quarter longer than the leaf |
+| 2 | **Leaves are green** | The tint no longer moves by itself |
+| 3 | **Soft stems are paid for by their bulk**, as woody ones were | Stems in the lab now run from 4 to 112 times as tall as thick; before, soft ones drifted stout |
+| 4 | **Stems fork** | Two numbers a line inherits: how many times a stem forks, and how alike the two arms are. A bush draws them: each arm thinner, so that the two together are as thick through as what bears them; leaves on the last twigs, a second leaf set across the first where the triangles allow. Use: each fork bears a fifth more leaf. Cost: a seventh more stem |
+| 5 | **Nothing ends flat** | The last twig of a bush ends in a point; so do the single stem under a crown of leaves, and canes |
+| 6 | **Sprays are full** | A twig bears leaves all the way along: what a line inherits is how closely its leaves are set, no longer how many there are. And a spray bears as many twigs as its leaves need to fill it: one where a leaf is a third as long as the spray, up to nineteen where leaves are small. The lab reckons with the same number of leaves that the picture shows, and twigs are paid for |
+
+| Checked | Found |
+|---|---|
+| No picture cut off at its card | 4,320 pictures, of leaves that had wandered for up to 3,000 changes, on sprays from a tenth of the leaf's length to four times: nothing on any edge but the twig's foot; the fullest fills 0.66 of its card |
+| No pixel floats free | 3,240 pictures |
+| A bush of 1 to 7 stems forking 0 to 3 times, four shapes each, near and far | Never over 84 triangles; every last twig bears a leaf; every leaf's foot within a hundredth of its twig's line |
+| The world's 69 kinds | All within their budgets; the 13 bushes now have pointed stems and more leaves for fewer triangles |
+| Nothing leaps, forks and evenness included | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 88 in the world's crate and the program's passed; self-test finished |
+| The window at 360 million years | Forked trees with full green crowns, bushes that fork with leaves at their twigs' ends, no squares, no flat ends |
+
+Measured, five seeds, 400 million years: trees in 5 of 5, after 161 to 312
+million years; tallest ever 8 to 22 m (before: 6 to 18). At the end 18 to
+55 of 60 kinds fork three times and none to 38 not at all.
+
+**Changed besides.** Forking comes to a parting line three and a half
+times as often as it did (it was among the rarest of the things a line can
+come to, and most bushes never had it). It still needs a woody stem first,
+which is wrong by the plant ladder: the first plants that stood, forked,
+long before wood. It stays so in this step only because soft plants cannot
+yet be drawn forking.
+
+**Weak points.**
+
+- **Forking is all or nothing in practice.** Once a line has it, it goes
+  to three forks, the most allowed, because a fork pays more than it
+  costs. Both figures are rules of thumb.
+- **Only bushes draw it.** A tree keeps its own routine for boughs; soft
+  plants, a single stem under a crown, and canes do not fork. So a bush
+  that grows past three metres still changes its look at a stroke.
+- **How alike the arms are** has no cost or use yet. It shapes the plant
+  and drifts.
+- In two seeds of five nearly every kind at the end is a tree.
+- A low bush counts as a herb in the world and may spend 14 triangles
+  there, not 84. The lab does not hold it to that.
+- The trunk of a tree, and boughs, may still end flat: not looked at.
+- Leaves on bushes are still few cards. Fuller, but a bush is not yet a
+  mass of leaf.
+- Seen on a software renderer only.
+
 ## The strand: the way from the sea onto the land, begun
 
 The owner on 24 December 2026, after asking whether life can come ashore

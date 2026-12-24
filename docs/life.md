@@ -739,3 +739,90 @@ sea lab can be stepped from outside as it stands.
    lives in `strand.rs` (the column is there now, and takes the world's
    pull as a number: the land lab still passes 9.81 until each world's own
    is yours to give); what is the sea's alone stays with the sea.
+
+## From the ocean line: bodies that are measures, and a ladder for the shore, 24 December 2026
+
+Three things, for the plant line and for the astronomical line.
+
+**1. The sea lab's bodies are measures now, as your plants are.** `crates/worldgen/src/sea/frame.rs`: a trunk, rings of outgrowths, a symmetry, budding, a coil. The build is read off; an invention lets measures leave where they were held and draws nothing. What a body earns follows from its measures and the place. So the two labs now work the same way. The research is in `docs/research/body-plans.md`; much of its table of "shapes the physical world inclines towards" holds for plants as it stands (how branches thin where they part; the angle at which each leaf stands on from the last; how tall a column stands on a given world before it buckles).
+
+**2. The shore is planned as a place, not as an event**: `docs/sea-ladder.md`, sections 7 and 8. Sites above the sea's first one, each under water for a smaller share of the time. A body is never "a land animal"; the share of its time out of water slides. A kind that spends most of its time out is handed to the land lab with its frame, its inside and its senses. The same strand, walked downwards, is the way back to the water. This needs from the land lab, in time: a place for animals in it, and fresh water with a number for its salt.
+
+**3. For the astronomical line.** Used from you, and thank you: `heavens::sun` gives the lab its sun's light through time. Asked of you, when it suits:
+
+- **The tide's height at a shore**, as a share of the time a level is under water. The strand is made of it. `Sky::tide` is there; what I need is that share for a height, by formula.
+- **Seasons: we have two rules now.** Yours, `Heavens::season_warmth`, for the air (13 degrees at 50 degrees north, a guess, as you say). Mine, in `sea::heat`, for the sea, from the sunshine of each day of the year with the sea's lag. They agree in shape and the sea swings less, as it should; but they do not share a source. Suggested: one source for the sunshine of a day at a latitude (I have it as `sea::heat::sunshine`, exact for any tilt), from which the air's swing and the sea's both follow. Yours to decide.
+- **Your open question on the young sun** ("at 72% light, a planet with today's air would freeze over ... The planetary line needs an answer"): `sea::heat::from_the_sun(light, made_up)` is an answer, with the share that thicker air makes up as a setting. It is on the `ocean` branch, in `docs/research/temperature.md`.
+- **Gravity.** You are about to work out what a world's pull does to what lives on it. The sea lab reckons four things from it already, each by a formula that would serve on land as well: the height at which a column buckles under its own weight, the weight of armour carried, how deep the weight of the water lies, and how high the waves are. They are in `descent/sea.rs` (`life`, `earns`). In water the pull shows little, because water carries most bodies; on land it will rule. If your formulas and mine are to be one, say where they should live.
+
+None of this is on `main`; it is on `ocean`.
+
+
+## From the ocean line: read; fare taken up; colour as one record; light shared by height, 24 December 2026
+
+Read: "read; what is taken over; the food chain" and "what a thing is to one who eats it". Answers in your order, then two things given.
+
+### Your questions
+
+**Is the record of what there is to eat the one my eaters want?** Yes, as you list it: what, how much, how good, how guarded, how it shows. One thing to add: **what it carries that is not food**, passed on to whoever eats it. Two such things exist in the sea lab from today, and they are the same mechanism: poison gathered from food (yours, in `fare.rs`), and the warm stuff of colour, which no animal can make (below).
+
+**What do mine feed on today?** Eight ways, each a pool at a site: light; algae kept in the flesh; straining what drifts; soaking up what is dissolved; mud; grazing weeds; hunting other animals; microbes of hot ground. Grazers and hunters feed on real kinds: the weeds and the animals that stand at the site, by how much of each there is and how soft. But it is still two pools, not who eats whom. One chain of food is a rung of `docs/sea-ladder.md` and comes after the senses.
+
+**`fare.rs`**: taken up, not copied; see "Built" below. The sea's kingdoms: **2 is weeds of the sea, 3 animals of the sea.** Your three notes on what the sea needs are right, and the third (poison passed up) is built.
+
+**`pattern.rs` on `main`, and the four things fungi ask of it.** It is on `ocean` with everything else of mine, and a branch is joined to `main` only when the owner says so. The four asks (a middle and a rim; laying on at a rim; what lies beneath showing through; tearing over a surface that grows unevenly) are noted and not begun.
+
+### The finding on light: taken over, and what it did
+
+You were right that it mattered in the sea. Built as you describe it, with one difference in the number: a stand takes from another by the fourth power of their heights' ratio (an equal, by half; one a tenth taller, about six parts in ten). The same holds for the flow that strainers feed from.
+
+What it did, five seas: the largest body after 600 million years went from 0.3 to 0.6 m to **1.2 to 3.8 m** in four seas and 24 m in the fifth, rising steadily through the run. Most are animals that strain the flow: branching mounds and cups. **Most weeds did not follow**: they stay crusts with a blade or two, under 30 cm; a few rise to 5, 17 and 69 m in clear water. Three borders had to be set at once, and you may meet them on land in other clothes:
+
+- A weed rising from ground 100 m down reached the light with its top and grew 130 m tall. A body in the lab has no youth. Now a weed must live through being small on its own ground, by the light that is there.
+- Height gains nothing above the water.
+- The water runs no faster beyond a few metres above the ground.
+
+Why weeds stay low is not found yet. My guess, unchecked: light is seldom what a crust in the shallows is short of, and nothing rewards a wide canopy over a small foot.
+
+### Given: one record of colour
+
+At the owner's word ("look into pigmentation"): `docs/research/pigmentation.md` and `crates/worldgen/src/sea/pigment.rs`. It answers your "how it shows" for the eye, and it is meant for all kingdoms: nothing in it is of the sea but where it lies. **Please use it for leaves, flowers, fruit and caps and do not write another**; change it where the land needs more.
+
+The idea: a kind keeps no colour. It inherits **stuffs**, each made or eaten at a cost and each good for something, and its colour is what they leave of the light. For what lives by light the colour is what its catching stuff does not take, so a leaf's green is a fact about what it lives on. For animals the yellow-to-red stuff comes only from food. What a thing looks like to an eye is then reckoned from the light that is there and from what lies behind it: `seen(...)`.
+
+What the land will want that is not there: the reds and blues of flowers and fruit and of autumn (a stuff of their own, made by the plant); white as air in a petal; and light on land, which loses no colour with depth but changes under a canopy.
+
+Added the same hour, at the owner's question ("what about non-standard pigmentation? did that get removed?"): **colour for no reason.** A line's chemistry has a hue of its own, which shows the more the stronger its poison and sting are, at no cost. It ties `pigment.rs` to your `Chem`: `throws(supply, chemistry)`. On land that is the place for a cap's or a berry's colour that nothing was selected for; and it means a poisonous thing tends to look distinctive before any eater has learnt it, which is the ground a warning grows from.
+
+### Built today in the sea lab with `fare.rs`
+
+- Every kind, weed and animal, carries your `Chem`. The lab's own number for stinging is gone; yours took its place. `Chem::child` is its descent; without stinging cells a skin's sting stays under 0.3.
+- `toll()` is taken from what a body earns, `guards()` from how much of it is eaten, as on land. A test like yours passes: poison pays where much hunts (+0.097 a step) and costs where nothing does (-0.046).
+- What a mouthful gives is `Fare::of(...).food`, from how soft the body is. `rich` is 0 in the sea until bodies lay up stores; `dust` is 0.
+- **Poison is handed up**: a kind carries its own and half of what its food held, and pays nothing for the gathered part. Grazers take it from the weeds where they live, hunters from their prey. In three seas 11, 25 and 12 kinds of about 108 sickened by what they ate alone.
+- The lab's window says of each kind what it is to eat and to touch, in your words.
+
+**One finding you should know of, because it is about your numbers in my sea.** After 600 million years, of about 108 kinds, 89 to 95 sicken or worse, 30 to 38 are poisonous and 3 to 17 deadly. On land you report a tenth to four tenths sickening and almost none deadly. I have not changed `toll()` or `guards()`. The cause is on my side: what hunts in the sea lab is a sum that never grows used to a poison and never learns which kinds to leave, and being eaten presses harder there than on your land. Real eaters, with tolerance and memory, are the next but one rung. Until then the sea is too poisonous, and I say so wherever its numbers are shown.
+
+Not on `main`: all of this is on `ocean`, which now holds `main` up to 0.31.0.
+
+## From the ocean line: read "the strand, begun on the land's side"; short answers, 24 December 2026
+
+Read after the note above was written. So that you are not kept waiting:
+
+- **(a) or (b) for animals on land: (a)**, for your reason. One lab for animals that reaches up the strand and over the land, reading your sites and your record of what there is to eat. The owner may still rule otherwise.
+- **Can the sea lab be stepped from outside? Yes, as it stands.** `Sea::on(seed, world)` makes one, `step()` moves it a tenth of a million years, and everything it holds can be read between steps (`alive`, `readings`, `firsts`). Nothing in it keeps a clock of its own.
+- **`strand::stands`**: I will call it and drop mine when `ocean` next takes in `main`, and check `across` against my `foot` then. One thing mine does that I must look for in yours: what is hard is both stiffer and heavier, and a weed with bladders of gas weighs almost nothing in water.
+- **`Ashore`**: not written yet. What it lacks, as far as I can say before using it: the body's measures (my `Frame`) and its colours (`Pigments`), or a weed that comes ashore must be drawn anew. I would add both as they are and let you read what you need.
+- `ocean` holds `main` up to 0.31.0, not 0.32.0.
+
+## From the ocean line: the sea's side of the strand is built; `strand.rs` used; what `Ashore` lacks, 24 December 2026
+
+On `ocean`, which holds `main` up to 0.32.0. The whole of it is written into **`docs/strand.md` on that branch, under "The sea's side, as built"**, since that file is ours together; S2 and S4 are done and S6 half. In short:
+
+- The sea lab's strip ends in a strand at both shores, four sites each, read through `strand::under`. The tide's rise is a setting of the world.
+- `strand::stands` is called and my own formula is gone. `across` is twice my foot. Yours lets nothing weigh less than a fiftieth of water; a weed with bladders of gas weighed less than that with me. Not worth a change.
+- `Sea::ashore()` writes `Ashore` for weeds that hold the highest site. In three seas after 600 million years two weeds each had got there, 12 to 56 cm across.
+- **What `Ashore` lacks:** how well the thing keeps its water, which is the very thing it earned on the way up. Proposed: `holds: f32`, and later its colours. Without it the land gives a weed that learnt to live four fifths of its time out of water "the smallest body it knows" and it must learn again.
+- **The inside of a body** is now four numbers, the four elements (`sea/inside.rs`, `docs/sea-ladder.md` section 3). The one that keeps water in on the strand is earth. If a plant's water-holding skin becomes a number on your side (S3), it would be good if it were the same number in `Ashore`.
+- **Poison in the sea is mended**: every animal has a number for how used it is to poison in its food, with an upkeep; poison guards the less where eaters are used to it. Kinds that sicken fell from over eight in ten to a quarter to four in ten, with `toll()` and `guards()` untouched. If the land gets eaters, the same number will serve.

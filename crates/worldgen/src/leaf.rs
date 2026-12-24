@@ -450,8 +450,86 @@ impl Leaf {
     /// The picture's top row is the far end of the twig. `spray` is how
     /// long the spray is in metres, so that a leaf has its true size
     /// against it; `seed` only places the leaves.
+    /// How the leaves of one twig are laid, for leaves so long against the
+    /// twig's own card: how many are shown, at how many joints, and how far
+    /// up the twig runs.
+    fn laid(&self, own: f32) -> (usize, usize, f32) {
+        // A twig is as long as its card allows, and bears leaves all the
+        // way along: what a line inherits is how closely they are set,
+        // not how many there are. So a long twig of small leaves is full.
+        let long = (1.0 - own * 0.5).clamp(0.3, 0.92);
+        let shown = ((long / own * self.set()).round() as usize).clamp(1, 48);
+        let joints = shown.div_ceil(usize::from(self.rank.clamp(1, 3))).max(1);
+        let top = if shown == 1 { 0.08 } else { long };
+        (shown, joints, top)
+    }
+
+    /// How closely leaves are set along a twig: how many to a stretch of
+    /// twig as long as one leaf.
+    pub fn set(&self) -> f32 {
+        0.5 + 0.25 * f32::from(self.many)
+    }
+
+    /// How many leaves a spray of this size bears, as a number that
+    /// slides: by how many twigs it has, how long they are against a leaf,
+    /// and how closely the leaves are set. What the lab reckons with.
+    pub fn leaves_borne(&self, spray: f32) -> f32 {
+        let size = (self.long / spray.max(1e-3)).clamp(0.07, 0.92);
+        // The first twig, and the others at about half its length each.
+        let twig = (1.0 + 0.45 * (self.twigs_borne(spray) - 1.0)) * 0.8 / size;
+        (twig * self.set()).max(1.0)
+    }
+
+    /// How many twigs a spray of this size bears, as a number that slides:
+    /// one where a leaf is a third as long as the spray or more, and more
+    /// the smaller the leaf is against it. This is what the lab reckons
+    /// with; the picture draws the nearest whole number of them.
+    pub fn twigs_borne(&self, spray: f32) -> f32 {
+        let size = (self.long / spray.max(1e-3)).clamp(0.07, 0.92);
+        (0.33 / size).powf(1.5).clamp(1.0, 19.0)
+    }
+
+    /// The twigs of a spray: the first from the card's foot, the next up
+    /// to six along it by turns left and right, and the rest in pairs on
+    /// those.
+    fn twigs(&self, spray: f32) -> Vec<Sprig> {
+        let size = (self.long / spray.max(1e-3)).clamp(0.07, 0.92);
+        let mut all = vec![Sprig {
+            foot: (0.5, 0.0),
+            lean: 0.0,
+            scale: 1.0,
+        }];
+        let more = self.twigs_borne(spray).round() as usize - 1;
+        let on = |all: &mut Vec<Sprig>, parent: usize, n: usize, of: usize| {
+            let p = all[parent];
+            let top = self.laid((size / p.scale).min(0.92)).2;
+            let far = 0.32 + 0.55 * (n as f32 + 0.5) / of as f32;
+            let turn = if n.is_multiple_of(2) { -1.0 } else { 1.0 };
+            let (sn, cs) = p.lean.sin_cos();
+            let along = top * far * p.scale;
+            all.push(Sprig {
+                foot: (p.foot.0 + along * sn, p.foot.1 + along * cs),
+                lean: p.lean + turn * (0.95 - 0.35 * far),
+                scale: p.scale * 0.55,
+            });
+        };
+        let first = more.min(6);
+        for n in 0..first {
+            on(&mut all, 0, n, first);
+        }
+        for n in 0..more - first {
+            on(&mut all, 1 + n / 2, n % 2, 2);
+        }
+        all
+    }
+
     pub fn draw(&self, side: usize, spray: f32, seed: u64) -> Vec<u8> {
-        let mut shade = vec![0.0f32; side * side];
+        // The spray is drawn whole on a sheet five times as wide and
+        // high as its card, with the card in the middle, and fitted into
+        // the card afterwards. Nothing is ever cut off at the card's edge:
+        // a leaf cut off is a square.
+        let big = side * 5;
+        let mut shade = vec![0.0f32; big * big];
         let mut dice = seed;
         let mut roll = || {
             dice = mix(dice.wrapping_add(0x9e37_79b9_7f4a_7c15));
@@ -476,12 +554,14 @@ impl Leaf {
                 foot.1.min(tip.1) - wide - 0.02,
                 foot.1.max(tip.1) + wide + 0.02,
             );
-            let px = |v: f32| ((v * side as f32) as isize).clamp(0, side as isize - 1) as usize;
+            let px = |v: f32| {
+                (((v + 2.0) / 5.0 * big as f32) as isize).clamp(0, big as isize - 1) as usize
+            };
             for y in px(y0)..=px(y1) {
                 for x in px(x0)..=px(x1) {
                     let (qx, qy) = (
-                        (x as f32 + 0.5) / side as f32 - foot.0,
-                        (y as f32 + 0.5) / side as f32 - foot.1,
+                        (x as f32 + 0.5) / big as f32 * 5.0 - 2.0 - foot.0,
+                        (y as f32 + 0.5) / big as f32 * 5.0 - 2.0 - foot.1,
                     );
                     let along = (qx * dx + qy * dy) / (long * long);
                     let off = (qx * dy - qy * dx) / long;
@@ -511,25 +591,14 @@ impl Leaf {
                         leaf.shade(along, across)
                     };
                     // The picture's top row is the far end of the card.
-                    let at = (side - 1 - y) * side + x;
+                    let at = (big - 1 - y) * big + x;
                     shade[at] = shade[at].max(light * lit);
                 }
             }
         };
         // How long a leaf is against the spray it sits on.
         let size = (self.long / spray.max(1e-3)).clamp(0.07, 0.92);
-        // Fewer are shown where they are large against the spray.
-        let shown = usize::from(self.many)
-            .min((1.6 / size).ceil() as usize * usize::from(self.rank.min(3)))
-            .max(1);
         let rank = usize::from(self.rank.clamp(1, 3));
-        let joints = shown.div_ceil(rank).max(1);
-        // The twig.
-        let top = if shown == 1 {
-            0.08
-        } else {
-            (1.0 - size * 0.5).clamp(0.3, 0.92)
-        };
         let twig = Leaf {
             stalk: 0.0,
             lobes: 0,
@@ -540,7 +609,6 @@ impl Leaf {
             fold: 0.0,
             ..Leaf::FIRST
         };
-        blade((0.5, 0.0), (0.5, top), 0.012, 0.5, &twig, &mut shade);
         // A leaf made of leaflets is drawn as its rib and its leaflets.
         let whole = |foot: (f32, f32), tip: (f32, f32), light: f32, shade: &mut [f32]| {
             let (dx, dy) = (tip.0 - foot.0, tip.1 - foot.1);
@@ -611,42 +679,133 @@ impl Leaf {
                 );
             }
         };
-        for joint in 0..joints {
-            let up = if joints == 1 {
-                0.0
-            } else {
-                joint as f32 / (joints - 1) as f32
+        // A spray is a twig and the twigs it bears. Small leaves need many
+        // twigs to fill a spray; a large leaf fills it from one.
+        for sprig in self.twigs(spray) {
+            let own = (size / sprig.scale).min(0.92);
+            let (shown, joints, top) = self.laid(own);
+            let (sn, cs) = sprig.lean.sin_cos();
+            // From the twig's own card to the sheet.
+            let place = |p: (f32, f32)| {
+                let (x, y) = ((p.0 - 0.5) * sprig.scale, p.1 * sprig.scale);
+                (
+                    sprig.foot.0 + x * cs + y * sn,
+                    sprig.foot.1 - x * sn + y * cs,
+                )
             };
-            let at = (0.5, 0.04 + (top - 0.04) * up);
-            for n in 0..rank {
-                // By turns left and right; in pairs; in rings, seen from the side.
-                let turn = match (rank, n) {
-                    (1, _) => {
-                        if joint % 2 == 0 {
-                            -1.0
-                        } else {
-                            1.0
-                        }
-                    }
-                    (_, 0) => -1.0,
-                    (_, 1) => 1.0,
-                    _ => 0.0,
+            blade(
+                place((0.5, 0.0)),
+                place((0.5, top)),
+                0.012 * sprig.scale.sqrt(),
+                0.5,
+                &twig,
+                &mut shade,
+            );
+            for joint in 0..joints {
+                let up = if joints == 1 {
+                    0.0
+                } else {
+                    joint as f32 / (joints - 1) as f32
                 };
-                // Towards the tip of the twig the leaves stand closer to it.
-                let stand =
-                    (0.15 + 1.35 * self.out) * (1.0 - 0.35 * up) * turn + (roll() - 0.5) * 0.25;
-                let reach = size * (1.0 - 0.25 * up) * (0.85 + 0.3 * roll());
-                let hang = self.droop * reach * (0.5 + 0.5 * turn.abs());
-                let to = (
-                    at.0 + reach * stand.sin(),
-                    at.1 + reach * stand.cos() - hang,
-                );
-                whole(at, to, 0.78 + 0.22 * roll(), &mut shade);
+                // The foot of a twig is bare: its leaves begin a fifth of
+                // the way up, so that a spray joins its stem by a stalk and
+                // not by its whole width.
+                let at = (0.5, top * (0.22 + 0.78 * up));
+                for n in 0..rank {
+                    // By turns left and right; in pairs; in rings, seen from the side.
+                    let turn = match (rank, n) {
+                        (1, _) => {
+                            if joint % 2 == 0 {
+                                -1.0
+                            } else {
+                                1.0
+                            }
+                        }
+                        (_, 0) => -1.0,
+                        (_, 1) => 1.0,
+                        _ => 0.0,
+                    };
+                    // Towards the tip of the twig the leaves stand closer to it.
+                    let stand =
+                        (0.15 + 1.35 * self.out) * (1.0 - 0.35 * up) * turn + (roll() - 0.5) * 0.25;
+                    let reach = own * (1.0 - 0.25 * up) * (0.85 + 0.3 * roll());
+                    let hang = self.droop * reach * (0.5 + 0.5 * turn.abs());
+                    let to = (
+                        at.0 + reach * stand.sin(),
+                        at.1 + reach * stand.cos() - hang,
+                    );
+                    whole(place(at), place(to), 0.78 + 0.22 * roll(), &mut shade);
+                }
+            }
+            if shown == 1 || rank == 1 {
+                // The last leaf ends the twig.
+                whole(place((0.5, top)), place((0.5, top + own)), 0.95, &mut shade);
             }
         }
-        if shown == 1 || rank == 1 {
-            // The last leaf ends the twig.
-            whole((0.5, top), (0.5, (top + size).min(0.99)), 0.95, &mut shade);
+        // How far the spray reaches, on the sheet: to either side of the
+        // twig, upward, and below the twig's foot.
+        let at = |x: usize, y: usize| {
+            (
+                (x as f32 + 0.5) / big as f32 * 5.0 - 2.0,
+                ((big - 1 - y) as f32 + 0.5) / big as f32 * 5.0 - 2.0,
+            )
+        };
+        let (mut aside, mut high, mut low) = (0.0f32, 0.0f32, 0.0f32);
+        for y in 0..big {
+            for x in 0..big {
+                if shade[y * big + x] > 0.0 {
+                    let (px, py) = at(x, y);
+                    aside = aside.max((px - 0.5).abs());
+                    high = high.max(py);
+                    low = low.min(py);
+                }
+            }
+        }
+        // Fitted into the card with a margin, the twig's foot at the middle
+        // of its lower edge. Made smaller where it must be, never larger.
+        let margin = 2.5 / side as f32;
+        let one = 1.5 / big as f32;
+        let fit = ((0.5 - margin) / (aside + one).max(1e-3))
+            .min((1.0 - 2.0 * margin) / (high - low + one).max(1e-3))
+            .min(1.0);
+        // Leaves that hang below the foot hang from a twig that goes on:
+        // the twig runs down to the card's edge, and only the twig.
+        let low = low - margin / fit;
+        blade((0.5, low), (0.5, 0.0), 0.012, 0.5, &twig, &mut shade);
+        let whole = shade;
+        let mut shade = vec![0.0f32; side * side];
+        for row in 0..side {
+            for col in 0..side {
+                // The patch of the sheet this spot of the card shows.
+                let sheet = |c: f32, r: f32| {
+                    let x = 0.5 + (c / side as f32 - 0.5) / fit;
+                    let y = low + (1.0 - r / side as f32) / fit;
+                    (
+                        ((x + 2.0) / 5.0 * big as f32).floor() as isize,
+                        (big as f32 - (y + 2.0) / 5.0 * big as f32).floor() as isize,
+                    )
+                };
+                let (x0, y0) = sheet(col as f32, row as f32);
+                let (x1, y1) = sheet(col as f32 + 1.0, row as f32 + 1.0);
+                let mut most = 0.0f32;
+                for y in y0.min(y1)..=y0.max(y1) {
+                    for x in x0.min(x1)..=x0.max(x1) {
+                        if x >= 0 && y >= 0 && x < big as isize && y < big as isize {
+                            most = most.max(whole[y as usize * big + x as usize]);
+                        }
+                    }
+                }
+                shade[row * side + col] = most;
+            }
+        }
+        // The card's edge stays clear, but for the twig's foot.
+        for k in 0..side {
+            shade[k] = 0.0;
+            shade[k * side] = 0.0;
+            shade[k * side + side - 1] = 0.0;
+            if k.abs_diff(side / 2) > 2 {
+                shade[(side - 1) * side + k] = 0.0;
+            }
         }
         keep_what_hangs_together(&mut shade, side);
         let mut out = Vec::with_capacity(side * side * 4);
@@ -656,6 +815,15 @@ impl Leaf {
         }
         out
     }
+}
+
+/// One twig of a spray: where its foot is on the sheet, how far it leans
+/// from upright, and how large it is against the first.
+#[derive(Clone, Copy, Debug)]
+struct Sprig {
+    foot: (f32, f32),
+    lean: f32,
+    scale: f32,
 }
 
 /// Nothing in a picture of a spray may float free: every solid spot must
@@ -788,6 +956,96 @@ mod tests {
         }
         println!("{again} pictures, {solid} solid spots, none floating free");
         assert!(solid / again > 40, "pictures nearly empty");
+    }
+
+    /// For looking at: a sheet of sprays, a row to a leaf, each drawn on
+    /// sprays from as small as itself to many times its length. Written to
+    /// the file named by `TC_SHEET`, as a plain picture.
+    #[test]
+    #[ignore = "writes a picture to look at"]
+    fn a_sheet_of_sprays() {
+        let Ok(path) = std::env::var("TC_SHEET") else {
+            return;
+        };
+        const SIDE: usize = 96;
+        let sprays = [0.6f32, 1.2, 2.5, 5.0, 10.0, 20.0];
+        let rows = 8;
+        let (w, h) = (SIDE * sprays.len(), SIDE * rows);
+        let mut sheet = vec![18u8; w * h * 3];
+        for row in 0..rows {
+            let mut roll = dice(row as u64 + 3);
+            let mut leaf = Leaf::FIRST;
+            for _ in 0..600 + 500 * row {
+                leaf = leaf.child(&mut roll);
+            }
+            for (col, by) in sprays.iter().enumerate() {
+                let picture = leaf.draw(SIDE, leaf.long * by, row as u64);
+                for y in 0..SIDE {
+                    for x in 0..SIDE {
+                        let p = &picture[(y * SIDE + x) * 4..][..4];
+                        let edge = x == 0 || y == 0;
+                        let at = ((row * SIDE + y) * w + col * SIDE + x) * 3;
+                        let grey = f32::from(p[0]) / 255.0;
+                        sheet[at..at + 3].copy_from_slice(&if p[3] > 0 {
+                            [
+                                (60.0 * grey) as u8,
+                                (40.0 + 180.0 * grey) as u8,
+                                (40.0 * grey) as u8,
+                            ]
+                        } else if edge {
+                            [50, 50, 50]
+                        } else {
+                            [18, 18, 18]
+                        });
+                    }
+                }
+            }
+        }
+        let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+        out.extend(sheet);
+        std::fs::write(path, out).expect("the sheet is written");
+    }
+
+    /// No leaf is cut off at the edge of its card: a leaf cut off is a
+    /// square. Whatever the leaf and however large against its spray, the
+    /// picture leaves the card's edge clear, but for the twig's foot; and
+    /// it does not fill the card.
+    #[test]
+    fn no_picture_is_cut_off_at_its_card() {
+        let (mut seen, mut fullest) = (0usize, 0.0f32);
+        for seed in 0..60 {
+            let mut roll = dice(seed);
+            let mut leaf = Leaf::FIRST;
+            for step in 0..3000 {
+                leaf = leaf.child(&mut roll);
+                if step % 500 != 499 {
+                    continue;
+                }
+                for side in [32usize, 64, 96] {
+                    // A spray far smaller than its leaf, as large, and far larger.
+                    for spray in [0.1, 0.5, 1.2, 4.0] {
+                        let picture = leaf.draw(side, leaf.long * spray, seed);
+                        let solid = |x: usize, y: usize| picture[(y * side + x) * 4 + 3] > 0;
+                        for k in 0..side {
+                            assert!(!solid(k, 0), "the top edge, of {leaf:?}");
+                            assert!(!solid(0, k), "the left edge, of {leaf:?}");
+                            assert!(!solid(side - 1, k), "the right edge, of {leaf:?}");
+                            let foot = k.abs_diff(side / 2) <= side / 8;
+                            assert!(
+                                foot || !solid(k, side - 1),
+                                "the lower edge beside the foot, of {leaf:?}"
+                            );
+                        }
+                        let filled = picture.chunks_exact(4).filter(|p| p[3] > 0).count() as f32
+                            / (side * side) as f32;
+                        fullest = fullest.max(filled);
+                        seen += 1;
+                    }
+                }
+            }
+        }
+        println!("{seen} pictures, none cut off; the fullest fills {fullest:.2} of its card");
+        assert!(fullest < 0.8, "a picture fills its card: {fullest}");
     }
 
     #[test]

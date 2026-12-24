@@ -53,6 +53,12 @@ pub struct Site {
     /// Degrees, before ice ages and the slow swing.
     pub warm: f32,
     pub water: Water,
+    /// The share of the ground here that has lately been cleared and is
+    /// being taken again, from 0 to 1. A step of the lab is so long that
+    /// every piece of ground is cleared many times in it, by a fallen
+    /// tree, a fire, a flood: so clearing is no event here but a share of
+    /// the ground that always stands open.
+    pub open: f32,
     /// The sites a plant here can spread to in one step.
     pub near: Vec<usize>,
 }
@@ -84,6 +90,7 @@ impl Ground {
                     } else {
                         Water::None
                     },
+                    open: 1.0 / 6.0,
                     near: [x.checked_sub(1), (x + 1 < SITES).then_some(x + 1)]
                         .into_iter()
                         .flatten()
@@ -207,6 +214,12 @@ pub struct Plan {
     /// How much of the stem is wood, from 0 to 1. A line has none until it
     /// comes to a woody stem, and then a thin ring.
     pub wood: f32,
+    /// How many times a stem forks on its way up. None until a line comes
+    /// to forking, and then once.
+    pub forks: u8,
+    /// How alike the two arms of a fork are, from 0 (one leads, and the
+    /// other is a side twig) to 1 (two equal arms).
+    pub even: f32,
 }
 
 impl Plan {
@@ -222,6 +235,8 @@ impl Plan {
         spray: 0.5,
         stems: 1,
         wood: 0.0,
+        forks: 0,
+        even: 0.5,
     };
 
     /// How tall a body of this make can stand at all. Rules that forbid:
@@ -254,10 +269,12 @@ fn unlike(a: &Being, b: &Being) -> f32 {
             + (p.splay - q.splay).abs()
             + (p.wood - q.wood).abs()
             + (p.spray - q.spray).abs()
+            + (p.even - q.even).abs()
             + (k.roots.share - l.roots.share).abs()
             + (k.roots.deep - l.roots.deep).abs())
             / SHIFT
         + f32::from(p.stems.abs_diff(q.stems))
+        + 3.0 * f32::from(p.forks.abs_diff(q.forks))
         + (a.m.lives[0].0 - b.m.lives[0].0).abs()
         + (a.m.lives[1].0 - b.m.lives[1].0).abs() / 0.03
         + 20.0 * (a.m.has ^ b.m.has).count_ones() as f32
@@ -289,8 +306,18 @@ fn read_off(m: &mut Member, p: &Plan, leaf: &Leaf) {
     k.tallest = p.tall;
     k.slender = p.slender.clamp(3.5, 140.0);
     k.stems = p.stems;
-    // A spray of leaves grows with the plant, but not as fast.
-    k.spray = (p.tall.powf(0.6) * l(0.25, 0.9, p.spray)).clamp(0.02, 4.0);
+    k.forks = p.forks;
+    k.even = p.even;
+    // A leaf's tint does not move by itself: it once did, with neither
+    // cost nor use, and wandered to the colour of bark. A leaf's colour is
+    // from where the plant is at home, until colour has numbers of its own.
+    k.foliage = [1.0; 3];
+    // A spray of leaves grows with the plant, but not as fast. And it is
+    // never smaller than the leaf it must show: a card that shows a piece
+    // of a leaf shows a square.
+    k.spray = (p.tall.powf(0.6) * l(0.25, 0.9, p.spray))
+        .max(1.25 * leaf.long)
+        .clamp(0.02, 4.0);
     k.form = Form::Plain;
     // The world still draws leaves from its sheet of sixteen. Which of them
     // comes nearest is a name read off the leaf, as a build is off the plan.
@@ -334,6 +361,10 @@ fn read_off(m: &mut Member, p: &Plan, leaf: &Leaf) {
         (Build::Pad, (l(3.0, 5.0, p.wide), l(0.6, 1.0, p.deep), 0.0))
     } else if has & invented::UPRIGHT == 0 {
         (Build::Mound, (l(1.5, 4.0, p.wide), 0.0, 0.0))
+    } else if p.forks >= 1 && !tree {
+        // Whatever stands and forks, soft or woody, below a tree: stems
+        // that fork, with their leaves on the last twigs.
+        (Build::Bush, (l(0.45, 1.0, p.wide), 0.0, 0.0))
     } else if !woody && p.tall >= 2.0 {
         // A great herb: canes if slender, else a stem with its leaves on top.
         if p.slender > 70.0 {
@@ -393,6 +424,15 @@ fn read_off(m: &mut Member, p: &Plan, leaf: &Leaf) {
     if k.build == Build::Whorled {
         k.stems = 1;
     }
+    if k.build == Build::Bush {
+        // The sprays of a bush cover its crown: each is a bough, a third
+        // as long as the bush is tall or more.
+        k.spray = k.spray.max(0.34 * p.tall).min(4.0);
+    }
+    // A stem is green while it is soft and takes the colour of bark as it
+    // turns to wood.
+    let barked = ((p.wood - 0.02) / 0.2).clamp(0.0, 1.0);
+    k.bark = [0, 1, 2].map(|c| l([0.060, 0.115, 0.035][c], [0.085, 0.068, 0.052][c], barked));
     let wading = k.feet == Feet::Wading;
     k.stilts = wading && tree;
     k.on = match k.feet {
@@ -457,8 +497,9 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
     // How much of a spray is green: scales on a twig leave most of it
     // bare. More and larger leaves fill it, and then no more is gained.
     let fill =
-        (f32::from(foliage.many) * worth.area / (0.5 * k.spray * k.spray).max(1e-8)).min(1.0);
-    let leaf = leaf * (0.2 + 0.8 * fill);
+        (foliage.leaves_borne(k.spray) * worth.area / (0.5 * k.spray * k.spray).max(1e-8)).min(1.0);
+    // A stem that forks bears more twigs, and so more leaf.
+    let leaf = leaf * (0.2 + 0.8 * fill) * (1.0 + 0.1 * f32::from(plan.forks));
     let sigma = match m.light {
         1 => 0.85,
         2 => 0.5,
@@ -471,9 +512,14 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
     let forage = roots.share * roots.wide * (1.0 - 0.6 * roots.deep);
     // Wood is paid for by its bulk, the stout more for each metre than the
     // slender; a soft stem costs little when low and much when tall.
-    let stem = woody * 0.03 * k.tallest.powf(0.72) * (40.0 / k.slender.clamp(3.5, 140.0)).powf(0.8)
-        + (1.0 - woody) * 0.09 * k.tallest.powf(1.15);
-    let stem = stem * (1.0 + 0.8 * k.trunk.swell);
+    // The same of a soft stem: a stem is paid for by its bulk, whatever it
+    // is made of. Else how thick a soft stem is would cost nothing, and
+    // drift.
+    let stout = (40.0 / k.slender.clamp(3.5, 140.0)).powf(0.8);
+    let stem =
+        (woody * 0.014 * k.tallest.powf(1.2) + (1.0 - woody) * 0.09 * k.tallest.powf(1.15)) * stout;
+    // Every fork is more stem.
+    let stem = stem * (1.0 + 0.8 * k.trunk.swell) * (1.0 + 0.1 * f32::from(plan.forks));
     let cost = 0.07 * leaf * (0.55 + 0.45 * worth.cost)
         + 0.3 * roots.share
         + 0.05 * k.trunk.thorns
@@ -482,6 +528,8 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
         + 0.05 * roots.hang
         + stem
         + 0.004 * m.has.count_ones() as f32
+        // Twigs are paid for too: a spray of small leaves needs many.
+        + 0.003 * (foliage.twigs_borne(k.spray) - 1.0)
         + if k.bloom.1 > 0.0 { 0.02 } else { 0.0 };
     // A trunk: how thick, in metres, and what that is good for.
     let trunk = matches!(k.build, Build::Grown | Build::Whorled)
@@ -566,6 +614,8 @@ struct Met {
     on_trunks: f32,
     /// How hard the world pulls, in m/s².
     gravity: f32,
+    /// The share of the ground that stands open: see [`Site::open`].
+    open: f32,
     stands: Vec<Stood>,
 }
 
@@ -585,15 +635,40 @@ impl Met {
     }
 }
 
+/// How soon a body of this height is grown, against one a hand high.
+fn soon(h: f32) -> f32 {
+    (0.1 / h.max(0.1)).sqrt()
+}
+
 /// What a body earns in a place, for each part of the ground it holds
 /// there, in a step: what it grows by, less what of it dies. This is the
 /// lab's one reckoning. Everything that bears on a plant bears on it here.
 ///
 /// `held` is how much of the site the kind holds.
 fn earns(b: &Body, m: &Member, held: f32, met: &Met) -> f32 {
+    // A kind stands where it earns: in the closed stand, among its
+    // neighbours, or on the ground that has lately been cleared, in full
+    // light. Its stand gathers on whichever pays it better, so what it
+    // earns at a site is the better of the two; and each ground holds only
+    // its share of the site (see `earns_on`).
+    let closed = earns_on(b, m, held, met, false);
+    if met.open <= 0.0 {
+        return closed;
+    }
+    // On cleared ground what counts is who is grown first. A large body
+    // takes long to grow: what it earns there is weighed by how soon it is
+    // grown, fully for what is a hand high. (That the time to be grown
+    // goes with size is well founded; the weight, the root of the height,
+    // is a rule of thumb.)
+    closed.max(soon(b.h) * earns_on(b, m, held, met, true))
+}
+
+/// What a body earns on one kind of ground at a site: the closed stand,
+/// or ground lately cleared.
+fn earns_on(b: &Body, m: &Member, held: f32, met: &Met, cleared: bool) -> f32 {
     let has = |bit: u16| m.has & bit != 0;
     let (w, t) = (met.wet, met.warm);
-    let light = met.light(b.h);
+    let light = if cleared { 1.0 } else { met.light(b.h) };
     let pmax = (1.0 - 0.55 * b.sigma) * b.takes;
     let half = 0.03 + 0.45 * (1.0 - b.sigma);
     let earn = pmax * light / (light + half);
@@ -644,6 +719,14 @@ fn earns(b: &Body, m: &Member, held: f32, met: &Met) -> f32 {
         let apart = (s.h / b.h).ln() / 0.5;
         crowd += s.crowd * (-apart * apart).exp();
     }
+    // Each ground holds only its share of the site: the same stands are
+    // the more crowded the less ground is theirs. Cleared ground is not
+    // yet full, by half.
+    crowd *= if cleared {
+        0.5 / met.open.max(0.02)
+    } else {
+        1.0 / (1.0 - met.open).max(0.02)
+    };
     // Fungi of the trunk take the more the more trunk there is.
     let trunk = b.woody * ((b.h - 1.0) / 5.0).clamp(0.0, 1.0);
     let on_it = 0.3 * met.on_trunks * trunk;
@@ -793,6 +876,7 @@ impl Land {
                 browse: 0.3 * self.readings.last().map_or(0.0, |r| r.cover.min(1.0)),
                 on_trunks,
                 gravity: self.gravity,
+                open: self.ground.sites[x].open,
                 stands: here
                     .iter()
                     .map(|&i| {
@@ -1088,6 +1172,20 @@ impl Land {
                 (plan.stems + 1).min(7)
             };
         }
+        // Forking: not before a line comes to it, then once, and after that
+        // one more or one fewer at a time. How alike the arms are slides.
+        if c.has & invented::FORK == 0 {
+            plan.forks = 0;
+        } else if new == invented::FORK {
+            plan.forks = 1;
+        } else if dice.roll() < 0.06 {
+            plan.forks = if dice.roll() < 0.5 {
+                plan.forks.saturating_sub(1)
+            } else {
+                (plan.forks + 1).min(3)
+            };
+        }
+        plan.even = shift(plan.even, dice);
         // Wood: none before the woody stem, then a thin ring that may thicken.
         if c.has & invented::STEM == 0 {
             plan.wood = 0.0;
@@ -1191,9 +1289,6 @@ impl Land {
         *leaf = leaf.child(&mut || dice.roll());
         // What is in its flesh, likewise.
         *chem = chem.child(&mut || dice.roll());
-        k.foliage = k
-            .foliage
-            .map(|c| (c * dice.between(0.98, 1.02)).clamp(0.2, 1.7));
         k.bend = (k.bend * dice.between(0.95, 1.05)).clamp(0.02, 0.35);
         k.dense = (k.dense * dice.between(0.97, 1.03)).clamp(0.6, 1.3);
         read_off(c, plan, leaf);
@@ -1793,6 +1888,11 @@ mod tests {
                 );
             }
             assert!(p.stems.abs_diff(was.stems) <= 1, "{name}: stems");
+            assert!(p.forks.abs_diff(was.forks) <= 1, "{name}: forks");
+            assert!(
+                (p.even - was.even).abs() <= SHIFT + 1e-4,
+                "{name}: evenness"
+            );
             assert!(
                 b.leaf.greatest_step(leaf) <= 1.0001,
                 "{name}: its leaf leaps from {leaf:?} to {:?}",
@@ -1845,6 +1945,64 @@ mod tests {
         assert!(!v.full.triangles.is_empty());
     }
 
+    /// What being small is good for: with ground that has lately been
+    /// cleared, a low plant under tall neighbours earns more than without,
+    /// and a tall one earns less.
+    #[test]
+    fn the_small_live_on_cleared_ground() {
+        let land = Land::new(1);
+        let b = land.alive.iter().find(|b| !b.m.fungus).expect("a plant");
+        let mut m = b.m.clone();
+        m.has |= invented::UPRIGHT | invented::STEM | invented::SEED;
+        let of = |tall: f32, wood: f32, slender: f32| {
+            let plan = Plan {
+                tall,
+                wood,
+                slender,
+                ..b.plan
+            };
+            // A leaf worth having, set closely on its twig.
+            let leaf = Leaf {
+                long: 0.06,
+                many: 8,
+                ..b.leaf
+            };
+            let mut m = m.clone();
+            read_off(&mut m, &plan, &leaf);
+            (body(&m, &plan, &leaf, &Chem::NONE), m)
+        };
+        let met = |open: f32| Met {
+            wet: 0.8,
+            warm: m.lives[0].0,
+            water: Water::None,
+            soil: 0.5,
+            browse: 0.0,
+            on_trunks: 0.0,
+            gravity: 9.81,
+            open,
+            // A closed stand of trees ten metres tall.
+            stands: vec![Stood {
+                h: 10.0,
+                shade: 4.0,
+                crowd: 0.5,
+            }],
+        };
+        let (low, low_m) = of(0.15, 0.0, 30.0);
+        let (tall, tall_m) = of(10.0, 0.6, 14.0);
+        // Under the trees a low plant earns little; with cleared ground
+        // it earns more.
+        assert!(earns(&low, &low_m, 0.1, &met(0.3)) > earns(&low, &low_m, 0.1, &met(0.0)));
+        // The closed stand has less ground for it, and is the more crowded.
+        assert!(
+            earns_on(&tall, &tall_m, 0.1, &met(0.3), false)
+                <= earns_on(&tall, &tall_m, 0.1, &met(0.0), false)
+        );
+        // On cleared ground itself the low is grown long before the tall:
+        // the same earnings count ten times as much for a body a hand
+        // high as for one of ten metres.
+        assert!((soon(0.1) / soon(10.0) - 10.0).abs() < 1e-3);
+    }
+
     /// Poison is paid for, and pays only where something eats: with
     /// nothing eating, a poisonous body earns less than a harmless one;
     /// where much is eaten, more.
@@ -1869,6 +2027,7 @@ mod tests {
             browse,
             on_trunks: 0.0,
             gravity: 9.81,
+            open: 0.0,
             stands: Vec::new(),
         };
         let (safe, grazed) = (met(0.0), met(0.9));
@@ -1889,6 +2048,7 @@ mod tests {
             browse: 0.0,
             on_trunks: 0.0,
             gravity: 9.81,
+            open: 0.0,
             stands: vec![Stood {
                 h: 2.0,
                 shade: 1.0,
@@ -1975,6 +2135,27 @@ mod tests {
                 }
             }
             println!("    alive at the end, by what the grower makes: {counted:?}");
+            let forking = |n: u8| {
+                land.alive
+                    .iter()
+                    .filter(|b| !b.m.fungus && b.plan.forks == n)
+                    .count()
+            };
+            let slender: Vec<f32> = land
+                .alive
+                .iter()
+                .filter(|b| !b.m.fungus)
+                .map(|b| b.plan.slender)
+                .collect();
+            println!(
+                "    stems that fork not at all, once, twice, three times: {} {} {} {}; times as tall as thick, least to greatest: {:.0} to {:.0}",
+                forking(0),
+                forking(1),
+                forking(2),
+                forking(3),
+                slender.iter().copied().fold(f32::MAX, f32::min),
+                slender.iter().copied().fold(0.0, f32::max),
+            );
             for fungus in [false, true] {
                 let of: Vec<Fare> = land
                     .alive
