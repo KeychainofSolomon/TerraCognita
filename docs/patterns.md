@@ -40,7 +40,7 @@ Everything above happens **while a world is made**. At the end each kind's patte
 
 - Colour is not part of this yet; only form. Colour should follow light (see research/life-unlike-ours.md).
 - The pictures are flat tiles laid on the body by the grower. Patterns that must know the whole body at once (one eye-spot, a stripe down the back) are not covered.
-- Not yet measured: how many different pictures a world ends up with, and what that costs in memory.
+- Not yet measured on a real world: how many different pictures it ends up with.
 
 ## What is built
 
@@ -50,7 +50,7 @@ Measured: 5 ms a picture. After 60 generations relief stands at 0.77 where a lin
 
 Weak points, said plainly:
 
-- **1,418 pictures is too many** to keep as full pictures for one world (about 90 MB). The rounding must get coarser, or pictures be made only for the kinds near the player. Not decided.
+- **How many pictures:** 1,418 in that test, about 90 MB, which a graphics card holds easily; a real world has fewer kinds than the test. Memory is not the limit. The limit is that the engine gives the card its skins as one stack, which holds 256 pictures unless more is asked for (most cards allow 2,048); beyond that, several stacks. That is wiring, and no reason to round more coarsely.
 - The six ways are simpler than the hand-made skins. Packing, branching, buckling and waves look right. **Laying on at a rim is weak**: ribs drown the growth lines. Hand-made shells are better for now.
 - Waves are the first stage of the real process (a sum of waves of one length, then all-or-nothing), not the process run to its end. It gives the right kinds of figure at a five-hundredth of the cost.
 - `of_skin` maps by kinship of making, not by likeness: a baked picture is not yet a stand-in for the hand-made one.
