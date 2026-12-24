@@ -38,4 +38,4 @@ jobs:
           if-no-files-found: error
       - run: |
           cargo build --locked --release --example cost -p terracognita
-          for c in all norain clear storm noplants noplants-norain noclouds valley valley-storm shaded all-again; do ./target/release/examples/cost.exe $c 2>&1 | grep -aE "RESULT|warmth|ERROR|panicked|emoved" | cut -c1-300 || true; done
+          for v in none noop noopen noreturn fixedfalls nosnow nodrops dropsopen falls0 none; do echo "RESULT variant $v"; TC_VARIANT=$v ./target/release/examples/cost.exe all 2>&1 | grep -aE "RESULT|panicked|rror" | cut -c1-300 || true; done
