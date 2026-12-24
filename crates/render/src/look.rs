@@ -38,12 +38,56 @@ pub struct Look {
     /// 0: the sky darkens with height, as it does in truth. 1: on a mountain
     /// it is as pale as by the sea.
     pub low_sky: f32,
+    pub mood: Mood,
 }
+
+/// What is told and not measured: a sky in chosen colours, shade with a
+/// colour of its own, and stars larger than life. See `mood.wgsl`.
+#[derive(Clone, Copy, Debug)]
+pub struct Mood {
+    /// 0: the natural colours of the air. 1: only the chosen ones.
+    pub strength: f32,
+    /// Colour of the sky high up and near the horizon, by day, at dusk and
+    /// by night. By day and at dusk only their hue counts; by night they are
+    /// light that the sky gives off.
+    pub day: [[f32; 3]; 2],
+    pub dusk: [[f32; 3]; 2],
+    pub night: [[f32; 3]; 2],
+    /// Hue of the shade, and how much it takes over from the sky's.
+    pub shade: [f32; 3],
+    pub shade_strength: f32,
+    /// Colour of the soft rim of a shadow, and how much it shows.
+    pub rim: [f32; 3],
+    pub rim_strength: f32,
+    /// Large stars, and clouds of light between them.
+    pub stars: f32,
+    pub nebula: f32,
+    /// How strongly shafts of light stand in the air.
+    pub shafts: f32,
+    /// How far colours shift to blue in the dark, as they do for the eye.
+    pub night_eye: f32,
+}
+
+/// Nothing told: natural colours.
+const PLAIN: Mood = Mood {
+    strength: 0.0,
+    day: [[1.0; 3]; 2],
+    dusk: [[1.0; 3]; 2],
+    night: [[0.0; 3]; 2],
+    shade: [1.0; 3],
+    shade_strength: 0.0,
+    rim: [1.0; 3],
+    rim_strength: 0.0,
+    stars: 0.0,
+    nebula: 0.0,
+    shafts: 0.3,
+    night_eye: 0.0,
+};
 
 /// Only what dazzles glows.
 const GLARE: [f32; 2] = [0.16, 1.1];
 
-pub const LOOKS: [Look; 9] = [
+pub const LOOKS: [Look; 10] = [
     Look {
         name: "As built",
         sun: [2.05, 1.78, 1.42],
@@ -64,6 +108,7 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.0,
         glow: GLARE,
         low_sky: 0.0,
+        mood: PLAIN,
     },
     // Cool, pale and soft; the moon does much of the lighting.
     Look {
@@ -86,6 +131,7 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.0,
         glow: GLARE,
         low_sky: 0.0,
+        mood: PLAIN,
     },
     // Nearly one colour: tone carries the picture, as in a print.
     Look {
@@ -108,6 +154,7 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.10,
         glow: GLARE,
         low_sky: 0.0,
+        mood: PLAIN,
     },
     // Deep shadows and few, rich colours; warm light against cool shade.
     Look {
@@ -130,6 +177,7 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.0,
         glow: GLARE,
         low_sky: 0.0,
+        mood: PLAIN,
     },
     // The three below follow one rule from the reference board: black is the
     // largest area, one dark colour fills the shade, and a single opposing
@@ -154,6 +202,7 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.10,
         glow: GLARE,
         low_sky: 0.0,
+        mood: PLAIN,
     },
     Look {
         name: "Black forest, amber light",
@@ -175,6 +224,7 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.16,
         glow: GLARE,
         low_sky: 0.0,
+        mood: PLAIN,
     },
     Look {
         name: "Teal glade, gold light",
@@ -196,6 +246,7 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.05,
         glow: GLARE,
         low_sky: 0.0,
+        mood: PLAIN,
     },
     // One strong cast of colour over everything, rich and sunlit, with deep
     // shade and a bright, hazy sky. Made for the retro look.
@@ -219,6 +270,7 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.0,
         glow: GLARE,
         low_sky: 0.0,
+        mood: PLAIN,
     },
     // A wide, quiet land under a pale sky. Little colour, thick air, and a sky
     // so bright that it spills over the dark edges of whatever stands before
@@ -243,6 +295,46 @@ pub const LOOKS: [Look; 9] = [
         grain: 0.0,
         glow: [0.20, 0.42],
         low_sky: 0.8,
+        mood: PLAIN,
+    },
+    // Between horror and whimsy. Warm light, violet shade, black shapes in
+    // front of glowing air, and a sky out of a picture book. Three pictures
+    // set it: a violet night over a bridge, a cave with a white opening, and
+    // peach clouds over a green town.
+    Look {
+        name: "Gloaming",
+        sun: [2.95, 2.45, 1.80],
+        moon: [0.235, 0.180, 0.135],
+        air_day: [0.20, 0.30, 0.36],
+        air_dusk: [0.45, 0.20, 0.22],
+        air_night: [0.004, 0.003, 0.010],
+        mist: 1.7,
+        exposure: 1.05,
+        contrast: 1.12,
+        saturation: 1.08,
+        lift: 0.0,
+        shadows: [0.90, 0.88, 1.16],
+        highlights: [1.06, 1.01, 0.92],
+        mono: 0.0,
+        black: 0.0015,
+        accent_from: 0.35,
+        grain: 0.0,
+        glow: [0.24, 0.62],
+        low_sky: 0.4,
+        mood: Mood {
+            strength: 0.78,
+            day: [[0.12, 0.23, 0.62], [0.96, 0.72, 0.66]],
+            dusk: [[0.17, 0.09, 0.44], [1.00, 0.36, 0.30]],
+            night: [[0.0036, 0.0010, 0.0150], [0.0200, 0.0050, 0.0680]],
+            shade: [0.40, 0.33, 0.74],
+            shade_strength: 0.72,
+            rim: [1.75, 0.55, 0.62],
+            rim_strength: 0.65,
+            stars: 1.0,
+            nebula: 1.0,
+            shafts: 1.0,
+            night_eye: 0.6,
+        },
     },
 ];
 
@@ -254,7 +346,7 @@ impl Look {
     }
 
     /// The numbers as the drawing code reads them.
-    pub(crate) fn packed(&self) -> [glam::Vec4; 8] {
+    pub(crate) fn packed(&self) -> [glam::Vec4; 16] {
         let v = |c: [f32; 3], w: f32| glam::Vec4::new(c[0], c[1], c[2], w);
         [
             v(self.sun, self.mist),
@@ -265,6 +357,14 @@ impl Look {
             glam::Vec4::new(self.exposure, self.contrast, self.saturation, self.lift),
             v(self.shadows, self.mono),
             v(self.highlights, 0.0),
+            v(self.mood.day[0], self.mood.strength),
+            v(self.mood.day[1], self.mood.stars),
+            v(self.mood.dusk[0], self.mood.nebula),
+            v(self.mood.dusk[1], self.mood.shafts),
+            v(self.mood.night[0], 0.0),
+            v(self.mood.night[1], 0.0),
+            v(self.mood.shade, self.mood.shade_strength),
+            v(self.mood.rim, self.mood.rim_strength),
         ]
     }
 }
@@ -301,7 +401,7 @@ pub const RETRO: [RetroStyle; 5] = [
         paper: [1.0; 3],
         lines_strength: 0.0,
         middle: 0.5,
-        look: 8,
+        look: 9,
     },
     RetroStyle {
         name: "Crunch",
@@ -312,7 +412,7 @@ pub const RETRO: [RetroStyle; 5] = [
         paper: [1.0; 3],
         lines_strength: 0.0,
         middle: 0.5,
-        look: 7,
+        look: 9,
     },
     RetroStyle {
         name: "One bit",

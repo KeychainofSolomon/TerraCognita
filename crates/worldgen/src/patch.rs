@@ -109,7 +109,12 @@ impl PatchData {
                 });
             }
         }
-        let plants = crate::flora::stand(planet.seed, planet.radius, id, center, &points);
+        // Nothing grows without air.
+        let plants = if planet.moon_land().is_some() {
+            Vec::new()
+        } else {
+            crate::flora::stand(planet.seed, planet.radius, id, center, &points)
+        };
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {
             for k in 0..=N {

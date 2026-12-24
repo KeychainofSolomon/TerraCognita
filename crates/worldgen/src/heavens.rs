@@ -237,6 +237,22 @@ pub struct MoonNow {
     pub lit: f64,
 }
 
+/// Where the planet stands, seen from one of its moons.
+#[derive(Clone, Copy, Debug)]
+pub struct HomeNow {
+    /// Its centre from the moon's, in the moon's frame.
+    pub center: DVec3,
+    /// From the moon's frame into the planet's.
+    pub turn: DMat3,
+    pub lit: f64,
+}
+
+/// Degrees that a pole would gain in summer if the planet lay on its side.
+/// Gives about 13 at 50 degrees north for a tilt like Earth's: central Europe
+/// has 9 to 11, inland Asia far more. A guess between them.
+const SEASON_SWING: f64 = 42.0;
+
+#[derive(Clone, Debug)]
 pub struct Heavens {
     pub settings: Settings,
     /// Greatest first.
@@ -253,6 +269,38 @@ pub struct Pull {
     pub towards: DVec3,
     /// Greatest rise of the sea under it, in metres.
     pub height: f64,
+}
+
+/// How the sea rises and falls at one place, as the share of the time each
+/// level is under water. From `Heavens::tide_course`.
+#[derive(Clone, Debug)]
+pub struct TideCourse {
+    /// The sea's height at 129 even shares of the time, lowest first, in
+    /// metres above the middle of the tide at that place.
+    heights: Vec<f32>,
+}
+
+impl TideCourse {
+    /// The share of the time a level is under water, from 0 to 1. `level`
+    /// is metres above the middle of the tide there, as in `strand::under`.
+    pub fn under(&self, level: f32) -> f32 {
+        let h = &self.heights;
+        let last = h.len() - 1;
+        if level <= h[0] {
+            return 1.0;
+        }
+        if level >= h[last] {
+            return 0.0;
+        }
+        let k = h.partition_point(|&x| x <= level);
+        let part = (level - h[k - 1]) / (h[k] - h[k - 1]).max(1e-9);
+        1.0 - ((k - 1) as f32 + part) / last as f32
+    }
+
+    /// The lowest and the highest the sea gets there, in metres.
+    pub fn reach(&self) -> (f32, f32) {
+        (self.heights[0], self.heights[self.heights.len() - 1])
+    }
 }
 
 /// The sky at one moment.
@@ -390,6 +438,21 @@ impl Heavens {
         DVec3::new(c, s * ts, -s * tc)
     }
 
+    /// How far the year has come, from 0 to 1, told for the northern half: 0 is
+    /// the start of spring, 0.25 the longest day, 0.5 the start of autumn. The
+    /// southern half is half a year apart.
+    pub fn season(&self, clock: f64) -> f64 {
+        (self.season_at_start / TAU + clock / self.settings.year).rem_euclid(1.0)
+    }
+
+    /// Degrees by which a place is warmer than its yearly mean now. The most is
+    /// a twelfth of a year after the longest day, as on Earth; it grows
+    /// towards the poles and with the planet's tilt.
+    pub fn season_warmth(&self, up: DVec3, clock: f64) -> f64 {
+        let late = TAU * (self.season(clock) - 1.0 / 12.0);
+        SEASON_SWING * self.settings.tilt.sin() * up.y * late.sin()
+    }
+
     /// Angular radius of the sun's disc, in radians.
     pub fn sun_size(&self) -> f64 {
         (self.settings.sun_radius / self.settings.sun_distance).atan()
@@ -448,6 +511,74 @@ impl Heavens {
             pulls,
             waxing,
         }
+    }
+
+    /// The sky as it is seen from one of the moons, in that moon's own frame:
+    /// z points at the planet, and stays there. The moon itself stays in the
+    /// list, at the middle. Tides are left out: there is no sea.
+    pub fn from_moon(&self, moon: usize, clock: f64) -> (Sky, HomeNow) {
+        let sky = self.at(clock);
+        let here = sky.moons[moon];
+        // From the planet's frame into the moon's.
+        let into = here.turn.transpose();
+        let sun = into * sky.sun;
+        let lit = |towards: DVec3| (1.0 - towards.normalize_or(-sun).dot(sun)) * 0.5;
+        let moons = sky
+            .moons
+            .iter()
+            .map(|m| {
+                let center = into * (m.center - here.center);
+                MoonNow {
+                    center,
+                    turn: into * m.turn,
+                    lit: lit(center),
+                }
+            })
+            .collect();
+        let center = into * -here.center;
+        let orbit = &self.moons[moon].orbit;
+        let home = HomeNow {
+            center,
+            turn: here.turn,
+            lit: lit(center),
+        };
+        let sky = Sky {
+            sun,
+            moons,
+            orbit_axis: into * sky.orbit_axis,
+            // It turns against the stars once in an orbit.
+            turn: orbit.start + orbit.mean_motion * clock,
+            pulls: Vec::new(),
+            waxing: sky.waxing,
+        };
+        (sky, home)
+    }
+
+    /// The tide's course at a place on the planet: for what share of the time
+    /// each level of a shore is under water. Read off the sea's height there
+    /// at 8,192 moments spread over 117 days, each by formula; so it holds
+    /// the springs and neaps of every moon and the sun together, and the
+    /// lean that a place's latitude gives its two tides a day.
+    pub fn tide_course(&self, up: DVec3) -> TideCourse {
+        let up = up.normalize();
+        let mut seen: Vec<f32> = (0..8192)
+            .map(|i| self.at(f64::from(i) * 1234.5).tide(up) as f32)
+            .collect();
+        // Measured from the middle of the tide at this place. The bulges
+        // lift the sea a little for good near the equator and lower it near
+        // the poles; a shore knows only its own middle.
+        let middle = seen.iter().sum::<f32>() / seen.len() as f32;
+        seen.iter_mut().for_each(|h| *h -= middle);
+        seen.sort_by(f32::total_cmp);
+        // Every 64th, and the last: enough to read any level between.
+        let heights = (0..=128).map(|k| seen[(k * 64).min(8191)]).collect();
+        TideCourse { heights }
+    }
+
+    /// The pull at the ground of a moon, in m/s².
+    pub fn moon_gravity(&self, moon: usize) -> f64 {
+        let m = &self.moons[moon];
+        G * m.mass / m.radius.powi(2)
     }
 
     /// Share of the sun's disc that the moons leave uncovered, seen from
@@ -589,6 +720,84 @@ mod tests {
 
     fn heavens() -> Heavens {
         Heavens::new(like_ours(), DVec3::new(0.62, 0.24, 0.75))
+    }
+
+    #[test]
+    fn the_tide_s_course_tells_how_long_a_level_is_under_water() {
+        let h = heavens();
+        for up in [
+            DVec3::X,
+            DVec3::new(0.6, 0.5, 0.62),
+            DVec3::new(0.2, 0.9, 0.38),
+        ] {
+            let course = h.tide_course(up);
+            let (low, high) = course.reach();
+            assert!(low < 0.0 && high > 0.0);
+            assert!(f64::from(high - low) <= 1.5 * h.at(0.0).highest_tide());
+            assert_eq!(course.under(low - 0.1), 1.0);
+            assert_eq!(course.under(high + 0.1), 0.0);
+            // The higher, the less under water; and never by a leap.
+            let mut before = 1.0;
+            for k in 0..=200 {
+                let now = course.under(low + (high - low) * k as f32 / 200.0);
+                assert!(
+                    now <= before + 1e-6 && before - now < 0.06,
+                    "{k}: {before} {now}"
+                );
+                before = now;
+            }
+            // It agrees with the sea's height asked moment by moment.
+            let level = 0.3 * high;
+            let all: Vec<f32> = (0..3000)
+                .map(|i| h.at(f64::from(i) * 3331.0).tide(up.normalize()) as f32)
+                .collect();
+            let middle = all.iter().sum::<f32>() / 3000.0;
+            let counted = all.iter().filter(|t| **t - middle > level).count() as f32 / 3000.0;
+            assert!((course.under(level) - counted).abs() < 0.03, "{counted}");
+            println!(
+                "{up:?}: {low:.2} to {high:.2} m; under water at 0 m {:.2}, at half the height {:.2}",
+                course.under(0.0),
+                course.under(0.5 * high)
+            );
+            // Against one even wave of the same height: how far that is off.
+            let even = |level: f32| (level / high).clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
+            println!(
+                "   one even wave would say {:.2} and {:.2}",
+                even(0.0),
+                even(0.5 * high)
+            );
+        }
+    }
+
+    #[test]
+    fn the_year_has_seasons_and_the_halves_differ() {
+        let h = heavens();
+        let north = DVec3::new(0.6, 0.8, 0.0);
+        let south = DVec3::new(0.6, -0.8, 0.0);
+        let year = h.settings.year;
+        let (mut hot, mut cold) = ((f64::MIN, 0.0), (f64::MAX, 0.0));
+        for i in 0..365 {
+            let t = year * f64::from(i) / 365.0;
+            let s = h.season(t);
+            // Halfway from spring to autumn the sun stands over the north.
+            assert!(
+                (h.at(t).sun.y - (TAU * s).sin() * h.settings.tilt.sin()).abs() < 1e-9,
+                "the season follows the sun"
+            );
+            let w = h.season_warmth(north, t);
+            assert!((w + h.season_warmth(south, t)).abs() < 1e-9);
+            if w > hot.0 {
+                hot = (w, s);
+            }
+            if w < cold.0 {
+                cold = (w, s);
+            }
+        }
+        // Warmest a month after the longest day, coldest a month after the shortest.
+        assert!((hot.1 - (0.25 + 1.0 / 12.0)).abs() < 0.01, "{hot:?}");
+        assert!((cold.1 - (0.75 + 1.0 / 12.0)).abs() < 0.01, "{cold:?}");
+        assert!(hot.0 > 8.0 && hot.0 < 18.0, "{hot:?}");
+        assert_eq!(h.season_warmth(DVec3::X, 0.3 * year), 0.0);
     }
 
     #[test]
@@ -761,6 +970,36 @@ mod tests {
             sum += start.tide(DVec3::new(r * c, y, r * s));
         }
         assert!((sum / 5000.0).abs() < 5.0e-3);
+    }
+
+    /// Seen from a moon the planet hangs still, and the stars wheel with the sun.
+    #[test]
+    fn the_sky_of_a_moon() {
+        let h = heavens();
+        assert!(
+            (h.moon_gravity(2) - 0.70).abs() < 0.02,
+            "{}",
+            h.moon_gravity(2)
+        );
+        let among_stars = |clock: f64| {
+            let (sky, _) = h.from_moon(2, clock);
+            turn_y(sky.sun, sky.turn)
+        };
+        let start = among_stars(0.0);
+        for i in 0..40 {
+            let clock = f64::from(i) * 40_000.0;
+            let (sky, home) = h.from_moon(2, clock);
+            assert!(home.center.normalize().z > 0.999, "the planet wanders");
+            // Back in the planet's frame, everything is where it was.
+            let there = h.at(clock);
+            assert!((home.turn * sky.sun - there.sun).length() < 1.0e-9);
+            let fire = home.turn * (sky.moons[1].center - home.center);
+            assert!((fire - there.moons[1].center).length() < 1.0);
+            // In eighteen days the sun moves by as many degrees among the stars.
+            let moved = among_stars(clock).angle_between(start).to_degrees();
+            let days = clock / 86_400.0;
+            assert!(moved < days * 1.2 + 0.1, "{moved} degrees in {days} days");
+        }
     }
 
     #[test]

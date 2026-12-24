@@ -11,7 +11,7 @@ struct Numbers {
     grade: vec4f,  // brightness, contrast, amount of colour, lift
     shade: vec4f,  // tint of the dark parts; w: 1 for two inks only
     bright: vec4f, // tint of the light parts; w: grain
-    more: vec4f,   // x: tones below this turn black, y: brightness from which the light tint takes over
+    more: vec4f,   // x: tones below this turn black, y: brightness from which the light tint takes over, z: how far colours shift to blue in the dark
 };
 @group(0) @binding(0) var<uniform> n: Numbers;
 @group(0) @binding(1) var soft: sampler;
@@ -116,6 +116,11 @@ fn fs_develop(in: Out) -> @location(0) vec4f {
     var c = textureLoad(picture, vec2i(in.clip.xy), 0).rgb;
     c += textureSampleLevel(glow, soft, in.uv, 0.0).rgb * n.glare.x;
     let seen = exp(textureLoad(eye, vec2i(0), 0).r);
+    // In the dark the eye sees with other cells: hardly any red, more blue,
+    // and all of it bluish (the Purkinje shift). What is lit keeps its colour.
+    let rods = dot(c, vec3f(0.06, 0.42, 0.62));
+    let dim = n.more.z / (1.0 + brightness(c) * 45.0) / (1.0 + seen * 12.0);
+    c = mix(c, rods * vec3f(0.66, 0.72, 1.55), dim);
     c *= clamp(pow(0.13 / seen, 0.52 * n.glare.z), 0.60, 2.6);
 
     // The grade. See look.rs.

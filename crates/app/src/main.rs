@@ -16,11 +16,17 @@ TerraCognita
   --backend dx12|vulkan      use this graphics system
   --benchmark                compare the graphics systems and save the result
   --speed-test               check that ground detail keeps up with travelling
-  --screenshots <folder>     save pictures without opening a window";
+  --screenshots <folder>     save pictures without opening a window
+  --light-study <folder>     save the same places at several hours, to judge the light
+  --only <text>              of those, only pictures whose name contains this, or one of
+                             several, parted by commas
+  --style <retro/look>       of those, seen so, as in Crunch/Gloaming";
 
 struct Arguments {
     backend: Option<BackendChoice>,
     action: Action,
+    only: String,
+    style: String,
 }
 
 enum Action {
@@ -31,6 +37,7 @@ enum Action {
     SpeedTest,
     SelfTest,
     Screenshots(PathBuf),
+    LightStudy(PathBuf),
 }
 
 fn backend(name: &str) -> Result<BackendChoice, String> {
@@ -46,6 +53,8 @@ fn arguments() -> Result<Arguments, String> {
     let mut parsed = Arguments {
         backend: None,
         action: Action::Open,
+        only: String::new(),
+        style: String::new(),
     };
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value.\n\n{USAGE}"));
@@ -57,6 +66,9 @@ fn arguments() -> Result<Arguments, String> {
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--trial" => parsed.action = Action::Trial(value()?),
             "--screenshots" => parsed.action = Action::Screenshots(value()?.into()),
+            "--light-study" => parsed.action = Action::LightStudy(value()?.into()),
+            "--only" => parsed.only = value()?,
+            "--style" => parsed.style = value()?,
             _ => return Err(format!("Unknown option \"{a}\".\n\n{USAGE}")),
         }
     }
@@ -119,6 +131,10 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             let text = benchmark::trial(&gpu, &config);
             std::fs::write(folder.join(format!("benchmark-{name}.tmp")), text)
                 .map_err(|e| e.to_string())
+        }
+        Action::LightStudy(to) => {
+            let gpu = headless::open(choice, args.backend.is_some())?;
+            headless::light_study(&gpu, &config, &to, &args.only, &args.style)
         }
         Action::Screenshots(to) => {
             let gpu = headless::open(choice, args.backend.is_some())?;

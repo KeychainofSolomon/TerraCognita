@@ -104,7 +104,9 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         if (t <= 0.0 || t >= reach) { continue; }
         let p = origin + dir * t;
         let up = p / length(p);
-        let map = weather_at(up);
+        let map = weather_read(up);
+        // Where it rains hard the two lower sheets are closed, and dark from below.
+        let heavy = smoothstep(0.10, 0.75, map.w * min(g.fall.x, 1.0));
         // Low heaps need thick cloud; the veil runs ahead of it and lies thin.
         var amount = map.x * mix(0.46, 1.0, map.y);
         if (s.stretch > 1.0) { amount = map.x * mix(0.50, 0.84, map.y); }
@@ -112,7 +114,7 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         // heaps and a thin veil, more here than there, too small for the map.
         // From orbit they are left out, as they would only grey the lands.
         let loose = (0.30 + 0.26 * puffs(up * 34.0 + f32(k) * 9.0 + g.heights.y * 40.0))
-            * min(g.sun_counts.y, 1.3) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
+            * min(g.sun_counts.y, 1.3) * select(1.0, 0.45, g.fall.y == 1.0) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
         amount = max(amount, loose);
         if (amount < 0.02) { continue; }
 
@@ -134,6 +136,7 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         // No hard line where a mountain stands in the sheet, and none where
         // the eye passes through it.
         d *= smoothstep(0.0, 1200.0, reach - t) * smoothstep(30.0, 500.0, abs(eye - s.height));
+        if (s.stretch < 2.0) { d = max(d, heavy * smoothstep(0.0, 1200.0, reach - t) * smoothstep(30.0, 500.0, abs(eye - s.height))); }
         if (d <= 0.004) { continue; }
 
         // Light, as a painter sets it: bright on the side where the cloud
@@ -145,8 +148,12 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         let belly = smoothstep(edge + 0.02, edge + 0.30, n) * mix(0.35, 1.0, map.y) * s.hides;
         // Up here the sun rises earlier and sets later than on the ground.
         let day = day_at(dot(up, sun) + 0.03);
-        let sunlight = g.look[0].rgb * day.sun * daylight;
-        let skylight = day.sky * daylight;
+        // By a low sun the told sky lays its warm colour over their bright sides.
+        let hour = hour_of(dot(up, sun));
+        let blush = g.look[11].rgb / weigh(g.look[11].rgb);
+        let sunlight = g.look[0].rgb * day.sun * daylight
+            * mix(vec3f(1.0), blush, 0.45 * g.look[8].w * (hour.y + 0.35 * hour.x));
+        let skylight = told(day.sky * daylight, 0.75, dir, up);
         var color: vec3f;
         if (eye < s.height) {
             let rim = (1.0 - belly) * (0.30 * pow(towards, 6.0) + 0.55 * pow(towards, 40.0));
@@ -155,14 +162,17 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
             // Seen from above, thick cloud stands high and bright, thin cloud lies low.
             color = (sunlight * (0.10 + 0.32 * lit) + skylight * 0.45) * mix(0.62, 1.0, smoothstep(0.0, 0.7, map.y));
         }
+        // Torn undersides, so that a closed sky is not a blank one.
+        if (eye < s.height) { color *= 1.0 - heavy * (0.58 + 0.34 * smoothstep(0.42, 0.66, n)); }
         let night = 1.0 - smoothstep(-0.12, 0.10, dot(up, sun));
-        color += g.look[1].rgb * night * g.moon.w * 0.35 + g.look[4].rgb * 0.8;
+        color += shade_hue(g.look[1].rgb) * night * g.moon.w * 0.10 * (1.0 - 0.8 * heavy) + night_glow(0.35, up) * 1.1 * (1.0 - 0.5 * heavy);
         // Far cloud sinks into the haze.
         if (eye < 2.0e4) {
             let veil = air_seen(origin, dir, t, 3);
-            color = color * veil.through + veil.light;
+            color = color * veil.through + told(veil.light, 0.12, dir, normalize(origin));
         }
-        let hides = d * s.hides;
+        // Rain cloud lets no star through.
+        let hides = d * mix(s.hides, 1.0, heavy);
         light += color * hides * through;
         through *= 1.0 - hides;
         if (through < 0.03) { break; }

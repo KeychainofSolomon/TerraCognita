@@ -253,7 +253,7 @@ impl Develop {
             Vec4::new(look.exposure, look.contrast, look.saturation, look.lift),
             Vec3::from(look.shadows).extend(look.mono),
             Vec3::from(look.highlights).extend(look.grain),
-            Vec4::new(look.black, look.accent_from, 0.0, 0.0),
+            Vec4::new(look.black, look.accent_from, look.mood.night_eye, 0.0),
         ];
         gpu.queue
             .write_buffer(&self.numbers, 0, bytemuck::bytes_of(&numbers));
