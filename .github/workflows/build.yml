@@ -36,3 +36,9 @@ jobs:
           name: TerraCognita-windows
           path: TerraCognita
           if-no-files-found: error
+      - name: The beach in rain, which lost the device
+        run: |
+          cargo build --locked --release --example cost -p terracognita
+          for c in all storm shaded all-again; do ./target/release/examples/cost.exe $c 2>&1 | grep -aE "RESULT|panicked|rror" | cut -c1-300 || true; done
+      - name: Draw test pictures with Direct3D 12
+        run: ./target/release/terracognita.exe --backend dx12 --screenshots pictures
