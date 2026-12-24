@@ -141,5 +141,5 @@ Still wrong, from the owner's pictures of the evening ("nonsensical"): **buds on
 
 Not ruled yet: counts of symmetry (they drift one at a time; in life a small base number is doubled or repeated, or the count is a loose "many"); parts of one size where life grades them; how large an outgrowth may be against its body.
 
-Not yet ruled, and still to be seen: on a **coiled** trunk an outgrowth that points outwards from one turn can run through the next; a trunk **of several pieces** can bend back into itself; and nothing says how large an outgrowth may be against its body.
+**On a coil only the outer side is free** (ruled the same evening): outgrowths stand on the outer half of a coiled trunk and share that half, as a shell bears its spines on its outside. Not yet ruled, and still to be seen: a trunk **of several pieces** can bend back into itself; and nothing says how large an outgrowth may be against its body.
 

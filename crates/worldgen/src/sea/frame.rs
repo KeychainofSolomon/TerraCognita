@@ -325,7 +325,9 @@ impl Frame {
             // Pairs, fanned left and right.
             if r.count > 1 { 0.4 } else { PI }
         } else {
-            TAU / (f32::from(r.count.max(1)) * f32::from(self.around.max(1)))
+            // On a coil they share the outer half alone.
+            let free = if self.coil > 0.3 { 0.45 * TAU } else { TAU };
+            free / (f32::from(r.count.max(1)) * f32::from(self.around.max(1)))
         }
     }
 
@@ -1057,7 +1059,16 @@ impl Builder<'_> {
                             let a = TAU * (s as f32 + (j as f32 + 0.5) / count as f32)
                                 / sectors as f32
                                 + rep as f32 * GOLDEN;
-                            row.right * a.cos() + row.up * a.sin()
+                            if f.coil > 0.3 {
+                                // On a coil only the outer side is free:
+                                // what pointed inwards would run through
+                                // the next turn. A shell bears its spines
+                                // on its outside.
+                                let b = (a.rem_euclid(TAU) / TAU - 0.5) * PI * 0.9;
+                                row.up * b.cos() + row.right * b.sin()
+                            } else {
+                                row.right * a.cos() + row.up * a.sin()
+                            }
                         };
                         self.limb(r, &row, out.normalize_or(row.right), long, widens);
                     }
