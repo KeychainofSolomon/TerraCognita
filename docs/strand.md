@@ -98,13 +98,37 @@ Each step leaves both labs working.
 | # | Step | Whose |
 |---|---|---|
 | S1 | **Done.** The shared file; the column; the door on the land's side | Plant |
-| S2 | The sea lab calls `strand::stands` and `strand::under` in place of its own; says what `Ashore` lacks for a weed and for a fungus | Ocean |
+| S2 | **Done, 24 December** (below). The sea lab calls `strand::stands` and `strand::under` in place of its own; says what `Ashore` lacks for a weed and for a fungus | Ocean |
 | S3 | **Sites the tide covers, on the land lab's strip**, at its wet end, each with its share of the time under water and its salt. A plant's **water-holding skin** and **the salt it bears** as numbers that slide, each with a cost and a use. This removes the last rule in the land lab that turns on a border: "a plant that does not stand needs wet ground" | Plant |
-| S4 | The strand in the sea lab: sites above its first one, read from the same function | Ocean |
+| S4 | **Done, 24 December** (below). The strand in the sea lab: sites above its first one, read from the same function | Ocean |
 | S5 | **One clock.** The two labs step together on the same world: the sea first, the land beginning when something is handed over. Today each runs alone, the sea's step ten times the land's | Both; the plant line builds the runner |
-| S6 | The sea lab hands a weed and a crust over; the land lab stops handing itself its founders | Ocean writes `Ashore`; plant reads |
+| S6 | **Half done**: the sea lab writes `Ashore` for weeds (`Sea::ashore()`). No crust of the rotting kind exists in the sea lab to hand over. The sea lab hands a weed and a crust over; the land lab stops handing itself its founders | Ocean writes `Ashore`; plant reads |
 | S7 | A place for animals on land: the land lab's sites and its record of what there is to eat, read by the ocean line's animals | Both. See the open question |
 | S8 | The way back: `Land` hands a kind to the sea by the same record | Both |
+
+## The sea's side, as built (ocean line, 24 December)
+
+**The place.** The sea lab's strip of 48 sites now ends in a strand at both shores: four sites each, lying at 0.8, 0.4, 0 and -0.4 of the tide's rise, so out of the water 0.80, 0.63, 0.50 and 0.37 of the time by `strand::under`. The tide's rise is a setting of the world (1 m on a world like Earth; a slider in the lab's window). Without a tide the top two are land and the others sea: a line and no strand, as your note says.
+
+**What it asks**, each by a share of the time out and none by a border:
+
+| | Under water | Out of it | What answers it |
+|---|---|---|---|
+| Feeding | As before | What feeds from the water does not feed. What lives by light does, as far as it stays wet. What walks does, as far as it can carry and move itself | Earth (a skin), wind and earth (to walk) |
+| Drying | None | The more in sun and warm air | **A skin that holds water: the earth element.** A crack to sit in. Bulk: what is thin dries first |
+| Weight | `strand::stands(.., out = 0)` | The same call with the share of time out | Stiffer stuff, a wider foot, or staying low |
+| Breath | From the water | It holds its breath or draws it from the air; the hotter it burns the shorter it can | Wind |
+| Warmth | The water's, swinging little | The air's, swinging more than twice as far | Bearing more degrees, at the price that has |
+| The sun | Dimmed by the water | Full | The stuffs of colour, a hard coat (`pigment.rs`) |
+| Being eaten | By what hunts in the sea | A fifth of that: what hunts from the sea does not reach it | Nothing needed: this is what the strand offers |
+
+**`strand::stands` against mine.** I call yours and dropped mine. `across` is twice my `foot`. Two things mine did that yours now does a little differently, neither worth a change: a weed with bladders of gas weighed a tenth of what flesh does in water, and yours lets nothing weigh less than a fiftieth of water, so such weeds stand somewhat less tall; and hard stuff is both stiffer and denser, which I pass in as `Stuff` and you need not know.
+
+**What `Ashore` lacks.** It carries branch, size, warmth, chemistry and number. A weed that arrives is given "the smallest body it knows", so its shape, its colours (`Pigments`), how well its skin holds water (its earth) and what it bears of drying are lost at the door, and those last two are exactly what it earned on the way up. Proposed: add `holds: f32` (how well it keeps its water, 0 to 1) and `colour: Pigments` when `pigment.rs` is on `main`. The body's measures can wait until the land's grower could read them.
+
+**Measured**, three seas after 600 million years: every level of the strand is held, by 2 to 4 kinds each (of about 110 in the sea), and 2 kinds in each sea hold the highest: weeds 12 to 56 cm across, at home in water of 24 to 30 degrees. A test holds that a body earns less the higher it lies, never by a jump, and that a skin which holds water costs under water (-0.001 a step) and pays out of it (+0.027 half the time out, +0.069 four fifths out).
+
+**Not built on this side:** fresh water and salt; animals going ashore (the door has no branch for them, and your question (a) or (b) is answered (a) in `docs/life.md`); rain, dew and spray on the strand; the tide's true course.
 
 ## Open, and for the owner or both lines to settle
 

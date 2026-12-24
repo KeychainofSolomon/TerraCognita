@@ -269,6 +269,7 @@ impl SeaLab {
         ui.horizontal(|ui| {
             ui.label("The world (for the next start):");
             ui.add(egui::Slider::new(&mut self.world.gravity, 1.0..=30.0).text("pull, m/s²"));
+            ui.add(egui::Slider::new(&mut self.world.tide, 0.0..=6.0).text("tide, m"));
             ui.add(egui::Slider::new(&mut self.world.star, 0.2..=1.6).text("sun"));
             ui.add(
                 egui::Slider::new(&mut self.world.reach, 0.1..=1.5).text("how deep its light goes"),
@@ -452,6 +453,11 @@ impl SeaLab {
         ui.label(RichText::new(&being.c.name).strong());
         ui.label(RichText::new(being.c.describe()).small());
         ui.label(RichText::new(being.c.home()).small().weak());
+        ui.label(
+            RichText::new(format!("inside: {}", being.c.inside()))
+                .small()
+                .weak(),
+        );
         ui.label(
             RichText::new(format!("to eat: {}", being.c.fare()))
                 .small()

@@ -31,6 +31,7 @@ pub mod body;
 pub mod dwellers;
 pub mod frame;
 pub mod heat;
+pub mod inside;
 pub mod limbs;
 pub mod medusa;
 pub mod pigment;
