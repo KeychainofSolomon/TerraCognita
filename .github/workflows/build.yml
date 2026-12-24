@@ -38,4 +38,6 @@ jobs:
           if-no-files-found: error
       - run: |
           cargo build --locked --release --example cost -p terracognita
-          for v in none noop noopen noreturn fixedfalls nosnow nodrops dropsopen falls0 none; do echo "RESULT variant $v"; TC_VARIANT=$v ./target/release/examples/cost.exe all 2>&1 | grep -aE "RESULT|panicked|rror" | cut -c1-300 || true; done
+          for c in all storm shaded valley-storm all-again; do ./target/release/examples/cost.exe $c 2>&1 | grep -aE "RESULT|panicked|rror" | cut -c1-300 || true; done
+      - name: Draw test pictures with Direct3D 12
+        run: ./target/release/terracognita.exe --backend dx12 --screenshots pictures
