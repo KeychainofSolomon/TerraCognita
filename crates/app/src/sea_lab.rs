@@ -453,9 +453,13 @@ impl SeaLab {
         ui.label(RichText::new(being.c.describe()).small());
         ui.label(RichText::new(being.c.home()).small().weak());
         ui.label(
-            RichText::new(format!("surface: {}", being.c.surface()))
-                .small()
-                .weak(),
+            RichText::new(format!(
+                "colour: {} · surface: {}",
+                being.c.colour(),
+                being.c.surface()
+            ))
+            .small()
+            .weak(),
         );
         // Where along the strip it stands, warm shore to cold shore, with
         // the floor under it.

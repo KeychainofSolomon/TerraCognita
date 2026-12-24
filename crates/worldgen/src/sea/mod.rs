@@ -33,6 +33,7 @@ pub mod frame;
 pub mod heat;
 pub mod limbs;
 pub mod medusa;
+pub mod pigment;
 pub mod place;
 pub mod senses;
 pub mod skins;
