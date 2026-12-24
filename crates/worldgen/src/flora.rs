@@ -115,6 +115,20 @@ pub enum Form {
     Club,
     /// One trunk with a blunt top and no cap.
     Column,
+    /// A bowl that rain empties.
+    Cup,
+    /// A ball in the middle of a star of rays.
+    Star,
+    /// A hollow ball of lattice.
+    Cage,
+    /// Arms that arch out of a short stalk, as many as it has stems.
+    Arms,
+    /// A cap on a stalk with a skirt of lace beneath it.
+    Veil,
+    /// Spines that hang, as icicles do.
+    Spines,
+    /// Soft lobes, as many as it has stems.
+    Jelly,
 }
 
 /// The pictures in the leaf texture: sixteen places, four by four, all taken.
@@ -2024,6 +2038,125 @@ fn fungus(kind: &Kind, dice: &mut Dice) -> Shape {
                 let knee = top * 0.5 - out * wide * 0.1;
                 shape.stem(out * thick, knee, (thick, thick * 0.9), 4, part);
                 shape.stem(knee, top, (thick * 0.9, thick * 0.35), 4, part);
+            }
+        }
+        Form::Cup => {
+            shape.tint = kind.foliage;
+            let rings = [
+                (thick, 0.0),
+                (wide * 0.6, 0.5),
+                (wide, 1.0),
+                (wide * 0.8, 0.75),
+                (wide * 0.3, 0.25),
+                (0.0, 0.15),
+            ];
+            lathe(&mut shape, Vec3::ZERO, &rings, TAU, part, dice);
+        }
+        Form::Star => {
+            shape.tint = kind.foliage;
+            let r = wide * 0.45;
+            let rings: Vec<(f32, f32)> = (0..=4)
+                .map(|k| {
+                    let a = PI * k as f32 / 4.0;
+                    (r * a.sin(), 0.25 + 0.75 * 0.5 * (1.0 - a.cos()))
+                })
+                .collect();
+            lathe(&mut shape, Vec3::ZERO, &rings, TAU, part, dice);
+            let inside = Vec3::Y * -0.5;
+            for k in 0..6 {
+                let turn = TAU * k as f32 / 6.0 + dice.between(-0.15, 0.15);
+                let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+                let side = out.cross(Vec3::Y) * wide * 0.3;
+                let a = shape.corner(out * wide * 0.25 + side + Vec3::Y * 0.3, part);
+                let b = shape.corner(out * wide * 0.25 - side + Vec3::Y * 0.3, part);
+                let tip = shape.corner(out * wide * dice.between(1.0, 1.4), part);
+                shape.triangle(a, b, tip, inside);
+            }
+        }
+        Form::Cage => {
+            shape.tint = kind.foliage;
+            let bars = 6;
+            for k in 0..bars {
+                let turn = TAU * k as f32 / bars as f32;
+                let at = |lat: f32, shift: f32| {
+                    let a = turn + shift;
+                    Vec3::new(
+                        a.cos() * lat.sin(),
+                        0.5 - 0.5 * lat.cos(),
+                        a.sin() * lat.sin(),
+                    ) * Vec3::new(wide, 1.0, wide)
+                };
+                // Bars that lean, so that they cross into a lattice.
+                for (lean, n) in [(0.5, 0u8), (-0.5, 1)] {
+                    let _ = n;
+                    for step in 0..3 {
+                        let (l0, l1) = (0.15 + 0.9 * step as f32, 0.15 + 0.9 * (step + 1) as f32);
+                        let (a, b) = (at(l0, lean * l0), at(l1, lean * l1));
+                        shape.stem(a, b, (thick * 0.6, thick * 0.6), 3, part);
+                    }
+                }
+            }
+        }
+        Form::Arms => {
+            shape.tint = kind.bark;
+            let top = Vec3::Y * 0.3;
+            shape.stem(Vec3::ZERO, top, (thick * 1.6, thick * 1.3), 5, 0.0);
+            shape.tint = kind.foliage;
+            let arms = many.max(3);
+            for k in 0..arms {
+                let turn = TAU * k as f32 / arms as f32 + dice.between(-0.2, 0.2);
+                let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+                let knee = top + out * wide * 0.45 + Vec3::Y * dice.between(0.5, 0.7);
+                let tip =
+                    top + out * wide * dice.between(0.9, 1.2) + Vec3::Y * dice.between(0.1, 0.4);
+                shape.stem(top, knee, (thick, thick * 0.8), 4, part);
+                shape.stem(knee, tip, (thick * 0.8, thick * 0.2), 4, part);
+            }
+        }
+        Form::Veil => {
+            let head = Vec3::Y * stalk;
+            shape.stem(Vec3::ZERO, head, (thick * 1.3, thick), 5, 0.0);
+            shape.tint = kind.foliage;
+            let cap = [
+                (thick, -0.01),
+                (wide * 0.45, 0.0),
+                (wide * 0.38, rise.abs() * 0.6),
+                (0.0, rise.abs()),
+            ];
+            lathe(&mut shape, head, &cap, TAU, part, dice);
+            // The skirt, in the colour of the stalk.
+            shape.tint = kind.bark;
+            let skirt = [
+                (wide * 0.4, 0.0),
+                (wide * 0.8, -stalk * 0.4),
+                (wide, -stalk * 0.75),
+            ];
+            lathe(&mut shape, head, &skirt, TAU, part, dice);
+        }
+        Form::Spines => {
+            shape.tint = kind.foliage;
+            for k in 0..11 {
+                let turn = 2.4 * k as f32;
+                let far = wide * (0.15 + 0.85 * (k as f32 / 11.0).sqrt());
+                let out = Vec3::new(turn.cos(), 0.0, turn.sin().abs()) * far;
+                let top = out * 0.7 + Vec3::Y * dice.between(0.85, 1.0);
+                let tip = out + Vec3::Y * dice.between(0.0, 0.45);
+                shape.stem(top, tip, (thick, thick * 0.15), 3, part);
+            }
+        }
+        Form::Jelly => {
+            shape.tint = kind.foliage;
+            for k in 0..many.max(2) {
+                let turn = 2.4 * k as f32;
+                let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * wide * 0.5 * dice.roll();
+                let (r, h) = (wide * dice.between(0.3, 0.55), dice.between(0.5, 1.0));
+                let rings: Vec<(f32, f32)> = (0..=3)
+                    .map(|n| {
+                        let a = PI * n as f32 / 3.0;
+                        (r * a.sin(), h * 0.5 * (1.0 - a.cos()))
+                    })
+                    .collect();
+                lathe(&mut shape, foot, &rings, TAU, part, dice);
             }
         }
         Form::Column => {

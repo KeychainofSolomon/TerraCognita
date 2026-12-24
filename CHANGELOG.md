@@ -121,6 +121,43 @@ tests.
 - Phosphorescence is left out: it is not known from plants or fungi.
 - Nothing here stands in the world.
 
+## Branch `plant-lab`: giants, odd fungi, odd plants
+
+Asked for by the owner on 24 December 2026, one after another: "account for
+things like fungal gigantism too as a possiblity", "look at some weird fungi
+as well, surely there's more than just the conventional dome cap shrooms",
+"likewise with plants, i want to see some genuinely weird ones we had and
+have their traits included. like that one bullet tree for example, walking
+trees", "fatty flowers and cacti too obviously".
+
+Built, by the rule that held so far: each has the place that asks for it.
+
+| What | After | Where it arises |
+|---|---|---|
+| Fungi: flesh that lasts, laid on in rings; with it columns and caps to 30 m, among trees | Earth's Prototaxites, 8 m, before the first forests | Needs great size first |
+| Fungi: lattice cage, arms like a starfish, cap with a veil of lace; all stink | Stinkhorns, which flies spread | Litter and turf, where the air is still |
+| Fungi: cups that rain empties; hanging spines; jelly; a star with a ball | Bird's nest and cup fungi; lion's mane; witch's butter; earthstars | Cups not on bare ground; spines and jelly on wood |
+| Fungi: an alga within, as crust, shrub and beard | Lichens | The only fungi on bare ground that is not wet, and on bark |
+| Plants: stilt roots; many trunks from hanging roots | Walking palm, mangrove; banyan | Wet low ground; warm wet forest |
+| Plants: bottle trunk; umbrella crown; a tapering spire | Baobab; dragon tree; boojum | Warm and dry, in the open |
+| Plants: spined trunk and pods that burst like shot | The sandbox tree | Warm wet forest. A name and a bark only: the spines and the bursting are not drawn |
+| Plants: water in its flesh, no leaves, as column, candelabra and barrel; fat leaves in a rosette; two leaves for life | Cacti and spurges; agave, aloe, stone plants; welwitschia | Dry, in the open, with seeds |
+| Plants: one giant flower and no leaves; traps insects; lives on boughs; a rosette on a trunk that flowers once | Corpse flowers; sundews; orchids; giant lobelia, grass tree | Deep warm shade; poor wet ground; warm wet shade; cold and heights |
+
+Result: all of them arise in some of six worlds; none in all. A sheet of
+them was made for the owner. Checks: lints, the world generator's tests.
+
+Weak: succulents are drawn with the fungus grower's solid bodies and
+carry no flowers or spines. The many-trunked tree goes to 1,100
+triangles, over the 790 the world allows a tree, and would need a
+simpler form before it could stand in the world.
+
+**Asked for next:** "open pandora's box on evolution. make a standalone
+app for it rq so we can test the evolutionary process for fungi and
+plants from their simplest form to their most complex. i want no upper
+limit on evolutionary timescale, and i want to see it go through those
+branches of development."
+
 ## Research: landforms and deep time
 
 `docs/research/landforms-and-deep-time.md`, asked for by the owner on 24

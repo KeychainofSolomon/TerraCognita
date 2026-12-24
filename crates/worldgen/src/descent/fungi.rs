@@ -26,8 +26,24 @@ pub mod invented {
     /// Light of its own, which draws what carries spores where no wind does.
     pub const GLOW: u16 = 1 << 5;
     pub const GIANT: u16 = 1 << 6;
+    /// Flesh that lasts for years and is laid on in rings, as the great
+    /// columns of Earth's first land had. With it a fungus can stand as
+    /// tall as a tree, and among trees: it needs their litter, not their
+    /// light.
+    pub const LASTING: u16 = 1 << 7;
+    /// A smell of carrion, and flies that carry the spores off on their feet.
+    pub const STENCH: u16 = 1 << 8;
+    /// Cups from which a raindrop throws the spores.
+    pub const SPLASH: u16 = 1 << 9;
+    /// Spines that hang, with the spores on them.
+    pub const TEETH: u16 = 1 << 10;
+    /// Flesh like jelly, which dries to a skin and swells again.
+    pub const JELLY: u16 = 1 << 11;
+    /// An alga within: a lichen. It needs no food from below, and so
+    /// lives on bare rock and bark, in drought and cold.
+    pub const PARTNER: u16 = 1 << 12;
 
-    pub const ALL: [(u16, &str, u16, f32); 7] = [
+    pub const ALL: [(u16, &str, u16, f32); 13] = [
         (STALK, "a stalk", 0, 0.16),
         (CAP, "a cap", STALK, 0.22),
         (SHELF, "shelves", 0, 0.10),
@@ -35,6 +51,12 @@ pub mod invented {
         (CLUB, "fingers", 0, 0.10),
         (GLOW, "light of its own", CAP, 0.05),
         (GIANT, "great size", 0, 0.05),
+        (LASTING, "flesh that lasts", GIANT, 0.10),
+        (STENCH, "a smell that draws flies", STALK, 0.08),
+        (SPLASH, "cups that rain empties", 0, 0.07),
+        (TEETH, "hanging spines", 0, 0.07),
+        (JELLY, "flesh like jelly", 0, 0.07),
+        (PARTNER, "an alga within", 0, 0.07),
     ];
 }
 
@@ -64,7 +86,7 @@ struct Place {
 type Fits = fn(u8, f32) -> bool;
 
 /// Colours of fungi, taken as they are, each with where it is found.
-const COLOURS: [(&str, [f32; 3], Fits); 12] = [
+const COLOURS: [(&str, [f32; 3], Fits); 15] = [
     ("brown", [0.20, 0.13, 0.08], |_, _| true),
     ("tan", [0.45, 0.33, 0.20], |_, _| true),
     ("grey", [0.30, 0.30, 0.30], |_, _| true),
@@ -80,7 +102,19 @@ const COLOURS: [(&str, [f32; 3], Fits); 12] = [
     ("violet", [0.35, 0.20, 0.50], |on, wet| {
         on == LITTER && wet > 0.55
     }),
-    ("yellow", [0.80, 0.70, 0.15], |_, wet| wet > 0.5),
+    ("yellow", [0.80, 0.70, 0.15], |on, wet| {
+        (on == WOOD || on == TURF) && wet > 0.5
+    }),
+    // Lichens of bare rock and bark.
+    ("grey-green", [0.42, 0.52, 0.44], |on, _| {
+        on == BARE || on == TRUNK
+    }),
+    ("sun-orange", [0.85, 0.45, 0.05], |on, wet| {
+        on == BARE && wet < 0.6
+    }),
+    ("scarlet", [0.80, 0.05, 0.03], |on, wet| {
+        on >= LITTER && wet > 0.55
+    }),
     ("black", [0.03, 0.03, 0.03], |on, _| on >= WOOD),
     ("blue-green", [0.15, 0.45, 0.40], |on, wet| {
         on == WOOD && wet > 0.55
@@ -107,9 +141,32 @@ fn forms(has: u16, on: u8) -> Vec<Form> {
         if got(GIANT) && on == BARE && (got(CLUB) || got(STALK)) {
             can.push(Form::Column);
         }
+        if got(LASTING) && on == LITTER {
+            can.extend([Form::Column, Form::Column]);
+        }
     }
     if got(CAP) && on != TRUNK {
         can.extend([Form::Dome, Form::Dome]);
+    }
+    // Flies are found where it is still: under trees, and on turf.
+    if got(STENCH) && (on == LITTER || on == TURF) {
+        can.extend([Form::Cage, Form::Arms, Form::Veil]);
+    }
+    if got(SPLASH) && on != TRUNK && on != BARE {
+        can.extend([Form::Cup, Form::Cup]);
+    }
+    if got(TEETH) && on >= WOOD {
+        can.extend([Form::Spines, Form::Spines]);
+    }
+    if got(JELLY) && on >= WOOD {
+        can.extend([Form::Jelly, Form::Jelly]);
+    }
+    if got(PARTNER) && (on == BARE || on == TRUNK) {
+        // Crust, shrub and beard.
+        can.extend([Form::Ball, Form::Club, Form::Club]);
+        if on == TRUNK {
+            can.extend([Form::Spines, Form::Spines]);
+        }
     }
     can
 }
@@ -130,6 +187,13 @@ impl Member {
             Form::Club => "fingers",
             Form::Bracket => "shelves",
             Form::Column => "column",
+            Form::Cup => "cups",
+            Form::Star => "star with a ball",
+            Form::Cage => "lattice cage",
+            Form::Arms => "arms like a starfish",
+            Form::Veil => "cap with a veil of lace",
+            Form::Spines => "hanging spines",
+            Form::Jelly => "jelly",
             _ if k.crown.1 < 0.0 => "funnel on a stalk",
             _ => "cap on a stalk",
         };
@@ -139,8 +203,16 @@ impl Member {
             format!("{:.0} cm", k.tallest * 100.0)
         };
         let glow = if self.glows { ", glows at night" } else { "" };
+        let lichen =
+            if self.has & invented::PARTNER != 0 && (self.light == BARE || self.light == TRUNK) {
+                "lichen: "
+            } else {
+                ""
+            };
+        let stinks = matches!(k.form, Form::Cage | Form::Arms | Form::Veil);
+        let reek = if stinks { ", stinks" } else { "" };
         format!(
-            "{} {what}{glow}, on {}, {tall}",
+            "{lichen}{} {what}{glow}{reek}, on {}, {tall}",
             self.sport, ON[self.light as usize]
         )
     }
@@ -152,6 +224,7 @@ fn shape(child: &mut Member, parent: &Member, form: Form, dice: &mut Dice) {
     let same = parent.kind.form == form;
     let old = parent.kind;
     let giant = child.has & GIANT != 0;
+    let lasting = child.has & LASTING != 0;
     let on = child.light;
     let k = &mut child.kind;
     k.form = form;
@@ -166,7 +239,12 @@ fn shape(child: &mut Member, parent: &Member, form: Form, dice: &mut Dice) {
         Form::Ball => {
             // Flat without the invention: a crust.
             let round = child.has & BALL != 0 && dice.roll() < 0.8;
-            if round {
+            if round && dice.roll() < 0.3 {
+                // The skin splits and folds back: an earthstar.
+                k.form = Form::Star;
+                k.tallest = dice.between(0.03, 0.12);
+                k.crown = (dice.between(0.7, 1.1), 1.0, 0.0);
+            } else if round {
                 k.tallest = keep(old.tallest, 0.03, if giant { 1.2 } else { 0.4 }, 0.3, dice);
                 k.crown = (
                     keep(old.crown.0, 0.45, 0.7, 0.15, dice),
@@ -185,6 +263,41 @@ fn shape(child: &mut Member, parent: &Member, form: Form, dice: &mut Dice) {
             k.slender = keep(old.slender, 8.0, 30.0, 0.2, dice);
             k.stems = dice.one_of(&[1, 3, 4, 5, 7]);
         }
+        Form::Cup => {
+            k.tallest = keep(old.tallest, 0.01, 0.12, 0.3, dice);
+            k.crown = (keep(old.crown.0, 0.5, 1.4, 0.2, dice), 0.0, 0.0);
+            k.slender = 8.0;
+            k.stems = 1;
+        }
+        Form::Cage => {
+            k.tallest = keep(old.tallest, 0.06, if giant { 1.5 } else { 0.25 }, 0.3, dice);
+            k.crown = (dice.between(0.38, 0.55), 0.0, 0.0);
+            k.slender = keep(old.slender, 9.0, 16.0, 0.2, dice);
+            k.stems = 1;
+        }
+        Form::Arms => {
+            k.tallest = keep(old.tallest, 0.05, if giant { 1.5 } else { 0.25 }, 0.3, dice);
+            k.crown = (dice.between(0.6, 1.1), 0.0, 0.0);
+            k.slender = keep(old.slender, 7.0, 14.0, 0.2, dice);
+            k.stems = dice.one_of(&[4, 5, 6, 7]);
+        }
+        Form::Veil => {
+            k.tallest = keep(old.tallest, 0.1, if giant { 3.0 } else { 0.35 }, 0.3, dice);
+            k.crown = (dice.between(0.3, 0.5), dice.between(0.12, 0.2), 0.8);
+            k.slender = keep(old.slender, 7.0, 14.0, 0.2, dice);
+            k.stems = 1;
+        }
+        Form::Spines => {
+            k.tallest = keep(old.tallest, 0.08, if giant { 2.0 } else { 0.6 }, 0.3, dice);
+            k.crown = (dice.between(0.3, 0.7), 0.0, 0.0);
+            k.slender = keep(old.slender, 14.0, 30.0, 0.2, dice);
+            k.stems = 1;
+        }
+        Form::Jelly => {
+            k.tallest = keep(old.tallest, 0.02, 0.15, 0.3, dice);
+            k.crown = (dice.between(0.8, 1.6), 0.0, 0.0);
+            k.stems = dice.one_of(&[2, 3, 4, 5]);
+        }
         Form::Bracket => {
             // One shelf alone would be drawn as tall as the whole stack.
             k.stems = dice.one_of(&[2, 3, 4, 5]);
@@ -192,13 +305,26 @@ fn shape(child: &mut Member, parent: &Member, form: Form, dice: &mut Dice) {
             k.crown = (keep(old.crown.0, 0.2, 0.7, 0.2, dice), 0.0, 0.0);
         }
         Form::Column => {
-            k.tallest = keep(old.tallest, 2.0, 9.0, 0.3, dice);
-            k.slender = keep(old.slender, 5.0, 14.0, 0.2, dice);
+            // How tall depends on what it is made of. Soft flesh carries
+            // about what Earth's did; flesh that lasts carries a tree's height.
+            let high = if lasting { 32.0 } else { 9.0 };
+            k.tallest = keep(old.tallest, 2.0, high, 0.3, dice);
+            k.slender = keep(
+                old.slender,
+                5.0,
+                if lasting { 22.0 } else { 14.0 },
+                0.2,
+                dice,
+            );
             k.stems = 1;
         }
         _ => {
             // The great ones stand where it is wet and still: under trees.
-            let high = if giant && on == LITTER { 10.0 } else { 0.35 };
+            let high = match (giant && on == LITTER, lasting) {
+                (true, true) => 30.0,
+                (true, false) => 10.0,
+                _ => 0.35,
+            };
             k.tallest = keep(old.tallest, 0.03, high, 0.35, dice);
             let funnel = if same {
                 old.crown.1 < 0.0
@@ -263,9 +389,6 @@ impl Lineage {
         for (w, warm) in WARMTHS.iter().enumerate() {
             for (r, wet) in RAINS.iter().enumerate() {
                 for on in 0..5u8 {
-                    if on == BARE && *wet < 0.5 {
-                        continue;
-                    }
                     places.push(Place {
                         warm: *warm,
                         wet: *wet,
@@ -312,6 +435,7 @@ impl Lineage {
             fungus: true,
             glows: false,
             pale: None,
+            odd: "",
         };
         settle(&mut founder);
         let mut tree = Self {
@@ -380,7 +504,13 @@ impl Lineage {
                 for i in &living {
                     let m = &self.members[*i];
                     // A column needs the sky to itself.
-                    if m.kind.form == Form::Column && trees {
+                    if m.kind.form == Form::Column && trees && m.has & invented::LASTING == 0 {
+                        continue;
+                    }
+                    // Bare ground that is not wet feeds nothing: only what
+                    // carries an alga lives there.
+                    let fed = m.has & invented::PARTNER != 0;
+                    if place.on == BARE && place.wet < 0.5 && !fed {
                         continue;
                     }
                     let suits = m.fungus_suits(place);
@@ -477,8 +607,11 @@ impl Lineage {
                 root(&from.name).to_string()
             };
             child.name = format!("{family}-{}", syllable(dice, true));
-            let column_in_wood = child.kind.form == Form::Column && cover[place.cell].0;
-            if child.fungus_suits(&place) >= 0.3 && !column_in_wood {
+            let column_in_wood = child.kind.form == Form::Column
+                && cover[place.cell].0
+                && child.has & invented::LASTING == 0;
+            let unfed = place.on == BARE && place.wet < 0.5 && child.has & invented::PARTNER == 0;
+            if child.fungus_suits(&place) >= 0.3 && !column_in_wood && !unfed {
                 self.members.push(child);
                 born += 1;
             }
@@ -576,6 +709,9 @@ mod tests {
                 if m.light >= LITTER {
                     assert!(m.since <= first_tree, "{}: {}", m.name, m.since);
                 }
+                if m.kind.form == Form::Spines {
+                    assert!(m.light >= WOOD);
+                }
                 // Shelves grow out of wood only.
                 if m.kind.form == Form::Bracket {
                     assert!(m.light >= WOOD);
@@ -587,6 +723,7 @@ mod tests {
                 let v = grow(&m.kind, 5000 + i as u64, 1);
                 let triangles = v.full.triangles.len() / 3;
                 assert!(triangles > 0 && triangles <= 600, "{}: {triangles}", m.name);
+                assert!(m.kind.tallest <= 32.0);
                 assert!(
                     v.full
                         .corners

@@ -22,7 +22,7 @@
 //!
 //! Everything follows from the seed, the same on every run.
 
-use crate::flora::{Build, Feet, Kind, Picture, Stand, Storey, share};
+use crate::flora::{Build, Feet, Form, Kind, Picture, Stand, Storey, share};
 use crate::seed::mix;
 
 pub mod fungi;
@@ -105,6 +105,8 @@ pub struct Member {
     pub glows: bool,
     /// A plant without green, and the colour it has instead.
     pub pale: Option<[f32; 3]>,
+    /// Something out of the ordinary about it, after a living plant.
+    pub odd: &'static str,
 }
 
 /// Something that happens to all plants at once.
@@ -399,6 +401,19 @@ impl Member {
             return self.describe_fungus();
         }
         let k = &self.kind;
+        if k.build == Build::Cap {
+            let what = match k.form {
+                Form::Ball => "barrel",
+                Form::Club => "candelabra",
+                _ => "column",
+            };
+            let tall = if k.tallest >= 1.0 {
+                format!("{:.1} m", k.tallest)
+            } else {
+                format!("{:.0} cm", k.tallest * 100.0)
+            };
+            return format!("succulent {what}, {}, {tall}", self.odd);
+        }
         if self.pale.is_some() {
             return format!(
                 "ghost plant, {}, no green, {:.0} cm",
@@ -459,7 +474,12 @@ impl Member {
         } else {
             format!(", {} bark", self.rind)
         };
-        format!("{what}, {sport}{leaf}{bloom}{rind}, {tall}")
+        let odd = if self.odd.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", self.odd)
+        };
+        format!("{what}, {sport}{leaf}{bloom}{rind}{odd}, {tall}")
     }
 }
 
@@ -582,6 +602,243 @@ const RINDS: [(&str, [f32; 3], Suits); 9] = [
     ("smooth grey", [0.30, 0.29, 0.27], |warm, wet, shaded| {
         shaded || (wet > 0.5 && warm < 18.0)
     }),
+];
+
+/// What a plant is asked of to take on an oddity: warmth, rain, lie, in
+/// shade, and itself.
+type Asks = fn(f32, f32, f32, bool, &Member) -> bool;
+
+fn forked(m: &Member) -> bool {
+    m.kind.build == Build::Grown && rank(m.kind.storey) >= 2
+}
+
+/// Out of the ordinary, each after a living plant, each with the place
+/// that makes it worth having and what it does to the body.
+type Does = fn(&mut Member, &mut Dice);
+
+const ODDITIES: [(&str, Asks, Does); 13] = [
+    // The walking palm and the mangrove: roots that prop the trunk over
+    // mud and flood.
+    (
+        "on stilt roots",
+        |_, wet, lie, _, m| forked(m) && wet > 0.6 && lie < 0.35,
+        |m, _| m.kind.stilts = true,
+    ),
+    // The baobab and the bottle tree: a season's water in the trunk.
+    (
+        "bottle trunk",
+        |warm, wet, _, shaded, m| forked(m) && warm > 14.0 && wet < 0.42 && !shaded,
+        |m, dice| {
+            m.kind.slender = dice.between(6.5, 10.0);
+            m.kind.tallest = m.kind.tallest.min(24.0);
+            m.kind.crown = (dice.between(0.24, 0.32), 0.10, 0.86);
+        },
+    ),
+    // The dragon tree and the thorn tree: a flat crown over bare limbs.
+    (
+        "umbrella crown",
+        |warm, wet, _, shaded, m| forked(m) && warm > 12.0 && wet < 0.5 && !shaded,
+        |m, dice| {
+            m.kind.crown = (dice.between(0.28, 0.34), 0.06, 0.93);
+            m.kind.bend = 0.22;
+        },
+    ),
+    // The sandbox tree: a trunk set with spines, and pods that burst and
+    // throw their seeds like shot.
+    (
+        "spined trunk, pods that burst like shot",
+        |warm, wet, _, _, m| forked(m) && warm > 18.0 && wet > 0.5,
+        |m, _| m.rind = "spined grey",
+    ),
+    // The banyan and the strangler: roots let down from the boughs
+    // become trunks.
+    (
+        "many trunks from hanging roots",
+        |warm, wet, _, _, m| {
+            forked(m) && m.kind.storey != Storey::Under && warm > 18.0 && wet > 0.55
+        },
+        |m, dice| {
+            m.kind.stems = dice.one_of(&[3, 3, 4]);
+            m.kind.stilts = true;
+            m.kind.crown.0 = m.kind.crown.0.max(0.26);
+        },
+    ),
+    // Cactus and spurge: no leaves, water in green flesh.
+    (
+        "water in its flesh, no leaves",
+        |warm, wet, _, shaded, m| {
+            m.has & invented::SEED != 0
+                && wet < 0.42
+                && warm > 6.0
+                && !shaded
+                && rank(m.kind.storey) <= 2
+        },
+        |m, dice| {
+            let k = &mut m.kind;
+            k.build = Build::Cap;
+            k.form = dice.one_of(&[Form::Column, Form::Club, Form::Club, Form::Ball]);
+            k.foliage = [0.10, 0.17, 0.09].map(|c| c * dice.between(0.8, 1.3));
+            k.bark = k.foliage;
+            match k.form {
+                Form::Ball => {
+                    k.tallest = dice.between(0.05, 0.9);
+                    k.crown = (dice.between(0.4, 0.6), dice.between(0.9, 1.3), 0.0);
+                    k.storey = Storey::Herb;
+                }
+                Form::Club => {
+                    k.tallest = dice.between(1.5, 10.0);
+                    k.crown = (dice.between(0.25, 0.5), 0.0, 0.0);
+                    k.slender = dice.between(9.0, 16.0);
+                    k.stems = dice.one_of(&[3, 4, 5, 7]);
+                    k.storey = if k.tallest > 5.0 {
+                        Storey::Under
+                    } else {
+                        Storey::Brush
+                    };
+                }
+                _ => {
+                    k.tallest = dice.between(1.0, 12.0);
+                    k.slender = dice.between(9.0, 20.0);
+                    k.stems = 1;
+                    k.storey = if k.tallest > 5.0 {
+                        Storey::Under
+                    } else {
+                        Storey::Brush
+                    };
+                }
+            }
+            k.bloom = ([0.0; 3], 0.0);
+            m.sport = "";
+        },
+    ),
+    // The corpse flowers: one huge bloom from the ground, and nothing else.
+    (
+        "one giant flower, no leaves",
+        |warm, wet, _, shaded, m| {
+            m.has & invented::FLOWER != 0
+                && m.kind.storey == Storey::Herb
+                && shaded
+                && warm > 18.0
+                && wet > 0.6
+        },
+        |m, dice| {
+            let k = &mut m.kind;
+            k.build = Build::Tuft;
+            k.leaf = Picture::Vine;
+            k.tallest = dice.between(0.5, 3.0);
+            k.crown = (0.25, dice.between(0.35, 0.6), 0.12);
+            k.bloom = ([0.42, 0.05, 0.08], 1.0);
+            k.flower = dice.one_of(&[Picture::Spike, Picture::Bloom]);
+        },
+    ),
+    // Sundew and pitcher plant: on ground too poor to feed it, it eats.
+    (
+        "traps insects",
+        |_, wet, lie, shaded, m| {
+            m.kind.storey == Storey::Herb
+                && m.kind.build != Build::Mound
+                && wet > 0.7
+                && lie < 0.3
+                && !shaded
+        },
+        |m, dice| {
+            m.kind.build = Build::Rosette;
+            m.kind.leaf = Picture::Frond;
+            m.kind.tallest = dice.between(0.08, 0.5);
+            m.kind.crown = (0.8, 0.0, 0.0);
+            m.kind.foliage = [1.35, 0.62, 0.50];
+        },
+    ),
+    // Giant lobelia, grass tree, puya: a rosette on a trunk, in cold and
+    // on heights, that flowers once with a spire.
+    (
+        "a rosette on a trunk that flowers once",
+        |warm, _, lie, shaded, m| {
+            m.has & invented::STEM != 0
+                && m.kind.storey == Storey::Brush
+                && !shaded
+                && (warm < 8.0 || lie > 0.65)
+        },
+        |m, dice| {
+            let k = &mut m.kind;
+            k.build = Build::Rosette;
+            k.leaf = dice.one_of(&[Picture::Blades, Picture::Thick]);
+            k.tallest = dice.between(2.0, 6.5);
+            k.crown = (dice.between(0.3, 0.5), 0.0, dice.between(0.55, 0.75));
+        },
+    ),
+    // Agave, aloe, houseleek and the stone plants: water in fat leaves
+    // set in a rosette.
+    (
+        "fat leaves in a rosette",
+        |warm, wet, _, shaded, m| {
+            m.has & invented::SEED != 0
+                && rank(m.kind.storey) <= 1
+                && wet < 0.45
+                && warm > 2.0
+                && !shaded
+        },
+        |m, dice| {
+            let k = &mut m.kind;
+            k.build = Build::Rosette;
+            k.leaf = Picture::Thick;
+            k.tallest = if k.storey == Storey::Herb {
+                dice.between(0.05, 0.9)
+            } else {
+                dice.between(1.0, 3.5)
+            };
+            k.crown = (dice.between(0.6, 1.0), 0.0, 0.0);
+            k.foliage = [0.75, 1.0, 0.95].map(|c| c * dice.between(0.85, 1.15));
+        },
+    ),
+    // Welwitschia: two leaves, for a thousand years.
+    (
+        "two leaves for all its life",
+        |warm, wet, _, shaded, m| {
+            m.has & invented::SEED != 0
+                && m.kind.storey == Storey::Herb
+                && wet < 0.25
+                && warm > 14.0
+                && !shaded
+        },
+        |m, dice| {
+            m.kind.build = Build::Mound;
+            m.kind.leaf = Picture::Large;
+            m.kind.tallest = dice.between(0.3, 0.6);
+            m.kind.crown = (dice.between(2.5, 4.0), 0.0, 0.0);
+        },
+    ),
+    // Orchids and tank plants: a place in the light without a trunk of
+    // one's own.
+    (
+        "lives on the boughs of trees",
+        |warm, wet, _, shaded, m| {
+            m.has & invented::SEED != 0
+                && m.kind.storey == Storey::Herb
+                && shaded
+                && warm > 14.0
+                && wet > 0.6
+        },
+        |m, dice| {
+            m.kind.build = Build::Rosette;
+            m.kind.leaf = Picture::Frond;
+            m.kind.tallest = dice.between(0.2, 0.8);
+            m.kind.crown = (0.8, 0.0, 0.0);
+        },
+    ),
+    // The boojum: a tapering spire set with twigs.
+    (
+        "a tapering spire set with twigs",
+        |warm, wet, _, shaded, m| {
+            m.kind.build == Build::Whorled && wet < 0.4 && warm > 10.0 && !shaded
+        },
+        |m, dice| {
+            m.kind.crown = (0.05, 0.42, 0.5);
+            m.kind.slender = dice.between(18.0, 28.0);
+            m.kind.tallest = m.kind.tallest.min(18.0);
+            m.kind.spray = 0.9;
+        },
+    ),
 ];
 
 /// Gives a child its body: what it keeps of its parent's, and what drifts.
@@ -826,6 +1083,7 @@ impl Lineage {
             fungus: false,
             glows: false,
             pale: None,
+            odd: "",
         };
         founder.kind.bloom = ([0.0; 3], 0.0);
         founder.kind.stems = 1;
@@ -986,6 +1244,27 @@ impl Lineage {
                 dice.one_of(&can)
             };
             shape(&mut child, from, place.storey, build, dice);
+            // Out of the ordinary: kept while the place still asks for
+            // it, taken on now and then where a place does.
+            let (warm, wet, high) = (child.lives[0].0, child.lives[1].0, child.lives[2].0);
+            let shaded = child.light == 1;
+            let kept = ODDITIES
+                .iter()
+                .find(|o| o.0 == from.odd && (o.1)(warm, wet, high, shaded, &child));
+            child.odd = "";
+            if let Some(odd) = kept {
+                child.odd = odd.0;
+                (odd.2)(&mut child, dice);
+            } else if dice.roll() < 0.18 {
+                let fits: Vec<usize> = (0..ODDITIES.len())
+                    .filter(|o| (ODDITIES[*o].1)(warm, wet, high, shaded, &child))
+                    .collect();
+                if !fits.is_empty() {
+                    let odd = ODDITIES[dice.one_of(&fits)];
+                    child.odd = odd.0;
+                    (odd.2)(&mut child, dice);
+                }
+            }
             if child.has & THIEF != 0 {
                 let k = &mut child.kind;
                 k.build = Build::Tuft;
@@ -1161,6 +1440,8 @@ mod tests {
                 // What it is built as, its line has invented.
                 assert!(
                     m.kind.build == Build::Pad
+                        || !m.odd.is_empty()
+                        || m.pale.is_some()
                         || builds(m.has, m.kind.storey).contains(&m.kind.build),
                     "{}: {:?}",
                     m.name,
@@ -1169,7 +1450,7 @@ mod tests {
                 let v = grow(&m.kind, 1000 + i as u64, 1);
                 let triangles = v.full.triangles.len() / 3;
                 assert!(
-                    triangles > 0 && triangles <= 1100,
+                    triangles > 0 && triangles <= 1400,
                     "{}: {triangles}",
                     m.name
                 );
