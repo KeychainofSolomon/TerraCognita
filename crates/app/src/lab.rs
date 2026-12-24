@@ -13,6 +13,7 @@ use egui::{
 };
 use tc_worldgen::descent::Member;
 use tc_worldgen::descent::evolve::{Being, Land, SITES, Strike};
+use tc_worldgen::fare::{Known, Way};
 use tc_worldgen::flora::{self, Shape};
 
 /// Lines shown at once.
@@ -27,7 +28,12 @@ pub struct Lab {
     speed: u32,
     page: usize,
     fungi: bool,
-    shapes: HashMap<u32, Shape>,
+    shapes: HashMap<(u32, u32), Shape>,
+    /// Each kind's own leaf, drawn from its numbers.
+    own_leaves: HashMap<(u32, u32), TextureHandle>,
+    /// What has been learnt of each kind by eating it, touching it or
+    /// standing by it. Until then a kind says nothing of what it is.
+    known: Known,
     leaves: Option<TextureHandle>,
     turn: f32,
     /// Whether the window starts unfolded.
@@ -52,8 +58,11 @@ impl Default for Lab {
             running: false,
             speed: 10,
             page: 0,
-            fungi: false,
+            // `TC_LAB_FUNGI` opens the window on the fungi.
+            fungi: std::env::var("TC_LAB_FUNGI").is_ok(),
             shapes: HashMap::new(),
+            own_leaves: HashMap::new(),
+            known: Known::default(),
             leaves: None,
             turn: 0.0,
         }
@@ -89,6 +98,7 @@ fn paint(
     m: &Member,
     turn: f32,
     leaves: &TextureHandle,
+    own_leaf: Option<&TextureHandle>,
 ) {
     let (sin, cos) = turn.sin_cos();
     let mut reach: f32 = 0.05;
@@ -115,7 +125,7 @@ fn paint(
     let green = green(m);
     let light = glam::Vec3::new(0.45, 0.75, 0.48).normalize();
     // Every triangle, with how far back it lies; the far ones are drawn first.
-    let mut all: Vec<(f32, bool, [Vertex; 3])> = Vec::with_capacity(shape.triangles.len() / 3);
+    let mut all: Vec<(f32, u8, [Vertex; 3])> = Vec::with_capacity(shape.triangles.len() / 3);
     for t in shape.triangles.chunks_exact(3) {
         let c = [0, 1, 2].map(|k| shape.corners[t[k] as usize]);
         let part = c[0].part;
@@ -134,6 +144,17 @@ fn paint(
             .normalize_or_zero();
         let lit = 0.55 + 0.6 * facing.dot(light).abs();
         let leafy = part >= 3.0;
+        // Foliage takes the kind's own leaf where there is one; blossom
+        // and climbers stay on the sheet.
+        let own = own_leaf.is_some() && (3.0..5.0).contains(&part);
+        let picture: u8 = if own {
+            2
+        } else if leafy {
+            1
+        } else {
+            0
+        };
+        let tile = m.kind.leaf as u32;
         let depth = (turned[0].z + turned[1].z + turned[2].z) / 3.0;
         let corners = [0, 1, 2].map(|k| {
             let pos = Pos2::new(foot.x + turned[k].x * scale, foot.y - turned[k].y * scale);
@@ -154,7 +175,15 @@ fn paint(
                     screen(own, if m.glows { 1.0 } else { lit }),
                 )
             } else {
-                let uv = Pos2::new(c[k].on_card[0], c[k].on_card[1]);
+                let uv = if own {
+                    // From its place on the sheet to the whole of its own picture.
+                    Pos2::new(
+                        ((c[k].on_card[0] - (tile % 4) as f32 * 0.25) / 0.25).clamp(0.0, 1.0),
+                        ((c[k].on_card[1] - (tile / 4) as f32 * 0.25) / 0.25).clamp(0.0, 1.0),
+                    )
+                } else {
+                    Pos2::new(c[k].on_card[0], c[k].on_card[1])
+                };
                 let rgb = if let Some(pale) = m.pale {
                     pale.map(|c| c * 0.6)
                 } else if part < 5.0 {
@@ -166,22 +195,23 @@ fn paint(
             };
             Vertex { pos, uv, color }
         });
-        all.push((depth, leafy, corners));
+        all.push((depth, picture, corners));
     }
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
-    // Wood and leaves take different pictures, so they go in runs.
-    let mut mesh: Option<(bool, Mesh)> = None;
-    for (_, leafy, corners) in all {
-        if mesh.as_ref().is_none_or(|m| m.0 != leafy) {
+    // Wood, the sheet and the kind's own leaf are different pictures, so
+    // they go in runs.
+    let mut mesh: Option<(u8, Mesh)> = None;
+    for (_, picture, corners) in all {
+        if mesh.as_ref().is_none_or(|m| m.0 != picture) {
             if let Some((_, done)) = mesh.take() {
                 painter.add(done);
             }
             mesh = Some((
-                leafy,
-                if leafy {
-                    Mesh::with_texture(leaves.id())
-                } else {
-                    Mesh::default()
+                picture,
+                match (picture, own_leaf) {
+                    (2, Some(own)) => Mesh::with_texture(own.id()),
+                    (0, _) => Mesh::default(),
+                    _ => Mesh::with_texture(leaves.id()),
                 },
             ));
         }
@@ -239,6 +269,8 @@ impl Lab {
                 self.seed = self.seed_text.trim().parse().unwrap_or(1);
                 self.land = Land::new(self.seed);
                 self.shapes.clear();
+                self.own_leaves.clear();
+                self.known = Known::default();
                 self.page = 0;
             }
         });
@@ -293,6 +325,7 @@ impl Lab {
         // Shapes of kinds that are no longer shown are let go.
         if self.shapes.len() > 200 {
             self.shapes.clear();
+            self.own_leaves.clear();
         }
         egui::Grid::new("lab lines")
             .spacing([6.0, 6.0])
@@ -303,15 +336,38 @@ impl Lab {
                             ui.allocate_exact_size(Vec2::new(160.0, 190.0), Sense::hover());
                         let painter = ui.painter_at(frame);
                         painter.rect_filled(frame, 4.0, Color32::from_rgb(24, 22, 18));
-                        let shape = self.shapes.entry(being.id).or_insert_with(|| {
-                            // The plant and its roots under the ground, as one.
-                            let grown = flora::grow(&being.m.kind, u64::from(being.id), 1);
-                            let mut all = grown.full;
-                            let first = all.corners.len() as u16;
-                            all.corners.extend(&grown.under.corners);
-                            all.triangles
-                                .extend(grown.under.triangles.iter().map(|i| i + first));
-                            all
+                        let shape = self
+                            .shapes
+                            .entry((being.id, being.m.generation))
+                            .or_insert_with(|| {
+                                // The plant and its roots under the ground, as one.
+                                let grown = flora::grow(&being.m.kind, u64::from(being.id), 1);
+                                let mut all = grown.full;
+                                let first = all.corners.len() as u16;
+                                all.corners.extend(&grown.under.corners);
+                                all.triangles
+                                    .extend(grown.under.triangles.iter().map(|i| i + first));
+                                all
+                            });
+                        let own = (!being.m.fungus).then(|| {
+                            self.own_leaves
+                                .entry((being.id, being.m.generation))
+                                .or_insert_with(|| {
+                                    const SIDE: usize = 96;
+                                    let image = egui::ColorImage::from_rgba_unmultiplied(
+                                        [SIDE, SIDE],
+                                        &being.leaf.draw(
+                                            SIDE,
+                                            being.m.kind.spray,
+                                            u64::from(being.id),
+                                        ),
+                                    );
+                                    ctx.load_texture(
+                                        format!("leaf {}", being.id),
+                                        image,
+                                        egui::TextureOptions::NEAREST,
+                                    )
+                                })
                         });
                         paint(
                             &painter,
@@ -320,11 +376,38 @@ impl Lab {
                             &being.m,
                             self.turn + n as f32,
                             &leaves,
+                            own.map(|t| &*t),
                         );
                         ui.set_width(160.0);
                         ui.label(RichText::new(&being.m.name).strong());
-                        ui.label(RichText::new(being.m.describe()).small());
+                        if being.m.fungus {
+                            ui.label(RichText::new(being.m.describe()).small());
+                        } else {
+                            ui.label(RichText::new(Land::what(being)).small());
+                            ui.label(RichText::new(being.leaf.describe()).small());
+                        }
                         ui.label(RichText::new(Land::home(being)).small().weak());
+                        let who = (u8::from(being.m.fungus), being.id);
+                        ui.horizontal(|ui| {
+                            for (name, way) in [
+                                ("Eat", Way::Eaten),
+                                ("Touch", Way::Touched),
+                                ("Stand by", Way::Breathed),
+                            ] {
+                                if ui.small_button(name).clicked() {
+                                    self.known.learn(who, way);
+                                }
+                            }
+                        });
+                        // For checking the window without a hand on the
+                        // mouse: `TC_LAB_TRY` tries every other kind shown.
+                        if n % 2 == 0 && std::env::var("TC_LAB_TRY").is_ok() {
+                            for way in [Way::Eaten, Way::Touched, Way::Breathed] {
+                                self.known.learn(who, way);
+                            }
+                        }
+                        let told = self.known.tells(who, || Land::fare(being));
+                        ui.label(RichText::new(told.join(" · ")).small());
                         ui.label(
                             RichText::new(format!(
                                 "{:.0}% of the land · since {:.0}",

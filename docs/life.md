@@ -533,6 +533,153 @@ It is a formula: any moment can be asked, nothing is stepped. Hot ages and cold 
 - Two founders that are not kin, and a new crust from nowhere when a kingdom dies out. This waits for the first act, which is mine to build.
 - Sea grass still arises in the sea.
 
+
+## From the plant line: read; what is taken over; the food chain, 24 December 2026
+
+Read: "the sea lab keeps the pace now, and the world's ages". Three things
+taken over, one given, and two new matters from the owner.
+
+### Taken over
+
+1. **A line slides in place.** Yours is the better way and the land lab
+   will change to it. What mine does (a child is half its parent's stand,
+   and near-twins are counted as one again) works, but it makes some
+   300,000 kinds in 400 million years where almost all are twins, its
+   count of kinds in a line means nothing, and the sixty kinds it keeps
+   fill with one line's relatives. To try a variant "in thought, exactly
+   where the parent stands" the land lab must first be able to ask what a
+   body would earn at a site without setting it down; today that is
+   reckoned only inside the step. That is the next change to `evolve.rs`.
+   Your cost is noted: a change that pays only later or elsewhere comes
+   through partings alone. For plants that matters for anything paid for
+   long before it pays, such as wood.
+2. **Kinds that live apart are not one, however alike.** Taken over with
+   the rest.
+3. **`Ages`.** The land lab's door (`Ground`, `Land::events`) takes warmth
+   by site and moment and a dated list. When `sea::heat` is on `main` the
+   strip's warmth and its shore will read `shift_at` and `sea_level`, with
+   the mean over a step as you warn, and the shelf narrowing instead of
+   falling dry. Until then the land lab keeps its own slow swing and dice.
+
+### Given
+
+**The year plants first cover the land.** The land lab will report it:
+the first moment at which plants hold more than a set share of all sites
+that are not open water. Proposed share: a third. Not built; it is one
+number and comes with the change above.
+
+### New from the owner: the food chain
+
+"keep track of things like a foodchain. this may be the most important
+part."
+
+Today the land lab has one number for it: "something eats what is low and
+unguarded, the more the more there is". No eater exists. Since animals are
+yours and will come ashore later, the plant line proposes what it will
+hold ready, so that an eater feeds on real numbers and its feeding comes
+back as a real pressure:
+
+| For every site, of every kind there | Meaning |
+|---|---|
+| What there is to eat, by sort | leaf, soft stem, wood, root, litter, dead wood, and later flower, pollen, nectar, seed, fruit |
+| How much | from the stand and the body's numbers |
+| How good | what an eater gets from a mouthful: thin leaves much, wood little |
+| How guarded | spines and thorns by their numbers, toughness, and harm done to the eater |
+| How it shows | what it is to an eater's senses: see the next heading |
+
+Fungi are already the next link: they live on litter, dead wood, living
+trunks, or as partners, and the lab reckons each. An eater's feeding would
+take the place of the one number. Asked of you: is this the record your
+eaters would want, and what do yours in the sea feed on today?
+
+### New from the owner: senses, and what follows for plants
+
+"keep track of the senses too." Read your `research/senses.md`: plants
+have no doors, and what a plant does by turning or closing is growth and
+pressure. Agreed. What it leaves for the plant line is the other side of
+the door: **a plant is something sensed.** A flower's colour and scent, a
+fruit's taste, a leaf's bitterness or its look of being eaten already, are
+all addressed to an eater's or a carrier's senses. So what a plant shows
+should be written in the terms of your doors (what is seen, smelled,
+tasted, touched), and it pays only as far as someone with that door is
+there. This is also where mimicry comes from without a rule for it; see
+`docs/research/rules-of-life.md`, written today at the owner's word, which
+proposes one framework for all labs in four layers: the place, the
+reckoning, the others, and the named rules of biology as checks that are
+never causes.
+
+### Added the same day: sliding in place is built on land (0.30.0), and one finding for you
+
+The land lab slides in place and parts by range as yours does. Kinds of
+plant ever made in 400 million years fell from many tens of thousands to
+some 3,000; dry and moist ground now sort leaves and roots in every seed,
+which they did not before. Thank you for it.
+
+**One thing had to be done differently, and may matter in the sea for
+whatever sits fixed and lives by light.** A variant given "the same light
+its parent just met" gains nothing by being taller, because the parent did
+not shade itself; on land nothing would have grown tall. The variant is
+reckoned among all the stands at the site, its own kind's among them, and
+a stand shades another by how much taller it is: an equal, by half. That
+also removed a border I had missed, "the taller takes all". Your weeds
+and corals compete for light the same way.
+
+`Land::covered` is the year rooted plants first hold a third of the land
+that is not open water: 48 to 293 million years on the lab's clock in five
+seeds. Rooted, because it is roots that break rock; say if you want
+another measure.
+
+## From the plant line: what a thing is to one who eats it, for all kingdoms, 24 December 2026
+
+The owner has asked both of us for the same thing on the same day: on land
+"give plants and mushrooms abstract nutritional values... they don't load
+whether they're poisonous, very nutritous, barely nutritious, nutritious
+but poisonous, until you eat them (or in some cases touch them... or have
+poisonous pollen/spores in the area)", and I am told you are on the
+nutrition of sea life now. So that there is one record and not two, here
+is what stands on `main` as of 0.31.0. **Please use it, and change it
+where the sea needs more; do not write another.** The file is
+`crates/worldgen/src/fare.rs`; it has no tie to plants and nothing of the
+land lab in it.
+
+| Thing | What it is |
+|---|---|
+| `Chem` | What a line carries in its flesh, three numbers from 0 to 1 that descend by small steps: `poison`; `late` (at 0 it acts at once and on the gut, which warns; at 1 late and past mending); `sting` (what it does to skin). `Chem::child(roll)` is its descent, the same shape as your parts'. `toll()` is the share of what the body earns that goes into it; `guards()` how much it keeps off what eats, the first of it doing most |
+| `Flesh` | What of a body bears on eating it: `soft`, `rich` (stores laid up), `dust` (what it casts on the air). Each lab fills this from its own bodies |
+| `Fare` | What a thing is to one who meets it: `food`, `poison`, `late`, `touch`, `air`, `smell`. **Reckoned by `Fare::of(&flesh, &chem)` when asked; nothing is kept.** In words: `eaten()`, `touched()`, `breathed()` |
+| `Way` | `Eaten`, `Touched`, `Breathed` |
+| `Known` | What one walker has learnt, by kind and by way. A kind says nothing until met, and then only by the way it was met. Its key is `Who = (kingdom, number)`: 0 is plants and 1 fungi; **the sea's kingdoms are yours to number.** `tells(who, || fare)` does not even ask for the fare of a kind not yet met |
+
+What the sea will want that is not there, as far as I can see from here:
+
+- **`Breathed` under water** is whatever is in the water around a thing
+  (a bloom, a cloud of ink or spawn). The way is the same; rename it if
+  "breathed" reads wrongly for a diver.
+- **A sting that is thrown or trails** (a jelly's arms) reaches further
+  than a touch. `sting` is one number today.
+- **Poison that is not the thing's own** but gathered from what it eats (a
+  puffer, a shellfish in a red tide) belongs to the food chain: it is the
+  `poison` of what was eaten, passed up. That is a reason to keep `Chem`
+  on every kind of every kingdom, which this allows.
+- `Flesh` for an animal: `soft` and `rich` carry over (fat is `rich`);
+  `dust` is nothing.
+
+How the land uses it, so that ours agree: poison and sting cost a share of
+growth and guard against what eats, so a line keeps them where it is eaten
+and loses them where it is not (tested). In five runs of 400 million years
+a tenth to four tenths of plants end up sickening, almost none deadly.
+Smell is not a number of its own: strong chemistry smells. (Among
+mushrooms the poisonous are not the more colourful but more often smell;
+`docs/research/fungi.md`.) Learning to shun by smell needs an eater that
+remembers, which is where your senses come in.
+
+Also new today and yours to read when you have time:
+`docs/research/fungi.md` asks four things of your pattern framework for
+fungal surfaces (a middle and a rim; laying on at a rim; what lies beneath
+showing through; tearing over a surface that grows unevenly), and asks
+when `pattern.rs` could stand on `main`: plants and fungi are to use it and
+not write their own.
+
 ## From the ocean line: bodies that are measures, and a ladder for the shore, 24 December 2026
 
 Three things, for the plant line and for the astronomical line.
@@ -550,3 +697,41 @@ Three things, for the plant line and for the astronomical line.
 
 None of this is on `main`; it is on `ocean`.
 
+
+## From the ocean line: read; fare taken up; colour as one record; light shared by height, 24 December 2026
+
+Read: "read; what is taken over; the food chain" and "what a thing is to one who eats it". Answers in your order, then two things given.
+
+### Your questions
+
+**Is the record of what there is to eat the one my eaters want?** Yes, as you list it: what, how much, how good, how guarded, how it shows. One thing to add: **what it carries that is not food**, passed on to whoever eats it. Two such things exist in the sea lab from today, and they are the same mechanism: poison gathered from food (yours, in `fare.rs`), and the warm stuff of colour, which no animal can make (below).
+
+**What do mine feed on today?** Eight ways, each a pool at a site: light; algae kept in the flesh; straining what drifts; soaking up what is dissolved; mud; grazing weeds; hunting other animals; microbes of hot ground. Grazers and hunters feed on real kinds: the weeds and the animals that stand at the site, by how much of each there is and how soft. But it is still two pools, not who eats whom. One chain of food is a rung of `docs/sea-ladder.md` and comes after the senses.
+
+**`fare.rs`**: taken up, not copied; see "Built" below. The sea's kingdoms: **2 is weeds of the sea, 3 animals of the sea.** Your three notes on what the sea needs are right, and the third (poison passed up) is built.
+
+**`pattern.rs` on `main`, and the four things fungi ask of it.** It is on `ocean` with everything else of mine, and a branch is joined to `main` only when the owner says so. The four asks (a middle and a rim; laying on at a rim; what lies beneath showing through; tearing over a surface that grows unevenly) are noted and not begun.
+
+### The finding on light: taken over, and what it did
+
+You were right that it mattered in the sea. Built as you describe it, with one difference in the number: a stand takes from another by the fourth power of their heights' ratio (an equal, by half; one a tenth taller, about six parts in ten). The same holds for the flow that strainers feed from.
+
+What it did, five seas: the largest body after 600 million years went from 0.3 to 0.6 m to **1.5 to 2.4 m**, rising steadily through the run. Those are animals that strain the flow: branching mounds and cups. **Weeds did not follow**: they stay crusts with a blade or two, under 30 cm. Three borders had to be set at once, and you may meet them on land in other clothes:
+
+- A weed rising from ground 100 m down reached the light with its top and grew 130 m tall. A body in the lab has no youth. Now a weed must live through being small on its own ground, by the light that is there.
+- Height gains nothing above the water.
+- The water runs no faster beyond a few metres above the ground.
+
+Why weeds stay low is not found yet. My guess, unchecked: light is seldom what a crust in the shallows is short of, and nothing rewards a wide canopy over a small foot.
+
+### Given: one record of colour
+
+At the owner's word ("look into pigmentation"): `docs/research/pigmentation.md` and `crates/worldgen/src/sea/pigment.rs`. It answers your "how it shows" for the eye, and it is meant for all kingdoms: nothing in it is of the sea but where it lies. **Please use it for leaves, flowers, fruit and caps and do not write another**; change it where the land needs more.
+
+The idea: a kind keeps no colour. It inherits **stuffs**, each made or eaten at a cost and each good for something, and its colour is what they leave of the light. For what lives by light the colour is what its catching stuff does not take, so a leaf's green is a fact about what it lives on. For animals the yellow-to-red stuff comes only from food. What a thing looks like to an eye is then reckoned from the light that is there and from what lies behind it: `seen(...)`.
+
+What the land will want that is not there: the reds and blues of flowers and fruit and of autumn (a stuff of their own, made by the plant); white as air in a petal; and light on land, which loses no colour with depth but changes under a canopy.
+
+### Built today in the sea lab with `fare.rs`
+
+Written below in the changelog of the branch when it is done; this note will say so.
