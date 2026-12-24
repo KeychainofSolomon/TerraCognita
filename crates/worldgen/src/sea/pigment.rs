@@ -49,13 +49,19 @@ pub struct Pigments {
     /// 0 green, 0.5 brown, 1 red.
     pub dense: f32,
     pub kind: f32,
+    /// How much more of its vivid stuffs, and how much less of its dark,
+    /// the ends of its outgrowths hold than its trunk: from 0, all alike,
+    /// to 1.
+    pub tips: f32,
 }
 
 /// Flesh with nothing in it: the cream of what lives where nothing sees.
-const FLESH: Bands = [0.62, 0.52, 0.45];
-const WHITE: Bands = [0.86, 0.85, 0.80];
+/// These are shares of the light thrown back, and living stuff throws back
+/// little: what looks pale gives back four parts in ten.
+const FLESH: Bands = [0.40, 0.31, 0.25];
+const WHITE: Bands = [0.72, 0.71, 0.66];
 /// Bare ground of the sea floor.
-pub const GROUND: Bands = [0.30, 0.27, 0.22];
+pub const GROUND: Bands = [0.20, 0.18, 0.15];
 
 fn blend(a: Bands, b: Bands, t: f32) -> Bands {
     [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
@@ -79,12 +85,19 @@ pub fn burning(depth: f32, cloud: f32) -> f32 {
     libm::expf(-depth * (0.15 + 0.6 * cloud))
 }
 
+/// How strongly a stuff shows for how much of it there is. A stuff shows by
+/// what it takes of the light, and the first of it takes most: a little
+/// colours a body well, and twice as much is not twice as dark.
+fn shows(amount: f32) -> f32 {
+    (1.0 - libm::expf(-2.5 * amount.clamp(0.0, 1.0))) / (1.0 - libm::expf(-2.5))
+}
+
 /// A colour for a place on the circle of hues: strong, not glaring.
 fn wheel(at: f32) -> Bands {
     let h = at.rem_euclid(1.0) * 6.0;
     let rise =
         |from: f32| (1.0 - (h - from).abs().min(6.0 - (h - from).abs()) / 2.0).clamp(0.0, 1.0);
-    [rise(0.0), rise(2.0), rise(4.0)].map(|v| 0.12 + 0.62 * v)
+    [rise(0.0), rise(2.0), rise(4.0)].map(|v| 0.03 + 0.45 * v)
 }
 
 /// How much of each colour the three kinds of catching stuff take.
@@ -113,6 +126,7 @@ impl Pigments {
         hue: 0.2,
         dense: 0.0,
         kind: 0.0,
+        tips: 0.3,
     };
     /// The first that lives by light: green.
     pub const FIRST_WEED: Pigments = Pigments {
@@ -127,6 +141,7 @@ impl Pigments {
         hue: 0.2,
         dense: 0.5,
         kind: 0.0,
+        tips: 0.3,
     };
 
     /// A child's: every number a little off its parent's. An animal makes
@@ -138,6 +153,7 @@ impl Pigments {
         p.ruddy = by(p.ruddy, 0.03);
         p.dark = by(p.dark, 0.03);
         p.odd = by(p.odd, 0.03);
+        p.tips = by(p.tips, 0.03);
         if weed {
             p.dense = by(p.dense, 0.03).max(0.05);
             p.kind = by(p.kind, 0.025);
@@ -160,7 +176,7 @@ impl Pigments {
     /// How much of each colour an animal's body throws back. `chemistry`
     /// is how strong what it makes to poison or sting is, from 0 to 1.
     pub fn throws(&self, supply: f32, chemistry: f32) -> Bands {
-        let warm = self.held(supply);
+        let warm = shows(self.held(supply));
         // The warm stuff takes blue, and green the redder it is. Bound, it
         // takes red and green and leaves blue, and of red the more the
         // ruddier it was: purple.
@@ -176,19 +192,19 @@ impl Pigments {
         ];
         let mut c = [0, 1, 2].map(|k| FLESH[k] * (free[k] + (bound[k] - free[k]) * self.bound));
         // Its chemistry shows through.
-        c = blend(c, wheel(self.odd), 0.85 * chemistry.clamp(0.0, 1.0));
+        c = blend(c, wheel(self.odd), 0.9 * shows(chemistry));
         // The vivid stuff lies over it.
         if self.screen > 0.0 {
             let h = self.hue;
             let vivid = if h < 0.5 {
-                blend([0.10, 0.72, 0.40], [0.22, 0.30, 0.80], h * 2.0)
+                blend([0.05, 0.50, 0.26], [0.12, 0.18, 0.56], h * 2.0)
             } else {
-                blend([0.22, 0.30, 0.80], [0.80, 0.22, 0.55], h * 2.0 - 1.0)
+                blend([0.12, 0.18, 0.56], [0.56, 0.12, 0.36], h * 2.0 - 1.0)
             };
-            c = blend(c, vivid, 0.85 * self.screen);
+            c = blend(c, vivid, 0.9 * shows(self.screen));
         }
         // Dark takes of all, of blue a little more.
-        let d = self.dark;
+        let d = shows(self.dark);
         c = [
             c[0] * (1.0 - 0.90 * d),
             c[1] * (1.0 - 0.93 * d),
@@ -196,6 +212,29 @@ impl Pigments {
         ];
         // Crystals lie on top and throw back whatever comes.
         blend(c, WHITE, self.pale)
+    }
+
+    /// The stuffs as the ends of its outgrowths hold them: more of what is
+    /// vivid, less of the dark. Arms, plumes, mantles and the rims of
+    /// bells are where a body's colour gathers.
+    pub fn at_tips(&self) -> Pigments {
+        let more = |v: f32, by: f32| v + self.tips * by * (1.0 - v);
+        Pigments {
+            dark: self.dark * (1.0 - 0.8 * self.tips),
+            warm: more(self.warm, 0.6),
+            screen: if self.screen > 0.0 {
+                more(self.screen, 0.5)
+            } else {
+                0.0
+            },
+            dense: self.dense * (1.0 - 0.4 * self.tips),
+            ..*self
+        }
+    }
+
+    /// How much more strongly its chemistry shows at its tips.
+    pub fn tips_show(&self, chemistry: f32) -> f32 {
+        (chemistry * (1.0 + 2.0 * self.tips)).min(1.0)
     }
 
     /// How clear it truly is: hard stuff is not.
@@ -209,13 +248,11 @@ impl Pigments {
         let takes = takes(self.kind);
         // Even the colour it takes least of, it takes most of: a weed is
         // dark.
-        let mut c = [0, 1, 2].map(|k| 0.36 * libm::expf(-2.6 * self.dense * takes[k]));
+        let mut c = [0, 1, 2].map(|k| 0.24 * libm::expf(-2.6 * self.dense * takes[k]));
         c[2] *= 1.0 - 0.6 * self.warm;
-        c = blend(
-            c,
-            wheel(self.odd).map(|v| 0.6 * v),
-            0.6 * chemistry.clamp(0.0, 1.0),
-        );
+        // Its catching stuff is most of what a weed is: the rest only
+        // tinges it.
+        c = blend(c, wheel(self.odd).map(|v| 0.6 * v), 0.35 * shows(chemistry));
         let d = self.dark;
         [
             c[0] * (1.0 - 0.9 * d),
@@ -262,7 +299,7 @@ impl Pigments {
             0.03 * self.dark
                 + 0.012 * self.held(supply)
                 + 0.03 * self.pale
-                + 0.03 * self.clear
+                + 0.05 * self.clear
                 + 0.05 * self.screen
         }
     }
@@ -291,7 +328,7 @@ impl Pigments {
                 _ => "red",
             };
         }
-        let warm = self.held(supply);
+        let (warm, dark) = (shows(self.held(supply)), shows(self.dark));
         if self.clear > 0.6 {
             "clear"
         } else if self.pale > 0.6 {
@@ -303,19 +340,19 @@ impl Pigments {
                 h if h < 0.85 => "purple",
                 _ => "pink",
             }
-        } else if self.dark > 0.65 {
+        } else if dark > 0.85 {
             "black"
-        } else if chemistry > 0.45 {
+        } else if shows(chemistry) > 0.5 {
             odd()
         } else if warm > 0.45 && self.bound > 0.5 {
             if self.ruddy > 0.5 { "purple" } else { "blue" }
         } else if warm > 0.45 && self.ruddy > 0.55 {
-            if self.dark > 0.35 { "dark red" } else { "red" }
+            if dark > 0.6 { "dark red" } else { "red" }
         } else if warm > 0.45 {
-            if self.dark > 0.35 { "brown" } else { "orange" }
-        } else if self.dark > 0.35 {
+            if dark > 0.6 { "brown" } else { "orange" }
+        } else if dark > 0.6 {
             "dark"
-        } else if warm < 0.15 && self.dark < 0.15 {
+        } else if warm < 0.3 && dark < 0.3 {
             "cream"
         } else {
             "dun"
@@ -389,7 +426,8 @@ mod tests {
         // In the shallows, on the ground, what is dun like the ground
         // hides, and red and cream are plain to see.
         let dun = Pigments {
-            dark: 0.5,
+            dark: 0.25,
+            warm: 0.0,
             ..Pigments::FIRST
         };
         let (dun_up, red_up, cream_up) = (

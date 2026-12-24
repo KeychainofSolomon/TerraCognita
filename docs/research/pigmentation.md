@@ -103,9 +103,22 @@ In the lab, as mechanism (`colour_has_its_reasons`): a red weed out-earns a gree
 
 Leaders of three seas after 800 million years (`sea-bodies.png`): among 33 animals 9 yellow, 4 scarlet, 4 green, 2 blue, 1 clear, the rest cream, dun and dark; nearly all of the named hues are the colour of chemistry. Weeds: almost all green, a few teal or brown. One sea counted whole after 600 million years, before the hue of chemistry was added: of 75 animals 39 dun, 11 cream, 11 orange, 7 dark, 2 black, 2 brown, 1 vivid green; of 33 weeds 27 green and 6 dark brown.
 
+### Colour by part, and why the first sheets were pale (later the same day)
+
+The owner: "different parts of the creature may have different coloration ... the 'jellyfish' that evolved so far seem bland ... feel more exciting instead of plasticy? the original build was so gorgeous ... colour-wise and texture wise."
+
+Three causes were found and mended, and one thing added:
+
+- **The numbers were too bright.** What a body throws back was reckoned at six parts in ten for bare flesh, which on a screen is nearly white. Living stuff throws back far less‡. Flesh is now four in ten, the ground two, and the vivid hues are deeper. This alone is most of why the sheet was pastel.
+- **A stuff showed in proportion to its amount**, so the small amounts most bodies hold barely showed. A stuff shows by what it takes of the light, and the first of it takes most (`shows`): a little colours a body well.
+- **Clear flesh hid bodies on the ground**, so every line drifted towards it, and clear is drawn as pale glass. On the ground it now hides little (its gut and its shadow lie under it), and costs more. Clear stays what it is in the sea: a thing of open water.
+- **Added: `tips`.** How much more of its vivid stuffs, and how much less of its dark, the ends of a body's outgrowths hold. Arms, plumes, blades and the rims of bells take their colour from that, so a brown mound may carry pale blue arms and a rose one violet.
+- A surface turns into a neighbouring one three times as often as before (still only into one that the same process makes), so seas hold more kinds of surface.
+
 ### What is wrong with it
 
-- **It is still pale.** Flesh with little in it is cream, and most stuffs are held in small amounts, so the sheet reads as pastel where the game wants dark. The sheet's own lighting is also brighter than the sea's. Not yet looked at in the game.
+- **Only two regions of a body are coloured apart**: trunk and outgrowths. A pattern's markings are still a lighter and darker shade of one colour and not a second stuff; there is no dark above and pale beneath; hard parts are one bone colour whatever they are made of.
+- **Bells are not see-through in the sheet.** The game draws their stuff apart from the rest; that has not been looked at with these bodies.
 - **Too much of the odd colour is the colour of poison**, because the sea lab is far too poisonous (`docs/sea-ladder.md`, section 10). When that is mended, much of this colour goes with it unless the hue is tied to chemistry more widely than to poison.
 - **Weeds are nearly all green.** Brown and red pay only in cloudy or deep water. Real coasts hold far more brown and red weeds.
 - **White was the cheapest sunscreen** in the first numbers and everything paled; crystals now shield little. It shows how much hangs on numbers that are choices.

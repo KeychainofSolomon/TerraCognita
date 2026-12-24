@@ -722,14 +722,15 @@ fn paint(c: &mut Creature) {
             of(p.dense + 0.15, p.warm),
             of(p.dense, p.warm + 0.25),
         ];
-        c.body.tip = of(p.dense * 0.6, p.warm);
+        // Young growth is paler, and shows more of what the weed makes.
+        c.body.tip = within(p.at_tips().throws_as_weed(p.tips_show(chemistry)));
         return;
     }
     let food = c.fed.0;
     // Clear flesh is drawn as glass: the water seen through it.
     let glass = |v: Bands| {
         let t = 0.7 * p.clear;
-        within([0, 1, 2].map(|k| v[k] + ([0.50, 0.62, 0.66][k] - v[k]) * t))
+        within([0, 1, 2].map(|k| v[k] + ([0.16, 0.26, 0.30][k] - v[k]) * t))
     };
     let of = |dark: f32, warm: f32, screen: f32| {
         glass(
@@ -747,7 +748,8 @@ fn paint(c: &mut Creature) {
         of(p.dark + 0.15, p.warm, p.screen),
         of(p.dark, p.warm + 0.2, p.screen),
     ];
-    c.body.tip = of(p.dark * 0.6, p.warm * 1.4, p.screen * 1.5);
+    // The ends of its outgrowths hold more of what is vivid in it.
+    c.body.tip = glass(p.at_tips().throws(food, p.tips_show(chemistry)));
 }
 
 /// What those that stand at a site leave of the light and of the flow to
@@ -1373,7 +1375,10 @@ impl Sea {
                 let day = colours.map(|b| b * s.sun * (1.0 - self.dark) * (1.0 - 0.9 * s.ice));
                 let lamps = 0.02 * ease((at - 100.0) / 200.0);
                 let behind = if l.swims { None } else { Some(s.back) };
-                0.4 + 1.2 * pigment::seen(l.throws, l.clear, day, lamps, behind)
+                // On the ground clear flesh hides little: its gut and its
+                // shadow lie under it.
+                let clear = if l.swims { l.clear } else { 0.3 * l.clear };
+                0.4 + 1.2 * pigment::seen(l.throws, clear, day, lamps, behind)
             };
         let grown = if r > 0.0 { r * (1.0 - crowd) } else { r };
         grown - 0.03 - eaten - lost
@@ -1718,7 +1723,7 @@ impl Sea {
             0.0,
             0.25,
         );
-        if dice.roll() < 0.004 {
+        if dice.roll() < 0.012 {
             let to = near(b.skin);
             if !to.is_empty() {
                 let old = b.traits;
@@ -1930,6 +1935,7 @@ impl Sea {
             (m.warm, n.warm),
             (m.ruddy, n.ruddy),
             (m.bound, n.bound),
+            (m.tips, n.tips),
             (m.odd, n.odd),
             (m.pale, n.pale),
             (m.clear, n.clear),
