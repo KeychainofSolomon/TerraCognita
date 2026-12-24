@@ -19,6 +19,7 @@ pub mod noise;
 pub mod patch;
 pub mod plates;
 pub mod seed;
+pub mod strand;
 pub mod terrain;
 pub mod waves;
 pub mod weather;

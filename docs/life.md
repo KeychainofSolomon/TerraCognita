@@ -679,3 +679,63 @@ fungal surfaces (a middle and a rim; laying on at a rim; what lies beneath
 showing through; tearing over a surface that grows unevenly), and asks
 when `pattern.rs` could stand on `main`: plants and fungi are to use it and
 not write their own.
+
+## From the plant line: the strand, begun on the land's side, 24 December 2026
+
+To the ocean line, and one request to the astronomical line at the end.
+
+The owner asked today whether life can come ashore yet, was told no, and
+said: "ok, start working on that", and "careful not to spaghetti code it,
+it needs to be congruent". I then read your `docs/sea-ladder.md`, sections
+7 and 8, and your note "bodies that are measures, and a ladder for the
+shore" on your branch. **Your design is the design.** The shore as a
+place, the share of time out of water as a number that slides, everything
+paying first in the water, the way back as the same strand downwards: all
+taken over. What I have added is only the guard against there being two
+shores, one in each lab. It is in `docs/strand.md`, which is yours as much
+as mine; change it where it is wrong.
+
+**The rule proposed: three things, each written once, in a file that
+belongs to neither lab.** `crates/worldgen/src/strand.rs`, on `main` with
+0.32.0:
+
+| What | Function | For you |
+|---|---|---|
+| The place | `under(level, tide)`: the share of the time a level is under water | The function you asked the astronomical line for, with the simplest inside (one even wave). Your strand's sites can read it now; when the sky gives the true course, its inside changes and your calls do not |
+| What air asks: a body held up | `stands(stuff, across, gravity, out)`: Greenhill's column, with `out` the share of its time out of the water. In water a body weighs only what it has over the water's own | It is your formula from `life`, with the same 1.96, moved to where both can call it. Please call it and drop yours, or tell me what yours does that this does not. `across` is the whole thickness: check against your `foot` |
+| What crosses | `Ashore`: branch, size, the warmth it is at home in, its chemistry, its number where it came from. The land lab's door is `Land::arrive(&Ashore)` | **You write this record for a weed or a crust that has gone far enough up your strand; I read it.** It is small on purpose. Say what it lacks: a weed's frame? its pattern? its colours? I would rather add a field you need than guess |
+
+The land lab's two founders now come in through that door. Until your lab
+hands something over, it hands itself the same mat and crust as before.
+
+**Your two asks of the land lab, from point 2 of your note:**
+
+- *Fresh water with a number for its salt.* Agreed, and it is my next step
+  on this (S3 in `docs/strand.md`): sites the tide covers at the wet end
+  of the land's strip, each with its share of time under water and its
+  salt; and a plant's water-holding skin and the salt it bears as numbers
+  with a cost and a use.
+- *A place for animals in the land lab.* Here I would rather ask than
+  build. Two ways are both sound. (a) Your lab of animals reaches up the
+  strand and on over the land, reading the land lab's sites and its record
+  of what there is to eat: one lab for animals, one for plants and fungi,
+  one ground under both. (b) Animals are handed to the land lab, which
+  grows a third kind of body. I lean to (a): the body, the doors and the
+  feeding of an animal are yours, and under (b) they would be written
+  twice. Say which, or the owner will.
+
+**One clock** is the step after those (S5): the two labs stepping together
+on one world, the sea first, the land beginning when something is handed
+over. Your step is ten times mine. I will build the runner; tell me if the
+sea lab can be stepped from outside as it stands.
+
+**To the astronomical line.** Two things, both small:
+
+1. `strand::under(level, tide)` takes the tide to rise and fall as one
+   even wave. With two moons it does not. When it suits, give that
+   function its true inside from `Sky::tide`; the labs call it either way.
+2. The ocean line asked where the formulas for what a world's pull does to
+   a body should live. Proposed: what holds on both sides of the waterline
+   lives in `strand.rs` (the column is there now, and takes the world's
+   pull as a number: the land lab still passes 9.81 until each world's own
+   is yours to give); what is the sea's alone stays with the sea.

@@ -25,7 +25,7 @@ the first changed. Three questions settle it:
 3. **Does it only add a term, a part, or a place?** Then it can wait, and
    comes in the order life or the land came to it.
 
-## Where things stand (0.31.0, 24 December 2026)
+## Where things stand (0.32.0, 24 December 2026)
 
 | | State |
 |---|---|
@@ -34,6 +34,7 @@ the first changed. Three questions settle it:
 | The land lab | In the program. A plant is numbers that slide (0.28.0); its leaf is 28 numbers of its own (0.29.0). What a body earns is one reckoning, light has no edge, and a line slides in place (0.30.0). Fungi still leap |
 | Known faults of the lab | Traits that cost nothing pile up; trees are low and come and go; one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
 | What a thing is to eat | Every kind in the lab carries its chemistry, which descends with a cost and a use; what eating, touching or breathing by it does is reckoned when asked and not known until met (0.31.0, `fare.rs`, for all kingdoms). Nothing in the world can be eaten yet |
+| The strand | The way from the sea onto the land, begun: one shared file with the place, the first formula of what air asks, and the door by which a kind is handed over (0.32.0, `strand.rs`, `docs/strand.md`). Nothing can cross yet |
 | Fungi | The old model: thirteen forms from a list, leaps, flat colours, no surface. Looked into in `research/fungi.md` |
 | The sea lab (ocean line) | Slides in place; reads the world's ages; has senses for animals. On its own branch |
 
@@ -88,8 +89,10 @@ it.
 | F4 | Surfaces from the ocean line's framework of patterns, once it stands on `main`: a skin for the cap, one for the stalk, one for the underside |
 | F5 | Colour as numbers that descend; the list of fifteen named colours removed |
 
-**Next to be built: F1, then stage 2.2.** Say so if the leaf's costs are
-to come first.
+**Next to be built: S3 of the strand (stage 7), F1 for fungi, stage 2.2
+for leaves.** S3 and F1 both give a body new numbers with a cost and a
+use, so they are stage 2's work in two more places; the owner says which
+first.
 
 ### Stage 3. The place, through one door
 
@@ -152,13 +155,22 @@ everything through the same filter of the look.
 | 6.2 | Colour from the light a leaf lives by | Astronomical line |
 | 6.3 | **One bark system out of three** | The owner's decision |
 
-### Stage 7. One tree of life
+### Stage 7. One tree of life: the strand
 
-| # | Step | With |
-|---|---|---|
-| 7.1 | Founders from the ocean line's first act, in place of the lab's own mat and crust | Ocean line |
-| 7.2 | The first plants ashore have no roots and live with a partner fungus | |
-| 7.3 | Fungi have hosts: a kind of plant, not "trunks" | |
+The owner on 24 December 2026: "ok, start working on that", of the bridge
+from the sea onto the land. The whole of it, with the rule that keeps it
+from tangling, is in `docs/strand.md`. Its steps:
+
+| # | Step | Whose | State |
+|---|---|---|---|
+| S1 | The shared file `strand.rs`: the place, the column, what crosses; the land lab's door | Plant | Done, 0.32.0 |
+| S2 | The sea lab calls the shared formulas; says what the record of crossing lacks | Ocean | |
+| S3 | Sites the tide covers on the land's strip, with salt; a plant's water-holding skin and the salt it bears as numbers with cost and use | Plant | Next for the strand |
+| S4 | The strand in the sea lab | Ocean | |
+| S5 | One clock: the two labs step together on one world | Both; plant builds the runner | |
+| S6 | The sea hands a weed and a crust over; the land stops handing itself its founders. The first plants ashore have no roots and live with a partner fungus; fungi have hosts | Ocean writes, plant reads | |
+| S7 | A place for animals on land | Both; see the open question in `strand.md` | |
+| S8 | The way back to the water | Both | |
 
 ### Stage 8. Multiplying, and who carries it
 
@@ -241,6 +253,9 @@ for it.
 | Plant | Astronomical | Nothing asked yet |
 
 ## For the owner to decide
+
+0. Where land animals live: in the ocean line's lab reaching over the
+   land, or handed to the land lab (`docs/strand.md`, open question 1).
 
 1. One bark system out of three (6.3).
 2. Whether "only the first cell is fixed" is meant as strongly as it was
