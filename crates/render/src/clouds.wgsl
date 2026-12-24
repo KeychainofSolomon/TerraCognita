@@ -11,6 +11,35 @@
 //
 // What it costs: for each sheet, two looks at the map and some eight at noise.
 
+// A number from 0 to 1 for a cell of a grid, by whole numbers only. Decimal
+// sums may be put in another order by a graphics card's driver, and then two
+// neighbouring cells disagree about the corner they share: that showed as slabs
+// of cloud with straight edges. Whole numbers come out the same on every card.
+// (After Jarzynski and Olano, "Hash Functions for GPU Rendering", 2020.)
+fn cell_chance(cell: vec3i) -> f32 {
+    var v = bitcast<vec3u>(cell) * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> vec3u(16u);
+    v.x += v.y * v.z;
+    return f32(v.x >> 8u) / 16777216.0;
+}
+
+// Soft random blotches, about one unit across, from 0 to 1: as `blotches` in
+// planet.wgsl, but safe from the above.
+fn puffs(p: vec3f) -> f32 {
+    let whole = floor(p);
+    let i = vec3i(whole);
+    let f = p - whole;
+    let u = f * f * (3.0 - 2.0 * f);
+    let x00 = mix(cell_chance(i), cell_chance(i + vec3i(1, 0, 0)), u.x);
+    let x10 = mix(cell_chance(i + vec3i(0, 1, 0)), cell_chance(i + vec3i(1, 1, 0)), u.x);
+    let x01 = mix(cell_chance(i + vec3i(0, 0, 1)), cell_chance(i + vec3i(1, 0, 1)), u.x);
+    let x11 = mix(cell_chance(i + vec3i(0, 1, 1)), cell_chance(i + vec3i(1, 1, 1)), u.x);
+    return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
+}
+
 struct Sheet {
     height: f32,  // metres above the sea
     size: f32,    // width of its lumps, in metres
@@ -33,7 +62,7 @@ fn lumps(p: vec3f, size: f32, foot: f32, fine: bool) -> f32 {
     for (var i = 0; i < layers; i++) {
         let shows = 1.0 - smoothstep(0.22, 0.60, foot / wide);
         if (shows <= 0.0) { break; }
-        sum += (blotches(p / wide + f32(i) * 7.3) - 0.5) * share * shows;
+        sum += (puffs(p / wide + f32(i) * 7.3) - 0.5) * share * shows;
         wide *= select(0.43, 0.20, i == 0);
         share = select(share * 0.52, 0.62, i == 0);
     }
@@ -65,7 +94,7 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         // Fair weather is seldom an empty sky: between the masses drift loose
         // heaps and a thin veil, more here than there, too small for the map.
         // From orbit they are left out, as they would only grey the lands.
-        let loose = (0.30 + 0.26 * blotches(up * 34.0 + f32(k) * 9.0 + g.heights.y * 40.0))
+        let loose = (0.30 + 0.26 * puffs(up * 34.0 + f32(k) * 9.0 + g.heights.y * 40.0))
             * min(g.sun_counts.y, 1.3) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
         amount = max(amount, loose);
         if (amount < 0.02) { continue; }
@@ -77,7 +106,7 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         let slant = max(abs(dot(dir, up)), 0.03);
         let foot = t * g.misc.y * 2.0 / sqrt(slant);
         // Bent by wide, slow noise, so that no lump is round.
-        let bend = (blotches(q / (s.size * 1.6) + 31.0) - 0.5) * s.size * 0.7;
+        let bend = (puffs(q / (s.size * 1.6) + 31.0) - 0.5) * s.size * 0.7;
         q += east * bend + cross(up, east) * bend;
         let n = lumps(q, s.size, foot, true);
         let edge = 0.5 + (0.5 - amount) * 0.66;

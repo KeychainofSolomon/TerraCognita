@@ -76,11 +76,16 @@ fn storybook(fixed: vec3f, pixel: f32) -> vec3f {
     }
     let cloud = g.look[10].w;
     if (cloud > 0.0) {
-        let bend = vec3f(blotches(fixed * 2.3), blotches(fixed * 2.3 + 9.0), blotches(fixed * 2.3 + 21.0));
-        let drift = billows(fixed * 3.1 + bend * 1.8);
+        let bend = vec3f(puffs(fixed * 2.3), puffs(fixed * 2.3 + 9.0), puffs(fixed * 2.3 + 21.0));
+        let drift = heaps(fixed * 3.1 + bend * 1.8);
         let veil = smoothstep(0.44, 0.78, drift);
-        let heart = smoothstep(0.62, 0.86, billows(fixed * 4.6 + bend * 2.4 + 5.0));
+        let heart = smoothstep(0.62, 0.86, heaps(fixed * 4.6 + bend * 2.4 + 5.0));
         c += (g.look[13].rgb * veil * 1.1 + g.look[11].rgb * heart * veil * 0.10) * cloud;
     }
     return c;
+}
+
+// Soft clouds of light, from 0 to 1.
+fn heaps(p: vec3f) -> f32 {
+    return puffs(p) * 0.5 + puffs(p * 2.03 + 7.1) * 0.3 + puffs(p * 4.1 + 3.3) * 0.2;
 }
