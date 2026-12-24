@@ -880,12 +880,6 @@ impl PlanetRenderer {
                     immediate_size: 0,
                 })
         };
-        let layout = layout_of(&[
-            Some(&globals.bind_layout),
-            Some(&weather.layout),
-            None,
-            Some(&shade.layout),
-        ]);
         // Plants also read where their patch lies, one place per patch.
         let plant_places_layout =
             gpu.device
@@ -937,12 +931,19 @@ impl PlanetRenderer {
                         },
                     ],
                 });
+        // One layout for all that is drawn into the scene. There were two,
+        // the ground's without the places of plants, and the picture went
+        // from one to the other and back between ground, plants and sky.
+        // On Direct3D 12 the rain, the first thing after that to read the
+        // shadows' maps, then lost the device: on a real card as on the
+        // test machine. With one layout nothing is switched.
         let plant_layout = layout_of(&[
             Some(&globals.bind_layout),
             Some(&weather.layout),
             Some(&plant_places_layout),
             Some(&shade.layout),
         ]);
+        let layout = plant_layout.clone();
         // The leaf texture, with its smaller copies. Pixels stay hard-edged
         // up close, as the look asks; between copies it blends.
         let picture = |label, side: u32, all: &[&Vec<Vec<u8>>]| {
@@ -1599,6 +1600,8 @@ impl PlanetRenderer {
             let mut pass = scene.begin_as(gpu, encoder, light, size, crate::develop::LIGHT, clock);
             pass.set_bind_group(0, &self.globals.bind, &[]);
             pass.set_bind_group(1, &self.weather.bind, &[]);
+            // Bound for all, though only plants read it: see the layout.
+            pass.set_bind_group(2, &self.plant_places_bind, &[0]);
             pass.set_bind_group(3, &self.shade.bind, &[]);
             if !visible.is_empty() {
                 pass.set_pipeline(&self.pipelines.ground);
