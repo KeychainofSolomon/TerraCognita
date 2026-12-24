@@ -317,6 +317,12 @@ The six steps of `docs/geology.md` stand. This research sorts into them as follo
 2. **How volcanic is this world?** Earth has roughly fifty eruptions a year, almost all small. More would mean a hazier, redder sky and more ash country.
 3. **Ancient plants:** is a dozen invented-from-the-record kinds for the early rungs wanted, or should the early world stay nearly bare until today's kinds appear?
 
+### Answers
+
+- **Question 3, 24 December 2026:** "yeah have some early plant kinds. i kinda like the idea of plants evolving, but i'm not sure if that might be pushing it. we could end up with some fun, unique branches of plant life".
+
+Proposed in reply, not yet agreed: **descent, not simulated evolution.** Every plant kind names the kind it came from and the date it split off, and differs from its parent by a few of the numbers it is already grown from (height, joints, leaf picture, the climate it wants). The family tree is drawn by the world's seed, under rules taken from the ladder above: a new branch appears when ground stands empty that an existing kind could nearly live on, and a catastrophe cuts branches off. Each world then has its own tree, with branches Earth never had, and every kind in it can still be traced back to the first mats. Selection acting on populations over millions of years is not simulated: it could not be steered, checked or kept the same on every computer.
+
 ## Sources
 
 Checked this session:
