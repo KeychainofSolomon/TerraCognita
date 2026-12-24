@@ -2,6 +2,15 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Salt, fresh and brackish water: written into the plan
+
+The owner on 24 December 2026 asked whether geology will tell them apart,
+and said "write it down yes". `docs/geology.md` has a new section: with
+rivers in step 3, every body of water gets one number for how salt it is,
+from where water flows and where it is shut in, and what reads that number.
+`docs/life.md` tells the ocean line, since fresh water and sea shore become
+two different places where the labs meet. Nothing built.
+
 ## Foam in stripes over shallow water
 
 Reported by the owner on 24 December 2026 with two pictures from high up:
