@@ -227,6 +227,141 @@ kinds, and the curve of parts per body is shown.
   living on boughs, living off fungi and trapping insects are gone until
   they have parts.
 
+## 0.27.0: the evolution lab moves into the program, on the engine's own plants
+
+The owner on 24 December 2026: "i do want it to use the 3d plants /
+mycelia, currently this isnt very useful at all. i need a visual
+representation. of course, we cant have as many 3d objects rendering all at
+once on the screen as we were before. so to an extent they'll have to be
+abstracted away, maybe only showing 10 distinct branches at most on screen,
+with the option to cycle away into others. this is just limited for test
+purposes rn to see if it even works as it's supposed to, we can scale up
+later".
+
+The browser page evolved flat bodies of its own that the engine cannot
+grow. The engine's grower cannot be built for a browser from this
+workspace. So:
+
+| # | What | Where |
+|---|---|---|
+| 1 | Selection on kinds the engine can grow: a strip of land, light taken by the taller, water, warmth, soil; fungi on bare ground, turf, litter, dead wood and living trunks. Children differ as in the sandbox: numbers drift, inventions open builds | `crates/worldgen/src/descent/evolve.rs` |
+| 2 | A window in the program: ten slots, each a kind grown by the engine and turned in 3D, ranked by the land it holds, with paging; run, pause, speed, seed, catastrophes; a log | `crates/app/src/lab.rs` |
+
+Not in this step: the oddities, the crunch look on the lab's plants, and
+any tie between the lab and the world.
+
+**Done when:** the same seed gives the same history, a test shows trees
+arising by selection in most seeds, the window draws, and the program's
+checks pass.
+
+**Added while building, at the owner's word** ("keep in mind some plants
+which are adapted to stand by certain things like water, or
+temperature-dependent ones"; "floating plants probably cant turn into
+tree"). The strip of land begins with two sites of open water and two of
+marsh. A kind carries the engine's own `Feet`: dry, wading or afloat. Dry
+feet drown in the marsh and cannot stand in open water; wading feet do
+poorly on dry ground and in deep water; what floats lives only on water.
+Feet for water are kept by most children and arise now and then in the
+rest. A floating kind has children that float or that root in the marsh as
+herbs, never taller ones: a line must root before it can rise. Warmth was
+already selected for (each kind earns less away from the warmth it is at
+home in); frost now also halves what thin leaves earn. Each slot in the
+window says where its kind is at home.
+
+**Result.** Four tests pass. The same seed gives the same history. Trees
+arise in 5 of 5 seeds, the first after 18 to 46 million years, tallest
+ever 37 to 100 m. An impact took 100 kinds to 41. After 1,200 million
+years, in four seeds: by the water 78 to 100% of the plant cover has feet
+for it, with 10 to 17 wading kinds and 0 to 11 floating ones; plants at the
+warm end are at home in 19 to 22 degrees, at the cold end in 10 to 12. The
+window was run here on the software renderer with 800 million years
+behind it and drew ten turning plants, the curve and the log.
+
+**Weak, and known.** Seven of the ten leading lines in that picture were
+frond trees that look alike: the slots are one for each family by name, and
+families that differ in name need not differ in body. Trees come within
+tens of millions of years; the rates are untuned. One seed in four had no
+floating kind.
+
+## Roots
+
+The owner on 24 December 2026: "add a root system! plants should have roots
+where it makes sense for them to"; "roots can emerge from soil, etc, so
+think about that. think about root density compared to the parent plant";
+"moss can grow on roots that have emerged from the soil."
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | A kind carries `Roots`: how deep (a plate under the surface to a tap root), how wide against its crown, and how much of the plant is root. The 69 kinds of the world get none for now, so their shapes do not change | `flora.rs` |
+| 2 | The grower gives roots that show to kinds that have them: a flare and ridges running out from the foot of a trunk, more of them the shallower and wider the roots and the taller the tree; hanging roots under what floats. They are wood, of the bark's colour, and count against the same limits as the rest of the plant | `flora.rs` |
+| 3 | A second shape, the roots under the ground, grown from the same numbers and drawn only where something asks for it. The world does not ask | `flora.rs` |
+| 4 | In the lab roots are selected: deep roots reach water on dry ground, wide shallow ones take the food of the soil and hold a tall tree up in wet ground, and all root is paid for. In a marsh roots come up for air | `descent/evolve.rs` |
+| 5 | Moss on roots that show, where the kind's home is wet or shaded: a green upper side, by the same tint the engine uses for moss on trunks if there is one | `flora.rs` |
+| 6 | The lab draws a ground line and the roots beneath it | `lab.rs` |
+
+**Done when:** the shapes of the world's 69 kinds are unchanged, root share
+is larger on dry ground than on wet in most seeds, and the picture shows
+roots.
+
+**Result.** Built as planned, with one difference: moss colours the whole
+outer run of a root that shows, not only its upper side. The shapes of the
+world's kinds are the same before and after (one sum over every corner and
+triangle of every variant, run on both: `0x2bddd91a5a75e008`). Root share
+by depth is larger on dry ground than on moist in 4 of 4 seeds (0.12 to
+0.32 against 0.36 to 0.61). Lints clean, every test in the workspace
+passes, the windowed self-test finishes. The window was run here after 900
+million years: roots are drawn under a band of ground, floating plants
+hang theirs in water, and the ten slots now show ten different builds,
+because the lines shown first are those that lead each way of being built.
+
+**Not checked, and weak.** The window has only been seen on the software
+renderer, at one frame a second, so how it feels to use is unknown. Roots
+that show are thin on most trees and the pegs of marsh trees are hard to
+see. Roots do not yet hold a tree up: nothing falls over for want of them.
+Roots are in the lab only; the world's kinds have none. Trees still arise
+within tens of millions of years. One seed in four has no floating kind.
+
+## Next, written before building: leaves of their own
+
+The owner on 24 December 2026: "i'm noticing there's little variety in the
+leaves themselves"; "there should be maybe 20 - 30 parameters which are
+bounds for what a proper leaf is, from fatty to cartilated to thorned to
+curling (up or down), etc. leaf branching pattern itself we can retain the
+structure of, though it'll vary from plant to plant, and obviously some
+plants dont have traditional leaves like oak leaves."
+
+**Why there is little variety.** Every plant takes its leaf from one sheet
+of sixteen drawn pictures, twelve of them foliage. A child can change to
+another picture on the sheet; it cannot have a leaf of its own.
+
+**Plan.** A leaf becomes numbers that a kind carries and a child inherits
+with small changes, each within bounds. The picture of the leaf is drawn
+from the numbers. How leaves sit on the twig stays as the grower has it.
+
+| Group | Numbers |
+|---|---|
+| Outline | length against width; where it is widest; pointed or round tip; heart or wedge base; stalk length |
+| Edge | teeth: how deep, how many; lobes: how many, how deep, round or pointed; waviness |
+| Division | whole, or leaflets along a rib, or leaflets from one point; how many leaflets; divided once or twice |
+| Body | thin to fat; flat to needle or scale; stiff to limp |
+| Surface | curl up or down along the length; fold along the rib; rolled edges; gloss; hair; wax bloom |
+| Veins | along the leaf or feathered or from one point; how strongly they show |
+| Arms | thorn at the tip; spines on the edge; spines in place of leaves |
+| Colour | upper side; underside; edge or vein of another colour; young leaves of another colour |
+| Not a leaf | green stems that do the leaf's work; pads; fat bodies with no leaves |
+
+About 28 numbers. Selection in the lab reads the same numbers it already
+reads from the picture: fat and waxy leaves save water, thin wide ones earn
+most in shade, needles stand frost, spines cost and guard.
+
+**Open before building.** The world draws all leaves from one sheet in the
+graphics card's memory. A leaf for every kind needs a larger sheet, or
+sheets by kind; fat, curled and rolled leaves need bodies and not flat
+cards. Which of these the world takes on, and at what cost in triangles,
+is to be measured first. The lab can show them before the world does.
+
 ## Branch `plant-lab`: the evolution lab, against sticks
 
 The owner on 24 December 2026: "the plants are all just sticks now", then

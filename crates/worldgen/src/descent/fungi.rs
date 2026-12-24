@@ -68,11 +68,11 @@ pub const ON: [&str; 5] = [
     "dead wood",
     "living trunks",
 ];
-const BARE: u8 = 0;
-const TURF: u8 = 1;
-const LITTER: u8 = 2;
-const WOOD: u8 = 3;
-const TRUNK: u8 = 4;
+pub(super) const BARE: u8 = 0;
+pub(super) const TURF: u8 = 1;
+pub(super) const LITTER: u8 = 2;
+pub(super) const WOOD: u8 = 3;
+pub(super) const TRUNK: u8 = 4;
 
 #[derive(Clone, Copy)]
 struct Place {
@@ -125,7 +125,7 @@ const COLOURS: [(&str, [f32; 3], Fits); 15] = [
 ];
 
 /// The forms a line can make on something, with what it has invented.
-fn forms(has: u16, on: u8) -> Vec<Form> {
+pub(super) fn forms(has: u16, on: u8) -> Vec<Form> {
     use invented::*;
     let got = |bit: u16| has & bit != 0;
     // A crust needs nothing.
@@ -219,7 +219,7 @@ impl Member {
 }
 
 /// Gives a fungus its body.
-fn shape(child: &mut Member, parent: &Member, form: Form, dice: &mut Dice) {
+pub(super) fn shape(child: &mut Member, parent: &Member, form: Form, dice: &mut Dice) {
     use invented::*;
     let same = parent.kind.form == form;
     let old = parent.kind;
@@ -665,7 +665,7 @@ impl Lineage {
     }
 }
 
-fn settle(m: &mut Member) {
+pub(super) fn settle(m: &mut Member) {
     m.kind.warmth = super::span(m.lives[0]);
     m.kind.rain = super::span(m.lives[1]);
 }

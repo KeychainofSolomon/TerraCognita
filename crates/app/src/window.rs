@@ -319,6 +319,8 @@ struct State {
     world: WorldKind,
     camera: Camera,
     controls: Controls,
+    /// The evolution lab: a window of its own, apart from the world.
+    lab: crate::lab::Lab,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -419,6 +421,7 @@ impl State {
             overlay: Overlay::new(&gpu, surface_config.format),
             camera,
             world,
+            lab: crate::lab::Lab::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
@@ -1002,9 +1005,11 @@ impl State {
         let controls = &mut self.controls;
         let report = &mut self.benchmark_report;
         let visible = self.panel_visible;
+        let lab = &mut self.lab;
         let output = ctx.run_pass(raw, |ctx| {
             if visible {
                 panel::show(ctx, &data, controls);
+                lab.show(ctx);
             }
             if let Some(text) = report {
                 let mut open = true;

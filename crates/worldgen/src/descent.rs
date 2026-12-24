@@ -25,6 +25,7 @@
 use crate::flora::{Build, Feet, Form, Kind, Picture, Stand, Storey, share};
 use crate::seed::mix;
 
+pub mod evolve;
 pub mod fungi;
 
 /// What a line of plants has invented.

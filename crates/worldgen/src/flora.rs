@@ -182,6 +182,28 @@ pub(crate) fn share(span: Span, x: f32) -> f32 {
     step(span[0], span[1]) * (1.0 - step(span[2], span[3]))
 }
 
+/// The roots of a kind.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roots {
+    /// From 0, a plate just under the surface, to 1, a tap root.
+    pub deep: f32,
+    /// How far they run, in widths of the crown.
+    pub wide: f32,
+    /// How much of the plant is root, from 0 to 1. At 0 the grower makes none.
+    pub share: f32,
+    /// Moss grows on those that show.
+    pub mossy: bool,
+}
+
+impl Roots {
+    pub const NONE: Self = Self {
+        deep: 0.0,
+        wide: 0.0,
+        share: 0.0,
+        mossy: false,
+    };
+}
+
 /// One kind of plant. Measures are those of the living tree.
 #[derive(Clone, Copy, Debug)]
 pub struct Kind {
@@ -237,6 +259,7 @@ pub struct Kind {
     /// A fungus: its form. Its cap has the colour `foliage`, taken as it
     /// is, and its stalk the colour `bark`.
     pub form: Form,
+    pub roots: Roots,
 }
 
 const TREE: Kind = Kind {
@@ -268,6 +291,7 @@ const TREE: Kind = Kind {
     climbs: false,
     dense: 1.0,
     form: Form::Plain,
+    roots: Roots::NONE,
 };
 
 /// Lives in the open.
@@ -1261,6 +1285,9 @@ pub struct Shape {
 pub struct Variant {
     pub full: Shape,
     pub simple: Shape,
+    /// Its roots under the ground, in the same measure, for whoever asks.
+    /// The world does not: its ground hides them.
+    pub under: Shape,
 }
 
 /// One plant.
@@ -2508,7 +2535,174 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         full.stand_one_unit_tall();
         simple.stand_one_unit_tall();
     }
-    Variant { full, simple }
+    let mut under = Shape::default();
+    if kind.roots.share > 0.0 {
+        // Roots take their own dice, so that the plant above is the same
+        // with them and without.
+        let mut dice = Dice(mix(0x4007 ^ row << 8 ^ variant as u64));
+        let foot = foot_of(&full);
+        full.add(&roots_shown(kind, foot, &mut dice));
+        under = roots_under(kind, foot, &mut dice);
+    }
+    Variant {
+        full,
+        simple,
+        under,
+    }
+}
+
+/// How wide the wood of a shape is where it meets the ground.
+fn foot_of(shape: &Shape) -> f32 {
+    shape
+        .corners
+        .iter()
+        .filter(|c| c.part < 1.0 && c.at[1] < 0.012)
+        .map(|c| (c.at[0] * c.at[0] + c.at[2] * c.at[2]).sqrt())
+        .fold(0.012, f32::max)
+        .min(0.12)
+}
+
+fn has_a_trunk(kind: &Kind) -> bool {
+    matches!(kind.build, Build::Grown | Build::Whorled | Build::Bush)
+        || (kind.build == Build::Rosette && kind.storey != Storey::Herb)
+}
+
+/// How far the roots of a kind run from its foot, in its heights.
+fn root_reach(kind: &Kind) -> f32 {
+    let crown = match kind.build {
+        Build::Grown | Build::Whorled => kind.crown.0,
+        _ => 0.3,
+    };
+    (crown * kind.roots.wide).clamp(0.05, 1.2)
+}
+
+const MOSS: [f32; 3] = [0.17, 0.3, 0.1];
+
+/// The roots that show. A trunk spreads into ridges that run out over the
+/// ground before they go under: more of them the shallower its roots, the
+/// taller the tree and the wetter its ground. In standing water roots come
+/// up for air as pegs around the tree.
+fn roots_shown(kind: &Kind, foot: f32, dice: &mut Dice) -> Shape {
+    let mut shape = Shape::tinted(kind.bark);
+    let roots = kind.roots;
+    if !has_a_trunk(kind) || kind.feet == Feet::Afloat {
+        return shape;
+    }
+    let wet = kind.feet == Feet::Wading;
+    let show = (((1.0 - roots.deep) * 0.5
+        + (kind.tallest / 50.0).min(1.0) * 0.35
+        + if wet { 0.4 } else { 0.0 })
+        * (roots.share / 0.3).min(1.3))
+    .clamp(0.0, 1.0);
+    if show < 0.15 {
+        return shape;
+    }
+    let mut outer = Shape::tinted(if roots.mossy { MOSS } else { kind.bark });
+    let ridges = 3 + (show * 4.0) as usize;
+    let out = root_reach(kind) * show * 0.7;
+    let first = dice.between(0.0, std::f32::consts::TAU);
+    for k in 0..ridges {
+        let angle =
+            first + std::f32::consts::TAU * k as f32 / ridges as f32 + dice.between(-0.35, 0.35);
+        let dir = Vec3::new(angle.cos(), 0.0, angle.sin());
+        let aside = Vec3::new(-dir.z, 0.0, dir.x) * dice.between(-0.3, 0.3);
+        let length = (foot + out) * dice.between(0.6, 1.0);
+        let on_trunk = (dir * foot * 0.5 + Vec3::Y * foot * 3.0 * show, foot * 0.5);
+        let knee = (dir * foot * 1.3 + Vec3::Y * foot * 0.9 * show, foot * 0.42);
+        let along = (
+            (dir + aside) * (foot + (length - foot) * 0.5) + Vec3::Y * foot * 0.2,
+            foot * 0.3,
+        );
+        let gone = (
+            (dir + aside * 2.0) * length - Vec3::Y * foot * 0.4,
+            foot * 0.1,
+        );
+        shape.limb(&[on_trunk, knee], 4);
+        outer.limb(&[knee, along, gone], 4);
+    }
+    if wet {
+        let pegs = 5 + (roots.share * 10.0) as usize;
+        for _ in 0..pegs {
+            let angle = dice.between(0.0, std::f32::consts::TAU);
+            let far = foot * 1.5 + root_reach(kind) * dice.between(0.1, 0.8);
+            let at = Vec3::new(angle.cos(), 0.0, angle.sin()) * far;
+            let tall = (foot * dice.between(1.5, 3.5)).min(0.06);
+            outer.stem(
+                at - Vec3::Y * 0.005,
+                at + Vec3::Y * tall,
+                (foot * 0.18, 0.0),
+                4,
+                0.0,
+            );
+        }
+    }
+    shape.add(&outer);
+    shape
+}
+
+/// The roots under the ground, in heights of the plant: a tap root where
+/// they go deep, and laterals that run out, sink and fork. What floats
+/// hangs its roots in the water.
+fn roots_under(kind: &Kind, foot: f32, dice: &mut Dice) -> Shape {
+    let roots = kind.roots;
+    let pale = [0, 1, 2].map(|k| kind.bark[k].max(0.0) * 0.5 + [0.5, 0.42, 0.3][k] * 0.5);
+    let mut shape = Shape::tinted(pale);
+    let much = (roots.share / 0.3).clamp(0.2, 1.6);
+    if kind.feet == Feet::Afloat {
+        for _ in 0..5 + (much * 3.0) as usize {
+            let from = Vec3::new(dice.between(-0.6, 0.6), 0.0, dice.between(-0.6, 0.6));
+            let drift = Vec3::new(dice.between(-0.4, 0.4), 0.0, dice.between(-0.4, 0.4));
+            let long = (1.0 + 3.0 * roots.deep) * much * dice.between(0.6, 1.0);
+            shape.stem(from, from + drift - Vec3::Y * long, (0.05, 0.0), 3, 0.0);
+        }
+        return shape;
+    }
+    let trunk = has_a_trunk(kind);
+    // A herb's roots go deeper than it stands tall; a tree's do not.
+    let deep = ((0.15 + 0.85 * roots.deep) * much * if trunk { 0.35 } else { 1.2 }).min(2.5);
+    let wide = root_reach(kind) * if trunk { 1.0 } else { 1.5 };
+    let thick = if trunk { foot * 0.45 } else { foot * 0.5 };
+    if roots.deep > 0.45 {
+        let sway = Vec3::new(dice.between(-0.05, 0.05), 0.0, dice.between(-0.05, 0.05)) * deep;
+        shape.limb(
+            &[
+                (Vec3::ZERO, foot * 0.9),
+                (sway - Vec3::Y * deep * 0.5, foot * 0.45),
+                (sway * 2.0 - Vec3::Y * deep, foot * 0.05),
+            ],
+            4,
+        );
+    }
+    let laterals = 4 + (roots.wide * 2.0) as usize + (roots.share * 8.0) as usize;
+    let first = dice.between(0.0, std::f32::consts::TAU);
+    for k in 0..laterals.min(14) {
+        let angle =
+            first + std::f32::consts::TAU * k as f32 / laterals as f32 + dice.between(-0.3, 0.3);
+        let dir = Vec3::new(angle.cos(), 0.0, angle.sin());
+        let long = wide * dice.between(0.55, 1.0);
+        let sink = deep * (0.15 + 0.85 * roots.deep) * dice.between(0.3, 0.9) + foot * 0.4;
+        let middle = dir * long * 0.5 - Vec3::Y * sink * 0.6;
+        let end = dir * long - Vec3::Y * sink;
+        shape.limb(
+            &[
+                (dir * foot * 0.4 - Vec3::Y * foot * 0.3, thick),
+                (middle, thick * 0.5),
+                (end, thick * 0.08),
+            ],
+            4,
+        );
+        // Each forks once, and the fork goes down.
+        let turn = dice.between(0.4, 0.9) * if dice.roll() < 0.5 { -1.0 } else { 1.0 };
+        let side = Quat::from_rotation_y(turn) * dir;
+        shape.stem(
+            middle,
+            middle + side * long * 0.4 - Vec3::Y * (sink * 0.5 + deep * 0.15),
+            (thick * 0.35, 0.0),
+            3,
+            0.0,
+        );
+    }
+    shape
 }
 
 fn twice(shape: Shape) -> (Shape, Shape) {
