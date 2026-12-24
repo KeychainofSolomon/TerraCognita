@@ -9,6 +9,8 @@
 //! Time is in years from today: the past is negative. Volumes are in cubic
 //! kilometres. See `docs/research/volcanism.md`, section 3.
 
+use crate::field::Field;
+use crate::noise::gradient;
 use crate::plates::{Meeting, Plates, tallest};
 use crate::seed::{Subsystem, derive, mix};
 use glam::DVec3;
@@ -65,6 +67,64 @@ pub struct Mount {
     /// Metres up for each metre along: how steep its rock lies.
     pub slope: f64,
     seed: u64,
+}
+
+/// Cubic kilometres to the surface in one usual eruption, from which on a
+/// volcano's roof falls in.
+const GREAT: f64 = 3.0;
+
+/// The form of a volcano's mountain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Steep, with hollow sides and a small crater.
+    Cone,
+    /// Wide and low, with a great hole where the roof fell in.
+    Caldera,
+    /// Flat, of runny lava.
+    Shield,
+}
+
+/// A volcano's mountain, in metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shape {
+    pub kind: Kind,
+    /// From its foot to its top, were there no hole.
+    pub rise: f64,
+    /// From its middle to its foot.
+    pub reach: f64,
+    /// Its crater or the hole of its fallen roof: how wide from the middle,
+    /// and how deep.
+    pub hole: (f64, f64),
+}
+
+impl Shape {
+    /// Metres that it adds to the ground at a distance from its middle, and
+    /// how that changes with the distance.
+    pub fn at(&self, away: f64) -> (f64, f64) {
+        if away >= self.reach {
+            return (0.0, 0.0);
+        }
+        // Hollow sides, steepest at the top, and running out level at the
+        // foot so that no crease shows where the mountain ends.
+        let left = 1.0 - away / self.reach;
+        let mut height = self.rise * left * left;
+        let mut change = -2.0 * self.rise * left / self.reach;
+        let (wide, depth) = self.hole;
+        if wide > 0.0 && away < 1.15 * wide {
+            // The floor of the hole is level; its wall is steep.
+            let t = ((away - 0.7 * wide) / (0.45 * wide)).clamp(0.0, 1.0);
+            let wall = t * t * (3.0 - 2.0 * t);
+            // Within the hole the mountain is cut off at the height of its rim.
+            let rim = 1.0 - wide / self.reach;
+            let top = self.rise * rim * rim;
+            let floor = top - depth;
+            let mixed = floor + (height.min(top) - floor) * wall;
+            let inner = if height > top { 0.0 } else { change };
+            change = inner * wall + (height.min(top) - floor) * 6.0 * t * (1.0 - t) / (0.45 * wide);
+            height = mixed;
+        }
+        (height, change)
+    }
 }
 
 /// One eruption.
@@ -273,10 +333,71 @@ impl Mount {
         (1.0 - (at_next - melt) / next.let_out).clamp(0.0, 1.0)
     }
 
-    /// Metres from its foot to its top at a time: all the rock it was given,
+    /// Of the melt that comes into it, the share that it piles up as a
+    /// mountain. Over a hot spot all of it, inside and out: that is the
+    /// mountain the land shows there. Elsewhere only what reaches the
+    /// surface, and of a volcano that blows its rock to ash, half of that:
+    /// the rest falls far away.
+    pub fn builds(&self) -> f64 {
+        match self.source {
+            Source::HotSpot => 1.0,
+            Source::Arc => 0.5 * self.share,
+            Source::Rift => self.share,
+        }
+    }
+
+    /// The mountain it has built by a time, if it has built one worth the
+    /// name. Its form follows from how it erupts.
+    pub fn shape(&self, when: f64, gravity: f64) -> Option<Shape> {
+        let rise = self.rise(when, gravity);
+        if rise < 40.0 {
+            return None;
+        }
+        let brought = self.usual() * self.share;
+        Some(match self.source {
+            // The land builds these itself, from the plate's speed.
+            Source::HotSpot => return None,
+            Source::Arc if brought >= GREAT => {
+                // A great chamber empties much at once and its roof falls
+                // in: a hole as large as what left, in a wide low mountain.
+                let depth = (250.0 + 150.0 * libm::cbrt(self.usual())).clamp(300.0, 1200.0);
+                let wide = (self.usual() * 1.0e9 / (PI * depth)).sqrt();
+                let rise = rise.min(1500.0);
+                Shape {
+                    kind: Kind::Caldera,
+                    rise,
+                    reach: (rise / 0.07).max(2.4 * wide),
+                    hole: (wide, depth),
+                }
+            }
+            Source::Arc => {
+                // Sticky melt, little at a time: a steep cone with hollow
+                // sides. Higher than this, such a pile slides apart.
+                let rise = rise.min(3800.0);
+                let reach = rise / 0.22;
+                Shape {
+                    kind: Kind::Cone,
+                    rise,
+                    reach,
+                    hole: (0.035 * reach, 0.06 * rise),
+                }
+            }
+            Source::Rift => {
+                let rise = rise.min(900.0);
+                Shape {
+                    kind: Kind::Shield,
+                    rise,
+                    reach: rise / self.slope,
+                    hole: (0.0, 0.0),
+                }
+            }
+        })
+    }
+
+    /// Metres from its foot to its top at a time: the rock it has piled up,
     /// lying as a cone at its slope, and never higher than rock can stand.
     pub fn rise(&self, when: f64, gravity: f64) -> f64 {
-        let rock = self.taken_in(when) * 1.0e9;
+        let rock = self.taken_in(when) * self.builds() * 1.0e9;
         libm::cbrt(3.0 * rock * self.slope * self.slope / PI).min(tallest(gravity))
     }
 }
@@ -284,6 +405,27 @@ impl Mount {
 /// Every volcano of a world.
 pub struct Volcanoes {
     pub mounts: Vec<Mount>,
+    /// The mountain of each as the world begins, for those that have one.
+    shapes: Vec<Option<Shape>>,
+    /// The sphere shared out in cells by width and length, each with the
+    /// volcanoes whose mountains reach into it.
+    cells: Vec<Vec<u16>>,
+    radius: f64,
+}
+
+/// By how much of its reach a mountain's outline wanders in and out.
+const LOBES: f64 = 0.16;
+
+/// Cells from pole to pole, and around.
+const CELLS: (usize, usize) = (90, 180);
+
+fn cell_of(d: DVec3) -> (usize, usize) {
+    let down = 0.5 - libm::asin(d.y.clamp(-1.0, 1.0)) / PI;
+    let around = libm::atan2(d.z, d.x) / (2.0 * PI) + 0.5;
+    (
+        ((down * CELLS.0 as f64) as usize).min(CELLS.0 - 1),
+        ((around * CELLS.1 as f64) as usize).min(CELLS.1 - 1),
+    )
 }
 
 /// Of the melt that leaves a chamber, the share that reaches the surface.
@@ -395,7 +537,96 @@ impl Volcanoes {
             };
             mounts.push(mount);
         }
-        Self { mounts }
+        Self::of(mounts, radius, plates.settings.gravity)
+    }
+
+    /// From the volcanoes themselves, on a world of a size and a pull.
+    pub fn of(mounts: Vec<Mount>, radius: f64, gravity: f64) -> Self {
+        let shapes: Vec<Option<Shape>> = mounts.iter().map(|m| m.shape(0.0, gravity)).collect();
+        let mut cells = vec![Vec::new(); CELLS.0 * CELLS.1];
+        for (which, (m, shape)) in mounts.iter().zip(&shapes).enumerate() {
+            let Some(shape) = shape else { continue };
+            // Every cell that the mountain could reach into, and one more.
+            let high = PI / CELLS.0 as f64;
+            let reach = (1.0 + LOBES) * shape.reach / radius + 0.5 * high;
+            let (row, column) = cell_of(m.at);
+            let rows = (reach / high).ceil() as usize + 1;
+            for i in row.saturating_sub(rows)..=(row + rows).min(CELLS.0 - 1) {
+                // How wide a cell of this row is where it is narrowest.
+                let edge = (i as f64 / CELLS.0 as f64 - 0.5)
+                    .abs()
+                    .max(((i + 1) as f64 / CELLS.0 as f64 - 0.5).abs());
+                let across = libm::cos((edge * PI).min(0.5 * PI)) * 2.0 * PI / CELLS.1 as f64;
+                let columns = if across * (CELLS.1 as f64) < 4.0 * reach || across <= 0.0 {
+                    CELLS.1 / 2 + 1
+                } else {
+                    (reach / across).ceil() as usize + 1
+                };
+                for step in 0..=(2 * columns).min(CELLS.1 - 1) {
+                    let j = (column + CELLS.1 + step - columns.min(CELLS.1 / 2)) % CELLS.1;
+                    let list: &mut Vec<u16> = &mut cells[i * CELLS.1 + j];
+                    if !list.contains(&(which as u16)) {
+                        list.push(which as u16);
+                    }
+                }
+            }
+        }
+        Self {
+            mounts,
+            shapes,
+            cells,
+            radius,
+        }
+    }
+
+    /// The volcanoes whose mountains may reach a place.
+    pub fn near(&self, direction: DVec3) -> impl Iterator<Item = (&Mount, &Shape)> {
+        let (row, column) = cell_of(direction);
+        self.cells[row * CELLS.1 + column]
+            .iter()
+            .filter_map(|&i| Some((&self.mounts[i as usize], self.shapes[i as usize].as_ref()?)))
+    }
+
+    /// The mountain of one volcano as the world begins.
+    pub fn shape(&self, which: usize) -> Option<&Shape> {
+        self.shapes.get(which)?.as_ref()
+    }
+
+    /// Metres that the mountains of volcanoes add to the ground in a
+    /// direction from the planet's middle, with the slope of it.
+    pub fn relief(&self, direction: DVec3) -> Field {
+        let mut out = Field::constant(0.0);
+        for (m, shape) in self.near(direction) {
+            out = out + self.one(m, shape, direction);
+        }
+        out
+    }
+
+    /// What one volcano's mountain adds at a place. No mountain is a turned
+    /// shape: lava ran further here and less far there. So the way out from
+    /// its middle is counted longer in some directions than in others, by
+    /// up to a sixth, in lobes about a third of the mountain wide.
+    fn one(&self, m: &Mount, shape: &Shape, direction: DVec3) -> Field {
+        let to = direction - m.at;
+        let straight = to.length() * self.radius;
+        if straight >= (1.0 + LOBES) * shape.reach || straight == 0.0 {
+            return Field::constant(shape.at(straight).0);
+        }
+        let fine = self.radius / (0.34 * shape.reach);
+        let mut lobes = gradient(direction * fine, m.seed ^ 0x10be);
+        lobes.slope *= fine;
+        let mut small = gradient(direction * (fine * 3.1), m.seed ^ 0x51a1);
+        small.slope *= fine * 3.1;
+        let bent = lobes * (0.7 * LOBES) + small * (0.3 * LOBES) + 1.0;
+        let away = Field {
+            value: straight,
+            slope: to / to.length() * self.radius,
+        } * bent;
+        let (height, change) = shape.at(away.value);
+        Field {
+            value: height,
+            slope: away.slope * change,
+        }
     }
 
     /// The ash at a place and a time: from every volcano near enough that
@@ -676,8 +907,8 @@ mod tests {
         let mut m = lone(0.004, 2000.0, 0.02, (-1.0e6, 1.0e6));
         m.at = DVec3::Y;
         let e = m.next(0.0).unwrap();
-        let all = Volcanoes { mounts: vec![m] };
         let radius = 6_371_000.0;
+        let all = Volcanoes::of(vec![m], radius, 9.81);
         let during = e.when + 0.5 * e.lasts();
         let wind = DVec3::X * 10.0;
         let at = |east_km: f64, north_km: f64, when: f64| {
@@ -704,6 +935,94 @@ mod tests {
         let mut runny = m;
         runny.source = Source::HotSpot;
         assert!(runny.column(&e) < 0.6 * m.column(&e));
+    }
+
+    /// Every volcano that has built a mountain has it at its place, in the
+    /// form its numbers ask for, and the slopes agree with the heights.
+    #[test]
+    fn the_mountains_stand_where_the_volcanoes_are() {
+        let plates = world(2);
+        let all = Volcanoes::new(&plates);
+        let (mut cones, mut holes, mut shields) = (0, 0, 0);
+        for (which, m) in all.mounts.iter().enumerate() {
+            let Some(shape) = all.shape(which) else {
+                continue;
+            };
+            match shape.kind {
+                Kind::Cone => cones += 1,
+                Kind::Caldera => holes += 1,
+                Kind::Shield => shields += 1,
+            }
+            assert!(shape.rise <= 3800.0 && shape.reach > shape.rise);
+            // On its rim it stands; beyond its foot it adds nothing of its
+            // own (a neighbour may).
+            let side = m.at.cross(DVec3::new(0.3, 0.5, 0.8)).normalize();
+            let at = |metres: f64| (m.at + side * (metres / all.radius)).normalize();
+            let rim = 1.2 * shape.hole.0;
+            assert!(all.relief(m.at).value >= shape.at(0.0).0, "{shape:?}");
+            assert!(all.relief(at(0.5 * shape.reach)).value > 0.1 * shape.rise);
+            assert_eq!(shape.at(shape.reach * 1.01), (0.0, 0.0));
+            assert_eq!(all.one(m, shape, at(1.2 * shape.reach)).value, 0.0);
+            // The hole is a hole: its floor lies below its rim.
+            if shape.kind != Kind::Shield {
+                assert!(shape.at(0.0).0 < shape.at(rim).0 - 0.5 * shape.hole.1);
+            }
+            // Slopes against measured change, along the way out.
+            for part in [0.1, 0.3, 0.6, 0.9] {
+                let away = part * shape.reach;
+                let e = 0.5;
+                let measured = (shape.at(away + e).0 - shape.at(away - e).0) / (2.0 * e);
+                assert!(
+                    (shape.at(away).1 - measured).abs() < 0.002 + 0.01 * measured.abs(),
+                    "{shape:?} at {away}: {} against {measured}",
+                    shape.at(away).1
+                );
+            }
+        }
+        assert!(
+            cones > 100 && holes > 20 && shields > 20,
+            "{cones} {holes} {shields}"
+        );
+        // The whole, in space: slope against measured change.
+        let m = all
+            .mounts
+            .iter()
+            .zip(&all.shapes)
+            .find(|(_, s)| s.is_some())
+            .unwrap()
+            .0;
+        let p = (m.at + DVec3::new(0.0003, -0.0002, 0.0004)).normalize();
+        let here = all.relief(p);
+        assert!(here.value > 0.0);
+        for axis in [DVec3::X, DVec3::Y, DVec3::Z] {
+            let e = 1.0e-7;
+            let measured =
+                (all.relief(p + axis * e).value - all.relief(p - axis * e).value) / (2.0 * e);
+            assert!(
+                (here.slope.dot(axis) - measured).abs() < 1.0e-3 * (1.0 + measured.abs()),
+                "{} against {measured}",
+                here.slope.dot(axis)
+            );
+        }
+        // No place is missed by the cells: asked the long way, the same.
+        for i in 0..4000u64 {
+            let h = mix(i ^ 0x77);
+            let d =
+                DVec3::new(unit(h) - 0.5, unit(mix(h)) - 0.5, unit(mix(mix(h))) - 0.5).normalize();
+            // Half of them close to a volcano, where it matters.
+            let d = if i % 2 == 0 {
+                (all.mounts[(i as usize * 7) % all.mounts.len()].at + d * 0.002).normalize()
+            } else {
+                d
+            };
+            let long: f64 = all
+                .mounts
+                .iter()
+                .zip(&all.shapes)
+                .filter_map(|(m, s)| Some(all.one(m, s.as_ref()?, d).value))
+                .sum();
+            assert!((all.relief(d).value - long).abs() < 1.0e-6, "{d}");
+        }
     }
 
     /// A world like Earth has eruptions at the rate the Earth has: about

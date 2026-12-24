@@ -32,6 +32,36 @@ slopes agree with the heights; no ground stands higher than the world
 allows; the making of ground is not measurably slower; and it is looked at
 in pictures.
 
+**Results.** Built in `volcano.rs`, with four lines in `terrain.rs`.
+
+| On the world of seed 1 | |
+|---|---|
+| Tallest cone on land | 3,800 m over its foot (the limit set for such a pile), 17 km from top to foot, a crater 1.2 km across and 230 m deep |
+| Greatest fallen roof on land | a hole 12.5 km across and 1,000 m deep in a mountain 1,500 m high |
+| Widest shield on land | 900 m over 22 km: it can hardly be seen as a mountain, which is true of such |
+| Making a patch of ground | 10.4 ms with the mountains, 14 to 15 ms measured the same hour without them, on a machine whose timings wander by that much: not slower |
+| Making the world | 7.5 s as before |
+
+No mountain is a turned shape: its outline wanders in and out by up to a
+sixth, in lobes. A test asks 4,000 places the long way, through every
+volcano, and gets what the cells give.
+
+**Seen in pictures, and not good yet:** from afar a cone is still too
+smooth and too even, like a thing set down. What it lacks is what water
+does to it: gullies down its sides, a ring of fans at its foot. That
+waits for rivers. And many stand on ground that the belts of mountains
+already raised, so some are higher over the plain than their own numbers
+say.
+
+The owner, on the pictures: "the texture patches feel off and not like
+reality". They are: the ground's colours are laid in blotches of one
+size by chance, the same on a crater's wall as on a plain. On a real
+volcano colour follows cause: bare rock and rubble where it is steep,
+growth where it is gentle and old, snow above a line, and tongues of
+younger lava running downhill. That is rock and cover by cause, the
+first step of `docs/research/stone-that-curls.md` (R1) and the first of
+`ground-that-slides.md` (S1), and it is the next thing to do here.
+
 ## Ashfall: the first weather that a volcano makes
 
 By the window that has volcanism and the astronomical line. No version is

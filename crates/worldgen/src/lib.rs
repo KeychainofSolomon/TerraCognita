@@ -32,4 +32,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 6;
+pub const GENERATOR_VERSION: u32 = 7;

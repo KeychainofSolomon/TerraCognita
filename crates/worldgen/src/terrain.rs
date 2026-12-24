@@ -216,6 +216,10 @@ impl Planet {
         if crested.value > 0.0 {
             height = height + self.ranges(direction, spacing) * crested * 3950.0;
         }
+        // Each volcano's own mountain, on top of what the plates built.
+        if let Some(volcanoes) = &self.volcanoes {
+            height = height + volcanoes.relief(direction);
+        }
         // The one place where the sea's level enters: every height is
         // counted from it, so shore, climate and pools follow by themselves.
         height + -self.sea
