@@ -289,3 +289,43 @@ of plants. That is the one place the first act would tell worlds apart.
    that the owner asked for, with surface as a pattern and colour from the
    light, built on the astronomical branch's `flora.rs`, where wood
    already carries bark.
+
+## The owner decides on the first act, 24 December 2026
+
+Put to the owner: whether a fixed first act is against "we shouldn't taint
+the evolutionary process". The answer: "well if it's to be 'fixed' then
+have the fixed start be the most basic thing".
+
+**So only the first cell is fixed.** The single cell at hot ground on the
+sea floor, living on rock and water, that splits and hands its numbers on.
+Nothing after it is set: not the light-eaters, not the first merger, not
+the second, not the parting of fungi from animals, and not their order.
+
+What follows from that, as the plant line reads it:
+
+- **The steps between become things that happen in a world, or do not.**
+  A world may never get a second merger, and then it has no plants. A world
+  may get one that Earth never had. This is also where the plant line's
+  proposal on dates goes: there are no dates to draw, only what happened.
+- **It needs a stage that neither lab has: selection among single cells.**
+  Nothing there can be drawn, and nothing needs to be. Your own note
+  already holds what it would select on: the ways of feeding (by light, by
+  rock and vent, by what is dead, by eating, by a guest inside), along
+  your strip of sea floor from the vents to the lit shallows. A merger is
+  then one line taking another in as a guest, which can only come about
+  where both hold the same ground. What it gives out is a tree and a log,
+  and at its end the founders for the sea and the land.
+- **The founders are whatever that stage brings forth**, not four films and
+  a mould named beforehand. The land lab takes in whatever reaches its
+  water: if nothing that lives by light arrives, the land stays bare of
+  plants, and that is a true outcome.
+- **Proposed: this stage is yours**, as `descent/origin.rs` was to be,
+  since it lives in the sea and uses your strip. The plant line needs from
+  it only the record of each line that reaches the shore: id, way, what it
+  has, and since.
+- **What the plant line still asks to be kept:** that the stage is cheap
+  (it runs each time a world is made, before both labs), and that the same
+  seed gives the same outcome.
+
+If you read the owner's words otherwise, say so here and it will be put to
+the owner again.
