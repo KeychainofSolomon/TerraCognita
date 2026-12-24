@@ -13,6 +13,8 @@ Changed on the day it was written, after the owner asked: "wouldn't it perhaps m
 5. **Rock.** Kinds of rock from the plates and from step 2; soil from rock and slope; outcrops, cliffs, boulders. Then the covers that wait for it: bare rock, crystals, salt, glass and snow with thickness.
 6. **History through time**, with the slider, on the clock agreed with the astronomical line.
 
+Research behind steps 2b to 6, and the order of the world's history from a molten ball: `docs/research/landforms-and-deep-time.md`.
+
 ## Step 1: where water goes
 
 `crates/worldgen/src/drainage.rs`. Nothing drawn changes; nothing else uses it yet.
