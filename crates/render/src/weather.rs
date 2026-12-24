@@ -143,7 +143,7 @@ impl WeatherMap {
             entries: &[
                 entry(0, wgpu::BindingResource::TextureView(map)),
                 entry(1, wgpu::BindingResource::Sampler(sampler)),
-                entry(2, wgpu::BindingResource::TextureView(portrait)),
+                entry(3, wgpu::BindingResource::TextureView(portrait)),
             ],
         })
     }
@@ -248,7 +248,7 @@ impl WeatherMap {
                 },
                 // The planet, painted for those who stand on a moon.
                 wgpu::BindGroupLayoutEntry {
-                    binding: 2,
+                    binding: 3,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Float { filterable: true },

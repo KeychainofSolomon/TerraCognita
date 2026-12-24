@@ -34,6 +34,8 @@ pub struct Away {
     scene: SceneTarget,
     /// When it was painted last: the world's time, and whether all was ready.
     painted: Option<(f64, bool)>,
+    /// How the planet was shaded when we left it.
+    shading: tc_render::Shading,
 }
 
 /// Leaves the planet for a moon: afterwards `world` is the moon's, and what
@@ -74,12 +76,20 @@ pub fn leave(
     there.renderer.set_portrait(gpu, &view);
     there.viewpoints = viewpoints(&there);
     let mut home = std::mem::replace(world, there);
+    let shading = home.shading;
+    // From this far no shadow of a tree or a hill is seen.
+    home.shading = tc_render::Shading {
+        shadows: 0.0,
+        hollows: 0.0,
+        mist: 0.0,
+    };
     home.left_for = Some(moon);
     Away {
         home,
         view,
         scene: SceneTarget::new(gpu, format),
         painted: None,
+        shading,
     }
 }
 
@@ -147,6 +157,7 @@ impl Away {
         home.set_clock(clock);
         home.skip = Default::default();
         home.left_for = None;
+        home.shading = self.shading;
         home.exposure = exposure;
         home
     }

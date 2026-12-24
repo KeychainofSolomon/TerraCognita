@@ -109,6 +109,9 @@ pub struct Sky {
 pub struct Light {
     pub glow: f32,
     pub eyes: f32,
+    pub shadows: f32,
+    pub hollows: f32,
+    pub mist: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -286,6 +289,18 @@ impl Config {
             "glow",
             "between 0 and 3",
         )?;
+        for (value, name) in [
+            (c.light.shadows, "shadows"),
+            (c.light.hollows, "hollows"),
+            (c.light.mist, "mist"),
+        ] {
+            let most = if name == "mist" { 3.0 } else { 1.0 };
+            check(
+                (0.0..=most).contains(&value),
+                name,
+                &format!("between 0 and {most}"),
+            )?;
+        }
         check(
             (0.0..=2.0).contains(&c.light.eyes),
             "eyes",
@@ -345,6 +360,15 @@ impl Config {
                 distance: self.moon.distance,
                 family: tc_worldgen::heavens::FAMILY.to_vec(),
             },
+        }
+    }
+
+    /// What keeps light away.
+    pub fn shading(&self) -> tc_render::Shading {
+        tc_render::Shading {
+            shadows: self.light.shadows,
+            hollows: self.light.hollows,
+            mist: self.light.mist,
         }
     }
 

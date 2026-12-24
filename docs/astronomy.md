@@ -254,6 +254,8 @@ For the planetary line: `planet.wgsl` reads tables as `tables.layers[i]` and so 
 
 Longest single frames were 24 ms on Direct3D 12 and 30 ms on Vulkan: rare hitches, cause not looked for yet.
 
+**Until the frame fits again, no shadows are added.** *Later the same day the owner asked for them. Steps 3, 4 and 5 are built: see `research/light-and-mood.md` and the change log.*
+
 **The main look is now the soft one**, 448 lines high: see `research/soft-look.md`. It holds a request for the planetary line: rivers, cliffs and canyons.
 
 ## Weather
@@ -273,13 +275,13 @@ Given to this line by the owner on 24 December 2026: "i dare say weather is also
 
 **Cost, on a software renderer at 1280 x 720:** in dry weather too little to tell from chance (between 1% less and 8% more in two runs), in a thunderstorm a quarter more. The benchmark has a line "In a thunderstorm". Not measured on the development PC.
 
-**Weak, or missing.** Rain falls through roofs of leaves. No sound, no thunder. Lightning throws no shadows, and lights up all alike, however far from it. Trees and grass do not get wet or white. No splashes. Not seen in motion.
+**Weak, or missing.** No sound, no thunder. Lightning throws no shadows, and lights up all alike, however far from it. Trees and grass do not get wet or white. No splashes. Not seen in motion.
 
 **The ring of rubble** is now a belt, as the owner asked: three lanes with darker gaps, clumps, and larger rocks that glint as they tumble.
 
 **Straight edges.** `blotches` and `ground_blotches`, in `planet.wgsl` and `weather.wgsl`, now count corners in whole numbers, as the lighting line advised. The numbers are the same; the fault never showed here, so whether it is gone can only be seen on the owner's card.
 
-**For the lighting line, when joining.** What falls is drawn after the sky, writes colour only and leaves the alpha of the scene alone. `curtain` in `fs_sky` and `through_air` is a haze of its own beside your mist. `clouds.wgsl` reads `weather_read` instead of `weather_at`, for its last channel. If the map of what stands overhead is at hand, `vs_drop` is the place to stop rain under trees.
+**For the lighting line, when joining.** What falls is drawn after the sky, writes colour only and leaves the alpha of the scene alone. `curtain` in `fs_sky` and `through_air` is a haze of its own beside your mist. `clouds.wgsl` reads `weather_read` instead of `weather_at`, for its last channel. *Joined on 24 December:* under trees few drops fall, dimmer; the ground stays drier, puddles mirror leaves, little snow gathers. All of it reads the map of what stands overhead.
 
 ## Walking on the moons
 
@@ -296,9 +298,15 @@ Asked on 24 December 2026: "the moons should all be viewable from the ground, yo
 
 **Not built.** Flying there: the way is a jump. The other three moons. The moon keeps half the memory for its ground, while the planet keeps what it has. Ground takes about twice as long to make as the planet's (31 ms for a patch, against 15).
 
-**Weak.** Crater walls throw no shadows; the lighting line's shadows of land should do that, once joined. The stars seen from a moon are not the same constellations as from the planet. Through the telescope the planet is a blurred portrait. Only seen in still pictures.
+Crater walls and hills throw shadows, by the lighting line's maps of the land; maps wider than a third of the moon are left out, as they would fold over.
+
+**Weak.** The stars seen from a moon are not the same constellations as from the planet. Through the telescope the planet is a blurred portrait. Only seen in still pictures.
 
 **For the planetary line:** `Planet` now holds a `Land`: plates, or a moon's. Nothing of the planet's land has changed. A green moon will need your plants on a second kind of land.
+
+## Joined with the lighting line
+
+24 December 2026: `lighting-joined` is in this branch. Two things of `shade.wgsl` changed by it: a map of the land now runs over into the next near its edge (`land_at`, `sky_share`), where before a seam showed across a crater's floor; and the map of what stands overhead may be read while shapes are placed. Rain cloud is closed, so that no star shines through a storm. Cost on the owner's PC: not measured.
 
 ## Order of work
 

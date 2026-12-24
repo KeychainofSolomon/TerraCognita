@@ -53,6 +53,17 @@ impl Lens {
     }
 }
 
+/// What drawing the scene does to the clock that measures the graphics card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Clock {
+    /// This is all there is: start and stop.
+    Alone,
+    /// Other passes follow; the last of them stops it.
+    Starts,
+    /// Other passes came before and started it.
+    Runs,
+}
+
 struct Buffers {
     size: (u32, u32),
     format: wgpu::TextureFormat,
@@ -88,11 +99,10 @@ impl SceneTarget {
         target: &wgpu::TextureView,
         size: (u32, u32),
     ) -> wgpu::RenderPass<'e> {
-        self.begin_as(gpu, encoder, target, size, self.format, true)
+        self.begin_as(gpu, encoder, target, size, self.format, Clock::Alone)
     }
 
-    /// The same for a target in another format. `alone` is false if more
-    /// passes follow that belong to the scene; the last must then stop the clock.
+    /// The same for a target in another format.
     pub(crate) fn begin_as<'e>(
         &mut self,
         gpu: &Gpu,
@@ -100,7 +110,7 @@ impl SceneTarget {
         target: &wgpu::TextureView,
         size: (u32, u32),
         format: wgpu::TextureFormat,
-        alone: bool,
+        clock: Clock,
     ) -> wgpu::RenderPass<'e> {
         let fits = |b: &Buffers| b.size == size && b.format == format;
         if !self.buffers.as_ref().is_some_and(fits) {
@@ -126,12 +136,10 @@ impl SceneTarget {
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: self.timer.as_ref().map(|t| {
-                if alone {
-                    t.pass_writes()
-                } else {
-                    t.begin_writes()
-                }
+            timestamp_writes: self.timer.as_ref().and_then(|t| match clock {
+                Clock::Alone => Some(t.pass_writes()),
+                Clock::Starts => Some(t.begin_writes()),
+                Clock::Runs => None,
             }),
             ..Default::default()
         })

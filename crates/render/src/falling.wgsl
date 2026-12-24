@@ -59,15 +59,17 @@ fn curtain(dir: vec3f, reach: f32) -> vec4f {
 
 // Ground where it rains: dark and wet, with puddles that mirror the sky.
 // Where it snows, a thin cover on what is flat.
-fn wet_ground(land: vec3f, still: vec3f, up: vec3f, flat: f32) -> vec3f {
+fn wet_ground(land: vec3f, rel: vec3f, still: vec3f, up: vec3f, flat: f32) -> vec3f {
     let falls = falls_at(up);
     if (falls <= 0.0) { return land; }
-    let wet = smoothstep(0.02, 0.30, falls) * (1.0 - snowy());
-    let lies = smoothstep(0.42, 0.62, falls * 0.95 + ground_blotches(still, 0.5) * 0.35) * snowy();
+    // Under trees it stays drier, and little snow comes down.
+    let open = overhead(rel, 4);
+    let wet = smoothstep(0.02, 0.30, falls) * (1.0 - snowy()) * mix(0.45, 1.0, open);
+    let lies = smoothstep(0.42, 0.62, falls * 0.95 + ground_blotches(still, 0.5) * 0.35) * snowy() * mix(0.15, 1.0, open);
     return mix(land * (1.0 - 0.42 * wet), vec3f(0.62, 0.66, 0.70), lies * (0.25 + 0.75 * flat) * 0.92);
 }
 
-fn puddles(color: vec3f, still: vec3f, up: vec3f, to_eye: vec3f, flat: f32, distance: f32) -> vec3f {
+fn puddles(color: vec3f, rel: vec3f, still: vec3f, up: vec3f, to_eye: vec3f, flat: f32, distance: f32) -> vec3f {
     let falls = falls_at(up);
     if (falls <= 0.0 || distance > 400.0) { return color; }
     let wet = smoothstep(0.10, 0.45, falls) * (1.0 - snowy());
@@ -83,8 +85,17 @@ fn puddles(color: vec3f, still: vec3f, up: vec3f, to_eye: vec3f, flat: f32, dist
     let ring = smoothstep(0.10, 0.0, abs(away - age * 0.55)) * (1.0 - age) * (1.0 - smoothstep(12.0, 40.0, distance));
     let slant = max(dot(up, to_eye), 0.04);
     let mirror = 0.08 + 0.80 * pow(1.0 - slant, 4.0);
-    let seen = grey_light(up, to_eye) * (1.3 + 1.2 * ring);
+    // Under trees a puddle mirrors leaves, not sky.
+    let open = overhead(rel, 6);
+    let seen = grey_light(up, to_eye) * (1.3 + 1.2 * ring) * mix(0.16, 1.0, open * open);
     return mix(color, mix(color * 0.55, seen, mirror), pool);
+}
+
+// Whether plants hang over a place.
+fn covered(rel: vec3f) -> bool {
+    let at = on_map(2, rel);
+    if (shades.which.y <= 0.0 || max(abs(at.x - 0.5), abs(at.y - 0.5)) > 0.49) { return false; }
+    return textureSampleCompareLevel(plant_maps, plant_test, at.xy, 2, at.z) < 0.5;
 }
 
 // ---- Drops and flakes near the eye.
@@ -124,6 +135,12 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
         let sway = g.ticks.x * 1.7 + r.x * 40.0;
         p += (g.cam_x.xyz * sin(sway) + g.cam_z.xyz * cos(sway * 0.8)) * 0.10;
     }
+    // Nothing falls where something stands overhead: the same map that
+    // darkens the ground under trees tells.
+    if (covered(p)) { return out; }
+    // Through a thin roof fewer come, and what light they catch is dimmer.
+    let open = overhead(p, 6);
+    if (more.z > 0.12 + open) { return out; }
     let far = length(p);
     // Gone before the edge of the box, and none in the eye itself.
     let shows = (1.0 - smoothstep(0.36, 0.50, far / box)) * smoothstep(0.5, mix(1.5, 3.5, snow), far);
@@ -150,7 +167,7 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     out.clip = g.view_proj * vec4f(p + side * half_wide * c.x + length_axis * c.y, 1.0);
     out.at = c;
     let faint = clamp(sqrt(real / half_wide) * 1.5, 0.25, 1.0);
-    out.color = vec4f(grey_light(up, -to_eye) * mix(2.3, 3.6, snow), shows * faint * mix(0.42, 0.95, snow));
+    out.color = vec4f(grey_light(up, -to_eye) * mix(2.3, 3.6, snow) * mix(0.20, 1.0, open), shows * faint * mix(0.42, 0.95, snow));
     out.snow = snow;
     return out;
 }

@@ -27,6 +27,7 @@
 //! A few shapes of each kind are made once; every plant is one of them,
 //! turned and scaled by its place.
 
+use crate::bark::{Bark, Skin};
 use crate::cube::PatchId;
 use crate::ground::{self, LAYERS, Pattern, Spread};
 use crate::patch::{PATCH_CELLS, SurfacePoint};
@@ -182,6 +183,8 @@ pub struct Kind {
     /// Its foliage, as a tint on the colour its cover has from far; and its bark.
     pub foliage: [f32; 3],
     pub bark: [f32; 3],
+    /// How that bark is built: its pattern, how large and how deep.
+    pub skin: Bark,
     /// Blossom: its colour, and the share of sprays in bloom.
     pub bloom: ([f32; 3], f32),
     /// Stems from one foot.
@@ -219,6 +222,7 @@ const TREE: Kind = Kind {
     hang: 0.0,
     foliage: [1.0, 1.0, 1.0],
     bark: [0.085, 0.068, 0.052],
+    skin: Bark::of(Skin::Furrowed, 0.85, 1.7, 0.9),
     bloom: ([0.0; 3], 0.0),
     stems: 1,
     stilts: false,
@@ -248,6 +252,7 @@ const HERB: Kind = Kind {
     crown: (0.6, 0.3, 0.55),
     leaf: Picture::Blades,
     reach: 0.2,
+    skin: Bark::NONE,
     ..TREE
 };
 const GRASS: Kind = Kind {
@@ -297,6 +302,7 @@ pub const KINDS: &[Kind] = &[
         spray: 5.0,
         foliage: [0.72, 0.92, 0.80],
         bark: [0.200, 0.078, 0.046],
+        skin: Bark::of(Skin::Fibrous, 2.6, 7.0, 1.0),
         ..TREE
     },
     // The most massive: to 85 m, with a trunk 8 m and more through, in
@@ -314,6 +320,7 @@ pub const KINDS: &[Kind] = &[
         spray: 5.5,
         foliage: [0.78, 0.95, 0.74],
         bark: [0.250, 0.098, 0.050],
+        skin: Bark::of(Skin::Fibrous, 4.2, 9.0, 1.0),
         ..TREE
     },
     // Scots pine and its like: cold or poor, rather dry ground. A bare
@@ -332,6 +339,10 @@ pub const KINDS: &[Kind] = &[
         spray: 2.0,
         foliage: [0.66, 0.88, 0.76],
         bark: [0.190, 0.098, 0.060],
+        skin: Bark {
+            young: Some([0.300, 0.135, 0.060]),
+            ..Bark::of(Skin::Plated, 0.95, 1.7, 1.0)
+        },
         ..TREE
     },
     // Spruce: the spire of the cold forest.
@@ -347,6 +358,7 @@ pub const KINDS: &[Kind] = &[
         spray: 3.4,
         foliage: [0.74, 0.90, 0.86],
         bark: [0.075, 0.060, 0.050],
+        skin: Bark::of(Skin::Plated, 0.55, 0.60, 0.85),
         ..TREE
     },
     // Willow: on low, wet ground. A short stout trunk and a wide crown of
@@ -366,6 +378,7 @@ pub const KINDS: &[Kind] = &[
         hang: 1.0,
         foliage: [0.95, 1.08, 0.86],
         bark: [0.100, 0.086, 0.066],
+        skin: Bark::of(Skin::Furrowed, 1.15, 2.0, 1.0),
         ..TREE
     },
     // Oak: the broad tree of temperate lowland. To 40 m, stout, with
@@ -379,6 +392,7 @@ pub const KINDS: &[Kind] = &[
         crown: (0.25, 0.21, 0.77),
         bend: 0.17,
         foliage: [0.90, 1.00, 0.74],
+        skin: Bark::of(Skin::Furrowed, 0.80, 1.2, 1.0),
         ..TREE
     },
     // Teak: monsoon forest. A tall straight grey trunk and very large leaves.
@@ -394,6 +408,7 @@ pub const KINDS: &[Kind] = &[
         spray: 2.8,
         foliage: [1.00, 1.05, 0.70],
         bark: [0.150, 0.128, 0.100],
+        skin: Bark::of(Skin::Fibrous, 0.60, 1.5, 0.40),
         ..TREE
     },
     // Yew: a small, very dark, very old tree under others. A stout
@@ -412,6 +427,10 @@ pub const KINDS: &[Kind] = &[
         spray: 2.0,
         foliage: [0.40, 0.54, 0.50],
         bark: [0.150, 0.070, 0.058],
+        skin: Bark {
+            young: Some([0.210, 0.085, 0.060]),
+            ..Bark::of(Skin::Fibrous, 1.10, 2.2, 0.75)
+        },
         ..TREE
     },
     // Royal poinciana, the flame tree: hot country with a dry season. Low,
@@ -430,6 +449,7 @@ pub const KINDS: &[Kind] = &[
         foliage: [0.95, 1.14, 0.62],
         bark: [0.140, 0.120, 0.100],
         bloom: ([0.560, 0.050, 0.020], 0.38),
+        skin: Bark::of(Skin::Fibrous, 0.70, 0.55, 0.22),
         ..TREE
     },
     // Red mangrove: in the tide of warm shores, on arching roots.
@@ -445,6 +465,7 @@ pub const KINDS: &[Kind] = &[
         foliage: [0.74, 0.95, 0.60],
         bark: [0.120, 0.090, 0.070],
         stilts: true,
+        skin: Bark::of(Skin::Plated, 0.60, 0.9, 0.45),
         ..TREE
     },
     // Wild service tree: scattered and rare among oaks, never in stands.
@@ -459,6 +480,7 @@ pub const KINDS: &[Kind] = &[
         crown: (0.20, 0.19, 0.80),
         foliage: [1.30, 0.92, 0.50],
         bark: [0.095, 0.080, 0.070],
+        skin: Bark::of(Skin::Plated, 0.55, 0.65, 0.80),
         ..TREE
     },
     // Elm: tall, its limbs rising and spreading like a fountain.
@@ -472,6 +494,7 @@ pub const KINDS: &[Kind] = &[
         crown: (0.24, 0.23, 0.78),
         bend: 0.09,
         foliage: [0.84, 1.00, 0.70],
+        skin: Bark::of(Skin::Furrowed, 0.95, 1.5, 0.95),
         ..TREE
     },
     // Ash: tall and airy, with a pale trunk and paired leaflets.
@@ -488,6 +511,7 @@ pub const KINDS: &[Kind] = &[
         spray: 2.4,
         foliage: [1.06, 1.10, 0.80],
         bark: [0.160, 0.150, 0.132],
+        skin: Bark::of(Skin::Furrowed, 0.62, 1.4, 0.70),
         ..TREE
     },
     // Hazel: a shrub of many stems under the trees.
@@ -503,6 +527,7 @@ pub const KINDS: &[Kind] = &[
         spray: 1.5,
         foliage: [1.00, 1.10, 0.70],
         stems: 4,
+        skin: Bark::of(Skin::Fibrous, 0.40, 0.45, 0.22),
         ..TREE
     },
     // A dead tree, of any kind: now and then, wherever trees stand.
@@ -516,6 +541,7 @@ pub const KINDS: &[Kind] = &[
         bend: 0.16,
         bark: [0.110, 0.100, 0.090],
         bare: true,
+        skin: Bark::of(Skin::Fibrous, 0.90, 3.0, 0.85),
         ..TREE
     },
     Kind {
@@ -719,6 +745,7 @@ pub const KINDS: &[Kind] = &[
         foliage: [0.7, 0.95, 0.6],
         bark: [0.07, 0.05, 0.035],
         reach: 0.5,
+        skin: Bark::of(Skin::Plated, 0.35, 0.30, 1.0),
         ..FERN
     },
     // ---- Flowers of the woods and their edges.
@@ -1085,6 +1112,7 @@ pub const KINDS: &[Kind] = &[
         slender: 24.0,
         foliage: [0.7, 0.95, 0.55],
         reach: 0.5,
+        skin: Bark::of(Skin::Furrowed, 0.85, 1.5, 0.8),
         ..HERB
     },
     // ---- The marsh: in its pools and on their banks.
@@ -1143,6 +1171,7 @@ pub const KINDS: &[Kind] = &[
         bark: [0.045, 0.040, 0.034],
         foliage: [0.7, 0.95, 0.5],
         reach: 0.5,
+        skin: Bark::of(Skin::Fibrous, 0.90, 2.4, 1.0),
         ..HERB
     },
     Kind {
@@ -1156,6 +1185,7 @@ pub const KINDS: &[Kind] = &[
         bend: 0.14,
         bark: [0.10, 0.095, 0.085],
         bare: true,
+        skin: Bark::of(Skin::Fibrous, 0.80, 3.0, 0.9),
         ..TREE
     },
     Kind {
@@ -1170,6 +1200,7 @@ pub const KINDS: &[Kind] = &[
         spray: 1.6,
         foliage: [0.8, 0.95, 0.75],
         bark: [0.06, 0.055, 0.05],
+        skin: Bark::of(Skin::Plated, 0.50, 0.70, 0.60),
         ..TREE
     },
     Kind {
@@ -1187,6 +1218,7 @@ pub const KINDS: &[Kind] = &[
         hang: 0.3,
         foliage: [0.9, 1.0, 0.7],
         bark: [0.10, 0.07, 0.055],
+        skin: Bark::of(Skin::Fibrous, 1.30, 4.0, 0.85),
         ..TREE
     },
 ];
@@ -1195,12 +1227,14 @@ pub const KINDS: &[Kind] = &[
 #[derive(Clone, Copy, Debug)]
 pub struct Corner {
     pub at: [f32; 3],
-    /// 0: wood. From 1 to 2: a solid mass. From 3 to 4: a card of foliage,
+    /// Below 0.5: wood; tenths say which bark, the rest how deep (see
+    /// `bark.rs`). From 1 to 2: a solid mass. From 3 to 4: a card of foliage,
     /// cut out by the leaf texture. From 5 to 6: a card of blossom. From 7
     /// to 8: a card of a climber, there only on plants that carry one. The
     /// fraction tells one from the next.
     pub part: f32,
-    /// Where in the leaf texture, for a card.
+    /// Where in the leaf texture, for a card; on wood, where in the picture
+    /// of its bark, which repeats.
     pub on_card: [f32; 2],
     /// Wood and blossom: its colour; below zero, the colour of its ground.
     /// Foliage: a tint on the colour its cover has from far.
@@ -1213,6 +1247,69 @@ pub struct Shape {
     pub triangles: Vec<u16>,
     /// The tint that corners get as they are made.
     tint: [f32; 3],
+    /// The bark that wood gets as it is made.
+    skin: Wood,
+}
+
+/// How bark lies on a shape that is one unit tall.
+#[derive(Clone, Copy, Debug)]
+struct Wood {
+    bark: Bark,
+    /// Metres to the unit, and half the thickness of a grown trunk, in units.
+    metres: f32,
+    stout: f32,
+}
+
+impl Default for Wood {
+    fn default() -> Self {
+        Self {
+            bark: Bark::NONE,
+            metres: 1.0,
+            stout: 1.0,
+        }
+    }
+}
+
+impl Wood {
+    fn of(kind: &Kind) -> Self {
+        Self {
+            bark: kind.skin,
+            // Most trees stand at about four fifths of the tallest.
+            metres: kind.tallest * 0.8,
+            stout: 0.5 / kind.slender,
+        }
+    }
+
+    /// How often the picture goes around a limb: a whole number, or it
+    /// would not close.
+    fn around(&self, thick: f32) -> f32 {
+        let girth = std::f32::consts::TAU * thick * self.metres;
+        (girth / self.bark.wide).round().max(1.0)
+    }
+
+    /// How far the picture runs along a length, for a limb it goes around so
+    /// often: on thin limbs its figures are smaller, as on young wood.
+    fn along(&self, length: f32, thick: f32) -> f32 {
+        let girth = std::f32::consts::TAU * thick * self.metres;
+        let size = (girth / self.around(thick) / self.bark.wide).min(1.0);
+        length * self.metres / (self.bark.long * size.max(0.05))
+    }
+
+    /// What a corner of wood carries: old, thick wood is torn deep, young
+    /// limbs are nearly smooth.
+    fn part(&self, thick: f32) -> f32 {
+        self.bark
+            .packed((thick / self.stout).sqrt().clamp(0.25, 1.0))
+    }
+
+    /// Its colour at a height, where the kind's bark changes with age.
+    fn tint(&self, old: [f32; 3], height: f32) -> [f32; 3] {
+        let Some(young) = self.bark.young else {
+            return old;
+        };
+        let t = ((height - 0.28) / 0.30).clamp(0.0, 1.0);
+        std::array::from_fn(|c| old[c] + (young[c] - old[c]) * t)
+    }
 }
 
 /// A variant of a kind in its two forms: the full plant for near, and a
@@ -1293,6 +1390,45 @@ impl Shape {
         }
     }
 
+    /// An empty shape of this kind's wood.
+    fn wooden(kind: &Kind) -> Self {
+        Self {
+            tint: kind.bark,
+            skin: Wood::of(kind),
+            ..Self::default()
+        }
+    }
+
+    /// A ring of corners around a limb. The first stands twice, where the
+    /// picture of the bark begins and ends.
+    #[allow(clippy::too_many_arguments)]
+    fn ring(
+        &mut self,
+        at: Vec3,
+        along: Vec3,
+        side: Vec3,
+        thick: f32,
+        sides: u16,
+        around: f32,
+        up: f32,
+    ) -> Vec<u16> {
+        let part = self.skin.part(thick);
+        let tint = self.skin.tint(self.tint, at.y);
+        (0..=sides)
+            .map(|n| {
+                let turn = f32::from(n) / f32::from(sides);
+                let out = Quat::from_axis_angle(along, std::f32::consts::TAU * turn) * side;
+                let corner = self.corner(at + out * thick, part);
+                let made = self.corners.last_mut().expect("made just now");
+                made.on_card = [turn * around, up];
+                if tint[0] >= 0.0 {
+                    made.tint = tint;
+                }
+                corner
+            })
+            .collect()
+    }
+
     fn corner(&mut self, at: Vec3, part: f32) -> u16 {
         self.corners.push(Corner {
             at: at.to_array(),
@@ -1316,32 +1452,27 @@ impl Shape {
 
     /// A piece of stem from `a` to `b`, so thick at either end. A thickness
     /// of nothing at `b` closes it to a point.
-    fn stem(&mut self, a: Vec3, b: Vec3, thick: (f32, f32), sides: u16, part: f32) {
+    fn stem(&mut self, a: Vec3, b: Vec3, thick: (f32, f32), sides: u16) {
         let along = (b - a).normalize_or(Vec3::Y);
         let side = along.any_orthonormal_vector();
-        let ring = |shape: &mut Shape, at: Vec3, r: f32| -> Vec<u16> {
-            (0..sides)
-                .map(|k| {
-                    let angle = std::f32::consts::TAU * f32::from(k) / f32::from(sides);
-                    let out = Quat::from_axis_angle(along, angle) * side;
-                    shape.corner(at + out * r, part)
-                })
-                .collect()
-        };
-        let low = ring(self, a, thick.0);
+        let middle = (thick.0 + thick.1) * 0.5;
+        let around = self.skin.around(middle);
+        let start = self.skin.along(a.y, middle);
+        let end = start + self.skin.along((b - a).length(), middle);
+        let low = self.ring(a, along, side, thick.0, sides, around, start);
         let inside = (a + b) * 0.5;
         if thick.1 <= 0.0 {
+            let part = self.skin.part(0.0);
             let tip = self.corner(b, part);
             for k in 0..sides as usize {
-                self.triangle(low[k], low[(k + 1) % sides as usize], tip, inside);
+                self.triangle(low[k], low[k + 1], tip, inside);
             }
             return;
         }
-        let high = ring(self, b, thick.1);
+        let high = self.ring(b, along, side, thick.1, sides, around, end);
         for k in 0..sides as usize {
-            let next = (k + 1) % sides as usize;
-            self.triangle(low[k], low[next], high[next], inside);
-            self.triangle(low[k], high[next], high[k], inside);
+            self.triangle(low[k], low[k + 1], high[k + 1], inside);
+            self.triangle(low[k], high[k + 1], high[k], inside);
         }
     }
 
@@ -1351,25 +1482,24 @@ impl Shape {
     fn limb(&mut self, places: &[(Vec3, f32)], sides: u16) {
         let mut side = Vec3::X;
         let mut last: Vec<u16> = Vec::new();
+        // The picture goes around as often as fits the limb's middle. Where
+        // the limb is thicker its figures are wider, as on a real foot.
+        let middle = places[places.len() / 2].1;
+        let around = self.skin.around(middle);
+        let mut up = self.skin.along(places[0].0.y, middle);
         for k in 0..places.len() {
             let before = places[k.saturating_sub(1)].0;
             let after = places[(k + 1).min(places.len() - 1)].0;
             let along = (after - before).normalize_or(Vec3::Y);
             side = (side - along * side.dot(along)).normalize_or(along.any_orthonormal_vector());
             let (at, thick) = places[k];
-            let ring: Vec<u16> = (0..sides)
-                .map(|n| {
-                    let angle = std::f32::consts::TAU * f32::from(n) / f32::from(sides);
-                    let out = Quat::from_axis_angle(along, angle) * side;
-                    self.corner(at + out * thick, 0.0)
-                })
-                .collect();
+            up += self.skin.along((at - before).length(), middle);
+            let ring = self.ring(at, along, side, thick, sides, around, up);
             if !last.is_empty() {
                 let inside = (at + places[k - 1].0) * 0.5;
                 for n in 0..sides as usize {
-                    let next = (n + 1) % sides as usize;
-                    self.triangle(last[n], last[next], ring[next], inside);
-                    self.triangle(last[n], ring[next], ring[n], inside);
+                    self.triangle(last[n], last[n + 1], ring[n + 1], inside);
+                    self.triangle(last[n], ring[n + 1], ring[n], inside);
                 }
             }
             last = ring;
@@ -1553,8 +1683,8 @@ fn colonise(habit: &Habit, dice: &mut Dice) -> Vec<Joint> {
 /// One stem of a tree that is grown, in full and simplified.
 fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     let joints = colonise(habit, dice);
-    let mut full = Shape::tinted(kind.bark);
-    let mut simple = Shape::tinted(kind.bark);
+    let mut full = Shape::wooden(kind);
+    let mut simple = Shape::wooden(kind);
     // The foot of a tree spreads into its roots.
     let flare = |at: Vec3| 1.0 + 1.0 * (-at.y / 0.022).exp();
     let thinnest = habit.stout * habit.twigs;
@@ -1569,13 +1699,12 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     }
     let half = joints[fork / 2];
     let foot = joints[0].thick * 1.8;
-    simple.stem(Vec3::ZERO, half.at, (foot, half.thick), 4, 0.0);
+    simple.stem(Vec3::ZERO, half.at, (foot, half.thick), 4);
     simple.stem(
         half.at,
         joints[fork].at,
         (half.thick, joints[fork].thick),
         4,
-        0.0,
     );
     // Limbs: from each fork to the next, one unbroken skin, with a ring
     // of corners wherever it bends and at least at every third joint.
@@ -1754,8 +1883,8 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
 /// A tree of one straight stem with whorls of boughs that are shorter
 /// and rise more towards the top.
 fn whorled(kind: &Kind, dice: &mut Dice) -> (Shape, Shape) {
-    let mut full = Shape::tinted(kind.bark);
-    let mut simple = Shape::tinted(kind.bark);
+    let mut full = Shape::wooden(kind);
+    let mut simple = Shape::wooden(kind);
     let lean = Vec3::new(dice.between(-0.03, 0.03), 0.0, dice.between(-0.03, 0.03));
     let at = |h: f32| Vec3::Y * h + lean * h * h;
     let thick = 0.5 / kind.slender * dice.between(0.9, 1.1);
@@ -1826,8 +1955,8 @@ fn cap(dice: &mut Dice) -> (Shape, Shape) {
     let neck = Vec3::new(0.0, 0.42, 0.0) + lean * 0.5;
     let head = Vec3::new(0.0, 0.78, 0.0) + lean;
     let thick = dice.between(0.045, 0.07);
-    shape.stem(Vec3::ZERO, neck, (thick * 1.5, thick), 5, 0.0);
-    shape.stem(neck, head, (thick, thick * 0.9), 5, 0.0);
+    shape.stem(Vec3::ZERO, neck, (thick * 1.5, thick), 5);
+    shape.stem(neck, head, (thick, thick * 0.9), 5);
     // The dome, as three rings and a crown.
     let wide = dice.between(0.36, 0.52);
     let part = 1.0 + dice.roll() * 0.99;
@@ -1871,15 +2000,14 @@ fn cap(dice: &mut Dice) -> (Shape, Shape) {
     }
     // From further off: a stem and a pointed hat.
     let mut simple = Shape::tinted(stem_ink);
-    simple.stem(Vec3::ZERO, head, (thick * 1.4, thick), 3, 0.0);
+    simple.stem(Vec3::ZERO, head, (thick * 1.4, thick), 3);
     simple.tint = [1.0; 3];
-    simple.stem(
-        head - Vec3::Y * 0.05,
-        head + Vec3::Y * 0.22,
-        (wide, 0.0),
-        6,
-        1.5,
-    );
+    let first = simple.corners.len();
+    simple.stem(head - Vec3::Y * 0.05, head + Vec3::Y * 0.22, (wide, 0.0), 6);
+    // The dome is a solid mass, not wood.
+    simple.corners[first..]
+        .iter_mut()
+        .for_each(|c| c.part = 1.5);
     (shape, simple)
 }
 
@@ -1925,10 +2053,10 @@ fn tuft(kind: &Kind, dice: &mut Dice) -> Shape {
 /// Fronds out of one heart, which sits on the ground or on a stem.
 fn rosette(kind: &Kind, dice: &mut Dice) -> Shape {
     let (wide, _, heart) = kind.crown;
-    let mut shape = Shape::tinted(kind.bark);
+    let mut shape = Shape::wooden(kind);
     let top = Vec3::Y * heart;
     if heart > 0.05 {
-        shape.stem(Vec3::ZERO, top, (0.035, 0.028), 5, 0.0);
+        shape.stem(Vec3::ZERO, top, (0.035, 0.028), 5);
     }
     shape.tint = kind.foliage;
     let fronds = 7;
@@ -1951,14 +2079,14 @@ fn rosette(kind: &Kind, dice: &mut Dice) -> Shape {
 fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
     let wide = kind.crown.0;
     let size = (kind.spray / kind.tallest).min(0.8);
-    let mut shape = Shape::tinted(kind.bark);
+    let mut shape = Shape::wooden(kind);
     let first = dice.between(0.0, std::f32::consts::TAU);
     let stems = if full { kind.stems } else { 1 };
     for k in 0..stems {
         let turn = first + std::f32::consts::TAU * f32::from(k) / f32::from(stems);
         let lean = if kind.stems > 1 { wide * 0.45 } else { 0.0 };
         let top = Vec3::new(turn.cos() * lean, 0.55, turn.sin() * lean);
-        shape.stem(Vec3::ZERO, top, (0.03, 0.014), 3, 0.0);
+        shape.stem(Vec3::ZERO, top, (0.03, 0.014), 3);
     }
     let cards = if full { 8 } else { 3 };
     for k in 0..cards {
@@ -2050,7 +2178,7 @@ fn pad(kind: &Kind, dice: &mut Dice) -> Shape {
 /// Canes that rise together from one foot and lean apart, leafy above.
 fn cane(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
     let wide = kind.crown.0;
-    let mut shape = Shape::tinted(kind.bark);
+    let mut shape = Shape::wooden(kind);
     let canes = if full { kind.stems } else { 2 };
     for k in 0..canes {
         let turn = 2.4 * f32::from(k) + dice.between(-0.3, 0.3);
@@ -2082,7 +2210,7 @@ fn cane(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
 
 /// A trunk that lies, one unit long, with moss on it.
 fn log(kind: &Kind, dice: &mut Dice) -> Shape {
-    let mut shape = Shape::tinted(kind.bark);
+    let mut shape = Shape::wooden(kind);
     let thick = 0.5 / kind.slender;
     let sag = dice.between(-0.3, 0.3) * thick;
     shape.limb(
@@ -2100,7 +2228,6 @@ fn log(kind: &Kind, dice: &mut Dice) -> Shape {
         foot + Vec3::new(0.05, thick * 2.5, thick * dice.between(-1.5, 1.5)),
         (thick * 0.35, thick * 0.2),
         3,
-        0.0,
     );
     shape.tint = kind.foliage;
     let at = dice.between(-0.4, 0.0);
@@ -3262,7 +3389,7 @@ mod tests {
                     kind.name
                 );
                 // Trees have wood.
-                let wood = shape.corners.iter().any(|c| c.part == 0.0);
+                let wood = shape.corners.iter().any(|c| c.part < 0.5);
                 assert!(wood || small, "{}", kind.name);
                 assert!(
                     shape

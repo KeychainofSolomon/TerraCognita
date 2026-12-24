@@ -356,12 +356,15 @@ fn moon_land(in: Ground, up: vec3f, to_eye: vec3f, distance: f32) -> vec3f {
     let slant = max(dot(n, to_eye), 0.0);
     // Dust throws light back the way it came.
     let dusty = sun_up * 1.5 / (sun_up + slant + 0.10);
-    var light = (vec3f(2.3, 2.2, 2.0) * shadow.x + vec3f(0.30, 0.055, 0.02) * shadow.y) * dusty;
+    var lamps: SeaLight;
+    lamps.sun = (vec3f(2.3, 2.2, 2.0) * shadow.x + vec3f(0.30, 0.055, 0.02) * shadow.y) * dusty;
     // The planet's light, blue and soft, and the stars'.
-    light += vec3f(0.060, 0.082, 0.115) * g.moon.w * max(dot(n, g.moon.xyz), 0.0);
+    lamps.moon = vec3f(0.060, 0.082, 0.115) * g.moon.w * max(dot(n, g.moon.xyz), 0.0);
     // A little of the lit ground's light falls into its shadows.
-    light += vec3f(0.020, 0.019, 0.018) * risen * shadow.x + vec3f(0.006, 0.007, 0.010);
-    return ground * light;
+    lamps.base = vec3f(0.020, 0.019, 0.018) * risen * shadow.x + vec3f(0.006, 0.007, 0.010);
+    // Crater walls and hills stand in the way of all three. See shade.wgsl.
+    let light = shaded(lamps, in.rel, in.height, n, false, false);
+    return ground * (light.sun + light.moon + light.base);
 }
 
 // All moons along a line of sight, the nearer ones in front.
