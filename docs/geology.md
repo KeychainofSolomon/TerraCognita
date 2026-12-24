@@ -25,6 +25,8 @@ By the window of the astronomical line, on the branch `volcanism`. Nothing built
 
 **Rock that overhangs, towers, layers:** asked by the owner with fifteen pictures, since "there's no 'curvature' possible in the landscape". A proposal is in `docs/research/stone-that-curls.md`: rock in layers as the one cause, and the ground turned upright where a height map cannot hold the shape, with no models set on top. It reaches into step 5 and is for the owner and the planetary line to place.
 
+**Ground that slides:** asked by the owner, "supported by the map rather than tacked-on". A proposal is in `docs/research/ground-that-slides.md`: slides as the fast end of erosion, resting on two things the map lacks and lava needs as well, the depth of loose cover and a dated list of changes to the ground.
+
 **Found on the way, about step 2a:** a check of the continents as they stand, section 11 of that page. Six flaws; the panes that show on the sea floor at plate edges lie in `plates.rs` and would be mended with this step.
 
 ## Step 1: where water goes
