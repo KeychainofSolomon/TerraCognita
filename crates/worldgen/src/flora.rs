@@ -2547,7 +2547,8 @@ fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
     let mut shape = Shape::tinted(kind.bark);
     let first = dice.between(0.0, std::f32::consts::TAU);
     let stems = if full { kind.stems } else { 1 };
-    let mut tops: Vec<Vec3> = Vec::new();
+    // Each stem as the line it follows: foot, bow, tip.
+    let mut lines: Vec<[Vec3; 3]> = Vec::new();
     for k in 0..stems {
         let turn = first + std::f32::consts::TAU * f32::from(k) / f32::from(stems);
         let lean = if kind.stems > 1 { wide * 0.45 } else { 0.0 };
@@ -2559,15 +2560,16 @@ fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
             * top.length()
             * kind.bend
             * dice.between(-0.9, 0.9);
+        let bow = top * 0.5 + aside + Vec3::Y * 0.04;
         shape.limb(
             &[
                 (Vec3::ZERO, thick),
-                (top * 0.5 + aside + Vec3::Y * 0.04, thick * 0.75),
+                (bow, thick * 0.75),
                 (top, thick * 0.47),
             ],
             3,
         );
-        tops.push(top);
+        lines.push([Vec3::ZERO, bow, top]);
     }
     let cards = if full { 8 } else { 3 };
     for k in 0..cards {
@@ -2576,18 +2578,14 @@ fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
         let lift = (k as f32 + 0.5) / cards as f32;
         let out = Vec3::new(turn.cos(), 0.0, turn.sin());
         let heading = (out * (1.0 - 0.8 * lift) + Vec3::Y * (0.35 + lift)).normalize();
-        let at = out * wide * (1.0 - lift) * 0.55 + Vec3::Y * (0.22 + 0.36 * lift);
-        // A leaf sits on a stem: one that would hang in the air is moved
-        // to the nearest.
-        let nearest = tops
-            .iter()
-            .map(|top| *top * (at.dot(*top) / top.length_squared()).clamp(0.0, 1.0))
-            .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
-            .unwrap_or(at);
-        let at = if nearest.distance(at) > size * 0.5 {
-            nearest + (at - nearest).normalize_or_zero() * size * 0.3
+        // A leaf sits on a stem: each in turn on one of them, at a point
+        // along that stem's own line, the lower leaves lower.
+        let [foot, bow, tip] = lines[k % lines.len()];
+        let along = 0.45 + 0.55 * lift;
+        let at = if along < 0.5 {
+            foot.lerp(bow, along * 2.0)
         } else {
-            at
+            bow.lerp(tip, along * 2.0 - 1.0)
         };
         let across = out.cross(Vec3::Y) * size * 1.1;
         shape.tint = kind.foliage;
@@ -4076,33 +4074,48 @@ mod tests {
             .iter()
             .find(|k| k.build == Build::Bush)
             .expect("a bush");
-        for (wide, stems) in [(0.3, 5u8), (0.9, 2), (1.4, 1), (0.6, 3)] {
+        for (wide, stems, bend, spray) in [
+            (0.3, 5u8, 0.1, 1.0),
+            (0.9, 2, 0.3, 1.0),
+            (1.4, 1, 0.3, 3.0),
+            (0.6, 3, 0.0, 0.3),
+        ] {
             let mut kind = *from;
             kind.crown.0 = wide;
             kind.stems = stems;
+            kind.bend = bend;
+            kind.spray = kind.tallest * spray * 0.3;
             let shape = bush(&kind, true, &mut Dice(7));
+            // A stem is three rings of three corners: foot, bow, tip.
             let wood = usize::from(stems) * 9;
-            let tops: Vec<Vec3> = (0..usize::from(stems))
-                .map(|k| {
-                    (6..9)
-                        .map(|n| Vec3::from(shape.corners[k * 9 + n].at))
-                        .sum::<Vec3>()
-                        / 3.0
-                })
-                .collect();
+            let ring = |k: usize, n: usize| {
+                (0..3)
+                    .map(|c| Vec3::from(shape.corners[k * 9 + n * 3 + c].at))
+                    .sum::<Vec3>()
+                    / 3.0
+            };
+            let to_line = |p: Vec3, a: Vec3, b: Vec3| {
+                let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+                p.distance(a.lerp(b, t))
+            };
             for card in shape.corners[wood..].chunks_exact(4) {
-                let (a, b) = (Vec3::from(card[0].at), Vec3::from(card[1].at));
-                let foot = (a + b) * 0.5;
-                let off = tops
-                    .iter()
-                    .map(|t| {
-                        foot.distance(*t * (foot.dot(*t) / t.length_squared()).clamp(0.0, 1.0))
+                if card[0].part >= 5.0 {
+                    // A blossom rides on the leaf before it.
+                    continue;
+                }
+                let foot = (Vec3::from(card[0].at) + Vec3::from(card[1].at)) * 0.5;
+                let off = (0..usize::from(stems))
+                    .map(|k| {
+                        to_line(foot, ring(k, 0), ring(k, 1)).min(to_line(
+                            foot,
+                            ring(k, 1),
+                            ring(k, 2),
+                        ))
                     })
                     .fold(f32::MAX, f32::min);
                 assert!(
-                    off <= a.distance(b),
-                    "crown {wide}, {stems} stems: a leaf {off} from its stem, {} wide",
-                    a.distance(b)
+                    off < 0.01,
+                    "crown {wide}, {stems} stems, bend {bend}: a leaf {off} from its stem"
                 );
             }
         }

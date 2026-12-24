@@ -2,6 +2,43 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## A check of the ladder: what comes after what
+
+The owner on 24 December 2026: "do a congruence and hierarchy check for
+steps, we need this to be foolproof from earliest to most complex". Done
+as a page, `docs/plant-ladder.md`. Its verdict: not foolproof. The list of
+ten inventions is still the first sandbox's, with rungs missing (pipes for
+water, spores, a leaf, keeping the young), rungs out of order (forking
+needs wood; grass can come third), and things that are not rungs (whorls,
+climbing). Three kinds of change still leap though the test passes: the
+picture at the borders where a build is read off, odd roots and trunks,
+and every fungus. The page sets down a ladder of fourteen rungs, seven
+tests that would hold it, and the order of work set right. Nothing built.
+
+## Leaves of a bush, a second time
+
+The owner on 24 December 2026, on the picture of 0.28.0: "leaves dont map
+onto branches again ... like with nu-ris".
+
+**Why the first mending did not hold.** It let a leaf lie up to half its
+own size from a stem, measured to the straight line from foot to tip. Two
+later changes opened that gap: stems now bow away from that line, and in
+the rebuilt lab a spray of leaves grows with the plant, so "half its size"
+became a quarter of the bush's height.
+
+**Change, written before building.** A leaf of a bush is no longer placed
+in the air and then pulled towards a stem. It is placed **on** a stem: each
+in turn on one of the stems, at a point along the stem's own bowed line,
+the lower leaves lower. Nothing is measured against a straight line any
+more. No triangles added. The test asks that every leaf's foot lies on a
+stem's line, not near it.
+
+**Result (0.28.1).** Built so. The same run as in the picture the owner
+marked (seed 1, 260 million years) was drawn again here: the leaves of
+Nu-ris, Nu-naes, Le-rou and Le-sas now grow from their stems. Lints
+clean, every test passes, the self-test finishes. All thirteen of the
+world's bushes change by this and have not been seen in the world.
+
 ## 0.28.0: step 1 of the rebuilt land lab: a child is its parent, a little changed
 
 Built as the plan below has it, on 24 December 2026.
