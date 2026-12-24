@@ -2,6 +2,17 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## One tree of life: a note to the ocean line
+
+The owner on 24 December 2026: a fourth line makes life in the oceans, and
+"i want an original seed lifeform from which all this spawns"; then "note
+it on github so it can read". `docs/life.md` says what the plant line has
+today and what of it is made up (a green mat that comes ashore, and a
+separate founder for fungi), how a kind is written down, and six things
+asked of the ocean line. `docs/working-together.md` names the fourth line.
+The stalks, leaves, petals and ways of spreading the owner asked for are
+held back until it answers. No code changed.
+
 ## The page on working together, rewritten
 
 The owner on 24 December 2026, after asking who should be doing what: "yes rework it". `docs/working-together.md` described two lines and said the astronomical one draws nothing. It now describes three, with the files of each, the places where they meet (seasons, weather on plants, what fell, plants on moons, shade, bark, gravity), how a branch is joined into `main`, and the state of every branch today. The decisions on the sky are kept below it as first written, with a note that `docs/astronomy.md` is the newer word. No code changed.
