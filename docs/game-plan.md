@@ -25,7 +25,7 @@ the first changed. Three questions settle it:
 3. **Does it only add a term, a part, or a place?** Then it can wait, and
    comes in the order life or the land came to it.
 
-## Where things stand (0.30.0, 24 December 2026)
+## Where things stand (0.31.0, 24 December 2026)
 
 | | State |
 |---|---|
@@ -33,6 +33,8 @@ the first changed. Three questions settle it:
 | Plants in the world | 69 kinds made by hand, grown by `flora.rs`; not yet from evolution |
 | The land lab | In the program. A plant is numbers that slide (0.28.0); its leaf is 28 numbers of its own (0.29.0). What a body earns is one reckoning, light has no edge, and a line slides in place (0.30.0). Fungi still leap |
 | Known faults of the lab | Traits that cost nothing pile up; trees are low and come and go; one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
+| What a thing is to eat | Every kind in the lab carries its chemistry, which descends with a cost and a use; what eating, touching or breathing by it does is reckoned when asked and not known until met (0.31.0, `fare.rs`, for all kingdoms). Nothing in the world can be eaten yet |
+| Fungi | The old model: thirteen forms from a list, leaps, flat colours, no surface. Looked into in `research/fungi.md` |
 | The sea lab (ocean line) | Slides in place; reads the world's ages; has senses for animals. On its own branch |
 
 ## Part one: life on land
@@ -69,6 +71,25 @@ Several uses need something the lab does not have yet (wind for the
 tearing of broad leaves, an eater for spines). Those parts get their cost
 now and their use when stage 3 or stage 8 brings the cause; until then they
 stay small, which is right.
+
+### Fungi, moved up
+
+The owner on 24 December 2026: "fungi should be addressed." They were
+stage 4.4; they are now a line of steps of their own, worked beside stage
+2, in the order `research/fungi.md` gives and for the reason this plan
+gives everywhere: what a thing is made of comes before what is drawn on
+it.
+
+| # | Step |
+|---|---|
+| F1 | The fruit as numbers that slide; the fungus's reckoning as one question, every part with its cost and its one use (more spores, carried further); a line slides in place and parts |
+| F2 | The fungi's ladder as rungs: crust, shelf or club, cap on a stalk, an underside of gills, tubes or teeth, and only then a closed ball |
+| F3 | One routine that grows any fruit from its numbers and gives every corner its place on a picture: round the middle and out from it on a cap, round and along on a stalk |
+| F4 | Surfaces from the ocean line's framework of patterns, once it stands on `main`: a skin for the cap, one for the stalk, one for the underside |
+| F5 | Colour as numbers that descend; the list of fifteen named colours removed |
+
+**Next to be built: F1, then stage 2.2.** Say so if the leaf's costs are
+to come first.
 
 ### Stage 3. The place, through one door
 
@@ -159,6 +180,7 @@ important part."
 
 | # | Step | With |
 |---|---|---|
+| 9.0 | **Done (0.31.0):** what a kind is to one who eats it, touches it or breathes by it, from chemistry that descends; hidden until met. `fare.rs`, shared with the ocean line | |
 | 9.1 | For every site and kind: what there is to eat (leaf, stem, wood, root, litter, dead wood, flower, nectar, seed, fruit), how much, how good, how guarded | Proposed in `life.md` |
 | 9.2 | How a plant shows to a sense: seen, smelled, tasted, touched | The ocean line's senses |
 | 9.3 | Eaters in place of the one number. Their feeding is the pressure that gives spines, poison and toughness their use | Ocean line, when animals come ashore |
@@ -178,6 +200,7 @@ run that breaks one is looked at. None is ever a cause.
 | 11.2 | The lab's strip gives way to the planet's real places: its climates, its coasts, its islands, its drift of continents |
 | 11.3 | In the running world nothing evolves. Seasons, wind on plants and what the weather does are the running world's, with the astronomical line |
 | 11.4 | Forests as dense and dark as they should be |
+| 11.4b | Eating, touching and breathing as things the walker does, and what they do to the walker; what the walker has learnt kept with the world | 
 | 11.5 | Measured: making a world must stay within what was agreed, and a rider must not outrun the ground |
 
 ## Part two: the ground
@@ -213,7 +236,7 @@ for it.
 | From | To | What |
 |---|---|---|
 | Plant | Ocean | The year plants cover the land (1.5). The record of what there is to eat (9.1) |
-| Ocean | Plant | `Ages` on `main`. The first act and its founders. Patterns. An answer on the food record |
+| Ocean | Plant | `Ages` on `main`. The first act and its founders. `pattern.rs` on `main`, with the four things fungi ask of it. An answer on the food record. Its kingdoms' numbers for `fare::Known` |
 | Astronomical | Plant | Each world's pull. The year at a place. What falls, dated. Light and its colours |
 | Plant | Astronomical | Nothing asked yet |
 

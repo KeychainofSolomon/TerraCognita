@@ -134,9 +134,18 @@ Built as planned, with two changes made while building:
 | The checker; the world's tests | Clean; 83 passed |
 | The windowed self-test | Finished |
 
-**Not checked when pushed:** the lab's window with the new buttons had not
-been run; the program's long planet test was still running. Added below
-when done.
+**Not checked when pushed, and checked since:** the lab's window was run
+at 300 million years with every other kind tried. It shows, under each
+kind, three buttons and what is known: "not eaten yet · not touched yet ·
+not stood by yet" until tried, then for instance "nourishing, but it
+sickens · harmless to touch · its air is clean". The program's long planet
+test passed. On a software renderer only.
+
+**What the fungi page of the window shows**, looked at for this step: flat
+colours with no surface; a brown ball 1.2 m across, a cap on a stalk 4.8 m
+tall and a column of 7.8 m beside fingers of 56 cm; and no kind on the
+page older than two million years, because fungi are still born as leaps
+and replaced as fast. The owner's reading of them was right.
 
 **Weak points.**
 
