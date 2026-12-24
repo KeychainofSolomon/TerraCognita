@@ -29,6 +29,8 @@ By the window of the astronomical line, on the branch `volcanism`. Nothing built
 
 **A wish for step 6 (plates through time):** the owner on 24 December 2026: "it would be cool to be able to see the continents moving during the generation phase". Once the world can be asked for any date, that is a coarse globe drawn at a row of dates while the world is being made. It is not possible before, since today the making reckons the finished world directly and has no earlier states to show.
 
+**Fire meets water:** asked by the owner, who wants it in the game and true to the science. `docs/research/fire-meets-water.md`: how lava builds land into the sea and islands from below, how the ground tears in quakes and over rising melt, when water on melt is quiet and when it bursts, what to leave room for in a later water system, and how biomes follow. It adds no machinery of its own; it slots into the steps of the other three pages.
+
 **Found on the way, about step 2a:** a check of the continents as they stand, section 11 of that page. Six flaws; the panes that show on the sea floor at plate edges lie in `plates.rs` and would be mended with this step.
 
 ## Step 1: where water goes
