@@ -2,6 +2,204 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## A check of the ladder: what comes after what
+
+The owner on 24 December 2026: "do a congruence and hierarchy check for
+steps, we need this to be foolproof from earliest to most complex". Done
+as a page, `docs/plant-ladder.md`. Its verdict: not foolproof. The list of
+ten inventions is still the first sandbox's, with rungs missing (pipes for
+water, spores, a leaf, keeping the young), rungs out of order (forking
+needs wood; grass can come third), and things that are not rungs (whorls,
+climbing). Three kinds of change still leap though the test passes: the
+picture at the borders where a build is read off, odd roots and trunks,
+and every fungus. The page sets down a ladder of fourteen rungs, seven
+tests that would hold it, and the order of work set right. Nothing built.
+
+## Leaves of a bush, a second time
+
+The owner on 24 December 2026, on the picture of 0.28.0: "leaves dont map
+onto branches again ... like with nu-ris".
+
+**Why the first mending did not hold.** It let a leaf lie up to half its
+own size from a stem, measured to the straight line from foot to tip. Two
+later changes opened that gap: stems now bow away from that line, and in
+the rebuilt lab a spray of leaves grows with the plant, so "half its size"
+became a quarter of the bush's height.
+
+**Change, written before building.** A leaf of a bush is no longer placed
+in the air and then pulled towards a stem. It is placed **on** a stem: each
+in turn on one of the stems, at a point along the stem's own bowed line,
+the lower leaves lower. Nothing is measured against a straight line any
+more. No triangles added. The test asks that every leaf's foot lies on a
+stem's line, not near it.
+
+**Result (0.28.1).** Built so. The same run as in the picture the owner
+marked (seed 1, 260 million years) was drawn again here: the leaves of
+Nu-ris, Nu-naes, Le-rou and Le-sas now grow from their stems. Lints
+clean, every test passes, the self-test finishes. All thirteen of the
+world's bushes change by this and have not been seen in the world.
+
+## 0.28.0: step 1 of the rebuilt land lab: a child is its parent, a little changed
+
+Built as the plan below has it, on 24 December 2026.
+
+**What a plant is now.** A `Plan`: height, slenderness, how wide, how deep
+its crown, how flat its leaves lie, how large a spray of leaves, how many
+stems, how much of the stem is wood. Each child slides these by at most 6
+in a hundred, or shifts a share by at most 0.04, or changes a count by one.
+What the grower is asked to make (a mat, a tuft, a rosette, a bush, a cane,
+a tree) is read off the plan and is only a name. A new way of building
+comes very seldom, to a line that has the one before, and as its smallest
+form: wood as a thin ring, a root as a thread, flowers as a few.
+
+**What had to change besides, each found by running it.**
+
+| Found | Change |
+|---|---|
+| A child that differs by a few percent, set down as a handful beside its parent, was gone before the difference could tell: after 4,000 million years nothing stood taller than 40 cm | A child is half of its parent's stand wherever the parent grows; the two then live or die by what they earn |
+| Plants stood at exactly 3.0 m and exactly 1.5 m. Two rules of earning had edges: fungi take a trunk "above 3 m", and plants crowd each other "between half and twice the height". Small steps find every edge and park just beyond it | Both by degrees: no rule of earning turns on a border any more, nor on "woody or not" |
+| Herbs twelve metres tall, drawn as tufts; bushes with stems like slabs and leaves too small to see | A tall soft plant is drawn as canes or a stem with its leaves on top; wood is paid for more nearly by its bulk; a spray of leaves grows with the plant |
+| The sixty kinds the lab keeps filled with one line's near-twins, and every low kind was pushed out of the count | Over sixty, the two kinds most alike are counted as one, not the smallest dropped |
+| New ways of building came within a few million years | Far seldomer |
+
+**The land behind a door**, as told to the owner the same day: `Ground`
+holds sites, each with its own warmth, wetness, water and the sites near
+it; `Land::events` is a dated list of what befalls it. Today: the made-up
+strip, an empty list, and dice. The lab asks nothing else of its land.
+
+**Measured**, five seeds, 400 million years each, catastrophes off:
+
+| | Before | Now |
+|---|---|---|
+| First plant taller than a hand | the 3rd or 4th kind in its line, after 11 to 49 million years | the 196th to 773rd, after 22 to 61 |
+| First tree (over 5 m) | the 3rd to 9th, after 24 to 73 | the 1,381st to 2,238th, after 116 to 188 |
+| Trees arise | 5 of 5 seeds | 5 of 5 seeds |
+
+First of each way of building, in million years after the first film:
+standing leaves 3 to 21; a woody stem 13 to 32; seeds 36 to 176; flowers 52
+to 242. A test follows 30,000 children and finds none that leaps. At the
+end the low kinds are still there beside the trees (tufts, rosettes,
+bushes, in one seed floating leaves). Lints clean, every test passes, the
+self-test finishes; the window was run here after 260 million years.
+
+**Weak, and said plainly.**
+
+- A step of the lab is now called 10,000 years where it was 100,000, so
+  that the years come out near Earth's. That is a choice of a label, not a
+  finding. What is measured is the number of kinds.
+- The count of kinds in a line is inflated by the halving: a kind splits
+  often and most splits are near-twins that are counted as one again.
+  It cannot be set beside the ocean line's 130 as it stands.
+- Trees stay under 25 m in four seeds of five within 400 million years.
+- Trees take 35 to 56 of the sixty kinds at the end.
+- Flowers come sooner than on Earth by a long way in some seeds.
+- "Since" under a kind in the window now only says when it last split.
+- Gone with this step, to come back by slides in step 4: the fleshy
+  bodies. No succulent arises now.
+- The first sandbox still supplies the founders, the names and the record.
+- Not seen on the owner's card.
+
+## The land lab leaps: measured, and to be rebuilt
+
+On 24 December 2026 the ocean line passed on, at the owner's word, what it
+found on pace and small steps ("after all trees don't just spring out of
+the dirt overnight"). Measured here in five seeds: the first plant taller
+than a hand is the 3rd or 4th kind in its line, the first tree the 3rd to
+9th, after 11 to 73 million years; in one seed the same kind is both. The
+ocean line counts some 130 kinds from a fin fold to a leg. Why: a child may
+be handed a whole new build with fresh measures; a new way of building
+arrives full grown; a storey is one step; flesh is a leap. The reply and
+what will change stand in `docs/life.md`. Nothing built yet: it is a
+rebuilding of how the lab makes a child, written down first.
+
+## The land lab rebuilt by small steps: the plan
+
+The owner on 24 December 2026, asked whether to rebuild the land lab so
+that plants change by small steps: "i think so yes. is there anything
+salvageable from what we've done so far?"
+
+**Kept as it stands.**
+
+| What | Why it holds |
+|---|---|
+| The engine's grower and everything added to it this week: roots that show and roots under ground, walls of root, trunks on legs, props from boughs, trunks that swell or bear thorns, stems that bow, leaves of a bush on its stems, hollows and knots | Each is numbers on a kind, grown by one code. None of it depends on how a child was made |
+| The strip of land: open water, marsh, ground that grows drier and colder; soil, litter, dead wood | The place, not the descent |
+| How a plant earns and dies: light taken by the taller, water, warmth, the food of the soil, crowding, buckling under its own weight, water stored in a trunk, roots that reach or forage, feet for water | Worth reckoned from numbers, which is what is wanted |
+| Fungi by what they live on; catastrophes | As above |
+| The window: ten slots of grown shapes, paging, the curve, the log | It shows whatever the lab holds |
+| The tests of sameness for a seed, of water and warmth sorting kinds, of root share | They test the place and the earning |
+
+**Goes.**
+
+| What | Why |
+|---|---|
+| How a child is made: a build picked from those a line may have, with measures drawn afresh from that build's band | The leap itself |
+| Storeys as five rungs of height | A storey becomes a name for how tall a plant is |
+| The two made-up founders | Founders come from the ocean line's first stage |
+| The table of fleshy bodies and what each is good for | A list; flesh becomes a stem that thickened and leaves that shrank |
+| The first sandbox's rules in `descent.rs`: places with one holder each, leaf colours and barks by place, the thirteen oddities | Rules, not selection; superseded |
+| The browser pages in `tools/evolution-lab/` and the page-writing example | Earlier tries with bodies the engine cannot grow |
+
+**In doubt, and said so.** The grower makes each build by its own routine:
+a forked tree, a whorled tree, a bush, a cane, a tuft, a rosette, a mound,
+a pad. "No builds to pick from" in full means one routine that grows any
+plant from the numbers of its parts. That is the deepest change and comes
+last; until then a build stays as a name the lab derives from the numbers,
+and a line passes from one to its neighbour only where their numbers meet.
+
+**Steps, each leaving a working lab.**
+
+| # | Step | Done when |
+|---|---|---|
+| 1 | A child is its parent a little changed. Sizes slide by a few percent; counts by one; a new way of building comes seldom, to a line that holds the one below, in its smallest form. Height is a number, not a rung. A build is read off the numbers | A test holds that no child leaps; the first plant taller than a hand and the first tree each lie a set number of kinds down their line, far more than today's 3 to 9 |
+| 2 | Founders from the ocean line; no roots without a partner fungus until a line grows its own; a host for every fungus that lives on a tree; the shared clock and ids | When `descent/origin.rs` is on the ocean branch |
+| 3 | Multiplying: share of copies, what carries the mixing cells, what carries the young, provision, timing | Kinds spread by their numbers, and a test shows wind and animal carriers each winning somewhere |
+| 4 | Stalk, leaf and petal as parts with numbers of their own, their surface as the ocean line's patterns, colour from the light; built on the astronomical branch's grower, where wood has bark | The owner's thirty numbers each; no leaf or flower picked from the sheet |
+| 5 | One routine in the grower for any plant; the sandbox, the browser pages and the fleshy table removed | Nothing left that is picked from a list |
+
+## Salt, fresh and brackish water: written into the plan
+
+The owner on 24 December 2026 asked whether geology will tell them apart,
+and said "write it down yes". `docs/geology.md` has a new section: with
+rivers in step 3, every body of water gets one number for how salt it is,
+from where water flows and where it is shut in, and what reads that number.
+`docs/life.md` tells the ocean line, since fresh water and sea shore become
+two different places where the labs meet. Nothing built.
+
+## Foam in stripes over shallow water
+
+Reported by the owner on 24 December 2026 with two pictures from high up:
+broad white bands across whole bays, in rows. "not sure whose job this is":
+the sea is the planetary line's, and no other line has touched this part.
+
+**Why.** Surf and the foam it leaves are placed by the depth of the water
+alone: a line of surf wherever the depth passes a fixed step, and foam
+wherever it is under a metre. On a beach that falls a metre in twenty, that
+gives lines some tens of metres apart, as meant. Since the continents of
+0.26.0 there are wide shelves that fall a metre in kilometres. There the
+same rule paints bands hundreds of metres wide over the whole shallow, and
+they follow the rows of the far ground's points, since the sea floor
+between two points is flat.
+
+**Change, in `sea_color`.** Foam belongs to a shore, so it now asks how
+far the shore is, not only how deep the water: the fall of the sea floor
+is taken from how the depth changes across the picture, and the distance
+to the waterline is the depth over that fall. Surf rolls only where the
+floor rises towards a beach; what it leaves floating lies within some tens
+of metres of the waterline; the rim where water meets sand is a few metres
+wide at most. Lines of surf too fine to see from far are no longer drawn
+as lines.
+
+**Done when:** the shader compiles, the picture tests pass, and the owner
+no longer sees bands. The last cannot be checked here.
+
+**Result (0.27.4).** Built as planned. The program's tests pass and its
+standard pictures were drawn; the one that shows a beach from the ground
+still has its rim of foam. **Not checked:** the owner's view. No place
+with a wide shallow shelf seen from high up is among the standard
+pictures, so the fault itself was not reproduced here and the mend was not
+seen to work. One should be added to them.
+
 ## One tree of life: a note to the ocean line
 
 The owner on 24 December 2026: a fourth line makes life in the oceans, and
@@ -442,6 +640,47 @@ and the ground tables are already in its memory); or trees near the viewer
 are grown one by one against their own ground (the owner has asked that
 near trees be one of a kind in any case). A hollow comes where the ground
 falls away faster than a root may bend.
+
+## Stems that are not poles
+
+The owner on 24 December 2026, with three pictures of the lab on their own
+card after 26,000 million years: "some of these seem really stiff. not
+all, i'll admit".
+
+Written before building. **Found:** only a forked tree is grown through
+joints at which it turns. Every other build makes each stem as one
+straight tube. A frond on a trunk (palm, tree fern) has a trunk of one
+fixed thickness, the same for every kind, that reads neither how stout the
+kind is nor how much it bends. A bush is straight sticks from one point.
+
+| Change | Where |
+|---|---|
+| One helper makes a stem that bows: through two places between its ends, set aside by the kind's `bend` | `flora.rs`, `Shape::bowed` |
+| The trunk under a rosette bows, and is as thick as the kind is stout | `rosette` |
+| The stems of a bush bow | `bush` |
+| The legs of a tree that stands on its roots were threads on a slender tree; they are at least a share of how high it stands | `grown` |
+| "succulent column, , 9.0 m": the empty place in the description is closed | `descent.rs` |
+
+This changes the world's own bushes and its fronds on trunks, and adds
+triangles to them near the viewer: 12 to each stem of a bush, 20 to a
+frond's trunk. To be measured in the world, which cannot be done here.
+
+**Done when:** no stem of these builds is one straight tube; the tests
+pass.
+
+**Result (0.27.3).** Built, with one change forced by the project's own
+test of how many triangles a plant may have: a bush with two bows in each
+stem came to 86 triangles where 84 are allowed, so a bush's stem has one
+bow (6 more triangles a stem, not 12). A frond's trunk has two. Drawn here
+to look at: the tree fern and the rhododendron of the world, a stout bent
+frond tree, a slender one, a stout bent bush, and a slender tree on legs
+that now carry it. Lints clean, every test passes, the self-test finishes.
+
+**Not done, and not checked.** The arms of fleshy plants are still two
+straight pieces with a knee, and a fleshy column still stands straight
+with a lean. Nothing sways in the lab. The world's bushes and fronds have
+changed and have not been seen in the world; their added triangles have
+not been measured there.
 
 ## Tree growths from the pictures
 

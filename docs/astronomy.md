@@ -4,7 +4,7 @@ Plan, log and results of the astronomical line. Rules and file ownership: `worki
 
 **State on 24 December 2026, for whoever joins this branch.**
 
-- **This branch holds the lighting line as well.** The owner agreed to that on 24 December. So joining `astronomy` into `main` also brings shadows, sunbeams, mist, mood and bark, which wait for the owner's benchmarks. **Not to be joined before those.** `main` up to 0.27.2 is in it.
+- **This branch holds the lighting line as well.** The owner agreed to that on 24 December. So joining `astronomy` into `main` also brings shadows, sunbeams, mist, mood and bark, which wait for the owner's benchmarks. **Not to be joined before those.** `main` up to 0.28.1 is in it.
 - **Ready:** the sun and its history; true brightness and air; the moons of today; low, painted clouds; rain, snow and lightning; the follower to walk on; a year with warm and cold halves; snow and rain on plants; snowflakes, each of its own shape.
 - **Touched in other lines' files:** `shade.wgsl` and `shade.rs` (see "Joined with the lighting line"); one line in `fs_plant` (`on_plant`); `terrain.rs` and `patch.rs` for a moon's land.
 - **Worlds come out differently** wherever the lighting line's bark is new; `GENERATOR_VERSION` is the planetary line's to raise.
@@ -351,7 +351,7 @@ Asked on 24 December 2026: "your next job might be a simulation of gravity on th
 
 **The Windows builds of the join failed, and why.** On the test machine, which has no graphics card, Windows took the device away at the sixth picture, the beach. Three things were found, two of them on the way and by wrong guesses:
 
-1. **The cause: raindrops that asked, while being placed (`vs_drop`), whether a plant stands above them.** With that question the beach lost the device in every try with plants and rain; without it, or without plants, or without rain, in none. The valley never lost it. Why Direct3D 12 stumbles there is not known. The question is now asked while a drop is coloured (`fs_drop`), where the ground asks the same without trouble.
+1. **Not solved: at the beach, in rain, the test machine loses the device.** Only there, and only when three things come together: plants are drawn, drops fall, and the drops' code holds the question whether a plant stands above them. Leave out any one and all is well; the valley in a storm is well with all three. No map is even read at that moment. First the question was asked while a drop is placed (`vs_drop`), now while it is coloured (`fs_drop`): lost either way. Why is not known, nor whether a real card does the same; Vulkan on the software renderer does not.
 2. **Test machines differ.** The builder hands out at least two kinds of processor; on one the test pictures take up to four times as long. Uploading a gigabyte of ground alone took 85 s there. No commit made drawing slower or faster by that; an earlier word of this page, that the join had, was wrong. `settle`, which only tests and pictures use, now sends the ground in portions and waits for each.
 3. **Maps of the land drew far more ground than they could hold**, also where a point of the map is 8 km wide. Now a map takes from each patch only every second, fourth, ... point (`land_steps` in `shade.rs`, `coarse_patches` in `render/src/planet.rs`). Measured on the software renderer here: 6.0 s before, 0.55 s after, for all six maps at once. Two pictures at a low sun, before and after: no point differs by more than 14 steps of 255, on average by less than 0.1. What it saves on a real card has not been measured. This is in the lighting line's file: for it to know.
 
@@ -365,9 +365,18 @@ Asked on 24 December 2026, when a trial join of `lighting-joined` with `main` di
 
 Left as it is: roots that show (`roots_shown`) are made with `tinted`, not `wooden`, so they have no bark yet while the trunk above them does. `wooden(kind)` in place of `tinted(kind.bark)` would give it to them; the planetary line's to decide.
 
-Joined up to `main`'s 0.27.2. Its test that the leaves of a bush sit on its stems counted six corners to a stem and failed here, where bark makes it eight; the bushes themselves were right. It now counts the corners it finds, and holds with bark and without.
+Joined up to `main`'s 0.28.1. Its test that the leaves of a bush sit on its stems counted three corners to a ring and failed here, where bark makes it four; the bushes themselves were right. It now counts the corners it finds, and holds with bark and without.
 
 On the files of `working-together.md`: that `shade`, `mist`, `mood`, `openness` and `bark.rs` belong to the lighting line agrees with how this line works. It is for the lighting line itself to confirm.
+
+## Read on 24 December, 15:30: what the other lines now ask of this one
+
+- **One temperature for the world** (`docs/research/temperature.md`, branch `ocean`). The ocean line has sunshine by latitude, tilt and time of year (`sea::heat::sunshine`), and asks this line for the time of year as the one source. `Heavens::season` is that: it counts the year as `heat` does, 0 at the start of the northern spring. **`Heavens::season_warmth` is a stand-in** with a guessed swing; when `biome::climate` takes warmth with a time of year, rain and snow should ask that and the stand-in go.
+- **The light a leaf lives by:** what colours reach the ground, by the sun of a world and the age of its history. Asked by the plant and ocean lines. Not begun.
+- **The beats of ice ages** (the stretch of the path, the nodding and wobble of the axis) from the world's own orbit and moons, where the ocean line has Earth's as settings. Not begun.
+- **Spawning by the moons:** the ocean line times it "on a night the moons set". `Heavens::at` answers where each moon stands at any moment.
+- **Bark has three makers** (the lighting line's, the ocean line's patterns, the plant line's colour and word); one is to stay. The plant line means to build on this branch's `flora.rs`, where wood carries bark. Nothing for this line to decide.
+- **Sea ice seen from above** is still this line's rule in `planet.wgsl`, and does not follow the sea's new table of warmth. To be joined when `ocean` is.
 
 ## Order of work
 

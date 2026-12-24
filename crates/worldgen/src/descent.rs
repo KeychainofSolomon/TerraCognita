@@ -413,7 +413,11 @@ impl Member {
             } else {
                 format!("{:.0} cm", k.tallest * 100.0)
             };
-            return format!("succulent {what}, {}, {tall}", self.odd);
+            return if self.odd.is_empty() {
+                format!("succulent {what}, {tall}")
+            } else {
+                format!("succulent {what}, {}, {tall}", self.odd)
+            };
         }
         if self.pale.is_some() {
             return format!(
