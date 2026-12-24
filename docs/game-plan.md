@@ -269,6 +269,15 @@ for it.
 
 ## Standing rules
 
+- **Memory.** The owner on 24 December 2026: the machine has 16 GB; about
+  2 GB for land, climate and what grows is the working figure, and "we can
+  afford a bit more ram for landscapes and the likes since those are big
+  things important to the visual experience". So where memory must be
+  shared out, land and vegetation come before other things; and the look
+  of the PlayStation 2 era keeps pictures and shapes small. The program
+  stood at about 530 MB with the lab open in 0.35.0. It is measured again
+  whenever something large comes in.
+
 - A change is written down before it is built, and its result after, with
   what was not checked.
 - One congruent system. Nothing strange that is not part of the natural
