@@ -2,6 +2,36 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Volcanism V2, first part: the volcanoes stand in the land
+
+By the window that has volcanism. No version of the program is raised;
+`GENERATOR_VERSION` goes from 6 to 7, since the same seed now gives
+another world.
+
+Since V1 every volcano of a world is a record with numbers, but only the
+eight over hot spots had a mountain: the land showed belts of mountains
+where plates dive, and no single volcano in them. This is step 2b of
+`docs/geology.md`, begun.
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | How much of its melt a volcano has piled up as a mountain: all of it over a hot spot (as the land already shows), a small share elsewhere, since most freezes below or is blown away | `volcano.rs`: `Mount::builds` |
+| 2 | **A shape by kind, read off the numbers.** A steep cone, hollow-sided, with a small crater, where sticky melt erupts little and often. A wide low mountain with a great hole where a great chamber empties much at once: the hole as wide as what one eruption lets out. A flat shield where plates part | `Mount::shape`, `Shape` |
+| 3 | The shapes are laid on the ground as it is made, at every fineness, with their slopes, so light and water follow | `Volcanoes::relief`; `Planet::height` |
+| 4 | Finding the volcanoes near a place costs next to nothing: the world is shared out in cells that each know theirs | `Volcanoes::near` |
+
+Not in this part: lava plateaus, rifts as cracks, the two falls as
+craters, the look of the rock, wear by age, calderas filled by lakes
+(the ground knows no lakes on mountains yet), and the pane edges of the
+sea floor. Hot spots keep the mountain they have.
+
+**Done when:** every volcano's record has its mountain at its place; the
+slopes agree with the heights; no ground stands higher than the world
+allows; the making of ground is not measurably slower; and it is looked at
+in pictures.
+
 ## Ashfall: the first weather that a volcano makes
 
 By the window that has volcanism and the astronomical line. No version is
