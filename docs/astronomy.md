@@ -4,7 +4,7 @@ Plan, log and results of the astronomical line. Rules and file ownership: `worki
 
 **State on 24 December 2026, for whoever joins this branch.**
 
-- **This branch holds the lighting line as well.** The owner agreed to that on 24 December. So joining `astronomy` into `main` also brings shadows, sunbeams, mist, mood and bark, which wait for the owner's benchmarks. **Not to be joined before those.** `main` up to 0.27.0 is in it.
+- **This branch holds the lighting line as well.** The owner agreed to that on 24 December. So joining `astronomy` into `main` also brings shadows, sunbeams, mist, mood and bark, which wait for the owner's benchmarks. **Not to be joined before those.** `main` up to 0.27.2 is in it.
 - **Ready:** the sun and its history; true brightness and air; the moons of today; low, painted clouds; rain, snow and lightning; the follower to walk on; a year with warm and cold halves; snow and rain on plants; snowflakes, each of its own shape.
 - **Touched in other lines' files:** `shade.wgsl` and `shade.rs` (see "Joined with the lighting line"); one line in `fs_plant` (`on_plant`); `terrain.rs` and `patch.rs` for a moon's land.
 - **Worlds come out differently** wherever the lighting line's bark is new; `GENERATOR_VERSION` is the planetary line's to raise.
@@ -360,6 +360,8 @@ Asked on 24 December 2026, when a trial join of `lighting-joined` with `main` di
 3. **Done, in this branch.** `stem` has its fifth input again. 0 is wood in the bark of the kind; anything above is written on the corners as given, with no bark and one colour. All calls of `main` stand as they were. The planetary line can take `flora.rs` from here.
 
 Left as it is: roots that show (`roots_shown`) are made with `tinted`, not `wooden`, so they have no bark yet while the trunk above them does. `wooden(kind)` in place of `tinted(kind.bark)` would give it to them; the planetary line's to decide.
+
+Joined up to `main`'s 0.27.2. Its test that the leaves of a bush sit on its stems counted six corners to a stem and failed here, where bark makes it eight; the bushes themselves were right. It now counts the corners it finds, and holds with bark and without.
 
 On the files of `working-together.md`: that `shade`, `mist`, `mood`, `openness` and `bark.rs` belong to the lighting line agrees with how this line works. It is for the lighting line itself to confirm.
 
