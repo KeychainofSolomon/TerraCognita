@@ -1,6 +1,6 @@
 # Senses, after the Theravada teaching
 
-Asked on 24 December 2026: "implement senses according to how they're understood in a buddhist framework (theravada)"; and on when it runs: "behaviour could be simplified / only done in very short jump cut type bursts for life outside of the immediate area you're in ... and even then only for parts of the world you've loaded in before". Built as `crates/worldgen/src/sea/senses.rs`. It belongs to no kingdom and can serve the land as well.
+Asked on 24 December 2026: "implement senses according to how they're understood in a buddhist framework (theravada)"; and on when it runs: "behaviour could be simplified / only done in very short jump cut type bursts for life outside of the immediate area you're in ... and even then only for parts of the world you've loaded in before". Built as `crates/worldgen/src/sea/senses.rs`. It is for animals, of the sea and later of the land. **Plants have no doors.** In the teaching, as we understand it†, a plant is alive but is not a being that feels; the owner says the same. A plant that turns to the light or shuts at a touch does so by growth and pressure, as a rule of its body, with no contact, feeling or urge behind it.
 
 What is the teaching's and what is ours is kept apart. The teaching says how sensing is put together; what water does to light, sound and smell is physics and is ours.
 
