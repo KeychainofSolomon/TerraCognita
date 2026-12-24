@@ -157,6 +157,38 @@ and the hold drops for a while after a great quake nearby. Everything else stand
 
 **What this needs that is not there:** a list of quakes; and, for true eras, plates that move through time (geology step 6). Until then a world has today's speeds for all of its past, and its written history's flood of lava and two falls as dated events. The model is built so that step 6 slots in.
 
+### Chains: can one volcano set off another?
+
+Asked by the owner on 24 December 2026: "look into chain reactions. can 1 volcano erupting cause another to erupt?"
+
+**Yes, but only nearby, and as often it does the opposite.** What was found:
+
+| Apart | What links them | What happens |
+|---|---|---|
+| **Up to about 10 km** | One store of melt under both, or a channel between two stores | They act as one. In 1912 a new vent in Alaska erupted 13 to 14 km3; the melt came from under a mountain 10 km away, which did not erupt but fell in on itself, leaving a hole a kilometre deep, with some fifty quakes, fourteen of them of size 6 to 7. In 1996 in Kamchatka a volcano and a lake in the neighbouring crater 6 km off erupted on the same day |
+| **20 to 40 km** | Squeeze and stretch of the crust passed through the rock | Large eruptions can be coupled |
+| **50 to 100 km** | Only a great sheet of melt travelling sideways, or a great quake | Rarely |
+| **Hundreds of km and more** | Nothing known | The survey service of one country says there is no firm evidence for it |
+
+**And the other way round.** Two neighbours in Hawaii stand on one deep supply. More supply swells both; but while one erupts, it draws pressure from the other, which stays quiet. So a neighbour can be a brake as well as a fuse.
+
+**The real chains run through other things**, and each link is already in these pages:
+
+- eruption → the emptied store's roof falls in → strong quakes → slides, toppled stones, and a push on other nearly full volcanoes;
+- quake → a flank slides off a volcano → the weight is gone from the melt inside → it bursts sideways;
+- eruption → ice melts or ash dams a valley → mudflows and floods; and less ice means less weight, so more melt in the centuries after;
+- many eruptions in one era → haze and carbon → climate → ice comes or goes → weight on other volcanoes changes;
+- a great sheet of melt along a rift → a row of vents opening one after another over days to years, which looks like a chain and is one event.
+
+**In the model:**
+
+1. Each volcano belongs to a **source** (a hot spot, a stretch of plate edge). Volcanoes of one source share its supply: what one takes, the others lack for a while.
+2. Volcanoes within about 10 km of each other may share a **store**. Then an eruption of one lowers the other's pressure, and if it drains far enough, the other's top falls in. That is a way to make a caldera without an eruption there.
+3. An eruption or a collapse makes **quakes**, sized by the volume that moved. They go into the list of quakes like any other and act on everything in reach, as in "what lets it out" above: by 20 to 40 km for large ones, never beyond about 100 km.
+4. **Only nearly full volcanoes answer.** A push shortens a wait that was almost over; it never fills an empty chamber.
+
+**That no chain runs away:** every link passes on less than it received. A triggered eruption is by its nature early, so smaller than it would have been, and its quakes are smaller in turn; the shared supply is spent once. A test: on any world, setting off the largest volcano by hand must not make the planet's eruption count for the following thousand years exceed the count without it by more than the handful that were about to go anyway.
+
 ### Any moment, without stepping
 
 Pressure is a saw: it climbs straight for T years and drops. So "where is this volcano in its filling, at this moment?" is a division, not a simulation.
@@ -437,6 +469,8 @@ None of these is a bug in the sense of a mistake in code. 1, 3 and 4 are the one
 4. **The continents.** Answered in part on 24 December: "yes, frothy coasts are a flaw. as are the straight mountain ranges." And a seventh flaw, the owner's own and the greatest: "there's no 'curvature' possible in the landscape ... no overhangs, no curling of stone". That one has a page of its own: `stone-that-curls.md`.
 
 ## Sources
+
+- Chains between volcanoes. Distances of coupling. https://research-information.bris.ac.uk/en/publications/the-lateral-extent-of-volcanic-interactions-during-unrest-and-eru/ ; no evidence at long range, and the examples. https://www.usgs.gov/faqs/can-eruption-one-volcano-trigger-eruption-another-volcano-0?page=1 ; the eruption of 1912. https://www.usgs.gov/publications/novarupta-katmai-eruption-1912-largest-eruption-twentieth-century-centennial ; the two neighbours in Hawaii. https://link.springer.com/article/10.1038/ngeo1612
 
 - What sets eruptions off. Ice leaving Iceland. https://agris.fao.org/search/es/records/676586c4c0e94e3bc291a28e ; https://hal-insu.archives-ouvertes.fr/insu-03597790 ; wear by ice as well. https://cam.ac.uk/node/166422 . Quakes: a world-wide count, 2024. https://research-information.bris.ac.uk/en/publications/the-relationship-between-large-earthquakes-and-volcanic-eruptions/ ; within days. https://escholarship.org/content/qt56g272dg/qt56g272dg.pdf?t=pzffeu ; one coast. https://earth.web.ox.ac.uk/node/411456 . Volcanoes far from plate edges. https://en.wikipedia.org/wiki/Intraplate_volcanism ; fallen roots and the edge of old land. https://vtechworks.lib.vt.edu/items/f2497dcb-fe28-4394-af2f-0ed90f408e26 ; floods of lava and the breaking of continents. https://link.springer.com/10.1038/s43247-023-01191-9
 
