@@ -272,9 +272,11 @@ impl Frame {
         } else {
             self.fore + (1.0 - self.fore) * round((1.0 - t) / (1.0 - self.swell).max(1e-3))
         };
-        // How long the dome is, as a share of the trunk: about four tenths
-        // of the end's own half-width, the lesser way across.
-        let dome = |blunt: f32| (0.2 * self.girth * self.flat.min(1.0) * blunt).clamp(0.02, 0.3);
+        // How long the dome is, as a share of the trunk: nearly the end's
+        // own half-width, the lesser way across, so that a blunt end is
+        // half a ball and not a lid. A shallower dome on a body as wide as
+        // it is long leaves a box.
+        let dome = |blunt: f32| (0.45 * self.girth * self.flat.min(1.0) * blunt).clamp(0.03, 0.45);
         let closes = |from_end: f32, blunt: f32| round(from_end / dome(blunt));
         let top = if self.hollow > 0.3 {
             1.0
@@ -427,7 +429,6 @@ impl Frame {
     /// line may do.
     pub fn within(mut self, a: &Allow) -> Self {
         self.long = self.long.clamp(0.005, a.long);
-        self.girth = self.girth.clamp(1.0 / a.slender, 3.5);
         self.fore = self.fore.clamp(0.0, 1.0);
         self.aft = self.aft.clamp(0.0, 1.0);
         self.swell = self.swell.clamp(0.1, 0.9);
@@ -436,6 +437,19 @@ impl Frame {
         self.pieces = self.pieces.clamp(1, a.pieces.max(1));
         self.pinch = self.pinch.clamp(0.0, 0.7);
         self.stands = self.stands.clamp(a.stands.0, a.stands.1);
+        // A body's axis is the way it grows. What lies is longer along
+        // its axis than across it, and no taller than it is long: wider
+        // than that, and it is a wheel lying on its rim, with its two flat
+        // ends for sides. Only what stands may be a disc or a dome, and a
+        // body may be the wider the nearer it is to standing.
+        let upright = ((self.stands.abs() - 0.3) / 0.5).clamp(0.0, 1.0);
+        self.girth = self
+            .girth
+            .clamp(1.0 / a.slender, (1.0 + 2.5 * upright).max(1.0 / a.slender));
+        self.flat = self
+            .flat
+            .clamp(0.2, 2.0)
+            .min((1.0 / self.girth).max(0.2) + 2.0 * upright);
         self.coil = self.coil.clamp(0.0, a.coil);
         self.rise = self.rise.clamp(0.0, 1.0);
         self.around = self.around.clamp(a.around.0, a.around.1);
@@ -921,7 +935,13 @@ impl Builder<'_> {
     /// a ring would cross one another and show through a hollow.
     fn limb(&mut self, r: &Ring, row: &Row, out: Vec3, long: f32, widens: f32) {
         let l = r.long * long;
-        let half = (r.stout * l).min(0.7 * row.w.max(row.h)).max(0.004 * long);
+        // No wider at its root than the trunk there, nor than the piece of
+        // trunk it grows from: else it stands across its neighbours.
+        let piece = long / f32::from(self.f.pieces.max(1));
+        let half = (r.stout * l)
+            .min(0.7 * row.w.max(row.h))
+            .min(0.5 * piece)
+            .max(0.004 * long);
         let blade = r.flat > 0.5;
         // It may not point into its own trunk. Where the trunk widens
         // towards the way it leans, it can lean only as far as clears that
@@ -1473,7 +1493,7 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
         if triangles(&b.out) <= budget {
             return b.out;
         }
-        if d.orders == 0 && d.sides <= 4 && d.every > had {
+        if d.orders == 0 && d.sides <= 6 && d.every > had {
             if !d.eyes {
                 return b.out;
             }
@@ -1486,11 +1506,16 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
             d.limb_sides = 3;
         } else if d.limbs_on_all && f.buds > 0 {
             d.limbs_on_all = false;
+        } else if d.every < 3 && d.every <= had {
+            // Fewer of its outgrowths before anything is taken from the
+            // trunk: a body with a hundred legs drawn as forty is still
+            // that body; drawn with four corners it is a box.
+            d.every += 1;
         } else if !d.thin_rows {
             d.thin_rows = true;
         } else if d.orders > 1 && d.every >= 2 {
             d.orders -= 1;
-        } else if d.sides > 4 && d.every >= 3 {
+        } else if d.sides > 6 && d.every >= 3 {
             d.sides -= 1;
         } else if d.every <= had {
             d.every += 1 + d.every / 2;
