@@ -227,6 +227,47 @@ kinds, and the curve of parts per body is shown.
   living on boughs, living off fungi and trapping insects are gone until
   they have parts.
 
+## Branch `plant-lab`: the evolution lab, against sticks
+
+The owner on 24 December 2026: "the plants are all just sticks now", then
+"keep working on this, going to bed".
+
+**Why they were sticks.** A pole with all its leaf stacked at the top was
+the best body the rules allowed. Ground was free to whatever stood on it,
+so a stand of poles earned as much from a square metre as a stand of
+trees, and a pole is cheaper.
+
+**Tried, in this order, each run on three seeds.**
+
+| Change | What it did |
+|---|---|
+| A leaf no larger than a real leaf, and a plant's ground measured by how far its parts reach | Height fell to under 2 m. A crown would have needed hundreds of leaves, more than a body can hold |
+| One blade stands for a spray of leaves, up to a square metre; stems fork up to five ways | Branched bodies appear; one seed back to 14 m, as poles with a tuft |
+| The wind: a stem must hold the leaf it lifts | Right in kind, too weak to matter: a trunk is a small part of what a body costs here |
+| A lure pays where the air is still, under a canopy | Not yet seen to make flowers |
+| A cost for carrying a crown high over little ground | Sticks give way to forked and layered bodies. At full strength nothing grew past 1 m in 6,000 million years; at a quarter, 3 m, 6 m and under 1 m in three seeds at 2,000 |
+
+The last row is **a rule that was written, not found**, and the page says
+so. It stands in for something the lab does not have: single plants that
+must each win their ground as a seedling and grow up before they earn.
+
+**Also fixed.** Wide plants were drawn too short on the land: their
+picture is scaled to fit its width, and the land took the picture's height
+for the plant's. A reading of 6 m was drawn at under 1 m.
+
+**State.** Bodies are no longer all sticks. Trees are lower than in the
+version before: 3 to 6 m where it had 15 to 23 m. Heights also swing after
+each catastrophe, so one reading at one moment says little; the tallest
+over a run and the mean should be recorded instead.
+
+**Open.**
+- Model single plants per site instead of cover, so that the written rule
+  can go. This is the real fix.
+- Then find what caps height.
+- Flowers; fungi on parts; drawings at true proportion.
+- In the world itself, still waiting: denser crowns, more spread in
+  height, dark places in forests.
+
 ## Branch `plant-lab`: giants, odd fungi, odd plants
 
 Asked for by the owner on 24 December 2026, one after another: "account for

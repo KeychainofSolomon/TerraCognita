@@ -93,7 +93,7 @@ function build(k) {
   let made = 0, root = 0, store = 0, wood = 0, modules = 0, deepest = 0, min_pipes = 1, base_thick = 0, base_stiff = 0, guard = 0, lure = 0, sporesize = 0;
   const grow = (body, x, y, ang, depth, main, pipes) => {
     for (const p of body.kids) {
-      if (made > 260) return;
+      if (made > 420) return;
       if (p.t === "stem") {
         for (let i = 0; i < p.n; i++) {
           const spread = p.n === 1 ? 0 : (i / (p.n - 1) - 0.5) * 2 * p.ang;
@@ -112,10 +112,13 @@ function build(k) {
   };
   grow(k.body, 0, 0, 0, 0, true, 1);
   parts(k.body, (p, d) => { modules++; deepest = Math.max(deepest, d + (p.t === "stem" ? 1 : 0)); });
-  let H = 0.003, reach = 0.004, area = 0, top_spore = 0;
+  let H = 0.003, reach = 0.004, area = 0, top_spore = 0, widest = 0;
   for (const s of segs) { H = Math.max(H, s[3]); reach = Math.max(reach, Math.abs(s[2])); }
-  for (const [x, y, p] of blades) { area += p.area; reach = Math.max(reach, Math.abs(x) + Math.sqrt(p.area) / 2); H = Math.max(H, y); }
-  const foot = Math.max(4 * reach * reach, area * 0.25, 1e-5);      // ground it stands over, square metres
+  for (const [x, y, p] of blades) { area += p.area; widest = Math.max(widest, p.area); reach = Math.max(reach, Math.abs(x) + Math.sqrt(p.area) / 2); H = Math.max(H, y); }
+  // The ground it stands over, square metres: as far as its parts reach. A spray of leaves is no larger than a twig
+  // can hold, so a tall plant that wants much leaf must spread boughs to hang it on, and a wide
+  // crown is what shares the cost of a trunk.
+  const foot = Math.max(3.1 * reach * reach, widest, 1e-5);
   const la = new Float32Array(LAYERS); let need = 0, upkeep = 0, wax = 0, red = 0;
   for (const [x, y, p] of blades) {
     const share = p.area / foot; la[layer(y)] += share * (1 - 0.15 * p.wax);
@@ -123,17 +126,23 @@ function build(k) {
     wax += p.wax * p.area; red += p.red * p.area;
   }
   let lai = 0; for (let l = 0; l < LAYERS; l++) lai += la[l];
-  if (lai > 7) { const f = 7 / lai; for (let l = 0; l < LAYERS; l++) la[l] *= f; need *= f; lai = 7; }   // leaves in their own shade earn nothing
+  if (lai > 5) { const f = 5 / lai; for (let l = 0; l < LAYERS; l++) la[l] *= f; need *= f; lai = 5; }   // leaves in their own shade earn nothing
   for (const [x, y, p] of spores) { top_spore = Math.max(top_spore, y); guard = Math.max(guard, p.guard); lure = Math.max(lure, p.lure); sporesize = Math.max(sporesize, p.size); }
   // Does it stand? A stem carries a height that grows with its thickness and stiffness.
   const carries = base_thick > 0 ? 60 * Math.pow(base_thick, 0.67) * (0.25 + 1.75 * base_stiff) : 0.01;
-  const stands = H <= 0.01 ? 1 : Math.min(1, carries / H);
+  // And the wind: a stem must hold the leaf it lifts, more the higher it lifts it. A large crown
+  // needs a thicker trunk, but less trunk for each square metre of leaf: that is why trees branch.
+  const wind_needs = 0.02 * Math.cbrt(area * H / (0.3 + 0.7 * base_stiff));
+  const stands = H <= 0.01 ? 1 : Math.min(1, carries / H, base_thick / Math.max(wind_needs, 1e-5));
   // How high do its pipes lift water? Without pipes, a few centimetres.
   const lifts = 0.04 + 130 * min_pipes * min_pipes;
   const watered = H <= lifts ? 1 : lifts / H;
   k.ph = { H, foot, la, lai, need, root: root / foot, store: store / foot, stands, watered, guard, lure, top_spore, sporesize, modules, deepest,
     wax: area ? wax / area : 0, red: area ? red / area : 0, woody: base_stiff > 0.5 && base_thick > 0.01, segs, blades, spores,
-    cost: 0.075 * upkeep + 0.6 * wood / foot + 0.09 * Math.min(3, root / foot) + 0.02 * store / foot + 0.02 * spores.length * (0.3 + guard + lure) / Math.max(1, Math.sqrt(foot) * 20) + 0.005 * modules + 0.05 * k.def };
+    // The last term is a rule that was written, not found: the higher a crown is carried for the
+    // ground it holds, the longer each plant grows up in the dark before it earns. Without it the
+    // lab grew nothing but poles, because ground was free to whatever stood on it.
+    cost: 0.075 * upkeep + 1.0 * wood / foot + 0.001 * H * H / foot + 0.09 * Math.min(3, root / foot) + 0.02 * store / foot + 0.02 * spores.length * (0.3 + guard + lure) / Math.max(1, Math.sqrt(foot) * 20) + 0.005 * modules + 0.05 * k.def };
   return k.ph;
 }
 function features(k) {
@@ -206,7 +215,11 @@ function step() {
       if (p.red > 0.3) gain *= (t < 6 || w < 0.3) ? 1.1 : 0.92;       // the red screen pays in cold and on dry ground
       let r = gain - p.cost;
       r = clamp(0.25 * r, -0.5, 0.4);
-      if (p.lure > 0.4) r += 0.04 * p.lure * (1 - a);                 // a lure finds a mate when the kind is rare
+      // Pollen on the wind finds a mate in open air, where the kind is common. Under a canopy the air
+      // is still, and a rare kind stands far from its like: there a lure that brings carriers pays.
+      const windy = lit[layer(Math.max(p.top_spore, 0.004))] > 0.5 ? 0.6 + 0.4 * Math.min(1, a * 4) : 0.2;
+      if (r > 0) r *= 0.72 + 0.28 * Math.max(windy, p.lure);
+      r -= 0.012 * p.lure;
       const eaten = 0.02 * (1 - 0.8 * k.def);
       const death = 0.02 + eaten + (extra.get(k.id + ":" + x) || 0);
       // No rule about crowding: light runs out as the ground fills, and that is the limit.
@@ -278,7 +291,7 @@ function reseed() {
 }
 
 // One change to a body: a number, a copy, a new small part, or a loss.
-const LIMITS = { len: [0.002, 60, 1], thick: [0.0004, 4, 1], stiff: [0, 1, 0], pipes: [0, 1, 0], ang: [0.1, 1.4, 0], area: [2e-5, 4, 1], wax: [0, 1, 0], red: [0, 1, 0], deep: [0.002, 30, 1], wide: [0.002, 30, 1], size: [0.02, 1, 0], guard: [0, 1, 0], lure: [0, 1, 0], vol: [1e-6, 5, 1] };
+const LIMITS = { len: [0.002, 60, 1], thick: [0.0004, 4, 1], stiff: [0, 1, 0], pipes: [0, 1, 0], ang: [0.1, 1.4, 0], area: [2e-5, 1.0, 1], wax: [0, 1, 0], red: [0, 1, 0], deep: [0.002, 30, 1], wide: [0.002, 30, 1], size: [0.02, 1, 0], guard: [0, 1, 0], lure: [0, 1, 0], vol: [1e-6, 5, 1] };
 function mutate(body) {
   const list = []; parts(body, (p, d, owner) => list.push([p, owner, d]));
   // The commonest change of all: the same body, larger or smaller.
@@ -286,7 +299,7 @@ function mutate(body) {
     const f = Math.exp(gauss() * 0.4);
     for (const [p] of list) {
       if (p.t === "stem") { p.len = clamp(p.len * f, 0.002, 60); p.thick = clamp(p.thick * Math.pow(f, 1.25), 0.0004, 4); }
-      if (p.t === "blade") p.area = clamp(p.area * f * f, 2e-5, 4);
+      if (p.t === "blade") p.area = clamp(p.area * f * f, 2e-5, 1.0);
       if (p.t === "root") { p.deep = clamp(p.deep * f, 0.002, 30); p.wide = clamp(p.wide * f, 0.002, 30); }
     }
     return "a change of size";
@@ -298,7 +311,7 @@ function mutate(body) {
     p[key] = log ? clamp(p[key] * Math.exp(gauss() * 0.55), low, high) : clamp(p[key] + gauss() * 0.22, low, high);
     return "a change";
   }
-  if (what < 0.72) { const stems = list.filter(e => e[0].t === "stem"); if (stems.length) { const [p] = pick(stems); p.n = clamp(p.n + (roll() < 0.6 ? 1 : -1), 1, 4); return "branching"; } }
+  if (what < 0.72) { const stems = list.filter(e => e[0].t === "stem"); if (stems.length) { const [p] = pick(stems); p.n = clamp(p.n + (roll() < 0.6 ? 1 : -1), 1, 5); return "branching"; } }
   if (what < 0.84 && list.length < 60) { const [p, owner] = pick(list); owner.kids.push(JSON.parse(JSON.stringify(p))); return "a copy"; }
   if (what < 0.95 && list.length < 60) {
     const stems = list.filter(e => e[0].t === "stem" && e[2] < 5), owner = stems.length && roll() < 0.7 ? pick(stems)[0] : body;
@@ -405,12 +418,13 @@ function sprite(k) {
   if (k.plant) {
     const p = k.ph, wide = Math.max(Math.sqrt(p.foot), 1e-3), scale = Math.min(66 / Math.max(p.H, 1e-3), 44 / wide);
     const X = x => mid + x * scale, Y = y => base - y * scale;
+    s.fill = clamp(p.H * scale / 66, 0.05, 1);      // how much of the picture's height the plant takes
     for (const [x0, y0, x1, y1, thick, stiff] of p.segs) {
       c.strokeStyle = css([70 + 30 * stiff, 120 - 60 * stiff, 50 - 10 * stiff]); c.lineWidth = clamp(thick * scale, 1, 4);
       c.beginPath(); c.moveTo(X(x0), Y(y0)); c.lineTo(X(x1), Y(y1)); c.stroke();
     }
     for (const [x, y, b] of p.blades) {
-      const side = clamp(Math.sqrt(b.area) * scale, 2, 16), dark = k.sigma > 0.6 ? 0.72 : 1;
+      const side = clamp(Math.sqrt(b.area) * scale * 2.2, 3, 12), dark = k.sigma > 0.6 ? 0.72 : 1;
       c.fillStyle = css([(62 + 60 * b.thick) * (1 + 1.3 * b.red) * dark * (1 - 0.25 * b.wax), (128 - 30 * b.thick) * (1 - 0.45 * b.red) * dark, (52 + 30 * b.thick) * (1 + 0.9 * b.wax) * dark]);
       c.fillRect(X(x) - side / 2, Y(y) - side * 0.6, side, Math.max(2, side * 0.7));
     }
@@ -454,8 +468,10 @@ function draw() {
     const here = alive.filter(k => k.a[x] > 0.03).sort((p, q) => q.a[x] - p.a[x]);
     const plants = here.filter(k => k.plant).slice(0, 4).sort((p, q) => q.ph.H - p.ph.H), fungi = here.filter(k => !k.plant).slice(0, 2);
     plants.forEach((k, i) => {
-      const tall = Math.max(5, yOf(k.ph.H)), broad = clamp(tall * 0.66, 6, wide * 2.4), left = x * wide + wide / 2 - broad / 2 + (i - 1.5) * 3;
-      c.globalAlpha = clamp(0.4 + k.a[x] * 1.6, 0.4, 1); c.drawImage(sprite(k), left, ground - tall, broad, tall); c.globalAlpha = 1;
+      // A wide plant fills only the lower part of its picture: the picture is drawn larger, so that
+      // the plant's top stands at its true height.
+      const img = sprite(k), tall = Math.max(5, yOf(k.ph.H)), box = tall / (img.fill || 1), broad = clamp(box * 0.66, 6, wide * 4), left = x * wide + wide / 2 - broad / 2 + (i - 1.5) * 3;
+      c.globalAlpha = clamp(0.4 + k.a[x] * 1.6, 0.4, 1); c.drawImage(img, left, ground - box, broad, box); c.globalAlpha = 1;
       hits.push([left, ground - tall, broad, tall, k.id]);
     });
     fungi.forEach((k, i) => { const big = clamp(12 + 7 * Math.log10(k.g.fh / 0.004), 11, 34), left = x * wide + i * 11; c.drawImage(sprite(k), left, ground + 58 - big * 1.5, big, big * 1.5); hits.push([left, ground + 58 - big * 1.5, big, big * 1.5, k.id]); });
