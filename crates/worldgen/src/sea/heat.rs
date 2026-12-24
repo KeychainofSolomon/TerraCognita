@@ -14,6 +14,9 @@
 //!    towards the pole the ring turns the other way.
 //! 4. **It cannot be colder than its freezing.** Below that it is ice.
 //!
+//! Where a place lies in its ocean is found by walking along its latitude to
+//! the shores on either side ([`shores`]); small islands are walked past.
+//!
 //! Which way a ring turns is read from the winds the world already has
 //! (`weather.rs`): where the steady wind grows more westerly towards the
 //! pole, the water between is turned one way; where it grows more easterly,
@@ -90,16 +93,62 @@ fn east_of(up: DVec3, metres: f64, radius: f64) -> DVec3 {
     DVec3::new(up.x * c + up.z * s, up.y, up.z * c - up.x * s)
 }
 
-/// On which side of its ocean a place lies: 1 with land close to the west,
-/// -1 with land close to the east, 0 in mid ocean or in a narrow sea.
+/// Metres along its latitude from a place to the nearest shore of a
+/// landmass, westwards and eastwards; `REACH` if there is none that near.
+///
+/// A shore counts only if it is a wall to the water: land that is also there
+/// a little to the north or south, or a little further on. A lone island or
+/// a chain of small ones lets a current through, and does not count.
+pub fn shores(up: DVec3, radius: f64, land: &dyn Fn(DVec3) -> bool) -> (f64, f64) {
+    // Never further than half way round at this latitude.
+    let around = PI * radius * (1.0 - up.y * up.y).sqrt();
+    let reach = REACH.min(around);
+    let north_of = |p: DVec3, metres: f64| {
+        let east = DVec3::Y.cross(p).normalize_or(DVec3::X);
+        (p + p.cross(east) * (metres / radius)).normalize()
+    };
+    let march = |sign: f64| {
+        let mut far = STEP * 0.5;
+        while far < reach {
+            let at = east_of(up, sign * far, radius);
+            if land(at) {
+                let beyond = east_of(up, sign * (far + 1.5 * STEP), radius);
+                let wall = u8::from(land(north_of(at, WALL)))
+                    + u8::from(land(north_of(at, -WALL)))
+                    + u8::from(land(beyond));
+                if wall >= 2 {
+                    return far;
+                }
+            }
+            far += STEP;
+        }
+        REACH
+    };
+    (march(-1.0), march(1.0))
+}
+
+/// How far the search for a shore goes, its step, and how far to the side
+/// land must also lie to be a wall.
+const REACH: f64 = 7000.0e3;
+const STEP: f64 = 120.0e3;
+const WALL: f64 = 200.0e3;
+
+/// On which side of its ocean a place lies, and how much that counts: up to
+/// 1 hard by a western shore, down to -1 by an eastern one, 0 in mid ocean.
+///
+/// - **A ring needs room.** In a sea under some 800 km wide the wind cannot
+///   wind the water up, and there is none; it is whole from 4,000 km.
+/// - **The warm side is narrow and strong, the cold side broad and mild.**
+///   The turning of the planet presses every ring against the west shore of
+///   its ocean: the warm current there is a jet a few hundred kilometres
+///   wide, while the cold return spreads over a thousand and more.
 pub fn side(up: DVec3, radius: f64, land: &dyn Fn(DVec3) -> bool) -> f64 {
-    let mut sum = 0.0;
-    for (far, weight) in [(500.0e3, 0.5), (1300.0e3, 0.3), (2400.0e3, 0.2)] {
-        let west = f64::from(u8::from(land(east_of(up, -far, radius))));
-        let east = f64::from(u8::from(land(east_of(up, far, radius))));
-        sum += weight * (west - east);
+    let (west, east) = shores(up, radius, land);
+    if west >= REACH && east >= REACH {
+        return 0.0;
     }
-    sum
+    let room = ease(800.0e3, 4000.0e3, west + east);
+    room * ((-west / 450.0e3).exp() - (-east / 1300.0e3).exp())
 }
 
 /// Which way the ring of water at a latitude (its sine) turns, from the
@@ -208,6 +257,275 @@ pub fn place(lat: f64, long: f64) -> DVec3 {
     DVec3::new(lc * c, ls, -lc * s)
 }
 
+/// How the whole world's warmth wanders through its history.
+#[derive(Clone, Copy, Debug)]
+pub struct Ages {
+    pub seed: u64,
+    /// Years a long age lasts, about, and how many degrees it may lie above
+    /// or below the middle.
+    pub age: f64,
+    pub age_swing: f64,
+    /// Below so many degrees of a long age, ice sheets can stand, and the
+    /// world falls into a beat of ice ages.
+    pub ice_below: f64,
+    /// Degrees the world's own make adds for good: land about the poles
+    /// gives ice a place to stand and cools it. See [`Ages::for_world`].
+    pub lean: f64,
+    /// Years between ice ages, the two lesser beats, and the degrees the
+    /// world loses at the depth of one.
+    pub beat: f64,
+    pub lesser: (f64, f64),
+    pub ice_swing: f64,
+    /// Degrees of the wander over centuries.
+    pub wander: f64,
+    /// The poles change so many times more than the equator.
+    pub at_poles: f64,
+    /// Metres the sea falls for each degree the world cools while ice
+    /// sheets stand, and the most it falls.
+    pub sea_falls: f64,
+    pub sea_lowest: f64,
+}
+
+impl Ages {
+    /// Earth's: long ages of some hundred and fifty million years; within a
+    /// cold one, an ice age about every hundred thousand years, with beats
+    /// of forty-one and twenty-three thousand from the wobble of the axis
+    /// and of the path round the sun.
+    pub fn earth(seed: u64) -> Self {
+        Self {
+            seed,
+            age: 150.0e6,
+            age_swing: 6.0,
+            ice_below: -2.4,
+            lean: 0.0,
+            beat: 100.0e3,
+            lesser: (41.0e3, 23.0e3),
+            ice_swing: 5.0,
+            wander: 0.4,
+            at_poles: 2.5,
+            sea_falls: 25.0,
+            sea_lowest: 130.0,
+        }
+    }
+
+    /// For a world of which so much of the ground beyond 60 degrees is land,
+    /// from 0 to 1. Ice sheets stand on land: a world with seas at both
+    /// poles is hard to freeze, one with land there is easily cold. Earth
+    /// has about a third.
+    pub fn for_world(seed: u64, polar_land: f64) -> Self {
+        Self {
+            lean: -4.0 * (polar_land - 0.33),
+            ..Self::earth(seed)
+        }
+    }
+
+    /// A smooth wander between -1 and 1 that changes about once in `period`.
+    fn drift(&self, years: f64, period: f64, salt: u64) -> f64 {
+        let x = years / period;
+        let at = |k: f64| {
+            let h =
+                crate::seed::mix(self.seed ^ crate::seed::mix((k as i64 as u64) ^ (salt << 48)));
+            (h >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+        };
+        let (k, t) = (x.floor(), x - x.floor());
+        at(k) + (at(k + 1.0) - at(k)) * t * t * (3.0 - 2.0 * t)
+    }
+
+    /// The long age at a time, in degrees about the middle: above, a hot
+    /// age with no ice anywhere; below, a cold one.
+    pub fn long_age(&self, years: f64) -> f64 {
+        self.lean
+            + self.age_swing
+                * (0.7 * self.drift(years, self.age, 1)
+                    + 0.3 * self.drift(years, self.age * 0.31, 2))
+    }
+
+    /// How much ice sheets rule the time, from 0 to 1.
+    pub fn icy(&self, years: f64) -> f64 {
+        ease(
+            self.ice_below + 1.5,
+            self.ice_below - 1.5,
+            self.long_age(years),
+        )
+    }
+
+    /// Degrees the whole world is warmer or colder than its middle, at a
+    /// time in years since it began. Any moment can be asked for.
+    pub fn shift(&self, years: f64) -> f64 {
+        self.shift_with(years, &[])
+    }
+
+    /// The same with what has happened to the world: see [`Pull`].
+    pub fn shift_with(&self, years: f64, pulls: &[Pull]) -> f64 {
+        let age = self.long_age(years) + pulls.iter().map(|p| p.at(years)).sum::<f64>();
+        let icy = ease(self.ice_below + 1.5, self.ice_below - 1.5, age);
+        // Small ice sheets come and go with the nodding of the axis, the
+        // shorter beat. Only great ones outlast it: they build through
+        // several nods, for most of the long beat, and then go in a tenth of
+        // it. So a cold age begins with short mild ice ages and ends with
+        // long hard ones.
+        let great = ease(0.45, 0.85, icy);
+        let turn = years / self.beat;
+        let through = turn - turn.floor();
+        let depth = 0.6 + 0.4 * (0.5 + 0.5 * self.drift(turn.floor(), 1.0, 3));
+        let built = if through < 0.9 {
+            through / 0.9
+        } else {
+            1.0 - ease(0.9, 1.0, through)
+        };
+        let nod = 0.5 - 0.5 * (TAU * years / self.lesser.0).cos();
+        let ripple =
+            0.08 * (TAU * years / self.lesser.0).sin() + 0.05 * (TAU * years / self.lesser.1).sin();
+        let ice = great * depth * built.powf(0.7) + icy * (1.0 - great) * 0.35 * nod;
+        // With no ice to build, the same beats are only ripples.
+        age - self.ice_swing * (ice + (0.15 + 0.85 * icy) * ripple)
+            + self.wander * self.drift(years, 350.0, 4)
+    }
+
+    /// The same at a latitude (its sine): more towards the poles, where ice
+    /// and snow throw the sunshine back.
+    pub fn shift_at(&self, years: f64, lat_sin: f64) -> f64 {
+        self.shift(years) * (1.0 + (self.at_poles - 1.0) * lat_sin * lat_sin)
+    }
+
+    /// Metres the sea stands above or below today's: water that lies on the
+    /// land as ice is missing from the sea.
+    pub fn sea_level(&self, years: f64) -> f64 {
+        let colder = (self.long_age(years) - self.shift(years)).max(0.0);
+        -(self.icy(years) * colder * self.sea_falls).min(self.sea_lowest)
+    }
+}
+
+/// Something that happened to the world and pulls its warmth for a time.
+/// These are for the other lines to hand in: the labs know when plants took
+/// the land, the ground knows its eruptions, the sky what fell.
+#[derive(Clone, Copy, Debug)]
+pub struct Pull {
+    /// Years since the world began.
+    pub when: f64,
+    /// Degrees at its strongest.
+    pub degrees: f64,
+    /// Years it takes to come on, and years after which it is half gone.
+    pub rise: f64,
+    pub lasts: f64,
+}
+
+impl Pull {
+    /// Plants take the land. Roots break rock, and broken rock binds the
+    /// gas that keeps the world warm; dead wood buries more. Cold for a
+    /// hundred million years.
+    pub fn plants_take_land(when: f64) -> Self {
+        Self {
+            when,
+            degrees: -4.0,
+            rise: 30.0e6,
+            lasts: 90.0e6,
+        }
+    }
+
+    /// Mountains rise where lands meet: fresh rock to weather. Cold.
+    pub fn mountains_rise(when: f64) -> Self {
+        Self {
+            when,
+            degrees: -2.5,
+            rise: 10.0e6,
+            lasts: 40.0e6,
+        }
+    }
+
+    /// A flood of lava. First its ash and haze: years of cold. Then its
+    /// gas: warm for a long time. This is the second.
+    pub fn lava_flood(when: f64) -> Self {
+        Self {
+            when,
+            degrees: 4.0,
+            rise: 0.2e6,
+            lasts: 1.5e6,
+        }
+    }
+
+    /// The winter after a great eruption or a fall from the sky: dust and
+    /// haze hide the sun. Sharp, and soon over.
+    pub fn dark_winter(when: f64, degrees: f64) -> Self {
+        Self {
+            when,
+            degrees: -degrees.abs(),
+            rise: 0.5,
+            lasts: 4.0,
+        }
+    }
+
+    pub fn at(&self, years: f64) -> f64 {
+        let since = years - self.when;
+        if since <= 0.0 {
+            return 0.0;
+        }
+        self.degrees
+            * ease(0.0, self.rise, since)
+            * 0.5f64.powf((since - self.rise).max(0.0) / self.lasts)
+    }
+}
+
+/// Degrees a sun of another brightness makes of the world, `light` being
+/// times today's. A young sun is fainter by a third, which alone would
+/// freeze everything; but a young world has thicker air that holds heat in,
+/// and `made_up` is the share of the loss that this makes good.
+pub fn from_the_sun(light: f64, made_up: f64) -> f64 {
+    288.0 * (light.max(0.01).powf(0.25) - 1.0) * (1.0 - made_up)
+}
+
+/// What the world's written history does to its warmth: its floods of lava,
+/// what fell on it, and the day plants took the land. `today` is the world's
+/// age in years. The history counts in million years before today.
+pub fn pulls_of(history: &crate::descent::History, today: f64) -> Vec<Pull> {
+    let then = |before: f64| today - before * 1.0e6;
+    let mut all = vec![Pull::plants_take_land(then(history.begins))];
+    for e in &history.events {
+        let hard = f64::from(e.severity);
+        // Dust and haze first, whatever it was.
+        all.push(Pull::dark_winter(then(e.at), 4.0 + 10.0 * hard));
+        if e.name.contains("lava") {
+            all.push(Pull {
+                degrees: 2.0 + 5.0 * hard,
+                ..Pull::lava_flood(then(e.at))
+            });
+        }
+    }
+    all
+}
+
+/// How much of the ground beyond 60 degrees of latitude is land.
+pub fn polar_land(land: &dyn Fn(DVec3) -> bool) -> f64 {
+    let mut found = 0;
+    for k in 0..400 {
+        // Evenly over both caps.
+        let y = (0.866 + 0.134 * (f64::from(k / 2) + 0.5) / 200.0)
+            * if k % 2 == 0 { 1.0 } else { -1.0 };
+        let r = (1.0 - y * y).sqrt();
+        let (sin, cos) = (f64::from(k) * 2.399_963_229_728_653).sin_cos();
+        found += u32::from(land(DVec3::new(r * cos, y, r * sin)));
+    }
+    f64::from(found) / 400.0
+}
+
+/// The sea's surface at a place, a time of year and a time in history.
+pub fn surface_in(
+    up: DVec3,
+    season: f64,
+    years: f64,
+    s: &Settings,
+    ages: &Ages,
+    land: &dyn Fn(DVec3) -> bool,
+    turn: &dyn Fn(f64) -> f64,
+) -> f64 {
+    let moved = Settings {
+        warmest: s.warmest + ages.shift(years),
+        coldest: s.coldest + ages.shift_at(years, 1.0),
+        ..*s
+    };
+    surface(up, season, &moved, land, turn)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,8 +616,8 @@ mod tests {
         // 30 degrees a ring that turns the other way.
         let fast = winds(86_164.0 / 4.0);
         assert!(fast.cells == 6 && turn(&fast, 0.5) < -0.9);
-        let west_side = |lat: f64| surface(place(lat, 40.0), 0.0, &s, &land, &turns);
-        let east_side = |lat: f64| surface(place(lat, -40.0), 0.0, &s, &land, &turns);
+        let west_side = |lat: f64| surface(place(lat, 33.0), 0.0, &s, &land, &turns);
+        let east_side = |lat: f64| surface(place(lat, -33.0), 0.0, &s, &land, &turns);
         let mid = |lat: f64| surface(place(lat, 180.0), 0.0, &s, &land, &turns);
         println!(
             "at 25 north: west side {:.1}, mid ocean {:.1}, east side {:.1}",
@@ -318,9 +636,234 @@ mod tests {
         assert!(east_side(58.0) > west_side(58.0) + 2.0);
         // None on the equator, and none in mid ocean.
         assert_eq!(current(place(0.0, 40.0), &s, &land, &turns), 0.0);
-        assert_eq!(current(place(25.0, 180.0), &s, &land, &turns), 0.0);
+        assert!(current(place(25.0, 180.0), &s, &land, &turns).abs() < 0.1);
         // A shore has sea on one side; mid continent has none about it.
         assert!(sea_around(place(10.0, 0.0), R, &land) < 0.01);
         assert!((0.2..0.8).contains(&sea_around(place(10.0, 30.5), R, &land)));
+    }
+
+    /// What used to fool it: a lone island, a chain of islets, and a narrow
+    /// sea. And the two sides of an ocean are not alike.
+    #[test]
+    fn islands_and_narrow_seas_do_not_make_currents() {
+        let at = place(25.0, 180.0);
+        // A round island 150 km across, 400 km to the west, in open ocean.
+        let islet = east_of(at, -400.0e3, R);
+        let island = |up: DVec3| up.distance(islet) * R < 75.0e3;
+        assert_eq!(side(at, R, &island), 0.0);
+        // A chain of such islets from north to south, one every 500 km.
+        let chain = |up: DVec3| {
+            (-4..=4).any(|k| up.distance(place(25.0 + 4.5 * f64::from(k), 176.0)) * R < 70.0e3)
+        };
+        assert_eq!(side(at, R, &chain), 0.0);
+        // The same place with a real shore there: a current.
+        let shore = |up: DVec3| land(up) || up.distance(islet) * R < 250.0e3;
+        assert!(side(at, R, &shore) > 0.2, "{}", side(at, R, &shore));
+        // A sea 600 km wide between two lands: no room for a ring.
+        let strait = |up: DVec3| !(87.0..93.0).contains(&up.z.atan2(up.x).to_degrees().abs());
+        let inside = place(25.0, 90.0);
+        assert!(
+            !strait(inside) && side(inside, R, &strait).abs() < 0.02,
+            "{}",
+            side(inside, R, &strait)
+        );
+        // Across an ocean: a narrow warm side, a broad cold side.
+        let across: Vec<f64> = (0..10)
+            .map(|k| side(place(25.0, 31.0 + 33.0 * f64::from(k)), R, &land))
+            .collect();
+        println!("across the ocean, west to east: {across:.2?}");
+        assert!(
+            across[0] > 0.5 && across[1].abs() < 0.1,
+            "the warm side is narrow"
+        );
+        assert!(
+            across[9] < -0.7 && across[8] < -0.05,
+            "the cold side is broad"
+        );
+        // And it changes little from one step to the next: no seams.
+        let steps: Vec<f64> = (0..200)
+            .map(|k| side(place(25.0, 32.0 + 0.05 * f64::from(k)), R, &land))
+            .collect();
+        let jump = steps
+            .windows(2)
+            .map(|w| (w[0] - w[1]).abs())
+            .fold(0.0, f64::max);
+        assert!(jump < 0.3, "a jump of {jump}");
+    }
+
+    /// On the engine's own planet: how much of the sea has a current, and
+    /// what one answer costs.
+    #[test]
+    fn on_a_real_planet() {
+        let planet = crate::terrain::Planet::new(1, R, 0.0, 9.81);
+        let is_land = |up: DVec3| planet.height(up, 20_000.0).value > 0.0;
+        let began = std::time::Instant::now();
+        let (mut sea, mut warm, mut cold) = (0, 0, 0);
+        for k in 0..3000 {
+            let y = 1.0 - 2.0 * (f64::from(k) + 0.5) / 3000.0;
+            let r = (1.0 - y * y).sqrt();
+            let (sin, cos) = (f64::from(k) * 2.399_963_229_728_653).sin_cos();
+            let up = DVec3::new(r * cos, y, r * sin);
+            if is_land(up) {
+                continue;
+            }
+            sea += 1;
+            let here = side(up, R, &is_land);
+            warm += u32::from(here > 0.25);
+            cold += u32::from(here < -0.25);
+        }
+        let each = began.elapsed().as_secs_f64() * 1000.0 / 3000.0;
+        println!(
+            "{sea} places at sea: {warm} by a warm shore, {cold} by a cold one; {each:.2} ms an answer"
+        );
+        assert!(warm > 0 && cold > warm, "the cold side is the broader");
+    }
+
+    /// Long hot and cold ages; within the cold ones, ice ages that build
+    /// slowly and end fast; any moment the same whenever it is asked.
+    #[test]
+    fn the_world_has_hot_ages_and_ice_ages() {
+        let a = Ages::earth(7);
+        assert_eq!(a.shift(1.234e9), a.shift(1.234e9));
+        let (mut hot, mut cold, mut low, mut high) = (None, None, f64::MAX, f64::MIN);
+        for k in 0..4540 {
+            let years = f64::from(k) * 1.0e6;
+            let age = a.long_age(years);
+            (low, high) = (low.min(age), high.max(age));
+            if hot.is_none() && age > 3.0 {
+                hot = Some(years);
+            }
+            if cold.is_none() && age < -3.5 {
+                cold = Some(years);
+            }
+        }
+        let cold_ages = (0..4540)
+            .filter(|k| a.icy(f64::from(*k) * 1.0e6) > 0.5)
+            .count();
+        println!(
+            "long ages from {low:.1} to {high:.1} degrees; ice sheets stand in {cold_ages} of 4540 million years"
+        );
+        // Earth has been without ice for about 85% of its time.
+        assert!((350..1150).contains(&cold_ages));
+        let (hot, cold) = (hot.expect("a hot age"), cold.expect("a cold age"));
+        // Through a cold age, a thousand years at a time for a million.
+        let run = |from: f64| {
+            (0..1000)
+                .map(|k| a.shift(from + f64::from(k) * 1000.0) - a.long_age(from))
+                .collect::<Vec<f64>>()
+        };
+        let (in_cold, in_hot) = (run(cold), run(hot));
+        let span = |v: &[f64]| {
+            v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min)
+        };
+        println!(
+            "within a million years: {:.1} degrees of swing in a cold age, {:.1} in a hot one",
+            span(&in_cold),
+            span(&in_hot)
+        );
+        assert!(span(&in_cold) > 3.5 && span(&in_hot) < 2.5);
+        // Cooling takes far longer than warming.
+        // Taken twenty thousand years apart, so that the small beats do not count.
+        let cooling = in_cold.windows(21).filter(|w| w[20] < w[0]).count();
+        println!("in the cold age it is cooling {cooling} thousand years in every 980");
+        assert!(cooling > 620);
+        // The poles change more, the sea falls, and the ice comes nearer
+        // the equator.
+        let s = earth();
+        let deepest = (0..1000)
+            .map(|k| cold + f64::from(k) * 1000.0)
+            .min_by(|p, q| a.shift(*p).total_cmp(&a.shift(*q)))
+            .unwrap_or(cold);
+        assert!(a.shift_at(deepest, 1.0).abs() > 2.0 * a.shift(deepest).abs());
+        let edge = |years: f64| {
+            (0..90)
+                .map(f64::from)
+                .find(|lat| {
+                    surface_in(place(*lat, 180.0), 0.75, years, &s, &a, &open, &|_| 0.0)
+                        <= s.freezing
+                })
+                .unwrap_or(90.0)
+        };
+        println!(
+            "at its coldest: the world {:.1} degrees down, the sea {:.0} m lower, winter ice from {} degrees north; in the hot age from {}",
+            a.shift(deepest),
+            a.sea_level(deepest),
+            edge(deepest),
+            edge(hot)
+        );
+        assert!(a.sea_level(deepest) < -60.0 && a.sea_level(hot) == 0.0);
+        assert!(edge(deepest) < edge(hot) - 10.0);
+    }
+
+    /// What happens to a world pulls its warmth: for an age, for a while, or
+    /// for a few years. And land at the poles makes a cold world.
+    #[test]
+    fn what_happens_to_a_world_changes_its_warmth() {
+        let a = Ages::earth(7);
+        let at = 4.0e9;
+        let plants = [Pull::plants_take_land(at)];
+        let pulled = |years: f64, pulls: &[Pull]| pulls.iter().map(|p| p.at(years)).sum::<f64>();
+        assert_eq!(pulled(at - 1.0, &plants), 0.0);
+        assert!(pulled(at + 40.0e6, &plants) < -3.0 && pulled(at + 700.0e6, &plants) > -0.3);
+        assert!(a.shift_with(at + 40.0e6, &plants) < a.shift(at + 40.0e6));
+        // A flood of lava: a dark winter of years, then warmth for a million.
+        let flood = [Pull::dark_winter(at, 6.0), Pull::lava_flood(at)];
+        let moved = |years: f64| pulled(years, &flood);
+        println!(
+            "after a flood of lava: {:.1} degrees in year 1, {:.1} after 60 years, {:.1} after 300,000, {:.1} after 10 million",
+            moved(at + 1.0),
+            moved(at + 60.0),
+            moved(at + 3.0e5),
+            moved(at + 1.0e7)
+        );
+        assert!(
+            moved(at + 1.0) < -4.0
+                && moved(at + 60.0).abs() < 0.3
+                && moved(at + 3.0e5) > 3.0
+                && moved(at + 1.0e7) < 0.2
+        );
+        // A world with seas at its poles against one with land there.
+        let icy_share = |a: &Ages| {
+            (0..4540)
+                .filter(|k| a.icy(f64::from(*k) * 1.0e6) > 0.5)
+                .count()
+        };
+        let (seas, lands) = (Ages::for_world(7, 0.0), Ages::for_world(7, 0.9));
+        println!(
+            "ice sheets stand in {} of 4540 million years with seas at the poles, in {} with land there",
+            icy_share(&seas),
+            icy_share(&lands)
+        );
+        assert!(icy_share(&lands) > 3 * icy_share(&seas).max(50));
+        assert!((polar_land(&land) - 60.0 / 360.0).abs() < 0.05 && polar_land(&open) == 0.0);
+    }
+
+    /// The world's own history, read into pulls; and its young sun.
+    #[test]
+    fn the_worlds_history_and_its_sun_are_read() {
+        let today = 4.54e9;
+        let pulls = pulls_of(&crate::descent::History::usual(), today);
+        let pulled = |years: f64| pulls.iter().map(|p| p.at(years)).sum::<f64>();
+        // Before plants: nothing. Fifty million years after: cold.
+        assert_eq!(pulled(today - 600.0e6), 0.0);
+        assert!(pulled(today - 490.0e6) < -3.0);
+        // The year after the two falls, and the age after the flood of lava.
+        assert!(pulled(today - 250.0e6 + 1.0) < pulled(today - 250.0e6 - 1.0) - 8.0);
+        assert!(pulled(today - 400.0e6 + 0.3e6) > pulled(today - 400.0e6 - 1.0) + 2.0);
+        println!(
+            "the world's history pulls {:.1} degrees today",
+            pulled(today)
+        );
+        // A sun at seven tenths, with four fifths made up by thicker air.
+        let young = from_the_sun(0.7, 0.8);
+        println!(
+            "a young sun at 0.7 of today's light: {:.1} degrees alone, {young:.1} with a young world's air",
+            from_the_sun(0.7, 0.0)
+        );
+        assert!(
+            from_the_sun(0.7, 0.0) < -20.0
+                && (-6.0..-3.0).contains(&young)
+                && from_the_sun(1.0, 0.8) == 0.0
+        );
     }
 }

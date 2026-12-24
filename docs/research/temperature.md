@@ -41,16 +41,84 @@ At 25 degrees: 22.6 on the west side of an ocean, 20.9 in the middle, 18.3 on th
 
 These are near Earth's sea, by general knowledge; they were not checked against measured tables.
 
+## Finding the shores, and what used to fool it
+
+The first version judged which side of an ocean a place lay on from three looks east and three west. A lone island counted as a coast, and a narrow sea got a current as if it were an ocean. The owner: "figure out the stuff about 'fooling it'". Now (`heat::shores`, `heat::side`):
+
+- **It walks along the latitude** to the nearest shore each way, in steps of 120 km, up to 7,000 km or half way round.
+- **Only a wall counts as a shore.** Land that is also there 200 km to the north or south, or a step further on. A lone island, or a chain of small ones, is walked past: water goes round it.
+- **A ring needs room.** In a sea under about 800 km wide there is no current; it is whole from 4,000 km.
+- **The two sides are not alike.** The turning of the planet presses every ring against the west shore of its ocean. So the warm current there is a narrow jet, a few hundred kilometres wide, and the cold return on the east side spreads over a thousand and more. (Known of Earth's oceans; general knowledge, not looked up.)
+
+Tested: an island 150 km across and a chain of islets give nothing; the same spot with a real shore gives a current; a sea 600 km wide gives none; across an ocean the warm side is one step wide and the cold side several; and from one place to the next there is no seam. On the engine's own planet, of 2,190 places at sea 128 lie by a warm shore and 469 by a cold one, and an answer takes 0.06 thousandths of a second.
+
+Still weak: it looks only along the latitude, so a shore that runs east to west is not seen as one; and a sea almost shut in by land (as the Mediterranean) is judged by its width alone.
+
+## Hot ages and ice ages
+
+The owner: "do implement cold and warm years/periods. ice ages, hot ages"; "do some science on when those would likely occur"; "take into account geological changes as well". Built as `heat::Ages` and `heat::Pull`. Any moment of the world's history can be asked for.
+
+### What is known of when they come
+
+| Finding | Source |
+|---|---|
+| A world is in one of two states for millions of years at a time: with no ice anywhere, or with ice sheets. Earth has been without ice for about 85% of its history, and has had five cold ages | Greenhouse and icehouse Earth |
+| The comings and goings of ice **within** a cold age are another thing, and last under a million years each | the same |
+| What sets the state: how much heat-holding gas the air has, above all; the path round the sun; the sun's slow brightening; where the lands lie | the same |
+| The gas is put in by volcanoes and taken out by the weathering of rock, which buries it as lime; fresh rock in new mountains weathers fastest; plants draw it down too | Science Advances 2024 (Phanerozoic icehouses); Eos |
+| Land plants spreading drove the gas down sharply and brought on the great cold age of the coal forests | Pre-Cenozoic ice ages |
+| That cold age also had mountains rising as the lands gathered into one, and that land lay over the pole | Earth climate history (Columbia) |
+| The hot age of the great reptiles: more volcanoes, more gas, no ice at the poles, 10 to 15 degrees warmer than now | the same |
+| The beats within a cold age come from the sky: the stretch of the path, about 100 and 400 thousand years; the nodding of the axis, about 41; its wobble, about 19 and 23 | lecture notes on ice-age cycles |
+| What counts is summer sunshine at high latitude, where the land is: a cool summer leaves last winter's snow lying | Milankovitch cycles; NASA |
+| An ice sheet needs on the order of a hundred thousand years to build | Caballero and Lynch |
+| A cold age begins with ice ages every 41 thousand years and, as the sheets grow great, goes over to one every 100, deeper and lopsided: slow to build, quick to end | Climate of the Past 2024; Pleistocene deglaciations (2015) |
+
+### How it is built
+
+- **The long age** wanders over some hundred and fifty million years by several degrees. This wander stands in for the gas in the air until the ground gives us its volcanoes and weathering. It is the one part that is chance and not cause.
+- **Land at the poles** leans the whole history cold: ice sheets stand on land. Read from the planet as it is (`polar_land`). With seas at both poles ice sheets stand in 253 of 4,540 million years; with land at both, in 2,202; a world like Earth, in about 900, a fifth of its time.
+- **What happens to the world pulls its warmth** (`Pull`), each with its own size, onset and fading: plants taking the land (4 degrees colder, coming on over 30 million years); mountains rising; a flood of lava (a dark winter of some years, then warmth for a million and more); a fall from the sky (a dark winter). `pulls_of` reads these from the history the world already has written: its flood of lava, its two falls, and the day plants came ashore.
+- **The sun**: a third fainter when the world was young (from the astronomical line's sun). Alone that is 25 degrees colder; with a young world's thicker air making up four fifths, 5.
+- **Within a cold age, ice ages**: at first with the nodding of the axis and mild; once the sheets are great, with the long beat, 5 degrees down, building for nine tenths of it and gone in one. In a hot age the same beats are ripples of a degree.
+- **The poles change two and a half times as much as the equator.** At the depth of an ice age the sea stands up to 130 m lower, and winter ice reaches 43 degrees of latitude where in a hot age there is none at all.
+
+### What is still chance, and should become cause
+
+| Today | Should come from |
+|---|---|
+| The long wander | Volcanoes putting gas in, rock and life taking it out: the ground and both labs |
+| Land at the poles as it is now, for all of history | The lands' drift through time, when the ground has it |
+| Mountains rising: a pull no one hands in yet | Where and when lands met |
+| The length of the beats: Earth's, as settings | The world's own path, tilt and moons: the astronomical line |
+| No sea gates opening or shutting | The lands' drift |
+
 ## Weak points
 
-- Which side of an ocean a place is on is judged from three looks east and three west. A narrow sea or an island chain will fool it.
-- The currents shift warmth sideways but do not yet flatten the difference between equator and pole; that is folded into two settings (the warmest and coldest sea).
-- No ice that lasts and cools its surroundings; no warm or cold years.
-- `sea::warmth`, the beds of the sea floor and every kind in the sea still read the old number.
+- The currents shift warmth sideways but do not yet flatten the difference between equator and pole; that is folded into two settings.
+- No ice that lasts and cools its surroundings by itself; the poles' greater change stands in for it.
+- `sea::warmth`, the beds of the sea floor and every kind in the sea still read the old number. The sea lab's own "ice age" strike is not yet tied to these ages.
+- The sea level that falls in an ice age is reckoned but nothing lowers the sea by it.
 
 ## Asked of the other lines
+
+- **Planetary (ground):** hand in pulls: every flood of lava and every range of mountains with its time; and in time the lands' drift, so that polar land is asked for a time.
+- **Astronomical:** the lengths of the three beats from the world's own orbit; the sun's light at an age is already read.
+- **Both labs:** the day plants take the land, from the lab's own outcome, in place of the written history's.
 
 - **Planetary:** let `biome::climate` take warmth from sunshine (1), height (2) and `sea_around` (3) in place of latitude squared. That brings seasons to the land and makes coasts mild. It changes what a world looks like, so it is a new generator version and yours to do or to hand over.
 - **Astronomical:** the time of year and the tilt, as the one source for 1; and in time, how the sun's history changes the sunshine over the world's age.
 - **Both:** 5, when volcanoes and falls give their gases and ash.
 - **All:** agree that warmth is asked with a time of year from now on. Everything that takes "warmth" today takes the year's mean until it is ready for more.
+
+## Sources
+
+- Greenhouse and icehouse Earth. https://en.wikipedia.org/wiki/Greenhouse_and_icehouse_Earth
+- Phanerozoic icehouse climates as the result of multiple solid-Earth cooling mechanisms. Science Advances, 2024. https://eprints.soton.ac.uk/498440/2/sciadv.adm9798.pdf ; report: https://eos.org/articles/how-do-you-make-earth-into-an-icehouse
+- Pre-Cenozoic ice ages. https://minnstate.pressbooks.pub/environmentalgeology/chapter/pre-ceonozoic-ice-ages
+- Earth climate history (lecture notes). https://www.columbia.edu/~vjd1/climate_history.htm
+- Ice-age cycles (lecture notes). https://courses.washington.edu/ess431/LECTURES/LECTURE_2018/W09a_IceAge_Cycles.pdf
+- Milankovitch cycles. https://www.Wikipedia.org/wiki/Milankovic_cycles ; https://science.nasa.gov/earth/milankovitch-orbital-cycles-and-their-role-in-earths-climate/
+- Toward generalized Milankovitch theory. Climate of the Past, 2024. https://cp.copernicus.org/articles/20/151/2024/
+- Obliquity and precession as pacemakers of Pleistocene deglaciations. 2015. https://arxiv.org/pdf/1505.02183
+- Caballero and Lynch, on time scales of the climate. https://maths.ucd.ie/~plynch/Publications/caballero_lynch_revised.pdf
