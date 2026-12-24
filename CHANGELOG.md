@@ -2,6 +2,20 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Clouds at a height that reads right (planned 24 December 2026, for 0.36.0)
+
+The owner: "distance from ground to the clouds still feels off, but i could be wrong. can you measure that?" Measured: the heights are true (1700, 3900 and 8800 m), but the low lumps are 4600 m across where a heap is about 1 km, and all heights are counted from the sea, while a tenth of the land stands above 2000 m. The owner then: "we do need this to make sense because else clouds hang too low", "i think you should work on it". The files are the astronomical line's; what is touched is listed for it in `docs/working-together.md`.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | Low lumps 1100 m across, middle 3200 m; the veil as it was | `clouds.wgsl`, `SHEETS` |
+| 2 | Sheets lifted by the broad height of the land under the camera (60 km of smoothing: a plateau, not a peak), squeezed under a top of 12 km so that they never cross: a sheet at height h rises by lift * (1 - h / 12 km). No lift from above 20 km upwards, fading out to 200 km | `clouds.wgsl`: `sheet_height`; one number in `sun_counts.w`; `WeatherView::lift` |
+| 3 | Shade on the ground looked up at the low sheet's height | `planet.wgsl`: `cloud_light` |
+
+Not in it: thickness for heaps; a top of the weather that comes from the world's gravity and warmth; a map of heights on the graphics card, without which the lift is that of the camera's place for the whole sky.
+
+Done when: all tests and the self-test pass on fresh logs, and a picture from the ground has been looked at.
+
 ## What eating a thing does, kept unknown until it is eaten
 
 The owner on 24 December 2026: "give plants and mushrooms abstract

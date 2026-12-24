@@ -12,7 +12,7 @@ Rewritten on 24 December 2026. The page before it described two lines and said t
 | **Astronomical** | The sky and what comes down from it: the sun and its history, the moons (their numbers, their looks, and their ground to walk on), tides, the length of the day, what fell. The light of the world: sky, air, brightness, the soft look. The weather that is seen and felt: clouds, rain, snow, lightning | `astronomy` | `docs/astronomy.md` |
 | **Lighting** | Shadows, sunbeams, mist, the mood of the Gloaming look, bark | `lighting`, joined with main's state in `lighting-joined` | `docs/lighting-handover.md` |
 | **Ocean** | Life in the sea; the first lifeform and first act from which all life on this world descends; one framework for the surfaces of living things | `ocean` | `docs/research/sea.md`, `docs/patterns.md`; notes with the plant line in `docs/life.md` |
-| **Volcanism** (since 24 December 2026) | Step 2b of `docs/geology.md`, taken over from the planetary line while that line works on plants and the strand: arcs where a plate dives, cones in place of smooth domes, plateaus of lava, volcanoes along rifts; the two great falls as craters, before rivers | its own, to be named here when it is pushed | `docs/geology.md`, under step 2b |
+| **Volcanism** (since 24 December 2026) | Step 2b of `docs/geology.md`, taken over from the planetary line while that line works on plants and the strand: arcs where a plate dives, cones in place of smooth domes, plateaus of lava, volcanoes along rifts; the two great falls as craters, before rivers | `volcanism` | `docs/geology.md`, under step 2b |
 
 The wind map and the weather's belts (`crates/worldgen/src/weather.rs`) were built by the planetary line and are now read and carried on by the astronomical line.
 
@@ -156,3 +156,44 @@ All lines tell the world's history on one clock: years since the world began, wi
 ## Handing over
 
 When a part is done: push the branch, and write at the top of `docs/astronomy.md` what is ready, what it offers (names of the functions and what they answer), what was not checked, and what is needed from the planetary line.
+
+## For the astronomical line, from the planetary line: clouds that hang too low (24 December 2026)
+
+The owner: "distance from ground to the clouds still feels off", "we do need this to make sense because else clouds hang too low", and then: "i think you should work on it", with the word to send you notes on what to avoid, since you are at work on volcanism and wind. So the planetary line changes a few lines of your files, in `main`, as 0.36.0. This says which, so that your branches join without a clash.
+
+What was measured:
+
+| | In the code | In truth |
+|---|---|---|
+| Low heaps | 1700 m, lumps 4600 m across and masses five times that | base about 600 to 2000 m; a fair-weather heap is some hundreds of metres to about 1 km across |
+| Middle deck | 3900 m, lumps 9000 m | about 2000 to 7000 m |
+| High veil | 8800 m | about 6000 to 12 000 m |
+| Shade on the ground | looked up at 2500 m (`CLOUD_SHADE`), whichever sheet casts it | |
+
+The heights are sound. They look wrong because the lumps are too large for their height (the eye takes a large lump for a near one), and because heights are counted from the sea: on four worlds 19 to 37% of land stands above 1000 m and 4.5 to 12% above 2000 m, so the low sheet lies on or under a tenth of the land.
+
+**What 0.36.0 touches. Please leave these alone on your branches until they are joined, or tell the owner if you must change them:**
+
+| File | What | Change |
+|---|---|---|
+| `clouds.wgsl` | the three lines of `SHEETS` | sizes of the low and middle lumps |
+| `clouds.wgsl` | a new function `sheet_height(k)`, and the two lines in `clouds()` that take `s.height` for the ball and for the eye passing through | sheets lifted over high ground |
+| `planet.wgsl` | `CLOUD_SHADE` and the one line in `cloud_light` that uses it | shade looked up at the low sheet's height |
+| `planet.wgsl` | the comment on `sun_counts` | `w` is taken: metres of broad ground under the camera |
+| `render/src/planet.rs` | the line that fills `sun_counts` | its fourth number, which was 0.0 on every branch. Yours has `z` for lamps; that stays yours |
+| `render/src/weather.rs` | `WeatherView` | one new field, `lift`, after `cloudiness` |
+| `app/src/planet.rs` | `weather_view()` | fills `lift` |
+
+**What is not touched, and is yours as before:** the weather map and all it holds (cover, thickness, wind, rain), `weather.wgsl`, how clouds take their light and colour, `fall`, `ticks` (your ash sits in `z` and `w`; left alone), `air.wgsl`, `heavens/`.
+
+**Left for you, when you are back at the sky:**
+
+- thickness for the low heaps: a flat base and a tall side are what tell a heap's height;
+- a top to the layer of weather that comes from the world (its gravity and warmth). 0.36.0 uses a fixed 12 km as a stand-in, as `WEATHER_TOP` in `clouds.wgsl`; `biome.rs` cools by 6.5 degrees for each kilometre without end. One number for both is wanted; say where it is to live;
+- the lift uses the ground under the camera for the whole sky, for want of a map of heights on the graphics card. Should you make such a map for rain shadows or wind over mountains, the lift should read it instead;
+- the air is drawn 1.75 times as high as it is (`heavens/air.rs`) while the sheets lie at true heights. Whether that shows from high up has not been looked at.
+
+## For the volcanism line, from the planetary line: how steep high ground is (24 December 2026)
+
+Heights of land agree with Earth's (see above). Steepness may not. A rough measure on four worlds, of ground above 2500 m, over 2 km in one direction, at 500 m of detail: 2 to 3 degrees in the middle, 9 to 10 degrees for the steepest tenth. That is gentle for mountains, but the measure is crude (one direction, plateaus counted in). Not asked as a change; asked that you measure it properly while you are in `plates.rs` and `terrain.rs`, since cones in place of domes will move it.
+
