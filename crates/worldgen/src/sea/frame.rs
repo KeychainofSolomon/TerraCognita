@@ -285,6 +285,26 @@ impl Frame {
     }
 
     /// What the body is worth. See [`Worth`].
+    /// The angle each outgrowth of a ring has to itself around the trunk.
+    /// What grows around a stem shares its girth: the more there are, the
+    /// narrower each must be where it leaves, and none may lie in another.
+    fn room(&self, r: &Ring) -> f32 {
+        if self.around == 2 {
+            // Pairs, fanned left and right.
+            if r.count > 1 { 0.4 } else { PI }
+        } else {
+            TAU / (f32::from(r.count.max(1)) * f32::from(self.around.max(1)))
+        }
+    }
+
+    /// The most half a width an outgrowth may have at a share `t` of its
+    /// length, on a trunk that reaches `trunk` that way: as wide as the
+    /// arc it has, which grows as it leans away from the trunk.
+    fn most_wide(&self, r: &Ring, trunk: f32, l: f32, t: f32) -> f32 {
+        let away = (r.lean * 1.3).cos().max(0.0);
+        0.48 * self.room(r) * (trunk + t * l * away)
+    }
+
     pub fn worth(&self) -> Worth {
         // Hanging counts as standing for its measures: it is as tall.
         let stands = self.stands.abs();
@@ -305,7 +325,8 @@ impl Frame {
         for r in self.rings.iter().filter(|r| r.count > 0) {
             let many = f32::from(r.count) * sectors * f32::from(r.over.clamp(1, self.pieces));
             let l = r.long * self.long;
-            let half = r.stout * l;
+            // As stout as its measure says, or as its neighbours leave it.
+            let half = (r.stout * l).min(self.most_wide(r, w.max(h), l, 0.4));
             // A blade is as thick as a tenth of its width.
             let thin = 1.0 - 0.9 * r.flat;
             let own = many * PI * half * half * thin * l * 0.45;
@@ -693,12 +714,18 @@ impl Frame {
     /// How much thinner a bud is than what it buds from. Where a stem
     /// parts, the cuts through its branches add up to about the cut
     /// through the stem; a single bud that carries on is a little thinner.
+    ///
+    /// And buds that leave one place must clear one another: each can be no
+    /// wider than the gap that opens between them by the time they end,
+    /// which is small where they spread little. So buds that stay close
+    /// are slender, and do not lie in one another as blocks.
     fn thins(&self) -> f32 {
         if self.buds <= 1 {
-            0.9
-        } else {
-            f32::from(self.buds).powf(-1.0 / 2.4)
+            return 0.9;
         }
+        let n = f32::from(self.buds);
+        let gap = 1.8 * self.spread.sin().abs() * (PI / n).sin() / self.girth.max(1e-3);
+        n.powf(-1.0 / 2.4).min(gap.max(0.12))
     }
 }
 
@@ -831,7 +858,7 @@ impl Builder<'_> {
                 half * (1.0 - 0.85 * t).powf(0.8)
             }
         };
-        let rim = (row.w * out.dot(row.right).abs() + row.h * out.dot(row.up).abs()).max(0.0);
+        let f = *self.f;
         // How far the trunk truly reaches that way: its section is round,
         // not a box.
         let within = 1.0
@@ -854,16 +881,25 @@ impl Builder<'_> {
         };
         push(
             0.0,
-            row.at + out * within * (0.5 + 0.4 * self.f.hollow),
+            // Sunk a little towards the foot, so that it does not stand out
+            // of a trunk that narrows above it.
+            row.at + out * within * (0.4 + 0.3 * self.f.hollow) - row.along * 0.5 * half,
             out,
-            0.6 * half,
+            (0.6 * half).min(f.most_wide(r, 0.75 * within, l, 0.0)),
         );
-        let mut at = row.at + out * rim;
-        push(0.02, at, way, thick(0.0));
+        // It leaves the trunk at the trunk's skin, a little inside it: a
+        // trunk has corners, and between them its skin lies further in.
+        let mut at = row.at + out * within * 0.75;
+        // No outgrowth is wider than the room it has among its neighbours.
+        let room = |t: f32, wide: f32| {
+            wide.min(f.most_wide(r, 0.75 * within, l, t))
+                .max(0.002 * long)
+        };
+        push(0.02, at, way, room(0.0, thick(0.0)));
         for k in 1..=steps {
             at += way * (l / steps as f32);
             let t = k as f32 / steps as f32;
-            push(t, at, way, if k == steps { 0.0 } else { thick(t) });
+            push(t, at, way, if k == steps { 0.0 } else { room(t, thick(t)) });
             if self.d.feathers && r.feather > 0 && k < steps {
                 let side = way.cross(out).normalize_or(hinge);
                 for q in 0..usize::from(r.feather) {
@@ -882,7 +918,7 @@ impl Builder<'_> {
                         };
                         self.out.push(Solid {
                             rows: vec![
-                                small(0.0, from, 0.4 * thick(t)),
+                                small(0.0, from, 0.4 * room(t, thick(t))),
                                 small(1.0, from + twig * (0.22 * l), 0.0),
                             ],
                             sides: 3,

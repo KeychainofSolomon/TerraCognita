@@ -104,3 +104,17 @@ A walk of 6,000 random slides passes through some 2,400 differently named bodies
 - Drag and length: [a review of dolphins' swimming](https://health-sciences.wcupa.edu/sciences-mathematics/biology/fFish/documents/1991MRDolphin%20swimming.pdf); [the figure of 4.5](https://eprints.staffs.ac.uk/1525/1/Naemi%20et%20al%20%202012.pdf).
 - Corals by waves and light: [shapes along depth and light](https://res.mdpi.com/d_attachment/diversity/diversity-11-00044/article_deploy/diversity-11-00044.pdf); [flattening with depth](https://researchonline.jcu.edu.au/17400/4/04Chapter3.pdf).
 - Piercing: [Anderson 2018](https://bohrium.dp.tech/paper/arxiv/812828684762218496); [no single best shape](https://www.sciencenews.org/article/spike-claw-stinger-shape-piercing-tools).
+
+## Rules against one part lying in another (24 December, from the owner's pictures)
+
+The owner sent pictures of bodies that looked wrong and asked that the generation make fewer of them. Each was a rule the grower lacked. They are written as rules of growth and not as repairs, and the two that are also true of living things are in the reckoning as well, so that the lab cannot earn by what cannot be built.
+
+| What was seen | The rule | Where |
+|---|---|---|
+| Bodies in loose stripes | Only what is thin as a blade may wear a surface with holes; a solid wears its nearest whole relative | The grower (`Skin::holes`, `Skin::whole`) |
+| Arms crossing in a star at the crown; a ring of arms standing off the body | An outgrowth leaves the trunk at its skin, within its true outline, and its root is sunk inside | The grower |
+| Many wide blades lying in one another | **What grows around a stem shares its girth.** Each outgrowth is no wider than the arc it has among its neighbours, which widens as it leans away | The grower **and the reckoning** (`Frame::room`, `most_wide`): more arms means narrower arms |
+| Buds lying in one another as blocks | **Buds that leave one place must clear one another**: each no wider than the gap that opens between them, which is small where they spread little | The grower **and the reckoning** (`Frame::thins`) |
+
+Not yet ruled, and still to be seen: on a **coiled** trunk an outgrowth that points outwards from one turn can run through the next; a trunk **of several pieces** can bend back into itself; and nothing says how large an outgrowth may be against its body.
+
