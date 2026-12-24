@@ -15,6 +15,16 @@ Changed on the day it was written, after the owner asked: "wouldn't it perhaps m
 
 Research behind steps 2b to 6, and the order of the world's history from a molten ball: `docs/research/landforms-and-deep-time.md`.
 
+## Step 2b: volcanism (taken up on 24 December 2026)
+
+By the window of the astronomical line, on the branch `volcanism`. Nothing built yet.
+
+**Research and proposal:** `docs/research/volcanism.md`. It widens this step. The owner asked for more than shapes: what a volcano is inside, a system of pressure that builds and lets go and serves both the world's history and an afternoon's play, eruptions that change the land while playing, lava, ash, gases that move the climate, cooling over the ages, and the rock all this leaves. So 2b becomes eight small steps, V1 to V8 there, of which V2 is 2b as it was written here.
+
+**The order holds:** volcanoes before rivers. **Changed:** eruptions come from a list worked out by formula for each volcano, and the same list writes history and plays. The list is also what the labs of life asked for as "what befalls the land".
+
+**Found on the way, about step 2a:** a check of the continents as they stand, section 11 of that page. Six flaws; the panes that show on the sea floor at plate edges lie in `plates.rs` and would be mended with this step.
+
 ## Step 1: where water goes
 
 `crates/worldgen/src/drainage.rs`. Nothing drawn changes; nothing else uses it yet.
