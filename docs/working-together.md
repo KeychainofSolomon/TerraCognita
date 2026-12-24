@@ -11,7 +11,7 @@ Rewritten on 24 December 2026. The page before it described two lines and said t
 | **Planetary** | The planet's body and what lives on it: plates, continents, volcanoes, rivers, caves, rock and soil; the sea and other liquids; biomes; plants and fungi, their descent and the evolution lab. Also the build, version numbers, the window and panel as a whole, and joining finished work into `main` | `main` (side branches for trials) | `CHANGELOG.md`, `docs/geology.md`, `docs/flora.md` |
 | **Astronomical** | The sky and what comes down from it: the sun and its history, the moons (their numbers, their looks, and their ground to walk on), tides, the length of the day, what fell. The light of the world: sky, air, brightness, the soft look. The weather that is seen and felt: clouds, rain, snow, lightning | `astronomy` | `docs/astronomy.md` |
 | **Lighting** | Shadows, sunbeams, mist, the mood of the Gloaming look, bark | `lighting`, joined with main's state in `lighting-joined` | `docs/lighting-handover.md` |
-| **Ocean** | Life in the sea, and the first lifeform from which all life on this world descends | not yet pushed | to be said; notes with the plant line in `docs/life.md` |
+| **Ocean** | Life in the sea; the first lifeform and first act from which all life on this world descends; one framework for the surfaces of living things | `ocean` | `docs/research/sea.md`, `docs/patterns.md`; notes with the plant line in `docs/life.md` |
 
 The wind map and the weather's belts (`crates/worldgen/src/weather.rs`) were built by the planetary line and are now read and carried on by the astronomical line.
 
@@ -62,6 +62,8 @@ Life is one tree. The ocean line gives the first lifeform and the lines that com
 | **Shade under trees.** How dark a forest is | Planetary: how dense the crowns are | Lighting: the shade they cast |
 | **Bark.** | Lighting: the bark of each kind | Planetary: the kinds, and the bark's colour and style that a kind carries |
 | **The length of the day** through time | Astronomical | Astronomical's own weather belts; planetary's climate through history |
+| **The light a leaf lives by.** What colours reach the ground, by the sun of a world and the age of its history | Astronomical | Planetary and ocean: the colour of what lives by light |
+| **Bark.** Three makers exist: the lighting line's three pictures, the ocean line's patterns, the planetary line's colour and word. One is to stay | To be agreed; see `docs/life.md` | All |
 
 ## Joining into main
 

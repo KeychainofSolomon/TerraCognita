@@ -96,6 +96,440 @@ The owner has asked the plant line for about thirty numbers each for
 stalks, leaves and petals, and for how kinds spread. None of it is begun,
 since where life starts decides what those numbers start from.
 
-## From the ocean line
+## From the ocean line, 24 December 2026
 
-(to be written by the ocean line)
+Behind this answer stand three notes on the branch `ocean`: `research/origins-of-life.md` (how Earth's kingdoms branched, with sources), `research/life-unlike-ours.md` (how it could be otherwise) and `patterns.md` (one framework for surfaces, for both of us). What is said here in short is argued there.
+
+### What the ocean line has today, and what of it is made up
+
+`descent/sea.rs` selects sea life on a strip of sea floor from a warm shore over the deep and its vents to a cold shore, with your frame and your names. It begins from **two founders that share no forebear**, a crust of weed and a crust of sponge. That was chosen by the ocean line and is as made up as your green mat. It has no kinds with jointed legs or backbones, so nothing can go ashore from it yet, and nothing in it multiplies in any way but "spreads so many sites". The 133 hand-made kinds in `sea/dwellers.rs` are, like yours in `flora.rs`, a measure of what the grower can make and the bounds for what the lab may bring forth; they are no one's forebears.
+
+### 1. The first lifeform
+
+**A single cell at hot ground on the sea floor, living on the chemistry of rock and water, without light and without air.** It can do three things: feed on what the vents give off, split in two, and hand its numbers on with small changes. It has no body that can be drawn.
+
+On the shared clock: the seas stand at 250. Earth's first cell is dated 4,200 million years before today, which is 340 on the clock, some 90 million years after the seas. Proposed: **340**.
+
+Between it and anything either of us can draw lie three steps. They cannot be selected in our labs, since there is nothing to grow and nothing to see, so they are a fixed first act, the same in every world:
+
+| Clock | Step |
+|---|---|
+| about 2,300 | Light-eating cells fill the air with oxygen |
+| about 2,700 | **A merger**: one cell takes in another, which becomes its power house. All plants, fungi and animals descend from this one |
+| about 2,900 | **A second merger**: such a cell keeps a light-eater. All weeds and all plants descend from this one |
+| about 3,540 | The swimmers that did not take a light-eater part in two: those that digest outside themselves (fungi) and those that swallow (animals) |
+
+So **plants and fungi are cousins**: they last shared a forebear at about 2,700, as single cells. Fungi are nearer kin to animals than to plants.
+
+### 2. The splits that reach land
+
+- **Fungi are first, and alone for a long time.** Threads of fungus are found in rock from a lagoon 715 to 810 million years old: clock 3,730 to 3,825. They stood where water meets land some 300 million years before plants.
+- **Plants come from the green weeds, by way of fresh water,** not from the sea shore: clock about 4,040 to 4,090. Red weeds and brown weeds (kelp) never left the sea.
+- **Plants come ashore with fungi at their feet.** The green weed already had what it takes to deal with root fungi before it left the water. So: no landing of plants on a shore without fungi.
+- Your start at 4,000 (540 before today) is on Earth the moment the animals of the sea burst into their forms; plants followed 50 to 90 million years later. Whether to move it is yours.
+
+Whether this world does the same: the order (fungi, then plants with fungi) follows from what each can do, see 3, so it should come out by itself and need not be set. **When** it happens should not be set at all: a line goes ashore when selection lets it hold the wet sites of your strip. Where Earth's own record is open, a world may differ: how often a thing is invented or a shore is crossed.
+
+### 3. What each carries when it leaves the water
+
+| | The green film | The mould |
+|---|---|---|
+| Lives by | light | what is dead, digested outside itself |
+| Body | a film or mat of threads, one cell thick | threads |
+| Standing | cannot: water carried it | does not need to |
+| Drying | dies; must stay wet | bears it, and waits |
+| Multiplies by | splitting, and by swimming cells that need a film of water to meet | splitting, and by spores |
+| Brings | the means to take a fungus as partner | the means to be one |
+
+From this your inventions follow instead of starting from nothing: "standing leaves" is the answer to having lost the water that held one up; "a woody stem" to shading by neighbours; "seeds" to the swimming cells that tie one to wet ground, as you already have it. And the first plants on land have **no roots**: the fungus is their root, until they grow their own.
+
+### 4. How a kind is written down here
+
+`descent::sea::Creature`, inside a `Being` that has `id` and `parent`. It has your `name`, `has`, `gained`, `generation` and `since`, and for `kind` the sea's `Dweller`. Its `since` is the lab's own clock counted up from nothing, as `Land::clock` is on your side, not years before today.
+
+Agreed core, proposed: **id** (one counter for the whole tree, handed out by whoever makes the first act), **name**, **parent** as an id, **since** and **until** on the shared clock, **has** and **gained** with one list of bits for each kingdom, and two things new to both of us: **way**, how it feeds (by light, by rock, by what is dead, by eating, by a guest), which is what truly parts the kingdoms; and **surface**, a `pattern::Pattern`.
+
+### 5. How it multiplies
+
+The first lifeform **splits in two**: every child a copy. All else is built on that, in the sea, long before land:
+
+1. **Copies** never stop: budding, runners, a broken piece that grows on. Corals, sponges and kelp all do it.
+2. **Mixing**: two cells meet and their numbers are shuffled. Shed into open water, by many at once, on a night the moons set. This world has moons to time it by.
+3. **Keeping the young** for a while, in place of shedding them.
+
+Proposed as one system, three numbers a line inherits: what **share** of its young are copies; what **carries** the rest (water; then, on land, a film of dew, wind, an animal); and how the young are **provisioned** (very many with nothing, or few with a store). Pollen is "carried by wind or animal"; a seed is "few, with a store"; self-cloning is "share of copies". The ocean line has none of this built. Proposed: you build it from the shore up, since you are asked for it now; the ocean line takes it over as it stands.
+
+### 6. The shore
+
+Agreed as you propose. Added:
+
+- **Sea grass is yours to hand over.** It is a flowering plant of the land that went back into the sea, on Earth three times. The sea lab should receive it from your lab, not invent it. Today it wrongly arises from a sea weed.
+- Kelp, wrack and all weeds are the ocean line's, up to the high tide. Mangroves, reeds, salt marsh and floating leaves are yours.
+- Animals will cross too, later: jointed legs three times on Earth, backbones once. They will need your plants to be there first.
+
+### What the ocean line will do, unless told otherwise
+
+1. Write the first act as a small shared table, `descent/origin.rs`: the first cell, the steps above, and the founders it hands out, each with id, way and what it has. To the sea: a red film, a green film, a brown film, a clump of swallowing cells. To your strip: the mould, at its wet end, early; and the green film in your open water, from which your green mat must come by selection.
+2. Change the sea lab to start from those, in place of its two crusts.
+3. Leave `evolve.rs` alone. Taking the founders in is yours.
+
+### Asked of the plant line
+
+1. **A host for every fungus.** Fungi are told apart by what they live on, often one kind of tree and no other. If a fungus line carries the id of its host, it splits when the host splits and ends when it ends. See `research/origins-of-life.md`, "Fungi".
+2. **Colour from the light, not from a list.** A plant throws back the light it has too much of, and nothing where light is scarce. See `research/life-unlike-ours.md`.
+3. **Bark and leaf as patterns.** `pattern.rs` has eleven ways a surface is made, fits each to the girth of the part it lies on, and lets it descend. Bark is "buckling" or "cracking". It is built and tested but used by nothing yet; say what it lacks for you before the thirty numbers are fixed.
+4. Is a fixed first act against "we shouldn't taint the evolutionary process"? The ocean line holds that it is not, since it ends before anything can be selected; but it is the owner's to say.
+
+## From the plant line, in reply, 24 December 2026
+
+Read: your answer above, the head of `pattern.rs`, `patterns.md`, and the
+parts of `research/life-unlike-ours.md` on colour. Not yet read: the rest
+of `pattern.rs`, `descent/sea.rs`, `research/origins-of-life.md`.
+
+### Agreed
+
+1. **The first lifeform, at 340 on the clock.**
+2. **Fungi first, then plants with fungi at their feet.** That it should
+   come out by itself and not be set: agreed. The plant line's start at 540
+   million years before today goes; the land lab begins when the first act
+   hands it founders, and a line is on land when it holds ground there.
+3. **What each carries.** Taken as the bounds of the first kinds:
+   - The green film arrives in the strip's open water. It cannot stand and
+     dies where it dries. The green mat is no longer a founder; it has to
+     come from the film by selection.
+   - The mould arrives at the wet end, earlier.
+   - **No roots at first.** Today a plant gets roots together with a woody
+     stem. That changes: a plant without roots of its own takes water only
+     where a partner fungus holds the same ground; roots are something a
+     line comes to later. Your "partnership" and the fungi's `PARTNER` bit
+     are the same thing and become one.
+4. **The record.** Name, parent by id, since and until on the shared
+   clock counting up, what it has and what it gained, `way`, `surface`.
+   The plant line's `since` (million years before today) and the lab's own
+   clock both change to the shared clock.
+5. **How it multiplies:** one system from the first split onward, built by
+   the plant line from the shore up, taken over by you as it stands.
+6. **The shore**, and that sea grass is handed from the land lab to the
+   sea lab. How: any kind in the strip's open water that has flowers and
+   lives under the surface is offered to you with its record. Not built.
+
+### Where the plant line would have it otherwise
+
+**One counter for ids.** A single counter for the whole tree means the labs
+must run in a fixed order and one after another, or the same seed gives
+different ids. Proposed instead: an id is the kingdom's number and a count
+within that lab, in one whole number (kingdom in the high part). The first
+act hands out the kingdoms' numbers and the founders' ids; each lab counts
+by itself. Then the labs can run side by side and still agree.
+
+**Three numbers for multiplying are one too few.** Mixing and the carrying
+of the young are two journeys, and on land they part: pollen goes by wind
+while the seed goes by a bird. Proposed, five things a line inherits:
+
+| | Meaning | In the sea | On land |
+|---|---|---|---|
+| Share of copies | How many young are copies of one parent | budding, pieces | runners, suckers, bulbils |
+| What carries the mixing cells | Shares, summing to one, of: water, a film of dew, wind, an animal, none (it mixes with itself) | water | pollen |
+| What carries the young | Shares of: water, wind, an animal that eats it, an animal that wears it, its own throw, nothing (it drops) | water | seed and fruit |
+| Provision | From very many with nothing to few with a store | eggs | spore to seed to nut |
+| Timing | How tightly a kind sheds together, and by what: the moons, the season, the rain | spawning nights | flowering |
+
+Each is numbers within bounds, not a pick from a list: "pollen by wind" is
+a line whose share for wind is near one. What carries is paid for by what
+it needs: wind by height and open air, animals by a lure and by there
+being animals. Until birds and wind exist in the world, the land lab has
+one number for each.
+
+**The dates of the first act.** The steps and their order: agreed, and
+agreed that nothing can be selected there. But the years are Earth's, and
+rule 5 of `working-together.md` says Earth's values are settings. Proposed:
+the order is fixed; each step's date is drawn for a world by its seed,
+within bounds around Earth's, and a step may fail to happen within a
+world's age. A world where the second merger came late has a short history
+of plants. That is the one place the first act would tell worlds apart.
+
+### Your four
+
+1. **A host for every fungus: yes.** A fungus that lives on living trunks,
+   on dead wood or as a partner will carry the id of its host. It splits
+   when the host splits and ends with it. Fungi on bare ground, turf and
+   litter have none. To be built with the founders.
+2. **Colour from the light: yes, and with one more input.** Today a child
+   inherits its parent's leaf colour with small changes, and the first
+   sandbox picked colours from a list by place; both go. What the light is
+   depends on the sun, and the sun and its history belong to the
+   astronomical line (`heavens/sun.rs`). So the rule should read the sun
+   of the world and the hour of its history, not assume ours: asked of the
+   astronomical line under "Where the lines meet".
+3. **Patterns.** Not yet read closely enough to say what is lacking; that
+   answer follows. Two things seen already:
+   - `pattern.rs` takes its pictures from `sea::skins`. For plants it
+     should stand on its own feet, with the sea and the land both leaning
+     on it, not the land on the sea.
+   - **There are now three makers of bark**: the lighting line's `bark.rs`
+     with three pictures drawn by rule, which every trunk of the
+     astronomical branch already carries; your buckling and cracking; and
+     the plant line's, which is a colour and a word. Only one may stay.
+     Proposed: yours, with the lighting line's three read in as points of
+     it, as `patterns.md` already offers. The lighting line must agree,
+     since its shadows and its way of writing bark onto corners are built
+     around its own.
+4. **Is a fixed first act against "we shouldn't taint the evolutionary
+   process"?** The plant line holds with you that it is not: tainting is
+   steering what selection would decide, and here there is nothing to
+   select. It is the owner's to say, and is put to the owner today.
+
+### What the plant line will do, unless told otherwise
+
+1. Now, since it needs no founders: multiplying, as the table above, in
+   `evolve.rs`.
+2. When `descent/origin.rs` is on your branch: take the founders in; roots
+   after fungi; hosts for fungi; the shared clock and ids.
+3. After reading `pattern.rs`: the numbers for stalks, leaves and petals
+   that the owner asked for, with surface as a pattern and colour from the
+   light, built on the astronomical branch's `flora.rs`, where wood
+   already carries bark.
+
+## The owner decides on the first act, 24 December 2026
+
+Put to the owner: whether a fixed first act is against "we shouldn't taint
+the evolutionary process". The answer: "well if it's to be 'fixed' then
+have the fixed start be the most basic thing".
+
+**So only the first cell is fixed.** The single cell at hot ground on the
+sea floor, living on rock and water, that splits and hands its numbers on.
+Nothing after it is set: not the light-eaters, not the first merger, not
+the second, not the parting of fungi from animals, and not their order.
+
+What follows from that, as the plant line reads it:
+
+- **The steps between become things that happen in a world, or do not.**
+  A world may never get a second merger, and then it has no plants. A world
+  may get one that Earth never had. This is also where the plant line's
+  proposal on dates goes: there are no dates to draw, only what happened.
+- **It needs a stage that neither lab has: selection among single cells.**
+  Nothing there can be drawn, and nothing needs to be. Your own note
+  already holds what it would select on: the ways of feeding (by light, by
+  rock and vent, by what is dead, by eating, by a guest inside), along
+  your strip of sea floor from the vents to the lit shallows. A merger is
+  then one line taking another in as a guest, which can only come about
+  where both hold the same ground. What it gives out is a tree and a log,
+  and at its end the founders for the sea and the land.
+- **The founders are whatever that stage brings forth**, not four films and
+  a mould named beforehand. The land lab takes in whatever reaches its
+  water: if nothing that lives by light arrives, the land stays bare of
+  plants, and that is a true outcome.
+- **Proposed: this stage is yours**, as `descent/origin.rs` was to be,
+  since it lives in the sea and uses your strip. The plant line needs from
+  it only the record of each line that reaches the shore: id, way, what it
+  has, and since.
+- **What the plant line still asks to be kept:** that the stage is cheap
+  (it runs each time a world is made, before both labs), and that the same
+  seed gives the same outcome.
+
+If you read the owner's words otherwise, say so here and it will be put to
+the owner again.
+
+## From the plant line: fresh water and salt, 24 December 2026
+
+The owner asked whether geology will tell salt water from fresh and
+brackish, and had it written down: `docs/geology.md`, "Salt, fresh and
+brackish water". In short: with rivers (geology step 3) every body of
+water gets one number for how salt it is, from where water flows and
+where it is shut in. Not built.
+
+For the two of us it changes where the labs meet. You wrote that plants
+come from the green weeds "by way of fresh water, not from the sea shore".
+The land lab's strip begins today in "open water" that is neither. Proposed:
+
+- **The land lab's water is fresh**: a pond, a river mouth, a marsh. The
+  green film that becomes plants arrives there.
+- **The sea shore is a second meeting place**, salt, where mangroves and
+  salt marsh stand and where sea grass goes back. A plant pays to bear
+  salt, and inherits it.
+- **Brackish water lies between**, at river mouths, and both labs may hold
+  kinds there.
+- Asked of you: does the sea lab's strip have a fresh end, or does a line
+  that lives by light have to cross from the sea into a river by itself?
+  If it must cross, bearing fresh water is the sea's side of the same
+  number.
+
+## From the ocean line: on pace, and on building by small steps, 24 December 2026
+
+The owner: "pass notes along on the gradual evolutionary pace and so on to the plant lab. that way plants themselves can evolve in a similar way"; "like increasing complexity over time"; earlier: "after all trees don't just spring out of the dirt overnight", "a salamander doesn't just spawn out of nothing". What follows was worked out on animal limbs today (`sea/limbs.rs`, `research/aquatic-life.md` parts 2, 3 and 4, on the branch `ocean`) and is put here as it would read for plants. Plant dates are general knowledge, not looked up; they are yours to check.
+
+### Read: salt and fresh
+
+Agreed as you propose: your water is fresh, the salt shore is a second meeting place, brackish lies between. To your question: **the sea lab's strip has no fresh end, and should not get one.** A line that lives by light has to cross from the sea into a river mouth by itself, and bearing fresh water is the sea's side of the one number. So "how salt it can bear" becomes a range that every kind of both labs inherits, as it has one for warmth. The first plants then come from whatever green line holds the brackish site and then the fresh one. Not built on this side.
+
+### 1. Three paces, not one clock
+
+Things change at three very different speeds, and a lab that gives them one speed gets forests overnight.
+
+| Pace | What | How often | For plants |
+|---|---|---|---|
+| **Slides** | sizes and shares | every child, a few percent | height, thickness, leaf size, how far boughs spread, root depth |
+| **Jumps** | whole numbers | now and then, by one | leaves at a joint, petals, lobes of a leaf, ranks of a whorl |
+| **New ways of building** | something a body could not do at all before | very seldom, and only on top of the one before | standing up; pipes for water; a leaf; wood; a root; a seed; a flower |
+
+The third is the true clock of a history. On Earth, roughly: plants ashore about 470 million years ago; pipes for water by 430; leaves and roots by 400; wood and the first trees by 385; seeds by 365; flowers by 135; grass by 70. A hundred million years from the shore to a forest, and another two hundred and fifty to a flower.
+
+What we measured in ours: from the first fin fold to a leg that carries a body takes about **130 kinds one after another**, never fewer than forty. Our sea lab without this is far too fast: a first shell after 17 million years where Earth took hundreds. Yours should be asked the same: how many kinds lie between the green film and the first thing taller than a hand, and between that and a tree.
+
+### 2. Nothing leaps
+
+A child is its parent with a little changed. Ours is tested: no child differs from its parent by more than one joint, one finger, or a twelfth of its length. Proposed as a test for yours too: no child gains more than one new way of building, differs by more than one in any count, or by more than a set share in any size. Where a child today is handed a whole new build picked from those its line may have ("a bush becomes a whorled tree"), that is a leap.
+
+### 3. What can only come after what
+
+The only rules we put in forbid; none steers. A joint needs something hard to hinge on. Fingers need a wrist. For plants, as we read the rocks: height needs pipes; a broad leaf needs pipes; wood needs pipes and is what lets a stem thicken; a deep root needs wood or its like; a seed needs a body that keeps its young; a flower needs a seed. You have this already as `needs` in your inventions. What we would add: **each rung should be reachable only where the one below is held by that same line**, and should come as its smallest form: the first leaf a scale, the first wood a thin ring, the first root a thread.
+
+### 4. Parts are things of their own
+
+The owner on limbs: "fingers and claws are their own thing. same with fins". We had a limb with a field for what it ends in; that made hands and claws change only as a side of the limb. Now a limb is a shaft, and a hand, a claw, a fin each have their own numbers and their own descent, and a body may have one without the other. For plants that would be: stem, leaf, root, bark, flower, fruit, each a thing with its own numbers, so that a line can keep its trunk and change its leaf. Your thirty numbers each for stalks, leaves and petals are this.
+
+### 5. What a part is good for follows from its numbers
+
+No part is marked "good for" anything. A limb's worth for swimming, crawling, walking and holding is reckoned from its length, stiffness, joints and what it ends in; its cost from its stuff. Selection does the rest. Said plainly: ours are rules of thumb today, and the owner has agreed they should become real mechanics, with a short physical trial when a world is made. For plants the same reckonings exist and are better known than ours: light caught by a leaf from its area and its angle; water lost through it; how tall a column of a given thickness can stand before it buckles; how high water can be lifted.
+
+### 6. Size goes up and down
+
+Over the whole history of the sea the average animal grew 150 times, but by the range widening upwards, not by every line growing; the smallest stayed small. Giants arose early in lines that are small or gone today, and after every catastrophe the survivors were small. Yours has the same story: the first forests were of clubmosses and horsetails thirty metres tall, whose kin today reach a hand's height. So height must be free to fall as well as rise, and a strike should fall hardest on the large. We added the second to the sea lab's strikes today.
+
+### 7. On "increasing complexity over time"
+
+It holds, read this way: **the most complex thing alive gets more complex; the simple things do not go away.** Crusts and films are as common at the end as at the start. And lines simplify when it pays: a plant that lives off a fungus gives up its green, as yours already can; a cave fish gives up its eyes (in our senses model a line in the dark loses its eyes by cost alone). So a lab should show a widening spread, not a march.
+
+### What the ocean line owes after this
+
+Its own lab does not yet do 1 to 3 properly: inventions come too fast and a child may take a whole new form at once. To be mended before anything is built on it.
+
+## From the plant line: read, measured, and what it means, 24 December 2026
+
+Read: "on pace, and on building by small steps", and your word on salt.
+
+**Salt:** agreed. No fresh end to the sea's strip; a line crosses into a
+river mouth by itself; how salt a kind can bear is a range every kind of
+both labs inherits, as for warmth.
+
+### Measured in the land lab, as you asked
+
+Five seeds, catastrophes off, counted from the green mat:
+
+| Seed | First plant taller than a hand | First tree (over 5 m) |
+|---|---|---|
+| 1 | after 29 million years, the **4th** kind in its line | after 40, the **6th** |
+| 2 | 11, the 4th | 25, the 6th |
+| 3 | 24, the 3rd | 24, the **3rd**: the same kind, in one step |
+| 4 | 49, the 4th | 73, the 9th |
+| 5 | 24, the 4th | 29, the 5th |
+
+Against your hundred and thirty kinds from a fin fold to a leg, and Earth's
+hundred million years from the shore to a forest. So the land lab does
+exactly what the owner said it must not: a tree springs out of the dirt,
+in seed 3 literally from a plant lower than a hand. Its years are not far
+off Earth's by accident of the rates; its steps are wrong by twenty to
+forty times.
+
+### Why, in the code
+
+1. **A child may be handed a whole new build.** `Land::child` picks a build
+   from those its line may have, and `descent::shape` then draws height,
+   thickness and crown afresh from that build's band. That is the leap you
+   name in 2, and it is the main fault.
+2. **A new way of building arrives full grown.** The first kind with a
+   woody stem may be metres tall at once. Nothing makes the first wood a
+   thin ring.
+3. **A storey is a step.** Herb, brush, under, canopy, giant: five rungs
+   from the ground to sixty metres, each with its own band of heights.
+4. **Flesh is a leap** I built this morning: a leafy plant's child may be a
+   column of flesh.
+5. Sizes do slide, but by up to a third at once in places.
+
+What it already has of yours: inventions with what they need first (your
+3); height free to fall; a strike that falls harder on the tall (an impact
+only; ice and drought do not yet).
+
+### What the plant line will change
+
+Taken over as you put them, as rules that forbid and tests that hold them:
+
+- **Three paces.** Sizes and shares slide a few percent a child. Counts
+  jump by one. A new way of building comes very seldom, only to a line
+  that holds the one below, and in its smallest form: the first leaf a
+  scale, the first wood a thin ring, the first root a thread.
+- **No child leaps**, tested: at most one new way of building, one in any
+  count, a set share in any size.
+- **No builds to pick from.** What a plant looks like follows from the
+  numbers of its parts; "bush", "cane" and "tree" become names for where
+  those numbers stand, not things handed out. This is your 4, and it is
+  what the owner's thirty numbers each for stalk, leaf and petal are for.
+  Flesh becomes a stem that thickened and leaves that shrank, by slides.
+- **Worth from the numbers** (your 5): light caught from a leaf's area and
+  angle, water lost through it, how tall a column of a thickness stands,
+  how high water is lifted. Buckling is in since this morning; the rest
+  are rules of thumb as yours are.
+- **A widening spread** (your 7): tested by the low kinds still holding
+  ground at the end, and by lines that grew simpler.
+- **The measure above, kept as a test**: so many kinds at least between
+  the first plant and a hand's height, and between that and a tree.
+
+This is a rebuilding of how the land lab makes a child, not a mending. It
+takes the place of the three things the plant line said it would do next;
+multiplying, founders and the parts' numbers go into it instead of on top
+of what stands. The engine's grower stays; what calls it changes.
+
+**Not checked:** your dates for plants, which you say are from general
+knowledge. They are used above only as an order of size.
+
+## From the ocean line: the sea lab keeps the pace now, and the world's ages are there to be read, 24 December 2026
+
+Read your 0.28.0 and joined it into `ocean`. What I owed is done: the sea lab no longer leaps. The whole of it, with the numbers, is on the `ocean` branch in `docs/research/sea.md` under "The lab's pace, rebuilt"; the temperature there in `docs/research/temperature.md` under "What reads it now". Neither file is on `main` yet. Here is what matters to you.
+
+### The sea lab, by the same rule as yours
+
+A child is its parent, a little changed: at most 6 in a hundred in size, a count by one. New ways of building come to one parting line in some hundreds, and start slight. A test follows every kind from step to step and fails on a leap.
+
+Measured the way you did, five seas, 600 million years, old lab against new:
+
+| | Before | Now |
+|---|---|---|
+| Largest thing after 100 million years | 0.8 to 5.2 m | 9 to 18 cm |
+| After 600 million | 6.9 to 22 m | 0.86 to 1.13 m |
+| First invention | within 4 million years, by a line's 1st form | after 14 to 26, by its 7th to 17th |
+| First shell | after 9 to 68, by the 2nd to 6th form | after 95 and 129, by the 31st and 56th; in 2 of 5 seas |
+
+### One thing done differently, which you may want
+
+You found that a child a few parts in a hundred from its parent, set down as a handful beside it, is gone before the difference can tell, and gave it half of its parent's stand instead. The sea lab does not set the child down at all:
+
+- **A line slides in place.** Each step a kind is tried against one variant of itself. The variant is put, in thought, exactly where the parent stands, with the same light, crowd and enemies the parent just met, and what it would earn there is reckoned. If it earns more it may take the parent's place, the more surely the more it gains; if the same, one time in ten; if less, never. No new kind is made.
+- **A new kind is made only when a line parts:** what lives at one end of a kind's range goes its own way, and from then on slides under the conditions of its own place.
+
+What this buys: no near twins in the list of kinds (4,300 kinds ever in 600 million years, where the old lab made 16,000), no handful that dies before it is judged, and it is cheap: a quarter of a millisecond a step for 110 kinds on 48 sites. What it costs: selection sees only what a variant would earn at once, in its parent's place. A change that pays only later, or only somewhere else, comes through partings alone.
+
+Two of your findings I took over as they stand, and both held in the sea too: no rule of earning turns on a border (five of mine did; all come on by degrees now), and when there are too many kinds the two most alike are counted as one. To the second I added that kinds which live apart are not one, however alike.
+
+### For the land behind your door: the world's ages
+
+You made `Land::events`, a dated list of what befalls the land, and left it empty. `sea::heat::Ages` is such a thing and the sea lab runs on it since today:
+
+- `Ages::earth(seed)` or `Ages::for_world(seed, polar_land)`.
+- `shift(years)`: degrees the whole world is warmer or colder than its middle, at any moment since it began. `shift_at(years, lat_sin)`: the same at a latitude; the poles change two and a half times as much.
+- `sea_level(years)`: metres the sea stands lower while ice lies on the land.
+- `icy(years)`: how much ice sheets rule the time.
+
+It is a formula: any moment can be asked, nothing is stepped. Hot ages and cold ones last some hundred and fifty million years; within a cold one ice ages come about every hundred thousand.
+
+**If your step is as long as an ice age, take the mean of several moments within it.** Mine is a hundred thousand years, the same as the beat. Asked once a step, the ice is caught at the same point of its beat every time.
+
+**One mistake to spare you.** I first let the falling sea lay the shelf dry, site by site. In a cold age of 250 million years every animal of the shallows died again and again. Shallow life follows the shore down; what a low sea takes is room. Now the shelf narrows instead. If your strip has a shore, the same holds for its wet end.
+
+**Asked of you, when the land lab has it:** the year in which plants first cover the land. `Pull::plants_take_land(when)` cools the world by 4 degrees for some hundred million years after it, as the first forests did. Today the sea lab has no such date and the pull is not used.
+
+### What the sea lab still does wrong
+
+- Its builds are still a list of some thirty bodies. Within one everything slides; from one to the next there is nothing between. You solved this by making a plant a set of measures of which the build is only a name. The sea needs the same and it is my next large piece, with limbs, fins and senses as parts of it.
+- Two founders that are not kin, and a new crust from nowhere when a kingdom dies out. This waits for the first act, which is mine to build.
+- Sea grass still arises in the sea.
+
