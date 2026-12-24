@@ -41,6 +41,39 @@ pub struct WeatherView {
     pub storms: Vec<StormView>,
 }
 
+/// The weather around the camera: as the world has it, or one asked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Asked {
+    #[default]
+    AsItComes,
+    Clear,
+    Rain,
+    Thunderstorm,
+    Snow,
+}
+
+impl Asked {
+    pub const ALL: [(Self, &str); 5] = [
+        (Self::AsItComes, "As it comes"),
+        (Self::Clear, "Clear"),
+        (Self::Rain, "Rain"),
+        (Self::Thunderstorm, "Thunderstorm"),
+        (Self::Snow, "Snow"),
+    ];
+}
+
+/// What falls from the clouds. See `falling.wgsl`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FallView {
+    /// 1: as much as nature has. 0: nothing falls.
+    pub strength: f32,
+    pub asked: Asked,
+    /// Degrees at the camera: decides between rain and snow.
+    pub warmth: f32,
+    /// How far the northern year has come, 0 to 1 from the start of spring.
+    pub season: f32,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Numbers {
@@ -49,19 +82,79 @@ struct Numbers {
     storms: [[Vec4; 2]; MAX_STORMS],
 }
 
+/// A copy of the weather map that the program itself can look at.
+#[derive(Clone, Debug, Default)]
+pub struct WeatherSheet {
+    points: Vec<u8>,
+}
+
+impl WeatherSheet {
+    /// How hard it rains or snows over a place, from 0 to 1.
+    pub fn falls(&self, up: Vec3) -> f32 {
+        let across = (-up.z).atan2(up.x) / std::f32::consts::TAU;
+        let down = 0.5 - up.y.clamp(-1.0, 1.0).asin() / std::f32::consts::PI;
+        let x = (across.rem_euclid(1.0) * SIZE.0 as f32) as usize % SIZE.0 as usize;
+        let y = ((down * SIZE.1 as f32) as usize).min(SIZE.1 as usize - 1);
+        self.points
+            .get((y * SIZE.0 as usize + x) * 4 + 3)
+            .map_or(0.0, |v| f32::from(*v) / 255.0)
+    }
+
+    /// Share of the world on which it falls at least so hard.
+    pub fn share(&self, at_least: f32) -> f32 {
+        let (mut wet, mut all) = (0.0, 0.0);
+        for (y, row) in self.points.chunks(SIZE.0 as usize * 4).enumerate() {
+            let around = ((y as f32 + 0.5) / SIZE.1 as f32 * std::f32::consts::PI).sin();
+            for point in row.chunks(4) {
+                all += around;
+                if f32::from(point[3]) / 255.0 >= at_least {
+                    wet += around;
+                }
+            }
+        }
+        wet / f32::max(all, 1.0)
+    }
+}
+
 pub(crate) struct WeatherMap {
     pipeline: wgpu::RenderPipeline,
     numbers: wgpu::Buffer,
     own: wgpu::BindGroup,
+    texture: wgpu::Texture,
     view: wgpu::TextureView,
     /// For those who read the map.
     pub layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
     pub bind: wgpu::BindGroup,
     /// Clock, seed and cloudiness of the map as it is now.
     drawn: Option<(f64, u64, f32)>,
 }
 
 impl WeatherMap {
+    fn bind(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        map: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
+        portrait: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("weather map"),
+            layout,
+            entries: &[
+                entry(0, wgpu::BindingResource::TextureView(map)),
+                entry(1, wgpu::BindingResource::Sampler(sampler)),
+                entry(3, wgpu::BindingResource::TextureView(portrait)),
+            ],
+        })
+    }
+
+    /// Hangs a portrait of the planet into the sky.
+    pub fn set_portrait(&mut self, gpu: &Gpu, portrait: &wgpu::TextureView) {
+        self.bind = Self::bind(gpu, &self.layout, &self.view, &self.sampler, portrait);
+    }
+
     pub fn new(gpu: &Gpu) -> Self {
         let device = &gpu.device;
         let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -119,29 +212,29 @@ impl WeatherMap {
                 resource: numbers.as_entire_binding(),
             }],
         });
-        let view = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("weather map"),
-                size: wgpu::Extent3d {
-                    width: SIZE.0,
-                    height: SIZE.1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&Default::default());
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("weather map"),
+            size: wgpu::Extent3d {
+                width: SIZE.0,
+                height: SIZE.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("weather map"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Float { filterable: true },
                         view_dimension: wgpu::TextureViewDimension::D2,
@@ -151,8 +244,19 @@ impl WeatherMap {
                 },
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                // The planet, painted for those who stand on a moon.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
                     count: None,
                 },
             ],
@@ -164,29 +268,57 @@ impl WeatherMap {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("weather map"),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
+        // Until there is a portrait, the map itself takes its place, unread.
+        let bind = Self::bind(gpu, &layout, &view, &sampler, &view);
         Self {
             pipeline,
             numbers,
             own,
+            texture,
             view,
             layout,
+            sampler,
             bind,
             drawn: None,
         }
+    }
+
+    /// The map as it was last drawn, fetched back from the graphics card. This
+    /// waits for the card, so it is for single questions, not for every frame.
+    pub fn read(&self, gpu: &Gpu) -> WeatherSheet {
+        let row = SIZE.0 * 4;
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("weather read back"),
+            size: u64::from(row * SIZE.1),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            self.texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
+            },
+            self.texture.size(),
+        );
+        gpu.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+        let done = gpu.device.poll(wgpu::PollType::wait_indefinitely()).is_ok();
+        let points = if done {
+            buffer
+                .slice(..)
+                .get_mapped_range()
+                .map(|r| r.to_vec())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        WeatherSheet { points }
     }
 
     /// Draws the map again if the weather has moved on.

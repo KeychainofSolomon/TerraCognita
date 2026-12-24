@@ -148,7 +148,9 @@ impl Camera {
         self.pos = self.pos.offset(step);
 
         if self.grounded && input.up > 0.0 {
-            self.vertical = (gravity * 2.4).sqrt(); // jumps 1.2 m high
+            // The same legs everywhere: 1.2 m high on Earth, and the higher the
+            // less one weighs.
+            self.vertical = (9.81f64 * 2.4).sqrt();
             self.grounded = false;
         }
         self.vertical -= gravity * dt;

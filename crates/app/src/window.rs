@@ -122,6 +122,15 @@ impl App {
                     Err(e) => self.stop(event_loop, Some(e)),
                 }
             }
+            104 => {
+                note("to a moon");
+                s.controls.travel = Some(Some(2));
+            }
+            108 => s.key_pressed(KeyCode::Digit4),
+            114 => {
+                note("back again");
+                s.controls.travel = Some(None);
+            }
             120 => {
                 note("finished");
                 self.stop(event_loop, None);
@@ -310,7 +319,11 @@ struct State {
     card_memory: Option<u64>,
     target: SceneTarget,
     renderer: Renderer,
+    /// The world we are on: the planet, or a moon.
     planet: PlanetWorld,
+    /// The planet, while we are on a moon.
+    away: Option<crate::away::Away>,
+    terrain: crate::config::Terrain,
     overlay: Overlay,
     panel_input: egui_winit::State,
     panel_visible: bool,
@@ -406,7 +419,9 @@ impl State {
         );
         planet.squares = config.ground.squares;
         planet.clouds = config.weather.clouds;
+        planet.rain = config.weather.rain;
         planet.exposure = config.exposure();
+        planet.shading = config.shading();
         let world = WorldKind::Planet;
         let camera = match world {
             WorldKind::Test => VIEWPOINTS[0].camera(&scene.frame),
@@ -439,6 +454,9 @@ impl State {
                 sun_eclipse: false,
                 moon_eclipse: false,
                 telescope: false,
+                asked: Default::default(),
+                storm_watch: false,
+                travel: None,
                 // The soft look is the main one.
                 look: tc_render::RETRO[0].look,
                 retro: Some(0),
@@ -457,6 +475,8 @@ impl State {
             panel_input,
             scene,
             planet,
+            away: None,
+            terrain: config.terrain.clone(),
             keys: HashSet::new(),
             input: Input::default(),
             looking: false,
@@ -659,8 +679,13 @@ impl State {
                 Some(benchmark::part(t))
             };
             let left_out = cost.map(|c| c.0);
-            benchmark::leave_out(&mut self.planet, left_out, config.exposure());
-            self.controls.retro = (left_out != Some(5)).then_some(0);
+            benchmark::leave_out(
+                &mut self.planet,
+                left_out,
+                config.exposure(),
+                config.shading(),
+            );
+            self.controls.retro = (left_out != Some(benchmark::EVERY_PIXEL)).then_some(0);
             if let Some(i) = b.now {
                 b.parts[i].add_frame(ms, self.planet.late() > 0);
                 b.parts[i].plants.0 += self.planet.renderer.plants_drawn();
@@ -707,7 +732,7 @@ impl State {
                     .update(&input, dt, |p| Place::flat(&self.scene.frame, p)),
                 WorldKind::Planet => {
                     if self.controls.walking {
-                        let gravity = config.planet.gravity;
+                        let gravity = self.planet.planet.gravity;
                         self.camera
                             .walk(&input, dt, gravity, |p| self.planet.place(p));
                     } else {
@@ -730,6 +755,17 @@ impl State {
             self.planet.time = self.started.elapsed().as_secs_f64();
             self.planet.update(
                 &self.gpu,
+                self.camera.pos,
+                self.started.elapsed().as_secs_f64(),
+            );
+        }
+        if self.world == WorldKind::Planet
+            && let Some(away) = &mut self.away
+        {
+            away.paint(
+                &self.gpu,
+                &mut encoder,
+                &self.planet,
                 self.camera.pos,
                 self.started.elapsed().as_secs_f64(),
             );
@@ -830,13 +866,60 @@ impl State {
     }
 
     /// Carries out what was chosen in the panel or by key.
+    /// To one of the moons, or back to the planet.
+    fn travel(&mut self, to: Option<usize>) {
+        if to == self.planet.moon {
+            return;
+        }
+        // From moon to moon the way leads over the planet.
+        if let Some(away) = self.away.take() {
+            let clock = self.planet.clock();
+            self.planet = away.back(clock, self.planet.exposure);
+            self.camera = self.planet.viewpoints[4].camera.clone();
+            self.controls.walking = true;
+            self.controls.note.clear();
+        }
+        let Some(moon) = to else { return };
+        self.away = Some(crate::away::leave(
+            &self.gpu,
+            self.surface_config.format,
+            &mut self.planet,
+            moon,
+            &self.terrain,
+        ));
+        self.controls.asked = Default::default();
+        // The rim of a crater, on foot.
+        self.camera = self.planet.viewpoints[2].camera.clone();
+        self.controls.walking = true;
+        self.controls.note = format!(
+            "On {}. Space jumps, high. 1 to 5: other places",
+            self.planet.heavens.moons[moon].row.name
+        );
+    }
+
     fn apply_controls(&mut self) {
         self.planet.wind = self.controls.wind;
         self.planet.look = self.controls.look;
         self.planet.retro = self.controls.retro;
+        if self.benchmark.is_none() {
+            self.planet.asked = self.controls.asked;
+        }
         if self.controls.world != self.world {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);
+        }
+        // Another world, a storm or an eclipse of the sun: all for those who
+        // stand on the planet.
+        if self.away.is_some()
+            && (self.controls.new_seed.is_some()
+                || self.controls.storm_watch
+                || self.controls.sun_eclipse
+                || self.controls.moon_eclipse)
+        {
+            self.controls.travel = Some(None);
+        }
+        if let Some(to) = self.controls.travel.take() {
+            self.travel(to);
         }
         if let Some(seed) = self.controls.new_seed.take() {
             // A word that was typed in stays visible as a word.
@@ -847,7 +930,9 @@ impl State {
         }
         if let Some(i) = self.controls.viewpoint.take() {
             // Arrive on the ground on foot, and anywhere else in flight.
-            self.controls.walking = self.world == WorldKind::Planet && i >= 4;
+            self.controls.walking =
+                self.world == WorldKind::Planet && i >= if self.away.is_some() { 2 } else { 4 };
+            let i = i.min(self.planet.viewpoints.len().saturating_sub(1));
             self.camera = match self.world {
                 WorldKind::Test => {
                     VIEWPOINTS[i.min(VIEWPOINTS.len() - 1)].camera(&self.scene.frame)
@@ -859,6 +944,17 @@ impl State {
                     camera
                 }
                 WorldKind::Planet => self.planet.viewpoints[i].camera.clone(),
+            };
+        }
+        if std::mem::take(&mut self.controls.storm_watch) {
+            self.controls.asked = Default::default();
+            self.controls.note = match self.planet.storm_watch(&self.gpu, self.camera.pos) {
+                Some(camera) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    "Inside the nearest storm".into()
+                }
+                None => "No storm rains on land just now. Try a day later".into(),
             };
         }
         let skip = std::mem::take(&mut self.controls.skip);
@@ -979,7 +1075,8 @@ impl State {
                                 .moons
                                 .iter()
                                 .zip(&p.sky.moons)
-                                .map(|(m, now)| {
+                                .enumerate()
+                                .map(|(i, (m, now))| {
                                     let to = now.center - self.camera.pos.0;
                                     panel::MoonNote {
                                         name: m.row.name,
@@ -990,6 +1087,8 @@ impl State {
                                         days: m.orbit.period() / 86_400.0,
                                         tide: m.tide,
                                         heat: m.heat,
+                                        here: p.moon == Some(i),
+                                        open: crate::away::can_land(i),
                                     }
                                 })
                                 .collect(),

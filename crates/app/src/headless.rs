@@ -1,7 +1,7 @@
 //! Drawing without a window, for tests and screenshots.
 
 use crate::config::Config;
-use crate::planet::PlanetWorld;
+use crate::planet::{PlanetWorld, Wood};
 use crate::scene::{TestScene, VIEWPOINTS};
 use std::path::Path;
 use tc_render::{BackendChoice, Gpu, OffscreenTarget, Precision, Renderer, SceneTarget, View};
@@ -154,7 +154,9 @@ pub fn planet_screenshots(
     );
     world.squares = config.ground.squares;
     world.clouds = config.weather.clouds;
+    world.rain = config.weather.rain;
     world.exposure = config.exposure();
+    world.shading = config.shading();
     for i in 0..world.viewpoints.len() {
         let start = std::time::Instant::now();
         let mut camera = world.viewpoints[i].camera.clone();
@@ -189,6 +191,125 @@ pub fn planet_screenshots(
         let name = format!("planet-{}-check-{name}.png", planet.seed);
         save_png(&folder.join(&name), (1280, 684), &pixels)?;
         tracing::info!("saved {name}");
+    }
+    Ok(())
+}
+
+/// Hours by which light is judged: a name, the sine of the sun's height, and
+/// whether it is rising. Night waits for a night with the green moon up.
+const HOURS: [(&str, f64, bool); 5] = [
+    ("morning", 0.17, true),
+    ("noon", 0.80, true),
+    ("dusk", 0.035, false),
+    ("night", -0.35, false),
+    ("afternoon", 0.33, false),
+];
+
+/// Saves the same few places at the same hours, to compare one state of the
+/// light with another. `only` keeps the pictures whose name contains it, or
+/// one of several parts with commas between them.
+/// `style` names the retro look to see them through, and may name a look after a
+/// slash, as in "Crunch/Gloaming"; empty is what the program starts with.
+pub fn light_study(
+    gpu: &Gpu,
+    config: &Config,
+    folder: &Path,
+    only: &str,
+    style: &str,
+) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let wanted = |label: &str| only.split(',').any(|part| label.contains(part));
+    let planet = config.world();
+    let settings = crate::planet::streaming_settings(&planet, &config.terrain);
+    let mut world = PlanetWorld::new(
+        gpu,
+        OffscreenTarget::FORMAT,
+        planet,
+        settings,
+        config.heavens(),
+        config.sky.size,
+        config.sea.wind,
+    );
+    world.squares = config.ground.squares;
+    world.clouds = config.weather.clouds;
+    world.exposure = config.exposure();
+    world.shading = config.shading();
+    world.retro = Some(0);
+    let (retro, look) = style.split_once('/').unwrap_or((style, ""));
+    if !retro.is_empty() {
+        world.retro = tc_render::RETRO.iter().position(|r| r.name == retro);
+    }
+    world.look = tc_render::LOOKS
+        .iter()
+        .position(|l| l.name == look)
+        .unwrap_or(world.retro.map_or(0, |r| tc_render::RETRO[r].look));
+    let mut places: Vec<(&str, crate::camera::Camera)> = [
+        ("valley", 4),
+        ("sunward", 4),
+        ("beach", 5),
+        ("mountains", 3),
+        ("orbit", 2),
+        ("globe", 0),
+    ]
+    .map(|(name, i)| (name, world.viewpoints[i].camera.clone()))
+    .to_vec();
+    for (name, kind) in [
+        ("wood", Wood::Dense),
+        ("trees", Wood::Sparse),
+        ("caps", Wood::Fungal),
+    ] {
+        if !only.contains(name) && !only.is_empty() {
+            continue;
+        }
+        if let Some(camera) = world.find_wood(kind) {
+            places.insert(1, (name, camera));
+        }
+    }
+    // Bark, from three metres away.
+    for (name, kind) in [
+        ("trunk-oak", "oak"),
+        ("trunk-pine", "pine"),
+        ("trunk-redwood", "coast redwood"),
+        ("trunk-sequoia", "giant sequoia"),
+        ("trunk-ash", "ash"),
+        ("trunk-yew", "yew"),
+        ("trunk-spruce", "spruce"),
+        ("trunk-teak", "teak"),
+        ("trunk-willow", "willow"),
+        ("trunk-hazel", "hazel"),
+    ] {
+        if !wanted(name) && !only.contains(name) {
+            continue;
+        }
+        match world.find_trunk(kind) {
+            Some(camera) => places.push((name, camera)),
+            None => tracing::warn!("no {kind} found"),
+        }
+    }
+    places.push(("slope", world.slope()));
+    for (name, camera) in places {
+        let up = camera.pos.0.normalize();
+        for (hour, height, rising) in HOURS {
+            let label = format!("{name}-{hour}");
+            if !wanted(&label) {
+                continue;
+            }
+            let start = std::time::Instant::now();
+            world.set_clock(world.clock_when(up, height, rising));
+            let mut camera = camera.clone();
+            if name == "sunward" {
+                // The valley, turned towards the sun.
+                let frame = tc_coords::LocalFrame::on_sphere(up, world.planet.radius);
+                let yaw = world.sun.dot(frame.east).atan2(world.sun.dot(frame.north));
+                let pitch = (height.clamp(0.0, 0.5) * 45.0).max(6.0);
+                camera =
+                    crate::camera::Camera::new(&frame, camera.pos, yaw.to_degrees(), pitch, 5.0);
+            }
+            let view = camera.view(up, config.camera.field_of_view);
+            let pixels = draw_planet(gpu, &mut world, &view, (1600, 900))?;
+            save_png(&folder.join(format!("{label}.png")), (1600, 900), &pixels)?;
+            tracing::info!("saved {label}, {:.1} s", start.elapsed().as_secs_f32());
+        }
     }
     Ok(())
 }

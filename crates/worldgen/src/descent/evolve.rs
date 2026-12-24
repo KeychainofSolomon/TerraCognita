@@ -53,6 +53,12 @@ pub struct Site {
     /// Degrees, before ice ages and the slow swing.
     pub warm: f32,
     pub water: Water,
+    /// The share of the ground here that has lately been cleared and is
+    /// being taken again, from 0 to 1. A step of the lab is so long that
+    /// every piece of ground is cleared many times in it, by a fallen
+    /// tree, a fire, a flood: so clearing is no event here but a share of
+    /// the ground that always stands open.
+    pub open: f32,
     /// The sites a plant here can spread to in one step.
     pub near: Vec<usize>,
 }
@@ -84,6 +90,7 @@ impl Ground {
                     } else {
                         Water::None
                     },
+                    open: 1.0 / 6.0,
                     near: [x.checked_sub(1), (x + 1 < SITES).then_some(x + 1)]
                         .into_iter()
                         .flatten()
@@ -510,7 +517,7 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
     // drift.
     let stout = (40.0 / k.slender.clamp(3.5, 140.0)).powf(0.8);
     let stem =
-        (woody * 0.03 * k.tallest.powf(0.72) + (1.0 - woody) * 0.09 * k.tallest.powf(1.15)) * stout;
+        (woody * 0.014 * k.tallest.powf(1.2) + (1.0 - woody) * 0.09 * k.tallest.powf(1.15)) * stout;
     // Every fork is more stem.
     let stem = stem * (1.0 + 0.8 * k.trunk.swell) * (1.0 + 0.1 * f32::from(plan.forks));
     let cost = 0.07 * leaf * (0.55 + 0.45 * worth.cost)
@@ -607,6 +614,8 @@ struct Met {
     on_trunks: f32,
     /// How hard the world pulls, in m/s².
     gravity: f32,
+    /// The share of the ground that stands open: see [`Site::open`].
+    open: f32,
     stands: Vec<Stood>,
 }
 
@@ -626,15 +635,40 @@ impl Met {
     }
 }
 
+/// How soon a body of this height is grown, against one a hand high.
+fn soon(h: f32) -> f32 {
+    (0.1 / h.max(0.1)).sqrt()
+}
+
 /// What a body earns in a place, for each part of the ground it holds
 /// there, in a step: what it grows by, less what of it dies. This is the
 /// lab's one reckoning. Everything that bears on a plant bears on it here.
 ///
 /// `held` is how much of the site the kind holds.
 fn earns(b: &Body, m: &Member, held: f32, met: &Met) -> f32 {
+    // A kind stands where it earns: in the closed stand, among its
+    // neighbours, or on the ground that has lately been cleared, in full
+    // light. Its stand gathers on whichever pays it better, so what it
+    // earns at a site is the better of the two; and each ground holds only
+    // its share of the site (see `earns_on`).
+    let closed = earns_on(b, m, held, met, false);
+    if met.open <= 0.0 {
+        return closed;
+    }
+    // On cleared ground what counts is who is grown first. A large body
+    // takes long to grow: what it earns there is weighed by how soon it is
+    // grown, fully for what is a hand high. (That the time to be grown
+    // goes with size is well founded; the weight, the root of the height,
+    // is a rule of thumb.)
+    closed.max(soon(b.h) * earns_on(b, m, held, met, true))
+}
+
+/// What a body earns on one kind of ground at a site: the closed stand,
+/// or ground lately cleared.
+fn earns_on(b: &Body, m: &Member, held: f32, met: &Met, cleared: bool) -> f32 {
     let has = |bit: u16| m.has & bit != 0;
     let (w, t) = (met.wet, met.warm);
-    let light = met.light(b.h);
+    let light = if cleared { 1.0 } else { met.light(b.h) };
     let pmax = (1.0 - 0.55 * b.sigma) * b.takes;
     let half = 0.03 + 0.45 * (1.0 - b.sigma);
     let earn = pmax * light / (light + half);
@@ -685,6 +719,14 @@ fn earns(b: &Body, m: &Member, held: f32, met: &Met) -> f32 {
         let apart = (s.h / b.h).ln() / 0.5;
         crowd += s.crowd * (-apart * apart).exp();
     }
+    // Each ground holds only its share of the site: the same stands are
+    // the more crowded the less ground is theirs. Cleared ground is not
+    // yet full, by half.
+    crowd *= if cleared {
+        0.5 / met.open.max(0.02)
+    } else {
+        1.0 / (1.0 - met.open).max(0.02)
+    };
     // Fungi of the trunk take the more the more trunk there is.
     let trunk = b.woody * ((b.h - 1.0) / 5.0).clamp(0.0, 1.0);
     let on_it = 0.3 * met.on_trunks * trunk;
@@ -834,6 +876,7 @@ impl Land {
                 browse: 0.3 * self.readings.last().map_or(0.0, |r| r.cover.min(1.0)),
                 on_trunks,
                 gravity: self.gravity,
+                open: self.ground.sites[x].open,
                 stands: here
                     .iter()
                     .map(|&i| {
@@ -1902,6 +1945,64 @@ mod tests {
         assert!(!v.full.triangles.is_empty());
     }
 
+    /// What being small is good for: with ground that has lately been
+    /// cleared, a low plant under tall neighbours earns more than without,
+    /// and a tall one earns less.
+    #[test]
+    fn the_small_live_on_cleared_ground() {
+        let land = Land::new(1);
+        let b = land.alive.iter().find(|b| !b.m.fungus).expect("a plant");
+        let mut m = b.m.clone();
+        m.has |= invented::UPRIGHT | invented::STEM | invented::SEED;
+        let of = |tall: f32, wood: f32, slender: f32| {
+            let plan = Plan {
+                tall,
+                wood,
+                slender,
+                ..b.plan
+            };
+            // A leaf worth having, set closely on its twig.
+            let leaf = Leaf {
+                long: 0.06,
+                many: 8,
+                ..b.leaf
+            };
+            let mut m = m.clone();
+            read_off(&mut m, &plan, &leaf);
+            (body(&m, &plan, &leaf, &Chem::NONE), m)
+        };
+        let met = |open: f32| Met {
+            wet: 0.8,
+            warm: m.lives[0].0,
+            water: Water::None,
+            soil: 0.5,
+            browse: 0.0,
+            on_trunks: 0.0,
+            gravity: 9.81,
+            open,
+            // A closed stand of trees ten metres tall.
+            stands: vec![Stood {
+                h: 10.0,
+                shade: 4.0,
+                crowd: 0.5,
+            }],
+        };
+        let (low, low_m) = of(0.15, 0.0, 30.0);
+        let (tall, tall_m) = of(10.0, 0.6, 14.0);
+        // Under the trees a low plant earns little; with cleared ground
+        // it earns more.
+        assert!(earns(&low, &low_m, 0.1, &met(0.3)) > earns(&low, &low_m, 0.1, &met(0.0)));
+        // The closed stand has less ground for it, and is the more crowded.
+        assert!(
+            earns_on(&tall, &tall_m, 0.1, &met(0.3), false)
+                <= earns_on(&tall, &tall_m, 0.1, &met(0.0), false)
+        );
+        // On cleared ground itself the low is grown long before the tall:
+        // the same earnings count ten times as much for a body a hand
+        // high as for one of ten metres.
+        assert!((soon(0.1) / soon(10.0) - 10.0).abs() < 1e-3);
+    }
+
     /// Poison is paid for, and pays only where something eats: with
     /// nothing eating, a poisonous body earns less than a harmless one;
     /// where much is eaten, more.
@@ -1926,6 +2027,7 @@ mod tests {
             browse,
             on_trunks: 0.0,
             gravity: 9.81,
+            open: 0.0,
             stands: Vec::new(),
         };
         let (safe, grazed) = (met(0.0), met(0.9));
@@ -1946,6 +2048,7 @@ mod tests {
             browse: 0.0,
             on_trunks: 0.0,
             gravity: 9.81,
+            open: 0.0,
             stands: vec![Stood {
                 h: 2.0,
                 shade: 1.0,

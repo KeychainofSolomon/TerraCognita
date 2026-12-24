@@ -60,6 +60,12 @@ size = 4.0
 glow = 1.0
 # How strongly the eye adapts to darkness and glare. 0: not at all.
 eyes = 1.0
+# Shadows of trees and mountains, from the sun and the moon. 0: none, 1: full.
+shadows = 1.0
+# Less light in hollows, in corners and under trees. 0: none, 1: full.
+hollows = 1.0
+# Mist on the ground, with shafts of light. 0: none, up to 3.
+mist = 1.0
 
 [ground]
 # The ground's pattern is made of squares. So many fit into the height of the
@@ -70,6 +76,8 @@ squares = 180
 # How cloudy the world is. 1: about as cloudy as Earth. 0: no clouds.
 # Wind belts and the size of storms follow from day_hours under [time].
 clouds = 1.0
+# How much rain and snow falls from them. 1: as nature has it. 0: none.
+rain = 1.0
 
 [moon]
 # The old moon, before it came apart. What is left of it are four lesser moons.

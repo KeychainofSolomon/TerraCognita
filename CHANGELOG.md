@@ -123,6 +123,87 @@ and what the lab has wrong. The plan that follows from it is stage F of
 
 Nothing of F1 to F4 is built in this entry.
 
+## What being small is good for
+
+The owner on 24 December 2026 asked what science says of why some plants
+stay short and some lean to giants, was given it, and said of bringing the
+small plants back: "ok go ahead then". Since 0.34.0 nothing under 0.4 m
+survives a run of the lab.
+
+What was found (sources given to the owner; the chief ones: Givnish 1982
+and 1988, Falster and Westoby 2003, Moles and others 2009, Falster and
+others 2017): height pays only against neighbours; each metre costs more
+than the last, because stem must grow faster than height; and the short
+live fast, taking ground that has lately been cleared before the tall
+arrive. A model with cleared ground, light shared by height and two such
+trades kept many kinds where light alone kept few.
+
+Written before building. Three brakes, of which the lab has none:
+
+| # | Brake | In the lab |
+|---|---|---|
+| 1 | **Height costs more than in proportion.** | A woody stem is paid for by its height to the power of 0.72: each metre cheaper than the last, which is the wrong way round. It becomes the power of 1.2, set so that a stem of 5 m costs what it did |
+| 2 | **Ground that has lately been cleared.** A step of the lab is ten thousand years. In that time every piece of ground is cleared many times over, by a fallen tree, a fire, a flood. So clearing is not an event in the lab: at any moment a share of every site stands open and is being taken again. A site gets that share as a number, through the door, a sixth everywhere until weather and ground say otherwise | `Site::open`; a kind earns partly in the closed stand, as now, and partly in the open share, in full light and with little crowding |
+| 3 | **A large body takes long to grow.** On open ground what counts is who is grown first. What a kind earns there is weighed by how soon it is grown: fully for what is a hand high, a third for what is a metre, a tenth for what is ten | In the open share only. In a closed stand, time does not tell |
+
+**Done when:** a test holds that a low plant earns more with open ground
+than without and a tall one less; at the end of runs low plants live
+beside trees; trees still arise; nothing leaps; the tests and the
+self-test pass. Measured: the heights alive at the end, before and after.
+
+### Result: 0.35.0
+
+Built as planned, with one change in how the second brake is reckoned and
+one fault of drawing mended that the owner saw while it was being built.
+
+- **A kind stands where it earns.** First a kind's earnings were mixed by
+  the shares of the two grounds. Measured, that kept the small out: a
+  plant that lives on cleared ground was charged for dying in the closed
+  stand, where it does not stand. Now a kind earns the better of the two,
+  and each ground is the more crowded the smaller its share of the site.
+- **Seen by the owner:** "where the leaves connect to the stem the base of
+  the leaf feels off, like it's much too wide where it joins the stem."
+  A spray bore leaves and side twigs from its very foot, so a small
+  plant's leaf sat on the ground as wide as it was. The foot of every twig
+  is bare now for a fifth of its length, and side twigs begin a third of
+  the way up: a spray joins its stem by a stalk.
+
+| Checked | Found |
+|---|---|
+| A low plant under trees earns more with cleared ground than without; the closed stand is the more crowded for it; on cleared ground what is a hand high counts ten times what stands ten metres | Held |
+| Nothing leaps; the same seed gives the same history; no picture cut off, none floating | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 89 in the world's crate and the program's passed; self-test finished |
+| The window at 360 million years | On one page: plants of 1 cm, 5 cm, 14 cm, 29 to 33 cm, 54 cm to 1 m, and trees of 3 and 3.4 m |
+
+Measured, five seeds, 400 million years, the heights alive at the end, by
+fifths from the least to the greatest:
+
+| | 0.34.0 | 0.35.0 |
+|---|---|---|
+| Least | 0.4 to 1.4 m | 1 cm in every seed |
+| A fifth of the kinds are under | 1.3 to 4 m | 2 to 7 cm |
+| Middle | 2 to 5 m | 14 to 30 cm, then 0.4 to 0.8 m |
+| Greatest | 8.5 to 12.7 m | 3.3 to 21 m |
+| Trees | in 5 of 5 | in 5 of 5, after 123 to 301 million years |
+| Kinds that are trees at the end | 26 to 55 of 60 | 2 to 7 of 60 |
+
+**Weak points.**
+
+- The balance has swung: most kinds are low now and few are trees. Which
+  is nearer to a real land is not known; a sixth of the ground open is a
+  made-up share.
+- **On cleared ground nothing shades anything.** Every height finds full
+  light there. In truth the open ground closes again and the later comers
+  overtop the first.
+- How soon a body is grown is weighed by the root of its height: a rule of
+  thumb.
+- A woody stem's cost now rises faster than its height; a soft stem's
+  already did. Neither exponent is from a source.
+- The name "bush" now stands on plants a centimetre high: whatever stands
+  and forks is grown by that routine. The name wants changing in the
+  window.
+- Seen on a software renderer only.
+
 ## Soft plants that fork; a bush as a mass of leaf
 
 The owner on 24 December 2026, of 0.33.0: "this already looks WAY ...
@@ -1613,6 +1694,25 @@ Asked on 23 December 2026: "is it time to move to geology?", then "get on with w
 **Not checked:** cells at the eight corners of the cube one by one (the tests pass over them with all others); areas of cells are taken as equal, which they are only nearly.
 
 
+## Branch `lighting-joined`: the lighting line on top of 0.24.0, to be measured before it enters `main`
+
+Asked on 23 December 2026 ("start on step 2"): join the `lighting` branch onto the new `main` in a branch of its own, so that it can be benchmarked with shadows on and off.
+
+**Joined:** `main` at 0.24.0 (which holds the astronomical line and plants in two passes) with `lighting` at its handover.
+
+**Where they met, and what was decided**
+
+- Both lines had taken the last group of bindings a pipeline may have: one for the ground's tables, one for the shade maps. The tables now ride in the shade group (binding 6); `Shade::new` is handed their buffer.
+- The astronomical line builds its pipelines in `Pipelines`, rebuilt for each way of drawing; the lighting line needs the same shader for its maps and its mist. The shader's text and the corner layouts are now functions of their own (`shader_module`, `ground_buffers`, `plant_buffers`) that both use. The lighting line's three shader files are part of that text.
+- The numbers handed to the shader follow the lighting line's order (wind after the clock, sixteen rows of look, the small lamps).
+- Plants keep two passes in the picture. The lighting line's own passes, which draw plants as the light sees them, are untouched.
+- `fs_plant` reads its row of the table as the astronomical line asks (`// Reads: layers.`), rounded as the lighting line found necessary.
+- The benchmark's list of costs has ten lines: the lighting line's three (shadows, hollows, mist) and "Without plants".
+
+**Checks:** fmt, clippy, all tests of the workspace with a graphics card required, among them the lighting line's test of mountain shadows and the astronomical line's of its ways of drawing; the windowed self-test.
+
+**Not checked:** any picture. That the join draws what either line drew alone is unseen; the tests say only that it draws, and that mountain shadows are as long as geometry says. Speed: unknown, and the reason for this branch.
+
 ## 0.25.0: ground that rolls
 
 Noted on 23 December 2026: "mountains aside the ground seems frighteningly flat in most places". Cause, as written under 0.22.0: nothing carves the land between 100 m and 10 km. Method looked up under 0.23.0 (`docs/research/ground.md`): a noise that makes gullies down the slope of the land, each point by itself.
@@ -1704,6 +1804,44 @@ Left for after the next benchmark: fewer calls to the card (suspected cause of D
 
 **Not checked:** what it gains. The build machine draws without a graphics card, where the saving does not show. Wanted: the benchmark on the development PC, under both Vulkan and Direct3D 12.
 
+## Light, shadows and bark (branch `lighting`)
+
+Asked for on 23 December 2026: the light is "extremely bland"; at least the standard of 2020, not purely realistic, "something between horror and whimsy", with shadows; then bark to suit each kind of tree; then "Gloaming, 100%" on seeing it through Crunch. Plan and reading: `docs/research/light-and-mood.md`, `docs/research/bark.md`.
+
+**Built**
+
+- **A new look, "Gloaming"**, now the look of both Crunch and the soft style. Brightness still follows the physics of the air; its hue is chosen for day, dusk and night. Violet shade, warm sun and moon, large stars, clouds of light between them, a coloured rim on soft shadows, colours that turn blue in the dark. The other looks keep their colours.
+- **Shadows of plants**: depth maps from the sun or moon, near and far. They sway with the plants. Leaves let flecks of sun through. Crisp at the foot, soft further off.
+- **Shadows of land**: six height maps made from the ground that is loaded, and a walk towards the light for each pixel.
+- **Hollows**: less sky light in valleys, under trees and in corners.
+- **Ground mist and shafts of light**, by day and by moonlight.
+- **Plants that glow** light what is near them: the caps of the fungal forest, at night.
+- **Bark**: three pictures drawn by rule, and a row for each kind of tree.
+- Low plants, which are many and hide one another, read their shade with 9 looks at the maps where a tree takes some 45.
+- `--light-study <folder>` draws the same places at four hours; `--only` and `--style` choose among them.
+- Settings `[light] shadows`, `hollows`, `mist`; 0 turns each off. Each is a line of its own in the benchmark's cost list.
+
+**Tested**
+
+- The greatest mountain of seed 1, seen from above with a low sun, against plain geometry: 819 of 824 places are lit or shaded as they should be.
+- Shadows do not crawl when the viewer walks; sun and moon take over from each other without a jump; the pictures of bark have no seam and share one tone.
+
+**Found on the way and fixed:** plants read the wrong row of the ground table on scattered pixels, because a whole number was blended between corners and came out a hair too small. Moss was in square blocks; it now grows in ragged patches.
+
+**Weak, seen on pictures**
+
+- Deep oak wood is still very dark at noon.
+- Low plants under 0.7 m throw no shadow, and beyond 34 m only trees and tall bushes do.
+- Painted forests, further off than plants are drawn, throw none.
+- Mist does not follow the weather yet.
+
+**Not checked**
+
+- **The cost on the development PC.** Only a software renderer was at hand. The aim is 4 ms; the frame did not fit its time before this either.
+- Motion: swaying shadows, drifting mist, and the change from sun to moon are unseen.
+- Direct3D 12.
+- The bark of redwood, elm, alder, mangrove, wild service tree, poinciana, swamp cypress and tree fern one by one.
+- Seeds other than 1.
 
 ## 0.23.1: what the plants cost
 

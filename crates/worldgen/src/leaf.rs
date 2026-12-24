@@ -503,7 +503,7 @@ impl Leaf {
         let on = |all: &mut Vec<Sprig>, parent: usize, n: usize, of: usize| {
             let p = all[parent];
             let top = self.laid((size / p.scale).min(0.92)).2;
-            let far = 0.2 + 0.6 * (n as f32 + 0.5) / of as f32;
+            let far = 0.32 + 0.55 * (n as f32 + 0.5) / of as f32;
             let turn = if n.is_multiple_of(2) { -1.0 } else { 1.0 };
             let (sn, cs) = p.lean.sin_cos();
             let along = top * far * p.scale;
@@ -707,7 +707,10 @@ impl Leaf {
                 } else {
                     joint as f32 / (joints - 1) as f32
                 };
-                let at = (0.5, 0.04 + (top - 0.04) * up);
+                // The foot of a twig is bare: its leaves begin a fifth of
+                // the way up, so that a spray joins its stem by a stalk and
+                // not by its whole width.
+                let at = (0.5, top * (0.22 + 0.78 * up));
                 for n in 0..rank {
                     // By turns left and right; in pairs; in rings, seen from the side.
                     let turn = match (rank, n) {
