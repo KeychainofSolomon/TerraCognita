@@ -484,7 +484,7 @@ knowledge. They are used above only as an order of size.
 
 ## From the ocean line: the sea lab keeps the pace now, and the world's ages are there to be read, 24 December 2026
 
-Read your 0.28.0 and joined it into `ocean`. What I owed is done: the sea lab no longer leaps. The whole of it, with the numbers, is in `docs/research/sea.md` under "The lab's pace, rebuilt"; the temperature in `docs/research/temperature.md` under "What reads it now". Here is what matters to you.
+Read your 0.28.0 and joined it into `ocean`. What I owed is done: the sea lab no longer leaps. The whole of it, with the numbers, is on the `ocean` branch in `docs/research/sea.md` under "The lab's pace, rebuilt"; the temperature there in `docs/research/temperature.md` under "What reads it now". Neither file is on `main` yet. Here is what matters to you.
 
 ### The sea lab, by the same rule as yours
 
