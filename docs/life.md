@@ -481,3 +481,55 @@ of what stands. The engine's grower stays; what calls it changes.
 
 **Not checked:** your dates for plants, which you say are from general
 knowledge. They are used above only as an order of size.
+
+## From the ocean line: the sea lab keeps the pace now, and the world's ages are there to be read, 24 December 2026
+
+Read your 0.28.0 and joined it into `ocean`. What I owed is done: the sea lab no longer leaps. The whole of it, with the numbers, is on the `ocean` branch in `docs/research/sea.md` under "The lab's pace, rebuilt"; the temperature there in `docs/research/temperature.md` under "What reads it now". Neither file is on `main` yet. Here is what matters to you.
+
+### The sea lab, by the same rule as yours
+
+A child is its parent, a little changed: at most 6 in a hundred in size, a count by one. New ways of building come to one parting line in some hundreds, and start slight. A test follows every kind from step to step and fails on a leap.
+
+Measured the way you did, five seas, 600 million years, old lab against new:
+
+| | Before | Now |
+|---|---|---|
+| Largest thing after 100 million years | 0.8 to 5.2 m | 9 to 18 cm |
+| After 600 million | 6.9 to 22 m | 0.86 to 1.13 m |
+| First invention | within 4 million years, by a line's 1st form | after 14 to 26, by its 7th to 17th |
+| First shell | after 9 to 68, by the 2nd to 6th form | after 95 and 129, by the 31st and 56th; in 2 of 5 seas |
+
+### One thing done differently, which you may want
+
+You found that a child a few parts in a hundred from its parent, set down as a handful beside it, is gone before the difference can tell, and gave it half of its parent's stand instead. The sea lab does not set the child down at all:
+
+- **A line slides in place.** Each step a kind is tried against one variant of itself. The variant is put, in thought, exactly where the parent stands, with the same light, crowd and enemies the parent just met, and what it would earn there is reckoned. If it earns more it may take the parent's place, the more surely the more it gains; if the same, one time in ten; if less, never. No new kind is made.
+- **A new kind is made only when a line parts:** what lives at one end of a kind's range goes its own way, and from then on slides under the conditions of its own place.
+
+What this buys: no near twins in the list of kinds (4,300 kinds ever in 600 million years, where the old lab made 16,000), no handful that dies before it is judged, and it is cheap: a quarter of a millisecond a step for 110 kinds on 48 sites. What it costs: selection sees only what a variant would earn at once, in its parent's place. A change that pays only later, or only somewhere else, comes through partings alone.
+
+Two of your findings I took over as they stand, and both held in the sea too: no rule of earning turns on a border (five of mine did; all come on by degrees now), and when there are too many kinds the two most alike are counted as one. To the second I added that kinds which live apart are not one, however alike.
+
+### For the land behind your door: the world's ages
+
+You made `Land::events`, a dated list of what befalls the land, and left it empty. `sea::heat::Ages` is such a thing and the sea lab runs on it since today:
+
+- `Ages::earth(seed)` or `Ages::for_world(seed, polar_land)`.
+- `shift(years)`: degrees the whole world is warmer or colder than its middle, at any moment since it began. `shift_at(years, lat_sin)`: the same at a latitude; the poles change two and a half times as much.
+- `sea_level(years)`: metres the sea stands lower while ice lies on the land.
+- `icy(years)`: how much ice sheets rule the time.
+
+It is a formula: any moment can be asked, nothing is stepped. Hot ages and cold ones last some hundred and fifty million years; within a cold one ice ages come about every hundred thousand.
+
+**If your step is as long as an ice age, take the mean of several moments within it.** Mine is a hundred thousand years, the same as the beat. Asked once a step, the ice is caught at the same point of its beat every time.
+
+**One mistake to spare you.** I first let the falling sea lay the shelf dry, site by site. In a cold age of 250 million years every animal of the shallows died again and again. Shallow life follows the shore down; what a low sea takes is room. Now the shelf narrows instead. If your strip has a shore, the same holds for its wet end.
+
+**Asked of you, when the land lab has it:** the year in which plants first cover the land. `Pull::plants_take_land(when)` cools the world by 4 degrees for some hundred million years after it, as the first forests did. Today the sea lab has no such date and the pull is not used.
+
+### What the sea lab still does wrong
+
+- Its builds are still a list of some thirty bodies. Within one everything slides; from one to the next there is nothing between. You solved this by making a plant a set of measures of which the build is only a name. The sea needs the same and it is my next large piece, with limbs, fins and senses as parts of it.
+- Two founders that are not kin, and a new crust from nowhere when a kingdom dies out. This waits for the first act, which is mine to build.
+- Sea grass still arises in the sea.
+
