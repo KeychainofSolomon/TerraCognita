@@ -2,6 +2,88 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Leaves that descend
+
+The owner on 24 December 2026, on learning that a leaf in the lab is one of
+sixteen fixed pictures: "oh... there's no evolution of leaf?"; "well it
+should, obviously within leaf parameters. leaves should be able to develop
+organically much like how the ocean lab is doing things rn".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | A leaf as 28 numbers within bounds: outline (length, narrowness, where widest, tip, base, stalk); edge (teeth and their number, lobes and their depth, waviness); division (pairs of leaflets, along a rib or from one point); body (thick, stiff, curl, fold); surface (gloss, hair, wax); veins (their kind, how strong); arms (a spine at the tip, spines on the edge); on the twig (how many, how many at a joint, how far they stand out, how much they hang). The first leaf is a scale of 2 mm | new `leaf.rs` |
+| 2 | Descent as the sea's limbs have it: sizes slide by a share, shares shift by a step, counts jump by one | `Leaf::child` |
+| 3 | What a leaf is good for, reckoned from its numbers: its area; the light it takes; the water it loses (least for small, narrow, divided, fat, waxed, hairy or folded leaves); how it stands frost; how it is guarded; what it costs | `Leaf::worth` |
+| 4 | The picture of a spray drawn from the numbers, with each leaf at its true size against the spray | `Leaf::draw` |
+| 5 | A kind in the lab carries a leaf; a child inherits it; the lab's reckoning of light, water, frost and guard reads `worth`; the window draws every kind with its own leaf and says in words what it is | `evolve.rs`, `lab.rs` |
+
+Not in this step: bodies for fat, curled and folded leaves (they are
+numbers, and shaded, on flat cards); the world's plants, which keep the
+sheet of sixteen; colour, which is to follow the light; the surface as one
+of the ocean line's patterns.
+
+**Done when:** a test holds that no child's leaf leaps; leaves of
+different lines come to differ; and the lab's leaves differ by where a
+kind lives.
+
+### Result: 0.29.0
+
+Built as planned, with one addition asked for while it was being built
+("make sure no pixel floats free"): after a spray is drawn, everything not
+joined to the twig's foot is removed, and a test draws 3,240 pictures and
+finds none left over.
+
+| Checked | Found |
+|---|---|
+| No child's leaf leaps | Held, over every birth in five runs of 400 million years |
+| Every leaf can be drawn, none floating | 3,240 pictures at three sizes |
+| A fat waxed needle loses less water than a broad thin leaf | Held |
+| Leaves differ by place | On dry cold ground leaves lose less water than on moist warm ground in 3 of 4 seeds and equal in the fourth; they are smaller there in 2, larger in 1 |
+| Leaves differ between lines | Yes: from 0.5 cm scales to 53 cm blades at the end of different seeds |
+| All tests, the checker, the windowed self-test | 77 and the program's own passed; self-test finished |
+
+**Weak points.**
+
+- **Plants are slower and smaller than in 0.28.0.** The first plant starts
+  as a thread with a scale for a leaf and must earn both. Taller than a
+  hand after 58 to 145 million years (before: 22 to 61); a tree within 400
+  million years in **1 of 5 seeds** (before: 5 of 5), the tallest plants
+  elsewhere 2.6 to 4.7 m. The lab's picture at 340 million years shows
+  plants of 4 to 37 cm. Whether that is the right pace or too slow is not
+  known; the lab's clock is a label.
+- **Leaves gather traits that cost nothing.** Nearly every leaf at the end
+  is "lobed, toothed, spined". Teeth and lobes have no cost and little use
+  in the reckoning, so they drift up. To be met by giving each its cost
+  and use, not by a rule.
+- **Small bushes are drawn with stout stems**, out of proportion to
+  leaves of 2 cm.
+- More root on dry ground in only 1 of 3 seeds; that test asks nothing of
+  it now and prints the measure. It was loosened twice before that.
+- How much the removal of free pixels takes away from a spray was not
+  measured.
+- Fat, curl and fold are shading on flat cards. Not seen on the owner's
+  card.
+
+## Rules of life: what is firm and what is a tendency (research, and a framework)
+
+The owner on 24 December 2026: "we may need a framework for how gravity
+and temperature, sunlight, etc, life-competition affects evolution.
+Müllerian mimicry and batesian mimicry for example also would be valid
+ways to act as LOOSE guidelines. look into how this works irl. are they
+hard facts? just sometimes in effect?" And: "when i say gravitational
+influence, we're talking sun, moons, asteroids. the planet itself."
+
+Written as `docs/research/rules-of-life.md`. Nothing built. It finds
+physics always in effect, pressures in effect where their cause is, and
+the named rules of biology (Bergmann's, the island rule, both mimicries)
+to be tendencies with conditions; and proposes four layers for all labs:
+the place, the reckoning, the others (the food chain), and the named rules
+as checks that are never causes. The reply to the ocean line in
+`docs/life.md` takes over its "a line slides in place", and proposes the
+record of what there is to eat.
+
 ## A check of the ladder: what comes after what
 
 The owner on 24 December 2026: "do a congruence and hierarchy check for

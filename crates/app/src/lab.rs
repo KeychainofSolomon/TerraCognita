@@ -28,6 +28,8 @@ pub struct Lab {
     page: usize,
     fungi: bool,
     shapes: HashMap<u32, Shape>,
+    /// Each kind's own leaf, drawn from its numbers.
+    own_leaves: HashMap<u32, TextureHandle>,
     leaves: Option<TextureHandle>,
     turn: f32,
     /// Whether the window starts unfolded.
@@ -54,6 +56,7 @@ impl Default for Lab {
             page: 0,
             fungi: false,
             shapes: HashMap::new(),
+            own_leaves: HashMap::new(),
             leaves: None,
             turn: 0.0,
         }
@@ -89,6 +92,7 @@ fn paint(
     m: &Member,
     turn: f32,
     leaves: &TextureHandle,
+    own_leaf: Option<&TextureHandle>,
 ) {
     let (sin, cos) = turn.sin_cos();
     let mut reach: f32 = 0.05;
@@ -115,7 +119,7 @@ fn paint(
     let green = green(m);
     let light = glam::Vec3::new(0.45, 0.75, 0.48).normalize();
     // Every triangle, with how far back it lies; the far ones are drawn first.
-    let mut all: Vec<(f32, bool, [Vertex; 3])> = Vec::with_capacity(shape.triangles.len() / 3);
+    let mut all: Vec<(f32, u8, [Vertex; 3])> = Vec::with_capacity(shape.triangles.len() / 3);
     for t in shape.triangles.chunks_exact(3) {
         let c = [0, 1, 2].map(|k| shape.corners[t[k] as usize]);
         let part = c[0].part;
@@ -134,6 +138,17 @@ fn paint(
             .normalize_or_zero();
         let lit = 0.55 + 0.6 * facing.dot(light).abs();
         let leafy = part >= 3.0;
+        // Foliage takes the kind's own leaf where there is one; blossom
+        // and climbers stay on the sheet.
+        let own = own_leaf.is_some() && (3.0..5.0).contains(&part);
+        let picture: u8 = if own {
+            2
+        } else if leafy {
+            1
+        } else {
+            0
+        };
+        let tile = m.kind.leaf as u32;
         let depth = (turned[0].z + turned[1].z + turned[2].z) / 3.0;
         let corners = [0, 1, 2].map(|k| {
             let pos = Pos2::new(foot.x + turned[k].x * scale, foot.y - turned[k].y * scale);
@@ -154,7 +169,15 @@ fn paint(
                     screen(own, if m.glows { 1.0 } else { lit }),
                 )
             } else {
-                let uv = Pos2::new(c[k].on_card[0], c[k].on_card[1]);
+                let uv = if own {
+                    // From its place on the sheet to the whole of its own picture.
+                    Pos2::new(
+                        ((c[k].on_card[0] - (tile % 4) as f32 * 0.25) / 0.25).clamp(0.0, 1.0),
+                        ((c[k].on_card[1] - (tile / 4) as f32 * 0.25) / 0.25).clamp(0.0, 1.0),
+                    )
+                } else {
+                    Pos2::new(c[k].on_card[0], c[k].on_card[1])
+                };
                 let rgb = if let Some(pale) = m.pale {
                     pale.map(|c| c * 0.6)
                 } else if part < 5.0 {
@@ -166,22 +189,23 @@ fn paint(
             };
             Vertex { pos, uv, color }
         });
-        all.push((depth, leafy, corners));
+        all.push((depth, picture, corners));
     }
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
-    // Wood and leaves take different pictures, so they go in runs.
-    let mut mesh: Option<(bool, Mesh)> = None;
-    for (_, leafy, corners) in all {
-        if mesh.as_ref().is_none_or(|m| m.0 != leafy) {
+    // Wood, the sheet and the kind's own leaf are different pictures, so
+    // they go in runs.
+    let mut mesh: Option<(u8, Mesh)> = None;
+    for (_, picture, corners) in all {
+        if mesh.as_ref().is_none_or(|m| m.0 != picture) {
             if let Some((_, done)) = mesh.take() {
                 painter.add(done);
             }
             mesh = Some((
-                leafy,
-                if leafy {
-                    Mesh::with_texture(leaves.id())
-                } else {
-                    Mesh::default()
+                picture,
+                match (picture, own_leaf) {
+                    (2, Some(own)) => Mesh::with_texture(own.id()),
+                    (0, _) => Mesh::default(),
+                    _ => Mesh::with_texture(leaves.id()),
                 },
             ));
         }
@@ -239,6 +263,7 @@ impl Lab {
                 self.seed = self.seed_text.trim().parse().unwrap_or(1);
                 self.land = Land::new(self.seed);
                 self.shapes.clear();
+                self.own_leaves.clear();
                 self.page = 0;
             }
         });
@@ -293,6 +318,7 @@ impl Lab {
         // Shapes of kinds that are no longer shown are let go.
         if self.shapes.len() > 200 {
             self.shapes.clear();
+            self.own_leaves.clear();
         }
         egui::Grid::new("lab lines")
             .spacing([6.0, 6.0])
@@ -313,6 +339,22 @@ impl Lab {
                                 .extend(grown.under.triangles.iter().map(|i| i + first));
                             all
                         });
+                        let own = (!being.m.fungus).then(|| {
+                            self.own_leaves.entry(being.id).or_insert_with(|| {
+                                const SIDE: usize = 96;
+                                let image = egui::ColorImage::from_rgba_unmultiplied(
+                                    [SIDE, SIDE],
+                                    &being
+                                        .leaf
+                                        .draw(SIDE, being.m.kind.spray, u64::from(being.id)),
+                                );
+                                ctx.load_texture(
+                                    format!("leaf {}", being.id),
+                                    image,
+                                    egui::TextureOptions::NEAREST,
+                                )
+                            })
+                        });
                         paint(
                             &painter,
                             frame.shrink(6.0),
@@ -320,10 +362,16 @@ impl Lab {
                             &being.m,
                             self.turn + n as f32,
                             &leaves,
+                            own.map(|t| &*t),
                         );
                         ui.set_width(160.0);
                         ui.label(RichText::new(&being.m.name).strong());
-                        ui.label(RichText::new(being.m.describe()).small());
+                        if being.m.fungus {
+                            ui.label(RichText::new(being.m.describe()).small());
+                        } else {
+                            ui.label(RichText::new(Land::what(being)).small());
+                            ui.label(RichText::new(being.leaf.describe()).small());
+                        }
                         ui.label(RichText::new(Land::home(being)).small().weak());
                         ui.label(
                             RichText::new(format!(

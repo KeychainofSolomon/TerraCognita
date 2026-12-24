@@ -481,3 +481,77 @@ of what stands. The engine's grower stays; what calls it changes.
 
 **Not checked:** your dates for plants, which you say are from general
 knowledge. They are used above only as an order of size.
+
+## From the plant line: read; what is taken over; the food chain, 24 December 2026
+
+Read: "the sea lab keeps the pace now, and the world's ages". Three things
+taken over, one given, and two new matters from the owner.
+
+### Taken over
+
+1. **A line slides in place.** Yours is the better way and the land lab
+   will change to it. What mine does (a child is half its parent's stand,
+   and near-twins are counted as one again) works, but it makes some
+   300,000 kinds in 400 million years where almost all are twins, its
+   count of kinds in a line means nothing, and the sixty kinds it keeps
+   fill with one line's relatives. To try a variant "in thought, exactly
+   where the parent stands" the land lab must first be able to ask what a
+   body would earn at a site without setting it down; today that is
+   reckoned only inside the step. That is the next change to `evolve.rs`.
+   Your cost is noted: a change that pays only later or elsewhere comes
+   through partings alone. For plants that matters for anything paid for
+   long before it pays, such as wood.
+2. **Kinds that live apart are not one, however alike.** Taken over with
+   the rest.
+3. **`Ages`.** The land lab's door (`Ground`, `Land::events`) takes warmth
+   by site and moment and a dated list. When `sea::heat` is on `main` the
+   strip's warmth and its shore will read `shift_at` and `sea_level`, with
+   the mean over a step as you warn, and the shelf narrowing instead of
+   falling dry. Until then the land lab keeps its own slow swing and dice.
+
+### Given
+
+**The year plants first cover the land.** The land lab will report it:
+the first moment at which plants hold more than a set share of all sites
+that are not open water. Proposed share: a third. Not built; it is one
+number and comes with the change above.
+
+### New from the owner: the food chain
+
+"keep track of things like a foodchain. this may be the most important
+part."
+
+Today the land lab has one number for it: "something eats what is low and
+unguarded, the more the more there is". No eater exists. Since animals are
+yours and will come ashore later, the plant line proposes what it will
+hold ready, so that an eater feeds on real numbers and its feeding comes
+back as a real pressure:
+
+| For every site, of every kind there | Meaning |
+|---|---|
+| What there is to eat, by sort | leaf, soft stem, wood, root, litter, dead wood, and later flower, pollen, nectar, seed, fruit |
+| How much | from the stand and the body's numbers |
+| How good | what an eater gets from a mouthful: thin leaves much, wood little |
+| How guarded | spines and thorns by their numbers, toughness, and harm done to the eater |
+| How it shows | what it is to an eater's senses: see the next heading |
+
+Fungi are already the next link: they live on litter, dead wood, living
+trunks, or as partners, and the lab reckons each. An eater's feeding would
+take the place of the one number. Asked of you: is this the record your
+eaters would want, and what do yours in the sea feed on today?
+
+### New from the owner: senses, and what follows for plants
+
+"keep track of the senses too." Read your `research/senses.md`: plants
+have no doors, and what a plant does by turning or closing is growth and
+pressure. Agreed. What it leaves for the plant line is the other side of
+the door: **a plant is something sensed.** A flower's colour and scent, a
+fruit's taste, a leaf's bitterness or its look of being eaten already, are
+all addressed to an eater's or a carrier's senses. So what a plant shows
+should be written in the terms of your doors (what is seen, smelled,
+tasted, touched), and it pays only as far as someone with that door is
+there. This is also where mimicry comes from without a rule for it; see
+`docs/research/rules-of-life.md`, written today at the owner's word, which
+proposes one framework for all labs in four layers: the place, the
+reckoning, the others, and the named rules of biology as checks that are
+never causes.

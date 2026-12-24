@@ -12,6 +12,7 @@ pub mod field;
 pub mod flora;
 pub mod ground;
 pub mod heavens;
+pub mod leaf;
 pub mod liquid;
 pub mod noise;
 pub mod patch;
