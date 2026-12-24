@@ -2,6 +2,64 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The land lab leaps: measured, and to be rebuilt
+
+On 24 December 2026 the ocean line passed on, at the owner's word, what it
+found on pace and small steps ("after all trees don't just spring out of
+the dirt overnight"). Measured here in five seeds: the first plant taller
+than a hand is the 3rd or 4th kind in its line, the first tree the 3rd to
+9th, after 11 to 73 million years; in one seed the same kind is both. The
+ocean line counts some 130 kinds from a fin fold to a leg. Why: a child may
+be handed a whole new build with fresh measures; a new way of building
+arrives full grown; a storey is one step; flesh is a leap. The reply and
+what will change stand in `docs/life.md`. Nothing built yet: it is a
+rebuilding of how the lab makes a child, written down first.
+
+## The land lab rebuilt by small steps: the plan
+
+The owner on 24 December 2026, asked whether to rebuild the land lab so
+that plants change by small steps: "i think so yes. is there anything
+salvageable from what we've done so far?"
+
+**Kept as it stands.**
+
+| What | Why it holds |
+|---|---|
+| The engine's grower and everything added to it this week: roots that show and roots under ground, walls of root, trunks on legs, props from boughs, trunks that swell or bear thorns, stems that bow, leaves of a bush on its stems, hollows and knots | Each is numbers on a kind, grown by one code. None of it depends on how a child was made |
+| The strip of land: open water, marsh, ground that grows drier and colder; soil, litter, dead wood | The place, not the descent |
+| How a plant earns and dies: light taken by the taller, water, warmth, the food of the soil, crowding, buckling under its own weight, water stored in a trunk, roots that reach or forage, feet for water | Worth reckoned from numbers, which is what is wanted |
+| Fungi by what they live on; catastrophes | As above |
+| The window: ten slots of grown shapes, paging, the curve, the log | It shows whatever the lab holds |
+| The tests of sameness for a seed, of water and warmth sorting kinds, of root share | They test the place and the earning |
+
+**Goes.**
+
+| What | Why |
+|---|---|
+| How a child is made: a build picked from those a line may have, with measures drawn afresh from that build's band | The leap itself |
+| Storeys as five rungs of height | A storey becomes a name for how tall a plant is |
+| The two made-up founders | Founders come from the ocean line's first stage |
+| The table of fleshy bodies and what each is good for | A list; flesh becomes a stem that thickened and leaves that shrank |
+| The first sandbox's rules in `descent.rs`: places with one holder each, leaf colours and barks by place, the thirteen oddities | Rules, not selection; superseded |
+| The browser pages in `tools/evolution-lab/` and the page-writing example | Earlier tries with bodies the engine cannot grow |
+
+**In doubt, and said so.** The grower makes each build by its own routine:
+a forked tree, a whorled tree, a bush, a cane, a tuft, a rosette, a mound,
+a pad. "No builds to pick from" in full means one routine that grows any
+plant from the numbers of its parts. That is the deepest change and comes
+last; until then a build stays as a name the lab derives from the numbers,
+and a line passes from one to its neighbour only where their numbers meet.
+
+**Steps, each leaving a working lab.**
+
+| # | Step | Done when |
+|---|---|---|
+| 1 | A child is its parent a little changed. Sizes slide by a few percent; counts by one; a new way of building comes seldom, to a line that holds the one below, in its smallest form. Height is a number, not a rung. A build is read off the numbers | A test holds that no child leaps; the first plant taller than a hand and the first tree each lie a set number of kinds down their line, far more than today's 3 to 9 |
+| 2 | Founders from the ocean line; no roots without a partner fungus until a line grows its own; a host for every fungus that lives on a tree; the shared clock and ids | When `descent/origin.rs` is on the ocean branch |
+| 3 | Multiplying: share of copies, what carries the mixing cells, what carries the young, provision, timing | Kinds spread by their numbers, and a test shows wind and animal carriers each winning somewhere |
+| 4 | Stalk, leaf and petal as parts with numbers of their own, their surface as the ocean line's patterns, colour from the light; built on the astronomical branch's grower, where wood has bark | The owner's thirty numbers each; no leaf or flower picked from the sheet |
+| 5 | One routine in the grower for any plant; the sandbox, the browser pages and the fleshy table removed | Nothing left that is picked from a list |
+
 ## Salt, fresh and brackish water: written into the plan
 
 The owner on 24 December 2026 asked whether geology will tell them apart,
