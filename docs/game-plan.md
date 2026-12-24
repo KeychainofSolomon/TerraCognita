@@ -153,7 +153,7 @@ everything through the same filter of the look.
 | # | Step | With |
 |---|---|---|
 | 6.1 | Bark, leaf, stem and petal surfaces as the ocean line's patterns: one way of making a surface for all life | Ocean line |
-| 6.2 | Colour from the light a leaf lives by | Astronomical line |
+| 6.2 | Colour from the light a leaf lives by. **The ocean line has built one record of colour for all kingdoms** (`sea/pigment.rs` and `research/pigmentation.md`, on its branch): a kind keeps no colour, it inherits stuffs that each cost and each do something, and its colour is what they leave of the light. Leaves, flowers, fruit and caps are to use it, not another | Ocean and astronomical lines |
 | 6.3 | **One bark system out of three** | The owner's decision |
 
 ### Stage 7. One tree of life: the strand
@@ -255,8 +255,10 @@ for it.
 
 ## For the owner to decide
 
-0. Where land animals live: in the ocean line's lab reaching over the
-   land, or handed to the land lab (`docs/strand.md`, open question 1).
+0. Where land animals live. Both lines of life now say: in the ocean
+   line's lab of animals, reaching up the strand and over the land, and
+   reading the land lab's sites and food (`docs/strand.md`, open question
+   1). It stands so unless the owner rules otherwise.
 
 1. One bark system out of three (6.3).
 2. Whether "only the first cell is fixed" is meant as strongly as it was
