@@ -131,6 +131,15 @@ The rule under the table: **eyes sit on whatever of the body meets the world**: 
 
 Measured, five seas after 1,000 million years: eyes worth drawing in 40 to 55 of some 76 kinds of animal; sharp sight in 0 to 36, every one of them a body with a head; in the one sea whose bodies had little wind, none saw sharply. A check holds the mechanism: an eye pays much-hunted in the light (+0.011 a step) and costs in the dark (−0.005) and where nothing hunts (−0.005); an ear pays in the dark (+0.005).
 
+**How long it takes, against Earth** (the owner asked). Five seas, counted from the first crust of cells:
+
+| | Sight in the skin | Cups | Shapes | Sharp sight | A head |
+|---|---|---|---|---|---|
+| Earliest sea | 10 My | 22 | 88 | 346 | 30 |
+| Latest sea | 46 My | 66 | 284 | 574 | 388 |
+
+On Earth the whole road from the first light-catching stuff to sharp sight took about 170 million years†. In the lab, from sight in the skin to sharp sight takes about 300 to 560. So the lab is slower than Earth, by two to three times. The 1,000 million years in the figures above is only how long the seas were left to run. Why slower is not known: the lab's sea is a strip of 48 places, with far fewer lines trying than an ocean has; and a head, which sharp sight waits for, comes late in some seas. Nothing was tuned to make it match.
+
 ### Not built, and not checked
 
 - The four steps are one number; there is no cup, lens or facet as a shape, and no skin sight spread over a body as urchins have it.
@@ -138,7 +147,6 @@ Measured, five seas after 1,000 million years: eyes worth drawing in 40 to 55 of
 - Eyes on stalks, on arm tips and on shell edges are not placed: all eyes sit on the trunk.
 - Tongue and mind earn nothing. The feeling and the urge of the framework (`feels`) are inherited and do nothing in the lab.
 - Whether so many kinds with sharp eyes is right has not been weighed against the record. Only three great groups on Earth ever saw sharply‡.
-- When in a sea's history the first eye opens has not been measured.
 - Few kinds live in the dark in these seas, so "lines of the dark lose their eyes" rests on the check above, not on whole seas.
 
 ## Sources

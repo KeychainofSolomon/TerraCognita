@@ -3209,6 +3209,42 @@ mod tests {
 
     #[test]
     #[ignore = "a look, not a check"]
+    fn when_eyes_open() {
+        for seed in 1..=5 {
+            let mut sea = Sea::on(seed, World::earth());
+            // Sight in the skin, cups, shapes, sharp: when each is first there.
+            let steps = [0.0f32, 0.15, 0.4, 0.7];
+            let mut first = [None::<usize>; 4];
+            for step in 1..=10_000 {
+                sea.step();
+                if step % 20 != 0 {
+                    continue;
+                }
+                let keenest = sea
+                    .alive
+                    .iter()
+                    .map(|b| b.c.senses.keen[Door::Eye as usize])
+                    .fold(0.0f32, f32::max);
+                for (at, from) in first.iter_mut().zip(steps) {
+                    if at.is_none() && keenest > from {
+                        *at = Some(step);
+                    }
+                }
+            }
+            let my = |at: Option<usize>| at.map(|s| s as f32 * 0.1);
+            let head = sea.firsts.iter().find(|f| f.0 == FRONT).map(|f| f.1);
+            println!(
+                "seed {seed}: sight in the skin at {:?} My, cups {:?}, shapes {:?}, sharp {:?}; a head first at {head:?}",
+                my(first[0]),
+                my(first[1]),
+                my(first[2]),
+                my(first[3]),
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "a look, not a check"]
     fn who_senses() {
         for seed in 1..=5 {
             let sea = run(seed, 10_000);
