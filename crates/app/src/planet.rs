@@ -857,12 +857,26 @@ impl PlanetWorld {
 
     /// The wind along the ground at a place, in m/s.
     fn breeze(&self, up: DVec3) -> DVec3 {
-        let wind = self.weather.wind(up, &self.weather.storms(self.clock));
+        // The wind of this ground at the height where it is felt, with its
+        // gusts: slack in a wood, hard on a shore, never even.
+        let rough = self.rough(up);
+        let (swell, swing) = self.weather.gust(up, self.clock, rough);
+        let even = self
+            .weather
+            .wind_at(up, &self.weather.storms(self.clock), 10.0, rough);
+        let wind = (even * swing.cos() + up.cross(even) * swing.sin()) * swell;
         // A thunderstorm that was asked for brings its own wind.
         if self.asked == Asked::Thunderstorm && wind.length() < 13.0 {
             return wind.try_normalize().unwrap_or(DVec3::Y.cross(up)) * 13.0;
         }
         wind
+    }
+
+    /// How rough the ground at a place is to the wind, as a length in metres.
+    fn rough(&self, up: DVec3) -> f64 {
+        let height = self.planet.height(up, 500.0).value;
+        let here = tc_worldgen::biome::climate(up.as_vec3(), height.max(0.0) as f32);
+        tc_worldgen::weather::roughness(height, f64::from(here.rain))
     }
 
     /// The world's own time in years, as its volcanoes count it.
@@ -885,7 +899,7 @@ impl PlanetWorld {
         let Some((volcanoes, (which, away))) = self
             .planet
             .volcanoes()
-            .and_then(|v| Some((v, v.nearest(up, when)?)))
+            .and_then(|v| Some((v, v.in_sight(up, when)?)))
         else {
             return Default::default();
         };
@@ -895,7 +909,15 @@ impl PlanetWorld {
         }
         let m = &volcanoes.mounts[which];
         let mood = m.mood(when);
-        let wind = self.breeze(m.at);
+        let high = if mood.column > 0.0 {
+            (mood.column * 1000.0) as f32
+        } else {
+            (250.0 + 1800.0 * mood.smoke) as f32
+        };
+        // The wind at its foot and at the height its plume reaches.
+        let storms = self.weather.storms(self.clock);
+        let rough = self.rough(m.at);
+        let wind = self.weather.wind_at(m.at, &storms, 10.0, rough);
         // Where its vent opens: the pit or the mound in its crater.
         let at = volcanoes.vent(which);
         let floor = self.planet.height(at, 30.0).value;
@@ -911,13 +933,14 @@ impl PlanetWorld {
             wide: wide as f32,
             smoke: mood.smoke as f32,
             glow: mood.glow as f32,
-            high: if mood.column > 0.0 {
-                (mood.column * 1000.0) as f32
-            } else {
-                (250.0 + 1800.0 * mood.smoke) as f32
-            },
+            high,
             ash: mood.ash as f32,
+            crown: (mood.crown * 1000.0) as f32,
             wind: wind.as_vec3(),
+            wind_high: self
+                .weather
+                .wind_at(m.at, &storms, f64::from(high), rough)
+                .as_vec3(),
             // An eruption's cloud goes with the wind for as long as it has
             // lasted; steam is gone within a quarter of an hour.
             trail: (wind.length()

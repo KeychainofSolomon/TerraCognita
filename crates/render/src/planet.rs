@@ -197,6 +197,7 @@ struct Globals {
     body_more: Vec4,
     vent: Vec4,
     vent_wind: Vec4,
+    vent_high: Vec4,
     vent_more: Vec4,
     home: Vec4,
     home_x: Vec4,
@@ -1443,6 +1444,7 @@ impl PlanetRenderer {
                 .map_or(Vec4::ZERO, |b| Vec4::new(b.air, b.water, b.ice, b.fire)),
             vent: conditions.vent.at.extend(conditions.vent.wide),
             vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
+            vent_high: conditions.vent.wind_high.extend(conditions.vent.crown),
             vent_more: Vec4::new(
                 conditions.vent.smoke,
                 conditions.vent.glow,

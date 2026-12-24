@@ -230,6 +230,24 @@ pub struct Plumbing {
     pub tubes: Vec<(f64, f64, f64)>,
 }
 
+/// The manner of an eruption, and so the cloud it makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Burst {
+    /// Runny melt: fountains and rivers of fire, and over them a thin haze
+    /// of gas that the wind bends at once.
+    Fountain,
+    /// Sticky melt, little of it: bursts every few minutes that throw
+    /// glowing lumps and puffs of ash some hundred metres up.
+    Bursts,
+    /// A plugged vent that clears itself like a cannon: one dark, tightly
+    /// curled cloud shot kilometres high, and over within hours.
+    Blast,
+    /// A steady roaring jet for hours: a column to the top of the weather
+    /// and beyond, where it spreads flat to all sides like a mushroom's
+    /// cap or an anvil.
+    Column,
+}
+
 /// How an eruption comes out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
@@ -290,6 +308,8 @@ pub struct Mood {
     pub glow: f64,
     /// Kilometres that its column stands, while it erupts; else 0.
     pub column: f64,
+    /// Kilometres from the middle to the edge of the flat cloud at its top.
+    pub crown: f64,
     /// From 0 to 1: how much of what it throws up is ash.
     pub ash: f64,
 }
@@ -457,12 +477,73 @@ impl Mount {
         }
     }
 
-    /// Kilometres that the column of an eruption stands above its vent: two
-    /// times the flow of rock in cubic metres a second, to the power 0.241,
-    /// as found for the eruptions of the Earth.
+    /// The manner of one of its eruptions.
+    pub fn burst(&self, e: &Eruption) -> Burst {
+        if self.source != Source::Arc {
+            Burst::Fountain
+        } else if e.surfaced < 0.0005 {
+            Burst::Bursts
+        } else if e.surfaced < 0.05 {
+            Burst::Blast
+        } else {
+            Burst::Column
+        }
+    }
+
+    /// Years that an eruption is at its height. A fountain plays for as
+    /// long as the eruption lasts. A blast is over in an hour or a few. A
+    /// great column stands for some hours to a day; the days after are
+    /// its dying down.
+    pub fn climax(&self, e: &Eruption) -> f64 {
+        let hours = match self.burst(e) {
+            Burst::Fountain | Burst::Bursts => return e.lasts(),
+            Burst::Blast => 0.3 + 3.0 * libm::cbrt(e.surfaced / 0.05),
+            Burst::Column => 2.0 + 6.0 * libm::cbrt(e.surfaced),
+        };
+        (hours / 8766.0).min(e.lasts())
+    }
+
+    /// Kilometres that the column of an eruption stands above its vent at
+    /// its height: two times the flow of rock in cubic metres a second, to
+    /// the power 0.241, as found for the eruptions of the Earth. Most of the
+    /// rock comes out while it is at its height.
     pub fn column(&self, e: &Eruption) -> f64 {
-        let flow = e.surfaced * self.ashy() * 1.0e9 / (e.lasts() * 31_557_600.0);
+        let flow = e.surfaced * self.ashy() * 1.0e9 / (self.climax(e) * 31_557_600.0);
         2.0 * libm::pow(flow.max(0.0), 0.241)
+    }
+
+    /// Kilometres that the column stands at a moment of the eruption: full
+    /// while it is at its height, then sinking to a fifth, where it puffs
+    /// on until the end.
+    pub fn column_at(&self, e: &Eruption, when: f64) -> f64 {
+        let (since, height) = (when - e.when, self.climax(e));
+        let share = if since <= height {
+            1.0
+        } else {
+            0.22 + 0.78 * libm::exp(-(since - height) / (0.5 * height))
+        };
+        self.column(e) * share
+    }
+
+    /// Kilometres from the middle to the edge of the flat cloud that a
+    /// column spreads into where it can rise no further. Only a column
+    /// that reaches some ten kilometres has one: lesser ones are bent over
+    /// by the wind before. It grows for as long as the column feeds it, by
+    /// the time to the power of two thirds, and thins away after. A blast
+    /// has a head as wide as a third of its height.
+    pub fn crown_at(&self, e: &Eruption, when: f64) -> f64 {
+        let (since, height) = (when - e.when, self.climax(e));
+        let fed = (since / height).clamp(0.0, 1.0);
+        let after = libm::exp(-(since - height).max(0.0) / height);
+        let peak = self.column(e);
+        match self.burst(e) {
+            Burst::Column => {
+                let strong = ((peak - 8.0) / 8.0).clamp(0.0, 1.0);
+                peak * (0.3 + 1.7 * libm::pow(fed, 2.0 / 3.0)) * strong * after
+            }
+            Burst::Blast => 0.35 * peak * libm::pow(fed, 2.0 / 3.0) * after,
+            Burst::Fountain | Burst::Bursts => 0.0,
+        }
     }
 
     /// The ways inside it and on it.
@@ -621,7 +702,8 @@ impl Mount {
             return Mood {
                 smoke: 1.0,
                 glow: 1.0,
-                column: self.column(&e),
+                column: self.column_at(&e, when),
+                crown: self.crown_at(&e, when),
                 ash: self.ashy(),
             };
         }
@@ -642,6 +724,7 @@ impl Mount {
             // Rock that came out glows for years; an open vent for good.
             glow: libm::exp(-since / 8.0).max(open * if runny { 0.5 } else { 0.2 }),
             column: 0.0,
+            crown: 0.0,
             ash: 0.0,
         }
     }
@@ -961,6 +1044,31 @@ impl Volcanoes {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
+    /// The volcano to look at from a place: the nearest, unless one further
+    /// off has a column standing so high that it fills more of the sky.
+    /// With its number and how far it is, in metres.
+    pub fn in_sight(&self, up: DVec3, when: f64) -> Option<(usize, f64)> {
+        let near = self.nearest(up, when)?;
+        let mut best = (near, 0.0);
+        for (i, m) in self.mounts.iter().enumerate() {
+            let away = libm::acos(m.at.dot(up).clamp(-1.0, 1.0)) * self.radius;
+            if away > 6.0e5 || when <= m.born || when >= m.dies {
+                continue;
+            }
+            let Some(e) = m.erupting(when) else { continue };
+            let looms = m.column_at(&e, when) * 1000.0 / away.max(1000.0);
+            if looms > best.1 {
+                best = ((i, away), looms);
+            }
+        }
+        // A plume of the nearest that is closer than its own height wins.
+        Some(if best.1 > 0.05 && best.0.1 > near.1 && near.1 > 3000.0 {
+            best.0
+        } else {
+            near
+        })
+    }
+
     /// The mountain of one volcano as the world begins.
     pub fn shape(&self, which: usize) -> Option<&Shape> {
         self.shapes.get(which)?.as_ref()
@@ -1082,7 +1190,7 @@ impl Volcanoes {
             let Some(e) = m.erupting(when) else {
                 continue;
             };
-            let column = m.column(&e);
+            let column = m.column_at(&e, when);
             // Along the wind and across it, in kilometres from the vent.
             let to = (up - m.at * m.at.dot(up)).normalize_or_zero() * (away / 1000.0);
             let blows = (wind - m.at * m.at.dot(wind)).try_normalize();
@@ -1419,6 +1527,56 @@ mod tests {
         assert_eq!(m.plumbing(), m.plumbing());
         assert!(m.plumbing().rifts.is_empty() && !hot.plumbing().rifts.is_empty());
         assert!(!hot.plumbing().tubes.is_empty() && !m.plumbing().side_vents.is_empty());
+    }
+
+    /// The manner of an eruption follows from the volcano and from how much
+    /// comes out, and the cloud from the manner: the heights are those the
+    /// Earth's eruptions of each kind have.
+    #[test]
+    fn each_manner_of_eruption_has_its_cloud() {
+        let m = lone(0.004, 2000.0, 0.02, (-1.0e6, 1.0e6));
+        let of = |surfaced: f64| Eruption {
+            number: 0,
+            when: 0.0,
+            let_out: surfaced / 0.15,
+            surfaced,
+        };
+        // Sticky melt, by how much: bursts, a blast, a column.
+        assert_eq!(m.burst(&of(0.0001)), Burst::Bursts);
+        assert_eq!(m.burst(&of(0.003)), Burst::Blast);
+        assert_eq!(m.burst(&of(1.0)), Burst::Column);
+        assert!(m.column(&of(0.0001)) < 4.0);
+        assert!((5.0..20.0).contains(&m.column(&of(0.003))));
+        assert!(
+            (20.0..30.0).contains(&m.column(&of(1.0))),
+            "{}",
+            m.column(&of(1.0))
+        );
+        assert!((30.0..45.0).contains(&m.column(&of(10.0))));
+        // Runny melt fountains whatever its amount, and stays low.
+        let mut runny = m;
+        runny.source = Source::HotSpot;
+        assert_eq!(runny.burst(&of(1.0)), Burst::Fountain);
+        assert!(runny.column(&of(0.01)) < 5.0);
+        // A great column grows a flat cloud at its top while it is fed, wider
+        // than it is high; it thins after. Small ones have none to speak of.
+        let great = of(1.0);
+        let height = m.climax(&great);
+        assert!(height * 8766.0 > 4.0 && height * 8766.0 < 12.0);
+        let mut last = 0.0;
+        for i in 1..=10 {
+            let crown = m.crown_at(&great, height * f64::from(i) / 10.0);
+            assert!(crown > last);
+            last = crown;
+        }
+        assert!(last > 1.5 * m.column(&great));
+        assert!(m.crown_at(&great, 4.0 * height) < 0.1 * last);
+        assert_eq!(m.crown_at(&of(0.0001), 0.001), 0.0);
+        assert!(m.crown_at(&of(0.003), m.climax(&of(0.003))) < 0.4 * m.column(&of(0.003)));
+        // After its height the column sinks, and does not go out at once.
+        assert_eq!(m.column_at(&great, 0.5 * height), m.column(&great));
+        let late = m.column_at(&great, 6.0 * height);
+        assert!(late < 0.3 * m.column(&great) && late > 0.2 * m.column(&great));
     }
 
     /// Ash falls thickest by the volcano and downwind of it, not at all far

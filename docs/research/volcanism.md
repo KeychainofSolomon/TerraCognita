@@ -357,6 +357,89 @@ On 24 December 2026 the owner sent eleven drawings from the sciences: a mound of
 | Which volcano stands where on the plates | Built: `Volcanoes::new` |
 | Melt meeting ground water: a blast that digs a wide hole | In `fire-meets-water.md`; `Way::Steam` reckons when. No shape |
 
+### Kinds of eruption and their clouds
+
+The owner on 24 December 2026: "the plume should be allowed to be bigger,
+look into what defines the shape of a volcanic plume, because real life
+images are much more majestic", "the super explosive ones even get mushroom
+clouds dont they?", and "look into various types of volcanic explosions,
+the clouds they tend to form, and how the wind would affect their shape".
+
+What shapes a plume. Three stretches, one above the other. At the vent a
+jet, driven by the gas, a few hundred metres a second. It mixes air in,
+heats it, and becomes lighter than the air around: from there it rises by
+its lightness alone, widening by about a tenth of its height on each side.
+High up the air no longer cools with height, so there is a level where the
+column weighs what the air weighs. It overshoots that by its speed, falls
+back, and spreads level to all sides, into the wind too: the cap. So yes,
+the great ones are mushrooms, for the reason a thundercloud has an anvil.
+The cap is level but not smooth: thick in the middle with a dome over the
+column, thin at the rim, heaped above, ragged below. Its radius grows with
+the time it is fed, to the power of about two thirds, to tens and then
+hundreds of kilometres.
+
+Wind. What counts is the wind against the speed of rising. A weak plume
+(under some ten kilometres) is bent over from the vent on and never makes
+a cap: it is a leaning column and a long flag. A strong one stands nearly
+straight through any wind; the wind only pushes its cap off the middle and
+draws it out downwind into a tongue.
+
+| Kind (its name on Earth) | Melt, cause | Height | Lasts | The cloud |
+|---|---|---|---|---|
+| Fountain (Hawaiian) | runny, little gas | fire to 0.5 km, haze to a few km | days to years | thin pale gas haze, bent at once; glow |
+| Bursts (Strombolian) | runny to middling, gas in big bubbles | 0.1 to 2 km | seconds each, for months | puffs, glowing lumps in arcs |
+| Blast (Vulcanian) | sticky, plugged vent | 5 to 20 km | minutes to hours | one dark, tightly curled head on a stalk; blocks thrown kilometres |
+| Column (Plinian) | sticky, gas-rich, steady jet | 20 to 35 km, the greatest past 40 | hours to a day | straight column and a cap |
+| Glowing cloud (Peléan) | a dome or column falling down | hugs the ground; a cloud to 10 km rises off it | minutes | a boiling wall running downhill |
+| Wet jets (Surtseyan) | melt into shallow water | 1 to 10 km | weeks | white steam with black, cypress-shaped jets |
+| Steam blast (phreatic) | water flashed by hot rock, no new melt | 0.5 to 5 km | minutes | white to grey, no glow |
+
+Built now: the first four, chosen by the volcano's melt and by how much
+comes out (`Mount::burst`). An explosive eruption brings most of its rock
+out in a height of hours (`Mount::climax`), which is what makes the columns
+as high as the Earth's: 0.003 km³ gives about 7 km, 1 km³ about 23 km,
+10 km³ about 35 km. Before, the same rock was spread over the whole
+eruption and no column passed some ten kilometres. Not built: glowing
+clouds, wet jets and steam blasts as clouds of their own.
+
+### How ash spreads and falls
+
+Asked by the owner the same night. The sums that are used for the Earth:
+
+- Each grain falls at its own speed: blocks at tens of metres a second,
+  sand-sized ash at one to a few, dust at centimetres. So the coarse falls
+  near and the fine far.
+- From the cap and the cloud drawn off it, the ash left aloft goes down
+  with time like `exp(-fall speed × time / depth of the cloud)`.
+- On the ground the layer thins with distance by a constant share: it
+  halves every so many kilometres (a few for a blast, tens for a great
+  column), measured along the root of the area it covers. Close to the
+  vent it is thicker than that, from what falls off the column's sides.
+- The wind carries the whole pattern downwind: range is about the wind's
+  speed times the time a grain needs to fall from the cap. From 25 km at
+  1 m/s that is 7 hours, so 250 km in a wind of 10 m/s; dust goes round
+  the world.
+- It lasts as long as the column, and hours to days more for the fine.
+  Rain washes it out at once, as mud.
+
+The engine's ash (`Volcanoes::ash`) has the exponential thinning and the
+wind's stretch, and now follows the column as it sinks after its height. It
+has no grain sizes, and the cap does not yet feed it: both are on the
+to-do list above.
+
+### The blast in the air
+
+The owner: "the shockwave of an eruption should also affect the climate /
+weather systems". A great explosion sends a pressure wave through the air
+at the speed of sound, some 310 m/s, round the whole world and back. As it
+passes, the air is squeezed and warmed, then thinned and cooled, for
+seconds to minutes: clouds dim and brighten, fog can lift, a ring of cloud
+may flash out around the volcano, and the sea answers with small waves far
+away. It does not change the weather that follows; the lasting change is
+the gas and ash (section 7). To build: a ring that runs out from an
+eruption of the greatest kind, flickering the clouds as it passes, and a
+sound that arrives late by the distance. Not built.
+
 ## 7. Gases and the climate
 
 ### What is known
@@ -537,3 +620,11 @@ None of these is a bug in the sense of a mistake in code. 1, 3 and 4 are the one
 - The planet's heat. https://www.physics.unlv.edu/~jeffery/astro/earth/radiogenic_heat.html ; https://ar5iv.labs.arxiv.org/html/2204.04243 ; cooling of the mantle. https://authors.library.caltech.edu/records/v1ca8-zj672/preview/Chapter_26._Terrestrial_heat_flow.pdf
 - Columns. https://volcano.oregonstate.edu/columnar-jointing ; width against cooling. https://www.physics.utoronto.ca/nonlinear/abstracts/GM_JGR08abstract.html
 - Filled gas holes. https://en.wikipedia.org/wiki/Amygdule ; sulphur at vents. https://ebsco.com/research-starters/mining-and-mineral-resources/volcanoes-and-mineral-resources
+- Carey and Sparks 1986; Sparks, Bursik and others 1992; Pyle 1989, in the
+  Bulletin of Volcanology: how ash falls from columns and caps, and how the
+  layer thins with distance.
+- Constantinescu and others 2021, Communications Earth and Environment: the
+  radius of the cap.
+- Wright and others 2022, Nature; Horváth and others 2026, Atmospheric
+  Chemistry and Physics: the pressure wave of 15 January 2022 and what it
+  did to clouds.

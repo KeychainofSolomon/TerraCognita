@@ -79,8 +79,12 @@ pub struct VentView {
     pub high: f32,
     /// From 0, white steam, to 1, dark ash.
     pub ash: f32,
-    /// The weather's wind at the volcano, in m/s.
+    /// The weather's wind at the volcano's foot, in m/s, and at the height
+    /// that its plume reaches.
     pub wind: glam::Vec3,
+    pub wind_high: glam::Vec3,
+    /// Metres from the middle to the edge of the flat cloud at its top.
+    pub crown: f32,
     /// Metres that the wind has carried its smoke away from it.
     pub trail: f32,
 }

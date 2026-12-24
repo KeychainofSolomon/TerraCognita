@@ -2,6 +2,71 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Eruptions by kind, great columns and their caps
+
+By the window that has the astronomical line and volcanism. No version is
+raised. The research is in `docs/research/volcanism.md`, "Kinds of eruption
+and their clouds".
+
+The owner on 24 December 2026: "the plume should be allowed to be bigger",
+"the super explosive ones even get mushroom clouds dont they?", then "why
+is it flat at the top", and "the plume also feels unaffected by the
+distance fog compared to the volcano it spews from".
+
+This entry was written while building, not before: the rule was broken
+here.
+
+| # | What | Where |
+|---|---|---|
+| 1 | An eruption has a kind: fountain, bursts, blast or column, by the melt and the amount. | `volcano.rs` `Burst`, `Mount::burst` |
+| 2 | An explosive one brings its rock out in a height of hours; the column's height follows from that, sinks after, and no longer ends at once. | `Mount::climax`, `column`, `column_at` |
+| 3 | A column of the great kind grows a cap, with time to the power two thirds; it thins after. | `Mount::crown_at`, `Mood.crown` |
+| 4 | The cap is drawn: a lens with a dome, lobed rim, ragged underside, pushed downwind, with a tongue drawn off it. A strong column stands straight. | `falling.wgsl` `smoke_cap`, `smoke` |
+| 5 | The plume is paled by mist and distance like the land. | `falling.wgsl` `smoke` |
+| 6 | The volcano shown is the one whose column fills most of the sky, not always the nearest. | `Volcanoes::in_sight` |
+
+Results. Columns: 0.003 km³ about 7 km, 1 km³ about 23 km, 10 km³ about
+35 km (test `each_manner_of_eruption_has_its_cloud`). Drawn for an eruption
+of 8.8 km³: column 34.5 km, cap 61 km to its rim at a little past half its
+height of 14 hours. Seen: a mushroom, hazed like its mountain. Still
+wrong: the cap is too smooth, its billows are lost; seen along the wind the
+tongue reads as a second disc under the cap; the column under a great cap
+is thin. Ash on the ground now follows the sinking column.
+
+## Wind, steps one and two: by height and roughness, and in gusts
+
+By the window that has the astronomical line and volcanism. No version is
+raised. The research is `docs/research/wind.md`; these are its steps W1
+and W2.
+
+The owner on 24 December 2026, on a volcano's plume: "the smoke does look
+better but how it interacts with the wind less so. too linear!", then "or
+is this pointing to a limitation of our wind system?", and after the
+research: "after, hit up wind steps".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | How rough a ground is to the wind, as a length: open sea, bare land, grass, scrub, forest | `weather.rs`: `roughness` |
+| 2 | **The wind at a height over a ground.** The weather's wind as it was is taken as the wind at 10 m over grass. From it: slower near the ground and the slower the rougher, by the rule of the logarithm; the same high up whatever lies below; faster again towards the top of the weather. And turned: by some tens of degrees between the ground and a kilometre up, more over rough land than over sea, one way in the north and the other in the south | `Weather::wind_at` |
+| 3 | **Gusts.** The wind is never even: it swells and slackens and swings, slowly and quickly at once, the more the rougher the ground. The same moment gives the same gust | `Weather::gust` |
+| 4 | The wind around the camera is the wind of that ground with its gusts: rain and snow slant by it | `PlanetWorld::breeze` |
+| 5 | A volcano's plume is carried by the wind of each height it passes: its foot one way, its top another, so it bows and turns; what leaves its top goes with the wind up there | `falling.wgsl`: `smoke`; `VentView::wind_high` |
+
+Not in these steps: the land's shape (crests, lee, valleys, gaps); the
+breezes of day and night; a map of wind for the card, so clouds and far
+rain still go by the old wind; whirls.
+
+**Done when:** a test finds the sea's wind at 10 m about 0.70 of the wind
+a kilometre up and a forest's about a third, and the turn opposite in the
+two halves of the world; the plume is seen to turn with height.
+
+Results. Both steps are in; tests `wind_grows_and_turns_with_height` and
+`gusts_are_the_same_each_time_and_rougher_over_rough_ground` pass. A weak
+plume now bows and turns with the wind of each height; the breeze on plants
+gusts by the roughness of the ground. All tests and the self-test pass.
+
 ## Cover by cause: the ground's colours follow the ground
 
 By the window that has volcanism. No version is raised; the stored number

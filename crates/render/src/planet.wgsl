@@ -30,7 +30,8 @@ struct Globals {
     body: vec4f,      // above 0 if the world below is a moon; its own number, radius
     body_more: vec4f, // its air, water, ice and how volcanic it is
     vent: vec4f,      // the floor of the nearest volcano's crater, from the camera; w: metres from its middle to its edge
-    vent_wind: vec4f, // the weather's wind at that volcano, in m/s; w: metres that the wind has carried its smoke
+    vent_wind: vec4f, // the weather's wind at that volcano's foot, in m/s; w: metres that the wind has carried its smoke
+    vent_high: vec4f, // the wind at the height its plume reaches; w: metres from the middle to the edge of the flat cloud at its top
     vent_more: vec4f, // how much it smokes, how much it glows, metres that its plume stands, 0 for steam to 1 for ash
     home: vec4f,      // the planet that the moons circle: its centre from the camera; w: radius
     home_x: vec4f,    // while on a moon: right and up in the portrait of the planet,

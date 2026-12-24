@@ -83,10 +83,10 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
     let nearest = dot(start + axis * s, dir);
     let here = wide + grows * s;
     let miss = length(start + axis * s - dir * nearest);
-    if (nearest < -2.0 * here || nearest - 2.0 * here > reach || miss > 2.0 * here) { return vec3f(0.0, 0.0, s); }
+    if (nearest < -2.7 * here || nearest - 2.7 * here > reach || miss > 2.7 * here) { return vec3f(0.0, 0.0, s); }
     var thick = 0.0;
     var lit = 0.0;
-    let span = 1.9 * here;
+    let span = 2.5 * here;
     for (var i = 0; i < 10; i++) {
         let t = nearest + ((f32(i) + 0.5) / 10.0 * 2.0 - 1.0) * span;
         if (t < 0.0 || t > reach) { continue; }
@@ -95,7 +95,11 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
         // A little past either end, so that stretches join without a seam.
         if (a < -0.5 * wide || a > long + 0.5 * here) { continue; }
         let r = wide + grows * clamp(a, 0.0, long);
-        let off = p - axis * a;
+        // No plume keeps to a line: gusts push it about, slowly, and by up
+        // to its own width. So its middle wanders.
+        let along_it = (start - g.vent.xyz + axis * a) / (5.0 * r) + g.ticks.x * 0.004;
+        let sway = (vec3f(blotches(along_it), blotches(along_it + 5.3), blotches(along_it + 9.1)) - 0.5) * r * 1.1;
+        let off = p - axis * a - (sway - axis * dot(sway, axis));
         let rise = dot(off, up);
         let side = length(off - up * rise);
         let d = sqrt(side * side + rise * rise * flat * flat) / r;
@@ -114,6 +118,54 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
         lit += piece * (0.5 + 0.5 * dot(off / max(length(off), 1.0), g.sun.xyz));
     }
     return vec3f(thick, lit, s);
+}
+
+// The cap of a great column: a lens of cloud lying level, thick in its
+// middle where the column pushes a dome up through it, thin at its rim,
+// heaped above and ragged below. Its thickness along a line of sight, and
+// how much of that is lit.
+fn smoke_cap(dir: vec3f, reach: f32, middle: vec3f, up: vec3f, deep: f32, wide: f32, drift: vec3f) -> vec2f {
+    // The stretch of the line that passes through the ball around it.
+    let along = dot(middle, dir);
+    let miss2 = dot(middle, middle) - along * along;
+    let ball = 1.15 * wide;
+    if (miss2 > ball * ball) { return vec2f(0.0); }
+    let half = sqrt(ball * ball - miss2);
+    var t0 = max(along - half, 0.0);
+    var t1 = min(along + half, reach);
+    // And of that, what lies between its floor and its roof.
+    let climbs = dot(dir, up);
+    let below = dot(middle, up);
+    if (abs(climbs) > 1.0e-4) {
+        let x = (below - 1.2 * deep) / climbs;
+        let y = (below + 2.2 * deep) / climbs;
+        t0 = max(t0, min(x, y));
+        t1 = min(t1, max(x, y));
+    } else if (below > 1.2 * deep || below < -2.2 * deep) { return vec2f(0.0); }
+    if (t1 <= t0) { return vec2f(0.0); }
+    let step = (t1 - t0) / 12.0;
+    var thick = 0.0;
+    var lit = 0.0;
+    for (var i = 0; i < 12; i++) {
+        let p = dir * (t0 + (f32(i) + 0.5) * step) - middle;
+        let rise = dot(p, up);
+        let flat = p - up * rise;
+        let q = (p + middle - g.vent.xyz - drift) / (0.5 * deep);
+        let rough = 0.55 * blotches(q * 0.35) + 0.30 * blotches(q + 7.0) + 0.15 * blotches(q * 2.6 + 13.0);
+        // Its rim is lobed, not a circle.
+        let d = length(flat) / (wide * (0.8 + 0.4 * blotches(flat / (0.6 * wide) + 3.0)));
+        if (d > 1.0) { continue; }
+        // Thinning to the rim; a dome over the column.
+        let lens = sqrt(1.0 - d * d);
+        let roof = deep * (0.25 + 0.75 * lens) * (0.6 + 0.8 * rough) + 1.4 * deep * exp(-d * d * 40.0);
+        let floor = -deep * (0.2 + 0.8 * lens) * (0.4 + 1.2 * blotches(q * 0.8 + 21.0));
+        let inside = smoothstep(floor - 0.15 * deep, floor + 0.15 * deep, rise) * (1.0 - smoothstep(roof - 0.25 * deep, roof + 0.05 * deep, rise));
+        let piece = inside * (0.4 + 0.6 * lens) * step * 0.12;
+        thick += piece;
+        let out = normalize(up * (rise / deep) + flat / wide);
+        lit += piece * (0.5 + 0.5 * dot(out, g.sun.xyz));
+    }
+    return vec2f(thick, lit);
 }
 
 // The plume over a volcano, along a line of sight: its light, already
@@ -136,43 +188,72 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     let up = normalize(vent - g.center.xyz);
     let ash = g.vent_more.w;
     // Steam drifts up at a few metres a second; an eruption shoots.
-    let rises = mix(5.0, 45.0, ash);
-    // The wind at the volcano, along its ground.
-    let wind = g.vent_wind.xyz - up * dot(g.vent_wind.xyz, up);
+    // A great one climbs its whole height in a few minutes.
+    let rises = mix(5.0, 45.0 + 0.006 * g.vent_more.z, ash);
+    // The wind at the volcano: at its foot, and at the height the plume
+    // reaches. They differ in strength and in course, and the plume goes
+    // with each on its way up: that bows it and turns it.
+    let wind_low = g.vent_wind.xyz - up * dot(g.vent_wind.xyz, up);
+    let wind = g.vent_high.xyz - up * dot(g.vent_high.xyz, up);
     let blows = length(wind);
     let lee = wind / max(blows, 1.0e-3);
     let high = g.vent_more.z;
-    // How far downwind it is when it has come to its height.
-    let carried = min(blows * high / rises, 3.0 * high);
-    let foot = max(abs(g.vent.w) * 0.5, 25.0);
+    let crown = g.vent_high.w;
+    // A great column is hundreds of metres thick where it leaves the vent.
+    let foot = max(max(abs(g.vent.w) * 0.5, 25.0), 0.012 * g.vent_more.z * ash);
     let time = g.ticks.x;
     var sum = vec3f(0.0);
     var low = 1.0e9;
     // The bow, in four straight pieces.
     var from_high = 0.0;
+    var a = vent;
     for (var k = 0; k < 4; k++) {
         let to_high = array<f32, 4>(0.22, 0.48, 0.76, 1.0)[k] * high;
-        let a = vent + up * from_high + lee * carried * pow(from_high / high, 1.5);
-        let b = vent + up * to_high + lee * carried * pow(to_high / high, 1.5);
+        // It slows as it climbs, so the wind has ever more time to push it;
+        // and the wind is that of the height it is passing.
+        let part = 0.5 * (from_high + to_high) / high;
+        let climbs = rises * mix(1.0, 0.35, part);
+        let here = mix(wind_low, wind, sqrt(part));
+        let push = here * ((to_high - from_high) / climbs);
+        let b = a + up * (to_high - from_high) + push * min(1.0, 1.2 * (to_high - from_high) / max(length(push), 1.0));
         let long = length(b - a);
         let axis = (b - a) / long;
         let wide = foot + 0.17 * from_high;
         // At its top an eruption's column spreads into a cap.
-        let grows = (0.17 * (to_high - from_high) + select(0.0, 0.9 * foot + 0.12 * high, k == 3) * ash) / long;
+        let grows = (0.17 * (to_high - from_high) + select(0.0, 0.9 * foot + 0.12 * high, k == 3 && crown <= 0.0) * ash) / long;
         let piece = smoke_stretch(dir, reach, a, axis, long, wide, grows, 1.0, up, mix(0.8, 0.2, ash),
             vec2f(1.0, 1.0), axis * (time * rises * 0.5));
         sum += vec3f(piece.xy, 0.0);
         if (piece.x > 0.0) { low = min(low, from_high + piece.z); }
         from_high = to_high;
+        a = b;
+    }
+    // Where a great column can rise no further it spreads flat to all sides,
+    // into the wind too: the cap of the mushroom, many times as wide as the
+    // column. The wind pushes it off its middle, the more the harder it blows.
+    if (crown > 0.0) {
+        let off = lee * crown * 0.55 * min(blows / 25.0, 1.0);
+        let cap = smoke_cap(dir, reach, a - up * (0.2 * high) + off, up, max(0.14 * high, 0.10 * crown), crown,
+            lee * (time * blows * 0.2));
+        sum += vec3f(cap, 0.0);
+        // Downwind the cap is drawn out into a long, thinner tongue.
+        if (blows > 0.3) {
+            let reach_out = min(g.vent_wind.w, 2.5 * crown) * min(blows / 15.0, 1.0);
+            let tongue = smoke_cap(dir, reach, a - up * (0.22 * high) + off + lee * reach_out, up,
+                max(0.08 * high, 0.06 * crown), 1.15 * crown, lee * (time * blows * 0.2) + 40.0);
+            sum += vec3f(tongue, 0.0) * 0.6;
+        }
     }
     // What the wind carries off from its top: wide, shallow, and soon a veil.
-    if (blows > 0.3 && g.vent_wind.w > 0.0) {
+    if (blows > 0.3 && g.vent_wind.w > 0.0 && crown <= 0.0) {
         let top = foot + 0.17 * high + (0.9 * foot + 0.12 * high) * ash;
         // Seen from the side, a cloud that spreads thins by as much as it
         // widens: the same smoke over more room.
-        let piece = smoke_stretch(dir, reach, vent + up * high + lee * carried, lee, g.vent_wind.w, top * 0.9, 0.045,
-            mix(1.8, 3.2, ash), up, 2.0, vec2f(1.0, 0.0), lee * (time * blows * 0.5));
-        sum += vec3f(piece.xy, 0.0) * 0.8;
+        // It fans out as it goes, far wider than it is deep, and is a veil
+        // long before it ends.
+        let piece = smoke_stretch(dir, reach, a, lee, g.vent_wind.w, top * 0.9, 0.13,
+            mix(3.0, 5.5, ash), up, 1.5, vec2f(1.0, 0.0), lee * (time * blows * 0.5));
+        sum += vec3f(piece.xy, 0.0) * 0.6;
     }
     let hides = (1.0 - exp(-sum.x * much / mix(170.0, 110.0, ash))) * 0.96;
     if (hides <= 0.0) { return vec4f(0.0); }
@@ -181,6 +262,19 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     var light = grey_light(here, dir) * mix(vec3f(3.4), vec3f(0.20, 0.18, 0.165), ash) * mix(0.45, 1.35, sunny);
     // Lit from below by the fire.
     light += LAVA * g.vent_more.y * 0.03 * exp(-low / (4.0 * foot));
+    // The air between the eye and the plume pales it as it pales the
+    // mountain under it: mist low down, and the blue of distance.
+    let away = max(dot(vent + up * (0.5 * high), dir), 0.0);
+    if (away > 2000.0) {
+        let h0 = max(g.misc.x, 0.0) / MIST_HEIGHT;
+        let h1 = max(length(dir * away - g.center.xyz) - g.center.w, 0.0) / MIST_HEIGHT;
+        var density = exp(-h0);
+        if (abs(h1 - h0) > 0.001) { density = (exp(-h0) - exp(-h1)) / (h1 - h0); }
+        let mist = 1.0 - exp(-away * max(density, 0.0) / 26000.0 * g.look[0].w);
+        light = mix(light, haze_color(here, dir), mist * 0.92);
+        let veil = air_seen(-g.center.xyz, dir, away, 3);
+        light = light * veil.through + told(veil.light, 0.0, dir, here);
+    }
     return vec4f(light * hides, hides);
 }
 
