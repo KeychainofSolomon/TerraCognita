@@ -443,6 +443,47 @@ are grown one by one against their own ground (the owner has asked that
 near trees be one of a kind in any case). A hollow comes where the ground
 falls away faster than a root may bend.
 
+## Stems that are not poles
+
+The owner on 24 December 2026, with three pictures of the lab on their own
+card after 26,000 million years: "some of these seem really stiff. not
+all, i'll admit".
+
+Written before building. **Found:** only a forked tree is grown through
+joints at which it turns. Every other build makes each stem as one
+straight tube. A frond on a trunk (palm, tree fern) has a trunk of one
+fixed thickness, the same for every kind, that reads neither how stout the
+kind is nor how much it bends. A bush is straight sticks from one point.
+
+| Change | Where |
+|---|---|
+| One helper makes a stem that bows: through two places between its ends, set aside by the kind's `bend` | `flora.rs`, `Shape::bowed` |
+| The trunk under a rosette bows, and is as thick as the kind is stout | `rosette` |
+| The stems of a bush bow | `bush` |
+| The legs of a tree that stands on its roots were threads on a slender tree; they are at least a share of how high it stands | `grown` |
+| "succulent column, , 9.0 m": the empty place in the description is closed | `descent.rs` |
+
+This changes the world's own bushes and its fronds on trunks, and adds
+triangles to them near the viewer: 12 to each stem of a bush, 20 to a
+frond's trunk. To be measured in the world, which cannot be done here.
+
+**Done when:** no stem of these builds is one straight tube; the tests
+pass.
+
+**Result (0.27.3).** Built, with one change forced by the project's own
+test of how many triangles a plant may have: a bush with two bows in each
+stem came to 86 triangles where 84 are allowed, so a bush's stem has one
+bow (6 more triangles a stem, not 12). A frond's trunk has two. Drawn here
+to look at: the tree fern and the rhododendron of the world, a stout bent
+frond tree, a slender one, a stout bent bush, and a slender tree on legs
+that now carry it. Lints clean, every test passes, the self-test finishes.
+
+**Not done, and not checked.** The arms of fleshy plants are still two
+straight pieces with a knee, and a fleshy column still stands straight
+with a lean. Nothing sways in the lab. The world's bushes and fronds have
+changed and have not been seen in the world; their added triangles have
+not been measured there.
+
 ## Tree growths from the pictures
 
 The owner on 24 December 2026: "use those reference pics to help diversify
