@@ -2,6 +2,55 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Cover by cause: the ground's colours follow the ground
+
+By the window that has volcanism. No version is raised; the stored number
+of the world is new, since every ground point now also says whether a
+volcano built it, and cones are steeper.
+
+The owner on 24 December 2026: "the texture patches feel off and not like
+reality", then "can you explain what's causing it to look so messy?", and
+when told: "COVER BY CAUSE IS THE WAY", and "pay attention to geological
+layers too, when doing this".
+
+**What caused it.** Where each cover lies on the ground was decided by a
+made-up "lie of the land": noise in lobes about 128 m wide. So every patch
+was of one size everywhere, every cover came in the same shares on a
+crater's wall as on a plain, and nothing followed the real slopes or the
+rock. How much of each cover a place has was already by cause (warmth,
+rain, height, steepness); only where it lies was chance.
+
+| # | What | Where |
+|---|---|---|
+| 1 | The lie of the land follows the ground itself where the ground says anything: steep is exposed and dry and takes what sits high; level keeps water and earth and takes what sits low. Where the ground is even, chance still decides, but in patches of many sizes at once | `planet.wgsl`: `lie_of_the_land` |
+| 2 | Every ground point knows whether a volcano built it and how fresh that rock is, from the volcano's record | `Volcanoes::rock`, `Planet::rock`; two free places in each point |
+| 3 | A volcano's ground is its rock: dark lava, cinders rusted red, pale ash. How much shows follows from causes: fresh rock is bare; steep rock sheds its cover; in a dry land nothing covers it for ages, in a wet one it is soon green. It ends in tongues, not along a line | `planet.wgsl`: `volcanic_ground` |
+| 4 | Rock in layers shows where the ground is steep enough to be bare: beds some tens of metres thick, each its own tone, thin beds inside, a dark ledge where a hard bed ends; nearly level, tilted a few degrees differently from country to country. The same height across a valley shows the same bed | `planet.wgsl`: `strata` |
+| 5 | Cones are steeper and more hollow: some thirty degrees under the top, a few at the foot, as cones of sticky lava are. Before, nothing on them counted as steep and they looked like dunes | `Shape::at` |
+
+**Seen in pictures:** a cone in dry country is now dark at its steep top,
+fading through rusty browns to the land's own colour at its foot; before,
+it was sand from top to bottom. On the plain the pale patches of one size
+are gone.
+
+**Not there yet, said plainly:**
+
+- Layers are a stand-in. Every bed is the ground's own colour varied, not
+  a stone of its own, and it is drawn on, not built: nothing stands out or
+  is cut back by its hardness. Real layers are the first step of
+  `docs/research/stone-that-curls.md` and belong in the making of the
+  world, with kinds of rock. On most ground they do not show at all,
+  because most ground here is too gentle to be bare.
+- True hollows and rises are not read yet, only steepness: the ground does
+  not tell the colouring where water would gather. That needs one more
+  number in each ground point, made when the ground is made.
+- Covers do not run downhill in streaks; flows of lava are not tongues of
+  different ages; nothing knows what a river laid down.
+- Plants still stand on fresh lava as on any ground: that is the plant
+  line's to read from the same two numbers.
+- Hot-spot volcanoes have no rock of their own yet, since the plates build
+  their mountains and not the volcano records.
+
 ## Smoke and fire: a volcano shows what state it is in
 
 By the window that has volcanism. No version is raised.

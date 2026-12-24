@@ -166,9 +166,12 @@ impl Shape {
         }
         // Hollow sides, steepest at the top, and running out level at the
         // foot so that no crease shows where the mountain ends.
+        // A cone of sticky lava and cinders is steepest of all: some thirty
+        // degrees under its top, a few at its foot.
         let left = 1.0 - away / self.reach;
-        let mut height = self.rise * left * left;
-        let mut change = -2.0 * self.rise * left / self.reach;
+        let power = if self.kind == Kind::Cone { 3 } else { 2 };
+        let mut height = self.rise * left.powi(power);
+        let mut change = -f64::from(power) * self.rise * left.powi(power - 1) / self.reach;
         let (wide, depth) = self.hole;
         if wide > 0.0 && away < 1.15 * wide {
             // The floor of the hole is level; its wall is steep.
@@ -176,7 +179,7 @@ impl Shape {
             let wall = t * t * (3.0 - 2.0 * t);
             // Within the hole the mountain is cut off at the height of its rim.
             let rim = 1.0 - wide / self.reach;
-            let top = self.rise * rim * rim;
+            let top = self.rise * rim.powi(power);
             let floor = top - depth;
             let mixed = floor + (height.min(top) - floor) * wall;
             let inner = if height > top { 0.0 } else { change };
@@ -708,7 +711,7 @@ impl Mount {
                 // Sticky melt, little at a time: a steep cone with hollow
                 // sides. Higher than this, such a pile slides apart.
                 let rise = rise.min(3800.0);
-                let reach = rise / 0.22;
+                let reach = rise / 0.20;
                 let hole = (0.035 * reach, 0.06 * rise);
                 // One that erupts every century or so is plugged by a mound
                 // of its own stiff lava; one long quiet has a pit of rubble.
@@ -983,12 +986,7 @@ impl Volcanoes {
         if straight >= (1.0 + LOBES) * shape.reach || straight == 0.0 {
             return Field::constant(shape.at(straight).0);
         }
-        let fine = self.radius / (0.34 * shape.reach);
-        let mut lobes = gradient(direction * fine, m.seed ^ 0x10be);
-        lobes.slope *= fine;
-        let mut small = gradient(direction * (fine * 3.1), m.seed ^ 0x51a1);
-        small.slope *= fine * 3.1;
-        let bent = lobes * (0.7 * LOBES) + small * (0.3 * LOBES) + 1.0;
+        let bent = self.bend(m, shape, direction);
         let away = Field {
             value: straight,
             slope: to / to.length() * self.radius,
@@ -1011,6 +1009,41 @@ impl Volcanoes {
                 };
         }
         out
+    }
+
+    /// What the ground is made of at a place, where a volcano built it: from
+    /// 0 to 1, how much it is that volcano's rock, and how fresh the rock
+    /// is. A volcano that erupts every few years is bare lava and cinders;
+    /// one that sleeps for ten thousand has long been earth.
+    pub fn rock(&self, direction: DVec3) -> [f32; 2] {
+        let mut out = [0.0f32; 2];
+        for (m, shape) in self.near(direction) {
+            let to = direction - m.at;
+            let straight = to.length() * self.radius;
+            if straight >= (1.0 + LOBES) * shape.reach {
+                continue;
+            }
+            let away = straight * self.bend(m, shape, direction).value;
+            // Its rock runs out a little short of its foot.
+            let t = ((away / shape.reach - 0.7) / 0.3).clamp(0.0, 1.0);
+            let share = 1.0 - t * t * (3.0 - 2.0 * t);
+            if share > f64::from(out[0]) {
+                let fresh = (1.0 - libm::log10(m.every().max(1.0)) / 4.0).clamp(0.15, 1.0);
+                out = [share as f32, fresh as f32];
+            }
+        }
+        out
+    }
+
+    /// By how much the way out from a volcano's middle counts longer or
+    /// shorter in a direction: its outline's lobes.
+    fn bend(&self, m: &Mount, shape: &Shape, direction: DVec3) -> Field {
+        let fine = self.radius / (0.34 * shape.reach);
+        let mut lobes = gradient(direction * fine, m.seed ^ 0x10be);
+        lobes.slope *= fine;
+        let mut small = gradient(direction * (fine * 3.1), m.seed ^ 0x51a1);
+        small.slope *= fine * 3.1;
+        lobes * (0.7 * LOBES) + small * (0.3 * LOBES) + 1.0
     }
 
     /// The direction from the planet's middle in which the pit or mound of
@@ -1451,7 +1484,7 @@ mod tests {
                 all.relief(m.at).value >= shape.at(0.0).0 - shape.inner.deep,
                 "{shape:?}"
             );
-            assert!(all.relief(at(0.5 * shape.reach)).value > 0.1 * shape.rise);
+            assert!(all.relief(at(0.5 * shape.reach)).value > 0.04 * shape.rise);
             assert_eq!(shape.at(shape.reach * 1.01), (0.0, 0.0));
             assert_eq!(all.one(m, shape, at(1.2 * shape.reach)).value, 0.0);
             // The hole is a hole: its floor lies below its rim.

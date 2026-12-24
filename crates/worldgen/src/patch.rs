@@ -22,7 +22,9 @@ pub struct SurfacePoint {
     pub parent_height: f32,
     /// What grows here follows from these: warmth at sea level in degrees,
     /// rain, strangeness, crystal, pocket and kind (see `biome::Climate`).
-    pub climate: [f32; 6],
+    /// Then what the ground is made of where a volcano built it: from 0 to
+    /// 1, how much it is that volcano's rock, and how fresh that rock is.
+    pub climate: [f32; 8],
 }
 
 #[derive(Clone, Debug)]
@@ -105,7 +107,12 @@ impl PatchData {
                     parent_offset: (up.position - own.position).as_vec3().to_array(),
                     parent_normal: crate::cube::unit(up.normal).as_vec3().to_array(),
                     parent_height: (up.height - own.height) as f32,
-                    climate: [c.warmth, c.rain, c.strange, c.crystal, c.pocket, c.kind],
+                    climate: {
+                        let [rock, fresh] = planet.rock(towards);
+                        [
+                            c.warmth, c.rain, c.strange, c.crystal, c.pocket, c.kind, rock, fresh,
+                        ]
+                    },
                 });
             }
         }

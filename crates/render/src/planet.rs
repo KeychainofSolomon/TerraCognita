@@ -22,7 +22,8 @@ pub struct PatchVertex {
     parent: [u16; 4],
     /// Warmth at sea level, rain, strangeness and crystal, each from 0 to 1 over 16 bits.
     climate: [u16; 4],
-    /// Pocket and kind, each from 0 to 1 over 8 bits.
+    /// Pocket and kind, then a volcano's rock and its freshness, each from 0
+    /// to 1 over 8 bits.
     climate_more: [u8; 4],
 }
 
@@ -38,8 +39,9 @@ pub struct GroundPoint {
     pub parent_offset: [f32; 3],
     pub parent_normal: [f32; 3],
     pub parent_height: f32,
-    /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind.
-    pub climate: [f32; 6],
+    /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind;
+    /// then how much the ground is a volcano's rock, and how fresh.
+    pub climate: [f32; 8],
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -59,7 +61,7 @@ impl From<GroundPoint> for PatchVertex {
                 p.climate[3],
             ]
             .map(|v| (v.clamp(0.0, 1.0) * 65535.0).round() as u16),
-            climate_more: [p.climate[4], p.climate[5], 0.0, 0.0]
+            climate_more: [p.climate[4], p.climate[5], p.climate[6], p.climate[7]]
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
         }
     }

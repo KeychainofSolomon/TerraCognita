@@ -84,7 +84,7 @@ struct Ground {
     @location(4) crest: f32,   // metres that waves lift the water
     @location(5) tide: f32,    // metres that the sea stands above its average
     @location(6) climate: vec4f,       // warmth at sea level (0 to 1 for -30 to 40 degrees), rain, strangeness, crystal
-    @location(7) climate_more: vec2f,  // pocket and kind
+    @location(7) climate_more: vec4f,  // pocket and kind; how much the ground is a volcano's rock, and how fresh
 };
 
 fn unpack_direction(p: vec2f) -> vec3f {
@@ -220,7 +220,7 @@ fn vs_ground(
     let up = normalize(out.rel - g.center.xyz);
     out.tide = tide(up);
     out.climate = climate;
-    out.climate_more = climate_more.xy;
+    out.climate_more = climate_more;
     out.rel += up * (max(above, out.tide) - max(above, 0.0));
     out.height = above - out.tide;
     out.still = out.rel;
@@ -355,13 +355,25 @@ const LIE = 128.0;
 // The lie of the land at a place, from 0 (low, sheltered, damp) to 1 (high,
 // exposed, dry): one field for everything that lies on the ground, so that
 // covers nest around its hollows and rises and never cut across each other.
-// Large shapes with smaller lobes inside, and every value about equally
-// common. y is a finer waviness, from -0.5 to 0.5, for rims that feather.
-fn lie_of_the_land(still: vec3f) -> vec2f {
+// y is a finer waviness, from -0.5 to 0.5, for rims that feather.
+//
+// It follows the ground itself where the ground says anything. What is
+// steep is exposed and dry: water and earth run off it, so it takes what
+// sits high. What is level keeps them, so it takes what sits low. Only where
+// the ground is even in both does chance decide, and then in patches of
+// many sizes at once, great ones broken by lesser ones, as real ground is
+// patched; no longer in lobes all of one width.
+fn lie_of_the_land(still: vec3f, steep: f32) -> vec2f {
     let lobes = vec3f(ground_blotches(still + 91.0, 0.03125), 0.0, ground_blotches(still - 57.0, 0.03125)) - 0.5;
     let crumbs = vec3f(ground_blotches(still + 23.0, 0.125), 0.0, ground_blotches(still - 141.0, 0.125)) - 0.5;
     let bent = still + lobes * 56.0 + crumbs * 10.0;
-    return vec2f(even_blotches(bent, 1.0 / LIE), ground_blotches(still + 300.0, 0.0625) - 0.5);
+    let chance = 0.40 * ground_blotches(bent, 0.00390625) + 0.28 * ground_blotches(bent + 211.0, 0.015625)
+        + 0.20 * ground_blotches(bent + 77.0, 0.0625) + 0.12 * ground_blotches(still + 149.0, 0.25);
+    let even = smoothstep(0.26, 0.74, chance);
+    // Level ground leans low, steep ground is pushed high; between them the
+    // patches still show, so that a slope is no single band.
+    let lie = even * (1.0 - 0.62 * steep) * mix(0.82, 1.0, steep) + 0.62 * steep;
+    return vec2f(clamp(lie, 0.0, 0.9999), ground_blotches(still + 300.0, 0.0625) - 0.5);
 }
 
 // Noise from 0 to 1 in which every value is about equally common, so that
@@ -421,6 +433,51 @@ fn closed_cover(rain: f32, shade: f32, steep: f32) -> f32 {
 // The pattern by which a cover that is not closed breaks up. ground.rs has the same.
 fn thatch(rel: vec3f) -> f32 {
     return smoothstep(0.3, 0.7, 0.6 * ground_blotches(rel, 0.125) + 0.4 * ground_blotches(rel + 47.0, 0.5));
+}
+
+// Ground that a volcano built is its rock: dark lava, cinders rusted red, and
+// pale ash, in patches. How much of it shows follows from causes. Fresh
+// rock is bare. Steep rock sheds what would cover it. In a dry land nothing
+// comes to cover it for ages; in a wet one it is soon earth and green.
+fn volcanic_ground(land: vec3f, rock: vec2f, still: vec3f, steep: f32, rain: f32) -> vec3f {
+    if (rock.x <= 0.0) { return land; }
+    let lava = vec3f(0.040, 0.036, 0.034);
+    let cinder = vec3f(0.090, 0.042, 0.028);
+    let ash = vec3f(0.115, 0.108, 0.100);
+    let wide = ground_blotches(still, 0.015625);
+    let small = ground_blotches(still + 71.0, 0.125);
+    var stone = mix(lava, cinder, smoothstep(0.52, 0.70, wide) * 0.85);
+    stone = mix(stone, ash, smoothstep(0.58, 0.80, small) * 0.4);
+    let dry = 1.0 - smoothstep(0.10, 0.50, rain);
+    let bare = clamp(rock.y * 0.9 + steep * 0.5 + dry * 0.45, 0.0, 1.0);
+    // It ends in tongues, not along a line.
+    let reach = smoothstep(0.0, 0.5, rock.x + (wide - 0.5) * 0.5 * (1.0 - rock.x));
+    return mix(land, stone, reach * bare);
+}
+
+// Rock lies in layers, and where the ground is steep enough to be bare the
+// layers show: beds some tens of metres thick, each a little lighter or
+// darker, warmer or cooler than the next, with thin beds inside them, and a
+// dark ledge where a hard bed ends. They lie nearly level, tilted a few
+// degrees one way in one country and another way in the next, and gently
+// wavy. The same height on the far side of a valley shows the same bed.
+// A stand-in until rock has kinds: every bed here is the ground's own
+// colour varied, not a stone of its own.
+fn strata(land: vec3f, height: f32, still: vec3f, up: vec3f, steep: f32, footprint: f32) -> vec3f {
+    if (steep <= 0.0) { return land; }
+    let country = up * (g.center.w / 9000.0);
+    let lean = (vec2f(blotches(country + 11.0), blotches(country + 47.0)) - 0.5) * 0.20;
+    let place = up * g.center.w;
+    let bed = height + place.x * lean.x + place.z * lean.y + (ground_blotches(still, 0.03125) - 0.5) * 7.0;
+    let thick = random3(vec3f(floor(bed / 34.0), 3.0, 7.0));
+    let thin = random3(vec3f(floor(bed / 6.0), 9.0, 1.0));
+    // Thin beds melt into their thick one before they are finer than the picture.
+    let fine = 1.0 - smoothstep(1.5, 5.0, footprint);
+    let tone = 0.70 + 0.55 * thick.x + 0.20 * (thin.x - 0.5) * fine;
+    let warm = (thick.y - 0.5) * 0.26;
+    let ledge = smoothstep(0.90, 1.0, fract(bed / 34.0)) * step(0.5, thick.z) * 0.30 * (1.0 - smoothstep(8.0, 30.0, footprint));
+    let rock = land * tone * vec3f(1.0 + warm, 1.0, 1.0 - warm) * (1.0 - ledge);
+    return mix(land, rock, steep * 0.9);
 }
 
 // The ground's colour. There are no biomes here, no borders, and no rule
@@ -569,7 +626,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
         last = i;
     }
     // seats]
-    let lay = lie_of_the_land(still);
+    let lay = lie_of_the_land(still, steep);
     // From far, bands melt into their shares.
     let melted = smoothstep(0.5, 2.0, square / (LIE * 0.25));
     var rest = 1.0;
@@ -933,7 +990,9 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         let footprint = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
         // For the biome, only the slope of the ground counts, as in biome.rs.
         ground_glow = vec3f(0.0);
-        var land = land_color(in.height, up, real, smoothstep(0.05, 0.20, slope), in.still, footprint, in.climate, in.climate_more);
+        var land = land_color(in.height, up, real, smoothstep(0.05, 0.20, slope), in.still, footprint, in.climate, in.climate_more.xy);
+        land = volcanic_ground(land, in.climate_more.zw, in.still, smoothstep(0.03, 0.15, slope), in.climate.y);
+        land = strata(land, in.height, in.still, up, smoothstep(0.035, 0.13, slope), footprint);
         // Sand along the coast, dark where the water has just been.
         let sand = (1.0 - smoothstep(2.0, 7.0, in.height)) * (1.0 - smoothstep(5000.0, 20000.0, distance));
         land = mix(land, vec3f(0.185, 0.150, 0.100), sand * (1.0 - steep) * (1.0 - smoothstep(0.80, 0.9, abs(up.y))));
