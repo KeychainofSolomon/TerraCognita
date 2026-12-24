@@ -2,6 +2,10 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The page on working together, rewritten
+
+The owner on 24 December 2026, after asking who should be doing what: "yes rework it". `docs/working-together.md` described two lines and said the astronomical one draws nothing. It now describes three, with the files of each, the places where they meet (seasons, weather on plants, what fell, plants on moons, shade, bark, gravity), how a branch is joined into `main`, and the state of every branch today. The decisions on the sky are kept below it as first written, with a note that `docs/astronomy.md` is the newer word. No code changed.
+
 ## Clouds without straight edges
 
 Reported on 24 December 2026 with a picture (seed 261585, 3.8 km up, an AMD card with Vulkan): a slab of cloud with straight edges.
