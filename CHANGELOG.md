@@ -58,6 +58,87 @@ and what the lab has wrong. The plan that follows from it is stage F of
 
 Nothing of F1 to F4 is built in this entry.
 
+## What being small is good for
+
+The owner on 24 December 2026 asked what science says of why some plants
+stay short and some lean to giants, was given it, and said of bringing the
+small plants back: "ok go ahead then". Since 0.34.0 nothing under 0.4 m
+survives a run of the lab.
+
+What was found (sources given to the owner; the chief ones: Givnish 1982
+and 1988, Falster and Westoby 2003, Moles and others 2009, Falster and
+others 2017): height pays only against neighbours; each metre costs more
+than the last, because stem must grow faster than height; and the short
+live fast, taking ground that has lately been cleared before the tall
+arrive. A model with cleared ground, light shared by height and two such
+trades kept many kinds where light alone kept few.
+
+Written before building. Three brakes, of which the lab has none:
+
+| # | Brake | In the lab |
+|---|---|---|
+| 1 | **Height costs more than in proportion.** | A woody stem is paid for by its height to the power of 0.72: each metre cheaper than the last, which is the wrong way round. It becomes the power of 1.2, set so that a stem of 5 m costs what it did |
+| 2 | **Ground that has lately been cleared.** A step of the lab is ten thousand years. In that time every piece of ground is cleared many times over, by a fallen tree, a fire, a flood. So clearing is not an event in the lab: at any moment a share of every site stands open and is being taken again. A site gets that share as a number, through the door, a sixth everywhere until weather and ground say otherwise | `Site::open`; a kind earns partly in the closed stand, as now, and partly in the open share, in full light and with little crowding |
+| 3 | **A large body takes long to grow.** On open ground what counts is who is grown first. What a kind earns there is weighed by how soon it is grown: fully for what is a hand high, a third for what is a metre, a tenth for what is ten | In the open share only. In a closed stand, time does not tell |
+
+**Done when:** a test holds that a low plant earns more with open ground
+than without and a tall one less; at the end of runs low plants live
+beside trees; trees still arise; nothing leaps; the tests and the
+self-test pass. Measured: the heights alive at the end, before and after.
+
+### Result: 0.35.0
+
+Built as planned, with one change in how the second brake is reckoned and
+one fault of drawing mended that the owner saw while it was being built.
+
+- **A kind stands where it earns.** First a kind's earnings were mixed by
+  the shares of the two grounds. Measured, that kept the small out: a
+  plant that lives on cleared ground was charged for dying in the closed
+  stand, where it does not stand. Now a kind earns the better of the two,
+  and each ground is the more crowded the smaller its share of the site.
+- **Seen by the owner:** "where the leaves connect to the stem the base of
+  the leaf feels off, like it's much too wide where it joins the stem."
+  A spray bore leaves and side twigs from its very foot, so a small
+  plant's leaf sat on the ground as wide as it was. The foot of every twig
+  is bare now for a fifth of its length, and side twigs begin a third of
+  the way up: a spray joins its stem by a stalk.
+
+| Checked | Found |
+|---|---|
+| A low plant under trees earns more with cleared ground than without; the closed stand is the more crowded for it; on cleared ground what is a hand high counts ten times what stands ten metres | Held |
+| Nothing leaps; the same seed gives the same history; no picture cut off, none floating | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 89 in the world's crate and the program's passed; self-test finished |
+| The window at 360 million years | On one page: plants of 1 cm, 5 cm, 14 cm, 29 to 33 cm, 54 cm to 1 m, and trees of 3 and 3.4 m |
+
+Measured, five seeds, 400 million years, the heights alive at the end, by
+fifths from the least to the greatest:
+
+| | 0.34.0 | 0.35.0 |
+|---|---|---|
+| Least | 0.4 to 1.4 m | 1 cm in every seed |
+| A fifth of the kinds are under | 1.3 to 4 m | 2 to 7 cm |
+| Middle | 2 to 5 m | 14 to 30 cm, then 0.4 to 0.8 m |
+| Greatest | 8.5 to 12.7 m | 3.3 to 21 m |
+| Trees | in 5 of 5 | in 5 of 5, after 123 to 301 million years |
+| Kinds that are trees at the end | 26 to 55 of 60 | 2 to 7 of 60 |
+
+**Weak points.**
+
+- The balance has swung: most kinds are low now and few are trees. Which
+  is nearer to a real land is not known; a sixth of the ground open is a
+  made-up share.
+- **On cleared ground nothing shades anything.** Every height finds full
+  light there. In truth the open ground closes again and the later comers
+  overtop the first.
+- How soon a body is grown is weighed by the root of its height: a rule of
+  thumb.
+- A woody stem's cost now rises faster than its height; a soft stem's
+  already did. Neither exponent is from a source.
+- The name "bush" now stands on plants a centimetre high: whatever stands
+  and forks is grown by that routine. The name wants changing in the
+  window.
+- Seen on a software renderer only.
+
 ## Soft plants that fork; a bush as a mass of leaf
 
 The owner on 24 December 2026, of 0.33.0: "this already looks WAY ...
