@@ -224,7 +224,7 @@ In `geology.md`, with its research. In order:
 |---|---|---|
 | 1 | Where water goes | Done |
 | 2a | Continents that stand up | Done |
-| 2b | Volcanism: arcs, cones, lava plateaus, rifts. The two great falls as craters, before rivers | Next |
+| 2b | Volcanism: arcs, cones, lava plateaus, rifts. The two great falls as craters, before rivers | **Taken up by another window** on 24 December 2026, at the owner's word; see `working-together.md` |
 | 3 | Valleys and rivers; lakes and rivers as bodies of water; salt, fresh and brackish | |
 | 4 | Wet and dry from the land | |
 | 5 | Rock, soil, outcrops; the covers that wait for it | |
