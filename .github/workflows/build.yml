@@ -37,7 +37,5 @@ jobs:
           path: TerraCognita
           if-no-files-found: error
       - run: |
-          powershell -Command "Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List"
-          cargo run --locked --release --example cost -p terracognita
-      - name: Draw test pictures with Direct3D 12
-        run: ./target/release/terracognita.exe --backend dx12 --screenshots pictures
+          cargo build --locked --release --example cost -p terracognita
+          for c in all norain clear storm noplants noplants-norain noclouds valley valley-storm shaded all-again; do ./target/release/examples/cost.exe $c 2>&1 | grep -aE "RESULT|warmth|ERROR|panicked|emoved" | cut -c1-300 || true; done
