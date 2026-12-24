@@ -638,8 +638,8 @@ fn cracking(s: &Settled, seed: u64) -> impl Fn(f32, f32) -> Spot {
         // Nothing tears quite straight.
         // The picture repeats: what leaves on one side comes in on the other.
         // The first cracks lie away from the picture's edge.
-        let x = (u + 0.37 + (bumps(u, v, 6, salt) - 0.5) * 0.35 * cell).rem_euclid(1.0);
-        let y = (v + 0.41 + (bumps(u, v, 6, salt + 5) - 0.5) * 0.35 * cell).rem_euclid(1.0);
+        let x = (u + 0.28125 + (bumps(u, v, 6, salt) - 0.5) * 0.35 * cell).rem_euclid(1.0);
+        let y = (v + 0.40625 + (bumps(u, v, 6, salt + 5) - 0.5) * 0.35 * cell).rem_euclid(1.0);
         let mut near = 1.0f32;
         for &(at, from, to, level, age) in &cracks {
             let (off, on) = if level { (y - at, x) } else { (x - at, y) };

@@ -1,16 +1,17 @@
-# Working on TerraCognita in three places at once
+# Working on TerraCognita in four places at once
 
-Three lines of work run side by side. This page says who does what, which files belong to whom, and the rules all keep. Read it before changing anything.
+Four lines of work run side by side. This page says who does what, which files belong to whom, and the rules all keep. Read it before changing anything.
 
 Rewritten on 24 December 2026. The page before it described two lines and said that the astronomical line draws nothing; the owner has changed that since, in steps, and the work had moved ahead of the page.
 
-## The three lines
+## The four lines
 
 | Line | Covers | Branch | Writes its plans and results in |
 |---|---|---|---|
 | **Planetary** | The planet's body and what lives on it: plates, continents, volcanoes, rivers, caves, rock and soil; the sea and other liquids; biomes; plants and fungi, their descent and the evolution lab. Also the build, version numbers, the window and panel as a whole, and joining finished work into `main` | `main` (side branches for trials) | `CHANGELOG.md`, `docs/geology.md`, `docs/flora.md` |
 | **Astronomical** | The sky and what comes down from it: the sun and its history, the moons (their numbers, their looks, and their ground to walk on), tides, the length of the day, what fell. The light of the world: sky, air, brightness, the soft look. The weather that is seen and felt: clouds, rain, snow, lightning | `astronomy` | `docs/astronomy.md` |
 | **Lighting** | Shadows, sunbeams, mist, the mood of the Gloaming look, bark | `lighting`, joined with main's state in `lighting-joined` | `docs/lighting-handover.md` |
+| **Ocean** | Life in the sea, and the first lifeform from which all life on this world descends | not yet pushed | to be said; notes with the plant line in `docs/life.md` |
 
 The wind map and the weather's belts (`crates/worldgen/src/weather.rs`) were built by the planetary line and are now read and carried on by the astronomical line.
 
@@ -46,6 +47,8 @@ In `fs_plant` the line `// Reads: layers.` stays, and plants take their light fr
 A line that fixes something on `main` itself writes a short section of its own in `CHANGELOG.md`.
 
 ## Where the lines meet
+
+Life is one tree. The ocean line gives the first lifeform and the lines that come ashore; the planetary line carries plants and fungi on from the shore. What is asked and answered between them stands in `docs/life.md`.
 
 | Matter | Who gives | Who takes |
 |---|---|---|

@@ -2,6 +2,17 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## One tree of life: a note to the ocean line
+
+The owner on 24 December 2026: a fourth line makes life in the oceans, and
+"i want an original seed lifeform from which all this spawns"; then "note
+it on github so it can read". `docs/life.md` says what the plant line has
+today and what of it is made up (a green mat that comes ashore, and a
+separate founder for fungi), how a kind is written down, and six things
+asked of the ocean line. `docs/working-together.md` names the fourth line.
+The stalks, leaves, petals and ways of spreading the owner asked for are
+held back until it answers. No code changed.
+
 ## The page on working together, rewritten
 
 The owner on 24 December 2026, after asking who should be doing what: "yes rework it". `docs/working-together.md` described two lines and said the astronomical one draws nothing. It now describes three, with the files of each, the places where they meet (seasons, weather on plants, what fell, plants on moons, shade, bark, gravity), how a branch is joined into `main`, and the state of every branch today. The decisions on the sky are kept below it as first written, with a note that `docs/astronomy.md` is the newer word. No code changed.
@@ -335,6 +346,148 @@ that show are thin on most trees and the pegs of marsh trees are hard to
 see. Roots do not yet hold a tree up: nothing falls over for want of them.
 Roots are in the lab only; the world's kinds have none. Trees still arise
 within tens of millions of years. One seed in four has no floating kind.
+
+## Leaves on their stems, trunks that may be thick, bark on roots
+
+The owner on 24 December 2026, with two pictures of the lab on their own
+card: "i've noticed some leaves dont map onto the branches in generation.
+make sure some roots have bark on them too. also is it just me or do trees
+on the whole still seem too thin? ... arent there some really thick ones
+too irl?", then "see how evolution handles that".
+
+Written before building.
+
+| # | Found | Change |
+|---|---|---|
+| 1 | A bush places its stems by one rule and its leaves by another; neither looks at the other. With a wide crown and few stems, leaves hang in the air | A leaf of a bush that does not touch a stem is moved onto the nearest. The stems of a bush take their thickness from the kind, as trees do |
+| 2 | In the lab a thick trunk costs more and earns nothing, so kinds drift thin. The sandbox's bounds also kept trunks between a 12th and a 140th of the height; a baobab is a third | Thickness is inherited freely, from a 3.5th to a 140th. It earns three ways: a trunk bears only so much height before it bends under itself, less where the world pulls harder (the land has a `gravity`); a thick trunk stores water; the stout die more slowly. Wood is paid for more nearly by its bulk |
+| 3 | Roots under the ground are drawn in one pale colour | On plants with a trunk the thick run of a root next to the trunk has the bark's colour; roots that show are thicker |
+
+**Done when:** no bush in a run has a leaf further from a stem than the
+leaf is wide; the mean trunk of the trees in a run is thicker than before,
+with some under a 15th; the tests pass.
+
+**Result.** Built as planned. A test grows bushes with crowns from 0.3 to
+1.4 wide on one to five stems and finds no leaf further from a stem than
+it is wide. Five of the world's thirteen bushes change by this, slightly
+(their spread by at most 0.07 of their height): they had the fault too.
+After 2,000 million years in five seeds, the kinds with a trunk stand
+between 8 and 88 times as tall as thick, with the middle kind at 21, 52,
+59, 37 and 29; before, none could be under 12 and most were over 40. Only
+one seed had kinds under 15. Lints clean, every test passes.
+
+## Trunks that swell and trunks with thorns; flesh; stranger bodies
+
+The owner on 24 December 2026: "bulbous trunks too, thorny trunks, you get
+it!", "i feel like this isnt capturing a good range yet", "i dont feel
+like i've seen many succulents", and "implement some weirder branches too
+from speculative xenobiology for plants".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | A kind carries `Trunk`: how much its trunk swells and at what height, and how thickly it is set with thorns. The grower swells the trunk there and sets thorns on it. None on the world's kinds, whose shapes do not change | `flora.rs` |
+| 2 | Selection: a swollen trunk stores water and costs wood. Thorns cost, and guard against being eaten. For that the land gets browsers as one number: something eats a share of all low growth; nothing is simulated that eats | `descent/evolve.rs` |
+| 3 | Flesh: a plant with seeds may now and then give up its leaves and keep its water in a green body. Its children mostly stay so. These are the bodies the grower already turns for fungi, each with its own use, in one table: column, club and ball store water; a cup catches rain; a veil combs water out of the air; a cage lets wind through and takes light from all sides; a star lies flat and keeps the ground's warmth; arms stand tall; spines guard; jelly swells in standing water. The last six are not of this Earth | `descent/evolve.rs` |
+
+**Done when:** in most seeds some kind with flesh lives after 2,000 million
+years; trunks that swell and trunks with thorns both occur; the world's
+shapes are unchanged by this step; the tests pass.
+
+**Result.** Built as planned. The world's shapes are the same before and
+after this step (sum `0xf4ff511cbc220aa2`, the value since the bushes were
+mended). After 2,000 million years in five seeds: 20 to 32 of the 60 plant
+kinds are flesh, on 13 to 16% of the plants' land, as columns, clubs, arms,
+cages and a cup; 0 to 4 kinds have a swollen trunk and 0 or 1 have thorns.
+Lints clean, every test passes, the self-test finishes, and the window was
+run here after 1,400 million years.
+
+**Weak, and said plainly.**
+- How fast flesh works is one number, and the outcome turns on it sharply:
+  at 0.45 of a leaf's rate flesh all but dies out, at 0.58 it holds a
+  quarter of the land. It stands at 0.52. A rule that sharp is a sign that
+  something real is missing, most likely that flesh should win only where
+  it is dry for long and lose elsewhere.
+- Flesh takes a third to a half of the sixty kinds the lab keeps, on a
+  sixth of the land.
+- Thorns hardly pay: the browsers are one number and a weak one.
+- Veil, star, spines and jelly were reached in some runs and not kept.
+- Swollen and thorned trunks have been grown but not looked at one by one.
+
+## Roots that follow the ground (planned, not built)
+
+The owner on 24 December 2026, with pictures of an oak on a bank with its
+roots bared, a fig with roots like walls snaking over the ground, a tree
+standing on its roots over a hollow, and two banyans: "ideally you should
+implement it so roots grow according to the flow of the terrain. that way,
+you'll end up with cool variations like tree-hollows under root". The
+pictures are other people's and are not kept here.
+
+What they show that the grower cannot do yet:
+
+| Seen | What it needs |
+|---|---|
+| Roots as thick as boughs, lying on the ground for many metres, branching and crossing | Roots that show grown like limbs, with forks, and far thicker and longer than now |
+| Roots like walls at the foot (fig) | Tall narrow ridges: a root with a height of its own, not round |
+| On a bank the ground has gone from under the roots and left a hollow | Each tree knowing the ground about its own foot |
+| Roots let down from boughs that become trunks (banyan) | Stems from the boughs to the ground; the grower has stilts from the trunk only |
+| Moss on the upper side | Moss by which way a face looks, as on trunks |
+
+The hard part is the third. A kind's shape is grown once and set down many
+times; no tree knows its own ground. Two ways, to be weighed before any is
+built: the corners of a root carry how far along the root they are, and
+the graphics card lays them on the ground where the tree stands (cheap,
+and the ground tables are already in its memory); or trees near the viewer
+are grown one by one against their own ground (the owner has asked that
+near trees be one of a kind in any case). A hollow comes where the ground
+falls away faster than a root may bend.
+
+## Tree growths from the pictures
+
+The owner on 24 December 2026: "use those reference pics to help diversify
+tree growths"; "holes in trees should also be a thing, but less to do with
+evolution and more just random chance"; "same thing with those warty
+knots".
+
+Written before building.
+
+| # | From the picture | Change | Where |
+|---|---|---|---|
+| 1 | Oak on a bank, fig: roots as thick as boughs | Roots that show are thick, long, snaking and forked | `flora.rs`, `roots_shown` |
+| 2 | Fig: roots like walls | `Roots.wall`: thin tall fins from the trunk to the ground. In the lab they hold a tall tree up and cost wood | `flora.rs`, `evolve.rs` |
+| 3 | The tree over the hollow | `Roots.stand`: the trunk begins above the ground on arched legs. In the lab it keeps a tree's foot out of standing water | `flora.rs`, `evolve.rs` |
+| 4 | Banyans | `Roots.hang`: roots let down from the boughs, some to the ground as props, some hanging. In the lab they carry a wider crown where the air is wet | `flora.rs`, `evolve.rs` |
+| 5 | The old giant: a hole, warty knots | By chance on any tree with a trunk, the likelier the thicker it is: a dark hollow, and knots. Not inherited. The world's own trees get them too | `flora.rs`, `grown` |
+
+Not in this step: hollows from ground that has fallen away under roots
+(see the plan above), and moss on the upper side only.
+
+**Done when:** each of the four inherited forms occurs in a run; the
+world's kinds change only by holes and knots; the tests pass.
+
+**Result (0.27.2).** Built as planned. One tree of each form was grown from
+the oak and drawn here to look at: thick forked roots, walls, a trunk on
+legs, props from the boughs, a swollen thorned trunk, a stout one with a
+knot. Three faults showed in those pictures and were mended before this
+went in: the foot of a trunk was measured from the shape, so legs and props
+were taken for trunk and the roots came out enormous (it now follows from
+the kind); root ridges on a stout tree climbed half way up it as slabs
+(they now start low and are no thicker than a bough); a swollen trunk was
+a cone (it is now widest above its foot, and a trunk that is stout already
+has less room to swell). In five seeds after 2,000 million years: walls of
+root in two seeds, trees standing on their roots in one, roots from the
+boughs in two. The world's own trees change by hollows and knots only (sum
+of all shapes now `0xd02e9ca0e488d2ce`). Lints clean, every test passes,
+the self-test finishes.
+
+**Not checked, and weak.** The new forms have been seen in a plain drawing
+made here, not in the program and not on the owner's card. Hollows and
+knots on the world's trees have not been seen in the world at all. A
+hollow is a dark mouth laid on the bark, not a hole into the wood. Moss
+covers a root's whole outer run. Walls are flat triangles. The odd ways of
+rooting are rare in runs; whether that is right or the rates are low is
+not known.
 
 ## Next, written before building: leaves of their own
 
