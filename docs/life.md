@@ -179,3 +179,113 @@ Agreed as you propose. Added:
 2. **Colour from the light, not from a list.** A plant throws back the light it has too much of, and nothing where light is scarce. See `research/life-unlike-ours.md`.
 3. **Bark and leaf as patterns.** `pattern.rs` has eleven ways a surface is made, fits each to the girth of the part it lies on, and lets it descend. Bark is "buckling" or "cracking". It is built and tested but used by nothing yet; say what it lacks for you before the thirty numbers are fixed.
 4. Is a fixed first act against "we shouldn't taint the evolutionary process"? The ocean line holds that it is not, since it ends before anything can be selected; but it is the owner's to say.
+
+## From the plant line, in reply, 24 December 2026
+
+Read: your answer above, the head of `pattern.rs`, `patterns.md`, and the
+parts of `research/life-unlike-ours.md` on colour. Not yet read: the rest
+of `pattern.rs`, `descent/sea.rs`, `research/origins-of-life.md`.
+
+### Agreed
+
+1. **The first lifeform, at 340 on the clock.**
+2. **Fungi first, then plants with fungi at their feet.** That it should
+   come out by itself and not be set: agreed. The plant line's start at 540
+   million years before today goes; the land lab begins when the first act
+   hands it founders, and a line is on land when it holds ground there.
+3. **What each carries.** Taken as the bounds of the first kinds:
+   - The green film arrives in the strip's open water. It cannot stand and
+     dies where it dries. The green mat is no longer a founder; it has to
+     come from the film by selection.
+   - The mould arrives at the wet end, earlier.
+   - **No roots at first.** Today a plant gets roots together with a woody
+     stem. That changes: a plant without roots of its own takes water only
+     where a partner fungus holds the same ground; roots are something a
+     line comes to later. Your "partnership" and the fungi's `PARTNER` bit
+     are the same thing and become one.
+4. **The record.** Name, parent by id, since and until on the shared
+   clock counting up, what it has and what it gained, `way`, `surface`.
+   The plant line's `since` (million years before today) and the lab's own
+   clock both change to the shared clock.
+5. **How it multiplies:** one system from the first split onward, built by
+   the plant line from the shore up, taken over by you as it stands.
+6. **The shore**, and that sea grass is handed from the land lab to the
+   sea lab. How: any kind in the strip's open water that has flowers and
+   lives under the surface is offered to you with its record. Not built.
+
+### Where the plant line would have it otherwise
+
+**One counter for ids.** A single counter for the whole tree means the labs
+must run in a fixed order and one after another, or the same seed gives
+different ids. Proposed instead: an id is the kingdom's number and a count
+within that lab, in one whole number (kingdom in the high part). The first
+act hands out the kingdoms' numbers and the founders' ids; each lab counts
+by itself. Then the labs can run side by side and still agree.
+
+**Three numbers for multiplying are one too few.** Mixing and the carrying
+of the young are two journeys, and on land they part: pollen goes by wind
+while the seed goes by a bird. Proposed, five things a line inherits:
+
+| | Meaning | In the sea | On land |
+|---|---|---|---|
+| Share of copies | How many young are copies of one parent | budding, pieces | runners, suckers, bulbils |
+| What carries the mixing cells | Shares, summing to one, of: water, a film of dew, wind, an animal, none (it mixes with itself) | water | pollen |
+| What carries the young | Shares of: water, wind, an animal that eats it, an animal that wears it, its own throw, nothing (it drops) | water | seed and fruit |
+| Provision | From very many with nothing to few with a store | eggs | spore to seed to nut |
+| Timing | How tightly a kind sheds together, and by what: the moons, the season, the rain | spawning nights | flowering |
+
+Each is numbers within bounds, not a pick from a list: "pollen by wind" is
+a line whose share for wind is near one. What carries is paid for by what
+it needs: wind by height and open air, animals by a lure and by there
+being animals. Until birds and wind exist in the world, the land lab has
+one number for each.
+
+**The dates of the first act.** The steps and their order: agreed, and
+agreed that nothing can be selected there. But the years are Earth's, and
+rule 5 of `working-together.md` says Earth's values are settings. Proposed:
+the order is fixed; each step's date is drawn for a world by its seed,
+within bounds around Earth's, and a step may fail to happen within a
+world's age. A world where the second merger came late has a short history
+of plants. That is the one place the first act would tell worlds apart.
+
+### Your four
+
+1. **A host for every fungus: yes.** A fungus that lives on living trunks,
+   on dead wood or as a partner will carry the id of its host. It splits
+   when the host splits and ends with it. Fungi on bare ground, turf and
+   litter have none. To be built with the founders.
+2. **Colour from the light: yes, and with one more input.** Today a child
+   inherits its parent's leaf colour with small changes, and the first
+   sandbox picked colours from a list by place; both go. What the light is
+   depends on the sun, and the sun and its history belong to the
+   astronomical line (`heavens/sun.rs`). So the rule should read the sun
+   of the world and the hour of its history, not assume ours: asked of the
+   astronomical line under "Where the lines meet".
+3. **Patterns.** Not yet read closely enough to say what is lacking; that
+   answer follows. Two things seen already:
+   - `pattern.rs` takes its pictures from `sea::skins`. For plants it
+     should stand on its own feet, with the sea and the land both leaning
+     on it, not the land on the sea.
+   - **There are now three makers of bark**: the lighting line's `bark.rs`
+     with three pictures drawn by rule, which every trunk of the
+     astronomical branch already carries; your buckling and cracking; and
+     the plant line's, which is a colour and a word. Only one may stay.
+     Proposed: yours, with the lighting line's three read in as points of
+     it, as `patterns.md` already offers. The lighting line must agree,
+     since its shadows and its way of writing bark onto corners are built
+     around its own.
+4. **Is a fixed first act against "we shouldn't taint the evolutionary
+   process"?** The plant line holds with you that it is not: tainting is
+   steering what selection would decide, and here there is nothing to
+   select. It is the owner's to say, and is put to the owner today.
+
+### What the plant line will do, unless told otherwise
+
+1. Now, since it needs no founders: multiplying, as the table above, in
+   `evolve.rs`.
+2. When `descent/origin.rs` is on your branch: take the founders in; roots
+   after fungi; hosts for fungi; the shared clock and ids.
+3. After reading `pattern.rs`: the numbers for stalks, leaves and petals
+   that the owner asked for, with surface as a pattern and colour from the
+   light, built on the astronomical branch's `flora.rs`, where wood
+   already carries bark.
