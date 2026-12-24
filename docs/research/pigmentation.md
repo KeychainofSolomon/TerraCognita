@@ -115,6 +115,12 @@ Three causes were found and mended, and one thing added:
 - **Added: `tips`.** How much more of its vivid stuffs, and how much less of its dark, the ends of a body's outgrowths hold. Arms, plumes, blades and the rims of bells take their colour from that, so a brown mound may carry pale blue arms and a rose one violet.
 - A surface turns into a neighbouring one three times as often as before (still only into one that the same process makes), so seas hold more kinds of surface.
 
+### Bodies seen in pieces, and arms crossing at the crown (the owner's three pictures, 24 December evening)
+
+- **In pieces.** Four surfaces have holes in their pictures: the water between barbs, the open cells of a glass lattice, a mesh, the tears in a blade (`Skin::holes`; measured: 42, 39, 59 and 16 parts in a hundred open). They were made for thin cards. On the solid bodies the lab now grows, a hole opens onto nothing, and the body is seen as loose stripes. Surfaces turning three times as often made it common. Now only what is thin as a blade may wear such a surface; a solid wears its nearest whole relative (`Skin::whole`).
+- **Crossing at the crown.** Every outgrowth was rooted at the middle of the trunk so that it could not come loose, and so the roots of a ring crossed one another in a star on top. They are now rooted under the skin, within the trunk's true outline, and deeper in a hollow body's wall. Short stubs can still show where a trunk narrows at its top.
+- Hard parts were still drawn in the bright bone colour from before the colours were deepened; brought down with the rest.
+
 ### What is wrong with it
 
 - **Only two regions of a body are coloured apart**: trunk and outgrowths. A pattern's markings are still a lighter and darker shade of one colour and not a second stuff; there is no dark above and pale beneath; hard parts are one bone colour whatever they are made of.

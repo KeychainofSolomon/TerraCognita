@@ -143,6 +143,25 @@ const fn within(open: (f32, f32), wild: (f32, f32), counts: &'static [u8]) -> Bo
 }
 
 impl Skin {
+    /// Whether its picture has holes: the water between barbs, the open
+    /// cells of a lattice, the tears in a blade. Only what is thin may wear
+    /// such a surface. On a solid the holes would open onto nothing, and
+    /// the body would be seen in pieces.
+    pub fn holes(self) -> bool {
+        matches!(self, Skin::Glass | Skin::Barbs | Skin::Mesh | Skin::Sieve)
+    }
+
+    /// The nearest surface without holes: what a solid wears in its place.
+    pub fn whole(self) -> Skin {
+        match self {
+            Skin::Sieve => Skin::Blade,
+            Skin::Barbs => Skin::Gills,
+            Skin::Mesh => Skin::Knobs,
+            Skin::Glass => Skin::Sponge,
+            other => other,
+        }
+    }
+
     pub const ALL: [Skin; COUNT + 1] = [
         Skin::Plain,
         Skin::Cups,
@@ -1353,6 +1372,18 @@ mod tests {
                 let mean = red.iter().sum::<f32>() / red.len() as f32;
                 let off = red.iter().map(|r| (r - mean).abs()).sum::<f32>() / red.len() as f32;
                 assert!(off > 2.5, "{skin:?} at {t:?} is flat: {off}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "a look, not a check"]
+    fn which_have_holes() {
+        for (skin, picture) in Skin::ALL[1..].iter().zip(textures()) {
+            let open = picture[0].chunks(4).filter(|p| p[3] < 77).count();
+            let share = open as f32 / (picture[0].len() / 4) as f32;
+            if share > 0.0 {
+                println!("{skin:?}: {:.0}% open", 100.0 * share);
             }
         }
     }

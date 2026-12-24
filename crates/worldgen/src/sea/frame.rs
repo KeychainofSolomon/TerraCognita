@@ -36,6 +36,7 @@
 
 use super::body::{AFLOAT, BELL, Maker, TRAIL, blend};
 use super::dwellers::Dweller;
+use super::skins::{Skin, Traits};
 use glam::{Quat, Vec3};
 use std::f32::consts::{PI, TAU};
 
@@ -801,8 +802,9 @@ impl Builder<'_> {
         }
     }
 
-    /// One outgrowth, rooted in the middle of the trunk so that it cannot
-    /// come loose from it.
+    /// One outgrowth, rooted inside the trunk so that it cannot come loose
+    /// from it: under the skin, and not at the middle, where the roots of
+    /// a ring would cross one another and show through a hollow.
     fn limb(&mut self, r: &Ring, row: &Row, out: Vec3, long: f32) {
         let l = r.long * long;
         let half = (r.stout * l).min(0.7 * row.w.max(row.h)).max(0.004 * long);
@@ -830,6 +832,13 @@ impl Builder<'_> {
             }
         };
         let rim = (row.w * out.dot(row.right).abs() + row.h * out.dot(row.up).abs()).max(0.0);
+        // How far the trunk truly reaches that way: its section is round,
+        // not a box.
+        let within = 1.0
+            / ((out.dot(row.right) / row.w.max(1e-5)).powi(2)
+                + (out.dot(row.up) / row.h.max(1e-5)).powi(2))
+            .sqrt()
+            .max(1e-5);
         let mut rows = Vec::with_capacity(steps + 2);
         let mut push = |t: f32, at: Vec3, way: Vec3, w: f32| {
             let (right, up) = across(way, hint);
@@ -843,7 +852,12 @@ impl Builder<'_> {
                 h: if blade { 0.14 * w } else { w },
             });
         };
-        push(0.0, row.at, out, 0.6 * half);
+        push(
+            0.0,
+            row.at + out * within * (0.5 + 0.4 * self.f.hollow),
+            out,
+            0.6 * half,
+        );
         let mut at = row.at + out * rim;
         push(0.02, at, way, thick(0.0));
         for k in 1..=steps {
@@ -1126,6 +1140,16 @@ pub(super) fn grow(
     } else {
         (if f.hard > 0.5 { 0.0 } else { 2.0 }, 2.0)
     };
+    // A solid wears no surface with holes in it.
+    let whole = |skin: Skin, traits: Traits| {
+        if skin.holes() {
+            (skin.whole(), skin.whole().usual())
+        } else {
+            (skin, traits)
+        }
+    };
+    let (skin, traits) = whole(d.skin, d.traits);
+    let worn = m.wear(skin, traits);
     for part in parts.iter().filter(|p| !p.limb) {
         sweep(
             m,
@@ -1136,13 +1160,22 @@ pub(super) fn grow(
             scale,
         );
     }
+    m.wear(worn.0, worn.1);
     // What grows out of it wears the skin of blades, plumes and flesh.
     let before = m.wear(d.frill, d.frill_traits);
     // Horn, lime and glass are pale and dull beside the flesh they grow
     // from, and do not move.
-    let stone = blend(d.tip, [0.62, 0.58, 0.47], 0.7);
+    let stone = blend(d.tip, [0.42, 0.39, 0.31], 0.7);
     let point = stone.map(|c| c * 0.55);
     for part in parts.iter().filter(|p| p.limb) {
+        // Only what is thin as a blade may have holes.
+        let thin = part.rows.iter().all(|r| r.h < 0.3 * r.w);
+        let (skin, traits) = if thin {
+            (d.frill, d.frill_traits)
+        } else {
+            whole(d.frill, d.frill_traits)
+        };
+        m.wear(skin, traits);
         if part.hard {
             sweep(
                 m,
