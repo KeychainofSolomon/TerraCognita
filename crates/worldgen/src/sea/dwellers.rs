@@ -65,6 +65,11 @@ pub enum Way {
     /// It is fed by microbes that live on what comes out of hot or
     /// seeping ground.
     Vent,
+    /// It takes what is dissolved in the water through its skin, as the
+    /// first bodies of many cells did. Only what has neither mouth nor
+    /// canals lives so: none of the kinds of the table, but the crusts of
+    /// the lab.
+    Soak,
 }
 
 /// How a kind is built. `many`, `wide` and `thick` of its row mean
@@ -162,6 +167,9 @@ pub struct Dweller {
     pub way: Way,
     /// The numbers of a jellyfish or its kin.
     pub medusa: Option<Medusa>,
+    /// A frame of its own (`frame.rs`): then it is grown from that and its
+    /// form is only a word. The kinds of the table have none.
+    pub frame: Option<super::frame::Frame>,
 }
 
 pub(super) const BASE: Dweller = Dweller {
@@ -186,6 +194,7 @@ pub(super) const BASE: Dweller = Dweller {
     glow: Glow::None,
     way: Way::Strain,
     medusa: None,
+    frame: None,
 };
 const WEED: Dweller = Dweller {
     skin: Skin::Blade,

@@ -152,7 +152,7 @@ impl Maker {
 
     /// Units of the body that one picture covers, around and along; 0 if it
     /// is fitted.
-    fn covers(&self) -> (f32, f32) {
+    pub(super) fn covers(&self) -> (f32, f32) {
         let (a, b) = self.skin.covers();
         let by = self.traits.scale / self.metres;
         (a * by, b * by)
@@ -164,7 +164,7 @@ impl Maker {
 
     /// Joins two rings of corners, or a ring and a point. The first corner
     /// of a ring stands twice, where the skin begins and ends.
-    fn join(&mut self, last: &[u16], ring: &[u16]) {
+    pub(super) fn join(&mut self, last: &[u16], ring: &[u16]) {
         for n in 0..last.len().max(ring.len()) - 1 {
             if last.len() == 1 {
                 self.shape.triangles.extend([last[0], ring[n + 1], ring[n]]);
@@ -440,6 +440,14 @@ fn shape_of(d: &Dweller, seed: u64, variant: usize, plain: bool) -> Shape {
     let few = |n: usize, least: usize| if plain { (n / 3).max(least.min(n)) } else { n };
     let widen = if plain { 1.7 } else { 1.0 };
     let sides = if plain { 3 } else { 5 };
+    // A body with a frame of its own is grown from that, whatever its form
+    // is called.
+    if let Some(frame) = &d.frame {
+        let swims = d.size == super::dwellers::Size::Swims;
+        let weed = d.way == super::dwellers::Way::Light;
+        super::frame::grow(&mut m, frame, d, body, swims, weed);
+        return m.shape;
+    }
     match d.form {
         Form::Kelp => {
             let stems = few(many, 2);

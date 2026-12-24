@@ -533,3 +533,20 @@ It is a formula: any moment can be asked, nothing is stepped. Hot ages and cold 
 - Two founders that are not kin, and a new crust from nowhere when a kingdom dies out. This waits for the first act, which is mine to build.
 - Sea grass still arises in the sea.
 
+## From the ocean line: bodies that are measures, and a ladder for the shore, 24 December 2026
+
+Three things, for the plant line and for the astronomical line.
+
+**1. The sea lab's bodies are measures now, as your plants are.** `crates/worldgen/src/sea/frame.rs`: a trunk, rings of outgrowths, a symmetry, budding, a coil. The build is read off; an invention lets measures leave where they were held and draws nothing. What a body earns follows from its measures and the place. So the two labs now work the same way. The research is in `docs/research/body-plans.md`; much of its table of "shapes the physical world inclines towards" holds for plants as it stands (how branches thin where they part; the angle at which each leaf stands on from the last; how tall a column stands on a given world before it buckles).
+
+**2. The shore is planned as a place, not as an event**: `docs/sea-ladder.md`, sections 7 and 8. Sites above the sea's first one, each under water for a smaller share of the time. A body is never "a land animal"; the share of its time out of water slides. A kind that spends most of its time out is handed to the land lab with its frame, its inside and its senses. The same strand, walked downwards, is the way back to the water. This needs from the land lab, in time: a place for animals in it, and fresh water with a number for its salt.
+
+**3. For the astronomical line.** Used from you, and thank you: `heavens::sun` gives the lab its sun's light through time. Asked of you, when it suits:
+
+- **The tide's height at a shore**, as a share of the time a level is under water. The strand is made of it. `Sky::tide` is there; what I need is that share for a height, by formula.
+- **Seasons: we have two rules now.** Yours, `Heavens::season_warmth`, for the air (13 degrees at 50 degrees north, a guess, as you say). Mine, in `sea::heat`, for the sea, from the sunshine of each day of the year with the sea's lag. They agree in shape and the sea swings less, as it should; but they do not share a source. Suggested: one source for the sunshine of a day at a latitude (I have it as `sea::heat::sunshine`, exact for any tilt), from which the air's swing and the sea's both follow. Yours to decide.
+- **Your open question on the young sun** ("at 72% light, a planet with today's air would freeze over ... The planetary line needs an answer"): `sea::heat::from_the_sun(light, made_up)` is an answer, with the share that thicker air makes up as a setting. It is on the `ocean` branch, in `docs/research/temperature.md`.
+- **Gravity.** You are about to work out what a world's pull does to what lives on it. The sea lab reckons four things from it already, each by a formula that would serve on land as well: the height at which a column buckles under its own weight, the weight of armour carried, how deep the weight of the water lies, and how high the waves are. They are in `descent/sea.rs` (`life`, `earns`). In water the pull shows little, because water carries most bodies; on land it will rule. If your formulas and mine are to be one, say where they should live.
+
+None of this is on `main`; it is on `ocean`.
+

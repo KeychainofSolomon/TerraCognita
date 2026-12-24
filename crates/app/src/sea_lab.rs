@@ -12,7 +12,7 @@ use egui::{
     Color32, Mesh, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, Vec2, epaint::Vertex,
 };
 use glam::Vec3;
-use tc_worldgen::descent::sea::{Being, SITES, Sea, Strike, depth};
+use tc_worldgen::descent::sea::{Being, SITES, Sea, Strike, World, depth, invented};
 use tc_worldgen::flora::Shape;
 use tc_worldgen::sea::body;
 use tc_worldgen::sea::dwellers::{Dweller, Glow};
@@ -26,6 +26,10 @@ struct Shown {
     shape: Shape,
     /// The pictures of its surface and of its blades, plume or flesh.
     wears: [Option<TextureHandle>; 2],
+    /// The how manieth form of its line the shape was grown from, and the
+    /// pictures were made for. A line slides on while it is shown.
+    form: u32,
+    pictured: (Skin, Skin, u32),
 }
 
 pub struct SeaLab {
@@ -39,6 +43,8 @@ pub struct SeaLab {
     shown: HashMap<u32, Shown>,
     turn: f32,
     open: bool,
+    /// The world the next sea is started on.
+    world: World,
 }
 
 impl Default for SeaLab {
@@ -61,6 +67,7 @@ impl Default for SeaLab {
             shown: HashMap::new(),
             turn: 0.0,
             open: ahead.is_some(),
+            world: World::earth(),
         }
     }
 }
@@ -253,9 +260,24 @@ impl SeaLab {
             ui.label("Seed");
             ui.add(egui::TextEdit::singleline(&mut self.seed_text).desired_width(50.0));
             if ui.button("Start again").clicked() {
-                self.sea = Sea::new(self.seed_text.trim().parse().unwrap_or(1));
+                self.sea = Sea::on(self.seed_text.trim().parse().unwrap_or(1), self.world);
                 self.shown.clear();
                 self.page = 0;
+            }
+        });
+        // The world the sea lies on. It takes effect when a sea is started.
+        ui.horizontal(|ui| {
+            ui.label("The world (for the next start):");
+            ui.add(egui::Slider::new(&mut self.world.gravity, 1.0..=30.0).text("pull, m/s²"));
+            ui.add(egui::Slider::new(&mut self.world.star, 0.2..=1.6).text("sun"));
+            ui.add(
+                egui::Slider::new(&mut self.world.reach, 0.1..=1.5).text("how deep its light goes"),
+            );
+            let mut tilt = self.world.tilt.to_degrees();
+            ui.add(egui::Slider::new(&mut tilt, 0.0..=60.0).text("tilt"));
+            self.world.tilt = tilt.to_radians();
+            if ui.button("Earth").clicked() {
+                self.world = World::earth();
             }
         });
         ui.horizontal(|ui| {
@@ -338,6 +360,24 @@ impl SeaLab {
                 }
             });
         self.curves(ui);
+        // What was invented first, and when: the ladder as this sea climbed it.
+        let firsts: Vec<String> = self
+            .sea
+            .firsts
+            .iter()
+            .map(|(bit, at, form)| {
+                let what = invented::ALL
+                    .iter()
+                    .find(|a| a.0 == *bit)
+                    .map_or("", |a| a.1);
+                format!("{at:.0} My: {what} (form {form} of its line)")
+            })
+            .collect();
+        if !firsts.is_empty() {
+            ui.label(
+                RichText::new(format!("First of their kind: {}", firsts.join("  ·  "))).small(),
+            );
+        }
         for (at, text) in self.sea.log.iter().rev().take(6) {
             ui.label(RichText::new(format!("{at:.0} My: {text}")).small());
         }
@@ -359,16 +399,39 @@ impl SeaLab {
         let left = (-deep / 90.0).exp();
         let water = Vec3::new(0.004, 0.010, 0.018) + Vec3::new(0.006, 0.070, 0.105) * left;
         painter.rect_filled(frame, 4.0, screen(water, 1.0));
-        if !self.shown.contains_key(&being.id) && *may_grow > 0 {
-            *may_grow -= 1;
-            let made = Shown {
-                shape: body::grow(d, u64::from(being.id), being.id as usize % body::VARIANTS).full,
-                wears: [
-                    picture(ctx, d.skin, d.traits),
-                    picture(ctx, d.frill, d.frill_traits),
-                ],
-            };
-            self.shown.insert(being.id, made);
+        // A line slides on while it is shown: its shape is grown anew when
+        // it has changed, which is quick; the pictures of its surface only
+        // when it wears another, or after twenty changes.
+        let form = being.c.generation;
+        match self.shown.get_mut(&being.id) {
+            Some(shown) if shown.form != form => {
+                shown.shape =
+                    body::grow(d, u64::from(being.id), being.id as usize % body::VARIANTS).full;
+                shown.form = form;
+                let (skin, frill, since) = shown.pictured;
+                if (skin, frill) != (d.skin, d.frill) || form.abs_diff(since) >= 20 {
+                    shown.wears = [
+                        picture(ctx, d.skin, d.traits),
+                        picture(ctx, d.frill, d.frill_traits),
+                    ];
+                    shown.pictured = (d.skin, d.frill, form);
+                }
+            }
+            None if *may_grow > 0 => {
+                *may_grow -= 1;
+                let made = Shown {
+                    shape: body::grow(d, u64::from(being.id), being.id as usize % body::VARIANTS)
+                        .full,
+                    wears: [
+                        picture(ctx, d.skin, d.traits),
+                        picture(ctx, d.frill, d.frill_traits),
+                    ],
+                    form,
+                    pictured: (d.skin, d.frill, form),
+                };
+                self.shown.insert(being.id, made);
+            }
+            _ => {}
         }
         match self.shown.get(&being.id) {
             Some(shown) => {

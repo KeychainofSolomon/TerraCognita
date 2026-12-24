@@ -1,0 +1,237 @@
+# The ladder of the sea, the shore and the way back
+
+A plan, written by the ocean line on 24 December 2026 before building. The owner: "design systems for allat once you're ready. keep in mind hierarchy of things. they dont happen in isolation." and "no LEAPS".
+
+What is built is said to be built. Everything else on this page is a plan. The science behind it is in `docs/research/body-plans.md`, `movement-and-shore.md`, `aquatic-life.md`, `senses.md` and `temperature.md`.
+
+## 1. The order of things
+
+Nothing here stands alone. Each layer reads only the layers above it, and each rule is one physics for everything it applies to.
+
+| Layer | What it is | Reads | State |
+|---|---|---|---|
+| **1. The world** | Its pull, its sun and the sun's age, its tilt, its ages of warmth and cold | Nothing | Built: `World` in the sea lab, `sea::heat::Ages`, `heavens::sun` |
+| **2. The place** | Light at a depth, warmth and its swing through the year, waves, the weight of the water, how much drifts and falls, how much air the water holds, ice | The world | Built in the lab's strip. In the world itself only the year's mean warmth is read |
+| **3. The body** | Three things together: its **frame** (what is seen), its **inside** (the four elements, not seen), its **doors** (the six senses) | Nothing: these are what is inherited | Frame built. Doors built but not yet on the lab's creatures. Inside: a plan, section 3 |
+| **4. What the body can do** | Stand, breathe, feed, move, strike, withstand, sense. Each is reckoned from layer 3 and layer 2 by physics | Body, place | Standing, breathing, feeding, withstanding waves: built. Moving, striking, sensing: plans, sections 4 to 6 |
+| **5. How it lives** | Its way of feeding; who eats whom | What bodies can do | Built, coarsely: seven ways and a sum of who hunts and who is hunted. Section 6 makes it one chain |
+| **6. Descent** | The three paces: a line slides, a line parts, something new begins slight | How it lives | Built |
+| **7. Between the waters** | The strand, the land, fresh water, and back | All of the above, twice: once for each medium | A plan, sections 7 and 8 |
+
+**One rule for all of it.** A body is never told what it is. It has measures; the place has numbers; what it earns follows. A "fish" is not a kind of thing in the engine: it is what a two-sided body with a stiff rod, muscle in blocks and a flat tail is called once it swims.
+
+## 2. No leaps: what that means on every layer
+
+| Where | The rule | Held by |
+|---|---|---|
+| Measures of a body | At most 6 in a hundred a step | A test, built |
+| Counts | One at a time | A test, built |
+| A new part | Begins as a stub, or as a small copy of a part that is there | A test, built |
+| A new ability | Lets measures leave where they were held; it draws nothing | Built for the frame. To be kept for the inside and for moving |
+| The inside | Each element is a number that slides like any measure | Planned |
+| A new way of feeding | Only if the body can already do what it takes | Built |
+| From water to land | No step: a site that is under water a little less of the time than the last. A body is never "a land animal": it is out of the water for a share of its time, and that share slides | Planned |
+| What is lost | Is gone. A line that comes back to the sea keeps its lungs | Planned |
+
+## 3. The inside of a body: the four elements
+
+The owner: "abstract away organs in creatures; they exist, and they're developed as part of the evolutionary process, however, excepting things like external glands or skin/hide/eyes, not seen", "an abstract internal framework which itself also grows across evolutionary timescales", "see how buddhism treats it ... the framework is paramount and should not be disputed."
+
+The framework is taken as it stands: a body is earth, water, fire and wind, within as without. The engine keeps no list of organs. It keeps **four numbers for the inside of a body, one for each element**, each from 0 to 1, each inherited, each sliding by small steps, each costing upkeep by its size. An organ is what a high number *means*; it is never drawn.
+
+| Element | What it does in the body, by the texts | In the engine | Begins at | What modern science adds |
+|---|---|---|---|---|
+| **Earth** bears | Skin, flesh, sinew, bone, teeth, nails | How much of the body is hard, and how tough its hide: what it can carry, how tall it stands, what a blow does to it, what it strikes with | A film of skin | Skeletons outside or inside; bone that answers to load |
+| **Water** holds together and flows | Blood and all the body's fluids | How far the inside may lie from the outside and still be fed: the size and thickness a body can have | Soaking through, cell to cell | A gut, then vessels, then a heart: each lets a body be thicker |
+| **Fire** warms and ripens | Digestion, the body's warmth, ageing | How much it draws from what it eats, how fast it lives, and at the top whether it keeps its own warmth | Each cell digesting for itself | A gut with two ends; a longer gut for plants; warm blood, which is speed everywhere at the price of much food |
+| **Wind** moves and swells | Breath; the winds through the limbs | Breath taken in, and force and quickness of movement | The beating of hairs on a skin | Gills, then lungs; muscle in sheets, then in blocks; nerves |
+
+**The four hang together, as the texts say**: "founded on the earth, held together by the water element, maintained by the fire element, and spread about by the wind element." In the engine that is a rule, not an ornament:
+
+- No element may run far ahead of the others. Wind (muscle) is worth nothing without water (blood) to feed it and earth (a frame) to pull against. Fire burns only what wind brings in as breath. So each element's worth is capped by the ones it rests on, by formula, and a body is only as able as its weakest element allows.
+- That gives the grades of bodies that the record shows without naming them: cells together (all four near nothing); two layers (a little fire, a little wind); three layers (water rises, and the others can follow).
+
+**What is seen of the inside:** skin or hide (earth at the surface: its pattern is `pattern.rs`), eyes and other doors of the senses, glands that open outwards (venom, slime, ink, light), and what the body does. Nothing else.
+
+**The six doors** stay as they are in `sea/senses.rs`: eye, ear, nose, tongue, body, mind. A door is a part of the body like any other; what it is worth follows from the place (an eye in the dark is worth nothing). They are to be put on the lab's creatures in the same step as the elements.
+
+**What this replaces.** Today the lab has stand-ins for parts of this: `guard` (earth), a rule of thumb for how thick each grade of body may be (water), nothing for fire, flags for wind ("it moves", "it swims"). The inventions of today's list that are really grades of the inside (a front and a back, canals) become what they are: thresholds of the elements.
+
+### Earth at the surface: hides, armour and natural weapons
+
+The owner: "there should be the means for things like for example scales, or ceratinous growths like horns, claws, talons, beaks. these have their own hardness to them ... armour, or natural weapons. such things should have a more mineralised look to them, keep it within scientific bounds"; "armored hide too like in the case of a rhinoceros"; "or the sunfish's qualities".
+
+What covers a body and what it strikes with are the earth element where it shows. Three numbers say what a covering is, and they are not the same thing:
+
+| | What it is | What it is good for | Living examples |
+|---|---|---|---|
+| **Thick** | How deep the hide is | Keeps a wound from what matters; in the sea, a float and a frame as well | The sunfish's layer of jelly under the skin: a quarter of a small fish's weight and nearly half of a large one's. It floats the fish and is what its muscles pull against |
+| **Tough** | How much a blow it soaks up in giving way: fibres, crossed and ordered | Turns a point without breaking; bends with the body | The rhinoceros: skin three times as thick as an animal of its size should have, of straight fibres in an ordered weave. It is the stuff, "rather than just its disproportionate thickness", that makes it armour |
+| **Hard** | How little it gives: horn, lime, glass, and at the top teeth | Spreads a blow, blunts a point; is itself a point or an edge | Scales, shells, plates; horns, claws, beaks, spines |
+
+**Hard stuff comes in grades**, and a line climbs them one at a time:
+
+| Grade | Stuff | Where |
+|---|---|---|
+| 1 | Horn: the body's own fibre, hardened | Claws, beaks, horn, the scales of reptiles, baleen |
+| 2 | The same with lime laid into it | Shells of crabs |
+| 3 | Lime | Shells, corals, the plates of urchins |
+| 4 | Bone and tooth | Skeletons within; teeth |
+| 5 | Glass | The needles of glass sponges |
+| 6 | Tooth tipped with iron | The rasps of some snails and their kin, the hardest things any animal makes |
+
+(This table is from general knowledge and was not checked.) Harder is dearer to lay down, heavier to carry, and more brittle. A grade is a rung: it needs the one before.
+
+**Hard things have their own geometry.** They are laid down from a root and never reshaped. So every one of them is a cone, straight or curving by the same share all along its length: a horn, a claw, a beak, a tusk, a spine, a shell. That is the same spiral as in `docs/research/body-plans.md`, for the same reason.
+
+**The look.** The owner asked for a more mineral look for these, and here it is right: what is hard is drawn with three flat sides and sharp edges, pale and dull beside the flesh it grows from, and it does not sway.
+
+**Built today**, as a first step: an outgrowth of the frame has a hardness that slides like its other measures, in lines that can lay down hard stuff. Hard rods are spines and horns, hard jointed ones claws, hard flat ones plates. They catch nothing any more; they cost more than flesh; and hard points that stand out as far as the body is long halve what is eaten of it. That last number is a stand-in until section 5 is built.
+
+**Not built:** thickness and toughness of the hide as numbers of their own; the grades; scales as a covering of the trunk (the surface patterns for them exist in `pattern.rs`: scutes, flakes); beaks and teeth, which need a mouth that is a part of the frame.
+
+## 4. Moving
+
+One reckoning for every body in every medium. The medium is four numbers: how heavy it is, how sticky, how much of a body's weight it carries, how much air it holds.
+
+| | Sea water | Air | Fresh water |
+|---|---|---|---|
+| Weight carried | Nearly all | None | Nearly all, a little less |
+| What resists | The medium: drag by shape and skin | The ground, and the body's own weight | As the sea |
+
+**In a fluid.** Top speed is where the power of its muscle (wind, by the bulk of the trunk that can serve as muscle, warmer is faster) equals the power that drag takes (the body's wetted surface and its cut across, by its shape, at that speed cubed). Shape is read off the frame: how long for its width, where widest, what sticks out. Skin: hardness roughens it, grooves in the hide undo that. The drive is read off the frame too: a flat tail on a body that bends (a wave), paddles (rings of flat outgrowths), a jet (a hollow body), hairs (the very small).
+
+**On the ground.** Speed by length of leg and how often it swings, up to the pace at which a body of that leg must leave the ground; the pull of the world sets that pace. Weight must be carried: legs under the body, earth in them, by the cut through them against the weight above.
+
+**The hump.** A sprint lasts as long as the store of fuel; a large body needs longer to reach its speed than its store lasts. So top speed is reckoned with both, and the fastest are of middling size, in any medium.
+
+**Turning.** By the surfaces a body can push sideways with. A body of two sides has them; a round one has not. That is to be reckoned, not granted: it is the test of whether two-sidedness earns its keep in the lab.
+
+**What it is for.** Catching, getting away, reaching new ground, and paying less to cover distance. Section 6.
+
+**Rungs** (each needs the one before; each begins slight):
+
+1. Hairs that beat: creeping at a hair's breadth a second. (Founders have it.)
+2. A body that squeezes itself along: muscle in sheets against a skin held taut. Needs a little wind.
+3. A stiff rod along the back: the body bends as a wave and does not shorten. Needs earth along the axis.
+4. Muscle in blocks along the rod: the wave grows strong.
+5. A flat tail; then fins along back and belly to keep from rolling; then paired fins to steer. Rings of the frame, as any outgrowth.
+6. A hide of scales; grooves in them.
+7. A float of gas, to stop sinking. With it comes a depth it cannot go below.
+
+Jointed legs are another ladder from rung 2: a hard coat in pieces, then the same outgrowths with joints.
+
+**How to tell it worked.** A spindle four to five times as long as wide comes out fastest for its bulk, without having been told the number. The fastest of a run are of middling size. A body of two sides out-turns a round one. Speeds lie within what is measured for real animals of that size and warmth.
+
+## 5. Striking and being struck
+
+The owner: "objects and creatures etc should carry a damaging property to them when sufficient velocity leads to them slamming into another creature. spiked vs blunt, etc. serrated ... this is tied up in our physics system, so make sure it's congruent!"
+
+**One rule for anything that hits anything**: a tooth, a claw, a spine sat upon, a tail swung, a falling stone, a body thrown against a rock by a wave.
+
+- **The blow** is the energy the striker brings: half its weight times the square of the speed at which the two meet. The speed is section 4's; a falling thing gets it from the world's pull.
+- **The contact** is how that energy is brought to bear. Four numbers of the striking part, read off the frame and the earth element:
+
+| | What it is | What it does |
+|---|---|---|
+| **Fine** | How small the area at the tip | The smaller, the higher the pressure: it opens skin with a light blow |
+| **Flat** | A blade against a cone | Goes in with less, and cuts when drawn along |
+| **Toothed** | An edge in points | Tears what is tough and stringy, which a smooth edge slides over |
+| **Stout** | How well it stands the blow itself | Fine and flat things snap. A part that breaks does its harm once |
+
+A blunt part is one that is not fine: all of its blow goes in as a shock. That is the only way through armour too hard to pierce, and it needs weight and speed.
+
+- **The target** answers with its earth: how tough its hide, how thick, how hard. Tough hide soaks up energy in giving way; hard armour spreads the blow over its area and turns points aside; thickness keeps a wound from what matters.
+- **The harm** is what is left of the blow after hide and armour, set against the size of the body. It is one number from a scratch to a kill, by degrees. No rule turns on a border.
+- **Glands** that open through a striking part (venom) carry on after the blow: a little harm for a long time. They are seen.
+
+**Why it must be this and nothing simpler**: it is what makes hunting a matter of the two bodies that meet. A spike is worth nothing against a shell and everything against soft flesh; a shell is worth nothing against a hammer; speed makes a light body dangerous. Arms races then run by themselves, and they run down the same ladder for hunter and hunted.
+
+**How to tell it worked.** In seas with piercing hunters, armour rises, and then blunt strikers appear. Spines appear on what is hunted by swallowers. A stone falling on a world of weak pull does less harm than on a heavy one, by the same formula that reckons a bite.
+
+## 6. One chain of food
+
+Today the lab adds up "what hunts" and "what can be eaten" at each site. That becomes a meeting of bodies:
+
+- Whether a hunter **finds** its prey: its doors against the prey's hiding (the place decides which door counts: eyes by day, nose and body in the dark).
+- Whether it **reaches** it: its speed and turning against the prey's (section 4).
+- Whether it **takes** it: its strike against the prey's earth (section 5), and its gape against the prey's size.
+- What it **gets** of it: its fire (digestion) and the prey's bulk.
+
+Each is a share between 0 and 1, by degrees; the four multiplied are what a hunter earns from a kind of prey. A grazer on weed is the same chain with a prey that does not flee. Size then matters as it does in the sea: most hunters take prey a tenth of their own length, because of gape, speed and the worth of the meal, and none of that is written in.
+
+**Diet shapes the body through fire**: a long ripening for plants needs a long gut, and a long gut is bulk, and bulk is drag. That is why a grazer is not built like a hunter, and it follows from sections 3 and 4.
+
+## 7. The strand: from the sea to the land, by degrees
+
+The owner: "fish obviously dont just leap onto land, they might spend time in shallows or w/e for millennia."
+
+**The place.** The lab's strip gets sites above its first one: shallows that are warm, still and short of air; flats that the tide leaves bare for a share of every day; ground wet only by spray and rain. The tide's height comes from the sky (`heavens`: the moons). A site is a number: the share of the time it is under water.
+
+**The body.** Nothing is "amphibious". Every body bears being out of water for a share of its time, and pays or gains by five things there, each from section 3 or 4:
+
+| What the air asks | Which element answers | First use, still in the water |
+|---|---|---|
+| Breath from air | Wind: a gut that takes a gulp of air | Warm, still shallows where the water holds little |
+| A body held up | Earth: stiff fins to prop with, then a frame that carries | Pushing along the bottom among weed |
+| Not drying | Earth at the surface: a hide; slime (a gland) | Lying bare at low tide for an hour |
+| Seeing in air | The eye door: larger, on top of the head | Looking out over the water for prey |
+| Moving without water's push | Section 4, on the ground | Wriggling from pool to pool |
+
+Every one of them pays off first in the water, where the body already lives. None is for the land. That is what the record shows (eyes before limbs, fingers on animals with gills), and it is what keeps this free of leaps: selection never has to reward a thing that is useful only later.
+
+**What draws a line up the strand**: no large hunters there; food washed up; air. **What holds it back**: weight, drying, the young. The young are the last tie: eggs in water hold a line at the shore until it carries water with its eggs.
+
+**Where the lines hand over.** A kind that spends most of its time out of water is given to the land lab with its frame, its inside and its doors, as the notes in `docs/life.md` foresee. The plants went the same way earlier, by the same strand, and the land lab has their ladder (`docs/plant-ladder.md`).
+
+**Order on the ladder** (each begins slight, each needs the one before): air gulped in the gut; fins that prop; a neck (the head turns without the body); eyes on top, larger; fingers in the fin; a frame that carries the belly off the ground; a hide that keeps water in; an egg that carries its own water.
+
+**How to tell it worked.** In no run does a kind's share of time out of water change by more than a step. Breathing air arises before propping, propping before carrying. It takes some tens of millions of years, not one. On a world with no tide it takes far longer or does not happen.
+
+## 8. The way back
+
+The owner: "land life returning to water, fresh or salt."
+
+It needs no rules of its own. It is the same strand walked downwards by a body that brings the land with it:
+
+- It **keeps its lungs**: wind from air, for good. So it must come up, and its dives are as long as its store.
+- It **keeps its warmth**, if it has it: then it needs a thick layer under the hide, and a large body loses less. So those that return grow large, as they have.
+- Its **legs slide into flippers** by section 4: in water a broad short limb earns more than a long thin one. Its body slides into a spindle by the same.
+- Its **bones** grow heavy while it wades (ballast pays where it must stay down) and light again when it swims fast in open water. Earth sliding up and down, as the record shows.
+- **Fresh water or salt** is one more number of the place, and a body's range of salt it bears is inherited, as agreed with the plant line.
+- Its **young**: an egg with its own water must be laid on land. That ties it to the shore until it bears its young alive.
+
+**How to tell it worked.** Lines that return do so by way of the shallows, over millions of years. None regains gills. Those that go furthest are large. Flippers, a spindle and a tail fin come out alike in lines that are not kin.
+
+## 9. The rungs so far, and those missing
+
+Built in the sea lab, each tied to what it needs:
+
+`soaking` → `canals` (a body that pumps) → `a skeleton of glass`
+`soaking` → `polyps that sting` → `colonies` → `a skeleton of lime` or `of horn`; → `algae in the flesh`; → `a bell to swim with`
+`soaking` → `combs that beat`
+`soaking` → `a front and a back` → `tubes` or `a shell` → `a shell that floats`; → `a body of plates` → `legs of water`; → `microbes that feed it`
+weeds: `a holdfast and blades` → `bladders of gas`; → `roots in sand`
+
+Missing, in the order to build them:
+
+| Rung | Needs | Begins as |
+|---|---|---|
+| The four elements in place of the stand-ins | Section 3 | The numbers the founders would have: near nothing |
+| The six doors on the lab's creatures | The elements | A patch of skin that tells light from dark |
+| Moving reckoned | Elements, frame | Section 4, rung 1 |
+| A stiff rod; muscle in blocks; a flat tail | A front and a back; wind; earth | A thread of gristle |
+| A hard coat in pieces; jointed legs | A front and a back; earth | A thicker skin with seams |
+| Striking and withstanding reckoned | Moving | Section 5 |
+| One chain of food | Doors, moving, striking | Section 6 |
+| A float of gas; the weight of the water as a cost of its own | Moving | A pouch of the gut |
+| The strand | Tides from the sky; all of the above | One site that falls dry for an hour |
+| The way back | The land lab's animals | The same strand |
+| The first act: single cells | Nothing | The first cell, the only thing that is fixed |
+
+## 10. What stays wrong until then
+
+- **No fishes.** There is nothing in the lab yet that could make one: no stiff rod, no muscle in blocks, nothing judged by its speed. The bodies that crawl do so on rows of feet, because that is all a front and a back can grow today.
+- **Hunting is a sum, not a meeting.** Section 6.
+- **Gravity shows little** in the sea lab, and rightly: water carries most bodies there. It will show on the strand, in armour that must be carried, and in bone.
+- **The lab's seven ways of feeding are still a list**, and so is its list of inventions. Sections 3 to 6 are what lets both follow from the body.

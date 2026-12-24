@@ -66,14 +66,83 @@ In 800 million years of one sea there were 19,280 slides and 121 new builds. A t
 
 ### What is still wrong with the lab
 
-- **The builds are still a list.** There are some thirty bodies the grower knows, and a line steps from one to the next. Within a build everything slides; between builds there is nothing. A crust that becomes a bush keeps its size but is a bush from one step to the next. The land lab solved this by making a plant a set of measures from which the name of the build is only read off. The sea needs the same: one set of measures for a sea body, with limbs, fins and senses as parts of it. That is the next large piece.
-- **A body that is rebuilt whole still borrows.** What the new build must have and the old one lacked (its surface, where the old one's does not occur on it; the numbers of a jellyfish's bell) is lent by the living kind of that build nearest in size.
+- **The builds are still a list.** *Mended the same day: see "Bodies of the lab's own making" below.*
+- **A body that is rebuilt whole still borrows.** *No body is rebuilt any more.*
 - **Two founders that are not kin, and new crusts from nowhere** when one kingdom dies out. Only the first cell is to be fixed. This waits for the first act.
 - **Sea grass still arises in the sea.** It should come from the land.
 - **Shells came in only 2 of 5 seas in 600 million years.** That may be right for a world or too seldom; nothing says which. How often an invention comes is a number of my choosing, set so that the first ones take some tens of millions of years.
 - **The first inventions still come close together** (four within the first 50 million years in some seas), because at the start every kind is a crust that could invent any of the first things.
 - **Nothing that moves by itself** but jellies and nautilus: no fishes, crabs or worms that crawl.
 - The lab's window was not looked at on this machine.
+
+## Bodies of the lab's own making (24 December, later still)
+
+The owner, on the last weak point of the section above: "figure out ways for the lab to invent shapes you didn't draw ... i think unique body plans may be the biggest thing."
+
+**The builds are no longer a list.** Every kind in the lab now has a frame of its own (`sea/frame.rs`, `docs/research/body-plans.md`): a trunk, rings of outgrowths, a symmetry, budding, a coil. Its measures slide like everything else. What it is called is read off them. An invention no longer hands a line a new body; it lets measures leave where they were held:
+
+| Invention | What it lets the frame do | How it begins |
+|---|---|---|
+| A holdfast and blades | Rise from the rock, bear two rings of blades, branch | One pair of blades no longer than the crust is wide |
+| Canals | Be a cup or a pipe; branch | Nothing changes at first |
+| Polyps that sting | Two rings of arms round a mouth; sides around, from one to twelve; a hollow | Three stubs |
+| Colonies | Bud | Nothing changes at first |
+| A front and a back | Two sides; lie down; pieces; three rings; fins | The same crust, now with two sides |
+| A shell | Coil | Nothing changes at first |
+| A body of plates | Sides again, from two to nine by ones; jointed arms | Nothing changes at first |
+
+**What a body earns follows from its measures and the place, and from nothing else:**
+
+| Pressure | From | What it does to a body |
+|---|---|---|
+| Height | The frame | Reaches food and light above the others |
+| Catching face against bulk | Rings of rods and plumes | Combs more from the water |
+| Lit face against bulk | Blades, and the top of what is low and wide | Takes more light |
+| Skin against bulk | All of it | Soaks more, for what lives by soaking |
+| **Breath** | Bulk against surface; the water's warmth | Warm water holds less air and a warm body needs more: thick bodies smother there first. Thin, flat, hollow or plumed bodies do not. In cold water bodies may be thick |
+| **Its own weight** | Height that stands, the foot, how hard it is, **the world's pull** | A column buckles above a height that goes with the cube root of its stiffness and its foot squared, over its weight in water and the pull |
+| **Waves** | Side face, height, foot; how readily it gives way; **the world's pull** | What is tall on a small foot is torn off in the shallows unless it bends. Waves are higher where the world pulls less |
+| **Armour's weight** | Hardness, **the world's pull** | A cost to what moves, more to what swims, less with chambers of gas |
+| **The weight of the water** | Depth times **the world's pull** | A kind is at home at a pressure, not at a depth |
+| **Light** | The sun's age and brightness, the latitude of the site, ice, cloudy water, how deep that sun's light goes | Weeds and gardens of algae |
+| **Warmth through the year** | The swing of the site, from `sea::heat` | A kind bears so many degrees about its own; bearing more is paid for |
+| Lime | Warmth and depth | Cheap in warm water, dear in cold, dissolving in the deepest |
+| Ice | The site | Scrapes the shallows bare, but for what is small enough to hide |
+| Being small | Height | Multiplies faster; has the cracks and undersides to itself, a third of the ground; is eaten less |
+
+The sun's light over the lab's time is `heavens::sun`'s; the warmth of the year and of the ages is `sea::heat`'s.
+
+### The simple stay
+
+A founder no longer strains the water. It **soaks up what is dissolved, through its skin**, as the first large beings are thought to have done, and only a body with neither mouth nor canals can. So nothing that came later crowds the simple out of their living, and they stay as the stock from which other bodies can still begin.
+
+| After 1,000 million years, five seas | Before | Now |
+|---|---|---|
+| Seas where crusts still live | 1 of 5, one kind | 5 of 5, 3 to 10 kinds |
+| Seas with animals of two sides | 2 of 5 | 5 of 5 |
+| Seas with polyps | 3 of 5 | 5 of 5 |
+
+### What arises
+
+From the leaders of one sea on a world like Earth after 800 million years: columns of five and seven sides with one and two rings of arms, some with algae in their flesh; three-sided mounds; a seven-sided mound that branches as a fan; discs and lumps in pieces that walk on rows of feet and eat mud; plumed grazers a centimetre long; crusts that soak; weeds as crusts with rings of blades, some branching. Elsewhere: cups with crowns of arms, coils with feet. A picture of 48 of them, on three worlds, is made by `cargo run --release --example frames -- sheet.ppm`.
+
+### Measured
+
+Eight tests of the lab pass, among them: the same seed gives the same sea; in three seas of 500 million years, 67,864 slides of length, 1,782 changes of a count and 644 rings born, none a leap; every body can be grown within 720 triangles, and its simple form within 240; 76 of 380 animal kinds give light.
+
+**Told, not shown.** Whether whole seas differ by the world's pull: the eight tallest standing things averaged 0.20 m on a world that pulls 25, 0.09 m at 9.81 and 0.11 m at 2.5, over three seas each. That is chance, not a finding: nearly everything in these seas is under 20 cm, far below what any of these worlds would let it stand. What the pull does to one body is tested instead: a stony column on a foot of 3 cm may stand 6.5 m, 8.8 m and 13.9 m on those three worlds. Likewise cold against warm: animals at home under 10 degrees were not thicker for their kind of body (0.02 against 0.04, on 24 kinds against 236); too few to call, and nearly all are far thinner than breath would let them be. What breath does to one body is tested instead: a crust 12 cm thick, at home in each water, loses 0.047 a step in water of 26 degrees and earns 0.114 in water of 4.
+
+**Hard parts, the first step.** An outgrowth can harden, by small steps, in lines that can lay down hard stuff. After 800 million years, among the 46 leaders of three seas, three bore them: a slug with eight spines, a disc with twelve, and a crust with two horns. They are drawn with three flat sides and pale. Spines halve what eats the body; hard stuff costs to make and weighs. That is all hardness does so far: `docs/sea-ladder.md` says what it is to do.
+
+### What is wrong with it
+
+- **Nothing grows large.** After 600 million years the largest thing is 20 to 70 cm; before the frames it was about a metre. Height pays a little, and everything that comes with it costs. Whether that is right or too mean I cannot say; kelp forests and sea fans do not arise.
+- **Weeds stay crusts with blades.** Stems are allowed to them and do not come.
+- **No fishes, nothing fast, nothing with jointed legs**: there is nothing yet from which they could come. `docs/sea-ladder.md`.
+- **The rule that a mouth ends soaking is a hard one**, chosen so that the simple are never crowded out. Real sponges still soak a little.
+- **Jellies are gone from the lab for now.** What swims is drawn as a body that stands; the bell is not among the frame's measures. The world's own jellies are untouched.
+- **The world does not use any of this.** The planet's sea still has the 133 drawn kinds.
+- All numbers of earning are choices within what the sources allow, and none was fitted to anything measured.
 
 ## Open points
 

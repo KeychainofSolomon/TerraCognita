@@ -116,6 +116,15 @@ The lab's strip had a climate of its own: a slow wave of a degree and a half, an
 - When the sea falls, the shelf narrows. The strip is measured from the shore as it stands, so nothing falls dry; there is less room in the shallows, down to a fifth when the sea has fallen 130 m to the shelf's edge. The first attempt let the shelf fall dry site by site. In a cold age that lasted 250 million years it killed every animal of the shallows again and again, which is not what the record shows: shallow life followed the shore down. It was replaced.
 - Ice ages and hot seas no longer fall from the dice. Impacts and dead water still do. The two buttons in the lab's window still push the warmth by hand.
 
+### More that the sea lab reads since (24 December, evening)
+
+- **The world as settings** (`World`): how hard it pulls, the tilt of its axis, how bright its sun is and how deep that sun's light goes into water, and how old the world was when the lab begins. Earth's are the usual ones; the lab's window has sliders for the rest.
+- **The sun through time**, from the astronomical line's `heavens::sun`: fainter at the start, brighter as the lab runs.
+- **Light by latitude.** The strip runs from the equator to 55 degrees; its far sites get less sunshine through a year, by `sea::heat::sunshine_of_year`.
+- **The swing of the year.** Each site's water swings by what `sea::heat::surface` gives for its latitude on a world of nothing but sea. A kind bears so many degrees about the warmth it is at home in, meets both ends of the swing, and pays for bearing more. So kinds of the far sites become tolerant and kinds of the equator narrow, without a rule that says so.
+- **Breath.** Warm water holds less air and a warm body needs more, so thick bodies smother in warm water first. This is the best-supported cause of the giants of polar seas (`docs/research/movement-and-shore.md`, section 9).
+- **Lime** is cheap to lay down in warm water, dear in cold, and dissolves in the deepest.
+
 ## Weak points
 
 - The currents shift warmth sideways but do not yet flatten the difference between equator and pole; that is folded into two settings.

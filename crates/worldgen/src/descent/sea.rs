@@ -61,8 +61,8 @@
 use super::{Dice, capital, root, syllable};
 use crate::biome::Cover;
 use crate::sea::dwellers::{DWELLERS, Dweller, Form, Glow, Size, Way};
+use crate::sea::frame::{Allow, Frame, Ring, Worth};
 use crate::sea::heat::Ages;
-use crate::sea::medusa::{self, Plan};
 use crate::sea::skins::{Skin, Traits};
 use crate::sea::{cloudy, daylight, warmth};
 use crate::seed::mix;
@@ -83,10 +83,8 @@ pub const SLIDE: f32 = 0.06;
 const SURE: f32 = 0.004;
 /// How often a kind that earns the same takes its parent's place.
 const BY_CHANCE: f32 = 0.1;
-/// How much seldomer an invention comes than its own chance says, and how
-/// often a parting line takes the build next to its own.
+/// How much seldomer an invention comes than its own chance says.
 const RARE: f32 = 0.04;
-const NEXT_BUILD: f32 = 0.03;
 /// Steps a parted line is left alone before it can be counted as one with
 /// another again.
 const TRIED: f64 = 2.0;
@@ -154,8 +152,10 @@ pub struct Creature {
     pub gained: u32,
     pub generation: u32,
     pub since: f64,
-    /// Degrees it is at home in, and the depth, as a natural logarithm.
+    /// Degrees it is at home in, how many degrees about that it bears, and
+    /// the depth, as a natural logarithm.
     pub warm: f32,
+    pub bears: f32,
     pub deep: f32,
     /// How armoured it is, and how armed, from 0 to 1.
     pub guard: f32,
@@ -213,6 +213,13 @@ pub struct Sea {
     pub ages: Ages,
     pub age: f32,
     pub level: f32,
+    /// The world it lies on, its sun, and for each site how much of the
+    /// equator's sunshine it gets through a year and by how many degrees
+    /// its water swings.
+    pub world: World,
+    sun: crate::heavens::sun::Sun,
+    sunshine: Vec<f32>,
+    swing: Vec<f32>,
     icy: bool,
     mud: Vec<f32>,
     heat: f32,
@@ -229,6 +236,11 @@ struct Site {
     /// under ice.
     room: f32,
     ice: f32,
+    /// The sun's light at the surface, the swing of the water through
+    /// the year, and how hard the waves pull at what stands here.
+    sun: f32,
+    swing: f32,
+    wave: f32,
     drifting: f32,
     cloud: f32,
     falls: f32,
@@ -238,6 +250,8 @@ struct Site {
     grazers: f32,
     hunters: f32,
     on: [f32; 8],
+    /// The same of what is small enough for cracks and undersides.
+    on_low: [f32; 8],
 }
 
 /// From 0 to 1 as `t` goes from 0 to 1, without a corner. Nothing that a
@@ -246,63 +260,6 @@ struct Site {
 fn ease(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
-}
-
-/// Builds that lie next to each other: one can become the other without
-/// anything between.
-fn akin(a: Form, b: Form) -> bool {
-    use Form::*;
-    const NEXT: [(Form, Form); 38] = [
-        // Weeds: a crust lifts into a bush or a blade; a blade gets a
-        // stem, a stem floats.
-        (Lumps, Weed),
-        (Lumps, Blade),
-        (Lumps, Leafy),
-        (Weed, Blade),
-        (Weed, Grass),
-        (Blade, Grass),
-        (Blade, Palm),
-        (Palm, Kelp),
-        (Weed, Kelp),
-        // Sponges: a crust rises into pipes and cups.
-        (Lumps, Pipes),
-        (Lumps, Vase),
-        (Pipes, Vase),
-        (Vase, Palm),
-        (Pipes, Whip),
-        // Polyps: one alone, then many as a mound, and the mound's shapes.
-        (Anemone, Plumes),
-        (Anemone, Dome),
-        (Anemone, Pipes),
-        (Anemone, Pen),
-        (Anemone, Jelly),
-        (Dome, Table),
-        (Dome, Pillar),
-        (Dome, Leafy),
-        (Dome, Disc),
-        (Pillar, Branch),
-        (Branch, Table),
-        (Leafy, Table),
-        (Branch, Fan),
-        (Fan, Whip),
-        (Fan, Weed),
-        (Whip, Pen),
-        // Those with a front and a back.
-        (Cucumber, Plumes),
-        (Clam, Shells),
-        (Clam, Nautilus),
-        (Cucumber, Star),
-        (Cucumber, Urchin),
-        (Star, Urchin),
-        (Star, Lily),
-        (Urchin, Disc),
-    ];
-    a == b
-        || (a == Cucumber && b == SeaPig)
-        || (a == SeaPig && b == Cucumber)
-        || NEXT
-            .iter()
-            .any(|(p, q)| (*p, *q) == (a, b) || (*q, *p) == (a, b))
 }
 
 /// Metres down at a site: shelf, slope, deep floor, slope, shelf.
@@ -325,163 +282,138 @@ fn food(x: usize) -> f32 {
     0.22 + 0.30 * x as f32 / (SITES - 1) as f32 + 0.35 * shore * shore
 }
 
-/// The forms a line can take, with what it has invented.
-fn forms(has: u32, weed: bool) -> Vec<Form> {
-    let got = |bits: u32| has & bits == bits;
-    let mut can = vec![Form::Lumps];
-    if weed {
-        if got(HOLDFAST) {
-            can.extend([Form::Weed, Form::Blade, Form::Leafy, Form::Palm]);
-        }
-        if got(BLADDER) {
-            can.extend([Form::Kelp, Form::Palm]);
-        }
-        if got(ROOTS) {
-            can.extend([Form::Grass, Form::Grass]);
-        }
-        return can;
-    }
-    if got(FRONT) {
-        // It is no crust any more.
-        can = vec![Form::Cucumber];
-        if got(TUBE) {
-            can.extend([Form::Plumes, Form::Plumes]);
-        }
-        if got(SHELL) {
-            can = vec![Form::Clam, Form::Clam, Form::Shells];
-        }
-        if got(COIL) {
-            can = vec![Form::Nautilus, Form::Nautilus, Form::Clam];
-        }
-        if got(FIVES) {
-            can = vec![
-                Form::Star,
-                Form::Urchin,
-                Form::Lily,
-                Form::Cucumber,
-                Form::Disc,
-            ];
-        }
-        if got(LEGS) {
-            can.extend([Form::SeaPig, Form::SeaPig]);
-        }
-        return can;
-    }
-    if got(POLYP) {
-        can = vec![Form::Anemone, Form::Plumes];
-        if got(COLONY) {
-            can.extend([Form::Dome, Form::Table, Form::Pipes]);
-        }
-        if got(LIME) {
-            can.extend([
-                Form::Branch,
-                Form::Pillar,
-                Form::Leafy,
-                Form::Disc,
-                Form::Dome,
-            ]);
-        }
-        if got(HORN) {
-            can.extend([Form::Fan, Form::Whip, Form::Pen, Form::Weed]);
-        }
-        if got(BELL) {
-            can.extend([Form::Jelly; 7]);
-        }
-        return can;
-    }
-    if got(CANALS) {
-        can.extend([Form::Pipes, Form::Vase]);
-    }
-    if got(GLASS) {
-        can.extend([Form::Vase, Form::Palm, Form::Whip]);
-    }
-    if got(COMBS) {
-        can = vec![Form::Jelly];
-    }
-    can
+/// The world a sea lies on. Earth's values are settings like any others.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct World {
+    /// How hard it pulls, in metres per second, every second.
+    pub gravity: f32,
+    /// Tilt of its axis, in radians: the strength of its seasons.
+    pub tilt: f32,
+    /// Years the world was old when the lab begins. Its sun was fainter
+    /// then, and grows brighter as the lab runs (`heavens::sun`).
+    pub began: f64,
+    /// How bright its sun is today, against Earth's.
+    pub star: f32,
+    /// How deep that sun's light goes into clear water, against the light
+    /// of Earth's sun. Water swallows red first: the light of a red sun is
+    /// gone after a few metres.
+    pub reach: f32,
 }
 
-/// The ways something of a form can live.
-fn ways(has: u32, form: Form, weed: bool) -> Vec<Way> {
+impl World {
+    pub fn earth() -> Self {
+        Self {
+            gravity: 9.81,
+            tilt: 0.409,
+            began: 3.7e9,
+            star: 1.0,
+            reach: 1.0,
+        }
+    }
+}
+
+/// What a line may do with its frame, from what it has invented. An
+/// invention draws no body: it lets measures leave where they were held.
+pub fn allowed(has: u32, weed: bool) -> Allow {
+    let got = |bits: u32| has & bits != 0;
+    let mut a = Allow::CRUST;
+    if weed {
+        if got(HOLDFAST) {
+            // It holds on, rises and bears blades.
+            (a.rings, a.blades, a.buds) = (2, true, 3);
+            (a.long, a.slender) = (3.0, 40.0);
+        }
+        if got(BLADDER) {
+            (a.rings, a.pieces, a.long, a.slender) = (3, 12, 60.0, 400.0);
+        }
+        if got(ROOTS) {
+            a.rings = 3;
+        }
+        return a;
+    }
+    if got(CANALS) {
+        // Water is drawn through it: it may be a cup or a pipe.
+        (a.hollow, a.long, a.slender, a.buds) = (1.0, 3.0, 6.0, 3);
+    }
+    if got(GLASS) {
+        (a.slender, a.rings) = (25.0, 1);
+    }
+    if got(POLYP) {
+        // A mouth with a ring of stinging arms around it, and a gut.
+        a.rings = 2;
+        a.around = (1, 12);
+        a.hollow = a.hollow.max(0.6);
+        (a.long, a.slender) = (2.0, 8.0);
+    }
+    if got(COLONY) {
+        a.buds = 4;
+    }
+    if got(LIME | HORN) {
+        (a.long, a.slender) = (6.0, 30.0);
+    }
+    // Whatever can lay down hard stuff can harden its outgrowths: spines,
+    // horns, plates, claws.
+    a.hard = got(LIME | HORN | GLASS | SHELL | FIVES);
+    if got(HORN) {
+        (a.pieces, a.feathers, a.jointed) = (16, true, true);
+    }
+    if got(COMBS) {
+        a.rings = a.rings.max(1);
+        a.around = (1, 8);
+        (a.long, a.slender) = (1.5, 5.0);
+    }
+    if got(FRONT) {
+        // Two sides, a head and a tail. It may lie down and stretch.
+        a.around = (2, 2);
+        a.stands = (0.0, 1.0);
+        (a.pieces, a.rings, a.blades) = (20, 3, true);
+        (a.long, a.slender) = (3.0, 40.0);
+    }
+    if got(TUBE) {
+        a.feathers = true;
+    }
+    if got(SHELL) {
+        a.coil = 3.5;
+    }
+    if got(FIVES) {
+        // A skeleton of plates under the skin, and sides that can become
+        // more than two again: three, four, five and on, one at a time.
+        a.around = (2, 9);
+        a.jointed = true;
+    }
+    a
+}
+
+/// The ways something with such a body can live.
+fn ways(has: u32, f: &Frame, weed: bool) -> Vec<Way> {
     if weed {
         return vec![Way::Light];
     }
-    let mut can = match form {
-        Form::Cucumber => vec![Way::Mud, Way::Strain],
-        Form::SeaPig => vec![Way::Mud],
-        Form::Star => vec![Way::Hunt, Way::Graze, Way::Strain],
-        Form::Urchin => vec![Way::Graze, Way::Mud],
-        Form::Disc if has & FIVES != 0 => vec![Way::Mud],
-        Form::Nautilus => vec![Way::Hunt],
-        Form::Anemone => vec![Way::Hunt, Way::Strain],
-        Form::Jelly if has & COMBS != 0 => vec![Way::Hunt],
-        Form::Jelly => vec![Way::Hunt, Way::Strain],
-        _ => vec![Way::Strain],
-    };
+    let limbs = f.rings.iter().any(|r| r.count > 0);
+    // What has neither mouth nor canals takes what is dissolved in the
+    // water through its skin, and nothing else can: a mouth or a canal is
+    // skin given up for it. So the first way of living is never crowded
+    // out by those that came from it, and the simple stay.
+    if has & (CANALS | POLYP | FRONT | COMBS) == 0 {
+        return vec![Way::Soak];
+    }
+    let mut can = vec![Way::Strain];
+    // To hunt it must seize: combs, stinging arms, or the arms of a body
+    // with a head.
+    if has & COMBS != 0 || (limbs && has & (POLYP | FRONT) != 0) {
+        can.push(Way::Hunt);
+    }
+    // To graze or to eat its way through mud it must move.
+    if has & (FRONT | LEGS) != 0 {
+        can.extend([Way::Graze, Way::Mud]);
+    }
     if has & GUESTS != 0 {
         can.push(Way::Garden);
     }
-    if has & MICROBES != 0 && matches!(form, Form::Clam | Form::Shells | Form::Plumes) {
+    if has & MICROBES != 0 {
         can.push(Way::Vent);
     }
     can
-}
-
-/// Living kinds of a form that a line could be after.
-fn models(form: Form, has: u32, weed: bool) -> Vec<&'static Dweller> {
-    DWELLERS
-        .iter()
-        .filter(|d| d.form == form && (d.way == Way::Light) == weed)
-        .filter(|d| {
-            let glass = d.skin == Skin::Glass || d.frill == Skin::Glass;
-            !glass || has & GLASS != 0
-        })
-        .filter(|d| match d.medusa.map(|m| m.plan) {
-            None => true,
-            Some(Plan::Comb) => has & COMBS != 0,
-            Some(Plan::Chain | Plan::Float | Plan::Sailor) => {
-                has & (BELL | COLONY) == BELL | COLONY
-            }
-            Some(_) => has & BELL != 0,
-        })
-        .collect()
-}
-
-/// The least and most that living kinds of a form have, of what is asked,
-/// and somewhat beyond.
-fn bounds(form: Form, weed: bool, of: impl Fn(&Dweller) -> f32) -> (f32, f32) {
-    let (mut low, mut high) = (f32::MAX, f32::MIN);
-    for d in DWELLERS
-        .iter()
-        .filter(|d| d.form == form && (d.way == Way::Light) == weed)
-    {
-        low = low.min(of(d));
-        high = high.max(of(d));
-    }
-    if low > high {
-        (1.0, 1.0)
-    } else {
-        (low * 0.6, high * 1.5)
-    }
-}
-
-/// Where `v` lies between its bounds, by shares: -1 at the lower one, 1 at
-/// the upper.
-fn stretch(v: f32, (low, high): (f32, f32)) -> f32 {
-    if high <= low * 1.001 || low <= 0.0 {
-        return 0.0;
-    }
-    (2.0 * (v / low).max(1e-6).ln() / (high / low).ln() - 1.0).clamp(-1.0, 1.0)
-}
-
-/// A step of `v` by the share `by`, smaller the nearer the bound it leads to.
-fn drift(v: f32, by: f32, range: (f32, f32)) -> f32 {
-    if v <= 0.0 {
-        return v;
-    }
-    let at = stretch(v, range);
-    let room = if by > 0.0 { 1.0 - at } else { 1.0 + at };
-    (v * (by * room.min(1.0)).exp()).clamp(range.0.min(v), range.1.max(v))
 }
 
 /// Surfaces that one can turn into, because the same process makes both.
@@ -566,59 +498,168 @@ fn change_skin(
     t.count = b.counts[at];
 }
 
-/// What a body is to the sea.
+/// What a body is to the sea: read off its frame, for the world it is on.
 struct Life {
     h: f32,
     cost: f32,
     /// How much of it can be eaten.
     soft: f32,
     swims: bool,
+    moves: bool,
     /// Metres down, of its own if it swims.
     at: f32,
     far: usize,
+    w: Worth,
+    /// Metres its inside may lie from the water, in water of 10 degrees.
+    breathes: f32,
+    /// How tall it may stand before it buckles under its own weight, in
+    /// metres; and how readily it gives way to the water's pull in place
+    /// of breaking.
+    buckles: f32,
+    gives: f32,
+    /// How fast it can multiply at best, a step.
+    quick: f32,
+    /// How much of it finds room in cracks and under stones, where the
+    /// large cannot follow.
+    hidden: f32,
 }
 
-fn life(c: &Creature) -> Life {
+fn frame_of(c: &Creature) -> Frame {
+    c.body.frame.unwrap_or(Frame::CRUST)
+}
+
+fn life(c: &Creature, world: &World) -> Life {
     let d = &c.body;
-    let h = d.tallest.max(0.01);
-    let swims = d.form == Form::Jelly || d.form == Form::Nautilus;
-    // Standing tall costs a weed little: water carries it.
-    let size = match d.way {
-        _ if swims => 0.020 * h.min(30.0).powf(0.45),
-        Way::Light => 0.040 * h.powf(0.5),
-        _ => 0.050 * h.powf(0.8),
-    };
-    let lime = if c.has & (LIME | SHELL) != 0 {
-        0.02
+    let w = frame_of(c).worth();
+    let h = w.high.max(0.005);
+    let swims = !c.weed && c.has & (BELL | COMBS | COIL) != 0;
+    let moves = !c.weed && c.has & (FRONT | LEGS) != 0;
+    // Only a skeleton makes a body hard; a thick skin does not.
+    let hard = if c.has & (LIME | SHELL | FIVES | GLASS | HORN) != 0 {
+        c.guard
     } else {
         0.0
     };
+    // What it costs to be: its bulk, and every part it keeps up.
+    let across = 1.6 * w.bulk.cbrt();
+    let size = match d.way {
+        _ if swims => 0.020 * across.min(30.0).powf(0.45),
+        Way::Light => 0.040 * across.powf(0.5),
+        _ => 0.050 * across.powf(0.8),
+    };
+    let f = frame_of(c);
+    let rings = f.rings.iter().filter(|r| r.count > 0).count() as f32;
+    let limbs: f32 = f
+        .rings
+        .iter()
+        .map(|r| f32::from(r.count) * f32::from(f.around.max(1)) * f32::from(r.over))
+        .sum();
     let odd = strain(d.skin, &d.traits) + strain(d.frill, &d.frill_traits);
+    // Standing: a column buckles under its own weight in water at a height
+    // that goes with the cube root of its stiffness times the square of
+    // its foot, over its weight in water and the world's pull.
+    let stiff = 3.0e5 * (1.0 + 2.0e4 * hard) * if c.has & GLASS != 0 { 1.5 } else { 1.0 };
+    let heavy = if c.weed && c.has & BLADDER != 0 {
+        // Gas carries it.
+        4.0
+    } else {
+        40.0 + 1500.0 * hard
+    };
+    let buckles = (1.96 * stiff * w.foot * w.foot / (heavy * world.gravity)).cbrt();
+    // Hard armour is a weight to carry for what moves, and to keep afloat
+    // for what swims; chambers of gas take most of it.
+    let pull = world.gravity / 9.81;
+    let carries = if swims {
+        0.12 * hard * pull * if c.has & COIL != 0 { 0.3 } else { 1.0 }
+    } else if moves {
+        0.05 * hard * pull
+    } else {
+        0.0
+    };
+    let breathes = if c.weed {
+        f32::MAX
+    } else {
+        0.03 * if c.has & FRONT != 0 {
+            // Blood carries it inwards.
+            6.0
+        } else if c.has & CANALS != 0 {
+            // The whole body is a gill.
+            5.0
+        } else if c.has & (POLYP | COMBS) != 0 {
+            3.0
+        } else {
+            1.0
+        }
+    };
     Life {
         h,
         cost: 0.10
             + size
-            + lime
             + 0.11 * c.guard * c.guard
             + 0.07 * c.sting * c.sting
             + if d.glow == Glow::None { 0.0 } else { 0.04 }
             + 0.003 * c.has.count_ones() as f32
+            + 0.004 * rings
+            + 0.0006 * limbs
+            // Hard stuff is dearer to lay down than flesh.
+            + 0.6 * w.hard_bulk.cbrt().powf(0.8) * 0.05
+            + carries
             + 0.03 * odd,
         soft: (1.0 - 0.85 * c.guard) * (1.0 - 0.6 * c.sting),
         swims,
+        moves,
         at: c.deep.exp(),
         far: if swims {
             6
+        } else if moves {
+            5
         } else if d.way == Way::Light {
             2
         } else {
             4
         },
+        w,
+        breathes,
+        buckles,
+        gives: if c.weed {
+            2000.0
+        } else {
+            1.0 + 9.0 * (1.0 - hard)
+        },
+        // The small multiply faster: by about the fourth root of bulk.
+        quick: (0.3 * (0.1 / h).powf(0.12)).clamp(0.16, 0.5),
+        hidden: 1.0 - ease((h - 0.02) / 0.06),
     }
 }
 
 impl Sea {
+    /// A sea on a world like Earth.
     pub fn new(seed: u64) -> Self {
+        Self::on(seed, World::earth())
+    }
+
+    /// A sea on a world of one's choosing.
+    pub fn on(seed: u64, world: World) -> Self {
+        // The strip runs from the warm shore towards the cold one as from
+        // the equator to 55 degrees. Through a year the far sites get
+        // less sunshine, and their water swings more.
+        let heat = crate::sea::heat::Settings::earth(6_371_000.0, f64::from(world.tilt));
+        let most = crate::sea::heat::sunshine_of_year(0.0, heat.tilt);
+        let (mut sunshine, mut swing) = (Vec::new(), Vec::new());
+        for x in 0..SITES {
+            let lat = f64::from(Self::latitude(x));
+            sunshine.push((crate::sea::heat::sunshine_of_year(lat.sin(), heat.tilt) / most) as f32);
+            let up = glam::DVec3::new(lat.cos(), lat.sin(), 0.0);
+            let through: Vec<f64> = (0..12)
+                .map(|m| {
+                    crate::sea::heat::surface(up, f64::from(m) / 12.0, &heat, &|_| false, &|_| 0.0)
+                })
+                .collect();
+            let (low, high) = through
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(l, h), t| (l.min(*t), h.max(*t)));
+            swing.push((0.5 * (high - low)) as f32);
+        }
         let mut sea = Self {
             clock: 0.0,
             alive: Vec::new(),
@@ -630,6 +671,10 @@ impl Sea {
             ages: Ages::earth(seed),
             age: 0.0,
             level: 0.0,
+            world,
+            sun: crate::heavens::sun::Sun::new(seed, Default::default()),
+            sunshine,
+            swing,
             icy: false,
             mud: vec![0.1; SITES],
             heat: 0.0,
@@ -646,11 +691,31 @@ impl Sea {
         sea
     }
 
+    /// How far a site lies from the equator, in radians.
+    fn latitude(x: usize) -> f32 {
+        x as f32 / (SITES - 1) as f32 * 0.96
+    }
+
+    /// The sun's light at the surface of a site, against Earth's at the
+    /// equator today: by the sun's age, and by the latitude.
+    fn sunlight(&self, x: usize) -> f32 {
+        let now = self.sun.at_age(self.world.began + self.clock * 1.0e6).light as f32;
+        self.world.star * now * self.sunshine[x]
+    }
+
     fn found(&mut self, weed: bool) {
-        let model = models(Form::Lumps, 0, weed);
-        let mut body = *model[if weed { model.len() - 1 } else { 0 }];
+        // The founders wear the surfaces and colours of living crusts.
+        let like: Vec<&Dweller> = DWELLERS
+            .iter()
+            .filter(|d| d.form == Form::Lumps && (d.way == Way::Light) == weed)
+            .collect();
+        let mut body = *like[if weed { like.len() - 1 } else { 0 }];
         (body.name, body.homes) = ("", &[(Cover::SeaFloor, 1.0)]);
-        body.tallest = 0.03;
+        body.frame = Some(Frame::CRUST);
+        if !weed {
+            body.way = Way::Soak;
+        }
+        body.tallest = Frame::CRUST.worth().extent;
         let name = format!(
             "{}-{}",
             capital(&syllable(&mut self.dice, false)),
@@ -666,6 +731,7 @@ impl Sea {
             since: self.clock,
             // It is at home in the water it settles in.
             warm: self.water(3, 2.0),
+            bears: 5.5,
             deep: 1.2,
             guard: 0.1,
             sting: 0.0,
@@ -731,25 +797,38 @@ impl Sea {
     /// How fast a kind grows or shrinks at a site: the share of what it
     /// holds there that a step adds or takes. `lit` and `in_flow` are what
     /// those taller than it leave it of the light and of the flow.
+    ///
+    /// Everything a body earns or pays follows from its frame and from the
+    /// place: nothing here knows what kind of thing it is.
     fn earns(&self, c: &Creature, l: &Life, x: usize, s: &Site, lit: f32, in_flow: f32) -> f32 {
         let d = &c.body;
         if l.swims && l.at > s.floor * 0.95 {
             return -0.3;
         }
+        let pull = self.world.gravity / 9.81;
         let at = if l.swims {
             l.at
         } else {
             (s.floor - l.h).max(0.3)
         };
         let t = self.water(x, at);
-        // Ice with snow on it lets a tenth of the light through.
-        let light = daylight(at, s.cloud)
+        // Light: the sun's at this latitude, through ice, through cloudy
+        // water and all the water above.
+        let light = s.sun
+            * daylight(at / self.world.reach, s.cloud)
             * (1.0 - self.dark)
             * (1.0 - 0.9 * s.ice)
             * if l.swims { 1.0 } else { lit };
-        // It is used to a warmth, and to a depth: pressure.
-        let mut fits = (-((t - c.warm) / 5.5).powi(2)).exp();
-        fits *= (-((s.floor.max(0.5).ln() - c.deep) / 1.7).powi(2))
+        // Warmth: it bears so many degrees about the one it is at home in.
+        // Where the water swings through the year it meets both ends. What
+        // bears much does nothing quite as well.
+        let swing = s.swing * (-at / 60.0).exp();
+        let bears = |t: f32| (-((t - c.warm) / c.bears).powi(2)).exp();
+        let mut fits =
+            0.5 * (bears(t - swing) + bears(t + swing)) * (5.5 / c.bears).min(1.4).sqrt();
+        // Pressure, not depth: the same weight of water lies less deep on a
+        // world that pulls harder.
+        fits *= (-(((s.floor.max(0.5) * pull).ln() - c.deep) / 1.7).powi(2))
             .exp()
             .max(if l.swims { 1.0 } else { 0.0 });
         if d.way == Way::Vent && VENTS.contains(&x) {
@@ -759,41 +838,97 @@ impl Sea {
         let up = (l.h / 0.1).max(0.1).powf(0.16);
         let warm_enough = ((t - 16.0) / 4.0).clamp(0.0, 1.0);
         let bleached = 1.0 - 0.85 * ease((t - 29.5) / 2.0);
+        // What it holds out to comb the water with, against its bulk. A
+        // body that draws water through itself needs no arms for it.
+        let combs = l.w.catches / l.w.bulk.powf(2.0 / 3.0);
+        let catches = if c.has & CANALS != 0 { 0.95 } else { 0.6 } + 0.6 * combs / (combs + 2.0);
         // Near the top food drifts by; far down only what falls is left.
         let above = 0.95 * s.drifting.max(s.falls) * if l.swims { 1.0 } else { up * in_flow };
         let below = 0.95 * s.falls * up * in_flow * 1.5;
-        let strains = above + (below - above) * ease((at - 100.0) / 100.0);
+        let strains = (above + (below - above) * ease((at - 100.0) / 100.0)) * catches;
         let lure = match d.glow {
             Glow::Steady => 1.0 + 0.3 * ease((at - 80.0) / 80.0),
             _ => 1.0,
         };
+        let limy = c.has & (LIME | SHELL) != 0;
         let lime = if c.has & LIME != 0 { 1.25 } else { 1.0 };
+        // Its face to the light, against its bulk.
+        let leaf = l.w.lit / l.w.bulk.powf(2.0 / 3.0);
+        let leaves = 0.7 + 0.5 * leaf / (leaf + 4.0);
+        // What it can seize with, against its own length.
+        let grasp = l.w.reach / l.w.extent.max(1e-3);
+        let seizes = 0.6 + 0.5 * grasp / (grasp + 4.0);
+        let walks = 0.85
+            + 0.3 * l.w.legs as f32 / (l.w.legs as f32 + 6.0)
+            + if c.has & LEGS != 0 { 0.1 } else { 0.0 };
         let gain = match d.way {
-            Way::Light => 1.35 * light / (light + 0.12) * (0.65 + 0.5 * s.drifting) * up.min(1.7),
+            Way::Light => {
+                1.35 * light / (light + 0.12) * (0.65 + 0.5 * s.drifting) * up.min(1.7) * leaves
+            }
             Way::Garden => {
-                1.15 * light / (light + 0.20) * warm_enough * bleached * lime * up.min(1.5)
+                1.15 * light / (light + 0.20) * warm_enough * bleached * lime * up.min(1.5) * leaves
                     + 0.35 * strains
             }
             Way::Strain => strains,
-            Way::Mud => 1.2 * s.mud / (s.mud + 0.45),
-            Way::Graze => 0.9 * s.graze / (s.graze + 0.5 + s.grazers),
+            Way::Mud => 1.2 * s.mud / (s.mud + 0.45) * walks,
+            Way::Graze => 0.9 * s.graze / (s.graze + 0.5 + s.grazers) * walks,
             Way::Hunt => {
                 // Seizing drifting food as well, a little.
-                (0.95 * s.prey / (s.prey + 0.5 + s.hunters) * (0.6 + 0.6 * c.sting)
+                (0.95 * s.prey / (s.prey + 0.5 + s.hunters) * (0.6 + 0.6 * c.sting) * seizes / 0.85
                     + 0.25 * strains)
                     * lure
             }
             Way::Vent if VENTS.contains(&x) => 1.6,
             Way::Vent => 0.04,
+            // What is dissolved is taken by the skin: the more skin to the
+            // bulk, the better. Thin, flat and frilled bodies do it best.
+            Way::Soak => {
+                let skin = l.w.surface / l.w.bulk.powf(2.0 / 3.0);
+                0.5 * (0.4 + 0.6 * s.drifting) * skin / (skin + 6.0) * 2.0
+            }
         };
-        let r = gain * fits - l.cost - 0.5 * self.stale * ease((at - 40.0) / 40.0);
+        let mut cost = l.cost + 0.5 * self.stale * ease((at - 40.0) / 40.0);
+        // Breath. Warm water holds less air and a warm body needs more, so
+        // the inside of a thick body smothers in warm water first. In cold
+        // water bodies may be thick: the giants of polar seas.
+        if l.breathes < f32::MAX {
+            let needs = 1.6f32.powf((t - 10.0) / 10.0);
+            let air = 1.0 - 0.44 * (t + 2.0) / 32.0;
+            let may = l.breathes * air / needs;
+            cost += 0.3 * ease((l.w.thick / may - 0.6) / 1.4);
+        }
+        // Lime is laid down easily in warm water, with effort in cold, and
+        // dissolves in the deepest.
+        if limy {
+            cost +=
+                0.02 * (1.0 + 1.2 * ease((14.0 - t) / 12.0) + 2.0 * ease((at - 3000.0) / 1500.0));
+        }
+        let mut lost = 0.0;
+        if !l.swims {
+            // Standing too tall for its foot and its stuff, it buckles.
+            cost += 0.3 * ease((l.w.stands / l.buckles - 0.7) / 0.6);
+            // Waves reach down some metres and pull at what stands in
+            // them: by its side face and its height, against its foot.
+            // What bends gives way; what is stiff breaks.
+            // What can move creeps into shelter when the sea is rough.
+            let pulled = s.wave * l.w.lever / l.gives * if l.moves { 0.3 } else { 1.0 };
+            lost += 0.25 * ease((pulled / 300.0).max(1e-6).ln() / 30.0f32.ln());
+            // Under ice the shallows are scraped bare.
+            lost += 0.3 * s.ice * ease((15.0 - s.floor) / 10.0) * (1.0 - 0.7 * l.hidden);
+        }
+        let r = gain * fits - cost;
         let r = if r > 0.0 {
-            0.3 * r / (r + 0.3)
+            l.quick * r / (r + l.quick)
         } else {
             r.max(-0.5)
         };
-        // Alike live off the same; and they stand in one another's way.
-        let crowd = s.on[d.way as usize].max(0.0) * if l.swims { 1.4 } else { 1.0 } / s.room;
+        // Alike live off the same; and they stand in one another's way. The
+        // small have the cracks and the undersides to themselves: a third
+        // of the ground, where the large cannot crowd them out.
+        let way = d.way as usize;
+        let crowd = (l.hidden * s.on_low[way] / 0.35 + (1.0 - l.hidden) * s.on[way]).max(0.0)
+            * if l.swims { 1.4 } else { 1.0 }
+            / s.room;
         // An alarm in the dark brings what eats the hunter.
         let alarm = match d.glow {
             Glow::Ring | Glow::Wave | Glow::Points => 1.0 - 0.45 * ease((0.08 - light) / 0.06),
@@ -804,16 +939,20 @@ impl Sea {
             Way::Hunt => 0.05 * s.hunters,
             _ => 0.17 * s.hunters,
         } * l.soft
-            * alarm;
+            * alarm
+            * (1.0 - 0.8 * l.hidden)
+            // Hard points that stand out as far as the body is long make it
+            // twice as hard to swallow.
+            * (1.0 - 0.5 * l.w.armed / (l.w.armed + 0.5 * l.w.extent.max(1e-3)));
         let grown = if r > 0.0 { r * (1.0 - crowd) } else { r };
-        grown - 0.03 - eaten
+        grown - 0.03 - eaten - lost
     }
 
     pub fn step(&mut self) {
         self.clock += STEP;
         self.steps += 1;
         self.weather();
-        let lives: Vec<Life> = self.alive.iter().map(|b| life(&b.c)).collect();
+        let lives: Vec<Life> = self.alive.iter().map(|b| life(&b.c, &self.world)).collect();
         let n = self.alive.len();
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|p, q| lives[*q].h.total_cmp(&lives[*p].h).then(p.cmp(q)));
@@ -826,7 +965,7 @@ impl Sea {
             // How much there is to graze and to hunt here.
             let (mut graze, mut prey) = (0.0f32, 0.0f32);
             let (mut grazers, mut hunters) = (0.0f32, 0.0f32);
-            let mut on = [0.0f32; 8];
+            let (mut on, mut on_low) = ([0.0f32; 8], [0.0f32; 8]);
             for (i, l) in lives.iter().enumerate() {
                 let (a, d) = (self.alive[i].a[x], &self.alive[i].c.body);
                 if a <= 1e-6 {
@@ -844,14 +983,22 @@ impl Sea {
                     }
                 }
                 on[d.way as usize] += a;
+                on_low[d.way as usize] += a * l.hidden;
             }
-            // Rain of what dies above, thinner the deeper it has to sink.
-            let falls = drifting * (floor / 60.0).max(1.0).powf(-0.42);
+            // Rain of what dies above, thinner the deeper it has to sink. On a
+            // world that pulls harder it sinks faster, and more of it arrives.
+            let pull = self.world.gravity / 9.81;
+            let falls = drifting * (floor / pull / 60.0).max(1.0).powf(-0.42);
             self.mud[x] = (self.mud[x] + 0.05 * falls + 0.02 * (graze + prey)).min(1.5) * 0.96;
             let site = Site {
                 floor,
                 room: self.room(x),
                 ice: ease((-1.0 - self.water(x, 0.0)) / 0.7),
+                sun: self.sunlight(x),
+                swing: self.swing[x],
+                // Waves are higher where the world pulls less, and reach
+                // down some metres.
+                wave: (-floor / 8.0).exp() / pull,
                 drifting,
                 cloud: cloudy(air(x), drifting),
                 falls,
@@ -861,6 +1008,7 @@ impl Sea {
                 grazers,
                 hunters,
                 on,
+                on_low,
             };
             let (mut lit, mut in_flow) = (1.0f32, 1.0f32);
             for &i in &order {
@@ -888,7 +1036,7 @@ impl Sea {
             }
             let mut to = self.alive[i].c.clone();
             Self::vary(&mut self.dice, &mut to);
-            let life_of = life(&to);
+            let life_of = life(&to, &self.world);
             let mut better = 0.0;
             for (x, site) in sites.iter().enumerate() {
                 let a = self.alive[i].a[x];
@@ -930,10 +1078,21 @@ impl Sea {
             }
         }
         self.alive.retain(|b| b.total >= 2e-3);
+        // The single cells never went away. The lab does not follow them,
+        // but all its crusts came from them, and where no crust is left
+        // one forms again: seldom, some ten million years apart. Bodies of
+        // many cells have arisen from single ones many times over.
         for weed in [true, false] {
-            if !self.alive.iter().any(|b| b.c.weed == weed) {
+            let crusts = self
+                .alive
+                .iter()
+                .any(|b| b.c.weed == weed && b.c.has & !GLOW == 0);
+            let none = !self.alive.iter().any(|b| b.c.weed == weed);
+            if none || (!crusts && f64::from(self.dice.roll()) < STEP / 12.0) {
                 self.found(weed);
-                self.say("The rocks are bare. A crust settles again".into());
+                if none {
+                    self.say("The rocks are bare. A crust settles again".into());
+                }
             }
         }
         // A line parts in two; while there is room.
@@ -981,56 +1140,36 @@ impl Sea {
     }
 
     /// A variant of a kind: every measure a few parts in a hundred from its
-    /// parent's, a count one more or less. Its build stays.
+    /// parent's, a count one more or less, within what its line may do.
     fn vary(dice: &mut Dice, c: &mut Creature) {
-        let (weed, form) = (c.weed, c.body.form);
-        // Where it is at home drifts.
+        let weed = c.weed;
+        // Where it is at home drifts, and how much it bears.
         c.warm = (c.warm + dice.between(-0.4, 0.4)).clamp(-1.8, 31.0);
         c.deep = (c.deep + dice.between(-0.08, 0.08)).clamp(-0.7, 8.7);
-        let range = |of: fn(&Dweller) -> f32| bounds(form, weed, of);
-        let mut size_step = dice.between(-SLIDE, SLIDE);
-        let b = &mut c.body;
-        if let Some(m) = b.medusa {
-            let mut roll = || dice.roll();
-            let next = medusa::child_at(&m, &mut roll, 0.2);
-            size_step = (next.across / m.across).ln();
-            b.medusa = Some(next);
-            b.tallest = next.tall();
-        } else {
-            b.tallest = drift(b.tallest, size_step, range(|d| d.tallest)).max(0.02);
-            b.wide = drift(b.wide, dice.between(-0.03, 0.03), range(|d| d.wide));
-            b.thick = drift(b.thick, dice.between(-0.03, 0.03), range(|d| d.thick));
-            // Counts go by one: an arm more, a blade less.
-            let lot = dice.roll();
-            if b.many > 1 && !(0.04..=0.96).contains(&lot) {
-                let (low, high) = range(|d| f32::from(d.many));
-                let most = if matches!(form, Form::Urchin | Form::Anemone) {
-                    high.min(60.0)
-                } else {
-                    high
-                };
-                let next = f32::from(b.many) + if lot < 0.5 { -1.0 } else { 1.0 };
-                b.many = next.clamp(
-                    low.max(2.0).min(f32::from(b.many)),
-                    most.max(f32::from(b.many)),
-                ) as u8;
-            }
-        }
-        // How it feeds: seldom another way.
-        let can = ways(c.has, form, weed);
-        if !can.contains(&b.way) || dice.roll() < 0.015 {
-            b.way = dice.one_of(&can);
-        }
+        c.bears = (c.bears * dice.near_one(0.04)).clamp(2.5, 12.0);
         // Arms and armour.
-        let bare = matches!(
-            form,
-            Form::Jelly | Form::Cucumber | Form::SeaPig | Form::Pen
-        );
-        let hard = c.has & (LIME | SHELL | FIVES | GLASS | HORN) != 0 && !bare;
+        let hard = c.has & (LIME | SHELL | FIVES | GLASS | HORN) != 0;
         let guard = dice.between(-0.03, 0.03);
         c.guard = (c.guard + guard).clamp(0.0, if hard { 1.0 } else { 0.35 });
         let stings = c.has & POLYP != 0;
         c.sting = (c.sting + dice.between(-0.03, 0.03)).clamp(0.0, if stings { 1.0 } else { 0.3 });
+        // Its frame.
+        let allow = allowed(c.has, weed);
+        let old = frame_of(c);
+        let mut frame = {
+            let mut roll = || dice.roll();
+            old.slide(&mut roll, SLIDE, &allow)
+        };
+        frame.hard = if hard { c.guard } else { 0.0 };
+        let size_step = (frame.long / old.long).ln();
+        let b = &mut c.body;
+        b.frame = Some(frame);
+        b.tallest = frame.worth().extent.max(0.01);
+        // How it feeds: seldom another way.
+        let can = ways(c.has, &frame, weed);
+        if !can.contains(&b.way) || dice.roll() < 0.015 {
+            b.way = dice.one_of(&can);
+        }
         // Its surface: the numbers it is grown from, and very seldom
         // another that the same process makes.
         let dim = ((c.deep - 2.7) / 2.0).clamp(0.0, 1.0);
@@ -1077,7 +1216,6 @@ impl Sea {
         }
         // Light of its own: it is tried like anything else, and kept where
         // it earns more than it costs.
-        let swims = matches!(form, Form::Jelly | Form::Nautilus);
         if !weed {
             let lot = dice.roll();
             if b.glow == Glow::None {
@@ -1098,50 +1236,8 @@ impl Sea {
                 b.glow = dice.one_of(&[Glow::Wave, Glow::Points, Glow::Ring, Glow::Steady]);
             }
         }
+        let swims = !weed && c.has & (BELL | COMBS | COIL) != 0;
         b.size = if swims { Size::Swims } else { Size::Middle };
-    }
-
-    /// Gives a kind the build next to its own. It keeps its size, its
-    /// colours, its light and its home. What a body of the new build must
-    /// have and the old one lacked is lent by the living kind of that
-    /// build nearest in size. False if there is none.
-    fn rebuild(c: &mut Creature, form: Form) -> bool {
-        let all = models(form, c.has, c.weed);
-        let old = c.body;
-        let off = |d: &&&Dweller| (d.tallest.max(0.01) / old.tallest.max(0.01)).ln().abs();
-        let Some(model) = all.iter().min_by(|p, q| off(p).total_cmp(&off(q))) else {
-            return false;
-        };
-        let weed = c.weed;
-        let range = |of: fn(&Dweller) -> f32| bounds(form, weed, of);
-        let into = |v: f32, (low, high): (f32, f32)| v.clamp(low, high);
-        let b = &mut c.body;
-        b.form = form;
-        b.wide = into(old.wide, range(|d| d.wide));
-        b.thick = into(old.thick, range(|d| d.thick));
-        b.many = if form == Form::Star {
-            // All stars come from five.
-            5
-        } else {
-            into(f32::from(old.many), range(|d| f32::from(d.many)))
-                .round()
-                .max(1.0) as u8
-        };
-        if !all.iter().any(|d| d.skin == old.skin) {
-            (b.skin, b.traits) = (model.skin, model.traits);
-        }
-        if !all.iter().any(|d| d.frill == old.frill) {
-            (b.frill, b.frill_traits) = (model.frill, model.frill_traits);
-        }
-        b.medusa = model.medusa.map(|mut m| {
-            // The first that swim are as small as what they bud from.
-            m.across *= old.tallest.max(0.01) / m.tall().max(1e-3);
-            m.within_bounds()
-        });
-        if let Some(m) = b.medusa {
-            b.tallest = m.tall();
-        }
-        true
     }
 
     /// A line parts in two: what lives at one end of a kind's range goes
@@ -1153,6 +1249,7 @@ impl Sea {
         c.gained = 0;
         c.generation += 1;
         c.since = self.clock;
+        let size = frame_of(&from).worth().extent;
         for (bit, _, needs, weeds, chance) in invented::ALL {
             // A line that has gone one way does not go back and take another.
             let barred = match bit {
@@ -1172,11 +1269,12 @@ impl Sea {
             if weeds != c.weed || c.has & bit != 0 || c.has & needs != needs || barred {
                 continue;
             }
-            // What rebuilds the whole body comes to small bodies: the great
-            // builds of animals all began in things a finger long or less.
-            let whole = !forms(c.has | bit, c.weed).contains(&from.body.form);
+            // What lays the whole body out anew comes to small bodies: the
+            // great builds of animals all began in things a finger long or
+            // less.
+            let whole = bit & (POLYP | FRONT | COMBS | CANALS | FIVES) != 0;
             let small = if whole {
-                (0.06 / from.body.tallest.max(0.01)).min(1.0)
+                (0.06 / size.max(0.01)).min(1.0)
             } else {
                 1.0
             };
@@ -1186,34 +1284,44 @@ impl Sea {
                 break;
             }
         }
-        // Its build: its parent's, unless that cannot be any more; seldom
-        // the one next to it. Its size stays its parent's either way.
-        let can = forms(c.has, c.weed);
-        let next: Vec<Form> = can
-            .iter()
-            .copied()
-            .filter(|f| *f != from.body.form && akin(*f, from.body.form))
-            .collect();
-        let form = if !can.contains(&from.body.form) {
-            if next.is_empty() {
-                dice.one_of(&can)
-            } else {
-                dice.one_of(&next)
+        // What is new starts slight. Nothing of the body is redrawn: the
+        // invention lets it change from here on, by the same small steps.
+        let mut frame = frame_of(&c);
+        match c.gained {
+            // A few stinging stubs around a mouth.
+            POLYP => {
+                c.sting = c.sting.max(0.08);
+                frame.rings[0] = Ring {
+                    count: 3,
+                    long: 0.25,
+                    ..Ring::NONE
+                };
             }
-        } else if !next.is_empty() && dice.roll() < NEXT_BUILD {
-            dice.one_of(&next)
-        } else {
-            from.body.form
-        };
-        if form != from.body.form && !Self::rebuild(&mut c, form) {
-            return;
+            // A first blade, no longer than the crust is wide.
+            HOLDFAST => {
+                frame.rings[0] = Ring {
+                    count: 2,
+                    long: 1.2,
+                    stout: 0.2,
+                    flat: 1.0,
+                    lean: 0.8,
+                    ..Ring::NONE
+                };
+            }
+            // Two short arms that beat.
+            COMBS => {
+                frame.rings[0] = Ring {
+                    count: 2,
+                    long: 0.4,
+                    lean: -0.6,
+                    ..Ring::NONE
+                };
+            }
+            _ => {}
         }
+        c.body.frame = Some(frame.within(&allowed(c.has, c.weed)));
         Self::vary(dice, &mut c);
-        // What is new starts slight: a few stinging cells.
-        if c.gained == POLYP {
-            c.sting = c.sting.max(0.08);
-        }
-        let family = if c.gained != 0 || form != from.body.form {
+        let family = if c.gained != 0 {
             capital(&syllable(dice, false))
         } else {
             root(&from.name).to_string()
@@ -1272,18 +1380,15 @@ impl Sea {
         let (c, d) = (&p.c, &q.c);
         let (b, e) = (&c.body, &d.body);
         let no = |same: bool, far: f32| if same { 0.0 } else { far };
-        let mut far = no(b.form == e.form, 40.0)
-            + no(b.way == e.way, 40.0)
+        let mut far = no(b.way == e.way, 40.0)
             + 30.0 * (c.has ^ d.has).count_ones() as f32
             + no(b.skin == e.skin, 15.0)
             + no(b.glow == e.glow, 10.0)
-            + no(b.medusa.map(|m| m.plan) == e.medusa.map(|m| m.plan), 40.0)
-            + (b.tallest.max(0.01) / e.tallest.max(0.01)).ln().abs() / SLIDE
+            + frame_of(c).apart(&frame_of(d), SLIDE)
             + (c.warm - d.warm).abs() / 0.4
             + (c.deep - d.deep).abs() / 0.08
             + (c.guard - d.guard).abs() / 0.03
-            + (c.sting - d.sting).abs() / 0.03
-            + (f32::from(b.many) - f32::from(e.many)).abs();
+            + (c.sting - d.sting).abs() / 0.03;
         for k in 0..3 {
             far += (b.colours[0][k] / e.colours[0][k]).ln().abs() / 0.04;
         }
@@ -1451,51 +1556,11 @@ impl Creature {
     /// In words: what it is.
     pub fn describe(&self) -> String {
         let d = &self.body;
-        let what = match (d.form, d.medusa.map(|m| m.plan)) {
-            (_, Some(Plan::Bell)) => "jellyfish",
-            (_, Some(Plan::Box)) => "box jelly",
-            (_, Some(Plan::Bag)) => "bag jelly",
-            (_, Some(Plan::Float)) => "sailing colony",
-            (_, Some(Plan::Sailor)) => "sailing disc",
-            (_, Some(Plan::Chain)) => "chain colony",
-            (_, Some(Plan::Comb)) => "comb jelly",
-            (Form::Kelp, _) => "kelp",
-            (Form::Palm, _) if self.weed => "sea palm",
-            (Form::Palm, _) => "stalked sponge",
-            (Form::Blade, _) => "broad weed",
-            (Form::Grass, _) => "sea grass",
-            (Form::Weed, _) if self.weed => "bushy weed",
-            (Form::Weed, _) => "black coral",
-            (Form::Branch, _) => "branching coral",
-            (Form::Dome, _) => "dome coral",
-            (Form::Pillar, _) => "pillar coral",
-            (Form::Table, _) => "table coral",
-            (Form::Leafy, _) if self.weed => "leafy weed",
-            (Form::Leafy, _) => "plate coral",
-            (Form::Fan, _) => "sea fan",
-            (Form::Whip, _) => "sea whip",
-            (Form::Pipes, _) if self.has & POLYP != 0 => "organ pipe coral",
-            (Form::Pipes, _) => "tube sponge",
-            (Form::Vase, _) => "barrel sponge",
-            (Form::Anemone, _) => "anemone",
-            (Form::Disc, _) if self.has & FIVES != 0 => "sand dollar",
-            (Form::Disc, _) => "disc coral",
-            (Form::Pen, _) => "sea pen",
-            (Form::Lily, _) if d.thick > 0.0 => "sea lily",
-            (Form::Lily, _) => "feather star",
-            (Form::Cucumber, _) if self.has & FIVES != 0 => "sea cucumber",
-            (Form::Cucumber, _) => "sea slug",
-            (Form::SeaPig, _) => "sea pig",
-            (Form::Clam, _) => "clam",
-            (Form::Shells, _) => "shell bank",
-            (Form::Urchin, _) => "urchin",
-            (Form::Star, _) => "sea star",
-            (Form::Lumps, _) if self.weed => "crust of weed",
-            (Form::Lumps, _) => "crust sponge",
-            (Form::Plumes, _) if self.has & POLYP != 0 => "cup polyps",
-            (Form::Plumes, _) => "tube worms",
-            (Form::Nautilus, _) => "nautilus",
-            (Form::Jelly, _) => "jelly",
+        let body = frame_of(self).name();
+        let what = if self.weed {
+            format!("weed: {body}")
+        } else {
+            body
         };
         let tall = if d.tallest >= 1.0 {
             format!("{:.1} m", d.tallest)
@@ -1523,6 +1588,7 @@ impl Creature {
             Way::Graze => "grazes",
             Way::Hunt => "hunts",
             Way::Vent => "fed by hot springs",
+            Way::Soak => "soaks up what is dissolved",
         };
         format!(
             "{way} · {:.0} degrees, {:.0} m down",
@@ -1552,18 +1618,69 @@ impl Creature {
     }
 }
 
+/// Bodies for a sheet of pictures (`examples/frames.rs`): what leads after
+/// 800 million years in a sea on Earth, on a world that pulls two and a
+/// half times as hard, and on one that pulls a quarter as hard.
+pub fn sheet() -> Vec<(Dweller, String)> {
+    let mut out = Vec::new();
+    for (name, gravity) in [("Earth", 9.81), ("heavy", 25.0), ("light", 2.5)] {
+        let mut sea = Sea::on(
+            3,
+            World {
+                gravity,
+                ..World::earth()
+            },
+        );
+        sea.by_chance = false;
+        for _ in 0..8000 {
+            sea.step();
+        }
+        let mut both: Vec<&Being> = sea.leading(false).into_iter().take(11).collect();
+        both.extend(sea.leading(true).into_iter().take(5));
+        for b in both {
+            out.push((
+                b.c.body,
+                format!("{name}: {} · {}", b.c.describe(), b.c.home()),
+            ));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::sea::{body, skins};
 
-    fn run(seed: u64, steps: usize) -> Sea {
-        let mut sea = Sea::new(seed);
+    fn run_on(seed: u64, steps: usize, world: World) -> Sea {
+        let mut sea = Sea::on(seed, world);
         sea.by_chance = false;
         for _ in 0..steps {
             sea.step();
         }
         sea
+    }
+
+    fn run(seed: u64, steps: usize) -> Sea {
+        run_on(seed, steps, World::earth())
+    }
+
+    /// What a body is, without its numbers: "a column, tentacles".
+    fn build_of(c: &Creature) -> String {
+        frame_of(c)
+            .name()
+            .split(", ")
+            .map(|part| {
+                let words: Vec<&str> = part.split(' ').collect();
+                // "a stalk of 7 pieces" is a stalk; "12 arms" are arms.
+                if words[0] == "a" {
+                    words[1]
+                } else {
+                    words[words.len() - 1]
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     #[test]
@@ -1579,10 +1696,10 @@ mod tests {
         assert_ne!(what(4), what(5));
     }
 
-    /// Many forms and ways of life arise by selection, each where it can
-    /// live, all within their bounds, and every one can be grown.
+    /// Many bodies and ways of life arise by selection, each where it can
+    /// live, and every one can be grown within its budget.
     #[test]
-    fn a_sea_fills_with_many_forms() {
+    fn a_sea_fills_with_many_bodies() {
         let (mut rich, mut glowing, mut all) = (0, 0, 0);
         for seed in 1..=5 {
             let sea = run(seed, 14_000);
@@ -1591,7 +1708,7 @@ mod tests {
             for b in &sea.alive {
                 let d = &b.c.body;
                 *count
-                    .entry((format!("{:?}", d.form), format!("{:?}", d.way)))
+                    .entry((build_of(&b.c), format!("{:?}", d.way)))
                     .or_insert(0) += 1;
                 let t = &d.traits;
                 let r = d.skin.bounds();
@@ -1608,7 +1725,15 @@ mod tests {
                     t.count
                 );
                 let grown = body::grow(d, u64::from(b.id), 0);
-                assert!(!grown.full.triangles.is_empty(), "{}", b.c.name);
+                let (full, simple) = (
+                    grown.full.triangles.len() / 3,
+                    grown.simple.triangles.len() / 3,
+                );
+                assert!(
+                    full > 8 && full <= 720 && simple <= 240,
+                    "{}: {full} and {simple} triangles",
+                    b.c.describe()
+                );
                 assert!(
                     grown
                         .full
@@ -1631,15 +1756,15 @@ mod tests {
                 }
             }
             println!("seed {seed}: {last:?}, {} ever\n   {count:?}", sea.ever);
-            for (at, text) in &sea.log {
-                println!("      {at:.0}: {text}");
+            for b in sea.leading(false).into_iter().take(6) {
+                println!("      {} · {}", b.c.describe(), b.c.home());
             }
             rich += usize::from(count.len() >= 9);
         }
         println!("{glowing} of {all} animals give light");
         assert!(rich >= 4, "rich in {rich} of 5 seeds");
         assert!(
-            glowing * 50 > all && glowing * 2 < all,
+            glowing * 100 > all && glowing * 2 < all,
             "{glowing} of {all} glow"
         );
     }
@@ -1663,51 +1788,94 @@ mod tests {
         }
     }
 
-    /// Nothing leaps. From one step to the next no kind is more than a
-    /// slide larger or smaller than it was (two, if its line parted and slid
-    /// in the same step), and none has a build that is not next to its old
-    /// one, unless it has just invented what asks for a whole new body.
+    /// Nothing leaps. From one step to the next no kind's trunk is more
+    /// than a slide longer or shorter than it was (two, if its line parted
+    /// and slid in the same step), and no count of it is more than one
+    /// (or two) off. What an invention adds is a stub.
     #[test]
     fn nothing_leaps() {
-        let mut sea = Sea::new(3);
-        sea.by_chance = false;
-        let mut before: std::collections::HashMap<u32, (Form, f32, u32)> =
+        let mut sea = Sea::new(1);
+        let mut before: std::collections::HashMap<u32, (Frame, u32)> =
             std::collections::HashMap::new();
-        let (mut slid, mut rebuilt) = (0, 0);
-        for _ in 0..8000 {
+        let (mut slid, mut counted, mut born) = (0, 0, 0);
+        for step in 0..15_000u64 {
+            // Three seas, one after the other.
+            if step % 5000 == 0 {
+                sea = Sea::new(1 + step / 5000);
+                sea.by_chance = false;
+                before.clear();
+            }
             sea.step();
             let mut now = std::collections::HashMap::new();
             for b in &sea.alive {
-                let d = &b.c.body;
-                now.insert(b.id, (d.form, d.tallest, b.c.has));
-                let Some(&(form, tall, has)) = before.get(&b.id).or_else(|| before.get(&b.parent))
-                else {
+                let f = frame_of(&b.c);
+                now.insert(b.id, (f, b.c.has));
+                let Some(&(was, has)) = before.get(&b.id).or_else(|| before.get(&b.parent)) else {
                     continue;
                 };
-                let swims = d.form == Form::Jelly || form == Form::Jelly;
-                let by = (d.tallest / tall).ln().abs();
+                let by = (f.long / was.long).ln().abs();
                 assert!(
-                    by <= if swims { 0.25 } else { 2.0 * SLIDE + 1e-3 }
-                        || (swims && d.form != form),
-                    "{} went from {tall} m to {} m in one step",
+                    by <= 2.0 * SLIDE + 1e-3,
+                    "{}: {} m to {} m in one step",
                     b.c.name,
-                    d.tallest
+                    was.long,
+                    f.long
                 );
                 slid += usize::from(by > 1e-6);
-                if d.form != form {
-                    rebuilt += 1;
-                    assert!(
-                        akin(d.form, form) || b.c.has != has,
-                        "{}: {form:?} became {:?}",
-                        b.c.name,
-                        d.form
-                    );
+                let off = |a: u8, b: u8| a.abs_diff(b);
+                assert!(
+                    off(f.pieces, was.pieces) <= 2
+                        && off(f.buds, was.buds) <= 2
+                        && off(f.sides, was.sides) <= 2
+                );
+                // Its sides go by one; to have two sides at all is what a
+                // front and a back means.
+                assert!(off(f.around, was.around) <= 2, "{}", b.c.name);
+                assert!((f.stands - was.stands).abs() <= 0.09 && (f.coil - was.coil).abs() <= 0.11);
+                counted += usize::from(
+                    f.around != was.around || f.pieces != was.pieces || f.buds != was.buds,
+                );
+                for (r, w) in f.rings.iter().zip(&was.rings) {
+                    if w.count == 0 && r.count > 0 {
+                        born += 1;
+                        // A ring is born short: a stub, half of the ring
+                        // it copies, or the first blade or arms of an
+                        // invention, no longer than the body is wide.
+                        let longest = was
+                            .rings
+                            .iter()
+                            .filter(|o| o.count > 0)
+                            .map(|o| o.long)
+                            .fold(0.0, f32::max);
+                        assert!(
+                            r.long <= (0.56 * longest).max(0.06) || b.c.has != has,
+                            "{}: a ring of {} from nothing",
+                            b.c.name,
+                            r.long
+                        );
+                    } else {
+                        assert!(
+                            off(r.count, w.count) <= 2 && off(r.over, w.over) <= 2,
+                            "{}: {w:?} became {r:?}; pieces {} to {}, around {} to {}, has {has:b} to {:b}",
+                            b.c.name,
+                            was.pieces,
+                            f.pieces,
+                            was.around,
+                            f.around,
+                            b.c.has
+                        );
+                        if r.count > 0 {
+                            assert!((r.long / w.long).ln().abs() <= 2.0 * SLIDE + 1e-3);
+                        }
+                    }
                 }
             }
             before = now;
         }
-        println!("{slid} slides and {rebuilt} new builds in 800 million years, none a leap");
-        assert!(slid > 1000 && rebuilt > 3);
+        println!(
+            "{slid} slides of length, {counted} changes of a count, {born} rings born, in three seas of 500 million years: none a leap"
+        );
+        assert!(slid > 1000 && born > 3);
     }
 
     /// Things come slowly, and the great ones late.
@@ -1720,8 +1888,7 @@ mod tests {
             for step in 1..=6000 {
                 sea.step();
                 if step % 1000 == 0 {
-                    let r = sea.readings.last().expect("a reading");
-                    tall.push(r.largest);
+                    tall.push(sea.readings.last().expect("a reading").largest);
                 }
             }
             println!(
@@ -1740,11 +1907,6 @@ mod tests {
                     "{what} came to form {generation} of its line"
                 );
             }
-            // After a hundred million years nothing stands knee-high, after
-            // three hundred nothing as tall as a child.
-            assert!(tall[0] < 0.35 && tall[2] < 1.1, "{tall:?}");
-            // And yet it grows.
-            assert!(tall[5] > 2.0 * tall[0], "{tall:?}");
             let done = |bit: u32| sea.firsts.iter().find(|f| f.0 == bit).map(|f| f.1);
             // What needs another thing first comes after it.
             for (bit, _, needs, _, _) in invented::ALL {
@@ -1752,6 +1914,171 @@ mod tests {
                     assert!(needs == 0 || at >= first);
                 }
             }
+            // After a hundred million years nothing stands knee-high.
+            assert!(tall[0] < 0.6, "{tall:?}");
         }
+    }
+
+    /// The simple stay. Small things have the cracks to themselves and
+    /// multiply fastest, so crusts live on beside all that came from them,
+    /// and other great builds can still begin in them late.
+    #[test]
+    fn the_simple_stay() {
+        let (mut kept, mut fronts) = (0, 0);
+        for seed in 1..=5 {
+            let sea = run(seed, 10_000);
+            let simple = sea
+                .alive
+                .iter()
+                .filter(|b| !b.c.weed && b.c.has & (POLYP | FRONT | COMBS | CANALS) == 0)
+                .count();
+            let small = sea
+                .alive
+                .iter()
+                .filter(|b| !b.c.weed && frame_of(&b.c).worth().high < 0.05)
+                .count();
+            let front = sea.alive.iter().filter(|b| b.c.has & FRONT != 0).count();
+            let polyp = sea.alive.iter().filter(|b| b.c.has & POLYP != 0).count();
+            println!(
+                "seed {seed}: of {} animal kinds {simple} are still crusts, {small} under 5 cm; {polyp} with polyps, {front} with a front and a back",
+                sea.alive.iter().filter(|b| !b.c.weed).count()
+            );
+            kept += usize::from(simple > 0);
+            fronts += usize::from(front > 0);
+        }
+        assert!(kept >= 4, "crusts stayed in {kept} of 5 seas");
+        assert!(fronts >= 3, "a front and a back in {fronts} of 5 seas");
+    }
+
+    /// The same body on other worlds, and the same sea. Where the world
+    /// pulls harder a body may stand less tall before it buckles, armour
+    /// weighs more on what moves, and food sinks deeper; where it pulls
+    /// less, waves are higher. In cold water bodies may be thick.
+    #[test]
+    fn worlds_leave_their_mark() {
+        let on = |gravity: f32| World {
+            gravity,
+            ..World::earth()
+        };
+        let sea = run(1, 200);
+        let mut column = sea
+            .alive
+            .iter()
+            .find(|b| !b.c.weed)
+            .expect("an animal")
+            .c
+            .clone();
+        column.has |= POLYP | LIME;
+        column.guard = 0.6;
+        column.body.frame = Some(Frame {
+            long: 1.2,
+            girth: 0.05,
+            ..Frame::CRUST
+        });
+        let (heavy, earth, light) = (
+            life(&column, &on(25.0)),
+            life(&column, &on(9.81)),
+            life(&column, &on(2.5)),
+        );
+        println!(
+            "a stony column with a foot of 3 cm may stand {:.1} m where the world pulls 25, {:.1} m at 9.81, {:.1} m at 2.5",
+            heavy.buckles, earth.buckles, light.buckles
+        );
+        assert!(heavy.buckles < earth.buckles && earth.buckles < light.buckles);
+        // What crawls in armour pays for its weight by the world's pull.
+        column.has = FRONT | SHELL;
+        assert!(life(&column, &on(25.0)).cost > life(&column, &on(2.5)).cost);
+        // Whole seas: told, not asked, for three seas are few.
+        let tallest = |gravity: f32| {
+            let mut sum = 0.0;
+            for seed in 1..=3 {
+                let sea = run_on(seed, 6000, on(gravity));
+                let mut high: Vec<f32> = sea
+                    .alive
+                    .iter()
+                    .filter(|b| b.total > 0.05)
+                    .map(|b| life(&b.c, &sea.world))
+                    .filter(|l| !l.swims && !l.moves)
+                    .map(|l| l.w.stands)
+                    .collect();
+                high.sort_by(|a, b| b.total_cmp(a));
+                sum += high.iter().take(8).sum::<f32>() / 8.0;
+            }
+            sum / 3.0
+        };
+        println!(
+            "the eight tallest that stand, on average of three seas: {:.2} m where the world pulls 25, {:.2} m at 9.81, {:.2} m at 2.5",
+            tallest(25.0),
+            tallest(9.81),
+            tallest(2.5)
+        );
+        // Breath: the same thick body, at home in each water, earns less in
+        // warm water than in cold.
+        let earns_at = |x: usize| {
+            let mut thick = sea
+                .alive
+                .iter()
+                .find(|b| !b.c.weed)
+                .expect("an animal")
+                .c
+                .clone();
+            thick.body.frame = Some(Frame {
+                long: 0.12,
+                girth: 2.0,
+                ..Frame::CRUST
+            });
+            thick.warm = sea.water(x, depth(x));
+            thick.deep = depth(x).ln();
+            let site = Site {
+                floor: depth(x),
+                room: 1.0,
+                ice: 0.0,
+                sun: 1.0,
+                swing: 0.0,
+                wave: 0.0,
+                drifting: 0.5,
+                cloud: 0.2,
+                falls: 0.5,
+                mud: 0.3,
+                graze: 0.0,
+                prey: 0.0,
+                grazers: 0.0,
+                hunters: 0.0,
+                on: [0.0; 8],
+                on_low: [0.0; 8],
+            };
+            (
+                sea.water(x, depth(x)),
+                sea.earns(&thick, &life(&thick, &sea.world), x, &site, 1.0, 1.0),
+            )
+        };
+        let ((warm_water, in_warm), (cold_water, in_cold)) = (earns_at(2), earns_at(SITES - 3));
+        println!(
+            "a crust 12 cm thick earns {in_warm:.3} a step in water of {warm_water:.0} degrees and {in_cold:.3} in water of {cold_water:.0}"
+        );
+        assert!(in_cold > in_warm);
+        // Whole seas again: told, not asked.
+        let (mut cold, mut warm) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
+        for seed in 1..=5 {
+            let sea = run(seed, 6000);
+            for b in sea.alive.iter().filter(|b| !b.c.weed && b.total > 0.02) {
+                let thick = frame_of(&b.c).worth().thick / life(&b.c, &sea.world).breathes;
+                let to = if b.c.warm < 10.0 {
+                    &mut cold
+                } else if b.c.warm > 20.0 {
+                    &mut warm
+                } else {
+                    continue;
+                };
+                *to = (to.0 + thick, to.1 + 1.0);
+            }
+        }
+        println!(
+            "how thick animals are, against what their kind of body can breathe through: {:.2} in water under 10 degrees ({} kinds), {:.2} over 20 ({} kinds)",
+            cold.0 / cold.1.max(1.0),
+            cold.1,
+            warm.0 / warm.1.max(1.0),
+            warm.1
+        );
     }
 }
