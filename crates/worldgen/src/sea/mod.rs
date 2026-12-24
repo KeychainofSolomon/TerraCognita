@@ -29,6 +29,7 @@ use crate::ground::{
 
 pub mod body;
 pub mod dwellers;
+pub mod heat;
 pub mod limbs;
 pub mod medusa;
 pub mod place;
