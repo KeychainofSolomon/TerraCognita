@@ -635,6 +635,14 @@ impl Shade {
         })
     }
 
+    /// How many of a patch's points a land map may skip, as a power of two: no
+    /// ground is drawn finer than the map can hold. `cells` lie along its side.
+    pub fn land_steps(map: usize, reach: f64, cells: u32) -> usize {
+        let point = 2.0 * land_reach(map) / f64::from(LAND_SIDE);
+        let own = reach * std::f64::consts::SQRT_2 / f64::from(cells);
+        ((point / own).log2().floor().max(0.0) as usize).min(cells.trailing_zeros() as usize)
+    }
+
     /// Forgets the land, for another world.
     pub fn forget(&mut self) {
         self.land = [None; LAND_MAPS];
@@ -687,6 +695,23 @@ fn plant_view(eye: DVec3, towards: DVec3, reach: f32) -> Mat4 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn land_maps_take_ground_no_finer_than_their_points() {
+        for map in 0..LAND_MAPS {
+            let point = 2.0 * land_reach(map) / f64::from(LAND_SIDE);
+            for k in 0..40 {
+                let reach = 10.0 * 1.5f64.powi(k);
+                let steps = Shade::land_steps(map, reach, 64);
+                let own = reach * std::f64::consts::SQRT_2 / 64.0;
+                let drawn = own * f64::from(1u32 << steps);
+                // Never coarser than the map, unless the ground itself is.
+                assert!(drawn <= point.max(own) * 1.000_001, "{map} {reach}");
+                // And not needlessly fine: twice as coarse would not do.
+                assert!(steps == 6 || drawn * 2.0 > point, "{map} {reach}");
+            }
+        }
+    }
 
     /// A fixed place keeps its position within a point of the map, however
     /// the viewer moves. (Crossing into another cell of 64 m shifts it

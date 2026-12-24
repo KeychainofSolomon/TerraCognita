@@ -406,6 +406,37 @@ struct Patch {
     plants: Option<Plants>,
 }
 
+/// Triangles of a patch's top, without the curtains at its edges, from every
+/// point to only its corners. `count`: how many indices a whole patch has.
+fn coarse_patches(gpu: &Gpu, count: usize) -> (wgpu::Buffer, Vec<std::ops::Range<u32>>, u32) {
+    // Six for each cell of the top, and six for each cell of four edges.
+    let cells = (1..256u32)
+        .find(|c| (6 * c * c + 24 * c) as usize == count)
+        .expect("a patch is a square with four curtains");
+    let row = cells as u16 + 1;
+    let (mut all, mut parts) = (Vec::new(), Vec::new());
+    for k in 0..=cells.trailing_zeros() {
+        let step = 1u16 << k;
+        let first = all.len() as u32;
+        for j in (0..cells as u16).step_by(step.into()) {
+            for i in (0..cells as u16).step_by(step.into()) {
+                let a = j * row + i;
+                let (b, c, d) = (a + step, a + step * row + step, a + step * row);
+                all.extend([a, b, c, a, c, d]);
+            }
+        }
+        parts.push(first..all.len() as u32);
+    }
+    let buffer = gpu
+        .device
+        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("coarse patches"),
+            contents: bytemuck::cast_slice(&all),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+    (buffer, parts, cells)
+}
+
 /// The second step of the retro look: a small picture, enlarged and dithered.
 struct Retro {
     format: wgpu::TextureFormat,
@@ -555,6 +586,9 @@ pub struct PlanetRenderer {
     ground: GroundText,
     indices: wgpu::Buffer,
     index_count: u32,
+    /// The top of a patch in every second, fourth, ... point, for the maps of
+    /// the land; where each begins and ends; and the cells along a side.
+    coarse: (wgpu::Buffer, Vec<std::ops::Range<u32>>, u32),
     patches: Vec<Option<Patch>>,
     /// Buffers of forgotten patches, ready to be filled again.
     spare: Vec<wgpu::Buffer>,
@@ -1089,6 +1123,7 @@ impl PlanetRenderer {
                     usage: wgpu::BufferUsages::INDEX,
                 }),
             index_count: triangles.len() as u32,
+            coarse: coarse_patches(gpu, triangles.len()),
             patches: Vec::new(),
             spare: Vec::new(),
             offsets: offsets_buffer(gpu, 64),
@@ -1500,13 +1535,15 @@ impl PlanetRenderer {
                 pass.set_bind_group(0, &self.globals.bind, &[]);
                 let numbers = crate::shade::Shade::map_offset(crate::shade::PLANT_MAPS + map);
                 pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
-                pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
+                let (triangles, parts, cells) = &self.coarse;
+                pass.set_index_buffer(triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
                 for (i, (p, _)) in (0u32..).zip(&everything) {
                     if self.shade.land_holds(map, p.center.0, p.reach) {
                         pass.set_vertex_buffer(0, p.vertices.slice(..));
                         // Without the curtains at a patch's edges.
-                        pass.draw_indexed(0..self.index_count, 0, i..i + 1);
+                        let steps = crate::shade::Shade::land_steps(map, p.reach, *cells);
+                        pass.draw_indexed(parts[steps].clone(), 0, i..i + 1);
                     }
                 }
             }

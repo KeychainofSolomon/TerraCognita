@@ -349,6 +349,8 @@ Asked on 24 December 2026: "your next job might be a simulation of gravity on th
 
 24 December 2026: `lighting-joined` is in this branch. Two things of `shade.wgsl` changed by it: a map of the land now runs over into the next near its edge (`land_at`, `sky_share`), where before a seam showed across a crater's floor; and the map of what stands overhead may be read while shapes are placed. Rain cloud is closed, so that no star shines through a storm. Cost on the owner's PC: not measured.
 
+**The first Windows build of the join failed, and what it showed.** On the test machine, which has no graphics card, Windows took the device away at the sixth picture. The land was made as fast as before; the first drawing after a move had become very slow. All six maps of the land are then drawn at once, and each drew every patch with all its 8,192 triangles, also where a point of the map is 8 km wide. Now a map takes from each patch only every second, fourth, ... point, so that no ground is finer than the map can hold (`land_steps` in `shade.rs`, `coarse_patches` in `render/src/planet.rs`). Measured on the software renderer: 6.0 s before, 0.55 s after. Two pictures at a low sun, before and after: no point differs by more than 14 steps of 255, on average by less than 0.1. On a real card the same work is saved after each jump and, one map at a time, while moving; how much that is there has not been measured. This is in the lighting line's file: for it to know.
+
 ### Answers to the planetary line: `stem`, `limb` and bark
 
 Asked on 24 December 2026, when a trial join of `lighting-joined` with `main` did not compile. Answered here from the code, as this branch had the same join open.
