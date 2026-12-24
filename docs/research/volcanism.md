@@ -165,7 +165,7 @@ Asked by the owner on 24 December 2026: "look into chain reactions. can 1 volcan
 
 | Apart | What links them | What happens |
 |---|---|---|
-| **Up to about 10 km** | One store of melt under both, or a channel between two stores | They act as one. In 1912 a new vent in Alaska erupted 13 to 14 km3; the melt came from under a mountain 10 km away, which did not erupt but fell in on itself, leaving a hole a kilometre deep, with some fifty quakes, fourteen of them of size 6 to 7. In 1996 in Kamchatka a volcano and a lake in the neighbouring crater 6 km off erupted on the same day |
+| **Up to about 10 km** | One store of melt under both, or a channel between two stores | They act as one. In 1912 a new vent in Alaska erupted 13 to 14 km3; the melt came from under a mountain 10 km away, which did not erupt but fell in on itself, leaving a hole a kilometre deep, with some fifty quakes, fourteen of them of size 6 to 7. In 1996 in Kamchatka a volcano and a lake in the neighbouring crater erupted together |
 | **20 to 40 km** | Squeeze and stretch of the crust passed through the rock | Large eruptions can be coupled |
 | **50 to 100 km** | Only a great sheet of melt travelling sideways, or a great quake | Rarely |
 | **Hundreds of km and more** | Nothing known | The survey service of one country says there is no firm evidence for it |
