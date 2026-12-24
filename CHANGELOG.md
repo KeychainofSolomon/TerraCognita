@@ -58,6 +58,96 @@ and what the lab has wrong. The plan that follows from it is stage F of
 
 Nothing of F1 to F4 is built in this entry.
 
+## The strand: the way from the sea onto the land, begun
+
+The owner on 24 December 2026, after asking whether life can come ashore
+yet and what the missing "bridge" is: "ok, start working on that." And:
+"careful not to spaghetti code it, it needs to be congruent".
+
+Written before building.
+
+**Read first.** The ocean line has planned the same thing from its side
+the same afternoon (`docs/sea-ladder.md`, sections 7 and 8, on its
+branch): the shore "as a place, not as an event". Sites above the sea's
+first one, each under water for a smaller share of the time; a body is
+never "a land animal", the share of its time out of water slides; a kind
+that spends most of its time out is handed to the land lab. That is the
+right design and this step takes it over whole. What is left to settle is
+that there be **one** strand and not one in each lab.
+
+**The rule against tangle: three things, each in one place, and both labs
+read them.**
+
+| # | What | Where it lives | Who reads it |
+|---|---|---|---|
+| 1 | **The place.** A level on the shore and the tide give the share of the time it is under water. One formula | new `crates/worldgen/src/strand.rs`: `under` | Both labs; the sky gives the tide |
+| 2 | **What air asks of a body, as the same formulas on both sides.** The first of them here: how tall a column stands before it bends under its own weight, by its stiffness, its thickness, its weight and the world's pull, and by the share of its time the water carries it. Today each lab has its own version of this | `strand.rs`: `stands` | The land lab from this step; the sea lab when it joins |
+| 3 | **What crosses.** A kind that comes ashore is handed over as one small record that neither lab's own types appear in. The land lab's two founders, which today are made out of nothing inside it, arrive through that door instead | `strand.rs`: `Ashore`; `Land::arrive` | The sea lab writes it; the land lab reads it. Until the sea lab does, the land lab hands itself the same mat and crust as before |
+
+**In this step (0.32.0):** the three above, on the land's side, and
+`docs/strand.md`, which sets out the whole bridge, what each line builds
+and in what order.
+
+**Not in this step, and next:** sites on the land lab's strip that the
+tide covers, with salt; a plant's water-holding skin and the salt it bears
+as numbers with their cost and use (these are rung 2 of the plant ladder,
+and they replace the last rule in the lab that turns on a border: "a plant
+that does not stand needs wet ground"); a place for animals on land.
+
+**Done when:** the same seed gives the same history; the land's founders
+arrive through the door, and another record through the same door gives
+another founder; a column's height follows one formula and a body that is
+carried by water half its time stands taller for it; plants still come to
+trees; the tests and the self-test pass. Measured: heights before and
+after.
+
+### Result: 0.32.0
+
+Built as planned: `crates/worldgen/src/strand.rs` with the place, the
+column and what crosses; the land lab reckons a stem's height by the
+shared formula and takes its founders in through `Land::arrive`;
+`docs/strand.md` sets out the whole bridge in eight steps and who builds
+each; a note to the ocean and astronomical lines is in `docs/life.md`.
+
+| Checked | Found |
+|---|---|
+| A level is under water for a share of the time, by degrees; a world without tide has a line and no strand | Held |
+| A column a metre through, of wood: 94 m before it buckles. Twice as thick, taller by the cube root of four. Eight times the pull, half the height | Held |
+| Water carries what stands in it: the less of its time a soft stem is out, the taller it stands; wholly under, over three times as tall | Held |
+| The founders arrive through the door; another record gives another founder, standing at the wet end as given, and it can be grown | Held |
+| The same seed gives the same history; nothing leaps | Held |
+| All tests, the checker, the windowed self-test | 87 in the world's crate and the program's passed; self-test finished |
+
+Measured, five seeds, 400 million years, against 0.31.0:
+
+| | 0.31.0 | 0.32.0 |
+|---|---|---|
+| A tree after | 134 to 219 million years, in 5 of 5 | 154 to 321, in 5 of 5 |
+| Tallest ever | 10 to 17 m | 6 to 18 m |
+| Dry ground and moist sort leaves and roots | 4 of 4, 4 of 4 | 4 of 4, 4 of 4 |
+
+The formula's limits are about half those of the rule of thumb it
+replaces, for the same stem. Plants answer by standing stouter.
+
+**Weak points.**
+
+- Nothing can cross yet. This step is the footing: one place, one
+  formula, one door. The strand has no sites in either lab, and the two
+  labs do not run on one clock.
+- The record of what crosses is small and was written from the land's
+  side alone. The ocean line is asked what it lacks.
+- The tide is one even wave.
+- The margin of four between where a column buckles and where a plant
+  stops is a stand-in for wind, and its meaning is argued.
+- The stiffness and weight of stems are round values, not looked up.
+- The lab still passes 9.81 for every world.
+
+**A correction to the result of 0.31.0 above.** Its line "the windowed
+self-test: finished" was read from the log of the run before it; the new
+run had not got that far. The self-test has now been run on 0.32.0, which
+holds all of 0.31.0, and finished. The waiting has been changed so that an
+old log cannot be read for a new one.
+
 ## Fungi: where they stand, and what is to be done; what a thing is to one who eats it
 
 The owner on 24 December 2026: "fungi should be addressed. they dont even

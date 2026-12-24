@@ -27,6 +27,7 @@ use crate::fare::{Chem, Fare, Flesh};
 use crate::flora::{Build, Feet, Form, Picture, Roots, Stand, Storey, Trunk};
 use crate::leaf::Leaf;
 use crate::seed::mix;
+use crate::strand::{self, Ashore, Branch, Stuff};
 
 /// Sites along the strip.
 pub const SITES: usize = 40;
@@ -179,6 +180,9 @@ pub struct Land {
     dice: Dice,
     firsts: Vec<String>,
     steps: u64,
+    /// What the lab makes of a plant and of a fungus that comes ashore,
+    /// before it gives it its numbers.
+    patterns: [Member; 2],
 }
 
 /// What a body is to the land, worked out from the kind the engine grows.
@@ -651,10 +655,10 @@ fn earns(b: &Body, m: &Member, held: f32, met: &Met) -> f32 {
         // Walls of root and props from the boughs hold it up.
         let held_up = 1.0 + 0.35 * m.kind.roots.wall + 0.25 * m.kind.roots.hang;
         // Wood stands stiff; a soft stem of the same thickness bears less.
-        let bears = held_up
-            * (12.0 + 36.0 * b.wood)
-            * b.girth.powf(2.0 / 3.0)
-            * (9.81 / met.gravity).cbrt();
+        // The same formula the sea uses, with nothing here carried by
+        // water: see `strand::stands`.
+        let bears = held_up * strand::stands(Stuff::stem(b.wood), b.girth, met.gravity, 1.0)
+            / strand::MARGIN;
         death += 0.3 * (b.h / bears - 1.0).max(0.0);
         death -= 0.012 * b.woody * (1.0 - (b.h / b.girth / 45.0).min(1.0));
     }
@@ -684,7 +688,7 @@ impl Land {
             gravity: 9.81,
             ever: 0,
             covered: None,
-            ever_plants: 1,
+            ever_plants: 0,
             soil: vec![0.05; SITES],
             litter: vec![0.0; SITES],
             deadwood: vec![0.0; SITES],
@@ -693,36 +697,52 @@ impl Land {
             dice: Dice(dice.0),
             firsts: Vec::new(),
             steps: 0,
+            patterns: [plants.members[0].clone(), moulds.members[0].clone()],
         };
         let _ = dice.roll();
-        for (founder, share) in [
-            (plants.members[0].clone(), 0.2),
-            (moulds.members[0].clone(), 0.1),
-        ] {
-            let mut m = founder;
-            let plan = Plan::FIRST;
-            if !m.fungus {
-                read_off(&mut m, &plan, &Leaf::FIRST);
-            }
-            m.parent = None;
-            m.since = 0.0;
-            m.until = None;
-            let mut a = vec![0.0; SITES];
-            a[..4].fill(share);
-            land.ever += 1;
-            land.alive.push(Being {
-                id: land.ever,
-                parent: 0,
-                m,
-                plan,
-                leaf: Leaf::FIRST,
-                chem: Chem::NONE,
-                a,
-                total: 4.0 * share,
-            });
-        }
+        // Nothing begins on the land. What lives there came ashore; while
+        // no sea hands the lab anything, it hands itself a mat and a crust.
+        land.arrive(&Ashore::MAT);
+        land.arrive(&Ashore::CRUST);
         land.say("Life reaches the land: a green mat and a rotting crust".into());
         land
+    }
+
+    /// A kind comes ashore. This is the door by which life reaches the
+    /// land: the lab is handed a record that says only what both sides of
+    /// the waterline understand, gives it the smallest body it knows, and
+    /// sets it down at the wet end of the land. From there it slides.
+    /// Returns its id.
+    pub fn arrive(&mut self, who: &Ashore) -> u32 {
+        let fungus = who.branch == Branch::Fungus;
+        let mut m = self.patterns[usize::from(fungus)].clone();
+        let mut plan = Plan::FIRST;
+        plan.tall = who.size.clamp(0.01, plan.may_stand(m.has));
+        m.lives[0].0 = who.warm;
+        if !fungus {
+            read_off(&mut m, &plan, &Leaf::FIRST);
+        }
+        m.parent = None;
+        m.since = self.clock;
+        m.until = None;
+        let share = 0.1;
+        let mut a = vec![0.0; SITES];
+        a[..FLOODED].fill(share);
+        self.ever += 1;
+        if !fungus {
+            self.ever_plants += 1;
+        }
+        self.alive.push(Being {
+            id: self.ever,
+            parent: 0,
+            m,
+            plan,
+            leaf: Leaf::FIRST,
+            chem: who.chem,
+            a,
+            total: FLOODED as f32 * share,
+        });
+        self.ever
     }
 
     fn say(&mut self, text: String) {
@@ -1018,19 +1038,13 @@ impl Land {
 
     /// Nothing must end a run: life comes ashore again.
     fn reseed(&mut self) {
-        for fungus in [false, true] {
+        for (fungus, who) in [(false, Ashore::MAT), (true, Ashore::CRUST)] {
             if self.alive.iter().any(|b| b.m.fungus == fungus) {
                 continue;
             }
-            let fresh = Self::new(self.dice.0 ^ self.steps);
-            if let Some(mut b) = fresh.alive.into_iter().find(|b| b.m.fungus == fungus) {
-                self.ever += 1;
-                b.id = self.ever;
-                b.m.since = self.clock;
-                self.alive.push(b);
-                if !fungus {
-                    self.say("The land is bare. A green mat comes ashore again".into());
-                }
+            self.arrive(&who);
+            if !fungus {
+                self.say("The land is bare. A green mat comes ashore again".into());
             }
         }
     }
@@ -1794,6 +1808,41 @@ mod tests {
             land.ever
         );
         assert!(changes > 1000);
+    }
+
+    /// What lives on the land came ashore: the founders arrive through
+    /// one door, and another record through the same door gives another
+    /// founder.
+    #[test]
+    fn life_reaches_the_land_through_one_door() {
+        let mut land = Land::new(2);
+        assert_eq!(land.alive.len(), 2);
+        assert!(
+            land.alive
+                .iter()
+                .all(|b| b.parent == 0 && b.plan.tall == 0.02)
+        );
+        let id = land.arrive(&Ashore {
+            branch: Branch::Plant,
+            size: 0.03,
+            warm: 9.0,
+            chem: Chem {
+                poison: 0.5,
+                ..Chem::NONE
+            },
+            from: Some(7),
+        });
+        let b = land.alive.iter().find(|b| b.id == id).expect("it arrived");
+        assert!(!b.m.fungus);
+        assert_eq!(
+            (b.plan.tall, b.m.lives[0].0, b.chem.poison),
+            (0.03, 9.0, 0.5)
+        );
+        // It stands at the wet end and nowhere else.
+        assert!(b.a[..FLOODED].iter().all(|a| *a > 0.0));
+        assert!(b.a[FLOODED..].iter().all(|a| *a == 0.0));
+        let v = grow(&b.m.kind, u64::from(b.id), 1);
+        assert!(!v.full.triangles.is_empty());
     }
 
     /// Poison is paid for, and pays only where something eats: with

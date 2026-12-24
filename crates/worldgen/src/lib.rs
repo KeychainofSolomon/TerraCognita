@@ -21,6 +21,7 @@ pub mod pattern;
 pub mod plates;
 pub mod sea;
 pub mod seed;
+pub mod strand;
 pub mod terrain;
 pub mod waves;
 pub mod weather;
