@@ -873,8 +873,9 @@ impl PlanetWorld {
             warmth: match self.asked {
                 Asked::Snow => here.warmth.min(-4.0),
                 Asked::Rain | Asked::Thunderstorm => here.warmth.max(12.0),
-                _ => here.warmth,
+                _ => here.warmth + self.heavens.season_warmth(up, self.clock) as f32,
             },
+            season: self.heavens.season(self.clock) as f32,
         }
     }
 

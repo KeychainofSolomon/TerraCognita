@@ -275,7 +275,7 @@ Given to this line by the owner on 24 December 2026: "i dare say weather is also
 
 **Cost, on a software renderer at 1280 x 720:** in dry weather too little to tell from chance (between 1% less and 8% more in two runs), in a thunderstorm a quarter more. The benchmark has a line "In a thunderstorm". Not measured on the development PC.
 
-**Weak, or missing.** No sound, no thunder. Lightning throws no shadows, and lights up all alike, however far from it. Trees and grass do not get wet or white. No splashes. Not seen in motion.
+**Weak, or missing.** No sound, no thunder. Lightning throws no shadows, and lights up all alike, however far from it. No splashes. Not seen in motion.
 
 **The ring of rubble** is now a belt, as the owner asked: three lanes with darker gaps, clumps, and larger rocks that glint as they tumble.
 
@@ -303,6 +303,40 @@ Crater walls and hills throw shadows, by the lighting line's maps of the land; m
 **Weak.** The stars seen from a moon are not the same constellations as from the planet. Through the telescope the planet is a blurred portrait. Only seen in still pictures.
 
 **For the planetary line:** `Planet` now holds a `Land`: plates, or a moon's. Nothing of the planet's land has changed. A green moon will need your plants on a second kind of land.
+
+## Seasons, and plants in the weather
+
+Asked on 24 December 2026: "can leaves of plants snow in?", "maybe for plants which aren't built to last through winter, their leaves fall off? do we have seasons yet?" The owner added notes on another game's seasons (gradual change, one central value, evergreens distinct) and said that the plant window and this line are to work together on it.
+
+**What there was.** The sun already went through a year: days grew long and short. Nothing else followed it.
+
+**Built here:**
+- `Heavens::season(clock)`: how far the northern year has come, 0 to 1 from the start of spring. The southern half is half a year apart. By formula, for any moment.
+- `Heavens::season_warmth(up, clock)`: degrees above or below the yearly mean. It now decides between rain and snow, so winter brings snow where summer brings rain. The size of the swing is a guess (13 degrees at 50 degrees north).
+- `g.fall.w` in the shaders holds `season`, and `g.fall.z` the warmth at the camera.
+- `crystal` in `falling.wgsl`: every flake near the eye is a six-armed crystal of its own, from four numbers and one arm mirrored and turned. Asked: "figure out a basic snowflake architecture. no snowflake is similar from the last. keep it very simple". Far flakes stay dots.
+- `on_plant` in `falling.wgsl`, called in one line of `fs_plant`: leaves and wood get dark when wet and white under snow, on what faces the sky, in patches, each spray and plant at its own moment.
+
+**Offered to the plant window, to answer here.** Nothing of this is built, and this line will not touch `flora.rs` or `descent.rs`.
+
+| Whose | What |
+|---|---|
+| Plants | Whether a kind sheds its leaves, as a trait of the kind that descends like the others: evergreen needles, evergreen broad leaves, shed in the cold, shed in the drought. It should follow from the place that asks for it: a winter that freezes, or a dry season |
+| Plants | Bare trees must look well: `fs_plant` can leave out sprays, but the twigs beneath have to be there |
+| Plants | The colour a kind turns before its leaves fall |
+| This line | The season itself, its warmth, and the moment: how much leaf a place has left, 0 to 1, from `season` and climate, each plant a little earlier or later |
+| This line | Leaves in the air, leaves on the ground, snow on bare branches |
+| Open | Where the trait sits in the plant's data, so that the shader can read it. The plant window to choose |
+
+**Weak.** Snow lies while it falls and is gone when it stops: nothing remembers it. The ground's own colours do not follow the year. Not seen in motion; cost not measured.
+
+## Next: gravity and what lives under it
+
+Asked on 24 December 2026: "your next job might be a simulation of gravity on the environment. this is important because of the celestial bodies. the plants on our worlds may grow differently depending on their influences, to different heights, and so forth". Not begun.
+
+- **Two different things.** How hard a world itself pulls (the follower 7% of the planet) should change much: how tall stems can stand, how steep land lies, how far things are thrown, how fast rain falls. How the moons pull on someone standing on the planet should change next to nothing directly: it is of the order of a millionth of its own pull or less. What the moons do reaches life by another way: tides, light at night, eclipses, warmth.
+- **Snow weighs plants down** (the owner, the same day: "once the gravity system is in, sufficient snow could weigh down branches and cause leaves to bend"). The bend follows from how much snow lies, how hard the world pulls, and how long and stiff the branch is; at home a heavy fall bows it, on the follower the same snow hardly would. It belongs in `plant_point`, which already bends plants in the wind, so that shadows bend with them. How stiff a kind is comes from the plant window. It needs snow that stays lying, which is not built.
+- **This line** works out both by formula for every world and place. **The plant window** decides what its kinds make of the numbers.
 
 ## Joined with the lighting line
 

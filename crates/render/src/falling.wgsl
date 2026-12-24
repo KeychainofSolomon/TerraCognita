@@ -91,6 +91,23 @@ fn puddles(color: vec3f, rel: vec3f, still: vec3f, up: vec3f, to_eye: vec3f, fla
     return mix(color, mix(color * 0.55, seen, mirror), pool);
 }
 
+// A plant's colour in the weather: dark when wet, white where snow finds hold.
+// `own`, 0 to 1, differs from spray to spray, so that snow comes in patches and
+// no two plants whiten at the same moment. a: how much of it is under snow,
+// where no light comes through.
+fn on_plant(c: vec3f, rel: vec3f, n: vec3f, up: vec3f, own: f32, leafy: bool) -> vec4f {
+    let falls = falls_at(up);
+    if (falls <= 0.0) { return vec4f(c, 0.0); }
+    let snow = snowy();
+    let open = overhead(rel, 3);
+    let wet = smoothstep(0.02, 0.30, falls) * (1.0 - snow) * mix(0.3, 1.0, open);
+    // On what faces the sky; leaves hold it on more of a slope than wood.
+    let faces = dot(n, up);
+    let hold = smoothstep(select(0.30, -0.10, leafy), select(0.75, 0.70, leafy), faces);
+    let lies = smoothstep(own * 0.55, own * 0.55 + 0.28, falls * hold * mix(0.25, 1.0, open)) * snow;
+    return vec4f(mix(c * (1.0 - 0.28 * wet), vec3f(0.62, 0.66, 0.70), lies * 0.88), lies);
+}
+
 // Whether plants hang over a place.
 fn covered(rel: vec3f) -> bool {
     let at = on_map(2, rel);
@@ -100,11 +117,14 @@ fn covered(rel: vec3f) -> bool {
 
 // ---- Drops and flakes near the eye.
 
+const FULL_TURN = 6.2831853;
+
 struct Drop {
     @builtin(position) clip: vec4f,
     @location(0) at: vec2f,
     @location(1) color: vec4f,
     @location(2) @interpolate(flat) snow: f32,
+    @location(3) @interpolate(flat) own: vec4f, // four numbers that are this flake's alone
 };
 
 // Two triangles for each. They fill a box around the eye that repeats: what
@@ -143,20 +163,25 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     if (more.z > 0.12 + open) { return out; }
     let far = length(p);
     // Gone before the edge of the box, and none in the eye itself.
-    let shows = (1.0 - smoothstep(0.36, 0.50, far / box)) * smoothstep(0.5, mix(1.5, 3.5, snow), far);
+    let shows = (1.0 - smoothstep(0.36, 0.50, far / box)) * smoothstep(0.5, mix(1.5, 1.9, snow), far);
     if (shows <= 0.0) { return out; }
     let to_eye = -p / far;
     let pixel = far * g.misc.y;
     let along = normalize(wind - up * speed);
     var side = normalize(cross(along, to_eye));
     // At least about a pixel wide; the wider that makes it, the fainter.
-    let real = mix(0.006, 0.030, snow) * (0.7 + 0.6 * r.y);
+    let real = mix(0.006, 0.030 + 0.022 * (1.0 - smoothstep(2.0, 6.0, far)), snow) * (0.7 + 0.6 * r.y);
     let half_wide = max(real, pixel * mix(0.42, 0.62, snow));
     var length_axis = along * mix(0.22 + 0.012 * box, 0.0, snow);
     if (snow > 0.5) {
         // Flakes are dots that face the eye.
-        side = normalize(cross(up, to_eye));
-        length_axis = cross(to_eye, side) * half_wide;
+        // They turn and tumble as they come: seen aslant, a flake is narrower.
+        let turn = r.z * FULL_TURN + g.ticks.x * (more.z - 0.5) * 2.4;
+        let level = normalize(cross(up, to_eye));
+        let steep = cross(to_eye, level);
+        side = level * cos(turn) + steep * sin(turn);
+        length_axis = (steep * cos(turn) - level * sin(turn)) * half_wide
+            * (0.55 + 0.45 * abs(cos(g.ticks.x * (0.6 + more.y) + r.x * FULL_TURN)));
     }
     let corners = array<vec2f, 6>(
         vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
@@ -169,14 +194,45 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     let faint = clamp(sqrt(real / half_wide) * 1.5, 0.25, 1.0);
     out.color = vec4f(grey_light(up, -to_eye) * mix(2.3, 3.6, snow) * mix(0.20, 1.0, open), shows * faint * mix(0.42, 0.95, snow));
     out.snow = snow;
+    let last = random3(vec3f(f32(i % 83u), f32(i / 83u), 61.0));
+    out.own = vec4f(last, more.z);
     return out;
+}
+
+// A snow crystal: one arm with three pairs of twigs around a small plate,
+// mirrored and turned six times. Where the twigs stand, how long they are and
+// how wide the plate is come from four numbers, so no two are alike.
+fn crystal(at: vec2f, own: vec4f) -> f32 {
+    let r = length(at);
+    // Sixths of a turn, each folded in half: x along the arm, y beside it.
+    let sixth = FULL_TURN / 6.0;
+    let turn = abs(fract(atan2(at.y, at.x) / sixth + 0.5) - 0.5) * sixth;
+    let q = r * vec2f(cos(turn), sin(turn));
+    var gap = min(max(q.y, q.x - 0.94), q.x - mix(0.10, 0.42, own.x * own.x));
+    for (var k = 0; k < 3; k++) {
+        let twig = fract(own.yzw * (3.7 + 5.3 * f32(k)) + own.wxy);
+        let p = q - vec2f(0.24 + 0.22 * f32(k) + 0.14 * twig.x, 0.0);
+        // Twigs leave the arm at sixty degrees, as ice does.
+        let along = clamp(dot(p, vec2f(0.5, 0.866)), 0.0, mix(0.06, 0.40, twig.y) * (1.0 - 0.22 * f32(k)));
+        gap = min(gap, length(p - along * vec2f(0.5, 0.866)));
+    }
+    let line = mix(0.045, 0.085, own.y);
+    let pixel = fwidth(at.x) + fwidth(at.y);
+    return 1.0 - smoothstep(line - 0.5 * pixel, line + 0.5 * pixel, gap);
 }
 
 @fragment
 fn fs_drop(in: Drop) -> @location(0) vec4f {
     // A streak fades towards both ends, a flake towards its rim.
     let streak = 1.0 - in.at.y * in.at.y;
-    let flake = 1.0 - smoothstep(0.55, 1.0, length(in.at));
+    // Too small to see its arms, it is a soft dot: no wider to the eye than the
+    // ice of a crystal, or far flakes would look heavier than near ones. Only
+    // where it is about a pixel does it fill its whole square.
+    let pixel = fwidth(in.at.x) + fwidth(in.at.y);
+    let near = 1.0 - smoothstep(0.30, 0.55, pixel);
+    let tiny = smoothstep(0.7, 1.6, pixel);
+    let round = (1.0 - smoothstep(0.10, mix(0.62, 1.0, tiny), length(in.at))) * mix(0.75, 1.0, tiny);
+    let flake = mix(round, crystal(in.at, in.own), near);
     return vec4f(in.color.rgb, in.color.a * mix(streak, flake, in.snow));
 }
 

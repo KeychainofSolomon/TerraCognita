@@ -70,6 +70,8 @@ pub struct FallView {
     pub asked: Asked,
     /// Degrees at the camera: decides between rain and snow.
     pub warmth: f32,
+    /// How far the northern year has come, 0 to 1 from the start of spring.
+    pub season: f32,
 }
 
 #[repr(C)]

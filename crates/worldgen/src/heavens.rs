@@ -247,6 +247,11 @@ pub struct HomeNow {
     pub lit: f64,
 }
 
+/// Degrees that a pole would gain in summer if the planet lay on its side.
+/// Gives about 13 at 50 degrees north for a tilt like Earth's: central Europe
+/// has 9 to 11, inland Asia far more. A guess between them.
+const SEASON_SWING: f64 = 42.0;
+
 #[derive(Clone, Debug)]
 pub struct Heavens {
     pub settings: Settings,
@@ -399,6 +404,21 @@ impl Heavens {
         let (s, c) = season.sin_cos();
         let (ts, tc) = self.settings.tilt.sin_cos();
         DVec3::new(c, s * ts, -s * tc)
+    }
+
+    /// How far the year has come, from 0 to 1, told for the northern half: 0 is
+    /// the start of spring, 0.25 the longest day, 0.5 the start of autumn. The
+    /// southern half is half a year apart.
+    pub fn season(&self, clock: f64) -> f64 {
+        (self.season_at_start / TAU + clock / self.settings.year).rem_euclid(1.0)
+    }
+
+    /// Degrees by which a place is warmer than its yearly mean now. The most is
+    /// a twelfth of a year after the longest day, as on Earth; it grows
+    /// towards the poles and with the planet's tilt.
+    pub fn season_warmth(&self, up: DVec3, clock: f64) -> f64 {
+        let late = TAU * (self.season(clock) - 1.0 / 12.0);
+        SEASON_SWING * self.settings.tilt.sin() * up.y * late.sin()
     }
 
     /// Angular radius of the sun's disc, in radians.
@@ -647,6 +667,37 @@ mod tests {
 
     fn heavens() -> Heavens {
         Heavens::new(like_ours(), DVec3::new(0.62, 0.24, 0.75))
+    }
+
+    #[test]
+    fn the_year_has_seasons_and_the_halves_differ() {
+        let h = heavens();
+        let north = DVec3::new(0.6, 0.8, 0.0);
+        let south = DVec3::new(0.6, -0.8, 0.0);
+        let year = h.settings.year;
+        let (mut hot, mut cold) = ((f64::MIN, 0.0), (f64::MAX, 0.0));
+        for i in 0..365 {
+            let t = year * f64::from(i) / 365.0;
+            let s = h.season(t);
+            // Halfway from spring to autumn the sun stands over the north.
+            assert!(
+                (h.at(t).sun.y - (TAU * s).sin() * h.settings.tilt.sin()).abs() < 1e-9,
+                "the season follows the sun"
+            );
+            let w = h.season_warmth(north, t);
+            assert!((w + h.season_warmth(south, t)).abs() < 1e-9);
+            if w > hot.0 {
+                hot = (w, s);
+            }
+            if w < cold.0 {
+                cold = (w, s);
+            }
+        }
+        // Warmest a month after the longest day, coldest a month after the shortest.
+        assert!((hot.1 - (0.25 + 1.0 / 12.0)).abs() < 0.01, "{hot:?}");
+        assert!((cold.1 - (0.75 + 1.0 / 12.0)).abs() < 0.01, "{cold:?}");
+        assert!(hot.0 > 8.0 && hot.0 < 18.0, "{hot:?}");
+        assert_eq!(h.season_warmth(DVec3::X, 0.3 * year), 0.0);
     }
 
     #[test]

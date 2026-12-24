@@ -26,7 +26,7 @@ struct Globals {
     air: array<vec4f, 3>,  // clear air and its height, ozone and the dust's height, dust and how far forwards it throws light, and the ozone layer's height and half its thickness
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
-    fall: vec4f,      // what falls from clouds: how much, 1 as nature has it; the weather that is asked for here (see weather_read); warmth at the camera
+    fall: vec4f,      // what falls from clouds: how much, 1 as nature has it; the weather that is asked for here (see weather_read); warmth at the camera; how far the northern year has come, 0 to 1 from the start of spring
     body: vec4f,      // above 0 if the world below is a moon; its own number, radius
     body_more: vec4f, // its air, water, ice and how volcanic it is
     home: vec4f,      // the planet that the moons circle: its centre from the camera; w: radius
@@ -1290,6 +1290,10 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             }
         }
     }
+    // Snow on it, or wet: see falling.wgsl.
+    let caught = on_plant(c, in.rel, n, up, fract(in.part * 7.3) * 0.4 + leaf.r * 0.25 + in.hues.w * 0.35, in.part > 0.5);
+    c = caught.rgb;
+    through *= 1.0 - caught.a;
     let light = shaded(lamps_at(up, clear), in.rel, height_of(in.rel), n, card, in.tall < 3.0);
     through *= light.sun;
     // An edge against the light glows: it parts dark from dark.

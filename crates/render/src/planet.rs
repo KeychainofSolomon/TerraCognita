@@ -1385,7 +1385,7 @@ impl PlanetRenderer {
                 conditions.fall.strength,
                 f32::from(conditions.fall.asked as u8),
                 conditions.fall.warmth,
-                0.0,
+                conditions.fall.season,
             ),
             body: conditions
                 .body
