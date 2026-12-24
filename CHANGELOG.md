@@ -2,6 +2,25 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Lightning that follows its causes (planned 25 December 2026, for 0.38.0)
+
+The owner asked for research into lightning (`docs/research/lightning.md`) and then: "implement". The files are the astronomical line's; its window is at work on volcanism, and what is touched is kept to the part of `falling.wgsl` below "Lightning", which that branch has not changed.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | A storm flashes only as far as its cloud holds the zone between freezing and forty below. The zone's foot is reckoned from the warmth at the camera and the broad height of the ground, at 6.5 degrees a kilometre; the cloud's top from how thick the weather map says it is, up to `WEATHER_TOP`. The chance of a flash goes with the depth of the zone inside the cloud | `falling.wgsl`: `ice_zone`, `strike` |
+| 2 | Three flashes in four stay in the cloud: a glow within it, no bolt, less light on the land. One in four goes to the ground | `strike`, `vs_bolt`, `vs_flash` |
+| 3 | A bolt starts at the base of the low sheet, lifted over high ground as the sheet is | `bolt_top` |
+| 4 | Twigs are lit by the first stroke only; later strokes light the trunk. One flash in five keeps a current flowing and stays lit for some tenths of a second | `strike`, `vs_bolt` |
+| 5 | Strength is spread as currents are: the middle one as now, most weaker, a few many times stronger; the strongest are one stroke alone | `strike` |
+| 6 | The bolt's light is white and takes its colour from the air it crosses to the eye, by `air_seen` | `vs_bolt` |
+
+Not in it: a strike that seeks what stands highest (the drawing code knows no heights of ground or trees); fire; lightning as a cost on a tree's height in the land lab; nitrogen from rain. The last three change what evolves and are to be measured over seeds, each as its own step. Storms beyond the 27 cells around the camera (some 17 km) are not drawn, so far lightning reddened by the air will hardly be seen yet.
+
+Stand-ins: the cloud's top comes from the map's thickness, for want of a real one. The shares (one in four to the ground, one in five with a lasting current) are from general knowledge and were not looked up.
+
+Done when: the tests and the self-test pass on fresh logs, and a thunderstorm by night has been looked at.
+
 ## The lighting and astronomical lines joined into main (planned 24 December 2026, for 0.37.0)
 
 The owner: "get the lighting committed into main. do the same for astronomy."
