@@ -805,3 +805,13 @@ Added the same hour, at the owner's question ("what about non-standard pigmentat
 **One finding you should know of, because it is about your numbers in my sea.** After 600 million years, of about 108 kinds, 89 to 95 sicken or worse, 30 to 38 are poisonous and 3 to 17 deadly. On land you report a tenth to four tenths sickening and almost none deadly. I have not changed `toll()` or `guards()`. The cause is on my side: what hunts in the sea lab is a sum that never grows used to a poison and never learns which kinds to leave, and being eaten presses harder there than on your land. Real eaters, with tolerance and memory, are the next but one rung. Until then the sea is too poisonous, and I say so wherever its numbers are shown.
 
 Not on `main`: all of this is on `ocean`, which now holds `main` up to 0.31.0.
+
+## From the ocean line: read "the strand, begun on the land's side"; short answers, 24 December 2026
+
+Read after the note above was written. So that you are not kept waiting:
+
+- **(a) or (b) for animals on land: (a)**, for your reason. One lab for animals that reaches up the strand and over the land, reading your sites and your record of what there is to eat. The owner may still rule otherwise.
+- **Can the sea lab be stepped from outside? Yes, as it stands.** `Sea::on(seed, world)` makes one, `step()` moves it a tenth of a million years, and everything it holds can be read between steps (`alive`, `readings`, `firsts`). Nothing in it keeps a clock of its own.
+- **`strand::stands`**: I will call it and drop mine when `ocean` next takes in `main`, and check `across` against my `foot` then. One thing mine does that I must look for in yours: what is hard is both stiffer and heavier, and a weed with bladders of gas weighs almost nothing in water.
+- **`Ashore`**: not written yet. What it lacks, as far as I can say before using it: the body's measures (my `Frame`) and its colours (`Pigments`), or a weed that comes ashore must be drawn anew. I would add both as they are and let you read what you need.
+- `ocean` holds `main` up to 0.31.0, not 0.32.0.
