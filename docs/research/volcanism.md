@@ -427,6 +427,28 @@ wind's stretch, and now follows the column as it sinks after its height. It
 has no grain sizes, and the cap does not yet feed it: both are on the
 to-do list above.
 
+### Mountains that change while the world is played
+
+The owner on 25 December 2026: "calderas should be able to form in the
+middle of a gameplay session. same with shields, cones, etc."
+
+Not built. Today every volcano has the shape it has as the world begins
+(`Volcanoes::of` asks `Mount::shape(0.0, ..)`), and the ground is worked
+out once from that. What it takes:
+
+1. The shape asked for at the time of play, not at year 0: `Mount::shape`
+   already takes a time, and `builds` already knows how much each eruption
+   adds. A cone and a shield then grow with every eruption; a great
+   eruption that empties the chamber drops the summit into a caldera.
+2. The ground told that it changed: the patches around that volcano are
+   worked out anew, over some seconds, not all at once. This is the same
+   need as slides and new land in the sea (the dated ground changes).
+3. The change shown as it happens: the summit sinking over the hours of
+   the climax, not a jump between two frames.
+4. Plants, snow and water on the changed ground set right; the stored
+   check of the world kept to year 0, so that a world is still the same
+   world.
+
 ### The blast in the air
 
 The owner: "the shockwave of an eruption should also affect the climate /
