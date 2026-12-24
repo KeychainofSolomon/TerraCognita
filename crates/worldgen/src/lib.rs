@@ -8,6 +8,7 @@ pub mod biome;
 pub mod cube;
 pub mod descent;
 pub mod drainage;
+pub mod fare;
 pub mod field;
 pub mod flora;
 pub mod ground;

@@ -23,6 +23,7 @@
 
 use super::fungi::{self, BARE, LITTER, TRUNK, TURF, WOOD};
 use super::{Dice, History, Lineage, Member, capital, invented, root, syllable};
+use crate::fare::{Chem, Fare, Flesh};
 use crate::flora::{Build, Feet, Form, Picture, Roots, Stand, Storey, Trunk};
 use crate::leaf::Leaf;
 use crate::seed::mix;
@@ -126,6 +127,8 @@ pub struct Being {
     pub plan: Plan,
     /// A plant's leaf, as numbers of its own.
     pub leaf: Leaf,
+    /// What it carries in its flesh.
+    pub chem: Chem,
     pub a: Vec<f32>,
     pub total: f32,
 }
@@ -256,6 +259,7 @@ fn unlike(a: &Being, b: &Being) -> f32 {
         + 20.0 * (a.m.has ^ b.m.has).count_ones() as f32
         + if k.feet == l.feet { 0.0 } else { 20.0 }
         + 0.3 * a.leaf.apart(&b.leaf)
+        + 0.3 * a.chem.apart(&b.chem)
         + if a.m.light == b.m.light { 0.0 } else { 10.0 }
         + 30.0 * (1.0 - together(&a.a, &b.a))
 }
@@ -423,10 +427,12 @@ struct Body {
     root: f32,
     /// How well its roots take the food of the soil.
     forage: f32,
+    /// The share of what it earns that goes into poison and sting.
+    toll: f32,
     cost: f32,
 }
 
-fn body(m: &Member, plan: &Plan, foliage: &Leaf) -> Body {
+fn body(m: &Member, plan: &Plan, foliage: &Leaf, chem: &Chem) -> Body {
     let k = &m.kind;
     // How far its stem is wood, by degrees: a rule that turned on a border
     // would park every line just short of it.
@@ -489,7 +495,7 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf) -> Body {
         0.0
     };
     // How well it is guarded from what eats it.
-    let guard = (worth.guard + if trunk { k.trunk.thorns } else { 0.0 }).min(1.0);
+    let guard = (worth.guard + if trunk { k.trunk.thorns } else { 0.0 } + chem.guards()).min(1.0);
     Body {
         guard,
         wood: plan.wood,
@@ -505,6 +511,7 @@ fn body(m: &Member, plan: &Plan, foliage: &Leaf) -> Body {
         woody,
         root,
         forage,
+        toll: chem.toll(),
         cost,
     }
 }
@@ -595,7 +602,7 @@ fn earns(b: &Body, m: &Member, held: f32, met: &Met) -> f32 {
     }
     let heat = (-((t - m.lives[0].0) / 8.5).powi(2)).exp();
     let food = (0.45 + 0.55 * met.soil) * (0.75 + 0.9 * b.forage).min(1.25);
-    let mut gain = 2.0 * earn * b.leaf * water * heat * food;
+    let mut gain = 2.0 * earn * b.leaf * water * heat * food * (1.0 - b.toll);
     if !has(invented::SEED) && w < 0.55 {
         gain *= 0.25;
     }
@@ -709,6 +716,7 @@ impl Land {
                 m,
                 plan,
                 leaf: Leaf::FIRST,
+                chem: Chem::NONE,
                 a,
                 total: 4.0 * share,
             });
@@ -739,7 +747,7 @@ impl Land {
         let bodies: Vec<Option<Body>> = self
             .alive
             .iter()
-            .map(|b| (!b.m.fungus).then(|| body(&b.m, &b.plan, &b.leaf)))
+            .map(|b| (!b.m.fungus).then(|| body(&b.m, &b.plan, &b.leaf, &b.chem)))
             .collect();
         let n = self.alive.len();
         // What every kind met at every site and earned there, for trying
@@ -849,8 +857,13 @@ impl Land {
                     WOOD => self.deadwood[x],
                     _ => trees,
                 };
-                let r = 0.7 * meal / (meal + 0.4) * damp * heat * carry
-                    - 0.10
+                // Something eats soft flesh that is not guarded, as with
+                // plants. Nothing that eats is simulated.
+                let chem = &self.alive[i].chem;
+                let eaten = 0.03 * Self::flesh(&self.alive[i]).soft * (1.0 - chem.guards());
+                let r = 0.7 * meal / (meal + 0.4) * damp * heat * carry * (1.0 - chem.toll())
+                    - 0.085
+                    - eaten
                     - 0.004 * m.has.count_ones() as f32;
                 let ate = a * 0.25 * damp;
                 match m.light {
@@ -889,13 +902,14 @@ impl Land {
             if held <= 1e-4 {
                 continue;
             }
-            let (mut m, mut plan, mut leaf) = (
+            let (mut m, mut plan, mut leaf, mut chem) = (
                 self.alive[i].m.clone(),
                 self.alive[i].plan,
                 self.alive[i].leaf,
+                self.alive[i].chem,
             );
-            Self::vary(&mut self.dice, &mut m, &mut plan, &mut leaf, 0);
-            let b = body(&m, &plan, &leaf);
+            Self::vary(&mut self.dice, &mut m, &mut plan, &mut leaf, &mut chem, 0);
+            let b = body(&m, &plan, &leaf, &chem);
             let mut better = 0.0;
             for (x, met) in met_at.iter().enumerate() {
                 let (a, rate) = earned[i * SITES + x];
@@ -916,6 +930,7 @@ impl Land {
                 being.m = m;
                 being.plan = plan;
                 being.leaf = leaf;
+                being.chem = chem;
             }
         }
         // Spreading to neighbouring ground, and counting.
@@ -1024,7 +1039,14 @@ impl Land {
     /// share, shares shift by a step, counts jump by one. `new` is a way of
     /// building it has just come to, if any; that starts as its smallest
     /// form.
-    fn vary(dice: &mut Dice, c: &mut Member, plan: &mut Plan, leaf: &mut Leaf, new: u16) {
+    fn vary(
+        dice: &mut Dice,
+        c: &mut Member,
+        plan: &mut Plan,
+        leaf: &mut Leaf,
+        chem: &mut Chem,
+        new: u16,
+    ) {
         let slide = |was: f32, dice: &mut Dice| {
             if dice.roll() < 0.6 {
                 was * dice.between(1.0 - SLIDE, 1.0 + SLIDE)
@@ -1153,6 +1175,8 @@ impl Land {
         }
         // Its leaf, by the leaf's own rule of descent.
         *leaf = leaf.child(&mut || dice.roll());
+        // What is in its flesh, likewise.
+        *chem = chem.child(&mut || dice.roll());
         k.foliage = k
             .foliage
             .map(|c| (c * dice.between(0.98, 1.02)).clamp(0.2, 1.7));
@@ -1173,6 +1197,7 @@ impl Land {
         let from = self.alive[i].m.clone();
         let mut plan = self.alive[i].plan;
         let mut leaf = self.alive[i].leaf;
+        let mut chem = self.alive[i].chem;
         let dice = &mut self.dice;
         let mut c = from.clone();
         c.gained = 0;
@@ -1190,7 +1215,7 @@ impl Land {
             }
         }
         let new = c.gained;
-        Self::vary(dice, &mut c, &mut plan, &mut leaf, new);
+        Self::vary(dice, &mut c, &mut plan, &mut leaf, &mut chem, new);
         let family = if c.gained != 0 {
             capital(&syllable(dice, false))
         } else {
@@ -1241,6 +1266,7 @@ impl Land {
             m: c,
             plan,
             leaf,
+            chem,
             a,
             total,
         });
@@ -1318,6 +1344,7 @@ impl Land {
         };
         fungi::shape(&mut c, &from, form, dice);
         fungi::settle(&mut c);
+        let chem = self.alive[i].chem.child(&mut || dice.roll());
         let family = if c.gained != 0 {
             capital(&syllable(dice, false))
         } else {
@@ -1368,6 +1395,7 @@ impl Land {
             m: c,
             plan,
             leaf,
+            chem,
             a,
             total: born,
         });
@@ -1458,6 +1486,58 @@ impl Land {
                 n % 2 == 0
             });
         }
+    }
+
+    /// What of a kind's body bears on eating it and breathing by it.
+    pub fn flesh(b: &Being) -> Flesh {
+        let has = |bit: u16| b.m.has & bit != 0;
+        if b.m.fungus {
+            use fungi::invented::{BALL, JELLY, LASTING};
+            let crust = b.m.kind.tallest < 0.03;
+            Flesh {
+                soft: if has(LASTING) {
+                    0.1
+                } else if has(JELLY) {
+                    0.9
+                } else if crust {
+                    0.3
+                } else {
+                    0.7
+                },
+                rich: 0.0,
+                // All fungi cast spores; a ball that bursts casts a cloud.
+                dust: if has(BALL) {
+                    0.9
+                } else if crust {
+                    0.2
+                } else {
+                    0.5
+                },
+            }
+        } else {
+            let k = &b.m.kind;
+            Flesh {
+                soft: (1.0 - 0.5 * b.leaf.thick - 0.5 * b.leaf.stiff).clamp(0.05, 1.0),
+                rich: (if has(invented::SEED) { 0.3 } else { 0.0 } + 0.4 * k.bloom.1).min(1.0),
+                // A stand-in until multiplying has its own numbers: seed
+                // plants without flowers cast pollen on the wind, flowers
+                // give theirs to what visits them.
+                dust: if has(invented::FLOWER) {
+                    0.15
+                } else if has(invented::SEED) {
+                    0.6
+                } else if has(invented::UPRIGHT) {
+                    0.35
+                } else {
+                    0.15
+                },
+            }
+        }
+    }
+
+    /// What a kind is to one who meets it. Reckoned when asked.
+    pub fn fare(b: &Being) -> Fare {
+        Fare::of(&Self::flesh(b), &b.chem)
     }
 
     /// In words, what a plant is, without its leaf: the grower's name for
@@ -1639,14 +1719,14 @@ mod tests {
     fn follow(
         land: &mut Land,
         steps: u32,
-        mut seen: impl FnMut(&Land, &Being, Option<&(Plan, u16, Leaf)>),
+        mut seen: impl FnMut(&Land, &Being, Option<&(Plan, u16, Leaf, Chem)>),
     ) {
-        let mut known: std::collections::HashMap<u32, (Plan, u16, Leaf)> = Default::default();
+        let mut known: std::collections::HashMap<u32, (Plan, u16, Leaf, Chem)> = Default::default();
         for _ in 0..steps {
             land.step();
             let mut now = std::collections::HashMap::new();
             for b in land.alive.iter().filter(|b| !b.m.fungus) {
-                now.insert(b.id, (b.plan, b.m.has, b.leaf));
+                now.insert(b.id, (b.plan, b.m.has, b.leaf, b.chem));
             }
             for b in land.alive.iter().filter(|b| !b.m.fungus) {
                 // A line that parts does so from its parent as the parent
@@ -1666,9 +1746,10 @@ mod tests {
         land.by_chance = false;
         let mut changes = 0u32;
         follow(&mut land, 12_000, |_, b, before| {
-            let Some((was, had, leaf)) = before else {
+            let Some((was, had, leaf, chem)) = before else {
                 return;
             };
+            assert!(b.chem.greatest_step(chem) <= 1.0001, "its chemistry leaps");
             if b.plan != *was || b.leaf != *leaf {
                 changes += 1;
             }
@@ -1713,6 +1794,37 @@ mod tests {
             land.ever
         );
         assert!(changes > 1000);
+    }
+
+    /// Poison is paid for, and pays only where something eats: with
+    /// nothing eating, a poisonous body earns less than a harmless one;
+    /// where much is eaten, more.
+    #[test]
+    fn poison_pays_only_where_something_eats() {
+        let land = Land::new(1);
+        let b = land.alive.iter().find(|b| !b.m.fungus).expect("a plant");
+        let strong = Chem {
+            poison: 0.8,
+            late: 0.3,
+            sting: 0.0,
+        };
+        let (plain, armed) = (
+            body(&b.m, &b.plan, &b.leaf, &Chem::NONE),
+            body(&b.m, &b.plan, &b.leaf, &strong),
+        );
+        let met = |browse: f32| Met {
+            wet: 0.9,
+            warm: b.m.lives[0].0,
+            water: Water::None,
+            soil: 0.5,
+            browse,
+            on_trunks: 0.0,
+            gravity: 9.81,
+            stands: Vec::new(),
+        };
+        let (safe, grazed) = (met(0.0), met(0.9));
+        assert!(earns(&armed, &b.m, 0.1, &safe) < earns(&plain, &b.m, 0.1, &safe));
+        assert!(earns(&armed, &b.m, 0.1, &grazed) > earns(&plain, &b.m, 0.1, &grazed));
     }
 
     /// Light has no edge: a plant that grows past its neighbour gains
@@ -1814,6 +1926,26 @@ mod tests {
                 }
             }
             println!("    alive at the end, by what the grower makes: {counted:?}");
+            for fungus in [false, true] {
+                let of: Vec<Fare> = land
+                    .alive
+                    .iter()
+                    .filter(|b| b.m.fungus == fungus)
+                    .map(Land::fare)
+                    .collect();
+                let share = |test: &dyn Fn(&Fare) -> bool| {
+                    100 * of.iter().filter(|f| test(f)).count() / of.len().max(1)
+                };
+                println!(
+                    "    {}: {}% sicken or worse, {}% poisonous or deadly, {}% sting, {}% foul the air; {}% nourishing or better",
+                    if fungus { "fungi" } else { "plants" },
+                    share(&|f| f.poison >= 0.15),
+                    share(&|f| f.poison >= 0.45),
+                    share(&|f| f.touch >= 0.2),
+                    share(&|f| f.air >= 0.2),
+                    share(&|f| f.food >= 0.4),
+                );
+            }
             if let Some((_, kinds)) = hand {
                 assert!(
                     kinds >= 15,

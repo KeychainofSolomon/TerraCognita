@@ -13,6 +13,7 @@ use egui::{
 };
 use tc_worldgen::descent::Member;
 use tc_worldgen::descent::evolve::{Being, Land, SITES, Strike};
+use tc_worldgen::fare::{Known, Way};
 use tc_worldgen::flora::{self, Shape};
 
 /// Lines shown at once.
@@ -30,6 +31,9 @@ pub struct Lab {
     shapes: HashMap<(u32, u32), Shape>,
     /// Each kind's own leaf, drawn from its numbers.
     own_leaves: HashMap<(u32, u32), TextureHandle>,
+    /// What has been learnt of each kind by eating it, touching it or
+    /// standing by it. Until then a kind says nothing of what it is.
+    known: Known,
     leaves: Option<TextureHandle>,
     turn: f32,
     /// Whether the window starts unfolded.
@@ -54,9 +58,11 @@ impl Default for Lab {
             running: false,
             speed: 10,
             page: 0,
-            fungi: false,
+            // `TC_LAB_FUNGI` opens the window on the fungi.
+            fungi: std::env::var("TC_LAB_FUNGI").is_ok(),
             shapes: HashMap::new(),
             own_leaves: HashMap::new(),
+            known: Known::default(),
             leaves: None,
             turn: 0.0,
         }
@@ -264,6 +270,7 @@ impl Lab {
                 self.land = Land::new(self.seed);
                 self.shapes.clear();
                 self.own_leaves.clear();
+                self.known = Known::default();
                 self.page = 0;
             }
         });
@@ -380,6 +387,27 @@ impl Lab {
                             ui.label(RichText::new(being.leaf.describe()).small());
                         }
                         ui.label(RichText::new(Land::home(being)).small().weak());
+                        let who = (u8::from(being.m.fungus), being.id);
+                        ui.horizontal(|ui| {
+                            for (name, way) in [
+                                ("Eat", Way::Eaten),
+                                ("Touch", Way::Touched),
+                                ("Stand by", Way::Breathed),
+                            ] {
+                                if ui.small_button(name).clicked() {
+                                    self.known.learn(who, way);
+                                }
+                            }
+                        });
+                        // For checking the window without a hand on the
+                        // mouse: `TC_LAB_TRY` tries every other kind shown.
+                        if n % 2 == 0 && std::env::var("TC_LAB_TRY").is_ok() {
+                            for way in [Way::Eaten, Way::Touched, Way::Breathed] {
+                                self.known.learn(who, way);
+                            }
+                        }
+                        let told = self.known.tells(who, || Land::fare(being));
+                        ui.label(RichText::new(told.join(" · ")).small());
                         ui.label(
                             RichText::new(format!(
                                 "{:.0}% of the land · since {:.0}",

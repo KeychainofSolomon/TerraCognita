@@ -2,6 +2,158 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## What eating a thing does, kept unknown until it is eaten
+
+The owner on 24 December 2026: "give plants and mushrooms abstract
+nutritional values. that is to say, they don't load whether they're
+poisonous, very nutritous, barely nutritious, nutritious but poisonous,
+until you eat them".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | Two abstract numbers for every kind of plant and fungus: how much it feeds, and how much it harms | `fare.rs`: `Fare` |
+| 2 | **How much it feeds follows from what the kind is made of**: soft thin leaves feed well, tough ones and wood little. For fungi, until their flesh is numbers, from their form, and marked as a stand-in | `Land::fare` |
+| 3 | **How much it harms is a number of its own that descends**, by small steps like the rest. Poison costs something to make. Its use is against what eats, which today is the one number that stands for all eaters; that is reworked with the costs and uses of stage 2 and the food chain of stage 9 | `Plan::toxin` |
+| 4 | **Nothing shows it.** No label, no colour, no shape tells what a kind does when eaten. One function answers, and the window asks it only when a kind is tasted; what was learned is kept by whoever tasted | `Land::fare`; the lab's "Taste" |
+| 5 | In words: barely nutritious, nutritious, very nutritious; each of them alone or "but poisonous"; and poisonous | `Fare::in_words` |
+
+Not in this step: eating in the world (there is no such act yet); the 69
+kinds made by hand, which have no numbers to read it from and get theirs
+when the lab's kinds stand in the world; smell and taste as warnings,
+which need senses.
+
+**Done when:** every kind in the lab can be tasted and nothing tells
+beforehand; poison descends without a leap; the tests pass.
+
+## Fungi: where they stand, what was looked into, and the order of their rebuild
+
+The owner on 24 December 2026: "fungi should be addressed. they dont even
+have textures yet like the others. look into fungal patterns much like we
+did elsewhere with plant and sea labs. look into their caps, their stems,
+and whatever else might warrant texture (keeping in mind texture
+evolution). likewise fungi shapes are OFF rn, i believe, they're still
+using the old model?"
+
+**They are.** A fungus in the lab is one of thirteen fixed forms, each
+with its own routine in the grower. A child either keeps its parent's form
+or draws another from a list, and when it draws another its sizes are
+drawn afresh between bounds: a leap. Its colour is one of fifteen named
+colours. Its surface is one flat colour for the cap and one for the stem;
+a solid has no place on it where a picture could be laid.
+
+Looked into and written as `docs/research/fungi.md`: the order in which
+real fungi came to their forms, how the surfaces of caps, stems and
+undersides are really made, what colour and poison are known to be for,
+and what the lab has wrong. The plan that follows from it is stage F of
+`docs/game-plan.md`, in this order and for the reasons given there:
+
+| # | Step |
+|---|---|
+| F1 | A fungus as numbers that slide, its form read off them; a line slides in place by one reckoning, as plants do since 0.30.0 |
+| F2 | One grower for any fungus, which gives every solid a place for a picture: around and along a stem, and from the middle outward on a cap |
+| F3 | Surfaces by the ocean line's patterns, each as it is really made: a skin torn by growth, bands laid on at a rim, strands from the middle, a net of ridges; and the underside as gills, pores, teeth or folds |
+| F4 | Colour and smell with their causes |
+
+Nothing of F1 to F4 is built in this entry.
+
+## Fungi: where they stand, and what is to be done; what a thing is to one who eats it
+
+The owner on 24 December 2026: "fungi should be addressed. they dont even
+have textures yet like the others. look into fungal patterns much like we
+did elsewhere with plant and sea labs. look into their caps, their stems,
+and whatever else might warrant texture (keeping in mind texture
+evolution). likewise fungi shapes are OFF rn, i believe, they're still
+using the old model?" And while that was in hand: "give plants and
+mushrooms abstract nutritional values. that is to say, they don't load
+whether they're poisonous, very nutritous, barely nutritious, nutritious
+but poisonous, until you eat them (or in some cases touch them if they
+excrete acids or something. or have poisonous pollen/spores in the area)".
+
+Written before building.
+
+**Where fungi stand: the owner is right.** A fungus in the lab is one of
+thirteen forms from a list (two kinds of cap, bracket, ball, star, club,
+cup, cage, arms, veil, spines, jelly, column), each with its own piece of
+a drawing routine. A child either keeps its parent's form or takes another from the
+list, and then its sizes are drawn afresh: it leaps. Its colour is one of
+fifteen named colours, laid flat on the cap, with one more for the stem.
+There is no surface at all: a solid shape carries no place on a picture,
+only a colour at each corner. This is the model plants had before 0.28.0.
+
+**In this step (0.31.0):**
+
+| # | What | Where |
+|---|---|---|
+| 1 | Fungal surfaces and forms looked into: how each pattern on a cap, a stem and an underside is made in the living thing, which of the ocean line's eleven ways of making a surface it falls under, what is missing, and the order in which forms arose | `docs/research/fungi.md` |
+| 2 | The order of work for fungi, in the plan: body as numbers first, then one grower with places on a picture, then surfaces. A surface cannot be laid on a shape that is about to be replaced | `docs/game-plan.md` |
+| 3 | **What a thing is to one who meets it.** A line carries its chemistry as numbers that descend: how much poison, whether it acts at once or late, what it does to skin. From these and from the body, by formula and only when asked: what a mouthful gives, what eating does, what touching does, what the air around it does. Nothing is kept for a kind beyond the inherited numbers | new `crates/worldgen/src/fare.rs` |
+| 4 | Chemistry has a cost and a use from the start: poison and sting cost to make, and guard against what eats. Fungi get what plants have had: something eats soft flesh that is not guarded | `evolve.rs`: `body`, the fungus's reckoning |
+| 5 | **Not known until met.** A record of what one walker has learnt of each kind, by each of three ways: eaten, touched, breathed. Until then a kind says nothing of itself | `fare::Known` |
+| 6 | The lab's window shows it: under each kind "not tried", and three buttons to eat it, touch it or stand by it | `lab.rs` |
+| 7 | The world's 69 hand-made kinds get values too, drawn for each world from its seed, as a stand-in until the world's kinds come from evolution. What is safe in one world need not be in the next | `fare.rs` |
+
+Not in this step: the fungus's body as numbers that slide and its one
+grower (the next step for fungi); surfaces on anything; eating, touching
+or breathing as something the walker in the world can do, and what it
+does to them; smell and taste as a warning to be learnt, which needs the
+senses.
+
+**Done when:** tests hold that a thing says nothing until met and then
+only by the way it was met; that chemistry descends by small steps; that
+poison costs, so that without anything eating it a line loses it; the lab
+shows all of it; the tests and the self-test pass.
+
+### Result: 0.31.0
+
+Pushed at the owner's word before the window had been looked at, because
+the ocean line is working on the nutrition of sea life now and is to use
+the same record: "push the nutritional info to git because another branch
+is working on marine life nutrition rn". The note for it is in
+`docs/life.md`.
+
+Built as planned, with two changes made while building:
+
+- Poison and sting first had a fixed cost and a guard in proportion.
+  Measured, that made 75 to 100 in a hundred plants sickening and half to
+  three quarters poisonous or deadly. They now take **a share of what the
+  body earns**, and guard with **the first of it doing most**. Then: 10 to
+  41 in a hundred plants sicken, none to one in a hundred are poisonous or
+  worse, a quarter to two thirds sting; fungi mostly harmless, sickening
+  in up to 45 in a hundred in one seed.
+- What is known is kept by kingdom and kind, so that the sea can use the
+  same record.
+
+| Checked | Found |
+|---|---|
+| A thing says nothing until met, and then only by that way; its fare is not even reckoned before | Held |
+| Chemistry descends by small steps, in the lab too | Held |
+| Poison pays only where something eats | Held: with nothing eating, a poisonous body earns less; where much is eaten, more |
+| The 69 hand-made kinds differ, and worlds differ | Held |
+| The checker; the world's tests | Clean; 83 passed |
+| The windowed self-test | Finished |
+
+**Not checked when pushed:** the lab's window with the new buttons had not
+been run; the program's long planet test was still running. Added below
+when done.
+
+**Weak points.**
+
+- **Nothing is deadly.** With a guard that tapers, great amounts of poison
+  never pay, so the lab makes things that sicken and hardly any that kill.
+  In nature what kills a large animal is often aimed at a small one. That
+  needs eaters of different sizes.
+- All fungi are "barely nourishing" bar jelly: their flesh is one of four
+  values until their body is numbers.
+- What eats is still one made-up number, for plants and now for fungi.
+- The words ("it sickens" from 0.15, "poisonous" from 0.45, "deadly" from
+  0.75) are borders of naming only; nothing is reckoned from them.
+- Nothing in the world can be eaten, touched or breathed yet, and nothing
+  happens to a walker. The values and the record of what is known are
+  there for when it can.
+- The hand-made kinds' values are thrown from the world's seed: a stand-in.
+
 ## The whole plan, written down
 
 The owner on 24 December 2026: "lay out your full game-plan on the git so it doesn't get lost". It is `docs/game-plan.md`: eleven stages for life on land and the steps of the ground, in the order they are to be built and why in that order, what the lines owe each other, and what waits for the owner's decision. It is kept up to date; the roadmap points to it.

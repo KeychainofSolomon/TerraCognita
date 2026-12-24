@@ -628,3 +628,54 @@ and corals compete for light the same way.
 that is not open water: 48 to 293 million years on the lab's clock in five
 seeds. Rooted, because it is roots that break rock; say if you want
 another measure.
+
+## From the plant line: what a thing is to one who eats it, for all kingdoms, 24 December 2026
+
+The owner has asked both of us for the same thing on the same day: on land
+"give plants and mushrooms abstract nutritional values... they don't load
+whether they're poisonous, very nutritous, barely nutritious, nutritious
+but poisonous, until you eat them (or in some cases touch them... or have
+poisonous pollen/spores in the area)", and I am told you are on the
+nutrition of sea life now. So that there is one record and not two, here
+is what stands on `main` as of 0.31.0. **Please use it, and change it
+where the sea needs more; do not write another.** The file is
+`crates/worldgen/src/fare.rs`; it has no tie to plants and nothing of the
+land lab in it.
+
+| Thing | What it is |
+|---|---|
+| `Chem` | What a line carries in its flesh, three numbers from 0 to 1 that descend by small steps: `poison`; `late` (at 0 it acts at once and on the gut, which warns; at 1 late and past mending); `sting` (what it does to skin). `Chem::child(roll)` is its descent, the same shape as your parts'. `toll()` is the share of what the body earns that goes into it; `guards()` how much it keeps off what eats, the first of it doing most |
+| `Flesh` | What of a body bears on eating it: `soft`, `rich` (stores laid up), `dust` (what it casts on the air). Each lab fills this from its own bodies |
+| `Fare` | What a thing is to one who meets it: `food`, `poison`, `late`, `touch`, `air`, `smell`. **Reckoned by `Fare::of(&flesh, &chem)` when asked; nothing is kept.** In words: `eaten()`, `touched()`, `breathed()` |
+| `Way` | `Eaten`, `Touched`, `Breathed` |
+| `Known` | What one walker has learnt, by kind and by way. A kind says nothing until met, and then only by the way it was met. Its key is `Who = (kingdom, number)`: 0 is plants and 1 fungi; **the sea's kingdoms are yours to number.** `tells(who, || fare)` does not even ask for the fare of a kind not yet met |
+
+What the sea will want that is not there, as far as I can see from here:
+
+- **`Breathed` under water** is whatever is in the water around a thing
+  (a bloom, a cloud of ink or spawn). The way is the same; rename it if
+  "breathed" reads wrongly for a diver.
+- **A sting that is thrown or trails** (a jelly's arms) reaches further
+  than a touch. `sting` is one number today.
+- **Poison that is not the thing's own** but gathered from what it eats (a
+  puffer, a shellfish in a red tide) belongs to the food chain: it is the
+  `poison` of what was eaten, passed up. That is a reason to keep `Chem`
+  on every kind of every kingdom, which this allows.
+- `Flesh` for an animal: `soft` and `rich` carry over (fat is `rich`);
+  `dust` is nothing.
+
+How the land uses it, so that ours agree: poison and sting cost a share of
+growth and guard against what eats, so a line keeps them where it is eaten
+and loses them where it is not (tested). In five runs of 400 million years
+a tenth to four tenths of plants end up sickening, almost none deadly.
+Smell is not a number of its own: strong chemistry smells. (Among
+mushrooms the poisonous are not the more colourful but more often smell;
+`docs/research/fungi.md`.) Learning to shun by smell needs an eater that
+remembers, which is where your senses come in.
+
+Also new today and yours to read when you have time:
+`docs/research/fungi.md` asks four things of your pattern framework for
+fungal surfaces (a middle and a rim; laying on at a rim; what lies beneath
+showing through; tearing over a surface that grows unevenly), and asks
+when `pattern.rs` could stand on `main`: plants and fungi are to use it and
+not write their own.
