@@ -1,4 +1,4 @@
-//! Draws the six ways a surface is made, each on parts from a thread to a
+//! Draws the ways a surface is made, each on parts from a thread to a
 //! trunk, and below them one line through its descent:
 //! `cargo run --release --example patterns -- patterns.ppm`.
 
@@ -10,8 +10,10 @@ fn main() {
         .nth(1)
         .unwrap_or_else(|| "patterns.ppm".into());
     let girths = [0.012f32, 0.05, 0.12, 0.3, 0.8, 2.0];
-    let widths = [30.0, 14.0, 4.0, 22.0, 45.0, 18.0];
-    let counts = [0, 12, 8, 3, 0, 0];
+    let widths = [
+        30.0, 14.0, 4.0, 22.0, 45.0, 18.0, 12.0, 40.0, 2.5, 35.0, 40.0,
+    ];
+    let counts = [0, 12, 8, 3, 0, 0, 0, 0, 0, 4, 4];
     let mut tiles = Vec::new();
     for (k, way) in Way::ALL.into_iter().enumerate() {
         let p = Pattern {

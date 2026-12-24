@@ -8,7 +8,7 @@ So far every surface was written by hand: three barks on land, 29 skins in the s
 
 ## The three parts
 
-**1. A pattern is one of six ways a surface is made, plus a few numbers.** The six are the ones living surfaces are really made by; the hand-written skins and barks each fall under one:
+**1. A pattern is one of eleven ways a surface is made, plus a few numbers.** (Six at first; five were added the same day for more variety.) They are the ones living surfaces are really made by; the hand-written skins and barks each fall under one:
 
 | Way | The mathematics | Makes | Covers so far |
 |---|---|---|---|
@@ -18,6 +18,11 @@ So far every surface was written by hand: three barks on land, 29 skins in the s
 | **Branching** | Channels that grow towards what they drain or feed, and join | Veins, canals, nets | sea grass, sponges, sea fans |
 | **Buckling** | A skin that grows faster than what it lies on must fold, or split | Ruffles, wrinkles, furrows and plates | kelp blades; **bark** |
 | **Segments** | The same piece again and again along an axis | Rings, joints, lattices | worm tubes, bamboo coral, glass sponge |
+| **Spiral** | Each unit set a fixed share of a turn from the last, so that it finds the widest gap | Overlapping scales, cones, seed heads | new |
+| **Cracking** | A stretched or drying skin tears; each crack ends on an older one | Elephant hide, crocodile head, cracked bark and mud | new |
+| **Fibres** | Strands along a flow, each ending in a tip | Hair, bristles, feather barbs, stringy bark | new |
+| **Rosettes** | Waves that start at points and stand as rings, whole or in arcs | Eye-spots, rosettes of spotted cats, lichen rings | new |
+| **Scutes** | Plates that grow at their edges, a line a season | Tortoise shell, armour plates, pineapple skin | new |
 
 The numbers: the width of its figures **in real millimetres**, how far apart, how regular, how high, one whole number (ribs, plates of a cup, arms: counts that jump), and how much it runs one way.
 
@@ -44,14 +49,14 @@ Everything above happens **while a world is made**. At the end each kind's patte
 
 ## What is built
 
-`pattern.rs`: `Pattern` (what a line inherits), `child` (descent in a place), `settle` (fit to a part: plain, rings or figures; rounded to what can be seen), `bake` (the picture, of the make of the sea's skins), `of_skin` (the 29 hand-made sea skins as points of this space). A sheet of all six ways on parts from a thread to a trunk: `cargo run --release --example patterns -- patterns.ppm`.
+`pattern.rs`: `Pattern` (what a line inherits), `child` (descent in a place), `settle` (fit to a part: plain, rings or figures; rounded to what can be seen), `bake` (the picture, of the make of the sea's skins), `of_skin` (the 29 hand-made sea skins as points of this space). A sheet of all eleven ways on parts from a thread to a trunk: `cargo run --release --example patterns -- patterns.ppm`.
 
-Measured: 5 ms a picture. After 60 generations relief stands at 0.77 where a line is hunted and 0.22 where it is not. 1,000 kinds on three parts each, 3,000 parts, need 1,418 pictures.
+Measured: about 5 ms a picture. After 60 generations relief stands at 0.77 where a line is hunted and 0.22 where it is not. 1,000 kinds on three parts each, 3,000 parts, need about 1,500 pictures.
 
 Weak points, said plainly:
 
-- **How many pictures:** 1,418 in that test, about 90 MB, which a graphics card holds easily; a real world has fewer kinds than the test. Memory is not the limit. The limit is that the engine gives the card its skins as one stack, which holds 256 pictures unless more is asked for (most cards allow 2,048); beyond that, several stacks. That is wiring, and no reason to round more coarsely.
-- The six ways are simpler than the hand-made skins. Packing, branching, buckling and waves look right. **Laying on at a rim is weak**: ribs drown the growth lines. Hand-made shells are better for now.
+- **How many pictures:** about 1,500 in that test, some 100 MB, which a graphics card holds easily; a real world has fewer kinds than the test. Memory is not the limit. The limit is that the engine gives the card its skins as one stack, which holds 256 pictures unless more is asked for (most cards allow 2,048); beyond that, several stacks. That is wiring, and no reason to round more coarsely.
+- The ways are simpler than the hand-made skins. Packing, branching, buckling and waves look right. **Laying on at a rim is weak**: ribs drown the growth lines. Hand-made shells are better for now.
 - Waves are the first stage of the real process (a sum of waves of one length, then all-or-nothing), not the process run to its end. It gives the right kinds of figure at a five-hundredth of the cost.
 - `of_skin` maps by kinship of making, not by likeness: a baked picture is not yet a stand-in for the hand-made one.
 - Not done: the labs calling `child`; the grower telling `settle` its parts; the renderer taking a world's own list of pictures; bark and leaves of the land.

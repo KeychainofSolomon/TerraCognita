@@ -34,16 +34,38 @@ pub enum Way {
     Buckling,
     /// The same piece again along an axis: rings, joints, lattices.
     Segments,
+    /// Units set one after another, each a fixed share of a turn from the
+    /// last, so that every one finds the widest gap: the spirals of cones,
+    /// of scales that overlap, of a sunflower.
+    Spiral,
+    /// A skin that dries or is stretched tears. Each crack stops at an older
+    /// one, at a right angle: the hide of an elephant, of a crocodile's
+    /// head, dried mud.
+    Cracking,
+    /// Strands that lie along a flow, each ending in a tip: hair, bristles,
+    /// the barbs of a feather, fibres of a stem.
+    Fibres,
+    /// Waves that start at points and stand as rings around them, whole or
+    /// broken into arcs: eye-spots, rosettes, the rings of lichen.
+    Rosettes,
+    /// Plates that grow at their edges, each keeping its first shape in its
+    /// middle and a line for every season around it: a tortoise's shell.
+    Scutes,
 }
 
 impl Way {
-    pub const ALL: [Way; 6] = [
+    pub const ALL: [Way; 11] = [
         Way::Waves,
         Way::Packing,
         Way::Rim,
         Way::Branching,
         Way::Buckling,
         Way::Segments,
+        Way::Spiral,
+        Way::Cracking,
+        Way::Fibres,
+        Way::Rosettes,
+        Way::Scutes,
     ];
 
     /// Millimetres its figures can be wide, taken widely from the living.
@@ -55,6 +77,11 @@ impl Way {
             Way::Branching => (1.0, 120.0),
             Way::Buckling => (2.0, 300.0),
             Way::Segments => (1.0, 150.0),
+            Way::Spiral => (1.0, 60.0),
+            Way::Cracking => (3.0, 200.0),
+            Way::Fibres => (0.2, 12.0),
+            Way::Rosettes => (5.0, 150.0),
+            Way::Scutes => (5.0, 200.0),
         }
     }
 
@@ -62,7 +89,12 @@ impl Way {
     /// bars. Zero is none.
     pub const fn counts(self) -> &'static [u8] {
         match self {
-            Way::Waves => &[0],
+            Way::Waves | Way::Spiral | Way::Cracking | Way::Fibres => &[0],
+            // Arcs of a rosette; none is a whole ring.
+            Way::Rosettes => &[0, 2, 3, 4, 5],
+            // Lines of growth around a plate.
+            Way::Scutes => &[2, 3, 4, 6],
+
             // Stony corals keep to six and its doubles; eight for the others.
             Way::Packing => &[0, 5, 6, 8, 12, 24],
             Way::Rim => &[0, 3, 5, 8, 13, 21],
@@ -74,15 +106,22 @@ impl Way {
 
     /// The ways a line can pass to, because the making is akin: units that
     /// no longer part make a maze; the walls of packed units are a net; a
-    /// rim that pauses makes segments; folds are waves of a skin.
+    /// rim that pauses makes segments; folds are waves of a skin; hair and
+    /// feathers began as scales; a skin that cracks where it once folded
+    /// leaves plates.
     pub const fn kin(self) -> &'static [Way] {
         match self {
-            Way::Waves => &[Way::Packing, Way::Buckling],
-            Way::Packing => &[Way::Waves, Way::Branching],
+            Way::Waves => &[Way::Packing, Way::Buckling, Way::Rosettes],
+            Way::Packing => &[Way::Waves, Way::Branching, Way::Spiral, Way::Scutes],
             Way::Rim => &[Way::Segments],
             Way::Branching => &[Way::Packing],
-            Way::Buckling => &[Way::Waves, Way::Segments],
+            Way::Buckling => &[Way::Waves, Way::Segments, Way::Cracking],
             Way::Segments => &[Way::Rim, Way::Buckling],
+            Way::Spiral => &[Way::Packing, Way::Fibres],
+            Way::Cracking => &[Way::Buckling, Way::Scutes],
+            Way::Fibres => &[Way::Spiral],
+            Way::Rosettes => &[Way::Waves],
+            Way::Scutes => &[Way::Packing, Way::Cracking, Way::Rim],
         }
     }
 }
@@ -304,17 +343,22 @@ fn waves(s: &Settled, seed: u64) -> impl Fn(f32, f32) -> Spot {
 
 /// The nearest two of a set of budded units, on a picture that repeats: how
 /// far each is, and which way the nearest lies.
-fn nearest(u: f32, v: f32, units: &[(f32, f32)]) -> (f32, f32, f32) {
-    let (mut first, mut second, mut turn) = (9.0f32, 9.0f32, 0.0);
-    for p in units {
+fn nearest_of(u: f32, v: f32, units: &[(f32, f32)]) -> (f32, f32, f32, usize) {
+    let (mut first, mut second, mut turn, mut which) = (9.0f32, 9.0f32, 0.0, 0);
+    for (k, p) in units.iter().enumerate() {
         let (dx, dy) = (wrap(u - p.0), wrap(v - p.1));
         let d = dx.hypot(dy);
         if d < first {
-            (second, first, turn) = (first, d, dy.atan2(dx));
+            (second, first, turn, which) = (first, d, dy.atan2(dx), k);
         } else if d < second {
             second = d;
         }
     }
+    (first, second, turn, which)
+}
+
+fn nearest(u: f32, v: f32, units: &[(f32, f32)]) -> (f32, f32, f32) {
+    let (first, second, turn, _) = nearest_of(u, v, units);
     (first, second, turn)
 }
 
@@ -509,6 +553,206 @@ fn segments(s: &Settled, _seed: u64) -> impl Fn(f32, f32) -> Spot {
     }
 }
 
+/// Units on a spiral that closes on itself: each a share of a turn on from
+/// the last, the share being one of the steps towards the golden one, so
+/// that the picture repeats. Each is a scale that lies over the next.
+fn spiral(s: &Settled, _seed: u64) -> impl Fn(f32, f32) -> Spot {
+    let want = f32::from(s.across.max(1)).powi(2) * 1.15;
+    let steps = [
+        (1.0f32, 2.0f32),
+        (2.0, 3.0),
+        (3.0, 5.0),
+        (5.0, 8.0),
+        (8.0, 13.0),
+        (13.0, 21.0),
+        (21.0, 34.0),
+        (34.0, 55.0),
+        (55.0, 89.0),
+        (89.0, 144.0),
+    ];
+    let (turn, n) = *steps
+        .iter()
+        .min_by(|a, b| (a.1 - want).abs().total_cmp(&(b.1 - want).abs()))
+        .unwrap_or(&steps[4]);
+    let units: Vec<(f32, f32)> = (0..n as usize)
+        .map(|i| ((i as f32 * turn / n).fract(), (i as f32 + 0.5) / n))
+        .collect();
+    let cell = 1.0 / n.sqrt();
+    let relief = 0.35 + 0.16 * f32::from(s.relief);
+    let lean = 0.5 + 0.25 * f32::from(s.grain);
+    let gap = cell * (0.04 + 0.05 * f32::from(s.open));
+    let keel = f32::from(s.order) / 4.0;
+    let rings = s.mode == Mode::Rings;
+    move |u, v| {
+        if rings {
+            let w = (v * 2.0).fract();
+            return (0.5 + relief * (w - 0.5), w, true);
+        }
+        let (first, second, turn) = nearest(u, v, &units);
+        let (across, along) = (first * turn.cos() / cell, first * turn.sin() / cell);
+        // Thick at its free end, thin where it is tucked under the next.
+        let tilt = (0.5 - lean * along).clamp(0.0, 1.0);
+        let edge = smooth(0.0, gap, second - first);
+        let ridge = (1.0 - (across * 5.0).abs()).max(0.0) * keel;
+        let high = edge * (0.25 + 0.75 * tilt) + 0.25 * ridge * edge;
+        (0.5 + relief * (high - 0.5), tilt, true)
+    }
+}
+
+/// Cracks, each older than those that end on it. The picture is cut in two
+/// again and again, across the longer side as a stretched skin tears; old
+/// cracks have had time to widen.
+fn cracking(s: &Settled, seed: u64) -> impl Fn(f32, f32) -> Spot {
+    let cell = 1.0 / f32::from(s.across.max(1));
+    let mut dice = Dice(seed);
+    let stray = 0.32 * (1.0 - f32::from(s.order) / 4.0);
+    // With a grain, pieces stay long one way.
+    let long = 1.0 + 0.5 * f32::from(s.grain);
+    // A crack: where it runs, from where to where, across or along, its age.
+    let mut cracks: Vec<(f32, f32, f32, bool, f32)> = vec![(0.0, 0.0, 1.0, true, 0.0)];
+    if s.mode != Mode::Rings {
+        cracks.push((0.0, 0.0, 1.0, false, 0.0));
+        let mut open = vec![(0.0f32, 0.0f32, 1.0f32, 1.0f32, 1.0f32)];
+        while let Some((x, y, w, h, age)) = open.pop() {
+            if w.max(h * long) <= cell * 1.3 || cracks.len() > 400 {
+                continue;
+            }
+            let at = 0.5 + (dice.roll() - 0.5) * 2.0 * stray;
+            if w > h * long {
+                cracks.push((x + w * at, y, y + h, false, age));
+                open.push((x, y, w * at, h, age + 1.0));
+                open.push((x + w * at, y, w * (1.0 - at), h, age + 1.0));
+            } else {
+                cracks.push((y + h * at, x, x + w, true, age));
+                open.push((x, y, w, h * at, age + 1.0));
+                open.push((x, y + h * at, w, h * (1.0 - at), age + 1.0));
+            }
+        }
+    } else {
+        cracks.push((0.5, 0.0, 1.0, true, 1.0));
+    }
+    let relief = 0.35 + 0.16 * f32::from(s.relief);
+    let wide = cell * (0.05 + 0.03 * f32::from(s.open));
+    let salt = seed & 0xffff;
+    move |u, v| {
+        // Nothing tears quite straight.
+        // The picture repeats: what leaves on one side comes in on the other.
+        // The first cracks lie away from the picture's edge.
+        let x = (u + 0.37 + (bumps(u, v, 6, salt) - 0.5) * 0.35 * cell).rem_euclid(1.0);
+        let y = (v + 0.41 + (bumps(u, v, 6, salt + 5) - 0.5) * 0.35 * cell).rem_euclid(1.0);
+        let mut near = 1.0f32;
+        for &(at, from, to, level, age) in &cracks {
+            let (off, on) = if level { (y - at, x) } else { (x - at, y) };
+            if on < from - 0.004 || on > to + 0.004 {
+                continue;
+            }
+            near = near.min(wrap(off).abs() / (wide / (1.0 + 0.12 * age)));
+        }
+        let plate = smooth(0.0, 1.0, near);
+        let swell = smooth(1.0, 5.0, near);
+        (
+            0.5 + relief * (plate * (0.75 + 0.25 * swell) - 0.7),
+            plate,
+            true,
+        )
+    }
+}
+
+/// Strands side by side along a flow. Each is round, begins under the one
+/// before it and ends in a tip.
+fn fibres(s: &Settled, seed: u64) -> impl Fn(f32, f32) -> Spot {
+    let a = f32::from(s.across.max(1)) * 2.0;
+    let relief = 0.35 + 0.16 * f32::from(s.relief);
+    let stray = 1.6 * (1.0 - f32::from(s.order) / 4.0);
+    // With more grain the strands are longer.
+    let lengths = (5.0 - f32::from(s.grain)).max(1.0);
+    let sparse = s.open >= 3;
+    let rings = s.mode == Mode::Rings;
+    let salt = seed & 0xffff;
+    move |u, v| {
+        let (u, v) = if rings { (v * 2.0, u) } else { (u, v) };
+        let x = u * a + (bumps(u, v, 3, salt) - 0.5) * stray;
+        let strand = x.floor().rem_euclid(a) as u64;
+        let lot = (mix(strand ^ (salt << 20)) >> 40) as f32 / (1u64 << 24) as f32;
+        let across = 1.0 - (2.0 * (x - x.floor()) - 1.0).abs();
+        let along = (v * lengths + lot * 7.0).fract();
+        // Thin at its tip, and lying on the next one there.
+        let body = smooth(0.0, 0.25, 1.0 - along);
+        let round = (across * (0.35 + 0.65 * body)).sqrt();
+        let high = round * (0.55 + 0.45 * along) * (0.7 + 0.3 * lot);
+        (
+            0.5 + relief * (high - 0.45),
+            round * body,
+            !sparse || across * body > 0.3,
+        )
+    }
+}
+
+/// Rings around points: whole, as an eye-spot, or broken into arcs, as on
+/// a spotted cat. Each has its own turn.
+fn rosettes(s: &Settled, seed: u64) -> impl Fn(f32, f32) -> Spot {
+    let units = budded(s, seed);
+    let cell = 1.0 / f32::from(s.across.max(1));
+    let arcs = f32::from(s.count);
+    let relief = 0.25 + 0.12 * f32::from(s.relief);
+    let at = 0.24 + 0.03 * f32::from(s.open);
+    let wide = 0.05 + 0.012 * f32::from(4 - s.open.min(4));
+    let heart = s.grain >= 2;
+    let salt = seed & 0xffff;
+    let rings = s.mode == Mode::Rings;
+    move |u, v| {
+        if rings {
+            let w = 0.5 + 0.5 * (v * 2.0 * TAU).cos();
+            return (0.5 + relief * (w - 0.5), w, true);
+        }
+        let (first, _, turn, which) = nearest_of(u, v, &units);
+        let lot = (mix(which as u64 ^ (salt << 20)) >> 40) as f32 / (1u64 << 24) as f32;
+        let r = first / cell * (0.9 + 0.2 * lot) + (bumps(u, v, 9, salt) - 0.5) * 0.08;
+        let ring = (-((r - at) / wide).powi(2)).exp();
+        let broken = if arcs > 0.0 {
+            smooth(-0.2, 0.3, (turn * arcs + lot * TAU).cos())
+        } else {
+            1.0
+        };
+        let middle = if heart {
+            (-(r / 0.12).powi(2)).exp()
+        } else {
+            0.0
+        };
+        let on = (ring * broken).max(middle);
+        (0.5 + relief * (on - 0.3), on, true)
+    }
+}
+
+/// Plates that grow at their edges. The first small plate stays in the
+/// middle; around it, a ridge for every season, in the plate's own outline.
+fn scutes(s: &Settled, seed: u64) -> impl Fn(f32, f32) -> Spot {
+    let units = budded(s, seed);
+    let cell = 1.0 / f32::from(s.across.max(1));
+    let lines = f32::from(s.count.max(1));
+    let relief = 0.35 + 0.16 * f32::from(s.relief);
+    let groove = cell * (0.04 + 0.03 * f32::from(s.open));
+    let domed = f32::from(s.grain) / 4.0;
+    let rings = s.mode == Mode::Rings;
+    move |u, v| {
+        let (first, second, _) = if rings {
+            let d = wrap(v * 2.0).abs() * 0.5 * cell * 2.0;
+            (d, cell - d, 0.0)
+        } else {
+            nearest(u, v, &units)
+        };
+        // How far in from the plate's edge, 0 to about 1.
+        let within = ((second - first) / cell).clamp(0.0, 1.0);
+        let seam = smooth(0.0, groove / cell, within);
+        // Lines only on what grew after the first plate.
+        let grown = 1.0 - smooth(0.45, 0.60, within);
+        let line = 0.5 + 0.5 * (within / 0.5 * lines * TAU).cos();
+        let dome = within.sqrt();
+        let high = seam * (0.55 + 0.25 * dome * domed + 0.20 * line * grown);
+        (0.5 + relief * (high - 0.55), line * grown, true)
+    }
+}
+
 /// Draws what was settled: a picture of the make of `sea::skins::textures`.
 pub fn bake(s: &Settled) -> Vec<Vec<u8>> {
     // A picture follows from what it shows and from nothing else.
@@ -544,6 +788,11 @@ pub fn bake(s: &Settled) -> Vec<Vec<u8>> {
         Way::Branching => draw(&branching(s, seed)),
         Way::Buckling => draw(&buckling(s, seed)),
         Way::Segments => draw(&segments(s, seed)),
+        Way::Spiral => draw(&spiral(s, seed)),
+        Way::Cracking => draw(&cracking(s, seed)),
+        Way::Fibres => draw(&fibres(s, seed)),
+        Way::Rosettes => draw(&rosettes(s, seed)),
+        Way::Scutes => draw(&scutes(s, seed)),
     }
 }
 
