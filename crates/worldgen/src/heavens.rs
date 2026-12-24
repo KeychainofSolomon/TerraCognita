@@ -271,6 +271,38 @@ pub struct Pull {
     pub height: f64,
 }
 
+/// How the sea rises and falls at one place, as the share of the time each
+/// level is under water. From `Heavens::tide_course`.
+#[derive(Clone, Debug)]
+pub struct TideCourse {
+    /// The sea's height at 129 even shares of the time, lowest first, in
+    /// metres above the middle of the tide at that place.
+    heights: Vec<f32>,
+}
+
+impl TideCourse {
+    /// The share of the time a level is under water, from 0 to 1. `level`
+    /// is metres above the middle of the tide there, as in `strand::under`.
+    pub fn under(&self, level: f32) -> f32 {
+        let h = &self.heights;
+        let last = h.len() - 1;
+        if level <= h[0] {
+            return 1.0;
+        }
+        if level >= h[last] {
+            return 0.0;
+        }
+        let k = h.partition_point(|&x| x <= level);
+        let part = (level - h[k - 1]) / (h[k] - h[k - 1]).max(1e-9);
+        1.0 - ((k - 1) as f32 + part) / last as f32
+    }
+
+    /// The lowest and the highest the sea gets there, in metres.
+    pub fn reach(&self) -> (f32, f32) {
+        (self.heights[0], self.heights[self.heights.len() - 1])
+    }
+}
+
 /// The sky at one moment.
 #[derive(Clone, Debug)]
 pub struct Sky {
@@ -522,6 +554,27 @@ impl Heavens {
         (sky, home)
     }
 
+    /// The tide's course at a place on the planet: for what share of the time
+    /// each level of a shore is under water. Read off the sea's height there
+    /// at 8,192 moments spread over 117 days, each by formula; so it holds
+    /// the springs and neaps of every moon and the sun together, and the
+    /// lean that a place's latitude gives its two tides a day.
+    pub fn tide_course(&self, up: DVec3) -> TideCourse {
+        let up = up.normalize();
+        let mut seen: Vec<f32> = (0..8192)
+            .map(|i| self.at(f64::from(i) * 1234.5).tide(up) as f32)
+            .collect();
+        // Measured from the middle of the tide at this place. The bulges
+        // lift the sea a little for good near the equator and lower it near
+        // the poles; a shore knows only its own middle.
+        let middle = seen.iter().sum::<f32>() / seen.len() as f32;
+        seen.iter_mut().for_each(|h| *h -= middle);
+        seen.sort_by(f32::total_cmp);
+        // Every 64th, and the last: enough to read any level between.
+        let heights = (0..=128).map(|k| seen[(k * 64).min(8191)]).collect();
+        TideCourse { heights }
+    }
+
     /// The pull at the ground of a moon, in m/s².
     pub fn moon_gravity(&self, moon: usize) -> f64 {
         let m = &self.moons[moon];
@@ -667,6 +720,53 @@ mod tests {
 
     fn heavens() -> Heavens {
         Heavens::new(like_ours(), DVec3::new(0.62, 0.24, 0.75))
+    }
+
+    #[test]
+    fn the_tide_s_course_tells_how_long_a_level_is_under_water() {
+        let h = heavens();
+        for up in [
+            DVec3::X,
+            DVec3::new(0.6, 0.5, 0.62),
+            DVec3::new(0.2, 0.9, 0.38),
+        ] {
+            let course = h.tide_course(up);
+            let (low, high) = course.reach();
+            assert!(low < 0.0 && high > 0.0);
+            assert!(f64::from(high - low) <= 1.5 * h.at(0.0).highest_tide());
+            assert_eq!(course.under(low - 0.1), 1.0);
+            assert_eq!(course.under(high + 0.1), 0.0);
+            // The higher, the less under water; and never by a leap.
+            let mut before = 1.0;
+            for k in 0..=200 {
+                let now = course.under(low + (high - low) * k as f32 / 200.0);
+                assert!(
+                    now <= before + 1e-6 && before - now < 0.06,
+                    "{k}: {before} {now}"
+                );
+                before = now;
+            }
+            // It agrees with the sea's height asked moment by moment.
+            let level = 0.3 * high;
+            let all: Vec<f32> = (0..3000)
+                .map(|i| h.at(f64::from(i) * 3331.0).tide(up.normalize()) as f32)
+                .collect();
+            let middle = all.iter().sum::<f32>() / 3000.0;
+            let counted = all.iter().filter(|t| **t - middle > level).count() as f32 / 3000.0;
+            assert!((course.under(level) - counted).abs() < 0.03, "{counted}");
+            println!(
+                "{up:?}: {low:.2} to {high:.2} m; under water at 0 m {:.2}, at half the height {:.2}",
+                course.under(0.0),
+                course.under(0.5 * high)
+            );
+            // Against one even wave of the same height: how far that is off.
+            let even = |level: f32| (level / high).clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
+            println!(
+                "   one even wave would say {:.2} and {:.2}",
+                even(0.0),
+                even(0.5 * high)
+            );
+        }
     }
 
     #[test]

@@ -2,6 +2,455 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## What eating a thing does, kept unknown until it is eaten
+
+The owner on 24 December 2026: "give plants and mushrooms abstract
+nutritional values. that is to say, they don't load whether they're
+poisonous, very nutritous, barely nutritious, nutritious but poisonous,
+until you eat them".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | Two abstract numbers for every kind of plant and fungus: how much it feeds, and how much it harms | `fare.rs`: `Fare` |
+| 2 | **How much it feeds follows from what the kind is made of**: soft thin leaves feed well, tough ones and wood little. For fungi, until their flesh is numbers, from their form, and marked as a stand-in | `Land::fare` |
+| 3 | **How much it harms is a number of its own that descends**, by small steps like the rest. Poison costs something to make. Its use is against what eats, which today is the one number that stands for all eaters; that is reworked with the costs and uses of stage 2 and the food chain of stage 9 | `Plan::toxin` |
+| 4 | **Nothing shows it.** No label, no colour, no shape tells what a kind does when eaten. One function answers, and the window asks it only when a kind is tasted; what was learned is kept by whoever tasted | `Land::fare`; the lab's "Taste" |
+| 5 | In words: barely nutritious, nutritious, very nutritious; each of them alone or "but poisonous"; and poisonous | `Fare::in_words` |
+
+Not in this step: eating in the world (there is no such act yet); the 69
+kinds made by hand, which have no numbers to read it from and get theirs
+when the lab's kinds stand in the world; smell and taste as warnings,
+which need senses.
+
+**Done when:** every kind in the lab can be tasted and nothing tells
+beforehand; poison descends without a leap; the tests pass.
+
+## Fungi: where they stand, what was looked into, and the order of their rebuild
+
+The owner on 24 December 2026: "fungi should be addressed. they dont even
+have textures yet like the others. look into fungal patterns much like we
+did elsewhere with plant and sea labs. look into their caps, their stems,
+and whatever else might warrant texture (keeping in mind texture
+evolution). likewise fungi shapes are OFF rn, i believe, they're still
+using the old model?"
+
+**They are.** A fungus in the lab is one of thirteen fixed forms, each
+with its own routine in the grower. A child either keeps its parent's form
+or draws another from a list, and when it draws another its sizes are
+drawn afresh between bounds: a leap. Its colour is one of fifteen named
+colours. Its surface is one flat colour for the cap and one for the stem;
+a solid has no place on it where a picture could be laid.
+
+Looked into and written as `docs/research/fungi.md`: the order in which
+real fungi came to their forms, how the surfaces of caps, stems and
+undersides are really made, what colour and poison are known to be for,
+and what the lab has wrong. The plan that follows from it is stage F of
+`docs/game-plan.md`, in this order and for the reasons given there:
+
+| # | Step |
+|---|---|
+| F1 | A fungus as numbers that slide, its form read off them; a line slides in place by one reckoning, as plants do since 0.30.0 |
+| F2 | One grower for any fungus, which gives every solid a place for a picture: around and along a stem, and from the middle outward on a cap |
+| F3 | Surfaces by the ocean line's patterns, each as it is really made: a skin torn by growth, bands laid on at a rim, strands from the middle, a net of ridges; and the underside as gills, pores, teeth or folds |
+| F4 | Colour and smell with their causes |
+
+Nothing of F1 to F4 is built in this entry.
+
+## The strand: the way from the sea onto the land, begun
+
+The owner on 24 December 2026, after asking whether life can come ashore
+yet and what the missing "bridge" is: "ok, start working on that." And:
+"careful not to spaghetti code it, it needs to be congruent".
+
+Written before building.
+
+**Read first.** The ocean line has planned the same thing from its side
+the same afternoon (`docs/sea-ladder.md`, sections 7 and 8, on its
+branch): the shore "as a place, not as an event". Sites above the sea's
+first one, each under water for a smaller share of the time; a body is
+never "a land animal", the share of its time out of water slides; a kind
+that spends most of its time out is handed to the land lab. That is the
+right design and this step takes it over whole. What is left to settle is
+that there be **one** strand and not one in each lab.
+
+**The rule against tangle: three things, each in one place, and both labs
+read them.**
+
+| # | What | Where it lives | Who reads it |
+|---|---|---|---|
+| 1 | **The place.** A level on the shore and the tide give the share of the time it is under water. One formula | new `crates/worldgen/src/strand.rs`: `under` | Both labs; the sky gives the tide |
+| 2 | **What air asks of a body, as the same formulas on both sides.** The first of them here: how tall a column stands before it bends under its own weight, by its stiffness, its thickness, its weight and the world's pull, and by the share of its time the water carries it. Today each lab has its own version of this | `strand.rs`: `stands` | The land lab from this step; the sea lab when it joins |
+| 3 | **What crosses.** A kind that comes ashore is handed over as one small record that neither lab's own types appear in. The land lab's two founders, which today are made out of nothing inside it, arrive through that door instead | `strand.rs`: `Ashore`; `Land::arrive` | The sea lab writes it; the land lab reads it. Until the sea lab does, the land lab hands itself the same mat and crust as before |
+
+**In this step (0.32.0):** the three above, on the land's side, and
+`docs/strand.md`, which sets out the whole bridge, what each line builds
+and in what order.
+
+**Not in this step, and next:** sites on the land lab's strip that the
+tide covers, with salt; a plant's water-holding skin and the salt it bears
+as numbers with their cost and use (these are rung 2 of the plant ladder,
+and they replace the last rule in the lab that turns on a border: "a plant
+that does not stand needs wet ground"); a place for animals on land.
+
+**Done when:** the same seed gives the same history; the land's founders
+arrive through the door, and another record through the same door gives
+another founder; a column's height follows one formula and a body that is
+carried by water half its time stands taller for it; plants still come to
+trees; the tests and the self-test pass. Measured: heights before and
+after.
+
+### Result: 0.32.0
+
+Built as planned: `crates/worldgen/src/strand.rs` with the place, the
+column and what crosses; the land lab reckons a stem's height by the
+shared formula and takes its founders in through `Land::arrive`;
+`docs/strand.md` sets out the whole bridge in eight steps and who builds
+each; a note to the ocean and astronomical lines is in `docs/life.md`.
+
+| Checked | Found |
+|---|---|
+| A level is under water for a share of the time, by degrees; a world without tide has a line and no strand | Held |
+| A column a metre through, of wood: 94 m before it buckles. Twice as thick, taller by the cube root of four. Eight times the pull, half the height | Held |
+| Water carries what stands in it: the less of its time a soft stem is out, the taller it stands; wholly under, over three times as tall | Held |
+| The founders arrive through the door; another record gives another founder, standing at the wet end as given, and it can be grown | Held |
+| The same seed gives the same history; nothing leaps | Held |
+| All tests, the checker, the windowed self-test | 87 in the world's crate and the program's passed; self-test finished |
+
+Measured, five seeds, 400 million years, against 0.31.0:
+
+| | 0.31.0 | 0.32.0 |
+|---|---|---|
+| A tree after | 134 to 219 million years, in 5 of 5 | 154 to 321, in 5 of 5 |
+| Tallest ever | 10 to 17 m | 6 to 18 m |
+| Dry ground and moist sort leaves and roots | 4 of 4, 4 of 4 | 4 of 4, 4 of 4 |
+
+The formula's limits are about half those of the rule of thumb it
+replaces, for the same stem. Plants answer by standing stouter.
+
+**Weak points.**
+
+- Nothing can cross yet. This step is the footing: one place, one
+  formula, one door. The strand has no sites in either lab, and the two
+  labs do not run on one clock.
+- The record of what crosses is small and was written from the land's
+  side alone. The ocean line is asked what it lacks.
+- The tide is one even wave.
+- The margin of four between where a column buckles and where a plant
+  stops is a stand-in for wind, and its meaning is argued.
+- The stiffness and weight of stems are round values, not looked up.
+- The lab still passes 9.81 for every world.
+
+**A correction to the result of 0.31.0 above.** Its line "the windowed
+self-test: finished" was read from the log of the run before it; the new
+run had not got that far. The self-test has now been run on 0.32.0, which
+holds all of 0.31.0, and finished. The waiting has been changed so that an
+old log cannot be read for a new one.
+
+## Fungi: where they stand, and what is to be done; what a thing is to one who eats it
+
+The owner on 24 December 2026: "fungi should be addressed. they dont even
+have textures yet like the others. look into fungal patterns much like we
+did elsewhere with plant and sea labs. look into their caps, their stems,
+and whatever else might warrant texture (keeping in mind texture
+evolution). likewise fungi shapes are OFF rn, i believe, they're still
+using the old model?" And while that was in hand: "give plants and
+mushrooms abstract nutritional values. that is to say, they don't load
+whether they're poisonous, very nutritous, barely nutritious, nutritious
+but poisonous, until you eat them (or in some cases touch them if they
+excrete acids or something. or have poisonous pollen/spores in the area)".
+
+Written before building.
+
+**Where fungi stand: the owner is right.** A fungus in the lab is one of
+thirteen forms from a list (two kinds of cap, bracket, ball, star, club,
+cup, cage, arms, veil, spines, jelly, column), each with its own piece of
+a drawing routine. A child either keeps its parent's form or takes another from the
+list, and then its sizes are drawn afresh: it leaps. Its colour is one of
+fifteen named colours, laid flat on the cap, with one more for the stem.
+There is no surface at all: a solid shape carries no place on a picture,
+only a colour at each corner. This is the model plants had before 0.28.0.
+
+**In this step (0.31.0):**
+
+| # | What | Where |
+|---|---|---|
+| 1 | Fungal surfaces and forms looked into: how each pattern on a cap, a stem and an underside is made in the living thing, which of the ocean line's eleven ways of making a surface it falls under, what is missing, and the order in which forms arose | `docs/research/fungi.md` |
+| 2 | The order of work for fungi, in the plan: body as numbers first, then one grower with places on a picture, then surfaces. A surface cannot be laid on a shape that is about to be replaced | `docs/game-plan.md` |
+| 3 | **What a thing is to one who meets it.** A line carries its chemistry as numbers that descend: how much poison, whether it acts at once or late, what it does to skin. From these and from the body, by formula and only when asked: what a mouthful gives, what eating does, what touching does, what the air around it does. Nothing is kept for a kind beyond the inherited numbers | new `crates/worldgen/src/fare.rs` |
+| 4 | Chemistry has a cost and a use from the start: poison and sting cost to make, and guard against what eats. Fungi get what plants have had: something eats soft flesh that is not guarded | `evolve.rs`: `body`, the fungus's reckoning |
+| 5 | **Not known until met.** A record of what one walker has learnt of each kind, by each of three ways: eaten, touched, breathed. Until then a kind says nothing of itself | `fare::Known` |
+| 6 | The lab's window shows it: under each kind "not tried", and three buttons to eat it, touch it or stand by it | `lab.rs` |
+| 7 | The world's 69 hand-made kinds get values too, drawn for each world from its seed, as a stand-in until the world's kinds come from evolution. What is safe in one world need not be in the next | `fare.rs` |
+
+Not in this step: the fungus's body as numbers that slide and its one
+grower (the next step for fungi); surfaces on anything; eating, touching
+or breathing as something the walker in the world can do, and what it
+does to them; smell and taste as a warning to be learnt, which needs the
+senses.
+
+**Done when:** tests hold that a thing says nothing until met and then
+only by the way it was met; that chemistry descends by small steps; that
+poison costs, so that without anything eating it a line loses it; the lab
+shows all of it; the tests and the self-test pass.
+
+### Result: 0.31.0
+
+Pushed at the owner's word before the window had been looked at, because
+the ocean line is working on the nutrition of sea life now and is to use
+the same record: "push the nutritional info to git because another branch
+is working on marine life nutrition rn". The note for it is in
+`docs/life.md`.
+
+Built as planned, with two changes made while building:
+
+- Poison and sting first had a fixed cost and a guard in proportion.
+  Measured, that made 75 to 100 in a hundred plants sickening and half to
+  three quarters poisonous or deadly. They now take **a share of what the
+  body earns**, and guard with **the first of it doing most**. Then: 10 to
+  41 in a hundred plants sicken, none to one in a hundred are poisonous or
+  worse, a quarter to two thirds sting; fungi mostly harmless, sickening
+  in up to 45 in a hundred in one seed.
+- What is known is kept by kingdom and kind, so that the sea can use the
+  same record.
+
+| Checked | Found |
+|---|---|
+| A thing says nothing until met, and then only by that way; its fare is not even reckoned before | Held |
+| Chemistry descends by small steps, in the lab too | Held |
+| Poison pays only where something eats | Held: with nothing eating, a poisonous body earns less; where much is eaten, more |
+| The 69 hand-made kinds differ, and worlds differ | Held |
+| The checker; the world's tests | Clean; 83 passed |
+| The windowed self-test | Finished |
+
+**Not checked when pushed, and checked since:** the lab's window was run
+at 300 million years with every other kind tried. It shows, under each
+kind, three buttons and what is known: "not eaten yet · not touched yet ·
+not stood by yet" until tried, then for instance "nourishing, but it
+sickens · harmless to touch · its air is clean". The program's long planet
+test passed. On a software renderer only.
+
+**What the fungi page of the window shows**, looked at for this step: flat
+colours with no surface; a brown ball 1.2 m across, a cap on a stalk 4.8 m
+tall and a column of 7.8 m beside fingers of 56 cm; and no kind on the
+page older than two million years, because fungi are still born as leaps
+and replaced as fast. The owner's reading of them was right.
+
+**Weak points.**
+
+- **Nothing is deadly.** With a guard that tapers, great amounts of poison
+  never pay, so the lab makes things that sicken and hardly any that kill.
+  In nature what kills a large animal is often aimed at a small one. That
+  needs eaters of different sizes.
+- All fungi are "barely nourishing" bar jelly: their flesh is one of four
+  values until their body is numbers.
+- What eats is still one made-up number, for plants and now for fungi.
+- The words ("it sickens" from 0.15, "poisonous" from 0.45, "deadly" from
+  0.75) are borders of naming only; nothing is reckoned from them.
+- Nothing in the world can be eaten, touched or breathed yet, and nothing
+  happens to a walker. The values and the record of what is known are
+  there for when it can.
+- The hand-made kinds' values are thrown from the world's seed: a stand-in.
+
+## The whole plan, written down
+
+The owner on 24 December 2026: "lay out your full game-plan on the git so it doesn't get lost". It is `docs/game-plan.md`: eleven stages for life on land and the steps of the ground, in the order they are to be built and why in that order, what the lines owe each other, and what waits for the owner's decision. It is kept up to date; the roadmap points to it.
+
+## The land lab's reckoning as one question; lines that slide in place
+
+The owner on 24 December 2026, on leaf traits that cost nothing: "they do
+need cost and a use. look into how to facilitate that. but first, follow
+the hierarchy of things laid out, start with what's immediately necessary
+so systems aren't invalidated by developments."
+
+Written before building.
+
+**Why this comes before costs and uses.** A cost is a number in the lab's
+reckoning of what a body earns, and it is judged by how kinds are born and
+weeded. Both of those are about to change. Costs tuned now would be tuned
+against the old way and wrong under the new. So the order is:
+
+| # | What | Why it is first |
+|---|---|---|
+| 1 | **One reckoning.** What a body earns in a place becomes one question that can be asked of any body, standing or only thought of: `earns(body, what it meets)`. Today it is 150 lines inside the step and can be asked of nothing that is not standing | Everything to come adds a term to it: the cost and use of each part, wind, the year's warmth, what eats, each world's pull. One place to add them, or five |
+| 2 | **Light by height, without an edge.** Today the taller takes all the light from the shorter, however little taller. That is a border of the kind removed from every other rule in 0.28.0, and it was missed. Now a plant is shaded by each neighbour by how much taller that neighbour is: of an equal, half | Without it a variant tried in its parent's place gains nothing by being taller, and nothing would ever grow tall |
+| 3 | **A line slides in place,** as the ocean line has it. Each step a kind is tried against one variant of itself, a few parts in a hundred different, among the same neighbours, its own kind included. If it would earn more it may take the kind's place; if less, never. A new kind is made only when a line parts in two by where it lives; only a parting line may carry something new | Replaces "a child is half its parent" and the counting of twins as one, which made 220,000 kinds in 400 million years. It is how selection acts, so it must stand before anything is weighed by it |
+| 4 | Kinds that live apart are not counted as one, however alike; a parted line is left alone a while first | The ocean line's finding |
+| 5 | The lab reports the year plants first hold a third of the land | Owed to the ocean line; one number |
+
+Fungi keep their old way in this step and are said to. Their turn is with
+the ladder.
+
+**After this, in order:** the cost and use of every part of a leaf, and of
+thorns, swellings and odd roots (looked into below, built next); then the
+ladder as one table; then the grower's one routine.
+
+**Done when:** the same seed gives the same history; no kind's body leaps
+from one step to the next; plants still come to stand, to wood and to
+trees, by many small changes; the tests and the self-test pass. Measured
+and reported: how long to a hand's height and to a tree, kinds ever made,
+and whether dry ground and moist still sort leaves and roots.
+
+### Result: 0.30.0
+
+Built as planned. `earns(body, what it meets)` is the lab's one reckoning;
+the step asks it and reckons nothing itself. Light falls off by how much
+taller a neighbour is. A kind of plant is tried each step against one
+variant of itself, in its own place; a new kind is made only when a line
+parts.
+
+One thing was found while building and is part of the result. A variant
+tried "with the same light its parent just met", as the sea lab has it,
+gains nothing by being taller, because the parent did not shade itself.
+On land the neighbour that matters most is one's own kind. So the variant
+is reckoned among all the stands at the site, **its own kind's among
+them**, and every stand shades an equal by half. Height then pays exactly
+where a kind stands thick, and not where it stands thin.
+
+Measured as before: five seeds, 400 million years, no catastrophes.
+
+| | 0.29.0 | 0.30.0 |
+|---|---|---|
+| Kinds of plant ever made | roughly 70,000 to 100,000 | 2,800 to 3,700 |
+| Taller than a hand after | 58 to 145 million years | 23 to 120 |
+| A tree after | in 1 seed of 5 | 149 to 241 million years, in 4 of 5 |
+| Changes in a line before the first tree | | 703 to 910 |
+| Heights alive at the end | | from 20 cm to 4 to 7 m in every seed |
+| Leaves lose less water on dry ground than on moist | 3 of 4 seeds, 1 equal | 4 of 4, clearly (0.35 to 0.54 against 0.52 to 0.86) |
+| More root on dry ground than on moist | 1 of 3 | 4 of 4 |
+| Rooted plants hold a third of the land from | | 48 to 293 million years |
+
+(The count for 0.29.0 is an estimate: its totals of 211,000 to 250,000
+less the fungi's share, which is some 145,000 in a run of that length.
+Plants were not counted apart then.)
+
+| Checked | Found |
+|---|---|
+| The same seed gives the same history | Held |
+| Nothing leaps, from step to step or at a parting | 10,124 changes followed in one run, none a leap |
+| Light has no edge | A new test moves a height past a neighbour's: no jump; an equal takes half the shade |
+| All tests, the checker, the windowed self-test | 78 in the world's crate and the program's passed; self-test finished |
+| The lab's window at 340 million years | Bushes from 23 cm to 2.6 m, tufts, a stem with a crown at 3.6 m |
+
+**Changed besides.** How much a layer of leaf dims the light under it was
+1.2 and is 0.5, a rule of thumb for canopies from general knowledge. At
+1.2 nothing lived under trees and every kind alive at the end was a tree.
+A line parts a tenth as often as the sea's, because the lab's step is a
+tenth as long, and something new comes ten times as often to a parting
+line, so that its pace in years is as it was.
+
+**Weak points.**
+
+- Trees are low: 4 to 12 m, and they come and go. Whether that is the
+  gentler light or what a trunk costs is not known. To be looked at with
+  the costs of stage 2.
+- Most kinds at the end are bushes (36 to 51 of 60).
+- Kinds are young: at 340 million years none on the first page is older
+  than 25 million. Lines part and are counted as one again quickly.
+- Leaves still end "lobed, toothed, spined", and small bushes still have
+  stout stems. Stage 2 and stage 5.
+- Fungi still leap, and still make most of the kinds ever counted in the
+  window (134,000 with them).
+- The dimming of light and the width over which a neighbour shades (15
+  parts in a hundred taller for most of it) are rules of thumb.
+- Seen on a software renderer only.
+
+## Costs and uses: looked into
+
+The owner: "they do need cost and a use. look into how to facilitate
+that." Written as `docs/research/costs-and-uses.md`; nothing built. It
+finds one well-tested account of what a leaf costs and earns (what it
+weighs for its area, against how long it lasts), and that for teeth,
+lobes, hair and wax the uses usually given are weaker than assumed: two of
+them (hair stilling the air, lobes cooling the leaf) are in the lab today
+and were tested and not found. It sets out what every part costs and where
+it pays, what the reckoning needs for it (a leaf's length of life, how hot
+a leaf runs, dry spells, small and large eaters), and a test for every
+part. It is stage 2 of the plan and is built next.
+
+## Leaves that descend
+
+The owner on 24 December 2026, on learning that a leaf in the lab is one of
+sixteen fixed pictures: "oh... there's no evolution of leaf?"; "well it
+should, obviously within leaf parameters. leaves should be able to develop
+organically much like how the ocean lab is doing things rn".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | A leaf as 28 numbers within bounds: outline (length, narrowness, where widest, tip, base, stalk); edge (teeth and their number, lobes and their depth, waviness); division (pairs of leaflets, along a rib or from one point); body (thick, stiff, curl, fold); surface (gloss, hair, wax); veins (their kind, how strong); arms (a spine at the tip, spines on the edge); on the twig (how many, how many at a joint, how far they stand out, how much they hang). The first leaf is a scale of 2 mm | new `leaf.rs` |
+| 2 | Descent as the sea's limbs have it: sizes slide by a share, shares shift by a step, counts jump by one | `Leaf::child` |
+| 3 | What a leaf is good for, reckoned from its numbers: its area; the light it takes; the water it loses (least for small, narrow, divided, fat, waxed, hairy or folded leaves); how it stands frost; how it is guarded; what it costs | `Leaf::worth` |
+| 4 | The picture of a spray drawn from the numbers, with each leaf at its true size against the spray | `Leaf::draw` |
+| 5 | A kind in the lab carries a leaf; a child inherits it; the lab's reckoning of light, water, frost and guard reads `worth`; the window draws every kind with its own leaf and says in words what it is | `evolve.rs`, `lab.rs` |
+
+Not in this step: bodies for fat, curled and folded leaves (they are
+numbers, and shaded, on flat cards); the world's plants, which keep the
+sheet of sixteen; colour, which is to follow the light; the surface as one
+of the ocean line's patterns.
+
+**Done when:** a test holds that no child's leaf leaps; leaves of
+different lines come to differ; and the lab's leaves differ by where a
+kind lives.
+
+### Result: 0.29.0
+
+Built as planned, with one addition asked for while it was being built
+("make sure no pixel floats free"): after a spray is drawn, everything not
+joined to the twig's foot is removed, and a test draws 3,240 pictures and
+finds none left over.
+
+| Checked | Found |
+|---|---|
+| No child's leaf leaps | Held, over every birth in five runs of 400 million years |
+| Every leaf can be drawn, none floating | 3,240 pictures at three sizes |
+| A fat waxed needle loses less water than a broad thin leaf | Held |
+| Leaves differ by place | On dry cold ground leaves lose less water than on moist warm ground in 3 of 4 seeds and equal in the fourth; they are smaller there in 2, larger in 1 |
+| Leaves differ between lines | Yes: from 0.5 cm scales to 53 cm blades at the end of different seeds |
+| All tests, the checker, the windowed self-test | 77 and the program's own passed; self-test finished |
+
+**Weak points.**
+
+- **Plants are slower and smaller than in 0.28.0.** The first plant starts
+  as a thread with a scale for a leaf and must earn both. Taller than a
+  hand after 58 to 145 million years (before: 22 to 61); a tree within 400
+  million years in **1 of 5 seeds** (before: 5 of 5), the tallest plants
+  elsewhere 2.6 to 4.7 m. The lab's picture at 340 million years shows
+  plants of 4 to 37 cm. Whether that is the right pace or too slow is not
+  known; the lab's clock is a label.
+- **Leaves gather traits that cost nothing.** Nearly every leaf at the end
+  is "lobed, toothed, spined". Teeth and lobes have no cost and little use
+  in the reckoning, so they drift up. To be met by giving each its cost
+  and use, not by a rule.
+- **Small bushes are drawn with stout stems**, out of proportion to
+  leaves of 2 cm.
+- More root on dry ground in only 1 of 3 seeds; that test asks nothing of
+  it now and prints the measure. It was loosened twice before that.
+- How much the removal of free pixels takes away from a spray was not
+  measured.
+- Fat, curl and fold are shading on flat cards. Not seen on the owner's
+  card.
+
+## Rules of life: what is firm and what is a tendency (research, and a framework)
+
+The owner on 24 December 2026: "we may need a framework for how gravity
+and temperature, sunlight, etc, life-competition affects evolution.
+Müllerian mimicry and batesian mimicry for example also would be valid
+ways to act as LOOSE guidelines. look into how this works irl. are they
+hard facts? just sometimes in effect?" And: "when i say gravitational
+influence, we're talking sun, moons, asteroids. the planet itself."
+
+Written as `docs/research/rules-of-life.md`. Nothing built. It finds
+physics always in effect, pressures in effect where their cause is, and
+the named rules of biology (Bergmann's, the island rule, both mimicries)
+to be tendencies with conditions; and proposes four layers for all labs:
+the place, the reckoning, the others (the food chain), and the named rules
+as checks that are never causes. The reply to the ocean line in
+`docs/life.md` takes over its "a line slides in place", and proposes the
+record of what there is to eat.
+
 ## A check of the ladder: what comes after what
 
 The owner on 24 December 2026: "do a congruence and hierarchy check for
