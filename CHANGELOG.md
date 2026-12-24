@@ -432,6 +432,52 @@ are grown one by one against their own ground (the owner has asked that
 near trees be one of a kind in any case). A hollow comes where the ground
 falls away faster than a root may bend.
 
+## Tree growths from the pictures
+
+The owner on 24 December 2026: "use those reference pics to help diversify
+tree growths"; "holes in trees should also be a thing, but less to do with
+evolution and more just random chance"; "same thing with those warty
+knots".
+
+Written before building.
+
+| # | From the picture | Change | Where |
+|---|---|---|---|
+| 1 | Oak on a bank, fig: roots as thick as boughs | Roots that show are thick, long, snaking and forked | `flora.rs`, `roots_shown` |
+| 2 | Fig: roots like walls | `Roots.wall`: thin tall fins from the trunk to the ground. In the lab they hold a tall tree up and cost wood | `flora.rs`, `evolve.rs` |
+| 3 | The tree over the hollow | `Roots.stand`: the trunk begins above the ground on arched legs. In the lab it keeps a tree's foot out of standing water | `flora.rs`, `evolve.rs` |
+| 4 | Banyans | `Roots.hang`: roots let down from the boughs, some to the ground as props, some hanging. In the lab they carry a wider crown where the air is wet | `flora.rs`, `evolve.rs` |
+| 5 | The old giant: a hole, warty knots | By chance on any tree with a trunk, the likelier the thicker it is: a dark hollow, and knots. Not inherited. The world's own trees get them too | `flora.rs`, `grown` |
+
+Not in this step: hollows from ground that has fallen away under roots
+(see the plan above), and moss on the upper side only.
+
+**Done when:** each of the four inherited forms occurs in a run; the
+world's kinds change only by holes and knots; the tests pass.
+
+**Result (0.27.2).** Built as planned. One tree of each form was grown from
+the oak and drawn here to look at: thick forked roots, walls, a trunk on
+legs, props from the boughs, a swollen thorned trunk, a stout one with a
+knot. Three faults showed in those pictures and were mended before this
+went in: the foot of a trunk was measured from the shape, so legs and props
+were taken for trunk and the roots came out enormous (it now follows from
+the kind); root ridges on a stout tree climbed half way up it as slabs
+(they now start low and are no thicker than a bough); a swollen trunk was
+a cone (it is now widest above its foot, and a trunk that is stout already
+has less room to swell). In five seeds after 2,000 million years: walls of
+root in two seeds, trees standing on their roots in one, roots from the
+boughs in two. The world's own trees change by hollows and knots only (sum
+of all shapes now `0xd02e9ca0e488d2ce`). Lints clean, every test passes,
+the self-test finishes.
+
+**Not checked, and weak.** The new forms have been seen in a plain drawing
+made here, not in the program and not on the owner's card. Hollows and
+knots on the world's trees have not been seen in the world at all. A
+hollow is a dark mouth laid on the bark, not a hole into the wood. Moss
+covers a root's whole outer run. Walls are flat triangles. The odd ways of
+rooting are rare in runs; whether that is right or the rates are low is
+not known.
+
 ## Next, written before building: leaves of their own
 
 The owner on 24 December 2026: "i'm noticing there's little variety in the

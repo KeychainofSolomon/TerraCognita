@@ -282,6 +282,9 @@ fn body(m: &Member) -> Body {
     let cost = 0.07 * leaf * (1.0 + 0.8 * thick)
         + 0.3 * roots.share
         + 0.05 * k.trunk.thorns
+        + 0.04 * roots.wall
+        + 0.05 * roots.stand
+        + 0.05 * roots.hang
         + stem
         + 0.004 * m.has.count_ones() as f32
         + if k.bloom.1 > 0.0 { 0.02 } else { 0.0 };
@@ -455,7 +458,8 @@ impl Land {
                 // lives nowhere else.
                 gain *= match m.kind.feet {
                     Feet::Dry if x < DEEP => 0.0,
-                    Feet::Dry if x < FLOODED => 0.25,
+                    // A foot held above the water drowns less.
+                    Feet::Dry if x < FLOODED => 0.25 + 0.6 * m.kind.roots.stand,
                     Feet::Wading if x < DEEP => 0.15,
                     Feet::Wading if x >= FLOODED && w < 0.5 => 0.45,
                     Feet::Afloat if x >= FLOODED => 0.0,
@@ -494,7 +498,10 @@ impl Land {
                 // also die more slowly.
                 let mut death = 0.035 + on_it;
                 if b.girth > 0.0 {
-                    let bears = 48.0 * b.girth.powf(2.0 / 3.0) * (9.81 / self.gravity).cbrt();
+                    // Walls of root and props from the boughs hold it up.
+                    let held = 1.0 + 0.35 * m.kind.roots.wall + 0.25 * m.kind.roots.hang;
+                    let bears =
+                        held * 48.0 * b.girth.powf(2.0 / 3.0) * (9.81 / self.gravity).cbrt();
                     death += 0.3 * (b.h / bears - 1.0).max(0.0);
                     death -= 0.012 * (1.0 - (b.h / b.girth / 45.0).min(1.0));
                 }
@@ -705,13 +712,22 @@ impl Land {
                     deep: 0.3,
                     wide: 1.0,
                     share: 0.15,
-                    mossy: false,
+                    ..Roots::NONE
                 };
             }
             r.deep = (r.deep + dice.between(-0.12, 0.12)).clamp(0.0, 1.0);
             r.wide = (r.wide + dice.between(-0.25, 0.25)).clamp(0.4, 2.5);
             r.share = (r.share + dice.between(-0.05, 0.05)).clamp(0.04, 0.7);
             r.mossy = c.lives[1].0 > 0.6 || c.light == 1;
+            // The odd ways of rooting come and go in steps.
+            for odd in [&mut r.wall, &mut r.stand, &mut r.hang] {
+                if dice.roll() < 0.12 {
+                    *odd = (*odd + dice.between(-0.3, 0.35)).clamp(0.0, 1.0);
+                    if *odd < 0.15 {
+                        *odd = 0.0;
+                    }
+                }
+            }
         }
         if from.fungus {
             if dice.roll() < 0.2 {
@@ -969,6 +985,25 @@ impl Land {
             _ => "",
         };
         let roots = m.kind.roots;
+        let tree = matches!(m.kind.build, Build::Grown | Build::Whorled);
+        let odd_roots = format!(
+            "{}{}{}",
+            if tree && roots.wall > 0.0 {
+                ", walls of root"
+            } else {
+                ""
+            },
+            if m.kind.build == Build::Grown && roots.stand > 0.0 {
+                ", stands on its roots"
+            } else {
+                ""
+            },
+            if m.kind.build == Build::Grown && roots.hang > 0.0 {
+                ", roots from its boughs"
+            } else {
+                ""
+            }
+        );
         let root = if roots.share <= 0.0 {
             String::new()
         } else {
@@ -982,7 +1017,7 @@ impl Land {
                     "middling"
                 },
                 roots.share * 100.0
-            )
+            ) + &odd_roots
         };
         let trunk = if matches!(m.kind.build, Build::Grown | Build::Whorled) {
             let odd = m.kind.trunk;
@@ -1125,6 +1160,18 @@ mod tests {
                 "    {fleshy} kinds of flesh on {:.0}% of the plants' land ({}), {swollen} with a swollen trunk, {thorned} with thorns",
                 100.0 * land_of(true) / land_of(false).max(1e-6),
                 forms.join(" ")
+            );
+            let trees = |f: &dyn Fn(&Roots) -> bool| {
+                land.alive
+                    .iter()
+                    .filter(|b| b.m.kind.build == Build::Grown && f(&b.m.kind.roots))
+                    .count()
+            };
+            println!(
+                "    forked trees: {} with walls of root, {} standing on their roots, {} with roots from the boughs",
+                trees(&|r| r.wall > 0.0),
+                trees(&|r| r.stand > 0.0),
+                trees(&|r| r.hang > 0.0)
             );
             odd.0 += usize::from(fleshy > 0);
             odd.1 += usize::from(swollen > 0);

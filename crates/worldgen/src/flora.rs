@@ -193,6 +193,12 @@ pub struct Roots {
     pub share: f32,
     /// Moss grows on those that show.
     pub mossy: bool,
+    /// Walls of root at the foot of the trunk, from 0 to 1.
+    pub wall: f32,
+    /// How far the trunk stands above the ground on its roots, from 0 to 1.
+    pub stand: f32,
+    /// Roots let down from the boughs, from 0 to 1.
+    pub hang: f32,
 }
 
 impl Roots {
@@ -201,6 +207,9 @@ impl Roots {
         wide: 0.0,
         share: 0.0,
         mossy: false,
+        wall: 0.0,
+        stand: 0.0,
+        hang: 0.0,
     };
 }
 
@@ -224,8 +233,11 @@ impl Trunk {
     };
 
     /// How many times thicker the trunk is at this height for its swelling.
-    fn swollen(&self, high: f32) -> f32 {
-        1.0 + 1.6 * self.swell * (-((high - self.at) / 0.16).powi(2)).exp()
+    /// `through` is how thick it is without, in heights of the tree: a
+    /// trunk that is stout already has less room to swell.
+    fn swollen(&self, high: f32, through: f32) -> f32 {
+        let room = (0.13 / through - 1.0).clamp(0.0, 1.6);
+        1.0 + room * self.swell * (-((high - self.at) / 0.16).powi(2)).exp()
     }
 }
 
@@ -1651,14 +1663,17 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     let mut simple = Shape::tinted(kind.bark);
     // The foot of a tree spreads into its roots.
     let odd = kind.trunk;
+    let lift = kind.roots.stand * 0.2;
     let flare = |at: Vec3| {
         // Only the trunk swells, not a bough that passes the same height.
         let swell = if odd.swell > 0.0 && at.x.hypot(at.z) < 0.1 {
-            odd.swollen(at.y)
+            odd.swollen(at.y, habit.stout)
         } else {
             1.0
         };
-        (1.0 + 1.0 * (-at.y / 0.022).exp()) * swell
+        // A bottle is widest above its foot: the more it swells, the less
+        // it spreads at the ground.
+        (1.0 + (1.0 - odd.swell) * (-at.y / 0.022).exp()) * swell
     };
     let thinnest = habit.stout * habit.twigs;
     let mut branches: Vec<Vec<usize>> = vec![Vec::new(); joints.len()];
@@ -1723,7 +1738,15 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
                 } else {
                     3
                 };
-                full.limb(&places, sides);
+                // A trunk that stands on its roots begins above the ground.
+                if start == 0 && lift > 0.0 {
+                    let (low, thick) = places[0];
+                    places.retain(|p| p.0.y > lift);
+                    places.insert(0, (Vec3::new(low.x, lift, low.z), thick * 0.6));
+                }
+                if places.len() >= 2 {
+                    full.limb(&places, sides);
+                }
             }
             if branches[end].is_empty() {
                 let before = joints[joints[end].parent].at;
@@ -1786,6 +1809,118 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
             );
         }
         full.tint = ink;
+    }
+    let through = joints[0].thick;
+    if lift > 0.0 {
+        // The legs it stands on: thick, arched, with a hollow between.
+        let legs = 5 + (kind.roots.stand * 3.0) as usize;
+        let first = dice.between(0.0, std::f32::consts::TAU);
+        for k in 0..legs {
+            let angle =
+                first + std::f32::consts::TAU * k as f32 / legs as f32 + dice.between(-0.3, 0.3);
+            let out = Vec3::new(angle.cos(), 0.0, angle.sin());
+            let reach = through * 3.0 + lift * dice.between(0.7, 1.2);
+            full.limb(
+                &[
+                    (out * through * 0.5 + Vec3::Y * lift * 1.15, through * 0.75),
+                    (out * reach * 0.6 + Vec3::Y * lift * 0.7, through * 0.6),
+                    (out * reach - Vec3::Y * 0.01, through * 0.42),
+                ],
+                5,
+            );
+        }
+    }
+    if kind.roots.hang > 0.0 {
+        // Roots let down from the boughs. Those that reach the ground
+        // thicken into props; the rest hang.
+        let hang = kind.roots.hang;
+        let boughs: Vec<usize> = (0..joints.len())
+            .filter(|&k| {
+                let at = joints[k].at;
+                at.y > 0.25 && at.y < 0.75 && at.x.hypot(at.z) > 0.07 && joints[k].thick >= thinnest
+            })
+            .collect();
+        if !boughs.is_empty() {
+            let props = (hang * 7.0) as usize;
+            for n in 0..props + (hang * 12.0) as usize {
+                let from =
+                    joints[boughs[(dice.roll() * boughs.len() as f32) as usize % boughs.len()]];
+                let sway = Vec3::new(dice.between(-0.02, 0.02), 0.0, dice.between(-0.02, 0.02));
+                if n < props {
+                    let thick = (from.thick * 0.6).max(through * 0.25);
+                    full.limb(
+                        &[
+                            (from.at, thick * 0.7),
+                            (from.at * Vec3::new(1.0, 0.5, 1.0) + sway, thick),
+                            (
+                                from.at * Vec3::new(1.0, 0.0, 1.0) - Vec3::Y * 0.01,
+                                thick * 1.3,
+                            ),
+                        ],
+                        4,
+                    );
+                } else {
+                    let end = from.at * Vec3::new(1.0, dice.between(0.25, 0.8), 1.0) + sway;
+                    full.stem(from.at, end, (through * 0.1, 0.0), 3, 0.0);
+                }
+            }
+        }
+    }
+    {
+        // By chance, and more often on a thick trunk: a hollow, and knots.
+        // Their dice are apart, so that the tree is the same without them.
+        let mut chance = Dice(dice.0 ^ 0x401e_b011);
+        let likely = (through * 14.0).clamp(0.03, 0.6);
+        let top = joints[fork].at.y.max(0.1);
+        let ink = full.tint;
+        let on_trunk = |chance: &mut Dice| {
+            let high = chance.between(0.05, 0.85) * top;
+            let mut at = 0;
+            while at != fork && joints[at].at.y < high {
+                at = branches[at][0];
+            }
+            let turn = chance.between(0.0, std::f32::consts::TAU);
+            let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+            (joints[at].at, out, joints[at].thick * flare(joints[at].at))
+        };
+        if chance.roll() < likely {
+            let (middle, out, r) = on_trunk(&mut chance);
+            if middle.y > lift {
+                // A hollow: a dark mouth lying on the bark.
+                full.tint = [0.02, 0.015, 0.012];
+                let across = out.cross(Vec3::Y) * r * 0.42;
+                let centre = middle + out * r * 1.03;
+                let hub = full.corner(centre, 0.0);
+                let rim: Vec<u16> = (0..7)
+                    .map(|k| {
+                        let a = std::f32::consts::TAU * k as f32 / 7.0;
+                        full.corner(centre + across * a.cos() + Vec3::Y * r * 0.7 * a.sin(), 0.0)
+                    })
+                    .collect();
+                for k in 0..7 {
+                    full.triangle(hub, rim[k], rim[(k + 1) % 7], middle);
+                }
+                full.tint = ink;
+            }
+        }
+        for _ in 0..3 {
+            if chance.roll() < likely {
+                let (middle, out, r) = on_trunk(&mut chance);
+                if middle.y > lift {
+                    // A knot: a wart of wood.
+                    let size = r * chance.between(0.35, 0.7);
+                    let from = middle + out * (r - size * 0.3);
+                    full.stem(from, from + out * size * 0.9, (size, size * 0.45), 5, 0.0);
+                    full.stem(
+                        from + out * size * 0.9,
+                        from + out * size * 1.15,
+                        (size * 0.45, 0.0),
+                        5,
+                        0.0,
+                    );
+                }
+            }
+        }
     }
     if kind.stilts {
         // Roots that leave the trunk well above the ground and arch down.
@@ -1892,7 +2027,10 @@ fn whorled(kind: &Kind, dice: &mut Dice) -> (Shape, Shape) {
     let at = |h: f32| Vec3::Y * h + lean * h * h;
     let thick = 0.5 / kind.slender * dice.between(0.9, 1.1);
     let taper = |h: f32| {
-        thick * (1.03 - h).powf(0.8) * (1.0 + 0.8 * (-h / 0.03).exp()) * kind.trunk.swollen(h)
+        thick
+            * (1.03 - h).powf(0.8)
+            * (1.0 + 0.8 * (-h / 0.03).exp())
+            * kind.trunk.swollen(h, thick)
     };
     let stem: Vec<(Vec3, f32)> = (0..=6)
         .map(|k| {
@@ -2643,7 +2781,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         // Roots take their own dice, so that the plant above is the same
         // with them and without.
         let mut dice = Dice(mix(0x4007 ^ row << 8 ^ variant as u64));
-        let foot = foot_of(&full);
+        let foot = foot_of(kind, &full);
         full.add(&roots_shown(kind, foot, &mut dice));
         under = roots_under(kind, foot, &mut dice);
     }
@@ -2654,15 +2792,21 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
     }
 }
 
-/// How wide the wood of a shape is where it meets the ground.
-fn foot_of(shape: &Shape) -> f32 {
+/// How wide a plant's wood is where it meets the ground, flare and all.
+/// A tree's follows from its kind, so that legs and props are not taken
+/// for its trunk; anything else is measured.
+fn foot_of(kind: &Kind, shape: &Shape) -> f32 {
+    if matches!(kind.build, Build::Grown | Build::Whorled) {
+        let through = 0.5 / kind.slender / f32::from(kind.stems.max(1)).sqrt();
+        return (through * 2.0 * kind.trunk.swollen(0.0, through)).clamp(0.012, 0.16);
+    }
     shape
         .corners
         .iter()
         .filter(|c| c.part < 1.0 && c.at[1] < 0.012)
         .map(|c| (c.at[0] * c.at[0] + c.at[2] * c.at[2]).sqrt())
         .fold(0.012, f32::max)
-        .min(0.25)
+        .min(0.12)
 }
 
 fn has_a_trunk(kind: &Kind) -> bool {
@@ -2700,28 +2844,73 @@ fn roots_shown(kind: &Kind, foot: f32, dice: &mut Dice) -> Shape {
     if show < 0.15 {
         return shape;
     }
-    let mut outer = Shape::tinted(if roots.mossy { MOSS } else { kind.bark });
-    let ridges = 3 + (show * 4.0) as usize;
-    let out = root_reach(kind) * show * 0.7;
+    // Moss over bark: the bark still shows through.
+    let mossed = [0, 1, 2].map(|k| kind.bark[k].max(0.0) * 0.5 + MOSS[k] * 0.5);
+    let mut outer = Shape::tinted(if roots.mossy { mossed } else { kind.bark });
+    // A tree that stands on its roots has legs in place of these.
+    let ridges = if roots.stand > 0.15 {
+        0
+    } else {
+        3 + (show * 4.0) as usize
+    };
+    let out = root_reach(kind) * show * 1.3;
     let first = dice.between(0.0, std::f32::consts::TAU);
     for k in 0..ridges {
         let angle =
             first + std::f32::consts::TAU * k as f32 / ridges as f32 + dice.between(-0.35, 0.35);
         let dir = Vec3::new(angle.cos(), 0.0, angle.sin());
-        let aside = Vec3::new(-dir.z, 0.0, dir.x) * dice.between(-0.3, 0.3);
-        let length = (foot + out) * dice.between(0.6, 1.0);
-        let on_trunk = (dir * foot * 0.5 + Vec3::Y * foot * 3.0 * show, foot * 0.62);
-        let knee = (dir * foot * 1.3 + Vec3::Y * foot * 0.9 * show, foot * 0.54);
-        let along = (
-            (dir + aside) * (foot + (length - foot) * 0.5) + Vec3::Y * foot * 0.2,
-            foot * 0.4,
+        let side = Vec3::new(-dir.z, 0.0, dir.x);
+        let length = (foot * 2.0 + out) * dice.between(0.6, 1.0);
+        // As thick as a bough where it leaves the trunk.
+        let thick = (foot * (0.22 + 0.25 * show)).min(0.035);
+        // It snakes: aside one way, then the other.
+        let bend = dice.between(0.12, 0.3) * if dice.roll() < 0.5 { -1.0 } else { 1.0 };
+        let place = |far: f32, aside: f32, high: f32| {
+            dir * (foot + (length - foot) * far) + side * length * aside + Vec3::Y * high
+        };
+        let on_trunk = (
+            dir * foot * 0.5 + Vec3::Y * (foot * 3.0 * show).min(0.08),
+            thick,
         );
-        let gone = (
-            (dir + aside * 2.0) * length - Vec3::Y * foot * 0.4,
-            foot * 0.15,
+        let knee = (dir * foot * 1.3 + Vec3::Y * thick * 0.7, thick * 0.9);
+        let second = (place(0.35, bend, thick * 0.35), thick * 0.7);
+        let third = (place(0.7, -bend * 0.6, thick * 0.15), thick * 0.45);
+        let gone = (place(1.0, bend * 0.4, -thick * 0.5), thick * 0.2);
+        shape.limb(&[on_trunk, knee], 5);
+        outer.limb(&[knee, second, third, gone], 5);
+        // A fork, off to the other side.
+        let turn = Quat::from_rotation_y(-bend.signum() * dice.between(0.5, 0.9)) * dir;
+        outer.limb(
+            &[
+                (second.0, second.1 * 0.7),
+                (second.0 + turn * length * 0.3, second.1 * 0.45),
+                (
+                    second.0 + turn * length * 0.55 - Vec3::Y * thick * 0.5,
+                    second.1 * 0.15,
+                ),
+            ],
+            4,
         );
-        shape.limb(&[on_trunk, knee], 4);
-        outer.limb(&[knee, along, gone], 4);
+        if roots.wall > 0.15 {
+            // A wall of root: a thin fin from high on the trunk to the ground.
+            let high = (0.05 + 0.12 * roots.wall).max(foot * 1.2);
+            let far = foot + high * (0.9 + 0.8 * roots.wall);
+            let half = side * foot * 0.12;
+            let inside = dir * foot * 0.5 + Vec3::Y * high * 0.3;
+            let corners: Vec<u16> = [
+                dir * foot * 0.6 + Vec3::Y * high,
+                dir * foot * 0.6 - Vec3::Y * 0.01,
+                dir * far - Vec3::Y * 0.01,
+            ]
+            .iter()
+            .flat_map(|at| [*at + half, *at - half])
+            .map(|at| shape.corner(at, 0.0))
+            .collect();
+            shape.triangle(corners[0], corners[2], corners[4], inside - half * 4.0);
+            shape.triangle(corners[1], corners[3], corners[5], inside + half * 4.0);
+            shape.triangle(corners[0], corners[4], corners[5], inside);
+            shape.triangle(corners[0], corners[5], corners[1], inside);
+        }
     }
     if wet {
         let pegs = 5 + (roots.share * 10.0) as usize;
