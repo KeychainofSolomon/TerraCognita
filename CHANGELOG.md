@@ -14,6 +14,8 @@ The owner asked for research into lightning (`docs/research/lightning.md`) and t
 | 4 | Twigs are lit by the first stroke only; later strokes light the trunk. One flash in five keeps a current flowing and stays lit for some tenths of a second | `strike`, `vs_bolt` |
 | 5 | Strength is spread as currents are: the middle one as now, most weaker, a few many times stronger; the strongest are one stroke alone | `strike` |
 | 6 | The bolt's light is white and takes its colour from the air it crosses to the eye, by `air_seen` | `vs_bolt` |
+| 7 | Added while building, at the owner's question whether the top of the bolt looks cut off (it did): the path begins 500 m inside the sheet, its uppermost part fades the deeper it lies in the cloud, and the glow sits where it comes out | `bolt_top`, `vs_bolt` |
+| 8 | Added while building, at the owner's word on clusters (`docs/research/lightning.md`, 4b): half of the ground flashes that have later strokes get a second foot up to some kilometres away, which the later strokes light; and a cell whose charging zone is deep under the hardest rain flashes twice as often | `strike`; 108 bolts drawn where 27 were (`render/src/planet.rs`, one line) |
 
 Not in it: a strike that seeks what stands highest (the drawing code knows no heights of ground or trees); fire; lightning as a cost on a tree's height in the land lab; nitrogen from rain. The last three change what evolves and are to be measured over seeds, each as its own step. Storms beyond the 27 cells around the camera (some 17 km) are not drawn, so far lightning reddened by the air will hardly be seen yet.
 

@@ -61,6 +61,17 @@ The channel that carries the current is a few centimetres wide‡. It looks far 
 - **What the eye sees.** In the first stroke, the trunk bright and the twigs that did not reach the ground dimmer and dying first. In later strokes, the trunk alone†.
 - **In the engine today:** a trunk of 26 pieces with kinks at two scales, and four twigs. Right in kind. Wrong: the twigs flash with every stroke; a bolt always starts 1300 m above the camera, not in the cloud; all bolts are alike in strength.
 
+## 4b. Many at once
+
+Asked by the owner on 25 December 2026: "make sure that there's potential for clusters of lightning like multiple strikes at once, etc, depending on right atmospheric conditions, research that".
+
+- **One flash, several places.** About half to six in ten of the flashes that have more than one stroke come to ground in more than one place†. Counted over all flashes: 1.56 places a flash in one study of video†, 1.74 in another, with six at most†. Either the first stroke is itself forked to the ground†, or a later stroke leaves the old path part-way down and makes a new end†: the second stroke does so in six cases out of ten, later ones seldom†.
+- **How far apart.** Nearly all such places lie within 6.7 km of each other†.
+- **Many flashes in a short time.** How often a storm flashes follows the amount of soft hail and the size of its strong updraught†. When the updraught surges, the flash rate leaps within minutes (a "lightning jump")†; in the strongest storms flashes follow each other more than once a second‡.
+- **So "several at once" is two things:** one flash with several feet, which any storm can make, and flashes crowding in time, which only a storm with a strong, deep updraught makes.
+
+What follows for the engine: half of the ground flashes with later strokes get a second foot some kilometres off, lit by the later strokes; and where the charging zone is deep and the rain hardest, a cell flashes twice as often.
+
 ## 5. How high, how far
 
 | | |
@@ -131,6 +142,7 @@ Small beside rivers and frost. Worth having as something found, not as a shaper 
 - Schumann and Huntrieser, "The global lightning-induced nitrogen oxides source" (2007): https://acp.copernicus.org/articles/7/3823/2007/acp-7-3823-2007.pdf ; flash rates by cloud height, land and sea: https://acp.copernicus.org/articles/21/7053/2021/
 - World Meteorological Organization, records of flashes: https://wmo.int/media/press-release/wmo-certifies-megaflash-lightning-record-usa ; https://wmo.int/media/press-release/wmo-certifies-two-megaflash-lightning-records
 - On colour: https://stormhighway.com/what_color_is_lightning.php ; https://wxguys.ssec.wisc.edu/?p=1402 ; the popular rules, for example: https://www.theweatheroutlook.com/library/1459/lightning
+- On several feet to a flash: Poelman and others (2021): https://nhess.copernicus.org/preprints/nhess-2021-12/nhess-2021-12.pdf ; https://nhess.copernicus.org/articles/21/1921/2021/nhess-21-1921-2021.pdf ; https://link.springer.com/10.1007/s00703-019-00702-8 ; distances between them: https://egusphere.copernicus.org/preprints/2024/egusphere-2024-18/egusphere-2024-18-manuscript-version2.pdf ; flash rate and updraught: https://ams.confex.com/ams/97Annual/webprogram/Manuscript/Paper305068/ams2017extendedabstract_stough_carey_schultz_cecil_final.pdf ; https://caps.ou.edu/reu/reu25/finalpapers/Adderley_FinalPaper.pdf
 - On glass and rock: https://pmc.ncbi.nlm.nih.gov/articles/PMC4964350 ; https://www.nature.com/articles/s41598-021-01559-x ; https://eos.org/research-spotlights/lightning-strikes-may-leave-traces-like-those-of-meteorites ; https://nautil.us/?p=236060 ; positive strokes' current: https://pmc.ncbi.nlm.nih.gov/articles/PMC10356921/
 - Yanoviak and others, "Lightning is a major cause of large tree mortality in a lowland Neotropical forest" (2020): https://repository.si.edu/handle/10088/99171 ; Gora and others, across the tropics (2020): https://agris.fao.org/search/es/records/65de567e0f3e94b9e5cdbd5e ; https://stri.si.edu/node/24043
 - On harm to people: https://EN.wikipedia.com/wiki/Lightning_strike ; https://wmo.int/node/31223
