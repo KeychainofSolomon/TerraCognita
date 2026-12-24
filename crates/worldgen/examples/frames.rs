@@ -70,7 +70,9 @@ fn main() {
     for (k, (d, name)) in all.iter().enumerate() {
         println!("{k:>3}: {:.2} m, {name}", d.tallest);
         let shape: Shape = body::grow(d, k as u64 + 1, 0).full;
-        let (s, c) = 0.45f32.sin_cos();
+        // Seen from above, as a diver sees what sits on the ground: not
+        // from below, which shows the foot it stands on.
+        let (s, c) = (-0.45f32).sin_cos();
         let (ts, tc) = 0.6f32.sin_cos();
         let seen: Vec<Vec3> = shape
             .corners

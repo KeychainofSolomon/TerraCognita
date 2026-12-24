@@ -250,13 +250,45 @@ impl Frame {
     /// widest, without the waists. The ends round off as a skin does that
     /// is held taut from within: a blunt end is a dome, a fine one an
     /// egg's tip, and only an end of no width at all comes to a point.
+    ///
+    /// **No end is flat.** Nothing that grows ends in a cut face: a blunt
+    /// end closes as a dome, over a stretch that goes with how wide the end
+    /// is. The two exceptions are an end that is a mouth (a hollow body's
+    /// top stays open) and a foot that stands on the ground.
     fn profile(&self, t: f32) -> f32 {
         let round = |u: f32| (1.0 - (1.0 - u.clamp(0.0, 1.0)).powi(2)).sqrt();
-        if t < self.swell {
+        let open = if t < self.swell {
             self.aft + (1.0 - self.aft) * round(t / self.swell.max(1e-3))
         } else {
             self.fore + (1.0 - self.fore) * round((1.0 - t) / (1.0 - self.swell).max(1e-3))
+        };
+        // How long the dome is, as a share of the trunk: about four tenths
+        // of the end's own half-width, the lesser way across.
+        let dome = |blunt: f32| (0.2 * self.girth * self.flat.min(1.0) * blunt).clamp(0.02, 0.3);
+        let closes = |from_end: f32, blunt: f32| round(from_end / dome(blunt));
+        let top = if self.hollow > 0.3 {
+            1.0
+        } else {
+            closes(1.0 - t, self.fore)
+        };
+        let foot = if self.stands > 0.6 {
+            1.0
+        } else {
+            closes(t, self.aft)
+        };
+        let shaped = open * top * foot;
+        // What stands on a foot wider than it is tall is a cap: widest
+        // where it holds on, rounding over to its top, as a limpet, a crust
+        // of coral or a drop on a table is. Not a box with a lid. The
+        // wider against its height, the more wholly so. A hollow one is
+        // the same cap cut off at its rim: a bowl.
+        let squat = ((self.girth * self.flat.min(1.0) - 1.0) / 1.5).clamp(0.0, 1.0);
+        if self.stands > 0.6 && squat > 0.0 {
+            let up = t * if self.hollow > 0.3 { 0.75 } else { 1.0 };
+            let cap = (1.0 - up * up).max(0.0).sqrt();
+            return shaped + (cap - shaped) * squat;
         }
+        shaped
     }
 
     /// Modules it is made of when it buds: itself, and each bud's buds.
@@ -703,9 +735,11 @@ impl Frame {
     /// symmetry shows it. Five sides around give five corners, three give
     /// six, and a body of two sides has an even number.
     fn corners(&self) -> usize {
+        // A cut of three or four corners is a crystal's: a living trunk is
+        // round, and is drawn with at least five.
         match self.around {
-            0 | 1 => usize::from(self.sides),
-            2 => usize::from(self.sides / 2 * 2).max(4),
+            0 | 1 => usize::from(self.sides).max(6),
+            2 => usize::from(self.sides / 2 * 2).max(6),
             3 | 4 => 2 * usize::from(self.around),
             n => usize::from(n).min(10),
         }
@@ -737,6 +771,9 @@ impl Builder<'_> {
         let length = f.long * long;
         let half = 0.5 * f.girth * f.long * wide;
         let pieces = usize::from(f.pieces.max(1));
+        // A waist is no deeper than its piece is long: deeper, it would be
+        // a slit, and a body of many short pieces would be a saw.
+        let pinch = f.pinch.min(0.5 * (length / pieces as f32) / half.max(1e-6));
         // Where the rows lie, and how waisted each is: close together at
         // the ends, where it rounds off; at the waist and the belly of
         // every piece.
@@ -757,10 +794,19 @@ impl Builder<'_> {
             for k in 0..pieces {
                 let (a, b) = (k as f32 / pieces as f32, (k + 1) as f32 / pieces as f32);
                 if k > 0 {
-                    at.push((a, 1.0 - f.pinch));
+                    at.push((a, 1.0 - pinch));
+                }
+                // Between a waist and a belly the outline swells as a
+                // skin does, not as a wedge: no ledges, no zigzag.
+                let blend = !self.d.thin_rows && pieces <= 8 && pinch > 0.05;
+                if blend && k > 0 {
+                    at.push((a + (b - a) * 0.22, 1.0 - 0.35 * pinch));
                 }
                 if !self.d.thin_rows || pieces < 6 {
                     at.push((a + (b - a) * 0.5, 1.0));
+                }
+                if blend && k + 1 < pieces {
+                    at.push((a + (b - a) * 0.78, 1.0 - 0.35 * pinch));
                 }
             }
             at.push((1.0 - 0.3 / pieces as f32, 1.0));
@@ -832,11 +878,23 @@ impl Builder<'_> {
     /// One outgrowth, rooted inside the trunk so that it cannot come loose
     /// from it: under the skin, and not at the middle, where the roots of
     /// a ring would cross one another and show through a hollow.
-    fn limb(&mut self, r: &Ring, row: &Row, out: Vec3, long: f32) {
+    fn limb(&mut self, r: &Ring, row: &Row, out: Vec3, long: f32, widens: f32) {
         let l = r.long * long;
         let half = (r.stout * l).min(0.7 * row.w.max(row.h)).max(0.004 * long);
         let blade = r.flat > 0.5;
-        let lean = r.lean * 1.3;
+        // It may not point into its own trunk. Where the trunk widens
+        // towards the way it leans, it can lean only as far as clears that
+        // slope: arms that droop from a narrow top stand off the shoulder
+        // below them, and do not run through it.
+        let lean = {
+            let lean = r.lean * 1.3;
+            let into = widens * lean.signum();
+            if into > 0.0 {
+                lean.signum() * lean.abs().min((0.8 / into).atan())
+            } else {
+                lean
+            }
+        };
         let mut way = (out * lean.cos() + row.along * lean.sin()).normalize_or(out);
         let hinge = out.cross(row.along).normalize_or(row.right);
         // What is jointed bends at its joints; what is soft bends all
@@ -859,6 +917,13 @@ impl Builder<'_> {
             }
         };
         let f = *self.f;
+        // In a hollow body the wall is all there is to root in: the root
+        // lies in the wall, and not in the hollow, where it would be seen.
+        let (root, leaves) = if f.hollow > 0.3 {
+            (0.86, 0.95)
+        } else {
+            (0.4, 0.75)
+        };
         // How far the trunk truly reaches that way: its section is round,
         // not a box.
         let within = 1.0
@@ -883,19 +948,22 @@ impl Builder<'_> {
             0.0,
             // Sunk a little towards the foot, so that it does not stand out
             // of a trunk that narrows above it.
-            row.at + out * within * (0.4 + 0.3 * self.f.hollow) - row.along * 0.5 * half,
+            row.at + out * within * root - row.along * 0.5 * half,
             out,
             (0.6 * half).min(f.most_wide(r, 0.75 * within, l, 0.0)),
         );
         // It leaves the trunk at the trunk's skin, a little inside it: a
         // trunk has corners, and between them its skin lies further in.
-        let mut at = row.at + out * within * 0.75;
+        let mut at = row.at + out * within * leaves;
         // No outgrowth is wider than the room it has among its neighbours.
         let room = |t: f32, wide: f32| {
             wide.min(f.most_wide(r, 0.75 * within, l, t))
                 .max(0.002 * long)
         };
-        push(0.02, at, way, room(0.0, thick(0.0)));
+        // Where it leaves the trunk it flares: a join fills in.
+        push(0.02, at, way, room(0.0, 1.35 * thick(0.0)));
+        let near = 0.4 / steps as f32;
+        push(near, at + way * (near * l), way, room(near, thick(near)));
         for k in 1..=steps {
             at += way * (l / steps as f32);
             let t = k as f32 / steps as f32;
@@ -957,7 +1025,18 @@ impl Builder<'_> {
                 if t < -0.01 {
                     break;
                 }
-                let row = Self::row_at(rows, t);
+                // Not from the very end of a trunk that closes there: an
+                // end is a dome, and narrows to nothing.
+                let top = if f.hollow > 0.3 { 1.0 } else { 0.93 };
+                let row = Self::row_at(rows, t.clamp(0.0, top));
+                // How fast the trunk widens towards its fore end here, as
+                // width gained for length gone.
+                let (below, above) = (
+                    Self::row_at(rows, (t - 0.06).clamp(0.0, 1.0)),
+                    Self::row_at(rows, (t + 0.06).clamp(0.0, 1.0)),
+                );
+                let widens = (above.w.max(above.h) - below.w.max(below.h))
+                    / (above.at - below.at).length().max(1e-6);
                 // Its back and belly, whichever way the trunk was made.
                 let back = if row.up.y >= 0.0 { row.up } else { -row.up };
                 for s in 0..sectors {
@@ -980,7 +1059,7 @@ impl Builder<'_> {
                                 + rep as f32 * GOLDEN;
                             row.right * a.cos() + row.up * a.sin()
                         };
-                        self.limb(r, &row, out.normalize_or(row.right), long);
+                        self.limb(r, &row, out.normalize_or(row.right), long, widens);
                     }
                 }
             }

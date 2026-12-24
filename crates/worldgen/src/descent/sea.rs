@@ -3055,4 +3055,36 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    #[ignore = "a look, not a check"]
+    fn odd_bodies() {
+        let all = sheet();
+        for k in [9usize, 21, 28, 29, 12, 3] {
+            let (d, what) = &all[k];
+            let f = d.frame.expect("a frame");
+            println!("{k}: {what}");
+            println!(
+                "    long {:.3} girth {:.2} fore {:.2} aft {:.2} swell {:.2} flat {:.2} sides {} pieces {} pinch {:.2} stands {:.2} coil {:.2} around {} hollow {:.2} buds {} orders {} spread {:.2} shrink {:.2} plane {:.2}",
+                f.long,
+                f.girth,
+                f.fore,
+                f.aft,
+                f.swell,
+                f.flat,
+                f.sides,
+                f.pieces,
+                f.pinch,
+                f.stands,
+                f.coil,
+                f.around,
+                f.hollow,
+                f.buds,
+                f.orders,
+                f.spread,
+                f.shrink,
+                f.plane
+            );
+        }
+    }
 }

@@ -116,5 +116,30 @@ The owner sent pictures of bodies that looked wrong and asked that the generatio
 | Many wide blades lying in one another | **What grows around a stem shares its girth.** Each outgrowth is no wider than the arc it has among its neighbours, which widens as it leans away | The grower **and the reckoning** (`Frame::room`, `most_wide`): more arms means narrower arms |
 | Buds lying in one another as blocks | **Buds that leave one place must clear one another**: each no wider than the gap that opens between them, which is small where they spread little | The grower **and the reckoning** (`Frame::thins`) |
 
+## Shapes that living things do not make (the owner's question, 24 December)
+
+"what are some shapes that don't really occur in biological life? that could be another rule." From general knowledge, not looked up: flat faces meeting at sharp edges, flat ends, ledges and stair-steps, sharp inside corners at a join, the same thickness all along, a branch thicker than its stem, parts repeated at exactly one size, odd high counts of symmetry, rings and handles, wheels, a sealed hollow, a heavy top on a thin stalk. Crystals make the first of these because they grow by flat layers; tissue grows under pressure and tension, which rounds it.
+
+The owner and this line agreed how that squares with the look that is wanted (hard-edged, flat-faced, not soft clay): **flat faces are how a shape is drawn; a slab is what a shape is.** Outlines follow how things grow, and are still drawn with few, flat faces. A faceted dome, not a brick.
+
+Built as rules of the grower:
+
+| Rule | What it does |
+|---|---|
+| **No end is flat** | A blunt end closes as a dome, as long as about four tenths of the end's half-width. The exceptions are an end that is a mouth and a foot that stands on the ground |
+| **What stands wider than it is tall is a cap** | Widest where it holds on, rounding over to its top: a limpet, a crust of coral, a drop on a table. The squatter, the more wholly so. A hollow one is the same cap cut off at its rim: a bowl |
+| **A cut is round** | A trunk without a symmetry of its own is drawn with at least six corners; three or four are a crystal's |
+| **Pieces blend** | Between a waist and a belly the outline swells; no wedge, no zigzag |
+| **A waist is no deeper than its piece is long** | A body of many short pieces is ribbed, not a saw |
+| **A join fills in** | An outgrowth flares where it leaves the trunk |
+| **Nothing points into its own trunk** | Where the trunk widens towards the way an outgrowth leans, it may lean only as far as clears that slope: arms that droop from a narrow top stand off the shoulder below |
+| **In a hollow body the wall is all there is to root in** | Roots lie in the wall and not in the hollow, where they would be seen |
+
+One fault was in the sheet and not in the bodies: it looked at them **from below**, and showed the flat foot that a crust stands on. It looks from above now, as a diver does.
+
+Still wrong, from the owner's pictures of the evening ("nonsensical"): **buds on a squat body.** A crust's buds stand on its top as small copies of itself with a few blades, which is no way a crust grows. A crust grows at its margin, and a massive colony's buds *are* its dome. And a lying body of several pieces can still look like a flight of steps.
+
+Not ruled yet: counts of symmetry (they drift one at a time; in life a small base number is doubled or repeated, or the count is a loose "many"); parts of one size where life grades them; how large an outgrowth may be against its body.
+
 Not yet ruled, and still to be seen: on a **coiled** trunk an outgrowth that points outwards from one turn can run through the next; a trunk **of several pieces** can bend back into itself; and nothing says how large an outgrowth may be against its body.
 
