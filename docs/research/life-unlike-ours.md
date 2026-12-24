@@ -44,4 +44,4 @@ What each page really says is kept apart from what was told to us about it and f
 - We finally have a shortlist for finding life beyond Earth. SETI Institute. https://www.seti.org/news/we-finally-have-a-shortlist-for-finding-life-beyond-earth/ (a list of 45 rocky planets to watch; on signs of life it says only "chemical disequilibria" and that evidence will come by degrees)
 - Agnostic biosignatures. BBC Sky at Night. https://www.skyatnightmagazine.com/news/exoplanets-agnostic-biosignatures
 
-Could not be read: "The scientists looking for alien vegetation" (BBC Future; the page is closed to us). Mycosphere (the journal's front page came up empty; by its name it is on fungi, nothing was taken from it).
+Could not be read: "The scientists looking for alien vegetation" (BBC Future; the page is closed to us). Mycosphere's front page came up empty; two of its papers were then given to us and are used in origins-of-life.md.

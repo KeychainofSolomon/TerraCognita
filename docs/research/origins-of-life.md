@@ -61,7 +61,7 @@ The first cell                      about 4,200 My. Lives on chemistry, without 
 | Order among animals | | Comb jellies split off first, then sponges, then the rest. Found in 2023 from how genes lie on chromosomes; **still disputed**, a 2025 paper argues the method overstates it. The older view has sponges first | "Ancient gene linkages support ctenophores as sister to other animals", Nature 2023; reply in 2025 |
 | The burst of body plans | 540 to 521 | Nearly all animal groups with hard parts show up within some 20 My | "Was there a Cambrian explosion on land?", Biology 2022 |
 | Light of one's own | corals with eight arms: about 540 | Their common ancestor already glowed; all told it was invented about a hundred times | "Evolution of bioluminescence in Anthozoa", Proceedings B 2024 |
-| Fungi ashore | fossils from about 460; on land before plants | | "A molecular palaeobiological exploration of arthropod terrestrialization", 2016; a 2015 review of early plant-fungus partnerships |
+| Fungi at the water's edge, then ashore | threads of fungus in rock 715 to 810 My old, laid down in a lagoon or coastal lake; before this find the oldest sure fossil was 460 | Told from other threads by their chemistry (the tough stuff of fungal cell walls), not by shape alone. So fungi stood where water meets land some 300 My before plants came ashore, and its finders take them for partners of the first land plants | Bonneville and others, Science Advances 2020, as reported by its university (text given to us on 24 December 2026); the 460 figure also in the 2016 paper below |
 | Plants ashore | about 500 to 450, once | From green weeds of **fresh water**, not from the sea shore. The weed ancestor already had the genes to deal with root fungi before it left the water; most land plants still have those fungi | "Algal ancestor of land plants was preadapted for symbiosis", 2015; "The greening ashore", Trends in Plant Science 2022 |
 | Animals ashore | jointed legs first: three separate landings between about 520 and 420. Backbones: once | Many-legs, spiders and their kin, and insects each came out of the sea on their own. Snails landed several times too. Whales went back | the 2016 and 2022 papers above |
 | Sea grasses | long after flowers† | Three separate lines of land flowers went under the sea, bringing roots, flowers and the stiffening of wood | "Seagrass genomes reveal ancient polyploidy and adaptations to the marine environment", Nature Plants 2024 |
@@ -77,14 +77,15 @@ The first cell                      about 4,200 My. Lives on chemistry, without 
 | Red film | sea lab | light; lime (coral weed, maerl) | crusts, bushes, blades. Never large |
 | Green film | sea lab, and fresh water of the land lab | light | sheets, bladders; **from fresh water: the land plants**, which is the land lab's present founder, the green mat |
 | Brown film | sea lab | light, second-hand | holdfast, stem, gas bladders: the only line that makes forests under water |
-| Mould | land lab (present founder, the rotting crust), and a little in the sea | digests outside itself | threads, fruiting bodies, partnership with roots |
+| Mould | land lab (present founder, the rotting crust), and a little in the sea | digests outside itself | threads, fruiting bodies, partnership with roots; then a host of its own: see below |
 | Collar-cell clump | sea lab | swallows | the animal branches below |
 
 **The animal branches**, in the order they part: combs that beat (comb jellies, off on their own at once); canals (sponges, then glass); stinging polyps (then colonies, lime, horn, bells, guests of algae); a front and a back (then shells, tubes, fives, jointed legs, backbones).
 
 **Crossings between the labs.** These are the links that make it one world:
 
-- Green film in fresh water → land lab's green mat. Only where fungi already are: the partnership is older than the landing.
+- Green film in fresh water → land lab's green mat. Only where fungi already are: the partnership is older than the landing, and fungi were at the water's edge some 300 My before.
+- So the mould is the land lab's **first** founder, by a long way, alone on bare shore; the green mat joins it.
 - Jointed legs → ashore, up to three times, once plants give cover and food. Backbones → ashore once.
 - A flowering land plant with wet feet → sea lab, as sea grass. More than once.
 - Later, if wanted: land animals back to sea.
@@ -92,6 +93,18 @@ The first cell                      about 4,200 My. Lives on chemistry, without 
 **Mergers as a rule.** Guests of algae in corals and giant clams, microbes in vent worms and root fungi in plants are the same kind of step as the two great mergers, only younger. So "takes in a guest" can be one mechanism at every scale, and a line that has a guest gains its way of feeding.
 
 **Where a world may differ from Earth.** Only where Earth's own record is open: whether comb jellies or sponges part first; how many times legs come ashore (Earth: three); how many times flowers return to the sea (Earth: three); how many times light is invented (Earth: about a hundred, so: often).
+
+## Fungi: what two papers of 2026 add
+
+Two papers given to us on 24 December 2026, both lists of newly named fungi. They are about kinds, not about origins; what they show for the labs:
+
+- **Most fungi are unknown.** The first puts the number of kinds at about 2.5 million (1.5 to 3.2), of which a small share is named. A lab may bring forth fungi without end and stay true.
+- **A fungus is known by what it lives on.** One paper names 49 kinds from leaves, wood, fruit, insects, soil, humus, termite mounds and old dunes. The other finds 40 new kinds of one family on the leaves of broad-leaved trees in China alone, and concludes that kinds of that family must be told apart by their host as well as by form and genes: many of its branches live on one kind of tree and no other.
+- **One family, three ways to live:** as a parasite, as a rotter of what is dead, and hidden inside a living leaf doing no harm. A line changes between them.
+- **Fungi on animals.** A whole class lives on the skin of living insects, a quarter of a millimetre tall. Others fruit only on termite mounds.
+- **Marks to draw:** black crusts in leaves that open by slits, stars or a maze; black lines where two fungi meet and wall each other off.
+
+For the land lab (our judgement): each fungus line should carry a **host**, a kind of plant or animal of the lab, beside what it feeds on now (bare ground, turf, litter, wood, trunk). When the host splits, the fungus may split with it; when the host dies out, so does the fungus. That alone gives fungi their great numbers, as it does on Earth.
 
 ## What the sea lab does today, and where it is wrong by this
 
@@ -125,4 +138,7 @@ One thing does not fit and is for the land lab to settle: it lets plants reach l
 - Ancient alga knew how to survive on land before it left water. 2015. https://www.jic.ac.uk/news/2015/10/ancient-alga/
 - The greening ashore. Trends in Plant Science, 2022. https://www.molevol.hhu.de/fileadmin/redaktion/Fakultaeten/Mathematisch-Naturwissenschaftliche_Fakultaet/Biologie/Institute/Molekulare_Evolution/Dokumente/Gould_TiPS_2022.pdf
 - Seagrass genomes reveal ancient polyploidy and adaptations to the marine environment. Nature Plants, 2024. https://link.springer.com/10.1038/s41477-023-01608-5
+- Bonneville and others, Molecular identification of fungi microfossils in a Neoproterozoic shale rock, Science Advances 2020. Read as its university's report, pasted to us; not fetched.
+- Mycosphere Notes 672–720. Mycosphere 17: e027, 2026. https://doi.org/10.48130/mycosphere-0026-0025
+- Extraordinary diversity: taxonomy of Rhytismataceae from broad-leaved trees in China. Mycosphere 17: e026, 2026. https://doi.org/10.48130/mycosphere-0026-0026
 - Evolution of bioluminescence in Anthozoa with emphasis on Octocorallia. Proceedings B, 2024. https://escholarship.org/content/qt6bf74390/qt6bf74390.pdf
