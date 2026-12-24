@@ -9,3 +9,7 @@ publish.workspace = true
 glam.workspace = true
 # Exact version: its results are part of every generated world.
 libm = { version = "=0.2.16", default-features = false }
+
+[dev-dependencies]
+# For the pictures that `examples/plant_lab.rs` writes.
+png = "0.18"

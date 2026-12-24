@@ -2,7 +2,14 @@
 
 Plan, log and results of the astronomical line. Rules and file ownership: `working-together.md`.
 
-**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. The great moon A is green, with forests; see "Air on the moons". Built so far: the sun's history and look, and steps 1 and 2 of the light (true brightness, true air). The moons of today are built as well (see below). The rest is planned.
+**State on 24 December 2026, for whoever joins this branch.**
+
+- **This branch holds the lighting line as well.** The owner agreed to that on 24 December. So joining `astronomy` into `main` also brings shadows, sunbeams, mist, mood and bark, which wait for the owner's benchmarks. **Not to be joined before those.** `main` up to 0.27.0 is in it.
+- **Ready:** the sun and its history; true brightness and air; the moons of today; low, painted clouds; rain, snow and lightning; the follower to walk on; a year with warm and cold halves; snow and rain on plants; snowflakes, each of its own shape.
+- **Touched in other lines' files:** `shade.wgsl` and `shade.rs` (see "Joined with the lighting line"); one line in `fs_plant` (`on_plant`); `terrain.rs` and `patch.rs` for a moon's land.
+- **Worlds come out differently** wherever the lighting line's bark is new; `GENERATOR_VERSION` is the planetary line's to raise.
+- **Not checked:** anything on the owner's card since the join; anything in motion. Snow on plants and shadows cost time in every frame and have not been measured.
+- **Next:** gravity; the share of leaves that a season leaves (see "Seasons").
 
 ## Changed by the owner today
 
@@ -341,6 +348,18 @@ Asked on 24 December 2026: "your next job might be a simulation of gravity on th
 ## Joined with the lighting line
 
 24 December 2026: `lighting-joined` is in this branch. Two things of `shade.wgsl` changed by it: a map of the land now runs over into the next near its edge (`land_at`, `sky_share`), where before a seam showed across a crater's floor; and the map of what stands overhead may be read while shapes are placed. Rain cloud is closed, so that no star shines through a storm. Cost on the owner's PC: not measured.
+
+### Answers to the planetary line: `stem`, `limb` and bark
+
+Asked on 24 December 2026, when a trial join of `lighting-joined` with `main` did not compile. Answered here from the code, as this branch had the same join open.
+
+1. **What changed, and why.** Only for bark. Rings of corners are made by one function, `ring`, for `stem` and `limb` alike. On wood a corner now carries: in `on_card`, where in the picture of the bark it lies (how far around, how far up); in `part`, below 0.5, which bark (tenths) and how deep it is torn there (the rest), where 0 stood before; and in `tint` the colour of young or old bark, by height, for pine and yew. The fifth input of `stem` had been dropped because all callers then passed 0, save the simple dome.
+2. **The same trunks.** Compared over all 414 shapes of the existing kinds: the same 32,120 triangles in the same order at the same places, to within rounding. More corners: 45,284 against 41,943, since the first corner of a ring stands twice, where the picture of the bark begins and ends. So a checksum over corners differs from `main`, without a tree having changed its form.
+3. **Done, in this branch.** `stem` has its fifth input again. 0 is wood in the bark of the kind; anything above is written on the corners as given, with no bark and one colour. All calls of `main` stand as they were. The planetary line can take `flora.rs` from here.
+
+Left as it is: roots that show (`roots_shown`) are made with `tinted`, not `wooden`, so they have no bark yet while the trunk above them does. `wooden(kind)` in place of `tinted(kind.bark)` would give it to them; the planetary line's to decide.
+
+On the files of `working-together.md`: that `shade`, `mist`, `mood`, `openness` and `bark.rs` belong to the lighting line agrees with how this line works. It is for the lighting line itself to confirm.
 
 ## Order of work
 

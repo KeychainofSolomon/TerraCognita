@@ -2,6 +2,10 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The page on working together, rewritten
+
+The owner on 24 December 2026, after asking who should be doing what: "yes rework it". `docs/working-together.md` described two lines and said the astronomical one draws nothing. It now describes three, with the files of each, the places where they meet (seasons, weather on plants, what fell, plants on moons, shade, bark, gravity), how a branch is joined into `main`, and the state of every branch today. The decisions on the sky are kept below it as first written, with a note that `docs/astronomy.md` is the newer word. No code changed.
+
 ## Clouds without straight edges
 
 Reported on 24 December 2026 with a picture (seed 261585, 3.8 km up, an AMD card with Vulkan): a slab of cloud with straight edges.
@@ -10,6 +14,444 @@ Reported on 24 December 2026 with a picture (seed 261585, 3.8 km up, an AMD card
 - **What changed.** `clouds.wgsl` has its own noise, `puffs`, made of whole numbers, which come out the same on every card. The weather stays where it was; single clouds have new shapes.
 - **Not checked.** On the owner's card. That its driver really adds in that order was concluded, not seen.
 - **Still open.** `blotches` and `ground_blotches` in `planet.wgsl` have the same weakness: sea ice, patches of ground, moss, the moons, the sun. A cure that changes no number: work out the corner in whole numbers first, `random3(vec3f(vec3i(i) + offset))`.
+
+## Branch `plant-lab`: a sandbox for plants that descend from one another
+
+Asked for by the owner on 24 December 2026: "we could test tree-volution
+in isolation? like in a sandbox".
+
+**Question to answer.** If every plant kind descends from another and
+differs from it by a few of the numbers plants are already grown from,
+does a world get a flora of its own that looks like distinct plants, or
+the same plant with the numbers nudged?
+
+**Plan.** Nothing in the world changes; the generator version stays.
+
+| # | What | Where |
+|---|---|---|
+| 1 | One kind can be grown on its own, by the grower the world uses, with shapes of the existing kinds unchanged | `flora.rs`: `grow` |
+| 2 | Descent: a founder (a mat on wet ground), places that stand empty, children that differ from a parent and take such a place, inventions that only descendants inherit (standing leaves, a woody stem, whorls, forking, seeds, flowers, blades, floating), dying out, catastrophes | new `descent.rs` |
+| 3 | A tool that draws one world's family tree as a page: today's flora side by side at true size, the flora before the two falls, and the tree through time, every kind drawn from its grown shape | `crates/worldgen/examples/plant_lab.rs` |
+
+**Done when:** pages for several seeds exist, the same seed gives the same
+page twice, the shapes of the 69 existing kinds are unchanged, and the
+three questions in the research document's answer can be answered from
+the pages.
+
+**Added while it was built**, on the owner's word: "keep in mind btw weird
+colour mutations in nature", "look at how plants develop unorthodox leaf
+colours", "or bark styles". Looked up: red and purple leaves are a pigment
+that screens the leaf, common on young leaves, in cold, in hard light and
+under leaves of the forest floor; blue is a coat of wax and silver a coat
+of hairs, both against drought and light; a blue sheen from the build of
+the leaf itself is known from plants of the deepest shade; thick bark goes
+with fire, thin smooth or green bark does some of the work of leaves, and
+bark that is shed takes with it what grows on it. So a colour or bark is
+not drawn by lot: each has the place that asks for it, a child may take it
+on there, and its descendants mostly lose it when they leave.
+
+**Result.** Six worlds and two without catastrophes, as pages.
+
+| Asked | Found |
+|---|---|
+| Distinct plants, or one plant nudged? | Distinct across families: mats, carpets, ground ferns, herbs, grasses, bushes, canes, frond trees, whorl trees, forked trees, giants. Within a family, kinds that took neighbouring places look alike |
+| Do worlds differ? | Yes, in what they are made of. Of 64 kinds alive today, forked trees are 9, 13, 4, 13, 15 and 6 in worlds 1 to 6; whorl trees and their giants run from 0 to 11. Floating leaves were invented in one world of six. Wood first came between 495 and 300 million years before today |
+| What does a catastrophe do? | It changes which lines inherit the land. World 3 with the two falls has 4 forked trees today; without them 9 |
+| How many steps before it gets absurd? | Not found: bodies stay inside the ranges each build is given, so nothing absurd can be grown. The price is that no new build can arise either |
+| The same seed, the same page? | Yes, byte for byte |
+| Existing plants unchanged? | Yes: the sum over all shapes of the 69 kinds was the same before and after (`0x3c709f227d36730f`) |
+
+Checks: formatting, lints, the world generator's tests (66 and 5 passed).
+
+**Weak, and not checked.**
+- Crowns of grown trees are thin on these pictures. That is the same
+  complaint the owner made about the world's forests, and has the same
+  cause: the crown of a kind is small against its height.
+- Barks have a name and a colour only. Furrows, plates and peeling are
+  drawn by the bark code of the lighting line, which this does not touch.
+- The pictures are drawn by the tool, flat and from the side. How these
+  plants look standing in the world, in its light, is not shown.
+- The home world's named trees (oak, yew, redwood and the rest) are not
+  pinned: this is free descent on every seed.
+
+**Asked for next, not built:** the same for fungi; and forests in the
+world with denser crowns, more spread in height, fewer gaps and truly dark
+places.
+
+## Branch `plant-lab`: fungi, glowing, and plants without green
+
+Asked for by the owner on 24 December 2026: "i want you to do the same for
+fungevolution btw", and "consider also the element of bioluminescence,
+phosphorescence, lack of chlorophyll, etc".
+
+Looked up: about 70 kinds of fungus are known to glow, all of them
+mushrooms that rot wood, most in wet tropical forest; the light is green,
+made mostly at night, and in at least one kind it draws insects that carry
+the spores, where under a canopy there is little wind to do it. Plants
+without green live off fungi in deep shade. Light stored and given back
+after dark (phosphorescence) is not known from plants or fungi; it is left
+out, and said so.
+
+**Plan.** Nothing in the world changes.
+
+| # | What | Where |
+|---|---|---|
+| 1 | The fungus grower takes numbers and has forms: cap on a stalk (dome or funnel), bracket, ball, club, column. The one existing fungus keeps its shape | `flora.rs`: `Form`, `fungus` |
+| 2 | A family tree of fungi that follows the plants of the same world: rotting wood, litter and living trunks exist only where that world has trees at that time; turf only where it has herbs. Inventions: a stalk, a cap, brackets, balls, glowing, great size. Columns as tall as trees can stand only where no trees are | `descent.rs` |
+| 3 | Plants gain one invention: living off fungi, in shade only. Such a plant has no green | `descent.rs` |
+| 4 | The page gains the fungi: today's, and their tree | `plant_lab.rs` |
+
+**Done when:** pages for several seeds show both; the same seed gives the
+same page; existing shapes unchanged; tests and lints pass.
+
+**Result.** Six worlds, as pages with plants and fungi.
+
+| Asked | Found |
+|---|---|
+| Do fungi come out as distinct things? | Yes: crusts, balls, fingers, caps and funnels on stalks, shelves, and columns. 35 to 40 kinds alive per world |
+| Do they follow the plants? | Yes, and it shows. World 1 got its first tree only 35 million years before today, has 20 plant kinds, and no shelf fungus at all; world 3, with trees for 240 million years, has 10 kinds of shelves. A test holds that nothing lives on wood, litter or trunks before the first tree |
+| Great size | Columns arose in four of six worlds and stand today in none: trees took their sky. Caps as tall as trees stand today in worlds 2, 4 and 6 (7 to 10 m), under trees, which is what the world's one existing fungus is |
+| Light | Invented in every world, between 340 and 50 million years before today; alive today in two of six, one kind each. Rare, as on Earth |
+| Plants without green | Arose in three of six worlds; alive today in one |
+| The same seed, the same page? | Yes |
+| Existing shapes | Unchanged: the same sum as before (`0x3c709f227d36730f`) |
+
+Checks: formatting, lints over the whole workspace, the world generator's
+tests.
+
+**Weak, and not checked.**
+- Adding plants without green changed the dice, so the plant worlds of
+  this run are not those of the run before. World 1 is now a poor, late
+  world. That is what a seed does, but it shows how much hangs on a few
+  early rolls: wood came 495 million years before today in the first run
+  and far later in this one.
+- Fungal inventions are made again and again (a cap 17 times in one
+  world). For fungi that is not wrong, but it makes the family names mean
+  less.
+- Yellow is too common among fungi: its rule is too wide.
+- Glow is drawn as a green halo on the page. What it does in the world's
+  night belongs to the lighting line, which already has a glowing fungus.
+- Phosphorescence is left out: it is not known from plants or fungi.
+- Nothing here stands in the world.
+
+## Branch `plant-lab`: the evolution lab, a page that runs without end
+
+Asked for by the owner on 24 December 2026: "open pandora's box on
+evolution. make a standalone app for it rq so we can test the evolutionary
+process for fungi and plants from their simplest form to their most
+complex. i want no upper limit on evolutionary timescale, and i want to see
+it go through those branches of development", and "see how other research
+models have simulated genuinely new branches of evolution before".
+
+**Looked up.**
+- Niklas (1994, 1997, 1999) let early land plants walk through a space of
+  branching forms, scored on four tasks at once: catching light, standing
+  up, spreading spores, and saving water. The forms on the peaks looked
+  like fossils, and the more tasks counted at once, the more different
+  good forms there were. So: score bodies on several real tasks that pull
+  against each other.
+- Tierra and Avida gave a burst of new kinds and then petered out. Taylor
+  (2015) and the reviews after it put the missing part in the ties between
+  organisms: they must be each other's surroundings, make new places to
+  live for one another, and chase one another.
+
+**Plan.** `tools/evolution-lab/index.html`, one file, nothing to install.
+This is selection on populations, which the sandbox did not have.
+
+| # | What |
+|---|---|
+| 1 | A strip of land from wet lowland to dry upland. Light comes from above, and the taller takes it from the shorter: height is an arms race, and shade is a place to live that trees make |
+| 2 | A plant is scored by what it earns (light, water, warmth, food from the soil) less what its body costs (stem, leaves, roots, defence). Kinds spread where they earn, and die where they do not |
+| 3 | Fungi are the other half: rotters turn litter into soil, and without one that can eat wood, wood piles up; partners feed roots; lichens make the first soil on bare rock; attackers go for whatever is common, and plants change their chemistry to shake them off. That chase has no end |
+| 4 | Inventions with prerequisites, for both; they change the rules a body lives by |
+| 5 | Time runs until stopped. Climate drifts, catastrophes come by chance or by button |
+| 6 | Shown: the land with what grows on it, the family tree as it grows, a clicked kind with its line of descent, and curves of kinds alive, height and complexity |
+
+**Done when:** it runs for thousands of million years without error in a
+browser, the same seed gives the same history, and a run shows whether
+complexity keeps rising or flattens.
+
+**Result,** first version.
+
+| Asked | Found |
+|---|---|
+| Does it run without end? | 3,000 million years in 68 seconds in a headless browser, no error. Dead twigs are dropped and dead ancestors that neither forked nor invented are folded away, so memory stays level (about 1,500 kinds kept) |
+| The same seed, the same history? | Yes; another seed, another history |
+| Does a forest arise by itself? | Yes. Seed 1: 60 cm at 150 million years, 8 m at 500, 34 m at 3,000, in storeys: a canopy, small trees beneath, a ground layer. Nothing says that trees should exist; taking light from the shorter does it |
+| Does complexity keep rising? | No. The most inventions in one plant plus one fungus reached 14 by 500 million years and stayed between 13 and 20 of 33 to 3,000. It flattens |
+
+**Weak.**
+- The rates were set by trial until life got going and forests came in a
+  few hundred million years. They are not measured from anything.
+- The count of kinds sits at the ceiling of 70 and 45 that keeps the page
+  fast; it says nothing.
+- Fungi mostly stay crusts a few millimetres high. Their fruit has too
+  little to gain.
+- The dry quarter of the land stays bare for very long.
+- The family tree is hard to read: long lines from the deep past, and a
+  thicket at the present.
+- Complexity is a count of inventions from a list that was written by
+  hand. That is the ceiling.
+
+## Branch `plant-lab`: the evolution lab, bodies made of parts
+
+The owner on 24 December 2026, after trying the first version: "try that
+yea" (bodies built from parts that can be copied and changed), "i'm
+noticing only rarely that a plant shoots above 10m", and "hardly anything
+seems to die off even when i'm spamming impacts and ice ages and droughtd".
+
+**Plan.**
+
+| # | What | Why |
+|---|---|---|
+| 1 | A plant is a tree of parts: stems (length, thickness, stiffness, pipes, angle, how many), blades (area, thickness, wax, red), roots, spore organs (size, protection, lure), stores of water. A child may change a number, copy a part, add a small new one, or lose one | Nothing is picked from a list any more. Wood is a stiff thick stem; a seed is a protected spore organ; a flower is one with a lure. The page names these when it sees them |
+| 2 | What a body earns follows from its parts: leaf area by height, in twelve storeys of light; whether its stems carry it; how high its pipes lift water; what its roots reach; whether its spores need a film of water | The same four tasks as before, now worked out from the body |
+| 3 | Stems cost less per metre than in the first version, and light is shared out by storey | Trees stopped near 10 m because height cost more than the light it won |
+| 4 | An impact kills kinds outright, the large and the narrowly spread first; ice ages and droughts last tens of millions of years | Survivors refilled the land within one step, so nothing died out |
+| 5 | Complexity is the number of parts in a body | It has no ceiling written into it |
+
+Left as they were: fungi, which still invent from a list. Dropped for now:
+climbing, living on boughs, living off fungi, trapping insects, and the
+ways of feeding; they were list entries and have no parts yet.
+
+**Done when:** it runs, forests pass 30 m in most seeds, catastrophes end
+kinds, and the curve of parts per body is shown.
+
+**Result.** Not all of "done when" is met.
+
+| Asked | Found |
+|---|---|
+| Does a body of parts evolve at all? | Only after two changes found by running it. Light had to be shared out in 30 storeys instead of 12, or a little more height won nothing. And the commonest change in nature had to be added, the same body larger or smaller; with changes to single numbers only, plants stayed 4 cm high for 3,000 million years |
+| What limits how full the ground gets? | Light alone. The rule about crowding was taken out; it had made height worthless |
+| How tall? | At 2,000 million years: 5 m, 15 m and 16 m in seeds 1, 2 and 3; seed 1 reaches 23 m at 5,000. **Not past 30 m in any of the three** |
+| What arises unasked? | Upright stems, pipes, roots, wax, leaves on stems, branching, water stores in all three seeds; wood in two; seeds in two; a tree by the page's own test in one. **Flowers in none** |
+| Do catastrophes end kinds? | Yes: one impact took 115 kinds to 53 |
+| Parts per body | Between 7 and 43 in the leading kinds. It rises and falls; it is not a steady climb |
+| The same seed, the same history? | Yes |
+
+**Weak.**
+- Trees stop near 15 to 20 m. What holds them there is not yet known:
+  the pipes, the cost of a thick stem, or the catastrophes that take the
+  tall first.
+- A lure pays too little for flowers to arise.
+- More parts are not more able. Copies pile up where a part is cheap.
+- The pictures of plants are blocks: thick stems with blades on top.
+- Fungi are still on their list, and the list entries for climbing,
+  living on boughs, living off fungi and trapping insects are gone until
+  they have parts.
+
+## 0.27.0: the evolution lab moves into the program, on the engine's own plants
+
+The owner on 24 December 2026: "i do want it to use the 3d plants /
+mycelia, currently this isnt very useful at all. i need a visual
+representation. of course, we cant have as many 3d objects rendering all at
+once on the screen as we were before. so to an extent they'll have to be
+abstracted away, maybe only showing 10 distinct branches at most on screen,
+with the option to cycle away into others. this is just limited for test
+purposes rn to see if it even works as it's supposed to, we can scale up
+later".
+
+The browser page evolved flat bodies of its own that the engine cannot
+grow. The engine's grower cannot be built for a browser from this
+workspace. So:
+
+| # | What | Where |
+|---|---|---|
+| 1 | Selection on kinds the engine can grow: a strip of land, light taken by the taller, water, warmth, soil; fungi on bare ground, turf, litter, dead wood and living trunks. Children differ as in the sandbox: numbers drift, inventions open builds | `crates/worldgen/src/descent/evolve.rs` |
+| 2 | A window in the program: ten slots, each a kind grown by the engine and turned in 3D, ranked by the land it holds, with paging; run, pause, speed, seed, catastrophes; a log | `crates/app/src/lab.rs` |
+
+Not in this step: the oddities, the crunch look on the lab's plants, and
+any tie between the lab and the world.
+
+**Done when:** the same seed gives the same history, a test shows trees
+arising by selection in most seeds, the window draws, and the program's
+checks pass.
+
+**Added while building, at the owner's word** ("keep in mind some plants
+which are adapted to stand by certain things like water, or
+temperature-dependent ones"; "floating plants probably cant turn into
+tree"). The strip of land begins with two sites of open water and two of
+marsh. A kind carries the engine's own `Feet`: dry, wading or afloat. Dry
+feet drown in the marsh and cannot stand in open water; wading feet do
+poorly on dry ground and in deep water; what floats lives only on water.
+Feet for water are kept by most children and arise now and then in the
+rest. A floating kind has children that float or that root in the marsh as
+herbs, never taller ones: a line must root before it can rise. Warmth was
+already selected for (each kind earns less away from the warmth it is at
+home in); frost now also halves what thin leaves earn. Each slot in the
+window says where its kind is at home.
+
+**Result.** Four tests pass. The same seed gives the same history. Trees
+arise in 5 of 5 seeds, the first after 18 to 46 million years, tallest
+ever 37 to 100 m. An impact took 100 kinds to 41. After 1,200 million
+years, in four seeds: by the water 78 to 100% of the plant cover has feet
+for it, with 10 to 17 wading kinds and 0 to 11 floating ones; plants at the
+warm end are at home in 19 to 22 degrees, at the cold end in 10 to 12. The
+window was run here on the software renderer with 800 million years
+behind it and drew ten turning plants, the curve and the log.
+
+**Weak, and known.** Seven of the ten leading lines in that picture were
+frond trees that look alike: the slots are one for each family by name, and
+families that differ in name need not differ in body. Trees come within
+tens of millions of years; the rates are untuned. One seed in four had no
+floating kind.
+
+## Roots
+
+The owner on 24 December 2026: "add a root system! plants should have roots
+where it makes sense for them to"; "roots can emerge from soil, etc, so
+think about that. think about root density compared to the parent plant";
+"moss can grow on roots that have emerged from the soil."
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | A kind carries `Roots`: how deep (a plate under the surface to a tap root), how wide against its crown, and how much of the plant is root. The 69 kinds of the world get none for now, so their shapes do not change | `flora.rs` |
+| 2 | The grower gives roots that show to kinds that have them: a flare and ridges running out from the foot of a trunk, more of them the shallower and wider the roots and the taller the tree; hanging roots under what floats. They are wood, of the bark's colour, and count against the same limits as the rest of the plant | `flora.rs` |
+| 3 | A second shape, the roots under the ground, grown from the same numbers and drawn only where something asks for it. The world does not ask | `flora.rs` |
+| 4 | In the lab roots are selected: deep roots reach water on dry ground, wide shallow ones take the food of the soil and hold a tall tree up in wet ground, and all root is paid for. In a marsh roots come up for air | `descent/evolve.rs` |
+| 5 | Moss on roots that show, where the kind's home is wet or shaded: a green upper side, by the same tint the engine uses for moss on trunks if there is one | `flora.rs` |
+| 6 | The lab draws a ground line and the roots beneath it | `lab.rs` |
+
+**Done when:** the shapes of the world's 69 kinds are unchanged, root share
+is larger on dry ground than on wet in most seeds, and the picture shows
+roots.
+
+**Result.** Built as planned, with one difference: moss colours the whole
+outer run of a root that shows, not only its upper side. The shapes of the
+world's kinds are the same before and after (one sum over every corner and
+triangle of every variant, run on both: `0x2bddd91a5a75e008`). Root share
+by depth is larger on dry ground than on moist in 4 of 4 seeds (0.12 to
+0.32 against 0.36 to 0.61). Lints clean, every test in the workspace
+passes, the windowed self-test finishes. The window was run here after 900
+million years: roots are drawn under a band of ground, floating plants
+hang theirs in water, and the ten slots now show ten different builds,
+because the lines shown first are those that lead each way of being built.
+
+**Not checked, and weak.** The window has only been seen on the software
+renderer, at one frame a second, so how it feels to use is unknown. Roots
+that show are thin on most trees and the pegs of marsh trees are hard to
+see. Roots do not yet hold a tree up: nothing falls over for want of them.
+Roots are in the lab only; the world's kinds have none. Trees still arise
+within tens of millions of years. One seed in four has no floating kind.
+
+## Next, written before building: leaves of their own
+
+The owner on 24 December 2026: "i'm noticing there's little variety in the
+leaves themselves"; "there should be maybe 20 - 30 parameters which are
+bounds for what a proper leaf is, from fatty to cartilated to thorned to
+curling (up or down), etc. leaf branching pattern itself we can retain the
+structure of, though it'll vary from plant to plant, and obviously some
+plants dont have traditional leaves like oak leaves."
+
+**Why there is little variety.** Every plant takes its leaf from one sheet
+of sixteen drawn pictures, twelve of them foliage. A child can change to
+another picture on the sheet; it cannot have a leaf of its own.
+
+**Plan.** A leaf becomes numbers that a kind carries and a child inherits
+with small changes, each within bounds. The picture of the leaf is drawn
+from the numbers. How leaves sit on the twig stays as the grower has it.
+
+| Group | Numbers |
+|---|---|
+| Outline | length against width; where it is widest; pointed or round tip; heart or wedge base; stalk length |
+| Edge | teeth: how deep, how many; lobes: how many, how deep, round or pointed; waviness |
+| Division | whole, or leaflets along a rib, or leaflets from one point; how many leaflets; divided once or twice |
+| Body | thin to fat; flat to needle or scale; stiff to limp |
+| Surface | curl up or down along the length; fold along the rib; rolled edges; gloss; hair; wax bloom |
+| Veins | along the leaf or feathered or from one point; how strongly they show |
+| Arms | thorn at the tip; spines on the edge; spines in place of leaves |
+| Colour | upper side; underside; edge or vein of another colour; young leaves of another colour |
+| Not a leaf | green stems that do the leaf's work; pads; fat bodies with no leaves |
+
+About 28 numbers. Selection in the lab reads the same numbers it already
+reads from the picture: fat and waxy leaves save water, thin wide ones earn
+most in shade, needles stand frost, spines cost and guard.
+
+**Open before building.** The world draws all leaves from one sheet in the
+graphics card's memory. A leaf for every kind needs a larger sheet, or
+sheets by kind; fat, curled and rolled leaves need bodies and not flat
+cards. Which of these the world takes on, and at what cost in triangles,
+is to be measured first. The lab can show them before the world does.
+
+## Branch `plant-lab`: the evolution lab, against sticks
+
+The owner on 24 December 2026: "the plants are all just sticks now", then
+"keep working on this, going to bed".
+
+**Why they were sticks.** A pole with all its leaf stacked at the top was
+the best body the rules allowed. Ground was free to whatever stood on it,
+so a stand of poles earned as much from a square metre as a stand of
+trees, and a pole is cheaper.
+
+**Tried, in this order, each run on three seeds.**
+
+| Change | What it did |
+|---|---|
+| A leaf no larger than a real leaf, and a plant's ground measured by how far its parts reach | Height fell to under 2 m. A crown would have needed hundreds of leaves, more than a body can hold |
+| One blade stands for a spray of leaves, up to a square metre; stems fork up to five ways | Branched bodies appear; one seed back to 14 m, as poles with a tuft |
+| The wind: a stem must hold the leaf it lifts | Right in kind, too weak to matter: a trunk is a small part of what a body costs here |
+| A lure pays where the air is still, under a canopy | Not yet seen to make flowers |
+| A cost for carrying a crown high over little ground | Sticks give way to forked and layered bodies. At full strength nothing grew past 1 m in 6,000 million years; at a quarter, 3 m, 6 m and under 1 m in three seeds at 2,000 |
+
+The last row is **a rule that was written, not found**, and the page says
+so. It stands in for something the lab does not have: single plants that
+must each win their ground as a seedling and grow up before they earn.
+
+**Also fixed.** Wide plants were drawn too short on the land: their
+picture is scaled to fit its width, and the land took the picture's height
+for the plant's. A reading of 6 m was drawn at under 1 m.
+
+**State.** Bodies are no longer all sticks. Trees are lower than in the
+version before: 3 to 6 m where it had 15 to 23 m. Heights also swing after
+each catastrophe, so one reading at one moment says little; the tallest
+over a run and the mean should be recorded instead.
+
+**Open.**
+- Model single plants per site instead of cover, so that the written rule
+  can go. This is the real fix.
+- Then find what caps height.
+- Flowers; fungi on parts; drawings at true proportion.
+- In the world itself, still waiting: denser crowns, more spread in
+  height, dark places in forests.
+
+## Branch `plant-lab`: giants, odd fungi, odd plants
+
+Asked for by the owner on 24 December 2026, one after another: "account for
+things like fungal gigantism too as a possiblity", "look at some weird fungi
+as well, surely there's more than just the conventional dome cap shrooms",
+"likewise with plants, i want to see some genuinely weird ones we had and
+have their traits included. like that one bullet tree for example, walking
+trees", "fatty flowers and cacti too obviously".
+
+Built, by the rule that held so far: each has the place that asks for it.
+
+| What | After | Where it arises |
+|---|---|---|
+| Fungi: flesh that lasts, laid on in rings; with it columns and caps to 30 m, among trees | Earth's Prototaxites, 8 m, before the first forests | Needs great size first |
+| Fungi: lattice cage, arms like a starfish, cap with a veil of lace; all stink | Stinkhorns, which flies spread | Litter and turf, where the air is still |
+| Fungi: cups that rain empties; hanging spines; jelly; a star with a ball | Bird's nest and cup fungi; lion's mane; witch's butter; earthstars | Cups not on bare ground; spines and jelly on wood |
+| Fungi: an alga within, as crust, shrub and beard | Lichens | The only fungi on bare ground that is not wet, and on bark |
+| Plants: stilt roots; many trunks from hanging roots | Walking palm, mangrove; banyan | Wet low ground; warm wet forest |
+| Plants: bottle trunk; umbrella crown; a tapering spire | Baobab; dragon tree; boojum | Warm and dry, in the open |
+| Plants: spined trunk and pods that burst like shot | The sandbox tree | Warm wet forest. A name and a bark only: the spines and the bursting are not drawn |
+| Plants: water in its flesh, no leaves, as column, candelabra and barrel; fat leaves in a rosette; two leaves for life | Cacti and spurges; agave, aloe, stone plants; welwitschia | Dry, in the open, with seeds |
+| Plants: one giant flower and no leaves; traps insects; lives on boughs; a rosette on a trunk that flowers once | Corpse flowers; sundews; orchids; giant lobelia, grass tree | Deep warm shade; poor wet ground; warm wet shade; cold and heights |
+
+Result: all of them arise in some of six worlds; none in all. A sheet of
+them was made for the owner. Checks: lints, the world generator's tests.
+
+Weak: succulents are drawn with the fungus grower's solid bodies and
+carry no flowers or spines. The many-trunked tree goes to 1,100
+triangles, over the 790 the world allows a tree, and would need a
+simpler form before it could stand in the world.
+
+**Asked for next:** "open pandora's box on evolution. make a standalone
+app for it rq so we can test the evolutionary process for fungi and
+plants from their simplest form to their most complex. i want no upper
+limit on evolutionary timescale, and i want to see it go through those
+branches of development."
 
 ## Research: landforms and deep time
 

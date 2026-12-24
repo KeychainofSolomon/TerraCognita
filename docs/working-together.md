@@ -1,39 +1,86 @@
-# Working on TerraCognita in two places at once
+# Working on TerraCognita in three places at once
 
-Two lines of work run side by side. This page says who does what, which files belong to whom, and the rules both keep. Read it before changing anything.
+Three lines of work run side by side. This page says who does what, which files belong to whom, and the rules all keep. Read it before changing anything.
 
-## The two lines
+Rewritten on 24 December 2026. The page before it described two lines and said that the astronomical line draws nothing; the owner has changed that since, in steps, and the work had moved ahead of the page.
 
-| Line | Covers | Branch |
-|---|---|---|
-| **Planetary** | Everything on and in the planet: ground, sea and other liquids, weather and clouds, plates, volcanoes, rivers. All drawing, the window, the panel, settings, the build | `main` |
-| **Astronomical** | Everything in the sky that shapes the world: the moon and what became of it, orbits, tides through time, the length of the day through time, what falls from the sky | `astronomy` |
+## The three lines
 
-The astronomical line produces numbers and tests. It draws nothing. When a part is finished and tested, the planetary line merges it and connects it to the picture.
+| Line | Covers | Branch | Writes its plans and results in |
+|---|---|---|---|
+| **Planetary** | The planet's body and what lives on it: plates, continents, volcanoes, rivers, caves, rock and soil; the sea and other liquids; biomes; plants and fungi, their descent and the evolution lab. Also the build, version numbers, the window and panel as a whole, and joining finished work into `main` | `main` (side branches for trials) | `CHANGELOG.md`, `docs/geology.md`, `docs/flora.md` |
+| **Astronomical** | The sky and what comes down from it: the sun and its history, the moons (their numbers, their looks, and their ground to walk on), tides, the length of the day, what fell. The light of the world: sky, air, brightness, the soft look. The weather that is seen and felt: clouds, rain, snow, lightning | `astronomy` | `docs/astronomy.md` |
+| **Lighting** | Shadows, sunbeams, mist, the mood of the Gloaming look, bark | `lighting`, joined with main's state in `lighting-joined` | `docs/lighting-handover.md` |
 
-## Rules for both
+The wind map and the weather's belts (`crates/worldgen/src/weather.rs`) were built by the planetary line and are now read and carried on by the astronomical line.
+
+## Rules for all
 
 1. **Commits** are made as `Sanaris`, with an empty email address (`git config user.name Sanaris`, `git config user.email ""`). No other name of a person, tool or company appears anywhere: not in commits, code, comments or documents. Check every change for this before committing.
 2. **Write it down before building it.** What is wrong or wanted, what will change, how to tell that it worked. Results are added afterwards, including what went wrong and what is still weak. Say plainly what was not checked.
 3. **One congruent system.** No special cases bolted on. If a thing can be a row in a table or follow from the planet's own numbers, it does.
-4. **By formula, not by stepping through time.** Any moment can be asked for without working out the ones before it, wherever that is possible. The same seed and the same moment always give the same answer, whatever was asked before and on however many threads.
+4. **By formula, not by stepping through time.** Any moment can be asked for without working out the ones before it, wherever that is possible. The same seed and the same moment always give the same answer, whatever was asked before and on however many threads. What must be stepped (the descent of plants, for one) is stepped once, when a world is made, and never while it runs.
 5. **Earth's values are settings**, never fixed in the code.
 6. **Plain words** in comments and documents. The owner of the project is not a programmer and reads them.
 7. **Tests** for every rule that can be tested. `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass before anything is handed over.
 8. Seeds: every part has its own entry in `Subsystem` (`crates/worldgen/src/seed.rs`). Entries are added at the end and never renumbered.
+9. **Nothing that costs time in every frame without a measurement.** The running world reads tables; it does not simulate what could have been worked out when the world was made.
 
 ## Files
 
-**The astronomical line owns:**
-- `crates/worldgen/src/heavens.rs` and anything new beside it for the sky (for example `crates/worldgen/src/heavens/…`)
-- `docs/astronomy.md`: its own plan, log and results. It does not write in `CHANGELOG.md`
-- Tests for the above
+A line changes its own files freely. In another line's file it changes as little as it can, says so in its own log, and tells the owner, who passes it on.
 
-**It does not change:** anything under `crates/render`, `crates/app`, `crates/streaming`, `config/`, `.github/`, `CHANGELOG.md`, `Cargo.toml` versions, or any other file in `crates/worldgen`. If it needs something there (a setting, a `Subsystem` entry, something drawn), it writes the need into `docs/astronomy.md` under "Needed from the planetary line".
+| Files | Line |
+|---|---|
+| `crates/worldgen/src/`: `plates.rs`, `atlas.rs`, `terrain.rs`, `drainage.rs`, `ground.rs`, `biome.rs`, `liquid.rs`, `waves.rs`, `flora.rs`, `descent.rs` and `descent/` | Planetary |
+| `crates/app/src/lab.rs`; `crates/worldgen/examples/`; `tools/` | Planetary |
+| `Cargo.toml` versions, `Cargo.lock`, `.github/`, `GENERATOR_VERSION`, `CHANGELOG.md` as a whole | Planetary |
+| `crates/worldgen/src/`: `heavens.rs` and `heavens/`, `moonland.rs`, `weather.rs` | Astronomical |
+| `crates/render/src/`: `sun.wgsl`, `air.wgsl`, `moons.wgsl`, `clouds.wgsl`, `weather.rs`, `weather.wgsl`, `falling.wgsl`, `develop.rs`, `develop.wgsl`, `look.rs`, `ways.rs`, the ground tables (`tables.wgsl`, `tables_fill.wgsl`) | Astronomical |
+| In `planet.wgsl`: `fs_sky`, `air_color`, `grade`, `sun_share`, and how anything takes its light | Astronomical |
+| `crates/render/src/`: `shade.rs`, `shade.wgsl`, `mist.rs`, `mist.wgsl`, `mood.wgsl`, `openness.wgsl`; `crates/worldgen/src/bark.rs` | Lighting |
+| Shared, changed by all in small places: `planet.wgsl` outside the parts named, `crates/render/src/planet.rs`, `crates/render/src/lib.rs`, `crates/app/src/planet.rs`, `window.rs`, `panel.rs`, `config.rs`, `headless.rs` | All; say what was touched |
 
-The sky is drawn in `crates/render/src/planet.wgsl` from what `heavens.rs` provides through `crates/app/src/planet.rs`. Those stay with the planetary line. So: keep what `heavens.rs` offers today working until the new form is agreed, and add the new beside the old.
+In `fs_plant` the line `// Reads: layers.` stays, and plants take their light from `lamps_at` and `day_at`.
 
-## What has been decided about the sky
+A line that fixes something on `main` itself writes a short section of its own in `CHANGELOG.md`.
+
+## Where the lines meet
+
+| Matter | Who gives | Who takes |
+|---|---|---|
+| **Land of a moon.** `terrain.rs` and `patch.rs` now make ground either from plates or from a moon's craters (`moonland.rs`) | Astronomical made the change in the planetary line's files; agreed | Planetary keeps it working when the land code changes |
+| **Plants on moons.** Nothing grows on a moon for now. The green moon is to have forests | Planetary: kinds for it, from the same grower | Astronomical: where air and water allow them |
+| **Seasons.** The time of year and how warm, wet and light it is | Astronomical | Planetary: how each kind of plant answers it (leaf fall, colour, flowering, dying back), as numbers a kind carries |
+| **Weather on plants.** Rain, snow, frost, lightning | Astronomical | Planetary: wet feet, frost on leaves, fire |
+| **What fell.** The two falls and the lesser rubble, each with time, place, size, speed and angle | Astronomical | Planetary: craters, glass and odd soil, made before rivers are cut |
+| **Gases, ash and soot** from volcanoes and impacts | Planetary: where, when, how much | Astronomical: what they do to clouds and light |
+| **Gravity.** One number for each world, a moon's its own | Whoever makes the world | Walking, waves, tides, and in time the build of plants |
+| **Shade under trees.** How dark a forest is | Planetary: how dense the crowns are | Lighting: the shade they cast |
+| **Bark.** | Lighting: the bark of each kind | Planetary: the kinds, and the bark's colour and style that a kind carries |
+| **The length of the day** through time | Astronomical | Astronomical's own weather belts; planetary's climate through history |
+
+## Joining into main
+
+- The planetary line joins. A branch is joined **only when the owner says it is fully pushed**. A branch that is seen to have new commits is not thereby ready.
+- Before joining: fetch every branch by name (a plain fetch has been seen to bring only one), try the join without keeping it, build, run every test and the windowed self-test.
+- A join that changes what a world looks like at a given seed raises `GENERATOR_VERSION`, and the version number with it.
+- **Known before the lighting branch is joined:** it changes `flora.rs` for bark, and `main` has changed `flora.rs` a good deal since (forms of fungi, the grower by row, roots). That join will need care by hand. It also waits for the owner's benchmarks.
+
+## State on 24 December 2026
+
+| Branch | Holds, beyond `main` | Joined |
+|---|---|---|
+| `main` | 0.27.0: land from plates and continents, the evolution lab in the program with water, warmth and roots | |
+| `astronomy` | First weather (rain, snow, lightning), a clearer belt of rubble, the follower moon to walk on. A trial join with `main` went through without clashes | No: waits for the owner's word |
+| `lighting-joined` | Shadows, sunbeams, mist, mood, bark | No: waits for benchmarks |
+| `plant-lab`, `geology` | Nothing: both are in `main` | Yes |
+
+## The sky: what was decided at the start
+
+Kept as it was written when the astronomical line began. **Where `docs/astronomy.md` differs, that is the newer word**: the moons stand closer in than the distance given here, the builders are ancient, and this line now draws as well as reckons.
+
+### What was decided
 
 Read `docs/world-theory.md`, sections "The sky" and "The builders and their cities", and `docs/roadmap.md`. In short, and where this page differs it is the newer word:
 
@@ -52,7 +99,7 @@ Read `docs/world-theory.md`, sections "The sky" and "The builders and their citi
 - **Life on the lesser moons developed after the break.** They hold air and seas; the seas bloom with algae; there is forest and some desert. Whether bodies of their size can hold air for that long is to be looked at honestly, and said.
 - **Today's numbers that must still come out:** the moon's material orbits about 354,400 km out (30,000 km closer than Earth's moon). Sun and moons are drawn four times their true size by a setting; that is the drawing's business.
 
-## What the astronomical line is to build
+### What the astronomical line set out to build
 
 A history of the sky from the world's beginning to today, which can be asked at any moment:
 
@@ -69,7 +116,7 @@ For each: tests of the physics (energy and turning are kept where they should be
 
 ## The shared timeline
 
-Both lines tell the world's history on one clock: years since the world began, with today at the end. The planetary line will tell plates, volcanoes, seas and climate on it; the astronomical line the sky. A slider in the panel is to play both together. Agree the clock first: write the proposed ages of the main events (first crust, seas, the builders, the moon's break, today) into `docs/astronomy.md`, and the planetary line will answer there.
+All lines tell the world's history on one clock: years since the world began, with today at the end. The planetary line will tell plates, volcanoes, seas and climate on it; the astronomical line the sky. A slider in the panel is to play both together. Agree the clock first: write the proposed ages of the main events (first crust, seas, the builders, the moon's break, today) into `docs/astronomy.md`, and the planetary line will answer there.
 
 ## Handing over
 

@@ -99,6 +99,39 @@ pub enum Build {
     Cane,
 }
 
+/// The form of a fungus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// The one fungus the world has had from the start, of fixed shape.
+    Plain,
+    /// A cap on a stalk. Its crown is: half the cap's width in its own
+    /// heights; how far the cap's middle stands over its rim, or below it
+    /// for a funnel; and the share of its height that is stalk.
+    Dome,
+    /// Shelves on a trunk, as many as it has stems.
+    Bracket,
+    /// A ball on the ground, or a crust if it is flat.
+    Ball,
+    /// Fingers from one foot, as many as it has stems.
+    Club,
+    /// One trunk with a blunt top and no cap.
+    Column,
+    /// A bowl that rain empties.
+    Cup,
+    /// A ball in the middle of a star of rays.
+    Star,
+    /// A hollow ball of lattice.
+    Cage,
+    /// Arms that arch out of a short stalk, as many as it has stems.
+    Arms,
+    /// A cap on a stalk with a skirt of lace beneath it.
+    Veil,
+    /// Spines that hang, as icicles do.
+    Spines,
+    /// Soft lobes, as many as it has stems.
+    Jelly,
+}
+
 /// The pictures in the leaf texture: sixteen places, four by four, all taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Picture {
@@ -142,12 +175,34 @@ pub enum Picture {
 type Span = [f32; 4];
 const ANY: Span = [-999.0, -998.0, 998.0, 999.0];
 
-fn share(span: Span, x: f32) -> f32 {
+pub(crate) fn share(span: Span, x: f32) -> f32 {
     let step = |a: f32, b: f32| {
         let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
     step(span[0], span[1]) * (1.0 - step(span[2], span[3]))
+}
+
+/// The roots of a kind.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roots {
+    /// From 0, a plate just under the surface, to 1, a tap root.
+    pub deep: f32,
+    /// How far they run, in widths of the crown.
+    pub wide: f32,
+    /// How much of the plant is root, from 0 to 1. At 0 the grower makes none.
+    pub share: f32,
+    /// Moss grows on those that show.
+    pub mossy: bool,
+}
+
+impl Roots {
+    pub const NONE: Self = Self {
+        deep: 0.0,
+        wide: 0.0,
+        share: 0.0,
+        mossy: false,
+    };
 }
 
 /// One kind of plant. Measures are those of the living tree.
@@ -202,6 +257,12 @@ pub struct Kind {
     pub feet: Feet,
     /// It also climbs the trunks of the trees where it lives.
     pub climbs: bool,
+    /// How full its crown is, against a usual one.
+    pub dense: f32,
+    /// A fungus: its form. Its cap has the colour `foliage`, taken as it
+    /// is, and its stalk the colour `bark`.
+    pub form: Form,
+    pub roots: Roots,
 }
 
 const TREE: Kind = Kind {
@@ -232,6 +293,9 @@ const TREE: Kind = Kind {
     flower: Picture::Bloom,
     feet: Feet::Dry,
     climbs: false,
+    dense: 1.0,
+    form: Form::Plain,
+    roots: Roots::NONE,
 };
 
 /// Lives in the open.
@@ -1318,6 +1382,9 @@ impl Wood {
 pub struct Variant {
     pub full: Shape,
     pub simple: Shape,
+    /// Its roots under the ground, in the same measure, for whoever asks.
+    /// The world does not: its ground hides them.
+    pub under: Shape,
 }
 
 /// One plant.
@@ -1451,28 +1518,38 @@ impl Shape {
     }
 
     /// A piece of stem from `a` to `b`, so thick at either end. A thickness
-    /// of nothing at `b` closes it to a point.
-    fn stem(&mut self, a: Vec3, b: Vec3, thick: (f32, f32), sides: u16) {
+    /// of nothing at `b` closes it to a point. `part` 0: wood, in the bark of
+    /// the kind; above that, what its corners carry instead (see `Corner`).
+    fn stem(&mut self, a: Vec3, b: Vec3, thick: (f32, f32), sides: u16, part: f32) {
         let along = (b - a).normalize_or(Vec3::Y);
         let side = along.any_orthonormal_vector();
         let middle = (thick.0 + thick.1) * 0.5;
         let around = self.skin.around(middle);
         let start = self.skin.along(a.y, middle);
         let end = start + self.skin.along((b - a).length(), middle);
+        let first = self.corners.len();
         let low = self.ring(a, along, side, thick.0, sides, around, start);
         let inside = (a + b) * 0.5;
         if thick.1 <= 0.0 {
-            let part = self.skin.part(0.0);
-            let tip = self.corner(b, part);
+            let end = self.skin.part(0.0);
+            let tip = self.corner(b, end);
             for k in 0..sides as usize {
                 self.triangle(low[k], low[k + 1], tip, inside);
             }
-            return;
+        } else {
+            let high = self.ring(b, along, side, thick.1, sides, around, end);
+            for k in 0..sides as usize {
+                self.triangle(low[k], low[k + 1], high[k + 1], inside);
+                self.triangle(low[k], high[k + 1], high[k], inside);
+            }
         }
-        let high = self.ring(b, along, side, thick.1, sides, around, end);
-        for k in 0..sides as usize {
-            self.triangle(low[k], low[k + 1], high[k + 1], inside);
-            self.triangle(low[k], high[k + 1], high[k], inside);
+        if part > 0.0 {
+            // No wood: no bark, and one colour all the way up.
+            for corner in &mut self.corners[first..] {
+                corner.part = part;
+                corner.on_card = [0.0; 2];
+                corner.tint = self.tint;
+            }
         }
     }
 
@@ -1699,12 +1776,13 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     }
     let half = joints[fork / 2];
     let foot = joints[0].thick * 1.8;
-    simple.stem(Vec3::ZERO, half.at, (foot, half.thick), 4);
+    simple.stem(Vec3::ZERO, half.at, (foot, half.thick), 4, 0.0);
     simple.stem(
         half.at,
         joints[fork].at,
         (half.thick, joints[fork].thick),
         4,
+        0.0,
     );
     // Limbs: from each fork to the next, one unbroken skin, with a ring
     // of corners wherever it bends and at least at every third joint.
@@ -1955,8 +2033,8 @@ fn cap(dice: &mut Dice) -> (Shape, Shape) {
     let neck = Vec3::new(0.0, 0.42, 0.0) + lean * 0.5;
     let head = Vec3::new(0.0, 0.78, 0.0) + lean;
     let thick = dice.between(0.045, 0.07);
-    shape.stem(Vec3::ZERO, neck, (thick * 1.5, thick), 5);
-    shape.stem(neck, head, (thick, thick * 0.9), 5);
+    shape.stem(Vec3::ZERO, neck, (thick * 1.5, thick), 5, 0.0);
+    shape.stem(neck, head, (thick, thick * 0.9), 5, 0.0);
     // The dome, as three rings and a crown.
     let wide = dice.between(0.36, 0.52);
     let part = 1.0 + dice.roll() * 0.99;
@@ -2000,15 +2078,272 @@ fn cap(dice: &mut Dice) -> (Shape, Shape) {
     }
     // From further off: a stem and a pointed hat.
     let mut simple = Shape::tinted(stem_ink);
-    simple.stem(Vec3::ZERO, head, (thick * 1.4, thick), 3);
+    simple.stem(Vec3::ZERO, head, (thick * 1.4, thick), 3, 0.0);
     simple.tint = [1.0; 3];
-    let first = simple.corners.len();
-    simple.stem(head - Vec3::Y * 0.05, head + Vec3::Y * 0.22, (wide, 0.0), 6);
     // The dome is a solid mass, not wood.
-    simple.corners[first..]
-        .iter_mut()
-        .for_each(|c| c.part = 1.5);
+    simple.stem(
+        head - Vec3::Y * 0.05,
+        head + Vec3::Y * 0.22,
+        (wide, 0.0),
+        6,
+        1.5,
+    );
     (shape, simple)
+}
+
+/// Rings about an upright line, joined into a skin: each ring is its
+/// radius and its height over `foot`. `sweep` is how far round they go.
+fn lathe(
+    shape: &mut Shape,
+    foot: Vec3,
+    rings: &[(f32, f32)],
+    sweep: f32,
+    part: f32,
+    dice: &mut Dice,
+) {
+    let sides = 7usize;
+    let whole = sweep > 6.0;
+    let points = if whole { sides } else { sides + 1 };
+    let inside = foot + Vec3::Y * rings.iter().map(|r| r.1).sum::<f32>() / rings.len() as f32;
+    let turn = dice.between(0.0, std::f32::consts::TAU);
+    let wobble: Vec<f32> = (0..points).map(|_| dice.between(0.9, 1.1)).collect();
+    let mut last: Vec<u16> = Vec::new();
+    for (radius, lift) in rings {
+        let ring: Vec<u16> = (0..points)
+            .map(|k| {
+                let angle = turn + sweep * k as f32 / sides as f32;
+                let out = Vec3::new(angle.cos(), 0.0, angle.sin()) * radius.max(0.001) * wobble[k];
+                shape.corner(foot + out + Vec3::Y * *lift, part)
+            })
+            .collect();
+        if !last.is_empty() {
+            let spans = if whole { points } else { points - 1 };
+            for k in 0..spans {
+                let next = (k + 1) % points;
+                shape.triangle(last[k], last[next], ring[next], inside);
+                shape.triangle(last[k], ring[next], ring[k], inside);
+            }
+        }
+        last = ring;
+    }
+}
+
+/// A fungus of any form but the plain one.
+fn fungus(kind: &Kind, dice: &mut Dice) -> Shape {
+    use std::f32::consts::{PI, TAU};
+    let (wide, rise, stalk) = kind.crown;
+    let thick = 0.5 / kind.slender;
+    let mut shape = Shape::tinted(kind.bark);
+    let part = 1.0 + dice.roll() * 0.99;
+    let many = usize::from(kind.stems.max(1));
+    match kind.form {
+        Form::Plain | Form::Dome => {
+            for k in 0..many {
+                let turn = TAU * k as f32 / many as f32 + dice.between(-0.3, 0.3);
+                let apart = if many > 1 { wide * 0.9 } else { 0.0 };
+                let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * apart * dice.between(0.4, 1.0);
+                let size = if k == 0 { 1.0 } else { dice.between(0.45, 0.9) };
+                let lean = Vec3::new(dice.between(-0.1, 0.1), 0.0, dice.between(-0.1, 0.1));
+                let head = foot + (Vec3::Y * stalk + lean * stalk) * size;
+                shape.tint = kind.bark;
+                shape.stem(foot, head, (thick * 1.4 * size, thick * size), 5, 0.0);
+                shape.tint = kind.foliage;
+                let w = wide * size;
+                let rings: Vec<(f32, f32)> = if rise >= 0.0 {
+                    let r = rise * size;
+                    vec![
+                        (thick, -0.01),
+                        (w, 0.0),
+                        (w * 0.86, r * 0.5),
+                        (w * 0.5, r * 0.87),
+                        (0.0, r),
+                    ]
+                } else {
+                    let r = -rise * size;
+                    vec![
+                        (thick, 0.0),
+                        (w * 0.6, r * 0.55),
+                        (w, r),
+                        (w * 0.55, r * 0.6),
+                        (0.0, r * 0.15),
+                    ]
+                };
+                lathe(&mut shape, head, &rings, TAU, part, dice);
+            }
+        }
+        Form::Bracket => {
+            shape.tint = kind.foliage;
+            for k in 0..many {
+                let at = Vec3::Y * (0.15 + 0.85 * k as f32 / many as f32);
+                let w = wide * dice.between(0.6, 1.0);
+                let rings = [
+                    (0.0, 0.05),
+                    (w * 0.6, 0.03),
+                    (w, 0.0),
+                    (w * 0.5, -0.07),
+                    (0.0, -0.1),
+                ];
+                lathe(&mut shape, at, &rings, PI, part, dice);
+            }
+        }
+        Form::Ball => {
+            shape.tint = kind.foliage;
+            let rings: Vec<(f32, f32)> = (0..=4)
+                .map(|k| {
+                    let a = PI * k as f32 / 4.0;
+                    (wide * a.sin(), rise * 0.5 * (1.0 - a.cos()))
+                })
+                .collect();
+            lathe(&mut shape, Vec3::ZERO, &rings, TAU, part, dice);
+        }
+        Form::Club => {
+            shape.tint = kind.foliage;
+            for k in 0..many {
+                let turn = 2.4 * k as f32 + dice.between(-0.3, 0.3);
+                let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+                let tall = if k == 0 { 1.0 } else { dice.between(0.5, 0.95) };
+                let top = out * wide * dice.between(0.2, 1.0) + Vec3::Y * tall;
+                let knee = top * 0.5 - out * wide * 0.1;
+                shape.stem(out * thick, knee, (thick, thick * 0.9), 4, part);
+                shape.stem(knee, top, (thick * 0.9, thick * 0.35), 4, part);
+            }
+        }
+        Form::Cup => {
+            shape.tint = kind.foliage;
+            let rings = [
+                (thick, 0.0),
+                (wide * 0.6, 0.5),
+                (wide, 1.0),
+                (wide * 0.8, 0.75),
+                (wide * 0.3, 0.25),
+                (0.0, 0.15),
+            ];
+            lathe(&mut shape, Vec3::ZERO, &rings, TAU, part, dice);
+        }
+        Form::Star => {
+            shape.tint = kind.foliage;
+            let r = wide * 0.45;
+            let rings: Vec<(f32, f32)> = (0..=4)
+                .map(|k| {
+                    let a = PI * k as f32 / 4.0;
+                    (r * a.sin(), 0.25 + 0.75 * 0.5 * (1.0 - a.cos()))
+                })
+                .collect();
+            lathe(&mut shape, Vec3::ZERO, &rings, TAU, part, dice);
+            let inside = Vec3::Y * -0.5;
+            for k in 0..6 {
+                let turn = TAU * k as f32 / 6.0 + dice.between(-0.15, 0.15);
+                let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+                let side = out.cross(Vec3::Y) * wide * 0.3;
+                let a = shape.corner(out * wide * 0.25 + side + Vec3::Y * 0.3, part);
+                let b = shape.corner(out * wide * 0.25 - side + Vec3::Y * 0.3, part);
+                let tip = shape.corner(out * wide * dice.between(1.0, 1.4), part);
+                shape.triangle(a, b, tip, inside);
+            }
+        }
+        Form::Cage => {
+            shape.tint = kind.foliage;
+            let bars = 6;
+            for k in 0..bars {
+                let turn = TAU * k as f32 / bars as f32;
+                let at = |lat: f32, shift: f32| {
+                    let a = turn + shift;
+                    Vec3::new(
+                        a.cos() * lat.sin(),
+                        0.5 - 0.5 * lat.cos(),
+                        a.sin() * lat.sin(),
+                    ) * Vec3::new(wide, 1.0, wide)
+                };
+                // Bars that lean, so that they cross into a lattice.
+                for (lean, n) in [(0.5, 0u8), (-0.5, 1)] {
+                    let _ = n;
+                    for step in 0..3 {
+                        let (l0, l1) = (0.15 + 0.9 * step as f32, 0.15 + 0.9 * (step + 1) as f32);
+                        let (a, b) = (at(l0, lean * l0), at(l1, lean * l1));
+                        shape.stem(a, b, (thick * 0.6, thick * 0.6), 3, part);
+                    }
+                }
+            }
+        }
+        Form::Arms => {
+            shape.tint = kind.bark;
+            let top = Vec3::Y * 0.3;
+            shape.stem(Vec3::ZERO, top, (thick * 1.6, thick * 1.3), 5, 0.0);
+            shape.tint = kind.foliage;
+            let arms = many.max(3);
+            for k in 0..arms {
+                let turn = TAU * k as f32 / arms as f32 + dice.between(-0.2, 0.2);
+                let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+                let knee = top + out * wide * 0.45 + Vec3::Y * dice.between(0.5, 0.7);
+                let tip =
+                    top + out * wide * dice.between(0.9, 1.2) + Vec3::Y * dice.between(0.1, 0.4);
+                shape.stem(top, knee, (thick, thick * 0.8), 4, part);
+                shape.stem(knee, tip, (thick * 0.8, thick * 0.2), 4, part);
+            }
+        }
+        Form::Veil => {
+            let head = Vec3::Y * stalk;
+            shape.stem(Vec3::ZERO, head, (thick * 1.3, thick), 5, 0.0);
+            shape.tint = kind.foliage;
+            let cap = [
+                (thick, -0.01),
+                (wide * 0.45, 0.0),
+                (wide * 0.38, rise.abs() * 0.6),
+                (0.0, rise.abs()),
+            ];
+            lathe(&mut shape, head, &cap, TAU, part, dice);
+            // The skirt, in the colour of the stalk.
+            shape.tint = kind.bark;
+            let skirt = [
+                (wide * 0.4, 0.0),
+                (wide * 0.8, -stalk * 0.4),
+                (wide, -stalk * 0.75),
+            ];
+            lathe(&mut shape, head, &skirt, TAU, part, dice);
+        }
+        Form::Spines => {
+            shape.tint = kind.foliage;
+            for k in 0..11 {
+                let turn = 2.4 * k as f32;
+                let far = wide * (0.15 + 0.85 * (k as f32 / 11.0).sqrt());
+                let out = Vec3::new(turn.cos(), 0.0, turn.sin().abs()) * far;
+                let top = out * 0.7 + Vec3::Y * dice.between(0.85, 1.0);
+                let tip = out + Vec3::Y * dice.between(0.0, 0.45);
+                shape.stem(top, tip, (thick, thick * 0.15), 3, part);
+            }
+        }
+        Form::Jelly => {
+            shape.tint = kind.foliage;
+            for k in 0..many.max(2) {
+                let turn = 2.4 * k as f32;
+                let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * wide * 0.5 * dice.roll();
+                let (r, h) = (wide * dice.between(0.3, 0.55), dice.between(0.5, 1.0));
+                let rings: Vec<(f32, f32)> = (0..=3)
+                    .map(|n| {
+                        let a = PI * n as f32 / 3.0;
+                        (r * a.sin(), h * 0.5 * (1.0 - a.cos()))
+                    })
+                    .collect();
+                lathe(&mut shape, foot, &rings, TAU, part, dice);
+            }
+        }
+        Form::Column => {
+            shape.tint = kind.foliage;
+            let lean = Vec3::new(dice.between(-0.04, 0.04), 0.0, dice.between(-0.04, 0.04));
+            let rings: Vec<(f32, f32)> = [
+                (1.25, 0.0),
+                (1.0, 0.06),
+                (0.92, 0.4),
+                (0.8, 0.75),
+                (0.62, 0.93),
+                (0.0, 1.0),
+            ]
+            .map(|(r, h): (f32, f32)| (thick * r, h))
+            .to_vec();
+            lathe(&mut shape, lean, &rings, TAU, part, dice);
+        }
+    }
+    shape
 }
 
 /// A tuft: blades or leaves from one foot, and flowers above them.
@@ -2056,7 +2391,7 @@ fn rosette(kind: &Kind, dice: &mut Dice) -> Shape {
     let mut shape = Shape::wooden(kind);
     let top = Vec3::Y * heart;
     if heart > 0.05 {
-        shape.stem(Vec3::ZERO, top, (0.035, 0.028), 5);
+        shape.stem(Vec3::ZERO, top, (0.035, 0.028), 5, 0.0);
     }
     shape.tint = kind.foliage;
     let fronds = 7;
@@ -2086,7 +2421,7 @@ fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
         let turn = first + std::f32::consts::TAU * f32::from(k) / f32::from(stems);
         let lean = if kind.stems > 1 { wide * 0.45 } else { 0.0 };
         let top = Vec3::new(turn.cos() * lean, 0.55, turn.sin() * lean);
-        shape.stem(Vec3::ZERO, top, (0.03, 0.014), 3);
+        shape.stem(Vec3::ZERO, top, (0.03, 0.014), 3, 0.0);
     }
     let cards = if full { 8 } else { 3 };
     for k in 0..cards {
@@ -2228,6 +2563,7 @@ fn log(kind: &Kind, dice: &mut Dice) -> Shape {
         foot + Vec3::new(0.05, thick * 2.5, thick * dice.between(-1.5, 1.5)),
         (thick * 0.35, thick * 0.2),
         3,
+        0.0,
     );
     shape.tint = kind.foliage;
     let at = dice.between(-0.4, 0.0);
@@ -2249,92 +2585,265 @@ pub fn variants() -> Vec<Variant> {
     let mut all = Vec::new();
     for (row, kind) in KINDS.iter().enumerate() {
         for variant in 0..VARIANTS {
-            // Shapes belong to the program, not to one world.
-            let mut dice = Dice(mix(0xf10a ^ (row as u64) << 8 ^ variant as u64));
-            let open = variant == 0 && kind.storey == Storey::Canopy;
-            let (mut full, mut simple) = match kind.build {
-                Build::Cap => cap(&mut dice),
-                Build::Whorled => whorled(kind, &mut dice),
-                // Low plants are only ever seen from near: one form.
-                Build::Tuft => twice(tuft(kind, &mut dice)),
-                Build::Rosette => twice(rosette(kind, &mut dice)),
-                Build::Mound => twice(mound(kind, &mut dice)),
-                Build::Pad => twice(pad(kind, &mut dice)),
-                Build::Log => twice(log(kind, &mut dice)),
-                Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
-                Build::Bush => {
-                    let full = bush(kind, true, &mut dice);
-                    (full, bush(kind, false, &mut dice))
-                }
-                Build::Grown => {
-                    // In the open a tree stays lower, so the same crown and
-                    // trunk are more of its height; it is stouter, leans
-                    // and bends more, and its crown starts lower.
-                    let low = open_height(kind, open) / kind.tallest;
-                    let (wide, deep, middle) = kind.crown;
-                    let (wide, deep, middle) = if open {
-                        (
-                            (wide * 1.5 / low.sqrt()).min(0.52),
-                            deep * 1.15,
-                            middle - 0.08,
-                        )
-                    } else {
-                        (wide, deep, middle)
-                    };
-                    let stems = usize::from(kind.stems);
-                    let mut full = Shape::default();
-                    let mut simple = Shape::default();
-                    for stem in 0..stems {
-                        // Several stems from one foot lean apart.
-                        let apart = if stems > 1 { 0.28 } else { 0.0 };
-                        let turn = if stems > 1 {
-                            std::f32::consts::TAU * stem as f32 / stems as f32
-                                + dice.between(-0.4, 0.4)
-                        } else {
-                            dice.between(0.0, std::f32::consts::TAU)
-                        };
-                        let reach = apart + dice.between(0.01, 0.07) * if open { 2.5 } else { 1.0 };
-                        let grow = dice.between(0.9, 1.1);
-                        let habit = Habit {
-                            crown: (
-                                Vec3::Y
-                                    * middle
-                                    * if stems > 1 {
-                                        dice.between(0.8, 1.0)
-                                    } else {
-                                        1.0
-                                    },
-                                Vec3::new(wide * grow, deep, wide * dice.between(0.8, 1.0))
-                                    / (stems as f32).sqrt(),
-                            ),
-                            lean: Vec3::new(turn.cos(), 0.0, turn.sin()) * reach,
-                            bend: kind.bend * if open { 1.5 } else { 1.0 },
-                            stout: 0.5 / kind.slender / low.sqrt() / (stems as f32).sqrt(),
-                            spray: kind.spray / (kind.tallest * 0.8 * low),
-                            twigs: if kind.bare {
-                                0.25
-                            } else {
-                                0.29 * (stems as f32).sqrt()
-                            },
-                            points: (290.0 * (wide / 0.2).clamp(0.8, 1.1)) as usize / stems,
-                        };
-                        let (a, b) = grown(kind, &habit, &mut dice);
-                        full.add(&a);
-                        if stem < 2 {
-                            simple.add(&b);
-                        }
-                    }
-                    (full, simple)
-                }
-            };
-            if kind.build != Build::Log {
-                full.stand_one_unit_tall();
-                simple.stand_one_unit_tall();
-            }
-            all.push(Variant { full, simple });
+            all.push(grow(kind, row as u64, variant));
         }
     }
     all
+}
+
+/// One shape of one kind, which need not be in [`KINDS`]. `row` tells its
+/// dice from those of other kinds; variant 0 grew in the open.
+pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
+    // Shapes belong to the program, not to one world.
+    let mut dice = Dice(mix(0xf10a ^ row << 8 ^ variant as u64));
+    let open = variant == 0 && kind.storey == Storey::Canopy;
+    let (mut full, mut simple) = match kind.build {
+        Build::Cap if kind.form == Form::Plain => cap(&mut dice),
+        Build::Cap => twice(fungus(kind, &mut dice)),
+        Build::Whorled => whorled(kind, &mut dice),
+        // Low plants are only ever seen from near: one form.
+        Build::Tuft => twice(tuft(kind, &mut dice)),
+        Build::Rosette => twice(rosette(kind, &mut dice)),
+        Build::Mound => twice(mound(kind, &mut dice)),
+        Build::Pad => twice(pad(kind, &mut dice)),
+        Build::Log => twice(log(kind, &mut dice)),
+        Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
+        Build::Bush => {
+            let full = bush(kind, true, &mut dice);
+            (full, bush(kind, false, &mut dice))
+        }
+        Build::Grown => {
+            // In the open a tree stays lower, so the same crown and
+            // trunk are more of its height; it is stouter, leans
+            // and bends more, and its crown starts lower.
+            let low = open_height(kind, open) / kind.tallest;
+            let (wide, deep, middle) = kind.crown;
+            let (wide, deep, middle) = if open {
+                (
+                    (wide * 1.5 / low.sqrt()).min(0.52),
+                    deep * 1.15,
+                    middle - 0.08,
+                )
+            } else {
+                (wide, deep, middle)
+            };
+            let stems = usize::from(kind.stems);
+            let mut full = Shape::default();
+            let mut simple = Shape::default();
+            for stem in 0..stems {
+                // Several stems from one foot lean apart.
+                let apart = if stems > 1 { 0.28 } else { 0.0 };
+                let turn = if stems > 1 {
+                    std::f32::consts::TAU * stem as f32 / stems as f32 + dice.between(-0.4, 0.4)
+                } else {
+                    dice.between(0.0, std::f32::consts::TAU)
+                };
+                let reach = apart + dice.between(0.01, 0.07) * if open { 2.5 } else { 1.0 };
+                let grow = dice.between(0.9, 1.1);
+                let habit = Habit {
+                    crown: (
+                        Vec3::Y
+                            * middle
+                            * if stems > 1 {
+                                dice.between(0.8, 1.0)
+                            } else {
+                                1.0
+                            },
+                        Vec3::new(wide * grow, deep, wide * dice.between(0.8, 1.0))
+                            / (stems as f32).sqrt(),
+                    ),
+                    lean: Vec3::new(turn.cos(), 0.0, turn.sin()) * reach,
+                    bend: kind.bend * if open { 1.5 } else { 1.0 },
+                    stout: 0.5 / kind.slender / low.sqrt() / (stems as f32).sqrt(),
+                    spray: kind.spray / (kind.tallest * 0.8 * low),
+                    twigs: if kind.bare {
+                        0.25
+                    } else {
+                        0.29 * (stems as f32).sqrt()
+                    },
+                    points: (290.0 * (wide / 0.2).clamp(0.8, 1.1) * kind.dense) as usize / stems,
+                };
+                let (a, b) = grown(kind, &habit, &mut dice);
+                full.add(&a);
+                if stem < 2 {
+                    simple.add(&b);
+                }
+            }
+            (full, simple)
+        }
+    };
+    if kind.build != Build::Log {
+        full.stand_one_unit_tall();
+        simple.stand_one_unit_tall();
+    }
+    let mut under = Shape::default();
+    if kind.roots.share > 0.0 {
+        // Roots take their own dice, so that the plant above is the same
+        // with them and without.
+        let mut dice = Dice(mix(0x4007 ^ row << 8 ^ variant as u64));
+        let foot = foot_of(&full);
+        full.add(&roots_shown(kind, foot, &mut dice));
+        under = roots_under(kind, foot, &mut dice);
+    }
+    Variant {
+        full,
+        simple,
+        under,
+    }
+}
+
+/// How wide the wood of a shape is where it meets the ground.
+fn foot_of(shape: &Shape) -> f32 {
+    shape
+        .corners
+        .iter()
+        .filter(|c| c.part < 1.0 && c.at[1] < 0.012)
+        .map(|c| (c.at[0] * c.at[0] + c.at[2] * c.at[2]).sqrt())
+        .fold(0.012, f32::max)
+        .min(0.12)
+}
+
+fn has_a_trunk(kind: &Kind) -> bool {
+    matches!(kind.build, Build::Grown | Build::Whorled | Build::Bush)
+        || (kind.build == Build::Rosette && kind.storey != Storey::Herb)
+}
+
+/// How far the roots of a kind run from its foot, in its heights.
+fn root_reach(kind: &Kind) -> f32 {
+    let crown = match kind.build {
+        Build::Grown | Build::Whorled => kind.crown.0,
+        _ => 0.3,
+    };
+    (crown * kind.roots.wide).clamp(0.05, 1.2)
+}
+
+const MOSS: [f32; 3] = [0.17, 0.3, 0.1];
+
+/// The roots that show. A trunk spreads into ridges that run out over the
+/// ground before they go under: more of them the shallower its roots, the
+/// taller the tree and the wetter its ground. In standing water roots come
+/// up for air as pegs around the tree.
+fn roots_shown(kind: &Kind, foot: f32, dice: &mut Dice) -> Shape {
+    let mut shape = Shape::tinted(kind.bark);
+    let roots = kind.roots;
+    if !has_a_trunk(kind) || kind.feet == Feet::Afloat {
+        return shape;
+    }
+    let wet = kind.feet == Feet::Wading;
+    let show = (((1.0 - roots.deep) * 0.5
+        + (kind.tallest / 50.0).min(1.0) * 0.35
+        + if wet { 0.4 } else { 0.0 })
+        * (roots.share / 0.3).min(1.3))
+    .clamp(0.0, 1.0);
+    if show < 0.15 {
+        return shape;
+    }
+    let mut outer = Shape::tinted(if roots.mossy { MOSS } else { kind.bark });
+    let ridges = 3 + (show * 4.0) as usize;
+    let out = root_reach(kind) * show * 0.7;
+    let first = dice.between(0.0, std::f32::consts::TAU);
+    for k in 0..ridges {
+        let angle =
+            first + std::f32::consts::TAU * k as f32 / ridges as f32 + dice.between(-0.35, 0.35);
+        let dir = Vec3::new(angle.cos(), 0.0, angle.sin());
+        let aside = Vec3::new(-dir.z, 0.0, dir.x) * dice.between(-0.3, 0.3);
+        let length = (foot + out) * dice.between(0.6, 1.0);
+        let on_trunk = (dir * foot * 0.5 + Vec3::Y * foot * 3.0 * show, foot * 0.5);
+        let knee = (dir * foot * 1.3 + Vec3::Y * foot * 0.9 * show, foot * 0.42);
+        let along = (
+            (dir + aside) * (foot + (length - foot) * 0.5) + Vec3::Y * foot * 0.2,
+            foot * 0.3,
+        );
+        let gone = (
+            (dir + aside * 2.0) * length - Vec3::Y * foot * 0.4,
+            foot * 0.1,
+        );
+        shape.limb(&[on_trunk, knee], 4);
+        outer.limb(&[knee, along, gone], 4);
+    }
+    if wet {
+        let pegs = 5 + (roots.share * 10.0) as usize;
+        for _ in 0..pegs {
+            let angle = dice.between(0.0, std::f32::consts::TAU);
+            let far = foot * 1.5 + root_reach(kind) * dice.between(0.1, 0.8);
+            let at = Vec3::new(angle.cos(), 0.0, angle.sin()) * far;
+            let tall = (foot * dice.between(1.5, 3.5)).min(0.06);
+            outer.stem(
+                at - Vec3::Y * 0.005,
+                at + Vec3::Y * tall,
+                (foot * 0.18, 0.0),
+                4,
+                0.0,
+            );
+        }
+    }
+    shape.add(&outer);
+    shape
+}
+
+/// The roots under the ground, in heights of the plant: a tap root where
+/// they go deep, and laterals that run out, sink and fork. What floats
+/// hangs its roots in the water.
+fn roots_under(kind: &Kind, foot: f32, dice: &mut Dice) -> Shape {
+    let roots = kind.roots;
+    let pale = [0, 1, 2].map(|k| kind.bark[k].max(0.0) * 0.5 + [0.5, 0.42, 0.3][k] * 0.5);
+    let mut shape = Shape::tinted(pale);
+    let much = (roots.share / 0.3).clamp(0.2, 1.6);
+    if kind.feet == Feet::Afloat {
+        for _ in 0..5 + (much * 3.0) as usize {
+            let from = Vec3::new(dice.between(-0.6, 0.6), 0.0, dice.between(-0.6, 0.6));
+            let drift = Vec3::new(dice.between(-0.4, 0.4), 0.0, dice.between(-0.4, 0.4));
+            let long = (1.0 + 3.0 * roots.deep) * much * dice.between(0.6, 1.0);
+            shape.stem(from, from + drift - Vec3::Y * long, (0.05, 0.0), 3, 0.0);
+        }
+        return shape;
+    }
+    let trunk = has_a_trunk(kind);
+    // A herb's roots go deeper than it stands tall; a tree's do not.
+    let deep = ((0.15 + 0.85 * roots.deep) * much * if trunk { 0.35 } else { 1.2 }).min(2.5);
+    let wide = root_reach(kind) * if trunk { 1.0 } else { 1.5 };
+    let thick = if trunk { foot * 0.45 } else { foot * 0.5 };
+    if roots.deep > 0.45 {
+        let sway = Vec3::new(dice.between(-0.05, 0.05), 0.0, dice.between(-0.05, 0.05)) * deep;
+        shape.limb(
+            &[
+                (Vec3::ZERO, foot * 0.9),
+                (sway - Vec3::Y * deep * 0.5, foot * 0.45),
+                (sway * 2.0 - Vec3::Y * deep, foot * 0.05),
+            ],
+            4,
+        );
+    }
+    let laterals = 4 + (roots.wide * 2.0) as usize + (roots.share * 8.0) as usize;
+    let first = dice.between(0.0, std::f32::consts::TAU);
+    for k in 0..laterals.min(14) {
+        let angle =
+            first + std::f32::consts::TAU * k as f32 / laterals as f32 + dice.between(-0.3, 0.3);
+        let dir = Vec3::new(angle.cos(), 0.0, angle.sin());
+        let long = wide * dice.between(0.55, 1.0);
+        let sink = deep * (0.15 + 0.85 * roots.deep) * dice.between(0.3, 0.9) + foot * 0.4;
+        let middle = dir * long * 0.5 - Vec3::Y * sink * 0.6;
+        let end = dir * long - Vec3::Y * sink;
+        shape.limb(
+            &[
+                (dir * foot * 0.4 - Vec3::Y * foot * 0.3, thick),
+                (middle, thick * 0.5),
+                (end, thick * 0.08),
+            ],
+            4,
+        );
+        // Each forks once, and the fork goes down.
+        let turn = dice.between(0.4, 0.9) * if dice.roll() < 0.5 { -1.0 } else { 1.0 };
+        let side = Quat::from_rotation_y(turn) * dir;
+        shape.stem(
+            middle,
+            middle + side * long * 0.4 - Vec3::Y * (sink * 0.5 + deep * 0.15),
+            (thick * 0.35, 0.0),
+            3,
+            0.0,
+        );
+    }
+    shape
 }
 
 fn twice(shape: Shape) -> (Shape, Shape) {
