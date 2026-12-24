@@ -213,6 +213,7 @@ run that breaks one is looked at. None is ever a cause.
 | 11.2 | The lab's strip gives way to the planet's real places: its climates, its coasts, its islands, its drift of continents |
 | 11.3 | In the running world nothing evolves. Seasons, wind on plants and what the weather does are the running world's, with the astronomical line |
 | 11.4 | Forests as dense and dark as they should be |
+| 11.4a | **Detail that reaches far.** The owner on 24 December 2026: "i want us to have far-reaching detail." Between plants drawn one by one and ground that only has their colour there is to be a third way: a whole tile of forest, scrub or meadow drawn as one stand-in with a canopy and an outline of its own, made on the player's machine from the kinds that grow there when the region is first approached, and made again from the seed whenever needed, so that nothing is kept on disk. Low and cheap, as the look asks: a bumpy roof of a few hundred triangles to a tile. Three bands then, each handing over to the next without a seam: plants, stand-ins, colour. Measured on the owner's card before and after |
 | 11.4b | Eating, touching and breathing as things the walker does, and what they do to the walker; what the walker has learnt kept with the world | 
 | 11.5 | Measured: making a world must stay within what was agreed, and a rider must not outrun the ground |
 
