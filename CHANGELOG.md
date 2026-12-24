@@ -2,6 +2,29 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Branch `plant-lab`: a sandbox for plants that descend from one another
+
+Asked for by the owner on 24 December 2026: "we could test tree-volution
+in isolation? like in a sandbox".
+
+**Question to answer.** If every plant kind descends from another and
+differs from it by a few of the numbers plants are already grown from,
+does a world get a flora of its own that looks like distinct plants, or
+the same plant with the numbers nudged?
+
+**Plan.** Nothing in the world changes; the generator version stays.
+
+| # | What | Where |
+|---|---|---|
+| 1 | One kind can be grown on its own, by the grower the world uses, with shapes of the existing kinds unchanged | `flora.rs`: `grow` |
+| 2 | Descent: a founder (a mat on wet ground), places that stand empty, children that differ from a parent and take such a place, inventions that only descendants inherit (standing leaves, a woody stem, whorls, forking, seeds, flowers, blades, floating), dying out, catastrophes | new `descent.rs` |
+| 3 | A tool that draws one world's family tree as a page: today's flora side by side at true size, the flora before the two falls, and the tree through time, every kind drawn from its grown shape | `crates/worldgen/examples/plant_lab.rs` |
+
+**Done when:** pages for several seeds exist, the same seed gives the same
+page twice, the shapes of the 69 existing kinds are unchanged, and the
+three questions in the research document's answer can be answered from
+the pages.
+
 ## Research: landforms and deep time
 
 `docs/research/landforms-and-deep-time.md`, asked for by the owner on 24

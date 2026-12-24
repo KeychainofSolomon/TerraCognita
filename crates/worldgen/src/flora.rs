@@ -141,7 +141,7 @@ pub enum Picture {
 type Span = [f32; 4];
 const ANY: Span = [-999.0, -998.0, 998.0, 999.0];
 
-fn share(span: Span, x: f32) -> f32 {
+pub(crate) fn share(span: Span, x: f32) -> f32 {
     let step = |a: f32, b: f32| {
         let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
@@ -199,6 +199,8 @@ pub struct Kind {
     pub feet: Feet,
     /// It also climbs the trunks of the trees where it lives.
     pub climbs: bool,
+    /// How full its crown is, against a usual one.
+    pub dense: f32,
 }
 
 const TREE: Kind = Kind {
@@ -228,6 +230,7 @@ const TREE: Kind = Kind {
     flower: Picture::Bloom,
     feet: Feet::Dry,
     climbs: false,
+    dense: 1.0,
 };
 
 /// Lives in the open.
@@ -2122,92 +2125,97 @@ pub fn variants() -> Vec<Variant> {
     let mut all = Vec::new();
     for (row, kind) in KINDS.iter().enumerate() {
         for variant in 0..VARIANTS {
-            // Shapes belong to the program, not to one world.
-            let mut dice = Dice(mix(0xf10a ^ (row as u64) << 8 ^ variant as u64));
-            let open = variant == 0 && kind.storey == Storey::Canopy;
-            let (mut full, mut simple) = match kind.build {
-                Build::Cap => cap(&mut dice),
-                Build::Whorled => whorled(kind, &mut dice),
-                // Low plants are only ever seen from near: one form.
-                Build::Tuft => twice(tuft(kind, &mut dice)),
-                Build::Rosette => twice(rosette(kind, &mut dice)),
-                Build::Mound => twice(mound(kind, &mut dice)),
-                Build::Pad => twice(pad(kind, &mut dice)),
-                Build::Log => twice(log(kind, &mut dice)),
-                Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
-                Build::Bush => {
-                    let full = bush(kind, true, &mut dice);
-                    (full, bush(kind, false, &mut dice))
-                }
-                Build::Grown => {
-                    // In the open a tree stays lower, so the same crown and
-                    // trunk are more of its height; it is stouter, leans
-                    // and bends more, and its crown starts lower.
-                    let low = open_height(kind, open) / kind.tallest;
-                    let (wide, deep, middle) = kind.crown;
-                    let (wide, deep, middle) = if open {
-                        (
-                            (wide * 1.5 / low.sqrt()).min(0.52),
-                            deep * 1.15,
-                            middle - 0.08,
-                        )
-                    } else {
-                        (wide, deep, middle)
-                    };
-                    let stems = usize::from(kind.stems);
-                    let mut full = Shape::default();
-                    let mut simple = Shape::default();
-                    for stem in 0..stems {
-                        // Several stems from one foot lean apart.
-                        let apart = if stems > 1 { 0.28 } else { 0.0 };
-                        let turn = if stems > 1 {
-                            std::f32::consts::TAU * stem as f32 / stems as f32
-                                + dice.between(-0.4, 0.4)
-                        } else {
-                            dice.between(0.0, std::f32::consts::TAU)
-                        };
-                        let reach = apart + dice.between(0.01, 0.07) * if open { 2.5 } else { 1.0 };
-                        let grow = dice.between(0.9, 1.1);
-                        let habit = Habit {
-                            crown: (
-                                Vec3::Y
-                                    * middle
-                                    * if stems > 1 {
-                                        dice.between(0.8, 1.0)
-                                    } else {
-                                        1.0
-                                    },
-                                Vec3::new(wide * grow, deep, wide * dice.between(0.8, 1.0))
-                                    / (stems as f32).sqrt(),
-                            ),
-                            lean: Vec3::new(turn.cos(), 0.0, turn.sin()) * reach,
-                            bend: kind.bend * if open { 1.5 } else { 1.0 },
-                            stout: 0.5 / kind.slender / low.sqrt() / (stems as f32).sqrt(),
-                            spray: kind.spray / (kind.tallest * 0.8 * low),
-                            twigs: if kind.bare {
-                                0.25
-                            } else {
-                                0.29 * (stems as f32).sqrt()
-                            },
-                            points: (290.0 * (wide / 0.2).clamp(0.8, 1.1)) as usize / stems,
-                        };
-                        let (a, b) = grown(kind, &habit, &mut dice);
-                        full.add(&a);
-                        if stem < 2 {
-                            simple.add(&b);
-                        }
-                    }
-                    (full, simple)
-                }
-            };
-            if kind.build != Build::Log {
-                full.stand_one_unit_tall();
-                simple.stand_one_unit_tall();
-            }
-            all.push(Variant { full, simple });
+            all.push(grow(kind, row as u64, variant));
         }
     }
     all
+}
+
+/// One shape of one kind, which need not be in [`KINDS`]. `row` tells its
+/// dice from those of other kinds; variant 0 grew in the open.
+pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
+    // Shapes belong to the program, not to one world.
+    let mut dice = Dice(mix(0xf10a ^ row << 8 ^ variant as u64));
+    let open = variant == 0 && kind.storey == Storey::Canopy;
+    let (mut full, mut simple) = match kind.build {
+        Build::Cap => cap(&mut dice),
+        Build::Whorled => whorled(kind, &mut dice),
+        // Low plants are only ever seen from near: one form.
+        Build::Tuft => twice(tuft(kind, &mut dice)),
+        Build::Rosette => twice(rosette(kind, &mut dice)),
+        Build::Mound => twice(mound(kind, &mut dice)),
+        Build::Pad => twice(pad(kind, &mut dice)),
+        Build::Log => twice(log(kind, &mut dice)),
+        Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
+        Build::Bush => {
+            let full = bush(kind, true, &mut dice);
+            (full, bush(kind, false, &mut dice))
+        }
+        Build::Grown => {
+            // In the open a tree stays lower, so the same crown and
+            // trunk are more of its height; it is stouter, leans
+            // and bends more, and its crown starts lower.
+            let low = open_height(kind, open) / kind.tallest;
+            let (wide, deep, middle) = kind.crown;
+            let (wide, deep, middle) = if open {
+                (
+                    (wide * 1.5 / low.sqrt()).min(0.52),
+                    deep * 1.15,
+                    middle - 0.08,
+                )
+            } else {
+                (wide, deep, middle)
+            };
+            let stems = usize::from(kind.stems);
+            let mut full = Shape::default();
+            let mut simple = Shape::default();
+            for stem in 0..stems {
+                // Several stems from one foot lean apart.
+                let apart = if stems > 1 { 0.28 } else { 0.0 };
+                let turn = if stems > 1 {
+                    std::f32::consts::TAU * stem as f32 / stems as f32 + dice.between(-0.4, 0.4)
+                } else {
+                    dice.between(0.0, std::f32::consts::TAU)
+                };
+                let reach = apart + dice.between(0.01, 0.07) * if open { 2.5 } else { 1.0 };
+                let grow = dice.between(0.9, 1.1);
+                let habit = Habit {
+                    crown: (
+                        Vec3::Y
+                            * middle
+                            * if stems > 1 {
+                                dice.between(0.8, 1.0)
+                            } else {
+                                1.0
+                            },
+                        Vec3::new(wide * grow, deep, wide * dice.between(0.8, 1.0))
+                            / (stems as f32).sqrt(),
+                    ),
+                    lean: Vec3::new(turn.cos(), 0.0, turn.sin()) * reach,
+                    bend: kind.bend * if open { 1.5 } else { 1.0 },
+                    stout: 0.5 / kind.slender / low.sqrt() / (stems as f32).sqrt(),
+                    spray: kind.spray / (kind.tallest * 0.8 * low),
+                    twigs: if kind.bare {
+                        0.25
+                    } else {
+                        0.29 * (stems as f32).sqrt()
+                    },
+                    points: (290.0 * (wide / 0.2).clamp(0.8, 1.1) * kind.dense) as usize / stems,
+                };
+                let (a, b) = grown(kind, &habit, &mut dice);
+                full.add(&a);
+                if stem < 2 {
+                    simple.add(&b);
+                }
+            }
+            (full, simple)
+        }
+    };
+    if kind.build != Build::Log {
+        full.stand_one_unit_tall();
+        simple.stand_one_unit_tall();
+    }
+    Variant { full, simple }
 }
 
 fn twice(shape: Shape) -> (Shape, Shape) {
