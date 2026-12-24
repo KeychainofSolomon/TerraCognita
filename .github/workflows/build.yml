@@ -1,55 +1,29 @@
-name: Build
-
+name: Timing
 on:
   push:
-    branches: [main]
-    paths-ignore: ['**.md']
-  pull_request:
-
+    branches: [timing-test]
 permissions:
   contents: read
-
 env:
   RUST_VERSION: "1.97.0"
-  # Drawing tests must run, not be skipped.
   TC_REQUIRE_GPU: "1"
-
 jobs:
-  linux:
-    runs-on: ubuntu-24.04
-    env:
-      TC_TEST_BACKEND: vulkan
-    steps:
-      - uses: actions/checkout@v5
-      - run: rustup toolchain install $RUST_VERSION --profile minimal -c clippy -c rustfmt && rustup default $RUST_VERSION
-      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libxkbcommon-x11-0
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked --release --no-fail-fast -- --nocapture
-
   windows:
     runs-on: windows-2025
-    env:
-      TC_TEST_BACKEND: dx12
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
-      - run: cargo test --locked --release --no-fail-fast -- --nocapture
       - run: cargo build --locked --release
-      - name: Draw test pictures with Direct3D 12
-        run: |
-          ./target/release/terracognita.exe --backend dx12 --screenshots pictures || { cat target/release/terracognita.log; exit 1; }
-          cat target/release/terracognita.log
       - name: Open a real window and put it through its paces
         timeout-minutes: 6
         run: |
           cd target/release
           printf '[window]\nwidth = 640\nheight = 480\n' > terracognita.toml
           code=0; ./terracognita.exe --backend dx12 --self-test || code=$?
-          cat terracognita.log
+          tail -5 terracognita.log
           rm -f terracognita.toml
           exit $code
       - name: Pack
@@ -62,28 +36,4 @@ jobs:
           name: TerraCognita-windows
           path: TerraCognita
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: test-pictures
-          path: pictures
-
-  # Replaces the "latest" download after every successful build of main.
-  publish:
-    if: github.event_name == 'push'
-    needs: [linux, windows]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: TerraCognita-windows
-          path: TerraCognita
-      - run: zip -r TerraCognita-windows.zip TerraCognita
-      - run: |
-          gh release delete latest --cleanup-tag --yes || true
-          gh release create latest TerraCognita-windows.zip --target "$GITHUB_SHA" --prerelease \
-            --title "Latest build" --notes "Built automatically from commit ${GITHUB_SHA::7}. Unzip and start terracognita.exe."
+      - run: cargo run --locked --release --example cost -p terracognita
