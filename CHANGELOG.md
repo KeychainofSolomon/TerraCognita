@@ -43,7 +43,7 @@ the tint (`shade.wgsl`: `shaded`). This changes clear weather too.
 
 And: "the shadows on the ground cast by grass feel too harsh". What stands
 low over the ground is blades with air between them, so its shadow is now
-a dimming and no black patch; a crown some metres up still shades in full
+a slight dimming (softened once more at the owner's word) and no black patch; a crown some metres up still shades in full
 (`plant_shade`). Told apart by how far above the ground the thing hangs
 that stands in the light's way, which the shadow map already knows.
 

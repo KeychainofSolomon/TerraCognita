@@ -210,7 +210,7 @@ fn plant_shade(rel: vec3f, n: vec3f) -> f32 {
     // not a black patch. A crown some metres up shades in full.
     var low_over = 0.0;
     if (found > 0.0) { low_over = gap / found * shades.sizes.z; }
-    share = mix(1.0, share, mix(0.45, 1.0, smoothstep(0.35, 3.0, low_over)));
+    share = mix(1.0, share, mix(0.30, 1.0, smoothstep(0.35, 3.0, low_over)));
     return mix(share, 1.0, smoothstep(0.78, 0.98, far / shades.reach.y));
 }
 
