@@ -2,6 +2,41 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Volcanism V1: every volcano as numbers, and its eruptions for any date
+
+By the window that has volcanism (branch `volcanism`). No version is raised here.
+
+The owner on 24 December 2026: "we're gonna need a pressure building and
+releasing system for volcanoes too. one that works on both geological and
+on normal in-game play timeframes", and "make very, very sure that the
+engine can comfortably support volcanic eruptions and volcano creation
+without spontaneously erupting". The research and the model are in
+`docs/research/volcanism.md`; this is its first step, V1.
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | The planet's heat through time, as a factor on every volcano's supply: several times stronger when the world was young | `volcano.rs`: `heat` |
+| 2 | A record for every volcano of a world, found from what is there: one over each hot spot, rows of them where one plate dives under another, and along the lines where plates part. Each with its supply, its chamber, how much one eruption lets out, and when it was born | `Volcanoes::new`, `Mount` |
+| 3 | A hot spot's supply is read off the mountain the world already builds there, so that the numbers and the land agree | `Mount::supply` |
+| 4 | **The list of eruptions, for any date, without stepping.** Gaps are uneven by the volcano's own seed, grouped by the thousand so that a date is found by dividing. An eruption is as large as the wait before it | `Mount::before`, `next`, `eruption` |
+| 5 | How full a volcano is at a moment, from 0 to 1: what the signs before an eruption will read | `Mount::fill` |
+| 6 | The great eruptions of a span as a dated list, for the labs of life | `Volcanoes::great` |
+
+**The five tests, written with it:** the same world twice gives the same
+list; rock let out over a thousand million years equals the supply; no
+volcano stands higher than rock can; no gap is shorter than its floor;
+jumping to a date equals stepping to it.
+
+Not in this step: anything drawn; quakes; one volcano acting on another;
+ice and weight; chambers that grow; the kinds of eruption. `Land::events`
+has no eruption among its strikes, and that file is the planetary line's:
+the list is ready for it to take.
+
+**Done when:** the five tests pass, and the count of eruptions a year on a
+world like Earth is of the size the Earth has.
+
 ## What eating a thing does, kept unknown until it is eaten
 
 The owner on 24 December 2026: "give plants and mushrooms abstract
