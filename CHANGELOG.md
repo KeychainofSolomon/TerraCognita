@@ -2,6 +2,66 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.28.0: step 1 of the rebuilt land lab: a child is its parent, a little changed
+
+Built as the plan below has it, on 24 December 2026.
+
+**What a plant is now.** A `Plan`: height, slenderness, how wide, how deep
+its crown, how flat its leaves lie, how large a spray of leaves, how many
+stems, how much of the stem is wood. Each child slides these by at most 6
+in a hundred, or shifts a share by at most 0.04, or changes a count by one.
+What the grower is asked to make (a mat, a tuft, a rosette, a bush, a cane,
+a tree) is read off the plan and is only a name. A new way of building
+comes very seldom, to a line that has the one before, and as its smallest
+form: wood as a thin ring, a root as a thread, flowers as a few.
+
+**What had to change besides, each found by running it.**
+
+| Found | Change |
+|---|---|
+| A child that differs by a few percent, set down as a handful beside its parent, was gone before the difference could tell: after 4,000 million years nothing stood taller than 40 cm | A child is half of its parent's stand wherever the parent grows; the two then live or die by what they earn |
+| Plants stood at exactly 3.0 m and exactly 1.5 m. Two rules of earning had edges: fungi take a trunk "above 3 m", and plants crowd each other "between half and twice the height". Small steps find every edge and park just beyond it | Both by degrees: no rule of earning turns on a border any more, nor on "woody or not" |
+| Herbs twelve metres tall, drawn as tufts; bushes with stems like slabs and leaves too small to see | A tall soft plant is drawn as canes or a stem with its leaves on top; wood is paid for more nearly by its bulk; a spray of leaves grows with the plant |
+| The sixty kinds the lab keeps filled with one line's near-twins, and every low kind was pushed out of the count | Over sixty, the two kinds most alike are counted as one, not the smallest dropped |
+| New ways of building came within a few million years | Far seldomer |
+
+**The land behind a door**, as told to the owner the same day: `Ground`
+holds sites, each with its own warmth, wetness, water and the sites near
+it; `Land::events` is a dated list of what befalls it. Today: the made-up
+strip, an empty list, and dice. The lab asks nothing else of its land.
+
+**Measured**, five seeds, 400 million years each, catastrophes off:
+
+| | Before | Now |
+|---|---|---|
+| First plant taller than a hand | the 3rd or 4th kind in its line, after 11 to 49 million years | the 196th to 773rd, after 22 to 61 |
+| First tree (over 5 m) | the 3rd to 9th, after 24 to 73 | the 1,381st to 2,238th, after 116 to 188 |
+| Trees arise | 5 of 5 seeds | 5 of 5 seeds |
+
+First of each way of building, in million years after the first film:
+standing leaves 3 to 21; a woody stem 13 to 32; seeds 36 to 176; flowers 52
+to 242. A test follows 30,000 children and finds none that leaps. At the
+end the low kinds are still there beside the trees (tufts, rosettes,
+bushes, in one seed floating leaves). Lints clean, every test passes, the
+self-test finishes; the window was run here after 260 million years.
+
+**Weak, and said plainly.**
+
+- A step of the lab is now called 10,000 years where it was 100,000, so
+  that the years come out near Earth's. That is a choice of a label, not a
+  finding. What is measured is the number of kinds.
+- The count of kinds in a line is inflated by the halving: a kind splits
+  often and most splits are near-twins that are counted as one again.
+  It cannot be set beside the ocean line's 130 as it stands.
+- Trees stay under 25 m in four seeds of five within 400 million years.
+- Trees take 35 to 56 of the sixty kinds at the end.
+- Flowers come sooner than on Earth by a long way in some seeds.
+- "Since" under a kind in the window now only says when it last split.
+- Gone with this step, to come back by slides in step 4: the fleshy
+  bodies. No succulent arises now.
+- The first sandbox still supplies the founders, the names and the record.
+- Not seen on the owner's card.
+
 ## The land lab leaps: measured, and to be rebuilt
 
 On 24 December 2026 the ocean line passed on, at the owner's word, what it
