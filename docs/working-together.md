@@ -65,7 +65,7 @@ A line that fixes something on `main` itself writes a short section of its own i
 - The planetary line joins. A branch is joined **only when the owner says it is fully pushed**. A branch that is seen to have new commits is not thereby ready.
 - Before joining: fetch every branch by name (a plain fetch has been seen to bring only one), try the join without keeping it, build, run every test and the windowed self-test.
 - A join that changes what a world looks like at a given seed raises `GENERATOR_VERSION`, and the version number with it.
-- **Known before the lighting branch is joined:** it changes `flora.rs` for bark, and `main` has changed `flora.rs` a good deal since (forms of fungi, the grower by row, roots). That join will need care by hand. It also waits for the owner's benchmarks.
+- **Known before the lighting branch is joined** (tried on 24 December 2026 and thrown away): the files join by themselves except `CHANGELOG.md`, where both sides wrote at the same place. The joined code does not compile. `Shape::stem` in `flora.rs` takes four inputs on the lighting branch and five on `main`, the fifth being `part` (wood, solid mass and so on), which the fungus forms and the roots pass. At least six calls fail; what lies behind them has not been seen. Asked of the lighting line: what it changed in `stem` and `limb`, and whether trunks of the kinds that exist come out with other corners than before. It also waits for the owner's benchmarks.
 
 ## State on 24 December 2026
 
