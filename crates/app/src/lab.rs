@@ -27,9 +27,9 @@ pub struct Lab {
     speed: u32,
     page: usize,
     fungi: bool,
-    shapes: HashMap<u32, Shape>,
+    shapes: HashMap<(u32, u32), Shape>,
     /// Each kind's own leaf, drawn from its numbers.
-    own_leaves: HashMap<u32, TextureHandle>,
+    own_leaves: HashMap<(u32, u32), TextureHandle>,
     leaves: Option<TextureHandle>,
     turn: f32,
     /// Whether the window starts unfolded.
@@ -329,31 +329,38 @@ impl Lab {
                             ui.allocate_exact_size(Vec2::new(160.0, 190.0), Sense::hover());
                         let painter = ui.painter_at(frame);
                         painter.rect_filled(frame, 4.0, Color32::from_rgb(24, 22, 18));
-                        let shape = self.shapes.entry(being.id).or_insert_with(|| {
-                            // The plant and its roots under the ground, as one.
-                            let grown = flora::grow(&being.m.kind, u64::from(being.id), 1);
-                            let mut all = grown.full;
-                            let first = all.corners.len() as u16;
-                            all.corners.extend(&grown.under.corners);
-                            all.triangles
-                                .extend(grown.under.triangles.iter().map(|i| i + first));
-                            all
-                        });
+                        let shape = self
+                            .shapes
+                            .entry((being.id, being.m.generation))
+                            .or_insert_with(|| {
+                                // The plant and its roots under the ground, as one.
+                                let grown = flora::grow(&being.m.kind, u64::from(being.id), 1);
+                                let mut all = grown.full;
+                                let first = all.corners.len() as u16;
+                                all.corners.extend(&grown.under.corners);
+                                all.triangles
+                                    .extend(grown.under.triangles.iter().map(|i| i + first));
+                                all
+                            });
                         let own = (!being.m.fungus).then(|| {
-                            self.own_leaves.entry(being.id).or_insert_with(|| {
-                                const SIDE: usize = 96;
-                                let image = egui::ColorImage::from_rgba_unmultiplied(
-                                    [SIDE, SIDE],
-                                    &being
-                                        .leaf
-                                        .draw(SIDE, being.m.kind.spray, u64::from(being.id)),
-                                );
-                                ctx.load_texture(
-                                    format!("leaf {}", being.id),
-                                    image,
-                                    egui::TextureOptions::NEAREST,
-                                )
-                            })
+                            self.own_leaves
+                                .entry((being.id, being.m.generation))
+                                .or_insert_with(|| {
+                                    const SIDE: usize = 96;
+                                    let image = egui::ColorImage::from_rgba_unmultiplied(
+                                        [SIDE, SIDE],
+                                        &being.leaf.draw(
+                                            SIDE,
+                                            being.m.kind.spray,
+                                            u64::from(being.id),
+                                        ),
+                                    );
+                                    ctx.load_texture(
+                                        format!("leaf {}", being.id),
+                                        image,
+                                        egui::TextureOptions::NEAREST,
+                                    )
+                                })
                         });
                         paint(
                             &painter,

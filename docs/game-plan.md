@@ -25,19 +25,19 @@ the first changed. Three questions settle it:
 3. **Does it only add a term, a part, or a place?** Then it can wait, and
    comes in the order life or the land came to it.
 
-## Where things stand (0.29.0, 24 December 2026)
+## Where things stand (0.30.0, 24 December 2026)
 
 | | State |
 |---|---|
 | The planet | Seeded, streamed from orbit to walking; plates, continents that stand up, where water goes (geology steps 1 and 2a) |
 | Plants in the world | 69 kinds made by hand, grown by `flora.rs`; not yet from evolution |
-| The land lab | In the program. A plant is numbers that slide (0.28.0); its leaf is 28 numbers of its own (0.29.0). Kinds are born as half their parent; fungi still leap |
-| Known faults of the lab | Traits that cost nothing pile up; the taller takes all light (a border); one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
+| The land lab | In the program. A plant is numbers that slide (0.28.0); its leaf is 28 numbers of its own (0.29.0). What a body earns is one reckoning, light has no edge, and a line slides in place (0.30.0). Fungi still leap |
+| Known faults of the lab | Traits that cost nothing pile up; trees are low and come and go; one number stands for everything that eats; wind is not read; warmth and catastrophes are dice; gravity is a fixed number; the picture leaps where the grower's routines change; no branching under 3 m |
 | The sea lab (ocean line) | Slides in place; reads the world's ages; has senses for animals. On its own branch |
 
 ## Part one: life on land
 
-### Stage 1. How selection acts (being built: 0.30.0)
+### Stage 1. How selection acts (done: 0.30.0)
 
 Everything after is weighed by this, so it is first.
 
@@ -59,7 +59,7 @@ everywhere is a rule in disguise.
 
 | # | Step |
 |---|---|
-| 2.1 | Sources looked up for each leaf trait: what it costs to build and keep, and what it is known to be good for (teeth, lobes, division into leaflets, spines, hair, wax, thickness, curl, fold, stalk, size, number) |
+| 2.1 | **Done:** `research/costs-and-uses.md`. Sources looked up for each leaf trait: what it costs to build and keep, and what it is known to be good for (teeth, lobes, division into leaflets, spines, hair, wax, thickness, curl, fold, stalk, size, number) |
 | 2.2 | The leaf's `worth` rewritten from that: one line of cost and one of use for each number, each with its source or marked as a rule of thumb |
 | 2.3 | The same for what is on a trunk and a root: thorns, swelling, root walls, stilts, hanging roots, depth and spread of root, wood |
 | 2.4 | A test for every part: with its cause absent it shrinks; with its cause present it grows |
@@ -222,8 +222,8 @@ for it.
 1. One bark system out of three (6.3).
 2. Whether "only the first cell is fixed" is meant as strongly as it was
    written down in `life.md`.
-3. Whether the lab's pace is right: in 0.29.0 a tree in one seed of five
-   within 400 million years. To be measured again after stage 1.
+3. Whether the lab's pace is right: in 0.30.0 a hand's height after 23 to
+   120 million years and a tree after 149 to 241, in four seeds of five.
 4. Benchmarks of the astronomical and lighting branches before they join.
 
 ## Standing rules

@@ -41,6 +41,83 @@ trees, by many small changes; the tests and the self-test pass. Measured
 and reported: how long to a hand's height and to a tree, kinds ever made,
 and whether dry ground and moist still sort leaves and roots.
 
+### Result: 0.30.0
+
+Built as planned. `earns(body, what it meets)` is the lab's one reckoning;
+the step asks it and reckons nothing itself. Light falls off by how much
+taller a neighbour is. A kind of plant is tried each step against one
+variant of itself, in its own place; a new kind is made only when a line
+parts.
+
+One thing was found while building and is part of the result. A variant
+tried "with the same light its parent just met", as the sea lab has it,
+gains nothing by being taller, because the parent did not shade itself.
+On land the neighbour that matters most is one's own kind. So the variant
+is reckoned among all the stands at the site, **its own kind's among
+them**, and every stand shades an equal by half. Height then pays exactly
+where a kind stands thick, and not where it stands thin.
+
+Measured as before: five seeds, 400 million years, no catastrophes.
+
+| | 0.29.0 | 0.30.0 |
+|---|---|---|
+| Kinds of plant ever made | roughly 70,000 to 100,000 | 2,800 to 3,700 |
+| Taller than a hand after | 58 to 145 million years | 23 to 120 |
+| A tree after | in 1 seed of 5 | 149 to 241 million years, in 4 of 5 |
+| Changes in a line before the first tree | | 703 to 910 |
+| Heights alive at the end | | from 20 cm to 4 to 7 m in every seed |
+| Leaves lose less water on dry ground than on moist | 3 of 4 seeds, 1 equal | 4 of 4, clearly (0.35 to 0.54 against 0.52 to 0.86) |
+| More root on dry ground than on moist | 1 of 3 | 4 of 4 |
+| Rooted plants hold a third of the land from | | 48 to 293 million years |
+
+(The count for 0.29.0 is an estimate: its totals of 211,000 to 250,000
+less the fungi's share, which is some 145,000 in a run of that length.
+Plants were not counted apart then.)
+
+| Checked | Found |
+|---|---|
+| The same seed gives the same history | Held |
+| Nothing leaps, from step to step or at a parting | 10,124 changes followed in one run, none a leap |
+| Light has no edge | A new test moves a height past a neighbour's: no jump; an equal takes half the shade |
+| All tests, the checker, the windowed self-test | 78 in the world's crate and the program's passed; self-test finished |
+| The lab's window at 340 million years | Bushes from 23 cm to 2.6 m, tufts, a stem with a crown at 3.6 m |
+
+**Changed besides.** How much a layer of leaf dims the light under it was
+1.2 and is 0.5, a rule of thumb for canopies from general knowledge. At
+1.2 nothing lived under trees and every kind alive at the end was a tree.
+A line parts a tenth as often as the sea's, because the lab's step is a
+tenth as long, and something new comes ten times as often to a parting
+line, so that its pace in years is as it was.
+
+**Weak points.**
+
+- Trees are low: 4 to 12 m, and they come and go. Whether that is the
+  gentler light or what a trunk costs is not known. To be looked at with
+  the costs of stage 2.
+- Most kinds at the end are bushes (36 to 51 of 60).
+- Kinds are young: at 340 million years none on the first page is older
+  than 25 million. Lines part and are counted as one again quickly.
+- Leaves still end "lobed, toothed, spined", and small bushes still have
+  stout stems. Stage 2 and stage 5.
+- Fungi still leap, and still make most of the kinds ever counted in the
+  window (134,000 with them).
+- The dimming of light and the width over which a neighbour shades (15
+  parts in a hundred taller for most of it) are rules of thumb.
+- Seen on a software renderer only.
+
+## Costs and uses: looked into
+
+The owner: "they do need cost and a use. look into how to facilitate
+that." Written as `docs/research/costs-and-uses.md`; nothing built. It
+finds one well-tested account of what a leaf costs and earns (what it
+weighs for its area, against how long it lasts), and that for teeth,
+lobes, hair and wax the uses usually given are weaker than assumed: two of
+them (hair stilling the air, lobes cooling the leaf) are in the lab today
+and were tested and not found. It sets out what every part costs and where
+it pays, what the reckoning needs for it (a leaf's length of life, how hot
+a leaf runs, dry spells, small and large eaters), and a test for every
+part. It is stage 2 of the plan and is built next.
+
 ## Leaves that descend
 
 The owner on 24 December 2026, on learning that a leaf in the lab is one of

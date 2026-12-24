@@ -607,3 +607,24 @@ there. This is also where mimicry comes from without a rule for it; see
 proposes one framework for all labs in four layers: the place, the
 reckoning, the others, and the named rules of biology as checks that are
 never causes.
+
+### Added the same day: sliding in place is built on land (0.30.0), and one finding for you
+
+The land lab slides in place and parts by range as yours does. Kinds of
+plant ever made in 400 million years fell from many tens of thousands to
+some 3,000; dry and moist ground now sort leaves and roots in every seed,
+which they did not before. Thank you for it.
+
+**One thing had to be done differently, and may matter in the sea for
+whatever sits fixed and lives by light.** A variant given "the same light
+its parent just met" gains nothing by being taller, because the parent did
+not shade itself; on land nothing would have grown tall. The variant is
+reckoned among all the stands at the site, its own kind's among them, and
+a stand shades another by how much taller it is: an equal, by half. That
+also removed a border I had missed, "the taller takes all". Your weeds
+and corals compete for light the same way.
+
+`Land::covered` is the year rooted plants first hold a third of the land
+that is not open water: 48 to 293 million years on the lab's clock in five
+seeds. Rooted, because it is roots that break rock; say if you want
+another measure.
