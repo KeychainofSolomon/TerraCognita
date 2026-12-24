@@ -237,6 +237,8 @@ impl UniformBlock {
 pub(crate) enum Drawn {
     /// Solid things, seen from their outside.
     Solid,
+    /// Solid things and thin ones, seen from either side.
+    BothSides,
     /// The sky: only where nothing else was drawn.
     Sky,
     /// Plants, first pass: where they are, with the holes between their
@@ -259,7 +261,10 @@ pub(crate) fn pipeline(
 ) -> wgpu::RenderPipeline {
     let sky = drawn == Drawn::Sky;
     // Cards of foliage are seen from both sides.
-    let both_sides = matches!(drawn, Drawn::PlantOutlines | Drawn::PlantColours);
+    let both_sides = matches!(
+        drawn,
+        Drawn::PlantOutlines | Drawn::PlantColours | Drawn::BothSides
+    );
     gpu.device
         .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(fs),

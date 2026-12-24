@@ -329,6 +329,9 @@ pub struct Conditions {
     pub surf: f32,
     /// Water running up the beach and back, from 0 to 2 pi, repeating.
     pub swash: f32,
+    /// If the eye is under water. The world under the sea is then drawn
+    /// instead of the one above.
+    pub under: Option<crate::UnderView>,
 }
 
 struct Patch {
@@ -337,6 +340,9 @@ struct Patch {
     reach: f64,
     vertices: wgpu::Buffer,
     plants: Option<Plants>,
+    /// Its lowest and highest ground, in metres from the average sea.
+    heights: (f64, f64),
+    life: Option<crate::sea::Life>,
 }
 
 /// The second step of the retro look: a small picture, enlarged and dithered.
@@ -508,6 +514,8 @@ pub struct PlanetRenderer {
     plants_drawn: usize,
     /// The tables of covers, zones and liquids. See tables.wgsl.
     tables: wgpu::BindGroup,
+    /// The world under the sea.
+    sea: crate::sea::Sea,
 }
 
 fn plant_places(
@@ -550,7 +558,7 @@ fn plant_places(
 /// Puts the tables of covers, zones and liquids into the graphics card's
 /// memory. The card does that itself, from the text of the table, so that
 /// nothing has to be packed by hand here.
-fn tables(gpu: &Gpu, ground_table: &str) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
+pub(crate) fn tables(gpu: &Gpu, ground_table: &str) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
     let device = &gpu.device;
     let label = Some("tables");
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -613,6 +621,48 @@ fn tables(gpu: &Gpu, ground_table: &str) -> (wgpu::BindGroupLayout, wgpu::BindGr
     (layout, read)
 }
 
+/// How points of ground lie in the card's memory, and patches beside them.
+fn ground_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
+    const POINT: &[wgpu::VertexAttribute] = &wgpu::vertex_attr_array![
+        0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
+        8 => Unorm16x4, 9 => Unorm8x4
+    ];
+    const PATCH: &[wgpu::VertexAttribute] =
+        &wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];
+    [
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<PatchVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: POINT,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<PatchInstance>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: PATCH,
+        }),
+    ]
+}
+
+/// The same for the corners of plants and sea life, and for single ones.
+fn body_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
+    const CORNER: &[wgpu::VertexAttribute] =
+        &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3];
+    const ONE: &[wgpu::VertexAttribute] =
+        &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2];
+    [
+        Some(wgpu::VertexBufferLayout {
+            array_stride: 36,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: CORNER,
+        }),
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<PlantInstance>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: ONE,
+        }),
+    ]
+}
+
 /// What draws the ground, the sky and the plants.
 struct Pipelines {
     ground: wgpu::RenderPipeline,
@@ -655,33 +705,8 @@ impl Pipelines {
             )
         };
         let light = crate::develop::LIGHT;
-        let buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<PatchVertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![
-                    0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-                    8 => Unorm16x4, 9 => Unorm8x4
-                ],
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<PatchInstance>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32],
-            }),
-        ];
-        let plant_buffers = [
-            Some(wgpu::VertexBufferLayout {
-                array_stride: 36,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3],
-            }),
-            Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<PlantInstance>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2],
-            }),
-        ];
+        let buffers = ground_buffers();
+        let plant_buffers = body_buffers();
         let make = |stages, buffers: &[_], sky| {
             let drawn = if sky { Drawn::Sky } else { Drawn::Solid };
             pipeline(gpu, light, layout, &module, stages, buffers, drawn)
@@ -726,6 +751,7 @@ impl PlanetRenderer {
         triangles: &[u16],
         ground: &GroundText,
         shapes: &PlantShapes,
+        sea: &crate::SeaShapes,
     ) -> Self {
         let globals = UniformBlock::new(gpu, size_of::<Globals>());
         let (tables_layout, tables) = tables(gpu, &ground.tables);
@@ -841,6 +867,14 @@ impl PlanetRenderer {
         let (plant_places, plant_places_bind) =
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
         let pipelines = Pipelines::new(gpu, &layout, &plant_layout, ground, Way::usual());
+        let sea = crate::sea::Sea::new(
+            gpu,
+            &globals.bind_layout,
+            &weather.layout,
+            sea,
+            &ground_buffers(),
+            &body_buffers(),
+        );
         let fixed = |label, contents: &[u8], usage| {
             gpu.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -887,6 +921,7 @@ impl PlanetRenderer {
             retro: Retro::new(gpu, format),
             weather,
             globals,
+            sea,
         }
     }
 
@@ -897,6 +932,7 @@ impl PlanetRenderer {
         vertices: &[PatchVertex],
         plants: &[(u16, PlantInstance)],
         plants_in_full: bool,
+        life: &[(u16, PlantInstance)],
     ) -> PatchSlot {
         let bytes: &[u8] = bytemuck::cast_slice(vertices);
         let buffer = match self.spare.pop() {
@@ -939,6 +975,13 @@ impl PlanetRenderer {
             reach,
             vertices: buffer,
             plants,
+            heights: vertices
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(low, high), v| {
+                    let h = f64::from(v.height);
+                    (low.min(h), high.max(h))
+                }),
+            life: crate::sea::Life::new(gpu, life),
         });
         match self.patches.iter().position(Option::is_none) {
             Some(i) => {
@@ -1151,7 +1194,12 @@ impl PlanetRenderer {
         let mut visible: Vec<(&Patch, &DrawPatch)> = patches
             .iter()
             .filter_map(|d| Some((self.patches.get(d.slot.0)?.as_ref()?, d)))
-            .filter(|(p, _)| sight.reaches(p))
+            .filter(|(p, _)| match &conditions.under {
+                None => sight.reaches(p),
+                // Under water one sees neither far nor over the horizon,
+                // but both the surface above and the floor below.
+                Some(_) => near_under_water(p, view.pos).0 < crate::sea::SIGHT,
+            })
             .collect();
         // Nearest first: land that hides other land then saves the work of colouring it.
         visible.sort_by_cached_key(|(p, _)| {
@@ -1200,6 +1248,19 @@ impl PlanetRenderer {
         }
         self.plants_drawn = 0;
         self.plant_calls = 0;
+        let under: Vec<crate::sea::SeaPatch> = visible
+            .iter()
+            .filter(|_| conditions.under.is_some())
+            .map(|(p, _)| crate::sea::SeaPatch {
+                vertices: &p.vertices,
+                life: p.life.as_ref(),
+                center: p.center.relative_to(view.pos).0,
+                near: near_under_water(p, view.pos).1 as f32,
+            })
+            .collect();
+        if let Some(now) = &conditions.under {
+            self.sea.prepare(gpu, now, view.pos, &under);
+        }
 
         {
             let light = self.develop.prepare(gpu, size);
@@ -1207,7 +1268,19 @@ impl PlanetRenderer {
             pass.set_bind_group(0, &self.globals.bind, &[]);
             pass.set_bind_group(1, &self.weather.bind, &[]);
             pass.set_bind_group(3, &self.tables, &[]);
-            if !visible.is_empty() {
+            let dry = conditions.under.is_none();
+            if !dry {
+                self.sea.draw(
+                    &mut pass,
+                    &under,
+                    &self.offsets,
+                    &self.indices,
+                    self.index_count,
+                );
+                self.plants_drawn = self.sea.drawn;
+                self.plant_calls = self.sea.calls;
+            }
+            if dry && !visible.is_empty() {
                 pass.set_pipeline(&self.pipelines.ground);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
@@ -1220,7 +1293,7 @@ impl PlanetRenderer {
             // colours where they are the nearest thing. Many cards of leaves
             // lie behind one another, and only the front one is coloured.
             for colours in [false, true] {
-                if planted.is_empty() {
+                if planted.is_empty() || !dry {
                     break;
                 }
                 pass.set_pipeline(if colours {
@@ -1252,8 +1325,10 @@ impl PlanetRenderer {
                     }
                 }
             }
-            pass.set_pipeline(&self.pipelines.sky);
-            pass.draw(0..3, 0..1);
+            if dry {
+                pass.set_pipeline(&self.pipelines.sky);
+                pass.draw(0..3, 0..1);
+            }
         }
         let first = match (&small, &self.retro.small) {
             (Some(_), Some((_, view, _))) => view,
@@ -1294,6 +1369,22 @@ impl PlanetRenderer {
             pass.draw(0..3, 0..1);
         }
     }
+}
+
+/// Metres from an eye under water to the nearest of a patch, be it its
+/// surface or its floor; and to its floor alone.
+fn near_under_water(p: &Patch, eye: WorldPos) -> (f64, f64) {
+    let up = p.center.0.normalize();
+    let to = p.center.0 - eye.0;
+    // The patch as a pillar of water: its reach around the line from the
+    // surface down to its lowest ground.
+    let high = -to.dot(up);
+    let aside = (to + up * high).length();
+    let aside = (aside - p.reach).max(0.0);
+    let (low, top) = (p.heights.0.min(0.0), p.heights.1.min(0.0));
+    let floor = (high - high.clamp(low, top)).abs();
+    let surface = high.abs();
+    (aside.hypot(floor.min(surface)), aside.hypot(floor))
 }
 
 /// Decides which patches the camera could possibly see.

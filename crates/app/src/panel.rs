@@ -83,6 +83,8 @@ pub struct Controls {
     pub viewpoint: Option<usize>,
     pub run_benchmark: bool,
     pub walking: bool,
+    /// Whether a lamp shines under water where it is dark.
+    pub lamp: bool,
     /// Metres per second.
     pub wind: f64,
     pub world: WorldKind,
@@ -204,7 +206,8 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                                 ui.selectable_value(&mut c.look, i, look.name);
                             }
                         });
-                    ui.checkbox(&mut c.walking, "Walk (G)");
+                    ui.checkbox(&mut c.walking, "Walk, and swim (G)");
+                    ui.checkbox(&mut c.lamp, "Lamp in dark water (F)");
                     ui.add(
                         egui::Slider::new(&mut c.wind, 0.0..=40.0)
                             .fixed_decimals(0)
@@ -252,13 +255,14 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     "E / Q: up / down",
                     "Mouse wheel: faster / slower",
                     "Shift: five times faster",
-                    "1 to 7: jump to a viewpoint",
+                    "1 to 9 and 0: jump to a viewpoint",
                     "Z: telescope; the mouse wheel then brings things closer",
                     "L: next look (colour and light)",
                     "K: next retro style, or off",
                     "H: one hour later",
-                    "G: walk or fly",
-                    "Space: jump (walking) or rise (flying)",
+                    "G: walk and swim, or fly",
+                    "F: lamp in dark water",
+                    "Space: jump (walking) or rise (flying, swimming); Q: sink",
                     "T: planet or test scene",
                     "F1: hide this panel",
                     "F11: full screen",

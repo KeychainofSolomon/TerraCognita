@@ -33,7 +33,7 @@ pub enum Axis {
     Steep = 7,
 }
 
-const NEVER: f32 = 1.0e8;
+pub(crate) const NEVER: f32 = 1.0e8;
 /// What the drawing code is told where a row has no liquid.
 const NO_LIQUID: usize = 99;
 
@@ -48,15 +48,15 @@ pub struct Range {
     pub gone: f32,
 }
 
-const fn above(axis: Axis, from: f32, full: f32) -> Range {
+pub(crate) const fn above(axis: Axis, from: f32, full: f32) -> Range {
     between(axis, from, full, NEVER, 2.0 * NEVER)
 }
 
-const fn below(axis: Axis, until: f32, gone: f32) -> Range {
+pub(crate) const fn below(axis: Axis, until: f32, gone: f32) -> Range {
     between(axis, -2.0 * NEVER, -NEVER, until, gone)
 }
 
-const fn between(axis: Axis, from: f32, full: f32, until: f32, gone: f32) -> Range {
+pub(crate) const fn between(axis: Axis, from: f32, full: f32, until: f32, gone: f32) -> Range {
     Range {
         axis,
         from,
@@ -66,7 +66,7 @@ const fn between(axis: Axis, from: f32, full: f32, until: f32, gone: f32) -> Ran
     }
 }
 
-fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+pub(crate) fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -220,7 +220,7 @@ pub struct Layer {
     pub liquid: Option<usize>,
 }
 
-const PLAIN: Layer = Layer {
+pub(crate) const PLAIN: Layer = Layer {
     name: "",
     cover: None,
     ranges: &[],
@@ -590,10 +590,15 @@ pub const LAYERS: &[Layer] = &[
 
 /// The amount of every cover at a place, each from 0 to its `most`.
 pub fn amounts(c: Climate, height: f32, steep: f32) -> Vec<f32> {
+    amounts_of(LAYERS, c, height, steep)
+}
+
+/// The same for any table of covers.
+pub fn amounts_of(layers: &[Layer], c: Climate, height: f32, steep: f32) -> Vec<f32> {
     let at = [
         c.warmth, c.rain, c.strange, c.crystal, c.pocket, c.kind, height, steep,
     ];
-    LAYERS
+    layers
         .iter()
         .map(|l| {
             l.ranges
@@ -640,7 +645,12 @@ pub fn liquids(c: Climate, height: f32, steep: f32) -> Vec<&'static str> {
 /// spread in patches get no band. The drawing code shares the ground out by
 /// the same steps (`land_color` in `planet.wgsl`); the two must stay alike.
 pub fn bands(amounts: &[f32]) -> Vec<(f32, f32)> {
-    let (low, high) = seated();
+    bands_of(LAYERS, amounts)
+}
+
+/// The same for any table of covers.
+pub fn bands_of(layers: &[Layer], amounts: &[f32]) -> Vec<(f32, f32)> {
+    let (low, high) = seated_of(layers);
     let total: f32 = low.iter().chain(&high).map(|i| amounts[*i]).sum();
     let fit = 1.0 / total.max(1.0);
     let mut bands = vec![(0.0, 0.0); amounts.len()];
@@ -730,11 +740,16 @@ pub fn lie_of_the_land(place: Vec3) -> f32 {
 /// bands of the lie of the land: those seated low, from the lowest up; and
 /// those seated high, from the highest down.
 pub fn seated() -> (Vec<usize>, Vec<usize>) {
-    let mut rows: Vec<usize> = (0..LAYERS.len())
-        .filter(|i| LAYERS[*i].spread == Spread::Patches)
+    seated_of(LAYERS)
+}
+
+/// The same for any table of covers.
+pub fn seated_of(layers: &[Layer]) -> (Vec<usize>, Vec<usize>) {
+    let mut rows: Vec<usize> = (0..layers.len())
+        .filter(|i| layers[*i].spread == Spread::Patches)
         .collect();
-    rows.sort_by(|a, b| LAYERS[*a].seat.total_cmp(&LAYERS[*b].seat));
-    let high = rows.split_off(rows.partition_point(|i| LAYERS[*i].seat < 0.5));
+    rows.sort_by(|a, b| layers[*a].seat.total_cmp(&layers[*b].seat));
+    let high = rows.split_off(rows.partition_point(|i| layers[*i].seat < 0.5));
     (rows, high.into_iter().rev().collect())
 }
 
@@ -752,9 +767,14 @@ fn ink(i: Ink) -> String {
 /// The table as text for the drawing code, which is put in front of
 /// `planet.wgsl`. The types it uses are declared there.
 pub fn shader_table() -> String {
+    shader_table_of(LAYERS)
+}
+
+/// The same for any table of covers.
+pub fn shader_table_of(table: &[Layer]) -> String {
     let mut ranges = Vec::new();
     let mut layers = Vec::new();
-    for l in LAYERS {
+    for l in table {
         let first = ranges.len();
         for r in l.ranges {
             ranges.push(format!(
@@ -800,7 +820,7 @@ pub fn shader_table() -> String {
             format!("    array<vec3f, 5>({}),", c.join(", "))
         })
         .collect();
-    let (low, high) = seated();
+    let (low, high) = seated_of(table);
     let list = |rows: &[usize]| {
         let rows: Vec<String> = rows.iter().map(|i| format!("{i}u")).collect();
         format!("array<u32, {}>({})", rows.len(), rows.join(", "))
@@ -836,9 +856,14 @@ pub fn shader_table() -> String {
 /// out row by row, with the numbers in them: first the amounts, then the seats.
 /// The same sums stand as loops in `planet.wgsl`, between the same marks.
 pub fn shader_sums() -> (String, String) {
+    shader_sums_of(LAYERS)
+}
+
+/// The same for any table of covers.
+pub fn shader_sums_of(layers: &[Layer]) -> (String, String) {
     let mut amounts = String::new();
     let mut wooded = "0.0".to_string();
-    for (i, l) in LAYERS.iter().enumerate() {
+    for (i, l) in layers.iter().enumerate() {
         let mut product = format!("{:?}", l.most);
         for r in l.ranges {
             let x = format!("at[{}]", r.axis as u32);
@@ -856,10 +881,10 @@ pub fn shader_sums() -> (String, String) {
         }
     }
     amounts += &format!("    var wooded = {wooded};\n");
-    let (low, high) = seated();
+    let (low, high) = seated_of(layers);
     let mut seats = "    var last_edge = 0.0;\n".to_string();
     for i in low {
-        let edge = LAYERS[i].edge;
+        let edge = layers[i].edge;
         seats += &format!(
             "    starts[{i}] = edge_low;
     if (amounts[{i}] >= 0.002) {{
@@ -877,7 +902,7 @@ pub fn shader_sums() -> (String, String) {
     }
     seats += "    var edge_high = 1.0;\n    last = 99u;\n";
     for i in high {
-        let edge = LAYERS[i].edge;
+        let edge = layers[i].edge;
         seats += &format!(
             "    starts[{i}] = edge_high;
     if (amounts[{i}] >= 0.002) {{

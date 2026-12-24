@@ -7,6 +7,7 @@ mod mesh;
 mod overlay;
 mod planet;
 mod renderer;
+mod sea;
 mod target;
 mod timing;
 mod ways;
@@ -21,6 +22,7 @@ pub use planet::{
     PlantInstance, PlantShapes, RubbleView, SeaWave, Skip, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};
+pub use sea::{SeaShapes, UnderView};
 pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;
 

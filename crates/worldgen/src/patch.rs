@@ -35,6 +35,8 @@ pub struct PatchData {
     /// What stands on it, if its ground is fine enough to carry plants;
     /// sorted by shape. See `flora.rs`.
     pub plants: Vec<crate::flora::Plant>,
+    /// What lives on it, where it lies under the sea. See `sea/place.rs`.
+    pub life: Vec<crate::flora::Plant>,
 }
 
 /// Ground worked out in full precision, before it is stored.
@@ -110,6 +112,7 @@ impl PatchData {
             }
         }
         let plants = crate::flora::stand(planet.seed, planet.radius, id, center, &points);
+        let life = crate::sea::place::stand(planet.seed, planet.radius, id, center, &points);
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {
             for k in 0..=N {
@@ -124,6 +127,7 @@ impl PatchData {
             center,
             points,
             plants,
+            life,
         }
     }
 
