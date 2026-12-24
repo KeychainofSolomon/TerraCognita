@@ -1454,7 +1454,9 @@ fn triangles(parts: &[Solid]) -> usize {
 /// origin: all of it if that fits into its budget of triangles, else with
 /// less detail, the least telling taken away first.
 fn build(f: &Frame, plain: bool) -> Vec<Solid> {
-    let budget = if plain { 200 } else { 680 };
+    // Near, a body may have two thousand faces: fifty such in view are a
+    // hundred thousand, which is little. Far off, a fifth of that.
+    let budget = if plain { 400 } else { 2000 };
     let mut d = Detail {
         sides: if plain {
             f.corners().min(5)
@@ -1491,11 +1493,11 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
         );
         let had = b.drawn;
         if triangles(&b.out) <= budget {
-            return b.out;
+            return clear(b.out);
         }
         if d.orders == 0 && d.sides <= 6 && d.every > had {
             if !d.eyes {
-                return b.out;
+                return clear(b.out);
             }
             d.eyes = false;
             continue;
@@ -1544,7 +1546,7 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
         1.0,
         0,
     );
-    b.out
+    clear(b.out)
 }
 
 /// Grows the body of a frame into `m`: one unit tall, or one unit long if
@@ -1681,6 +1683,37 @@ pub(super) fn grow(
     extent
 }
 
+/// No outgrowth runs through a trunk. Once it has left the trunk it grew
+/// from, an outgrowth that would pass into a trunk again, its own or a
+/// bud's, ends there instead, in a point. This is asked once of every
+/// outgrowth, in place of a rule for each way it can happen. A cup's
+/// hollow is not its flesh, and is left free.
+fn clear(mut parts: Vec<Solid>) -> Vec<Solid> {
+    let trunks: Vec<Vec<Row>> = parts
+        .iter()
+        .filter(|p| !p.limb && !p.open)
+        .map(|p| p.rows.clone())
+        .collect();
+    for part in parts
+        .iter_mut()
+        .filter(|p| p.limb && !p.eye && p.moves.is_none() && p.rows.len() > 4)
+    {
+        // The first three rows are its root, its flare and its first
+        // stretch: those lie in and at the trunk as they should.
+        let enters = (3..part.rows.len()).find(|k| {
+            let r = part.rows[*k];
+            let deep = 0.5 * r.w.max(r.h) + 0.15 * part.rows[1].w.max(part.rows[1].h);
+            trunks.iter().any(|t| far_from(t, r.at) < -deep)
+        });
+        if let Some(k) = enters {
+            part.rows.truncate(k);
+            let last = part.rows.len() - 1;
+            (part.rows[last].w, part.rows[last].h) = (0.0, 0.0);
+        }
+    }
+    parts
+}
+
 /// A trial switch: whether bodies are grown with one skin. Off in the game.
 pub static ONE_SKIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -1689,9 +1722,9 @@ pub static CELLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsiz
 
 /// How far `p` is from the skin of a solid, in metres: below 0 inside it.
 /// Each stretch between two rows is a cone with a cut that is an ellipse.
-fn far_from(part: &Solid, p: Vec3) -> f32 {
+fn far_from(rows: &[Row], p: Vec3) -> f32 {
     let mut least = f32::MAX;
-    for pair in part.rows.windows(2) {
+    for pair in rows.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let along = b.at - a.at;
         let t = ((p - a.at).dot(along) / along.length_squared().max(1e-12)).clamp(0.0, 1.0);
@@ -1737,7 +1770,7 @@ fn meld(
     let value = |p: Vec3| {
         // The least, rounded where two are near: they join with a fillet.
         parts.iter().fold(f32::MAX, |d, part| {
-            let e = far_from(part, p);
+            let e = far_from(&part.rows, p);
             let h = (0.5 + 0.5 * (e - d) / soft).clamp(0.0, 1.0);
             e + (d - e) * h - soft * h * (1.0 - h)
         })

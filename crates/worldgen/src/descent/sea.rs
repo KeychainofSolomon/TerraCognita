@@ -2404,7 +2404,7 @@ mod tests {
                     grown.simple.triangles.len() / 3,
                 );
                 assert!(
-                    full > 8 && full <= 720 && simple <= 240,
+                    full > 8 && full <= 2100 && simple <= 460,
                     "{}: {full} and {simple} triangles",
                     b.c.describe()
                 );
