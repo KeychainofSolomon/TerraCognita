@@ -32,6 +32,7 @@ pub mod dwellers;
 pub mod limbs;
 pub mod medusa;
 pub mod place;
+pub mod senses;
 pub mod skins;
 
 /// Metres down to which wind and waves keep the water mixed, so that it is
