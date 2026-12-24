@@ -216,6 +216,22 @@ impl Senses {
         })
     }
 
+    /// No door runs ahead of what stands behind it. `nerve` is how much
+    /// the body has of what carries a signal and answers it, from 0 to 1:
+    /// its wind. Taste, smell and touch need none: a sponge has them. Light
+    /// and dark can be told by bare skin, and so can a stir in the water;
+    /// but a picture has to be read, and so has a sound, and to keep
+    /// either in mind takes more still. Sharp sight is only for a body
+    /// with a head.
+    pub fn within(mut self, nerve: f32) -> Senses {
+        let n = (nerve / 0.7).clamp(0.0, 1.0);
+        let most = [0.15 + 0.85 * n, 0.2 + 0.8 * n, 1.0, 1.0, 1.0, n];
+        for (keen, most) in self.keen.iter_mut().zip(most) {
+            *keen = keen.min(most);
+        }
+        self
+    }
+
     /// What the doors cost to keep. An eye is dear, and dearer the keener;
     /// the body's sense comes nearly free with having a skin.
     pub fn cost(&self) -> f32 {

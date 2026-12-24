@@ -66,6 +66,7 @@ use crate::sea::frame::{Allow, Frame, Ring, Worth};
 use crate::sea::heat::Ages;
 use crate::sea::inside::Inside;
 use crate::sea::pigment::{self, Bands, Pigments};
+use crate::sea::senses::{self, Door, Senses};
 use crate::sea::skins::{Skin, Traits};
 use crate::sea::{cloudy, daylight, warmth};
 use crate::seed::mix;
@@ -178,6 +179,8 @@ pub struct Creature {
     pub turns: u32,
     /// What colours it: see `sea::pigment`.
     pub pig: Pigments,
+    /// Its six doors: see `sea::senses`. A weed has none.
+    pub senses: Senses,
 }
 
 #[derive(Clone, Debug)]
@@ -281,6 +284,9 @@ struct Site {
     /// Food here that poison keeps from a mouth not used to it: of weeds,
     /// and of prey.
     kept: (f32, f32),
+    /// How keen the eyes are of those that hunt here: colour counts only
+    /// by who looks.
+    sees: f32,
 }
 
 /// From 0 to 1 as `t` goes from 0 to 1, without a corner. Nothing that a
@@ -841,6 +847,8 @@ fn life(c: &Creature, world: &World) -> Life {
         cost: 0.10
             + size
             + c.inside.cost()
+            // Doors cost upkeep whether they are used or not.
+            + 0.3 * c.senses.cost()
             // To be used to poison is upkeep: it is broken down or walled off.
             + 0.06 * c.used
             + if d.glow == Glow::None { 0.0 } else { 0.04 }
@@ -1000,6 +1008,14 @@ impl Sea {
             } else {
                 Pigments::FIRST
             },
+            senses: if weed {
+                Senses {
+                    keen: [0.0; 6],
+                    feels: [0.0; 4],
+                }
+            } else {
+                Senses::FIRST
+            },
         };
         let mut c = c;
         paint(&mut c);
@@ -1156,6 +1172,9 @@ impl Sea {
         // beyond a few metres. What rises above the water gains nothing by
         // it: it lies on top.
         let up = (l.h.min(s.floor) / 0.1).max(0.1).powf(0.16).min(1.7);
+        // Its doors, and whether there is light enough to see by.
+        let keen = |door: Door| c.senses.keen[door as usize];
+        let bright = ease(light * 4.0);
         let warm_enough = ((t - 16.0) / 4.0).clamp(0.0, 1.0);
         let bleached = 1.0 - 0.85 * ease((t - 29.5) / 2.0);
         // What it holds out to comb the water with, against its bulk. A
@@ -1221,7 +1240,14 @@ impl Sea {
                 0.9 * graze / (graze + 0.5 + s.grazers) * walks
             }
             Way::Hunt => {
-                let prey = s.prey + c.used * s.kept.1;
+                // With eyes it finds more where there is light; by smell
+                // and by the stir of the water, anywhere.
+                let finds = 1.0
+                    + 0.35 * keen(Door::Eye) * bright
+                    + 0.2 * keen(Door::Nose)
+                    + 0.1 * keen(Door::Ear)
+                    + 0.1 * keen(Door::Body);
+                let prey = (s.prey + c.used * s.kept.1) * finds;
                 // Seizing drifting food as well, a little.
                 (0.95 * prey / (prey + 0.5 + s.hunters) * (0.6 + 0.6 * c.chem.sting) * seizes
                     / 0.85
@@ -1359,6 +1385,13 @@ impl Sea {
             // Poison guards the less, the more used to it those are that
             // eat here.
             * (1.0 - keeps_off(&carried(c), if c.weed { s.used.0 } else { s.used.1 }))
+            // What sees or feels a hunter coming is taken less often, as
+            // far as it can answer: draw in, let go, flee. That is wind.
+            * (1.0
+                - (0.35 * keen(Door::Eye) * bright
+                    + 0.2 * keen(Door::Ear)
+                    + 0.15 * keen(Door::Body))
+                    * (0.3 + 0.7 * l.ins.wind))
             // What hunts from the sea does not reach it while it lies dry.
             * (1.0 - 0.8 * s.out)
             * alarm
@@ -1378,7 +1411,8 @@ impl Sea {
                 // On the ground clear flesh hides little: its gut and its
                 // shadow lie under it.
                 let clear = if l.swims { l.clear } else { 0.3 * l.clear };
-                0.4 + 1.2 * pigment::seen(l.throws, clear, day, lamps, behind)
+                // And only as far as those that hunt here have eyes.
+                1.0 + (1.2 * pigment::seen(l.throws, clear, day, lamps, behind) - 0.6) * s.sees
             };
         let grown = if r > 0.0 { r * (1.0 - crowd) } else { r };
         grown - 0.03 - eaten - lost
@@ -1406,6 +1440,7 @@ impl Sea {
             // How used to poison the eaters here are, and what poison alone
             // keeps from them.
             let (mut used, mut kept) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
+            let mut sees = 0.0f32;
             // What the weeds and the prey here hand on to who eats them.
             let (mut weeds_bring, mut prey_brings) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
             // What grows on the ground colours it.
@@ -1446,6 +1481,11 @@ impl Sea {
                         grazers += if w == Way::Graze { a } else { 0.0 };
                         used.0 += if w == Way::Graze { a * c.used } else { 0.0 };
                         used.1 += if w == Way::Hunt { a * c.used } else { 0.0 };
+                        sees += if w == Way::Hunt {
+                            a * c.senses.keen[Door::Eye as usize]
+                        } else {
+                            0.0
+                        };
                         prey += worth;
                         kept.1 += if w == Way::Hunt { 0.3 * locked } else { locked };
                         prey_brings.0 += worth * c.pig.held(c.fed.0);
@@ -1489,6 +1529,7 @@ impl Sea {
                 out: self.out(x),
                 used: (used.0 / grazers.max(1e-6), used.1 / hunters.max(1e-6)),
                 kept,
+                sees: sees / hunters.max(1e-6),
                 back: {
                     let share = 0.7 * cover.min(1.0);
                     [0, 1, 2].map(|k| {
@@ -1701,6 +1742,13 @@ impl Sea {
             old.slide(&mut roll, SLIDE, &allow)
         };
         frame.hard = if hard { c.inside.earth } else { 0.0 };
+        // Its doors: each a little more or less keen; one that is shut
+        // opens seldom, and only a crack.
+        if !weed {
+            let mut roll = || dice.roll();
+            c.senses = senses::child(&c.senses, &mut roll).within(c.inside.worth().wind);
+        }
+        frame.eye = c.senses.keen[Door::Eye as usize];
         let size_step = (frame.long / old.long).ln();
         let b = &mut c.body;
         b.frame = Some(frame);
@@ -2143,6 +2191,17 @@ impl Creature {
             &carried(self),
         );
         format!("{}; {}", f.eaten(), f.touched())
+    }
+
+    /// Its eyes, in words: the four steps of sight, read off how keen.
+    pub fn sight(&self) -> &'static str {
+        match self.senses.keen[Door::Eye as usize] {
+            k if k <= 0.0 => "no eyes",
+            k if k < 0.15 => "a patch of skin that tells light from dark",
+            k if k < 0.4 => "cups that tell where light comes from",
+            k if k < 0.7 => "eyes that see shapes",
+            _ => "eyes that see sharply",
+        }
     }
 
     /// Its inside, in words.
@@ -2640,6 +2699,7 @@ mod tests {
                 out: 0.0,
                 used: (0.0, 0.0),
                 kept: (0.0, 0.0),
+                sees: 1.0,
                 back: pigment::GROUND,
             };
             (
@@ -2703,6 +2763,7 @@ mod tests {
             out: 0.0,
             used: (0.0, 0.0),
             kept: (0.0, 0.0),
+            sees: 1.0,
             back: pigment::GROUND,
         };
         let at_home = |from: &Creature, x: usize, pig: Pigments| {
@@ -2857,6 +2918,7 @@ mod tests {
             out: 0.0,
             used: (0.0, 0.0),
             kept: (0.0, 0.0),
+            sees: 1.0,
             back: pigment::GROUND,
         };
         // A body too large for cracks, at home here.
@@ -2966,6 +3028,7 @@ mod tests {
             out,
             used: (0.0, 0.0),
             kept: (0.0, 0.0),
+            sees: 1.0,
         };
         // A weed too large for cracks, at home in this water.
         let mut bare = sea
@@ -3053,6 +3116,145 @@ mod tests {
                     grown_to(&w, FRONT)
                 );
             }
+        }
+    }
+
+    /// A door pays only where there is something for it: an eye in the
+    /// light, where much hunts, on a body that can answer; in the dark it
+    /// is a cost. An ear pays in the dark as well.
+    #[test]
+    fn a_door_pays_where_there_is_something_for_it() {
+        // Much hunted: a door is weighed against its upkeep.
+        const HUNTED: f32 = 3.0;
+        let sea = run(1, 600);
+        let x = SITES / 2;
+        let site = |sun: f32, hunters: f32| Site {
+            floor: 5.0,
+            room: 1.0,
+            ice: 0.0,
+            sun,
+            swing: 2.0,
+            wave: 0.0,
+            drifting: 0.5,
+            cloud: 0.2,
+            falls: 0.5,
+            mud: 0.3,
+            graze: 0.5,
+            prey: 0.0,
+            grazers: 0.0,
+            hunters,
+            on: [0.0; 8],
+            on_low: [0.0; 8],
+            afloat: [0.0; 8],
+            back: pigment::GROUND,
+            out: 0.0,
+            used: (0.0, 0.0),
+            kept: (0.0, 0.0),
+            sees: 1.0,
+        };
+        let mut blind = sea
+            .alive
+            .iter()
+            .find(|b| !b.c.weed)
+            .expect("an animal")
+            .c
+            .clone();
+        blind.warm = sea.water(x, 5.0);
+        blind.deep = 5f32.ln();
+        blind.senses.keen = [0.0, 0.0, 0.0, 0.3, 0.3, 0.0];
+        // One that can answer what it sees, and one that cannot.
+        let mut still = blind.clone();
+        still.inside = Inside::FIRST;
+        blind.inside = Inside {
+            earth: 0.3,
+            water: 0.6,
+            fire: 0.6,
+            wind: 0.6,
+        };
+        let with = |c: &Creature, door: Door| {
+            let mut c = c.clone();
+            c.senses.keen[door as usize] = 0.5;
+            c
+        };
+        let earns = |c: &Creature, sun: f32, hunters: f32| {
+            sea.earns(c, &life(c, &sea.world), x, &site(sun, hunters), 1.0, 1.0)
+        };
+        let pays = |c: &Creature, sun: f32, hunters: f32| {
+            earns(c, sun, hunters) - earns(&blind, sun, hunters)
+        };
+        let (eyed, hearing) = (with(&blind, Door::Eye), with(&blind, Door::Ear));
+        let rooted = earns(&with(&still, Door::Eye), 1.0, HUNTED) - earns(&still, 1.0, HUNTED);
+        println!(
+            "an eye: {:+.4} hunted in the light, {:+.4} hunted in the dark, {:+.4} in the light with nothing hunting, {rooted:+.4} on a body that cannot answer; an ear: {:+.4} hunted in the dark",
+            pays(&eyed, 1.0, HUNTED),
+            pays(&eyed, 0.0, HUNTED),
+            pays(&eyed, 1.0, 0.0),
+            pays(&hearing, 0.0, HUNTED),
+        );
+        assert!(rooted < pays(&eyed, 1.0, HUNTED));
+        assert!(pays(&eyed, 1.0, HUNTED) > 0.0);
+        assert!(pays(&eyed, 0.0, HUNTED) < 0.0);
+        assert!(pays(&eyed, 1.0, 0.0) < 0.0);
+        assert!(pays(&hearing, 0.0, HUNTED) > 0.0);
+        // No door runs ahead of the nerves behind it.
+        let keen = Senses {
+            keen: [1.0; 6],
+            feels: [0.0; 4],
+        };
+        let (none, some, all) = (keen.within(0.0), keen.within(0.3), keen.within(1.0));
+        assert!(none.keen[0] <= 0.15 && none.keen[5] == 0.0 && none.keen[3] == 1.0);
+        assert!(some.keen[0] > none.keen[0] && some.keen[0] < 0.7);
+        assert!(all.keen == [1.0; 6]);
+    }
+
+    #[test]
+    #[ignore = "a look, not a check"]
+    fn who_senses() {
+        for seed in 1..=5 {
+            let sea = run(seed, 10_000);
+            let animals: Vec<_> = sea.alive.iter().filter(|b| !b.c.weed).collect();
+            let mean = |door: Door, deep: bool| {
+                let of: Vec<f32> = animals
+                    .iter()
+                    .filter(|b| (b.c.deep > 150f32.ln()) == deep)
+                    .map(|b| b.c.senses.keen[door as usize])
+                    .collect();
+                (of.iter().sum::<f32>() / of.len().max(1) as f32, of.len())
+            };
+            let (lit, n) = mean(Door::Eye, false);
+            let (dark, m) = mean(Door::Eye, true);
+            let cups = animals
+                .iter()
+                .filter(|b| b.c.senses.keen[0] >= 0.15)
+                .count();
+            let sharp: Vec<_> = animals
+                .iter()
+                .filter(|b| b.c.senses.keen[0] >= 0.7)
+                .collect();
+            let wind = animals.iter().map(|b| b.c.inside.worth().wind).sum::<f32>()
+                / animals.len().max(1) as f32;
+            println!(
+                "    sharp eyes: {}, of them with a head {}; mean wind {wind:.2}; first sharp-eyed: {:?}",
+                sharp.len(),
+                sharp.iter().filter(|b| b.c.has & FRONT != 0).count(),
+                sharp
+                    .first()
+                    .map(|b| (b.c.describe(), b.c.inside.worth().wind)),
+            );
+            let keenest = animals
+                .iter()
+                .map(|b| b.c.senses.keen[0])
+                .fold(0.0f32, f32::max);
+            println!(
+                "seed {seed}: eye {lit:.2} above 150 m ({n}), {dark:.2} below ({m}); {cups} with eyes to draw, keenest {keenest:.2}; ear {:.2}/{:.2} nose {:.2}/{:.2} tongue {:.2} body {:.2} mind {:.2}",
+                mean(Door::Ear, false).0,
+                mean(Door::Ear, true).0,
+                mean(Door::Nose, false).0,
+                mean(Door::Nose, true).0,
+                (mean(Door::Tongue, false).0 + mean(Door::Tongue, true).0) / 2.0,
+                (mean(Door::Body, false).0 + mean(Door::Body, true).0) / 2.0,
+                (mean(Door::Mind, false).0 + mean(Door::Mind, true).0) / 2.0,
+            );
         }
     }
 

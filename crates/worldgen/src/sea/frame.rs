@@ -139,6 +139,10 @@ pub struct Frame {
     /// How much of it is hard: shell, plates, lime. From 0 to 1. Hard
     /// things do not sway.
     pub hard: f32,
+    /// How keen its eyes are, from 0, none, to 1. Not a measure that
+    /// slides here: the body's senses say it. Where eyes sit follows from
+    /// the build.
+    pub eye: f32,
 }
 
 /// What a line may do with its frame. A line's inventions widen this; what
@@ -244,6 +248,7 @@ impl Frame {
         plane: 0.0,
         hollow: 0.0,
         hard: 0.0,
+        eye: 0.0,
     };
 
     /// Half the width of the trunk at a place along it, as a share of the
@@ -697,6 +702,8 @@ struct Solid {
     limb: bool,
     /// Of horn, lime or glass.
     hard: bool,
+    /// An eye: dark, and smooth.
+    eye: bool,
 }
 
 /// The two directions across a part that runs `along`, the first as near
@@ -723,6 +730,8 @@ struct Detail {
     every: usize,
     orders: u8,
     limbs_on_all: bool,
+    /// Eyes are small: from afar they are not drawn.
+    eyes: bool,
 }
 
 struct Builder<'a> {
@@ -995,6 +1004,7 @@ impl Builder<'_> {
                             open: false,
                             limb: true,
                             hard: false,
+                            eye: false,
                         });
                     }
                 }
@@ -1014,7 +1024,65 @@ impl Builder<'_> {
             open: false,
             limb: true,
             hard,
+            eye: false,
         });
+    }
+
+    /// Its eyes, where the build puts them: an eye sits on what meets the
+    /// world. A body with two sides has a front, and a pair near it, up on
+    /// its back. A round body has no front, and a ring of them near its
+    /// top or around its rim. See `docs/research/eyes-and-mouths.md`.
+    fn eyes(&mut self, rows: &[Row]) {
+        let f = *self.f;
+        let two = f.around == 2;
+        let n = if two {
+            2
+        } else {
+            usize::from(f.around.max(1)).clamp(4, 8)
+        };
+        let t = if f.hollow > 0.3 {
+            0.97
+        } else if two {
+            0.86
+        } else {
+            0.8
+        };
+        let row = Self::row_at(rows, t);
+        let back = if row.up.y >= 0.0 { row.up } else { -row.up };
+        for k in 0..n {
+            let out = if two {
+                (row.right * if k == 0 { 0.8 } else { -0.8 } + back * 0.6).normalize_or(back)
+            } else {
+                let a = TAU * (k as f32 + 0.25) / n as f32;
+                row.right * a.cos() + row.up * a.sin()
+            };
+            let within = 1.0
+                / ((out.dot(row.right) / row.w.max(1e-5)).powi(2)
+                    + (out.dot(row.up) / row.h.max(1e-5)).powi(2))
+                .sqrt()
+                .max(1e-5);
+            // The keener, the larger: a keen eye is a wide one.
+            let size = (row.w.max(row.h) * (0.08 + 0.14 * f.eye)).min(0.3 * within);
+            let at = row.at + out * within * 0.9;
+            let (right, up) = across(out, row.along);
+            let ring = |t: f32, by: f32, w: f32| Row {
+                t,
+                at: at + out * (size * by),
+                along: out,
+                right,
+                up,
+                w,
+                h: w,
+            };
+            self.out.push(Solid {
+                rows: vec![ring(0.0, -0.4, size), ring(1.0, 0.7, 0.5 * size)],
+                sides: 4,
+                open: false,
+                limb: true,
+                hard: false,
+                eye: true,
+            });
+        }
     }
 
     fn limbs(&mut self, rows: &[Row], long: f32) {
@@ -1084,6 +1152,11 @@ impl Builder<'_> {
         if last || self.d.limbs_on_all {
             self.limbs(&rows, f.long * long);
         }
+        // Sight that is still in the skin shows as nothing: an eye is
+        // drawn from the cup onwards.
+        if order == 0 && self.d.eyes && f.eye >= 0.15 {
+            self.eyes(&rows);
+        }
         let end = rows[rows.len() - 1];
         // The widest place near the end: a bud is rooted within it.
         let root = Self::row_at(&rows, 0.85);
@@ -1093,6 +1166,7 @@ impl Builder<'_> {
             open: f.hollow > 0.3,
             limb: false,
             hard: f.hard > 0.5,
+            eye: false,
         });
         if last {
             return;
@@ -1168,6 +1242,7 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
             0
         },
         limbs_on_all: !plain,
+        eyes: !plain,
     };
     let lean = f.stands.clamp(-1.0, 1.0) * PI * 0.5;
     for _ in 0..80 {
@@ -1186,8 +1261,15 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
             0,
         );
         let had = b.drawn;
-        if triangles(&b.out) <= budget || (d.orders == 0 && d.sides <= 4 && d.every > had) {
+        if triangles(&b.out) <= budget {
             return b.out;
+        }
+        if d.orders == 0 && d.sides <= 4 && d.every > had {
+            if !d.eyes {
+                return b.out;
+            }
+            d.eyes = false;
+            continue;
         }
         if d.feathers {
             d.feathers = false;
@@ -1214,6 +1296,7 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
         d: Detail {
             every: usize::MAX,
             orders: 0,
+            eyes: false,
             ..d
         },
         out: Vec::new(),
@@ -1294,6 +1377,13 @@ pub(super) fn grow(
     let stone = blend(d.tip, [0.42, 0.39, 0.31], 0.7);
     let point = stone.map(|c| c * 0.55);
     for part in parts.iter().filter(|p| p.limb) {
+        if part.eye {
+            // Dark, smooth, and still.
+            m.wear(Skin::ALL[0], Skin::ALL[0].usual());
+            let dark = ([0.012, 0.012, 0.018], [0.07, 0.07, 0.10]);
+            sweep(m, part, if swims { AFLOAT } else { 0.0 }, dark, &to, scale);
+            continue;
+        }
         // Only what is thin as a blade may have holes.
         let thin = part.rows.iter().all(|r| r.h < 0.3 * r.w);
         let (skin, traits) = if thin {

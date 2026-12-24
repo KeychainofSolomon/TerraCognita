@@ -12,7 +12,7 @@ Nothing here stands alone. Each layer reads only the layers above it, and each r
 |---|---|---|---|
 | **1. The world** | Its pull, its sun and the sun's age, its tilt, its ages of warmth and cold | Nothing | Built: `World` in the sea lab, `sea::heat::Ages`, `heavens::sun` |
 | **2. The place** | Light at a depth, warmth and its swing through the year, waves, the weight of the water, how much drifts and falls, how much air the water holds, ice | The world | Built in the lab's strip. In the world itself only the year's mean warmth is read |
-| **3. The body** | Three things together: its **frame** (what is seen), its **inside** (the four elements, not seen), its **doors** (the six senses) | Nothing: these are what is inherited | Frame built. Doors built but not yet on the lab's creatures. Inside: a plan, section 3 |
+| **3. The body** | Three things together: its **frame** (what is seen), its **inside** (the four elements, not seen), its **doors** (the six senses) | Nothing: these are what is inherited | Frame built. Inside built. Doors on the lab's creatures since 24 December: eye, ear, nose and body earn, tongue and mind do not yet; eyes are drawn; a mouth is not yet a place (`docs/research/eyes-and-mouths.md`) |
 | **4. What the body can do** | Stand, breathe, feed, move, strike, withstand, sense. Each is reckoned from layer 3 and layer 2 by physics | Body, place | Standing, breathing, feeding, withstanding waves: built. Moving, striking, sensing: plans, sections 4 to 6 |
 | **5. How it lives** | Its way of feeding; who eats whom | What bodies can do | Built, coarsely: seven ways and a sum of who hunts and who is hunted. Section 6 makes it one chain |
 | **6. Descent** | The three paces: a line slides, a line parts, something new begins slight | How it lives | Built |
@@ -53,7 +53,7 @@ The framework is taken as it stands: a body is earth, water, fire and wind, with
 
 **What is seen of the inside:** skin or hide (earth at the surface: its pattern is `pattern.rs`), eyes and other doors of the senses, glands that open outwards (venom, slime, ink, light), and what the body does. Nothing else.
 
-**The six doors** stay as they are in `sea/senses.rs`: eye, ear, nose, tongue, body, mind. A door is a part of the body like any other; what it is worth follows from the place (an eye in the dark is worth nothing). They are to be put on the lab's creatures in the same step as the elements.
+**The six doors** stay as they are in `sea/senses.rs`: eye, ear, nose, tongue, body, mind. A door is a part of the body like any other; what it is worth follows from the place (an eye in the dark is worth nothing). They are on the lab's creatures, and none runs ahead of the inside: past sight in the skin, an eye is held back by the body's wind (`Senses::within`). Sight in the skin is the eye door at its faintest; a tremble of the water felt on the skin is the body door, and from far it is the ear's: no seventh sense.
 
 **What this replaces.** Today the lab has stand-ins for parts of this: `guard` (earth), a rule of thumb for how thick each grade of body may be (water), nothing for fire, flags for wind ("it moves", "it swims"). The inventions of today's list that are really grades of the inside (a front and a back, canals) become what they are: thresholds of the elements.
 
