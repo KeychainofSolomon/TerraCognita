@@ -60,3 +60,27 @@ Four of them guard the system:
 ## What the system still owes
 
 In `docs/game-plan.md`, 11.2a, and by line in `docs/working-together.md`.
+
+## Built worlds: shells and rings (begun 25 December 2026, on the branch `built-worlds`)
+
+The owner: "start working on the foundations for ring/shell world gravity". `crates/worldgen/src/built.rs` holds them. The rule above is unchanged: **a built world hands over a `Pull` for its ground like any other** (`Shell::pull`, `Ring::pull`), so nothing that stands, falls or flows there needs wiring or needs to know the ground was made. The page adds only what a built world does differently.
+
+| | A shell (`Shell`) | A ring (`Ring`) |
+|---|---|---|
+| Where the pull comes from | A heavy core. Above the air, a shell of less than no weight hides it from outside | Turning. What stands on the inner face is pressed against it |
+| Which way is down | To the centre | Away from the axle |
+| Away from the ground | Falls with the square of the distance, as on any world, up to the shell; outside the shell only what is left of core and shell together (`Shell::at`) | Falls off evenly to nothing at the axle (`Ring::at`) |
+| From afar | Weighs `Shell::seems`: this, not its ground pull, raises its tide and holds what orbits it | Weighs what its stuff weighs: not reckoned |
+| What is new to feel | Just outside the shell, a thing is pushed away if the shell hides more than all | A moving thing is pushed aside (`Ring::aside`); running with the turning one weighs more, against it less |
+| How far it is physics | Newton throughout, but for the shell's stuff, which has never been found | All known |
+
+For the green moon (`docs/astronomy.md`), with a shell 50 km up that hides nine tenths: 1.10 m/s² at the ground, 1.02 just under the shell, 0.10 just over it; a thing must leave the ground at 326 m/s to touch the shell.
+
+**Not built, and owed:**
+
+- No world is a shell or a ring yet. `Planet` has two kinds of land, plates and a moon's; a built one would be a third, or a mark on either.
+- `heavens.rs` gives a moon one mass for its tide and its month. A shell world's is `Shell::seems`, not what its ground pull would say. Not wired.
+- `Pull::felt` and `Pull::air` take the pull as that of a ball of mass. On a ring "up" is towards the axle and the air thins by `Ring::at`; neither is told this.
+- The drawing code (`gravity.wgsl`) knows nothing of either.
+- How much a shell hides is the owner's to say; a tenth is only the number in the test.
+- Not listed in `Pull::told`: these are rules of a kind of world, not of a pull.
