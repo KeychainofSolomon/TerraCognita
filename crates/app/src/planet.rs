@@ -117,6 +117,8 @@ pub struct PlanetWorld {
     /// The ash last worked out, with the place and the moment it was for:
     /// it changes slowly, and going back through past eruptions costs.
     ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
+    /// How the ground holds: where and when it was last asked, and the answer.
+    steady_kept: std::cell::RefCell<Option<(DVec3, f64, Asked, String)>>,
     /// The past weather last worked out, and the moment it was for.
     #[allow(clippy::type_complexity)]
     past_kept: std::cell::RefCell<Option<(f64, std::sync::Arc<Vec<tc_render::PastView>>)>>,
@@ -190,6 +192,20 @@ fn plant_shapes() -> PlantShapes {
         shapes.triangles.push(0);
     }
     shapes
+}
+
+/// How hard it rains or snows at a place, from 0 to 1, from the reach of the
+/// storms (the middle of each, how far it reaches as an angle, and its
+/// strength): the weather map as it is drawn is not asked. `rain` is the
+/// climate's: in deserts little of what falls reaches the ground.
+fn storm_rain(storms: impl Iterator<Item = (DVec3, f64, f64)>, up: DVec3, rain: f32) -> f64 {
+    let falls = storms
+        .map(|(center, reach, strength)| {
+            let within = 1.0 - up.angle_between(center) / reach;
+            strength * (within / 0.5).clamp(0.0, 1.0)
+        })
+        .fold(0.0, f64::max);
+    falls * f64::from(rain / 0.22).clamp(0.0, 1.0)
 }
 
 /// How warm the sea of a planet is at its surface, as a picture for drawing.
@@ -451,6 +467,7 @@ impl PlanetWorld {
             drifts: [DVec3::ZERO; 3],
             drifted: f64::NAN,
             ash_kept: std::cell::Cell::new(None),
+            steady_kept: std::cell::RefCell::new(None),
             past_kept: std::cell::RefCell::new(None),
             slots: HashMap::new(),
             plan: Plan::default(),
@@ -773,6 +790,7 @@ impl PlanetWorld {
         self.waves = WaveField::new(seed, self.gravity);
         self.swimming.take();
         self.ash_kept.set(None);
+        *self.steady_kept.borrow_mut() = None;
         self.past_kept.take();
         // The weather is this planet's: its seed, and what lies under it.
         self.weather = Weather::new(weather::Settings {
@@ -868,9 +886,12 @@ impl PlanetWorld {
             let full = flora::cells_across(self.planet.radius, p.id)
                 .is_some_and(|cells| cells <= flora::FULL_WITHIN);
             let life: Vec<(u16, PlantInstance)> = p.life.iter().map(sea_instance).collect();
-            let slot =
-                self.renderer
-                    .add_patch(gpu, WorldPos(p.center), &vertices, &plants, &life, full);
+            let ground = tc_render::PatchGround {
+                center: WorldPos(p.center),
+                vertices: &vertices,
+                triangles: p.triangles.as_deref(),
+            };
+            let slot = self.renderer.add_patch(gpu, ground, &plants, &life, full);
             // Ground made anew takes the place of what stood there.
             if let Some(old) = self.slots.insert(p.id, slot) {
                 self.renderer.remove_patch(old);
@@ -1280,22 +1301,17 @@ impl PlanetWorld {
                 .dot(up)
                 .clamp(0.0, 1.0);
         let storms = self.weather.storms(self.clock);
-        // Whether it rains now, from the storms' reach: the weather map as
-        // it is drawn is not asked here.
-        let raining = storms
-            .iter()
-            .map(|s| {
-                let within = 1.0 - up.angle_between(s.center) * self.planet.radius / s.radius;
-                s.strength * (within / 0.5).clamp(0.0, 1.0)
-            })
-            .fold(0.0, f64::max)
-            * f64::from(here.rain / 0.22).clamp(0.0, 1.0);
+        let reach = |s: &tc_worldgen::weather::Storm| s.radius / self.planet.radius;
+        let raining = storm_rain(
+            storms.iter().map(|s| (s.center, reach(s), s.strength)),
+            up,
+            here.rain,
+        );
         let site = tc_worldgen::lingers::Site {
             rain: f64::from(here.rain),
             raining,
             steep: ((slope - 0.05) / 0.15).clamp(0.0, 1.0),
-            // Plants grow by rain and warmth; none in frost.
-            growth: f64::from(here.rain) * (f64::from(here.warmth) / 15.0).clamp(0.0, 1.0),
+            growth: here.growth(),
             wind: self
                 .weather
                 .wind_at(up, &storms, 10.0, self.rough(up))
@@ -1584,6 +1600,86 @@ impl PlanetWorld {
         );
         *self.past_kept.borrow_mut() = Some((self.clock, past.clone()));
         (past, self.clock)
+    }
+
+    /// How firmly the ground at a place holds, and what weakens it: its
+    /// shape and stone, what grows on it, what has fallen on it in the last
+    /// weeks and what blows. Worked out afresh when one has moved a metre or
+    /// ten minutes of the world's time have passed.
+    pub fn ground_note(&self, pos: WorldPos) -> String {
+        use tc_worldgen::{lingers, steady};
+        let up = pos.0.normalize();
+        if let Some((at, when, asked, note)) = &*self.steady_kept.borrow()
+            && *asked == self.asked
+            && (self.clock - when).abs() < 600.0
+            && at.distance(up) * self.planet.radius < 1.0
+        {
+            return note.clone();
+        }
+        let height = self.true_height(up);
+        if height < self.tide(up) {
+            return String::new();
+        }
+        let shape = self.planet.shape(up);
+        let mut place = steady::Place {
+            lean: shape.lean,
+            hard: shape.hard,
+            face: shape.face,
+            growth: 0.0,
+            wet: 0.0,
+            snow: 0.0,
+            ash: 0.0,
+            wind: 0.0,
+        };
+        // The moons' weather is not known here, only their pull.
+        if self.moon.is_none() {
+            let here = tc_worldgen::biome::climate(
+                up.as_vec3(),
+                height.max(0.0) as f32,
+                self.planet.pull(),
+            );
+            // The warmth that the picture goes by, and what falls if it was
+            // asked for. A weather that was asked for has been so for as
+            // long as anyone remembers, as on the map of what has fallen.
+            let view = self.fall(pos);
+            let warmth = f64::from(view.warmth);
+            let asked = match self.asked {
+                Asked::AsItComes => None,
+                Asked::Rain | Asked::Thunderstorm | Asked::Snow => Some(1.0),
+                _ => Some(0.0),
+            };
+            let past = self.past_weather().0;
+            let fell = std::array::from_fn(|i| {
+                asked.unwrap_or_else(|| {
+                    let storms = past[i].storms.iter();
+                    let storms = storms.map(|s| {
+                        (
+                            s.center.as_dvec3(),
+                            f64::from(s.radius),
+                            f64::from(s.strength),
+                        )
+                    });
+                    storm_rain(storms, up, here.rain)
+                })
+            });
+            // One kind falls: snow about freezing and below, else rain. What
+            // fell when it was colder or warmer than now is not told apart.
+            if warmth < 0.75 {
+                let lies = lingers::left(&fell, lingers::melts_in(warmth));
+                place.snow = 1.0 - (-lies / lingers::SOAKS[1]).exp();
+            } else {
+                place.wet = lingers::soaked(&fell);
+            }
+            place.ash = f64::from(view.ash.1);
+            let storms = self.weather.storms(self.clock);
+            place.wind = self
+                .weather
+                .wind_at(up, &storms, 10.0, self.rough(up))
+                .length();
+        }
+        let note = steady::note(&place, self.planet.pull());
+        *self.steady_kept.borrow_mut() = Some((up, self.clock, self.asked, note.clone()));
+        note
     }
 
     /// Wind at a place, and the nearest storm, in words.

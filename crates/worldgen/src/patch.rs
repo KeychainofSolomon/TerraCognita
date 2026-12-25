@@ -34,6 +34,9 @@ pub struct PatchData {
     pub center: DVec3,
     /// Rows of `PATCH_CELLS + 1` points, then the skirt: a copy of each edge, lowered.
     pub points: Vec<SurfacePoint>,
+    /// Its triangles, if its ground bends so much that the shared list
+    /// (`PatchData::triangles`) would show teeth; laid out in the same way.
+    pub triangles: Option<Vec<u16>>,
     /// What stands on it, if its ground is fine enough to carry plants;
     /// sorted by shape. See `flora.rs`.
     pub plants: Vec<crate::flora::Plant>,
@@ -57,6 +60,17 @@ impl Ground {
             normal: planet.normal(direction, h),
             height: h.value,
         }
+    }
+
+    /// Which way to cut the square between four points, `a` and `c` at
+    /// opposite corners, `b` and `d` at the others: from `b` to `d`, rather
+    /// than from `a` to `c` as squares are cut where it hardly matters?
+    ///
+    /// The cut goes the way in which the ground bends least. So it runs
+    /// along the rim of a cliff or the crest of a ridge. Cut across it,
+    /// every square would leave a notch, and rims would be saws.
+    fn cut_across([a, b, c, d]: [Self; 4]) -> bool {
+        a.normal.distance(c.normal) > b.normal.distance(d.normal) + 0.06
     }
 
     fn between(a: Self, b: Self) -> Self {
@@ -84,22 +98,32 @@ impl PatchData {
                 .map(|direction| Ground::at(planet, direction, spacing * 2.0))
                 .collect()
         };
-        // Between its points the parent is flat, along the same diagonals as its triangles.
+        // Between its points the parent is flat, its squares cut as it cuts them itself.
         let parent_at = |i: u32, j: u32| {
             let at = |i: u32, j: u32| parent[(j / 2 * half + i / 2) as usize];
             match (i % 2, j % 2) {
                 (0, 0) => at(i, j),
                 (1, 0) => Ground::between(at(i - 1, j), at(i + 1, j)),
                 (0, 1) => Ground::between(at(i, j - 1), at(i, j + 1)),
-                _ => Ground::between(at(i - 1, j - 1), at(i + 1, j + 1)),
+                _ => {
+                    let (a, b) = (at(i - 1, j - 1), at(i + 1, j - 1));
+                    let (c, d) = (at(i + 1, j + 1), at(i - 1, j + 1));
+                    if Ground::cut_across([a, b, c, d]) {
+                        Ground::between(b, d)
+                    } else {
+                        Ground::between(a, c)
+                    }
+                }
             }
         };
 
         let mut points = Vec::with_capacity(((N + 1) * (N + 1)) as usize);
+        let mut grounds = Vec::with_capacity(points.capacity());
         for j in 0..=N {
             for i in 0..=N {
                 let towards = id.direction(i, j, N);
                 let own = Ground::at(planet, towards, spacing);
+                grounds.push(own);
                 let c = crate::biome::climate(towards.as_vec3(), 0.0, planet.pull());
                 let up = if id.level == 0 { own } else { parent_at(i, j) };
                 points.push(SurfacePoint {
@@ -131,6 +155,13 @@ impl PatchData {
                 });
             }
         }
+        let across = |i: u32, j: u32| {
+            let at = |i: u32, j: u32| grounds[(j * (N + 1) + i) as usize];
+            Ground::cut_across([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)])
+        };
+        let triangles = (0..N * N)
+            .any(|k| across(k % N, k / N))
+            .then(|| Self::cut(across));
         // Nothing grows without air, and this airless ground has no sea.
         // (It asks "is this a moon's ground?" where it means "is there air and
         // water here?": the green moon will need a better question.)
@@ -200,19 +231,31 @@ impl PatchData {
             id,
             center,
             points,
+            triangles,
             plants,
             life,
         }
     }
 
-    /// Corner numbers of every triangle, the same for all patches.
+    /// Corner numbers of every triangle, for all patches without their own.
     pub fn triangles() -> Vec<u16> {
+        Self::cut(|_, _| false)
+    }
+
+    /// Corner numbers of every triangle: first the squares of the ground,
+    /// then the curtains. `across` says which squares are cut the other way.
+    fn cut(across: impl Fn(u32, u32) -> bool) -> Vec<u16> {
         let row = PATCH_CELLS as u16 + 1;
         let mut out = Vec::with_capacity((PATCH_CELLS * PATCH_CELLS * 6) as usize);
         for j in 0..PATCH_CELLS as u16 {
             for i in 0..PATCH_CELLS as u16 {
                 let a = j * row + i;
-                out.extend([a, a + 1, a + row + 1, a, a + row + 1, a + row]);
+                let (b, c, d) = (a + 1, a + row + 1, a + row);
+                if across(i.into(), j.into()) {
+                    out.extend([a, b, d, b, c, d]);
+                } else {
+                    out.extend([a, b, c, a, c, d]);
+                }
             }
         }
         // Curtains face outwards, away from the patch.

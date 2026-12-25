@@ -102,6 +102,13 @@ pub struct Climate {
     pub crystal: f32,
 }
 
+impl Climate {
+    /// How well plants grow, from 0 to 1: by rain and warmth; none in frost.
+    pub fn growth(&self) -> f64 {
+        f64::from(self.rain) * (f64::from(self.warmth) / 15.0).clamp(0.0, 1.0)
+    }
+}
+
 fn fract(v: Vec3) -> Vec3 {
     v - v.floor()
 }

@@ -35,6 +35,7 @@ pub mod rubble;
 pub mod running;
 pub mod sea;
 pub mod seed;
+pub mod steady;
 pub mod strand;
 pub mod terrain;
 pub mod volcano;

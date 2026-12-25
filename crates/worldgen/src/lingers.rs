@@ -136,6 +136,28 @@ pub fn past_share(ago: f64, stands_for: f64) -> [f64; 4] {
     LASTS.map(|lasts| stands_for * libm::exp(-ago / lasts) / lasts)
 }
 
+/// Hours of hard fall that are left at one place of all that fell on it, if
+/// it goes in `lasts` hours. `fell` is how hard it fell at each of the past
+/// moments, from 0 to 1. The map of what has fallen gives the same for the
+/// whole world at once.
+pub fn left(fell: &[f64; PAST.len()], lasts: f64) -> f64 {
+    PAST.iter()
+        .zip(fell)
+        .map(|(&(ago, stands_for), fell)| stands_for * libm::exp(-ago / lasts) * fell)
+        .sum()
+}
+
+/// In how many hours soil has drained to a third of what it held, and how
+/// many hours of hard rain fill it. The top dries in hours; what has sunk in
+/// takes days to leave, and that is what slopes slide on.
+pub const DRAINS: f64 = 100.0;
+pub const FILLS: f64 = 14.0;
+
+/// How full of water soil is, from 0 to 1, after the rain of the past moments.
+pub fn soaked(fell: &[f64; PAST.len()]) -> f64 {
+    1.0 - libm::exp(-left(fell, DRAINS) / FILLS)
+}
+
 /// The numbers of `dries_in`: hours to dry at ten degrees in still air
 /// under cloud; the degrees that halve it; the wind in m/s that halves it;
 /// the share that full sun takes off. The drawing code has the same
@@ -220,6 +242,17 @@ pub fn wet(hours: f64, site: &Site, warmth: f64, sun: f64) -> Wet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A shower wets the top and not the soil; three days of hard rain fill
+    /// it, and a week later most of that has left.
+    #[test]
+    fn soil_fills_and_drains_in_days() {
+        let rain = |from: f64, to: f64| PAST.map(|(ago, _)| f64::from(ago >= from && ago <= to));
+        let shower = rain(0.0, 1.0);
+        assert!(left(&shower, 6.0) > SOAKS[0] && soaked(&shower) < 0.1);
+        let (now, since) = (soaked(&rain(0.0, 72.0)), soaked(&rain(240.0, 340.0)));
+        assert!(now > 0.9 && since < 0.6 * now, "{now} {since}");
+    }
 
     /// Nothing goes nowhere: at every age and on every kind of ground the
     /// shares sum to one, and none is below nought.

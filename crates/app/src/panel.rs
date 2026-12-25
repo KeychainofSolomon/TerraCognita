@@ -23,6 +23,8 @@ pub enum WorldData {
         waves: f64,
         biome: String,
         weather: String,
+        /// How firmly the ground below holds.
+        ground: String,
         sky: Box<SkyData>,
     },
     Test {
@@ -203,6 +205,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     waves,
                     ref biome,
                     ref weather,
+                    ref ground,
                     ref sky,
                 } => {
                     planet_controls(ui, c, seed);
@@ -240,6 +243,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ));
                     ui.label(format!("Below: {biome}"));
                     ui.label(weather);
+                    if !ground.is_empty() {
+                        ui.label(ground);
+                    }
                     ui.horizontal(|ui| {
                         let name = tc_render::Asked::ALL
                             .iter()

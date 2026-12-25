@@ -339,6 +339,7 @@ Made on `volcanism` at the owner's word, 25 December 2026 (CHANGELOG, "A plume t
 
 Made on `volcanism` at the owner's word, 25 December 2026: "nothing just 'goes' nowhere" (CHANGELOG, "What becomes of what falls"; game plan, 11.3b).
 
+- `crates/worldgen/src/steady.rs` tells whether ground holds: `cover` (soil, snow, ash on a slope), `wall`, `lip`, `standing` (a slab, a balanced stone, **a pillar or a ruin's wall too**), and `at` for a whole place. Ask it rather than writing another. Quakes go in as `shaken` of `standing`, in m/s2; whoever builds quakes gives that number. It only tells; nothing falls yet.
 - `crates/worldgen/src/lingers.rs` holds, for each kind of stuff the weather lays down, what takes it away, how fast, and where it goes. Its shares sum to one, and a test holds that. Ash is the first.
 - **Whoever makes something that falls or lies** (snow, wet, dust, soot, salt, silt) gives it a ledger there, and does not let it end by a timetable or with its cause.
 - **For the volcanism line:** `Ash::layer` is what the ground has taken in of past ash at a place. It is the first of the layers the geology is to read, and nothing reads it yet. The drawn plume still ends with the eruption, while ash goes on settling for a day: the two should agree. A blast's wave that sweeps ash and cloud outward waits on a rule for the wave, which is yours.
@@ -355,3 +356,28 @@ Made on `volcanism` by the planetary line, 25 December 2026 (CHANGELOG, "Rock: t
 ### For every line: rock shapes the land now
 
 25 December 2026 (CHANGELOG, "Rock that shapes the land"). Every height in broken country and belts is new, and the checksum. Lava, rivers and plants that were looked at in one place may find a cliff there. `Planet::beds` asks for the spacing of the points that will show it. Whoever needs the ground's direction takes it from `Planet::height`'s slope as before: on steps of rock it is measured, which costs two more heights there.
+
+## For an erosion line, from the planetary line (25 December 2026)
+
+The owner asked whether another window should take erosion up while the planetary line builds overhangs, arches and the walls they stand in. Yes: it is step 3 of the geology in `docs/game-plan.md`, and nothing else has it.
+
+**Start from `volcanism`, on a new branch `erosion`.** `main` has no rock, no cliffs and no rule for whether ground holds. Read first: `docs/geology.md`, `docs/research/landforms-and-deep-time.md`, `docs/research/ground-that-slides.md`, the head of `rock.rs`, `steady.rs` and `lingers.rs`.
+
+**What is yours: what running water, ice and time do to the land as a whole, and where the stuff goes.**
+
+1. Where water gathers and runs over the whole world, and how much: from the climate's rain and the land's fall.
+2. Valleys cut by it, deeper in soft rock than in hard (`Planet::beds`), by the world's own pull (`gravity::Pull`).
+3. What was cut out is laid down again: fans, plains, deltas, sandbanks. Nothing just goes.
+4. Then rivers and lakes as bodies of water; salt, fresh and brackish.
+
+**What stays with the planetary line: the shape of single walls.** `rock.rs` (layers, cliffs), `steady.rs` (whether it holds), overhangs, arches, pillars, loose stones; notches cut by waves at the foot of a cliff.
+
+**Where the two meet, so that neither breaks the other:**
+
+- Bring the valleys as **one file of your own** with one function that gives metres to add at a place, with its slope (`Field`), and says how much water runs there. It is called in **one line** of `Planet::worn_land`, for `lie` and `height` alike, **before** the layers of rock are asked. Then cliffs form on your valley walls by themselves, and overhangs on those, with nothing more to do.
+- Work it out once for the world on a coarse map, as the plates are, and add the fine part on the spot. Ground must keep up with a moving car.
+- Bends no sharper than the points of ground can hold: a crease within one square of the mesh shows as a row of teeth.
+- Please leave `worn` and `cut_back` in `rock.rs` as they are, and say here if they need something else.
+- Every height in the world changes with this, and the stored checksum in `crates/worldgen/tests/world.rs`. So join it into `volcanism` in one go, not piece by piece, and say so here.
+
+Useful to ask of: `steady::cover` for whether a valley's side holds; `lingers::soaked` for water in the soil; `steady::stands_in` for how it seeps away.
