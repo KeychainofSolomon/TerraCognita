@@ -1683,29 +1683,79 @@ pub(super) fn grow(
     extent
 }
 
-/// No outgrowth runs through a trunk. Once it has left the trunk it grew
-/// from, an outgrowth that would pass into a trunk again, its own or a
-/// bud's, ends there instead, in a point. This is asked once of every
-/// outgrowth, in place of a rule for each way it can happen. A cup's
+/// No outgrowth runs through a trunk, and none through a stouter one. This
+/// is asked once of every outgrowth, in place of a rule for each way it can
+/// happen.
+///
+/// Once it has left the trunk it grew from, an outgrowth that would pass
+/// into a trunk again, its own or a bud's, is turned aside: the stretch
+/// that would enter is moved out to the skin, and what follows moves with
+/// it, so that it lies along the trunk as an arm laid on a body does. Only
+/// where that does not free it does it end there, in a point. A cup's
 /// hollow is not its flesh, and is left free.
+///
+/// Of two outgrowths that cross, the slighter gives way, and of two alike
+/// the later: it ends where it would enter the other. Slender ones that
+/// cross one another, as the arms of a crown do, are left alone.
 fn clear(mut parts: Vec<Solid>) -> Vec<Solid> {
     let trunks: Vec<Vec<Row>> = parts
         .iter()
         .filter(|p| !p.limb && !p.open)
         .map(|p| p.rows.clone())
         .collect();
-    for part in parts
-        .iter_mut()
-        .filter(|p| p.limb && !p.eye && p.moves.is_none() && p.rows.len() > 4)
-    {
+    let checked = |p: &Solid| p.limb && !p.eye && p.moves.is_none() && p.rows.len() > 4;
+    let stout = |rows: &[Row]| rows[1].w.max(rows[1].h);
+    for n in 0..parts.len() {
+        if !checked(&parts[n]) {
+            continue;
+        }
+        let girth = stout(&parts[n].rows);
         // The first three rows are its root, its flare and its first
         // stretch: those lie in and at the trunk as they should.
-        let enters = (3..part.rows.len()).find(|k| {
-            let r = part.rows[*k];
-            let deep = 0.5 * r.w.max(r.h) + 0.15 * part.rows[1].w.max(part.rows[1].h);
-            trunks.iter().any(|t| far_from(t, r.at) < -deep)
-        });
-        if let Some(k) = enters {
+        let mut ends = None;
+        for k in 3..parts[n].rows.len() {
+            let deep = |r: &Row| 0.5 * r.w.max(r.h) + 0.15 * girth;
+            for _ in 0..3 {
+                let r = parts[n].rows[k];
+                let Some((trunk, d)) = trunks
+                    .iter()
+                    .map(|t| (t, far_from(t, r.at)))
+                    .find(|(_, d)| *d < -deep(&r))
+                else {
+                    break;
+                };
+                // Which way is out: where the measure rises fastest.
+                let e = 0.25 * girth.max(1e-4);
+                let out = Vec3::new(
+                    far_from(trunk, r.at + Vec3::X * e) - far_from(trunk, r.at - Vec3::X * e),
+                    far_from(trunk, r.at + Vec3::Y * e) - far_from(trunk, r.at - Vec3::Y * e),
+                    far_from(trunk, r.at + Vec3::Z * e) - far_from(trunk, r.at - Vec3::Z * e),
+                )
+                .normalize_or_zero();
+                let by = out * (-d - 0.5 * deep(&r));
+                for later in &mut parts[n].rows[k..] {
+                    later.at += by;
+                }
+            }
+            let r = parts[n].rows[k];
+            let in_trunk = trunks.iter().any(|t| far_from(t, r.at) < -deep(&r));
+            // A stouter outgrowth, or one as stout that came before.
+            let in_other = girth > 0.0
+                && parts.iter().enumerate().any(|(o, other)| {
+                    o != n
+                        && checked(other)
+                        && (stout(&other.rows) > 1.5 * girth
+                            || (o < n && stout(&other.rows) > 0.75 * girth))
+                        && stout(&other.rows) > 2.5 * r.w.max(r.h).max(0.2 * girth)
+                        && far_from(&other.rows[2..], r.at) < -0.5 * r.w.max(r.h)
+                });
+            if in_trunk || in_other {
+                ends = Some(k);
+                break;
+            }
+        }
+        if let Some(k) = ends {
+            let part = &mut parts[n];
             part.rows.truncate(k);
             let last = part.rows.len() - 1;
             (part.rows[last].w, part.rows[last].h) = (0.0, 0.0);
