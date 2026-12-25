@@ -1706,6 +1706,49 @@ impl Sea {
                     self.first(GLOW, &to);
                 }
                 self.alive[i].c = to;
+                continue;
+            }
+            // Use it or lose it. The same kind with one outgrowth fewer in
+            // one of its rings: where that earns it no less, the outgrowth
+            // was doing nothing, and it goes. One at a time, so that a ring
+            // of sixty that are of no use is long in going, and a ring that
+            // feeds or carries its owner is never touched. (The owner: "the
+            // parts that don't do ANYTHING should be culled.")
+            let mut less = self.alive[i].c.clone();
+            let Some(frame) = &mut less.body.frame else {
+                continue;
+            };
+            let rings: Vec<usize> = (0..frame.rings.len())
+                .filter(|k| frame.rings[*k].count > 0)
+                .collect();
+            if rings.is_empty() {
+                continue;
+            }
+            let k = rings[((self.dice.roll() * rings.len() as f32) as usize).min(rings.len() - 1)];
+            // The smallest step there is: where the ring repeats along the
+            // trunk, one repeat fewer; else one outgrowth fewer; and the
+            // ring itself goes only with its last.
+            if frame.rings[k].count == 1 && frame.rings[k].over > 1 {
+                frame.rings[k].over -= 1;
+            } else {
+                frame.rings[k].count -= 1;
+                if frame.rings[k].count == 0 {
+                    frame.rings[k] = Ring::NONE;
+                }
+            }
+            let life_of = life(&less, &self.world);
+            let mut worse = 0.0;
+            for (x, site) in sites.iter().enumerate() {
+                let a = self.alive[i].a[x];
+                if a > 1e-6 {
+                    let (lit, in_flow) = left(&standing[x], life_of.h.min(site.floor));
+                    worse += a
+                        * (met[i * SITES + x] - self.earns(&less, &life_of, x, site, lit, in_flow));
+                }
+            }
+            if worse <= 1e-6 * held {
+                less.generation += 1;
+                self.alive[i].c = less;
             }
         }
         for (being, l) in self.alive.iter_mut().zip(&lives) {
@@ -3398,6 +3441,21 @@ mod tests {
                         / n,
                 );
             }
+            let animals: Vec<_> = sea.alive.iter().filter(|b| !b.c.weed).collect();
+            let parts = |c: &Creature| {
+                frame_of(c)
+                    .rings
+                    .iter()
+                    .map(|r| u32::from(r.count))
+                    .sum::<u32>()
+                    * u32::from(frame_of(c).around.max(1))
+            };
+            println!(
+                "    outgrowths a body: mean {:.0}, most {}",
+                animals.iter().map(|b| parts(&b.c) as f32).sum::<f32>()
+                    / animals.len().max(1) as f32,
+                animals.iter().map(|b| parts(&b.c)).max().unwrap_or(0),
+            );
             let (m, s) = (of(true), of(false));
             println!(
                 "seed {seed}: {} that move: {:.1} times as long as wide, hind end {:.2}, fast {:.2} (most {:.2}); {} that do not: {:.1} times, hind end {:.2}",
