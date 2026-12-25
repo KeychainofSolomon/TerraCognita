@@ -78,6 +78,26 @@ shattered glass at the shore, steam.
 **What it does.** It burns and buries; it does not chase. Land under it is
 bare rock for decades to centuries, quicker in wet warmth.
 
+### Lava is no river
+
+The owner: "check how lava flows move by following terrain etc and try again. see how it branches along terrain. does it work like rivers do?"
+
+It follows the ground as water does, down the steepest way. There the likeness ends.
+
+| | A river | Lava |
+|---|---|---|
+| Branches | Join downstream | Part downstream; some join again round an island of old ground |
+| Before a rise | Pools to the lip, then spills at the lowest point | Thickens against it; rides over if it is thick enough, else splits round it |
+| In a hollow | Fills it level | Fills it, and is held up for as long as that takes |
+| Its way | The lowest line, exactly | Near the lowest line, but it builds its own banks and dams, so the next lava goes elsewhere |
+| When it stops | Never, while fed | Its front cools and stalls; new lava breaks out higher up or to the side and makes a new arm |
+
+Found: channel networks in lava run from those that part around obstacles to those squeezed together by the ground. Lava parts more on steeper ground, because it is thinner there and smaller things stand in its way: on one great flow, ground steeper than four degrees carried up to thirteen channels side by side, gentler ground fewer than eight. A flow fed slowly parts once at most; one fed fast, up to four times. It thickens on the uphill side of a barrier; a barrier either splits it into smaller, slower arms or gathers it into one large fast one. Smooth lava advances by toes breaking out downslope and across the slope, which then join and swell.
+
+Those who foretell where lava will go do not follow one steepest line. They follow a bundle of them, each over the ground shaken at random by a set height, since the flow itself keeps changing the ground it runs on; the area all the lines cover is the forecast. The engine does the same: see `flows.rs`.
+
+Sources: https://ui.adsabs.harvard.edu/abs/2013AGUFM.V44A..02T/abstract ; https://meetingorganizer.copernicus.org/EGU2010/EGU2010-7990.pdf ; https://scholarsbank.uoregon.edu/server/api/core/bitstreams/8e440547-4914-4d2b-9ba1-e1555685f319/content ; https://ui.adsabs.harvard.edu/abs/2011AGUFM.V41A2484D/abstract ; https://agu.confex.com/agu/fm14/webprogram/Paper14112.html ; https://grantome.com/index.php/grant/NSF/EAR-1250431 ; https://link.springer.com/doi/10.1007/s00445-013-0756-8
+
 ## 2. Glowing clouds (pyroclastic flows)
 
 Hot ash, pumice, blocks and gas, moving as one heavy fluid along the

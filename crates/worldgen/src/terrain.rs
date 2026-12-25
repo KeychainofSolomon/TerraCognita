@@ -32,6 +32,8 @@ pub struct Planet {
     land: Land,
     /// Every volcano of this world. A moon has none yet.
     volcanoes: Option<Arc<crate::volcano::Volcanoes>>,
+    /// The lava that their last eruptions left on the ground.
+    flows: Option<Arc<crate::flows::Flows>>,
 }
 
 /// What the ground is made by.
@@ -110,14 +112,26 @@ impl Planet {
             ocean: OCEAN,
             hot_spots: HOT_SPOTS,
         });
-        Self {
+        let mut planet = Self {
             seed,
             radius,
-            sea,
+            // Lava is laid on the world as it was made, whatever is done
+            // to the sea after.
+            sea: 0.0,
             gravity,
             volcanoes: Some(Arc::new(crate::volcano::Volcanoes::new(&plates))),
+            flows: None,
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
+        };
+        if let Some(volcanoes) = planet.volcanoes.clone() {
+            let flows =
+                crate::flows::Flows::build(&volcanoes, radius, gravity, |direction, spacing| {
+                    planet.height(direction, spacing)
+                });
+            planet.flows = Some(Arc::new(flows));
         }
+        planet.sea = sea;
+        planet
     }
 
     /// A moon as a world of its own. `radius` is that of its average ground;
@@ -130,15 +144,36 @@ impl Planet {
             gravity,
             land: Land::Moon(land),
             volcanoes: None,
+            flows: None,
         }
     }
 
     /// What the ground is made of in a direction, where a volcano built
     /// it: how much it is that volcano's rock, and how fresh, each 0 to 1.
     pub fn rock(&self, direction: DVec3) -> [f32; 3] {
+        // A flow is its volcano's rock, as fresh as it is young.
+        if let Some((flow, share)) = self.flows.as_ref().and_then(|f| f.rock(direction)) {
+            let fresh = (1.0 - libm::log10((-flow.when).max(1.0)) / 4.5).clamp(0.2, 1.0);
+            let silica = ((flow.silica - 45.0) / 30.0).clamp(0.0, 1.0);
+            let under = self
+                .volcanoes
+                .as_ref()
+                .map_or([0.0; 3], |v| v.rock(direction));
+            let share = share as f32;
+            return [
+                under[0].max(share),
+                under[1] + (fresh as f32 - under[1]) * share,
+                under[2] + (silica as f32 - under[2]) * share,
+            ];
+        }
         self.volcanoes
             .as_ref()
             .map_or([0.0; 3], |v| v.rock(direction))
+    }
+
+    /// The lava that the volcanoes' last eruptions left on the ground.
+    pub fn flows(&self) -> Option<&crate::flows::Flows> {
+        self.flows.as_deref()
     }
 
     /// Every volcano of this world, with its eruptions for any date.
@@ -227,6 +262,10 @@ impl Planet {
         // Each volcano's own mountain, on top of what the plates built.
         if let Some(volcanoes) = &self.volcanoes {
             height = height + volcanoes.relief(direction);
+        }
+        // And on that, the lava of their last eruptions.
+        if let Some(flows) = &self.flows {
+            height = height + flows.relief(direction);
         }
         // The one place where the sea's level enters: every height is
         // counted from it, so shore, climate and pools follow by themselves.

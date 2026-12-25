@@ -39,6 +39,46 @@ Not checked: a picture of a middling one; the black glass in streaks from close 
 
 Added with it, at the owner's asking for "a spawn location near a volcano in game, a coastal one and an island one": the panel has "Go to a volcano: nearest / by a shore / an island" (`PlanetWorld::volcano_watch`). It sets the walker down outside the volcano's foot, facing it, and says what melt it has and when it next erupts. Not tried by hand in a window: it builds, and the places it chooses are those the pictures of a shore volcano and an island volcano were taken at by the same rule.
 
+### Tier 2, first half: the last flows of each volcano lie on it
+
+Written before building. Tier 2 is taken in two halves, because the second reaches into how ground is streamed, which is to be agreed with the planetary line first.
+
+**First half (this entry): sheets that are there when the world begins.** For each volcano, the lava of its last three eruptions before today is laid down as flows: each a path traced downhill over the real ground from near the vent, as long, wide and thick as its melt and its amount make it (table by kind in `fire-that-flows.md`; the formula only where it was found to hold). A flow has a top that follows the ground at its own thickness, banks a little higher than its middle where the melt is runny, and a wall at its sides and its front. It ends where it reaches the sea (the shelf is tier 4). The ground is told that it is that volcano's rock, fresh by the flow's age.
+
+**Second half (not in this entry):** the list read at the time of play, so that flows of eruptions that happen while one plays grow; patches near them made anew.
+
+| # | What | Where |
+|---|---|---|
+| 1 | A flow: its volcano, its date, its melt, its thickness, its path and half-widths | new `worldgen/src/flows.rs` |
+| 2 | The path: from 0.1 to 0.45 of the way down the volcano, by steps down the slope of the ground as it is without flows, keeping some of its heading | `Flows::build` |
+| 3 | Length, width, thickness from the amount of lava (what came up less what was blown out as ash) and the silica | `flows.rs` `size` |
+| 4 | Height: thickness × a level top with banks × a wall over twice the thickness at edge and front; with its slope, so that it is lit as it stands | `Flows::relief` |
+| 5 | The planet adds it to its ground and to what it says of the rock there | `terrain.rs` |
+| 6 | The world changes: version 8, a new stored check | `lib.rs`, `tests/world.rs` |
+
+Done when: tests hold that a flow runs downhill, that a runny one is longer and thinner than a stiff one of the same amount, that its top is level across and its edge a wall; all tests and the self-test pass; a picture of a flow has been looked at.
+
+**Result.** Built, and rebuilt once the same night. The first form was one smooth tongue of one width with a round end. The owner, on seeing it: "it seems too clean", and "check how lava flows move by following terrain etc and try again. see how it branches along terrain. does it work like rivers do?"
+
+Looked up for that (in `fire-that-flows.md`, "Lava is no river"): lava takes the steepest way as water does, but a river's branches join and lava's part. Its channels run from networks that part around obstacles to ones squeezed together by the ground; it parts more on steeper ground, where it is thinner and smaller things stand in its way; it thickens behind a barrier, and either splits round it or is gathered by it. Those who foretell its way use a bundle of steepest ways over ground shaken at random by a set height.
+
+So a flow is now **a bundle of arms** from one place (five for the runniest melt, one for the stiffest), each traced over the ground shaken by about the flow's own thickness; where arms overlap they are one sheet. An arm turns aside before ground higher than itself, or stops. Its edges are ragged, each side in its own way; its front ends in blunt toes; its back is humped (plates and pits on runny lava, blocks on the middling, ridges across the way on the stiff), with the slope of all of it told, so that it is lit.
+
+The world's pull is read in one place, `flows::size`: the same lava lies thicker where the pull is less. The owner then: "i'm having someone working on wiring in gravity properly right now. so just make the rest, gravity comes last". Left at that one number.
+
+On the world of seed 1: 3,864 arms on 1,297 volcanoes (1,648 of runny melt). Before the bundle, flow by kind: runny, 6.0 km long on average and 32 km at the longest, 5.8 m thick; middling, 5.3 km and 10.6 km, 23 m; stiff, 3.0 km and 7.3 km, 58 m. Making the world took 4.4 s with the first form; one height asked costs 2.25 millionths of a second. Tests: `a_flow_runs_downhill`, `runny_lava_lies_long_and_thin_and_stiff_lava_short_and_thick`, `a_flow_holds_about_what_came_out`, `its_top_is_level_across_and_its_edge_is_a_wall`, `runny_lava_parts_into_arms_on_open_ground_and_stiff_lava_does_not`. The world's version is 8.
+
+Seen: a stiff flow 133 years old, 3.6 km long and 106 m thick, as a pale plateau with a ragged edge, a wall with black glass in it, and a rolling back. It is a shelf, not a heap.
+
+Not right, and not checked:
+
+- **Runny flows hardly show.** The whole shield they lie on is drawn as one dark disc of fresh rock, so a flow is seen only where it leaves it; and at 6 m thick it is no landmark. The disc is the older fault: a volcano's rock should be its flows, not a circle.
+- **Too few flows.** Three eruptions' worth. A real flank is covered by dozens to hundreds, one on another. That is why the range looks small, though each length is within what is measured for its kind. No flow here is fed through a pipe, so none reaches the 50 to 100 km of the longest.
+- **A straight line down a smooth cone**: the stiff flow's path does not bend, because the ground under it has nothing to bend it and its shaking is small beside the slope.
+- The arms of the runny kind were not looked at from near after the rebuild; the last picture of them is from too far to tell.
+- Plants stand on a flow 79 years old as on any ground: the plant line does not yet read how fresh rock is.
+- Time and cost were measured before the bundle, not after.
+
 ## A plume with a skin, a cap of true width, and night under it
 
 By the window that has the astronomical line and volcanism. No version is

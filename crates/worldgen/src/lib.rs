@@ -12,6 +12,7 @@ pub mod drainage;
 pub mod fare;
 pub mod field;
 pub mod flora;
+pub mod flows;
 pub mod ground;
 pub mod heavens;
 pub mod leaf;
@@ -32,4 +33,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 7;
+pub const GENERATOR_VERSION: u32 = 8;

@@ -468,6 +468,14 @@ impl Mount {
         (when < last.when + last.lasts()).then_some(last)
     }
 
+    /// A number from 0 to 1 that is this volcano's own, and another for
+    /// each `salt`.
+    pub fn chance(&self, salt: u64) -> f64 {
+        unit(mix(self.seed
+            ^ 0xf10e
+            ^ salt.wrapping_mul(0x9e37_79b9_7f4a_7c15)))
+    }
+
     /// Parts of silica in a hundred of its melt: the one number that says
     /// most about it. Little: runny, hot and dark. Much: stiff, cooler and
     /// pale. Melt from a hot spot or a rift comes up quickly and stays as
