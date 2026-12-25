@@ -41,13 +41,27 @@ const SKINS: f64 = 60.0;
 /// metres = 0.0779 × √hours (`docs/research/volcanism.md`, section 8).
 const ROOFS: f64 = 0.0779 * 0.0779 / 3600.0;
 
-/// Pa: the push a thick roof of set skin withstands before lava bursts out
-/// from under it onto bare ground. A stand-in: on Earth, the weight of
-/// somewhat over a metre of lava.
-const BURSTS: f64 = 3.0e4;
+/// Pa for each metre of roof: the push a roof of set skin withstands
+/// before lava bursts out from under it. From two things measured on
+/// Hawaii, which agree. The edge of a small lobe gives way about every four
+/// minutes, when its skin is 2 cm thick, to lava a fifth of a metre deep;
+/// and a sheet stands a metre thick after one to two hours, when its skin
+/// is 8 to 11 cm (`docs/research/lava-as-a-liquid.md`, section 7).
+const BURSTS: f64 = 2.5e5;
 
-/// Metres: the roof at which half of that strength is reached.
-const HALF_ROOF: f64 = 0.1;
+/// The roof of a cell is torn up again where the liquid under it tears its
+/// surface this many times over while a skin would form: a river.
+const TORN_UP: f64 = 30.0;
+
+/// Metres: how thick the skin of still lava is after a time, in seconds.
+pub fn skin(seconds: f64) -> f64 {
+    (ROOFS * seconds).sqrt()
+}
+
+/// Pa: the push a roof of this thickness withstands.
+pub fn withstands(roof: f64) -> f64 {
+    BURSTS * roof
+}
 
 /// How a liquid that sets behaves as it cools.
 #[derive(Clone, Copy, Debug)]
@@ -180,6 +194,8 @@ pub struct Body {
     pub roof: Vec<f64>,
     /// Metres a second: how fast the liquid last left each cell.
     pub speed: Vec<f64>,
+    /// Whether set skin grows on it. On, but for comparing.
+    pub roofed: bool,
     moved: Vec<f64>,
     carried: Vec<f64>,
 }
@@ -209,6 +225,7 @@ impl Body {
             set: vec![0.0; cells],
             roof: vec![0.0; cells],
             speed: vec![0.0; cells],
+            roofed: true,
             moved: vec![0.0; cells],
             carried: vec![0.0; cells],
         }
@@ -301,8 +318,7 @@ impl Body {
         // From under a roof onto bare ground it must burst the roof first.
         let roof = self.roof[from];
         if roof > 0.0 && self.depth[to] <= 1.0e-6 {
-            let withstood = BURSTS * roof / (roof + HALF_ROOF);
-            if pull.presses(self.matter.density, drop) < withstood {
+            if pull.presses(self.matter.density, drop) < withstands(roof) {
                 return;
             }
         }
@@ -346,8 +362,21 @@ impl Body {
                 continue;
             }
             let torn = self.tearing(cell);
-            let bare = torn / (1.0 + torn);
-            let hot = self.heat[cell];
+            let bare = if self.roofed {
+                torn / (1.0 + torn)
+            } else {
+                1.0
+            };
+            let mut hot = self.heat[cell];
+            let mut deep = deep;
+            // A river tears up the roof over it and carries it along: the
+            // skin goes back into the liquid and cools it.
+            if torn > TORN_UP && self.roof[cell] > 0.0 {
+                let roof = self.roof[cell];
+                hot = (hot * deep + sets.sets * roof) / (deep + roof);
+                deep += roof;
+                self.roof[cell] = 0.0;
+            }
             let lost = bare * sets.glow * GLOWS * (hot.powi(4) - AIR.powi(4));
             let cooled = hot - seconds * lost / (self.matter.density * sets.holds * deep.max(0.05));
             let grown =
@@ -444,9 +473,17 @@ mod tests {
     /// Lava fed onto nearly level ground: how thick it lies at a spot when
     /// it arrives there, and one and two hours after.
     fn swollen(pull: Pull) -> [f64; 3] {
-        let mut body = Body::new(64, 10.0, Matter::lava(50.0), |_, y| 50.0 - 0.1 * y as f64);
-        let vent = body.cell(32, 8);
-        let spot = body.cell(32, 14);
+        swollen_in(pull, 10.0)
+    }
+
+    fn swollen_in(pull: Pull, spacing: f64) -> [f64; 3] {
+        let side = (640.0 / spacing) as usize;
+        let at = |metres: f64| (metres / spacing) as usize;
+        let mut body = Body::new(side, spacing, Matter::lava(50.0), |_, y| {
+            50.0 - 0.01 * spacing * y as f64
+        });
+        let vent = body.cell(side / 2, at(80.0));
+        let spot = body.cell(side / 2, at(140.0));
         let mut came = None;
         let mut lay = [0.0; 3];
         for step in 0..(5 * 3600 / 2) {
@@ -456,7 +493,7 @@ mod tests {
                 came = Some(step);
             }
             if let Some(came) = came {
-                for (n, after) in [150, 1800, 3600].into_iter().enumerate() {
+                for (n, after) in [15, 1800, 3600].into_iter().enumerate() {
                     if step == came + after {
                         lay[n] = body.lies(spot);
                     }
@@ -464,6 +501,44 @@ mod tests {
             }
         }
         lay
+    }
+
+    /// Two cubic metres a second for two days down a slope of one in
+    /// twenty, with a roof or without. Gives how far down it lies, in cells.
+    fn fed_slowly(roofed: bool) -> (Body, usize) {
+        let mut body = Body::new(96, 20.0, Matter::lava(50.0), |_, y| 100.0 - y as f64);
+        body.roofed = roofed;
+        let vent = body.cell(48, 4);
+        for _ in 0..(48 * 3600 / 10) {
+            body.pour(vent, 2.0 * 10.0);
+            body.step(10.0, Pull::EARTH);
+        }
+        let far = (0..96)
+            .rev()
+            .find(|&y| (0..96).any(|x| body.lies(body.cell(x, y)) > 0.05))
+            .unwrap_or(0);
+        (body, far)
+    }
+
+    #[test]
+    fn a_roof_holds_what_roofs_on_hawaii_were_seen_to_hold() {
+        let earth = Pull::EARTH;
+        // Four minutes old, it holds back a fifth of a metre of lava, and
+        // gives way to a third.
+        let young = withstands(skin(4.0 * 60.0));
+        assert!(earth.presses(2600.0, 0.2) < 1.05 * young, "{young}");
+        assert!(earth.presses(2600.0, 0.33) > young);
+        // An hour and a half old, it holds back about a metre.
+        let older = withstands(skin(1.5 * 3600.0));
+        assert!(earth.presses(2600.0, 0.8) < older);
+        assert!(earth.presses(2600.0, 1.2) > older);
+    }
+
+    #[test]
+    fn fed_slowly_for_days_lava_under_a_roof_outruns_lava_that_grows_none() {
+        let (_, roofed) = fed_slowly(true);
+        let (_, bare) = fed_slowly(false);
+        assert!(roofed > bare + 3, "{roofed} against {bare}");
     }
 
     #[test]
@@ -487,6 +562,12 @@ mod tests {
             swollen(Pull::EARTH),
             swollen(Pull(3.72))
         );
+        println!("in cells of 5 m {:?}", swollen_in(Pull::EARTH, 5.0));
+        for roofed in [true, false] {
+            let (b, far) = fed_slowly(roofed);
+            let (l, st) = b.volumes();
+            println!("slow feed, roofed {roofed}: row {far}, liquid {l:.0}, stone {st:.0}");
+        }
     }
 
     #[test]

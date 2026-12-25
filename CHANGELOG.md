@@ -78,11 +78,37 @@ Written before building.
 
 **Not right, or not known:**
 
-- **It does not reach further under a roof, but less far:** 1,220 m against 1,420 m before, for 20 m³/s over two hours. The roof keeps the heat in, as it should, but lava under it is slowed and held back. Real roofed lava outruns open lava over days of steady feed, which was not tried.
+- **It does not reach further under a roof, but less far:** 1,140 m against 1,340 m before, from the vent, for 20 m³/s over two hours. The roof keeps the heat in, as it should, but lava under it is slowed and held back. Real roofed lava outruns open lava over days of steady feed, which was not tried.
 - It arrives about twice as thick as seen. A cell is 10 m; the real front is a film of toes far smaller.
 - A roof never breaks again once it has formed, and a river fast enough to stay open grows none. Plates carried along and jammed are not in.
 - The roof's strength (30 kPa when thick) is a stand-in. With it, pulses come at whatever the cells give, not at the four minutes that were measured.
 - A day after the feed stops, most of the lava under a roof is still liquid.
+
+### Set right after the first look at the roof
+
+The owner on 25 December 2026, of the list of what was not right: "adjust for these then".
+
+Written before building.
+
+| # | What was wrong | What changes |
+|---|---|---|
+| 1 | The roof's strength was a made-up number | It is taken from two things measured on Hawaii. A lobe's edge gives way about every four minutes, when its skin is 2 cm thick by the measured law, to lava a fifth of a metre deep. A sheet stands a metre thick after one to two hours, when its skin is 8 to 11 cm. Both give the same: a roof withstands some **250 kPa for each metre of its thickness**. So the strength goes with the roof, with no upper end |
+| 2 | A roof never broke again | Where the lava under a roof runs fast enough to be a river, the roof is torn up and carried: it goes back into the liquid and cools it |
+| 3 | Roofed lava was not shown to reach further | Tried as it happens: a small feed held for two days, with a roof and without. A body can be told to grow no roof, for comparing |
+| 4 | Lava arrived twice as thick as seen | Tried with cells half the size, to learn whether the cells make it so |
+| 5 | Two distances in the last result were measured from the edge of the test ground, not from the vent | Corrected there: 1,140 m against 1,340 m |
+
+**How to tell that it worked:** a roof four minutes old holds back a fifth of a metre of lava on Earth and not a third; the sheet on gentle ground still stands near a metre after an hour or two; a slow feed over two days reaches further with a roof than without; what is poured is all there.
+
+**Result (25 December 2026).**
+
+- **The roof's strength** is now the measured one, and a test holds it to both observations. The sheet on gentle ground swells as before: 1.45 m after an hour, 1.75 m after two (Mars: 1.78 and 2.21 m).
+- **A slow feed held for two days** (2 m³/s, slope one in twenty): with a roof the lava reaches **860 m** from its vent, growing none **300 m**. So the roof does carry lava further, as it does in the world; over two hours of a strong feed it does not, which stands.
+- **The thick arrival was mostly the measuring.** Half a minute after the lava reaches a spot it lies 5 cm thick there, five minutes after 0.5 m; the 20 to 30 cm that were seen lie between. Cells of 5 m give the same as cells of 10 m (0.05, 1.58 and 1.89 m), so the cells do not make it.
+- A river now tears up the roof over it.
+- Thirteen tests of the body and the tests of gravity pass.
+
+**Still not right:** the body has no front as such, only a film that thickens, so "how thick it arrives" has no one answer. Plates of skin that float down and jam into a roof are not in; a roof forms only on lava slow enough to skin. The four-minute pulse is in the roof's strength but was not looked for in a run: a cell is far larger than a toe. A day after the feed stops most roofed lava is still liquid, which is true to thick lava and is left so.
 
 ## Ground that fire makes, in tiers
 
