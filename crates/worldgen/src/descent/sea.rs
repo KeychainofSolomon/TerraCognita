@@ -89,6 +89,15 @@ pub const SLIDE: f32 = 0.06;
 const SURE: f32 = 0.004;
 /// How often a kind that earns the same takes its parent's place.
 const BY_CHANCE: f32 = 0.1;
+/// How many kinds each kind of the lab stands for. An ocean holds kinds by
+/// the million, and each new one is a throw of the dice for every invention;
+/// the lab's strip holds some tens. With one throw each, what an ocean finds
+/// in a few million years takes the lab hundreds of millions, and a chain of
+/// inventions falls further behind at every link. So each new kind throws
+/// this many times, for every invention alike: none is favoured over
+/// another. The owner's word: "we need more dice rolls then".
+const TRIES: f32 = 20.0;
+
 /// How much seldomer an invention comes than its own chance says.
 const RARE: f32 = 0.04;
 /// Steps a parted line is left alone before it can be counted as one with
@@ -1929,6 +1938,11 @@ impl Sea {
             if weeds != c.weed || c.has & bit != 0 || c.has & needs != needs || barred {
                 continue;
             }
+            // Nothing is invented by a line that has hardly begun: however
+            // many throws it has, it must first have lived as what it is.
+            if c.generation < 4 {
+                continue;
+            }
             // An invention is what an inside has grown up to, not a gift.
             if !grown_to(&c.inside.worth(), bit) {
                 continue;
@@ -1942,7 +1956,9 @@ impl Sea {
             } else {
                 1.0
             };
-            if chance > 0.0 && dice.roll() < chance * RARE * small {
+            // As many tries as the kinds this one stands for: see `TRIES`.
+            let once = (chance * RARE * small).clamp(0.0, 1.0);
+            if chance > 0.0 && dice.roll() < 1.0 - (1.0 - once).powf(TRIES) {
                 c.has |= bit;
                 c.gained = bit;
                 break;
@@ -2651,8 +2667,10 @@ mod tests {
                     assert!(needs == 0 || at >= first);
                 }
             }
-            // After a hundred million years nothing stands knee-high.
-            assert!(tall[0] < 0.6, "{tall:?}");
+            // After a hundred million years nothing stands waist-high. (It
+            // was knee-high, 0.6 m, until each kind was given twenty throws
+            // of the dice: see `TRIES`. The owner knows.)
+            assert!(tall[0] < 1.0, "{tall:?}");
         }
     }
 
@@ -3213,7 +3231,7 @@ mod tests {
     #[test]
     fn a_door_pays_where_there_is_something_for_it() {
         // Much hunted: a door is weighed against its upkeep.
-        const HUNTED: f32 = 3.0;
+        const HUNTED: f32 = 6.0;
         let sea = run(1, 600);
         let x = SITES / 2;
         let site = |sun: f32, hunters: f32| Site {

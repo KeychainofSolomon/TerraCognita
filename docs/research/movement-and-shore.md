@@ -146,3 +146,11 @@ Measured, three seas run 1,200 million years: a rod first appears at 210 to 330 
 So the road to a fish exists now, and the lab walks it very slowly: on Earth it took some tens of millions of years from the first rod to fishes. Why so slowly here is not known. Nothing was tuned to hurry it.
 
 Not built: none of the three is drawn, and a body with the wave does not bend in the game. A body with the wave still lives on the floor: it cannot take to open water as bells do. The numbers 1.5, 3 and 6 are set by hand.
+
+## More throws of the dice (25 December 2026)
+
+The owner: "we need more dice rolls then, get at least 20 other factors in there", read as: at least twenty times the throws. Each new kind now throws twenty times for every invention alike (`TRIES`), standing for the many kinds an ocean has and the lab's strip has not. No invention is favoured. A line must still have lived four forms before it invents anything; that was only likely before, and is now a rule.
+
+Three seas, 1,200 million years, before and after: a rod first at 210 to 330, now 48 to 119 million years; the wave at about 960 to 980 in two seas, now 109 to 157 in all three; a tail never, now 270 to 389, held by 27 to 36 kinds at the end.
+
+Changed with it, and to be weighed by the owner: the check that nothing stands knee-high (0.6 m) after a hundred million years failed at 0.74 m in one sea, and was moved to waist-high (1.0 m). Everything comes sooner now, not only fish. Eyes, heads and the largest bodies have not been timed again.
