@@ -1182,14 +1182,20 @@ impl Sea {
 
     /// Kinds that hold ground on the highest site of the strand: far
     /// enough up to be handed to the lab of the land, each as the record
-    /// both labs understand. Only what lives by light, so far: the door
-    /// ashore has no branch for animals yet.
+    /// both labs understand. What is walled: weeds, and rots, which the
+    /// land knows as fungi. The door ashore has no branch for animals yet.
     pub fn ashore(&self) -> Vec<Ashore> {
         self.alive
             .iter()
-            .filter(|b| b.c.weed && (b.a[0] > 0.05 || b.a[SITES - 1] > 0.05))
+            .filter(|b| {
+                (b.c.weed || b.c.has & ROT != 0) && (b.a[0] > 0.05 || b.a[SITES - 1] > 0.05)
+            })
             .map(|b| Ashore {
-                branch: Branch::Plant,
+                branch: if b.c.weed {
+                    Branch::Plant
+                } else {
+                    Branch::Fungus
+                },
                 size: b.c.body.tallest,
                 warm: b.c.warm,
                 chem: carried(&b.c),

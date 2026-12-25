@@ -299,3 +299,45 @@ own (no threads drawn, no fruiting body), and it wears a crust's skin.
 Nothing ashore knows of it yet. A sponge's skins (pores, sieves, pipes,
 cells) are now only a sponge's and the first crust's: what has polyps or
 combs no longer wears them.
+
+## 12. Rot on the land, and fungi at the roots
+
+What the land lab (`descent/evolve.rs`, `descent/fungi.rs`) already had
+before this: a rotting crust comes ashore with the first green mat;
+fungi live on bare wet ground, turf, litter, dead wood and living
+trunks; what they eat of litter and dead wood becomes soil; and a plant
+earns more on better soil. So rot on land was there, and it was there
+from the start, as on Earth.
+
+New here:
+
+- **A sixth place for a fungus to live: the roots of living plants.** It
+  lives on the sugar of the plants that stand at a site, and its threads
+  break rock into soil. Any line of fungi can come to live there, as any
+  can come to live on wood.
+- **What the plants have of it.** Where such fungi hold ground, a plant
+  finds the ground better than it is, by up to six tenths of what the
+  soil lacks, and gives up to a tenth of what it earns. So on bare rock
+  the partnership pays, and on the best soil it costs a little. It asks
+  nothing of the plant: no invention, and no roots, as the first plants
+  of Earth's land had such fungi before they had roots.
+- **The sea hands its rots ashore,** as it does its weeds: what holds the
+  top of the strand goes through the same door, and the land takes it
+  as a fungus.
+
+Measured, three lands of 400 million years: fungi at roots from the
+first million years on; at the end 12, 18 and 21 of the 40 kinds of
+fungus lived there. The first mat on bare rock earns 0.013 more with
+them than without (of a rate around a twentieth); on the best soil
+0.005 less.
+
+**Weak points.** The numbers (six tenths, a tenth) are set by hand from
+what is measured in living plants, not derived. A fungus at roots feeds
+on how much plant stands at a site, not on what those plants earn. Every
+plant is a partner to every such fungus: there are no pairs, no plant
+that cheats, none that has given the partnership up. Half of all kinds
+of fungus at roots may be too many; nothing holds it down but crowding.
+Whether the land's plants now spread to poor ground sooner than before
+was not measured. Nothing on land eats rot yet, because there are no
+animals on land: that is the next rung, and the door ashore still has
+no branch for them.

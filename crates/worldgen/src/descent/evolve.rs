@@ -9,7 +9,8 @@
 //! upland. Light comes from above and the taller takes it from the
 //! shorter, by how much taller it is; that alone makes height worth its
 //! cost. Fungi live on what plants leave: bare ground, turf, litter, dead
-//! wood, living trunks.
+//! wood, living trunks. And some live at the roots of living plants, as
+//! partners: see [`Met::threads`].
 //!
 //! **How selection acts.** What a body earns in a place is one question,
 //! [`earns`], asked of what it meets there ([`Met`]). Each step a kind of
@@ -21,7 +22,7 @@
 //!
 //! Nothing in the world uses this. It runs until stopped.
 
-use super::fungi::{self, BARE, LITTER, TRUNK, TURF, WOOD};
+use super::fungi::{self, BARE, LITTER, ROOTS, TRUNK, TURF, WOOD};
 use super::{Dice, History, Lineage, Member, capital, invented, root, syllable};
 use crate::fare::{Chem, Fare, Flesh};
 use crate::flora::{Build, Feet, Form, Picture, Roots, Stand, Storey, Trunk};
@@ -174,6 +175,8 @@ pub struct Land {
     pub gravity: f32,
     /// How many kinds there have ever been.
     pub ever: u32,
+    /// When a fungus first lived at the roots of plants, on the lab's clock.
+    pub partnered: Option<f64>,
     /// How many kinds of plant there have ever been.
     pub ever_plants: u32,
     /// When plants with roots first held a third of the land that is not
@@ -612,12 +615,23 @@ struct Met {
     browse: f32,
     /// Fungi that live on trunks here.
     on_trunks: f32,
+    /// Fungi that live at roots here. Their threads reach what no root
+    /// does and free what the plant needs from bare rock; the plant pays
+    /// them in sugar. So on poor ground a plant earns more with them, and
+    /// on rich ground, where it could have found its own, a little less.
+    /// The oldest plants of Earth's land had them before they had roots.
+    threads: f32,
     /// How hard the world pulls, in m/s².
     gravity: f32,
     /// The share of the ground that stands open: see [`Site::open`].
     open: f32,
     stands: Vec<Stood>,
 }
+
+/// The share of what a plant earns that goes to the fungi at its roots,
+/// where they hold all the ground: about a tenth, as measured in living
+/// plants (a tenth to a fifth).
+const SUGAR: f32 = 0.1;
 
 /// How far a neighbour stands over a plant, from not at all to wholly, by
 /// how many times as tall it is. Of an equal, half. There is no edge to
@@ -680,8 +694,11 @@ fn earns_on(b: &Body, m: &Member, held: f32, met: &Met, cleared: bool) -> f32 {
         water *= 0.08;
     }
     let heat = (-((t - m.lives[0].0) / 8.5).powi(2)).exp();
-    let food = (0.45 + 0.55 * met.soil) * (0.75 + 0.9 * b.forage).min(1.25);
-    let mut gain = 2.0 * earn * b.leaf * water * heat * food * (1.0 - b.toll);
+    let partner = met.threads / (met.threads + 0.3);
+    let soil = met.soil + (1.0 - met.soil) * 0.6 * partner;
+    let food = (0.45 + 0.55 * soil) * (0.75 + 0.9 * b.forage).min(1.25);
+    let mut gain =
+        2.0 * earn * b.leaf * water * heat * food * (1.0 - b.toll) * (1.0 - SUGAR * partner);
     if !has(invented::SEED) && w < 0.55 {
         gain *= 0.25;
     }
@@ -777,6 +794,7 @@ impl Land {
             gravity: pull.get() as f32,
             ever: 0,
             covered: None,
+            partnered: None,
             ever_plants: 0,
             soil: vec![0.05; SITES],
             litter: vec![0.0; SITES],
@@ -868,10 +886,14 @@ impl Land {
             let here: Vec<usize> = (0..n)
                 .filter(|i| bodies[*i].is_some() && self.alive[*i].a[x] > 1e-6)
                 .collect();
-            let mut on_trunks = 0.0;
+            let (mut on_trunks, mut threads) = (0.0, 0.0);
             for i in 0..n {
-                if self.alive[i].m.fungus && self.alive[i].m.light == TRUNK {
-                    on_trunks += self.alive[i].a[x];
+                if self.alive[i].m.fungus {
+                    match self.alive[i].m.light {
+                        TRUNK => on_trunks += self.alive[i].a[x],
+                        ROOTS => threads += self.alive[i].a[x],
+                        _ => {}
+                    }
                 }
             }
             let met = Met {
@@ -881,6 +903,7 @@ impl Land {
                 soil: self.soil[x],
                 browse: 0.3 * self.readings.last().map_or(0.0, |r| r.cover.min(1.0)),
                 on_trunks,
+                threads,
                 gravity: self.gravity,
                 open: self.ground.sites[x].open,
                 stands: here
@@ -913,10 +936,13 @@ impl Land {
                 trees += a * b.woody * ((b.h - 1.0) / 5.0).clamp(0.0, 1.0);
             }
             // The light that reaches the ground.
+            if threads > 0.02 && self.partnered.is_none() {
+                self.partnered = Some(self.clock);
+            }
             let shaded = met.light(0.005) < 0.4;
             met_at.push(met);
             // Fungi here, each on what it lives on.
-            let mut on = [0.0f32; 5];
+            let mut on = [0.0f32; fungi::ON.len()];
             for i in 0..n {
                 if self.alive[i].m.fungus {
                     on[self.alive[i].m.light as usize] += self.alive[i].a[x];
@@ -965,6 +991,8 @@ impl Land {
                     TURF => self.litter[x] * if shaded { 0.3 } else { 1.0 },
                     LITTER => self.litter[x] * if shaded { 1.0 } else { 0.3 },
                     WOOD => self.deadwood[x],
+                    // The sugar of the plants that stand here.
+                    ROOTS => 0.6 * cover,
                     _ => trees,
                 };
                 // Something eats soft flesh that is not guarded, as with
@@ -988,6 +1016,8 @@ impl Land {
                         self.soil[x] = (self.soil[x] + took * 0.5).min(1.0);
                     }
                     BARE => self.soil[x] = (self.soil[x] + a * 0.004).min(1.0),
+                    // Threads break rock.
+                    ROOTS => self.soil[x] = (self.soil[x] + a * 0.006).min(1.0),
                     _ => {}
                 }
                 let crowd = on[m.light as usize];
@@ -1449,7 +1479,7 @@ impl Land {
         c.lives[0].0 = (c.lives[0].0 + dice.between(-3.0, 3.0)).clamp(-8.0, 32.0);
         c.lives[1].0 = (c.lives[1].0 + dice.between(-0.1, 0.1)).clamp(0.05, 0.95);
         if dice.roll() < 0.2 {
-            c.light = dice.below(5) as u8;
+            c.light = dice.below(fungi::ON.len()) as u8;
         }
         let can = fungi::forms(c.has, c.light);
         let form = if can.contains(&from.kind.form) && dice.roll() < 0.6 {
@@ -2000,6 +2030,7 @@ mod tests {
             soil: 0.5,
             browse: 0.0,
             on_trunks: 0.0,
+            threads: 0.0,
             gravity: crate::gravity::EARTH as f32,
             open,
             // A closed stand of trees ten metres tall.
@@ -2025,6 +2056,54 @@ mod tests {
         assert!((soon(0.1) / soon(10.0) - 10.0).abs() < 1e-3);
     }
 
+    /// Fungi at the roots pay on poor ground and cost on rich; and a land
+    /// comes to have them.
+    #[test]
+    fn partners_at_the_roots() {
+        let land = Land::new(1);
+        let b = land.alive.iter().find(|b| !b.m.fungus).expect("a plant");
+        let body = body(&b.m, &b.plan, &b.leaf, &b.chem);
+        let met = |soil: f32, threads: f32| Met {
+            wet: 0.8,
+            warm: b.m.lives[0].0,
+            water: Water::Marsh,
+            soil,
+            browse: 0.0,
+            on_trunks: 0.0,
+            threads,
+            gravity: crate::gravity::EARTH as f32,
+            open: 0.0,
+            stands: Vec::new(),
+        };
+        let earns = |soil: f32, threads: f32| earns(&body, &b.m, 0.1, &met(soil, threads));
+        let (poor, poor_with) = (earns(0.05, 0.0), earns(0.05, 0.6));
+        let (rich, rich_with) = (earns(1.0, 0.0), earns(1.0, 0.6));
+        println!(
+            "the first mat on bare rock earns {poor:.3}, with fungi at its roots {poor_with:.3}; \
+             on the best soil {rich:.3}, with them {rich_with:.3}"
+        );
+        assert!(poor_with > poor + 0.01);
+        assert!(rich_with < rich);
+        for seed in 1..=3 {
+            let mut land = Land::new(seed);
+            for _ in 0..40_000 {
+                land.step();
+            }
+            let at_roots = land
+                .alive
+                .iter()
+                .filter(|b| b.m.fungus && b.m.light == ROOTS)
+                .count();
+            let fungi = land.alive.iter().filter(|b| b.m.fungus).count();
+            println!(
+                "land {seed}: fungi at roots first after {} million years; after {:.0}, {at_roots} of {fungi} kinds of fungus live there",
+                land.partnered.map_or("no".into(), |t| format!("{t:.0}")),
+                land.clock
+            );
+            assert!(land.partnered.is_some());
+        }
+    }
+
     /// Poison is paid for, and pays only where something eats: with
     /// nothing eating, a poisonous body earns less than a harmless one;
     /// where much is eaten, more.
@@ -2048,6 +2127,7 @@ mod tests {
             soil: 0.5,
             browse,
             on_trunks: 0.0,
+            threads: 0.0,
             gravity: crate::gravity::EARTH as f32,
             open: 0.0,
             stands: Vec::new(),
@@ -2069,6 +2149,7 @@ mod tests {
             soil: 0.5,
             browse: 0.0,
             on_trunks: 0.0,
+            threads: 0.0,
             gravity: crate::gravity::EARTH as f32,
             open: 0.0,
             stands: vec![Stood {

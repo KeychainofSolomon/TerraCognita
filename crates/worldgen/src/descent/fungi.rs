@@ -61,18 +61,29 @@ pub mod invented {
 }
 
 /// What a fungus lives on. Kept in a member's `light`.
-pub const ON: [&str; 5] = [
+pub const ON: [&str; 6] = [
     "bare wet ground",
     "turf",
     "litter",
     "dead wood",
     "living trunks",
+    "the roots of living plants",
 ];
 pub(super) const BARE: u8 = 0;
 pub(super) const TURF: u8 = 1;
 pub(super) const LITTER: u8 = 2;
 pub(super) const WOOD: u8 = 3;
 pub(super) const TRUNK: u8 = 4;
+/// Threads in and about the roots of living plants: the plant gives sugar,
+/// the threads bring what they free from the ground. Only the lab of the
+/// land has it.
+pub(super) const ROOTS: u8 = 5;
+
+/// What grows at roots fruits on the forest floor: in form and colour it
+/// is as what lives on litter.
+fn floor(on: u8) -> u8 {
+    if on == ROOTS { LITTER } else { on }
+}
 
 #[derive(Clone, Copy)]
 struct Place {
@@ -128,6 +139,7 @@ const COLOURS: [(&str, [f32; 3], Fits); 15] = [
 pub(super) fn forms(has: u16, on: u8) -> Vec<Form> {
     use invented::*;
     let got = |bit: u16| has & bit != 0;
+    let on = floor(on);
     // A crust needs nothing.
     let mut can = vec![Form::Ball];
     if on >= WOOD {
@@ -225,7 +237,7 @@ pub(super) fn shape(child: &mut Member, parent: &Member, form: Form, dice: &mut 
     let old = parent.kind;
     let giant = child.has & GIANT != 0;
     let lasting = child.has & LASTING != 0;
-    let on = child.light;
+    let on = floor(child.light);
     let k = &mut child.kind;
     k.form = form;
     let keep = |was: f32, low: f32, high: f32, by: f32, dice: &mut Dice| {
