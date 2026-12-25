@@ -37,7 +37,7 @@ The owner: "add overhang feature now! look into how overhangs shape irl. when yo
 **Checked**
 
 - Default world: some 9 in 100 squares of land hold a cliff for it, a third of those a rib. Of 52 ribs in dry country or at a shore 42 have a hole larger than 4 m2, 20 larger than 30 m2 (counted before the last changes to where a rib may stand).
-- TESTS
+- Lint clean. World tests 306 and 6, app tests all (a graphics card required; here a software one), drawing tests 9, self-test finished. New: weight goes round a hollow; the soft and the idle wear first; what cannot hold falls; pieces of the default world join the ground, and every floor under a roof can be stood on; ten seconds of walking in eight directions from under a roof never ends in rock. From 3 m to 300 km up there is ground in every pixel.
 - A piece takes 1 to 5 seconds to make here, on one of two slow cores, and some 20,000 points.
 
 **Not right yet, or not checked**
