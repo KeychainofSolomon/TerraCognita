@@ -245,6 +245,8 @@ impl UniformBlock {
 pub(crate) enum Drawn {
     /// Solid things, seen from their outside.
     Solid,
+    /// Solid things and thin ones, seen from either side.
+    BothSides,
     /// The sky: only where nothing else was drawn.
     Sky,
     /// Plants, first pass: where they are, with the holes between their
@@ -274,7 +276,11 @@ pub(crate) fn pipeline(
     let sky = drawn == Drawn::Sky;
     let falling = matches!(drawn, Drawn::Veil | Drawn::Light | Drawn::Flash);
     // Cards of foliage are seen from both sides, and so is what falls.
-    let both_sides = falling || matches!(drawn, Drawn::PlantOutlines | Drawn::PlantColours);
+    let both_sides = falling
+        || matches!(
+            drawn,
+            Drawn::PlantOutlines | Drawn::PlantColours | Drawn::BothSides
+        );
     let blend = |src_factor, dst_factor| {
         let part = wgpu::BlendComponent {
             src_factor,

@@ -48,6 +48,8 @@ pub enum Stand {
     Floor,
     /// What grows in a marsh, in its pools and on their banks.
     Marsh,
+    /// What lives on the sea floor. See `sea/dwellers.rs`.
+    Sea,
 }
 
 /// The storey a kind belongs to. The big decide for the small.

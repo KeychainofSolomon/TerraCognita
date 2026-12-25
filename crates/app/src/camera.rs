@@ -19,7 +19,15 @@ pub struct Place {
     pub height: f64,
     /// Lowest allowed height.
     pub floor: f64,
+    /// Metres of water over the ground here; 0 on land. Height is then
+    /// counted from the water, and below it less than 0.
+    pub depth: f64,
 }
+
+/// Metres of water in which one still walks. In deeper water one swims.
+pub const WADING: f64 = 1.4;
+/// Metres above the bottom that the eye keeps while swimming.
+const SKIM: f64 = 0.35;
 
 impl Place {
     /// On flat ground.
@@ -28,6 +36,7 @@ impl Place {
             up: ground.up,
             height: ground.local(pos).z,
             floor: EYE_HEIGHT,
+            depth: 0.0,
         }
     }
 }
@@ -112,7 +121,9 @@ impl Camera {
         self.velocity = wish + (self.velocity - wish) * keep;
         self.pos = self.pos.offset(travelled);
 
-        let Place { up, height, floor } = place(self.pos);
+        let Place {
+            up, height, floor, ..
+        } = place(self.pos);
         if height < floor {
             self.pos = self.pos.offset(up * (floor - height));
             self.velocity -= up * self.velocity.dot(up).min(0.0);
@@ -136,6 +147,11 @@ impl Camera {
         self.pitch = (self.pitch + input.pitch).clamp(-MAX_PITCH, MAX_PITCH);
         self.walk_speed = (self.walk_speed * 1.25f64.powf(input.speed_steps)).clamp(0.5, 150.0);
 
+        let here = place(self.pos);
+        if here.depth > WADING && here.height < 0.25 {
+            self.swim(input, dt, right, place);
+            return;
+        }
         let mut wish = right * input.right + self.heading * input.forward;
         if wish.length_squared() > 1.0 {
             wish = wish.normalize();
@@ -155,9 +171,21 @@ impl Camera {
         }
         self.vertical -= gravity * dt;
         self.pos = self.pos.offset(up * self.vertical * dt);
-        let Place { up, height, floor } = place(self.pos);
+        let Place {
+            up,
+            height,
+            floor,
+            depth,
+        } = place(self.pos);
         // Follow the ground downhill instead of hopping from bump to bump.
         let sticks = self.grounded && height - floor < 0.3 + step.length();
+        if depth > WADING && height < 0.25 {
+            // Into the water: it takes the fall away.
+            self.vertical = 0.0;
+            self.grounded = false;
+            self.level(up);
+            return;
+        }
         if height <= floor || sticks {
             self.pos = self.pos.offset(up * (floor - height));
             self.vertical = 0.0;
@@ -166,6 +194,32 @@ impl Camera {
             self.grounded = false;
         }
         self.level(up);
+    }
+
+    /// Swims: wherever one looks, up and down as well. Whoever does nothing
+    /// hangs where he is. The surface holds one back; the bottom is kept off.
+    fn swim(&mut self, input: &Input, dt: f64, right: DVec3, place: impl Fn(WorldPos) -> Place) {
+        let up = place(self.pos).up;
+        let mut wish = right * input.right + self.forward(up) * input.forward + up * input.up;
+        if wish.length_squared() > 1.0 {
+            wish = wish.normalize();
+        }
+        wish *= self.walk_speed * if input.fast { 2.5 } else { 1.0 };
+        // Water is slow to let go.
+        let keep = (-dt / (SMOOTHING * 3.0)).exp();
+        self.velocity = wish + (self.velocity - wish) * keep;
+        self.pos = self.pos.offset(self.velocity * dt);
+        self.vertical = 0.0;
+        self.grounded = false;
+        let now = place(self.pos);
+        if now.depth <= WADING {
+            // Feet on the bottom again: walking takes over.
+            self.pos = self.pos.offset(now.up * (now.floor - now.height).max(0.0));
+        } else {
+            let height = now.height.clamp(SKIM - now.depth, 0.20);
+            self.pos = self.pos.offset(now.up * (height - now.height));
+        }
+        self.level(now.up);
     }
 
     /// Keeps the heading level when "up" changes, as it does on a round planet.
@@ -283,6 +337,7 @@ mod tests {
             up: p.0.normalize(),
             height: p.0.length() - radius,
             floor: 10.0,
+            depth: 0.0,
         };
         let start = LocalFrame::on_sphere(DVec3::new(0.02, 0.0, 1.0), radius);
         let mut c = Camera::new(&start, start.at(0.0, 0.0, 5000.0), 0.0, 0.0, 2.0e4);
@@ -316,6 +371,7 @@ mod tests {
             up: p.0.normalize(),
             height: p.0.length() - radius - ground(p),
             floor: EYE_HEIGHT,
+            depth: 0.0,
         };
         let f = LocalFrame::on_sphere(DVec3::new(0.0, 0.2, 1.0), radius);
         let mut c = Camera::new(&f, f.at(0.0, 0.0, 100.0), 90.0, 0.0, 1.0);
@@ -339,5 +395,56 @@ mod tests {
             );
         }
         assert!(f.local(c.pos).x > 1500.0);
+    }
+
+    /// A shore that falls off into a sea 30 m deep.
+    fn shore(ground: &LocalFrame, pos: WorldPos) -> Place {
+        let at = ground.local(pos);
+        let bottom = (-0.1 * at.y).max(-30.0);
+        let water = bottom.max(0.0);
+        Place {
+            up: ground.up,
+            height: at.z - water,
+            floor: EYE_HEIGHT + bottom - water,
+            depth: water - bottom,
+        }
+    }
+
+    #[test]
+    fn one_walks_into_the_sea_and_swims() {
+        let f = LocalFrame::on_sphere(DVec3::new(0.48, 0.6, 0.64), tc_coords::EARTH_RADIUS);
+        let mut c = Camera::new(&f, f.at(0.0, -20.0, 5.0), 0.0, -20.0, 10.0);
+        let place = |p: WorldPos| shore(&f, p);
+        let ahead = Input {
+            forward: 1.0,
+            ..Default::default()
+        };
+        let mut last = f.local(c.pos).z;
+        for _ in 0..60 * 60 {
+            c.walk(&ahead, 1.0 / 60.0, tc_worldgen::gravity::EARTH, place);
+            let now = f.local(c.pos).z;
+            assert!((now - last).abs() < 0.8, "a jump from {last} to {now}");
+            last = now;
+        }
+        let at = f.local(c.pos);
+        assert!(at.y > 60.0 && at.z < -4.0, "looking down, one dives: {at}");
+        assert!(at.z > -30.0, "but not into the ground");
+        // Up again: one comes to float at the surface, and stays there.
+        let rise = Input {
+            up: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..60 * 30 {
+            c.walk(&rise, 1.0 / 60.0, tc_worldgen::gravity::EARTH, place);
+        }
+        let high = f.local(c.pos).z;
+        assert!((0.0..0.3).contains(&high), "{high}");
+        // And back to the beach.
+        c.heading = -c.heading;
+        for _ in 0..60 * 120 {
+            c.walk(&ahead, 1.0 / 60.0, tc_worldgen::gravity::EARTH, place);
+        }
+        let at = f.local(c.pos);
+        assert!((at.z - (EYE_HEIGHT - 0.1 * at.y)).abs() < 0.05, "{at}");
     }
 }

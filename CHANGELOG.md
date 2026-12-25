@@ -2,6 +2,28 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## A flash between any two points (planned 25 December 2026, for 0.40.0)
+
+The owner, on the research into lightning in a volcano's column (`docs/research/volcanic-lightning.md`) and the offer to make the planetary line's part of it first: "good calls!", "and yes, start on it now."
+
+So that the volcanism line can add a column's lightning without changing the lightning's own code:
+
+| # | Change | Where |
+|---|---|---|
+| 1 | A `Strike` has a head as well as a foot, and its path runs from the one to the other, whichever way that is. A storm's flash sets its head in the cloud above its foot, as before. The bends and the twigs take their measure from the bolt's length and lean the way it runs, so that a short bolt is a small one and not a tangle | `falling.wgsl`: `Strike`, `bolt_path`, `twig_point`, `vs_bolt` |
+| 2 | Whether a bolt's head fades into cloud is said by the flash (`veiled`), since a column's bolt has no cloud to come out of | the same |
+| 3 | The light that flashes throw on the land is summed in one place, where a second source is added by one line | `flash_sum` |
+
+A storm's lightning is to look as it did: the same picture, moment for moment, but for rounding.
+
+Done when: clippy as the automatic build runs it, the tests and the self-test pass on fresh logs; a storm by night is drawn at the moments drawn for 0.38.0 and set against those pictures.
+
+**Result (0.40.0).** Built as planned. `cargo clippy --all-targets -- -D warnings` is clean; the gravity guards, the app's tests and the self-test pass on fresh logs. The world's tests were not run again: nothing in that crate changed. A storm by night was drawn at eight of the moments drawn for 0.38.0 (again with every flash sent to the ground for the pictures, and put back after; the file was checked) and each set against its earlier picture: the bolts stand in the same places with the same shape; the greatest difference at any one spot is 5 parts in a hundred of the range and the mean 1 to 2, an even dimming that comes from what was joined in between (the ocean line's shading, the sun's distance), not from the bolts.
+
+For the volcanism line, what is there to use: give a `Strike` its `head` and its `at`, its `light`, `first`, `r`, `ground` and `veiled` (0 for a bolt with no cloud about its head), and `vs_bolt` draws it; add `flash_of(your_strike)` in `flash_sum`.
+
+Not done, and not checked: no flash that is not a storm's exists yet, so a path that runs sideways or upward was never drawn; that it works rests on the formula. A bolt's width on the screen does not go with its length. 108 is still the number of bolts drawn; a column's flashes need their own count.
+
 ## Liquids as bodies that flow, and lava as the first of them
 
 By the volcanism line. No version is raised. The research: `docs/research/lava-as-a-liquid.md`.
@@ -258,6 +280,10 @@ Written before building.
 **Not in it:** nothing in the program has a life to lose yet, the walker included, so nothing calls this. It is the question, ready for whoever is given one.
 
 **How to tell:** at the vent of a running eruption the answer is open lava and all harm; beside it, heat or skin or stone; four kilometres off, plain ground.
+
+**Seen (day, 14 m beside open lava, from 3 m):** the crossing bands are gone; the open lava has long bands drawn out along it with dark rags of skin, and the ropes lie in a patch.
+
+**Main 0.40.0 taken in (25 December 2026)**, so that the build can make a Windows download of this branch for the lava test. Four files had been changed on both sides and both sides were kept: the list of modules; ash and rain only for an eye that is not under water; ground made anew taking the place of what stood there, now with the sea's life handed on; and this log. Every test of the workspace and the self-test pass on the joined code.
 
 ### Lava kills what grows on it and near it
 

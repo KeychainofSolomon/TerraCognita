@@ -256,3 +256,18 @@ The owner: "gravity should be UNIVERSAL planetside", "it should not NEED wiring"
 | Astronomical | The air's depth now follows the pull (`Pull::air`); the tables of light are made from it. Whether the sky of a light or heavy world looks right has not been seen. The year and the sun's distance are now one fact (`gravity::orbit`): the year is set, the distance follows. Not there: moons pulling on each other, the sun pulling on moons, the planet's pull on one who stands on a moon (`felt` has no bodies there), the planet's spin slowed by its moons, bodies that fall in |
 | Planetary | Wear by water; water in plants; how seeds fall; the real tide at the shore in the land lab |
 
+## For the volcanism line, from the planetary line: lightning in the column (25 December 2026)
+
+The owner: "look into adding volcanic lightning for the volcanic branch ok?" Looked into, not built: `docs/research/volcanic-lightning.md`, in `main`.
+
+In short: a column makes three things, in this order of time, each by its own cause. Sparks at the vent in the first seconds (metres long, thousands a second, from a fast jet rich in ash: a flicker, not bolts). Lightning near the vent seconds later (tens of metres to a few kilometres; goes with how much comes out). Lightning of the column minutes later, if it stands 8 to 10 km or reaches freezing air: this is a storm's lightning and the rule for it is there already (`ice_zone`, with the column's height for the cloud's top).
+
+Section 3 of that page is a table of what would join it to the lightning in `main`, with whose each row is. Two rows are the planetary line's and can be made in `main` before you need them, so that you only add and do not have to change the lightning's own code:
+
+1. a flash between any two points, not only down from a cloud (`Strike` with a head as well as a foot);
+2. the flash on the land counting more than one source of flashes.
+
+Both are made, in `main` as 0.40.0 (the owner: "and yes, start on it now"): a `Strike` has a `head` and a `veiled`; `bolt_along` and `bolt_size` give its way and its measure; `flash_sum` is the one place where flashes are added up. A storm's lightning looks as it did. What you give and what you get is in the change log under 0.40.0. A path that is not straight down has never been drawn: yours will be the first. What is asked of you: one function that says where the column is at a height (lifted out of `smoke`), and three things the eruption may not tell yet: how long ago it began, how fast its jet is, whether it comes through water or ice.
+
+One fault of the planetary line to know of: 0.39.0 passed its tests here and failed the automatic build, on a lint (needless brackets in the tests of `strand.rs`). The ocean line mended it in its join. The build runs `cargo clippy --locked --all-targets -- -D warnings`; that is now run here before every push.
+

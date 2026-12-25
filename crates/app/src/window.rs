@@ -334,6 +334,8 @@ struct State {
     controls: Controls,
     /// The evolution lab: a window of its own, apart from the world.
     lab: crate::lab::Lab,
+    /// The same for the sea.
+    sea_lab: crate::sea_lab::SeaLab,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -439,12 +441,14 @@ impl State {
             camera,
             world,
             lab: crate::lab::Lab::under(pull),
+            sea_lab: crate::sea_lab::SeaLab::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
                 viewpoint: None,
                 run_benchmark: false,
                 walking: false,
+                lamp: true,
                 wind: planet.wind,
                 world,
                 seed_text: planet.planet.seed.to_string(),
@@ -602,7 +606,11 @@ impl State {
             }
             KeyCode::KeyL => self.controls.look = (self.controls.look + 1) % tc_render::LOOKS.len(),
             KeyCode::KeyH => self.controls.skip += 3600.0,
+            KeyCode::Digit8 => self.controls.viewpoint = Some(7),
+            KeyCode::Digit9 => self.controls.viewpoint = Some(8),
+            KeyCode::Digit0 => self.controls.viewpoint = Some(9),
             KeyCode::KeyG => self.controls.walking = !self.controls.walking,
+            KeyCode::KeyF => self.controls.lamp = !self.controls.lamp,
             KeyCode::KeyT => {
                 self.controls.world = match self.world {
                     WorldKind::Planet => WorldKind::Test,
@@ -902,6 +910,7 @@ impl State {
 
     fn apply_controls(&mut self) {
         self.planet.wind = self.controls.wind;
+        self.planet.lamp = self.controls.lamp;
         self.planet.look = self.controls.look;
         self.planet.retro = self.controls.retro;
         if self.benchmark.is_none() {
@@ -932,7 +941,11 @@ impl State {
             }
             self.planet.regenerate(seed);
         }
-        if let Some(i) = self.controls.viewpoint.take() {
+        let there = match self.world {
+            WorldKind::Test => VIEWPOINTS.len(),
+            WorldKind::Planet => self.planet.viewpoints.len(),
+        };
+        if let Some(i) = self.controls.viewpoint.take().filter(|i| *i < there.max(7)) {
             // Arrive on the ground on foot, and anywhere else in flight.
             self.controls.walking =
                 self.world == WorldKind::Planet && i >= if self.away.is_some() { 2 } else { 4 };
@@ -1119,10 +1132,12 @@ impl State {
         let report = &mut self.benchmark_report;
         let visible = self.panel_visible;
         let lab = &mut self.lab;
+        let sea_lab = &mut self.sea_lab;
         let output = ctx.run_pass(raw, |ctx| {
             if visible {
                 panel::show(ctx, &data, controls);
                 lab.show(ctx);
+                sea_lab.show(ctx);
             }
             if let Some(text) = report {
                 let mut open = true;

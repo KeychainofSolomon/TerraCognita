@@ -352,6 +352,9 @@ pub struct SmallLamp {
 /// Lights and water of a planet at one moment.
 #[derive(Clone, Debug)]
 pub struct Conditions {
+    /// If the eye is under water. The world under the sea is then drawn
+    /// instead of the one above.
+    pub under: Option<crate::UnderView>,
     /// Metres: the highest mountains to allow for when deciding what is
     /// behind the horizon.
     pub highest: f64,
@@ -426,6 +429,9 @@ struct Patch {
     reach: f64,
     vertices: wgpu::Buffer,
     plants: Option<Plants>,
+    /// Its lowest and highest ground, in metres from the average sea.
+    heights: (f64, f64),
+    life: Option<crate::sea::Life>,
 }
 
 /// Triangles of a patch's top, without the curtains at its edges, from every
@@ -634,6 +640,8 @@ pub struct PlanetRenderer {
     land_heights: wgpu::RenderPipeline,
     plant_shadows: wgpu::RenderPipeline,
     mist: crate::mist::Mist,
+    /// The world under the sea.
+    sea: crate::sea::Sea,
 }
 
 fn plant_places(
@@ -889,6 +897,7 @@ impl PlanetRenderer {
         triangles: &[u16],
         ground: &GroundText,
         shapes: &PlantShapes,
+        sea: &crate::SeaShapes,
     ) -> Self {
         let globals = UniformBlock::new(gpu, size_of::<Globals>());
         let tables = tables(gpu, &ground.tables);
@@ -1044,6 +1053,15 @@ impl PlanetRenderer {
         let module = shader_module(gpu, ground, Way::usual());
         let (buffers, plant_buffers) = (ground_buffers(), plant_buffers());
         let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &module);
+        let sea = crate::sea::Sea::new(
+            gpu,
+            &globals.bind_layout,
+            &shade.layout,
+            &weather.layout,
+            sea,
+            &buffers,
+            &plant_buffers,
+        );
         let fixed = |label, contents: &[u8], usage| {
             gpu.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1122,6 +1140,7 @@ impl PlanetRenderer {
             land_heights,
             plant_shadows,
             mist,
+            sea,
             plant_corners: fixed(
                 "plant corners",
                 bytemuck::cast_slice(&shapes.corners),
@@ -1159,12 +1178,18 @@ impl PlanetRenderer {
         }
     }
 
+    /// The warmth of another planet's sea (see `SeaShapes::warmth`).
+    pub fn set_sea_warmth(&self, gpu: &Gpu, picture: &(u32, u32, Vec<u8>, [f32; 2])) {
+        self.sea.set_warmth(gpu, picture);
+    }
+
     pub fn add_patch(
         &mut self,
         gpu: &Gpu,
         center: WorldPos,
         vertices: &[PatchVertex],
         plants: &[(u16, PlantInstance)],
+        life: &[(u16, PlantInstance)],
         plants_in_full: bool,
     ) -> PatchSlot {
         let bytes: &[u8] = bytemuck::cast_slice(vertices);
@@ -1211,6 +1236,13 @@ impl PlanetRenderer {
             reach,
             vertices: buffer,
             plants,
+            heights: vertices
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(low, high), v| {
+                    let h = f64::from(v.height);
+                    (low.min(h), high.max(h))
+                }),
+            life: crate::sea::Life::new(gpu, life),
         });
         match self.patches.iter().position(Option::is_none) {
             Some(i) => {
@@ -1492,7 +1524,12 @@ impl PlanetRenderer {
             .collect();
         let mut visible: Vec<(&Patch, &DrawPatch)> = loaded
             .iter()
-            .filter(|(p, _)| sight.reaches(p))
+            .filter(|(p, _)| match &conditions.under {
+                None => sight.reaches(p),
+                // Under water one sees neither far nor over the horizon,
+                // but both the surface above and the floor below.
+                Some(_) => near_under_water(p, view.pos).0 < crate::sea::SIGHT,
+            })
             .copied()
             .collect();
         // Nearest first: land that hides other land then saves the work of colouring it.
@@ -1500,6 +1537,19 @@ impl PlanetRenderer {
             (p.center.0.distance(view.pos.0) - p.reach).max(0.0) as u64
         });
         self.drawn = visible.len();
+        let under: Vec<crate::sea::SeaPatch> = visible
+            .iter()
+            .filter(|_| conditions.under.is_some())
+            .map(|(p, _)| crate::sea::SeaPatch {
+                vertices: &p.vertices,
+                life: p.life.as_ref(),
+                center: p.center.relative_to(view.pos).0,
+                near: near_under_water(p, view.pos).1 as f32,
+            })
+            .collect();
+        if let Some(now) = &conditions.under {
+            self.sea.prepare(gpu, now, view.pos, &under);
+        }
         // Behind those in sight follow all others: they throw shadows too.
         let unseen = loaded.iter().filter(|(p, _)| !sight.reaches(p));
         let everything: Vec<(&Patch, &DrawPatch)> = visible.iter().chain(unseen).copied().collect();
@@ -1642,7 +1692,23 @@ impl PlanetRenderer {
             // Bound for all, though only plants read it: see the layout.
             pass.set_bind_group(2, &self.plant_places_bind, &[0]);
             pass.set_bind_group(3, &self.shade.bind, &[]);
-            if !visible.is_empty() {
+            let dry = conditions.under.is_none();
+            if !dry {
+                // The sea binds its own places; what follows is handed
+                // back what it had.
+                self.sea.draw(
+                    &mut pass,
+                    &under,
+                    &self.offsets,
+                    &self.indices,
+                    self.index_count,
+                );
+                self.plants_drawn = self.sea.drawn;
+                self.plant_calls = self.sea.calls;
+                pass.set_bind_group(2, &self.plant_places_bind, &[0]);
+                pass.set_bind_group(3, &self.shade.bind, &[]);
+            }
+            if dry && !visible.is_empty() {
                 pass.set_pipeline(&self.pipelines.ground);
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
@@ -1655,7 +1721,7 @@ impl PlanetRenderer {
             // colours where they are the nearest thing. Many cards of leaves
             // lie behind one another, and only the front one is coloured.
             for colours in [false, true] {
-                if planted.is_empty() {
+                if planted.is_empty() || !dry {
                     break;
                 }
                 pass.set_pipeline(if colours {
@@ -1687,11 +1753,15 @@ impl PlanetRenderer {
                     }
                 }
             }
-            pass.set_pipeline(&self.pipelines.sky);
-            pass.draw(0..3, 0..1);
+            // Under water there is no sky, and nothing falls.
+            if dry {
+                pass.set_pipeline(&self.pipelines.sky);
+                pass.draw(0..3, 0..1);
+            }
             // What falls, over all the rest. Where nothing does, the card
             // finds that out corner by corner and draws nothing.
-            if (conditions.fall.strength > 0.0 || conditions.fall.ash.0 > 0.0)
+            if dry
+                && (conditions.fall.strength > 0.0 || conditions.fall.ash.0 > 0.0)
                 && f64::from(globals.misc.x) < 30_000.0
             {
                 pass.set_pipeline(&self.pipelines.bolts);
@@ -1794,4 +1864,20 @@ fn offsets_buffer(gpu: &Gpu, patches: usize) -> wgpu::Buffer {
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
+}
+
+/// Metres from an eye under water to the nearest of a patch, be it its
+/// surface or its floor; and to its floor alone.
+fn near_under_water(p: &Patch, eye: WorldPos) -> (f64, f64) {
+    let up = p.center.0.normalize();
+    let to = p.center.0 - eye.0;
+    // The patch as a pillar of water: its reach around the line from the
+    // surface down to its lowest ground.
+    let high = -to.dot(up);
+    let aside = (to + up * high).length();
+    let aside = (aside - p.reach).max(0.0);
+    let (low, top) = (p.heights.0.min(0.0), p.heights.1.min(0.0));
+    let floor = (high - high.clamp(low, top)).abs();
+    let surface = high.abs();
+    (aside.hypot(floor.min(surface)), aside.hypot(floor))
 }

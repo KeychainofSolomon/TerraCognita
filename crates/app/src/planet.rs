@@ -1,6 +1,6 @@
 //! The planet as the application sees it: being generated, drawn and visited.
 
-use crate::camera::{Camera, EYE_HEIGHT, Place};
+use crate::camera::{Camera, EYE_HEIGHT, Place, WADING};
 use crate::config::Terrain;
 use glam::DVec3;
 use std::collections::HashMap;
@@ -8,13 +8,18 @@ use tc_coords::{LocalFrame, WorldPos};
 use tc_render::Asked;
 use tc_render::{
     Conditions, DrawPatch, Gpu, GroundPoint, MoonView, PatchSlot, PatchVertex, PlanetRenderer,
-    PlantInstance, PlantShapes, RubbleView, SeaWave, SmallLamp, wgpu,
+    PlantInstance, PlantShapes, RubbleView, SeaShapes, SeaWave, SmallLamp, UnderView, wgpu,
 };
 use tc_streaming::{Plan, Settings, Streamer};
+use tc_worldgen::biome::{self, Cover};
 use tc_worldgen::flora;
 use tc_worldgen::heavens::air::Air;
 use tc_worldgen::heavens::sun::{Sun, SunSettings};
 use tc_worldgen::heavens::{self, Heavens, Sky};
+use tc_worldgen::sea::{
+    self,
+    dwellers::{Size, kinds},
+};
 use tc_worldgen::waves::{WaveField, weight};
 use tc_worldgen::weather::{self, StormKind, Weather};
 use tc_worldgen::{PATCH_CELLS, PatchData, PatchId, Planet};
@@ -106,7 +111,20 @@ pub struct PlanetWorld {
     lava_runs: std::sync::Arc<()>,
     slots: HashMap<PatchId, PatchSlot>,
     plan: Plan,
+    /// Whether a lamp shines under water where it is dark.
+    pub lamp: bool,
+    /// What swims around a place, for as long as the eye stays near it.
+    swimming: std::cell::RefCell<Option<Swimming>>,
+    /// A new world has come and the drawing has not yet been told how warm
+    /// its sea is.
+    sea_warmth_due: bool,
 }
+
+/// Swimmers, and the place they were looked up from.
+type Swimming = (WorldPos, Vec<(u16, PlantInstance)>);
+
+/// Metres from which swimmers are drawn.
+const SWIMMERS_FROM: f64 = 60.0;
 
 /// Chooses how fine and how much ground to keep.
 /// What the drawing code is told about the covers of the ground.
@@ -158,6 +176,74 @@ fn plant_shapes() -> PlantShapes {
         shapes.triangles.push(0);
     }
     shapes
+}
+
+/// How warm the sea of a planet is at its surface, as a picture for drawing.
+fn sea_warmth(planet: &Planet) -> (u32, u32, Vec<u8>, [f32; 2]) {
+    let (wide, high, all) = sea::heat::Table::of(planet).picture();
+    (wide, high, all, [sea::heat::LOWEST, sea::heat::HIGHEST])
+}
+
+/// What lives in the sea and the ground it lives on, for drawing.
+fn sea_shapes(planet: &Planet) -> SeaShapes {
+    let mut shapes = SeaShapes {
+        ground: {
+            let (amounts, seats) = tc_worldgen::ground::shader_sums_of(sea::BEDS);
+            tc_render::GroundText {
+                tables: tc_worldgen::ground::shader_table_of(sea::BEDS),
+                amounts,
+                seats,
+            }
+        },
+        corners: Vec::new(),
+        triangles: Vec::new(),
+        forms: Vec::new(),
+        skins: (sea::skins::SIDE, sea::skins::textures()),
+        warmth: sea_warmth(planet),
+    };
+    for body in sea::body::all() {
+        let forms = [&body.full, &body.simple].map(|shape| {
+            let form = (
+                shapes.triangles.len() as u32,
+                shape.triangles.len() as u32,
+                shapes.corners.len() as i32,
+            );
+            shapes.corners.extend(shape.corners.iter().map(|c| {
+                let ([x, y, z], [u, v], [r, g, b]) = (c.at, c.on_card, c.tint);
+                [x, y, z, c.part, u, v, r, g, b]
+            }));
+            shapes.triangles.extend(&shape.triangles);
+            form
+        });
+        shapes.forms.push(forms);
+    }
+    if shapes.triangles.len() % 2 == 1 {
+        shapes.triangles.push(0);
+    }
+    shapes
+}
+
+/// One that lives in the sea, for drawing. Its reach is in metres.
+fn sea_instance(p: &flora::Plant) -> (u16, PlantInstance) {
+    let kind = &kinds()[usize::from(p.shape) / sea::body::VARIANTS];
+    let reach = match kind.size {
+        Size::Large => 150.0,
+        Size::Middle => 62.0,
+        Size::Small => 30.0,
+        // Giants loom from further off.
+        Size::Swims => SWIMMERS_FROM as f32 + p.height,
+    };
+    let instance = PlantInstance {
+        offset: p.offset,
+        height: p.height,
+        turn: p.turn,
+        warmth: p.warmth,
+        rain: p.rain,
+        row_and_tint: p.tint * 0.99,
+        reach,
+        clad: 0.0,
+    };
+    (p.shape, instance)
 }
 
 pub fn streaming_settings(planet: &Planet, terrain: &Terrain) -> Settings {
@@ -317,6 +403,7 @@ impl PlanetWorld {
                 &PatchData::triangles(),
                 &ground_text(),
                 &plant_shapes(),
+                &sea_shapes(&planet),
             ),
             viewpoints: Vec::new(),
             valley: (DVec3::Z, 0.0),
@@ -327,6 +414,9 @@ impl PlanetWorld {
             lava_asked: f64::NEG_INFINITY,
             slots: HashMap::new(),
             plan: Plan::default(),
+            lamp: true,
+            swimming: Default::default(),
+            sea_warmth_due: false,
         }
     }
 
@@ -636,6 +726,8 @@ impl PlanetWorld {
         let old = &self.planet;
         self.planet = Planet::new(seed, old.radius, old.sea, old.gravity);
         self.waves = WaveField::new(seed, self.gravity);
+        self.swimming.take();
+        self.sea_warmth_due = true;
         self.streamer = Streamer::new(self.planet.clone(), self.settings);
         for (_, slot) in self.slots.drain() {
             self.renderer.remove_patch(slot);
@@ -654,6 +746,9 @@ impl PlanetWorld {
     }
 
     fn update_with(&mut self, gpu: &Gpu, camera: WorldPos, now: f64, uploads: usize) {
+        if std::mem::take(&mut self.sea_warmth_due) {
+            self.renderer.set_sea_warmth(gpu, &sea_warmth(&self.planet));
+        }
         for p in self.streamer.take_finished(uploads) {
             let vertices: Vec<PatchVertex> = p
                 .points
@@ -697,9 +792,10 @@ impl PlanetWorld {
                 .collect();
             let full = flora::cells_across(self.planet.radius, p.id)
                 .is_some_and(|cells| cells <= flora::FULL_WITHIN);
-            let slot = self
-                .renderer
-                .add_patch(gpu, WorldPos(p.center), &vertices, &plants, full);
+            let life: Vec<(u16, PlantInstance)> = p.life.iter().map(sea_instance).collect();
+            let slot =
+                self.renderer
+                    .add_patch(gpu, WorldPos(p.center), &vertices, &plants, &life, full);
             // Ground made anew takes the place of what stood there.
             if let Some(old) = self.slots.insert(p.id, slot) {
                 self.renderer.remove_patch(old);
@@ -709,7 +805,7 @@ impl PlanetWorld {
                 self.lamps.insert(p.id, lamps);
             }
         }
-        self.plan = self.streamer.plan(camera, now);
+        self.plan = self.streamer.plan(self.over_the_floor(camera), now);
         for id in &self.plan.forget {
             self.lamps.remove(id);
             if let Some(slot) = self.slots.remove(id) {
@@ -900,6 +996,7 @@ impl PlanetWorld {
             breeze: self.breeze(up).as_vec3(),
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
+            under: self.under(camera),
         }
     }
 
@@ -1323,7 +1420,6 @@ impl PlanetWorld {
 
     /// What to call the ground below a position: its zone and cover.
     pub fn biome(&self, pos: WorldPos) -> String {
-        use tc_worldgen::biome;
         let up = pos.0.normalize();
         if let Some(land) = self.planet.moon_land() {
             let inside = (0..7).rev().any(|size| {
@@ -1339,7 +1435,12 @@ impl PlanetWorld {
         }
         let height = self.height(up, self.finest());
         if height < self.tide(up) {
-            return "Sea".into();
+            let floor = self.sea_floor(up);
+            return if self.place(pos).height < 0.0 {
+                floor
+            } else {
+                format!("Sea; below: {floor}")
+            };
         }
         let slope = 1.0
             - self
@@ -1418,12 +1519,13 @@ impl PlanetWorld {
     /// This is the true ground, whatever detail happens to be on screen.
     pub fn place(&self, pos: WorldPos) -> Place {
         let up = pos.0.normalize();
-        let mut ground = self.height(up, self.finest());
+        let bottom = self.height(up, self.finest());
+        let mut ground = bottom;
         let tide = self.tide(up);
         if ground < tide {
-            // Float on the waves; far above them, their exact height is of no use.
+            // Counted from the waves; far from them, their exact height is of no use.
             let sea = up * self.planet.radius;
-            let near = pos.0.length() - self.planet.radius < 200.0;
+            let near = (pos.0.length() - self.planet.radius).abs() < 200.0;
             ground = tide
                 + if near {
                     self.waves.height(sea, self.time, self.wind, tide - ground)
@@ -1431,10 +1533,14 @@ impl PlanetWorld {
                     0.0
                 };
         }
+        let depth = ground - bottom;
+        // Under water one may come closer to the ground than one's own height.
+        let above = if depth > WADING { 0.4 } else { EYE_HEIGHT };
         Place {
             up,
             height: pos.0.length() - self.planet.radius - ground,
-            floor: EYE_HEIGHT,
+            floor: above - depth,
+            depth,
         }
     }
 
@@ -1444,11 +1550,145 @@ impl PlanetWorld {
         let up = pos.0.normalize();
         match self.spacing_below(pos) {
             Some(shown) if shown > self.finest() * 1.5 => {
-                let ground = self.height(up, shown).max(self.tide(up)) + shown * 0.05 + EYE_HEIGHT;
+                let mut ground = self.height(up, shown);
+                if self.place(pos).height >= 0.0 {
+                    ground = ground.max(self.tide(up));
+                }
+                let ground = ground + shown * 0.05 + EYE_HEIGHT;
                 pos.offset(up * (self.planet.radius + ground - pos.0.length()).max(0.0))
             }
             _ => pos,
         }
+    }
+
+    /// For choosing how fine the ground must be: under water one is as near
+    /// to the floor as one would be to land, though the patches count from
+    /// the surface.
+    fn over_the_floor(&self, pos: WorldPos) -> WorldPos {
+        let here = self.place(pos);
+        if here.height >= 0.0 {
+            return pos;
+        }
+        let bottom = self.height(here.up, self.finest()).min(0.0);
+        pos.offset(here.up * -bottom)
+    }
+
+    /// The world under the sea, if a camera is in it.
+    fn under(&self, camera: WorldPos) -> Option<UnderView> {
+        let here = self.place(camera);
+        if here.depth <= 0.0 || here.height >= 0.0 {
+            return None;
+        }
+        let mut kept = self.swimming.borrow_mut();
+        if !kept
+            .as_ref()
+            .is_some_and(|(at, _)| at.0.distance(camera.0) < 4.0)
+        {
+            let all = sea::place::swimmers(&self.planet, camera.0, SWIMMERS_FROM + 4.0);
+            *kept = Some((camera, all.iter().map(sea_instance).collect()));
+        }
+        let (from, swimmers) = kept.clone()?;
+        let air = sea::climate_of(&self.planet, here.up);
+        Some(UnderView {
+            depth: -here.height as f32,
+            food: sea::cloudy(air.warmth, air.rain),
+            lamp: self.lamp,
+            swimmers,
+            from,
+        })
+    }
+
+    /// The sea floor in a direction: its climate at the surface, its depth
+    /// and how steep it is, all counted as the table of beds does.
+    fn floor_at(&self, up: DVec3, spacing: f64) -> (biome::Climate, f32, f32) {
+        let h = self.planet.height(up, spacing);
+        let slope = 1.0 - self.planet.normal(up, h).dot(up).clamp(0.0, 1.0);
+        let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0) as f32;
+        (sea::climate_of(&self.planet, up), -h.value as f32, steep)
+    }
+
+    /// What the floor of the sea is called there.
+    fn sea_floor(&self, up: DVec3) -> String {
+        let (air, depth, steep) = self.floor_at(up, 30.0);
+        let name = sea::name(air, depth.max(0.1), steep);
+        let warmth = sea::warmth(air.warmth, depth.max(0.0));
+        format!("{name}, {depth:.0} m down, {warmth:.0} degrees")
+    }
+
+    /// The spot where a bed lies fullest, near a depth, by day if it is to
+    /// be lit; and the way the floor falls from there, in degrees.
+    fn find_bed(&self, want: Cover, depth: f32, lit: bool) -> Option<(DVec3, f64)> {
+        let row = sea::BEDS.iter().position(|b| b.cover == Some(want))?;
+        let full = |d: DVec3, spacing: f64| {
+            let (air, here, steep) = self.floor_at(d, spacing);
+            if here < 1.0 {
+                return -1.0;
+            }
+            let share = sea::amounts(air, here, steep)[row] / sea::BEDS[row].most;
+            // Where another lies on top of it, that one gives the place its name.
+            let other = if sea::cover(air, here, steep) == want {
+                0.0
+            } else {
+                0.6
+            };
+            share - other - 0.35 * (here / depth).ln().abs()
+        };
+        let best = (0..16_000)
+            .map(|i| {
+                let y = 1.0 - (2.0 * f64::from(i) + 1.0) / 16_000.0;
+                let r = (1.0 - y * y).sqrt();
+                let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+                DVec3::new(r * c, y, r * s)
+            })
+            .filter(|d| !lit || (0.45..0.95).contains(&d.dot(self.sun)))
+            .map(|d| (full(d, 3000.0), d))
+            .max_by(|a, b| a.0.total_cmp(&b.0))?;
+        // Closer and closer around it; the last time where the bed's own
+        // band of the lie of the land runs.
+        let mut at = best.1;
+        for reach in [40.0e3, 8.0e3, 1.6e3, 250.0] {
+            let frame = LocalFrame::on_sphere(at, self.planet.radius);
+            let last = reach < 300.0;
+            at = (0..500)
+                .map(|i| {
+                    let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+                    let far = reach * (f64::from(i) / 500.0).sqrt() / self.planet.radius;
+                    (at + (frame.east * c + frame.north * s) * far).normalize()
+                })
+                .map(|d| {
+                    let mut score = full(d, if last { 2.0 } else { reach * 0.02 });
+                    if last {
+                        let (air, here, steep) = self.floor_at(d, 2.0);
+                        let bands = tc_worldgen::ground::bands_of(
+                            sea::BEDS,
+                            &sea::amounts(air, here.max(0.1), steep),
+                        );
+                        let spot = (d * self.planet.radius)
+                            .rem_euclid(DVec3::splat(1024.0))
+                            .as_vec3();
+                        let lie = tc_worldgen::ground::lie_of_the_land(spot);
+                        let (from, wide) = bands[row];
+                        let inside = (lie - from).min(from + wide - lie);
+                        score += (inside * 4.0).clamp(-1.0, 0.6);
+                    }
+                    (score, d)
+                })
+                .max_by(|a, b| a.0.total_cmp(&b.0))?
+                .1;
+        }
+        let frame = LocalFrame::on_sphere(at, self.planet.radius);
+        let down = (0..16)
+            .map(|k| f64::from(k) * 22.5)
+            .min_by(|a, b| {
+                let there = |yaw: f64| {
+                    let (s, c) = yaw.to_radians().sin_cos();
+                    let ahead = (frame.north * c + frame.east * s) * (25.0 / self.planet.radius);
+                    self.height((at + ahead).normalize(), 2.0)
+                };
+                there(*a).total_cmp(&there(*b))
+            })
+            .unwrap_or(0.0);
+        Some((at, down))
     }
 
     fn height(&self, direction: DVec3, spacing: f64) -> f64 {
@@ -1550,10 +1790,22 @@ impl PlanetWorld {
                 speed,
             )
         };
+        // `above` the floor of the sea.
+        let under =
+            |name: &'static str, want: Cover, depth: f32, lit: bool, above: f64, pitch: f64| {
+                let (spot, yaw) = self.find_bed(want, depth, lit)?;
+                let frame = LocalFrame::on_sphere(spot, r);
+                let floor = self.height(spot, self.finest());
+                let eye = frame.at(0.0, 0.0, floor + above.min(-floor * 0.7));
+                Some(Viewpoint {
+                    name,
+                    camera: Camera::new(&frame, eye, yaw, pitch, 4.0),
+                })
+            };
         let frame = LocalFrame::on_sphere(peaks, r);
         let south = |metres: f64| (peaks - frame.north * (metres / r)).normalize();
         let (foot, yaw) = self.valley;
-        vec![
+        let mut all = vec![
             Viewpoint {
                 name: "Globe",
                 camera: at(DVec3::new(0.05, 0.30, 0.95), r * 1.45, 0.0, -90.0, r * 0.6),
@@ -1583,7 +1835,17 @@ impl PlanetWorld {
                 name: MOON_WATCH,
                 camera: at(foot, EYE_HEIGHT, yaw, 30.0, 5.0),
             },
-        ]
+        ];
+        all.extend(
+            [
+                under("Coral reef", Cover::Reef, 9.0, true, 2.2, -10.0),
+                under("Kelp forest", Cover::Kelp, 15.0, true, 3.0, 6.0),
+                under("Hot vents", Cover::Vents, 2400.0, false, 2.0, -12.0),
+            ]
+            .into_iter()
+            .flatten(),
+        );
+        all
     }
 
     /// The most mountainous place in daylight, among a few thousand candidates.

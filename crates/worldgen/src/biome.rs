@@ -49,6 +49,24 @@ pub enum Cover {
     /// Liquid asphalt with methane seeping through it, and the ground around it.
     TarLake,
     SeepHeath,
+    // Under the sea. See sea.rs.
+    SeaFloor,
+    SeaRock,
+    Wrack,
+    Seagrass,
+    Kelp,
+    Reef,
+    ShellBed,
+    Maerl,
+    SpongeGarden,
+    ColdCoral,
+    PolarGarden,
+    PenField,
+    Ooze,
+    Nodules,
+    Vents,
+    ColdSeep,
+    GlowGarden,
 }
 
 impl Cover {

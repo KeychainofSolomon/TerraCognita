@@ -11,6 +11,7 @@ pub mod panel;
 pub mod planet;
 pub mod platform;
 pub mod scene;
+pub mod sea_lab;
 pub mod speed_test;
 pub mod stats;
 pub mod window;
