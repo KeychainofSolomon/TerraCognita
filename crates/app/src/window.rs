@@ -456,6 +456,7 @@ impl State {
                 telescope: false,
                 asked: Default::default(),
                 storm_watch: false,
+                volcano_watch: None,
                 travel: None,
                 // The soft look is the main one.
                 look: tc_render::RETRO[0].look,
@@ -913,6 +914,7 @@ impl State {
         if self.away.is_some()
             && (self.controls.new_seed.is_some()
                 || self.controls.storm_watch
+                || self.controls.volcano_watch.is_some()
                 || self.controls.sun_eclipse
                 || self.controls.moon_eclipse)
         {
@@ -955,6 +957,16 @@ impl State {
                     "Inside the nearest storm".into()
                 }
                 None => "No storm rains on land just now. Try a day later".into(),
+            };
+        }
+        if let Some(which) = self.controls.volcano_watch.take() {
+            self.controls.note = match self.planet.volcano_watch(self.camera.pos, which) {
+                Some((camera, note)) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    note
+                }
+                None => "This world has no such volcano".into(),
             };
         }
         let skip = std::mem::take(&mut self.controls.skip);

@@ -994,6 +994,86 @@ impl PlanetWorld {
         }
     }
 
+    /// A place to stand and look at a volcano, the nearest to `pos` of a
+    /// sort: any (0), one with the sea on some sides and land on others
+    /// (1), or one with the sea all round (2). With what it is, in words.
+    pub fn volcano_watch(&self, pos: WorldPos, which: u8) -> Option<(Camera, String)> {
+        let up = pos.0.normalize();
+        let when = self.years();
+        let volcanoes = self.planet.volcanoes()?;
+        let radius = self.planet.radius;
+        // The ground on a ring just outside its foot, by compass bearing.
+        let ring = |m: &tc_worldgen::volcano::Mount, reach: f64| -> [f64; 16] {
+            let frame = LocalFrame::on_sphere(m.at, radius);
+            std::array::from_fn(|k| {
+                let t = k as f64 * std::f64::consts::TAU / 16.0;
+                let d = (m.at
+                    + (frame.east * t.sin() + frame.north * t.cos()) * (1.2 * reach / radius))
+                    .normalize();
+                self.planet.height(d, 500.0).value
+            })
+        };
+        let mut sorted: Vec<(usize, f64)> = volcanoes
+            .mounts
+            .iter()
+            .enumerate()
+            .filter(|(i, m)| m.born < when && when < m.dies && volcanoes.shape(*i).is_some())
+            .map(|(i, m)| (i, m.at.angle_between(up)))
+            .collect();
+        sorted.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let (i, heights) = sorted.iter().find_map(|&(i, _)| {
+            let m = &volcanoes.mounts[i];
+            let shape = volcanoes.shape(i)?;
+            let top = self.planet.height(m.at, 500.0).value;
+            let heights = ring(m, shape.reach);
+            let wet = heights.iter().filter(|h| **h < 0.0).count();
+            let fits = match which {
+                0 => top > 100.0 && wet < 16,
+                1 => top > 400.0 && (4..=11).contains(&wet),
+                _ => top > 100.0 && wet == 16,
+            };
+            fits.then_some((i, heights))
+        })?;
+        let m = &volcanoes.mounts[i];
+        let shape = volcanoes.shape(i)?;
+        // From where the land outside it stands highest, walking in until
+        // there is ground to stand on.
+        let best = (0..16).max_by(|a, b| heights[*a].total_cmp(&heights[*b]))?;
+        let bearing = best as f64 * std::f64::consts::TAU / 16.0;
+        let frame = LocalFrame::on_sphere(m.at, radius);
+        let towards = frame.east * bearing.sin() + frame.north * bearing.cos();
+        let spot = (0..40)
+            .map(|k| {
+                (m.at + towards * ((1.4 - 0.03 * f64::from(k)) * shape.reach / radius)).normalize()
+            })
+            .find(|d| self.true_height(*d) > 3.0)?;
+        let here = LocalFrame::on_sphere(spot, radius);
+        let camera = Camera::new(
+            &here,
+            here.at(0.0, 0.0, self.true_height(spot) + EYE_HEIGHT),
+            bearing.to_degrees() + 180.0,
+            6.0,
+            5.0,
+        );
+        let rock = match m.silica() {
+            s if s < 53.0 => "runny dark melt",
+            s if s < 63.0 => "grey middling melt",
+            _ => "stiff pale melt",
+        };
+        let wakes = match m.next(when) {
+            Some(e) if e.when - when < 1.0 => "erupts within the year".to_string(),
+            Some(e) => format!("next erupts in {:.0} years", e.when - when),
+            None => "will not erupt again".to_string(),
+        };
+        Some((
+            camera,
+            format!(
+                "A volcano of {rock}, {:.0} m above its foot; {wakes}",
+                shape.rise
+            ),
+        ))
+    }
+
     /// A place on land where it rains or snows hard, inside the nearest storm
     /// that has one; and the weather that it reads for this.
     pub fn storm_watch(&self, gpu: &Gpu, pos: WorldPos) -> Option<Camera> {

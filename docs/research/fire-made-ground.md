@@ -210,6 +210,26 @@ So fire's own overhangs are of three causes only: **a crust left when what was u
 | **What the rock is** | Glassy ash rots to clay in centuries to thousands of years and makes rich soil; solid lava takes far longer‡ | ‡ |
 | **Burial** | A new flow or a glowing avalanche buries the soil and starts the clock again. The old soil stays as a red baked layer between flows‡ | ‡ |
 
+### Ground that bears nothing yet (added by the volcanism line, 25 December 2026)
+
+The owner: "keep in mind that dirt accumulates differently on terrain that doesn't already support vegetation. look into that before you start".
+
+It does, and in nearly every way. Where plants stand, they make the dirt (litter), hold it (roots), catch more of it (stems slow the wind) and shield it from rain. Bare ground has none of the four, so three other things rule:
+
+- **Bare rough rock catches dust by its roughness alone.** A lava flow is dark bare rock that plants cannot take at first, but its roughness lets it trap fines in its hollows quite fast†. The first soil is made of what came from outside the flow, so its pace is that of the dust and organic matter arriving†. In dry country the dust gathers tens of centimetres *below* the surface, in the gaps, where it holds the water a seed needs, and the rubble above shades the seedling†. So on bare lava the dirt is under the stones, not on them.
+- **How much arrives decides it.** Measured in hollows and fallen pipes of dated flows in dry country: 4.8 to 8 mm in a thousand years†. Where there is no great source of dust, flows up to 13,000 years old carry only thin, wholly organic soil on at most a quarter of their surface†; with a source of dust, a mineral soil. Two ways to soil, by whether dust comes†.
+- **A stony surface rises on its own dust.** In deserts a layer of stones traps dust that settles beneath it; the stones are lifted as the dust thickens, to a metre or more of stone-free dust under a skin of stones†. So bare stony ground does not stay as it was: it becomes a pavement of stones over fine earth.
+- **Loose ash with nothing growing on it does not gather: it goes.** New ash and pumice are stripped first by wind, then by water, down to a coarse skin of the larger pieces, a pavement again†; gullies cut it within years†. Rain packs the surface, which slows the loss†. On gentle slopes most of the ash was still there after thirty years†: where plants came back, litter gathered and soil began; where it stayed bare, it was only splashed about and mixed†. What stops a seedling there is the ground moving under it more than any lack of food†.
+- **Wind brings the start.** Dust, spores and small dead creatures blown in are the first food on such ground†.
+- **Rough before smooth.** Rough clinker is taken sooner than smooth lava, because seeds and dust lodge in it†. (Section 7 above has smooth lava ahead for ferns and trees, from another source: cracks in smooth lava hold water. Both are read; they are about different plants and climates, and the engine should let roughness catch dust and cracks hold water as two things.)
+
+**For the engine: two rates, not one.** Depth of loose cover grows
+
+- on **bare** ground by what the wind brings × how well the surface catches it (roughness: clinker and blocks high, smooth plates and glass low, loose ash below nothing: it loses), kept only where it is sheltered (hollows, gaps, the lee), and lost on slopes to wind and rain;
+- on **planted** ground by all of that, and by litter, which is far more, and with little lost.
+
+Between the two is a threshold: once there is enough cover in enough places for plants to hold, the second rate takes over and the ground runs away from bareness. That is why young flows are bare for long and then green quite suddenly, and why a flow in dry country can stay black for thousands of years.
+
 ### The order in which cover comes
 
 1. Dust, ash and salt in cracks: from the first year.
@@ -285,3 +305,4 @@ steps, this page's order stands: the list of sheets first.
 - The island watched from birth: https://www.usgs.gov/publications/geological-monitoring-surtsey-iceland-1967-1998 ; https://surtsey.is/wp-content/uploads/2020/06/Surtsey-2020_14_63-77_GEOLOGY_Erosion-and-sedimentation-in-Surtsey.pdf ; https://doi.org/10.1038/SREP11498 ; https://en.wikipedia.org/wiki/Surtsey ; https://webarchive.unesco.org/web/20190903102254/http://whc.unesco.org/uploads/nominations/1267.pdf ; islands since 1963: https://www.usgs.gov/publications/growth-and-erosion-volcanic-islands-1963-analyzed-multi-sensor-satellite-data-and
 - Small volcanic shapes measured: https://www.frontiersin.org/journals/earth-science/articles/10.3389/feart.2022.910107/full ; https://en.Wikipedia.com/wiki/Ash_cone ; https://www.nps.gov/subjects/volcanoes/anatomy-of-a-volcano.htm
 - Soil and plants on lava: https://www.usgs.gov/news/volcano-watch-lava-flow-forest-primary-succession ; https://www.nps.gov/parkhistory/online_books/science/5/chap2.htm ; nitrogen on flows of three ages: https://doi.org/10.1023/A:1006441726650 ; the dry side: https://escholarship.org/content/qt60k69468/qt60k69468.pdf?t=nupq8v ; rain and soils of the island: https://archive.org/download/biostor-234259/biostor-234259.pdf ; another volcano, and ash: https://hira.hope.ac.uk/621/1/James%20et%20al%20Etna%20Soils%20-%20article.docx
+- Added for bare ground: lava's roughness traps fines; dust under the surface. https://gsa.confex.com/gsa/2009AM/webprogram/Paper166562.html ; rates in hollows and pipes. https://www.osti.gov/biblio/5097640 ; two ways to soil on flows of 2 to 18 thousand years. https://pubs.usgs.gov/publication/70032389 ; stones rising on dust. https://gfzpublic.gfz-potsdam.de/pubman/item/item_1423173_9/component/file_1917907/1423173.pdf ; thirty years of ash on slopes. https://faculty.washington.edu/bcollins/publications_pdfs/Collins%20and%20Dunne%202019%20Thirty%20years%20of%20tephra%20erosion%20following%20the%201980%20eruption%20of%20Mount%20St%20Helens.pdf ; ash stripped to a pavement; what wind brings; rough before smooth. https://faculty.washington.edu/moral/pdf/Folio%2007.pdf ; https://faculty.washington.edu/moral/pdf/Folio%2002.pdf ; https://faculty.washington.edu/moral/pdf/Folio%2006.pdf ; ground that moves under seedlings. https://faculty.washington.edu/moral/publications/1997%20Tsuyuzaki%20et%20al.pdf

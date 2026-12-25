@@ -135,10 +135,10 @@ impl Planet {
 
     /// What the ground is made of in a direction, where a volcano built
     /// it: how much it is that volcano's rock, and how fresh, each 0 to 1.
-    pub fn rock(&self, direction: DVec3) -> [f32; 2] {
+    pub fn rock(&self, direction: DVec3) -> [f32; 3] {
         self.volcanoes
             .as_ref()
-            .map_or([0.0; 2], |v| v.rock(direction))
+            .map_or([0.0; 3], |v| v.rock(direction))
     }
 
     /// Every volcano of this world, with its eruptions for any date.

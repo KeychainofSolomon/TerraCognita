@@ -85,6 +85,7 @@ struct Ground {
     @location(5) tide: f32,    // metres that the sea stands above its average
     @location(6) climate: vec4f,       // warmth at sea level (0 to 1 for -30 to 40 degrees), rain, strangeness, crystal
     @location(7) climate_more: vec4f,  // pocket and kind; how much the ground is a volcano's rock, and how fresh
+    @location(8) rock: vec4f,          // the silica of a volcano's rock (0 for 45 parts in a hundred, 1 for 75); three to spare
 };
 
 fn unpack_direction(p: vec2f) -> vec3f {
@@ -206,6 +207,7 @@ fn vs_ground(
     @location(7) fade: f32,
     @location(8) climate: vec4f,
     @location(9) climate_more: vec4f,
+    @location(10) rock: vec4f,
 ) -> Ground {
     var out: Ground;
     let own = patch_center + offset;
@@ -221,6 +223,7 @@ fn vs_ground(
     out.tide = tide(up);
     out.climate = climate;
     out.climate_more = climate_more;
+    out.rock = rock;
     out.rel += up * (max(above, out.tide) - max(above, 0.0));
     out.height = above - out.tide;
     out.still = out.rel;
@@ -439,15 +442,26 @@ fn thatch(rel: vec3f) -> f32 {
 // pale ash, in patches. How much of it shows follows from causes. Fresh
 // rock is bare. Steep rock sheds what would cover it. In a dry land nothing
 // comes to cover it for ages; in a wet one it is soon earth and green.
-fn volcanic_ground(land: vec3f, rock: vec2f, still: vec3f, steep: f32, rain: f32) -> vec3f {
+//
+// Its colour is that of its melt. With little silica: black lava, and
+// cinders rusted red-brown. Between: grey blocks. With much: pale stone,
+// tan to pink, with white pumice on it and black glass showing through.
+fn volcanic_ground(land: vec3f, rock: vec2f, silica: f32, still: vec3f, steep: f32, rain: f32) -> vec3f {
     if (rock.x <= 0.0) { return land; }
-    let lava = vec3f(0.040, 0.036, 0.034);
-    let cinder = vec3f(0.090, 0.042, 0.028);
-    let ash = vec3f(0.115, 0.108, 0.100);
     let wide = ground_blotches(still, 0.015625);
     let small = ground_blotches(still + 71.0, 0.125);
-    var stone = mix(lava, cinder, smoothstep(0.52, 0.70, wide) * 0.85);
+    // The stone itself: at 50, 60 and 70 parts of silica in a hundred.
+    let middling = smoothstep(0.23, 0.50, silica);
+    let stiff = smoothstep(0.55, 0.85, silica);
+    let lava = mix(mix(vec3f(0.040, 0.036, 0.034), vec3f(0.115, 0.112, 0.110), middling), vec3f(0.30, 0.25, 0.22), stiff);
+    // What was thrown out as froth: dark cinders that rust, or pale pumice.
+    let froth = mix(mix(vec3f(0.090, 0.042, 0.028), vec3f(0.105, 0.082, 0.070), middling), vec3f(0.46, 0.44, 0.40), stiff);
+    let ash = mix(vec3f(0.115, 0.108, 0.100), vec3f(0.34, 0.33, 0.31), stiff);
+    var stone = mix(lava, froth, smoothstep(0.52, 0.70, wide) * 0.85);
     stone = mix(stone, ash, smoothstep(0.58, 0.80, small) * 0.4);
+    // Stiff melt that froze at once is black glass, in streaks.
+    let glass = stiff * smoothstep(0.62, 0.70, ground_blotches(still + 133.0, 0.0625)) * (1.0 - smoothstep(0.50, 0.62, wide));
+    stone = mix(stone, vec3f(0.022, 0.021, 0.022), glass * 0.8);
     let dry = 1.0 - smoothstep(0.10, 0.50, rain);
     let bare = clamp(rock.y * 0.9 + steep * 0.5 + dry * 0.45, 0.0, 1.0);
     // It ends in tongues, not along a line.
@@ -991,7 +1005,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         // For the biome, only the slope of the ground counts, as in biome.rs.
         ground_glow = vec3f(0.0);
         var land = land_color(in.height, up, real, smoothstep(0.05, 0.20, slope), in.still, footprint, in.climate, in.climate_more.xy);
-        land = volcanic_ground(land, in.climate_more.zw, in.still, smoothstep(0.03, 0.15, slope), in.climate.y);
+        land = volcanic_ground(land, in.climate_more.zw, in.rock.x, in.still, smoothstep(0.03, 0.15, slope), in.climate.y);
         land = strata(land, in.height, in.still, up, smoothstep(0.035, 0.13, slope), footprint);
         // Sand along the coast, dark where the water has just been.
         let sand = (1.0 - smoothstep(2.0, 7.0, in.height)) * (1.0 - smoothstep(5000.0, 20000.0, distance));

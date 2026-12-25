@@ -2,6 +2,43 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Ground that fire makes, in tiers
+
+By the volcanism line. No version is raised. The research: `docs/research/fire-made-ground.md` (handed over by the planetary line, checked here), `fire-that-flows.md`, `rock-from-melt.md`.
+
+The owner on 25 December 2026: "get the lava flows going then, keep in mind that the landscape should support shelving, and other land formations that do not merely rise toward a point"; "look into different rock formations from the contents of the magma itself as that would influence things like the shapes too, what they cool into. coloration"; and "start on implementing the research now, in a tiered fashion. keep in mind that dirt accumulates differently on terrain that doesn't already support vegetation. look into that before you start".
+
+Looked into first, as asked: `fire-made-ground.md`, section 7, "Ground that bears nothing yet".
+
+Of "shelving" the owner was asked whether he means level tops with a wall at their end, or rock standing out over empty space, and had not answered when this was written. Taken as the first, which the ground can hold today; the second is tier 5 and nothing below stands in its way.
+
+Written before building. Each tier is built, checked and pushed before the next is begun.
+
+| Tier | What | Rows of the research | Needs |
+|---|---|---|---|
+| **1** | **The melt.** Each volcano has its silica, from its source and how long its melt sits. From it: how much is blown out as ash, the kind of its eruptions, and the colour of its rock, black through grey to pale. The ground is told the rock's silica at each place | `rock-from-melt.md` M1 to M3; hierarchy row 1 | Nothing new |
+| **2** | **Sheets, and lava that flows.** A dated list of sheets for each volcano: where, how thick, of what, when. A path traced downhill over the real ground. A lava flow is a sheet with a level top for its slope, a wall at its front and sides, as thick as its melt stands on that slope; it lengthens while it is fed. The ground's height is the seed's plus the sheets that have come. Shelves, steps where flows end on each other, valleys filled | Hierarchy rows 2 and 3; `fire-that-flows.md` F1, F2, F6 | The ground asked for its height at a time; patches near a flow made anew |
+| **3** | **Surface and cover.** Each sheet's kind of surface (plate, clinker, blocks, cinders, pumice, ash, glass); rust by heat and age; ground eaten by acid gas round vents; and depth of loose cover, growing differently where nothing grows yet | Rows 6 and 7; M4 to M7; section 7 | Tier 2. Row 7 is the planetary line's: built with it or handed to it |
+| **4** | **Glowing avalanches, and the sea's edge.** Avalanches by the rule of the cone, thick in the low and thin on the high. Lava at the sea: the shelf, its fall, islands that stay or go | Rows 4 and 5 | Tier 2; the coast with the planetary line |
+| **5** | **More than one surface.** Pipes, ledges, the shelf over water, pits with upright rims | Row 9; `stone-that-curls.md` | A ground that can hold it |
+
+### Tier 1: the melt
+
+| # | What | Where |
+|---|---|---|
+| 1 | `Mount::silica`: hot spots and rifts 47 to 52 in a hundred; arcs 54 to 72, more the longer the melt sits (its chamber against its supply) | `volcano.rs` |
+| 2 | `Mount::ashy` and `Mount::burst` read the silica, not the source | `volcano.rs` |
+| 3 | `Volcanoes::rock` tells the silica of the rock at a place; it goes to the ground's corners as one more number | `volcano.rs`, `terrain.rs`, `patch.rs`, `render/src/planet.rs` |
+| 4 | Volcanic ground takes its colour from it: black lava and red-brown cinders for the runny, grey blocks for the middling, pale stone and pumice for the stiff | `planet.wgsl` `volcanic_ground` |
+
+Done when: the tests and the self-test pass; a picture of a runny and of a stiff volcano has been looked at, and they differ at a glance.
+
+**Result.** Built as planned. On the world of seed 1, of 1,297 volcanoes: 299 with silica under 55 in a hundred, 103 from 55 to 60, 544 from 60 to 65, 294 from 65 to 70, 57 above. That is too many between 60 and 65 beside the Earth's arcs, where 55 to 63 is the commonest; the spread wants another look. Tests `the_melt_follows_its_source` and `each_manner_of_eruption_has_its_cloud` hold. Seen: the most restless stiff volcano (silica 68, a cone of 2,000 m, every 259 years) stands pale tan over dark plains; the most restless runny one (silica 52, a shield of 760 m, every 27 years) is a low dark rise. They differ at a glance.
+
+Not checked: a picture of a middling one; the black glass in streaks from close by; whether the pale is too yellow under other looks than the one drawn.
+
+Added with it, at the owner's asking for "a spawn location near a volcano in game, a coastal one and an island one": the panel has "Go to a volcano: nearest / by a shore / an island" (`PlanetWorld::volcano_watch`). It sets the walker down outside the volcano's foot, facing it, and says what melt it has and when it next erupts. Not tried by hand in a window: it builds, and the places it chooses are those the pictures of a shore volcano and an island volcano were taken at by the same rule.
+
 ## A plume with a skin, a cap of true width, and night under it
 
 By the window that has the astronomical line and volcanism. No version is

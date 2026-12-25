@@ -468,21 +468,47 @@ impl Mount {
         (when < last.when + last.lasts()).then_some(last)
     }
 
+    /// Parts of silica in a hundred of its melt: the one number that says
+    /// most about it. Little: runny, hot and dark. Much: stiff, cooler and
+    /// pale. Melt from a hot spot or a rift comes up quickly and stays as
+    /// it began. Melt under an arc sits in the crust, and gains silica as
+    /// crystals settle out of it: the more, the longer it sits, which is
+    /// its chamber against its supply.
+    pub fn silica(&self) -> f64 {
+        let u = unit(mix(self.seed ^ 0x0051_c1ca));
+        match self.source {
+            Source::HotSpot => 47.0 + 5.0 * u,
+            Source::Rift => 47.5 + 4.5 * u,
+            Source::Arc => {
+                let sits = (self.chamber / self.supply.max(1.0e-9)).max(1.0);
+                let long = ((libm::log10(sits) - 2.0) / 3.0).clamp(0.0, 1.0);
+                54.0 + 18.0 * (0.6 * u * u + 0.4 * long * long)
+            }
+        }
+    }
+
     /// Of what an eruption brings up, the share that is blown out as ash.
     /// Sticky melt full of gas is torn to dust; runny melt flows.
     pub fn ashy(&self) -> f64 {
-        match self.source {
-            Source::Arc => 0.8,
-            Source::HotSpot | Source::Rift => 0.05,
-        }
+        let x = ((self.silica() - 52.0) / 14.0).clamp(0.0, 1.0);
+        0.05 + 0.85 * x * x * (3.0 - 2.0 * x)
     }
 
     /// The manner of one of its eruptions.
     pub fn burst(&self, e: &Eruption) -> Burst {
-        if self.source != Source::Arc {
+        let silica = self.silica();
+        if silica < 53.0 {
             Burst::Fountain
         } else if e.surfaced < 0.0005 {
             Burst::Bursts
+        } else if silica < 57.0 {
+            // Melt between the runny and the sticky: bursts, and a blast
+            // only when much comes at once.
+            if e.surfaced < 0.05 {
+                Burst::Bursts
+            } else {
+                Burst::Blast
+            }
         } else if e.surfaced < 0.05 {
             Burst::Blast
         } else {
@@ -1130,11 +1156,11 @@ impl Volcanoes {
     }
 
     /// What the ground is made of at a place, where a volcano built it: from
-    /// 0 to 1, how much it is that volcano's rock, and how fresh the rock
-    /// is. A volcano that erupts every few years is bare lava and cinders;
+    /// 0 to 1, how much it is that volcano's rock, how fresh the rock is,
+    /// and its silica (0 for 45 parts in a hundred, 1 for 75). A volcano that erupts every few years is bare lava and cinders;
     /// one that sleeps for ten thousand has long been earth.
-    pub fn rock(&self, direction: DVec3) -> [f32; 2] {
-        let mut out = [0.0f32; 2];
+    pub fn rock(&self, direction: DVec3) -> [f32; 3] {
+        let mut out = [0.0f32; 3];
         for (m, shape) in self.near(direction) {
             let to = direction - m.at;
             let straight = to.length() * self.radius;
@@ -1147,7 +1173,8 @@ impl Volcanoes {
             let share = 1.0 - t * t * (3.0 - 2.0 * t);
             if share > f64::from(out[0]) {
                 let fresh = (1.0 - libm::log10(m.every().max(1.0)) / 4.0).clamp(0.15, 1.0);
-                out = [share as f32, fresh as f32];
+                let silica = ((m.silica() - 45.0) / 30.0).clamp(0.0, 1.0);
+                out = [share as f32, fresh as f32, silica as f32];
             }
         }
         out
@@ -1546,12 +1573,34 @@ mod tests {
         assert!(!hot.plumbing().tubes.is_empty() && !m.plumbing().side_vents.is_empty());
     }
 
+    /// A melt's silica follows from where it comes from, and what it blows
+    /// out as ash from its silica.
+    #[test]
+    fn the_melt_follows_its_source() {
+        let mut m = lone(0.004, 2000.0, 0.02, (-1.0e6, 1.0e6));
+        assert!((54.0..=72.0).contains(&m.silica()));
+        let sticky = m.ashy();
+        // The same melt that sits a thousand times shorter has less silica.
+        let mut quick = m;
+        quick.chamber = 2.0;
+        assert!(quick.silica() < m.silica());
+        assert!(quick.ashy() <= sticky);
+        for source in [Source::HotSpot, Source::Rift] {
+            m.source = source;
+            assert!((47.0..=52.0).contains(&m.silica()));
+            assert!(m.ashy() < 0.06);
+        }
+    }
+
     /// The manner of an eruption follows from the volcano and from how much
     /// comes out, and the cloud from the manner: the heights are those the
     /// Earth's eruptions of each kind have.
     #[test]
     fn each_manner_of_eruption_has_its_cloud() {
         let m = lone(0.004, 2000.0, 0.02, (-1.0e6, 1.0e6));
+        // The heights below are for a melt that blows out four fifths.
+        assert!(m.silica() >= 57.0, "{}", m.silica());
+        let fair = libm::pow(0.8 / m.ashy(), 0.241);
         let of = |surfaced: f64| Eruption {
             number: 0,
             when: 0.0,
@@ -1563,13 +1612,13 @@ mod tests {
         assert_eq!(m.burst(&of(0.003)), Burst::Blast);
         assert_eq!(m.burst(&of(1.0)), Burst::Column);
         assert!(m.column(&of(0.0001)) < 4.0);
-        assert!((5.0..20.0).contains(&m.column(&of(0.003))));
+        assert!((5.0..20.0).contains(&(fair * m.column(&of(0.003)))));
         assert!(
-            (20.0..30.0).contains(&m.column(&of(1.0))),
+            (20.0..30.0).contains(&(fair * m.column(&of(1.0)))),
             "{}",
             m.column(&of(1.0))
         );
-        assert!((30.0..45.0).contains(&m.column(&of(10.0))));
+        assert!((30.0..45.0).contains(&(fair * m.column(&of(10.0)))));
         // Runny melt fountains whatever its amount, and stays low.
         let mut runny = m;
         runny.source = Source::HotSpot;

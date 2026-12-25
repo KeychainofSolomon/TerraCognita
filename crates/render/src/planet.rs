@@ -25,6 +25,8 @@ pub struct PatchVertex {
     /// Pocket and kind, then a volcano's rock and its freshness, each from 0
     /// to 1 over 8 bits.
     climate_more: [u8; 4],
+    /// The silica of a volcano's rock, from 0 to 1 over 8 bits; three to spare.
+    rock: [u8; 4],
 }
 
 /// A point of ground as it is handed over, in metres.
@@ -41,7 +43,8 @@ pub struct GroundPoint {
     pub parent_height: f32,
     /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind;
     /// then how much the ground is a volcano's rock, and how fresh.
-    pub climate: [f32; 8],
+    /// and the silica of that rock.
+    pub climate: [f32; 9],
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -63,6 +66,12 @@ impl From<GroundPoint> for PatchVertex {
             .map(|v| (v.clamp(0.0, 1.0) * 65535.0).round() as u16),
             climate_more: [p.climate[4], p.climate[5], p.climate[6], p.climate[7]]
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
+            rock: [
+                (p.climate[8].clamp(0.0, 1.0) * 255.0).round() as u8,
+                0,
+                0,
+                0,
+            ],
         }
     }
 }
@@ -764,9 +773,9 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
 }
 
 /// How the corners of the ground and of its patches lie in memory.
-const CORNERS_0: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+const CORNERS_0: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-    8 => Unorm16x4, 9 => Unorm8x4
+    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4
 ];
 const CORNERS_1: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];

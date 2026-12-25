@@ -103,6 +103,8 @@ pub struct Controls {
     /// The weather asked for around the camera.
     pub asked: tc_render::Asked,
     pub storm_watch: bool,
+    /// To a volcano: 0 the nearest, 1 one by a shore, 2 one that is an island.
+    pub volcano_watch: Option<u8>,
     /// Where to go: to a moon by its number, or, with none, to the planet.
     pub travel: Option<Option<usize>>,
     /// Which art direction for colour and light.
@@ -241,6 +243,14 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         if ui.button("Go to the nearest storm").clicked() {
                             c.storm_watch = true;
                         }
+                        ui.horizontal(|ui| {
+                            ui.label("Go to a volcano:");
+                            for (which, name) in [(0, "nearest"), (1, "by a shore"), (2, "an island")] {
+                                if ui.button(name).clicked() {
+                                    c.volcano_watch = Some(which);
+                                }
+                            }
+                        });
                     });
                     ui.label(match spacing {
                         Some(s) => format!("Ground below: a point every {}", distance(s)),
