@@ -506,6 +506,44 @@ fn ways(has: u32, f: &Frame, weed: bool) -> Vec<Way> {
 }
 
 /// Surfaces that one can turn into, because the same process makes both.
+/// Whether a build can grow a surface. A surface is not a coat put on: it
+/// is what a way of growing leaves behind. Pores and pipes are the outside
+/// of a body that pumps water through itself; cups are the mouths of
+/// polyps; scales and scutes are laid down in the skin of an animal that
+/// has a fore end and something hard to make them of. So a sponge does
+/// not come to wear scales, nor a fish the pores of a sponge. (The owner:
+/// "a sponge wont develop reptilian-type skin pattern", "or a fish
+/// conversely wont have sponge skin".)
+fn fits(skin: Skin, has: u32, weed: bool) -> bool {
+    use Skin::*;
+    let hard = has & (LIME | HORN | GLASS | SHELL | FIVES) != 0;
+    let front = has & FRONT != 0;
+    match skin {
+        // What any soft thing can have: bare, warted, coloured, banded.
+        Plain | Warts | Pigment | Rings | Maze | Mesh | Net => true,
+        // The blade of a weed and its veins.
+        Blade | Veins => weed,
+        // What lies on a rock and grows at its edge.
+        Crust | Gills => !front,
+        // Floats and blisters.
+        Bubbles => !front,
+        // Pores, sieves, pipes, cells: a body that water is pumped through.
+        Sponge | Sieve | Tubes | Honeycomb => !weed && !front,
+        // The mouths and columns of polyps, and a bell's own skin.
+        Cups | Column | Petals | Bell => !weed && !front && has & (POLYP | BELL | COMBS) != 0,
+        Glass => has & GLASS != 0,
+        Shell => has & (SHELL | LIME) != 0,
+        // A box of plates grown edge to edge.
+        Test | Plates => has & (LIME | FIVES | SHELL) != 0,
+        // Outgrowths of something hard.
+        Knobs | Thorns | Barbs => hard,
+        // Scales and scutes: laid down in the skin of what goes about.
+        Scutes | Flakes => front && hard,
+        // A coat in pieces with joints between.
+        Joints => has & LEGS != 0 || (front && hard),
+    }
+}
+
 fn near(skin: Skin) -> &'static [Skin] {
     use Skin::*;
     match skin {
@@ -1903,11 +1941,22 @@ impl Sea {
             0.0,
             0.25,
         );
-        if dice.roll() < 0.012 {
-            let to = near(b.skin);
+        // A surface is made by a way of growing, and a body can only wear
+        // what its build can make: see `fits`. One that no longer can, since
+        // its build has changed under it, moves to the nearest that it can.
+        let misfit = !fits(b.skin, c.has, weed);
+        if misfit || dice.roll() < 0.012 {
+            let mut to: Vec<Skin> = near(b.skin)
+                .iter()
+                .copied()
+                .filter(|s| fits(*s, c.has, weed))
+                .collect();
+            if to.is_empty() && misfit {
+                to.push(Skin::Plain);
+            }
             if !to.is_empty() {
                 let old = b.traits;
-                b.skin = dice.one_of(to);
+                b.skin = dice.one_of(&to);
                 let bound = b.skin.bounds();
                 b.traits = Traits {
                     scale: old.scale.clamp(bound.scale.0, bound.scale.1),

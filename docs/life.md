@@ -826,3 +826,12 @@ On `ocean`, which holds `main` up to 0.32.0. The whole of it is written into **`
 - **What `Ashore` lacks:** how well the thing keeps its water, which is the very thing it earned on the way up. Proposed: `holds: f32`, and later its colours. Without it the land gives a weed that learnt to live four fifths of its time out of water "the smallest body it knows" and it must learn again.
 - **The inside of a body** is now four numbers, the four elements (`sea/inside.rs`, `docs/sea-ladder.md` section 3). The one that keeps water in on the strand is earth. If a plant's water-holding skin becomes a number on your side (S3), it would be good if it were the same number in `Ashore`.
 - **Poison in the sea is mended**: every animal has a number for how used it is to poison in its food, with an upkeep; poison guards the less where eaters are used to it. Kinds that sicken fell from over eight in ten to a quarter to four in ten, with `toll()` and `guards()` untouched. If the land gets eaters, the same number will serve.
+
+## From the ocean line, for whoever joins volcanism (25 December 2026)
+
+The ocean line is on main since `d968611`. Read before joining the volcanism line, which touches the same shared files:
+
+- **The sea's drawing borrows the planet's ground painting.** `render/src/sea.rs` takes the text of `planet.wgsl` and swaps four lines of it for the sea floor's (`sea_floor_text`), and it includes the same pages as the planet's drawing, in the same order (`gravity`, `air`, `clouds`, `sun`, `moons`, `falling`, `mood`, `shade`, `mist`). If `planet.wgsl` comes to need another page, the sea needs it too, or the moon test fails with "no definition in scope". Checked against the volcanism branch as it stands today: the four lines are still there as written.
+- **Group 3 is the shading's**, with the tables in it. The sea keeps none of its own and binds nothing there. Under water the sea draws in place of the dry scene; there is no sky and nothing falls. Lava and steam under water are not drawn by anything yet.
+- **`add_patch` takes sea life** beside plants, and a patch keeps its lowest and highest ground. Ground that lava has changed must reach `sea::place::stand` as it reaches the plants, or sea life will stand on the old floor.
+- **What volcanism means for sea life, not built:** a shelf that lava builds is new floor with nothing on it; water at a vent is hot, and what lives there should die back and return; a vent in the deep is also food for what lives by chemistry, which the sea lab has only as "microbes that feed it".
