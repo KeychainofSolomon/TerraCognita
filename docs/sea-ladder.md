@@ -412,3 +412,29 @@ The lab now keeps a `Tally` of what was tried and what came of it.
 hides good changes behind bad ones (it is how `vary` works; the count
 of 31 in a hundred says it is not the worst of it). Why the naked
 kinds die. What the limit of 76 costs against a larger one.
+
+## 15. A trial: the kinds of the table as families
+
+The owner, looking at the lab's bodies beside the kinds of the table
+(`dwellers.rs`): "our prebaked creatures were more complex, more
+exciting to look at", and that this had been said several times and
+nothing done with it. Both are so.
+
+The trial, `examples/families.rs`: a family is the kinds of the table
+of one build (the jellyfish with a bell, the clams, the anemones). A
+member is two of those crossed, with every measure off by up to a third
+or so: size, counts, width, thickness, colours, surface, and for a
+jellyfish the bell's height, flare, crown, lobes, tiers, tentacles and
+arms. It is grown by the growers the table's kinds have always had.
+Sixty members were drawn, twenty of each family.
+
+What it shows: every member is whole and reads at once as what it is,
+and no two are alike. The lab's bodies after 1000 million years do
+neither.
+
+**Weak points.** Nothing chooses a member: no place, no pressure, no
+history. The measures are off by chance and not for a reason. Only
+three families, drawn once and looked at, not checked by any test
+(format and lint pass; the whole suite was not run again, since only
+an example was added). Crossing two kinds can give what no grower was
+made for; none broke on this sheet. The clams differ least.
