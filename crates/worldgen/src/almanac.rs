@@ -415,7 +415,7 @@ fn figure(v: f64) -> String {
     let a = v.abs();
     if a == 0.0 {
         "0".into()
-    } else if a >= 1.0e7 || a < 1.0e-3 {
+    } else if !(1.0e-3..1.0e7).contains(&a) {
         format!("{v:.3e}")
     } else if a >= 1000.0 {
         format!("{v:.0}")

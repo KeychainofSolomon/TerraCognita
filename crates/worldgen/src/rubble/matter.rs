@@ -489,7 +489,7 @@ mod tests {
                     .all(|v| (0.0..=1.0).contains(v))
             );
         }
-        for i in 0..SKY.len() {
+        for (i, _) in SKY.iter().enumerate() {
             assert!(
                 Matter::Sky(i)
                     .colour()

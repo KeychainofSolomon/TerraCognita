@@ -7,6 +7,7 @@ pub mod almanac;
 pub mod atlas;
 pub mod bark;
 pub mod biome;
+pub mod built;
 pub mod cube;
 pub mod descent;
 pub mod drainage;

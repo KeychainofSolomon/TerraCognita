@@ -15,6 +15,7 @@ const YEAR: f64 = 31_557_600.0;
 const USAGE: &str = "\
 dev find eruptions [N] [--runny] [--land]   the eruptions to come, soonest first
 dev find volcanoes [N]                      the volcanoes, by their number
+dev buildings [--tall M] [--out FILE.png]   every ready building of the lab, from two sides
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
 dev look E [--hours H] [--day|--night] [--stand front,beside,above,vent]
            [--up METRES] [--size WxH] [--out FOLDER]   pictures of eruption E
@@ -42,6 +43,26 @@ fn main() {
                 has("--runny"),
                 has("--land"),
             );
+        }
+        (Some("buildings"), _) => {
+            // Every ready building from two sides, on one sheet.
+            let out = after("--out").unwrap_or_else(|| "buildings.png".into());
+            let tall = after("--tall").and_then(|t| t.parse().ok()).unwrap_or(1.7);
+            let ready = tc_worldgen::built::Building::ready();
+            let (w, h) = (480usize, 400usize);
+            let mut sheet = vec![0u8; 2 * w * ready.len() * h * 4];
+            for (row, (name, building)) in ready.iter().enumerate() {
+                println!("{}: {name}; faults {:?}", row + 1, building.faults());
+                for (col, turn) in [28.0f32, 215.0].into_iter().enumerate() {
+                    let one =
+                        terracognita::build_lab::picture(building, turn, 14.0, tall, (w, h), true);
+                    for y in 0..h {
+                        let to = ((row * h + y) * 2 * w + col * w) * 4;
+                        sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                    }
+                }
+            }
+            save(&out, (2 * w as u32, (ready.len() * h) as u32), &sheet);
         }
         (Some("find"), Some("volcanoes")) => find_volcanoes(&config.world(), number(2, 20)),
         (Some("map"), Some(_)) => {

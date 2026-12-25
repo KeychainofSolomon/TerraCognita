@@ -342,6 +342,8 @@ struct State {
     lab: crate::lab::Lab,
     /// The same for the sea.
     sea_lab: crate::sea_lab::SeaLab,
+    /// The same for buildings.
+    build_lab: crate::build_lab::BuildLab,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -449,6 +451,7 @@ impl State {
             world,
             lab: crate::lab::Lab::under(pull),
             sea_lab: crate::sea_lab::SeaLab::default(),
+            build_lab: Default::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
@@ -1247,11 +1250,13 @@ impl State {
         let visible = self.panel_visible;
         let lab = &mut self.lab;
         let sea_lab = &mut self.sea_lab;
+        let build_lab = &mut self.build_lab;
         let output = ctx.run_pass(raw, |ctx| {
             if visible {
                 panel::show(ctx, &data, controls);
                 lab.show(ctx);
                 sea_lab.show(ctx);
+                build_lab.show(ctx);
             }
             if let Some(text) = report {
                 let mut open = true;

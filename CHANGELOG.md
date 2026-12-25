@@ -94,6 +94,23 @@ Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal
 - Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
 - **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
 
+## A lab for buildings (planned 25 December 2026, on `volcanism`)
+
+The owner: "yes we do need a building lab", and "you in charge of that now".
+
+**What is to be made.** The first step of `docs/research/buildings-from-parts.md`: a window of its own, like the plant lab, in which one building is put together and turned about. It needs nothing of the world.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **The kit.** Bodies: a box or a cylinder of any width, depth and height, leaning in or not, standing on the ground, on another body or on stilts. Tops: flat with a low wall (with teeth or without), point, ridge, dome. Openings laid on a wall that cut it: door, window, arch; each door leaves a hole that says where a walker may pass. Stuff chosen apart from shape: stone, plaster, timber, lattice, thatch, tile, slate. From a building, its faces and its holes | new `worldgen/src/built.rs` |
+| 2 | **The rules, first few.** What may be a wall and what a roof; the least steepness at which each roofing sheds water. A building tells its own faults. The numbers are general knowledge and are named as stand-ins until researched | the same |
+| 3 | **The lab.** Ready-made buildings to start from; bodies added and taken away; every width, height, top, stuff and opening changed by hand; the builders' height as a figure standing by for scale; the faults listed. Drawn by the processor into a picture, so that what is checked here is what the owner sees | new `app/src/build_lab.rs`; three lines in `window.rs` (shared) |
+| 4 | `dev building NAME` draws the same picture to a file | `examples/dev.rs` |
+
+**Left out of this step, named:** the feet of buildings (plinths, terraces) and all that the ground does; ruin; stairs, bridges and walkways between bodies; columns; walls' thickness from their height and the world's pull (a fixed share of the height stands in); insides.
+
+**Done when:** the lint check and tests pass (new: a sight line through a door meets no wall, one beside it does; thatch laid too flat is told as a fault; a wider, higher body is wider and higher); every ready-made building has been drawn and looked at.
+
 ## Buildings from parts: the brief written down (25 December 2026, on `volcanism`)
 
 The owner gave his brief for humanoid architecture with nine pictures: buildings of bodies (boxes and cylinders of any width and height), parts fitted to them (tops, walls, door frames that cut a passable hole), stuff chosen apart from shape (stone, thatch, timber, tile), ground that is hard or soft deciding how a building is founded and how it becomes a ruin; exteriors only for now. It is read back, with what it needs of the engine and an order of work, in `docs/research/buildings-from-parts.md`. **Nothing is built.** Proposed first step: a lab for buildings, like the plant lab, which needs nothing of the world and so does not wait for erosion.

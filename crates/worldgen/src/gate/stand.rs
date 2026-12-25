@@ -481,7 +481,7 @@ mod tests {
         // From a little south of it, the gate lies north.
         let (far, bearing) = site.from(DVec3::new(0.0, -0.01, 1.0), radius);
         assert!((far - 10_000.0).abs() < 10.0, "{far}");
-        assert!(bearing < 1.0 || bearing > 359.0, "{bearing}");
+        assert!(!(1.0..=359.0).contains(&bearing), "{bearing}");
         // From a little west of it, east.
         let west = -bearings(DVec3::Z).1;
         let (_, bearing) = site.from(DVec3::Z + west * 0.01, radius);

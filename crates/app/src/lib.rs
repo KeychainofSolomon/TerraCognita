@@ -2,6 +2,7 @@
 
 pub mod away;
 pub mod benchmark;
+pub mod build_lab;
 pub mod camera;
 pub mod config;
 pub mod ease;

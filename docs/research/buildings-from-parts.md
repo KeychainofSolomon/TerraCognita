@@ -82,6 +82,6 @@ Taken as: the outside is whole and can be walked round and up against; a door fr
 
 ## Open questions for the owner
 
-- How tall are the builders? Door height, stair rise and storey height follow from it.
+- ~~How tall are the builders?~~ Answered 25 December 2026: "the builders were human sized, but they can be a bit larger for grandiosity. it's sci-fantasy after all". The lab starts at 1.8 m and goes to 3. Door height, stair rise and storey height follow from it.
 - Are the younger peoples one culture or several? Several would be several sets of rules and stuff over the one kit.
 - May a building lean on a tree, as in the first picture, in the first version, or is that later?
