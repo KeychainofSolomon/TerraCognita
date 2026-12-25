@@ -35,9 +35,8 @@ pub const FIRE: usize = 4;
 /// Length of that part compared to the journey.
 pub const FIRE_SHARE: f64 = 0.35;
 /// How many times as fast as in truth the world's time runs round the
-/// eruption, so that in the short while it is measured the lava is stepped
-/// on, moves, and has the ground under it made anew several times.
-pub const FIRE_SPEED: f64 = 120.0;
+/// eruption: at its true pace, as someone playing would stand there.
+pub const FIRE_SPEED: f64 = 1.0;
 
 /// An eruption to measure by: where its vent is, and the world's time, in
 /// seconds, at a moment while it runs. Of the eruptions to come on land
