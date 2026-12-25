@@ -34,6 +34,14 @@ const EARTH_TALLEST: f64 = 10_000.0;
 /// Metres: how high the walker leaps on Earth.
 const EARTH_LEAP: f64 = 1.2;
 
+/// Metres: the height over which Earth's air thins to about a third. The
+/// value taken by those who reckon what falls through it.
+const EARTH_AIR_THINS: f64 = 8_000.0;
+
+/// Metres: the widest a crater on Earth stays a plain bowl. Wider, its
+/// walls slide in and its floor springs up into a hill or a ring.
+const EARTH_BOWLS_END: f64 = 3_200.0;
+
 /// The pull of a world at its ground, in m/s².
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pull(pub f64);
@@ -67,6 +75,21 @@ impl Pull {
     /// Metres: where the weather ends.
     pub fn weather_top(self) -> f64 {
         EARTH_WEATHER_TOP * self.reach()
+    }
+
+    /// Metres: the height over which the air thins to about a third. Air of
+    /// one warmth thins over a height in inverse proportion to the pull.
+    /// Leaves out how warm the air is.
+    pub fn air_thins(self) -> f64 {
+        EARTH_AIR_THINS * self.reach()
+    }
+
+    /// Metres: the widest a crater stays a plain bowl. Rock holds a wall up
+    /// against its weight, so in inverse proportion to the pull: about 20 km
+    /// on a moon like ours. Leaves out what the ground is made of: on ice
+    /// bowls end sooner.
+    pub fn bowls_end(self) -> f64 {
+        EARTH_BOWLS_END / self.against_earth()
     }
 
     /// The speed at which something falls through air, given its speed on
@@ -127,6 +150,8 @@ impl Pull {
             ("rain (9 m/s on Earth) falls at", self.falls(9.0), "m/s"),
             ("snow (1.3 m/s on Earth) falls at", self.falls(1.3), "m/s"),
             ("the tallest mountain stands", self.tallest(), "m"),
+            ("the air thins to a third over", self.air_thins(), "m"),
+            ("craters stay plain bowls up to", self.bowls_end(), "m wide"),
             (
                 "a leap carries",
                 leap() * leap() / (2.0 * self.get()),
@@ -225,6 +250,11 @@ mod tests {
         assert_eq!(p.weather_top(), 12_000.0);
         assert_eq!(p.falls(9.0), 9.0);
         assert_eq!(p.tallest(), 10_000.0);
+        assert_eq!(p.air_thins(), 8_000.0);
+        assert_eq!(p.bowls_end(), 3_200.0);
+        // On a moon like ours bowls reach 15 to 20 km.
+        let moon = Pull(1.62).bowls_end();
+        assert!(moon > 15_000.0 && moon < 20_500.0, "{moon}");
         let air = Air::like_earth(6_371_000.0);
         let same = p.air(air);
         assert_eq!(same.height, air.height);

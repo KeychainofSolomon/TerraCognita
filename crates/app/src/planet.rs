@@ -298,6 +298,10 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .collect()
 }
 
+/// Where the sun stands when the world's clock reads zero. The almanac
+/// (`--almanac`) makes its sky from the same.
+pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
+
 impl PlanetWorld {
     pub fn new(
         gpu: &Gpu,
@@ -308,7 +312,7 @@ impl PlanetWorld {
         sky_size: f64,
         wind: f64,
     ) -> Self {
-        let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
+        let heavens = Heavens::new(sky, SUN_AT_START);
         let mut world = Self::build(gpu, format, planet, settings, heavens, sky_size, wind);
         world.find_places();
         world

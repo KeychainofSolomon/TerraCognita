@@ -16,6 +16,9 @@ TerraCognita
   --backend dx12|vulkan      use this graphics system
   --benchmark                compare the graphics systems and save the result
   --speed-test               check that ground detail keeps up with travelling
+  --almanac                  write every number of this world's sky to almanac.txt
+  --fall <number>            bring down a rock of the belt, by its number in the almanac,
+                             and write what becomes of it, with its body as a shape
   --screenshots <folder>     save pictures without opening a window
   --light-study <folder>     save the same places at several hours, to judge the light
   --only <text>              of those, only pictures whose name contains this, or one of
@@ -35,6 +38,8 @@ enum Action {
     BenchmarkRun(String),
     Trial(String),
     SpeedTest,
+    Almanac,
+    Fall(u32),
     SelfTest,
     Screenshots(PathBuf),
     LightStudy(PathBuf),
@@ -62,6 +67,13 @@ fn arguments() -> Result<Arguments, String> {
             "--backend" => parsed.backend = Some(backend(&value()?)?),
             "--benchmark" => parsed.action = Action::Benchmark,
             "--speed-test" => parsed.action = Action::SpeedTest,
+            "--almanac" => parsed.action = Action::Almanac,
+            "--fall" => {
+                let number = value()?;
+                parsed.action = Action::Fall(number.parse().map_err(|_| {
+                    format!("--fall needs the number of a rock, not \"{number}\".\n\n{USAGE}")
+                })?);
+            }
             "--self-test" => parsed.action = Action::SelfTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--trial" => parsed.action = Action::Trial(value()?),
@@ -121,6 +133,74 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             let text = speed_test::report(&config, 10.0);
             tracing::info!("\n{text}");
             std::fs::write(folder.join("speed-test.txt"), text).map_err(|e| e.to_string())
+        }
+        Action::Almanac => {
+            // The sky as the running world has it: the same settings, and
+            // the sun where the world starts with it.
+            let heavens = tc_worldgen::heavens::Heavens::new(
+                config.heavens(),
+                terracognita::planet::SUN_AT_START,
+            );
+            let almanac = tc_worldgen::almanac::Almanac::of(&heavens);
+            // The belt's great rocks, each by its number.
+            let rubble = tc_worldgen::rubble::Rubble::of(&heavens);
+            let mut page = almanac.page();
+            page.push_str(&rubble.page());
+            println!("{page}");
+            std::fs::write(folder.join("almanac.txt"), page)
+                .and_then(|()| std::fs::write(folder.join("almanac.data"), almanac.data()))
+                .and_then(|()| std::fs::write(folder.join("belt.data"), rubble.data()))
+                .map_err(|e| e.to_string())
+        }
+        Action::Fall(number) => {
+            use tc_worldgen::falls::Sky;
+            use tc_worldgen::gravity::Pull;
+            use tc_worldgen::rubble::Rubble;
+            let heavens = tc_worldgen::heavens::Heavens::new(
+                config.heavens(),
+                terracognita::planet::SUN_AT_START,
+            );
+            let rubble = Rubble::of(&heavens);
+            // If this rock falls of itself one day, that fall; if not, it is
+            // called down now, over the equator, flying east, at 20 degrees.
+            let fall = rubble
+                .falls(&heavens, 0.0, f64::INFINITY)
+                .into_iter()
+                .find(|f| f.rock == Some(number))
+                .or_else(|| {
+                    rubble
+                        .call(
+                            &heavens,
+                            number,
+                            0.0,
+                            tc_worldgen::rubble::OVER_THE_EQUATOR,
+                            std::f64::consts::FRAC_PI_2,
+                            20f64.to_radians(),
+                        )
+                        .map(|c| c.0)
+                })
+                .ok_or(format!(
+                    "The belt has no rock {number}. Its rocks are numbered from 1 to {}.",
+                    rubble.rocks.len()
+                ))?;
+            let pull = Pull(config.planet.gravity);
+            let page = fall.story(pull, Sky::of(pull), false).page(&fall);
+            println!("{page}");
+            let write = |name: String, text: String| std::fs::write(folder.join(name), text);
+            write(format!("fall-{number}.txt"), page)
+                .and_then(|()| {
+                    write(
+                        format!("rock-{number}-in-the-belt.obj"),
+                        fall.make.body(3).as_obj(),
+                    )
+                })
+                .and_then(|()| {
+                    write(
+                        format!("rock-{number}-in-the-air.obj"),
+                        fall.body(3).as_obj(),
+                    )
+                })
+                .map_err(|e| e.to_string())
         }
         Action::BenchmarkRun(name) => {
             let out = folder.join(format!("benchmark-{name}.tmp"));

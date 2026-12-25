@@ -2,6 +2,12 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## What falls from the sky: a new line (25 December 2026, on the branch `falls`; no version raised)
+
+The owner gave a window one task: "simulate a real meteor shower/fall. also asteroids. comets. that's all you do." The plan, what was built and what was not checked stand in `docs/falls.md`, the research in `docs/research/what-falls.md`. In short, built on the branch: the almanac of the sky (`terracognita --almanac`), the list of the belt's great rocks (`rubble.rs`), what a rock holds and its body in 3D (`rubble/`), the rules of a fall (`falls.rs`), and `terracognita --fall <number>`. Nothing is drawn in the running world and no world looks different: `GENERATOR_VERSION` is untouched.
+
+Touched outside its own files, each in a small place: `gravity.rs` (two rules: `air_thins`, `bowls_end`), `seed.rs` (`Falls = 15`), `lib.rs`, `app/src/main.rs` (two options), `app/src/planet.rs` (`SUN_AT_START` named).
+
 ## A flash between any two points (planned 25 December 2026, for 0.40.0)
 
 The owner, on the research into lightning in a volcano's column (`docs/research/volcanic-lightning.md`) and the offer to make the planetary line's part of it first: "good calls!", "and yes, start on it now."
