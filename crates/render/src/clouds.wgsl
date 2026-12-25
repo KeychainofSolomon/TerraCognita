@@ -47,10 +47,26 @@ struct Sheet {
     stretch: f32, // above 1: drawn out into streaks
 };
 const SHEETS = array<Sheet, 3>(
-    Sheet(1700.0, 4600.0, 0.96, 1.0),
-    Sheet(3900.0, 9000.0, 0.80, 1.5),
+    Sheet(1700.0, 1100.0, 0.96, 1.0),
+    Sheet(3900.0, 3200.0, 0.80, 1.5),
     Sheet(8800.0, 21000.0, 0.42, 3.2),
 );
+
+// Metres: above this there is no weather. A stand-in, until a world's own
+// gravity and warmth say where its weather ends.
+const WEATHER_TOP = 12000.0;
+
+// Height of a sheet above the sea, as seen by an eye at height `eye`. Cloud
+// forms at a height above the ground, not above the sea: over a plateau the
+// sheets ride up. They are squeezed under the top of the weather, so the low
+// one rises nearly as much as the ground and the veil hardly, and none ever
+// crosses another. The ground is that under the camera, broadly taken (see
+// `WeatherView::lift`, handed over in `g.sun_counts.w`); from far above no one
+// place counts, and none is taken.
+fn sheet_height(base: f32, eye: f32) -> f32 {
+    let lift = min(g.sun_counts.w, WEATHER_TOP * 0.75) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
+    return base + lift * (1.0 - base / WEATHER_TOP);
+}
 
 // Lumps in lumps, about 0.5 on average. What is smaller than `foot`, the size
 // of a pixel out there, is left out and its average taken.
@@ -76,11 +92,12 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
     let sun = g.sun.xyz;
     let towards = max(dot(dir, sun), 0.0);
     // Nearest first: upwards from the ground, downwards from above.
-    let falling = dot(dir, origin) < 0.0 && eye > sheets[0].height;
+    let falling = dot(dir, origin) < 0.0 && eye > sheet_height(sheets[0].height, eye);
     var light = vec3f(0.0);
     var through = 1.0;
     for (var k = 0; k < 3; k++) {
-        let s = sheets[select(k, 2 - k, falling)];
+        var s = sheets[select(k, 2 - k, falling)];
+        s.height = sheet_height(s.height, eye);
         let span = ball_span(origin, dir, g.center.w + s.height);
         if (span.x > span.y) { continue; }
         let t = select(span.y, span.x, span.x > 0.0);

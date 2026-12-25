@@ -604,7 +604,24 @@ struct Strike {
     up: vec3f,
     light: f32,  // how bright now; 0 if there is none
     r: vec3f,
+    first: f32,  // the light of the first stroke alone: only it shows the twigs
+    ground: f32, // 1 if it reaches the ground, 0 if it stays in the cloud
 };
+
+// Lightning is made by ice: soft hail and ice crystals strike each other
+// among droplets colder than freezing, between about 0 and 40 degrees below.
+// How much of that zone lies inside the cloud over a place, from 0 to 1.
+// Rain from a shallow cloud does not flash, however hard it falls.
+// (docs/research/lightning.md. The cloud's top is a stand-in: thick cloud
+// stands tall, up to the top of the weather.)
+fn ice_zone(up: vec3f) -> f32 {
+    let base = sheet_height(SHEETS[0].height, g.misc.x);
+    let top = mix(base + 1500.0, WEATHER_TOP, weather_read(up).y);
+    // It cools by 6.5 degrees for each kilometre above the ground.
+    let freezing = g.sun_counts.w + max(g.fall.z, 0.0) / 0.0065;
+    let depth = min(freezing + 40.0 / 0.0065, top) - max(freezing, base);
+    return smoothstep(800.0, 4200.0, depth);
+}
 
 // The lightning of one of the 27 cells around the camera. Which cells flash,
 // and when, follows from the cell and the clock alone.
@@ -613,25 +630,62 @@ fn strike(i: u32) -> Strike {
     let warm = smoothstep(4.0, 12.0, g.fall.z);
     if (warm <= 0.0 || g.fall.x <= 0.0) { return out; }
     let here = -g.center.xyz;
-    let cell = floor(here / STRIKE_CELL) + vec3f(f32(i % 3u), f32((i / 3u) % 3u), f32(i / 9u)) - 1.0;
+    // Four to a cell: a flash and its second foot, and the same again for
+    // the flashes that only a strong storm adds, half a beat later.
+    let n = i % 27u;
+    let foot = (i / 27u) % 2u;
+    let surge = f32(i / 54u);
+    let cell = floor(here / STRIKE_CELL) + vec3f(f32(n % 3u), f32((n / 3u) % 3u), f32(n / 9u)) - 1.0;
     let own = random3(cell + 700.0);
-    let time = g.ticks.x / STRIKE_EVERY + own.x;
-    let r = random3(cell + 700.0 + vec3f(floor(time) * 0.71, floor(time) * 1.37, 3.0));
+    let time = g.ticks.x / STRIKE_EVERY + own.x + 0.5 * surge;
+    let r = random3(cell + 700.0 + vec3f(floor(time) * 0.71, floor(time) * 1.37, 3.0 + 17.0 * surge));
     let age = fract(time) * STRIKE_EVERY;
     if (age > 0.9) { return out; }
-    let p = (cell + 0.15 + 0.7 * random3(cell + 900.0 + floor(time) * 0.53)) * STRIKE_CELL;
-    let up = normalize(p);
+    let p = (cell + 0.15 + 0.7 * random3(cell + 900.0 + floor(time) * 0.53 + 29.0 * surge)) * STRIKE_CELL;
+    var up = normalize(p);
     // Only cells that the ground runs through.
     if (abs(length(p) - g.center.w) > STRIKE_CELL * 0.5) { return out; }
     let storm = smoothstep(0.62, 0.92, falls_at(up));
-    if (r.x > storm * 0.75) { return out; }
-    // A first stroke, and one or two more down the same path.
+    let charged = storm * ice_zone(up);
+    // How often a storm flashes goes with its ice and its updraught: where
+    // both are great, flashes crowd.
+    if (r.x > charged * 0.75 * mix(1.0, smoothstep(0.55, 0.9, charged), surge)) { return out; }
+    let more = random3(cell + 300.0 + vec3f(floor(time) * 0.91, 5.0 + 3.0 * surge, floor(time) * 0.37));
+    // Strength is spread as currents are: most are modest, a few many times
+    // stronger. About a tenth to ten times the middle one.
+    let strength = exp((more.y + r.y + r.z - 1.5) * 1.5);
+    // Three in four stay in the cloud.
+    out.ground = select(0.0, 1.0, more.x < 0.25);
+    // A first stroke, and one or two more down the same path. The strongest
+    // are one stroke alone.
     let again = age - 0.16 - 0.10 * r.y;
     let third = again - 0.12 - 0.15 * r.z;
-    out.light = exp(-age * 14.0) + select(0.0, 0.8 * exp(-again * 11.0), again > 0.0) + select(0.0, 0.6 * exp(-third * 8.0), third > 0.0 && r.z > 0.4);
+    let single = strength > 3.0;
+    let first = exp(-age * 14.0) * strength;
+    let second = strength * select(0.0, 0.8 * exp(-again * 11.0), again > 0.0 && !single);
+    let later = second + strength * select(0.0, 0.6 * exp(-third * 8.0), third > 0.0 && r.z > 0.4 && !single);
+    // One in five keeps a current flowing: it stays lit and does not flicker.
+    let lasting = select(0.0, 0.22 * strength * exp(-age * 3.5), more.z > 0.8);
+    // Half of the flashes with later strokes come to ground in a second
+    // place: a later stroke leaves the old path and finds a foot of its own,
+    // up to some kilometres off.
+    let forked = out.ground > 0.5 && !single && fract(more.x * 37.0) < 0.5;
+    var path = r;
+    if (foot == 0u) {
+        out.first = first;
+        out.light = first + lasting + select(later, 0.0, forked);
+    } else {
+        if (!forked) { return out; }
+        out.first = second;
+        out.light = later;
+        let aside = normalize(cross(up, random3(cell + 40.0 + floor(time)) - 0.5));
+        let off = 500.0 + 3800.0 * more.y * more.y;
+        up = normalize(up * g.center.w + aside * off);
+        path = fract(r + 0.37);
+    }
     out.at = up * g.center.w + g.center.xyz;
     out.up = up;
-    out.r = r;
+    out.r = path;
     return out;
 }
 
@@ -643,11 +697,18 @@ struct Bolt {
 };
 
 const TRUNK = 26u;
+// Pieces to a twig, twigs to a bolt, and pieces to the lesser twig that each
+// twig bears. A leader forks again and again on its way down, each fork
+// thinner and fainter than what bore it.
 const TWIG = 7u;
+const TWIGS = 9u;
+const LESSER = 4u;
 
-// Where it starts: in the clouds, and well above high land.
+// Where its path begins: some way inside the low sheet, which rides up over
+// high land. A bolt has no upper end to be seen: it comes out of the cloud,
+// and the cloud glows where it does. So the uppermost part fades (`vs_bolt`).
 fn bolt_top() -> f32 {
-    return max(2000.0, g.misc.x + 1300.0);
+    return sheet_height(SHEETS[0].height, g.misc.x) + 500.0;
 }
 
 // A point of the bolt's path, `t` from 0 at the cloud to 1 at the ground.
@@ -662,7 +723,28 @@ fn bolt_path(s: Strike, t: f32, twig: f32) -> vec3f {
     return s.at + s.up * (bolt_top() * (1.0 - t)) + east * bend.x + north * bend.y;
 }
 
-// One instance for each cell: a glow in the cloud, a trunk, and four twigs.
+// A point of a twig: `step` pieces from where it leaves the trunk. Twigs lean
+// away from the trunk and downwards, the way the leader was going; some are
+// short, a few run far.
+fn twig_point(s: Strike, twig: f32, step: f32) -> vec3f {
+    let r = random3(vec3f(twig, 12.0, 4.0) + s.r * 11.0);
+    let from_t = 0.08 + 0.80 * (twig + r.x) / f32(TWIGS);
+    let root = bolt_path(s, floor(from_t * f32(TRUNK)) / f32(TRUNK), 0.0);
+    let long = mix(0.5, 2.4, r.y * r.y);
+    let lean = (r - 0.5) * 2.0;
+    let sideways = normalize(lean - s.up * dot(lean, s.up) + vec3f(1.0e-3, 0.0, 0.0));
+    let kink = (random3(vec3f(step, twig, 71.0) + s.r * 13.0) - 0.5) * 70.0 * min(step, 1.0);
+    return root + ((sideways * 62.0 - s.up * 48.0) * step + kink) * long;
+}
+
+// How long a twig is, against the usual: as in `twig_point`.
+fn twig_long(s: Strike, twig: f32) -> f32 {
+    let r = random3(vec3f(twig, 12.0, 4.0) + s.r * 11.0);
+    return mix(0.5, 2.4, r.y * r.y);
+}
+
+// One instance for each flash: a glow in the cloud, a trunk, its twigs, and
+// a lesser twig on each.
 @vertex
 fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bolt {
     var out: Bolt;
@@ -678,44 +760,65 @@ fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bo
     // The rain between dims it.
     let far = length(s.at);
     let dimmed = exp(-far / 14000.0);
+    // The light is white. What colour reaches the eye is the air's doing,
+    // by the same rule that reddens a low sun.
+    let seen = s.at + s.up * (bolt_top() * 0.5);
+    let air = air_seen(-g.center.xyz, normalize(seen), length(seen), 3).through;
     if (part == 0u) {
-        let middle = s.at + s.up * bolt_top();
+        // The glow in the cloud: higher and wider where the flash stays in it.
+        let within = mix(1600.0, -150.0, s.ground);
+        let middle = s.at + s.up * (bolt_top() + within);
         let off = g.cam_x.xyz / length(g.cam_x.xyz) * c.x + g.cam_y.xyz / length(g.cam_y.xyz) * (c.y * 2.0 - 1.0);
-        out.clip = g.view_proj * vec4f(middle + off * 4200.0, 1.0);
+        out.clip = g.view_proj * vec4f(middle + off * mix(6500.0, 4200.0, s.ground), 1.0);
         out.at = vec2f(c.x, c.y * 2.0 - 1.0);
-        out.light = vec3f(0.30, 0.34, 0.52) * s.light * dimmed;
+        // Seen through the cloud it is a soft light, never a white disc.
+        out.light = vec3f(0.36, 0.38, 0.46) * air * min(s.light, mix(1.2, 2.5, s.ground)) * mix(0.45, 1.0, s.ground) * dimmed;
         out.round = 1.0;
         return out;
     }
+    if (s.ground < 0.5) { return out; }
     var a: vec3f;
     var b: vec3f;
     var thin = 1.0;
+    // The part inside the cloud is hidden by it, the more the deeper.
+    var hidden = 1.0;
     if (part <= TRUNK) {
+        hidden = smoothstep(0.03, 0.24, (f32(part - 1u) + c.y) / f32(TRUNK));
         a = bolt_path(s, f32(part - 1u) / f32(TRUNK), 0.0);
         b = bolt_path(s, f32(part) / f32(TRUNK), 0.0);
-    } else {
+    } else if (part <= TRUNK + TWIGS * TWIG) {
         // Twigs leave the trunk and lean away from it.
         let k = part - 1u - TRUNK;
         let twig = f32(k / TWIG);
         let step = f32(k % TWIG);
-        let r = random3(vec3f(twig, 12.0, 4.0) + s.r * 11.0);
-        let from_t = 0.12 + 0.2 * twig + 0.08 * r.x;
-        let root = bolt_path(s, floor(from_t * f32(TRUNK)) / f32(TRUNK), 0.0);
-        let own = bolt_path(s, floor(from_t * f32(TRUNK)) / f32(TRUNK), twig + 1.0);
+        a = twig_point(s, twig, step);
+        b = twig_point(s, twig, step + 1.0);
+        thin = (0.50 * (1.0 - step / f32(TWIG)) + 0.1) * mix(0.55, 1.0, twig_long(s, twig) / 2.4);
+    } else {
+        // Each twig bears a lesser one, part-way along, leaning its own way.
+        let k = part - 1u - TRUNK - TWIGS * TWIG;
+        let twig = f32(k / LESSER);
+        let step = f32(k % LESSER);
+        let r = random3(vec3f(twig, 33.0, 8.0) + s.r * 19.0);
+        let root = twig_point(s, twig, 2.0 + floor(r.x * 3.0));
         let lean = (r - 0.5) * 2.0;
         let sideways = normalize(lean - s.up * dot(lean, s.up) + vec3f(1.0e-3, 0.0, 0.0));
-        let one = random3(vec3f(step, twig, 71.0) + s.r * 13.0) - 0.5;
-        let two = random3(vec3f(step + 1.0, twig, 71.0) + s.r * 13.0) - 0.5;
-        a = root + (sideways * 62.0 - s.up * 48.0) * step + one * 70.0 * min(step, 1.0);
-        b = root + (sideways * 62.0 - s.up * 48.0) * (step + 1.0) + two * 70.0;
-        thin = 0.55 * (1.0 - step / f32(TWIG)) + 0.1 + 0.0 * own.x;
+        let way = (sideways * 44.0 - s.up * 36.0) * twig_long(s, twig) * 0.7;
+        let one = (random3(vec3f(step, twig, 55.0) + s.r * 23.0) - 0.5) * 40.0 * min(step, 1.0);
+        let two = (random3(vec3f(step + 1.0, twig, 55.0) + s.r * 23.0) - 0.5) * 40.0;
+        a = root + way * step + one;
+        b = root + way * (step + 1.0) + two;
+        thin = 0.20 * (1.0 - 0.6 * step / f32(LESSER));
     }
     let mid = mix(a, b, c.y);
     let side = normalize(cross(b - a, mid));
     let wide = max(4.0 * thin, length(mid) * g.misc.y * mix(0.5, 0.8, thin));
     out.clip = g.view_proj * vec4f(mid + side * wide * c.x, 1.0);
     out.at = vec2f(c.x, 0.0);
-    out.light = vec3f(9.0, 10.0, 14.0) * s.light * dimmed * thin;
+    // Twigs are the leader's dead ends: the first stroke lights them, the
+    // later ones run down the trunk alone.
+    let lit = select(s.light, s.first, part > TRUNK);
+    out.light = vec3f(10.5, 11.0, 13.0) * air * lit * dimmed * thin * hidden;
     out.round = 0.0;
     return out;
 }
@@ -739,11 +842,12 @@ fn vs_flash(@builtin(vertex_index) v: u32) -> Flash {
     var out: Flash;
     out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
     var sum = 0.0;
-    for (var i = 0u; i < 27u; i++) {
+    for (var i = 0u; i < 108u; i++) {
         let s = strike(i);
         if (s.light > 0.0) {
             let far = length(s.at) / 5500.0;
-            sum += s.light / (1.0 + far * far);
+            // What stays in the cloud is hidden by it for the most part.
+            sum += min(s.light, 6.0) * mix(0.35, 1.0, s.ground) / (1.0 + far * far);
         }
     }
     let high = 1.0 - smoothstep(4.0e3, 1.2e4, g.misc.x);

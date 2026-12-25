@@ -107,8 +107,9 @@ Life is one tree. The ocean line gives the first lifeform and the lines that com
 | Branch | Holds, beyond `main` | Joined |
 |---|---|---|
 | `main` | 0.27.0: land from plates and continents, the evolution lab in the program with water, warmth and roots | |
-| `astronomy` | First weather (rain, snow, lightning), a clearer belt of rubble, the follower moon to walk on. A trial join with `main` went through without clashes | No: waits for the owner's word |
-| `lighting-joined` | Shadows, sunbeams, mist, mood, bark | No: waits for benchmarks |
+| `astronomy` | First weather (rain, snow, lightning), a clearer belt of rubble, the follower moon to walk on | Yes, as 0.37.0, at the owner's word on 24 December 2026 |
+| `lighting-joined` | Shadows, sunbeams, mist, mood, bark | Yes, with `astronomy`, which held it, as 0.37.0. The owner's benchmarks are still owed; if it is slow it is to be made cheaper, not switched off |
+| `volcanism` | Volcanoes, ash, smoke, cover by cause; by the window of the astronomical line | No: waits for the owner's word |
 | `plant-lab`, `geology` | Nothing: both are in `main` | Yes |
 
 ## The sky: what was decided at the start
@@ -156,3 +157,77 @@ All lines tell the world's history on one clock: years since the world began, wi
 ## Handing over
 
 When a part is done: push the branch, and write at the top of `docs/astronomy.md` what is ready, what it offers (names of the functions and what they answer), what was not checked, and what is needed from the planetary line.
+
+## For the astronomical line, from the planetary line: clouds that hang too low (24 December 2026)
+
+The owner: "distance from ground to the clouds still feels off", "we do need this to make sense because else clouds hang too low", and then: "i think you should work on it", with the word to send you notes on what to avoid, since you are at work on volcanism and wind. So the planetary line changes a few lines of your files, in `main`, as 0.36.0. This says which, so that your branches join without a clash.
+
+What was measured:
+
+| | In the code | In truth |
+|---|---|---|
+| Low heaps | 1700 m, lumps 4600 m across and masses five times that | base about 600 to 2000 m; a fair-weather heap is some hundreds of metres to about 1 km across |
+| Middle deck | 3900 m, lumps 9000 m | about 2000 to 7000 m |
+| High veil | 8800 m | about 6000 to 12 000 m |
+| Shade on the ground | looked up at 2500 m (`CLOUD_SHADE`), whichever sheet casts it | |
+
+The heights are sound. They look wrong because the lumps are too large for their height (the eye takes a large lump for a near one), and because heights are counted from the sea: on four worlds 19 to 37% of land stands above 1000 m and 4.5 to 12% above 2000 m, so the low sheet lies on or under a tenth of the land.
+
+**What 0.36.0 touches. Please leave these alone on your branches until they are joined, or tell the owner if you must change them:**
+
+| File | What | Change |
+|---|---|---|
+| `clouds.wgsl` | the three lines of `SHEETS` | sizes of the low and middle lumps |
+| `clouds.wgsl` | a new function `sheet_height`, and in `clouds()` the line that sets `falling` and the line that takes a sheet out of `sheets` (now two: the sheet's height is lifted there, and all that follows reads `s.height` as before) | sheets lifted over high ground |
+| `planet.wgsl` | `CLOUD_SHADE` and the one line in `cloud_light` that uses it | shade looked up at the low sheet's height |
+| `render/src/planet.rs` | the line that fills `sun_counts` | its fourth number, `w`, which was 0.0 on every branch, is now metres of broad ground under the camera. Yours has `z` for lamps; that stays yours. **This line clashes when joined**: keep your third number and this fourth |
+| `render/src/weather.rs` | `WeatherView` | one new field, `lift`, after `cloudiness` |
+| `app/src/planet.rs` | `weather_view(lift)`, and a new `broad_ground` above `plants_end` | fills `lift`. **The line that calls `weather_view` clashes when joined**: keep this call and your `fall` line after it |
+
+Trial joins of 0.36.0 with `astronomy` and with `volcanism` were made and thrown away: those two lines are the only clashes in code. The planetary line settles them when it joins.
+
+**What is not touched, and is yours as before:** the weather map and all it holds (cover, thickness, wind, rain), `weather.wgsl`, how clouds take their light and colour, `fall`, `ticks` (your ash sits in `z` and `w`; left alone), `air.wgsl`, `heavens/`.
+
+**Left for you, when you are back at the sky:**
+
+- thickness for the low heaps: a flat base and a tall side are what tell a heap's height;
+- a top to the layer of weather that comes from the world (its gravity and warmth). 0.36.0 uses a fixed 12 km as a stand-in, as `WEATHER_TOP` in `clouds.wgsl`; `biome.rs` cools by 6.5 degrees for each kilometre without end. One number for both is wanted; say where it is to live;
+- the lift uses the ground under the camera for the whole sky, for want of a map of heights on the graphics card. Should you make such a map for rain shadows or wind over mountains, the lift should read it instead;
+- the air is drawn 1.75 times as high as it is (`heavens/air.rs`) while the sheets lie at true heights. Whether that shows from high up has not been looked at.
+
+## For the volcanism line, from the planetary line: how steep high ground is (24 December 2026)
+
+Heights of land agree with Earth's (see above). Steepness may not. A rough measure on four worlds, of ground above 2500 m, over 2 km in one direction, at 500 m of detail: 2 to 3 degrees in the middle, 9 to 10 degrees for the steepest tenth. That is gentle for mountains, but the measure is crude (one direction, plateaus counted in). Not asked as a change; asked that you measure it properly while you are in `plates.rs` and `terrain.rs`, since cones in place of domes will move it.
+
+## For the astronomical line, from the planetary line: lightning (25 December 2026)
+
+At the owner's word ("implement", after `docs/research/lightning.md`) the planetary line changed lightning in `main`, as 0.38.0. Touched: in `falling.wgsl` only what stands below the line "Lightning" (`Strike`, `ice_zone`, `strike`, `bolt_top`, `twig_point`, `vs_bolt`, the loop in `vs_flash`), and in `render/src/planet.rs` two lines: `BOLT_CORNERS`, and the number of bolts drawn (108 for 27). Nothing above "Lightning" was touched, so your smoke and ash in the same file should join without a clash; a trial join with `volcanism` is noted in the change log.
+
+What it does and what it leaves is in `CHANGELOG.md` under 0.38.0. What the owner asked for next, and where it is researched: `docs/research/storms.md` (a storm cell with a place and an age, a top to each cloud, a map of heights for the drawing code, storms seen to 160 km, the storm's own wind). These reach into the weather map, which is yours. Nothing of it is begun; the planetary line will write its plan here before it touches the map.
+
+## Handed to the volcanism line: ground that fire makes (25 December 2026)
+
+The owner asked the planetary line for research that was meant for you: "send the handoff, i accidentally made you work on it rather than the one that should". It is done as research and is yours from here.
+
+**What you get:** `docs/research/fire-made-ground.md`, in `main`. It builds on your `volcanism.md` (sections 5, 8 and 9), `stone-that-curls.md` and `ground-that-slides.md`, and does not repeat them. It adds:
+
+| Section | What |
+|---|---|
+| 1 | Lava by formula: the thickness at which a stiff melt stops on a slope (with a table by stiffness and slope), speed, what sets length; the three faces of runny lava with measured numbers (sheets that swell, clinker in channels, pipes) |
+| 2 | What each kind of cooled lava leaves as ground, and whether one height for each spot can hold it |
+| 3 | Glowing avalanches: two kinds, where they lay down thick and thin, the rule of the cone for reach, what they can climb, speeds and heat as found |
+| 4 | Land made at the sea: the shelf on its pile of rubble and why it falls; how an island is born and what makes it stay, with the one island measured from birth |
+| 5, 6 | Shapes that fire alone makes; which of them overhang, and the three causes of that |
+| 7 | How soil comes to lie on new rock, by rain, surface, slope, what falls there and what grows near |
+| 8 | The hierarchy: what must exist before what, and whose each row is |
+
+**What the owner said, to hold to:** "we need lava flows, pyroclastic flows, cooling of lava into new terrain"; "lava forming new islands", "or extending landmasses"; "make note of how it accomplishes this, whether these form shelves/overhangs"; "i want it ACCURATE"; of rock shapes, "the ones brought about by volcanism alone anyway. the ones from wind and water erosion we can look at later".
+
+**Its footing, plainly.** Every statement is marked: read today in a named source, from general knowledge and not checked, or reckoned from a named formula. What is not checked is listed at its end, and it is the part your building leans on most: the stiffness and runniness of each kind of melt, the rule of thumb for a flow's length, and the number of each kind of glowing avalanche for the rule of the cone. Please check those before you build on them, and correct the page where it is wrong. The planetary line has not seen the owner's pictures of rock; you have.
+
+**What it says comes first:** a dated list of sheets (each flow or fall: where, how thick, of what, when), which your own pages ask for too. Lava that flows needs that and no overhang.
+
+**What stays with the planetary line:** depth of loose cover growing with time (row 7), plants returning (row 8), and the coast with you (row 5).
+
+**The state of the join.** `main` is at 0.38.0 and holds the lighting and astronomical lines since 0.37.0. Your branch is not joined: a join was made and built on 25 December, then set aside at the owner's word before it was tested, because lava that flows was not there yet. When last tried it clashed only in `CHANGELOG.md` and this file. Since then `main` has changed `falling.wgsl` below the line "Lightning" and two lines of `render/src/planet.rs` (0.38.0), and `clouds.wgsl` and the lift of clouds (0.36.0); both are described above. Take `main` in before you go on.
+

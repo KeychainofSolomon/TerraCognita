@@ -65,9 +65,8 @@ struct Wave {
 // The planet as it is seen from the moon we stand on. See away.rs.
 @group(1) @binding(3) var portrait: texture_2d<f32>;
 
-// Height at which the clouds that shade the ground are looked up. The clouds
-// themselves are drawn by clouds.wgsl.
-const CLOUD_SHADE = 2500.0;
+// The clouds that shade the ground are looked up at the height of the low
+// sheet, which clouds.wgsl draws.
 
 const MIST_HEIGHT = 900.0;
 
@@ -274,7 +273,7 @@ fn weather_wind(dir: vec3f) -> f32 {
 // How much of the sun's light the clouds above a place let through.
 fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
     // Follow the light back up into the clouds.
-    let climb = (CLOUD_SHADE - height) / max(dot(up, g.sun.xyz), 0.08);
+    let climb = (sheet_height(SHEETS[0].height, g.misc.x) - height) / max(dot(up, g.sun.xyz), 0.08);
     if (climb <= 0.0) {
         return 1.0;
     }

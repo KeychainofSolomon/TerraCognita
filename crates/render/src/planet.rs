@@ -213,7 +213,7 @@ const MAX_MOONS: usize = 4;
 /// Drops or flakes around the eye at most.
 const DROPS: u32 = 16000;
 /// A glow, 26 pieces of trunk and 4 twigs of 7 pieces.
-const BOLT_CORNERS: u32 = 6 * (1 + 26 + 28);
+const BOLT_CORNERS: u32 = 6 * (1 + 26 + 9 * 7 + 9 * 4);
 /// Bytes kept for the tables; they take about a tenth of it.
 const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
@@ -1396,7 +1396,7 @@ impl PlanetRenderer {
                 spot_count as f32,
                 conditions.weather.cloudiness,
                 conditions.lights.len().min(MAX_LIGHTS) as f32,
-                0.0,
+                conditions.weather.lift,
             ),
             spots,
             skip: Vec4::from_array(
@@ -1678,7 +1678,7 @@ impl PlanetRenderer {
                 && f64::from(globals.misc.x) < 30_000.0
             {
                 pass.set_pipeline(&self.pipelines.bolts);
-                pass.draw(0..BOLT_CORNERS, 0..27);
+                pass.draw(0..BOLT_CORNERS, 0..108);
                 pass.set_pipeline(&self.pipelines.drops);
                 pass.draw(0..6, 0..DROPS);
                 pass.set_pipeline(&self.pipelines.flash);

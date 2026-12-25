@@ -406,6 +406,99 @@ a tenfold chamber erupts a tenth as often.
 **For the planetary line:** `Volcanoes::great(from, to, least)` gives the
 dated list asked for. `Strike` in `descent/evolve.rs` has no eruption yet;
 that file is yours.
+## The volcanism branch joined into main (planned 25 December 2026, for 0.39.0)
+
+The owner: "first join this shit in ok". Taken to mean `volcanism`, the branch of the astronomical line's window that is not in `main` and that the next steps on storms would otherwise write across. A trial join clashes in `CHANGELOG.md` and `docs/working-together.md` only. `ocean` clashes in five files of code and is not part of this.
+
+Done when: it builds; the world's tests, the app's tests and the self-test pass on fresh logs; a picture of a volcano has been looked at. `GENERATOR_VERSION` goes from 6 to 7 with it: the same seed gives another world.
+
+**Set aside the same hour, not done.** The join was made in the working copy and built, and then the owner said "huh wait": lava that flows and the rework of clouds are not there yet. Nothing of it was tested or pushed, and it was undone. One fault came of it: a lock file written for 0.39.0 went out with the next commit of research and the automatic build of that commit failed; it was put back in the commit after. `main` is at 0.38.0. The branch is joined when the owner says so.
+
+## Lightning that follows its causes (planned 25 December 2026, for 0.38.0)
+
+The owner asked for research into lightning (`docs/research/lightning.md`) and then: "implement". The files are the astronomical line's; its window is at work on volcanism, and what is touched is kept to the part of `falling.wgsl` below "Lightning", which that branch has not changed.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | A storm flashes only as far as its cloud holds the zone between freezing and forty below. The zone's foot is reckoned from the warmth at the camera and the broad height of the ground, at 6.5 degrees a kilometre; the cloud's top from how thick the weather map says it is, up to `WEATHER_TOP`. The chance of a flash goes with the depth of the zone inside the cloud | `falling.wgsl`: `ice_zone`, `strike` |
+| 2 | Three flashes in four stay in the cloud: a glow within it, no bolt, less light on the land. One in four goes to the ground | `strike`, `vs_bolt`, `vs_flash` |
+| 3 | A bolt starts at the base of the low sheet, lifted over high ground as the sheet is | `bolt_top` |
+| 4 | Twigs are lit by the first stroke only; later strokes light the trunk. One flash in five keeps a current flowing and stays lit for some tenths of a second | `strike`, `vs_bolt` |
+| 5 | Strength is spread as currents are: the middle one as now, most weaker, a few many times stronger; the strongest are one stroke alone | `strike` |
+| 6 | The bolt's light is white and takes its colour from the air it crosses to the eye, by `air_seen` | `vs_bolt` |
+| 7 | Added while building, at the owner's question whether the top of the bolt looks cut off (it did): the path begins 500 m inside the sheet, its uppermost part fades the deeper it lies in the cloud, and the glow sits where it comes out | `bolt_top`, `vs_bolt` |
+| 9 | Added while building, from pictures the owner showed of branching discharges: nine twigs to a bolt where four were, of unlike lengths, each bearing a lesser twig; every fork thinner and fainter than what bore it | `vs_bolt`: `twig_point`; `BOLT_CORNERS` |
+| 8 | Added while building, at the owner's word on clusters (`docs/research/lightning.md`, 4b): half of the ground flashes that have later strokes get a second foot up to some kilometres away, which the later strokes light; and a cell whose charging zone is deep under the hardest rain flashes twice as often | `strike`; 108 bolts drawn where 27 were (`render/src/planet.rs`, one line) |
+
+Not in it: a strike that seeks what stands highest (the drawing code knows no heights of ground or trees); fire; lightning as a cost on a tree's height in the land lab; nitrogen from rain. The last three change what evolves and are to be measured over seeds, each as its own step. Storms beyond the 27 cells around the camera (some 17 km) are not drawn, so far lightning reddened by the air will hardly be seen yet.
+
+Stand-ins: the cloud's top comes from the map's thickness, for want of a real one. The shares (one in four to the ground, one in five with a lasting current) are from general knowledge and were not looked up.
+
+Done when: the tests and the self-test pass on fresh logs, and a thunderstorm by night has been looked at.
+
+**Result (0.38.0).** Built, with rows 7 to 9 added on the way. The world's tests (97), the app's tests and the self-test pass on fresh logs. A thunderstorm by night on the plain was drawn at some hundred moments, four times over as the work went on, and the brightest pictures looked at:
+
+- Flashes in the cloud show as a soft light in it. The first try was a white disc a third of the sky wide; it was dimmed and capped.
+- A bolt comes out of a glow in the cloud with no upper end to be seen; before row 7 it ended in a clean cut in open sky.
+- A second foot stands beside some bolts, fainter, lit a moment later.
+- Twigs of unlike lengths, some with a lesser twig, thinner than what bears them.
+
+To see bolts at all in so few moments, the share that goes to the ground was set to all for the pictures and put back to one in four afterwards; the file was checked for it.
+
+Not checked, and what is not good yet:
+
+- Seen in still pictures only, never moving: the order of strokes, the flicker, twigs going dark after the first stroke and the lasting glow rest on the formulas.
+- Whether shallow rain now stays without lightning was not looked at: the thunderstorm that is asked for sets thick cloud and warm air.
+- The colour by the air could not show: nothing is drawn beyond some 17 km, and over that distance the air takes little.
+- The night sky under a storm is one even tone, so a bolt has no cloud to come out of but its own glow. That waits for clouds that build and darken (`docs/research/storms.md`).
+- Bolts still fall at random within their cell, and end at the height of the sea, so that over high land their feet are under the ground.
+- Four times the bolts are now reckoned for each picture (108 for 27). On the software renderer no difference was felt; on the owner's card it was not measured.
+
+## The lighting and astronomical lines joined into main (planned 24 December 2026, for 0.37.0)
+
+The owner: "get the lighting committed into main. do the same for astronomy."
+
+Found before starting: `astronomy` (at 2087a9e) holds all of `lighting-joined`, and took `main` in at 0.35.0, so the clash in `Shape::stem` that stopped the trial of this morning was settled on that side. One join brings both.
+
+| # | What |
+|---|---|
+| 1 | `astronomy` joined into `main`: shadows, sunbeams, mist, the mood of the Gloaming look, bark; rain, snow and lightning; the clearer belt of rubble; the follower moon to walk on |
+| 2 | The two lines that clash with 0.36.0 settled as `docs/working-together.md` says: `sun_counts` keeps the lamps in its third number and the clouds' lift in its fourth; the call of `weather_view` keeps the lift, and the `fall` line after it |
+| 3 | `volcanism` is not joined: it is another branch of the same window and the owner has not called it finished |
+
+Done when: it builds; the world's tests, the app's tests (with the two that the branch brings, for shadows and for leaving the planet) and the self-test pass on fresh logs; a picture has been looked at.
+
+Not checked by this: what shadows and mist cost on the owner's card. The lighting branch waited for those benchmarks.
+
+**Result (0.37.0).** Joined. Two files clashed, in three places, all foreseen: the fourth number of `sun_counts`, the call of `weather_view`, and the place where `broad_ground` and the astronomical line's new functions were both put; each side was kept whole. It built without a warning. The world's tests (97, eight of them new with the branch), the app's tests (with `a_moon_can_be_stood_on` and `mountains_throw_shadows_as_long_as_geometry_says`) and the self-test, which now also goes to a moon and back, pass on fresh logs. Pictures looked at: trunks throw shadows over the beach and rain falls there; tufts on the plain stand on their own shade; bark is on the trunks; the clouds of 0.36.0 are as they were.
+
+The owner, while it ran, on what to do if it is slow: "maybe not even switched off or lowered, just optimised". Taken as the rule: what the join costs is to be made cheaper, not left out.
+
+Not checked: speed on the owner's card, in any way. On the software renderer the picture of the plain took 102 s where it took 90 s before; that says little about a graphics card. The pictures of mist, sunbeams, snow, lightning and the Gloaming mood were not looked at by this line after the join; they rest on the tests and on what the two lines saw on their own branches. `volcanism` is not joined.
+
+## Clouds at a height that reads right (planned 24 December 2026, for 0.36.0)
+
+The owner: "distance from ground to the clouds still feels off, but i could be wrong. can you measure that?" Measured: the heights are true (1700, 3900 and 8800 m), but the low lumps are 4600 m across where a heap is about 1 km, and all heights are counted from the sea, while a tenth of the land stands above 2000 m. The owner then: "we do need this to make sense because else clouds hang too low", "i think you should work on it". The files are the astronomical line's; what is touched is listed for it in `docs/working-together.md`.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | Low lumps 1100 m across, middle 3200 m; the veil as it was | `clouds.wgsl`, `SHEETS` |
+| 2 | Sheets lifted by the broad height of the land under the camera (60 km of smoothing: a plateau, not a peak), squeezed under a top of 12 km so that they never cross: a sheet at height h rises by lift * (1 - h / 12 km). No lift from above 20 km upwards, fading out to 200 km | `clouds.wgsl`: `sheet_height`; one number in `sun_counts.w`; `WeatherView::lift` |
+| 3 | Shade on the ground looked up at the low sheet's height | `planet.wgsl`: `cloud_light` |
+
+Not in it: thickness for heaps; a top of the weather that comes from the world's gravity and warmth; a map of heights on the graphics card, without which the lift is that of the camera's place for the whole sky.
+
+Done when: all tests and the self-test pass on fresh logs, and a picture from the ground has been looked at.
+
+**Result (0.36.0).** Built as planned. The world's tests (89), the app's tests with the planet test, and the self-test pass on fresh logs. Pictures of the same place were taken before and after (a plain before a mountain, by day): after, the lumps are smaller, they draw together towards the horizon, and the sky reads as a layer well above the mountain.
+
+What it did not mend, and what was not checked:
+
+- The lumps are drawn out and smeared, not heaped. That is how the sheets were drawn before as well (each lump is bent along one slanting line), and it is part of what thickness would mend. Left to the astronomical line.
+- The picture after shows much more cloud than the one before. The share of sky covered is reckoned as it was; before, the masses were 23 km across and the camera stood under a gap, now they are 5.5 km and several are always in view. Not measured as a share of the sky.
+- The lift was not seen at work: no picture was taken on a plateau. That it is right there rests on the formula alone.
+- Seen on a software renderer only; what it costs on the owner's card was not measured. The number of looks at noise and at the map for each pixel is as before.
+- Trial joins with `astronomy` and `volcanism` were made and thrown away. The first form of the change clashed in four files; it was reworked until two lines clash, each of one line, named in `docs/working-together.md`. After the rework the program was built and the self-test run again; the tests were not, since what changed was where a number is set, not the number.
 
 ## What eating a thing does, kept unknown until it is eaten
 

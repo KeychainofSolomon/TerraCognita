@@ -8,6 +8,8 @@ as well. there's a lot that's not yet in which you should research
 properly." And before, on what an eruption should be: "how does it LOOK
 when the volcano erupts? do rocks go flying? is terrain altered smoothly?"
 
+**Read with** `fire-made-ground.md`, written the same night by the planetary line and handed over: the geometry by formula, land at the sea, overhangs, soil, and the order of building. Where the two give an order, that page's stands: a dated list of sheets comes first.
+
 ## The answer in short
 
 1. **Lava goes where the ground sends it, and stops when it has cooled.**

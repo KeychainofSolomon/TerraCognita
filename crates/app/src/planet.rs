@@ -406,6 +406,24 @@ impl PlanetWorld {
         (Camera::new(&frame, eye, yaw, pitch, 5.0), clock)
     }
 
+    /// Metres above the sea of the land around a place, broadly taken: the
+    /// mean of five points some 30 km apart, each without detail finer than
+    /// 60 km. A plateau counts, a peak does not. Clouds ride up by it.
+    fn broad_ground(&self, up: DVec3) -> f64 {
+        const APART: f64 = 30_000.0;
+        let east = up.cross(DVec3::Y).try_normalize().unwrap_or(DVec3::X);
+        let north = up.cross(east);
+        let step = APART / self.planet.radius;
+        [DVec3::ZERO, east, -east, north, -north]
+            .iter()
+            .map(|d| {
+                let at = (up + *d * step).normalize();
+                self.planet.height(at, 2.0 * APART).value.max(0.0)
+            })
+            .sum::<f64>()
+            / 5.0
+    }
+
     /// The first time from now at which the sun stands at a height over a
     /// place, given by its sine, on its way up or down. By night the green
     /// moon must be up as well, if there is such a night within a year.
@@ -773,7 +791,7 @@ impl PlanetWorld {
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
-            weather: self.weather_view(),
+            weather: self.weather_view(self.broad_ground(up) as f32),
             fall: self.fall(camera),
             vent: self.vent(camera),
             moons,
@@ -1021,7 +1039,7 @@ impl PlanetWorld {
     }
 
     /// The weather now, for drawing.
-    fn weather_view(&self) -> tc_render::WeatherView {
+    fn weather_view(&self, lift: f32) -> tc_render::WeatherView {
         let r = self.planet.radius;
         tc_render::WeatherView {
             clock: self.clock,
@@ -1029,6 +1047,7 @@ impl PlanetWorld {
             cells: self.weather.cells as f32,
             belt_pace: (weather::BELT_WIND / r) as f32,
             cloudiness: self.clouds,
+            lift,
             storms: self
                 .weather
                 .storms(self.clock)
