@@ -31,6 +31,11 @@ const EARTH_WEATHER_TOP: f64 = 12_000.0;
 /// rock under it gives way (Mauna Kea, from the sea floor).
 const EARTH_TALLEST: f64 = 10_000.0;
 
+/// The drag of the ground on a liquid that tumbles over it, as a share of
+/// the weight of its speed. A stand-in of one number for beds from smooth
+/// rock to boulders.
+pub const BED: f64 = 0.01;
+
 /// Metres: how high the walker leaps on Earth.
 const EARTH_LEAP: f64 = 1.2;
 
@@ -93,6 +98,41 @@ impl Pull {
         (EARTH / self.get()).clamp(0.3, 6.0)
     }
 
+    /// Metres a second: how fast a sheet of thick liquid creeps down a
+    /// slope, taken through its depth. The weight along the slope against
+    /// the liquid's stiffness: density × pull × sine × depth² / (3 ×
+    /// stiffness), with the stiffness in Pa·s. In proportion to the pull.
+    /// True while the liquid slides in layers; a thin liquid tumbles long
+    /// before, and then [`Pull::rushes`] holds. Left out: banks at its
+    /// sides, which slow a narrow stream.
+    pub fn creeps(self, depth: f64, sine: f64, density: f64, stiffness: f64) -> f64 {
+        density * self.get() * sine * depth * depth / (3.0 * stiffness.max(1.0e-6))
+    }
+
+    /// Metres a second: how fast a liquid that tumbles runs down a slope,
+    /// its weight along the slope against the drag of its bed:
+    /// √(pull × depth × sine / roughness). With the square root of the pull.
+    /// The bed's roughness is one number for all ground ([`BED`]).
+    pub fn rushes(self, depth: f64, sine: f64) -> f64 {
+        (self.get() * depth * sine / BED).sqrt()
+    }
+
+    /// Metres a second: how fast a liquid runs down a slope, the lesser of
+    /// creeping and rushing.
+    pub fn runs(self, depth: f64, sine: f64, density: f64, stiffness: f64) -> f64 {
+        self.creeps(depth, sine, density, stiffness)
+            .min(self.rushes(depth, sine))
+    }
+
+    /// Metres: how deep a liquid that has a strength must stand on a slope
+    /// before it moves at all: strength / (density × pull × sine), with the
+    /// strength in Pa. In inverse proportion to the pull; this is the law
+    /// that [`Pull::lava_lies`] gives as a ratio. A liquid without a
+    /// strength moves at any depth.
+    pub fn holds(self, strength: f64, density: f64, sine: f64) -> f64 {
+        strength / (density * self.get() * sine.max(1.0e-6))
+    }
+
     /// The pull at one spot at one moment, in m/s²: the world's own, less
     /// what the bodies in its sky take away or add. A body overhead or
     /// underfoot lightens what stands there by twice what one on the horizon
@@ -139,6 +179,21 @@ impl Pull {
             ("snow (1.3 m/s on Earth) falls at", self.falls(1.3), "m/s"),
             ("the tallest mountain stands", self.tallest(), "m"),
             ("lava lies", self.lava_lies(), "times as thick as on Earth"),
+            (
+                "runny lava, 2 m on 1 in 10, runs at",
+                self.runs(2.0, 0.1, 2600.0, 1000.0),
+                "m/s",
+            ),
+            (
+                "stiff lava (100 kPa) stops on it at",
+                self.holds(1.0e5, 2400.0, 0.1),
+                "m deep",
+            ),
+            (
+                "water, 1 m on 1 in 100, runs at",
+                self.runs(1.0, 0.01, 1000.0, 0.001),
+                "m/s",
+            ),
             (
                 "a leap carries",
                 leap() * leap() / (2.0 * self.get()),
@@ -238,6 +293,13 @@ mod tests {
         assert_eq!(p.falls(9.0), 9.0);
         assert_eq!(p.tallest(), 10_000.0);
         assert_eq!(p.lava_lies(), 1.0);
+        // Runny lava two metres deep on a slope of one in ten: 3.4 m/s,
+        // as rivers of lava near their vents are seen to run.
+        assert!((p.runs(2.0, 0.1, 2600.0, 1000.0) - 3.40).abs() < 0.01);
+        // A stiff flow stops some forty metres thick on that slope.
+        assert!((p.holds(1.0e5, 2400.0, 0.1) - 42.5).abs() < 0.1);
+        // A metre of water on a slope of one in a hundred: 3.1 m/s.
+        assert!((p.runs(1.0, 0.01, 1000.0, 0.001) - 3.13).abs() < 0.01);
         let air = Air::like_earth(6_371_000.0);
         let same = p.air(air);
         assert_eq!(same.height, air.height);
@@ -258,6 +320,21 @@ mod tests {
         assert!((Pull(3.72).tallest() - 26_371.0).abs() < 1.0);
         // Lava on Mars lies more than two and a half times as thick.
         assert!((Pull(3.72).lava_lies() - 2.637).abs() < 0.001);
+        // On Mars thick lava creeps in proportion to the pull, water rushes
+        // with its square root, and a stiff flow stands deeper before it
+        // moves, in inverse proportion.
+        let mars = Pull(3.72);
+        let ratio = mars.against_earth();
+        let (e, m) = (Pull::EARTH, mars);
+        assert!(
+            (m.creeps(2.0, 0.1, 2600.0, 1000.0) / e.creeps(2.0, 0.1, 2600.0, 1000.0) - ratio).abs()
+                < 1.0e-9
+        );
+        assert!((m.rushes(1.0, 0.01) / e.rushes(1.0, 0.01) - ratio.sqrt()).abs() < 1.0e-9);
+        assert!(
+            (m.holds(1.0e5, 2400.0, 0.1) / e.holds(1.0e5, 2400.0, 0.1) - 1.0 / ratio).abs()
+                < 1.0e-9
+        );
         // Twice Earth's pull: air half as high, cooling twice as fast with
         // height, rain falling 1.41 times as fast, mountains half as tall.
         let heavy = Pull(2.0 * EARTH);

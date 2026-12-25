@@ -1,0 +1,540 @@
+//! A liquid as a body: something that stands on the ground with a depth,
+//! runs to where the ground is lower, and comes to rest.
+//!
+//! [`crate::liquid`] says what each liquid is; this is the body its table
+//! was made to be given. One body serves every liquid. What differs is the
+//! row: how thick it is, how heavy, whether it has a strength, and whether
+//! it sets to stone as it cools.
+//!
+//! The body is a square grid of cells laid over a piece of ground. Each cell
+//! knows the height of its ground, how deep the liquid stands on it, how hot
+//! that liquid is, and how much of it has set. Liquid moves between
+//! neighbours by the height of its surface. How fast is not decided here:
+//! the world's [`Pull`] says it, by the rules of [`crate::gravity`].
+//!
+//! Lava is the first liquid to use it, and the reason heat is in it. Lava
+//! cools from its surface while it moves; cooling thickens it, then gives it
+//! a strength, then sets it; and how fast its skin forms against how fast it
+//! moves decides what its surface becomes ([`Form`]). See
+//! `docs/research/lava-as-a-liquid.md`.
+//!
+//! Left out: the liquid's own momentum (it has no waves and does not
+//! overshoot); heat passing into the ground; pipes under a roof.
+
+use crate::gravity::Pull;
+use crate::liquid::Liquid;
+
+/// Pa·s: how thick water is. The measure of [`Liquid::thickness`].
+pub const WATER: f64 = 0.001;
+
+/// W / (m² K⁴): how strongly a hot surface glows its heat away.
+const GLOWS: f64 = 5.670_374e-8;
+
+/// Kelvin: the air a hot liquid cools into.
+const AIR: f64 = 290.0;
+
+/// Seconds: how long bare lava takes to skin over. Not looked up: see the
+/// research page, "owed".
+const SKINS: f64 = 60.0;
+
+/// The share of its bare glow that a liquid still loses under a whole skin.
+const UNDER_SKIN: f64 = 0.02;
+
+/// How a liquid that sets behaves as it cools.
+#[derive(Clone, Copy, Debug)]
+pub struct Sets {
+    /// Kelvin: as hot as it leaves its vent.
+    pub pours: f64,
+    /// Kelvin: where it is stone.
+    pub sets: f64,
+    /// How many kelvin of cooling make it e times as thick.
+    pub thickens: f64,
+    /// Pa: its strength when it is about to set.
+    pub strength: f64,
+    /// The share of that strength it has as it pours.
+    pub pours_strong: f64,
+    /// J / (kg K): the heat it holds.
+    pub holds: f64,
+    /// The share of a perfect glow its surface gives off.
+    pub glow: f64,
+}
+
+/// What a body is made of: a row of the liquids, with what the row does not
+/// hold yet.
+#[derive(Clone, Copy, Debug)]
+pub struct Matter {
+    pub row: Liquid,
+    /// kg/m³.
+    pub density: f64,
+    /// Whether it cools to stone, and how.
+    pub sets: Option<Sets>,
+}
+
+impl Matter {
+    /// A row of the table as it stands: it does not set.
+    pub fn of(row: Liquid, density: f64) -> Self {
+        Self {
+            row,
+            density,
+            sets: None,
+        }
+    }
+
+    /// Lava, by the silica in it, in parts of a hundred. Runny lava leaves
+    /// its vent near 1150 degrees and a hundred thousand times as thick as
+    /// water; each ten parts of silica more make it some thousand times
+    /// thicker and a hundred degrees cooler, and give it a strength even
+    /// as it pours. Stone at some 200 degrees
+    /// below the vent's heat. Left out: gas and crystals as things of their
+    /// own; they are within the thickening.
+    pub fn lava(silica: f64) -> Self {
+        let more = ((silica - 50.0) / 10.0).clamp(-0.5, 2.5);
+        let pours = 1423.0 - 100.0 * more;
+        Self {
+            row: Liquid {
+                name: "lava",
+                body: [0.020, 0.018, 0.017],
+                mirror: 0.05,
+                thickness: (1.0e5 * 1000.0f64.powf(more)) as f32,
+                bubbles: 0.05,
+                glow: [1.0, 0.33, 0.04],
+            },
+            density: 2600.0 - 80.0 * more,
+            sets: Some(Sets {
+                pours,
+                sets: pours - 200.0,
+                thickens: 25.0,
+                strength: 2.0e3 * 10.0f64.powf(more),
+                pours_strong: 0.2 * more.clamp(0.0, 1.0),
+                holds: 1150.0,
+                glow: 0.9,
+            }),
+        }
+    }
+
+    /// Pa·s, at this heat.
+    pub fn stiffness(&self, heat: f64) -> f64 {
+        let poured = f64::from(self.row.thickness) * WATER;
+        match self.sets {
+            Some(s) => poured * ((s.pours - heat).max(0.0) / s.thickens).exp(),
+            None => poured,
+        }
+    }
+
+    /// Pa: the push it withstands without moving, at this heat. It grows with the square of how far it has cooled towards
+    /// setting.
+    pub fn strength(&self, heat: f64) -> f64 {
+        match self.sets {
+            Some(s) => {
+                let cooled = ((s.pours - heat) / (s.pours - s.sets)).clamp(0.0, 1.0);
+                s.strength * (s.pours_strong + (1.0 - s.pours_strong) * cooled * cooled)
+            }
+            None => 0.0,
+        }
+    }
+}
+
+/// What the surface of a moving, cooling liquid becomes: the ladder of
+/// forms, from skin that never closes to skin that closes at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// No liquid here.
+    Bare,
+    /// It runs far faster than it skins: an open river between its banks.
+    River,
+    /// The skin forms and is pushed into folds: ropes.
+    Ropes,
+    /// The skin holds in plates, torn apart at seams.
+    Plates,
+    /// It skins faster than it runs: it can only burst out of its skin.
+    Toes,
+    /// Stiff enough to have a strength and still being torn: rubble.
+    Clinker,
+}
+
+/// A liquid standing and running on a square piece of ground.
+pub struct Body {
+    /// Cells along a side.
+    pub side: usize,
+    /// Metres from one cell to the next.
+    pub spacing: f64,
+    pub matter: Matter,
+    /// Metres: the ground under each cell, without what has set on it.
+    pub ground: Vec<f64>,
+    /// Metres of liquid on each cell.
+    pub depth: Vec<f64>,
+    /// Kelvin: the heat of the liquid on each cell.
+    pub heat: Vec<f64>,
+    /// Metres of liquid that have set to stone on each cell.
+    pub set: Vec<f64>,
+    /// Metres a second: how fast the liquid last left each cell.
+    pub speed: Vec<f64>,
+    moved: Vec<f64>,
+    carried: Vec<f64>,
+}
+
+impl Body {
+    /// An empty body over ground whose height at cell (x, y) is given.
+    pub fn new(
+        side: usize,
+        spacing: f64,
+        matter: Matter,
+        ground: impl Fn(usize, usize) -> f64,
+    ) -> Self {
+        let cells = side * side;
+        let mut heights = Vec::with_capacity(cells);
+        for y in 0..side {
+            for x in 0..side {
+                heights.push(ground(x, y));
+            }
+        }
+        Self {
+            side,
+            spacing,
+            matter,
+            ground: heights,
+            depth: vec![0.0; cells],
+            heat: vec![AIR; cells],
+            set: vec![0.0; cells],
+            speed: vec![0.0; cells],
+            moved: vec![0.0; cells],
+            carried: vec![0.0; cells],
+        }
+    }
+
+    pub fn cell(&self, x: usize, y: usize) -> usize {
+        y * self.side + x
+    }
+
+    /// Metres: the top of what stands on a cell, liquid or stone.
+    pub fn surface(&self, cell: usize) -> f64 {
+        self.ground[cell] + self.set[cell] + self.depth[cell]
+    }
+
+    /// Pours liquid onto a cell, in m³, as hot as it leaves its vent.
+    pub fn pour(&mut self, cell: usize, volume: f64) {
+        let added = volume / (self.spacing * self.spacing);
+        let hot = self.matter.sets.map_or(AIR, |s| s.pours);
+        let had = self.depth[cell];
+        self.heat[cell] = (self.heat[cell] * had + hot * added) / (had + added);
+        self.depth[cell] = had + added;
+    }
+
+    /// m³ of liquid, and of what has set.
+    pub fn volumes(&self) -> (f64, f64) {
+        let area = self.spacing * self.spacing;
+        (
+            self.depth.iter().sum::<f64>() * area,
+            self.set.iter().sum::<f64>() * area,
+        )
+    }
+
+    /// Lets `seconds` pass under the pull of the world it lies on.
+    pub fn step(&mut self, seconds: f64, pull: Pull) {
+        let side = self.side;
+        self.moved.fill(0.0);
+        self.carried.fill(0.0);
+        self.speed.fill(0.0);
+        for y in 0..side {
+            for x in 0..side {
+                let here = y * side + x;
+                if x + 1 < side {
+                    self.pass(here, here + 1, seconds, pull);
+                }
+                if y + 1 < side {
+                    self.pass(here, here + side, seconds, pull);
+                }
+            }
+        }
+        for cell in 0..side * side {
+            let had = self.depth[cell] * self.heat[cell];
+            let depth = (self.depth[cell] + self.moved[cell]).max(0.0);
+            if depth > 1.0e-9 {
+                self.heat[cell] = (had + self.carried[cell]) / depth;
+            }
+            self.depth[cell] = depth;
+        }
+        if let Some(sets) = self.matter.sets {
+            self.cool(seconds, sets);
+        }
+    }
+
+    /// Liquid passing between two neighbours, from the higher surface to the
+    /// lower.
+    fn pass(&mut self, a: usize, b: usize, seconds: f64, pull: Pull) {
+        let (from, to) = if self.surface(a) >= self.surface(b) {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        let deep = self.depth[from];
+        if deep <= 1.0e-6 {
+            return;
+        }
+        let drop = self.surface(from) - self.surface(to);
+        let sine = drop / drop.hypot(self.spacing);
+        let heat = self.heat[from];
+        // A liquid with a strength does not move until it stands deeper
+        // than that strength holds on this slope; above that, only its
+        // upper part shears.
+        let held = pull.holds(self.matter.strength(heat), self.matter.density, sine);
+        if deep <= held {
+            return;
+        }
+        let share = held / deep;
+        let free = 1.0 - 1.5 * share + 0.5 * share.powi(3);
+        let speed = free * pull.runs(deep, sine, self.matter.density, self.matter.stiffness(heat));
+        // No more may pass than levels the two, shared among the four
+        // neighbours a cell has.
+        let passed = (speed * deep * seconds / self.spacing)
+            .min(0.25 * deep)
+            .min(0.25 * drop);
+        if passed <= 0.0 {
+            return;
+        }
+        self.speed[from] = self.speed[from].max(speed);
+        self.moved[from] -= passed;
+        self.moved[to] += passed;
+        self.carried[from] -= passed * heat;
+        self.carried[to] += passed * heat;
+    }
+
+    /// How much of a cell's surface is bare of skin: the time its skin
+    /// takes against the time the liquid takes to move its own depth.
+    fn tearing(&self, cell: usize) -> f64 {
+        self.speed[cell] * SKINS / self.depth[cell].max(0.05)
+    }
+
+    /// Heat lost from the surface by glowing, and what has cooled to its
+    /// setting point becoming stone.
+    fn cool(&mut self, seconds: f64, sets: Sets) {
+        for cell in 0..self.depth.len() {
+            let deep = self.depth[cell];
+            if deep <= 1.0e-6 {
+                continue;
+            }
+            let torn = self.tearing(cell);
+            let bare = UNDER_SKIN + (1.0 - UNDER_SKIN) * torn / (1.0 + torn);
+            let hot = self.heat[cell];
+            let lost = bare * sets.glow * GLOWS * (hot.powi(4) - AIR.powi(4));
+            let cooled = hot - seconds * lost / (self.matter.density * sets.holds * deep.max(0.05));
+            if cooled <= sets.sets {
+                self.set[cell] += deep;
+                self.depth[cell] = 0.0;
+                self.heat[cell] = AIR;
+            } else {
+                self.heat[cell] = cooled;
+            }
+        }
+    }
+
+    /// What the surface of a cell is. The steps between the forms are those
+    /// found for wax under cold water; for lava in air they are owed.
+    pub fn form(&self, cell: usize) -> Form {
+        if self.depth[cell] <= 1.0e-6 {
+            return Form::Bare;
+        }
+        let strong = self.matter.strength(self.heat[cell])
+            > 0.25 * self.matter.sets.map_or(f64::MAX, |s| s.strength);
+        if strong && self.speed[cell] > 0.01 {
+            return Form::Clinker;
+        }
+        match self.tearing(cell) {
+            t if t > 30.0 => Form::River,
+            t if t > 13.0 => Form::Ropes,
+            t if t > 3.0 => Form::Plates,
+            _ => Form::Toes,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::liquid::{LIQUIDS, SEA};
+
+    fn water() -> Matter {
+        Matter::of(LIQUIDS[SEA], 1000.0)
+    }
+
+    /// A slope of one in ten falling towards greater y.
+    fn slope(_: usize, y: usize) -> f64 {
+        200.0 - 2.0 * y as f64
+    }
+
+    /// Lava poured at the top of a slope for some hours, then left a day.
+    /// Gives the body and how far down the slope stone lies, in cells.
+    fn poured(silica: f64, rate: f64, hours: f64, pull: Pull) -> (Body, usize) {
+        let mut body = Body::new(96, 20.0, Matter::lava(silica), slope);
+        let vent = body.cell(48, 4);
+        let steps = (hours * 3600.0 / 5.0) as usize;
+        for _ in 0..steps {
+            body.pour(vent, rate * 5.0);
+            body.step(5.0, pull);
+        }
+        for _ in 0..(24 * 3600 / 30) {
+            body.step(30.0, pull);
+        }
+        let far = (0..96)
+            .rev()
+            .find(|&y| {
+                (0..96).any(|x| body.set[body.cell(x, y)] + body.depth[body.cell(x, y)] > 0.05)
+            })
+            .unwrap_or(0);
+        (body, far)
+    }
+
+    #[test]
+    #[ignore]
+    fn told() {
+        for (silica, rate, pull) in [
+            (50.0, 5.0, 1.0),
+            (50.0, 20.0, 1.0),
+            (50.0, 40.0, 1.0),
+            (60.0, 20.0, 1.0),
+            (68.0, 20.0, 1.0),
+            (60.0, 20.0, 0.379),
+        ] {
+            let (b, far) = poured(silica, rate, 2.0, Pull(crate::gravity::EARTH * pull));
+            let covered = (0..b.set.len())
+                .filter(|&c| b.set[c] + b.depth[c] > 0.05)
+                .count();
+            let thick = (0..b.set.len())
+                .map(|c| b.set[c] + b.depth[c])
+                .fold(0.0, f64::max);
+            let (l, st) = b.volumes();
+            println!(
+                "silica {silica} rate {rate} pull {pull}: row {far}, cells {covered}, mean {:.2} m, most {thick:.2} m, liquid {l:.0} stone {st:.0}",
+                (l + st) / 400.0 / covered.max(1) as f64
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_poured_is_all_there_afterwards() {
+        let (body, _) = poured(50.0, 20.0, 2.0, Pull::EARTH);
+        let (liquid, stone) = body.volumes();
+        let poured = 20.0 * 2.0 * 3600.0;
+        assert!(
+            ((liquid + stone) / poured - 1.0).abs() < 1.0e-6,
+            "{liquid} {stone}"
+        );
+    }
+
+    #[test]
+    fn water_in_a_hollow_comes_to_rest_level() {
+        let bowl = |x: usize, y: usize| {
+            let (dx, dy) = (x as f64 - 16.0, y as f64 - 16.0);
+            0.05 * (dx * dx + dy * dy)
+        };
+        let mut body = Body::new(32, 10.0, water(), bowl);
+        let rim = body.cell(6, 16);
+        body.pour(rim, 4000.0);
+        for _ in 0..20_000 {
+            body.step(1.0, Pull::EARTH);
+        }
+        let wet: Vec<usize> = (0..32 * 32).filter(|&c| body.depth[c] > 0.01).collect();
+        assert!(wet.len() > 9, "{}", wet.len());
+        let top = wet
+            .iter()
+            .map(|&c| body.surface(c))
+            .fold(f64::MIN, f64::max);
+        let low = wet
+            .iter()
+            .map(|&c| body.surface(c))
+            .fold(f64::MAX, f64::min);
+        assert!(top - low < 0.02, "{low} to {top}");
+        // And it lies in the middle, not where it was poured.
+        assert!(body.depth[rim] < 0.01);
+        assert!(body.depth[body.cell(16, 16)] > 1.0);
+    }
+
+    #[test]
+    fn lava_runs_downhill_and_stops_because_it_cooled() {
+        let (body, far) = poured(50.0, 20.0, 2.0, Pull::EARTH);
+        let (liquid, stone) = body.volumes();
+        assert!(far > 10, "it ran to row {far}");
+        assert!(far < 95, "it ran off the ground");
+        assert!(stone > 20.0 * liquid, "{liquid} liquid, {stone} stone");
+        // Nothing went uphill of the vent by more than its own pile.
+        assert!((0..96).all(|x| body.set[body.cell(x, 0)] < 0.05));
+    }
+
+    #[test]
+    fn fed_faster_it_runs_further() {
+        let (_, slow) = poured(50.0, 5.0, 2.0, Pull::EARTH);
+        let (_, fast) = poured(50.0, 20.0, 2.0, Pull::EARTH);
+        assert!(fast > slow + 3, "{slow} against {fast}");
+    }
+
+    #[test]
+    fn stiff_lava_piles_up_where_runny_lava_runs() {
+        let (runny, far) = poured(50.0, 20.0, 2.0, Pull::EARTH);
+        let (stiff, near) = poured(68.0, 20.0, 2.0, Pull::EARTH);
+        assert!(near < far, "{near} against {far}");
+        let thick = |b: &Body| {
+            (0..b.set.len())
+                .map(|c| b.set[c] + b.depth[c])
+                .fold(0.0, f64::max)
+        };
+        assert!(
+            thick(&stiff) > 3.0 * thick(&runny),
+            "{} against {}",
+            thick(&stiff),
+            thick(&runny)
+        );
+    }
+
+    #[test]
+    fn it_goes_round_what_stands_in_its_way() {
+        // A wall across the slope with one gap at its left end.
+        let walled = |x: usize, y: usize| slope(x, y) + if y == 14 && x > 10 { 30.0 } else { 0.0 };
+        let mut body = Body::new(48, 20.0, Matter::lava(50.0), walled);
+        let vent = body.cell(30, 4);
+        for _ in 0..(3 * 720) {
+            body.pour(vent, 40.0 * 5.0);
+            body.step(5.0, Pull::EARTH);
+        }
+        let below = |from: usize, to: usize| -> f64 {
+            (18..40)
+                .flat_map(|y| (from..to).map(move |x| (x, y)))
+                .map(|(x, y)| body.set[body.cell(x, y)] + body.depth[body.cell(x, y)])
+                .sum()
+        };
+        assert!(below(0, 11) > 1.0, "nothing came through the gap");
+        assert!(below(0, 11) > below(30, 48), "it came through the wall");
+    }
+
+    #[test]
+    fn under_a_lighter_pull_the_same_lava_lies_thicker() {
+        let (here, _) = poured(60.0, 20.0, 2.0, Pull::EARTH);
+        let (there, _) = poured(60.0, 20.0, 2.0, Pull(3.72));
+        let mean = |b: &Body| {
+            let lies: Vec<f64> = (0..b.set.len())
+                .map(|c| b.set[c] + b.depth[c])
+                .filter(|&d| d > 0.05)
+                .collect();
+            lies.iter().sum::<f64>() / lies.len().max(1) as f64
+        };
+        assert!(
+            mean(&there) > 1.2 * mean(&here),
+            "{} against {}",
+            mean(&there),
+            mean(&here)
+        );
+    }
+
+    #[test]
+    fn near_its_vent_lava_is_a_river_and_at_its_edge_it_creeps_in_toes() {
+        let mut body = Body::new(48, 20.0, Matter::lava(50.0), slope);
+        let vent = body.cell(24, 4);
+        for _ in 0..720 {
+            body.pour(vent, 40.0 * 5.0);
+            body.step(5.0, Pull::EARTH);
+        }
+        assert_eq!(body.form(body.cell(24, 6)), Form::River);
+        let forms: Vec<Form> = (0..48 * 48).map(|c| body.form(c)).collect();
+        assert!(forms.contains(&Form::Toes) || forms.contains(&Form::Clinker));
+        assert!(forms.iter().filter(|&&f| f == Form::Bare).count() > 1000);
+    }
+}

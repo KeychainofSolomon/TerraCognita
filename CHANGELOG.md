@@ -2,6 +2,58 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Liquids as bodies that flow, and lava as the first of them
+
+By the volcanism line. No version is raised. The research: `docs/research/lava-as-a-liquid.md`.
+
+The owner on 25 December 2026, of the lava that runs along a path laid out beforehand: "is it a liquid rn?"; "the liquid lava physics would cause it to then 'cool' in its motion… it would look really organic i think, and go with the idea of lava folding"; and, before anything was built: "remember the physics plug-in. look at the gravity tool made for this exact purpose".
+
+**What was found on looking.** Two things already stand ready, and the first plan (a grid for lava alone, with its own numbers) would have walked past both:
+
+- `liquid.rs` (the planetary line's): every liquid as one row of one table, and its own words, "Not yet: a liquid as a body that fills a hollow to a level, with a depth and a shore… The table is made so that only the body has to be added." `docs/roadmap.md` names liquids as bodies as the next step for the sea, lakes, creeks, acid and tar.
+- `gravity.rs` and `docs/gravity.md`: a liquid moves by the pull and by nothing else, so its rules belong on the one page, and the tool (`--example pull`) shows what they give on a light and a heavy world.
+
+**So what is built is the body, once, for every liquid.** Lava is the first to use it because it is the one asked for; water, mud and tar use the same body with their own row.
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | Three rules of gravity, by the five steps of `docs/gravity.md`: how fast a sheet of thick liquid creeps down a slope (in proportion to the pull); how fast a thin one rushes (the square root); how deep a liquid with a strength must stand before it moves (in inverse proportion). Listed for the tool, tested on Earth, a light world and a heavy one | `gravity.rs` |
+| 2 | **The body**: a grid of cells over a piece of ground. Each cell holds the ground's height, how deep the liquid stands, how hot it is, and how much has set to stone. Liquid moves between neighbours by the height of its surface, at the speed the rules of gravity give for its row of the table; it takes a `Pull` and a row, and no number of its own for either | new `flowing.rs` |
+| 3 | **Heat, for a liquid that sets** (lava; later water to ice): it loses heat from its surface by glowing, faster where it moves fast enough to keep tearing its skin; its thickness and strength follow from its heat; what cools to its setting point becomes ground in that cell | `flowing.rs` |
+| 4 | **The ladder of forms** (research, section 3): from a cell's depth, speed and the time its skin takes, which of river, ropes, torn plates, toes or clinker its surface is | `flowing.rs` |
+| 5 | Lava as a row of the liquids' kind, by its silica. Kept in `flowing.rs`, not added to the table in `liquid.rs`, which is the planetary line's and whose length the drawing code knows; handed to that line to take in | `flowing.rs` |
+
+**Not in this step:** laying the grid over a live eruption in the running world, drawing it, and giving the set stone back to the ground for good (L1's second half, L5). The paths laid out beforehand stay until then.
+
+**How to tell that it worked:** what is poured in is all there afterwards, as liquid or as stone; water poured into a hollow comes to rest level; lava poured on a slope runs downhill, goes round a wall, and stops because it cooled; fed faster it runs further; under a third of the pull the same lava lies thicker and runs slower; the tool prints the new rules; the four guarding tests of gravity pass; `flowing.rs` writes no pull.
+
+**Result (25 December 2026).** Built as planned; nothing of it is in the running world yet.
+
+- The tool now prints, for Earth, Mars, our moon and twice Earth: runny lava two metres deep on a slope of one in ten runs at 3.40, 1.29, 0.56 and 6.80 m/s; stiff lava with a strength of 100 kPa stops on it 42, 112, 257 and 21 m deep; a metre of water on one in a hundred runs at 3.13, 1.93, 1.27 and 4.43 m/s.
+- On a slope of one in ten, in cells of 20 m, fed for two hours and left a day:
+
+  | Lava | Fed, m³/s | Ran | Lies, mean | At most |
+  |---|---|---|---|---|
+  | Runny (silica 50) | 5 | 780 m | 0.7 m | 1.5 m |
+  | Runny | 20 | 1,340 m | 0.9 m | 2.3 m |
+  | Runny | 40 | 1,800 m, to the edge of the ground | 1.1 m | 2.7 m |
+  | Middling (60) | 20 | 520 m | 1.9 m | 2.8 m |
+  | Stiff (68) | 20 | 140 m | 5.9 m | 10.3 m |
+  | Middling, under Mars's pull | 20 | 320 m | 3.3 m | 4.6 m |
+
+- Eight tests of the body and the tests of gravity pass, the four that guard it among them. Water poured on the side of a bowl comes to rest in its middle, level to two centimetres.
+
+**Not right, or not known:**
+
+- Three numbers are stand-ins and say so where they stand: how long bare lava takes to skin (a minute), the drag of a bed on a tumbling liquid, and the steps between the forms, which are those of wax under water.
+- Runny lava lies about a metre thick. Real sheets of it swell to several metres afterwards, by lava pushed in under a set roof; that is step L4 and is not in.
+- The stiff and middling lava was still liquid after a day. That is true of thick lava, but it means "stone" here is so far only what cooled through.
+- A liquid has no momentum of its own: no waves, no running up a bank. For water this will show.
+- The cost in the running world is not measured. A step over 9,216 cells takes about 0.1 ms here.
+- **For the planetary line:** `Matter::lava` builds a row of the liquids' kind outside the table in `liquid.rs`, and `Matter` carries a density beside the row. Both belong in the table when that line takes them. The three rules on the page of gravity are new and were not asked of that line first.
+
 ## Ground that fire makes, in tiers
 
 By the volcanism line. No version is raised. The research: `docs/research/fire-made-ground.md` (handed over by the planetary line, checked here), `fire-that-flows.md`, `rock-from-melt.md`.
