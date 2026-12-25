@@ -229,6 +229,24 @@ pub struct Creature {
     pub senses: Senses,
 }
 
+/// What was tried and what came of it, counted.
+#[derive(Clone, Debug, Default)]
+pub struct Tally {
+    /// Variants tried against their parents; those that would earn more;
+    /// those that took the parent's place.
+    pub tried: u64,
+    pub better: u64,
+    pub took: u64,
+    /// Lines that parted.
+    pub parted: u64,
+    /// For each invention, in the order of `invented::ALL`: partings in
+    /// which the line had what it needs first and was of the right
+    /// kingdom; of those, how many were barred by what the line already
+    /// is, were too young, had not the inside for it, missed the throw,
+    /// and made it.
+    pub gates: [[u32; 6]; 25],
+}
+
 #[derive(Clone, Debug)]
 pub struct Being {
     pub id: u32,
@@ -269,6 +287,9 @@ pub struct Sea {
     pub log: Vec<(f64, String)>,
     pub readings: Vec<Reading>,
     pub by_chance: bool,
+    /// Counts for measuring what holds a sea back; nothing reads them but
+    /// the tests. See [`Tally`].
+    pub tally: Tally,
     pub ever: u32,
     /// What was invented first: the invention, when, and by the how
     /// manieth form of its line.
@@ -1077,6 +1098,7 @@ impl Sea {
             log: Vec::new(),
             readings: Vec::new(),
             by_chance: true,
+            tally: Tally::default(),
             ever: 0,
             firsts: Vec::new(),
             ages: Ages::earth(seed),
@@ -1767,6 +1789,8 @@ impl Sea {
                 }
             }
             better /= held;
+            self.tally.tried += 1;
+            self.tally.better += u64::from(better > 1e-6);
             let lot = self.dice.roll();
             let takes = if better > 1e-6 {
                 lot < better / (better + SURE)
@@ -1774,6 +1798,7 @@ impl Sea {
                 better > -1e-6 && lot < BY_CHANCE
             };
             if takes {
+                self.tally.took += 1;
                 to.generation += 1;
                 if to.has & GLOW != 0 && self.alive[i].c.has & GLOW == 0 {
                     self.first(GLOW, &to);
@@ -2060,7 +2085,9 @@ impl Sea {
         // How large a body it is: by its bulk, not by how far a thin crust
         // has spread.
         let size = 1.6 * frame_of(&from).worth().bulk.cbrt();
-        for (bit, _, needs, weeds, chance) in invented::ALL {
+        self.tally.parted += 1;
+        let gates = &mut self.tally.gates;
+        for (k, (bit, _, needs, weeds, chance)) in invented::ALL.into_iter().enumerate() {
             // A line that has gone one way does not go back and take another.
             let barred = match bit {
                 POLYP | FRONT => c.has & (CANALS | POLYP | FRONT | COMBS) != 0,
@@ -2095,16 +2122,23 @@ impl Sea {
                 _ => false,
                 // What has walled its cells builds nothing an animal builds.
             } || (c.has & ROT != 0 && bit != GLOW);
-            if weeds != c.weed || c.has & bit != 0 || c.has & needs != needs || barred {
+            if weeds != c.weed || c.has & bit != 0 || c.has & needs != needs {
+                continue;
+            }
+            gates[k][0] += 1;
+            if barred {
+                gates[k][1] += 1;
                 continue;
             }
             // Nothing is invented by a line that has hardly begun: however
             // many throws it has, it must first have lived as what it is.
             if c.generation < 4 {
+                gates[k][2] += 1;
                 continue;
             }
             // An invention is what an inside has grown up to, not a gift.
             if !grown_to(&c.inside.worth(), bit) {
+                gates[k][3] += 1;
                 continue;
             }
             // What lays the whole body out anew comes to small bodies: the
@@ -2119,10 +2153,12 @@ impl Sea {
             // As many tries as the kinds this one stands for: see `TRIES`.
             let once = (chance * RARE * small).clamp(0.0, 1.0);
             if chance > 0.0 && dice.roll() < 1.0 - (1.0 - once).powf(TRIES) {
+                gates[k][5] += 1;
                 c.has |= bit;
                 c.gained = bit;
                 break;
             }
+            gates[k][4] += 1;
         }
         // What is new starts slight. Nothing of the body is redrawn: the
         // invention lets it change from here on, by the same small steps.
@@ -2861,6 +2897,113 @@ mod tests {
                 count(&|c| !c.weed && c.has & ROT == 0),
             );
             assert!(count(&|c| c.weed) > 3);
+        }
+    }
+
+    /// A measurement, not a check: where a sea's tries go. Run with
+    /// `--ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn what_holds_a_sea_back() {
+        for seed in 1..=3 {
+            let mut sea = Sea::new(seed);
+            sea.by_chance = false;
+            let mut at = [(0u64, 0u64, 0u64); 5];
+            let mut full = 0;
+            for step in 0..10_000 {
+                sea.step();
+                if sea.alive.iter().filter(|b| !b.c.weed).count() >= MOST_ANIMALS {
+                    full += 1;
+                }
+                if (step + 1) % 2000 == 0 {
+                    at[step / 2000] = (sea.tally.tried, sea.tally.better, sea.tally.took);
+                }
+            }
+            println!("\nsea {seed}, 1000 million years");
+            let mut last = (0, 0, 0);
+            for (k, now) in at.iter().enumerate() {
+                let (tried, better, took) = (now.0 - last.0, now.1 - last.1, now.2 - last.2);
+                println!(
+                    "  {:>4}-{:<4} My: {tried} variants tried, {:.1}% would earn more, {:.1}% took over",
+                    k * 200,
+                    (k + 1) * 200,
+                    100.0 * better as f32 / tried as f32,
+                    100.0 * took as f32 / tried as f32
+                );
+                last = *now;
+            }
+            println!(
+                "  {} lines parted, {} kinds ever; the animals stood at their most ({MOST_ANIMALS}) in {:.0}% of steps",
+                sea.tally.parted,
+                sea.ever,
+                full as f32 / 100.0
+            );
+            println!(
+                "  invention: could / barred / too young / inside not grown / missed the throw / made"
+            );
+            for (k, (_, name, ..)) in invented::ALL.iter().enumerate() {
+                let g = sea.tally.gates[k];
+                let have = sea
+                    .alive
+                    .iter()
+                    .filter(|b| b.c.has & invented::ALL[k].0 != 0)
+                    .count();
+                println!(
+                    "  {name:>34}: {:>6} / {:>6} / {:>5} / {:>6} / {:>6} / {:>3}   held now by {have}",
+                    g[0], g[1], g[2], g[3], g[4], g[5]
+                );
+            }
+            let mut sizes: Vec<f32> = sea
+                .alive
+                .iter()
+                .filter(|b| !b.c.weed)
+                .map(|b| b.c.body.tallest)
+                .collect();
+            sizes.sort_by(f32::total_cmp);
+            let gens: Vec<u32> = sea.alive.iter().map(|b| b.c.generation).collect();
+            println!(
+                "  animals: smallest {:.3} m, middle {:.3} m, largest {:.2} m; changes taken along a line: {} to {}",
+                sizes[0],
+                sizes[sizes.len() / 2],
+                sizes[sizes.len() - 1],
+                gens.iter().min().expect("a kind"),
+                gens.iter().max().expect("a kind")
+            );
+            let mut ways = std::collections::BTreeMap::new();
+            for b in sea.alive.iter().filter(|b| !b.c.weed) {
+                *ways.entry(format!("{:?}", b.c.body.way)).or_insert(0) += 1;
+            }
+            println!("  ways of living: {ways:?}");
+            // How long and how upright the bodies with a fore end are.
+            for (what, bits) in [("a front and a back", FRONT), ("a rod", ROD)] {
+                let mut of: Vec<(f32, f32, u32)> = sea
+                    .alive
+                    .iter()
+                    .filter(|b| b.c.has & bits != 0)
+                    .map(|b| {
+                        let f = frame_of(&b.c);
+                        (f.girth, f.stands, b.c.has)
+                    })
+                    .collect();
+                of.sort_by(|a, b| a.0.total_cmp(&b.0));
+                if of.is_empty() {
+                    continue;
+                }
+                let lying = of.iter().filter(|f| f.1 <= 0.3).count();
+                let long = of.iter().filter(|f| f.0 <= 0.6).count();
+                let both = of.iter().filter(|f| f.0 <= 0.6 && f.1 <= 0.3).count();
+                let boxed = of
+                    .iter()
+                    .filter(|f| f.2 & (SHELL | TUBE | FIVES | COIL) != 0)
+                    .count();
+                println!(
+                    "  with {what}: {} kinds; width to length from {:.2} over {:.2} to {:.2}; {lying} lie, {long} are longer than wide by two thirds, {both} both; {boxed} are shelled, tubed or on fives",
+                    of.len(),
+                    of[0].0,
+                    of[of.len() / 2].0,
+                    of[of.len() - 1].0
+                );
+            }
         }
     }
 

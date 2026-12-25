@@ -372,3 +372,43 @@ may still grow round afterwards; nothing but drag holds it. The weeds
 are mostly a dome with a tuft: the holdfast outweighs the blades. A
 drum lying on its side with eyes on its end still comes up. Seen on
 one sheet of 48 bodies from three seas, not counted.
+
+## 14. What holds a sea back: a measurement
+
+Counted in three seas of 1000 million years, with the test
+`what_holds_a_sea_back` (ignored; run it with `--ignored --nocapture`).
+The lab now keeps a `Tally` of what was tried and what came of it.
+
+1. **Nothing makes a body long, so nothing swims by a wave.** Of the
+   kinds with a fore end, the middle one is as wide as it is long (0.72
+   to 1.06); half of them lie. Muscle in blocks could have come 1137 to
+   2180 times and was barred every time. No tail came in any sea. A
+   crawler earns nothing by being long: no gut that digests more for
+   its length, no crawling that goes by length. Speed is rewarded, but
+   only once there is something to drive it. The rule of section 13,
+   that a wave comes only to a long lying body, is right and turned a
+   weak spot into a shut door: before it, tails came, on balls.
+2. **Every kind with a fore end that is left has a shell, a tube or a
+   body on fives:** 17 of 17, 32 of 32, 18 of 18. The naked ones, worms,
+   which are where fish come from, do not last. Why was not found.
+3. **Polyps take the room.** The animals stand at their most (76 kinds)
+   in 92 to 94 parts in a hundred of all steps, and 41 to 55 of them
+   are polyps. Whatever comes new must put something out. A rot was
+   made 18 to 22 times a sea and none is left; combs 2 to 4 times, none
+   left; sponges 1 to 4 kinds, bodies on fives 1 to 5, legs 1 or 2. The
+   limit is by kingdom only: one build can fill it.
+4. **Selection is weak.** Thirty-one in a hundred variants would earn
+   more than their parent; four in a hundred take its place. A better
+   variant wins about one time in eight, because what it gains is small
+   against the measure `SURE`. A line takes 235 to 1057 changes in 1000
+   million years, each of a few parts in a hundred.
+5. **Bodies stay small.** The middle animal is 1 to 4 cm; the smallest
+   stand at the least size there is.
+6. **For most inventions the throw is what is missed,** as meant. Lime
+   and horn are held back four times in ten by an inside not yet grown
+   to them.
+
+**Not measured.** Whether a variant that changes every measure at once
+hides good changes behind bad ones (it is how `vary` works; the count
+of 31 in a hundred says it is not the worst of it). Why the naked
+kinds die. What the limit of 76 costs against a larger one.
