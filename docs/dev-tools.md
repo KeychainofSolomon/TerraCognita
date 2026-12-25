@@ -88,6 +88,7 @@ cargo run --release -p terracognita --example dev -- building 3 --text          
 cargo run --release -p terracognita --example dev -- parts --out parts           every wall profile, crown and opening on a plain body
 cargo run --release -p terracognita --example dev -- stuffs --out stuffs         every stuff close by, as a wall and as a roof
 cargo run --release -p terracognita --example dev -- sprung 16 --seed 1          sixteen buildings put together by chance
+cargo run --release -p terracognita --example dev -- styles --family northern          a row for each way of building in a family, and its set of parts
 ```
 
 Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.

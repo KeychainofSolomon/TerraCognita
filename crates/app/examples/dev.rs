@@ -20,6 +20,7 @@ dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
                                             one building from its text (or ready building N), from four
                                             sides; --text prints its text to start a file from
 dev sprung [N] [--seed S] [--out FILE.png]  N buildings put together by chance, from seed S on
+dev styles [--family NAME] [--only STYLE] [--turn DEG] [--seed S] [--out FILE.png]  the ways of building, a row each, and their sets of parts
 dev stuffs [--out NAME]                     every stuff close by, as a wall and as a roof
 dev parts [--out NAME]                      every wall profile, crown and opening, each on a plain body
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
@@ -90,6 +91,56 @@ fn main() {
                     sheet_of(&rows, &turns, &out, tall(&after("--tall")));
                 }
             }
+        }
+        (Some("styles"), _) => {
+            // The ways of building, one to a row, four buildings by chance
+            // in each; `--family` keeps to the ways that go together.
+            use tc_worldgen::built::{Building, Family, Style};
+            let family = after("--family");
+            let first: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let out = after("--out").unwrap_or_else(|| "styles.png".into());
+            let styles: Vec<Style> = match &family {
+                Some(name) => Family::ALL
+                    .into_iter()
+                    .find(|f| f.name() == name)
+                    .map(|f| f.styles())
+                    .unwrap_or_default(),
+                None => Style::ALL.to_vec(),
+            };
+            // `--only` keeps to one way; `--turn` looks from another side.
+            let only = after("--only");
+            let styles: Vec<Style> = styles
+                .into_iter()
+                .filter(|s| only.as_deref().is_none_or(|o| o == s.name()))
+                .collect();
+            let turn: f32 = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(30.0);
+            if styles.is_empty() {
+                let names: Vec<_> = Family::ALL.iter().map(|f| f.name()).collect();
+                println!("no such family; there are: {}", names.join(", "));
+                return;
+            }
+            let (w, h, across) = (400usize, 340usize, 4usize);
+            let mut all = vec![255u8; across * w * styles.len() * h * 4];
+            for (row, style) in styles.iter().enumerate() {
+                let set = style.set();
+                println!("{} ({}): {}", style.name(), style.family().name(), set.what);
+                println!("    outlines {:?}; tops {:?}", set.solids, set.tops);
+                println!(
+                    "    walls {:?}; roofs {:?}; openings {:?}",
+                    set.walls, set.roofs, set.openings
+                );
+                println!("    {}", set.marks);
+                for col in 0..across {
+                    let building = Building::sprung_in(*style, first + col as u64);
+                    let one =
+                        terracognita::build_lab::picture(&building, turn, 14.0, 1.8, (w, h), true);
+                    for y in 0..h {
+                        let to = ((row * h + y) * across * w + col * w) * 4;
+                        all[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                    }
+                }
+            }
+            save(&out, ((across * w) as u32, (styles.len() * h) as u32), &all);
         }
         (Some("sprung"), _) => {
             // Buildings put together by chance, one for each seed from
