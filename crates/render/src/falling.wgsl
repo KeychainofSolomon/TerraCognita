@@ -201,6 +201,64 @@ fn smoke_cap(dir: vec3f, reach: f32, middle: vec3f, up: vec3f, deep: f32, wide: 
     return vec2f(thick, thick * lit / max(weighed, 1.0e-3));
 }
 
+// How fast the plume leaves the vent, in m/s. Steam drifts up at a few
+// metres a second; an eruption shoots. A great one climbs its whole height
+// in a few minutes.
+fn plume_rises() -> f32 {
+    return mix(5.0, 45.0 + 0.006 * g.vent_more.z, g.vent_more.w);
+}
+
+// Metres from the plume's middle to its edge where it leaves the vent. A
+// great column is hundreds of metres thick there.
+fn plume_foot() -> f32 {
+    return max(max(abs(g.vent.w) * 0.5, 25.0), 0.012 * g.vent_more.z * g.vent_more.w);
+}
+
+// The shares of its height at which the plume's bow is bent.
+const PLUME_SHARES = array<f32, 5>(0.0, 0.22, 0.48, 0.76, 1.0);
+
+// The bow of the plume as five points from the vent to its top: it climbs
+// steeply at first and flatter as it slows, the wind pushing it along.
+fn plume_knots() -> array<vec3f, 5> {
+    let vent = g.vent.xyz;
+    let up = normalize(vent - g.center.xyz);
+    let rises = plume_rises();
+    // The wind at the volcano: at its foot, and at the height the plume
+    // reaches. They differ in strength and in course, and the plume goes
+    // with each on its way up: that bows it and turns it.
+    let wind_low = g.vent_wind.xyz - up * dot(g.vent_wind.xyz, up);
+    let wind = g.vent_high.xyz - up * dot(g.vent_high.xyz, up);
+    let high = g.vent_more.z;
+    var knots: array<vec3f, 5>;
+    knots[0] = vent;
+    for (var k = 0; k < 4; k++) {
+        let from_high = PLUME_SHARES[k] * high;
+        let to_high = PLUME_SHARES[k + 1] * high;
+        // It slows as it climbs, so the wind has ever more time to push it;
+        // and the wind is that of the height it is passing.
+        let part = 0.5 * (from_high + to_high) / high;
+        let climbs = rises * mix(1.0, 0.35, part);
+        let here = mix(wind_low, wind, sqrt(part));
+        let push = here * ((to_high - from_high) / climbs);
+        knots[k + 1] = knots[k] + up * (to_high - from_high)
+            + push * min(1.0, 1.2 * (to_high - from_high) / max(length(push), 1.0));
+    }
+    return knots;
+}
+
+// The middle of the plume at a share of its height, from the camera, and in
+// w the metres from there to its edge.
+fn plume_at(share: f32) -> vec4f {
+    let knots = plume_knots();
+    let t = clamp(share, 0.0, 1.0);
+    var k = 0;
+    for (var j = 1; j < 4; j++) {
+        if (t > PLUME_SHARES[j]) { k = j; }
+    }
+    let within = (t - PLUME_SHARES[k]) / (PLUME_SHARES[k + 1] - PLUME_SHARES[k]);
+    return vec4f(mix(knots[k], knots[k + 1], within), plume_foot() + 0.17 * t * g.vent_more.z);
+}
+
 // The plume over a volcano, along a line of sight: its light, already
 // weighed, and how much it hides.
 //
@@ -220,35 +278,24 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     let vent = g.vent.xyz;
     let up = normalize(vent - g.center.xyz);
     let ash = g.vent_more.w;
-    // Steam drifts up at a few metres a second; an eruption shoots.
-    // A great one climbs its whole height in a few minutes.
-    let rises = mix(5.0, 45.0 + 0.006 * g.vent_more.z, ash);
-    // The wind at the volcano: at its foot, and at the height the plume
-    // reaches. They differ in strength and in course, and the plume goes
-    // with each on its way up: that bows it and turns it.
-    let wind_low = g.vent_wind.xyz - up * dot(g.vent_wind.xyz, up);
+    let rises = plume_rises();
+    // The wind at the height the plume reaches carries off what it brings up.
     let wind = g.vent_high.xyz - up * dot(g.vent_high.xyz, up);
     let blows = length(wind);
     let lee = wind / max(blows, 1.0e-3);
     let high = g.vent_more.z;
     let crown = g.vent_high.w;
-    // A great column is hundreds of metres thick where it leaves the vent.
-    let foot = max(max(abs(g.vent.w) * 0.5, 25.0), 0.012 * g.vent_more.z * ash);
+    let foot = plume_foot();
     let time = g.ticks.x;
     var sum = vec3f(0.0);
     var low = 1.0e9;
     // The bow, in four straight pieces.
+    let knots = plume_knots();
     var from_high = 0.0;
     var a = vent;
     for (var k = 0; k < 4; k++) {
-        let to_high = array<f32, 4>(0.22, 0.48, 0.76, 1.0)[k] * high;
-        // It slows as it climbs, so the wind has ever more time to push it;
-        // and the wind is that of the height it is passing.
-        let part = 0.5 * (from_high + to_high) / high;
-        let climbs = rises * mix(1.0, 0.35, part);
-        let here = mix(wind_low, wind, sqrt(part));
-        let push = here * ((to_high - from_high) / climbs);
-        let b = a + up * (to_high - from_high) + push * min(1.0, 1.2 * (to_high - from_high) / max(length(push), 1.0));
+        let to_high = PLUME_SHARES[k + 1] * high;
+        let b = knots[k + 1];
         let long = length(b - a);
         let axis = (b - a) / long;
         let wide = foot + 0.17 * from_high;
@@ -624,6 +671,9 @@ struct Strike {
     r: vec3f,
     first: f32,  // the light of the first stroke alone: only it shows the twigs
     ground: f32, // 1 if it reaches the ground, 0 if it stays in the cloud
+    head: vec3f, // where it begins, from the camera: its path runs from here to `at`
+    veiled: f32, // 1 if its head lies in cloud, which hides the uppermost part
+    clear: f32,  // how much of its bolt shows through what lies before it: 1 in clear air
 };
 
 // Lightning is made by ice: soft hail and ice crystals strike each other
@@ -635,7 +685,13 @@ struct Strike {
 fn ice_zone(up: vec3f) -> f32 {
     let base = sheet_height(SHEETS[0].height, g.misc.x);
     let top = mix(base + 1500.0 * world_reach(), world_weather_top(), weather_read(up).y);
-    // How fast it cools with height is the world's own.
+    return ice_share(base, top);
+}
+
+// How much of the zone between freezing and forty below lies between two
+// heights above the sea, from 0 to 1: inside a cloud, or inside a volcano's
+// column. How fast it cools with height is the world's own.
+fn ice_share(base: f32, top: f32) -> f32 {
     let freezing = g.sun_counts.w + max(g.fall.z, 0.0) / world_cools();
     let depth = min(freezing + 40.0 / world_cools(), top) - max(freezing, base);
     return smoothstep(800.0 * world_reach(), 4200.0 * world_reach(), depth);
@@ -704,6 +760,10 @@ fn strike(i: u32) -> Strike {
     out.at = up * g.center.w + g.center.xyz;
     out.up = up;
     out.r = path;
+    // A storm's flash begins in the cloud above its foot.
+    out.head = out.at + up * bolt_top();
+    out.veiled = 1.0;
+    out.clear = 1.0;
     return out;
 }
 
@@ -730,15 +790,28 @@ fn bolt_top() -> f32 {
 }
 
 // A point of the bolt's path, `t` from 0 at the cloud to 1 at the ground.
+// The way a flash runs, from its head to its foot.
+fn bolt_along(s: Strike) -> vec3f {
+    return normalize(s.at - s.head);
+}
+
+// How large a flash is against a storm's bolt from cloud to ground: its
+// bends and its twigs are as much smaller as it is shorter.
+fn bolt_size(s: Strike) -> f32 {
+    return length(s.at - s.head) / bolt_top();
+}
+
 fn bolt_path(s: Strike, t: f32, twig: f32) -> vec3f {
-    let east = normalize(cross(vec3f(0.0, 1.0, 0.0), s.up) + vec3f(1.0e-4, 0.0, 0.0));
-    let north = cross(s.up, east);
+    // Two directions across the way it runs.
+    let along = bolt_along(s);
+    let east = normalize(cross(along, vec3f(0.0, 1.0, 0.0)) + vec3f(1.0e-4, 0.0, 0.0));
+    let north = cross(east, along);
     let k = t * f32(TRUNK);
     let wide = random3(vec3f(floor(k / 6.0), twig, 60.0) + s.r * 31.0) - 0.5;
     let next = random3(vec3f(floor(k / 6.0) + 1.0, twig, 60.0) + s.r * 31.0) - 0.5;
     let small = random3(vec3f(floor(k), twig, 90.0) + s.r * 57.0) - 0.5;
     let bend = mix(wide, next, fract(k / 6.0)) * 420.0 + small * 95.0;
-    return s.at + s.up * (bolt_top() * (1.0 - t)) + east * bend.x + north * bend.y;
+    return mix(s.head, s.at, t) + (east * bend.x + north * bend.y) * bolt_size(s);
 }
 
 // A point of a twig: `step` pieces from where it leaves the trunk. Twigs lean
@@ -750,9 +823,10 @@ fn twig_point(s: Strike, twig: f32, step: f32) -> vec3f {
     let root = bolt_path(s, floor(from_t * f32(TRUNK)) / f32(TRUNK), 0.0);
     let long = mix(0.5, 2.4, r.y * r.y);
     let lean = (r - 0.5) * 2.0;
-    let sideways = normalize(lean - s.up * dot(lean, s.up) + vec3f(1.0e-3, 0.0, 0.0));
+    let along = bolt_along(s);
+    let sideways = normalize(lean - along * dot(lean, along) + vec3f(1.0e-3, 0.0, 0.0));
     let kink = (random3(vec3f(step, twig, 71.0) + s.r * 13.0) - 0.5) * 70.0 * min(step, 1.0);
-    return root + ((sideways * 62.0 - s.up * 48.0) * step + kink) * long;
+    return root + ((sideways * 62.0 + along * 48.0) * step + kink) * long * bolt_size(s);
 }
 
 // How long a twig is, against the usual: as in `twig_point`.
@@ -767,30 +841,37 @@ fn twig_long(s: Strike, twig: f32) -> f32 {
 fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bolt {
     var out: Bolt;
     out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
-    let s = strike(i);
-    if (s.light <= 0.0 || g.misc.x > 3.0e4) { return out; }
+    let s = flash(i);
+    // A storm's bolts are not drawn from far above; a column's are, as the
+    // column is.
+    if (s.light <= 0.0 || (g.misc.x > 3.0e4 && s.veiled > 0.5)) { return out; }
     let corners = array<vec2f, 6>(
         vec2f(-1.0, 0.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0),
         vec2f(-1.0, 0.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0),
     );
     let c = corners[v % 6u];
     let part = v / 6u;
-    // The rain between dims it.
+    // The rain between dims a storm's.
     let far = length(s.at);
-    let dimmed = exp(-far / 14000.0);
+    let dimmed = mix(1.0, exp(-far / 14000.0), s.veiled);
     // The light is white. What colour reaches the eye is the air's doing,
     // by the same rule that reddens a low sun.
-    let seen = s.at + s.up * (bolt_top() * 0.5);
+    let seen = mix(s.head, s.at, 0.5);
     let air = air_seen(-g.center.xyz, normalize(seen), length(seen), 3).through;
     if (part == 0u) {
         // The glow in the cloud: higher and wider where the flash stays in it.
-        let within = mix(1600.0, -150.0, s.ground);
-        let middle = s.at + s.up * (bolt_top() + within);
+        // A column has no sheet of cloud to glow: its flashes light the
+        // smoke and the land around them instead (`flash_on`).
+        if (s.veiled < 0.5) { return out; }
+        let small = min(bolt_size(s), 1.0);
+        let within = mix(1600.0, -150.0, s.ground) * small;
+        let middle = s.head - bolt_along(s) * within;
+        let wide = mix(6500.0, 4200.0, s.ground) * small;
         let off = g.cam_x.xyz / length(g.cam_x.xyz) * c.x + g.cam_y.xyz / length(g.cam_y.xyz) * (c.y * 2.0 - 1.0);
-        out.clip = g.view_proj * vec4f(middle + off * mix(6500.0, 4200.0, s.ground), 1.0);
+        out.clip = g.view_proj * vec4f(middle + off * wide, 1.0);
         out.at = vec2f(c.x, c.y * 2.0 - 1.0);
         // Seen through the cloud it is a soft light, never a white disc.
-        out.light = vec3f(0.36, 0.38, 0.46) * air * min(s.light, mix(1.2, 2.5, s.ground)) * mix(0.45, 1.0, s.ground) * dimmed;
+        out.light = vec3f(0.36, 0.38, 0.46) * air * min(s.light, mix(1.2, 2.5, s.ground)) * mix(0.45, 1.0, s.ground) * dimmed * sqrt(s.clear);
         out.round = 1.0;
         return out;
     }
@@ -801,7 +882,7 @@ fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bo
     // The part inside the cloud is hidden by it, the more the deeper.
     var hidden = 1.0;
     if (part <= TRUNK) {
-        hidden = smoothstep(0.03, 0.24, (f32(part - 1u) + c.y) / f32(TRUNK));
+        hidden = mix(1.0, smoothstep(0.03, 0.24, (f32(part - 1u) + c.y) / f32(TRUNK)), s.veiled);
         a = bolt_path(s, f32(part - 1u) / f32(TRUNK), 0.0);
         b = bolt_path(s, f32(part) / f32(TRUNK), 0.0);
     } else if (part <= TRUNK + TWIGS * TWIG) {
@@ -820,12 +901,13 @@ fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bo
         let r = random3(vec3f(twig, 33.0, 8.0) + s.r * 19.0);
         let root = twig_point(s, twig, 2.0 + floor(r.x * 3.0));
         let lean = (r - 0.5) * 2.0;
-        let sideways = normalize(lean - s.up * dot(lean, s.up) + vec3f(1.0e-3, 0.0, 0.0));
-        let way = (sideways * 44.0 - s.up * 36.0) * twig_long(s, twig) * 0.7;
+        let along = bolt_along(s);
+        let sideways = normalize(lean - along * dot(lean, along) + vec3f(1.0e-3, 0.0, 0.0));
+        let way = (sideways * 44.0 + along * 36.0) * twig_long(s, twig) * 0.7 * bolt_size(s);
         let one = (random3(vec3f(step, twig, 55.0) + s.r * 23.0) - 0.5) * 40.0 * min(step, 1.0);
         let two = (random3(vec3f(step + 1.0, twig, 55.0) + s.r * 23.0) - 0.5) * 40.0;
-        a = root + way * step + one;
-        b = root + way * (step + 1.0) + two;
+        a = root + way * step + one * bolt_size(s);
+        b = root + way * (step + 1.0) + two * bolt_size(s);
         thin = 0.20 * (1.0 - 0.6 * step / f32(LESSER));
     }
     let mid = mix(a, b, c.y);
@@ -836,7 +918,7 @@ fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bo
     // Twigs are the leader's dead ends: the first stroke lights them, the
     // later ones run down the trunk alone.
     let lit = select(s.light, s.first, part > TRUNK);
-    out.light = vec3f(10.5, 11.0, 13.0) * air * lit * dimmed * thin * hidden;
+    out.light = vec3f(10.5, 11.0, 13.0) * air * lit * dimmed * thin * hidden * s.clear;
     out.round = 0.0;
     return out;
 }
@@ -852,32 +934,211 @@ fn fs_bolt(in: Bolt) -> @location(0) vec4f {
 // by as much, which keeps its own colours and its darkness.
 struct Flash {
     @builtin(position) clip: vec4f,
+    // What a flash's light is worth here, as a colour to a strength of one.
     @location(0) @interpolate(flat) light: vec3f,
+    // The way this pixel looks.
+    @location(1) dir: vec3f,
+    // The three strongest flashes: where their light comes from, and how
+    // strong. And the sum of the lesser ones, as it falls at the camera.
+    @location(2) @interpolate(flat) lamp_a: vec4f,
+    @location(3) @interpolate(flat) lamp_b: vec4f,
+    @location(4) @interpolate(flat) lamp_c: vec4f,
+    @location(5) @interpolate(flat) rest: f32,
 };
+
+// ---- Lightning in a volcano's column.
+//
+// As it is with real ones (docs/research/volcanic-lightning.md). Ash charges
+// itself low down, where rock breaks and grains rub: that gives a glitter of
+// sparks at the vent of a fast jet, and short bolts in and beside the lower
+// column, the more the more comes out. High up a column charges as a storm
+// does, by ice, if it reaches freezing air: that gives the long bolts.
+// Steam alone makes none.
+
+// Flashes of the column: twelve near the vent, twelve of the column, two of
+// sparks.
+const VENT_NEAR = 12u;
+const VENT_HIGH = 12u;
+const VENT_FLASHES = 26u;
+
+// A direction across `up`, by a dice.
+fn across(up: vec3f, dice: vec3f) -> vec3f {
+    let lean = (dice - 0.5) * 2.0;
+    return normalize(lean - up * dot(lean, up) + vec3f(1.0e-3, 0.0, 0.0));
+}
+
+fn vent_strike(i: u32) -> Strike {
+    var out: Strike;
+    out.light = 0.0;
+    out.first = 0.0;
+    out.ground = 1.0;
+    out.veiled = 0.0;
+    out.clear = 1.0;
+    let much = g.vent_more.x;
+    let ash = g.vent_more.w;
+    let high = g.vent_more.z;
+    if (much <= 0.0 || ash <= 0.05 || high <= 0.0) { return out; }
+    let vent = g.vent.xyz;
+    let up = normalize(vent - g.center.xyz);
+    out.up = up;
+    let sparks = i >= VENT_NEAR + VENT_HIGH;
+    let near = i < VENT_NEAR;
+    // Sparks come thick and are gone at once; a bolt near the vent comes
+    // oftener than one of the column.
+    let every = select(select(STRIKE_EVERY, 3.0, near), 0.22, sparks);
+    let own = random3(vec3f(f32(i) * 3.1, 17.0, 251.0));
+    let time = g.ticks.x / every + own.x;
+    let age = fract(time) * every;
+    let r = random3(vec3f(f32(i) * 1.7, floor(time) * 0.71, 5.0 + floor(time) * 1.37));
+    let more = random3(vec3f(f32(i) * 2.3 + 9.0, floor(time) * 0.37, 3.0 + floor(time) * 0.91));
+    out.r = r;
+    var chance = 0.0;
+    var from_share = 0.0;
+    var to_share = 0.0;
+    var strength = 1.0;
+    if (sparks) {
+        // Only a sudden jet rich in ash sparks at its vent: above 55 m/s in
+        // the plumes that were measured. They belong to the first seconds of
+        // each blast; there are no blasts yet, so they come in bursts.
+        let burst = smoothstep(0.55, 0.75, puffs(vec3f(g.ticks.x / 9.0, f32(i), 4.0)));
+        chance = much * smoothstep(0.6, 0.9, ash) * smoothstep(50.0, 60.0, plume_rises()) * burst;
+        to_share = 2.5 * plume_foot() / high;
+        strength = 0.3;
+    } else if (near) {
+        // The more comes out, the more of them; a column's height tells how
+        // much does.
+        chance = much * ash * smoothstep(500.0, 5000.0, high);
+        from_share = 0.02 + 0.33 * r.x;
+        let long = min(mix(60.0, 0.22 * high, r.y * r.y), 3000.0);
+        to_share = from_share + long / high * select(1.0, -1.0, more.x < 0.4);
+        strength = 0.35 * exp((more.y + r.z - 1.0) * 1.2);
+    } else {
+        // By ice, as in a storm: by how much of the freezing zone lies in
+        // the column. The warmth at the volcano is taken to be the camera's.
+        let foot_high = length(vent - g.center.xyz) - g.center.w;
+        chance = much * ash * ice_share(foot_high, foot_high + high);
+        from_share = 0.35 + 0.6 * r.x;
+        to_share = from_share + mix(0.12, 0.5, r.y) * select(1.0, -1.0, more.x < 0.5);
+        strength = exp((more.y + r.y + r.z - 1.5) * 1.5);
+    }
+    if (more.z > chance) { return out; }
+    let to_within = clamp(to_share, 0.0, 1.0);
+    let a = plume_at(from_share);
+    let b = plume_at(to_within);
+    // Somewhere within the column's width, each end by itself.
+    out.head = a.xyz + across(up, r.zxy) * a.w * 0.85 * sqrt(r.z);
+    out.at = b.xyz + across(up, more.yzx) * b.w * 0.85 * sqrt(more.y);
+    // A quarter of those near the vent come down beside the crater. (At the
+    // height of its floor: the cone's own slope is not known here.)
+    if (near && more.x > 0.75) {
+        out.at = vent + across(up, more.zxy) * abs(g.vent.w) * (1.2 + 2.0 * r.z);
+    }
+    // A first stroke, and for most a second down the same path.
+    let again = age - 0.14 - 0.10 * r.y;
+    out.first = exp(-age * 14.0) * strength;
+    out.light = out.first + strength * select(0.0, 0.7 * exp(-again * 11.0), again > 0.0 && r.x > 0.3);
+    if (sparks) {
+        // No bolt: a flicker of light on the jet and the crater.
+        out.ground = 0.0;
+        out.first = 0.0;
+        out.light = strength * exp(-age * 9.0);
+    }
+    // Hidden by the ash before it: by how deep in the column it lies, as
+    // seen from the eye. One on the near side shows clear; one in the middle
+    // or behind is a glow in the smoke.
+    let middle = plume_at(0.5 * (from_share + to_within));
+    let off = mix(out.head, out.at, 0.5) - middle.xyz;
+    let to_eye = -middle.xyz;
+    let level = normalize(to_eye - up * dot(to_eye, up) + vec3f(1.0e-3, 0.0, 0.0));
+    let deep = max(middle.w - dot(off, level), 0.0);
+    out.clear = exp(-deep * much / (2.0 * mix(170.0, 110.0, ash)));
+    return out;
+}
+
+// Every flash there is: the storms' and the column's.
+fn flash(i: u32) -> Strike {
+    if (i < 108u) { return strike(i); }
+    return vent_strike(i - 108u);
+}
+
+// How strong a flash's light is where it leaves: what stays in the cloud, or
+// lies deep in ash, is hidden for the most part.
+fn flash_strong(s: Strike) -> f32 {
+    if (s.light <= 0.0) { return 0.0; }
+    return min(s.light, 6.0) * mix(0.35, 1.0, s.ground) * sqrt(s.clear);
+}
+
+// How much of a flash's light arrives so far from it: the one rule by which
+// lightning lights land, smoke and cloud.
+fn flash_falls(far: f32) -> f32 {
+    let f = far / 5500.0;
+    return 1.0 / (1.0 + f * f);
+}
+
+// The light of one of the three strongest on what a pixel shows. Where the
+// pixel is land, it is the land there that is lit: the ground taken as level
+// at the height it has under the camera, the picture's own depth not being
+// to hand here. Where it is sky, it is what hangs in the air nearest the
+// flash on that line of sight: the column's smoke, the cloud around a bolt.
+// (Nothing throws a shadow in this light yet: a mountain's far side is lit
+// as its near side is.)
+fn flash_on(lamp: vec4f, dir: vec3f) -> f32 {
+    if (lamp.w <= 0.0) { return 0.0; }
+    let nearest = dir * max(dot(lamp.xyz, dir), 0.0);
+    var lit = nearest;
+    let ground = g.center.w + g.sun_counts.w;
+    let along = dot(g.center.xyz, dir);
+    let inside = ground * ground - (dot(g.center.xyz, g.center.xyz) - along * along);
+    if (inside > 0.0 && along > 0.0) {
+        let land = dir * max(along - sqrt(inside), 0.0);
+        // Whatever stands before the land, and nearer the flash, is what is seen.
+        if (length(land) < length(nearest) || dot(lamp.xyz, dir) <= 0.0) { lit = land; }
+    }
+    return lamp.w * flash_falls(length(lit - lamp.xyz));
+}
 
 @vertex
 fn vs_flash(@builtin(vertex_index) v: u32) -> Flash {
     var out: Flash;
     out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
-    var sum = 0.0;
-    for (var i = 0u; i < 108u; i++) {
-        let s = strike(i);
-        if (s.light > 0.0) {
-            let far = length(s.at) / 5500.0;
-            // What stays in the cloud is hidden by it for the most part.
-            sum += min(s.light, 6.0) * mix(0.35, 1.0, s.ground) / (1.0 + far * far);
-        }
+    // Every flash there is at this moment, the storms' and the column's
+    // alike. The three strongest light what lies around them; the lesser
+    // ones are summed as they fall at the camera.
+    var a = vec4f(0.0);
+    var b = vec4f(0.0);
+    var c = vec4f(0.0);
+    var all = 0.0;
+    for (var i = 0u; i < 108u + VENT_FLASHES; i++) {
+        let s = flash(i);
+        let strong = flash_strong(s);
+        if (strong <= 0.0) { continue; }
+        all += strong * flash_falls(length(s.at));
+        var one = vec4f(mix(s.head, s.at, 0.5), strong);
+        if (one.w > a.w) { let t = a; a = one; one = t; }
+        if (one.w > b.w) { let t = b; b = one; one = t; }
+        if (one.w > c.w) { let t = c; c = one; one = t; }
     }
     let high = 1.0 - smoothstep(4.0e3, 1.2e4, g.misc.x);
-    if (sum * high < 0.01) { return out; }
+    // From far above, only the light at the flash itself is left to see.
+    let seen = max(all * high, a.w * 0.2);
+    if (seen < 0.01) { return out; }
+    out.rest = (all - a.w * flash_falls(length(a.xyz)) - b.w * flash_falls(length(b.xyz))
+        - c.w * flash_falls(length(c.xyz))) * high;
+    out.lamp_a = a;
+    out.lamp_b = b;
+    out.lamp_c = c;
     // By day the sun outshines it.
     let night = 1.0 - smoothstep(-0.15, 0.20, dot(normalize(-g.center.xyz), g.sun.xyz));
-    out.clip = vec4f(vec2f(f32((v << 1u) & 2u), f32(v & 2u)) * 2.0 - 1.0, 1.0, 1.0);
-    out.light = vec3f(0.85, 0.92, 1.20) * sum * high * mix(0.45, 3.2, night);
+    let p = vec2f(f32((v << 1u) & 2u), f32(v & 2u)) * 2.0 - 1.0;
+    out.clip = vec4f(p, 1.0, 1.0);
+    out.dir = g.cam_z.xyz + g.cam_x.xyz * p.x + g.cam_y.xyz * p.y;
+    out.light = vec3f(0.85, 0.92, 1.20) * mix(0.45, 3.2, night);
     return out;
 }
 
 @fragment
 fn fs_flash(in: Flash) -> @location(0) vec4f {
-    return vec4f(in.light, 0.0);
+    let dir = normalize(in.dir);
+    let sum = in.rest + flash_on(in.lamp_a, dir) + flash_on(in.lamp_b, dir) + flash_on(in.lamp_c, dir);
+    return vec4f(in.light * sum, 0.0);
 }

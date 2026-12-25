@@ -8,6 +8,7 @@ mod mist;
 mod overlay;
 mod planet;
 mod renderer;
+mod sea;
 mod shade;
 mod target;
 mod timing;
@@ -24,6 +25,7 @@ pub use planet::{
     SmallLamp, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};
+pub use sea::{SeaShapes, UnderView};
 pub use shade::Shading;
 pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;

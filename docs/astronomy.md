@@ -413,3 +413,39 @@ On the files of `working-together.md`: that `shade`, `mist`, `mood`, `openness` 
 ## Not checked
 
 The moons' orbits beyond 300,000 years; what keeps the fire moon's orbit oval; air loss beyond a first estimate; anything on the development PC or on Direct3D 12.
+
+## The green moon is a shell world (the owner, 25 December 2026)
+
+Written here by the ocean line at the owner's word; nothing else on this page was touched.
+
+Above it says of the green moon that "one exception is made": physics alone would give a moon of its size about a hundredth of a bar. The owner has now given the exception a cause. Asked whether the reason it feels like an exception could be that this moon "is actually a masked dyson world", and then: "yes a shell world sorry". So: **the green moon is a shell world, masked.** It is made or tended, and it looks and weighs like a moon. Its pull of 1.10 m/s² at 1,379 km is about what plain rock would give, so nothing gives it away from the planet by weight; what holds its air is not nature. The haze that reaches past its edge and glows as a ring may be read as the edge of what holds the air in.
+
+Not decided: where its life comes from. The rule is that all life descends from the first lifeform of this world (`docs/life.md`). Three ways were put to the owner, and none is chosen yet: seeded from the planet; the place where life began, from which the planet was seeded; or made, and sharing nothing with the planet's.
+
+Asked of whoever builds its surface, and of the planetary line: `patch.rs` asks "is this a moon's ground?" where it means "is there air here?" ("Nothing grows without air"). On the day the green moon has ground to stand on, that would leave it bare. A world should say for itself whether it has air and whether it has water, as it now says its own pull. The ocean line will fill its seas, by its pull.
+
+### Its weight is made, and is felt only close in (the owner, 25 December 2026)
+
+Asked: "could its weight be explained by an artificial gravity engine at its core", and of whether that pull reaches out into space as mass does: "only close in". So: a shell is mostly hollow and should weigh far less than rock. An engine at its core makes up the pull at its ground, 1.10 m/s², which is what a moon of rock would have: the mask. Far off it is not felt: see how it is kept in, below.
+
+What follows, for whoever holds the moons:
+
+- **Two numbers for this one moon**: its pull at the ground, and the mass by which it pulls on everything else. `heavens.rs` gives each moon one mass, used for its tide and its month. For the green moon that mass would be the true, smaller one. How much smaller is not decided.
+- **The tide it raises on the planet is weaker** than a moon of its seeming weight would raise. This is the flaw in the mask that can be found by measuring.
+- **Its own month hardly changes**: a moon's path about its planet scarcely depends on the moon's weight. So it gives nothing away there.
+- **Its air**: see below; the first reckoning here was wrong and is replaced.
+
+#### How the pull is kept in: the shell cancels it (the owner, 25 December 2026)
+
+Asked whether a made pull "cant be contained in some way", and given two ways, the owner chose the first: "if that genuinely works, then let's go with that."
+
+- **At the core, real weight.** The engine at the core is a made mass, as heavy as a whole moon of rock, and it pulls as any mass does. Its pull at the ground is true gravity: 1.10 m/s².
+- **The shell is of a stuff that weighs less than nothing.** Seen from outside it, the shell's weight and the core's nearly cancel, so the moon seems light and raises a weak tide. A hollow shell pulls on nothing inside itself, so under it the core's pull is whole.
+- **So the sky of the green moon is what hides its weight.** The shell is both the lid on its air and the mask on its pull.
+- **Its air is held by true gravity** under the shell, with the shell as a lid above. (The earlier line here, that a pull which fades close in holds air worse, belonged to the other way and no longer applies.)
+- **Just outside the shell** a thing is pushed gently away.
+- **If the shell is broken**, the moon weighs from afar what its core weighs: the tides on the planet rise.
+
+How far this is physics: no gravity can be walled in by ordinary matter, since what a body pulls with from afar is all the mass within it. Stuff of negative mass is not forbidden by the laws of gravity as written, and is the usual means in careful speculation; none has ever been found. The shell would be drawn towards the core and must be held up as any shell is. So this works on paper if such stuff exists, and is the world's own beyond that.
+
+For whoever holds the moons, unchanged: the green moon needs two numbers, its pull at the ground and the smaller mass it shows from afar. How much smaller is not decided. Not built; the ocean line has written this down only.

@@ -256,3 +256,54 @@ The owner: "gravity should be UNIVERSAL planetside", "it should not NEED wiring"
 | Astronomical | The air's depth now follows the pull (`Pull::air`); the tables of light are made from it. Whether the sky of a light or heavy world looks right has not been seen. The year and the sun's distance are now one fact (`gravity::orbit`): the year is set, the distance follows. Not there: moons pulling on each other, the sun pulling on moons, the planet's pull on one who stands on a moon (`felt` has no bodies there), the planet's spin slowed by its moons, bodies that fall in |
 | Planetary | Wear by water; water in plants; how seeds fall; the real tide at the shore in the land lab |
 
+## For the volcanism line, from the planetary line: lightning in the column (25 December 2026)
+
+The owner: "look into adding volcanic lightning for the volcanic branch ok?" Looked into, not built: `docs/research/volcanic-lightning.md`, in `main`.
+
+In short: a column makes three things, in this order of time, each by its own cause. Sparks at the vent in the first seconds (metres long, thousands a second, from a fast jet rich in ash: a flicker, not bolts). Lightning near the vent seconds later (tens of metres to a few kilometres; goes with how much comes out). Lightning of the column minutes later, if it stands 8 to 10 km or reaches freezing air: this is a storm's lightning and the rule for it is there already (`ice_zone`, with the column's height for the cloud's top).
+
+Section 3 of that page is a table of what would join it to the lightning in `main`, with whose each row is. Two rows are the planetary line's and can be made in `main` before you need them, so that you only add and do not have to change the lightning's own code:
+
+1. a flash between any two points, not only down from a cloud (`Strike` with a head as well as a foot);
+2. the flash on the land counting more than one source of flashes.
+
+Both are made, in `main` as 0.40.0 (the owner: "and yes, start on it now"): a `Strike` has a `head` and a `veiled`; `bolt_along` and `bolt_size` give its way and its measure; `flash_sum` is the one place where flashes are added up. A storm's lightning looks as it did. What you give and what you get is in the change log under 0.40.0. A path that is not straight down has never been drawn: yours will be the first. What is asked of you: one function that says where the column is at a height (lifted out of `smoke`), and three things the eruption may not tell yet: how long ago it began, how fast its jet is, whether it comes through water or ice.
+
+One fault of the planetary line to know of: 0.39.0 passed its tests here and failed the automatic build, on a lint (needless brackets in the tests of `strand.rs`). The ocean line mended it in its join. The build runs `cargo clippy --locked --all-targets -- -D warnings`; that is now run here before every push.
+
+## A suggestion for the volcanism line, at the owner's word: the lesser vents (25 December 2026)
+
+The owner, on being told that the column leaves each volcano by one vent in its crater: "dont a lot of volcanos have smaller vents too which are less obvious?", and then: "put it in as a sugestion in the branch".
+
+Yes, most have. What follows is from general knowledge and was not looked up: to be checked before it is built.
+
+| What | What it is | Where on the mountain | What it would show |
+|---|---|---|---|
+| **Steam holes** (fumaroles) | Cracks and holes that leak steam and gas without erupting. The commonest and the least seen; a volcano may have dozens | On the crater's walls and floor, on the flanks, and beyond the cone's foot along its cracks | Thin wisps of white steam, more in cold and damp air; yellow and white crusts round them; bare, bleached ground |
+| **Side vents and small cones** | Lava or cinders breaking out part-way down the flank | On lines running down from the top, often many on one mountain | Small cinder cones and short flows on the slope, each of its own age |
+| **Cracks that erupt** (fissures) | A long crack that opens and throws a curtain of fire, then closes to a row of small cones | Down the flanks and out over the lowland | A line of spatter walls and cones; flows from along it |
+| **Hot ground** | Heat reaching the surface with no opening: boiling mud, hot springs, steaming soil | Low on the flanks and around the foot, where water meets the heat | Pools, steam off wet ground, no plants or other plants than round about |
+
+**What decides the sort.** The owner: "same for flank vents and small side-cones. there should be permutations which should play a factor in what sort it'll be. environmental, etc". So no table of kinds to pick from: each lesser vent is what its place and its volcano make it. The causes, each already a number in the engine or owed by one of its lines (from general knowledge, to be checked):
+
+| Cause | What it decides | Where the number is |
+|---|---|---|
+| **The melt** (how stiff, how gassy) | Runny and poor in gas: a low spatter wall, a small shield, a long flow. Runny and gassy: a cinder cone. Stiff: a dome or a short thick tongue on the flank, and blasts | The volcano's melt (tier 1 of the branch) |
+| **Water met on the way up** | Dry: cinders. Wet ground or a shallow lake or sea: explosions, a low wide ring of ash, or a crater blasted below the ground with a lake in it. Deep water: pillows, no cone above. Under ice: a flat-topped steep-sided hill | Ground water, lakes, sea level, ice: the planetary line's |
+| **How high the mountain stands** | The higher, the harder it is for melt to reach the top, and the more often it breaks out of the side instead; so old tall volcanoes wear many side cones and young low ones few | The cone's height against the melt's weight; the world's pull is in this (`docs/gravity.md`) |
+| **The pull of the ground** | Whether the crust is being stretched, and along what line: side vents and cracks lie in rows along it, not scattered | The plates' motion at the volcano |
+| **The slope** | On a steep flank a vent's cone is lopsided and its lava runs off as a narrow tongue; on level ground it is round and the lava spreads | The ground's slope there |
+| **How much comes out, and for how long** | A few days: a spatter wall or a small cone. Months: a cone of some hundred metres with flows. One vent seldom erupts twice | The eruption's own numbers |
+| **Wind while it builds** | Cinders fall downwind: the cone is higher on that side and its crater open to the other | The weather's wind |
+| **Rain, cold and damp** | Whether steam holes show at all (they plume in cold damp air and are unseen in warm dry air); whether there are hot springs and mud (wet) or dry bleached ground (arid); towers of ice round steam holes where it freezes | The weather and the climate |
+| **Age** | A fresh cone is black and bare; an old one is rounded, gullied, overgrown, at last a low mound | The sheet's date, and loose cover growing on it (`docs/research/fire-made-ground.md`, section 7) |
+| **The world's pull** | How far cinders are thrown: on a light world wider, lower cones round each vent | `planet.pull()` |
+
+Taken together these give the permutations without naming them: a cinder cone with a lopsided rim on a windy steep flank; a row of spatter walls along a crack in a stretching lowland; a ring of ash where a side vent opened in a marsh; a flat-topped hill where one opened under ice.
+
+How it stands in the branch, as its own notes say: one vent to a volcano is drawn; an eruption from the side or from a crack is known as a number and still shown at the top; steam holes and hot ground are not there.
+
+Why it is worth having: up close these are most of what tells that a mountain is alive, between eruptions and far more often than an eruption. They bear on other lines too: warm ground and its gases change what grows there (planetary); steam holes smoke by the weather's damp and cold (astronomical).
+
+Not for the lightning: only a vent that throws much ash fast makes any (`docs/research/volcanic-lightning.md`), so a steam hole never does, and an erupting side vent does as the main one does.
+

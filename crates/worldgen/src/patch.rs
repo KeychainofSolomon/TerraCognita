@@ -37,6 +37,8 @@ pub struct PatchData {
     /// What stands on it, if its ground is fine enough to carry plants;
     /// sorted by shape. See `flora.rs`.
     pub plants: Vec<crate::flora::Plant>,
+    /// What lives on it, where it lies under the sea. See `sea/place.rs`.
+    pub life: Vec<crate::flora::Plant>,
 }
 
 /// Ground worked out in full precision, before it is stored.
@@ -125,8 +127,11 @@ impl PatchData {
                 });
             }
         }
-        // Nothing grows without air.
-        let plants = if planet.moon_land().is_some() {
+        // Nothing grows without air, and this airless ground has no sea.
+        // (It asks "is this a moon's ground?" where it means "is there air and
+        // water here?": the green moon will need a better question.)
+        let on_a_moon = planet.moon_land().is_some();
+        let plants = if on_a_moon {
             Vec::new()
         } else {
             let mut plants = crate::flora::stand(
@@ -160,6 +165,11 @@ impl PatchData {
             }
             plants
         };
+        let life = if on_a_moon {
+            Default::default()
+        } else {
+            crate::sea::place::stand(planet, id, center, &points)
+        };
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {
             for k in 0..=N {
@@ -174,6 +184,7 @@ impl PatchData {
             center,
             points,
             plants,
+            life,
         }
     }
 

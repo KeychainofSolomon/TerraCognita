@@ -27,6 +27,7 @@ use crate::seed::mix;
 
 pub mod evolve;
 pub mod fungi;
+pub mod sea;
 
 /// What a line of plants has invented.
 pub mod invented {
