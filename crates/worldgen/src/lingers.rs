@@ -101,6 +101,122 @@ pub fn lying(years: f64, site: &Site) -> Lying {
     }
 }
 
+/// The past moments at which the weather is asked what fell: how many
+/// hours ago, and how many hours each stands for. Close together for the
+/// last hours, ever wider back to a month.
+pub const PAST: [(f64, f64); 16] = [
+    (0.25, 0.5),
+    (0.75, 0.5),
+    (1.5, 1.0),
+    (2.5, 1.0),
+    (4.0, 2.0),
+    (6.0, 2.0),
+    (9.0, 4.0),
+    (13.0, 4.0),
+    (20.0, 10.0),
+    (30.0, 10.0),
+    (48.0, 26.0),
+    (72.0, 22.0),
+    (120.0, 74.0),
+    (200.0, 86.0),
+    (330.0, 174.0),
+    (550.0, 266.0),
+];
+
+/// The map of what has fallen holds four answers to one question: of all
+/// that fell, how much would be left now if it went (dried, melted) in so
+/// many hours? These are the four. For a place's own number of hours the
+/// drawing code reads between them. `LASTS` in falling.wgsl.
+pub const LASTS: [f64; 4] = [1.5, 6.0, 30.0, 300.0];
+
+/// How much one past moment counts in each of the map's four answers: the
+/// hours it stands for, less what would have gone since, as a share of how
+/// long such a thing lasts. Rain without end gives about one in each.
+pub fn past_share(ago: f64, stands_for: f64) -> [f64; 4] {
+    LASTS.map(|lasts| stands_for * libm::exp(-ago / lasts) / lasts)
+}
+
+/// The numbers of `dries_in`: hours to dry at ten degrees in still air
+/// under cloud; the degrees that halve it; the wind in m/s that halves it;
+/// the share that full sun takes off. The drawing code has the same
+/// (`DRIES` in falling.wgsl).
+pub const DRIES: [f64; 4] = [12.0, 10.0, 4.0, 0.6];
+/// The numbers of `melts_in`: hours to melt at one degree; hours that snow
+/// lies in frost. `MELTS` in falling.wgsl.
+pub const MELTS: [f64; 2] = [48.0, 960.0];
+/// Hours of hard rain that wet the ground through, and hours of hard snow
+/// that cover it. `SOAKS` in falling.wgsl.
+pub const SOAKS: [f64; 2] = [0.5, 3.0];
+
+/// In how many hours wet ground has dried to a third: sooner the warmer
+/// (air holds about twice the vapour for every ten degrees), the windier
+/// and the sunnier (`sun` from 0, night or overcast, to 1). In frost it
+/// does not dry: it is ice.
+pub fn dries_in(warmth: f64, wind: f64, sun: f64) -> f64 {
+    if warmth <= 0.0 {
+        return MELTS[1];
+    }
+    DRIES[0] * libm::pow(2.0, -(warmth - DRIES[1]) / DRIES[1]) / (1.0 + wind.max(0.0) / DRIES[2])
+        * (1.0 - DRIES[3] * sun.clamp(0.0, 1.0))
+}
+
+/// In how many hours lying snow has shrunk to a third: the warmer the
+/// sooner; in frost it lies for weeks, and only wind and dry air take it.
+pub fn melts_in(warmth: f64) -> f64 {
+    if warmth <= 0.0 {
+        MELTS[1]
+    } else {
+        (MELTS[0] / warmth).min(MELTS[1])
+    }
+}
+
+/// What has become of rain that fell, as shares that sum to one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wet {
+    /// Still on the ground: wet earth, puddles.
+    pub lying: f64,
+    /// Dried: gone into the air, from where it can fall again.
+    pub dried: f64,
+    /// Soaked in: in the ground, for plants and springs.
+    pub soaked: f64,
+    /// Run off: gone to the streams.
+    pub ran_off: f64,
+}
+
+/// What has become of rain so many hours after it fell on a place, at a
+/// warmth in degrees and under a sun from 0 to 1. Three things take it and
+/// compete: the air dries it; the ground takes it in, the more the less
+/// steep it is and the more grows; and it runs off, the more the steeper,
+/// and mostly at once.
+pub fn wet(hours: f64, site: &Site, warmth: f64, sun: f64) -> Wet {
+    let t = hours.max(0.0);
+    let steep = site.steep.clamp(0.0, 1.0);
+    let dried = t / dries_in(warmth, site.wind, sun);
+    let soaked = if warmth <= 0.0 {
+        0.0
+    } else {
+        t / 6.0 * (1.0 - 0.7 * steep) * (0.5 + 0.5 * site.growth.clamp(0.0, 1.0))
+    };
+    let ran_off = (0.2 + 1.3 * steep) * (1.0 - libm::exp(-t / 0.5));
+    let all = dried + soaked + ran_off;
+    let lying = libm::exp(-all);
+    if all <= 0.0 {
+        return Wet {
+            lying: 1.0,
+            dried: 0.0,
+            soaked: 0.0,
+            ran_off: 0.0,
+        };
+    }
+    let gone = (1.0 - lying) / all;
+    Wet {
+        lying,
+        dried: dried * gone,
+        soaked: soaked * gone,
+        ran_off: ran_off * gone,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,5 +315,100 @@ mod tests {
         assert!(aloft(5.0, 0.0) < 0.01);
         assert!((0.3..0.4).contains(&aloft(1.0 / 24.0, 1.0)));
         assert!(aloft(0.5, 0.5) < aloft(0.5, 0.0));
+    }
+
+    /// Wet ground dries in hours where it is warm, windy and sunny, and in
+    /// days where it is cold, still and clouded; in frost not at all.
+    #[test]
+    fn wet_dries_for_a_cause() {
+        assert_eq!(dries_in(10.0, 0.0, 0.0), 12.0);
+        assert!((0.4..3.0).contains(&dries_in(25.0, 6.0, 1.0)));
+        assert!(dries_in(3.0, 0.5, 0.0) > 15.0);
+        assert!(dries_in(20.0, 0.0, 0.0) < dries_in(10.0, 0.0, 0.0));
+        assert!(dries_in(10.0, 8.0, 0.0) < dries_in(10.0, 0.0, 0.0));
+        assert!(dries_in(10.0, 0.0, 1.0) < dries_in(10.0, 0.0, 0.0));
+        assert!(dries_in(-5.0, 10.0, 1.0) > 24.0 * 30.0);
+    }
+
+    /// Snow outlasts a month of frost and is gone in a day of thaw.
+    #[test]
+    fn snow_lies_till_it_thaws() {
+        assert!(libm::exp(-30.0 * 24.0 / melts_in(-5.0)) > 0.45);
+        assert!(libm::exp(-24.0 / melts_in(8.0)) < 0.03);
+        assert!(melts_in(1.0) > melts_in(5.0));
+    }
+
+    /// Of rain that fell, nothing goes nowhere; steep ground sheds it and
+    /// level, grown ground takes it in.
+    #[test]
+    fn rain_goes_somewhere() {
+        for hours in [0.0, 0.2, 3.0, 40.0, 1000.0] {
+            for steep in [0.0, 0.5, 1.0] {
+                for warmth in [-10.0, 4.0, 25.0] {
+                    let site = Site {
+                        steep,
+                        ..Site::default()
+                    };
+                    let w = wet(hours, &site, warmth, 0.5);
+                    let sum = w.lying + w.dried + w.soaked + w.ran_off;
+                    assert!((sum - 1.0).abs() < 1.0e-12, "{w:?}");
+                    assert!(
+                        w.lying >= 0.0 && w.dried >= 0.0 && w.soaked >= 0.0 && w.ran_off >= 0.0
+                    );
+                }
+            }
+        }
+        let on = |steep: f64| {
+            wet(
+                48.0,
+                &Site {
+                    steep,
+                    ..Site::default()
+                },
+                12.0,
+                0.3,
+            )
+        };
+        assert!(on(1.0).ran_off > 2.0 * on(0.0).ran_off);
+        assert!(on(0.0).soaked > on(1.0).soaked);
+        assert!(on(0.3).lying < 0.01);
+    }
+
+    /// The drawing code has the same numbers as this page.
+    #[test]
+    fn the_drawing_code_has_the_same_numbers() {
+        let drawn = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../render/src/falling.wgsl"
+        ))
+        .unwrap();
+        let four = |name: &str, n: &[f64]| {
+            let all: Vec<String> = n.iter().map(|x| format!("{x:?}")).collect();
+            let line = format!("const {name} = vec{}f({});", n.len(), all.join(", "));
+            assert!(drawn.contains(&line), "falling.wgsl lacks: {line}");
+        };
+        four("DRIES", &DRIES);
+        four("MELTS", &MELTS);
+        four("SOAKS", &SOAKS);
+        four("LASTS", &LASTS);
+        // The past moments join up without gap or overlap, back to a month.
+        let mut edge = 0.0;
+        for (ago, stands_for) in PAST {
+            assert!((ago - 0.5 * stands_for - edge).abs() < 1.0e-9, "{ago}");
+            edge = ago + 0.5 * stands_for;
+        }
+        assert!(edge > 24.0 * 28.0);
+        // Rain without end: about one in each answer.
+        for k in 0..4 {
+            let all: f64 = PAST.iter().map(|&(ago, w)| past_share(ago, w)[k]).sum();
+            assert!((0.85..1.1).contains(&all), "{k}: {all}");
+        }
+        // A shower three hours ago: mostly gone where it goes in an hour and
+        // a half, mostly there where it goes in thirty.
+        let shower = past_share(2.5, 1.0);
+        assert!(
+            shower[0] * LASTS[0] < 0.25 && shower[2] * LASTS[2] > 0.9,
+            "{shower:?}"
+        );
     }
 }

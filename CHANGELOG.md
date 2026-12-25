@@ -2,6 +2,46 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## What has fallen stays: wet ground and snow (planned 25 December 2026, on `volcanism`)
+
+The owner, asked what should come next on the ledger of what falls: "get on it. also we already did a benchmark, so read up".
+
+**The benchmark, read.** The owner's file, for a build named 0.40.0 with the part "Round an eruption: lava, ash, weather", on his card (Radeon RX 9060 XT, 1600 x 900):
+
+| | Vulkan | Direct3D 12 |
+|---|---|---|
+| Landing from 3000 km | 90 pictures a second; ground late in 94 of 1436; longest picture 54 ms | 55; late in 62 of 874 |
+| Car, 130 km/h | 135 | 84 |
+| Low jet, 1000 km/h | 82 | 41 |
+| Stormy sea | 188 | 154 |
+| Round an eruption | 100; slowest hundredth 23 ms, longest 33 ms | 79; longest 23 ms |
+| What lies on the ground costs | 4.6 ms of 11.3 | 14.5 ms of 25.0 |
+| Shadows cost | 2.4 ms | 5.0 ms |
+
+What it says for this step: what lies on the ground is the dearest thing there is, and wet and snow are drawn in that very step. So they may add next to nothing for each pixel. Whether the build that was measured held this day's plume shadow, ash ledger and storms is not known from the file.
+
+**What was found on looking.** Ground is wet, and snow lies, only where and while it falls (`wet_only`, `puddles`, `wet_plant` in `falling.wgsl` all ask `falls_at`). When a shower has passed, the ground is dry at once and the snow gone.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **A second map: what has fallen.** For every place, four answers to one question: of all that fell here in the last month, how much would be left now if it went in an hour and a half, in six hours, in thirty, in three hundred? Drawn by the weather map's own rules from the storms as they stood at sixteen past moments, close together for the last hours and ever wider back to a month; so any moment can still be asked for without the ones before. A quarter as wide and high as the weather map, and drawn again only each quarter hour of the world's time | `render/src/weather.rs`, `weather.wgsl`, `app/src/planet.rs` |
+| 2 | **Rules for how long it stays** (`lingers.rs`, and the same numbers in `falling.wgsl`, held together by a test): wet dries sooner the warmer, the windier and the sunnier it is, and not in frost; snow lies for weeks in frost and melts the sooner the warmer | `worldgen/src/lingers.rs`, `falling.wgsl` |
+| 3 | **The ground, puddles and plants ask what lies**, not what falls. Rings on puddles only while it rains | `falling.wgsl` |
+| 4 | **The ledger**: of water that fell, the shares still lying, dried into the air, soaked into the ground and run off to the streams | `lingers.rs` |
+
+**Stand-ins, named.** Whether what fell was rain or snow, and how fast it dries, go by the warmth at the camera, as what falls now already does. Run-off and what soaks in have a destination by name only.
+
+**Done when:** the lint check, the tests (new: the shares sum to one; warm, windy, sunny ground dries in hours and cold, still, clouded ground in days; snow outlasts a month of frost and is gone in a day of thaw; the two pages of numbers agree) and the self-test pass; ground is drawn where a shower has just passed and it no longer falls, and where it has snowed.
+
+### As made, and what was checked
+
+**Changed on the way.** As first built, the map held how hard it fell in four spans of time. Drawn and measured, ground three hours after a shower was no darker than dry ground: a span's rain was taken to be as old as the span's middle, six hours for one that ended three hours ago. So the map was changed to what the table above now says: what would be left under four numbers of hours, between which a place's own number is read. That is exact for each of the four and smooth between.
+
+- The lint check as the automatic build runs it: clean. The ledger's tests (8) with the gravity guards, the drawing crate's tests (9), the app tests on a graphics card required: all passed. Self-test: finished. The rest of the world tests were not run again: only `lingers.rs` changed in that crate.
+- New tests, all passing: of rain that fell the shares sum to one at every age, slope and warmth; steep ground sheds more than twice what level ground does, and level ground takes more in; wet dries in under three hours where it is 25 degrees, windy and sunny, in over fifteen at 3 degrees under cloud, and not in frost; snow is more than half there after a month of frost and gone after a day at 8 degrees; the drawing code has the same numbers; the past moments join up without gap back to a month; rain without end gives about one in each of the map's answers.
+- **Measured in pictures:** a place on land at 16 degrees where it rained hard, drawn while it rained and 3, 6, 24 and 48 hours on, and the same with the map switched off. Three and six hours after the rain the ground was 5 parts in 100 darker with the map than without it; after a day and after two there was no difference. Looked at as well, but the view found was under a tree in a marsh, where little can be told by eye.
+- **Not seen:** snow that lies after it has stopped falling (no cold place was drawn); puddles after rain; any of it in motion or on the owner's card. **Not measured:** what it costs. Each pixel of ground and plant now reads the map of what has fallen once more wherever anything has fallen in the last month, which on a clouded world is much of it; this is drawn in the step that is the dearest of all on the owner's card.
+
 ## Storms that end for a cause (planned 25 December 2026, on `volcanism`)
 
 The owner, of the ledger of what falls: "continue work then". This is its second entry (game plan, 11.3b (2)), and the first step of storms as things with a life (11.3a (1)).
