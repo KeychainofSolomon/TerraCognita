@@ -96,7 +96,7 @@ impl PatchData {
             for i in 0..=N {
                 let towards = id.direction(i, j, N);
                 let own = Ground::at(planet, towards, spacing);
-                let c = crate::biome::climate(towards.as_vec3(), 0.0);
+                let c = crate::biome::climate(towards.as_vec3(), 0.0, planet.pull());
                 let up = if id.level == 0 { own } else { parent_at(i, j) };
                 points.push(SurfacePoint {
                     offset: (own.position - center).as_vec3().to_array(),
@@ -113,7 +113,14 @@ impl PatchData {
         let plants = if planet.moon_land().is_some() {
             Vec::new()
         } else {
-            crate::flora::stand(planet.seed, planet.radius, id, center, &points)
+            crate::flora::stand(
+                planet.seed,
+                planet.radius,
+                planet.pull(),
+                id,
+                center,
+                &points,
+            )
         };
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {

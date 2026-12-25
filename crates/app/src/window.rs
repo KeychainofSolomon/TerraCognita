@@ -420,6 +420,8 @@ impl State {
         planet.squares = config.ground.squares;
         planet.clouds = config.weather.clouds;
         planet.rain = config.weather.rain;
+        // The lab's life grows under the world's own pull.
+        let pull = planet.planet.pull();
         planet.exposure = config.exposure();
         planet.shading = config.shading();
         let world = WorldKind::Planet;
@@ -436,7 +438,7 @@ impl State {
             overlay: Overlay::new(&gpu, surface_config.format),
             camera,
             world,
-            lab: crate::lab::Lab::default(),
+            lab: crate::lab::Lab::under(pull),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
@@ -732,7 +734,7 @@ impl State {
                     .update(&input, dt, |p| Place::flat(&self.scene.frame, p)),
                 WorldKind::Planet => {
                     if self.controls.walking {
-                        let gravity = self.planet.planet.gravity;
+                        let gravity = self.planet.pull_at(self.camera.pos);
                         self.camera
                             .walk(&input, dt, gravity, |p| self.planet.place(p));
                     } else {

@@ -185,7 +185,7 @@ mod tests {
     /// typical wave height = 4 x standard deviation = 0.21 x wind² / gravity.
     #[test]
     fn wind_makes_waves_of_the_right_height() {
-        let field = WaveField::new(1, 9.81);
+        let field = WaveField::new(1, crate::gravity::EARTH);
         for wind in [5.0, 10.0, 20.0] {
             let mut squares = 0.0;
             let mut n = 0.0f64;
@@ -209,7 +209,7 @@ mod tests {
     /// Two cameras, kilometres apart, must see the same water between them.
     #[test]
     fn waves_belong_to_the_place_and_not_to_the_camera() {
-        let field = WaveField::new(9, 9.81);
+        let field = WaveField::new(9, crate::gravity::EARTH);
         for p in places() {
             let side = p.normalize().any_orthonormal_vector();
             let up = p.normalize();
@@ -224,13 +224,13 @@ mod tests {
     #[test]
     fn waves_move_at_natural_speed_and_die_on_the_beach() {
         let k = DVec3::X * (TAU / 100.0);
-        let v = length_and_speed(k, 9.81);
+        let v = length_and_speed(k, crate::gravity::EARTH);
         assert!(
             (v.y - 12.5).abs() < 0.1,
             "a 100 m wave travels at 12.5 m/s, not {}",
             v.y
         );
-        let field = WaveField::new(1, 9.81);
+        let field = WaveField::new(1, crate::gravity::EARTH);
         for p in places() {
             assert!(field.height(p, 77.0, 25.0, 0.02).abs() < 0.1);
         }
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn enough_waves_everywhere_and_room_for_them_on_the_graphics_card() {
-        let field = WaveField::new(3, 9.81);
+        let field = WaveField::new(3, crate::gravity::EARTH);
         for p in places() {
             let n = field.around(p, 0.0, 10.0).len();
             assert!((24..=MAX_WAVES).contains(&n), "{n} waves");

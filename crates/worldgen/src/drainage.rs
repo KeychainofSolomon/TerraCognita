@@ -73,7 +73,10 @@ impl Drainage {
                     for (k, cell) in cells.iter_mut().enumerate() {
                         let d = middle(part * share + k);
                         let height = planet.height(d, spacing).value as f32;
-                        *cell = (height, crate::biome::climate(d.as_vec3(), height).rain);
+                        *cell = (
+                            height,
+                            crate::biome::climate(d.as_vec3(), height, planet.pull()).rain,
+                        );
                     }
                 });
             }
@@ -231,7 +234,7 @@ mod tests {
     fn earth() -> &'static (Planet, Drainage) {
         static EARTH: std::sync::OnceLock<(Planet, Drainage)> = std::sync::OnceLock::new();
         EARTH.get_or_init(|| {
-            let planet = Planet::new(1, 6_371_000.0, 0.0, 9.81);
+            let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
             // A coarser grid than the program will use: the rules are the same.
             let drainage = Drainage::new(&planet, 7);
             (planet, drainage)
@@ -288,7 +291,7 @@ mod tests {
     #[test]
     #[ignore = "writes a picture for a person to look at; takes a while"]
     fn map_the_drainage() {
-        let planet = Planet::new(1, 6_371_000.0, 0.0, 9.81);
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
         let began = std::time::Instant::now();
         let level = std::env::var("TC_DRAINAGE_LEVEL").map_or(9, |l| l.parse().expect("a level"));
         let d = Drainage::new(&planet, level);

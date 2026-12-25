@@ -24,7 +24,7 @@ fn globe_is_closed_and_surrounded_by_space() {
         }
         Err(e) => panic!("{e}"),
     };
-    let planet = Planet::new(1, tc_coords::EARTH_RADIUS, 0.0, 9.81);
+    let planet = Planet::new(1, tc_coords::EARTH_RADIUS, 0.0, tc_worldgen::gravity::EARTH);
     let settings = Settings {
         max_level: 18,
         quality: 3.5,

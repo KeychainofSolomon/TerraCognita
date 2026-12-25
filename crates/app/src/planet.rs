@@ -293,7 +293,7 @@ impl PlanetWorld {
             shading: Default::default(),
             lamps: HashMap::new(),
             skip: Default::default(),
-            air: air_view(&Air::like_earth(planet.radius)),
+            air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
             look: 0,
             retro: None,
 
@@ -335,6 +335,14 @@ impl PlanetWorld {
 
     pub fn clock(&self) -> f64 {
         self.clock
+    }
+
+    /// The pull at a place at this moment, in m/s²: the world's own, with
+    /// what the moons and the sun add or take. See `tc_worldgen::gravity`.
+    pub fn pull_at(&self, pos: WorldPos) -> f64 {
+        self.planet
+            .pull()
+            .felt(self.planet.radius, pos.0.normalize(), &self.sky.pulls)
     }
 
     /// Sets the world's time, in seconds since its first morning.
@@ -482,7 +490,11 @@ impl PlanetWorld {
                 (30.0..900.0).contains(&h)
             })
             .filter(|d| {
-                let c = tc_worldgen::biome::climate(d.as_vec3(), self.height(*d, 500.0) as f32);
+                let c = tc_worldgen::biome::climate(
+                    d.as_vec3(),
+                    self.height(*d, 500.0) as f32,
+                    self.planet.pull(),
+                );
                 let mild = (6.0..22.0).contains(&c.warmth) && c.strange < 0.3;
                 match kind {
                     Wood::Dense => mild && c.warmth < 18.0 && c.rain > 0.55,
@@ -561,7 +573,7 @@ impl PlanetWorld {
             })
             .filter(|d| {
                 let h = self.height(*d, 500.0);
-                let c = tc_worldgen::biome::climate(d.as_vec3(), h as f32);
+                let c = tc_worldgen::biome::climate(d.as_vec3(), h as f32, self.planet.pull());
                 (5.0..2500.0).contains(&h)
                     && within(wanted.warmth, c.warmth)
                     && within(wanted.rain, c.rain)
@@ -792,6 +804,7 @@ impl PlanetWorld {
             sky_size: self.sky_size as f32,
             squares: self.squares,
             weather: self.weather_view(self.broad_ground(up) as f32),
+            pull: self.planet.pull().get() as f32,
             fall: self.fall(camera),
             moons,
             rubble: RubbleView {
@@ -886,7 +899,7 @@ impl PlanetWorld {
     fn fall(&self, camera: WorldPos) -> tc_render::FallView {
         let up = camera.0.normalize();
         let height = (camera.0.length() - self.planet.radius).max(0.0);
-        let here = tc_worldgen::biome::climate(up.as_vec3(), height as f32);
+        let here = tc_worldgen::biome::climate(up.as_vec3(), height as f32, self.planet.pull());
         // In deserts little of what falls reaches the ground.
         let dry = (here.rain / 0.22).clamp(0.0, 1.0);
         let asked = self.asked != Asked::AsItComes;
@@ -928,7 +941,8 @@ impl PlanetWorld {
                 .filter(|d| map.falls(d.as_vec3()) > 0.85)
                 .filter_map(|d| {
                     let height = self.true_height(d);
-                    let here = tc_worldgen::biome::climate(d.as_vec3(), height as f32);
+                    let here =
+                        tc_worldgen::biome::climate(d.as_vec3(), height as f32, self.planet.pull());
                     // Open country, where the sky can be seen, but no desert.
                     (height > 5.0 && here.rain > 0.2).then_some((d, here.rain))
                 })
@@ -1053,7 +1067,7 @@ impl PlanetWorld {
                 .dot(up)
                 .clamp(0.0, 1.0);
         let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
-        let here = biome::climate(up.as_vec3(), height as f32);
+        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull());
         let steep = (steep * steep * (3.0 - 2.0 * steep)) as f32;
         let liquids = tc_worldgen::ground::liquids(here, (height - self.tide(up)) as f32, steep);
         let name = biome::name(

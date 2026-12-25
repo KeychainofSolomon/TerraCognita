@@ -19,7 +19,7 @@ use crate::seed::mix;
 use glam::{DMat3, DVec3};
 use std::f64::consts::{PI, TAU};
 
-const G: f64 = 6.674_30e-11;
+const G: f64 = crate::gravity::G;
 /// How much a moon gives way to the planet's pull, over how smoothly it does
 /// so. This is Io's: warm inside. A cold moon gives way some ten times less.
 const KNEADING: f64 = 0.015;
@@ -704,8 +704,8 @@ mod tests {
             year: 365.25 * 86_400.0,
             tilt: 23.44f64.to_radians(),
             planet_radius: 6_371_000.0,
-            gravity: 9.81,
-            sun_distance: 1.496e11,
+            gravity: crate::gravity::EARTH,
+            sun_distance: crate::gravity::orbit(1.989e30, 365.25 * 86_400.0),
             sun_radius: 6.957e8,
             sun_mass: 1.989e30,
             tide_strength: 1.0,

@@ -12,6 +12,7 @@ pub mod drainage;
 pub mod fare;
 pub mod field;
 pub mod flora;
+pub mod gravity;
 pub mod ground;
 pub mod heavens;
 pub mod leaf;

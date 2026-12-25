@@ -150,7 +150,7 @@ impl Camera {
         if self.grounded && input.up > 0.0 {
             // The same legs everywhere: 1.2 m high on Earth, and the higher the
             // less one weighs.
-            self.vertical = (9.81f64 * 2.4).sqrt();
+            self.vertical = tc_worldgen::gravity::leap();
             self.grounded = false;
         }
         self.vertical -= gravity * dt;
@@ -322,7 +322,7 @@ mod tests {
         // A 98 m fall takes about four and a half seconds.
         let mut seconds = 0.0;
         while !c.grounded {
-            c.walk(&Input::default(), 0.01, 9.81, place);
+            c.walk(&Input::default(), 0.01, tc_worldgen::gravity::EARTH, place);
             seconds += 0.01;
         }
         assert!((4.2..4.8).contains(&seconds), "{seconds}");
@@ -332,7 +332,7 @@ mod tests {
             ..Default::default()
         };
         for _ in 0..6000 {
-            c.walk(&input, 0.01, 9.81, place);
+            c.walk(&input, 0.01, tc_worldgen::gravity::EARTH, place);
             assert!(
                 (place(c.pos).height - EYE_HEIGHT).abs() < 1e-3,
                 "left the ground"

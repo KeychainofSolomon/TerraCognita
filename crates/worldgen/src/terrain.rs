@@ -245,7 +245,7 @@ mod tests {
     fn earth() -> Planet {
         static EARTH: std::sync::OnceLock<Planet> = std::sync::OnceLock::new();
         EARTH
-            .get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, 9.81))
+            .get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH))
             .clone()
     }
 
@@ -331,7 +331,7 @@ mod tests {
     fn worlds_have_land_sea_and_mountains() {
         let mut shares = Vec::new();
         for seed in 0..6 {
-            let planet = Planet::new(seed, 6_371_000.0, 0.0, 9.81);
+            let planet = Planet::new(seed, 6_371_000.0, 0.0, crate::gravity::EARTH);
             let h: Vec<f64> = directions(4000)
                 .map(|d| planet.height(d, 20_000.0).value)
                 .collect();

@@ -291,7 +291,7 @@ mod tests {
 
     /// One world for all tests: making one takes seconds.
     static PLANET: std::sync::LazyLock<Planet> =
-        std::sync::LazyLock::new(|| Planet::new(1, 6_371_000.0, 0.0, 9.81));
+        std::sync::LazyLock::new(|| Planet::new(1, 6_371_000.0, 0.0, tc_worldgen::gravity::EARTH));
 
     fn settings() -> Settings {
         Settings {

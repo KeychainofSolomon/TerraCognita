@@ -231,3 +231,28 @@ The owner asked the planetary line for research that was meant for you: "send th
 
 **The state of the join.** `main` is at 0.38.0 and holds the lighting and astronomical lines since 0.37.0. Your branch is not joined: a join was made and built on 25 December, then set aside at the owner's word before it was tested, because lava that flows was not there yet. When last tried it clashed only in `CHANGELOG.md` and this file. Since then `main` has changed `falling.wgsl` below the line "Lightning" and two lines of `render/src/planet.rs` (0.38.0), and `clouds.wgsl` and the lift of clouds (0.36.0); both are described above. Take `main` in before you go on.
 
+## For every line: gravity is one system (25 December 2026, 0.39.0)
+
+The owner: "gravity should be UNIVERSAL planetside", "it should not NEED wiring", "perfectly congruent"; and the same for a moon that is stood on, with its own pull.
+
+**How to join a system to it, step by step, and a tool that prints what gravity says for any world: `docs/gravity.md`.** (`cargo run --release -p tc-worldgen --example pull`.)
+
+**The rule, for anything you write from now on:**
+
+- A world has one pull and carries it: `Planet::gravity`, for the planet and for each moon alike. Ask it with `planet.pull()`, which gives a `tc_worldgen::gravity::Pull`.
+- What follows from the pull is in `crates/worldgen/src/gravity.rs`, each rule once: how air cools with height (`cools`), how high air and weather reach (`reach`, `weather_top`), how fast things fall through air (`falls`), how tall a mountain stands (`tallest`), the pull at a spot at a moment with the moons and sun in it (`felt`), the speed of a leap, and Kepler's law for a year (`orbit`). If your work needs a rule that is not there, add it there, with what it leaves out.
+- The drawing code has the same pull in `g.body.w` and the same rules in `gravity.wgsl`: `world_pull()`, `world_cools()`, `world_reach()`, `world_weather_top()`, `world_falls()`.
+- **Never write Earth's pull or its cooling with height as a number**, in code or in a test. A test (`nothing_brings_a_pull_of_its_own`) reads every `.rs` and `.wgsl` file and fails on `9.81`, `9.8` or `0.0065` outside the two pages of rules. In tests, `tc_worldgen::gravity::EARTH` and `Pull::EARTH` are the names for Earth's.
+- `biome::climate` and `flora::stand` now ask for the pull. Code written before this will not compile after joining `main`: hand them `planet.pull()`.
+
+**When you join `main` you will meet this in:** the tests of `plates.rs`, `terrain.rs`, `drainage.rs`, `waves.rs`, `strand.rs`, `atlas.rs`, `heavens.rs` (the number replaced by the name; nothing else), `plates::tallest` (one line), the calls of `climate` in `app/src/planet.rs`, and in the shaders `clouds.wgsl` (`WEATHER_TOP` is gone: use `world_weather_top()`), `falling.wgsl` and `planet.wgsl`.
+
+**Owed by each line, since what is not built cannot follow anything:**
+
+| Whose | What must take the pull when it is built |
+|---|---|
+| Volcanism | How thick lava lies and how fast it runs (`docs/research/fire-made-ground.md`, section 1: both have gravity in them); what a glowing avalanche can climb; the speed of ash, smoke and thrown rock; slides |
+| Ocean | Bodies in the sea lab and on land: what a limb can bear, what swimming and walking cost, how large a thing can be |
+| Astronomical | The air's depth now follows the pull (`Pull::air`); the tables of light are made from it. Whether the sky of a light or heavy world looks right has not been seen. The year and the sun's distance are now one fact (`gravity::orbit`): the year is set, the distance follows. Not there: moons pulling on each other, the sun pulling on moons, the planet's pull on one who stands on a moon (`felt` has no bodies there), the planet's spin slowed by its moons, bodies that fall in |
+| Planetary | Wear by water; water in plants; how seeds fall; the real tide at the shore in the land lab |
+

@@ -973,11 +973,15 @@ mod tests {
             let along = start
                 .cross(Vec3::new(random(), random(), random()))
                 .normalize();
-            let mut before = amounts(climate(start, 100.0), 100.0, 0.0);
+            let mut before = amounts(
+                climate(start, 100.0, crate::gravity::Pull::EARTH),
+                100.0,
+                0.0,
+            );
             for km in 1..200 {
                 let angle = km as f32 / RADIUS;
                 let up = (start * angle.cos() + along * angle.sin()).normalize();
-                let now = amounts(climate(up, 100.0), 100.0, 0.0);
+                let now = amounts(climate(up, 100.0, crate::gravity::Pull::EARTH), 100.0, 0.0);
                 for i in 0..now.len() {
                     let change = (now[i] - before[i]).abs();
                     if change > worst.0 {

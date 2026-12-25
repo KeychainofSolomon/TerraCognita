@@ -27,7 +27,7 @@ struct Globals {
     air_tint: vec4f,       // the look's tint of the sky
     day: array<vec4f, 64>, // light of the sun on the ground for 32 heights of the sun, then light of the sky
     fall: vec4f,      // what falls from clouds: how much, 1 as nature has it; the weather that is asked for here (see weather_read); warmth at the camera; how far the northern year has come, 0 to 1 from the start of spring
-    body: vec4f,      // above 0 if the world below is a moon; its own number, radius
+    body: vec4f,      // above 0 if the world below is a moon; its own number, radius; w: the pull of the world below, in m/s² (see gravity.wgsl)
     body_more: vec4f, // its air, water, ice and how volcanic it is
     home: vec4f,      // the planet that the moons circle: its centre from the camera; w: radius
     home_x: vec4f,    // while on a moon: right and up in the portrait of the planet,
@@ -432,7 +432,7 @@ fn thatch(rel: vec3f) -> f32 {
 fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, footprint: f32, baked: vec4f, baked_more: vec2f) -> vec3f {
     if (g.skip.z > 0.0) { return vec3f(0.2); }
     var at: array<f32, 8>;
-    at[0] = baked.x * 70.0 - 30.0 - max(height, 0.0) * 0.0065;
+    at[0] = baked.x * 70.0 - 30.0 - max(height, 0.0) * world_cools();
     at[1] = baked.y;
     at[2] = baked.z;
     at[3] = baked.w;
@@ -834,7 +834,7 @@ fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pu
     let through = exp(-depth * vec3f(0.55, 0.13, 0.12));
     var color = lit * (deep * (1.0 - through) + WET_SAND * through);
     // Thin crests let light through.
-    let thin = clamp(in.crest / (0.12 * wind * wind / 9.81 + 0.3), 0.0, 1.0);
+    let thin = clamp(in.crest / (0.12 * wind * wind / world_pull() + 0.3), 0.0, 1.0);
     color += lit * vec3f(0.006, 0.050, 0.045) * thin * thin * (1.0 - max(dot(up, to_eye), 0.0));
 
     // The sky mirrored in the water.
