@@ -1190,12 +1190,19 @@ impl Builder<'_> {
     /// the wave that drives it runs from side to side. It grows from within
     /// the hind end, so that it is one with the trunk.
     fn tail(&mut self, rows: &[Row]) {
+        let f = *self.f;
         let (hind, tip) = (rows[0], rows[rows.len() - 1]);
         let root = Self::row_at(rows, 0.12);
         let mid = Self::row_at(rows, 0.5);
         let long = (tip.at - hind.at).length();
-        let back = -hind.along;
-        let up = if mid.up.y >= 0.0 { mid.up } else { -mid.up };
+        // It runs on the way the hind quarter of the trunk runs, not the way
+        // its very end happens to point: so that it is the body carried
+        // on, and does not hang from it at an angle. And it stands upright
+        // as the hind end does.
+        let before = Self::row_at(rows, 0.3);
+        let back = (hind.at - before.at).normalize_or(-hind.along);
+        let up = if root.up.y >= 0.0 { root.up } else { -root.up };
+        let up = (up - back * up.dot(back)).normalize_or(up);
         let side = up.cross(back).normalize_or(mid.right);
         let reach = |r: &Row, out: Vec3| {
             1.0 / ((out.dot(r.right) / r.w.max(1e-5)).powi(2)
@@ -1203,9 +1210,8 @@ impl Builder<'_> {
             .sqrt()
             .max(1e-5)
         };
-        // As tall as the body is at its tallest, and a third as long.
         let (tall, wide) = (reach(&mid, up), reach(&mid, side));
-        let fin = 0.35 * long;
+        let fin = 0.28 * long;
         let row = |t: f32, at: Vec3, high: f32, thick: f32| Row {
             t,
             at,
@@ -1215,25 +1221,90 @@ impl Builder<'_> {
             w: high,
             h: thick,
         };
-        self.out.push(Solid {
-            rows: vec![
-                row(
-                    0.0,
-                    root.at,
-                    0.6 * reach(&root, up),
-                    0.6 * reach(&root, side),
-                ),
-                row(0.3, hind.at + back * (0.12 * fin), 0.28 * tall, 0.16 * wide),
-                row(0.75, hind.at + back * (0.7 * fin), 1.05 * tall, 0.06 * wide),
-                row(1.0, hind.at + back * fin, 0.85 * tall, 0.03 * wide),
-            ],
+        let solid = |rows: Vec<Row>| Solid {
+            rows,
             sides: 4,
             open: false,
             limb: true,
             hard: false,
             eye: false,
             moves: None,
-        });
+        };
+        // From within the hind end, narrowing to a stalk, as the trunk
+        // itself would if it ran on.
+        let stalk = hind.at + back * (0.3 * fin);
+        let mut rows = vec![
+            row(
+                0.0,
+                root.at,
+                0.85 * reach(&root, up),
+                0.85 * reach(&root, side),
+            ),
+            row(
+                0.15,
+                hind.at,
+                0.5 * reach(&root, up),
+                0.5 * reach(&root, side),
+            ),
+            row(0.3, stalk, 0.28 * tall, 0.16 * wide),
+        ];
+        // What the blade is like goes with the body that drives it. A very
+        // long body tapers away to a point, as an eel's does: it is all
+        // tail. A body drawn fine behind has a narrow stalk and a tall
+        // forked blade, as fast swimmers have. A blunt-ended one has a
+        // broad round paddle. (Stand-ins: these follow the trunk's own
+        // measures. A tail has no measures of its own yet.)
+        let fork = ((0.75 - f.aft) / 0.35).clamp(0.0, 1.0);
+        if f.girth < 0.3 {
+            rows.push(row(
+                0.7,
+                hind.at + back * (0.9 * fin),
+                0.4 * tall,
+                0.05 * wide,
+            ));
+            rows.push(row(1.0, hind.at + back * (1.6 * fin), 0.0, 0.0));
+            self.out.push(solid(rows));
+        } else if fork > 0.4 {
+            self.out.push(solid(rows));
+            for way in [1.0f32, -1.0] {
+                let out = up * way;
+                self.out.push(solid(vec![
+                    row(0.0, stalk - back * (0.1 * fin), 0.24 * tall, 0.14 * wide),
+                    row(
+                        0.5,
+                        stalk + back * (0.4 * fin) + out * (0.45 * tall * fork),
+                        0.36 * tall,
+                        0.06 * wide,
+                    ),
+                    row(
+                        1.0,
+                        stalk + back * (0.95 * fin) + out * ((0.5 + 0.7 * fork) * tall),
+                        0.0,
+                        0.0,
+                    ),
+                ]));
+            }
+        } else {
+            rows.push(row(
+                0.7,
+                hind.at + back * (0.7 * fin),
+                0.85 * tall,
+                0.06 * wide,
+            ));
+            rows.push(row(
+                0.9,
+                hind.at + back * (0.95 * fin),
+                0.75 * tall,
+                0.04 * wide,
+            ));
+            rows.push(row(
+                1.0,
+                hind.at + back * (1.1 * fin),
+                0.3 * tall,
+                0.03 * wide,
+            ));
+            self.out.push(solid(rows));
+        }
     }
 
     /// Its mouth, where the build puts it: a mouth lies where food is met.
@@ -1290,7 +1361,7 @@ impl Builder<'_> {
         };
         // Jaws reach forward as a snout; lips on top make a low cone.
         let along = tip.along;
-        let long = (tip.at - at).dot(along).max(0.0) + if jaws { 1.3 } else { 0.7 } * high;
+        let long = (tip.at - at).dot(along).max(0.0) + if jaws { 1.3 } else { 0.4 } * high;
         let ring = |centre: Vec3, right: Vec3, up: Vec3, w: f32, h: f32| Row {
             t: 0.0,
             at: centre,
@@ -1440,7 +1511,15 @@ impl Builder<'_> {
         if order == 0 && self.d.eyes && f.mouth > 0.0 {
             self.mouth(&rows);
         }
-        if order == 0 && f.tail > 0.0 && f.around == 2 && f.stands < 0.5 {
+        // A tail is the hind end of a body that lies out straight and can
+        // bend: not of a coil, nor of what is hard all through.
+        if order == 0
+            && f.tail > 0.0
+            && f.around == 2
+            && f.stands < 0.5
+            && f.coil <= 0.3
+            && f.hard <= 0.5
+        {
             self.tail(&rows);
         }
         let end = rows[rows.len() - 1];
@@ -1515,9 +1594,21 @@ fn build(f: &Frame, plain: bool) -> Vec<Solid> {
     // Near, a body may have two thousand faces: fifty such in view are a
     // hundred thousand, which is little. Far off, a fifth of that.
     let budget = if plain { 400 } else { 2000 };
+    let bare = f
+        .rings
+        .iter()
+        .map(|r| usize::from(r.count) * usize::from(r.over.max(1)))
+        .sum::<usize>()
+        * usize::from(f.around.max(1))
+        <= 12;
     let mut d = Detail {
         sides: if plain {
             f.corners().min(5)
+        } else if bare {
+            // A trunk with little on it is all there is to see: it is
+            // drawn with twice the corners, so that it is round and not
+            // a cut stone.
+            (2 * f.corners()).min(14)
         } else {
             f.corners()
         },

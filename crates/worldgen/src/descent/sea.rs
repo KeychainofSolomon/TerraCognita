@@ -2020,9 +2020,15 @@ impl Sea {
             let barred = match bit {
                 POLYP | FRONT => c.has & (CANALS | POLYP | FRONT | COMBS) != 0,
                 CANALS => c.has & (POLYP | FRONT | COMBS) != 0,
-                TUBE => c.has & (SHELL | FIVES) != 0,
-                SHELL => c.has & (TUBE | FIVES) != 0,
-                FIVES => c.has & (TUBE | SHELL) != 0,
+                TUBE => c.has & (SHELL | FIVES | WAVE) != 0,
+                SHELL => c.has & (TUBE | FIVES | WAVE) != 0,
+                FIVES => c.has & (TUBE | SHELL | WAVE) != 0,
+                COIL => c.has & WAVE != 0,
+                // A wave runs along a body that can bend from end to end.
+                // What lives in a shell or a tube, is wound in a coil, or
+                // is a box of plates, cannot; and what swims by a wave does
+                // not come to wind itself up or shut itself in.
+                WAVE | TAIL => c.has & (SHELL | TUBE | FIVES | COIL) != 0,
                 // Comb jellies part from all other animals first: see
                 // docs/research/origins-of-life.md.
                 COMBS => c.has & (CANALS | POLYP | FRONT) != 0,
