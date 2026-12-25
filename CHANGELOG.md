@@ -187,7 +187,24 @@ The owner on 25 December 2026: "also make the magma flow texture a bit better to
 
 The owner, of a picture looking up a crest: "also i'm noticing a texture seam here". It was there: a straight line up the crest where the pattern on one side did not meet the pattern on the other. The pattern was laid along the way downhill, and that turns right about at a crest. **Mended:** the pattern is laid twice, along two level directions that never change, and mixed by how much of the flow goes along each; turned right about, the mix is the same. Also: open lava a third less bright (it was white), and ropes in patches and half as wide (they lay everywhere in even stripes, like the grain of wood).
 
+**Seen after mending (day, same place):** the line up the crest is gone. Ropes now lie in patches of fine lines with plain skin between. **New fault:** where the lava runs aslant to both fixed directions, the two layings show through each other as straight bands that cross, most plainly on the open fire. On the crest the skin is now nearly plain, with few seams of fire.
+
 **Not right:** what slides and creeps still changes its way at a crest, so bands of open fire running off both sides of one will part there. Pictures of the mended pattern were not yet taken when this was written.
+
+### The world from its molten start: which story of the first plates
+
+Asked by the owner on 25 December 2026 ("how close are we to our step, primal reversion?"; and, told that a free run would make its own plates and a steered one would land on today's: "that's fine. continental break should be organic, not predetermined! find a theory you think is fun and run with that"). Nothing of it is built. Looked up the same day; how Earth's plates began is not settled, and this is one story among several.
+
+**Chosen: a world that cools through its volcanoes, until rising heat breaks its lid.**
+
+1. **A sea of melt skins over.** The skin thickens with the square root of time, as the roof of a lava flow does here.
+2. **The pipes.** For a long age the world loses its heat as Io does now: melt comes up through narrow pipes and floods the surface, layer on layer; the older layers are pressed down, and the lid grows thick, cold and strong, one piece all round the world. (Read today: https://mantleplumes.awh.durham.ac.uk/WebDocuments/Moore2013.pdf ; https://ntrs.nasa.gov/api/citations/20140012797/downloads/20140012797.pdf)
+3. **The break.** As the heat within runs down, the floods fail. Then a great upwelling of hot rock under the lid weakens and thins it with its own melt, the lid there is heavy enough to sink, and it tears and goes down round the upwelling: the first place where lid sinks, with no plates needed beforehand. (Read today: https://doi.org/10.1038/nature15752 ; https://www.nature.com/articles/s43017-020-0031-4/email/correspondent/c1/new)
+4. **Plates.** Each such break spreads; the pieces between the breaks move as wholes. Where they are, and how many, is whatever the upwellings made of that world.
+
+**Why this one:** every step is something this engine already has a rule for or is building: skins that thicken, lava laid on lava, a roof that bursts where what pushes from below beats its strength. And it is the story in which volcanoes make the world.
+
+**What it needs** that is not there: the body laid round a globe in coarse cells; a rule for how a deep sea of melt and the rock under a lid churn, which is not how a thin sheet runs downhill; stone that melts; a far view with time run fast; and, for the world that is walked on to be the one that cooled, a change at the heart of how worlds are made, which is the planetary line's and the owner's to decide.
 
 ### Lava kills what grows on it and near it
 
