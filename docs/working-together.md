@@ -339,6 +339,7 @@ Made on `volcanism` at the owner's word, 25 December 2026 (CHANGELOG, "A plume t
 
 Made on `volcanism` at the owner's word, 25 December 2026: "nothing just 'goes' nowhere" (CHANGELOG, "What becomes of what falls"; game plan, 11.3b).
 
+- `crates/worldgen/src/steady.rs` tells whether ground holds: `cover` (soil, snow, ash on a slope), `wall`, `lip`, `standing` (a slab, a balanced stone, **a pillar or a ruin's wall too**), and `at` for a whole place. Ask it rather than writing another. Quakes go in as `shaken` of `standing`, in m/s2; whoever builds quakes gives that number. It only tells; nothing falls yet.
 - `crates/worldgen/src/lingers.rs` holds, for each kind of stuff the weather lays down, what takes it away, how fast, and where it goes. Its shares sum to one, and a test holds that. Ash is the first.
 - **Whoever makes something that falls or lies** (snow, wet, dust, soot, salt, silt) gives it a ledger there, and does not let it end by a timetable or with its cause.
 - **For the volcanism line:** `Ash::layer` is what the ground has taken in of past ash at a place. It is the first of the layers the geology is to read, and nothing reads it yet. The drawn plume still ends with the eruption, while ash goes on settling for a day: the two should agree. A blast's wave that sweeps ash and cloud outward waits on a rule for the wave, which is yours.

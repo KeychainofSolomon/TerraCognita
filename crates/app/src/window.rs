@@ -1207,6 +1207,7 @@ impl State {
                     waves: self.planet.wave_height(),
                     biome: self.planet.biome(self.camera.pos),
                     weather: self.planet.weather_note(self.camera.pos),
+                    ground: self.planet.ground_note(self.camera.pos),
                     sky: {
                         let p = &self.planet;
                         let up = self.camera.pos.0.normalize();

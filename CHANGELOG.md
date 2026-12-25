@@ -2,6 +2,44 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Whether ground holds: one rule for all of it (25 December 2026, on `volcanism`)
+
+The owner: "a cool idea could be that overhangs that are right on the edge, if stood upon could snap off and turn into a falling object"; "terrain in general really that's unstable"; "use science to determine that for the terrain following the systems we presently have. take account of weather in the equation, wind included".
+
+**Written before building** (to the owner): one page of rules that tells how many times over a piece of ground holds. Above 1 it stands, at 1 it goes. Nothing falls yet: that needs loose stones as moving bodies (R5), and overhangs need their shapes (R3). Done when the sums give the known patterns: bare soil cannot lie at 35 degrees, grass holds it until it is soaked, a forest even then; light worlds hold more; a gale tips a thin slab and not a thick one; someone standing there matters only on a lip that is nearly gone.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **The rules**: loose cover on a slope (`cover`), a rock wall (`wall`), a lip that juts (`lip`), a stone that only stands (`standing`). All by the world's own pull | `steady.rs` |
+| 2 | **The shape of a place** (`Planet::shape`): how far it leans, how high its rock face is, how hard the stone is, read off the ground itself, so craters and lava count too | `steady.rs` |
+| 3 | **Water in the soil** (`lingers::soaked`): fills over some 14 hours of hard rain, drains over days. The top of the ground dries in hours; slopes slide on what has sunk in | `lingers.rs` |
+| 4 | **Fed by the running world**: the storms of the last weeks (the same that the picture's wet ground is drawn from), snow, ash, wind, plants, season. A weather asked for by button counts | `planet.rs` (`ground_note`) |
+| 5 | **A line in the panel**: "Ground: the soil only just holds, 1.2 times over", and what weakens it | `panel.rs` |
+
+**Found and mended on the way**
+
+- Soil was first put too thin on steep ground, so that roots held it in any rain and nothing would ever slide. It is now some three quarters of a metre on a wooded slope of 35 degrees, and roots hold mostly the top metre.
+- Then nearly every steep place gave way when soaked (310 of 336). Water seeps off through steep soil and does not stand to the top of it; with that, some 6 in 100 do.
+- Walls were judged by the one layer at one's feet. A wall that goes shears through all its layers, so their strength counts together.
+
+**Checked**
+
+- Counted over 16,020 places on the land of the default world: in dry, calm weather 4 cannot hold; soaked and in a gale 28 cannot, all on steep ground. Of 88 rock faces 7 fail when soaked: walls of 25 to 45 m in the softest stone, steeper than 70 degrees. **So the wear rule leaves a few soft walls taller than they could stand**; they are left as they are, being the first that ought to come down once stones can fall.
+- In the running world a green hillside goes from 1.2 times over to not holding when rain is asked for, and level ground stays firm. One answer takes 0.15 ms and is asked only after moving a metre or ten minutes of the world's time.
+- New tests: 8 of the rules, 1 of soil filling and draining, 1 in the running world.
+- Lint clean. World tests 299 and 5, drawing tests all, app tests all (a graphics card required; here a software one), self-test finished. These ran on the state joined with the falls, gates and buildings of the other lines, which the cliffs below had not been fully tested with.
+
+**Not right yet, or not checked**
+
+- **It tells; nothing moves.** Soil does not slide and walls do not fall.
+- `lip` and `standing` are tested sums without anything in the world to use them: there are no overhangs or loose stones yet. So standing on an edge does nothing yet.
+- Hollows, where the water of a whole hillside meets, go first in truth. They are not told apart.
+- Wind counts for little on slopes: a gale's push through a wood is small beside the weight of the soil. It matters for thin slabs. Trees torn out by the roots are not in it.
+- No quakes, no frost wedging cracks open, no waves at the foot of cliffs. What fell colder or warmer than now is taken as if it fell as it would today.
+- On the moons only their pull and shape count: no plants, no water.
+- The strengths of soils and stones are round numbers from general knowledge.
+- Not seen or measured on the owner's own card.
+
 ## Rock that shapes the land: cliffs (R1, second half; 25 December 2026, on `volcanism`)
 
 The owner, shown that only 0.04 parts in a hundred of the land were steep enough to be bare, and that a folded hill was a smooth surface with stripes on it: "ok well make your move".
