@@ -243,6 +243,22 @@ Asked by the owner on 25 December 2026 ("how close are we to our step, primal re
 
 **What it needs** that is not there: the body laid round a globe in coarse cells; a rule for how a deep sea of melt and the rock under a lid churn, which is not how a thin sheet runs downhill; stone that melts; a far view with time run fast; and, for the world that is walked on to be the one that cooled, a change at the heart of how worlds are made, which is the planetary line's and the owner's to decide.
 
+**The crossing bands (25 December 2026, with the owner away: "keep on it, work on lava until a satisfying result's been reached, including secondary adjacently linked systems to it").** The two layings were mixed evenly by the flow's direction, so wherever lava ran aslant both showed. Now one or the other shows, and both only where the flow runs nearly midway between them. Turned right about at a crest the choice is still the same, so the mend of the seam stands.
+
+### What stands on lava
+
+A linked system, built with the owner away. He had asked: "couldn't you in theory make it so if a creature crosses the lava stream even where there arent marbles at play is still injured / dies?" It was answered yes, with the note that nothing asked the lava yet. Now something can.
+
+Written before building.
+
+- `Live::underfoot` (`running.rs`): for a mass standing on so many square metres at a place, under a world's pull: plain ground; near lava, with how strongly its heat is felt; set stone and how warm; a skin over liquid that bears it; a skin that breaks under it; or open lava. Read from the cells at any distance.
+- Whether a skin bears is weight against the skin's measured strength, and weight is gravity's: a new rule, `Pull::stands_with`, listed for the tool and tested. On a light world a walker crosses skins that Earth's would fall through.
+- `Underfoot::harms`: how much of a life a second takes. These numbers are stand-ins.
+
+**Not in it:** nothing in the program has a life to lose yet, the walker included, so nothing calls this. It is the question, ready for whoever is given one.
+
+**How to tell:** at the vent of a running eruption the answer is open lava and all harm; beside it, heat or skin or stone; four kilometres off, plain ground.
+
 ### Lava kills what grows on it and near it
 
 The owner on 25 December 2026, after the first day pictures showed grass standing on lava that was running: "make lava remove any plants in its path and in a decent range around it".

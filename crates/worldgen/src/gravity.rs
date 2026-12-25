@@ -130,6 +130,12 @@ impl Pull {
         density * self.get() * height
     }
 
+    /// Pa: how hard something of a mass in kilograms presses on what it
+    /// stands on, over so many square metres. In proportion to the pull.
+    pub fn stands_with(self, mass: f64, area: f64) -> f64 {
+        mass * self.get() / area.max(1.0e-6)
+    }
+
     /// Metres: how deep a liquid that has a strength must stand on a slope
     /// before it moves at all: strength / (density × pull × sine), with the
     /// strength in Pa. In inverse proportion to the pull; this is the law
@@ -194,6 +200,11 @@ impl Pull {
                 "stiff lava (100 kPa) stops on it at",
                 self.holds(1.0e5, 2400.0, 0.1),
                 "m deep",
+            ),
+            (
+                "a walker of 80 kg on one foot presses with",
+                self.stands_with(80.0, 0.02) / 1000.0,
+                "kPa",
             ),
             (
                 "a metre of lava presses at its foot with",
@@ -309,6 +320,9 @@ mod tests {
         assert!((p.runs(2.0, 0.1, 2600.0, 1000.0) - 3.40).abs() < 0.01);
         // A stiff flow stops some forty metres thick on that slope.
         assert!((p.holds(1.0e5, 2400.0, 0.1) - 42.5).abs() < 0.1);
+        // A walker of 80 kg on one foot: some 39 kPa.
+        assert!((p.stands_with(80.0, 0.02) - 39_240.0).abs() < 1.0);
+        assert!((Pull(1.62).stands_with(80.0, 0.02) - 6_480.0).abs() < 1.0);
         // Ten metres of water press with about one more air.
         assert!((p.presses(1000.0, 10.0) - 98_100.0).abs() < 1.0);
         assert!((Pull(3.72).presses(1000.0, 10.0) - 37_200.0).abs() < 1.0);

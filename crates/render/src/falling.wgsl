@@ -437,7 +437,10 @@ fn lava_glow(color: vec3f, state: f32, still: vec3f, up: vec3f, fall: vec3f) -> 
     let north = cross(up, east);
     let by_east = dot(down, east);
     let by_north = dot(down, north);
-    let share = by_east * by_east / max(by_east * by_east + by_north * by_north, 1.0e-6);
+    // Mostly the one laying or the other shows; only where the flow runs
+    // nearly midway between the two are both seen at once, since two
+    // layings seen through each other make bands that cross.
+    let share = smoothstep(0.36, 0.64, by_east * by_east / max(by_east * by_east + by_north * by_north, 1.0e-6));
     let seen = mix(lava_drawn(still, north, by_north, lean, state), lava_drawn(still, east, by_east, lean, state), share);
 
     let bare = lava_fire(seen.x);

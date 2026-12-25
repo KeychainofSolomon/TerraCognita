@@ -216,6 +216,40 @@ impl Running {
     }
 }
 
+/// What whoever stands at a place stands on, where lava runs or has run
+/// in this eruption.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Underfoot {
+    /// No lava here, and none near enough to feel.
+    Ground,
+    /// No lava here, but its heat is felt: from 0 to 1.
+    Near(f32),
+    /// Lava that has set. How much of its warmth it still has, 0 to 1.
+    Stone(f32),
+    /// A skin over lava that is still liquid, thick enough to bear what
+    /// stands on it. Its thickness in metres.
+    Skin(f32),
+    /// A skin too thin to bear it: it breaks through into the lava.
+    Breaks(f32),
+    /// Open lava.
+    Lava,
+}
+
+impl Underfoot {
+    /// How much of a life it takes in a second, from 0 to 1. Open lava and
+    /// breaking through a skin take all of it at once. Stand-ins: nothing
+    /// was looked up for what heat a body bears.
+    pub fn harms(self) -> f32 {
+        match self {
+            Underfoot::Ground => 0.0,
+            Underfoot::Near(heat) => 0.02 * heat,
+            Underfoot::Stone(warm) => 0.25 * (warm - 0.3).max(0.0),
+            Underfoot::Skin(_) => 0.2,
+            Underfoot::Breaks(_) | Underfoot::Lava => 1.0,
+        }
+    }
+}
+
 /// The lava that is running in a world, shared by every copy of it.
 #[derive(Default)]
 pub struct Live {
@@ -236,6 +270,48 @@ impl Live {
                 .filter(|(lies, _, _)| lies.value > 0.0)
                 .map(|(lies, glow, _)| (lies, glow, s.silica))
         })
+    }
+
+    /// What something of a mass in kilograms, standing on so many square
+    /// metres, stands on at a direction, under a world's pull. Anything may
+    /// ask this at any distance: it is read from the cells, and needs no
+    /// pieces. A skin bears what presses on it less than the skin
+    /// withstands ([`crate::flowing::withstands`]), so a light world's
+    /// walker crosses skins that an Earth's would fall through.
+    pub fn underfoot(
+        &self,
+        direction: DVec3,
+        radius: f64,
+        pull: crate::gravity::Pull,
+        mass: f64,
+        area: f64,
+    ) -> Underfoot {
+        let Ok(shown) = self.shown.read() else {
+            return Underfoot::Ground;
+        };
+        let Some((lies, state, scorch)) = shown.iter().find_map(|s| s.at(direction, radius)) else {
+            return Underfoot::Ground;
+        };
+        if lies.value <= 0.02 {
+            return if scorch > 0.0 {
+                Underfoot::Near(scorch)
+            } else {
+                Underfoot::Ground
+            };
+        }
+        if state > 0.80 {
+            return Underfoot::Lava;
+        }
+        if state > 0.45 {
+            // The skin's thickness, back from the state it was told as.
+            let roof = -0.03 * f64::from((state - 0.45) / 0.35).max(1.0e-6).ln();
+            return if pull.stands_with(mass, area) < crate::flowing::withstands(roof) {
+                Underfoot::Skin(roof as f32)
+            } else {
+                Underfoot::Breaks(roof as f32)
+            };
+        }
+        Underfoot::Stone(state / 0.45)
     }
 
     /// How surely nothing grows at a direction for the heat of lava that
@@ -379,6 +455,21 @@ mod tests {
         assert!(planet.live().scorched(beside, planet.radius) > 0.3);
         assert_eq!(planet.live().scorched(far, planet.radius), 0.0);
         eprintln!("told: {first:?}, {early} cells after two hours");
+
+        // Whoever stands at the vent stands in open lava; beside it the
+        // heat is felt; far off there is plain ground.
+        let stands = |at: DVec3| {
+            planet
+                .live()
+                .underfoot(at, planet.radius, planet.pull(), 80.0, 0.02)
+        };
+        assert_eq!(stands(first.vent), Underfoot::Lava);
+        assert_eq!(stands(first.vent).harms(), 1.0);
+        assert!(matches!(
+            stands(beside),
+            Underfoot::Near(_) | Underfoot::Stone(_) | Underfoot::Skin(_) | Underfoot::Breaks(_)
+        ));
+        assert_eq!(stands(far), Underfoot::Ground);
 
         // Six hours in there is more, and the changed ground was told.
         planet.set_years(first.when + 21_600.0 / YEAR);
