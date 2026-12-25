@@ -2,6 +2,54 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Cliffs with an inside: overhangs, sea caves, arches; and light for them (R2, R3 and R6 in one; 25 December 2026, on `volcanism`)
+
+The owner: "add overhang feature now! look into how overhangs shape irl. when you do it, also immediately implement geological arching. keep congruency in mind", with a sea arch and a desert arch; "so we cant have natural erosion? ... we need preset shapes for it to erode into?"; and of the first picture: "a number of unnatural artifacts here", "make sure the lighting interacts well with the terrain, this is extremely important. do also work on making shadows more aesthetic too".
+
+**Written before building** (to the owner): a block of solid rock at a cliff, filled from the ground that is there; wear in steps of time; weight followed to the ground, and pressed rock wears slower; what cannot hold drops off; skinned and drawn as ground; walked on and under. No arch is drawn anywhere: the test is whether one appears.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **Rock as a body** of cells about a metre wide. Weight finds its way down round every hollow. What bears nothing crumbles, what is pressed stays: so the curve of an arch is left | `hewn.rs` |
+| 2 | **What wears it:** rain, frost and salt on every face; water that comes out above a seam of mud; the sea along its line, and in cracks far faster; sand on the wind, low down, in dry country | `hewn.rs` |
+| 3 | **What no longer holds falls**, by the rule of `steady.rs`, and by the world's own pull | `hewn.rs` |
+| 4 | **Where such pieces stand:** one at most in each square of 1.2 km, at its steepest place if that is a cliff of 14 to 90 m. Same height, layers, folds as the ground there. From some a rib stands out, left between two cracks as the cliff fell back; how far it has got is its lot | `walls.rs` |
+| 5 | **Seams of mud** between beds, and beds firmer or softer by the lots by which they are drawn light or dark | `rock.rs` (`bed`) |
+| 6 | **The ground is left open** where a piece stands, with the curtains that hang from it | `patch.rs` |
+| 7 | **Made beside the drawing**, nearest first, within 2.5 km; let go beyond 4 km | `cliffs.rs` |
+| 8 | **Walking:** the floor is the one under one's feet, not the roof above; rock in the way is a wall that one slides along; a gap lower than oneself is one too. The panel tells how an overhang under one's feet holds | `planet.rs`, `camera.rs` |
+| 9 | **Shadows of rock** on the maps on which plants throw theirs: roofs shade floors, crisp at the foot and softer with distance. The land's own maps hold one height for each place and took what lies under a roof for lying on it, in the sun | `planet.rs`, `shade.wgsl` |
+| 10 | **How much sky a place sees**, past its own rock, worked out once for each point of a piece; for all other ground by the way it faces | `walls.rs`, `planet.wgsl` |
+| 11 | **Light thrown back**: what does not face the sky faces ground, and has its light back in that ground's own colour. On all ground, not on cliffs alone | `planet.wgsl` |
+
+**Read for it.** Rock under load wears slower, and its own weight draws the arch: Bruthans and others 2014, https://link.springer.com/10.1038/ngeo2209 . Arches begin by undermining, and stone is weak where it is pulled: https://par.nsf.gov/servlets/purl/10167163 . Overhangs over a softer layer, by frost in wet country and wind in dry: https://en.wikipedia.org/wiki/Rock_shelter . Sea: crack, cave, arch, stack: https://rwu.pressbooks.pub/webboceanography/?p=399 . How fast each works against the others is set by eye, so that known shapes come in their known order; the steps of time are not years.
+
+**Found and mended on the way**
+
+- Everything wore away before a hole could open: general wear was too strong against what works at the foot.
+- Waves ate evenly and left one bridge a hundred metres long: they work in cracks first now.
+- The first ribs ran along the cliff, and through their holes one saw more cliff. They stand out from it now, with sky behind.
+- In the first pictures: ribbons of ground hanging in the air (curtains of ground that was gone), a box on the rim, a slab hanging over a hillside, pools painted on ledges, a comb of old ground under a ledge, black smears. All mended.
+- One could squeeze into a gap lower than oneself, and fall past tips of rock thinner than a hand.
+- **A strip of nothing at the foot of a cliff**, seen from 900 m up and found by the test that looks for ground in every pixel. Ground slides into its coarser shape with distance, and at the foot of a cliff that shape lies as much as 16 m off. Ground keeps still beside a piece now, is opened only where its points lie five metres apart or closer, goes by the same exact height as the piece, has a back beside the hole, and the piece is closed at its sides.
+- Above six kilometres nothing is made, but whoever waited for all to be ready waited for ever.
+
+**Checked**
+
+- Default world: some 9 in 100 squares of land hold a cliff for it, a third of those a rib. Of 52 ribs in dry country or at a shore 42 have a hole larger than 4 m2, 20 larger than 30 m2 (counted before the last changes to where a rib may stand).
+- TESTS
+- A piece takes 1 to 5 seconds to make here, on one of two slow cores, and some 20,000 points.
+
+**Not right yet, or not checked**
+
+- **Not seen or measured on the owner's card.** The new light costs a little on all ground, the rock's shadows a drawing more.
+- In country with many cliffs a piece may be made only after one has come near: then the plain cliff changes under one's eyes. On a fast ride this will be seen.
+- At most one piece to a square, some hundred metres long; longer cliffs are plain beside it.
+- Nothing falls in play yet, and what has fallen leaves no blocks at the foot. Nothing grows on the pieces.
+- Rock throws its own shadow within 230 m; farther away only the land's coarse shadow counts.
+- Lava that covers a piece later does not change it.
+- Caves are hollows of a few metres. Tunnels that water dissolves in limestone, and lava's tubes and arches, are steps of their own.
+
 ## Teeth along rims (25 December 2026, on `volcanism`)
 
 The owner, with three enlarged pieces of a picture of the cliffs: "check for these triangles? what is them. if its a texture seam, fix it with a seamless gradient transition".

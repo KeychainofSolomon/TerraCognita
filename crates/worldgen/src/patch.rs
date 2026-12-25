@@ -16,7 +16,9 @@ pub struct SurfacePoint {
     /// Metres above sea level; negative under water.
     pub height: f32,
     /// The parent patch's ground at the same spot: metres from `offset`,
-    /// its direction, and the difference in height.
+    /// its direction, and the difference in height. A piece of cliff
+    /// (`walls.rs`) has no parent, and puts here how much of the sky the point
+    /// sees, and a 1.
     pub parent_offset: [f32; 3],
     pub parent_normal: [f32; 3],
     pub parent_height: f32,
@@ -37,6 +39,11 @@ pub struct PatchData {
     /// Its triangles, if its ground bends so much that the shared list
     /// (`PatchData::triangles`) would show teeth; laid out in the same way.
     pub triangles: Option<Vec<u16>>,
+    /// Where pieces of cliff with an inside stand on it (`walls.rs`): which
+    /// they are, and its triangles without the squares that they take the
+    /// place of. After those of the others follow the squares beside the
+    /// hole once more, facing down.
+    pub open: Option<(Vec<PatchId>, Vec<u16>)>,
     /// What stands on it, if its ground is fine enough to carry plants;
     /// sorted by shape. See `flora.rs`.
     pub plants: Vec<crate::flora::Plant>,
@@ -71,6 +78,15 @@ impl Ground {
     /// every square would leave a notch, and rims would be saws.
     fn cut_across([a, b, c, d]: [Self; 4]) -> bool {
         a.normal.distance(c.normal) > b.normal.distance(d.normal) + 0.06
+    }
+
+    /// This, moved a share of the way to another.
+    fn towards(self, other: Self, share: f64) -> Self {
+        Self {
+            position: self.position.lerp(other.position, share),
+            normal: self.normal.lerp(other.normal, share),
+            height: self.height + (other.height - self.height) * share,
+        }
     }
 
     fn between(a: Self, b: Self) -> Self {
@@ -117,6 +133,13 @@ impl PatchData {
             }
         };
 
+        // Pieces of cliff that stand on it.
+        let walls = if id.level >= crate::walls::OPEN_FROM {
+            let reach = 0.75 * f64::from(N) * spacing;
+            planet.walls_near(id.direction(1, 1, 2), reach)
+        } else {
+            Vec::new()
+        };
         let mut points = Vec::with_capacity(((N + 1) * (N + 1)) as usize);
         let mut grounds = Vec::with_capacity(points.capacity());
         for j in 0..=N {
@@ -124,8 +147,14 @@ impl PatchData {
                 let towards = id.direction(i, j, N);
                 let own = Ground::at(planet, towards, spacing);
                 grounds.push(own);
-                let c = crate::biome::climate(towards.as_vec3(), 0.0, planet.pull());
-                let up = if id.level == 0 { own } else { parent_at(i, j) };
+                let mut up = if id.level == 0 { own } else { parent_at(i, j) };
+                let still = walls
+                    .iter()
+                    .map(|w| w.holds_still(own.position))
+                    .fold(0.0, f64::max);
+                if still > 0.0 {
+                    up = up.towards(own, still);
+                }
                 points.push(SurfacePoint {
                     offset: (own.position - center).as_vec3().to_array(),
                     normal: own.normal.as_vec3().to_array(),
@@ -133,25 +162,7 @@ impl PatchData {
                     parent_offset: (up.position - own.position).as_vec3().to_array(),
                     parent_normal: crate::cube::unit(up.normal).as_vec3().to_array(),
                     parent_height: (up.height - own.height) as f32,
-                    climate: {
-                        let [rock, fresh, silica] = planet.rock(towards);
-                        let beds = planet.beds(towards, spacing);
-                        [
-                            c.warmth,
-                            c.rain,
-                            c.strange,
-                            c.crystal,
-                            c.pocket,
-                            c.kind,
-                            rock,
-                            fresh,
-                            silica,
-                            planet.heat(towards),
-                            beds.fold as f32,
-                            beds.crystalline as f32,
-                            beds.basalt as f32,
-                        ]
-                    },
+                    climate: planet.makeup(towards, spacing),
                 });
             }
         }
@@ -162,6 +173,77 @@ impl PatchData {
         let triangles = (0..N * N)
             .any(|k| across(k % N, k / N))
             .then(|| Self::cut(across));
+        let taken = |p: DVec3| walls.iter().any(|w| w.takes(p));
+        let open = {
+            let mut list = triangles.clone().unwrap_or_else(Self::triangles);
+            // What is ground's and what the piece's is asked of the ground as
+            // the piece knows it, however coarse this patch is: were each to
+            // go by its own height, there would be places that neither has.
+            let (gone, covered): (Vec<bool>, Vec<bool>) = grounds
+                .iter()
+                .map(|g| {
+                    let Some(w) = walls.iter().find(|w| w.near(g.position)) else {
+                        return (false, false);
+                    };
+                    let to = crate::cube::unit(g.position);
+                    let exact = to * (planet.radius + planet.height(to, w.cell).value);
+                    (w.takes(exact), w.covers(exact))
+                })
+                .unzip();
+            let row = N as usize + 1;
+            let mut any = false;
+            // Near by a square goes as soon as the piece reaches it, for the
+            // piece goes on for some metres beyond; wide squares far away
+            // only when they lie wholly within it, or there would be gaps.
+            let near = spacing < 3.0;
+            let goes = |corners: &[usize]| {
+                if near {
+                    corners.iter().any(|i| gone[*i]) && corners.iter().all(|i| covered[*i])
+                } else {
+                    corners.iter().all(|i| gone[*i])
+                }
+            };
+            let (tops, curtains) = list.split_at_mut((N * N * 6) as usize);
+            for (k, square) in tops.chunks_mut(6).enumerate() {
+                let a = k / N as usize * row + k % N as usize;
+                if goes(&[a, a + 1, a + row, a + row + 1]) {
+                    square.fill(square[0]);
+                    any = true;
+                }
+            }
+            // With the ground go the curtains that hang from it.
+            for (k, square) in curtains.chunks_mut(6).enumerate() {
+                let (side, k) = (k as u32 / N, k as u32 % N);
+                if goes(&[
+                    edge_point(side, k) as usize,
+                    edge_point(side, k + 1) as usize,
+                ]) {
+                    square.fill(square[0]);
+                    any = true;
+                }
+            }
+            // Where coarse ground stands higher than the piece's edge one looks
+            // under it, as under a carpet: so beside the hole it has a back.
+            let n = N as i32;
+            let empty = |i: i32, j: i32| {
+                (0..n).contains(&i) && (0..n).contains(&j) && {
+                    let at = (j * n + i) as usize * 6;
+                    list[at] == list[at + 1]
+                }
+            };
+            let mut backs: Vec<u16> = Vec::new();
+            for k in 0..n * n {
+                let (i, j) = (k % n, k / n);
+                let beside =
+                    !empty(i, j) && (-3..=3).any(|dj| (-3..=3).any(|di| empty(i + di, j + dj)));
+                if beside {
+                    let at = k as usize * 6;
+                    backs.extend(list[at..at + 6].iter().rev());
+                }
+            }
+            list.extend(backs);
+            any.then(|| (walls.iter().map(|w| w.id).collect(), list))
+        };
         // Nothing grows without air, and this airless ground has no sea.
         // (It asks "is this a moon's ground?" where it means "is there air and
         // water here?": the green moon will need a better question.)
@@ -177,6 +259,10 @@ impl PatchData {
                 center,
                 &points,
             );
+            // What grew where a wall has worn is gone with the ground.
+            if !walls.is_empty() {
+                plants.retain(|p| !taken(center + glam::Vec3::from(p.offset).as_dvec3()));
+            }
             // On a lava flow only so much grows as has had time to come.
             if planet.flows().is_some() {
                 plants.retain(|plant| {
@@ -232,6 +318,7 @@ impl PatchData {
             center,
             points,
             triangles,
+            open,
             plants,
             life,
         }

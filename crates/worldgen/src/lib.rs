@@ -21,6 +21,7 @@ pub mod gate;
 pub mod gravity;
 pub mod ground;
 pub mod heavens;
+pub mod hewn;
 pub mod leaf;
 pub mod lingers;
 pub mod liquid;
@@ -39,6 +40,7 @@ pub mod steady;
 pub mod strand;
 pub mod terrain;
 pub mod volcano;
+pub mod walls;
 pub mod waves;
 pub mod weather;
 

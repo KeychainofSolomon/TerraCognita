@@ -90,6 +90,7 @@ struct Ground {
     @location(6) climate: vec4f,       // warmth at sea level (0 to 1 for -30 to 40 degrees), rain, strangeness, crystal
     @location(7) climate_more: vec4f,  // pocket and kind; how much the ground is a volcano's rock, and how fresh
     @location(8) rock: vec4f,          // the silica of a volcano's rock (0 for 45 parts in a hundred, 1 for 75); how hot lava is there; how much the old floor shows in place of layers; how much the rock is a sea floor's
+    @location(10) sees: vec2f,         // how much of the sky the place sees, and 1 if that was worked out for it: it lies in a piece of cliff
     @location(9) beds: f32,            // the place among the layers of rock, in metres along the pile (see `rock_layer`)
 };
 
@@ -222,6 +223,10 @@ fn vs_ground(
     let share = max(far, fade);
     out.rel = own + parent.xyz * share;
     out.normal = mix(unpack_direction(normal), unpack_direction(parent_normal), share);
+    // A piece of cliff has no parent. In that place it brings how much of the
+    // sky each point sees past its own rock (`walls.rs`).
+    let loose = f32(morph.x > 9.0e29 && parent.y > 0.5);
+    out.sees = vec2f(parent.x, 1.0) * loose;
     let above = height + parent.w * share;
     // The mesh holds the sea at its average level. Move it with the tide, and
     // bare or flood the shore. From here on, heights count from the water.
@@ -1122,6 +1127,16 @@ fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pu
     return mix(color, FOAM * lit, foam);
 }
 
+// How much it counts for the sky's light which way ground faces, and how much
+// of the light that falls on ground comes back to what faces it: rock and
+// earth give back a third to a half, from all sides together.
+const SKY_COUNTS = 0.8;
+const BOUNCE = 2.2;
+// From high above, relief is drawn by the sun alone, as it was.
+fn nearby(distance: f32) -> f32 {
+    return 1.0 - smoothstep(2.0e4, 1.0e5, distance);
+}
+
 @fragment
 fn fs_ground(in: Ground) -> @location(0) vec4f {
     let up = normalize(in.rel - g.center.xyz);
@@ -1153,9 +1168,15 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let relief = mix(1.0, 14.0, smoothstep(1.0e5, 4.0e6, distance));
     let real = normalize(in.normal);
     let n = normalize(up + (real - up) * relief);
-    let light = shaded(lamps_at(up, clear), in.rel, max(in.height + in.tide, 0.0), real, false, false);
+    in_rock = in.sees.y;
+    let open = lamps_at(up, clear);
+    var light = shaded(open, in.rel, max(in.height + in.tide, 0.0), real, false, false);
+    // Level ground faces all of the sky, a wall half of it, a ceiling none:
+    // unless it was worked out for this very place.
+    let sees = mix(0.5 + 0.5 * dot(real, up), in.sees.x, in.sees.y);
+    light.base *= mix(0.40 + 0.60 * sees, 1.0, 1.0 - SKY_COUNTS * nearby(distance));
     let small = lamp_light(in.rel, n, 0.0);
-    let lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base + small;
+    var lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base + small;
 
     var color: vec3f;
     if (in.height < shore) {
@@ -1189,6 +1210,11 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         let even_ground = 1.0 - smoothstep(0.02, 0.10, slope);
         land = wet_ground(land, in.rel, in.still, up, even_ground); // see falling.wgsl
         // What glows by itself shows when it is dark.
+        // What does not face the sky faces other ground, and has its light
+        // back from there, in that ground's own colour: so shade under a
+        // sunlit wall is warm, and never black.
+        let floor_light = open.sun * max(dot(up, sun), 0.0) * land_sun + open.moon * max(dot(up, g.moon.xyz), 0.0) + open.base * 0.6;
+        lamps += floor_light * land * BOUNCE * (1.0 - sees) * mix(1.0, 0.55, smoothstep(0.75, 1.0, 1.0 - sees) * in.sees.y) * nearby(distance);
         color = land * lamps;
         color = puddles(color, in.rel, in.still, up, to_eye, even_ground, distance);
         color = lava_floor(color, in.rel, in.still); // see falling.wgsl

@@ -167,6 +167,8 @@ Rock is geology step 5 and belongs to the planetary line; only step 2b was hande
 
 **Taken up on 25 December 2026** by the planetary line, on the owner's word. R1's first half is made (`crates/worldgen/src/rock.rs`; CHANGELOG, "Rock: the layers under the land"). Twelve more pictures were read for it: `mountains-read.md`. That reading moved R1's second half, the land's height shaped by hardness, to come next, and asked that the layer function carry the upright cracks too, which it does.
 
+**R2, R3 and R6 were made in one on 25 December 2026** (CHANGELOG, "Cliffs with an inside"), and otherwise than sections 5 and 9 have it: a small volume (tool 3) turned out to do what upright sheets (tool 2) were meant for, and holes as well, for seconds of work beside the drawing. R4's pillars come out of it by themselves now and then; necks and whole fields of pillars are still to do. R5 is next.
+
 R1's second half is made too (CHANGELOG, "Rock that shapes the land"): cliffs over fallen slopes, by hardness and by the world's pull. R2, one standing wall, is next of these steps.
 
 ## 10. Questions for the owner

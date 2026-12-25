@@ -95,6 +95,8 @@ struct SeaView {
 pub(crate) struct SeaPatch<'a> {
     pub vertices: &'a wgpu::Buffer,
     pub triangles: &'a wgpu::Buffer,
+    /// How many corners they have.
+    pub corners: u32,
     pub life: Option<&'a Life>,
     /// Its centre from the eye.
     pub center: Vec3,
@@ -544,7 +546,6 @@ impl Sea {
         pass: &mut wgpu::RenderPass,
         patches: &[SeaPatch],
         offsets: &wgpu::Buffer,
-        index_count: u32,
     ) {
         self.drawn = 0;
         self.calls = 0;
@@ -556,7 +557,7 @@ impl Sea {
                 for (i, p) in (0u32..).zip(patches) {
                     pass.set_index_buffer(p.triangles.slice(..), wgpu::IndexFormat::Uint16);
                     pass.set_vertex_buffer(0, p.vertices.slice(..));
-                    pass.draw_indexed(0..index_count, 0, i..i + 1);
+                    pass.draw_indexed(0..p.corners, 0, i..i + 1);
                 }
             }
         }

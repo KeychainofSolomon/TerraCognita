@@ -46,6 +46,9 @@ pub enum Wood {
     Fungal,
 }
 
+/// Metres that a walker steps up without climbing.
+const STEP: f64 = 0.7;
+
 pub struct PlanetWorld {
     pub planet: Planet,
     /// Direction to the sun, now.
@@ -125,6 +128,8 @@ pub struct PlanetWorld {
     /// Held for as long as this world is: the thread that steps the lava
     /// ends when it is let go.
     lava_runs: std::sync::Arc<()>,
+    /// Pieces of cliff that time has worked on.
+    cliffs: crate::cliffs::Cliffs,
     slots: HashMap<PatchId, PatchSlot>,
     plan: Plan,
     /// Whether a lamp shines under water where it is dark.
@@ -469,6 +474,7 @@ impl PlanetWorld {
             ash_kept: std::cell::Cell::new(None),
             steady_kept: std::cell::RefCell::new(None),
             past_kept: std::cell::RefCell::new(None),
+            cliffs: Default::default(),
             slots: HashMap::new(),
             plan: Plan::default(),
             lamp: true,
@@ -804,6 +810,7 @@ impl PlanetWorld {
             self.renderer.remove_patch(slot);
         }
         self.lamps.clear();
+        self.cliffs.clear(&mut self.renderer);
         self.renderer.forget_shade();
         self.plan = Plan::default();
         self.find_places();
@@ -890,8 +897,11 @@ impl PlanetWorld {
                 center: WorldPos(p.center),
                 vertices: &vertices,
                 triangles: p.triangles.as_deref(),
+                open: p.open.as_ref().map(|o| o.1.as_slice()),
             };
             let slot = self.renderer.add_patch(gpu, ground, &plants, &life, full);
+            self.cliffs
+                .ground_came(p.id, slot, p.open.as_ref().map(|o| &o.0));
             // Ground made anew takes the place of what stood there.
             if let Some(old) = self.slots.insert(p.id, slot) {
                 self.renderer.remove_patch(old);
@@ -904,10 +914,19 @@ impl PlanetWorld {
         self.plan = self.streamer.plan(self.over_the_floor(camera), now);
         for id in &self.plan.forget {
             self.lamps.remove(id);
+            self.cliffs.ground_went(*id);
             if let Some(slot) = self.slots.remove(id) {
                 self.renderer.remove_patch(slot);
             }
         }
+        let weather = &self.weather;
+        self.cliffs.update(
+            gpu,
+            &mut self.renderer,
+            &self.planet,
+            |up| weather.belt_wind(up),
+            camera.0,
+        );
     }
 
     /// Lava that is running or cooling changes the ground: what lies
@@ -1066,7 +1085,8 @@ impl PlanetWorld {
     pub fn settle(&mut self, gpu: &Gpu, camera: WorldPos) {
         loop {
             self.update_with(gpu, camera, 0.0, 64);
-            if self.plan.missing == 0 && self.plan.late == 0 {
+            let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0);
+            if self.plan.missing == 0 && self.plan.late == 0 && cliffs {
                 // Once more, with a later clock, so that nothing is still fading in.
                 self.update_with(gpu, camera, 1.0e6, usize::MAX);
                 return;
@@ -1677,7 +1697,27 @@ impl PlanetWorld {
                 .wind_at(up, &storms, 10.0, self.rough(up))
                 .length();
         }
-        let note = steady::note(&place, self.planet.pull());
+        let mut note = steady::note(&place, self.planet.pull());
+        // Whoever stands on a ledge with nothing under it weighs on it.
+        if let Some((juts, thick, hard)) = self
+            .cliffs
+            .at(pos.0)
+            .and_then(|rock| rock.lip(pos.0 - up * EYE_HEIGHT))
+        {
+            let lip = steady::Lip {
+                juts,
+                thick,
+                hard,
+                wet: place.wet,
+                // Eighty kilograms, borne by half a metre of its width.
+                bears: 160.0,
+                wind: place.wind,
+            };
+            note += &format!(
+                "\nUnder you is an overhang: it juts {juts:.0} m, is {thick:.0} m thick, and holds {:.1} times over with you on it",
+                steady::lip(&lip, self.planet.pull())
+            );
+        }
         *self.steady_kept.borrow_mut() = Some((up, self.clock, self.asked, note.clone()));
         note
     }
@@ -1854,6 +1894,11 @@ impl PlanetWorld {
                     fade: s.fade as f32,
                 })
             })
+            .chain(self.cliffs.slots().map(|slot| DrawPatch {
+                slot,
+                morph: [1.0e30, 2.0e30],
+                fade: 0.0,
+            }))
             .collect()
     }
 
@@ -1885,7 +1930,26 @@ impl PlanetWorld {
     /// This is the true ground, whatever detail happens to be on screen.
     pub fn place(&self, pos: WorldPos) -> Place {
         let up = pos.0.normalize();
-        let bottom = self.height(up, self.finest());
+        // Among rock with an inside it matters how high one is: the floor is
+        // the one under one's feet, not the top of the roof above.
+        let mut wall = false;
+        let bottom = match self.cliffs.at(pos.0) {
+            Some(rock) => {
+                let feet = pos.0 - up * EYE_HEIGHT;
+                match rock.floor(feet, STEP, EYE_HEIGHT) {
+                    // Where the hillside falls below the piece, it goes on.
+                    Some(above) => (feet.length() - self.planet.radius + above).max(
+                        self.height(up, self.finest())
+                            .min(rock.wall.lowest(self.planet.radius)),
+                    ),
+                    None => {
+                        wall = true;
+                        feet.length() - self.planet.radius
+                    }
+                }
+            }
+            None => self.height(up, self.finest()),
+        };
         let mut ground = bottom;
         let tide = self.tide(up);
         if ground < tide {
@@ -1907,6 +1971,7 @@ impl PlanetWorld {
             height: pos.0.length() - self.planet.radius - ground,
             floor: above - depth,
             depth,
+            wall,
         }
     }
 
