@@ -307,3 +307,11 @@ Why it is worth having: up close these are most of what tells that a mountain is
 
 Not for the lightning: only a vent that throws much ash fast makes any (`docs/research/volcanic-lightning.md`), so a steam hole never does, and an erupting side vent does as the main one does.
 
+### For the volcanism line: the plume is part of the sky now, and one thing owed to gravity
+
+Made on `volcanism` at the owner's word, 25 December 2026 (CHANGELOG, "A plume that is part of the sky").
+
+- **The plume's parts are told once**, in `plume_parts` in `falling.wgsl`. Whoever changes where the cap, the tongue or the trail lie changes it there, and the drawing, the shadow (`smoke_shade`) and the ash over the clouds (`ash_above`) follow. A new part needs a line in `smoke` and one in `smoke_between`.
+- **Clouds go with the wind** (`PlanetWorld::drift_clouds`, the row `drifts`). Nothing else should move cloud by a pace of its own.
+- **Owed:** `Mount::column` gives a column's height by the rule measured on Earth and does not take the world's pull. On a lighter world a column stands higher. Reckoned, not read: the height goes with the pull to the power of minus a half, if the air's layering goes with the pull as `cools` has it. It should be read up before it is built, and then ask `gravity.rs`.
+- **Not done, and named in the research page:** less rain under a plume; rain of ash by the volcano.

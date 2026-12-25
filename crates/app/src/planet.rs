@@ -106,6 +106,10 @@ pub struct PlanetWorld {
     streamer: Streamer,
     /// The clock at which ground near running lava was last asked anew.
     lava_asked: f64,
+    /// Metres that the wind has carried each sheet of cloud, lowest first,
+    /// and the moment up to which that is summed.
+    drifts: [DVec3; 3],
+    drifted: f64,
     /// Held for as long as this world is: the thread that steps the lava
     /// ends when it is let go.
     lava_runs: std::sync::Arc<()>,
@@ -412,6 +416,8 @@ impl PlanetWorld {
             lava_runs: run_lava(&planet),
             streamer: Streamer::new(planet, settings),
             lava_asked: f64::NEG_INFINITY,
+            drifts: [DVec3::ZERO; 3],
+            drifted: f64::NAN,
             slots: HashMap::new(),
             plan: Plan::default(),
             lamp: true,
@@ -742,7 +748,29 @@ impl PlanetWorld {
     /// draw. Call once per frame. `now` is a clock in seconds.
     pub fn update(&mut self, gpu: &Gpu, camera: WorldPos, now: f64) {
         self.lava(camera, now);
+        self.drift_clouds(camera, now);
         self.update_with(gpu, camera, now, UPLOADS_PER_FRAME);
+    }
+
+    /// Lets the clouds go with the wind for the time since the last frame.
+    /// Each sheet goes with the weather's wind at its own height, where the
+    /// camera stands: the same wind that bends a volcano's plume and drives
+    /// the sea. The way is summed, so that a change of wind turns the clouds
+    /// and does not throw them across the sky.
+    fn drift_clouds(&mut self, camera: WorldPos, now: f64) {
+        let passed = (now - self.drifted).clamp(0.0, 0.25);
+        self.drifted = now;
+        if passed.is_nan() || passed <= 0.0 || self.moon.is_some() {
+            return;
+        }
+        let up = camera.0.normalize();
+        let storms = self.weather.storms(self.clock);
+        let rough = self.rough(up);
+        let (reach, lift) = (self.planet.pull().reach(), self.broad_ground(up));
+        for (way, high) in self.drifts.iter_mut().zip(tc_render::CLOUD_SHEETS) {
+            let high = f64::from(high) * reach + lift;
+            *way += self.weather.wind_at(up, &storms, high, rough) * passed;
+        }
     }
 
     fn update_with(&mut self, gpu: &Gpu, camera: WorldPos, now: f64, uploads: usize) {
@@ -1298,6 +1326,7 @@ impl PlanetWorld {
             belt_pace: (weather::BELT_WIND / r) as f32,
             cloudiness: self.clouds,
             lift,
+            drifts: self.drifts.map(|d| d.as_vec3()),
             storms: self
                 .weather
                 .storms(self.clock)

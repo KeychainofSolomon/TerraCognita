@@ -209,6 +209,7 @@ struct Globals {
     vent: Vec4,
     vent_wind: Vec4,
     vent_high: Vec4,
+    drifts: [Vec4; 3],
     vent_more: Vec4,
     home: Vec4,
     home_x: Vec4,
@@ -1497,6 +1498,7 @@ impl PlanetRenderer {
             vent: conditions.vent.at.extend(conditions.vent.wide),
             vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
             vent_high: conditions.vent.wind_high.extend(conditions.vent.crown),
+            drifts: conditions.weather.drifts.map(|d| d.extend(0.0)),
             vent_more: Vec4::new(
                 conditions.vent.smoke,
                 conditions.vent.glow,

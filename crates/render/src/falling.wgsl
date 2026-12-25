@@ -259,6 +259,143 @@ fn plume_at(share: f32) -> vec4f {
     return vec4f(mix(knots[k], knots[k + 1], within), plume_foot() + 0.17 * t * g.vent_more.z);
 }
 
+// The parts of a plume above its bow, told once: the drawing reads them, and
+// so does its shadow.
+struct Plume {
+    top: vec3f,     // the top of the bow, from the camera
+    up: vec3f,
+    lee: vec3f,     // the way the wind at its height blows
+    blows: f32,     // and how hard, in m/s
+    // A great column's flat cloud: its middle and the tongue's, and metres
+    // from the tongue's middle to where the veil carried on from it ends.
+    cap: vec3f,
+    tongue: vec3f,
+    veil: f32,
+    // A lesser plume's smoke, carried off from its top: how wide it starts.
+    trail: f32,
+}
+
+fn plume_parts() -> Plume {
+    var out: Plume;
+    let knots = plume_knots();
+    out.top = knots[4];
+    out.up = normalize(g.vent.xyz - g.center.xyz);
+    let wind = g.vent_high.xyz - out.up * dot(g.vent_high.xyz, out.up);
+    out.blows = length(wind);
+    out.lee = wind / max(out.blows, 1.0e-3);
+    let high = g.vent_more.z;
+    let crown = g.vent_high.w;
+    // The wind pushes the cap off its middle, the more the harder it blows.
+    let off = out.lee * crown * 0.55 * min(out.blows / 25.0, 1.0);
+    let reach_out = min(g.vent_wind.w, 1.2 * crown) * min(out.blows / 15.0, 1.0);
+    out.cap = out.top - out.up * (0.2 * high) + off;
+    out.tongue = out.top - out.up * (0.22 * high) + off + out.lee * reach_out;
+    // What the wind has had time to carry further than the tongue.
+    out.veil = max(g.vent_wind.w - reach_out - crown, 0.0);
+    let foot = plume_foot();
+    out.trail = 0.9 * (foot + 0.17 * high + (0.9 * foot + 0.12 * high) * g.vent_more.w);
+    return out;
+}
+
+// How flat the veil of a great column lies: so many times as wide as deep.
+fn veil_flat() -> f32 {
+    return 0.6 * g.vent_high.w / max(0.07 * g.vent_more.z, 1.0);
+}
+
+// How much the smoke along a line dims what lies behind, for the thickness
+// that the line passes through: one rule for the eye's line and the sun's.
+fn smoke_dims(thick: f32) -> f32 {
+    return exp(-thick * g.vent_more.x / mix(170.0, 110.0, g.vent_more.w));
+}
+
+// What one level sheet of the plume adds to the thickness along the sun's
+// way down to a place: a lens `wide` across and `deep` thick about `middle`.
+// `to` is the place, from the camera, and `way` leads from it to the light.
+fn lens_shades(to: vec3f, way: vec3f, up: vec3f, middle: vec3f, wide: f32, deep: f32) -> f32 {
+    let steep = max(dot(way, up), 0.1);
+    let t = dot(middle - to, up) / steep;
+    if (t <= 0.0) { return 0.0; }
+    let off = to + way * t - middle;
+    let d = length(off - up * dot(off, up)) / wide;
+    if (d >= 1.0) { return 0.0; }
+    let lens = sqrt(1.0 - d * d);
+    // As `smoke_cap` fills it: between a floor and a roof that both swell
+    // to the middle, thinner to the rim.
+    return 0.12 * (0.4 + 0.6 * lens) * deep * (0.45 + 1.55 * lens) / steep;
+}
+
+// The same for a stretch of smoke along `axis` from `start`: `wide` at its
+// start and wider by `grows` a metre, `flat` times as wide as deep.
+fn stretch_shades(to: vec3f, sun: vec3f, start: vec3f, axis: vec3f, long: f32, wide: f32, grows: f32,
+                  flat: f32, thins: f32, fades: vec2f) -> f32 {
+    if (long <= 0.0) { return 0.0; }
+    // Where the sun's way and the stretch pass each other nearest.
+    let w = to - start;
+    let b = dot(sun, axis);
+    let lies = max(1.0 - b * b, 1.0e-3);
+    let s = clamp((dot(w, axis) - b * dot(w, sun)) / lies, 0.0, long);
+    let t = dot(start + axis * s - to, sun);
+    if (t <= 0.0) { return 0.0; }
+    let r = wide + grows * s;
+    let miss = to + sun * t - (start + axis * s);
+    let d = length(miss) / r;
+    if (d >= 1.0) { return 0.0; }
+    let body = 1.0 - smoothstep(0.45, 0.95, d);
+    let end = mix(fades.x, 1.0, smoothstep(0.0, 0.25, s / long)) * mix(1.0, fades.y, smoothstep(0.35, 1.0, s / long));
+    let chord = 2.0 * r / flat * sqrt(1.0 - d * d) / sqrt(lies);
+    return body * pow(wide / r, thins) * end * chord;
+}
+
+// How much smoke lies between a place and a light, as thickness: from the
+// shapes of the plume's parts, without their billows; the ground is taken
+// as level about the volcano. `to` is the place, from the camera, and `way`
+// leads from it to the light.
+fn smoke_between(to: vec3f, way: vec3f) -> f32 {
+    if (g.vent_more.x <= 0.0) { return 0.0; }
+    let high = g.vent_more.z;
+    let crown = g.vent_high.w;
+    let parts = plume_parts();
+    // Nothing of it is near: the common case, and soon told.
+    let aside = to - g.vent.xyz;
+    if (length(aside - parts.up * dot(aside, parts.up)) > 2.5 * crown + g.vent_wind.w + 3.0 * high + 4000.0) { return 0.0; }
+    if (dot(way, parts.up) <= 0.0) { return 0.0; }
+    let ash = g.vent_more.w;
+    let foot = plume_foot();
+    var thick = 0.0;
+    let knots = plume_knots();
+    for (var k = 0; k < 4; k++) {
+        let from_high = PLUME_SHARES[k] * high;
+        let long = length(knots[k + 1] - knots[k]);
+        thick += stretch_shades(to, way, knots[k], (knots[k + 1] - knots[k]) / long, long, foot + 0.17 * from_high,
+            0.17 * (PLUME_SHARES[k + 1] * high - from_high) / long, 1.0, mix(0.8, 0.2, ash), vec2f(1.0, 1.0));
+    }
+    if (crown > 0.0) {
+        thick += lens_shades(to, way, parts.up, parts.cap, crown, 0.14 * high);
+        if (parts.blows > 0.3) {
+            thick += 0.6 * lens_shades(to, way, parts.up, parts.tongue, 1.15 * crown, 0.09 * high);
+            thick += 0.5 * stretch_shades(to, way, parts.tongue, parts.lee, parts.veil, 0.6 * crown, 0.10, veil_flat(), 1.5, vec2f(0.0, 0.0));
+        }
+    } else if (parts.blows > 0.3 && g.vent_wind.w > 0.0) {
+        thick += 0.6 * stretch_shades(to, way, parts.top, parts.lee, g.vent_wind.w, parts.trail, 0.13, mix(3.0, 5.5, ash), 1.5, vec2f(1.0, 0.0));
+    }
+    return thick;
+}
+
+// How much of the sun's light the plume over a place lets through, from 0
+// to 1: its shadow on the world.
+fn smoke_shade(to: vec3f) -> f32 {
+    return smoke_dims(smoke_between(to, g.sun.xyz));
+}
+
+// How much of a volcano's fine ash and gas hangs over a place, from 0 to 1,
+// by day and by night: what the weather's clouds under it are changed by.
+// Ash counts in full; a plume of steam and gas for a third.
+fn ash_above(to: vec3f) -> f32 {
+    if (g.vent_more.x <= 0.0) { return 0.0; }
+    let up = normalize(to - g.center.xyz);
+    return (1.0 - smoke_dims(smoke_between(to, up))) * mix(0.33, 1.0, g.vent_more.w);
+}
+
 // The plume over a volcano, along a line of sight: its light, already
 // weighed, and how much it hides.
 //
@@ -311,31 +448,33 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     // Where a great column can rise no further it spreads flat to all sides,
     // into the wind too: the cap of the mushroom, many times as wide as the
     // column. The wind pushes it off its middle, the more the harder it blows.
+    let parts = plume_parts();
     if (crown > 0.0) {
-        let off = lee * crown * 0.55 * min(blows / 25.0, 1.0);
-        let cap = smoke_cap(dir, reach, a - up * (0.2 * high) + off, up, 0.14 * high, crown,
-            lee * (time * blows * 0.2));
+        let cap = smoke_cap(dir, reach, parts.cap, up, 0.14 * high, crown, lee * (time * blows * 0.2));
         sum += vec3f(cap, 0.0);
         // Downwind the cap is drawn out into a long, thinner tongue.
         if (blows > 0.3) {
-            let reach_out = min(g.vent_wind.w, 1.2 * crown) * min(blows / 15.0, 1.0);
-            let tongue = smoke_cap(dir, reach, a - up * (0.22 * high) + off + lee * reach_out, up,
-                0.09 * high, 1.15 * crown, lee * (time * blows * 0.2) + 40.0);
+            let tongue = smoke_cap(dir, reach, parts.tongue, up, 0.09 * high, 1.15 * crown,
+                lee * (time * blows * 0.2) + 40.0);
             sum += vec3f(tongue, 0.0) * 0.6;
+            // And from the tongue the wind carries it on, for as long as
+            // the column has stood: a veil, wide and shallow, ever thinner.
+            let veil = smoke_stretch(dir, reach, parts.tongue, lee, parts.veil, 0.6 * crown, 0.10,
+                veil_flat(), up, 1.5, vec2f(0.0, 0.0), lee * (time * blows * 0.5));
+            sum += vec3f(veil.xy, 0.0) * 0.5;
         }
     }
     // What the wind carries off from its top: wide, shallow, and soon a veil.
     if (blows > 0.3 && g.vent_wind.w > 0.0 && crown <= 0.0) {
-        let top = foot + 0.17 * high + (0.9 * foot + 0.12 * high) * ash;
         // Seen from the side, a cloud that spreads thins by as much as it
         // widens: the same smoke over more room.
         // It fans out as it goes, far wider than it is deep, and is a veil
         // long before it ends.
-        let piece = smoke_stretch(dir, reach, a, lee, g.vent_wind.w, top * 0.9, 0.13,
+        let piece = smoke_stretch(dir, reach, a, lee, g.vent_wind.w, parts.trail, 0.13,
             mix(3.0, 5.5, ash), up, 1.5, vec2f(1.0, 0.0), lee * (time * blows * 0.5));
         sum += vec3f(piece.xy, 0.0) * 0.6;
     }
-    let hides = (1.0 - exp(-sum.x * much / mix(170.0, 110.0, ash))) * 0.96;
+    let hides = (1.0 - smoke_dims(sum.x)) * 0.96;
     if (hides <= 0.0) { return vec4f(0.0); }
     let here = normalize(-g.center.xyz);
     let sunny = sum.y / max(sum.x, 1.0e-3);

@@ -32,6 +32,7 @@ struct Globals {
     vent: vec4f,      // the floor of the nearest volcano's crater, from the camera; w: metres from its middle to its edge
     vent_wind: vec4f, // the weather's wind at that volcano's foot, in m/s; w: metres that the wind has carried its smoke
     vent_high: vec4f, // the wind at the height its plume reaches; w: metres from the middle to the edge of the flat cloud at its top
+    drifts: array<vec4f, 3>, // metres that the wind has carried each sheet of cloud, lowest first (see clouds.wgsl)
     vent_more: vec4f, // how much it smokes, how much it glows, metres that its plume stands, 0 for steam to 1 for ash
     home: vec4f,      // the planet that the moons circle: its centre from the camera; w: radius
     home_x: vec4f,    // while on a moon: right and up in the portrait of the planet,
@@ -273,15 +274,18 @@ fn weather_wind(dir: vec3f) -> f32 {
     return weather_read(dir).z * 40.0;
 }
 
-// How much of the sun's light the clouds above a place let through.
+// How much of the sun's light the clouds above a place let through, and the
+// smoke of a volcano.
 fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
     // Follow the light back up into the clouds.
     let climb = (sheet_height(SHEETS[0].height, g.misc.x) - height) / max(dot(up, g.sun.xyz), 0.08);
+    // A volcano's plume stands above the weather and shades what is under it.
+    let smoke = smoke_shade(place + g.center.xyz);
     if (climb <= 0.0) {
-        return 1.0;
+        return smoke;
     }
     let w = weather_at(normalize(place + g.sun.xyz * climb));
-    return 1.0 - w.x * mix(0.45, 0.80, w.y);
+    return (1.0 - w.x * mix(0.45, 0.80, w.y)) * smoke;
 }
 
 // Where a line from `origin` (from the planet's centre) along `dir` enters
