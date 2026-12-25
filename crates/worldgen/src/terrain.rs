@@ -70,7 +70,8 @@ impl std::fmt::Debug for Planet {
 
 /// Share of the surface that is ocean floor. To become a setting.
 const OCEAN: f64 = 0.6;
-const HOT_SPOTS: usize = 8;
+/// Eight strong ones and twelve lesser (see `plates.rs`).
+const HOT_SPOTS: usize = 20;
 
 /// Coasts and lowlands, from 250 km down to a few kilometres: everything
 /// finer than what the plates decide.

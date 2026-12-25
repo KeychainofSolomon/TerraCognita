@@ -1054,7 +1054,7 @@ impl PlanetRenderer {
         };
         let (plant_places, plant_places_bind) =
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
-        let module = shader_module(gpu, ground, Way::usual());
+        let module = shader_module(gpu, ground, Way::usual_on(gpu.info.backend));
         let (buffers, plant_buffers) = (ground_buffers(), plant_buffers());
         let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &module);
         let sea = crate::sea::Sea::new(

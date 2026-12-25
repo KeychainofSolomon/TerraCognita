@@ -133,7 +133,7 @@ fn exchange(text: &str, from: &str, to: &str) -> String {
 }
 
 /// `planet.wgsl` as it paints the sea floor.
-fn shader_text(ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
+fn shader_text(way: Way, ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
     let mut text = include_str!("planet.wgsl").to_string();
     for (from, to) in [
         // The warmth is the water's own, from the sea's table and not from
@@ -167,7 +167,7 @@ fn shader_text(ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
         degrees.as_str(),
         ground.tables.as_str(),
         include_str!("tables.wgsl"),
-        &Way::usual().shader(&text, ground),
+        &way.shader(&text, ground),
         include_str!("gravity.wgsl"),
         include_str!("air.wgsl"),
         include_str!("clouds.wgsl"),
@@ -436,17 +436,18 @@ impl Sea {
             ],
             immediate_size: 0,
         });
+        let way = Way::usual_on(gpu.info.backend);
         // Safety: every loop of these shaders counts up to a fixed end.
         let module = unsafe {
             device.create_shader_module_trusted(
                 wgpu::ShaderModuleDescriptor {
                     label: Some("sea"),
                     source: wgpu::ShaderSource::Wgsl(
-                        shader_text(&shapes.ground, shapes.warmth.3).into(),
+                        shader_text(way, &shapes.ground, shapes.warmth.3).into(),
                     ),
                 },
                 wgpu::ShaderRuntimeChecks {
-                    force_loop_bounding: Way::usual().guarded,
+                    force_loop_bounding: way.guarded,
                     ..Default::default()
                 },
             )
@@ -598,7 +599,7 @@ mod tests {
             amounts: String::new(),
             seats: String::new(),
         };
-        let text = shader_text(&ground, [-2.0, 32.0]);
+        let text = shader_text(Way::usual_on(wgpu::Backend::Vulkan), &ground, [-2.0, 32.0]);
         assert!(text.contains("let soil = silt(height, warmth);"));
         assert!(!text.contains("let soil = earth(warmth, rain);"));
     }
