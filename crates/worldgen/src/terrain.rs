@@ -171,6 +171,45 @@ impl Planet {
             .map_or([0.0; 3], |v| v.rock(direction))
     }
 
+    /// Where the ground is a lava flow: how many years ago it came, and
+    /// the silica of its melt. Nothing at its thin edge or off it.
+    pub fn young_rock(&self, direction: DVec3) -> Option<(f64, f64)> {
+        let (flow, share) = self.flows.as_ref()?.rock(direction)?;
+        (share > 0.5).then_some((-flow.when, flow.silica))
+    }
+
+    /// How much of what would grow at a place does grow there, from 0 to
+    /// 1, for a plant so many metres tall, where the ground is rock that
+    /// came so many years ago.
+    ///
+    /// New rock is not barren for good, and not bare of everything: some
+    /// plants root on rock. What is found on lava (see
+    /// `docs/research/fire-made-ground.md`, section 7): the first to come
+    /// are the smallest, lichens and mosses, then ferns and the first
+    /// woody plants in cracks, each in its own pocket of litter; a wood
+    /// stands in under 150 years where it is wet and warm, and not in
+    /// thousands where it is dry. Rough broken lava catches dust and seed
+    /// sooner than smooth plates and glass.
+    pub fn takes_root(years: f64, silica: f64, rain: f64, tall: f64) -> f64 {
+        // Years until a wood stands, by how wet it is.
+        let full = (150.0 / libm::pow(rain.clamp(0.02, 1.0), 1.5)).min(20_000.0);
+        // Blocky lava of middling melt is the roughest; glass the smoothest.
+        let rough = 1.0 - ((silica - 58.0).abs() / 12.0).clamp(0.0, 1.0);
+        let stage = years / full * (0.7 + 0.6 * rough);
+        let rise = |from: f64, to: f64| {
+            let t = ((stage - from) / (to - from)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        if tall < 0.6 {
+            // In cracks from early on, thinly; a cover by half the time.
+            0.06 * rise(0.01, 0.05) + 0.94 * rise(0.05, 0.5)
+        } else if tall < 3.0 {
+            rise(0.12, 0.8)
+        } else {
+            rise(0.35, 1.0)
+        }
+    }
+
     /// The lava that the volcanoes' last eruptions left on the ground.
     pub fn flows(&self) -> Option<&crate::flows::Flows> {
         self.flows.as_deref()
@@ -265,7 +304,7 @@ impl Planet {
         }
         // And on that, the lava of their last eruptions.
         if let Some(flows) = &self.flows {
-            height = height + flows.relief(direction);
+            height = height + flows.relief(direction, spacing * self.radius);
         }
         // The one place where the sea's level enters: every height is
         // counted from it, so shore, climate and pools follow by themselves.
@@ -299,6 +338,28 @@ impl Planet {
 
 #[cfg(test)]
 mod tests {
+
+    /// The owner: "fix plant growth on flows, that shouldn't happen the way
+    /// it is", and "some plants can grow on rock".
+    #[test]
+    fn new_rock_is_taken_by_the_small_first_and_sooner_where_it_is_wet() {
+        let grows = |years, rain, tall| Planet::takes_root(years, 58.0, rain, tall);
+        // A flow of last year bears nothing.
+        assert_eq!(grows(1.0, 1.0, 0.2), 0.0);
+        assert_eq!(grows(1.0, 1.0, 10.0), 0.0);
+        // After twenty wet years: small plants in cracks, no trees.
+        assert!(grows(20.0, 1.0, 0.2) > 0.05 && grows(20.0, 1.0, 10.0) == 0.0);
+        // After 150 wet years a wood stands.
+        assert!(grows(150.0, 1.0, 10.0) > 0.9 && grows(150.0, 1.0, 0.2) > 0.99);
+        // In dry country the same flow is still all but bare, and trees
+        // have not come after a thousand years.
+        assert!(grows(150.0, 0.1, 0.2) < 0.06);
+        assert_eq!(grows(1000.0, 0.1, 10.0), 0.0);
+        // Rough lava is taken sooner than glass.
+        assert!(
+            Planet::takes_root(60.0, 58.0, 1.0, 0.2) > Planet::takes_root(60.0, 72.0, 1.0, 0.2)
+        );
+    }
     use super::*;
 
     /// One world for all tests that need no other: making one takes seconds.

@@ -79,6 +79,21 @@ Not right, and not checked:
 - Plants stand on a flow 79 years old as on any ground: the plant line does not yet read how fresh rock is.
 - Time and cost were measured before the bundle, not after.
 
+### Tier 2, between the halves: a flank made of its flows
+
+Written before building. The owner agreed on 25 December 2026 that two faults of the first half come before its second: too few flows, and the volcano drawn as one dark disc.
+
+| # | What | Where |
+|---|---|---|
+| 1 | Up to twelve eruptions' flows for each volcano where three were laid, none older than 20,000 years | `flows.rs` `LAST`, `OLDEST` |
+| 2 | A volcano's rock is fresh only round its vent. Its flanks are old rock, bare only where it is dry or steep; what is fresh on them is the flows, each by its age | `Volcanoes::rock` |
+| 3 | One runny flow in four is fed through a pipe: more than twice as long and as much narrower | `flows.rs` `lay` |
+| 4 | The main arm is shaken more, over shorter hummocks, so that it bends on a smooth cone | `flows.rs` `lay` |
+| 5 | The stiffest melt's longest flow 2,200 m where it was 3,000: the middling and stiff ran a little past what is measured | `flows.rs` `size` |
+| 6 | The world's version 9, a new stored check | `lib.rs`, `tests/world.rs` |
+
+Done when: the tests and the self-test pass; the time to make the world and the cost of one height have been measured again; a runny volcano has been looked at from above and its flows can be told from its flank.
+
 ## A plume with a skin, a cap of true width, and night under it
 
 By the window that has the astronomical line and volcanism. No version is

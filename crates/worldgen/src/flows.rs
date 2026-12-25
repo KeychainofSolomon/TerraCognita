@@ -20,7 +20,9 @@ use glam::DVec3;
 
 /// How many of a volcano's last eruptions before today have left a flow
 /// that still shows.
-const LAST: u64 = 3;
+const LAST: u64 = 12;
+/// Years: older flows are under soil and under later ones.
+const OLDEST: f64 = 20_000.0;
 /// Steps of a flow's path.
 const STEPS: usize = 24;
 /// Rows and columns of the grid that flows are looked up by.
@@ -65,7 +67,7 @@ pub fn size(volume: f64, silica: f64, gravity: f64) -> (f64, f64, f64) {
     // Length against width, and the longest that such a melt gets before
     // its front has cooled.
     let long_for_wide = between(14.0, 1.6);
-    let longest = between(40_000.0, 3_000.0);
+    let longest = between(40_000.0, 2_200.0);
     let area = volume / thick;
     let mut wide = libm::sqrt(area / long_for_wide);
     let mut long = long_for_wide * wide;
@@ -146,7 +148,7 @@ impl Flows {
                 // What came up as lava, in cubic metres; one sheet holds
                 // no more than two cubic kilometres.
                 let volume = (e.surfaced * (1.0 - m.ashy()) * 1.0e9).min(2.0e9);
-                if volume < 2.0e5 || e.when >= 0.0 {
+                if volume < 2.0e5 || e.when >= 0.0 || e.when < -OLDEST {
                     continue;
                 }
                 let salt = mix(m.chance(e.number).to_bits());
@@ -204,7 +206,10 @@ impl Flows {
 
     /// Metres that flows add to the ground in a direction, with the slope
     /// of it.
-    pub fn relief(&self, direction: DVec3) -> Field {
+    ///
+    /// `spacing` is the distance in metres between the points being asked
+    /// for. Humps finer than that are left out.
+    pub fn relief(&self, direction: DVec3, spacing: f64) -> Field {
         // The arms of one eruption are one sheet: where they overlap, the
         // thicker counts. Sheets of different eruptions lie on each other.
         let mut out = Field::constant(0.0);
@@ -216,7 +221,7 @@ impl Flows {
                 one = Field::constant(0.0);
                 of = (flow.mount, flow.when);
             }
-            if let Some(lies) = flow.at(direction, self.radius)
+            if let Some(lies) = flow.at(direction, self.radius, spacing)
                 && lies.value > one.value
             {
                 one = lies;
@@ -230,8 +235,8 @@ impl Flows {
     pub fn rock(&self, direction: DVec3) -> Option<(&Flow, f64)> {
         self.near(direction)
             .filter_map(|flow| {
-                let lies = flow.at(direction, self.radius)?;
-                Some((flow, (lies.value / (0.5 * flow.thick)).clamp(0.0, 1.0)))
+                let lies = flow.at(direction, self.radius, f64::MAX)?;
+                Some((flow, (lies.value / (0.4 * flow.thick)).clamp(0.0, 1.0)))
             })
             .max_by(|a, b| a.0.when.total_cmp(&b.0.when).then(a.1.total_cmp(&b.1)))
     }
@@ -270,7 +275,7 @@ impl Flow {
 
     /// Metres that it stands at a place, with the slope of that; nothing
     /// outside it.
-    pub fn at(&self, direction: DVec3, radius: f64) -> Option<Field> {
+    pub fn at(&self, direction: DVec3, radius: f64, spacing: f64) -> Option<Field> {
         let (across, along, q, runs) = self.nearest(direction, radius);
         let off = direction - q;
         let left = runs.cross(q);
@@ -307,6 +312,13 @@ impl Flow {
         // pits between them; the middling kind is a field of blocks; stiff
         // lava wrinkles in ridges across its way.
         let humps = |metres: f64, much: f64, salt: u64| {
+            // Humps that the points asked for cannot hold would show as
+            // spikes: they come in as the points draw closer.
+            let shows = (metres / (3.0 * spacing) - 0.5).clamp(0.0, 1.0);
+            if shows <= 0.0 {
+                return Field::constant(1.0);
+            }
+            let much = much * shows;
             let mut n = crate::noise::gradient(
                 direction * (radius / metres) + DVec3::splat(unit(mix(self.salt ^ salt)) * 64.0),
                 self.salt ^ salt,
@@ -325,11 +337,12 @@ impl Flow {
         if stiff > 0.6 {
             let turns = self.long / (5.0 * self.thick) * std::f64::consts::TAU;
             let x = along * turns;
+            let shows = (5.0 * self.thick / (3.0 * spacing) - 0.5).clamp(0.0, 1.0);
             let ridge = Field {
                 value: libm::sin(x),
                 slope: runs * (radius / self.long * turns * libm::cos(x)),
             };
-            top = top * (ridge * (0.10 * (stiff - 0.6) / 0.4) + 1.0);
+            top = top * (ridge * (0.10 * shows * (stiff - 0.6) / 0.4) + 1.0);
         }
         // It thins to nothing where it left the vent.
         let from_vent = (along / 0.08).min(1.0);
@@ -372,6 +385,14 @@ fn lay(
     }
     let stiff = ((silica - 50.0) / 20.0).clamp(0.0, 1.0);
     let arms = (5.0 - 4.0 * stiff).round() as u64;
+    // One runny flow in four roofs itself over and runs in a pipe, which
+    // keeps its heat: far longer for the same lava, and as much narrower.
+    let piped = silica < 52.5 && unit(mix(salt ^ 3)) < 0.25;
+    let (long, wide) = if piped {
+        (2.3 * long, wide / 1.5)
+    } else {
+        (long, wide)
+    };
     // It breaks out somewhere on the upper mountain, outside the crater.
     let bearing = std::f64::consts::TAU * unit(mix(salt ^ 1));
     let out = ((0.10 + 0.35 * unit(mix(salt ^ 2))) * reach).max(1.15 * hole);
@@ -387,7 +408,7 @@ fn lay(
             } else {
                 (
                     long * (0.4 + 0.55 * unit(mix(salt ^ (10 + k)))),
-                    wide * (0.30 + 0.25 * unit(mix(salt ^ (20 + k)))),
+                    wide * (0.40 + 0.30 * unit(mix(salt ^ (20 + k)))),
                 )
             }
         })
@@ -404,11 +425,11 @@ fn lay(
             // across; the main arm least.
             let shake = thick.max(3.0)
                 * if k == 0 {
-                    0.8
+                    1.5
                 } else {
                     1.6 + 1.4 * unit(mix(salt ^ (30 + k)))
                 };
-            let across = (2.5 * wide).max(150.0);
+            let across = (if k == 0 { 1.2 } else { 2.5 } * wide).max(150.0);
             let felt = |p: DVec3, spacing: f64| {
                 let mut n = crate::noise::gradient(
                     p * (radius / across) + DVec3::splat(7.0 * k as f64),
@@ -423,7 +444,8 @@ fn lay(
                 heading,
                 silica,
                 *long,
-                wide * fit,
+                // No arm is a thread: lava that thin has frozen.
+                (wide * fit).max(25.0 * thick),
                 thick,
                 when,
                 mix(salt ^ (50 + k)),
@@ -616,7 +638,7 @@ mod tests {
         let across = (next - mid).normalize().cross(mid).normalize();
         let half = flow.half_at(k as f64 / (flow.path.len() - 1) as f64, 1);
         let at = |metres: f64| {
-            flow.at((mid + across * (metres / RADIUS)).normalize(), RADIUS)
+            flow.at((mid + across * (metres / RADIUS)).normalize(), RADIUS, 1.0)
                 .map_or(0.0, |f| f.value)
         };
         // Over the middle half of its width it stands at one height, but
@@ -637,6 +659,7 @@ mod tests {
             .at(
                 (mid + across * ((half - 0.5 * wall) / RADIUS)).normalize(),
                 RADIUS,
+                1.0,
             )
             .unwrap();
         let fall = f.slope.dot(across) / RADIUS;
@@ -681,6 +704,6 @@ mod tests {
         // Where arms overlap they are one sheet, not one on the other.
         let flows = Flows::of(runny.clone(), RADIUS);
         let thickest = runny.iter().map(|f| f.thick).fold(0.0, f64::max);
-        assert!(flows.relief(runny[0].path[3]).value < 1.5 * thickest);
+        assert!(flows.relief(runny[0].path[3], 1.0).value < 1.5 * thickest);
     }
 }

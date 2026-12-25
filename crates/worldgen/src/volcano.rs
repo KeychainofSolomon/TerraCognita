@@ -1181,6 +1181,11 @@ impl Volcanoes {
             let share = 1.0 - t * t * (3.0 - 2.0 * t);
             if share > f64::from(out[0]) {
                 let fresh = (1.0 - libm::log10(m.every().max(1.0)) / 4.0).clamp(0.15, 1.0);
+                // Fresh only round the vent, where ash and cinders keep
+                // falling. The flanks are old rock; what is fresh on them
+                // is the flows, which are told of on their own.
+                let round = ((away / shape.reach - 0.10) / 0.22).clamp(0.0, 1.0);
+                let fresh = fresh + (0.15 - fresh) * round * round * (3.0 - 2.0 * round);
                 let silica = ((m.silica() - 45.0) / 30.0).clamp(0.0, 1.0);
                 out = [share as f32, fresh as f32, silica as f32];
             }

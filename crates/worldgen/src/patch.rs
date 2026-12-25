@@ -121,7 +121,29 @@ impl PatchData {
         let plants = if planet.moon_land().is_some() {
             Vec::new()
         } else {
-            crate::flora::stand(planet.seed, planet.radius, id, center, &points)
+            let mut plants = crate::flora::stand(planet.seed, planet.radius, id, center, &points);
+            // On a lava flow only so much grows as has had time to come.
+            if planet.flows().is_some() {
+                plants.retain(|plant| {
+                    let at = (center + glam::Vec3::from(plant.offset).as_dvec3()).normalize();
+                    let Some((years, silica)) = planet.young_rock(at) else {
+                        return true;
+                    };
+                    let grows = Planet::takes_root(
+                        years,
+                        silica,
+                        f64::from(plant.rain),
+                        f64::from(plant.height),
+                    );
+                    // Which ones stand is each plant's own lot.
+                    let lot = (plant.offset[0].to_bits()
+                        ^ plant.offset[2].to_bits().rotate_left(13))
+                    .wrapping_mul(0x9e37_79b9)
+                        >> 8;
+                    f64::from(lot) / f64::from(1u32 << 24) < grows
+                });
+            }
+            plants
         };
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {
