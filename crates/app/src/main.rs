@@ -6,7 +6,7 @@ use tc_render::BackendChoice;
 use terracognita::config::Config;
 use terracognita::scene::TestScene;
 use terracognita::window::{self, Mode};
-use terracognita::{benchmark, headless, lava_test, planet, platform, speed_test};
+use terracognita::{benchmark, headless, lava_bench, lava_test, planet, platform, speed_test};
 
 const LOG_FILE: &str = "terracognita.log";
 const USAGE: &str = "\
@@ -16,7 +16,8 @@ TerraCognita
   --backend dx12|vulkan      use this graphics system
   --benchmark                compare the graphics systems and save the result
   --speed-test               check that ground detail keeps up with travelling
-  --lava-test                measure what lava costs on this machine
+  --lava-test                measure what lava costs on this machine's processor
+  --lava-benchmark           measure what lava costs to draw, step and stand on, and save the result
   --screenshots <folder>     save pictures without opening a window
   --light-study <folder>     save the same places at several hours, to judge the light
   --only <text>              of those, only pictures whose name contains this, or one of
@@ -37,6 +38,7 @@ enum Action {
     Trial(String),
     SpeedTest,
     LavaTest,
+    LavaBenchmark,
     SelfTest,
     Screenshots(PathBuf),
     LightStudy(PathBuf),
@@ -65,6 +67,7 @@ fn arguments() -> Result<Arguments, String> {
             "--benchmark" => parsed.action = Action::Benchmark,
             "--speed-test" => parsed.action = Action::SpeedTest,
             "--lava-test" => parsed.action = Action::LavaTest,
+            "--lava-benchmark" => parsed.action = Action::LavaBenchmark,
             "--self-test" => parsed.action = Action::SelfTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--trial" => parsed.action = Action::Trial(value()?),
@@ -129,6 +132,25 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             let text = lava_test::report();
             tracing::info!("\n{text}");
             std::fs::write(folder.join("lava-test.txt"), text).map_err(|e| e.to_string())
+        }
+        Action::LavaBenchmark => {
+            let mut text = String::from(
+                "TerraCognita: benchmark of lava\n===============================\n\n",
+            );
+            for name in ["dx12", "vulkan"] {
+                text += &format!("Drawn with {name}\n-----------------\n");
+                match headless::open(backend(name)?, true) {
+                    Ok(gpu) => text += &lava_bench::report(&gpu, &config),
+                    Err(why) => text += &format!("  Not on this machine: {why}\n"),
+                }
+                text += "\n";
+                // Saved as it grows, so that a part that fails takes none
+                // of what was measured before it.
+                let _ = std::fs::write(folder.join("lava-benchmark.txt"), &text);
+            }
+            text += &lava_test::report();
+            tracing::info!("\n{text}");
+            std::fs::write(folder.join("lava-benchmark.txt"), text).map_err(|e| e.to_string())
         }
         Action::BenchmarkRun(name) => {
             let out = folder.join(format!("benchmark-{name}.tmp"));

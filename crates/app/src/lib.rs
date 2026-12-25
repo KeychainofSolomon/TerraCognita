@@ -6,6 +6,7 @@ pub mod camera;
 pub mod config;
 pub mod headless;
 pub mod lab;
+pub mod lava_bench;
 pub mod lava_test;
 pub mod panel;
 pub mod planet;

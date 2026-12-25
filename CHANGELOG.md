@@ -250,6 +250,30 @@ A step of the cells (65,536 of them, one eruption) takes 0.9 ms on one thread, s
 
 **Not right:** the pieces have no lava over lava, so nothing folds yet; their thickness at the edge of a sheet is too small, since half the neighbours are missing there; not compared with the cells for the same lava.
 
+### A benchmark for what is new
+
+The owner on 25 December 2026, having run the lava test on his machine (12 threads: 170,000 pieces in the time of one picture, a million at ten steps a second; a step of the cells 0.8 ms) and learned that nothing yet measured what lava costs to draw: "i want benchmarks for the new things in our build rn!"
+
+Written before building.
+
+`--lava-benchmark`, run by `Lava benchmark.bat` in the download, writes `lava-benchmark.txt`. For each graphics system the machine has:
+
+| What | How |
+|---|---|
+| What drawing lava costs | Three views of one eruption ten hours in (3 m up beside its open lava; on the ground before its front; 300 m above its field), each timed before the eruption and with the lava there |
+| What stepping the lava costs in the world | How long the ten hours took to work through |
+| What making the ground anew costs | How long the ground near the lava takes to be ready after it has changed |
+
+And once, the lava test as before: the cells, and ten thousand to a million pieces.
+
+**Not in it:** lava seen moving in a window; pieces drawn; anything that does not exist yet.
+
+**How to tell that it worked:** the file holds every row, here and in the build for Windows.
+
+**Result (25 December 2026).** Built as planned. On the machine this is built on, which has no graphics card and draws by reckoning, one graphics system's part ran through all its measurements in about 35 minutes; its figures say nothing of a real card and are not kept here. The file is saved after each part, so a part that fails loses nothing measured before it. The download's `Lava test.bat` is now `Lava benchmark.bat`, and its result holds the lava test as well.
+
+**Not checked here:** the finished file was not read on this machine, since the second graphics system's part would have taken as long again; Direct3D 12 does not exist here, and what was run under its name was the same drawing by reckoning.
+
 ### The world from its molten start: which story of the first plates
 
 Asked by the owner on 25 December 2026 ("how close are we to our step, primal reversion?"; and, told that a free run would make its own plates and a steered one would land on today's: "that's fine. continental break should be organic, not predetermined! find a theory you think is fun and run with that"). Nothing of it is built. Looked up the same day; how Earth's plates began is not settled, and this is one story among several.
