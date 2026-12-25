@@ -469,3 +469,34 @@ vary yet, so it is one beast and no family. It does not move and is not
 in the game: its corners carry more than the game's plants and sea life
 do, so it needs a drawing step of its own. The scales are drawn out long on the legs.
 The bodies of the sea have no lids; most fish have none either.
+
+## 17. The upright monitor, and one painted skin
+
+A lizard that stands as a person does: `beast/upright.rs`, drawn with
+`--example beast -- out.ppm upright`. The first try, a person in a
+lizard's skin with gold on it, was thrown out by the owner; the pictures
+that came with the "no" showed what was meant. No real person was a
+model for either. It wears nothing: "clothes come later".
+
+The owner then said to look at how Morrowind, King's Field and Queen's
+Domain treat their textures. Looked up: the guidelines of Project
+Tamriel, who make new content in Morrowind's style (values pressed into
+the darker half, warm and cool run into each other, lumps of middling
+size, the same size of dot over a whole model, a texture that brings out
+the model's shape), and reviews of the other two (tiny unfiltered
+textures; mud on purpose; dots seen up close). That none of them wraps a
+creature in a repeated pattern is a conclusion from this, not something
+the sources say.
+
+`beast/paint.rs` therefore paints one skin of 256 by 256 for a whole
+beast: light from above, dark where parts meet (measured from how much of
+the body stands around a spot), scales that are drawn in some patches and
+lost in others, dirt that has run, stains, 96 colours, no dithering, no
+smoothing. It is painted in space, so scales run on over joints.
+
+**Weak points.** Dots change direction where one part meets the next.
+Painting takes some seconds, so a skin must be made once and kept. The
+horned beast still wears the old repeated hides. Nothing moves, nothing
+is in the game, and the arms look thin beside the trunk. Waiting: a
+leopard with a wombat, a kangaroo with a crocodile, a nuthatch with a
+pteranodon.

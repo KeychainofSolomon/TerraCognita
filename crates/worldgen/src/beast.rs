@@ -21,6 +21,11 @@
 //!
 //! Nothing in the world uses this yet.
 
+mod paint;
+mod upright;
+
+pub use paint::{SKIN, Skin};
+
 use crate::seed::mix;
 use glam::Vec3;
 use std::f32::consts::TAU;
@@ -42,10 +47,17 @@ pub enum Hide {
     Bosses = 2,
     Cracks = 3,
     Horn = 4,
+    Bands = 5,
 }
 
 impl Hide {
-    pub const WORN: [Hide; 4] = [Hide::Beads, Hide::Bosses, Hide::Cracks, Hide::Horn];
+    pub const WORN: [Hide; 5] = [
+        Hide::Beads,
+        Hide::Bosses,
+        Hide::Cracks,
+        Hide::Horn,
+        Hide::Bands,
+    ];
     /// Metres that one picture covers.
     fn covers(self) -> f32 {
         match self {
@@ -53,6 +65,7 @@ impl Hide {
             Hide::Bosses => 1.15,
             Hide::Cracks => 1.30,
             Hide::Horn => 0.50,
+            Hide::Bands => 0.60,
             Hide::Bare => 1.0,
         }
     }
@@ -853,16 +866,21 @@ impl Beast {
                 c.tint = c.tint.lerp(MUD, mud);
             }
         }
-        // A tube that ends in a point leaves faces of no size there.
-        let at = |k: u32| b.corners[k as usize].at;
-        b.triangles = b
+        b.trimmed()
+    }
+
+    /// A tube that ends in a point leaves faces of no size there: without
+    /// them.
+    fn trimmed(mut self) -> Self {
+        let at = |k: u32| self.corners[k as usize].at;
+        self.triangles = self
             .triangles
             .chunks_exact(3)
-            .filter(|t| (at(t[1]) - at(t[0])).cross(at(t[2]) - at(t[0])).length() > 1e-6)
+            .filter(|t| (at(t[1]) - at(t[0])).cross(at(t[2]) - at(t[0])).length() > 1e-7)
             .flatten()
             .copied()
             .collect();
-        b
+        self
     }
 }
 
@@ -994,6 +1012,17 @@ fn heights(hide: Hide) -> Vec<f32> {
                     let hair = smooth(0.0, 0.016, q - p);
                     deep * (0.44 + 0.30 * hair + 0.24 * lot(which, 7))
                 }
+                Hide::Bands => {
+                    // The belly: broad scales in rows, each lying over the
+                    // next one down, so that it can slide along the ground.
+                    let row = (v * 7.0).floor();
+                    let y = v * 7.0 - row + 0.10 * (TAU * (u + 0.13 * row)).sin();
+                    let y = y - y.floor();
+                    let x = u * 2.0 + 0.5 * row.rem_euclid(2.0) + 0.1 * lot(row as usize, 53);
+                    let seam = (x - x.round()).abs();
+                    let over = smooth(0.0, 0.16, y) * (0.50 + 0.45 * y);
+                    over * (0.45 + 0.55 * smooth(0.0, 0.03, seam))
+                }
                 Hide::Horn => {
                     let k = (u * 22.0).floor();
                     let f = u * 22.0 - k;
@@ -1086,21 +1115,21 @@ pub fn picture(hide: Hide) -> Vec<Vec3> {
     // change the colour of what wears it.
     let mean = small.iter().sum::<Vec3>() / small.len() as f32;
     small.iter_mut().for_each(|c| *c /= mean);
-    few(&mut small);
+    few(&mut small, INKS);
     small
 }
 
-/// Brings a picture down to `INKS` colours: each spot takes the nearest, and
+/// Brings a picture down to so many colours: each spot takes the nearest, and
 /// each colour moves to the middle of the spots that took it, until they
 /// rest. No dots are mixed in between.
-fn few(picture: &mut [Vec3]) {
+fn few(picture: &mut [Vec3], many: usize) {
     let mut by_light: Vec<Vec3> = picture.to_vec();
     by_light.sort_by(|a, b| a.element_sum().total_cmp(&b.element_sum()));
-    let mut inks: Vec<Vec3> = (0..INKS)
-        .map(|k| by_light[(2 * k + 1) * by_light.len() / (2 * INKS)])
+    let mut inks: Vec<Vec3> = (0..many)
+        .map(|k| by_light[(2 * k + 1) * by_light.len() / (2 * many)])
         .collect();
     let nearest = |inks: &[Vec3], c: Vec3| {
-        (0..INKS)
+        (0..many)
             .min_by(|a, b| {
                 let far = |k: usize| inks[k].distance_squared(c);
                 far(*a).total_cmp(&far(*b))
@@ -1108,15 +1137,15 @@ fn few(picture: &mut [Vec3]) {
             .expect("an ink")
     };
     for _ in 0..12 {
-        let mut sums = [(Vec3::ZERO, 0.0f32); INKS];
+        let mut sums = vec![(Vec3::ZERO, 0.0f32); many];
         for c in picture.iter() {
             let k = nearest(&inks, *c);
             sums[k].0 += *c;
             sums[k].1 += 1.0;
         }
-        for (ink, (sum, many)) in inks.iter_mut().zip(sums) {
-            if many > 0.0 {
-                *ink = sum / many;
+        for (ink, (sum, n)) in inks.iter_mut().zip(sums) {
+            if n > 0.0 {
+                *ink = sum / n;
             }
         }
     }
@@ -1229,12 +1258,17 @@ pub fn marks(seed: u64) -> Vec<f32> {
 mod tests {
     use super::*;
 
-    /// The beast is whole numbers, stands on the ground, and is no dearer
+    /// A beast is whole numbers, stands on the ground, and is no dearer
     /// than a few creatures of the sea.
     #[test]
     fn it_stands() {
-        for (crunched, most) in [(false, 6500), (true, 2900)] {
-            let b = Beast::horned_monitor(crunched);
+        for (crunched, most, make) in [
+            (false, 6500, Beast::horned_monitor as fn(bool) -> Beast),
+            (true, 2900, Beast::horned_monitor),
+            (false, 6500, Beast::upright_monitor),
+            (true, 3200, Beast::upright_monitor),
+        ] {
+            let b = make(crunched);
             assert!(
                 b.corners
                     .iter()
@@ -1246,6 +1280,35 @@ mod tests {
             println!("{many} triangles, lowest at {low:.3} m");
             assert!(low.abs() < 0.12 && many < most);
         }
+    }
+
+    /// A painted skin lies over every face, is the same each time, and keeps
+    /// to the darker half.
+    #[test]
+    fn a_skin_covers_it() {
+        let b = Beast::upright_monitor(true);
+        let skin = b.painted(0.050);
+        assert_eq!(skin.dots, b.painted(0.050).dots);
+        assert_eq!(skin.at.len(), b.triangles.len() / 3);
+        let side = SKIN as f32;
+        assert!(
+            skin.at
+                .iter()
+                .flatten()
+                .all(|p| p.min_element() >= 0.0 && p.max_element() <= side)
+        );
+        let used: Vec<f32> = skin
+            .dots
+            .iter()
+            .filter(|c| **c != Vec3::ZERO)
+            .map(|c| c.dot(Vec3::new(0.3, 0.59, 0.11)))
+            .collect();
+        let mean = used.iter().sum::<f32>() / used.len() as f32;
+        println!(
+            "{:.0}% of the skin is used, mean light {mean:.3}",
+            100.0 * used.len() as f32 / skin.dots.len() as f32
+        );
+        assert!(used.len() * 2 > skin.dots.len() && (0.01..0.25).contains(&mean));
     }
 
     /// A picture has few colours, and none of it changes what it lies on.
