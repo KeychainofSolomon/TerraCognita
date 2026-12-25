@@ -23,6 +23,9 @@ CONTROLS
   M                         a rock of the belt falls: it strikes 40 km east of
                             you within a minute and digs a crater. Its flight
                             is not drawn yet; go and look at the ground
+  B                         the way to this world's gate; pressed again, you are
+                            taken to it. Its mouth is not drawn yet: a level
+                            round floor marks the place
   L                         next look: eight art directions for colour and light
   K                         small picture: five styles in turn, then off. The
                             program starts with the first, "Soft, 2005"

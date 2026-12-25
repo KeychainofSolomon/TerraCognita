@@ -16,6 +16,7 @@ pub mod field;
 pub mod flora;
 pub mod flowing;
 pub mod flows;
+pub mod gate;
 pub mod gravity;
 pub mod ground;
 pub mod heavens;

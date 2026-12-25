@@ -864,6 +864,65 @@ impl PlanetWorld {
         self.planet.live().advance(&self.planet, 0)
     }
 
+    /// The way to this body's gate from where the watcher stands; and,
+    /// if `go` is set, the watcher set down twelve metres short of it,
+    /// looking along the line through it. Every world and every moon
+    /// that can be stood on has one gate; the world's and the moon's
+    /// lead to each other. Nothing of the mouth is drawn yet: the level
+    /// round floor in the ground marks the place.
+    pub fn gate_watch(&self, pos: WorldPos, go: bool) -> (Option<Camera>, String) {
+        let site = *self.planet.gate();
+        let (far, bearing) = site.from(pos.0.normalize(), self.planet.radius);
+        let leads = match self.moon {
+            None => "the gate on the moon".to_string(),
+            Some(_) => "the gate on the world".to_string(),
+        };
+        if !go && far > 30.0 {
+            const WINDS: [&str; 8] = [
+                "north",
+                "north-east",
+                "east",
+                "south-east",
+                "south",
+                "south-west",
+                "west",
+                "north-west",
+            ];
+            let wind = WINDS[((bearing + 22.5) / 45.0) as usize % 8];
+            let how_far = if far >= 10_000.0 {
+                format!("{:.0} km", far / 1000.0)
+            } else if far >= 1000.0 {
+                format!("{:.1} km", far / 1000.0)
+            } else {
+                format!("{far:.0} m")
+            };
+            return (
+                None,
+                format!(
+                    "The gate lies {how_far} to the {wind} ({bearing:.0} degrees). It leads to {leads}. Press B again to be taken there"
+                ),
+            );
+        }
+        let frame = LocalFrame::on_sphere(site.up, self.planet.radius);
+        // The line through runs north; stand to the south, looking north.
+        let camera = Camera::new(
+            &frame,
+            frame.at(0.0, -12.0, site.floor + EYE_HEIGHT),
+            0.0,
+            0.0,
+            5.0,
+        );
+        (
+            Some(camera),
+            format!(
+                "The gate's floor: level ground {:.0} m across. The mouth, {:.1} m wide, would hang {:.1} m above its middle; it is not drawn yet. It leads to {leads}",
+                tc_worldgen::gate::stand::FLOOR * 2.0,
+                site.gate.mouth * 2.0,
+                site.middle()
+            ),
+        )
+    }
+
     /// Something in play brings a rock of the belt down: one of its
     /// unlisted rocks, 300 m across, to strike 40 km east of where the
     /// watcher stands, as slowly and at as shallow a slant as the belt
