@@ -8,7 +8,7 @@
 use egui::{ComboBox, RichText, Sense, Slider, TextureHandle};
 use glam::DVec3;
 use tc_worldgen::built::{
-    Body, Building, Crown, Family, Form, Gallery, Kind, Opening, Shape, Solid, Stands, Stuff,
+    Body, Building, Crown, Family, Form, Gallery, Kind, Made, Opening, Shape, Solid, Stands, Stuff,
     Style, Top,
 };
 
@@ -27,6 +27,8 @@ struct Piece {
     dark: f32,
     /// How far plants have taken it.
     grown: f32,
+    /// How much of the ancient builders' skin is gone.
+    bared: f32,
 }
 
 /// A number from 0 to 1 for a pair of whole numbers.
@@ -56,6 +58,114 @@ fn of_these(colours: &[[f32; 3]], pick: f32) -> [f32; 3] {
     let at = pick.clamp(0.0, 0.999) * (colours.len() - 1) as f32;
     let (i, t) = (at as usize, at.fract());
     [0, 1, 2].map(|k| colours[i][k] + (colours[i + 1][k] - colours[i][k]) * t)
+}
+
+/// The ancient builders' stone: dark, in great plates grown together, worn
+/// pale and rusty at their edges. Some plates carry a labyrinth in relief,
+/// some upright flutes; most are plain.
+fn dark_stone(s: f64, v: f64, high: f64) -> ([f32; 3], f32) {
+    let (long, tall) = (2.6, 2.1);
+    let row = (v / tall).floor();
+    let along = s / long + 0.37 * (row as i64).rem_euclid(3) as f64;
+    let (x, y) = (along - along.floor(), v / tall - row);
+    let plate = chance(along.floor() as i64 * 5 + 3, row as i64 * 7 + 1);
+    // Metres from the nearest edge of the plate; the edges waver.
+    let waver = 0.05 * f64::from(drifting(s * 1.7, v * 1.7) - 0.5);
+    let from_edge = ((0.5 - (x - 0.5).abs()) * long).min((0.5 - (y - 0.5).abs()) * tall) + waver;
+    let mut stands = ((from_edge / 0.09).clamp(0.0, 1.0) as f32).sqrt();
+    let panel = from_edge > 0.3;
+    if panel && plate > 0.78 {
+        // A labyrinth: in each small square two quarter rounds, turned one
+        // way or the other, join up with their neighbours' into walls.
+        let size = 0.27;
+        let (i, j) = ((s / size).floor(), (v / size).floor());
+        let (mut a, b) = (s / size - i, v / size - j);
+        if chance(i as i64 * 3 + 11, j as i64 * 13 + 5) > 0.5 {
+            a = 1.0 - a;
+        }
+        let near = (a.hypot(b) - 0.5)
+            .abs()
+            .min((1.0 - a).hypot(1.0 - b) - 0.5)
+            .abs();
+        stands *= 1.0 - 0.75 * (1.0 - ((near - 0.13) / 0.08).clamp(0.0, 1.0) as f32);
+    } else if panel && plate < 0.16 {
+        let flute = (s / 0.34).rem_euclid(1.0) - 0.5;
+        stands *= 0.35 + 0.65 * ((flute.abs() - 0.1) / 0.12).clamp(0.0, 1.0) as f32;
+    }
+    let grain = 0.5 * drifting(s * 1.1, v * 1.1)
+        + 0.3 * drifting(s * 4.0 + 7.0, v * 4.0)
+        + 0.2 * drifting(s * 17.0, v * 17.0);
+    let own = of_these(
+        &[
+            [0.25, 0.24, 0.235],
+            [0.36, 0.335, 0.315],
+            [0.47, 0.43, 0.39],
+        ],
+        0.75 * grain + 0.25 * plate,
+    );
+    // Rust in patches, dust where an edge is worn, damp at the foot.
+    let rust = ((drifting(s * 0.55 + 40.0, v * 0.55) + 0.3 * drifting(s * 3.1, v * 3.1) - 0.78)
+        / 0.25)
+        .clamp(0.0, 1.0);
+    let worn = (1.0 - ((from_edge - 0.09) / 0.12).abs().min(1.0)) as f32
+        * drifting(s * 2.3, v * 2.3 + 60.0);
+    let damp = (1.0 - high / 1.6).clamp(0.0, 1.0) as f32;
+    let toward =
+        |rgb: [f32; 3], to: [f32; 3], by: f32| [0, 1, 2].map(|k| rgb[k] + (to[k] - rgb[k]) * by);
+    let rgb = toward(own, [0.47, 0.30, 0.19], 0.32 * rust);
+    let rgb = toward(rgb, [0.68, 0.61, 0.53], 0.5 * worn);
+    (
+        toward(rgb, [0.14, 0.145, 0.13], 0.4 * damp),
+        stands * (0.85 + 0.15 * grain),
+    )
+}
+
+/// The ancient builders' frame: black crystal in long facets, each tilted
+/// its own way. Most are black; a few throw back sea-green, violet or rose.
+fn black_crystal(s: f64, v: f64) -> ([f32; 3], f32) {
+    // Which of the scattered seeds is nearest, upright cells being longer.
+    let (x, y) = (s / 0.30, v / 0.85);
+    let (mut best, mut second) = ((f64::MAX, 0i64, 0i64), f64::MAX);
+    for j in -1..=1 {
+        for i in -1..=1 {
+            let (a, b) = (x.floor() as i64 + i, y.floor() as i64 + j);
+            let (cx, cy) = (
+                a as f64 + 0.15 + 0.7 * f64::from(chance(a * 3, b * 5 + 1)),
+                b as f64 + 0.15 + 0.7 * f64::from(chance(a * 7 + 2, b * 11)),
+            );
+            let d = (x - cx).hypot(y - cy);
+            if d < best.0 {
+                second = best.0;
+                best = (d, a, b);
+            } else if d < second {
+                second = d;
+            }
+        }
+    }
+    let (_, a, b) = best;
+    let edge = ((second - best.0) / 0.09).clamp(0.0, 1.0) as f32;
+    let tilt = (
+        chance(a * 13 + 4, b * 3) - 0.5,
+        chance(a * 5, b * 17 + 9) - 0.5,
+    );
+    let slope = 0.5 + tilt.0 * (x - a as f64 - 0.5) as f32 + tilt.1 * (y - b as f64 - 0.5) as f32;
+    let shine = chance(a * 19 + 1, b * 23 + 7);
+    let colour = of_these(
+        &[
+            [0.16, 0.62, 0.62],
+            [0.30, 0.34, 0.72],
+            [0.52, 0.26, 0.66],
+            [0.74, 0.40, 0.52],
+        ],
+        chance(a * 29, b * 31 + 3),
+    );
+    let lit = if shine > 0.78 {
+        0.30 + 0.85 * slope.clamp(0.0, 1.0)
+    } else {
+        0.16 * shine
+    };
+    let rgb = [0, 1, 2].map(|k| 0.055 + colour[k] * lit + 0.16 * (1.0 - edge));
+    (rgb, slope.clamp(0.0, 1.0))
 }
 
 /// What a place on a face is like: its own colour, and how far it stands
@@ -107,6 +217,8 @@ fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
                 stands,
             )
         }
+        Paint::Of(Stuff::Skin) => dark_stone(s, v, high),
+        Paint::Of(Stuff::Diamond) => black_crystal(s, v),
         Paint::Of(Stuff::Brick) => {
             let (long, tall, joint) = (0.24, 0.075, 0.014);
             let r = (v / tall).floor() as i64;
@@ -361,8 +473,20 @@ fn painted(
     at: DVec3,
     normal: DVec3,
     grown: f32,
+    bared: f32,
     lit: &dyn Fn(DVec3) -> [f32; 3],
 ) -> Option<[f32; 3]> {
+    // Where the ancient builders' skin is gone one sees past it; round the
+    // wound it is dead and grey, and at its very rim new stone grows.
+    let wound = if bared > 0.0 && paint == Paint::Of(Stuff::Skin) {
+        let by = tc_worldgen::built::lost(at, f64::from(bared));
+        if by > 0.0 {
+            return None;
+        }
+        -by as f32
+    } else {
+        1.0
+    };
     // Across the face and up it, in metres.
     let steep = (1.0 - normal.y * normal.y).sqrt();
     let (across, up) = if normal.y.abs() < 0.95 {
@@ -400,6 +524,16 @@ fn painted(
         Some(moss) => grown_over(s, v, moss),
         None => surface(paint, s, v, at.y)?,
     };
+    let own = if wound < 0.05 {
+        let fresh = (1.0 - wound / 0.016).clamp(0.0, 1.0);
+        let dead = (1.0 - wound / 0.05) * drifting(s * 9.0, v * 9.0);
+        [0, 1, 2].map(|k| {
+            let grey = own[k] + ([0.30, 0.29, 0.29][k] - own[k]) * 0.7 * dead;
+            grey + ([0.80, 0.73, 0.62][k] - grey) * fresh
+        })
+    } else {
+        own
+    };
     // How deep each pattern is cut, in metres.
     let deep = match paint {
         _ if green.is_some() => 0.04,
@@ -410,6 +544,8 @@ fn painted(
         Paint::Of(Stuff::Stone | Stuff::Slate | Stuff::Timber | Stuff::Lattice) => 0.015,
         Paint::Of(Stuff::Brick) => 0.008,
         Paint::Of(Stuff::Plaster) => 0.02,
+        Paint::Of(Stuff::Skin) => 0.05,
+        Paint::Of(Stuff::Diamond) => 0.05,
         _ => 0.0,
     };
     let turned = if deep > 0.0 {
@@ -463,6 +599,7 @@ fn figure(at: DVec3, tall: f64, out: &mut Vec<Piece>) {
         paint: Paint::Figure,
         dark: 0.0,
         grown: 0.0,
+        bared: 0.0,
     }));
 }
 
@@ -493,6 +630,7 @@ pub fn picture(
             paint: Paint::Of(f.stuff),
             dark: f.dark,
             grown: f.grown,
+            bared: f.bared,
         })
         .collect();
     // The figure stands before the first way in, a step aside.
@@ -535,6 +673,7 @@ pub fn picture(
                     paint: Paint::Ground,
                     dark: 0.0,
                     grown: 0.0,
+                    bared: 0.0,
                 });
             }
         }
@@ -640,7 +779,8 @@ pub fn picture(
                 }
                 let at =
                     (piece.corners[0] * a + piece.corners[1] * b + piece.corners[2] * d) * depth;
-                let Some(seen) = painted(piece.paint, at, normal, piece.grown, &light) else {
+                let Some(seen) = painted(piece.paint, at, normal, piece.grown, piece.bared, &light)
+                else {
                     continue;
                 };
                 nearest[y * w + x] = depth as f32;
@@ -855,6 +995,26 @@ impl BuildLab {
             self.body = 0;
         }
         ui.separator();
+        ui.label("the ancient builders' own pieces:");
+        ui.horizontal_wrapped(|ui| {
+            for (name, piece) in Building::builders_pieces() {
+                if ui.button(name).clicked() {
+                    self.building = piece;
+                    self.body = 0;
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            for (name, by) in [
+                ("undamaged", 0.0),
+                ("partly bared", 0.5),
+                ("bare frame", 1.0),
+            ] {
+                if ui.button(name).clicked() {
+                    self.building = self.building.clone().laid_bare(by);
+                }
+            }
+        });
         ui.horizontal(|ui| {
             ui.add(Slider::new(&mut self.ruin, 0.0..=1.0).text("how far come down"));
             if ui.button("Let it fall to ruin").clicked() {
@@ -951,6 +1111,18 @@ impl BuildLab {
                         b.high
                     )
                 }
+                Solid::Stepped { wide }
+                | Solid::Star { wide }
+                | Solid::Lobed { wide, .. }
+                | Solid::Soft { wide, .. }
+                | Solid::Broached { wide } => {
+                    format!(
+                        "{}: {} {wide:.1}, {:.1} high",
+                        i + 1,
+                        b.solid.name(),
+                        b.high
+                    )
+                }
             };
             ui.selectable_value(&mut self.body, i, what);
         }
@@ -1000,9 +1172,19 @@ impl BuildLab {
                 | Solid::Oval { wide, .. }
                 | Solid::Stadium { wide, .. }
                 | Solid::Half { wide }
+                | Solid::Stepped { wide }
+                | Solid::Star { wide }
+                | Solid::Lobed { wide, .. }
+                | Solid::Soft { wide, .. }
+                | Solid::Broached { wide }
                 | Solid::Arc { wide, .. } => wide,
             };
-            let kinds: [(&str, Solid); 7] = [
+            let kinds: [(&str, Solid); 12] = [
+                ("folded square", Solid::Stepped { wide }),
+                ("star", Solid::Star { wide }),
+                ("bows", Solid::Lobed { wide, lobes: 6 }),
+                ("soft box", Solid::Soft { wide, deep: wide }),
+                ("square to eight", Solid::Broached { wide }),
                 ("box", Solid::Box { wide, deep: wide }),
                 ("round", Solid::Round { wide }),
                 ("many-sided", Solid::Sided { wide, sides: 6 }),
@@ -1040,11 +1222,20 @@ impl BuildLab {
         match &mut b.solid {
             Solid::Box { wide, deep }
             | Solid::Oval { wide, deep }
+            | Solid::Soft { wide, deep }
             | Solid::Stadium { wide, deep } => {
                 ui.add(Slider::new(wide, 0.8..=40.0).text("wide, m"));
                 ui.add(Slider::new(deep, 0.8..=40.0).text("deep, m"));
             }
-            Solid::Round { wide } | Solid::Half { wide } => {
+            Solid::Lobed { wide, lobes } => {
+                ui.add(Slider::new(wide, 0.8..=40.0).text("wide, m"));
+                ui.add(Slider::new(lobes, 3..=12).text("bows"));
+            }
+            Solid::Round { wide }
+            | Solid::Half { wide }
+            | Solid::Stepped { wide }
+            | Solid::Star { wide }
+            | Solid::Broached { wide } => {
                 ui.add(Slider::new(wide, 0.8..=40.0).text("wide, m"));
             }
             Solid::Sided { wide, sides } => {
@@ -1073,6 +1264,25 @@ impl BuildLab {
                 ui.selectable_value(&mut b.gallery, g, g.name());
             }
         });
+        ui.add(Slider::new(&mut b.fins, 0..=16).text("buttresses"));
+        if b.wall == Stuff::Skin {
+            ui.add(Slider::new(&mut b.bared, 0.0..=1.0).text("skin gone, frame bared"));
+        }
+        ComboBox::new("made", "what it is")
+            .selected_text(b.made.name())
+            .show_ui(ui, |ui| {
+                for m in Made::ALL {
+                    ui.selectable_value(&mut b.made, m, m.name());
+                }
+            });
+        ComboBox::new("skirt", "a skirt of roof round it")
+            .selected_text(b.skirt.map_or("none", Stuff::name))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut b.skirt, None, "none");
+                for s in Stuff::ALL.into_iter().filter(|s| s.sheds_from().is_some()) {
+                    ui.selectable_value(&mut b.skirt, Some(s), s.name());
+                }
+            });
         ui.checkbox(&mut b.columns, "Columns in place of its wall");
         ui.add(Slider::new(&mut b.place[0], -20.0..=20.0).text("to the right, m"));
         ui.add(Slider::new(&mut b.place[1], -20.0..=20.0).text("to the front, m"));

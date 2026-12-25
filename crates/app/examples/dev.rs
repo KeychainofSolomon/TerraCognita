@@ -22,6 +22,8 @@ dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
 dev sprung [N] [--seed S] [--out FILE.png]  N buildings put together by chance, from seed S on
 dev styles [--family NAME] [--only STYLE] [--turn DEG] [--ruin 0..1] [--stacked] [--seed S] [--out FILE.png]  the ways of building, a row each, and their sets of parts
 dev stacked GROUND [STOREY ...] ROOF [--seed S] [--out FILE.png]  one building of segments, each the name of a way
+dev fusion [--out FILE.png]  the shapes of the fusion set, a row for each tier: ground plans, storeys, roofs
+dev builders [--close] [--turn DEG] [--out FILE.png]  the ancient builders' own pieces: whole, partly bared, bare frame
 dev stuffs [--out NAME]                     every stuff close by, as a wall and as a roof
 dev parts [--out NAME]                      every wall profile, crown and opening, each on a plain body
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
@@ -184,6 +186,151 @@ fn main() {
             );
             print!("{}", building.told());
             sheet_of(&[building], &[28.0, 208.0], &out, 1.8);
+        }
+        (Some("builders"), _) => {
+            // The ancient builders' own pieces, a row each: undamaged,
+            // partly bared twice, and the bare frame.
+            use tc_worldgen::built::Building;
+            let out = after("--out").unwrap_or_else(|| "builders.png".into());
+            let turn: f32 = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(30.0);
+            let (w, h) = (400usize, 340usize);
+            let mut pieces = Building::builders_pieces();
+            if std::env::args().any(|a| a == "--close") {
+                // A piece of wall close by, for the look of the stuffs.
+                use tc_worldgen::built::{Body, Solid, Stuff};
+                let wall = |wide: f64, deep: f64, high: f64| Building {
+                    bodies: vec![Body {
+                        wall: Stuff::Skin,
+                        roof: Stuff::Skin,
+                        ..Body::new(Solid::Box { wide, deep }, high)
+                    }],
+                };
+                pieces = vec![
+                    ("wall", wall(7.0, 2.0, 5.2)),
+                    ("corner", wall(4.0, 4.0, 4.4)),
+                ];
+            }
+            let mut sheet = vec![255u8; 4 * w * pieces.len() * h * 4];
+            for (row, (name, piece)) in pieces.iter().enumerate() {
+                println!("{name}");
+                for (col, by) in [0.0, 0.35, 0.7, 1.0].into_iter().enumerate() {
+                    let one = piece.clone().laid_bare(by);
+                    let one = terracognita::build_lab::picture(&one, turn, 10.0, 1.9, (w, h), true);
+                    for y in 0..h {
+                        let to = ((row * h + y) * 4 * w + col * w) * 4;
+                        sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                    }
+                }
+            }
+            save(&out, (4 * w as u32, (pieces.len() * h) as u32), &sheet);
+        }
+        (Some("fusion"), _) => {
+            // The fusion set's own shapes: ground plans, storeys and roofs,
+            // a row for each tier.
+            use tc_worldgen::built::*;
+            let out = after("--out").unwrap_or_else(|| "fusion.png".into());
+            let with = |solid, high, wall, kind| {
+                let mut b = Body {
+                    wall,
+                    ..Body::new(solid, high)
+                };
+                let sides: Vec<usize> = (0..b.sides()).filter(|&s| b.bears(s)).collect();
+                for side in sides {
+                    b.openings.push(Opening {
+                        kind,
+                        side,
+                        along: 0.5,
+                        wide: 0.9,
+                        high: 2.0,
+                        sill: 0.0,
+                    });
+                }
+                b
+            };
+            let (stone, brick, clay, frame) =
+                (Stuff::Stone, Stuff::Brick, Stuff::Plaster, Stuff::Framed);
+            let mut all = vec![
+                with(Solid::Stepped { wide: 7.0 }, 3.6, stone, Kind::Ogee),
+                with(Solid::Star { wide: 8.0 }, 3.6, clay, Kind::Foiled),
+                with(
+                    Solid::Lobed {
+                        wide: 7.5,
+                        lobes: 6,
+                    },
+                    3.6,
+                    brick,
+                    Kind::Ogee,
+                ),
+                with(
+                    Solid::Soft {
+                        wide: 7.0,
+                        deep: 6.0,
+                    },
+                    3.6,
+                    clay,
+                    Kind::Foiled,
+                ),
+                with(Solid::Broached { wide: 6.0 }, 4.4, stone, Kind::Ogee),
+                with(Solid::Broached { wide: 6.0 }, 4.4, frame, Kind::Foiled),
+                with(
+                    Solid::Lobed {
+                        wide: 6.0,
+                        lobes: 8,
+                    },
+                    3.6,
+                    stone,
+                    Kind::Foiled,
+                ),
+                with(Solid::Stepped { wide: 6.0 }, 4.4, frame, Kind::Ogee),
+            ];
+            all[7].skirt = Some(Stuff::Tile);
+            for (solid, crown, roof) in [
+                (Solid::Stepped { wide: 6.0 }, Crown::Budded, stone),
+                (
+                    Solid::Soft {
+                        wide: 6.0,
+                        deep: 6.0,
+                    },
+                    Crown::Swept,
+                    Stuff::Slate,
+                ),
+                (
+                    Solid::Box {
+                        wide: 6.0,
+                        deep: 6.0,
+                    },
+                    Crown::Capped,
+                    Stuff::Thatch,
+                ),
+                (
+                    Solid::Lobed {
+                        wide: 6.0,
+                        lobes: 8,
+                    },
+                    Crown::Swept,
+                    Stuff::Copper,
+                ),
+            ] {
+                all.push(Body {
+                    top: Top::Raised { crown, pitch: 50.0 },
+                    roof,
+                    ..Body::new(solid, 1.2)
+                });
+            }
+            let (w, h) = (400usize, 340usize);
+            let mut sheet = vec![255u8; 4 * w * 3 * h * 4];
+            for (i, body) in all.into_iter().enumerate() {
+                let one = Building { bodies: vec![body] };
+                for fault in one.faults() {
+                    println!("{fault}");
+                }
+                let one = terracognita::build_lab::picture(&one, 30.0, 24.0, 1.8, (w, h), true);
+                for y in 0..h {
+                    let to = ((i / 4 * h + y) * 4 * w + i % 4 * w) * 4;
+                    sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                }
+            }
+            save(&out, (4 * w as u32, 3 * h as u32), &sheet);
         }
         (Some("sprung"), _) => {
             // Buildings put together by chance, one for each seed from

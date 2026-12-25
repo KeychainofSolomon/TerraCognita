@@ -2,6 +2,46 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Buildings: the ancient builders' set, and a fusion set with shapes of its own (25 December 2026, on `volcanism`)
+
+The owner asked for two new sets: the ancient builders', and a fusion of
+the sets there were, with new shapes at every tier that take from each
+way that suits that tier.
+
+- `Style::Builder` (family ancient). Two stuffs: `skin`, dark stone grown
+  in great plates, and `diamond`, the black frame. Colossal masses
+  leaning in, on buttresses (`fins=`), edges of stacked slabs (gallery
+  `slabs`). `made=` gives their own pieces: `crystals`, `ring`, `ribs`,
+  `span`. `bared=` takes the skin away, from 0 (undamaged) to 1 (the bare
+  frame); `Building::laid_bare`, `Building::builders_pieces`.
+  `world-theory.md` now says dark stone, by the owner's word.
+- `Style::Fusion` (family crossroads). Outlines `stepped`, `star`,
+  `lobed`, `soft`, `broached` (square at its foot, eight equal sides at
+  its top); roofs `budded`, `swept`, `capped`; openings `ogee`, `foiled`;
+  `skirt=STUFF`, a narrow sloping roof round a body under its top. One
+  shape of arch and one roofing stuff to a building.
+- Rule: a skirt may not hang before a way in (a fault).
+- Lab: the new outlines, their sliders, the skirt. Dev tool: `dev fusion`
+  draws the fusion shapes, a row for each tier.
+- Which way lends what, and the sources: `docs/research/buildings-from-parts.md`.
+
+### As made, and what was checked
+
+- The segment test now runs every mix of fifteen ways: no rule broken.
+- Test `a_broached_storey_is_square_below_and_eight_sided_above_and_every_outline_runs_round`.
+- The sight-line test takes in the new outlines and openings. It found
+  that a doorway in a tightly bent wall fell apart at its back; its recess
+  now goes straight in.
+- Test `the_builders_pieces_lose_their_skin_and_show_the_frame`: whole,
+  no black shows; bare, no stone is left; in between, less and less.
+- Not done: the builders' cities as places (one body grown out of the
+  next, streets, the ways they fail told in `world-theory.md`, which of the
+  three states a place calls for). Collision follows the skin's pieces,
+  some 0.9 m across, so at a wound's rim it may stop one where the
+  picture already shows a gap. Stilt posts are not in
+  the fusion set: its ground storeys are heavy. The lab's new controls
+  were not clicked here.
+
 ## Buildings of segments; ruins; three restored ways (25 December 2026, on `volcanism`)
 
 The owner's rule: a building of two storeys or more has each storey above

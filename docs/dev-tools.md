@@ -92,6 +92,8 @@ cargo run --release -p terracognita --example dev -- styles --family northern   
 cargo run --release -p terracognita --example dev -- styles --only belfry --stacked      one way from segments, with no, one, two and three storeys
 cargo run --release -p terracognita --example dev -- styles --family northern --ruin 0.45  the same as ruins
 cargo run --release -p terracognita --example dev -- stacked keep framed marsh           a keep's ground storey, a framed storey on it, a marsh roof
+cargo run --release -p terracognita --example dev -- fusion                          the shapes of the fusion set: ground plans, storeys, roofs
+cargo run --release -p terracognita --example dev -- builders                        the ancient builders' pieces, whole to bare; --close for the look of their stone and crystal
 ```
 
 Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.
