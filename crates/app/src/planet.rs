@@ -113,6 +113,9 @@ pub struct PlanetWorld {
     /// The ash last worked out, with the place and the moment it was for:
     /// it changes slowly, and going back through past eruptions costs.
     ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
+    /// The past weather last worked out, and the moment it was for.
+    #[allow(clippy::type_complexity)]
+    past_kept: std::cell::RefCell<Option<(f64, std::sync::Arc<Vec<tc_render::PastView>>)>>,
     /// Held for as long as this world is: the thread that steps the lava
     /// ends when it is let go.
     lava_runs: std::sync::Arc<()>,
@@ -438,6 +441,7 @@ impl PlanetWorld {
             drifts: [DVec3::ZERO; 3],
             drifted: f64::NAN,
             ash_kept: std::cell::Cell::new(None),
+            past_kept: std::cell::RefCell::new(None),
             slots: HashMap::new(),
             plan: Plan::default(),
             lamp: true,
@@ -759,6 +763,7 @@ impl PlanetWorld {
         self.waves = WaveField::new(seed, self.gravity);
         self.swimming.take();
         self.ash_kept.set(None);
+        self.past_kept.take();
         // The weather is this planet's: its seed, and what lies under it.
         self.weather = Weather::new(weather::Settings {
             seed,
@@ -1401,6 +1406,7 @@ impl PlanetWorld {
     /// The weather now, for drawing.
     fn weather_view(&self, lift: f32) -> tc_render::WeatherView {
         let r = self.planet.radius;
+        let (past, past_clock) = self.past_weather();
         tc_render::WeatherView {
             clock: self.clock,
             seed: self.planet.seed,
@@ -1409,22 +1415,56 @@ impl PlanetWorld {
             cloudiness: self.clouds,
             lift,
             drifts: self.drifts.map(|d| d.as_vec3()),
-            storms: self
-                .weather
-                .storms(self.clock)
-                .iter()
-                .take(tc_render::MAX_STORMS)
-                .map(|s| tc_render::StormView {
-                    center: s.center.as_vec3(),
-                    radius: (s.radius / r) as f32,
-                    strength: s.strength as f32,
-                    turn: s.turn as f32,
-                    age_days: (s.age / 86_400.0) as f32,
-                    eye: s.kind == StormKind::Tropical,
-                    wind: s.wind as f32,
-                })
-                .collect(),
+            storms: self.storm_views(self.clock),
+            past,
+            past_clock,
         }
+    }
+
+    /// The storms of a moment, for drawing.
+    fn storm_views(&self, clock: f64) -> Vec<tc_render::StormView> {
+        let r = self.planet.radius;
+        self.weather
+            .storms(clock)
+            .iter()
+            .take(tc_render::MAX_STORMS)
+            .map(|s| tc_render::StormView {
+                center: s.center.as_vec3(),
+                radius: (s.radius / r) as f32,
+                strength: s.strength as f32,
+                turn: s.turn as f32,
+                age_days: (s.age / 86_400.0) as f32,
+                eye: s.kind == StormKind::Tropical,
+                wind: s.wind as f32,
+            })
+            .collect()
+    }
+
+    /// The storms as they stood at the past moments from which the map of
+    /// what has fallen is drawn (`lingers::PAST`), and the moment they were
+    /// worked out for. They are kept for a quarter hour of the world's time:
+    /// what fell over hours and days does not change sooner.
+    fn past_weather(&self) -> (std::sync::Arc<Vec<tc_render::PastView>>, f64) {
+        if let Some((clock, past)) = &*self.past_kept.borrow()
+            && (self.clock - clock).abs() < 900.0
+        {
+            return (past.clone(), *clock);
+        }
+        use tc_worldgen::lingers::{PAST, past_share};
+        let past = std::sync::Arc::new(
+            PAST.iter()
+                .map(|&(ago, stands_for)| {
+                    let clock = self.clock - ago * 3600.0;
+                    tc_render::PastView {
+                        clock,
+                        share: past_share(ago, stands_for).map(|s| s as f32),
+                        storms: self.storm_views(clock),
+                    }
+                })
+                .collect::<Vec<_>>(),
+        );
+        *self.past_kept.borrow_mut() = Some((self.clock, past.clone()));
+        (past, self.clock)
     }
 
     /// Wind at a place, and the nearest storm, in words.

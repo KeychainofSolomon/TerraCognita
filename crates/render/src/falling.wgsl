@@ -33,6 +33,78 @@ fn snowy() -> f32 {
     return 1.0 - smoothstep(-0.5, 2.0, g.fall.z);
 }
 
+// ---- What has fallen stays.
+//
+// Ground is not dry the moment a shower has passed, nor snow gone when it
+// stops falling. The map of what has fallen answers one question four
+// times over: of all that fell here, how much would be left now if it went
+// in so many hours (`LASTS`)? How many hours it takes here follows from
+// what takes it: warmth, wind and sun dry the wet, and thaw melts the snow.
+// The numbers are those of `lingers.rs`, and a test there holds the two
+// together.
+
+// Hours to dry at ten degrees in still air under cloud; the degrees that
+// halve it; the wind in m/s that halves it; the share full sun takes off.
+const DRIES = vec4f(12.0, 10.0, 4.0, 0.6);
+// Hours to melt at one degree; hours that snow lies in frost.
+const MELTS = vec2f(48.0, 960.0);
+// Hours of hard rain that wet the ground through, and of hard snow that
+// cover it.
+const SOAKS = vec2f(0.5, 3.0);
+// The four numbers of hours that the map answers for.
+const LASTS = vec4f(1.5, 6.0, 30.0, 300.0);
+
+fn dries_in(warmth: f32, wind: f32, sun: f32) -> f32 {
+    if (warmth <= 0.0) { return MELTS.y; }
+    return DRIES.x * exp2(-(warmth - DRIES.y) / DRIES.y) / (1.0 + max(wind, 0.0) / DRIES.z)
+        * (1.0 - DRIES.w * clamp(sun, 0.0, 1.0));
+}
+
+fn melts_in(warmth: f32) -> f32 {
+    if (warmth <= 0.0) { return MELTS.y; }
+    return min(MELTS.x / warmth, MELTS.y);
+}
+
+// Hours of hard fall that are left of all that fell, if it goes in `lasts`
+// hours: read between the map's four answers.
+fn left_of(past: vec4f, lasts: f32) -> f32 {
+    var share = past.x;
+    if (lasts > LASTS.z) {
+        share = mix(past.z, past.w, clamp(log(lasts / LASTS.z) / log(LASTS.w / LASTS.z), 0.0, 1.0));
+    } else if (lasts > LASTS.y) {
+        share = mix(past.y, past.z, log(lasts / LASTS.y) / log(LASTS.z / LASTS.y));
+    } else if (lasts > LASTS.x) {
+        share = mix(past.x, past.y, log(lasts / LASTS.x) / log(LASTS.y / LASTS.x));
+    }
+    return share * lasts;
+}
+
+// What has fallen over a place: the map's four answers. A weather that was asked
+// for has been so for as long as anyone remembers.
+fn past_read(up: vec3f) -> vec4f {
+    let across = atan2(-up.z, up.x) / 6.2831853;
+    let down = 0.5 - asin(clamp(up.y, -1.0, 1.0)) / 3.1415927;
+    let own = textureSampleLevel(weather_past, weather_look, vec2f(across, down), 0.0);
+    if (g.fall.y < 0.5 || g.fall.y > 4.5) { return own; }
+    let near = dot(up, normalize(-g.center.xyz));
+    return mix(own, vec4f(weather_read(up).w), smoothstep(0.9988, 0.9997, near));
+}
+
+// What lies on the ground at a place: x how wet it is, y how much snow
+// lies, each from 0 to 1. `falls` is how hard it falls there now.
+fn lies_at(up: vec3f, falls: f32) -> vec2f {
+    if (g.fall.x <= 0.0) { return vec2f(0.0); }
+    let past = past_read(up) * g.fall.x;
+    let snow = snowy();
+    if (falls <= 0.0 && max(max(past.x, past.y), max(past.z, past.w)) <= 0.002) { return vec2f(0.0); }
+    let weather = weather_read(up);
+    // The sun dries only where it shines: by day, between the clouds.
+    let sun = smoothstep(0.0, 0.3, dot(up, g.sun.xyz)) * (1.0 - weather.x);
+    let wet = 1.0 - exp(-left_of(past, dries_in(g.fall.z, weather.z * 40.0, sun)) / SOAKS.x);
+    let lain = 1.0 - exp(-left_of(past, melts_in(g.fall.z)) / SOAKS.y);
+    return vec2f(max(falls, wet) * (1.0 - snow), max(falls, lain) * snow);
+}
+
 // Light on what falls: from the whole sky, dimmed by the clouds above it.
 fn grey_light(up: vec3f, dir: vec3f) -> vec3f {
     let day = day_at(dot(up, g.sun.xyz));
@@ -681,19 +753,21 @@ fn wet_ground(land: vec3f, rel: vec3f, still: vec3f, up: vec3f, flat: f32) -> ve
 }
 
 fn wet_only(land: vec3f, rel: vec3f, still: vec3f, up: vec3f, flat: f32) -> vec3f {
-    let falls = falls_at(up);
-    if (falls <= 0.0) { return land; }
+    let lain = lies_at(up, falls_at(up));
+    if (max(lain.x, lain.y) <= 0.0) { return land; }
     // Under trees it stays drier, and little snow comes down.
     let open = overhead(rel, 4);
-    let wet = smoothstep(0.02, 0.30, falls) * (1.0 - snowy()) * mix(0.45, 1.0, open);
-    let lies = smoothstep(0.42, 0.62, falls * 0.95 + ground_blotches(still, 0.5) * 0.35) * snowy() * mix(0.15, 1.0, open);
+    let wet = smoothstep(0.02, 0.30, lain.x) * mix(0.45, 1.0, open);
+    let lies = smoothstep(0.42, 0.62, lain.y * 0.95 + ground_blotches(still, 0.5) * 0.35) * step(0.001, lain.y) * mix(0.15, 1.0, open);
     return mix(land * (1.0 - 0.42 * wet), vec3f(0.62, 0.66, 0.70), lies * (0.25 + 0.75 * flat) * 0.92);
 }
 
 fn puddles(color: vec3f, rel: vec3f, still: vec3f, up: vec3f, to_eye: vec3f, flat: f32, distance: f32) -> vec3f {
+    if (distance > 400.0) { return color; }
     let falls = falls_at(up);
-    if (falls <= 0.0 || distance > 400.0) { return color; }
-    let wet = smoothstep(0.10, 0.45, falls) * (1.0 - snowy());
+    let lain = lies_at(up, falls);
+    if (lain.x <= 0.0) { return color; }
+    let wet = smoothstep(0.10, 0.45, lain.x);
     let lies = ground_blotches(still, 0.25) * 0.65 + ground_blotches(still + 7.0, 1.0) * 0.35;
     let pool = smoothstep(0.60, 0.66, lies) * flat * wet * (1.0 - smoothstep(150.0, 400.0, distance));
     if (pool <= 0.0) { return color; }
@@ -703,7 +777,9 @@ fn puddles(color: vec3f, rel: vec3f, still: vec3f, up: vec3f, to_eye: vec3f, fla
     let r = random3(cell + 40.0);
     let age = fract(g.ticks.x * (1.2 + r.x) + r.y);
     let away = length(place - cell - 0.5);
-    let ring = smoothstep(0.10, 0.0, abs(away - age * 0.55)) * (1.0 - age) * (1.0 - smoothstep(12.0, 40.0, distance));
+    // Only while it rains.
+    let ring = smoothstep(0.10, 0.0, abs(away - age * 0.55)) * (1.0 - age) * (1.0 - smoothstep(12.0, 40.0, distance))
+        * smoothstep(0.05, 0.25, falls);
     let slant = max(dot(up, to_eye), 0.04);
     let mirror = 0.08 + 0.80 * pow(1.0 - slant, 4.0);
     // Under trees a puddle mirrors leaves, not sky.
@@ -727,15 +803,14 @@ fn on_plant(c: vec3f, rel: vec3f, n: vec3f, up: vec3f, own: f32, leafy: bool) ->
 }
 
 fn wet_plant(c: vec3f, rel: vec3f, n: vec3f, up: vec3f, own: f32, leafy: bool) -> vec4f {
-    let falls = falls_at(up);
-    if (falls <= 0.0) { return vec4f(c, 0.0); }
-    let snow = snowy();
+    let lain = lies_at(up, falls_at(up));
+    if (max(lain.x, lain.y) <= 0.0) { return vec4f(c, 0.0); }
     let open = overhead(rel, 3);
-    let wet = smoothstep(0.02, 0.30, falls) * (1.0 - snow) * mix(0.3, 1.0, open);
+    let wet = smoothstep(0.02, 0.30, lain.x) * mix(0.3, 1.0, open);
     // On what faces the sky; leaves hold it on more of a slope than wood.
     let faces = dot(n, up);
     let hold = smoothstep(select(0.30, -0.10, leafy), select(0.75, 0.70, leafy), faces);
-    let lies = smoothstep(own * 0.55, own * 0.55 + 0.28, falls * hold * mix(0.25, 1.0, open)) * snow;
+    let lies = smoothstep(own * 0.55, own * 0.55 + 0.28, lain.y * hold * mix(0.25, 1.0, open)) * step(0.001, lain.y);
     return vec4f(mix(c * (1.0 - 0.28 * wet), vec3f(0.62, 0.66, 0.70), lies * 0.88), lies);
 }
 

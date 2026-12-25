@@ -54,6 +54,12 @@ General knowledge, not checked today: a tropical storm needs sea of some 26 to 2
 
 Reckoned here: every number in `tropical_life` and `frontal_life`. They are set so that the tests hold what was read: more than half lost in a day over land; the height after a day and a half to three; gone by the sixth day.
 
+## Wet ground and snow
+
+Nothing was read today for this. General knowledge, not checked today: air can hold about twice the vapour for every ten degrees, so warm air dries faster; wind and sun dry faster; snow melts by some millimetres of water for each degree above freezing and day.
+
+Reckoned here: every number in `dries_in`, `melts_in` and `wet`. They are choices that give the right order of things (hours in warm sun and wind, days in cold and calm, weeks for snow in frost) and should be read up before anything is built on their exact values.
+
 ## Not looked into yet
 
-How long rain, snow and wet ground last; what a blast's wave does to cloud and ash; what makes a storm be born where it is.
+What a blast's wave does to cloud and ash; what makes a storm be born where it is.

@@ -63,6 +63,9 @@ struct Wave {
 // that cloud covers, green how thick it is. See weather.wgsl.
 @group(1) @binding(0) var weather_map: texture_2d<f32>;
 @group(1) @binding(1) var weather_look: sampler;
+// What has fallen, and how much of it would be left if it went in each of
+// four numbers of hours. See weather.wgsl and falling.wgsl.
+@group(1) @binding(4) var weather_past: texture_2d<f32>;
 // The planet as it is seen from the moon we stand on. See away.rs.
 @group(1) @binding(3) var portrait: texture_2d<f32>;
 
