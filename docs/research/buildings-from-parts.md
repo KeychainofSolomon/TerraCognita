@@ -140,6 +140,126 @@ and a long spike), `prang` (a square tower on a high foot, a door on one
 side and blind doors on the others, storeys that grow smaller, a bud).
 Not taken: the great carved faces, and cutting a front into living rock.
 
+## The ancient builders' set (25 December 2026)
+
+Decided already in `world-theory.md`: a frame of black diamond in small
+pieces, under a living skin of stone; black shows where the skin has lost
+ground. The owner first saw the skin pale, then chose dark stone after
+seven reference pictures.
+
+Read from those pictures:
+
+| Seen | In the kit as |
+|---|---|
+| Colossal masses that lean in, on buttresses that spread at the foot | `lean`, `fins` |
+| Edges of three stacked slabs, each reaching further, repeated partway up a pier | gallery `slabs`, and thin rings drawn as two slabs |
+| Free-standing rings, open below, on slab blocks | piece `ring` |
+| Curved ribs leaning together and broken off short | piece `ribs` |
+| Causeways on arches between piers in two heights | piece `span` |
+| Sheaves of tall six-sided crystals with cut points; one crowning a mass | piece `crystals` |
+| Great plates of dark stone, rust in patches, edges worn pale; labyrinths and flutes carved in some | stuff `skin` |
+| Crystal that throws back sea-green, violet and rose | stuff `diamond` |
+
+Not taken: gold domes, stairs, figures on the scale of the walls.
+
+What is known, and what is taken from it:
+
+| Known | Taken from it |
+|---|---|
+| Corals build stone in forms set by light and moving water. Branching kinds grow 10 to 20 mm a year, massive ones about 1 mm | The skin is grown in plates and heals from the rim of a wound |
+| Bone lays itself down along the lines of force | The frame runs in slanting crosses from the top to the foot, closest where it carries |
+| Termites raise mounds with no plan, each answering what the others left | A city as a process: the skin grows where it is worn |
+| Diamond of many small crystals is far tougher than a single one, but burns in air from about 700 degrees | The frame is many shards that can be replaced, and is kept covered |
+
+"Xenoarchitecture" as a field gave little to build from: most of it is
+essays on novels.
+
+**Three states.** `bared` runs from 0 to 1. At 0 all is stone. Between,
+the skin is gone in patches (`built::lost` says where, so that shape and
+picture agree), one sees its thickness, the frame and through it; round a
+wound the stone is dead and grey, and at its rim new stone grows. At 1
+the frame stands alone, crystals growing out where its struts meet.
+
+Sources: https://www.nature.com/scitable/knowledge/library/coral-reefs-15786954 ,
+https://coris.noaa.gov/about/what_are ,
+https://link.springer.com/article/10.1007/s00040-019-00719-7 ,
+https://news.harvard.edu/gazette/story/2019/02/how-do-tiny-termites-make-such-massive-mounds/ ,
+https://pmc.ncbi.nlm.nih.gov/articles/PMC10604682 ,
+https://en.wikipedia.org/wiki/Carbonado ,
+https://en.wikipedia.org/wiki/Material_properties_of_diamond ,
+https://journals.open.tudelft.nl/footprint/article/view/6927
+
+## The fusion set (25 December 2026)
+
+A set of its own, with shapes of its own at every tier, not old parts
+stacked. The method is that of shape grammars for hybrid design (done for
+minarets): substitute, transform, and merge parts of the parents' shapes
+within one set of rules. What makes one building of it: one shape of arch
+all the way up, one roofing stuff, heavy below and light above.
+
+| Tier | Shape | Bred from |
+|---|---|---|
+| Ground | `stepped`: a square folded back at its corners, leaning in | prang and temple (folds), earthen (lean, beam ends), belfry (square) |
+| Ground | `star`: two squares laid across each other | temple (squares), keep and spire (many sides) |
+| Ground | `lobed`: bows round a middle | hall and front (the round of columns), grown (swelling), keep (round tower) |
+| Ground | `soft`: a box with round corners, spreading at the foot | framed and marsh (the house's box), earthen, keep (the foot) |
+| Storey | `broached`: a square that turns to eight sides as it climbs | belfry and prang (square), spire and stupa (eight sides) |
+| Storey | the ground's outline again in a timber frame | framed, marsh, with whichever outline it stands on |
+| Storey | a lantern of eight bows | belfry (lantern), front (round of columns) |
+| Between | `skirt`: a narrow roof round the wall over the ledge | marsh and framed (eaves), temple (an edge at every storey) |
+| Roof | `budded`: swelling tiers up to a bud | prang, stupa (rings), grown (onion) |
+| Roof | `swept`: swept eaves, a neck, a dome, a needle | marsh (bell), hall (dome), spire (needle) |
+| Roof | `capped`: a skirt, a drum, a small roof | framed and stilt (steep roof), hall (drum), temple (tiers) |
+| Opening | `ogee`: swells, then draws up to a tip | pointed (keep, spire), onion (grown) |
+| Opening | `foiled`: three bows | arch (belfry, earthen), the bowed plan |
+
+Stilts lend their roof but not their posts: a heavy ground storey does
+not stand on them. The stupa lends its rings, not its solid body.
+
+The square that turns to eight sides is an old answer: a squinch bridges
+the corner of a square room so that a dome can stand on it, and spreads
+the dome's weight over both walls. Here the same cut is on the outside.
+Star plans come of turning a square about its middle.
+
+Sources: https://vbn.aau.dk/files/43874731/ecaade2010_022_Chase.pdf ,
+https://www.mit.edu/~tknight/IJDC/page_introduction.htm ,
+https://en.wikipedia.org/wiki/Squinch ,
+https://www.sas.upenn.edu/ancient/masons/abstracts/Agudo/D-Khostaria.html ,
+https://en.wikipedia.org/wiki/Bhumija ,
+https://en.wikipedia.org/wiki/Hoysala_architecture
+
+## Insides: what older editors did, and what is done here (25 December 2026)
+
+The owner named four to look at, and wanted "a bit more freedom" than the
+first of them gives.
+
+| Editor | How its rooms go together | Taken from it | Not taken |
+|---|---|---|---|
+| Neverwinter Nights, Aurora | Square tiles that fit by the ground named at each corner, by what crosses each edge, and by corner height; the toolset picks and turns a tile that fits; larger rooms are ready groups of tiles | The program, not the maker, sees to it that neighbours fit; pieces of several cells that turn | A fixed list of tiles: a joint nobody drew cannot be built |
+| Morrowind, Construction Set | Free pieces laid by hand on a grid of half a piece, turned by 45 degrees; an inside should answer to its outside | Insides laid within the true walls and door of the outside | Fitting by hand and by eye |
+| Tomb Raider, Level Editor | Rooms are sheets of squares whose floor and ceiling go up and down in quarter steps; rooms join through openings at the side and also above and below | Shafts and bridges: a room may open to the one under it | Raised floors within a room (only the dais does so yet) |
+| Daggerfall | Ready blocks of many rooms on a flat grid, up to 32; each inner block has two openings on each of its four sides, at set places, one higher than the other; border blocks close the rim | Always closing the rim. For the vaults to come: openings at set places, so any block meets any other | Few blocks used often: players know them again |
+
+Kits of later games by the makers of Morrowind keep one footprint, with
+small rooms, large rooms and halls as multiples of it. Here that is 4 m.
+
+**More freedom** comes from not having tiles. A plan only says which cell
+belongs to which room; walls, doorways and rails are worked out from that.
+So a new arrangement is a few lines, holds on a floor of any outline, and
+turns and mirrors without anything else being drawn.
+
+**Proposed next: vaults under the monoliths**, in the way of Daggerfall:
+blocks of rooms on a grid with openings at set places on two heights, each
+block arranged as the floors above are, so no two need be alike. Its
+known faults to avoid: too vast by default, and sameness.
+
+Sources: Aurora: <https://nwn.wiki/x/SQBRB>, <https://nwn.wiki/x/WQBRB>.
+Construction Set: <https://en.uesp.net/wiki/Morrowind_Mod:Editing_Interiors>,
+<https://cs.uesp.net/wiki/Tileset>. Level Editor:
+<https://tombraiderwiki.org> (Block), <https://tombengine.com>. Daggerfall:
+<https://en.uesp.net/wiki/Daggerfall:Dungeons>,
+<https://forums.dfworkshop.net/viewtopic.php?p=19227>.
+
 ## The reading: four things kept apart
 
 The brief's last sentence is the heart of it: stone walls with thatch, or with a flat stone roof, or with a tiled point. So four things must not know of each other more than they need to.

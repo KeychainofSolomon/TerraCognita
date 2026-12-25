@@ -50,6 +50,117 @@ The owner: "add overhang feature now! look into how overhangs shape irl. when yo
 - Lava that covers a piece later does not change it.
 - Caves are hollows of a few metres. Tunnels that water dissolves in limestone, and lava's tubes and arches, are steps of their own.
 
+## The ancient builders' tongue, and their mathematics (25 December 2026, on `volcanism`)
+
+The owner asked for a script drawn from Sumerian cuneiform and Tai Dam,
+with a syntax that is simple "if you knew where to begin"; then for words,
+a hundred and more; for a mathematics simpler than ours; and for all of it
+as **strict rules**.
+
+- `docs/builders-tongue.md`: 34 rules, every sign and word, with pictures.
+- `crates/worldgen/src/tongue.rs`: 64 roots in 8 families; 165 words made
+  of them; lines read from plain text and drawn as strokes. A word that
+  breaks a rule is refused; `Line::faults` finds what is wrong in a saying.
+- `crates/worldgen/src/reckoning.rs`: the signs of their mathematics, and a
+  reader that works a carved line out as it stands.
+
+### What was checked
+
+- No two roots look alike or sound alike; no two of the 229 roots and words
+  sound alike.
+- The law of a gate, read from its signs, gives the same width as our own
+  formula to within 4 parts in a hundred million over 41 places, and the
+  same time for a traveller to within 4 parts in a million over 200 ways.
+- Every line of the school wall is true; every deed is undone by its
+  undoing.
+- Not in the world yet: rooms that carry it are being built; walls in caves
+  are planned.
+
+## Buildings: the ancient builders' monoliths, and their insides (25 December 2026, on `volcanism`)
+
+The owner saw the upper half of the causeway's bare frame floating; asked
+for four segments to each of four tiers of a temple or castle ("their
+buildings are monolithic"); for insides in cells suited to those outsides,
+with modular stairs; for the stone inside to be worn and chipped; and for
+rooms in modular arrangements that turn and mirror.
+
+- **Causeway.** Every crystal of a bare frame now joins the next, down to
+  the ground, and a body on another stands on that one's frame.
+- **Monoliths.** `Building::monolith([base, middle, upper, top], wide)`;
+  names in `Building::TIERS`. Any may be left out but the base.
+- **Insides** (`crates/worldgen/src/within.rs`). Cells of 4 m, laid within
+  the true walls of each tier. What stands between two cells (nothing, a
+  wall, a way through, a rail) follows from the two cells, so any plan of
+  rooms closes. Stairs are cells too: straight flights one to three cells
+  wide, winding ones that go on up floor over floor. Shafts and bridges
+  over the hall below. Figures, altars, written stones, basins, lamps.
+- **Arrangements.** Eight plans (`Plan`): one large; two; one medium and
+  two small; four small; four round a crossing; a hall with side chambers;
+  a heart in a passage; a passage and three small. Each is turned by
+  quarters and mirrored (`Laid`), chosen floor by floor or left to chance
+  (`Within::arranged`). A room left with one cell joins its neighbour. Each
+  room is furnished by its own size and its own longest view.
+- **Wear.** Flakes off the faces, cracks, half-lost carving, broken stone
+  along the foot of walls.
+- Lab: tiers and width of a monolith; its inside cut open, floor by floor
+  from above, or stood in; plan, turn and mirror for each floor. Dev tool:
+  `dev monoliths`, `dev within`.
+- What was taken from which editor: `docs/research/buildings-from-parts.md`.
+
+### As made, and what was checked
+
+- A test samples whole faces of bare frames for anything that hangs in the
+  air. On the old causeway it finds two such pieces; now none in any.
+- Every monolith of any four segments keeps the rules of building.
+- 60 of 64 test monoliths have an inside, 180 floors in all. In each, every
+  room and floor can be reached on foot from the door, with solid floor
+  under and room overhead.
+- Every plan keeps its rooms' sizes through all eight ways of laying it.
+- Not done: no inside above tiers that are pillared, cloven or stand on
+  four arches, nor in tiers too small; four of the 64 have none at all.
+  Insides do not yet show bared crystal. Nothing is placed in the world.
+  The lab window itself has not been clicked through.
+
+## Buildings: the ancient builders' set, and a fusion set with shapes of its own (25 December 2026, on `volcanism`)
+
+The owner asked for two new sets: the ancient builders', and a fusion of
+the sets there were, with new shapes at every tier that take from each
+way that suits that tier.
+
+- `Style::Builder` (family ancient). Two stuffs: `skin`, dark stone grown
+  in great plates, and `diamond`, the black frame. Colossal masses
+  leaning in, on buttresses (`fins=`), edges of stacked slabs (gallery
+  `slabs`). `made=` gives their own pieces: `crystals`, `ring`, `ribs`,
+  `span`. `bared=` takes the skin away, from 0 (undamaged) to 1 (the bare
+  frame); `Building::laid_bare`, `Building::builders_pieces`.
+  `world-theory.md` now says dark stone, by the owner's word.
+- `Style::Fusion` (family crossroads). Outlines `stepped`, `star`,
+  `lobed`, `soft`, `broached` (square at its foot, eight equal sides at
+  its top); roofs `budded`, `swept`, `capped`; openings `ogee`, `foiled`;
+  `skirt=STUFF`, a narrow sloping roof round a body under its top. One
+  shape of arch and one roofing stuff to a building.
+- Rule: a skirt may not hang before a way in (a fault).
+- Lab: the new outlines, their sliders, the skirt. Dev tool: `dev fusion`
+  draws the fusion shapes, a row for each tier.
+- Which way lends what, and the sources: `docs/research/buildings-from-parts.md`.
+
+### As made, and what was checked
+
+- The segment test now runs every mix of fifteen ways: no rule broken.
+- Test `a_broached_storey_is_square_below_and_eight_sided_above_and_every_outline_runs_round`.
+- The sight-line test takes in the new outlines and openings. It found
+  that a doorway in a tightly bent wall fell apart at its back; its recess
+  now goes straight in.
+- Test `the_builders_pieces_lose_their_skin_and_show_the_frame`: whole,
+  no black shows; bare, no stone is left; in between, less and less.
+- Not done: the builders' cities as places (one body grown out of the
+  next, streets, the ways they fail told in `world-theory.md`, which of the
+  three states a place calls for). Collision follows the skin's pieces,
+  some 0.9 m across, so at a wound's rim it may stop one where the
+  picture already shows a gap. Stilt posts are not in
+  the fusion set: its ground storeys are heavy. The lab's new controls
+  were not clicked here.
+
 ## Teeth along rims (25 December 2026, on `volcanism`)
 
 The owner, with three enlarged pieces of a picture of the cliffs: "check for these triangles? what is them. if its a texture seam, fix it with a seamless gradient transition".
