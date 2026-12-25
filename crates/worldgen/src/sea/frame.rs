@@ -830,9 +830,12 @@ impl Builder<'_> {
         let length = f.long * long;
         let half = 0.5 * f.girth * f.long * wide;
         let pieces = usize::from(f.pieces.max(1));
-        // A waist is no deeper than its piece is long: deeper, it would be
-        // a slit, and a body of many short pieces would be a saw.
-        let pinch = f.pinch.min(0.5 * (length / pieces as f32) / half.max(1e-6));
+        // A waist is no deeper than a quarter of its piece's length:
+        // deeper, a body of many short pieces is a saw, and not a body in
+        // rings.
+        let pinch = f
+            .pinch
+            .min(0.25 * (length / pieces as f32) / half.max(1e-6));
         // Where the rows lie, and how waisted each is: close together at
         // the ends, where it rounds off; at the waist and the belly of
         // every piece.
@@ -910,7 +913,60 @@ impl Builder<'_> {
                 h: w * f.flat,
             });
         }
+        self.shell(&mut rows, axis, right, half);
         rows
+    }
+
+    /// A trunk coiled half a turn or more is wound as a shell is: the
+    /// tube widens by the same share with every turn, and stands just so
+    /// far from its axis that each turn lies against the one before. That
+    /// is the one way a coil can grow at its mouth alone and keep its
+    /// shape. How fast it widens is how pointed its hind end is; `rise`
+    /// draws the old turns out to one side, from a flat spiral to a
+    /// spire. Below half a turn the trunk is only bent; between half a
+    /// turn and a whole one it passes from the one to the other.
+    fn shell(&self, rows: &mut [Row], axis: Vec3, right: Vec3, half: f32) {
+        let f = self.f;
+        let share = ((f.coil - 0.5) / 0.5).clamp(0.0, 1.0);
+        if share <= 0.0 || rows.len() < 3 {
+            return;
+        }
+        let widens = 1.3 + 2.2 * (1.0 - f.aft.clamp(0.0, 1.0));
+        let rate = widens.ln() / TAU;
+        // How far the middle of the tube stands from the axis, in the
+        // tube's own half-heights, for the turns to touch.
+        let stands = (widens + 1.0) / (widens - 1.0);
+        // It turns so that a row's `up` looks away from the axis: a shell
+        // bears what it bears on its outside.
+        let (end, up) = (f.coil * TAU, right.cross(axis));
+        let tall = half * f.flat;
+        let mouth = stands * tall;
+        // Its tip stays where the trunk began, so that what buds from
+        // another trunk still begins within it.
+        let spiral = |t: f32| {
+            let size = (rate * (t * end - end)).exp();
+            // It sets out the way the trunk does, and turns the way a
+            // bent trunk does, so that the one passes into the other.
+            let (sin, cos) = (t * end - 0.25 * TAU).sin_cos();
+            let (out, round) = (axis * cos + up * sin, axis * -sin + up * cos);
+            let at = out * (mouth * size) + right * (1.2 * f.rise * mouth * (1.0 - size));
+            (at, out, round, size)
+        };
+        let centre = rows[0].at - spiral(rows[0].t).0;
+        for row in rows.iter_mut() {
+            let (at, out, round, size) = spiral(row.t);
+            let at = centre + at;
+            let along = (round + out * rate - right * (1.2 * f.rise * rate)).normalize_or(round);
+            // The mouth is closed over as any end is; the tip needs
+            // nothing, it comes to a point by itself.
+            let closed = (1.0 - ((row.t - 0.94) / 0.06).clamp(0.0, 1.0).powi(2)).sqrt();
+            let w = half * size * closed.max(0.02);
+            row.at = row.at.lerp(at, share);
+            row.along = row.along.lerp(along, share).normalize_or(along);
+            row.up = row.along.cross(right).normalize_or(out);
+            row.w += (w - row.w) * share;
+            row.h += (w * f.flat - row.h) * share;
+        }
     }
 
     /// The trunk at a place along it.

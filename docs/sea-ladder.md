@@ -341,3 +341,34 @@ Whether the land's plants now spread to poor ground sooner than before
 was not measured. Nothing on land eats rot yet, because there are no
 animals on land: that is the next rung, and the door ashore still has
 no branch for them.
+
+## 13. A quality pass: shells, rings, worms' skins, tails
+
+- **A coil is wound as a shell is.** A trunk coiled half a turn or more
+  widens by the same share with every turn and stands just so far from
+  its axis that each turn lies against the one before: the one way a
+  coil can grow at its mouth alone and keep its shape. How fast it
+  widens is how pointed its hind end is (1.3 to 3.5 times a turn);
+  `rise` draws the old turns out to one side, from a flat spiral to a
+  spire. Below half a turn a trunk is only bent, and between half and a
+  whole turn it passes from the one into the other, so nothing leaps.
+  What a shell bears it bears on its outside. Before, a coil was a
+  spindle bent round, thick in the middle and thin at both ends, with
+  its turns through each other.
+- **Rings, not a saw.** A waist between two pieces is no deeper than a
+  quarter of the piece's length (it was half).
+- **A worm's skin.** A soft body with a fore end, lying, with nothing on
+  it, wears warts, rings, colour or bare skin and nothing else. With
+  nothing near that it can make, a misfit skin falls back on what its
+  build makes first (a sponge its pores, a worm its warts and rings)
+  and no longer always on bare skin.
+- **No wave or tail on a ball.** Muscle in blocks and a tail come only to
+  a body that lies and is longer than it is wide (girth at most 0.6).
+
+**Weak points.** The mouth of a shell is closed over like any end, not
+open with a lip. The size a coil is reckoned to have (`worth`) is still
+the old estimate and not the wound shell's. A body that has the wave
+may still grow round afterwards; nothing but drag holds it. The weeds
+are mostly a dome with a tuft: the holdfast outweighs the blades. A
+drum lying on its side with eyes on its end still comes up. Seen on
+one sheet of 48 bodies from three seas, not counted.

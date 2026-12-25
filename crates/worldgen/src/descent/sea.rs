@@ -1973,15 +1973,31 @@ impl Sea {
         // A surface is made by a way of growing, and a body can only wear
         // what its build can make: see `fits`. One that no longer can, since
         // its build has changed under it, moves to the nearest that it can.
-        let misfit = !fits(b.skin, c.has, weed);
+        // A soft body with a fore end and nothing on it, lying: a worm, a
+        // sea cucumber. Its skin is muscle under a slime, and makes warts,
+        // rings and colour and nothing else. (The owner's law: such builds
+        // "should naturally select" a skin like their own.)
+        let worm = c.has & FRONT != 0
+            && !hard
+            && b.frame
+                .is_some_and(|f| f.stands < 0.5 && f.rings.iter().all(|r| r.count == 0));
+        let soft = [Skin::Warts, Skin::Rings, Skin::Pigment];
+        let wears =
+            |s: Skin| fits(s, c.has, weed) && (!worm || s == Skin::Plain || soft.contains(&s));
+        let misfit = !wears(b.skin);
         if misfit || dice.roll() < 0.012 {
-            let mut to: Vec<Skin> = near(b.skin)
-                .iter()
-                .copied()
-                .filter(|s| fits(*s, c.has, weed))
-                .collect();
+            let mut to: Vec<Skin> = near(b.skin).iter().copied().filter(|s| wears(*s)).collect();
+            // With nothing near that it can make, it falls back on what
+            // its build makes first: a sponge its pores, a worm its warts
+            // and rings, anything else bare skin.
             if to.is_empty() && misfit {
-                to.push(Skin::Plain);
+                if worm {
+                    to.extend(soft);
+                } else if wears(Skin::Sponge) && c.has & CANALS != 0 {
+                    to.push(Skin::Sponge);
+                } else {
+                    to.push(Skin::Plain);
+                }
             }
             if !to.is_empty() {
                 let old = b.traits;
@@ -2057,7 +2073,14 @@ impl Sea {
                 // What lives in a shell or a tube, is wound in a coil, or
                 // is a box of plates, cannot; and what swims by a wave does
                 // not come to wind itself up or shut itself in.
-                WAVE | TAIL => c.has & (SHELL | TUBE | FIVES | COIL) != 0,
+                WAVE | TAIL => {
+                    c.has & (SHELL | TUBE | FIVES | COIL) != 0 || {
+                        // Nor does one run along a ball or a dome: it needs
+                        // a body that lies, and is longer than it is wide.
+                        let f = frame_of(&from);
+                        f.girth > 0.6 || f.stands > 0.3
+                    }
+                }
                 // Comb jellies part from all other animals first: see
                 // docs/research/origins-of-life.md.
                 COMBS => c.has & (CANALS | POLYP | FRONT) != 0,
