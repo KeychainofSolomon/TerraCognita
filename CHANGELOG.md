@@ -2,6 +2,32 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The ancient builders' tongue, and their mathematics (25 December 2026, on `volcanism`)
+
+The owner asked for a script drawn from Sumerian cuneiform and Tai Dam,
+with a syntax that is simple "if you knew where to begin"; then for words,
+a hundred and more; for a mathematics simpler than ours; and for all of it
+as **strict rules**.
+
+- `docs/builders-tongue.md`: 34 rules, every sign and word, with pictures.
+- `crates/worldgen/src/tongue.rs`: 64 roots in 8 families; 165 words made
+  of them; lines read from plain text and drawn as strokes. A word that
+  breaks a rule is refused; `Line::faults` finds what is wrong in a saying.
+- `crates/worldgen/src/reckoning.rs`: the signs of their mathematics, and a
+  reader that works a carved line out as it stands.
+
+### What was checked
+
+- No two roots look alike or sound alike; no two of the 229 roots and words
+  sound alike.
+- The law of a gate, read from its signs, gives the same width as our own
+  formula to within 4 parts in a hundred million over 41 places, and the
+  same time for a traveller to within 4 parts in a million over 200 ways.
+- Every line of the school wall is true; every deed is undone by its
+  undoing.
+- Not in the world yet: rooms that carry it are being built; walls in caves
+  are planned.
+
 ## Buildings: the ancient builders' monoliths, and their insides (25 December 2026, on `volcanism`)
 
 The owner saw the upper half of the causeway's bare frame floating; asked
