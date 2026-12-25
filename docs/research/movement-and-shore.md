@@ -136,3 +136,13 @@ Measured, three seas after 800 million years: the bodies that move are 1.4 to 1.
 The same three seas with the reward for speed switched off (every body counted as middling fast): the bodies that move are 1.0 times as long as wide, which is the least a lying body may be, and their hind ends 0.70 to 0.75 blunt. So the reckoning does lengthen what moves, by about half; it does not taper the hind end, which is as blunt with it as without.
 
 Not built: a trunk that bends or runs a wave along itself; a stiff rod; a tail or fins that drive; any cost of going fast beyond what the wind element already costs; speed for bells; speed on land. Nothing was tuned to make spindles appear.
+
+## The rod, the wave and the tail, as inventions (25 December 2026)
+
+Three inventions, each needing the one before: a stiff rod along the back (needs a front; a little earth and water in the inside), muscle in blocks that runs a wave along the body (needs the rod, and much wind), a tail that drives (needs the wave). They do one thing in the lab: more of the body's strength reaches the water. Creeping counts 1; a rod alone 1.5; the wave 3; a tail 6. Since speed goes with the cube root, a tail makes a body about 1.8 times as fast as creeping, not six times.
+
+Measured, three seas run 1,200 million years: a rod first appears at 210 to 330 million years and is held by 5 to 19 kinds at the end; the wave first appears at about 960 to 980 million years in two seas of three, and at the end lives in one of them (2 kinds); no tail in any. Bodies that move are 1.6 to 2.2 times as long as wide.
+
+So the road to a fish exists now, and the lab walks it very slowly: on Earth it took some tens of millions of years from the first rod to fishes. Why so slowly here is not known. Nothing was tuned to hurry it.
+
+Not built: none of the three is drawn, and a body with the wave does not bend in the game. A body with the wave still lives on the floor: it cannot take to open water as bells do. The numbers 1.5, 3 and 6 are set by hand.

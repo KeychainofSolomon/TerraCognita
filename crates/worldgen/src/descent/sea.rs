@@ -117,10 +117,18 @@ pub mod invented {
     pub const LEGS: u32 = 1 << 17;
     pub const MICROBES: u32 = 1 << 18;
     pub const GLOW: u32 = 1 << 19;
+    /// A stiff rod along the back: muscle that pulls on one side then bends
+    /// the body, where without it it would only shorten it.
+    pub const ROD: u32 = 1 << 20;
+    /// Muscle in blocks down both sides, pulling one after another, so that
+    /// a wave runs along the body and drives the water back.
+    pub const WAVE: u32 = 1 << 21;
+    /// A hind end drawn out and flattened, which the wave drives.
+    pub const TAIL: u32 = 1 << 22;
 
     /// The bit, its name, what it needs first, whether it is a weed's, and
     /// the chance that a child which could invent it does.
-    pub const ALL: [(u32, &str, u32, bool, f32); 20] = [
+    pub const ALL: [(u32, &str, u32, bool, f32); 23] = [
         (HOLDFAST, "a holdfast and blades", 0, true, 0.20),
         (BLADDER, "bladders of gas", HOLDFAST, true, 0.08),
         (ROOTS, "roots in sand", HOLDFAST, true, 0.06),
@@ -140,6 +148,9 @@ pub mod invented {
         (FIVES, "a body on fives", FRONT, false, 0.08),
         (LEGS, "legs of water", FIVES, false, 0.05),
         (MICROBES, "microbes that feed it", FRONT, false, 0.12),
+        (ROD, "a stiff rod along the back", FRONT, false, 0.08),
+        (WAVE, "muscle in blocks that bends it", ROD, false, 0.08),
+        (TAIL, "a tail that drives", WAVE, false, 0.10),
         // Drawn apart: see `Sea::child`.
         (GLOW, "light of its own", 0, false, 0.0),
     ];
@@ -691,6 +702,10 @@ fn grown_to(ins: &Inside, bit: u32) -> bool {
         LIME | HORN | GLASS | SHELL => (0.18, 0.0, 0.0, 0.0),
         FIVES => (0.18, 0.15, 0.0, 0.0),
         LEGS => (0.0, 0.15, 0.0, 0.20),
+        // A rod is cells swollen tight in a sheath; the blocks are muscle
+        // and the nerves that fire them in turn.
+        ROD => (0.05, 0.10, 0.0, 0.0),
+        WAVE | TAIL => (0.0, 0.0, 0.0, 0.25),
         _ => (0.0, 0.0, 0.0, 0.0),
     };
     ins.earth >= earth && ins.water >= water && ins.fire >= fire && ins.wind >= wind
@@ -921,8 +936,22 @@ fn life(c: &Creature, world: &World) -> Life {
                 aft: f.aft,
                 rough: (w.extent / f.long.max(1e-4) - 1.0).clamp(0.0, 3.0),
             };
-            // Its strength: what it has of muscle and nerve, by its bulk.
-            let lengths = hull.speed(ins.wind * w.bulk);
+            // Its strength: what it has of muscle and nerve, by its bulk,
+            // and how much of that reaches the water. What creeps or rows
+            // with small limbs uses little of its body. A wave along the
+            // whole trunk uses most of it, and a tail gives the wave a
+            // blade to push with.
+            let drives = if c.has & TAIL != 0 {
+                6.0
+            } else if c.has & WAVE != 0 {
+                3.0
+            } else if c.has & ROD != 0 {
+                // With a rod even plain muscle bends the body a little.
+                1.5
+            } else {
+                1.0
+            };
+            let lengths = hull.speed(drives * ins.wind * w.bulk);
             // Against what a middling body of the lab does: eight lengths.
             lengths / (lengths + 8.0)
         } else {
@@ -3306,7 +3335,7 @@ mod tests {
     #[ignore = "a look, not a check"]
     fn who_is_fast() {
         for seed in 1..=3 {
-            let sea = run(seed, 8_000);
+            let sea = run(seed, 12_000);
             let of = |moves: bool| {
                 let them: Vec<_> = sea
                     .alive
@@ -3326,6 +3355,21 @@ mod tests {
                     mean(&|c| frame_of(c).aft),
                 )
             };
+            for (bit, name) in [(ROD, "a rod"), (WAVE, "the wave"), (TAIL, "a tail")] {
+                let them: Vec<_> = sea.alive.iter().filter(|b| b.c.has & bit != 0).collect();
+                let n = them.len().max(1) as f32;
+                println!(
+                    "    {name}: {} kinds, first at {:?} My, {:.1} times as long as wide, hind end {:.2}, fast {:.2}",
+                    them.len(),
+                    sea.firsts.iter().find(|f| f.0 == bit).map(|f| f.1),
+                    them.iter().map(|b| 1.0 / frame_of(&b.c).girth).sum::<f32>() / n,
+                    them.iter().map(|b| frame_of(&b.c).aft).sum::<f32>() / n,
+                    them.iter()
+                        .map(|b| life(&b.c, &sea.world).fast)
+                        .sum::<f32>()
+                        / n,
+                );
+            }
             let (m, s) = (of(true), of(false));
             println!(
                 "seed {seed}: {} that move: {:.1} times as long as wide, hind end {:.2}, fast {:.2} (most {:.2}); {} that do not: {:.1} times, hind end {:.2}",
