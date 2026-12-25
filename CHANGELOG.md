@@ -15,6 +15,7 @@ The owner asked for research into lightning (`docs/research/lightning.md`) and t
 | 5 | Strength is spread as currents are: the middle one as now, most weaker, a few many times stronger; the strongest are one stroke alone | `strike` |
 | 6 | The bolt's light is white and takes its colour from the air it crosses to the eye, by `air_seen` | `vs_bolt` |
 | 7 | Added while building, at the owner's question whether the top of the bolt looks cut off (it did): the path begins 500 m inside the sheet, its uppermost part fades the deeper it lies in the cloud, and the glow sits where it comes out | `bolt_top`, `vs_bolt` |
+| 9 | Added while building, from pictures the owner showed of branching discharges: nine twigs to a bolt where four were, of unlike lengths, each bearing a lesser twig; every fork thinner and fainter than what bore it | `vs_bolt`: `twig_point`; `BOLT_CORNERS` |
 | 8 | Added while building, at the owner's word on clusters (`docs/research/lightning.md`, 4b): half of the ground flashes that have later strokes get a second foot up to some kilometres away, which the later strokes light; and a cell whose charging zone is deep under the hardest rain flashes twice as often | `strike`; 108 bolts drawn where 27 were (`render/src/planet.rs`, one line) |
 
 Not in it: a strike that seeks what stands highest (the drawing code knows no heights of ground or trees); fire; lightning as a cost on a tree's height in the land lab; nitrogen from rain. The last three change what evolves and are to be measured over seeds, each as its own step. Storms beyond the 27 cells around the camera (some 17 km) are not drawn, so far lightning reddened by the air will hardly be seen yet.
@@ -22,6 +23,24 @@ Not in it: a strike that seeks what stands highest (the drawing code knows no he
 Stand-ins: the cloud's top comes from the map's thickness, for want of a real one. The shares (one in four to the ground, one in five with a lasting current) are from general knowledge and were not looked up.
 
 Done when: the tests and the self-test pass on fresh logs, and a thunderstorm by night has been looked at.
+
+**Result (0.38.0).** Built, with rows 7 to 9 added on the way. The world's tests (97), the app's tests and the self-test pass on fresh logs. A thunderstorm by night on the plain was drawn at some hundred moments, four times over as the work went on, and the brightest pictures looked at:
+
+- Flashes in the cloud show as a soft light in it. The first try was a white disc a third of the sky wide; it was dimmed and capped.
+- A bolt comes out of a glow in the cloud with no upper end to be seen; before row 7 it ended in a clean cut in open sky.
+- A second foot stands beside some bolts, fainter, lit a moment later.
+- Twigs of unlike lengths, some with a lesser twig, thinner than what bears them.
+
+To see bolts at all in so few moments, the share that goes to the ground was set to all for the pictures and put back to one in four afterwards; the file was checked for it.
+
+Not checked, and what is not good yet:
+
+- Seen in still pictures only, never moving: the order of strokes, the flicker, twigs going dark after the first stroke and the lasting glow rest on the formulas.
+- Whether shallow rain now stays without lightning was not looked at: the thunderstorm that is asked for sets thick cloud and warm air.
+- The colour by the air could not show: nothing is drawn beyond some 17 km, and over that distance the air takes little.
+- The night sky under a storm is one even tone, so a bolt has no cloud to come out of but its own glow. That waits for clouds that build and darken (`docs/research/storms.md`).
+- Bolts still fall at random within their cell, and end at the height of the sea, so that over high land their feet are under the ground.
+- Four times the bolts are now reckoned for each picture (108 for 27). On the software renderer no difference was felt; on the owner's card it was not measured.
 
 ## The lighting and astronomical lines joined into main (planned 24 December 2026, for 0.37.0)
 

@@ -199,3 +199,9 @@ Trial joins of 0.36.0 with `astronomy` and with `volcanism` were made and thrown
 
 Heights of land agree with Earth's (see above). Steepness may not. A rough measure on four worlds, of ground above 2500 m, over 2 km in one direction, at 500 m of detail: 2 to 3 degrees in the middle, 9 to 10 degrees for the steepest tenth. That is gentle for mountains, but the measure is crude (one direction, plateaus counted in). Not asked as a change; asked that you measure it properly while you are in `plates.rs` and `terrain.rs`, since cones in place of domes will move it.
 
+## For the astronomical line, from the planetary line: lightning (25 December 2026)
+
+At the owner's word ("implement", after `docs/research/lightning.md`) the planetary line changed lightning in `main`, as 0.38.0. Touched: in `falling.wgsl` only what stands below the line "Lightning" (`Strike`, `ice_zone`, `strike`, `bolt_top`, `twig_point`, `vs_bolt`, the loop in `vs_flash`), and in `render/src/planet.rs` two lines: `BOLT_CORNERS`, and the number of bolts drawn (108 for 27). Nothing above "Lightning" was touched, so your smoke and ash in the same file should join without a clash; a trial join with `volcanism` is noted in the change log.
+
+What it does and what it leaves is in `CHANGELOG.md` under 0.38.0. What the owner asked for next, and where it is researched: `docs/research/storms.md` (a storm cell with a place and an age, a top to each cloud, a map of heights for the drawing code, storms seen to 160 km, the storm's own wind). These reach into the weather map, which is yours. Nothing of it is begun; the planetary line will write its plan here before it touches the map.
+

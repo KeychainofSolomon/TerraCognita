@@ -116,6 +116,23 @@ Small beside rivers and frost. Worth having as something found, not as a shaper 
 - **Fire.** Any strike can start one, but flashes with continuing current do so most†. Dry storms, where the rain dries up before it lands, are the worst‡. Fire is the larger effect on vegetation by far, and belongs in the list of events with eruptions and falls.
 - **Animals.** Most harm is not from a direct hit but from current running through the ground, which goes up one leg and down another†: so the long-legged and those standing together suffer. One flash has killed 21 people sheltering together†. Of people struck, one to three in ten die†.
 
+## 10. Rare things
+
+Asked by the owner on 25 December 2026: "what about rare phenomena like ball lightning".
+
+| Thing | What is known | How sure | For the engine |
+|---|---|---|---|
+| **Ball lightning** | A glowing ball near the ground, 1 to 100 cm across, drifting at a few metres a second for 1 to 10 seconds†. Measured once: in 2012 in China a ball came up where a bolt struck, 0.9 km from the instruments†; it lasted 1.64 s†, drifted some 10 m sideways and rose 3 m†, began white-violet and went through orange to red†. Its light held silicon, iron and calcium, which the soil there holds too† | The best explanation is that a strike boils soil and the vapour burns in the air as a glowing ball†. One measurement fits it; it is not shown to be the cause of all that is called ball lightning† | Buildable from its cause without inventing anything: now and then, where a strong strike meets bare soil, a small ball that drifts with the wind, fades from white through orange to red within seconds, and takes its colour from the ground it came from. Rare by rule: only ground strikes, only on soil, only the strong |
+| **Fire on points** (St Elmo's fire) | A steady blue-violet glow on masts, peaks, horns and treetops under a storm, where the field is strong enough to make the air conduct at a point‡ | Well understood‡ | A sign that a strike is near. Wants what stands highest: the height map |
+| **Beaded lightning** | As a channel fades it breaks into a row of bright beads‡ | Seen and filmed‡; why is unsettled‡ | In the fading of the strong strikes |
+| **Ribbon lightning** | Wind moves the channel sideways between strokes, so that the strokes lie beside each other‡ | Understood‡ | Follows by itself once later strokes are drawn displaced by the wind |
+| **Crawlers** | Flashes that run along the underside of the anvil for tens of kilometres‡; the sheet-like giants of section 2 are these at their greatest | Understood | With the anvil |
+| **Above the cloud** | Red sprites, blue jets† and wide rings, seen from far off or from above‡ | Filmed and measured‡ | From orbit and from mountains; late |
+| **In a volcano's column** | See section 2 | | The volcanism line's |
+| **Fire from the sky that is no lightning** | Lights seen before earthquakes are reported†; nothing was read on them today | Unsettled | Not to be built on |
+
+The rule for rare things here as elsewhere: each is built only as far as its cause is known, and is rare because its conditions are rare, never by a dial.
+
 ## What this adds, in the order of the hierarchy
 
 | # | What | Kind | Whose |
@@ -143,6 +160,7 @@ Small beside rivers and frost. Worth having as something found, not as a shaper 
 - World Meteorological Organization, records of flashes: https://wmo.int/media/press-release/wmo-certifies-megaflash-lightning-record-usa ; https://wmo.int/media/press-release/wmo-certifies-two-megaflash-lightning-records
 - On colour: https://stormhighway.com/what_color_is_lightning.php ; https://wxguys.ssec.wisc.edu/?p=1402 ; the popular rules, for example: https://www.theweatheroutlook.com/library/1459/lightning
 - On several feet to a flash: Poelman and others (2021): https://nhess.copernicus.org/preprints/nhess-2021-12/nhess-2021-12.pdf ; https://nhess.copernicus.org/articles/21/1921/2021/nhess-21-1921-2021.pdf ; https://link.springer.com/10.1007/s00703-019-00702-8 ; distances between them: https://egusphere.copernicus.org/preprints/2024/egusphere-2024-18/egusphere-2024-18-manuscript-version2.pdf ; flash rate and updraught: https://ams.confex.com/ams/97Annual/webprogram/Manuscript/Paper305068/ams2017extendedabstract_stough_carey_schultz_cecil_final.pdf ; https://caps.ou.edu/reu/reu25/finalpapers/Adderley_FinalPaper.pdf
+- On ball lightning: Cen, Yuan and Xue, "Observation of the Optical and Spectral Characteristics of Ball Lightning", Physical Review Letters (2014): https://fisherp.mit.edu/wp-content/uploads/2020/04/PhysRevLett.112.035001.pdf ; https://physics.aps.org/articles/v7/5 ; https://physicsworld.com/a/burning-soil-fuels-ball-lightning/ ; https://www.pbs.org/wgbh/nova/article/great-balls-of-fire
 - On glass and rock: https://pmc.ncbi.nlm.nih.gov/articles/PMC4964350 ; https://www.nature.com/articles/s41598-021-01559-x ; https://eos.org/research-spotlights/lightning-strikes-may-leave-traces-like-those-of-meteorites ; https://nautil.us/?p=236060 ; positive strokes' current: https://pmc.ncbi.nlm.nih.gov/articles/PMC10356921/
 - Yanoviak and others, "Lightning is a major cause of large tree mortality in a lowland Neotropical forest" (2020): https://repository.si.edu/handle/10088/99171 ; Gora and others, across the tropics (2020): https://agris.fao.org/search/es/records/65de567e0f3e94b9e5cdbd5e ; https://stri.si.edu/node/24043
 - On harm to people: https://EN.wikipedia.com/wiki/Lightning_strike ; https://wmo.int/node/31223
