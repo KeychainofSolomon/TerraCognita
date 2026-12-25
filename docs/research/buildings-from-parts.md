@@ -45,6 +45,39 @@ The owner: "i want you to 3d analyse the images i sent you to get ideas for comp
 
 **Seen and not yet in the kit:** stairs, bridges, rope bridges and walkways on arches between bodies; small turrets carried out on brackets at a tower's corners; buttresses and feet that spread like roots at a few places and not all round; dormers and chimneys as parts of a roof; a low gable carried on columns; a door frame of two leaning posts and a great lintel; rounded corners on boxes; a body round a living trunk; walls that curve along their length. Each is a part to add, not a change to what is there.
 
+## Patterns, colour and depth, read from the pictures (25 December 2026)
+
+The owner: "research patterns for tiled roofs, brick walls, clay walls, by looking at the images i sent you", "look into how colour maps in those images too", "infer depth". Regions of his pictures were cut out and measured: the five commonest colours of each and their shares, how bright the darkest and the lightest tenth are, how strong the colours. Measured by a short script, on fifteen pictures and one sheet of some seventy small ones; the regions were chosen by eye.
+
+**What was measured.**
+
+| Region | Darkest tenth to lightest tenth (of 255) | Strength of colour | Its colours, commonest first |
+|---|---|---|---|
+| Clay roof tiles, three roofs | 37 to 57, up to 161 to 185 | 0.42 to 0.49 | mid orange-red, dull red-brown, a dark violet (a fifth of all), pale orange, deep maroon |
+| Plaster between timbers | 28 to 190 | 0.38 | brown, tan, cream; near-black violet where the timber is |
+| Cobbles | 62 to 175 | 0.36 | browns to tan, dark violet-brown joints (a sixth) |
+| Great squared blocks, mossy | 30 to 170 | 0.41 to 0.49 | dark olive (over half), mid olive, a pale cream (a tenth) |
+| Lime-washed rubble | 52 to 249 | 0.31 | near white (three tenths), brown, dark brown |
+| Barrel roofs of plaster | 90 to 229 | 0.24 | dull pinks and greys |
+| Slate roofs by moonlight | 17 to 70 | 0.63 | dark teals |
+| Block tower by moonlight | 61 to 184 | 0.29 | blue-violets, light to dark |
+| Paving laid in arcs | 49 to 175 | 0.10 | greys |
+| Old dungeon walls, a whole sheet | 1 to 110; half of it under 42 | 0.31 | dark brown-olive and near black (a third each), grey, a little pale |
+
+**What follows for patterns.**
+
+- **Clay tiles** are tongues with a rounded lip, each lapping the one below, laid by eye: rows wander, no two tiles quite the same width. Every tile has its own colour out of four or five that belong together, from pale orange to deep maroon, in about equal shares. This spread from tile to tile, not any single colour, is what reads as a tiled roof.
+- **Slates** are thin and square, in crisp rows, and differ little from one to the next.
+- **Squared stone** is two to three times as long as high, in level courses, each block its own grey; what tells the blocks apart is a thin light edge above and a dark joint below, not a difference of colour. Low down and under ledges it is darker and greener.
+- **Brick** is long and low with pale mortar standing back; bricks vary from dark to light red-brown, a few nearly black.
+- **Clay and plaster** are smooth, with slow blotches of lighter and darker, darker at the foot where rain splashes; where it has fallen away, what is under it shows.
+
+**How colour maps.** A stuff's own colour is narrow; the light does the rest. In every picture what is lit leans warm and what is shaded leans cool, and the shade is never grey or black but a colour: violet under orange tiles, teal by moonlight, brown-olive by torch. The same stone is blue-violet in one picture, olive in another, orange in a third. So a stuff should carry a modest colour of its own, and the world's light and its look should tint it; a stuff must not bring its lighting with it.
+
+**How depth is told.** By how much of a surface is dark. On the clay roofs a fifth is dark gap, so the tiles stand some centimetres proud; on squared stone the joints are a twentieth, so they are shallow; in the dungeon sheet half of everything is near black, and depth there is told by light failing with distance, not by the surface. Three things carry it everywhere: what stands back gets less light; a lip or an edge that faces the light is bright and the one that faces away is dark; and dirt, damp and moss lie where things stand back.
+
+**In the lab's picture now.** Every stuff gives its own colour and how far it stands out at each place; the light is turned by the slopes of that; what stands back gets less; the sun is warm and the sky cool. Brick is a stuff of its own. `dev stuffs` draws them all close by.
+
 ## The reading: four things kept apart
 
 The brief's last sentence is the heart of it: stone walls with thatch, or with a flat stone roof, or with a tiled point. So four things must not know of each other more than they need to.

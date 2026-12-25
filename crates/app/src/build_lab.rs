@@ -36,95 +36,279 @@ fn chance(a: i64, b: i64) -> f32 {
     (h & 0xffff) as f32 / 65_535.0
 }
 
-/// The colour of a place on a face, or none where one sees through it.
-fn painted(paint: Paint, at: DVec3, normal: DVec3) -> Option<[f32; 3]> {
-    // Across the face and up it, in metres.
-    let (s, v) = if normal.y.abs() < 0.95 {
-        let across = DVec3::Y.cross(normal).normalize();
-        (
-            at.dot(across),
-            at.y / (1.0 - normal.y * normal.y).sqrt().max(0.2),
-        )
-    } else {
-        (at.x, at.z)
-    };
-    let tone = |rgb: [f32; 3], by: f32| rgb.map(|c| (c * by).clamp(0.0, 1.0));
-    let row = |high: f64| (v / high).floor() as i64;
-    let joint = |x: f64, wide: f64| {
-        (x / wide - (x / wide).floor() - 0.5).abs() > 0.5 - wide.recip() * 0.012
-    };
+/// A number from 0 to 1 that changes smoothly from place to place.
+fn drifting(x: f64, y: f64) -> f32 {
+    let (i, j) = (x.floor(), y.floor());
+    let (u, v) = ((x - i) as f32, (y - j) as f32);
+    let (u, v) = (u * u * (3.0 - 2.0 * u), v * v * (3.0 - 2.0 * v));
+    let at = |a: i64, b: i64| chance(i as i64 + a, j as i64 + b);
+    let low = at(0, 0) + (at(1, 0) - at(0, 0)) * u;
+    let high = at(0, 1) + (at(1, 1) - at(0, 1)) * u;
+    low + (high - low) * v
+}
+
+/// One of several colours, by a number from 0 to 1, mixed between its
+/// neighbours.
+fn of_these(colours: &[[f32; 3]], pick: f32) -> [f32; 3] {
+    let at = pick.clamp(0.0, 0.999) * (colours.len() - 1) as f32;
+    let (i, t) = (at as usize, at.fract());
+    [0, 1, 2].map(|k| colours[i][k] + (colours[i + 1][k] - colours[i][k]) * t)
+}
+
+/// What a place on a face is like: its own colour, and how far it stands
+/// out, from 0 in a joint or a gap to 1 on the face of a stone or the lip
+/// of a tile. None where one sees through it.
+///
+/// The patterns follow what the owner's pictures show (see
+/// `docs/research/buildings-from-parts.md`, "Patterns, colour and depth"):
+/// every stone, brick and tile has a colour of its own out of a few that
+/// belong together; what stands back is dark; tiles are tongues that
+/// overlap, slates thin and square, bricks long with pale mortar, clay
+/// smooth with blotches and bare patches.
+fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
+    let part = |x: f64| x - x.floor();
+    // How near the edge of a cell a place is, as a rise from 0 to 1 over
+    // so wide a border.
+    let rise =
+        |x: f64, border: f64| ((0.5 - (part(x) - 0.5).abs()) / border).clamp(0.0, 1.0) as f32;
+    let tone = |rgb: [f32; 3], by: f32| rgb.map(|c| c * by);
     Some(match paint {
         Paint::Ground => {
-            let patch = chance((at.x * 1.5).floor() as i64, (at.z * 1.5).floor() as i64);
-            tone([0.36, 0.42, 0.24], 0.92 + 0.12 * patch)
+            let patch = chance((s * 1.5).floor() as i64, (v * 1.5).floor() as i64);
+            (tone([0.36, 0.42, 0.24], 0.92 + 0.12 * patch), 0.5)
         }
-        Paint::Figure => [0.72, 0.20, 0.16],
+        Paint::Figure => ([0.72, 0.20, 0.16], 0.5),
         Paint::Of(Stuff::Stone) => {
-            let r = row(0.34);
-            let along = s + 0.31 * (r.rem_euclid(2)) as f64;
-            let block = chance(r, (along / 0.62).floor() as i64);
-            let seam = joint(v, 0.34) || joint(along, 0.62);
-            tone(
-                [0.62, 0.60, 0.56],
-                if seam { 0.72 } else { 0.90 + 0.16 * block },
+            // Courses of one height; in each, blocks of their own lengths,
+            // two to three times as long as high, their edges worn round.
+            let course = 0.36;
+            let r = (v / course).floor() as i64;
+            let along = s / 0.9 + chance(r, 91) as f64;
+            let block = along.floor() as i64;
+            let stands = rise(v / course, 0.07).min(rise(along, 0.035));
+            let own = of_these(
+                &[
+                    [0.50, 0.49, 0.44],
+                    [0.60, 0.58, 0.52],
+                    [0.68, 0.66, 0.60],
+                    [0.56, 0.57, 0.56],
+                ],
+                chance(r * 7 + 3, block),
+            );
+            // Damp and green low down, streaked under what stands out.
+            let damp = ((1.4 - high) / 1.4).clamp(0.0, 1.0) as f32 * drifting(s * 0.8, v * 0.5);
+            let worn = 0.9 + 0.2 * drifting(s * 3.0, v * 3.0);
+            let rgb = tone(own, worn);
+            (
+                [0, 1, 2].map(|k| rgb[k] + ([0.30, 0.36, 0.22][k] - rgb[k]) * 0.55 * damp),
+                stands,
+            )
+        }
+        Paint::Of(Stuff::Brick) => {
+            let (long, tall, joint) = (0.24, 0.075, 0.014);
+            let r = (v / tall).floor() as i64;
+            let along = s / long + 0.5 * r.rem_euclid(2) as f64;
+            let stands = rise(v / tall, joint / tall).min(rise(along, joint / long));
+            let pick = chance(r, along.floor() as i64);
+            let own = of_these(
+                &[
+                    [0.36, 0.17, 0.13],
+                    [0.55, 0.26, 0.18],
+                    [0.66, 0.33, 0.22],
+                    [0.72, 0.44, 0.30],
+                    [0.50, 0.30, 0.24],
+                ],
+                pick,
+            );
+            let mortar = [0.74, 0.70, 0.60];
+            let speck = 0.92 + 0.16 * drifting(s * 40.0, v * 40.0);
+            (
+                [0, 1, 2].map(|k| mortar[k] + (own[k] * speck - mortar[k]) * stands.min(1.0)),
+                stands,
             )
         }
         Paint::Of(Stuff::Plaster) => {
-            let patch = chance((s * 0.9).floor() as i64, (v * 0.9).floor() as i64);
-            tone([0.84, 0.76, 0.60], 0.95 + 0.07 * patch)
+            // Clay smoothed by hand: slow swells, blotches, a darker foot
+            // where rain splashes; here and there it has fallen and the
+            // brick under it shows.
+            let blotch = 0.6 * drifting(s * 0.7, v * 0.7) + 0.4 * drifting(s * 2.3 + 9.0, v * 2.3);
+            let bare =
+                drifting(s * 0.45 + 31.0, v * 0.45 + 7.0) + 0.25 * drifting(s * 3.0, v * 3.0);
+            if bare > 0.93 {
+                let (rgb, stands) = surface(Paint::Of(Stuff::Brick), s, v, high)?;
+                return Some((tone(rgb, 0.9), 0.35 * stands));
+            }
+            let edge = ((0.93 - bare) / 0.03).clamp(0.0, 1.0);
+            let splash = ((0.7 - high) / 0.7).clamp(0.0, 1.0) as f32;
+            let own = of_these(
+                &[[0.70, 0.58, 0.42], [0.82, 0.72, 0.55], [0.90, 0.83, 0.66]],
+                blotch,
+            );
+            (
+                tone(
+                    own,
+                    1.0 - 0.28 * splash * (0.5 + 0.5 * drifting(s * 2.0, 3.0)),
+                ),
+                0.6 + 0.3 * drifting(s * 1.3, v * 1.3) * edge + 0.1 * edge,
+            )
         }
         Paint::Of(Stuff::Timber) => {
             let plank = (s / 0.24).floor() as i64;
-            let seam = joint(s, 0.24);
-            tone(
-                [0.46, 0.32, 0.20],
-                if seam {
-                    0.62
-                } else {
-                    0.88 + 0.2 * chance(plank, 7)
-                },
-            )
+            let grain = drifting(s * 60.0 + plank as f64 * 5.0, v * 1.5);
+            let own = of_these(
+                &[[0.30, 0.20, 0.13], [0.42, 0.29, 0.18], [0.50, 0.36, 0.23]],
+                0.5 * chance(plank, 7) + 0.5 * grain,
+            );
+            (own, rise(s / 0.24, 0.05) * (0.85 + 0.15 * grain))
         }
         Paint::Of(Stuff::Lattice) => {
-            let strip = |x: f64| (x / 0.2 - (x / 0.2).floor() - 0.5).abs() > 0.34;
-            // Posts every 1.2 m and rails keep it together.
-            let post = (s / 1.2 - (s / 1.2).floor() - 0.5).abs() > 0.45;
+            let strip = |x: f64| (part(x / 0.2) - 0.5).abs() > 0.34;
+            // Posts every 1.2 m keep it together.
+            let post = (part(s / 1.2) - 0.5).abs() > 0.45;
             if !(strip(s + v) || strip(s - v) || post) {
                 return None;
             }
-            tone([0.62, 0.44, 0.24], if post { 0.8 } else { 1.0 })
+            // One set of strips lies over the other.
+            let over = if post {
+                1.0
+            } else if strip(s + v) {
+                0.8
+            } else {
+                0.45
+            };
+            (tone([0.62, 0.44, 0.24], if post { 0.8 } else { 1.0 }), over)
         }
         Paint::Of(Stuff::Thatch) => {
-            let straw = chance((s / 0.05).floor() as i64, row(0.9));
-            let band = (v / 0.9 - (v / 0.9).floor()) as f32;
-            tone([0.62, 0.53, 0.30], 0.78 + 0.2 * straw + 0.1 * band)
-        }
-        Paint::Of(Stuff::Tile) => {
-            let r = row(0.30);
-            let along = s + 0.11 * (r.rem_euclid(2)) as f64;
-            let lap = (v / 0.30 - (v / 0.30).floor()) as f32;
-            let seam = joint(along, 0.22);
-            tone(
-                [0.70, 0.36, 0.22],
-                if seam { 0.7 } else { 0.78 + 0.3 * lap },
+            // Layers a pace deep, each ending in a thick shaggy edge over
+            // the next; fine straws down the slope.
+            let layer = part(v / 0.9) as f32;
+            let straw = drifting(s * 45.0, v * 2.0);
+            let shag = 0.08 * drifting(s * 9.0, 1.0);
+            let own = of_these(
+                &[[0.40, 0.33, 0.18], [0.58, 0.49, 0.27], [0.70, 0.62, 0.36]],
+                0.6 * straw + 0.4 * (1.0 - layer),
+            );
+            // Rows run with the height, so the low end of a layer is at 0.
+            (
+                own,
+                (0.35 + 0.65 * (1.0 - layer) - shag).clamp(0.0, 1.0) * (0.85 + 0.15 * straw),
             )
         }
-        Paint::Of(Stuff::Slate) => {
-            let r = row(0.26);
-            let along = s + 0.17 * (r.rem_euclid(2)) as f64;
-            let lap = (v / 0.26 - (v / 0.26).floor()) as f32;
-            let seam = joint(along, 0.34);
-            let slab = chance(r, (along / 0.34).floor() as i64);
-            tone(
-                [0.30, 0.33, 0.40],
-                if seam {
-                    0.7
-                } else {
-                    0.8 + 0.2 * lap + 0.1 * slab
-                },
-            )
+        Paint::Of(Stuff::Tile | Stuff::Slate) => {
+            let slate = paint == Paint::Of(Stuff::Slate);
+            // Rows up the slope; each tile covers the top of the one below
+            // and is seen from its lip up to the next lip.
+            let (shows, wide) = if slate { (0.20, 0.30) } else { (0.21, 0.24) };
+            let r = (v / shows).floor() as i64;
+            // Clay tiles are laid by eye: each row a little off, each tile
+            // a little wider or narrower.
+            let wobble = if slate {
+                0.0
+            } else {
+                0.012 * (drifting(s * 2.0, r as f64) as f64 - 0.5)
+            };
+            let y = 1.0 - part(v / shows + wobble / shows);
+            let along = s / wide + 0.5 * r.rem_euclid(2) as f64 + 0.3 * chance(r, 5) as f64;
+            let tile = along.floor() as i64;
+            let x = part(along) - 0.5;
+            // A clay tile's lip is a rounded tongue; a slate's is square.
+            let lip = if slate {
+                1.0
+            } else {
+                1.0 - 0.38 * (1.0 - (1.0 - (2.0 * x).powi(2)).max(0.0).sqrt())
+            };
+            let beside = ((0.5 - x.abs()) / if slate { 0.02 } else { 0.05 }).clamp(0.0, 1.0);
+            // Past its lip one looks down on the tile below, in its shadow.
+            let gap = y > lip;
+            let pick = chance(r * 13 + 1, tile);
+            let own = if slate {
+                of_these(
+                    &[
+                        [0.20, 0.23, 0.29],
+                        [0.28, 0.32, 0.39],
+                        [0.35, 0.39, 0.45],
+                        [0.30, 0.36, 0.36],
+                    ],
+                    pick,
+                )
+            } else {
+                of_these(
+                    &[
+                        [0.38, 0.20, 0.19],
+                        [0.54, 0.31, 0.28],
+                        [0.72, 0.44, 0.36],
+                        [0.89, 0.58, 0.45],
+                        [0.80, 0.61, 0.50],
+                    ],
+                    pick,
+                )
+            };
+            if gap {
+                (tone(own, 0.45), 0.0)
+            } else {
+                // It rises towards its lip, and its lip is worn pale.
+                let near_lip = (y / lip) as f32;
+                let depth = if slate { 0.35 } else { 1.0 };
+                (
+                    tone(own, 0.86 + 0.2 * near_lip.powi(4)),
+                    (1.0 - depth + depth * near_lip) * beside as f32,
+                )
+            }
         }
     })
+}
+
+/// How a place on a face is seen: its colour under the light, or none where
+/// one sees through it. `lit` says how much light a face turned any way
+/// gets; what stands back in the pattern gets less, and its slopes turn it
+/// to or from the light.
+fn painted(
+    paint: Paint,
+    at: DVec3,
+    normal: DVec3,
+    lit: &dyn Fn(DVec3) -> [f32; 3],
+) -> Option<[f32; 3]> {
+    // Across the face and up it, in metres.
+    let steep = (1.0 - normal.y * normal.y).sqrt();
+    let (across, up) = if normal.y.abs() < 0.95 {
+        let across = DVec3::Y.cross(normal).normalize();
+        (across, normal.cross(across))
+    } else {
+        (DVec3::X, DVec3::Z)
+    };
+    let place = |p: DVec3| {
+        if normal.y.abs() < 0.95 {
+            (p.dot(across), p.y / steep.max(0.2))
+        } else {
+            (p.x, p.z)
+        }
+    };
+    let (s, v) = place(at);
+    let (own, stands) = surface(paint, s, v, at.y)?;
+    // How deep each pattern is cut, in metres.
+    let deep = match paint {
+        Paint::Of(Stuff::Tile) => 0.035,
+        Paint::Of(Stuff::Thatch) => 0.06,
+        Paint::Of(Stuff::Stone | Stuff::Slate | Stuff::Timber | Stuff::Lattice) => 0.015,
+        Paint::Of(Stuff::Brick) => 0.008,
+        Paint::Of(Stuff::Plaster) => 0.02,
+        _ => 0.0,
+    };
+    let turned = if deep > 0.0 {
+        let step = 0.006;
+        let beside = |ds: f64, dv: f64| surface(paint, s + ds, v + dv, at.y).map_or(0.0, |x| x.1);
+        let (by_s, by_v) = (
+            (beside(step, 0.0) - stands) as f64 / step * deep,
+            (beside(0.0, step) - stands) as f64 / step * deep,
+        );
+        (normal - across * by_s.clamp(-2.0, 2.0) - up * by_v.clamp(-2.0, 2.0)).normalize()
+    } else {
+        normal
+    };
+    // Light does not reach into a joint.
+    let reached = 0.55 + 0.45 * stands;
+    let light = lit(turned);
+    Some([0, 1, 2].map(|k| own[k] * light[k] * reached))
 }
 
 /// A standing figure so many metres tall, for scale: legs, trunk and head.
@@ -300,12 +484,20 @@ pub fn picture(
         } else {
             piece.normal
         };
-        // The sun, the sky, and the light the ground throws back on what
-        // is turned from the sun.
-        let back_lit = normal
-            .dot(DVec3::new(-sun.x, 0.15, -sun.z).normalize())
-            .max(0.0);
-        let light = 0.48 + 0.14 * normal.y + 0.58 * normal.dot(sun).max(0.0) + 0.16 * back_lit;
+        // Warm from the sun, cool from the sky, and a little thrown back
+        // by the ground on what is turned from the sun: so what is lit
+        // leans to yellow and what is shaded to blue and violet, as in the
+        // owner's pictures.
+        let light = |n: DVec3| -> [f32; 3] {
+            let sunny = n.dot(sun).max(0.0) as f32;
+            let sky = (0.62 + 0.38 * n.y) as f32;
+            let back = n.dot(DVec3::new(-sun.x, 0.15, -sun.z).normalize()).max(0.0) as f32;
+            [
+                0.78 * sunny + 0.36 * sky + 0.12 * back,
+                0.70 * sunny + 0.39 * sky + 0.10 * back,
+                0.56 * sunny + 0.50 * sky + 0.07 * back,
+            ]
+        };
         for y in y0..y1 {
             for x in x0..x1 {
                 let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
@@ -324,12 +516,12 @@ pub fn picture(
                 }
                 let at =
                     (piece.corners[0] * a + piece.corners[1] * b + piece.corners[2] * d) * depth;
-                let Some(own) = painted(piece.paint, at, piece.normal) else {
+                let Some(seen) = painted(piece.paint, at, normal, &light) else {
                     continue;
                 };
                 nearest[y * w + x] = depth as f32;
-                let lit = light as f32 * (1.0 - 0.93 * piece.dark);
-                colour[y * w + x] = own.map(|c| c * lit);
+                let inside = 1.0 - 0.93 * piece.dark;
+                colour[y * w + x] = seen.map(|c| c * inside);
             }
         }
     }

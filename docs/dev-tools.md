@@ -77,7 +77,7 @@ Words left out keep their usual value. What cannot be read is told with its line
 | `courses`, `gallery`, `columns` | thin rings up it; what steps out under its top; columns in place of the wall | `gallery`: `none`, `ring`, `brackets` |
 | `top` | what closes it | `flat` (with `low-wall`, `teeth`), `ridge`, or a crown: `cone`, `bell`, `dome`, `low-dome`, `ogive`, `onion`; `pitch` in degrees for ridge, cone and bell |
 | `ribs`, `finial` | ribs on a crown; metres of spike on it | |
-| `wall`, `roof`, `frame` | what each is made of | `stone`, `plaster`, `timber`, `lattice`, `thatch`, `tile`, `slate` |
+| `wall`, `roof`, `frame` | what each is made of | `stone`, `brick`, `plaster`, `timber`, `lattice`, `thatch`, `tile`, `slate` |
 | `open kind=` | an opening on the body above | `door`, `window`, `arch`, `pointed`, `tall`; with `side` (1 the front, then round to the right), `along` (0 to 1 across the side), `wide`, `high`, `sill` |
 
 ```
@@ -85,6 +85,7 @@ cargo run --release -p terracognita --example dev -- buildings --out all.png    
 cargo run --release -p terracognita --example dev -- building FILE.txt           one building from its text, four sides
 cargo run --release -p terracognita --example dev -- building 3 --text           ready building 3 as text, to start a file from
 cargo run --release -p terracognita --example dev -- parts --out parts           every wall profile, crown and opening on a plain body
+cargo run --release -p terracognita --example dev -- stuffs --out stuffs         every stuff close by, as a wall and as a roof
 ```
 
 Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.

@@ -19,6 +19,7 @@ dev buildings [--tall M] [--out FILE.png]   every ready building of the lab, fro
 dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
                                             one building from its text (or ready building N), from four
                                             sides; --text prints its text to start a file from
+dev stuffs [--out NAME]                     every stuff close by, as a wall and as a roof
 dev parts [--out NAME]                      every wall profile, crown and opening, each on a plain body
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
 dev look E [--hours H] [--day|--night] [--stand front,beside,above,vent]
@@ -88,6 +89,54 @@ fn main() {
                     sheet_of(&rows, &turns, &out, tall(&after("--tall")));
                 }
             }
+        }
+        (Some("stuffs"), _) => {
+            // Every stuff close by: as a wall where walls are made of it,
+            // as a roof where roofs are.
+            use tc_worldgen::built::{Body, Building, Solid, Stuff, Top};
+            let out = after("--out").unwrap_or_else(|| "stuffs".into());
+            let walls: Vec<Stuff> = Stuff::ALL.into_iter().filter(|s| s.walls()).collect();
+            let wall: Vec<_> = walls
+                .iter()
+                .map(|&wall| Building {
+                    bodies: vec![Body {
+                        wall,
+                        roof: Stuff::Stone,
+                        ..Body::new(
+                            Solid::Box {
+                                wide: 3.6,
+                                deep: 2.4,
+                            },
+                            2.6,
+                        )
+                    }],
+                })
+                .collect();
+            println!(
+                "walls, top to bottom: {:?}",
+                walls.iter().map(|s| s.name()).collect::<Vec<_>>()
+            );
+            sheet(&wall, &[18.0, 200.0], &format!("{out}-walls.png"), 1.8);
+            let roofs = [Stuff::Tile, Stuff::Slate, Stuff::Thatch, Stuff::Timber];
+            let roof: Vec<_> = roofs
+                .iter()
+                .map(|&roof| Building {
+                    bodies: vec![Body {
+                        roof,
+                        wall: Stuff::Plaster,
+                        top: Top::Ridge { pitch: 48.0 },
+                        ..Body::new(
+                            Solid::Box {
+                                wide: 4.4,
+                                deep: 3.0,
+                            },
+                            1.2,
+                        )
+                    }],
+                })
+                .collect();
+            println!("roofs, top to bottom: {:?}", roofs.map(Stuff::name));
+            sheet(&roof, &[10.0, 60.0], &format!("{out}-roofs.png"), 1.8);
         }
         (Some("parts"), _) => {
             // Every wall profile, every crown and every opening, each on a

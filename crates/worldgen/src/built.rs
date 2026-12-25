@@ -22,6 +22,7 @@ use std::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stuff {
     Stone,
+    Brick,
     Plaster,
     Timber,
     Lattice,
@@ -31,8 +32,9 @@ pub enum Stuff {
 }
 
 impl Stuff {
-    pub const ALL: [Stuff; 7] = [
+    pub const ALL: [Stuff; 8] = [
         Stuff::Stone,
+        Stuff::Brick,
         Stuff::Plaster,
         Stuff::Timber,
         Stuff::Lattice,
@@ -44,6 +46,7 @@ impl Stuff {
     pub fn name(self) -> &'static str {
         match self {
             Stuff::Stone => "stone",
+            Stuff::Brick => "brick",
             Stuff::Plaster => "plaster",
             Stuff::Timber => "timber",
             Stuff::Lattice => "lattice",
@@ -71,7 +74,7 @@ impl Stuff {
             Stuff::Thatch => Some(45.0),
             Stuff::Tile => Some(22.0),
             Stuff::Slate => Some(25.0),
-            Stuff::Lattice => None,
+            Stuff::Lattice | Stuff::Brick => None,
         }
     }
 

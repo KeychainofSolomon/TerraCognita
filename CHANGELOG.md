@@ -94,6 +94,14 @@ Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal
 - Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
 - **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
 
+## Patterns, colour and depth for the lab's stuffs (25 December 2026, on `volcanism`)
+
+The owner sent seven more pictures: "research patterns for tiled roofs, brick walls, clay walls, by looking at the images i sent you", "look into how colour maps in those images too", "infer depth".
+
+**Done.** Regions of his pictures were measured for their colours and their shares of light and dark; what follows from that is in `docs/research/buildings-from-parts.md`, "Patterns, colour and depth". Then in the lab's picture (`build_lab.rs`): each stuff tells its own colour and how far it stands out at every place, and the light is turned by that and fails in what stands back; the sun is warm and the sky cool, so shade has a colour. Clay tiles are lapping tongues, each of its own red; slates thin and square; stone in courses of blocks with worn edges, damp and green low down; plaster with blotches, a dark foot and bare patches; thatch in layers. **Brick** is a new stuff (`built.rs`). `dev stuffs` draws every stuff close by, as a wall and as a roof.
+
+**Checked:** looked at, each stuff as a wall and as a roof, lit side and shaded side; the lint check and the kit's tests. **Only in the lab's picture:** the world draws none of this yet. The colours chosen are near what was measured, not the measured ones: his pictures are lit, and a stuff's own colour is what is left when the light is taken away, which was judged by eye.
+
 ## A lab for buildings (planned 25 December 2026, on `volcanism`)
 
 The owner: "yes we do need a building lab", and "you in charge of that now".
