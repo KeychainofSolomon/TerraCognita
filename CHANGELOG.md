@@ -422,6 +422,27 @@ The benchmark started from the panel ("Run benchmark") gains a fifth part after 
 
 **How to tell that it worked:** the result file has a row "Round an eruption: lava, ash, weather" with pictures a second for each graphics system.
 
+### Tools for those who build this
+
+The owner on 25 December 2026: "build some dev tools so you all can do things more easily without wasting too much time. locating volcanos, etc, specific event triggers. anything else you can think of that would greatly cut down on time wasted and token waste".
+
+**What cost the time, this day on this line:** picture tools written anew each time, copied into the program's examples to run and taken out again before saving; hunting for an eruption that suited (on land, runny, by day); a place that took nine minutes a set of pictures to draw, found by chance; long output of checks read for one line; waiting on the build for Windows and asking it the same three questions each time; lava never once seen from above without a tool made for that.
+
+Written before building. All of it is kept in the repository, not thrown away.
+
+| Tool | What it does |
+|---|---|
+| `dev find eruptions` / `volcanoes` / `storms` | Lists them with their numbers: when, where, how strong, of what melt, how long; for an eruption also when the sun is up there and whether a storm comes over it. One line each |
+| `dev look` | Pictures of an eruption by its number from the list, so many hours in, by day or night, from named stands (before the front, beside open lava, above, at the vent) at a height; small pictures by default, which draw fast; prints what it found in a few lines |
+| `dev map` | The lava of an eruption seen from above as a picture: open, skinned, set |
+| In the game: "Go to an eruption" | Two buttons beside "Go to a volcano": the soonest eruption, and one with a storm over it. Sets the world's time to a moment while it runs and stands the walker 260 m from its vent |
+| `tools/check.sh` | The checks before a commit in one go, saying only what failed: `quick` (format, lint as the build has it, this line's tests, the drawing code, names) or `full` (every test, the self-test) |
+| `tools/build.sh` | Where the build of a branch stands, in one line, and the address of its Windows download when there is one |
+
+How to use them: `docs/dev-tools.md`.
+
+**Result (25 December 2026).** Built, but for one thing: `dev find storms` is not made, and `find eruptions` does not say whether a storm comes over an eruption or when the sun is up there (both need the weather and the sky, which the finding does without so as to answer in seconds). Tried here: `find eruptions` and `find volcanoes` answer at once; `map 5 --hours 12` took six seconds and showed at a glance what a morning of pictures had not, that the lava leaves its vent outside the crater and runs off down one side with a set rim; `look 5` with two small pictures took under three minutes.
+
 ### The world from its molten start: which story of the first plates
 
 Asked by the owner on 25 December 2026 ("how close are we to our step, primal reversion?"; and, told that a free run would make its own plates and a steered one would land on today's: "that's fine. continental break should be organic, not predetermined! find a theory you think is fun and run with that"). Nothing of it is built. Looked up the same day; how Earth's plates began is not settled, and this is one story among several.

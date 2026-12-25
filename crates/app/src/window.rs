@@ -469,6 +469,7 @@ impl State {
                 asked: Default::default(),
                 storm_watch: false,
                 volcano_watch: None,
+                eruption_watch: None,
                 travel: None,
                 // The soft look is the main one.
                 look: tc_render::RETRO[0].look,
@@ -745,7 +746,7 @@ impl State {
             } else if b.at_sea && passed >= seconds * benchmark::SEA_SHARE {
                 // Move to an eruption, at a moment while it runs, and wait
                 // until the ground and the lava are ready.
-                match benchmark::fire(&self.planet) {
+                match benchmark::eruption(&self.planet, true) {
                     Some((vent, clock, stormy)) => {
                         tracing::info!(
                             "benchmark: round an eruption, {}",
@@ -974,6 +975,7 @@ impl State {
             && (self.controls.new_seed.is_some()
                 || self.controls.storm_watch
                 || self.controls.volcano_watch.is_some()
+                || self.controls.eruption_watch.is_some()
                 || self.controls.sun_eclipse
                 || self.controls.moon_eclipse)
         {
@@ -1020,6 +1022,23 @@ impl State {
                     "Inside the nearest storm".into()
                 }
                 None => "No storm rains on land just now. Try a day later".into(),
+            };
+        }
+        if let Some(which) = self.controls.eruption_watch.take() {
+            self.controls.note = match benchmark::eruption(&self.planet, which == 1) {
+                Some((vent, clock, stormy)) => {
+                    // A leap in time to a moment while it runs.
+                    self.planet.planet.live().watch(vent);
+                    self.planet.set_clock(clock);
+                    self.controls.walking = true;
+                    self.camera = benchmark::round_the_fire(&self.planet, vent, 0.0);
+                    if stormy {
+                        "An eruption with a storm over it. Its lava is being worked through".into()
+                    } else {
+                        "An eruption. Its lava is being worked through".into()
+                    }
+                }
+                None => "This world has no eruption to come on land".into(),
             };
         }
         if let Some(which) = self.controls.volcano_watch.take() {
