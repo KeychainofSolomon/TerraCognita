@@ -110,6 +110,9 @@ pub struct PlanetWorld {
     /// and the moment up to which that is summed.
     drifts: [DVec3; 3],
     drifted: f64,
+    /// The ash last worked out, with the place and the moment it was for:
+    /// it changes slowly, and going back through past eruptions costs.
+    ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
     /// Held for as long as this world is: the thread that steps the lava
     /// ends when it is let go.
     lava_runs: std::sync::Arc<()>,
@@ -418,6 +421,7 @@ impl PlanetWorld {
             lava_asked: f64::NEG_INFINITY,
             drifts: [DVec3::ZERO; 3],
             drifted: f64::NAN,
+            ash_kept: std::cell::Cell::new(None),
             slots: HashMap::new(),
             plan: Plan::default(),
             lamp: true,
@@ -738,6 +742,7 @@ impl PlanetWorld {
         self.planet = Planet::new(seed, old.radius, old.sea, old.gravity);
         self.waves = WaveField::new(seed, self.gravity);
         self.swimming.take();
+        self.ash_kept.set(None);
         self.sea_warmth_due = true;
         self.streamer = Streamer::new(self.planet.clone(), self.settings);
         for (_, slot) in self.slots.drain() {
@@ -1104,11 +1109,61 @@ impl PlanetWorld {
         self.clock / 31_557_600.0
     }
 
-    /// The ash of erupting volcanoes over a place.
+    /// The ash of volcanoes over a place: what falls, what lies, and what
+    /// has become a layer in the ground. Each eruption's ash lies where the
+    /// wind of its own days put it, and stays for as long as this place
+    /// lets it (see `lingers`).
     fn ash(&self, up: DVec3) -> tc_worldgen::volcano::Ash {
-        self.planet.volcanoes().map_or_else(Default::default, |v| {
-            v.ash(up, self.planet.radius, self.years(), self.breeze(up))
-        })
+        let Some(volcanoes) = self.planet.volcanoes() else {
+            return Default::default();
+        };
+        // The same within thirty metres and a second of the world's time.
+        if let Some((at, when, ash)) = self.ash_kept.get()
+            && (self.clock - when).abs() < 1.0
+            && at.distance(up) * self.planet.radius < 30.0
+        {
+            return ash;
+        }
+        let height = self.true_height(up);
+        let here =
+            tc_worldgen::biome::climate(up.as_vec3(), height.max(0.0) as f32, self.planet.pull());
+        let slope = 1.0
+            - self
+                .planet
+                .normal(up, self.planet.height(up, 30.0))
+                .dot(up)
+                .clamp(0.0, 1.0);
+        let storms = self.weather.storms(self.clock);
+        // Whether it rains now, from the storms' reach: the weather map as
+        // it is drawn is not asked here.
+        let raining = storms
+            .iter()
+            .map(|s| {
+                let within = 1.0 - up.angle_between(s.center) * self.planet.radius / s.radius;
+                s.strength * (within / 0.5).clamp(0.0, 1.0)
+            })
+            .fold(0.0, f64::max)
+            * f64::from(here.rain / 0.22).clamp(0.0, 1.0);
+        let site = tc_worldgen::lingers::Site {
+            rain: f64::from(here.rain),
+            raining,
+            steep: ((slope - 0.05) / 0.15).clamp(0.0, 1.0),
+            // Plants grow by rain and warmth; none in frost.
+            growth: f64::from(here.rain) * (f64::from(here.warmth) / 15.0).clamp(0.0, 1.0),
+            wind: self
+                .weather
+                .wind_at(up, &storms, 10.0, self.rough(up))
+                .length(),
+        };
+        // The weather can be asked for any moment, a past one too.
+        let wind_at = |place: DVec3, years: f64| {
+            let clock = years * 31_557_600.0;
+            self.weather
+                .wind_at(place, &self.weather.storms(clock), 10.0, self.rough(place))
+        };
+        let ash = volcanoes.ash_with(up, self.planet.radius, self.years(), &wind_at, &site);
+        self.ash_kept.set(Some((up, self.clock, ash)));
+        ash
     }
 
     /// The nearest living volcano, as it is to be shown: where the floor of

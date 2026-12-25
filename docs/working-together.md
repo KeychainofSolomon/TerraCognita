@@ -315,3 +315,11 @@ Made on `volcanism` at the owner's word, 25 December 2026 (CHANGELOG, "A plume t
 - **Clouds go with the wind** (`PlanetWorld::drift_clouds`, the row `drifts`). Nothing else should move cloud by a pace of its own.
 - **Owed:** `Mount::column` gives a column's height by the rule measured on Earth and does not take the world's pull. On a lighter world a column stands higher. Reckoned, not read: the height goes with the pull to the power of minus a half, if the air's layering goes with the pull as `cools` has it. It should be read up before it is built, and then ask `gravity.rs`.
 - **Not done, and named in the research page:** less rain under a plume; rain of ash by the volcano.
+
+### For every line: what falls has a ledger
+
+Made on `volcanism` at the owner's word, 25 December 2026: "nothing just 'goes' nowhere" (CHANGELOG, "What becomes of what falls"; game plan, 11.3b).
+
+- `crates/worldgen/src/lingers.rs` holds, for each kind of stuff the weather lays down, what takes it away, how fast, and where it goes. Its shares sum to one, and a test holds that. Ash is the first.
+- **Whoever makes something that falls or lies** (snow, wet, dust, soot, salt, silt) gives it a ledger there, and does not let it end by a timetable or with its cause.
+- **For the volcanism line:** `Ash::layer` is what the ground has taken in of past ash at a place. It is the first of the layers the geology is to read, and nothing reads it yet. The drawn plume still ends with the eruption, while ash goes on settling for a day: the two should agree. A blast's wave that sweeps ash and cloud outward waits on a rule for the wave, which is yours.
