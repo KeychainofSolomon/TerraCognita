@@ -250,6 +250,8 @@ struct Strike {
     r: vec3f,
     first: f32,  // the light of the first stroke alone: only it shows the twigs
     ground: f32, // 1 if it reaches the ground, 0 if it stays in the cloud
+    head: vec3f, // where it begins, from the camera: its path runs from here to `at`
+    veiled: f32, // 1 if its head lies in cloud, which hides the uppermost part
 };
 
 // Lightning is made by ice: soft hail and ice crystals strike each other
@@ -330,6 +332,9 @@ fn strike(i: u32) -> Strike {
     out.at = up * g.center.w + g.center.xyz;
     out.up = up;
     out.r = path;
+    // A storm's flash begins in the cloud above its foot.
+    out.head = out.at + up * bolt_top();
+    out.veiled = 1.0;
     return out;
 }
 
@@ -356,15 +361,28 @@ fn bolt_top() -> f32 {
 }
 
 // A point of the bolt's path, `t` from 0 at the cloud to 1 at the ground.
+// The way a flash runs, from its head to its foot.
+fn bolt_along(s: Strike) -> vec3f {
+    return normalize(s.at - s.head);
+}
+
+// How large a flash is against a storm's bolt from cloud to ground: its
+// bends and its twigs are as much smaller as it is shorter.
+fn bolt_size(s: Strike) -> f32 {
+    return length(s.at - s.head) / bolt_top();
+}
+
 fn bolt_path(s: Strike, t: f32, twig: f32) -> vec3f {
-    let east = normalize(cross(vec3f(0.0, 1.0, 0.0), s.up) + vec3f(1.0e-4, 0.0, 0.0));
-    let north = cross(s.up, east);
+    // Two directions across the way it runs.
+    let along = bolt_along(s);
+    let east = normalize(cross(along, vec3f(0.0, 1.0, 0.0)) + vec3f(1.0e-4, 0.0, 0.0));
+    let north = cross(east, along);
     let k = t * f32(TRUNK);
     let wide = random3(vec3f(floor(k / 6.0), twig, 60.0) + s.r * 31.0) - 0.5;
     let next = random3(vec3f(floor(k / 6.0) + 1.0, twig, 60.0) + s.r * 31.0) - 0.5;
     let small = random3(vec3f(floor(k), twig, 90.0) + s.r * 57.0) - 0.5;
     let bend = mix(wide, next, fract(k / 6.0)) * 420.0 + small * 95.0;
-    return s.at + s.up * (bolt_top() * (1.0 - t)) + east * bend.x + north * bend.y;
+    return mix(s.head, s.at, t) + (east * bend.x + north * bend.y) * bolt_size(s);
 }
 
 // A point of a twig: `step` pieces from where it leaves the trunk. Twigs lean
@@ -376,9 +394,10 @@ fn twig_point(s: Strike, twig: f32, step: f32) -> vec3f {
     let root = bolt_path(s, floor(from_t * f32(TRUNK)) / f32(TRUNK), 0.0);
     let long = mix(0.5, 2.4, r.y * r.y);
     let lean = (r - 0.5) * 2.0;
-    let sideways = normalize(lean - s.up * dot(lean, s.up) + vec3f(1.0e-3, 0.0, 0.0));
+    let along = bolt_along(s);
+    let sideways = normalize(lean - along * dot(lean, along) + vec3f(1.0e-3, 0.0, 0.0));
     let kink = (random3(vec3f(step, twig, 71.0) + s.r * 13.0) - 0.5) * 70.0 * min(step, 1.0);
-    return root + ((sideways * 62.0 - s.up * 48.0) * step + kink) * long;
+    return root + ((sideways * 62.0 + along * 48.0) * step + kink) * long * bolt_size(s);
 }
 
 // How long a twig is, against the usual: as in `twig_point`.
@@ -406,12 +425,12 @@ fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bo
     let dimmed = exp(-far / 14000.0);
     // The light is white. What colour reaches the eye is the air's doing,
     // by the same rule that reddens a low sun.
-    let seen = s.at + s.up * (bolt_top() * 0.5);
+    let seen = mix(s.head, s.at, 0.5);
     let air = air_seen(-g.center.xyz, normalize(seen), length(seen), 3).through;
     if (part == 0u) {
         // The glow in the cloud: higher and wider where the flash stays in it.
         let within = mix(1600.0, -150.0, s.ground);
-        let middle = s.at + s.up * (bolt_top() + within);
+        let middle = s.head - bolt_along(s) * within;
         let off = g.cam_x.xyz / length(g.cam_x.xyz) * c.x + g.cam_y.xyz / length(g.cam_y.xyz) * (c.y * 2.0 - 1.0);
         out.clip = g.view_proj * vec4f(middle + off * mix(6500.0, 4200.0, s.ground), 1.0);
         out.at = vec2f(c.x, c.y * 2.0 - 1.0);
@@ -427,7 +446,7 @@ fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bo
     // The part inside the cloud is hidden by it, the more the deeper.
     var hidden = 1.0;
     if (part <= TRUNK) {
-        hidden = smoothstep(0.03, 0.24, (f32(part - 1u) + c.y) / f32(TRUNK));
+        hidden = mix(1.0, smoothstep(0.03, 0.24, (f32(part - 1u) + c.y) / f32(TRUNK)), s.veiled);
         a = bolt_path(s, f32(part - 1u) / f32(TRUNK), 0.0);
         b = bolt_path(s, f32(part) / f32(TRUNK), 0.0);
     } else if (part <= TRUNK + TWIGS * TWIG) {
@@ -446,12 +465,13 @@ fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bo
         let r = random3(vec3f(twig, 33.0, 8.0) + s.r * 19.0);
         let root = twig_point(s, twig, 2.0 + floor(r.x * 3.0));
         let lean = (r - 0.5) * 2.0;
-        let sideways = normalize(lean - s.up * dot(lean, s.up) + vec3f(1.0e-3, 0.0, 0.0));
-        let way = (sideways * 44.0 - s.up * 36.0) * twig_long(s, twig) * 0.7;
+        let along = bolt_along(s);
+        let sideways = normalize(lean - along * dot(lean, along) + vec3f(1.0e-3, 0.0, 0.0));
+        let way = (sideways * 44.0 + along * 36.0) * twig_long(s, twig) * 0.7 * bolt_size(s);
         let one = (random3(vec3f(step, twig, 55.0) + s.r * 23.0) - 0.5) * 40.0 * min(step, 1.0);
         let two = (random3(vec3f(step + 1.0, twig, 55.0) + s.r * 23.0) - 0.5) * 40.0;
-        a = root + way * step + one;
-        b = root + way * (step + 1.0) + two;
+        a = root + way * step + one * bolt_size(s);
+        b = root + way * (step + 1.0) + two * bolt_size(s);
         thin = 0.20 * (1.0 - 0.6 * step / f32(LESSER));
     }
     let mid = mix(a, b, c.y);
@@ -481,19 +501,29 @@ struct Flash {
     @location(0) @interpolate(flat) light: vec3f,
 };
 
+// What one flash throws on the land around the camera.
+fn flash_of(s: Strike) -> f32 {
+    if (s.light <= 0.0) { return 0.0; }
+    let far = length(s.at) / 5500.0;
+    // What stays in the cloud is hidden by it for the most part.
+    return min(s.light, 6.0) * mix(0.35, 1.0, s.ground) / (1.0 + far * far);
+}
+
+// The light of every flash there is at this moment. Whatever else makes
+// flashes (a volcano's column) adds its own here, and nowhere else.
+fn flash_sum() -> f32 {
+    var sum = 0.0;
+    for (var i = 0u; i < 108u; i++) {
+        sum += flash_of(strike(i));
+    }
+    return sum;
+}
+
 @vertex
 fn vs_flash(@builtin(vertex_index) v: u32) -> Flash {
     var out: Flash;
     out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
-    var sum = 0.0;
-    for (var i = 0u; i < 108u; i++) {
-        let s = strike(i);
-        if (s.light > 0.0) {
-            let far = length(s.at) / 5500.0;
-            // What stays in the cloud is hidden by it for the most part.
-            sum += min(s.light, 6.0) * mix(0.35, 1.0, s.ground) / (1.0 + far * far);
-        }
-    }
+    let sum = flash_sum();
     let high = 1.0 - smoothstep(4.0e3, 1.2e4, g.misc.x);
     if (sum * high < 0.01) { return out; }
     // By day the sun outshines it.
