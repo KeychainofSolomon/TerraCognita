@@ -71,8 +71,9 @@ FILES CREATED NEXT TO THE PROGRAM
   terracognita.toml         settings; open with Notepad
   terracognita.log          what happened, including errors
   benchmark-results.txt     after running the benchmark
-  lava-test.txt             after running "Lava test.bat", which measures
-                            what lava costs on this machine (a minute or two)
+  lava-benchmark.txt        after running "Lava benchmark.bat", which measures
+                            what lava costs to draw and to reckon on this
+                            machine (some minutes)
 
 The ground's pattern is made of squares. How many fit into the height of the
 picture is set by "squares" under [ground] in terracognita.toml: fewer gives

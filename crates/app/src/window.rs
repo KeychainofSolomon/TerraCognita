@@ -289,6 +289,10 @@ struct BenchmarkProgress {
     now: Option<usize>,
     restarts: u32,
     at_sea: bool,
+    /// Round an eruption: where its vent is, and since when it is waited
+    /// for to be ready.
+    at_fire: Option<glam::DVec3>,
+    fire_asked: Option<Instant>,
     /// Frames in a row in which nothing in view was missing or late.
     ready: u32,
 }
@@ -303,6 +307,8 @@ impl BenchmarkProgress {
             now: None,
             restarts,
             at_sea: false,
+            at_fire: None,
+            fire_asked: None,
             ready: 0,
         }
     }
@@ -674,14 +680,19 @@ impl State {
             let seconds = config.benchmark.seconds;
             let passed = b.started.map_or(0.0, |s| s.elapsed().as_secs_f64()) - WARM_UP_SECONDS;
             let t = (passed / seconds).clamp(0.0, 1.0);
-            self.camera = if b.at_sea {
+            self.camera = if let Some(vent) = b.at_fire {
+                benchmark::round_the_fire(&self.planet, vent, passed.max(0.0))
+            } else if b.at_sea {
                 benchmark::over_the_sea(&self.planet, passed)
             } else {
                 benchmark::journey(&self.planet, t, seconds)
             };
-            let cost = benchmark::cost(passed - seconds).filter(|_| !b.at_sea && passed >= seconds);
+            let cost = benchmark::cost(passed - seconds)
+                .filter(|_| !b.at_sea && b.at_fire.is_none() && passed >= seconds);
             b.now = if passed <= 0.0 {
                 None
+            } else if b.at_fire.is_some() {
+                Some(benchmark::FIRE)
             } else if b.at_sea {
                 Some(benchmark::SEA)
             } else if let Some((i, settled)) = cost {
@@ -704,21 +715,51 @@ impl State {
             }
             // The plan of one frame ago may still belong to another place, so a
             // single good frame is not enough.
+            // Round an eruption the lava must have been worked through to
+            // its moment as well.
             let ready = self.planet.patches_kept() > 0
                 && self.planet.patches_missing() == 0
-                && self.planet.late() == 0;
+                && self.planet.late() == 0
+                && (b.at_fire.is_none()
+                    || self.planet.lava_owed() == 0
+                    // Other eruptions near by may take long to work
+                    // through; three minutes is waited for them, no more.
+                    || b.fire_asked.is_some_and(|a| a.elapsed().as_secs() > 180));
             b.ready = if ready { b.ready + 1 } else { 0 };
             if b.started.is_none() && b.ready >= 4 {
                 b.started = Some(now);
             }
-            if passed >= seconds && cost.is_none() && !b.at_sea {
+            if passed >= seconds && cost.is_none() && !b.at_sea && b.at_fire.is_none() {
                 // Move to the coast, and wait until it is ready.
                 b.at_sea = true;
                 b.started = None;
                 b.ready = 0;
                 self.controls.wind = benchmark::SEA_WIND;
+            } else if b.at_sea && passed >= seconds * benchmark::SEA_SHARE {
+                // Move to an eruption, at a moment while it runs, and wait
+                // until the ground and the lava are ready.
+                match benchmark::fire(&self.planet) {
+                    Some((vent, clock, stormy)) => {
+                        tracing::info!(
+                            "benchmark: round an eruption, {}",
+                            if stormy {
+                                "with a storm over it"
+                            } else {
+                                "no storm found over one"
+                            }
+                        );
+                        b.at_sea = false;
+                        b.at_fire = Some(vent);
+                        b.fire_asked = Some(now);
+                        b.started = None;
+                        b.ready = 0;
+                        self.planet.planet.live().watch(vent);
+                        self.planet.set_clock(clock);
+                    }
+                    None => finished = true,
+                }
             } else {
-                finished = b.at_sea && passed >= seconds * benchmark::SEA_SHARE;
+                finished = b.at_fire.is_some() && passed >= seconds * benchmark::FIRE_SHARE;
             }
         } else {
             let clock = self.planet.clock() + dt.as_secs_f64().min(0.1) * self.controls.time_speed;
