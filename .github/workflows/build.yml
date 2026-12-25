@@ -57,6 +57,7 @@ jobs:
           mkdir TerraCognita
           cp target/release/terracognita.exe TerraCognita/
           cp docs/how-to-run.txt "TerraCognita/How to run.txt"
+          cp docs/lava-test.bat "TerraCognita/Lava test.bat"
       - uses: actions/upload-artifact@v4
         with:
           name: TerraCognita-windows

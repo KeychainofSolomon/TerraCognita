@@ -22,6 +22,7 @@ pub mod liquid;
 pub mod moonland;
 pub mod noise;
 pub mod patch;
+pub mod pieces;
 pub mod plates;
 pub mod running;
 pub mod seed;

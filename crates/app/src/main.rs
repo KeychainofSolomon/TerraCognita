@@ -6,7 +6,7 @@ use tc_render::BackendChoice;
 use terracognita::config::Config;
 use terracognita::scene::TestScene;
 use terracognita::window::{self, Mode};
-use terracognita::{benchmark, headless, planet, platform, speed_test};
+use terracognita::{benchmark, headless, lava_test, planet, platform, speed_test};
 
 const LOG_FILE: &str = "terracognita.log";
 const USAGE: &str = "\
@@ -16,6 +16,7 @@ TerraCognita
   --backend dx12|vulkan      use this graphics system
   --benchmark                compare the graphics systems and save the result
   --speed-test               check that ground detail keeps up with travelling
+  --lava-test                measure what lava costs on this machine
   --screenshots <folder>     save pictures without opening a window
   --light-study <folder>     save the same places at several hours, to judge the light
   --only <text>              of those, only pictures whose name contains this, or one of
@@ -35,6 +36,7 @@ enum Action {
     BenchmarkRun(String),
     Trial(String),
     SpeedTest,
+    LavaTest,
     SelfTest,
     Screenshots(PathBuf),
     LightStudy(PathBuf),
@@ -62,6 +64,7 @@ fn arguments() -> Result<Arguments, String> {
             "--backend" => parsed.backend = Some(backend(&value()?)?),
             "--benchmark" => parsed.action = Action::Benchmark,
             "--speed-test" => parsed.action = Action::SpeedTest,
+            "--lava-test" => parsed.action = Action::LavaTest,
             "--self-test" => parsed.action = Action::SelfTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--trial" => parsed.action = Action::Trial(value()?),
@@ -121,6 +124,11 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             let text = speed_test::report(&config, 10.0);
             tracing::info!("\n{text}");
             std::fs::write(folder.join("speed-test.txt"), text).map_err(|e| e.to_string())
+        }
+        Action::LavaTest => {
+            let text = lava_test::report();
+            tracing::info!("\n{text}");
+            std::fs::write(folder.join("lava-test.txt"), text).map_err(|e| e.to_string())
         }
         Action::BenchmarkRun(name) => {
             let out = folder.join(format!("benchmark-{name}.tmp"));

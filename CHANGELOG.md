@@ -191,6 +191,43 @@ The owner, of a picture looking up a crest: "also i'm noticing a texture seam he
 
 **Not right:** what slides and creeps still changes its way at a crest, so bands of open fire running off both sides of one will part there. Pictures of the mended pattern were not yet taken when this was written.
 
+### Lava near the watcher as pieces, and a test of what they cost
+
+The owner on 25 December 2026, shown a draft of the three levels drawn from how others simulate lava ("look how they did it, then you yourself visual draft how its supposed to work for us"): "yes we need to bench this asap".
+
+**How others do it** (read the same day): one layer of pieces that each carry how thick the lava stands there, moved by the slope of the lava's surface, with the pull of thick lava on its neighbours got by smoothing their speeds (https://diglib.eg.org/bitstream/handle/10.2312/sca20241172/sca20241172.pdf: ten thousand pieces at over a hundred pictures a second on a strong card; no cooling). And pieces for the motion with an island of crust on each, shaped by its heat, for the surface (https://evasion.inrialpes.fr/~Fabrice.Neyret/Lave/index-eng.html).
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **Pieces**: each has a place, an amount of lava, its heat and its skin. How thick lava stands at a piece is summed from its neighbours; it moves down the slope of the lava's surface at the speed the rules of gravity give for its heat; its speed is evened with its neighbours'; it cools and skins by the rules the cells use. On the processor, on all its threads; no drawing | new `pieces.rs` |
+| 2 | **A test to run on the owner's machine**, `--lava-test`: steps ten thousand to a million pieces and one body of cells, and writes how long a step takes and how many steps a second that is, to `lava-test.txt` beside the program | new `app/lava_test.rs`, `main.rs` |
+
+**What the test answers:** how many pieces this machine can step in the time of one picture, on the processor alone. If that is far short of what 150 m needs, the pieces go to the graphics card, which is the larger build.
+
+**Not in it:** pieces of different sizes by distance; the handing over between cells and pieces; crust islands; anything drawn; the graphics card.
+
+**How to tell that it worked:** what is put in as lava is all there afterwards; pieces on a slope run downhill and slow as they cool; the test finishes and its file holds a row for each count.
+
+**Result (25 December 2026).** Built as planned; three tests of the pieces pass (a pad of lava stands as thick as it was poured; pieces run downhill, keep their lava and slow as they cool; one thread and several give the same). The download for Windows gains `Lava test.bat`, which runs the test and opens its result.
+
+On the machine this is built on, which has two threads and is no measure of the owner's:
+
+| Pieces | Sheet covers | A step, both threads | Steps a second |
+|---|---|---|---|
+| 10,000 | 33 m² | 4.8 ms | 210 |
+| 50,000 | 167 m² | 23 ms | 43 |
+| 200,000 | 667 m² | 89 ms | 11 |
+| 500,000 | 1,667 m² | 189 ms | 5 |
+| 1,000,000 | 3,333 m² | 318 ms | 3 |
+
+A step of the cells (65,536 of them, one eruption) takes 0.9 ms on one thread, so a day of an eruption is worked through in 8 s.
+
+**What it says so far:** here about 50,000 pieces fit in one picture, and some 300,000 if lava is stepped ten times a second, which its slowness allows. The 1.7 million reckoned for 150 m at its worst do not fit on a processor like this one; what the owner's does is what the test is for.
+
+**Not right:** the pieces have no lava over lava, so nothing folds yet; their thickness at the edge of a sheet is too small, since half the neighbours are missing there; not compared with the cells for the same lava.
+
 ### The world from its molten start: which story of the first plates
 
 Asked by the owner on 25 December 2026 ("how close are we to our step, primal reversion?"; and, told that a free run would make its own plates and a steered one would land on today's: "that's fine. continental break should be organic, not predetermined! find a theory you think is fun and run with that"). Nothing of it is built. Looked up the same day; how Earth's plates began is not settled, and this is one story among several.
