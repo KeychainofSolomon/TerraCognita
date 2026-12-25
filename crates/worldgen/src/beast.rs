@@ -33,7 +33,7 @@ pub const TEXELS: usize = 64;
 const INKS: usize = 24;
 /// The marks: points around the body and along it.
 pub const AROUND: usize = 128;
-pub const ALONG: usize = 224;
+pub const ALONG: usize = 320;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hide {
@@ -79,7 +79,7 @@ pub struct Beast {
 }
 
 /// A cut through the body: where its middle lies, half its width, how far it
-/// reaches up and down from there, how square it is, and what it wears.
+/// reaches up and down from there, how angular it is, and what it wears.
 #[derive(Clone, Copy)]
 struct Cut {
     at: Vec3,
@@ -112,55 +112,66 @@ const fn square(c: Cut, by: f32) -> Cut {
     Cut { square: by, ..c }
 }
 
-/// From the tip of the tail to the snout, in metres. A lizard's tail, longer
-/// than the trunk; a rhinoceros's barrel, hump and hanging head. The folds
-/// divide the hide into shields that can move against each other.
-const BODY: [Cut; 36] = {
+/// From the tip of the tail to the snout, in metres. It lies low, its belly a
+/// hand off the ground, and is long between its legs as a serpent is, and
+/// winds as one. A rhinoceros's folds part it into bands that can bend
+/// against each other, and its hump stands over the shoulders.
+const BODY: [Cut; 43] = {
     use Hide::{Beads, Bosses, Cracks};
     [
-        cut(-4.10, 0.06, 0.95, 0.012, 0.012, 0.012, Beads),
-        cut(-3.85, 0.07, 0.86, 0.040, 0.05, 0.04, Beads),
-        cut(-3.45, 0.10, 0.66, 0.070, 0.09, 0.07, Beads),
-        cut(-3.05, 0.15, 0.43, 0.105, 0.14, 0.10, Beads),
-        cut(-2.65, 0.24, 0.22, 0.145, 0.19, 0.15, Beads),
-        cut(-2.28, 0.38, 0.09, 0.195, 0.25, 0.20, Beads),
-        cut(-1.95, 0.56, 0.02, 0.260, 0.31, 0.27, Beads),
-        cut(-1.68, 0.73, 0.00, 0.340, 0.36, 0.35, Beads),
-        cut(-1.48, 0.85, 0.00, 0.420, 0.42, 0.43, Beads),
-        fold(cut(-1.40, 0.89, 0.00, 0.400, 0.40, 0.42, Bosses)),
-        cut(-1.30, 0.93, 0.00, 0.500, 0.47, 0.47, Bosses),
-        cut(-1.05, 0.98, 0.00, 0.580, 0.51, 0.50, Bosses),
-        cut(-0.78, 0.98, 0.00, 0.610, 0.49, 0.52, Bosses),
-        cut(-0.60, 0.97, 0.00, 0.620, 0.46, 0.53, Bosses),
-        fold(cut(-0.54, 0.96, 0.00, 0.555, 0.40, 0.52, Cracks)),
-        cut(-0.44, 0.95, 0.00, 0.640, 0.44, 0.56, Cracks),
-        cut(-0.12, 0.93, 0.00, 0.690, 0.44, 0.60, Cracks),
-        cut(0.20, 0.94, 0.00, 0.690, 0.46, 0.59, Cracks),
-        cut(0.44, 0.96, 0.00, 0.655, 0.50, 0.56, Cracks),
-        fold(cut(0.53, 0.97, 0.00, 0.560, 0.47, 0.52, Bosses)),
-        cut(0.62, 0.99, 0.00, 0.660, 0.57, 0.53, Bosses),
-        cut(0.85, 1.02, 0.00, 0.640, 0.65, 0.52, Bosses),
-        cut(1.08, 1.03, 0.00, 0.570, 0.62, 0.50, Bosses),
-        fold(cut(1.20, 1.01, 0.00, 0.470, 0.50, 0.46, Beads)),
-        cut(1.29, 1.00, 0.00, 0.530, 0.53, 0.50, Beads),
-        cut(1.46, 0.97, 0.00, 0.490, 0.46, 0.48, Beads),
-        fold(cut(1.54, 0.95, 0.00, 0.410, 0.38, 0.41, Beads)),
-        cut(1.62, 0.93, 0.00, 0.460, 0.41, 0.42, Beads),
-        fold(cut(1.76, 0.90, 0.00, 0.380, 0.33, 0.32, Beads)),
-        square(cut(1.87, 0.86, 0.00, 0.415, 0.36, 0.14, Beads), 0.3),
-        square(cut(2.05, 0.82, 0.00, 0.410, 0.36, 0.05, Beads), 0.4),
-        square(cut(2.24, 0.76, 0.00, 0.330, 0.34, 0.04, Beads), 0.5),
-        square(cut(2.46, 0.68, 0.00, 0.275, 0.27, 0.04, Beads), 0.6),
-        square(cut(2.68, 0.61, 0.00, 0.285, 0.26, 0.05, Beads), 0.7),
-        square(cut(2.86, 0.56, 0.00, 0.265, 0.22, 0.07, Beads), 0.7),
-        square(cut(2.94, 0.54, 0.00, 0.150, 0.12, 0.05, Beads), 0.4),
+        cut(-6.000, 0.050, 0.658, 0.012, 0.012, 0.012, Beads),
+        cut(-5.700, 0.060, 0.586, 0.040, 0.050, 0.040, Beads),
+        cut(-5.300, 0.090, 0.332, 0.075, 0.100, 0.070, Beads),
+        cut(-4.900, 0.130, -0.000, 0.115, 0.150, 0.110, Beads),
+        cut(-4.500, 0.190, -0.287, 0.160, 0.200, 0.160, Beads),
+        cut(-4.120, 0.260, -0.434, 0.215, 0.260, 0.210, Beads),
+        cut(-3.750, 0.340, -0.430, 0.280, 0.310, 0.280, Beads),
+        cut(-3.450, 0.410, -0.335, 0.350, 0.340, 0.340, Beads),
+        cut(-3.240, 0.460, -0.235, 0.410, 0.370, 0.370, Beads),
+        fold(cut(-3.160, 0.480, -0.193, 0.385, 0.340, 0.360, Bosses)),
+        cut(-3.060, 0.500, -0.139, 0.470, 0.410, 0.390, Bosses),
+        cut(-2.820, 0.530, -0.011, 0.530, 0.440, 0.410, Bosses),
+        cut(-2.580, 0.530, 0.116, 0.550, 0.430, 0.410, Bosses),
+        cut(-2.420, 0.530, 0.194, 0.540, 0.400, 0.410, Bosses),
+        fold(cut(-2.350, 0.485, 0.224, 0.493, 0.297, 0.350, Cracks)),
+        cut(-2.250, 0.485, 0.264, 0.562, 0.333, 0.380, Cracks),
+        cut(-1.850, 0.475, 0.356, 0.578, 0.333, 0.380, Cracks),
+        fold(cut(-1.500, 0.475, 0.335, 0.493, 0.288, 0.350, Cracks)),
+        cut(-1.400, 0.475, 0.312, 0.567, 0.333, 0.380, Cracks),
+        cut(-1.000, 0.475, 0.156, 0.583, 0.333, 0.380, Cracks),
+        fold(cut(-0.650, 0.475, -0.027, 0.493, 0.288, 0.350, Cracks)),
+        cut(-0.550, 0.475, -0.080, 0.567, 0.333, 0.380, Cracks),
+        cut(-0.150, 0.475, -0.264, 0.583, 0.342, 0.380, Cracks),
+        fold(cut(0.200, 0.485, -0.324, 0.493, 0.297, 0.350, Cracks)),
+        cut(0.300, 0.485, -0.304, 0.567, 0.342, 0.380, Cracks),
+        cut(0.620, 0.495, -0.199, 0.583, 0.360, 0.380, Cracks),
+        fold(cut(0.740, 0.540, -0.153, 0.475, 0.350, 0.390, Bosses)),
+        cut(0.840, 0.560, -0.115, 0.560, 0.460, 0.420, Bosses),
+        cut(1.060, 0.580, -0.046, 0.570, 0.530, 0.430, Bosses),
+        cut(1.280, 0.590, -0.006, 0.520, 0.500, 0.420, Bosses),
+        fold(cut(1.400, 0.580, 0.000, 0.415, 0.380, 0.370, Beads)),
+        cut(1.490, 0.570, 0.000, 0.470, 0.430, 0.400, Beads),
+        cut(1.660, 0.560, 0.000, 0.440, 0.380, 0.390, Beads),
+        fold(cut(1.740, 0.550, 0.000, 0.365, 0.300, 0.340, Beads)),
+        cut(1.820, 0.550, 0.000, 0.410, 0.340, 0.350, Beads),
+        fold(cut(1.960, 0.540, 0.000, 0.335, 0.270, 0.270, Beads)),
+        square(cut(2.060, 0.550, 0.000, 0.400, 0.300, 0.130, Beads), 0.5),
+        square(cut(2.220, 0.530, 0.000, 0.440, 0.300, 0.050, Beads), 0.9),
+        square(cut(2.420, 0.500, 0.000, 0.370, 0.300, 0.040, Beads), 1.0),
+        square(cut(2.660, 0.455, 0.000, 0.260, 0.230, 0.040, Beads), 1.0),
+        square(cut(2.900, 0.415, 0.000, 0.225, 0.190, 0.050, Beads), 1.0),
+        square(cut(3.150, 0.375, 0.000, 0.215, 0.170, 0.070, Beads), 0.9),
+        square(cut(3.300, 0.345, 0.000, 0.120, 0.110, 0.060, Beads), 0.6),
     ]
 };
-/// Where on the body the head begins.
-const HEAD: usize = 28;
+/// Half its width where it is widest.
+const WIDEST: f32 = 0.585;
+/// Where on the body the throat and the head begin.
+const THROAT_FROM: usize = 30;
+const HEAD: usize = 36;
 /// The cuts a crunched body does without. The folds and what stands to
 /// either side of them stay: they are its outline.
-const SPARED: [usize; 10] = [1, 3, 5, 7, 11, 13, 17, 24, 30, 33];
+const SPARED: [usize; 7] = [1, 3, 5, 7, 11, 13, 32];
 
 const BACK: Vec3 = Vec3::new(0.105, 0.088, 0.058);
 const FLANK: Vec3 = Vec3::new(0.270, 0.200, 0.112);
@@ -269,8 +280,8 @@ impl Beast {
                         // From the belly round by the back.
                         let round = n as f32 / sides as f32;
                         let (s, co) = ((round - 0.25) * TAU).sin_cos();
-                        // The squarer, the nearer to its corners.
-                        let bulge = 1.0 + 0.35 * c.square * (2.0 * s * co).abs();
+                        // The head is cut in planes.
+                        let bulge = 1.0 + c.square * (angular(s) - 1.0);
                         let reach = if s > 0.0 { c.up } else { c.down };
                         let at = c.at + (aside * co * c.wide + up * s * reach) * bulge;
                         let mut tint = if s > 0.0 {
@@ -278,13 +289,20 @@ impl Beast {
                         } else {
                             FLANK.lerp(BELLY, (-s * 1.4).min(1.0))
                         };
-                        if (23..=HEAD).contains(&k) && s < 0.1 {
+                        if (THROAT_FROM..=HEAD).contains(&k) && s < 0.1 {
                             tint = tint.lerp(THROAT, 0.75 * (0.1 - s).min(1.0));
                         }
                         if k > HEAD {
                             // The head is paler than the back, and dark where
                             // the mouth is.
                             tint = tint.lerp(FLANK, 0.45);
+                            // Shadow painted under the ridge of the brow,
+                            // and light on it, so that the planes part.
+                            let under = 1.0 - ((s - 0.34).abs() / 0.30).min(1.0);
+                            tint *= 1.0 - 0.72 * under * c.square;
+                            if s > 0.72 && s < 0.9 {
+                                tint *= 1.45;
+                            }
                             if s < -0.5 && k + 3 < BODY.len() {
                                 tint = GULLET;
                             }
@@ -296,7 +314,7 @@ impl Beast {
                             tint,
                             hide,
                             on_hide: [
-                                round * (4.2 / cover).round() * (0.35 + 0.65 * c.wide / 0.69),
+                                round * (3.2 / cover).round() * (0.35 + 0.65 * c.wide / WIDEST),
                                 way[k] / cover,
                             ],
                             on_marks: [round, way[k] / whole, if k > HEAD { 0.35 } else { shows }],
@@ -498,7 +516,7 @@ impl Beast {
     fn crest(&mut self) {
         for k in 2..HEAD - 1 {
             let (a, b) = (BODY[k], BODY[k + 1]);
-            if a.fold > 0.0 || b.fold > 0.0 {
+            if a.fold > 0.0 || b.at.x - a.at.x < 0.15 {
                 continue;
             }
             let along = (b.at - a.at).normalize();
@@ -508,7 +526,7 @@ impl Beast {
             for n in 0..many {
                 let t = (n as f32 + 0.5) / many as f32;
                 let wide = a.wide + (b.wide - a.wide) * t;
-                let high = 0.025 + 0.050 * (wide / 0.69).powf(0.6);
+                let high = 0.025 + 0.050 * (wide / WIDEST).powf(0.6);
                 let top = a.at.lerp(b.at, t) + Vec3::Y * (a.up + (b.up - a.up) * t);
                 let slope = (along + Vec3::Y * (b.up - a.up) / (b.at.x - a.at.x)).normalize();
                 self.scute(
@@ -557,7 +575,7 @@ impl Beast {
                 .map(|n| {
                     let (s, c) = (n as f32 / along as f32 * TAU * 0.5).sin_cos();
                     self.point(Corner {
-                        at: mid + Vec3::new(c * 1.3, s * up, s * out * side) * half,
+                        at: mid + slanted(c * 1.3, s * up, s * out * side) * half,
                         tint: ink.0.lerp(ink.1, t),
                         hide,
                         on_hide: [n as f32 * 0.05, t * 0.18],
@@ -585,7 +603,7 @@ impl Beast {
         // The pupil: a slit, on the ball.
         let on = |x: f32, turn: f32| {
             let (up, out) = (turn * TAU).sin_cos();
-            mid + Vec3::new(x, up * 0.96, out * side) * half * 1.07
+            mid + slanted(x, up * 0.96, out * side) * half * 1.07
         };
         let p = [(0.12, 0.13), (0.34, 0.0), (0.12, -0.13), (-0.10, 0.0)]
             .map(|(x, turn)| self.bare(on(x, turn), DARK * 0.25));
@@ -594,7 +612,7 @@ impl Beast {
         // The lids lie on the ball, thicker than it by their own skin; their
         // rims are dark and wet.
         let meet = -0.035;
-        let (upper, lower) = (0.060, -0.115);
+        let (upper, lower) = (0.045, -0.095);
         let upper = upper + (meet - upper) * shut;
         let lower = lower + (meet - lower) * shut;
         for (from, to, thick) in [(0.30, upper, 1.17), (-0.30, lower, 1.12)] {
@@ -607,7 +625,7 @@ impl Beast {
             let mut last = None;
             for n in 0..=along {
                 let (s, c) = (n as f32 / along as f32 * TAU * 0.5).sin_cos();
-                let at = |r: f32| mid + Vec3::new(c * 1.3, s * edge.0, s * edge.1 * side) * r;
+                let at = |r: f32| mid + slanted(c * 1.3, s * edge.0, s * edge.1 * side) * r;
                 let pair = (
                     self.bare(at(half * thick), DARK * 1.4),
                     self.bare(at(half * 0.98), DARK * 0.5),
@@ -623,12 +641,12 @@ impl Beast {
     fn head(&mut self) {
         // The lower jaw, hung open a little.
         let rows = [
-            (1.78, 0.74, 0.31, 0.24),
-            (1.98, 0.665, 0.385, 0.23),
-            (2.20, 0.575, 0.325, 0.18),
-            (2.42, 0.485, 0.265, 0.14),
-            (2.62, 0.410, 0.245, 0.12),
-            (2.76, 0.360, 0.170, 0.08),
+            (2.00, 0.440, 0.340, 0.19),
+            (2.20, 0.385, 0.415, 0.22),
+            (2.44, 0.315, 0.310, 0.14),
+            (2.70, 0.245, 0.220, 0.10),
+            (2.96, 0.180, 0.205, 0.115),
+            (3.12, 0.150, 0.110, 0.05),
         ];
         let sides = if self.crunched { 8 } else { 12 };
         let mut last: Vec<u32> = Vec::new();
@@ -666,10 +684,10 @@ impl Beast {
             // Teeth, bent back: a monitor's, few and unlike.
             for n in 0..8 {
                 let t = n as f32 / 7.0;
-                let x = 2.16 + 0.66 * t;
-                let long = 0.060 + 0.030 * ((n * 5) % 3) as f32;
-                let wide = 0.325 - 0.070 * t;
-                let top = Vec3::new(x, 0.755 - 0.235 * t, s * wide);
+                let x = 2.36 + 0.78 * t;
+                let long = 0.070 + 0.042 * ((n * 5 + 2) % 3) as f32;
+                let wide = 0.345 - 0.150 * t;
+                let top = Vec3::new(x, 0.500 - 0.140 * t, s * wide);
                 self.tube(
                     &[(top, 0.021), (top + Vec3::new(-0.022, -long, 0.0), 0.0)],
                     4,
@@ -677,7 +695,7 @@ impl Beast {
                     (BONE, BONE * 1.3),
                 );
                 if n < 7 {
-                    let low = Vec3::new(x - 0.02, 0.605 - 0.225 * t, s * (0.315 - 0.115 * t));
+                    let low = Vec3::new(x - 0.02, 0.350 - 0.165 * t, s * (0.325 - 0.150 * t));
                     self.tube(
                         &[(low, 0.018), (low + Vec3::new(-0.02, long * 0.8, 0.0), 0.0)],
                         4,
@@ -686,21 +704,40 @@ impl Beast {
                     );
                 }
             }
-            self.eye(Vec3::new(2.235, 0.925, s * 0.292), 0.092, s, 0.0);
-            let brow = Vec3::new(2.23, 1.045, s * 0.275);
-            for n in 0..3 {
-                let at = brow + Vec3::new(0.09 - 0.09 * n as f32, 0.012 * n as f32, 0.0);
-                self.scute(
-                    at,
-                    Vec3::X,
-                    0.065,
-                    0.06,
-                    0.016 + 0.007 * n as f32,
-                    FLANK * 0.6,
+            self.eye(Vec3::new(2.500, 0.580, s * 0.226), 0.090, s, 0.0);
+            // The brow: one hard ridge that comes down over the eye towards
+            // the nose, and runs out behind in a spike.
+            self.tube(
+                &[
+                    (Vec3::new(2.71, 0.585, s * 0.205), 0.022),
+                    (Vec3::new(2.56, 0.665, s * 0.270), 0.052),
+                    (Vec3::new(2.36, 0.760, s * 0.290), 0.060),
+                    (Vec3::new(2.04, 0.905, s * 0.375), 0.0),
+                ],
+                5,
+                Hide::Horn,
+                (FLANK * 0.8, DARK),
+            );
+            // Spikes swept back from the corners of the skull and the jaw.
+            for (root, tip, half) in [
+                ((2.30, 0.520, 0.320), (1.84, 0.570, 0.670), 0.070),
+                ((2.26, 0.360, 0.300), (1.82, 0.330, 0.590), 0.060),
+                ((2.46, 0.270, 0.215), (2.20, 0.130, 0.385), 0.044),
+                ((2.96, 0.100, 0.090), (2.86, 0.000, 0.130), 0.030),
+            ] {
+                let at = |p: (f32, f32, f32)| Vec3::new(p.0, p.1, p.2 * s);
+                let (root, tip) = (at(root), at(tip));
+                // Bent a little upwards on its way out.
+                let mid = root.lerp(tip, 0.5) - Vec3::Y * half * 0.4;
+                self.tube(
+                    &[(root, half), (mid, half * 0.7), (tip, 0.0)],
+                    5,
+                    Hide::Horn,
+                    (FLANK * 0.9, DARK),
                 );
             }
             // A nostril.
-            let nose = Vec3::new(2.80, 0.690, s * 0.268);
+            let nose = Vec3::new(3.13, 0.425, s * 0.172);
             self.tube(
                 &[
                     (nose - Vec3::Z * s * 0.05, 0.034),
@@ -710,19 +747,20 @@ impl Beast {
                 Hide::Bare,
                 (DARK, DARK * 0.5),
             );
-            // An ear: a leaf of skin rolled into a cup. The rhinoceros's.
-            let root = Vec3::new(1.90, 1.13, s * 0.300);
-            let up = Vec3::new(-0.35, 0.80, s * 0.50).normalize();
+            // An ear: a leaf of skin rolled into a cup. The rhinoceros's,
+            // laid back.
+            let root = Vec3::new(2.06, 0.800, s * 0.200);
+            let up = Vec3::new(-0.88, 0.40, s * 0.26).normalize();
             let mut last: Option<[u32; 6]> = None;
             for (t, wide) in [
-                (0.0, 0.055),
-                (0.25, 0.115),
-                (0.6, 0.110),
-                (0.85, 0.060),
+                (0.0, 0.040),
+                (0.25, 0.075),
+                (0.6, 0.065),
+                (0.85, 0.032),
                 (1.0, 0.006),
             ] {
                 let mid = root + up * 0.36 * t;
-                let to = [Vec3::Z * -1.0, Vec3::X * -0.75, Vec3::Z];
+                let to = [Vec3::Z * -1.0, Vec3::Y * -0.60, Vec3::Z];
                 let ring: [u32; 6] = std::array::from_fn(|n| {
                     let inner = n >= 3;
                     let at = mid + to[n % 3] * wide * if inner { 0.93 } else { 1.0 };
@@ -744,23 +782,23 @@ impl Beast {
             }
         }
         // Two horns in a row on the bone of the nose.
-        self.horn(Vec3::new(2.70, 0.80, 0.0), 0.75, 1.00, 0.165);
-        self.horn(Vec3::new(2.38, 0.93, 0.0), 1.10, 0.40, 0.115);
+        self.horn(Vec3::new(3.00, 0.500, 0.0), 0.50, 0.95, 0.125);
+        self.horn(Vec3::new(2.70, 0.610, 0.0), 0.85, 0.42, 0.085);
         // A forked tongue, which smells.
-        let ink = Vec3::new(0.300, 0.120, 0.105);
+        let ink = Vec3::new(0.200, 0.070, 0.066);
         let stem = [
-            (Vec3::new(2.45, 0.525, 0.0), 0.034),
-            (Vec3::new(2.76, 0.450, 0.0), 0.031),
-            (Vec3::new(3.02, 0.360, 0.02), 0.026),
-            (Vec3::new(3.17, 0.230, 0.03), 0.021),
+            (Vec3::new(2.62, 0.300, 0.0), 0.026),
+            (Vec3::new(2.98, 0.245, 0.0), 0.024),
+            (Vec3::new(3.28, 0.180, 0.02), 0.020),
+            (Vec3::new(3.46, 0.095, 0.03), 0.016),
         ];
         self.tube(&stem, 5, Hide::Bare, (GULLET * 2.0, ink));
         for s in [-1.0f32, 1.0] {
             self.tube(
                 &[
                     (stem[3].0, 0.016),
-                    (Vec3::new(3.24, 0.140, 0.03 + 0.050 * s), 0.012),
-                    (Vec3::new(3.34, 0.085, 0.03 + 0.115 * s), 0.0),
+                    (Vec3::new(3.56, 0.050, 0.03 + 0.050 * s), 0.012),
+                    (Vec3::new(3.68, 0.035, 0.03 + 0.115 * s), 0.0),
                 ],
                 4,
                 Hide::Bare,
@@ -784,31 +822,34 @@ impl Beast {
             // together: one fore foot leads and the hind foot of its side
             // trails.
             let step = 0.17 * s;
+            // Short, and out to the side: the elbows stand as high as the back
+            // of the belly, and the trunk hangs between them.
             b.leg(
                 [
-                    Vec3::new(0.86, 0.98, s * 0.40),
-                    Vec3::new(0.72 + 0.5 * step, 0.66, s * 0.84),
-                    Vec3::new(0.86 + step, 0.26, s * 0.86),
-                    Vec3::new(0.92 + step, 0.04, s * 0.88),
+                    Vec3::new(1.08, 0.60, s * 0.36),
+                    Vec3::new(0.94 + 0.5 * step, 0.54, s * 0.86),
+                    Vec3::new(1.08 + step, 0.21, s * 1.00),
+                    Vec3::new(1.15 + step, 0.03, s * 1.03),
                 ],
-                [0.33, 0.235, 0.165, 0.185],
+                [0.260, 0.180, 0.125, 0.145],
                 s,
             );
             b.leg(
                 [
-                    Vec3::new(-0.98, 0.94, s * 0.36),
-                    Vec3::new(-0.74 - 0.5 * step, 0.62, s * 0.80),
-                    Vec3::new(-0.98 - step, 0.25, s * 0.80),
-                    Vec3::new(-0.92 - step, 0.04, s * 0.83),
+                    // The hips are turned as the spine winds.
+                    Vec3::new(-2.82 - 0.16 * s, 0.56, s * 0.32),
+                    Vec3::new(-2.58 - 0.30 * s, 0.52, s * 0.82),
+                    Vec3::new(-2.84 - 0.36 * s, 0.21, s * 0.96),
+                    Vec3::new(-2.78 - 0.36 * s, 0.03, s * 0.99),
                 ],
-                [0.37, 0.270, 0.170, 0.195],
+                [0.290, 0.200, 0.130, 0.150],
                 s,
             );
         }
         // What goes near the ground is caked with it.
         for c in &mut b.corners {
             if c.hide != Hide::Bare {
-                let mud = 0.60 * (1.0 - smooth(0.02, 0.55, c.at.y));
+                let mud = 0.60 * (1.0 - smooth(0.02, 0.32, c.at.y));
                 c.tint = c.tint.lerp(MUD, mud);
             }
         }
@@ -823,6 +864,30 @@ impl Beast {
             .collect();
         b
     }
+}
+
+/// A place on an eye: its front corner lies lower than its hind one, which
+/// is the slant of a thing that hunts.
+fn slanted(x: f32, y: f32, z: f32) -> Vec3 {
+    let (s, c) = 0.42f32.sin_cos();
+    Vec3::new(x * c + y * s, y * c - x * s, z)
+}
+
+/// The skull's cut, against a round one, by how far up a spot is: flat on
+/// top, a sharp ridge over the eye, a hollow where the eye lies, and a cheek
+/// that stands out below it.
+fn angular(up: f32) -> f32 {
+    const AT: [(f32, f32); 6] = [
+        (-1.0, 1.0),
+        (-0.81, 1.05),
+        (-0.31, 1.14),
+        (0.31, 0.88),
+        (0.81, 1.26),
+        (1.01, 0.70),
+    ];
+    let k = AT.iter().rposition(|a| a.0 <= up).unwrap_or(0).min(4);
+    let (a, b) = (AT[k], AT[k + 1]);
+    a.1 + (b.1 - a.1) * ((up - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
 }
 
 /// Soft steps from 0 to 1.
@@ -1073,7 +1138,7 @@ fn girth_at(v: f32) -> f32 {
         .unwrap_or(0)
         .min(BODY.len() - 2);
     let t = ((far - way[k]) / (way[k + 1] - way[k])).clamp(0.0, 1.0);
-    (BODY[k].wide + (BODY[k + 1].wide - BODY[k].wide) * t) / 0.69
+    (BODY[k].wide + (BODY[k + 1].wide - BODY[k].wide) * t) / WIDEST
 }
 
 /// The marks of the whole hide, from 0 to 1, `AROUND` by `ALONG`, from the
@@ -1090,7 +1155,7 @@ pub fn marks(seed: u64) -> Vec<f32> {
     let mut dice = Dice(mix(seed ^ 0xbea5_7000));
     let n = AROUND * ALONG;
     let (mut a, mut b) = (vec![1.0f32; n], vec![0.0f32; n]);
-    for _ in 0..260 {
+    for _ in 0..370 {
         let (x, y) = (
             (dice.roll() * AROUND as f32) as usize,
             (dice.roll() * ALONG as f32) as usize,
@@ -1168,7 +1233,7 @@ mod tests {
     /// than a few creatures of the sea.
     #[test]
     fn it_stands() {
-        for (crunched, most) in [(false, 5500), (true, 2400)] {
+        for (crunched, most) in [(false, 6500), (true, 2900)] {
             let b = Beast::horned_monitor(crunched);
             assert!(
                 b.corners
@@ -1219,7 +1284,10 @@ mod tests {
             }
             around / along
         };
-        let (tail, trunk) = (change(10..50), change(90..150));
+        let (tail, trunk) = (
+            change(ALONG / 6..ALONG / 4),
+            change(ALONG * 2 / 5..ALONG * 3 / 5),
+        );
         println!("change around against along: tail {tail:.2}, trunk {trunk:.2}");
         assert!(tail < 0.3 * trunk);
     }

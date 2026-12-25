@@ -10,6 +10,8 @@ const H: usize = 1500;
 /// Points drawn for each one kept, each way.
 const FINE: usize = 2;
 const GROUND: Vec3 = Vec3::new(0.0035, 0.0080, 0.0130);
+/// How far off whoever looks stands, in metres.
+const FAR: f32 = 13.0;
 /// What the marks are made of.
 const DYE: Vec3 = Vec3::new(0.034, 0.024, 0.016);
 
@@ -50,8 +52,8 @@ fn main() {
     let light = Vec3::new(-0.35, 0.80, 0.50).normalize();
     // Turned by, seen from above by, the box it is drawn in.
     let views = [
-        (0.72f32, 0.17f32, [0, 0, 1600, 760]),
-        (0.0, 0.05, [0, 760, 800, 330]),
+        (0.66f32, 0.30f32, [0, 0, 1600, 760]),
+        (0.0, 0.10, [0, 760, 800, 330]),
         (-1.35, 0.12, [800, 760, 400, 330]),
         (2.45, 0.42, [1200, 760, 400, 330]),
     ];
@@ -63,13 +65,15 @@ fn main() {
             let p = Vec3::new(p.x * tc - p.z * ts, p.y, p.x * ts + p.z * tc);
             Vec3::new(p.x, p.y * c - p.z * s, p.y * s + p.z * c)
         };
+        // Turned about its own middle.
+        let stood = |p: Vec3| see(p + Vec3::X * 1.2);
         // A little nearer is a little larger.
         let seen: Vec<Vec3> = beast
             .corners
             .iter()
             .map(|k| {
-                let p = see(k.at);
-                let near = 11.0 / (11.0 - p.z);
+                let p = stood(k.at);
+                let near = FAR / (FAR - p.z);
                 Vec3::new(p.x * near, p.y * near, p.z)
             })
             .collect();
@@ -88,8 +92,8 @@ fn main() {
             let n = (k[1].at - k[0].at)
                 .cross(k[2].at - k[0].at)
                 .normalize_or_zero();
-            // Turned to whoever looks, who stands eleven metres off.
-            let to_eye = Vec3::Z * 11.0 - see(k[0].at);
+            // Turned to whoever looks.
+            let to_eye = Vec3::Z * FAR - stood(k[0].at);
             let n = if see(n).dot(to_eye) < 0.0 { -n } else { n };
             let sun = n.dot(light).max(0.0);
             let lit = 0.30 + 0.16 * n.y + 1.15 * sun;

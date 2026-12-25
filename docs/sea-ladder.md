@@ -447,9 +447,14 @@ polygons, "more ps2", its hide "in line with ps2/morrowind", without
 dithering, and with eyelids. It is `crates/worldgen/src/beast.rs`, drawn
 by `examples/beast.rs`. One line was added to `lib.rs`.
 
-- **Body.** One skin over 36 cuts from tail to snout, 26 of them when
-  crunched; the folds of a rhinoceros part it into shields, and each
-  shield wears its own hide. 2309 triangles crunched, 5402 fine.
+- **Body.** One skin over 43 cuts from tail to snout, 36 of them when
+  crunched; the folds of a rhinoceros part it into bands, and each kind
+  of band wears its own hide. The first one stood high and looked mild;
+  at the owner's word it now lies low, is long between its legs and winds
+  from the shoulders to the tip of its tail, and its hips turn with it.
+- **Head.** Cut in planes (`angular`): a flat crown, a ridge over each eye
+  and a hollow under it, with the shadow painted in; spikes at the corners
+  of skull and jaw; eyes slanted to the front; ears laid back.
 - **Hides.** Beads, bosses, cracks and horn, each grown as heights by
   what makes the real one, then painted: light from above, brown dirt in
   the pits, stains, 64 by 64 points and 24 colours. Read smoothly.
@@ -462,6 +467,5 @@ by `examples/beast.rs`. One line was added to `lib.rs`.
 **Weak points.** It is designed and not evolved, and has no measures to
 vary yet, so it is one beast and no family. It does not move and is not
 in the game: its corners carry more than the game's plants and sea life
-do, so it needs a drawing step of its own. Its outer tail has no rings:
-the reaction dies out there. The scales are drawn out long on the legs.
+do, so it needs a drawing step of its own. The scales are drawn out long on the legs.
 The bodies of the sea have no lids; most fish have none either.
