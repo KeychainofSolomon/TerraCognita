@@ -124,6 +124,12 @@ impl Pull {
             .min(self.rushes(depth, sine))
     }
 
+    /// Pa: how hard a column of the given density and height presses at its
+    /// foot: density × pull × height. In proportion to the pull.
+    pub fn presses(self, density: f64, height: f64) -> f64 {
+        density * self.get() * height
+    }
+
     /// Metres: how deep a liquid that has a strength must stand on a slope
     /// before it moves at all: strength / (density × pull × sine), with the
     /// strength in Pa. In inverse proportion to the pull; this is the law
@@ -188,6 +194,11 @@ impl Pull {
                 "stiff lava (100 kPa) stops on it at",
                 self.holds(1.0e5, 2400.0, 0.1),
                 "m deep",
+            ),
+            (
+                "a metre of lava presses at its foot with",
+                self.presses(2600.0, 1.0) / 1000.0,
+                "kPa",
             ),
             (
                 "water, 1 m on 1 in 100, runs at",
@@ -298,6 +309,9 @@ mod tests {
         assert!((p.runs(2.0, 0.1, 2600.0, 1000.0) - 3.40).abs() < 0.01);
         // A stiff flow stops some forty metres thick on that slope.
         assert!((p.holds(1.0e5, 2400.0, 0.1) - 42.5).abs() < 0.1);
+        // Ten metres of water press with about one more air.
+        assert!((p.presses(1000.0, 10.0) - 98_100.0).abs() < 1.0);
+        assert!((Pull(3.72).presses(1000.0, 10.0) - 37_200.0).abs() < 1.0);
         // A metre of water on a slope of one in a hundred: 3.1 m/s.
         assert!((p.runs(1.0, 0.01, 1000.0, 0.001) - 3.13).abs() < 0.01);
         let air = Air::like_earth(6_371_000.0);

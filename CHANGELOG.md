@@ -54,6 +54,36 @@ Written before building.
 - The cost in the running world is not measured. A step over 9,216 cells takes about 0.1 ms here.
 - **For the planetary line:** `Matter::lava` builds a row of the liquids' kind outside the table in `liquid.rs`, and `Matter` carries a density beside the row. Both belong in the table when that line takes them. The three rules on the page of gravity are new and were not asked of that line first.
 
+### Next under it: a roof of set skin, and sheets that swell
+
+The owner on 25 December 2026: "continue work on the underlying systems for it then"; and "remember the lava pattern/flow images i sent you. look up the science behind that, including their spread, and so on" (looked up: `lava-as-a-liquid.md`, section 7).
+
+**What is wrong:** a cell of lava is all liquid until all of it has cooled through. So nothing swells, nothing bursts, lava under its own skin loses heat as if it had none (by a made-up share), and runny lava lies a metre thick where real sheets end at one to five.
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | Each cell has a **roof**: metres of set skin lying on its liquid. It grows by the measured law (0.0779 m × √hours) on the share of the surface that is not being torn. The made-up share of heat lost under a skin goes; lava under a roof keeps its heat | `flowing.rs` |
+| 2 | Liquid moves under a roof, a quarter as fast (it drags on the roof as on the floor), and **lifts the roof** of the cell it enters: the sheet swells | `flowing.rs` |
+| 3 | **Break-outs**: from under a roof onto bare ground lava passes only when its push beats the roof's strength. The push is weight, so it is a rule of gravity: `Pull::presses` | `gravity.rs`, `flowing.rs` |
+
+**How to tell that it worked:** on gentle ground runny lava arrives some 20 to 30 cm thick and stands near a metre or more an hour or two later; it reaches further than without a roof for the same feed; what is poured is still all there; under a lighter pull it swells thicker before it bursts.
+
+**Result (25 December 2026).** Built as planned. Still only in tests and on a map drawn from above; not in the running world.
+
+- Fed 5 m³/s onto ground falling one in a hundred, 60 m from the vent: the lava lies 0.53 m thick two and a half minutes after it arrives, 1.45 m after an hour, 1.75 m after two. Seen on Hawaii: 0.2 to 0.3 m on arrival, a metre after one to two hours. Under Mars's pull: 0.47, 1.73 and 2.11 m.
+- On the map over rough ground the lava now keeps to a valley, sends off a side arm, parts at its front, and is dark under its roof with fire only at the vent and at the small places where it is breaking out. The first map was one bright tongue.
+- Ten tests of the body pass, and those of gravity. The tool prints the new rule: a metre of lava presses with 25.5 kPa on Earth, 9.7 on Mars, 4.2 on our moon.
+
+**Not right, or not known:**
+
+- **It does not reach further under a roof, but less far:** 1,220 m against 1,420 m before, for 20 m³/s over two hours. The roof keeps the heat in, as it should, but lava under it is slowed and held back. Real roofed lava outruns open lava over days of steady feed, which was not tried.
+- It arrives about twice as thick as seen. A cell is 10 m; the real front is a film of toes far smaller.
+- A roof never breaks again once it has formed, and a river fast enough to stay open grows none. Plates carried along and jammed are not in.
+- The roof's strength (30 kPa when thick) is a stand-in. With it, pulses come at whatever the cells give, not at the four minutes that were measured.
+- A day after the feed stops, most of the lava under a roof is still liquid.
+
 ## Ground that fire makes, in tiers
 
 By the volcanism line. No version is raised. The research: `docs/research/fire-made-ground.md` (handed over by the planetary line, checked here), `fire-that-flows.md`, `rock-from-melt.md`.

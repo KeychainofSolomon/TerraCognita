@@ -37,8 +37,17 @@ const AIR: f64 = 290.0;
 /// research page, "owed".
 const SKINS: f64 = 60.0;
 
-/// The share of its bare glow that a liquid still loses under a whole skin.
-const UNDER_SKIN: f64 = 0.02;
+/// m²/s: how fast set skin thickens on still lava. Measured on Hawaii:
+/// metres = 0.0779 × √hours (`docs/research/volcanism.md`, section 8).
+const ROOFS: f64 = 0.0779 * 0.0779 / 3600.0;
+
+/// Pa: the push a thick roof of set skin withstands before lava bursts out
+/// from under it onto bare ground. A stand-in: on Earth, the weight of
+/// somewhat over a metre of lava.
+const BURSTS: f64 = 3.0e4;
+
+/// Metres: the roof at which half of that strength is reached.
+const HALF_ROOF: f64 = 0.1;
 
 /// How a liquid that sets behaves as it cools.
 #[derive(Clone, Copy, Debug)]
@@ -167,6 +176,8 @@ pub struct Body {
     pub heat: Vec<f64>,
     /// Metres of liquid that have set to stone on each cell.
     pub set: Vec<f64>,
+    /// Metres of set skin lying on the liquid of each cell.
+    pub roof: Vec<f64>,
     /// Metres a second: how fast the liquid last left each cell.
     pub speed: Vec<f64>,
     moved: Vec<f64>,
@@ -196,6 +207,7 @@ impl Body {
             depth: vec![0.0; cells],
             heat: vec![AIR; cells],
             set: vec![0.0; cells],
+            roof: vec![0.0; cells],
             speed: vec![0.0; cells],
             moved: vec![0.0; cells],
             carried: vec![0.0; cells],
@@ -208,7 +220,12 @@ impl Body {
 
     /// Metres: the top of what stands on a cell, liquid or stone.
     pub fn surface(&self, cell: usize) -> f64 {
-        self.ground[cell] + self.set[cell] + self.depth[cell]
+        self.ground[cell] + self.lies(cell)
+    }
+
+    /// Metres of what lies on a cell's ground: stone, liquid and its roof.
+    pub fn lies(&self, cell: usize) -> f64 {
+        self.set[cell] + self.depth[cell] + self.roof[cell]
     }
 
     /// Pours liquid onto a cell, in m³, as hot as it leaves its vent.
@@ -225,7 +242,7 @@ impl Body {
         let area = self.spacing * self.spacing;
         (
             self.depth.iter().sum::<f64>() * area,
-            self.set.iter().sum::<f64>() * area,
+            (self.set.iter().sum::<f64>() + self.roof.iter().sum::<f64>()) * area,
         )
     }
 
@@ -281,9 +298,21 @@ impl Body {
         if deep <= held {
             return;
         }
+        // From under a roof onto bare ground it must burst the roof first.
+        let roof = self.roof[from];
+        if roof > 0.0 && self.depth[to] <= 1.0e-6 {
+            let withstood = BURSTS * roof / (roof + HALF_ROOF);
+            if pull.presses(self.matter.density, drop) < withstood {
+                return;
+            }
+        }
         let share = held / deep;
         let free = 1.0 - 1.5 * share + 0.5 * share.powi(3);
-        let speed = free * pull.runs(deep, sine, self.matter.density, self.matter.stiffness(heat));
+        // Under a roof it drags on the roof as on the floor.
+        let dragged = if roof > 0.01 { 0.25 } else { 1.0 };
+        let speed = dragged
+            * free
+            * pull.runs(deep, sine, self.matter.density, self.matter.stiffness(heat));
         // No more may pass than levels the two, shared among the four
         // neighbours a cell has.
         let passed = (speed * deep * seconds / self.spacing)
@@ -305,8 +334,11 @@ impl Body {
         self.speed[cell] * SKINS / self.depth[cell].max(0.05)
     }
 
-    /// Heat lost from the surface by glowing, and what has cooled to its
-    /// setting point becoming stone.
+    /// Heat lost by glowing from the share of the surface that is torn
+    /// bare; a roof of skin growing on the share that is not; and what has
+    /// cooled to its setting point, or has no liquid left under its roof,
+    /// becoming stone. Left out: the heat the roof draws from the liquid
+    /// under it.
     fn cool(&mut self, seconds: f64, sets: Sets) {
         for cell in 0..self.depth.len() {
             let deep = self.depth[cell];
@@ -314,13 +346,18 @@ impl Body {
                 continue;
             }
             let torn = self.tearing(cell);
-            let bare = UNDER_SKIN + (1.0 - UNDER_SKIN) * torn / (1.0 + torn);
+            let bare = torn / (1.0 + torn);
             let hot = self.heat[cell];
             let lost = bare * sets.glow * GLOWS * (hot.powi(4) - AIR.powi(4));
             let cooled = hot - seconds * lost / (self.matter.density * sets.holds * deep.max(0.05));
-            if cooled <= sets.sets {
-                self.set[cell] += deep;
+            let grown =
+                ((1.0 - bare) * ROOFS / (2.0 * self.roof[cell].max(0.005)) * seconds).min(deep);
+            self.roof[cell] += grown;
+            self.depth[cell] = deep - grown;
+            if cooled <= sets.sets || self.depth[cell] <= 1.0e-6 {
+                self.set[cell] += self.depth[cell] + self.roof[cell];
                 self.depth[cell] = 0.0;
+                self.roof[cell] = 0.0;
                 self.heat[cell] = AIR;
             } else {
                 self.heat[cell] = cooled;
@@ -377,9 +414,7 @@ mod tests {
         }
         let far = (0..96)
             .rev()
-            .find(|&y| {
-                (0..96).any(|x| body.set[body.cell(x, y)] + body.depth[body.cell(x, y)] > 0.05)
-            })
+            .find(|&y| (0..96).any(|x| body.lies(body.cell(x, y)) > 0.05))
             .unwrap_or(0);
         (body, far)
     }
@@ -396,18 +431,62 @@ mod tests {
             (60.0, 20.0, 0.379),
         ] {
             let (b, far) = poured(silica, rate, 2.0, Pull(crate::gravity::EARTH * pull));
-            let covered = (0..b.set.len())
-                .filter(|&c| b.set[c] + b.depth[c] > 0.05)
-                .count();
-            let thick = (0..b.set.len())
-                .map(|c| b.set[c] + b.depth[c])
-                .fold(0.0, f64::max);
+            let covered = (0..b.set.len()).filter(|&c| b.lies(c) > 0.05).count();
+            let thick = (0..b.set.len()).map(|c| b.lies(c)).fold(0.0, f64::max);
             let (l, st) = b.volumes();
             println!(
                 "silica {silica} rate {rate} pull {pull}: row {far}, cells {covered}, mean {:.2} m, most {thick:.2} m, liquid {l:.0} stone {st:.0}",
                 (l + st) / 400.0 / covered.max(1) as f64
             );
         }
+    }
+
+    /// Lava fed onto nearly level ground: how thick it lies at a spot when
+    /// it arrives there, and one and two hours after.
+    fn swollen(pull: Pull) -> [f64; 3] {
+        let mut body = Body::new(64, 10.0, Matter::lava(50.0), |_, y| 50.0 - 0.1 * y as f64);
+        let vent = body.cell(32, 8);
+        let spot = body.cell(32, 14);
+        let mut came = None;
+        let mut lay = [0.0; 3];
+        for step in 0..(5 * 3600 / 2) {
+            body.pour(vent, 5.0 * 2.0);
+            body.step(2.0, pull);
+            if came.is_none() && body.lies(spot) > 0.02 {
+                came = Some(step);
+            }
+            if let Some(came) = came {
+                for (n, after) in [150, 1800, 3600].into_iter().enumerate() {
+                    if step == came + after {
+                        lay[n] = body.lies(spot);
+                    }
+                }
+            }
+        }
+        lay
+    }
+
+    #[test]
+    fn a_sheet_on_gentle_ground_swells_under_its_roof() {
+        // Seen on Hawaii: it arrives 20 to 30 cm thick and stands a metre
+        // thick an hour or two later.
+        let here = swollen(Pull::EARTH);
+        assert!(here[0] < 0.7, "{here:?}");
+        assert!(here[1] > 1.0 && here[1] < 3.0, "{here:?}");
+        assert!(here[2] > here[1], "{here:?}");
+        // Under a lighter pull the same roof holds back a deeper sheet.
+        let there = swollen(Pull(3.72));
+        assert!(there[2] > 1.1 * here[2], "{here:?} against {there:?}");
+    }
+
+    #[test]
+    #[ignore]
+    fn told_swelling() {
+        println!(
+            "swells on Earth {:?}, on Mars {:?}",
+            swollen(Pull::EARTH),
+            swollen(Pull(3.72))
+        );
     }
 
     #[test]
@@ -451,13 +530,21 @@ mod tests {
 
     #[test]
     fn lava_runs_downhill_and_stops_because_it_cooled() {
-        let (body, far) = poured(50.0, 20.0, 2.0, Pull::EARTH);
-        let (liquid, stone) = body.volumes();
+        let (mut body, far) = poured(50.0, 20.0, 2.0, Pull::EARTH);
         assert!(far > 10, "it ran to row {far}");
         assert!(far < 95, "it ran off the ground");
-        assert!(stone > 20.0 * liquid, "{liquid} liquid, {stone} stone");
-        // Nothing went uphill of the vent by more than its own pile.
-        assert!((0..96).all(|x| body.set[body.cell(x, 0)] < 0.05));
+        // Its front is stone, and two days on it has come no further.
+        assert!((0..96).any(|x| body.set[body.cell(x, far)] > 0.05));
+        for _ in 0..(48 * 120) {
+            body.step(30.0, Pull::EARTH);
+        }
+        let later = (0..96)
+            .rev()
+            .find(|&y| (0..96).any(|x| body.lies(body.cell(x, y)) > 0.05))
+            .unwrap();
+        assert!(later <= far + 1, "{far} then {later}");
+        // Nothing went uphill of the vent.
+        assert!((0..96).all(|x| body.lies(body.cell(x, 0)) < 0.05));
     }
 
     #[test]
@@ -472,11 +559,7 @@ mod tests {
         let (runny, far) = poured(50.0, 20.0, 2.0, Pull::EARTH);
         let (stiff, near) = poured(68.0, 20.0, 2.0, Pull::EARTH);
         assert!(near < far, "{near} against {far}");
-        let thick = |b: &Body| {
-            (0..b.set.len())
-                .map(|c| b.set[c] + b.depth[c])
-                .fold(0.0, f64::max)
-        };
+        let thick = |b: &Body| (0..b.set.len()).map(|c| b.lies(c)).fold(0.0, f64::max);
         assert!(
             thick(&stiff) > 3.0 * thick(&runny),
             "{} against {}",
@@ -498,7 +581,7 @@ mod tests {
         let below = |from: usize, to: usize| -> f64 {
             (18..40)
                 .flat_map(|y| (from..to).map(move |x| (x, y)))
-                .map(|(x, y)| body.set[body.cell(x, y)] + body.depth[body.cell(x, y)])
+                .map(|(x, y)| body.lies(body.cell(x, y)))
                 .sum()
         };
         assert!(below(0, 11) > 1.0, "nothing came through the gap");
@@ -511,7 +594,7 @@ mod tests {
         let (there, _) = poured(60.0, 20.0, 2.0, Pull(3.72));
         let mean = |b: &Body| {
             let lies: Vec<f64> = (0..b.set.len())
-                .map(|c| b.set[c] + b.depth[c])
+                .map(|c| b.lies(c))
                 .filter(|&d| d > 0.05)
                 .collect();
             lies.iter().sum::<f64>() / lies.len().max(1) as f64
