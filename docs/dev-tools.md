@@ -94,6 +94,10 @@ cargo run --release -p terracognita --example dev -- styles --family northern --
 cargo run --release -p terracognita --example dev -- stacked keep framed marsh           a keep's ground storey, a framed storey on it, a marsh roof
 cargo run --release -p terracognita --example dev -- fusion                          the shapes of the fusion set: ground plans, storeys, roofs
 cargo run --release -p terracognita --example dev -- builders                        the ancient builders' pieces, whole to bare; --close for the look of their stone and crystal
+cargo run --release -p terracognita --example dev -- monoliths                       the four segments of each tier, and monoliths made of them; --bared, --turn
+cargo run --release -p terracognita --example dev -- within --tiers 1,0,0,1 --wide 52 --plans 3t1m,-,5   an inside: cut open, each floor from above, each room; --above or --plan for less
 ```
+
+In `--plans`, one entry a floor: a plan from 1 to 8, `t` and its quarter turns, `m` for mirrored; `-` leaves it to chance.
 
 Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.

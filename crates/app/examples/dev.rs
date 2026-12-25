@@ -23,6 +23,8 @@ dev sprung [N] [--seed S] [--out FILE.png]  N buildings put together by chance, 
 dev styles [--family NAME] [--only STYLE] [--turn DEG] [--ruin 0..1] [--stacked] [--seed S] [--out FILE.png]  the ways of building, a row each, and their sets of parts
 dev stacked GROUND [STOREY ...] ROOF [--seed S] [--out FILE.png]  one building of segments, each the name of a way
 dev fusion [--out FILE.png]  the shapes of the fusion set, a row for each tier: ground plans, storeys, roofs
+dev monoliths [--bared 0..1] [--turn DEG] [--out FILE.png]  the ancient builders' monoliths: four segments for each of four tiers, then whole ones
+dev within [--tiers A,B,C,D] [--plans 4,1t1m,-] [--plan | --above] [--wide M] [--seed S] [--out NAME]  the inside of a monolith: cut open, and from where one stands on each floor
 dev builders [--close] [--turn DEG] [--out FILE.png]  the ancient builders' own pieces: whole, partly bared, bare frame
 dev stuffs [--out NAME]                     every stuff close by, as a wall and as a roof
 dev parts [--out NAME]                      every wall profile, crown and opening, each on a plain body
@@ -223,6 +225,162 @@ fn main() {
                 }
             }
             save(&out, (4 * w as u32, (pieces.len() * h) as u32), &sheet);
+        }
+        (Some("monoliths"), _) => {
+            // The ancient builders' monoliths: a row for each tier with its
+            // four segments, then whole ones; `--bared` takes skin away.
+            use tc_worldgen::built::Building;
+            let out = after("--out").unwrap_or_else(|| "monoliths.png".into());
+            let turn: f32 = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(35.0);
+            let bared: f64 = after("--bared").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            let (w, h) = (400usize, 400usize);
+            let mut all = Vec::new();
+            for (tier, (name, segments)) in Building::TIERS.into_iter().enumerate() {
+                println!("{name}: {}", segments.join(", "));
+                for k in 0..4 {
+                    let mut one = [None; 4];
+                    one[tier] = Some(k);
+                    all.push(Building::monolith(one, 30.0));
+                }
+            }
+            for picks in [
+                [0, 1, 0, 0],
+                [1, 2, 1, 1],
+                [2, 0, 2, 2],
+                [3, 3, 3, 3],
+                [2, 1, 3, 1],
+                [3, 2, 0, 3],
+                [0, 3, 2, 0],
+                [1, 0, 0, 2],
+            ] {
+                all.push(Building::monolith(picks.map(Some), 34.0));
+            }
+            let rows = all.len() / 4;
+            let mut sheet = vec![255u8; 4 * w * rows * h * 4];
+            for (i, one) in all.into_iter().enumerate() {
+                let one = one.laid_bare(bared);
+                let one = terracognita::build_lab::picture(&one, turn, 9.0, 1.9, (w, h), true);
+                for y in 0..h {
+                    let to = ((i / 4 * h + y) * 4 * w + i % 4 * w) * 4;
+                    sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                }
+            }
+            save(&out, (4 * w as u32, (rows * h) as u32), &sheet);
+        }
+        (Some("within"), _) => {
+            // Insides of the ancient builders' monoliths: a building cut
+            // open, and what one sees standing in it. `--tiers 0,1,0,2`.
+            use tc_worldgen::{
+                built::Building,
+                within::{Laid, Plan, Use, Within},
+            };
+            use terracognita::build_lab::{Look, cut_open, lifted, within_picture};
+            let out = after("--out").unwrap_or_else(|| "within".into());
+            let wide: f64 = after("--wide").and_then(|s| s.parse().ok()).unwrap_or(44.0);
+            let seed: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let mut tiers = [Some(0), Some(0), Some(0), Some(0)];
+            if let Some(text) = after("--tiers") {
+                for (t, k) in tiers.iter_mut().zip(text.split(',')) {
+                    *t = k.parse().ok();
+                }
+            }
+            let b = Building::monolith(tiers, wide);
+            // `--plans 4,1t1m,-`: for each floor the number of a plan (1 to
+            // 8), turned so many quarters, mirrored; or left to chance.
+            let plans: Vec<Option<Laid>> = after("--plans")
+                .map(|text| {
+                    text.split(',')
+                        .map(|t| {
+                            let plan = *Plan::ALL.get(t.get(..1)?.parse::<usize>().ok()? - 1)?;
+                            let turned = t
+                                .split_once('t')
+                                .and_then(|(_, q)| q.get(..1)?.parse().ok())
+                                .unwrap_or(0);
+                            Some(Laid {
+                                plan,
+                                turned,
+                                mirrored: t.ends_with('m'),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let Some(w) = Within::arranged(&b, seed, &plans) else {
+                println!("no inside");
+                return;
+            };
+            for (l, level) in w.levels.iter().enumerate() {
+                println!(
+                    "floor {}: {:.1} m up, {} cells, {}, turned {}{}, stair {:?}",
+                    l + 1,
+                    level.floor,
+                    level.cells.len(),
+                    level.laid.plan.name(),
+                    level.laid.turned,
+                    if level.laid.mirrored {
+                        ", mirrored"
+                    } else {
+                        ""
+                    },
+                    w.flights.get(l).map(|f| f.kind)
+                );
+            }
+            // Each floor from above: rooms by number, stairs `/`, their
+            // wells `o`, voids `v`.
+            for (l, level) in w.levels.iter().enumerate() {
+                println!("  floor {} (front below)", l + 1);
+                let xs = level.cells.keys().map(|p| p.0);
+                let (x0, x1) = (xs.clone().min().unwrap_or(0), xs.max().unwrap_or(0));
+                let zs = level.cells.keys().map(|p| p.1);
+                let (z0, z1) = (zs.clone().min().unwrap_or(0), zs.max().unwrap_or(0));
+                for z in z0..=z1 {
+                    let line: String = (x0..=x1)
+                        .map(|x| match level.cells.get(&(x, z)) {
+                            None => " .".to_string(),
+                            Some(Use::Floor(k)) => format!(" {}", k + 1),
+                            Some(Use::Run(_)) => " /".to_string(),
+                            Some(Use::Well(_)) => " o".to_string(),
+                            Some(Use::Void) => " v".to_string(),
+                        })
+                        .collect();
+                    println!("   {line}");
+                }
+            }
+            if std::env::args().any(|a| a == "--plan") {
+                return;
+            }
+            for l in 0..w.levels.len() {
+                let (look, cut) = lifted(&w, l);
+                let one = within_picture(&b, &w, look, Some(cut), (640, 640), true);
+                save(&format!("{out}-above-{}.png", l + 1), (640, 640), &one);
+            }
+            if std::env::args().any(|a| a == "--above") {
+                return;
+            }
+            let (look, cut) = cut_open(&b, 62.0);
+            let one = within_picture(&b, &w, look, Some(cut), (1200, 900), true);
+            save(&format!("{out}-cut.png"), (1200, 900), &one);
+            let size = (960usize, 540usize);
+            for (name, eye, at) in w.stands() {
+                let one = within_picture(
+                    &b,
+                    &w,
+                    Look {
+                        eye,
+                        at,
+                        view: 68.0,
+                    },
+                    None,
+                    size,
+                    true,
+                );
+                let name = name.replace(' ', "-");
+                save(
+                    &format!("{out}-{name}.png"),
+                    (size.0 as u32, size.1 as u32),
+                    &one,
+                );
+            }
         }
         (Some("fusion"), _) => {
             // The fusion set's own shapes: ground plans, storeys and roofs,

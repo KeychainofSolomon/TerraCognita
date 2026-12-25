@@ -2,6 +2,51 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Buildings: the ancient builders' monoliths, and their insides (25 December 2026, on `volcanism`)
+
+The owner saw the upper half of the causeway's bare frame floating; asked
+for four segments to each of four tiers of a temple or castle ("their
+buildings are monolithic"); for insides in cells suited to those outsides,
+with modular stairs; for the stone inside to be worn and chipped; and for
+rooms in modular arrangements that turn and mirror.
+
+- **Causeway.** Every crystal of a bare frame now joins the next, down to
+  the ground, and a body on another stands on that one's frame.
+- **Monoliths.** `Building::monolith([base, middle, upper, top], wide)`;
+  names in `Building::TIERS`. Any may be left out but the base.
+- **Insides** (`crates/worldgen/src/within.rs`). Cells of 4 m, laid within
+  the true walls of each tier. What stands between two cells (nothing, a
+  wall, a way through, a rail) follows from the two cells, so any plan of
+  rooms closes. Stairs are cells too: straight flights one to three cells
+  wide, winding ones that go on up floor over floor. Shafts and bridges
+  over the hall below. Figures, altars, written stones, basins, lamps.
+- **Arrangements.** Eight plans (`Plan`): one large; two; one medium and
+  two small; four small; four round a crossing; a hall with side chambers;
+  a heart in a passage; a passage and three small. Each is turned by
+  quarters and mirrored (`Laid`), chosen floor by floor or left to chance
+  (`Within::arranged`). A room left with one cell joins its neighbour. Each
+  room is furnished by its own size and its own longest view.
+- **Wear.** Flakes off the faces, cracks, half-lost carving, broken stone
+  along the foot of walls.
+- Lab: tiers and width of a monolith; its inside cut open, floor by floor
+  from above, or stood in; plan, turn and mirror for each floor. Dev tool:
+  `dev monoliths`, `dev within`.
+- What was taken from which editor: `docs/research/buildings-from-parts.md`.
+
+### As made, and what was checked
+
+- A test samples whole faces of bare frames for anything that hangs in the
+  air. On the old causeway it finds two such pieces; now none in any.
+- Every monolith of any four segments keeps the rules of building.
+- 60 of 64 test monoliths have an inside, 180 floors in all. In each, every
+  room and floor can be reached on foot from the door, with solid floor
+  under and room overhead.
+- Every plan keeps its rooms' sizes through all eight ways of laying it.
+- Not done: no inside above tiers that are pillared, cloven or stand on
+  four arches, nor in tiers too small; four of the 64 have none at all.
+  Insides do not yet show bared crystal. Nothing is placed in the world.
+  The lab window itself has not been clicked through.
+
 ## Buildings: the ancient builders' set, and a fusion set with shapes of its own (25 December 2026, on `volcanism`)
 
 The owner asked for two new sets: the ancient builders', and a fusion of

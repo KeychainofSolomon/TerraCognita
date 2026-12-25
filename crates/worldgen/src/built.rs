@@ -40,10 +40,14 @@ pub enum Stuff {
     Skin,
     /// The ancient builders' frame: black diamond of many small crystals.
     Diamond,
+    /// Their stone with their writing cut in it, line over line.
+    Script,
+    /// Crystal that gives light.
+    Glow,
 }
 
 impl Stuff {
-    pub const ALL: [Stuff; 13] = [
+    pub const ALL: [Stuff; 15] = [
         Stuff::Stone,
         Stuff::Brick,
         Stuff::Plaster,
@@ -57,6 +61,8 @@ impl Stuff {
         Stuff::Copper,
         Stuff::Skin,
         Stuff::Diamond,
+        Stuff::Script,
+        Stuff::Glow,
     ];
 
     pub fn name(self) -> &'static str {
@@ -74,6 +80,8 @@ impl Stuff {
             Stuff::Copper => "copper",
             Stuff::Skin => "skin",
             Stuff::Diamond => "diamond",
+            Stuff::Script => "script",
+            Stuff::Glow => "glow",
         }
     }
 
@@ -81,7 +89,13 @@ impl Stuff {
     pub fn walls(self) -> bool {
         !matches!(
             self,
-            Stuff::Thatch | Stuff::Tile | Stuff::Slate | Stuff::Turf | Stuff::Copper
+            Stuff::Thatch
+                | Stuff::Tile
+                | Stuff::Slate
+                | Stuff::Turf
+                | Stuff::Copper
+                | Stuff::Script
+                | Stuff::Glow
         )
     }
 
@@ -101,7 +115,7 @@ impl Stuff {
             Stuff::Thatch => Some(45.0),
             Stuff::Tile => Some(22.0),
             Stuff::Slate => Some(25.0),
-            Stuff::Lattice | Stuff::Brick | Stuff::Framed => None,
+            Stuff::Lattice | Stuff::Brick | Stuff::Framed | Stuff::Script | Stuff::Glow => None,
         }
     }
 
@@ -418,15 +432,19 @@ pub enum Made {
     Ribs,
     /// A causeway on an arch between two piers.
     Span,
+    /// A great flight of steps between stepped cheeks, from its full height
+    /// at the back down to the ground in front.
+    Stair,
 }
 
 impl Made {
-    pub const ALL: [Made; 5] = [
+    pub const ALL: [Made; 6] = [
         Made::Walls,
         Made::Crystals,
         Made::Ring,
         Made::Ribs,
         Made::Span,
+        Made::Stair,
     ];
 
     pub fn name(self) -> &'static str {
@@ -436,6 +454,7 @@ impl Made {
             Made::Ring => "ring",
             Made::Ribs => "ribs",
             Made::Span => "span",
+            Made::Stair => "stair",
         }
     }
 }
@@ -614,6 +633,9 @@ pub struct Body {
     /// Whether it is walls, or one of the ancient builders' own pieces,
     /// which fill the outline's width and depth and the body's height.
     pub made: Made,
+    /// Whether its ways in at the front lead through to an inside
+    /// ([`crate::within`]) in place of ending in the dark.
+    pub through: bool,
     /// Struts of timber: under the eaves of a sloping top, and from the
     /// posts of stilts out to the floor they carry.
     pub braces: bool,
@@ -657,6 +679,7 @@ impl Body {
             bared: 0.0,
             fins: 0,
             made: Made::Walls,
+            through: false,
             braces: false,
             beams: false,
             plinth: 0.0,
@@ -869,11 +892,21 @@ impl Body {
         }
     }
 
+    /// How high its gallery is; stacked slabs are as thick as they reach.
+    fn edge(&self) -> f64 {
+        let slabs = if self.gallery == Gallery::Slabs {
+            0.7 * self.steps_out()
+        } else {
+            0.0
+        };
+        RING.1.max(0.06 * self.high).max(slabs).min(0.4 * self.high)
+    }
+
     /// A skirt of this stuff on this body: how high over the foot it leaves
     /// the wall, how far it reaches out, and how far it comes down.
     fn skirts(&self, stuff: Stuff) -> (f64, f64, f64) {
         let under = if self.steps_out() > 0.0 {
-            RING.1.max(0.06 * self.high).min(0.4 * self.high)
+            self.edge()
         } else {
             0.0
         };
@@ -903,7 +936,7 @@ impl Body {
     /// the number of its sides, a whole number at each end of a side; `h`
     /// is the height over its foot; `out` moves it so many metres outward.
     /// With it, the way that leads level outward there.
-    fn wall(&self, u: f64, h: f64, out: f64) -> (DVec3, DVec3) {
+    pub(crate) fn wall(&self, u: f64, h: f64, out: f64) -> (DVec3, DVec3) {
         let t = (h / self.high).clamp(0.0, 1.0);
         // A bent wing has no middle to draw in towards.
         let narrows = if matches!(self.solid, Solid::Arc { .. }) {
@@ -929,6 +962,21 @@ impl Body {
         let mitre = |m: DVec3, n: DVec3| (m + n) / (1.0 + m.dot(n)).max(0.3);
         let step = mitre(before, here).lerp(mitre(here, after), t);
         (b.lerp(c, t) * narrows + step * out + DVec3::Y * h, here)
+    }
+
+    /// Whether a place in its own frame, at a height over its foot, lies so
+    /// far inside its wall.
+    pub(crate) fn holds(&self, x: f64, z: f64, h: f64, within: f64) -> bool {
+        let n = self.sides() * self.per();
+        let at = |k: usize| self.wall(k as f64 / self.per() as f64, h, -within).0;
+        let mut inside = false;
+        for k in 0..n {
+            let (a, b) = (at(k), at(if k + 1 == n { 0 } else { k + 1 }));
+            if (a.z > z) != (b.z > z) && x < a.x + (z - a.z) / (b.z - a.z) * (b.x - a.x) {
+                inside = !inside;
+            }
+        }
+        inside
     }
 
     /// The opening that lies over a place round its wall.
@@ -1145,7 +1193,7 @@ impl Shape {
             .map(|m| m.at.y)
     }
 
-    fn three(&mut self, corners: [DVec3; 3], out: DVec3, stuff: Stuff, dark: f32) {
+    pub(crate) fn three(&mut self, corners: [DVec3; 3], out: DVec3, stuff: Stuff, dark: f32) {
         let n = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
         if n.length_squared() < 1.0e-12 {
             return;
@@ -1166,13 +1214,13 @@ impl Shape {
         });
     }
 
-    fn four(&mut self, c: [DVec3; 4], out: DVec3, stuff: Stuff, dark: f32) {
+    pub(crate) fn four(&mut self, c: [DVec3; 4], out: DVec3, stuff: Stuff, dark: f32) {
         self.three([c[0], c[1], c[2]], out, stuff, dark);
         self.three([c[0], c[2], c[3]], out, stuff, dark);
     }
 
     /// A block between two heights over a level outline.
-    fn block(&mut self, outline: &[DVec3], low: f64, high: f64, stuff: Stuff) {
+    pub(crate) fn block(&mut self, outline: &[DVec3], low: f64, high: f64, stuff: Stuff) {
         let middle = outline.iter().sum::<DVec3>() / outline.len() as f64;
         let at = |p: DVec3, y: f64| DVec3::new(p.x, y, p.z);
         for (i, &a) in outline.iter().enumerate() {
@@ -1200,7 +1248,7 @@ impl Shape {
     }
 
     /// A beam of a square section from one place to another.
-    fn beam(&mut self, from: DVec3, to: DVec3, thick: f64, stuff: Stuff) {
+    pub(crate) fn beam(&mut self, from: DVec3, to: DVec3, thick: f64, stuff: Stuff) {
         let along = (to - from).normalize_or_zero();
         let side = if along.y.abs() > 0.9 {
             DVec3::X
@@ -1335,6 +1383,7 @@ impl Building {
     /// Its faces and its holes.
     pub fn shape(&self) -> Shape {
         let mut shape = Shape::default();
+        let mut decks: Vec<Vec<[DVec3; 2]>> = Vec::with_capacity(self.bodies.len());
         for (i, body) in self.bodies.iter().enumerate() {
             let mut own = Shape::default();
             // The black frame under the ancient builders' skin.
@@ -1370,6 +1419,30 @@ impl Building {
                 fins(body, &mut own, &mut bones);
                 if skinned && body.bared > 0.0 {
                     frame(body, &mut bones);
+                }
+            }
+            decks.push(bones.deck.iter().map(|d| d.map(placed)).collect());
+            if skinned
+                && let Stands::On(under) = body.stands
+                && let Some(deck) = decks.get(under)
+            {
+                // Bare, it is rooted in the frame that carries it.
+                for &foot in &bones.feet {
+                    let at = placed(foot);
+                    let near = |&[a, b]: &[DVec3; 2]| {
+                        let t = (at - a).dot(b - a) / (b - a).length_squared().max(1.0e-9);
+                        a.lerp(b, t.clamp(0.0, 1.0))
+                    };
+                    let to = deck
+                        .iter()
+                        .map(near)
+                        .min_by(|p, q| (*p - at).length().total_cmp(&(*q - at).length()));
+                    let Some(to) = to else { continue };
+                    if (to - at).length() > 0.1 && lost(at, body.bared) > 0.0 {
+                        let mut root = Shape::default();
+                        shard(at, to, 0.55, &mut root);
+                        shape.faces.append(&mut root.faces);
+                    }
                 }
             }
             if skinned {
@@ -1445,6 +1518,36 @@ impl Building {
             }
         }
         self
+    }
+
+    /// The four tiers of the ancient builders' monoliths, from the ground
+    /// up, with the four segments there are for each.
+    pub const TIERS: [(&'static str, [&'static str; 4]); 4] = [
+        ("base", ["terraced", "four towers", "arcaded", "rooted"]),
+        ("middle", ["slab", "winged", "pillared", "cloven"]),
+        (
+            "upper middle",
+            ["drum", "ziggurat", "four arches", "crystal collar"],
+        ),
+        ("top", ["dome", "needle", "ring", "claws"]),
+    ];
+
+    /// A monolith of the ancient builders: for each tier from the ground up
+    /// which of its four segments it has, or none; `wide` is metres across
+    /// the first of them. Any segment slots in on any other.
+    pub fn monolith(tiers: [Option<usize>; 4], wide: f64) -> Building {
+        let mut bodies = Vec::new();
+        let (mut seat, mut wide) = (None, wide.clamp(8.0, 80.0));
+        for (tier, pick) in tiers.into_iter().enumerate() {
+            if let Some(pick) = pick {
+                let (on, next) = monolith_tier(tier, pick % 4, wide, seat, &mut bodies);
+                (seat, wide) = (Some(on), next);
+            }
+        }
+        if bodies.is_empty() {
+            return Building::monolith([Some(0), None, None, None], wide);
+        }
+        Building { bodies }
     }
 
     /// The ancient builders' own pieces, each undamaged; [`Building::laid_bare`]
@@ -1580,6 +1683,345 @@ impl Building {
     }
 }
 
+/// One tier of a monolith, `w` metres wide, put on the body that carries it
+/// or on the ground. Gives back the body the next tier stands on, and how
+/// wide that may be.
+fn monolith_tier(
+    tier: usize,
+    pick: usize,
+    w: f64,
+    seat: Option<usize>,
+    bodies: &mut Vec<Body>,
+) -> (usize, f64) {
+    let ground = seat.map_or(Stands::Ground, Stands::On);
+    let first = bodies.len();
+    let skin = |solid: Solid, high: f64| Body {
+        wall: Stuff::Skin,
+        roof: Stuff::Skin,
+        frame: Stuff::Diamond,
+        gallery: Gallery::Slabs,
+        stands: ground,
+        ..Body::new(solid, high)
+    };
+    let boxed = |wide: f64, deep: f64| Solid::Box { wide, deep };
+    let eight = |wide: f64| Solid::Sided { wide, sides: 8 };
+    let made = |made: Made, wide: f64, deep: f64, high: f64| Body {
+        made,
+        gallery: Gallery::None,
+        ..skin(boxed(wide, deep), high)
+    };
+    // The way in: high enough to make one feel small.
+    let portal = |b: &mut Body, wide: f64, high: f64| {
+        open(b, Kind::Arch, 0, 0.5, wide.max(1.8), high.max(3.2), 0.0);
+    };
+    // Slits, so many to a side.
+    let slits = |b: &mut Body, many: usize, wide: f64, low: f64, high: f64| {
+        for side in 0..b.sides() {
+            for k in 0..many {
+                let along = (k as f64 + 1.0) / (many as f64 + 1.0);
+                open(b, Kind::Tall, side, along, wide.max(0.8), high, low);
+            }
+        }
+    };
+    let dome = |crown: Crown| Top::Raised { crown, pitch: 72.0 };
+    match (tier, pick) {
+        // ---- bases
+        (0, 0) => {
+            // A terrace with a great stair, and on it a folded mass.
+            let step = 0.11 * w;
+            bodies.push(Body {
+                lean: 0.05,
+                ..skin(boxed(w, 0.92 * w), step)
+            });
+            let mut mass = Body {
+                stands: Stands::On(first),
+                lean: 0.14,
+                fins: 8,
+                courses: 1,
+                ..skin(Solid::Stepped { wide: 0.72 * w }, 0.3 * w)
+            };
+            portal(&mut mass, 0.1 * w, 0.17 * w);
+            bodies.push(mass);
+            bodies.push(Body {
+                place: [0.0, 0.46 * w + 0.17 * w],
+                ..made(Made::Stair, 0.34 * w, 0.4 * w, step)
+            });
+            (first + 1, 0.58 * w)
+        }
+        (0, 1) => {
+            // A leaning mass held between four towers.
+            let mut mass = Body {
+                lean: 0.15,
+                courses: 1,
+                plinth: 0.03 * w,
+                ..skin(boxed(0.8 * w, 0.8 * w), 0.36 * w)
+            };
+            portal(&mut mass, 0.12 * w, 0.22 * w);
+            bodies.push(mass);
+            for (x, z) in [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+                let mut tower = Body {
+                    place: [x * 0.4 * w, z * 0.4 * w],
+                    lean: 0.24,
+                    courses: 2,
+                    top: dome(Crown::LowDome),
+                    finial: 0.04 * w,
+                    ..skin(eight(0.27 * w), 0.46 * w)
+                };
+                slits(&mut tower, 1, 0.02 * w, 0.27 * w, 0.09 * w);
+                bodies.push(tower);
+            }
+            (first, 0.5 * w)
+        }
+        (0, 2) => {
+            // A core with a causeway on arches along each of its sides.
+            let mut core = Body {
+                lean: 0.04,
+                courses: 1,
+                ..skin(boxed(0.64 * w, 0.64 * w), 0.38 * w)
+            };
+            portal(&mut core, 0.1 * w, 0.19 * w);
+            bodies.push(core);
+            for (x, z, turn) in [
+                (0.0, 1.0, 0.0),
+                (1.0, 0.0, 90.0),
+                (0.0, -1.0, 180.0),
+                (-1.0, 0.0, 270.0),
+            ] {
+                bodies.push(Body {
+                    place: [x * 0.4 * w, z * 0.4 * w],
+                    turn,
+                    ..made(Made::Span, 0.66 * w, 0.18 * w, 0.34 * w)
+                });
+            }
+            (first, 0.62 * w)
+        }
+        (0, _) => {
+            // Bows like the roots of a great tree, spread in the ground.
+            let mut root = Body {
+                form: Form::FlaredFoot,
+                lean: 0.2,
+                courses: 2,
+                ..skin(
+                    Solid::Lobed {
+                        wide: 0.84 * w,
+                        lobes: 8,
+                    },
+                    0.42 * w,
+                )
+            };
+            portal(&mut root, 0.09 * w, 0.17 * w);
+            bodies.push(root);
+            (first, 0.56 * w)
+        }
+        // ---- middles
+        (1, 0) => {
+            // One leaning slab of a block, slit from foot to edge.
+            let mut slab = Body {
+                lean: 0.1,
+                courses: 1,
+                fins: 8,
+                ..skin(boxed(0.92 * w, 0.8 * w), 0.56 * w)
+            };
+            slits(&mut slab, 3, 0.045 * w, 0.08 * w, 0.3 * w);
+            bodies.push(slab);
+            (first, 0.74 * w)
+        }
+        (1, 1) => {
+            // A core with a lower wing on each side.
+            let mut core = Body {
+                lean: 0.1,
+                courses: 1,
+                ..skin(boxed(0.62 * w, 0.62 * w), 0.62 * w)
+            };
+            slits(&mut core, 2, 0.04 * w, 0.42 * w, 0.12 * w);
+            bodies.push(core);
+            for (x, z, turn) in [
+                (0.0, 1.0, 0.0),
+                (1.0, 0.0, 90.0),
+                (0.0, -1.0, 180.0),
+                (-1.0, 0.0, 270.0),
+            ] {
+                let mut wing = Body {
+                    place: [x * 0.34 * w, z * 0.34 * w],
+                    turn,
+                    lean: 0.16,
+                    ..skin(boxed(0.34 * w, 0.3 * w), 0.4 * w)
+                };
+                open(&mut wing, Kind::Arch, 0, 0.5, 0.1 * w, 0.24 * w, 0.0);
+                bodies.push(wing);
+            }
+            (first, 0.54 * w)
+        }
+        (1, 2) => {
+            // Twelve square piers round a dark core, under one great lid.
+            let high = 0.44 * w;
+            let mut core = Body {
+                gallery: Gallery::None,
+                ..skin(boxed(0.36 * w, 0.36 * w), high)
+            };
+            open(&mut core, Kind::Arch, 0, 0.5, 0.1 * w, 0.28 * w, 0.0);
+            slits(&mut core, 1, 0.05 * w, 0.06 * w, 0.24 * w);
+            core.openings
+                .retain(|o| o.side != 0 || o.kind == Kind::Arch);
+            bodies.push(core);
+            for k in 0..4 {
+                for (x, z) in [(-0.41, 0.41), (-0.137, 0.41), (0.137, 0.41)] {
+                    let (x, z) = [(x, z), (z, -x), (-x, -z), (-z, x)][k];
+                    bodies.push(Body {
+                        place: [x * w, z * w],
+                        lean: 0.12,
+                        ..skin(boxed(0.12 * w, 0.12 * w), high)
+                    });
+                }
+            }
+            bodies.push(Body {
+                stands: Stands::On(first),
+                ..skin(boxed(0.98 * w, 0.98 * w), 0.12 * w)
+            });
+            (bodies.len() - 1, 0.78 * w)
+        }
+        (1, _) => {
+            // Split from top to foot, crystal standing in the cleft, and
+            // held together by the lid.
+            let high = 0.56 * w;
+            for x in [-1.0, 1.0] {
+                let mut half = Body {
+                    place: [x * 0.31 * w, 0.0],
+                    lean: 0.07,
+                    courses: 2,
+                    ..skin(boxed(0.36 * w, 0.84 * w), high)
+                };
+                slits(&mut half, 1, 0.05 * w, 0.14 * w, 0.24 * w);
+                bodies.push(half);
+            }
+            for z in [0.3, 0.0, -0.3] {
+                bodies.push(Body {
+                    place: [0.0, z * w],
+                    ..made(Made::Crystals, 0.26 * w, 0.26 * w, 0.97 * high)
+                });
+            }
+            bodies.push(Body {
+                stands: Stands::On(first),
+                ..skin(boxed(0.98 * w, 0.84 * w), 0.1 * w)
+            });
+            (bodies.len() - 1, 0.72 * w)
+        }
+        // ---- upper middles
+        (2, 0) => {
+            let mut drum = Body {
+                lean: 0.12,
+                fins: 8,
+                courses: 1,
+                ..skin(eight(0.96 * w), 0.56 * w)
+            };
+            slits(&mut drum, 1, 0.07 * w, 0.1 * w, 0.28 * w);
+            bodies.push(drum);
+            (first, 0.68 * w)
+        }
+        (2, 1) => {
+            for (k, by) in [0.96, 0.76, 0.57].into_iter().enumerate() {
+                bodies.push(Body {
+                    stands: if k == 0 {
+                        ground
+                    } else {
+                        Stands::On(first + k - 1)
+                    },
+                    lean: 0.1,
+                    ..skin(Solid::Stepped { wide: by * w }, 0.19 * w)
+                });
+            }
+            (first + 2, 0.46 * w)
+        }
+        (2, 2) => {
+            // Two causeways crossed: open to all four winds.
+            for (turn, high) in [(0.0, 0.64 * w), (90.0, 0.63 * w)] {
+                bodies.push(Body {
+                    turn,
+                    ..made(Made::Span, 0.94 * w, 0.4 * w, high)
+                });
+            }
+            bodies.push(Body {
+                stands: Stands::On(first),
+                ..skin(boxed(0.62 * w, 0.62 * w), 0.09 * w)
+            });
+            (first + 2, 0.56 * w)
+        }
+        (2, _) => {
+            // A drum in a collar of crystals.
+            let mut drum = Body {
+                lean: 0.12,
+                courses: 1,
+                ..skin(Solid::Round { wide: 0.6 * w }, 0.6 * w)
+            };
+            slits(&mut drum, 1, 0.05 * w, 0.36 * w, 0.13 * w);
+            bodies.push(drum);
+            for k in 0..6 {
+                let a = TAU * (k as f64 + 0.5) / 6.0;
+                bodies.push(Body {
+                    place: [0.36 * w * a.sin(), 0.36 * w * a.cos()],
+                    turn: a.to_degrees(),
+                    ..made(
+                        Made::Crystals,
+                        0.25 * w,
+                        0.25 * w,
+                        w * if k % 2 == 0 { 0.46 } else { 0.34 },
+                    )
+                });
+            }
+            (first, 0.5 * w)
+        }
+        // ---- tops
+        (_, 0) => {
+            let mut drum = Body {
+                lean: 0.08,
+                top: dome(Crown::Dome),
+                finial: 0.3 * w,
+                ..skin(eight(0.92 * w), 0.4 * w)
+            };
+            slits(&mut drum, 1, 0.09 * w, 0.07 * w, 0.2 * w);
+            bodies.push(drum);
+            (first, 0.4 * w)
+        }
+        (_, 1) => {
+            let mut needle = Body {
+                form: Form::FlaredFoot,
+                lean: 0.4,
+                courses: 3,
+                top: dome(Crown::Cone),
+                finial: 0.16 * w,
+                ..skin(eight(0.74 * w), 1.5 * w)
+            };
+            slits(&mut needle, 1, 0.05 * w, 0.16 * w, 0.26 * w);
+            bodies.push(needle);
+            (first, 0.3 * w)
+        }
+        (_, 2) => {
+            bodies.push(skin(boxed(0.96 * w, 0.5 * w), 0.16 * w));
+            bodies.push(Body {
+                stands: Stands::On(first),
+                ..made(Made::Ring, 0.92 * w, 0.17 * w, 0.96 * w)
+            });
+            (first, 0.4 * w)
+        }
+        _ => {
+            // Four curved claws closing over a crystal.
+            bodies.push(skin(eight(1.0 * w), 0.14 * w));
+            for turn in [45.0, 135.0] {
+                bodies.push(Body {
+                    stands: Stands::On(first),
+                    turn,
+                    ..made(Made::Ribs, 0.88 * w, 3.9_f64.min(0.2 * w), 0.8 * w)
+                });
+            }
+            bodies.push(Body {
+                stands: Stands::On(first),
+                ..made(Made::Crystals, 0.42 * w, 0.42 * w, 0.9 * w)
+            });
+            (first, 0.3 * w)
+        }
+    }
+}
+
 /// The part of a triangle on the near side of a plane (`n . p <= d`), as
 /// triangles, and the edge the plane cut it along.
 fn below(t: [DVec3; 3], n: DVec3, d: f64) -> (Vec<[DVec3; 3]>, Option<[DVec3; 2]>) {
@@ -1685,7 +2127,7 @@ fn broken(body: &Body, which: usize, shape: &mut Shape) {
         faces.extend(parts.into_iter().map(|corners| Face { corners, ..*cap }));
     }
     // The inside of the wall, and what fell in lying on the floor.
-    if !body.columns {
+    if !body.columns && body.made == Made::Walls {
         let ring = outline(body, -body.steps_out() - thick);
         let middle = ring.iter().sum::<DVec3>() / ring.len() as f64;
         let lowest = faces
@@ -1764,6 +2206,10 @@ fn fallen(body: &Body, which: usize, half: f64, at: DVec3, shape: &mut Shape) {
 struct Bones {
     struts: Shape,
     knots: Vec<(DVec3, f64)>,
+    /// Struts along its top, for what stands on it to hold on to.
+    deck: Vec<[DVec3; 2]>,
+    /// The places it stands on.
+    feet: Vec<DVec3>,
 }
 
 /// How far inside a body the ancient builders' frame lies under the skin.
@@ -1847,7 +2293,7 @@ fn peeled(face: Face, bared: f64, into: &mut Vec<Face>) {
 
 /// A strut of the frame: a crystal of five sides, thickest a third of the
 /// way along and drawn in to its ends, a little askew.
-fn shard(from: DVec3, to: DVec3, thick: f64, shape: &mut Shape) {
+pub(crate) fn shard(from: DVec3, to: DVec3, thick: f64, shape: &mut Shape) {
     let long = to - from;
     let along = long.normalize_or_zero();
     let side = if along.y.abs() > 0.9 {
@@ -1961,18 +2407,28 @@ fn frame(body: &Body, bones: &mut Bones) {
     };
     let free = |i: usize, j: usize| {
         let u = place((i as f64 + 0.5 * (j % 2) as f64) / across as f64);
-        // It leaves a way in clear; a window it crosses.
+        // It leaves a way in clear; what is too low to walk through it
+        // crosses.
         body.opening_at(u)
-            .is_none_or(|o| o.sill > 0.3 || heights[j].1 > o.sill + o.high)
+            .is_none_or(|o| o.sill > 0.3 || o.high < 1.9 || heights[j].1 > o.sill + o.high)
     };
-    let thick = 0.34 + 0.008 * body.high;
+    // What is built larger has larger crystals.
+    let bay = round / across as f64;
+    let thick = 0.34 + 0.008 * body.high + 0.09 * (bay - 2.7).max(0.0);
+    let on_another = matches!(body.stands, Stands::On(_));
+    for k in 0..6 {
+        let i = k * across / 6;
+        if free(i, 0) {
+            bones.feet.push(node(i, 0));
+        }
+    }
     for j in 0..heights.len() {
         for i in 0..across {
             if !free(i, j) {
                 continue;
             }
             let at = node(i, j);
-            if j > 0 && free(i + 1, j) {
+            if (j > 0 || on_another) && free(i + 1, j) {
                 shard(at, node(i + 1, j), 0.7 * thick, &mut bones.struts);
             }
             if j + 1 < heights.len() {
@@ -1994,10 +2450,14 @@ fn frame(body: &Body, bones: &mut Bones) {
     }
     // Its floor above, or its point.
     let last = heights.len() - 1;
+    for i in 0..across {
+        bones.deck.push([node(i, last), node(i + 1, last)]);
+    }
     let w = heights[last].0;
     let tip = DVec3::Y * (summit - 0.1);
     for i in (0..across).step_by(if w < 1.0 { 1 } else { 2 }) {
         shard(node(i, last), tip, 0.8 * thick, &mut bones.struts);
+        bones.deck.push([node(i, last), tip]);
     }
 }
 
@@ -2059,8 +2519,9 @@ fn fins(body: &Body, shape: &mut Shape, bones: &mut Bones) {
                 0.0,
             );
             let edge = |i: usize| at(i, 0.0, true) - out * 0.6 * UNDER;
-            shard(edge(i), edge(i + 1), 0.42, &mut bones.struts);
-            shard(edge(i), at(i + 1, 0.0, false), 0.26, &mut bones.struts);
+            let g = (body.narrow() / 14.0).max(1.0);
+            shard(edge(i), edge(i + 1), 0.42 * g, &mut bones.struts);
+            shard(edge(i), at(i + 1, 0.0, false), 0.26 * g, &mut bones.struts);
         }
         shape.four(
             [
@@ -2093,6 +2554,10 @@ fn member(
         let (p, a, b) = line[i];
         p + way(i).cross(across) * a * x + across * b * y
     };
+    let g = (line[0].1 / 0.9).clamp(1.0, 2.5);
+    if line[0].0.y < 0.5 {
+        bones.feet.push(line[0].0);
+    }
     let cut = 0.62;
     let round = [
         (1.0, cut),
@@ -2120,14 +2585,14 @@ fn member(
         for k in 0..4 {
             let (a, b) = (inner[k], inner[(k + 1) % 4]);
             let (from, to) = (on(i, a.0, a.1), on(i + 1, a.0, a.1));
-            shard(from, to, 0.36, &mut bones.struts);
-            shard(from, on(i, b.0, b.1), 0.24, &mut bones.struts);
+            shard(from, to, 0.36 * g, &mut bones.struts);
+            shard(from, on(i, b.0, b.1), 0.24 * g, &mut bones.struts);
             let (p, q) = if i.is_multiple_of(2) {
                 (from, on(i + 1, b.0, b.1))
             } else {
                 (on(i, b.0, b.1), to)
             };
-            shard(p, q, 0.24, &mut bones.struts);
+            shard(p, q, 0.24 * g, &mut bones.struts);
             bones.knots.push((from, 0.34));
         }
     }
@@ -2145,7 +2610,7 @@ fn member(
 }
 
 /// A crystal of six sides standing on a place, with a point cut askew.
-fn crystal(foot: DVec3, up: DVec3, long: f64, r: f64, stuff: Stuff, shape: &mut Shape) {
+pub(crate) fn crystal(foot: DVec3, up: DVec3, long: f64, r: f64, stuff: Stuff, shape: &mut Shape) {
     let side = if up.y.abs() > 0.99 {
         DVec3::X
     } else {
@@ -2234,6 +2699,17 @@ fn piece_of(body: &Body, shape: &mut Shape, bones: &mut Bones) {
                 };
                 let thick = r * if first { 0.34 } else { c.between(0.15, 0.27) };
                 let at = way * far - DVec3::Y * 0.1;
+                // They share one root.
+                let root = at + up * 0.25;
+                bones.feet.push(at);
+                if !first {
+                    shard(
+                        root,
+                        DVec3::Y * 0.2,
+                        (0.9 * thick).max(0.3),
+                        &mut bones.struts,
+                    );
+                }
                 crystal(at, up, long, thick, stuff, shape);
                 crystal(
                     at,
@@ -2255,6 +2731,76 @@ fn piece_of(body: &Body, shape: &mut Shape, bones: &mut Bones) {
                 (0.05 * high).min(0.7),
                 stuff,
             );
+        }
+        Made::Stair => {
+            // A pace a little higher than a man's: the builders were tall.
+            let steps = ((high / 0.24).round() as usize).clamp(2, 160);
+            let cheek = (0.09 * wide).max(0.6);
+            let half = 0.5 * wide - cheek;
+            let back = -0.5 * deep;
+            let (rise, tread) = (high / steps as f64, deep / steps as f64);
+            for k in 0..steps {
+                let (y0, y1) = (k as f64 * rise, (k + 1) as f64 * rise);
+                let front = 0.5 * deep - k as f64 * tread;
+                let p = |x: f64, y: f64, z: f64| DVec3::new(x * half, y, z);
+                shape.four(
+                    [
+                        p(-1.0, y0, front),
+                        p(1.0, y0, front),
+                        p(1.0, y1, front),
+                        p(-1.0, y1, front),
+                    ],
+                    DVec3::Z,
+                    stuff,
+                    0.0,
+                );
+                let next = front - tread;
+                shape.four(
+                    [
+                        p(-1.0, y1, front),
+                        p(1.0, y1, front),
+                        p(1.0, y1, next),
+                        p(-1.0, y1, next),
+                    ],
+                    DVec3::Y,
+                    stuff,
+                    0.0,
+                );
+            }
+            let blocks = 4;
+            for side in [-1.0, 1.0] {
+                let x = side * (half + 0.5 * cheek);
+                for k in 0..blocks {
+                    let long = deep * (k + 1) as f64 / blocks as f64;
+                    let top = high * (blocks - k) as f64 / blocks as f64 + 0.05 * high;
+                    let low = if k + 1 == blocks {
+                        0.0
+                    } else {
+                        top - 1.25 * high / blocks as f64
+                    };
+                    shape.block(
+                        &foot(x, back + 0.5 * long, cheek, long),
+                        low.max(0.0),
+                        top,
+                        stuff,
+                    );
+                }
+                let line = |t: f64| {
+                    DVec3::new(
+                        side * 0.9 * half,
+                        0.94 * high * t,
+                        0.48 * deep - 0.96 * deep * t,
+                    )
+                };
+                for k in 0..6 {
+                    let (a, b) = (line(k as f64 / 6.0), line((k + 1) as f64 / 6.0));
+                    shard(a, b, 0.6, &mut bones.struts);
+                    shard(DVec3::new(b.x, -0.1, b.z), b, 0.5, &mut bones.struts);
+                    shard(DVec3::new(b.x, -0.1, b.z), a, 0.34, &mut bones.struts);
+                    shard(b, DVec3::new(-b.x, b.y, b.z), 0.4, &mut bones.struts);
+                    bones.knots.push((b, 0.3));
+                }
+            }
         }
         Made::Ring => {
             let half = 0.075 * wide.min(high);
@@ -2287,6 +2833,7 @@ fn piece_of(body: &Body, shape: &mut Shape, bones: &mut Bones) {
                         &mut bones.struts,
                     );
                     bones.knots.push((foot, 0.3));
+                    bones.feet.push(foot);
                 }
                 slabs(x * 1.12, 0.0, 3.6 * half, 1.5 * deep, 0.0, tall, shape);
             }
@@ -2340,13 +2887,6 @@ fn piece_of(body: &Body, shape: &mut Shape, bones: &mut Bones) {
                     0.08 * high,
                     shape,
                 );
-                for (a, b) in [(-0.4, -0.35), (0.4, -0.35), (0.4, 0.35), (-0.4, 0.35)] {
-                    let p = DVec3::new(x + a * pier, 0.0, b * deep);
-                    shard(p, p + DVec3::Y * under, 0.46, &mut bones.struts);
-                    let q = DVec3::new(x - a * pier, spring, b * deep);
-                    shard(p, q, 0.30, &mut bones.struts);
-                    shard(q, DVec3::new(p.x, under, p.z), 0.30, &mut bones.struts);
-                }
             }
             // The arch, and what fills over it up to the causeway.
             let (span, rise) = (0.5 * wide - pier, 0.94 * under - spring);
@@ -2365,10 +2905,6 @@ fn piece_of(body: &Body, shape: &mut Shape, bones: &mut Bones) {
                         stuff,
                         0.0,
                     );
-                    let b = |x: f64, y: f64| DVec3::new(x, y + 0.2, 0.8 * z);
-                    shard(b(x0, y0), b(x1, y1), 0.34, &mut bones.struts);
-                    shard(b(x0, y0), b(x0, under - 0.3), 0.26, &mut bones.struts);
-                    shard(b(x0, y0), b(x1, under - 0.3), 0.24, &mut bones.struts);
                 }
                 let q = |x: f64, y: f64, z: f64| DVec3::new(x, y, z * 0.43 * deep);
                 shape.four(
@@ -2401,9 +2937,97 @@ fn piece_of(body: &Body, shape: &mut Shape, bones: &mut Bones) {
                     stuff,
                 );
             }
-            for z in [-0.38 * deep, 0.38 * deep] {
-                let b = |x: f64| DVec3::new(x, under + 0.35 * deck, z);
-                shard(b(-0.49 * wide), b(0.49 * wide), 0.5, &mut bones.struts);
+            // Its frame: every crystal runs from one meeting place to the
+            // next, so that the causeway is carried to the ground.
+            let (inner, outer) = (x - 0.4 * pier, x + 0.4 * pier);
+            let road = under + 0.35 * deck;
+            let bays = 8;
+            let g = (wide / 18.0).max(1.0);
+            let mut carried = vec![(-outer, 0.0)];
+            for k in 0..=bays {
+                let t = 2.0 * k as f64 / bays as f64 - 1.0;
+                carried.push((t * inner, spring + rise * (1.0 - t * t).max(0.0).sqrt()));
+            }
+            carried.push((outer, 0.0));
+            let last = carried.len() - 1;
+            let meet = |x: f64, y: f64, side: f64| DVec3::new(x, y, side * 0.33 * deep);
+            for side in [-1.0, 1.0] {
+                for x in [-outer, -inner, inner, outer] {
+                    // The posts, in two heights.
+                    let (low, mid) = (meet(x, -0.1, side), meet(x, spring, side));
+                    shard(low, mid, 0.62 * g, &mut bones.struts);
+                    shard(mid, meet(x, road, side), 0.56 * g, &mut bones.struts);
+                    bones.knots.push((low, 0.3));
+                    bones.feet.push(low);
+                    bones.knots.push((mid, 0.26));
+                }
+                for (from, to) in [(-outer, -inner), (outer, inner)] {
+                    for (a, b) in [(-0.1, spring), (spring, road)] {
+                        shard(
+                            meet(from, a, side),
+                            meet(to, b, side),
+                            0.36 * g,
+                            &mut bones.struts,
+                        );
+                    }
+                    let (p, q) = (meet(from, spring, side), meet(to, spring, side));
+                    shard(p, q, 0.4 * g, &mut bones.struts);
+                }
+                for k in 0..=last {
+                    let (x, y) = carried[k];
+                    let top = meet(x, road, side);
+                    bones.knots.push((top, 0.24));
+                    if k < last {
+                        bones.deck.push([top, meet(carried[k + 1].0, road, side)]);
+                        shard(
+                            top,
+                            meet(carried[k + 1].0, road, side),
+                            0.6 * g,
+                            &mut bones.struts,
+                        );
+                    }
+                    if k == 0 || k == last {
+                        continue;
+                    }
+                    let arch = meet(x, y, side);
+                    if k > 1 && k + 1 < last {
+                        shard(arch, top, 0.34 * g, &mut bones.struts);
+                        bones.knots.push((arch, 0.26));
+                    }
+                    if k + 1 < last {
+                        let (x1, y1) = carried[k + 1];
+                        shard(arch, meet(x1, y1, side), 0.58 * g, &mut bones.struts);
+                        // The slant between them leans away from the crown.
+                        let (low, high) = if 2 * k < last {
+                            (arch, meet(x1, road, side))
+                        } else {
+                            (meet(x1, y1, side), top)
+                        };
+                        shard(low, high, 0.3 * g, &mut bones.struts);
+                    }
+                }
+            }
+            // Across from one side to the other.
+            for (k, &(x, y)) in carried.iter().enumerate() {
+                shard(
+                    meet(x, road, -1.0),
+                    meet(x, road, 1.0),
+                    0.42 * g,
+                    &mut bones.struts,
+                );
+                if k > 0 && k < last {
+                    shard(
+                        meet(x, y, -1.0),
+                        meet(x, y, 1.0),
+                        0.3 * g,
+                        &mut bones.struts,
+                    );
+                }
+                if k < last {
+                    let turn = if k % 2 == 0 { 1.0 } else { -1.0 };
+                    let to = meet(carried[k + 1].0, road, turn);
+                    shard(meet(x, road, -turn), to, 0.3 * g, &mut bones.struts);
+                }
             }
             passes(0.0, 1.8 * span, spring + 0.6 * rise, shape);
         }
@@ -2511,6 +3135,9 @@ fn walls(body: &Body, shape: &mut Shape) {
             body.wall,
             0.5 * dim,
         );
+        if body.through && o.side == 0 && o.sill < 0.1 {
+            continue;
+        }
         shape.four(
             [
                 inward(u[0], o.sill),
@@ -2762,7 +3389,7 @@ fn rings(body: &Body, shape: &mut Shape) {
     // is in their way.
     let under = body.high
         - if body.steps_out() > 0.0 {
-            RING.1.max(0.06 * body.high).min(0.4 * body.high)
+            body.edge()
         } else {
             0.0
         };
@@ -2844,7 +3471,7 @@ fn rings(body: &Body, shape: &mut Shape) {
     if step <= 0.0 {
         return;
     }
-    let tall = RING.1.max(0.06 * body.high).min(0.4 * body.high);
+    let tall = body.edge();
     let low = body.high - tall;
     if body.gallery == Gallery::Slabs {
         for (from, to, out) in [(0.0, 0.27, 0.4), (0.34, 0.61, 0.7), (0.68, 1.0, 1.0)] {
@@ -3291,6 +3918,7 @@ fn body_read(pairs: &[(&str, &str)], bad: &mut dyn FnMut(String)) -> Body {
             ("pilasters", Some(x)) => b.pilasters = (x as usize).min(12),
             ("courses", Some(x)) => b.courses = (x as usize).min(12),
             ("teeth", _) => teeth = truth(v),
+            ("through", _) => b.through = v == "yes",
             ("braces", _) => b.braces = truth(v),
             ("beams", _) => b.beams = truth(v),
             ("columns", _) => b.columns = truth(v),
@@ -3449,7 +4077,7 @@ impl Building {
                 Top::Raised { crown, pitch } => format!("top={} pitch={pitch}", crown.name()),
             };
             text += &format!(
-                "body {solid} high={} at={},{} turn={} {stands} lean={} form={} courses={} gallery={} columns={} wall={} {top} roof={} frame={} ribs={} finial={} deck={} rail={} growth={} plinth={} pilasters={} braces={} beams={} broken={} skirt={} bared={} fins={} made={}\n",
+                "body {solid} high={} at={},{} turn={} {stands} lean={} form={} courses={} gallery={} columns={} wall={} {top} roof={} frame={} ribs={} finial={} deck={} rail={} growth={} plinth={} pilasters={} braces={} beams={} broken={} skirt={} bared={} fins={} made={} through={}\n",
                 b.high,
                 b.place[0],
                 b.place[1],
@@ -3476,6 +4104,7 @@ impl Building {
                 b.bared,
                 b.fins,
                 b.made.name(),
+                yes(b.through),
             );
             for o in &b.openings {
                 text += &format!(
@@ -3825,13 +4454,13 @@ impl Style {
             },
             Style::Builder => Set {
                 what: "The ancient builders: colossal masses of dark stone leaning in, on buttresses, their edges stacked slabs; under the stone, a frame of black crystal.",
-                solids: &["box", "stepped", "sided", "round"],
+                solids: &["box", "stepped", "sided", "round", "lobed"],
                 forms: &[Form::Straight, Form::FlaredFoot],
-                tops: &["flat", "low-dome", "cone"],
+                tops: &["flat", "dome", "low-dome", "cone"],
                 openings: &[Arch, Tall],
                 walls: &[Skin],
                 roofs: &[Skin],
-                marks: "undamaged, partly bared or bare to the frame; slabs repeated up the wall; a sheaf of crystals for a crown; their own pieces: ring, ribs, crystals, causeway",
+                marks: "monoliths of up to four tiers (`Building::monolith`); undamaged, partly bared or bare to the frame; slabs repeated up the wall; a sheaf of crystals for a crown; their own pieces: ring, ribs, crystals, causeway",
             },
             Style::Fusion => Set {
                 what: "Shapes bred from the other ways, tier by tier: folded, starred, bowed or softened plans, storeys that turn from square to eight-sided, roofs that swell, sweep or carry a second roof.",
@@ -4938,10 +5567,10 @@ impl Top {
 }
 
 /// Numbers by chance from a seed: the same seed, the same numbers.
-struct Chance(u64);
+pub(crate) struct Chance(pub(crate) u64);
 
 impl Chance {
-    fn next(&mut self) -> f64 {
+    pub(crate) fn next(&mut self) -> f64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -4949,15 +5578,15 @@ impl Chance {
         ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    fn between(&mut self, low: f64, high: f64) -> f64 {
+    pub(crate) fn between(&mut self, low: f64, high: f64) -> f64 {
         low + (high - low) * self.next()
     }
 
-    fn one_of<T: Copy>(&mut self, of: &[T]) -> T {
+    pub(crate) fn one_of<T: Copy>(&mut self, of: &[T]) -> T {
         of[((self.next() * of.len() as f64) as usize).min(of.len() - 1)]
     }
 
-    fn yes(&mut self, share: f64) -> bool {
+    pub(crate) fn yes(&mut self, share: f64) -> bool {
         self.next() < share
     }
 }
@@ -5878,7 +6507,28 @@ impl Building {
                 }
                 bodies.push(top);
             }
-            Style::Prang | Style::Stupa | Style::Front | Style::Builder | Style::Fusion => {
+            Style::Builder => {
+                // Their buildings are monoliths: a base, and on it as many
+                // of the three tiers above as chance has it.
+                let wide = c.between(28.0, 56.0);
+                let mut pick = || (c.next() * 4.0) as usize % 4;
+                let picks = [pick(), pick(), pick(), pick()];
+                let tiers = match (c.next() * 10.0) as usize {
+                    0..5 => picks.map(Some),
+                    5..7 => [Some(picks[0]), Some(picks[1]), None, Some(picks[3])],
+                    7 => [Some(picks[0]), None, Some(picks[2]), Some(picks[3])],
+                    8 => [Some(picks[0]), None, None, Some(picks[3])],
+                    _ => [Some(picks[0]), Some(picks[1]), None, None],
+                };
+                // Most stand whole; some have lost skin; a few have lost all.
+                let bared = match (c.next() * 10.0) as usize {
+                    0..5 => 0.0,
+                    5..9 => c.between(0.2, 0.8),
+                    _ => 1.0,
+                };
+                return Building::monolith(tiers, wide).laid_bare(bared);
+            }
+            Style::Prang | Style::Stupa | Style::Front | Style::Fusion => {
                 let (least, most) = style.storeys();
                 let n = least + (c.next() * (most - least + 1) as f64) as usize;
                 return Building::stacked(style, &vec![style; n.min(most)], style, seed);
@@ -6294,6 +6944,118 @@ mod tests {
         assert_eq!(wrong.len(), 2, "{wrong:?}");
         assert!(wrong[0].starts_with("Line 2") && wrong[1].starts_with("Line 3"));
         assert!(Building::read("# nothing here").is_err());
+    }
+
+    /// How many parts of a shape hang in the air: places on its faces are
+    /// joined where they lie within `near` metres of each other, and each
+    /// part so joined must come down to the ground.
+    fn floating(shape: &Shape, near: f64) -> Vec<DVec3> {
+        use std::collections::HashMap;
+        let mut at: Vec<DVec3> = Vec::new();
+        let mut of: Vec<usize> = Vec::new();
+        for (i, f) in shape.faces.iter().enumerate() {
+            // Places all over the face, not on its edges alone: a strut may
+            // pierce the middle of one.
+            let [a, b, c] = f.corners;
+            let long = (b - a).length().max((c - a).length()).max((c - b).length());
+            let steps = (long / (0.8 * near)).ceil().max(1.0) as usize;
+            for j in 0..=steps {
+                for k in 0..=steps - j {
+                    let (s, t) = (j as f64 / steps as f64, k as f64 / steps as f64);
+                    at.push(a + (b - a) * s + (c - a) * t);
+                    of.push(i);
+                }
+            }
+        }
+        fn root(up: &mut [usize], mut i: usize) -> usize {
+            while up[i] != i {
+                up[i] = up[up[i]];
+                i = up[i];
+            }
+            i
+        }
+        let mut up: Vec<usize> = (0..shape.faces.len()).collect();
+        let cell = |p: DVec3| (p / near).floor().to_array().map(|x| x as i64);
+        let mut cells: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+        for (i, &p) in at.iter().enumerate() {
+            let c = cell(p);
+            for k in 0..27 {
+                let beside = [c[0] + k % 3 - 1, c[1] + k / 3 % 3 - 1, c[2] + k / 9 - 1];
+                for &j in cells.get(&beside).into_iter().flatten() {
+                    if (at[j] - p).length() < near {
+                        let (a, b) = (root(&mut up, of[i]), root(&mut up, of[j]));
+                        up[a] = b;
+                    }
+                }
+            }
+            cells.entry(c).or_default().push(i);
+        }
+        let mut lowest: HashMap<usize, DVec3> = HashMap::new();
+        for (i, &p) in at.iter().enumerate() {
+            let r = root(&mut up, of[i]);
+            let low = lowest.entry(r).or_insert(p);
+            if p.y < low.y {
+                *low = p;
+            }
+        }
+        lowest.into_values().filter(|p| p.y > 0.3).collect()
+    }
+
+    #[test]
+    fn every_monolith_of_any_four_segments_keeps_the_rules_and_rises_tier_by_tier() {
+        for k in 0..256 {
+            let picks = [k % 4, k / 4 % 4, k / 16 % 4, k / 64];
+            let mut last = 0.0;
+            for tiers in 1..=4 {
+                let some = [0, 1, 2, 3].map(|t| (t < tiers).then_some(picks[t]));
+                let b = Building::monolith(some, 32.0);
+                assert!(b.faults().is_empty(), "{picks:?}: {:?}", b.faults());
+                assert_eq!(Building::read(&b.told()).as_ref(), Ok(&b), "{picks:?}");
+                let top = (0..b.bodies.len())
+                    .map(|i| b.foot(i) + b.bodies[i].high)
+                    .fold(0.0, f64::max);
+                assert!(top > last, "{picks:?} {tiers}");
+                last = top;
+            }
+        }
+        // Bare, none of it hangs: every segment, on others and under others.
+        for k in 0..4 {
+            for turn in 0..2 {
+                let picks = [k, (k + turn) % 4, (k + 2 * turn) % 4, (k + 3 * turn) % 4];
+                let b = Building::monolith(picks.map(Some), 32.0).laid_bare(1.0);
+                let hangs = floating(&b.shape(), 0.3);
+                assert!(
+                    hangs.is_empty(),
+                    "{picks:?}: {} at {:?}",
+                    hangs.len(),
+                    hangs
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_of_a_bare_frame_hangs_in_the_air() {
+        for (name, piece) in Building::builders_pieces() {
+            let hangs = floating(&piece.laid_bare(1.0).shape(), 0.3);
+            assert!(
+                hangs.is_empty(),
+                "{name}: {} at {:?}",
+                hangs.len(),
+                hangs[0]
+            );
+        }
+        for seed in 0..12 {
+            let b = Building::sprung_in(Style::Builder, seed).laid_bare(1.0);
+            let hangs = floating(&b.shape(), 0.3);
+            assert!(
+                hangs.is_empty(),
+                "{seed}: {} at {:?}\n{}",
+                hangs.len(),
+                hangs[0],
+                b.told()
+            );
+        }
     }
 
     #[test]

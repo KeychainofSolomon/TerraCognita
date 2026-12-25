@@ -41,6 +41,7 @@ pub mod terrain;
 pub mod volcano;
 pub mod waves;
 pub mod weather;
+pub mod within;
 
 pub use cube::{Edge, Face, PatchId};
 pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};

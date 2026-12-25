@@ -228,6 +228,38 @@ https://www.sas.upenn.edu/ancient/masons/abstracts/Agudo/D-Khostaria.html ,
 https://en.wikipedia.org/wiki/Bhumija ,
 https://en.wikipedia.org/wiki/Hoysala_architecture
 
+## Insides: what older editors did, and what is done here (25 December 2026)
+
+The owner named four to look at, and wanted "a bit more freedom" than the
+first of them gives.
+
+| Editor | How its rooms go together | Taken from it | Not taken |
+|---|---|---|---|
+| Neverwinter Nights, Aurora | Square tiles that fit by the ground named at each corner, by what crosses each edge, and by corner height; the toolset picks and turns a tile that fits; larger rooms are ready groups of tiles | The program, not the maker, sees to it that neighbours fit; pieces of several cells that turn | A fixed list of tiles: a joint nobody drew cannot be built |
+| Morrowind, Construction Set | Free pieces laid by hand on a grid of half a piece, turned by 45 degrees; an inside should answer to its outside | Insides laid within the true walls and door of the outside | Fitting by hand and by eye |
+| Tomb Raider, Level Editor | Rooms are sheets of squares whose floor and ceiling go up and down in quarter steps; rooms join through openings at the side and also above and below | Shafts and bridges: a room may open to the one under it | Raised floors within a room (only the dais does so yet) |
+| Daggerfall | Ready blocks of many rooms on a flat grid, up to 32; each inner block has two openings on each of its four sides, at set places, one higher than the other; border blocks close the rim | Always closing the rim. For the vaults to come: openings at set places, so any block meets any other | Few blocks used often: players know them again |
+
+Kits of later games by the makers of Morrowind keep one footprint, with
+small rooms, large rooms and halls as multiples of it. Here that is 4 m.
+
+**More freedom** comes from not having tiles. A plan only says which cell
+belongs to which room; walls, doorways and rails are worked out from that.
+So a new arrangement is a few lines, holds on a floor of any outline, and
+turns and mirrors without anything else being drawn.
+
+**Proposed next: vaults under the monoliths**, in the way of Daggerfall:
+blocks of rooms on a grid with openings at set places on two heights, each
+block arranged as the floors above are, so no two need be alike. Its
+known faults to avoid: too vast by default, and sameness.
+
+Sources: Aurora: <https://nwn.wiki/x/SQBRB>, <https://nwn.wiki/x/WQBRB>.
+Construction Set: <https://en.uesp.net/wiki/Morrowind_Mod:Editing_Interiors>,
+<https://cs.uesp.net/wiki/Tileset>. Level Editor:
+<https://tombraiderwiki.org> (Block), <https://tombengine.com>. Daggerfall:
+<https://en.uesp.net/wiki/Daggerfall:Dungeons>,
+<https://forums.dfworkshop.net/viewtopic.php?p=19227>.
+
 ## The reading: four things kept apart
 
 The brief's last sentence is the heart of it: stone walls with thatch, or with a flat stone roof, or with a tiled point. So four things must not know of each other more than they need to.
