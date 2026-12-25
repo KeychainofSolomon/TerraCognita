@@ -354,11 +354,14 @@ fn smoke_between(to: vec3f, way: vec3f) -> f32 {
     if (g.vent_more.x <= 0.0) { return 0.0; }
     let high = g.vent_more.z;
     let crown = g.vent_high.w;
-    let parts = plume_parts();
-    // Nothing of it is near: the common case, and soon told.
+    // Nothing of it is near: the common case, and told before anything of
+    // the plume is worked out. This is asked for every pixel of ground and
+    // at every step through the clouds.
+    let up = normalize(g.vent.xyz - g.center.xyz);
     let aside = to - g.vent.xyz;
-    if (length(aside - parts.up * dot(aside, parts.up)) > 2.5 * crown + g.vent_wind.w + 3.0 * high + 4000.0) { return 0.0; }
-    if (dot(way, parts.up) <= 0.0) { return 0.0; }
+    if (length(aside - up * dot(aside, up)) > 2.5 * crown + g.vent_wind.w + 3.0 * high + 4000.0) { return 0.0; }
+    if (dot(way, up) <= 0.0) { return 0.0; }
+    let parts = plume_parts();
     let ash = g.vent_more.w;
     let foot = plume_foot();
     var thick = 0.0;

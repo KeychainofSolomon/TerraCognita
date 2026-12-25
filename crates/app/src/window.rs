@@ -349,6 +349,7 @@ struct State {
     last_frame: Instant,
     frame_times: History,
     gpu_times: History,
+    ease: crate::ease::Ease,
     memory: (Instant, Option<u64>, Option<u64>),
     benchmark: Option<BenchmarkProgress>,
     benchmark_report: Option<String>,
@@ -498,6 +499,7 @@ impl State {
             last_frame: now,
             frame_times: History::new(240),
             gpu_times: History::new(120),
+            ease: Default::default(),
             memory: (now, platform::process_memory(), None),
             benchmark_report: None,
         })
@@ -895,6 +897,30 @@ impl State {
                 && let Some(i) = b.now
             {
                 b.parts[i].gpu_ms.push(ms);
+            }
+            // A slower card gives up ornaments to keep the pace. Not while
+            // measuring: a benchmark must time everything.
+            let play = matches!(mode, Mode::Interactive) && self.benchmark.is_none();
+            let changed = if play && config.graphics.ease {
+                self.ease.told(ms, dt.as_secs_f32())
+            } else {
+                self.ease.rest()
+            };
+            if changed {
+                let step = self.ease.step();
+                tracing::info!("the card took {ms:.1} ms: now drawing {}", step.name);
+                let usual = config.shading();
+                self.planet.shading = tc_render::Shading {
+                    shadows: usual.shadows * step.shadows,
+                    hollows: usual.hollows * step.hollows,
+                    mist: usual.mist * step.mist,
+                };
+                self.planet.lines = step.lines;
+                self.controls.note = if step == crate::ease::STEPS[0] {
+                    String::new()
+                } else {
+                    format!("To keep the pace: {}", step.name)
+                };
             }
         }
 

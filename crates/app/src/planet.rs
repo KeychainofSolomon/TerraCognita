@@ -78,6 +78,8 @@ pub struct PlanetWorld {
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
     pub retro: Option<usize>,
+    /// The share of that look's lines that is drawn (see `ease.rs`).
+    pub lines: f32,
 
     /// Metres per second.
     pub wind: f64,
@@ -410,6 +412,7 @@ impl PlanetWorld {
             air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
             look: 0,
             retro: None,
+            lines: 1.0,
 
             wind,
             time: 0.0,
@@ -1030,6 +1033,7 @@ impl PlanetWorld {
             turn: self.sky.turn,
             look: self.look,
             retro: self.retro,
+            lines: self.lines,
 
             body: self.moon.map(|i| {
                 let m = &self.heavens.moons[i];

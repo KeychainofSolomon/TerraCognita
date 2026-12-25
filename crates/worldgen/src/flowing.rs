@@ -204,6 +204,11 @@ pub struct Body {
     pub sea: Option<f64>,
     moved: Vec<f64>,
     carried: Vec<f64>,
+    /// The cells that the last step worked on: first and last column, first
+    /// and last row.
+    worked: Option<[usize; 4]>,
+    /// Works on every cell each step, for comparing against.
+    whole: bool,
 }
 
 impl Body {
@@ -236,7 +241,43 @@ impl Body {
             sea: None,
             moved: vec![0.0; cells],
             carried: vec![0.0; cells],
+            worked: None,
+            whole: false,
         }
+    }
+
+    /// The cells on which anything can happen in a step: those that hold
+    /// liquid or stone still warm, and their neighbours. First and last
+    /// column, first and last row; none if the body is empty and cold.
+    /// Every other cell is left exactly as it is by a step, so working on
+    /// these alone gives the same numbers to the last digit.
+    fn busy(&self) -> Option<[usize; 4]> {
+        let side = self.side;
+        if self.whole {
+            return Some([0, side - 1, 0, side - 1]);
+        }
+        let mut found: Option<[usize; 4]> = None;
+        for y in 0..side {
+            let row = y * side..(y + 1) * side;
+            let live =
+                |x: &usize| self.depth[row.start + x] > 0.0 || self.warm[row.start + x] > 0.0;
+            let Some(first) = (0..side).find(live) else {
+                continue;
+            };
+            let last = (0..side).rev().find(live).unwrap_or(first);
+            found = Some(match found {
+                None => [first, last, y, y],
+                Some([a, b, top, _]) => [a.min(first), b.max(last), top, y],
+            });
+        }
+        found.map(|[a, b, top, bottom]| {
+            [
+                a.saturating_sub(1),
+                (b + 1).min(side - 1),
+                top.saturating_sub(1),
+                (bottom + 1).min(side - 1),
+            ]
+        })
     }
 
     pub fn cell(&self, x: usize, y: usize) -> usize {
@@ -278,11 +319,21 @@ impl Body {
     /// Lets `seconds` pass under the pull of the world it lies on.
     pub fn step(&mut self, seconds: f64, pull: Pull) {
         let side = self.side;
-        self.moved.fill(0.0);
-        self.carried.fill(0.0);
-        self.speed.fill(0.0);
-        for y in 0..side {
-            for x in 0..side {
+        // What the last step left in its cells is wiped, there alone.
+        if let Some([a, b, top, bottom]) = self.worked.take() {
+            for y in top..=bottom {
+                let row = y * side + a..=y * side + b;
+                self.moved[row.clone()].fill(0.0);
+                self.carried[row.clone()].fill(0.0);
+                self.speed[row].fill(0.0);
+            }
+        }
+        let Some([a, b, top, bottom]) = self.busy() else {
+            return;
+        };
+        self.worked = Some([a, b, top, bottom]);
+        for y in top..=bottom {
+            for x in a..=b {
                 let here = y * side + x;
                 if x + 1 < side {
                     self.pass(here, here + 1, seconds, pull);
@@ -292,16 +343,20 @@ impl Body {
                 }
             }
         }
-        for cell in 0..side * side {
-            let had = self.depth[cell] * self.heat[cell];
-            let depth = (self.depth[cell] + self.moved[cell]).max(0.0);
-            if depth > 1.0e-9 {
-                self.heat[cell] = (had + self.carried[cell]) / depth;
+        for y in top..=bottom {
+            for cell in y * side + a..=y * side + b {
+                let had = self.depth[cell] * self.heat[cell];
+                let depth = (self.depth[cell] + self.moved[cell]).max(0.0);
+                if depth > 1.0e-9 {
+                    self.heat[cell] = (had + self.carried[cell]) / depth;
+                }
+                self.depth[cell] = depth;
             }
-            self.depth[cell] = depth;
         }
         if let Some(sets) = self.matter.sets {
-            self.cool(seconds, sets);
+            for y in top..=bottom {
+                self.cool(y * side + a..=y * side + b, seconds, sets);
+            }
         }
     }
 
@@ -369,8 +424,8 @@ impl Body {
     /// cooled to its setting point, or has no liquid left under its roof,
     /// becoming stone. Left out: the heat the roof draws from the liquid
     /// under it.
-    fn cool(&mut self, seconds: f64, sets: Sets) {
-        for cell in 0..self.depth.len() {
+    fn cool(&mut self, cells: std::ops::RangeInclusive<usize>, seconds: f64, sets: Sets) {
+        for cell in cells {
             // Stone loses its warmth over days, the slower the thicker.
             if self.warm[cell] > 0.0 {
                 let days = 1.0 + 3.0 * self.set[cell];
@@ -666,6 +721,39 @@ mod tests {
             let (b, far) = fed_slowly(roofed);
             let (l, st) = b.volumes();
             println!("slow feed, roofed {roofed}: row {far}, liquid {l:.0}, stone {st:.0}");
+        }
+    }
+
+    /// Working only where something can happen must not change a digit.
+    #[test]
+    fn a_step_on_the_busy_cells_alone_gives_the_same_as_on_all() {
+        let pull = Pull(crate::gravity::EARTH);
+        let run = |whole: bool| {
+            let mut body = Body::new(256, 40.0, Matter::lava(50.0), slope);
+            body.whole = whole;
+            body.sea = Some(slope(0, 200));
+            let vent = body.cell(128, 30);
+            let began = std::time::Instant::now();
+            for i in 0..3000 {
+                if i < 2000 {
+                    body.pour(vent, 300.0);
+                }
+                body.step(10.0, pull);
+            }
+            (body, began.elapsed().as_secs_f64() * 1000.0 / 3000.0)
+        };
+        let ((some, quick), (all, slow)) = (run(false), run(true));
+        println!("a step: {quick:.3} ms on the busy cells, {slow:.3} ms on all");
+        assert!(some.depth.iter().any(|d| *d > 0.0));
+        for (a, b) in [
+            (&some.depth, &all.depth),
+            (&some.heat, &all.heat),
+            (&some.set, &all.set),
+            (&some.roof, &all.roof),
+            (&some.warm, &all.warm),
+            (&some.speed, &all.speed),
+        ] {
+            assert!(a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
         }
     }
 

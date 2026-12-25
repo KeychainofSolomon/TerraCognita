@@ -400,6 +400,9 @@ pub struct Conditions {
     pub look: usize,
     /// The retro look: one of `RETRO`, or none.
     pub retro: Option<usize>,
+    /// The share of that look's lines that is drawn, up to 1: fewer on a
+    /// card that cannot keep the pace.
+    pub lines: f32,
     /// For clouds that drift.
     pub clock: f32,
     /// Longest first.
@@ -1302,10 +1305,12 @@ impl PlanetRenderer {
     ) {
         // The retro look draws a small picture first.
         let style = conditions.retro.and_then(|i| crate::look::RETRO.get(i));
+        let share = conditions.lines.clamp(0.25, 1.0);
         let small = style.filter(|s| s.lines < size.1).map(|s| {
+            let lines = ((s.lines as f32 * share) as u32).max(1);
             (
-                (u64::from(size.0) * u64::from(s.lines) / u64::from(size.1)).max(1) as u32,
-                s.lines,
+                (u64::from(size.0) * u64::from(lines) / u64::from(size.1)).max(1) as u32,
+                lines,
             )
         });
         if let (Some(small), Some(style)) = (small, style) {
@@ -1395,6 +1400,9 @@ impl PlanetRenderer {
             Some(s) if s.way == 3 => conditions.squares * 2.0,
             _ => conditions.squares,
         };
+        // With fewer lines the squares stay as many pixels wide: finer ones
+        // than a pixel would draw rings that are not there.
+        let squares = squares * if small.is_some() { share } else { 1.0 };
         // A sky so pale that it dazzles is for those who stand below it. From
         // orbit it would hide the lands: there it keeps its hue, not its strength.
         let from_space = (((view.pos.0.length() - radius) as f32 - 5.0e4) / 8.0e5).clamp(0.0, 1.0);
