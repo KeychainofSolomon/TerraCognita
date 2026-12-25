@@ -7,7 +7,9 @@
 
 use egui::{ComboBox, RichText, Sense, Slider, TextureHandle};
 use glam::DVec3;
-use tc_worldgen::built::{Body, Building, Kind, Opening, Shape, Solid, Stands, Stuff, Top};
+use tc_worldgen::built::{
+    Body, Building, Crown, Form, Gallery, Kind, Opening, Shape, Solid, Stands, Stuff, Top,
+};
 
 /// What a face is painted as.
 #[derive(Clone, Copy, PartialEq)]
@@ -363,6 +365,10 @@ pub struct BuildLab {
     shown: Option<TextureHandle>,
     /// What the picture shown was drawn of.
     drawn: Option<(Building, f32, f32, f64)>,
+    /// The building as text, for handing on and taking in.
+    text: String,
+    /// What of a text taken in could not be read.
+    unread: Vec<String>,
     open: bool,
 }
 
@@ -384,6 +390,8 @@ impl Default for BuildLab {
             tall: 1.8,
             shown: None,
             drawn: None,
+            text: String::new(),
+            unread: Vec::new(),
             open: asked.is_some(),
         }
     }
@@ -476,6 +484,40 @@ impl BuildLab {
         ui.add(Slider::new(&mut self.tall, 0.8..=3.0).text("the builders' height, m"));
         ui.separator();
 
+        // As text, so that a building can be handed from one to another:
+        // the same lines `dev building FILE` draws.
+        ui.collapsing("As text", |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Write it out").clicked() {
+                    self.text = self.building.told();
+                    self.unread.clear();
+                }
+                if ui.button("Copy").clicked() {
+                    ui.ctx().copy_text(self.building.told());
+                }
+                if ui.button("Build from the text").clicked() {
+                    match Building::read(&self.text) {
+                        Ok(read) => {
+                            self.building = read;
+                            self.body = 0;
+                            self.unread.clear();
+                        }
+                        Err(wrong) => self.unread = wrong,
+                    }
+                }
+            });
+            ui.add(
+                egui::TextEdit::multiline(&mut self.text)
+                    .desired_rows(5)
+                    .desired_width(300.0)
+                    .font(egui::TextStyle::Monospace),
+            );
+            for wrong in &self.unread {
+                ui.label(RichText::new(wrong).color(egui::Color32::from_rgb(230, 90, 70)));
+            }
+        });
+        ui.separator();
+
         ui.label(RichText::new("Bodies").strong());
         let count = self.building.bodies.len();
         for (i, b) in self.building.bodies.iter().enumerate() {
@@ -484,6 +526,9 @@ impl BuildLab {
                     format!("{}: box {wide:.1} x {deep:.1}, {:.1} high", i + 1, b.high)
                 }
                 Solid::Round { wide } => format!("{}: round {wide:.1}, {:.1} high", i + 1, b.high),
+                Solid::Sided { wide, sides } => {
+                    format!("{}: {sides}-sided {wide:.1}, {:.1} high", i + 1, b.high)
+                }
             };
             ui.selectable_value(&mut self.body, i, what);
         }
@@ -525,6 +570,29 @@ impl BuildLab {
         ui.separator();
 
         ui.label(RichText::new("Its form").strong());
+        ui.horizontal(|ui| {
+            let wide = match b.solid {
+                Solid::Box { wide, .. } | Solid::Round { wide } | Solid::Sided { wide, .. } => wide,
+            };
+            if ui
+                .selectable_label(matches!(b.solid, Solid::Box { .. }), "box")
+                .clicked()
+            {
+                b.solid = Solid::Box { wide, deep: wide };
+            }
+            if ui
+                .selectable_label(matches!(b.solid, Solid::Round { .. }), "round")
+                .clicked()
+            {
+                b.solid = Solid::Round { wide };
+            }
+            if ui
+                .selectable_label(matches!(b.solid, Solid::Sided { .. }), "many-sided")
+                .clicked()
+            {
+                b.solid = Solid::Sided { wide, sides: 6 };
+            }
+        });
         match &mut b.solid {
             Solid::Box { wide, deep } => {
                 ui.add(Slider::new(wide, 0.8..=30.0).text("wide, m"));
@@ -533,14 +601,32 @@ impl BuildLab {
             Solid::Round { wide } => {
                 ui.add(Slider::new(wide, 0.8..=30.0).text("wide, m"));
             }
+            Solid::Sided { wide, sides } => {
+                ui.add(Slider::new(wide, 0.8..=30.0).text("wide, m"));
+                ui.add(Slider::new(sides, 3..=12).text("sides"));
+            }
         }
         ui.add(Slider::new(&mut b.high, 0.4..=40.0).text("high, m"));
+        ComboBox::new("form", "the wall's profile")
+            .selected_text(b.form.name())
+            .show_ui(ui, |ui| {
+                for f in Form::ALL {
+                    ui.selectable_value(&mut b.form, f, f.name());
+                }
+            });
         ui.add(Slider::new(&mut b.lean, 0.0..=0.4).text("narrower at the top"));
-        ui.checkbox(&mut b.ring, "A ring stepping out under its top");
+        ui.add(Slider::new(&mut b.courses, 0..=8).text("thin rings up it"));
+        ui.horizontal(|ui| {
+            ui.label("Under its top");
+            for g in Gallery::ALL {
+                ui.selectable_value(&mut b.gallery, g, g.name());
+            }
+        });
+        ui.checkbox(&mut b.columns, "Columns in place of its wall");
         ui.add(Slider::new(&mut b.place[0], -20.0..=20.0).text("to the right, m"));
         ui.add(Slider::new(&mut b.place[1], -20.0..=20.0).text("to the front, m"));
         ui.add(Slider::new(&mut b.turn, 0.0..=360.0).text("turned, degrees"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Stands");
             if ui
                 .selectable_label(b.stands == Stands::Ground, "on the ground")
@@ -565,28 +651,37 @@ impl BuildLab {
         });
         if let Stands::Stilts(high) = &mut b.stands {
             ui.add(Slider::new(high, 0.3..=12.0).text("the stilts' height, m"));
+            ui.add(Slider::new(&mut b.deck, 0.0..=4.0).text("floor beyond the wall, m"));
+            ui.checkbox(&mut b.rail, "A rail round the floor");
         }
         ui.separator();
 
         ui.label(RichText::new("Its wall and its top").strong());
         stuff_choice(ui, "wall", "the wall", &mut b.wall);
         ui.horizontal_wrapped(|ui| {
-            let kinds: [(&str, Top); 4] = [
-                (
-                    "flat",
-                    Top::Flat {
-                        wall: 0.0,
-                        teeth: false,
-                    },
-                ),
-                ("point", Top::Point { pitch: 50.0 }),
-                ("ridge", Top::Ridge { pitch: 45.0 }),
-                ("dome", Top::Dome),
-            ];
-            for (name, kind) in kinds {
-                let same = std::mem::discriminant(&b.top) == std::mem::discriminant(&kind);
-                if ui.selectable_label(same, name).clicked() && !same {
-                    b.top = kind;
+            if ui
+                .selectable_label(matches!(b.top, Top::Flat { .. }), "flat")
+                .clicked()
+            {
+                b.top = Top::Flat {
+                    wall: 0.0,
+                    teeth: false,
+                };
+            }
+            if ui
+                .selectable_label(matches!(b.top, Top::Ridge { .. }), "ridge")
+                .clicked()
+            {
+                b.top = Top::Ridge { pitch: 45.0 };
+            }
+            for crown in Crown::ALL {
+                let now = matches!(b.top, Top::Raised { crown: c, .. } if c == crown);
+                if ui.selectable_label(now, crown.name()).clicked() && !now {
+                    let pitch = match b.top {
+                        Top::Ridge { pitch } | Top::Raised { pitch, .. } => pitch,
+                        Top::Flat { .. } => 55.0,
+                    };
+                    b.top = Top::Raised { crown, pitch };
                 }
             }
         });
@@ -595,36 +690,47 @@ impl BuildLab {
                 ui.add(Slider::new(wall, 0.0..=2.5).text("the low wall round it, m"));
                 ui.checkbox(teeth, "with teeth");
             }
-            Top::Point { pitch } | Top::Ridge { pitch } => {
+            Top::Ridge { pitch } => {
                 ui.add(Slider::new(pitch, 5.0..=80.0).text("steepness, degrees"));
             }
-            Top::Dome => {}
+            Top::Raised { crown, pitch } => {
+                if crown.pitched() {
+                    ui.add(Slider::new(pitch, 5.0..=80.0).text("steepness, degrees"));
+                }
+                ui.checkbox(&mut b.ribs, "Ribs from its edge to its point");
+                ui.add(Slider::new(&mut b.finial, 0.0..=5.0).text("a spike on it, m"));
+            }
         }
         stuff_choice(ui, "roof", "the top", &mut b.roof);
-        stuff_choice(ui, "frame", "the frames", &mut b.frame);
+        stuff_choice(ui, "frame", "frames, ribs and spike", &mut b.frame);
         ui.separator();
 
         ui.label(RichText::new("Its openings").strong());
+        let sides = b.sides();
         let mut gone = None;
         for (k, o) in b.openings.iter_mut().enumerate() {
             ui.push_id(k, |ui| {
                 ui.horizontal(|ui| {
-                    for (name, kind) in [
-                        ("door", Kind::Door),
-                        ("arch", Kind::Arch),
-                        ("window", Kind::Window),
-                    ] {
-                        ui.selectable_value(&mut o.kind, kind, name);
+                    for kind in Kind::ALL {
+                        ui.selectable_value(&mut o.kind, kind, kind.name());
                     }
                     if ui.small_button("take away").clicked() {
                         gone = Some(k);
                     }
                 });
-                ui.horizontal(|ui| {
-                    for (side, name) in ["front", "right", "back", "left"].into_iter().enumerate() {
-                        ui.selectable_value(&mut o.side, side, name);
-                    }
-                });
+                if sides == 4 {
+                    ui.horizontal(|ui| {
+                        for (side, name) in
+                            ["front", "right", "back", "left"].into_iter().enumerate()
+                        {
+                            ui.selectable_value(&mut o.side, side, name);
+                        }
+                    });
+                } else {
+                    let mut side = o.side.min(sides - 1) + 1;
+                    ui.add(Slider::new(&mut side, 1..=sides).text("which side, from the front"));
+                    o.side = side - 1;
+                }
                 ui.add(Slider::new(&mut o.along, 0.0..=1.0).text("where across"));
                 ui.add(Slider::new(&mut o.wide, 0.3..=6.0).text("wide, m"));
                 ui.add(Slider::new(&mut o.high, 0.3..=8.0).text("high, m"));

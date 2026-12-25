@@ -23,6 +23,28 @@ Described by what is in them, not by where they are from; none is to be copied.
 | Halls with rows of columns, a round hall of many storeys, single tall columns | Columns as a part; rows of them along a curve; storeys |
 | A plank bridge to a doorway cut into a sea rock | **A door frame set on a surface that is not a wall of ours: the living rock** |
 
+## The pictures read for profiles (25 December 2026)
+
+The owner: "i want you to 3d analyse the images i sent you to get ideas for component profiles, adjusted for our needs." A profile is the line a part follows from its foot to its top: turned about a round body, or carried along the sides of a box, one line gives a whole part. Read off the pictures by eye, as proportions; forms that buildings of many lands share, none copied.
+
+| Seen in the pictures | As a profile or part | In the kit |
+|---|---|---|
+| Towers five to six times as high as wide, spreading a little at the foot | Wall profile: straight, with a flared foot | `form=flared-foot` |
+| Thin bands round a tower every few metres | Rings up the wall | `courses=N` |
+| The top of a tower stepping out by a tenth of its width or more, on brackets, with a toothed low wall | A gallery under the top | `gallery=ring` or `brackets`, `top=flat teeth=yes` |
+| A narrower drum above the gallery carrying the spire | A body on a body | `stands=on:N` |
+| Spires of 65 to 75 degrees that flatten at the eaves and end in a spike | Crown profile: bell; a spike | `top=bell pitch=70`, `finial=M` |
+| Round domes on drums; shallow ribbed domes on flat-roofed blocks; domes drawn to a point; swelling ones | Crown profiles: dome, low dome, ogive, onion; ribs | `top=dome`, `low-dome`, `ogive`, `onion`; `ribs=yes` |
+| Drums of falling width one on another, each with its own toothed edge | Bodies stacked, each narrower | three bodies |
+| Blocks whose walls lean in by a tenth to a sixth, with a low wall round a flat top | Lean | `lean=0.1`, `top=flat low-wall=0.5` |
+| Pale houses with a spreading foot and a rounded shoulder that closes into the top, as if grown | Wall profiles: shouldered, grown | `form=grown`, `top=dome` |
+| Tall openings whose sides curve in to meet; pointed gates several storeys high; round heads | Opening heads: tall, pointed, arch | `kind=tall`, `pointed`, `arch` |
+| A six- or eight-sided hut of lattice between posts, on a floor wider than itself with a rail, carried high | A many-sided body; stilts, a deck and a rail | `solid=sided sides=6`, `stands=stilts:3 deck=1.3 rail=yes` |
+| Thatch reaching far out over the wall, poles lying on it from edge to point | Eaves by the roofing's stuff; ribs | thatch reaches out by more than a quarter; `ribs=yes` |
+| Round halls of columns carrying a beam, a drum and dome above | Columns in place of a wall | `columns=yes` |
+
+**Seen and not yet in the kit:** stairs, bridges, rope bridges and walkways on arches between bodies; small turrets carried out on brackets at a tower's corners; buttresses and feet that spread like roots at a few places and not all round; dormers and chimneys as parts of a roof; a low gable carried on columns; a door frame of two leaning posts and a great lintel; rounded corners on boxes; a body round a living trunk; walls that curve along their length. Each is a part to add, not a change to what is there.
+
 ## The reading: four things kept apart
 
 The brief's last sentence is the heart of it: stone walls with thatch, or with a flat stone roof, or with a tiled point. So four things must not know of each other more than they need to.
@@ -75,7 +97,7 @@ Taken as: the outside is whole and can be walked round and up against; a door fr
 
 ## Order proposed
 
-1. **A lab for buildings**, like the plant lab and the sea lab: a window of its own where one building is put together from bodies, parts and stuff and turned about. It needs nothing of the world, so it does not wait for erosion, and it is where the kit is designed and judged by eye. First parts: box and cylinder bodies; cone, pitched, flat and dome tops; a door frame that cuts; stone, timber and thatch.
+1. **A lab for buildings** (made 25 December 2026: `worldgen/src/built.rs`, `app/src/build_lab.rs`, and `dev building`, `dev buildings`, `dev parts`; see `docs/dev-tools.md`), like the plant lab and the sea lab: a window of its own where one building is put together from bodies, parts and stuff and turned about. It needs nothing of the world, so it does not wait for erosion, and it is where the kit is designed and judged by eye. First parts: box and cylinder bodies; cone, pitched, flat and dome tops; a door frame that cuts; stone, timber and thatch.
 2. The rules of section 4, researched and with numbers, so that the lab only offers what could stand.
 3. Ruin by taking parts away, in the lab, on a slider of years and a choice of ground.
 4. Solid shapes in the world (with tier 5), then placing; siting after erosion.

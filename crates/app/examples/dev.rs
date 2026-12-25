@@ -16,6 +16,10 @@ const USAGE: &str = "\
 dev find eruptions [N] [--runny] [--land]   the eruptions to come, soonest first
 dev find volcanoes [N]                      the volcanoes, by their number
 dev buildings [--tall M] [--out FILE.png]   every ready building of the lab, from two sides
+dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
+                                            one building from its text (or ready building N), from four
+                                            sides; --text prints its text to start a file from
+dev parts [--out NAME]                      every wall profile, crown and opening, each on a plain body
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
 dev look E [--hours H] [--day|--night] [--stand front,beside,above,vent]
            [--up METRES] [--size WxH] [--out FOLDER]   pictures of eruption E
@@ -46,23 +50,139 @@ fn main() {
         }
         (Some("buildings"), _) => {
             // Every ready building from two sides, on one sheet.
-            let out = after("--out").unwrap_or_else(|| "buildings.png".into());
-            let tall = after("--tall").and_then(|t| t.parse().ok()).unwrap_or(1.7);
             let ready = tc_worldgen::built::Building::ready();
-            let (w, h) = (480usize, 400usize);
-            let mut sheet = vec![0u8; 2 * w * ready.len() * h * 4];
             for (row, (name, building)) in ready.iter().enumerate() {
                 println!("{}: {name}; faults {:?}", row + 1, building.faults());
-                for (col, turn) in [28.0f32, 215.0].into_iter().enumerate() {
-                    let one =
-                        terracognita::build_lab::picture(building, turn, 14.0, tall, (w, h), true);
-                    for y in 0..h {
-                        let to = ((row * h + y) * 2 * w + col * w) * 4;
-                        sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
-                    }
+            }
+            let all: Vec<_> = ready.into_iter().map(|r| r.1).collect();
+            sheet(
+                &all,
+                &[28.0, 215.0],
+                &after("--out").unwrap_or_else(|| "buildings.png".into()),
+                tall(&after("--tall")),
+            );
+        }
+        (Some("building"), Some(file)) => {
+            // One building from its text, from four sides; `--text` prints
+            // a ready building's text to start from.
+            let ready = tc_worldgen::built::Building::ready();
+            let building = match file.parse::<usize>() {
+                Ok(n) if n >= 1 && n <= ready.len() => Ok(ready[n - 1].1.clone()),
+                _ => std::fs::read_to_string(file)
+                    .map_err(|e| vec![format!("{file}: {e}")])
+                    .and_then(|text| tc_worldgen::built::Building::read(&text)),
+            };
+            match building {
+                Err(wrong) => wrong.iter().for_each(|w| println!("{w}")),
+                Ok(building) if has("--text") => print!("{}", building.told()),
+                Ok(building) => {
+                    building
+                        .faults()
+                        .iter()
+                        .for_each(|f| println!("fault: {f}"));
+                    let out = after("--out").unwrap_or_else(|| "building.png".into());
+                    let turns: Vec<f32> = after("--turns")
+                        .map(|t| t.split(',').filter_map(|t| t.parse().ok()).collect())
+                        .unwrap_or_else(|| vec![28.0, 118.0, 208.0, 298.0]);
+                    let rows: Vec<_> = turns.chunks(2).map(|_| building.clone()).collect();
+                    sheet_of(&rows, &turns, &out, tall(&after("--tall")));
                 }
             }
-            save(&out, (2 * w as u32, (ready.len() * h) as u32), &sheet);
+        }
+        (Some("parts"), _) => {
+            // Every wall profile, every crown and every opening, each on a
+            // plain body.
+            use tc_worldgen::built::{
+                Body, Building, Crown, Form, Kind, Opening, Solid, Stuff, Top,
+            };
+            let out = after("--out").unwrap_or_else(|| "parts".into());
+            let one = |b: Body| Building { bodies: vec![b] };
+            let door = |kind| Opening {
+                kind,
+                side: 0,
+                along: 0.5,
+                wide: 1.4,
+                high: 3.0,
+                sill: 0.0,
+            };
+            let forms: Vec<_> = Form::ALL
+                .iter()
+                .map(|&form| {
+                    one(Body {
+                        form,
+                        openings: vec![door(Kind::Door)],
+                        ..Body::new(Solid::Round { wide: 5.0 }, 9.0)
+                    })
+                })
+                .collect();
+            println!(
+                "wall profiles, top to bottom: {:?}",
+                Form::ALL.map(Form::name)
+            );
+            sheet(&forms, &[25.0], &format!("{out}-walls.png"), 1.8);
+            let crowns: Vec<_> = Crown::ALL
+                .iter()
+                .flat_map(|&crown| {
+                    let top = Top::Raised { crown, pitch: 62.0 };
+                    [
+                        one(Body {
+                            top,
+                            roof: Stuff::Slate,
+                            openings: vec![door(Kind::Door)],
+                            ..Body::new(Solid::Round { wide: 5.0 }, 4.0)
+                        }),
+                        one(Body {
+                            top,
+                            roof: Stuff::Slate,
+                            openings: vec![door(Kind::Door)],
+                            ..Body::new(
+                                Solid::Box {
+                                    wide: 5.0,
+                                    deep: 5.0,
+                                },
+                                4.0,
+                            )
+                        }),
+                    ]
+                })
+                .collect();
+            println!(
+                "crowns, top to bottom, on a round body and on a box: {:?}",
+                Crown::ALL.map(Crown::name)
+            );
+            sheet_of(
+                &crowns.chunks(2).map(|c| c[0].clone()).collect::<Vec<_>>(),
+                &[25.0],
+                &format!("{out}-crowns-round.png"),
+                1.8,
+            );
+            sheet_of(
+                &crowns.chunks(2).map(|c| c[1].clone()).collect::<Vec<_>>(),
+                &[25.0],
+                &format!("{out}-crowns-box.png"),
+                1.8,
+            );
+            let kinds: Vec<_> = Kind::ALL
+                .iter()
+                .map(|&kind| {
+                    let mut o = door(kind);
+                    if kind == Kind::Window {
+                        (o.high, o.sill) = (1.4, 1.0);
+                    }
+                    one(Body {
+                        openings: vec![o],
+                        ..Body::new(
+                            Solid::Box {
+                                wide: 5.0,
+                                deep: 4.0,
+                            },
+                            4.5,
+                        )
+                    })
+                })
+                .collect();
+            println!("openings, top to bottom: {:?}", Kind::ALL.map(Kind::name));
+            sheet(&kinds, &[12.0], &format!("{out}-openings.png"), 1.8);
         }
         (Some("find"), Some("volcanoes")) => find_volcanoes(&config.world(), number(2, 20)),
         (Some("map"), Some(_)) => {
@@ -237,6 +357,39 @@ fn chosen(planet: &Planet, which: usize) -> Option<Coming> {
         None => println!("No eruption has that number."),
     }
     e
+}
+
+fn tall(asked: &Option<String>) -> f64 {
+    asked.as_ref().and_then(|t| t.parse().ok()).unwrap_or(1.8)
+}
+
+/// Buildings one under the other, each from the same sides, as one picture.
+fn sheet(buildings: &[tc_worldgen::built::Building], turns: &[f32], out: &str, tall: f64) {
+    sheet_of(buildings, turns, out, tall);
+}
+
+fn sheet_of(rows: &[tc_worldgen::built::Building], turns: &[f32], out: &str, tall: f64) {
+    let (w, h) = (480usize, 400usize);
+    // One building on several rows shows two of its sides on each.
+    let same = rows.len() > 1 && rows.windows(2).all(|p| p[0] == p[1]);
+    let across = if same { 2 } else { turns.len().max(1) };
+    let mut sheet = vec![0u8; across * w * rows.len() * h * 4];
+    for (row, building) in rows.iter().enumerate() {
+        for col in 0..across {
+            let turn = if same {
+                turns.get(row * 2 + col)
+            } else {
+                turns.get(col)
+            };
+            let Some(&turn) = turn else { continue };
+            let one = terracognita::build_lab::picture(building, turn, 14.0, tall, (w, h), true);
+            for y in 0..h {
+                let to = ((row * h + y) * across * w + col * w) * 4;
+                sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+            }
+        }
+    }
+    save(out, ((across * w) as u32, (rows.len() * h) as u32), &sheet);
 }
 
 fn save(path: &str, size: (u32, u32), pixels: &[u8]) {
