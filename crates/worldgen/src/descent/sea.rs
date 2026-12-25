@@ -1842,6 +1842,7 @@ impl Sea {
         }
         if let Some(frame) = &mut b.frame {
             frame.mouth = mouth_of(c.has, b.way, weed);
+            frame.tail = if c.has & TAIL != 0 { 1.0 } else { 0.0 };
         }
         // Its surface: the numbers it is grown from, and very seldom
         // another that the same process makes.
@@ -2377,11 +2378,20 @@ pub fn sheet() -> Vec<(Dweller, String)> {
         }
         let mut both: Vec<&Being> = sea.leading(false).into_iter().take(11).collect();
         both.extend(sea.leading(true).into_iter().take(5));
+        // And what has a tail, whether it leads or not, to be looked at.
+        let leads = both.clone();
+        both.extend(
+            sea.alive
+                .iter()
+                .filter(|b| b.c.has & TAIL != 0 && !leads.iter().any(|l| std::ptr::eq(*l, *b)))
+                .take(4),
+        );
         for b in both {
             out.push((
                 b.c.body,
                 format!(
-                    "{name}: {}, {} · {}",
+                    "{name}: {}{}, {} · {}",
+                    if b.c.has & TAIL != 0 { "TAILED " } else { "" },
                     b.c.describe(),
                     b.c.colour(),
                     b.c.home()

@@ -147,6 +147,9 @@ pub struct Frame {
     /// slides here either: the body's way of living says it. Where the
     /// mouth lies follows from the build.
     pub mouth: f32,
+    /// Whether it has a tail that drives: 0 or 1. An invention of the
+    /// lab's, not a measure that slides.
+    pub tail: f32,
 }
 
 /// What a line may do with its frame. A line's inventions widen this; what
@@ -254,6 +257,7 @@ impl Frame {
         hard: 0.0,
         eye: 0.0,
         mouth: 0.0,
+        tail: 0.0,
     };
 
     /// Half the width of the trunk at a place along it, as a share of the
@@ -1181,6 +1185,57 @@ impl Builder<'_> {
         }
     }
 
+    /// Its tail: the hind end drawn out into a narrow stalk and then
+    /// flattened into a blade that stands upright, as a fish's does, since
+    /// the wave that drives it runs from side to side. It grows from within
+    /// the hind end, so that it is one with the trunk.
+    fn tail(&mut self, rows: &[Row]) {
+        let (hind, tip) = (rows[0], rows[rows.len() - 1]);
+        let root = Self::row_at(rows, 0.12);
+        let mid = Self::row_at(rows, 0.5);
+        let long = (tip.at - hind.at).length();
+        let back = -hind.along;
+        let up = if mid.up.y >= 0.0 { mid.up } else { -mid.up };
+        let side = up.cross(back).normalize_or(mid.right);
+        let reach = |r: &Row, out: Vec3| {
+            1.0 / ((out.dot(r.right) / r.w.max(1e-5)).powi(2)
+                + (out.dot(r.up) / r.h.max(1e-5)).powi(2))
+            .sqrt()
+            .max(1e-5)
+        };
+        // As tall as the body is at its tallest, and a third as long.
+        let (tall, wide) = (reach(&mid, up), reach(&mid, side));
+        let fin = 0.35 * long;
+        let row = |t: f32, at: Vec3, high: f32, thick: f32| Row {
+            t,
+            at,
+            along: back,
+            right: up,
+            up: side,
+            w: high,
+            h: thick,
+        };
+        self.out.push(Solid {
+            rows: vec![
+                row(
+                    0.0,
+                    root.at,
+                    0.6 * reach(&root, up),
+                    0.6 * reach(&root, side),
+                ),
+                row(0.3, hind.at + back * (0.12 * fin), 0.28 * tall, 0.16 * wide),
+                row(0.75, hind.at + back * (0.7 * fin), 1.05 * tall, 0.06 * wide),
+                row(1.0, hind.at + back * fin, 0.85 * tall, 0.03 * wide),
+            ],
+            sides: 4,
+            open: false,
+            limb: true,
+            hard: false,
+            eye: false,
+            moves: None,
+        });
+    }
+
     /// Its mouth, where the build puts it: a mouth lies where food is met.
     /// What has two sides and lies has a fore end that goes first, and jaws
     /// there, an upper and a lower. What stands has its mouth on top, on a
@@ -1384,6 +1439,9 @@ impl Builder<'_> {
         }
         if order == 0 && self.d.eyes && f.mouth > 0.0 {
             self.mouth(&rows);
+        }
+        if order == 0 && f.tail > 0.0 && f.around == 2 && f.stands < 0.5 {
+            self.tail(&rows);
         }
         let end = rows[rows.len() - 1];
         // The widest place near the end: a bud is rooted within it.
