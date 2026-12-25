@@ -285,6 +285,12 @@ Written before building.
 
 **Main 0.40.0 taken in (25 December 2026)**, so that the build can make a Windows download of this branch for the lava test. Four files had been changed on both sides and both sides were kept: the list of modules; ash and rain only for an eye that is not under water; ground made anew taking the place of what stood there, now with the sea's life handed on; and this log. Every test of the workspace and the self-test pass on the joined code.
 
+### The build for Windows, and a wait that could last minutes
+
+A draft pull request (number 6) was opened for this branch, only so that the build makes a Windows download with `Lava test.bat` in it. It says it is not to be joined. Its page carries a line at its foot that names the tool that opened it; that line comes back when the text is changed from here and has to be taken off by hand.
+
+The first build hung for over forty minutes while drawing its test pictures; the next, one commit on, passed in the usual time. The likely cause, not proven: an eruption near a picture's place being caught up with from far behind showed its lava after every 200 steps, each showing had the ground near it made anew, and the picture waited for that ground for as long as the catching up lasted. **Changed:** lava that is being caught up with is shown every 4,000 steps, and at once when it has caught up (`running.rs`). The hung build was stopped.
+
 ### Lava and the sea
 
 A linked system, built with the owner away. Found while looking into why lava stood tens of metres thick by a vent: two of the first five eruptions of runny lava in the world of seed 1 have their vents 230 and 720 m under the sea, and were being run as if on land.
