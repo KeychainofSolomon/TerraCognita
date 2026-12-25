@@ -1022,7 +1022,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         color = land * lamps;
         color = puddles(color, in.rel, in.still, up, to_eye, even_ground, distance);
         color = lava_floor(color, in.rel, in.still); // see falling.wgsl
-        color = lava_glow(color, in.rock.y, in.still);
+        color = lava_glow(color, in.rock.y, in.still, up, real - up * dot(real, up));
         if (pool > 0.0) {
             // Pools are liquid: the same surface as the sea's, by their kind.
             color = mix(color, pool_color(pool_liquid, in.still, up, to_eye, footprint, light), pool * (1.0 - smoothstep(0.8, 3.0, footprint)));

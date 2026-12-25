@@ -38,6 +38,8 @@ pub struct Planet {
     /// Shared by every copy of this world, so that whoever makes ground
     /// makes it for the same moment.
     years: Arc<std::sync::atomic::AtomicU64>,
+    /// The lava that is running now, shared by every copy of this world.
+    live: Arc<crate::running::Live>,
 }
 
 /// What the ground is made by.
@@ -126,6 +128,7 @@ impl Planet {
             volcanoes: Some(Arc::new(crate::volcano::Volcanoes::new(&plates))),
             flows: None,
             years: Arc::default(),
+            live: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
         if let Some(volcanoes) = planet.volcanoes.clone() {
@@ -153,6 +156,7 @@ impl Planet {
             volcanoes: None,
             flows: None,
             years: Arc::default(),
+            live: Arc::default(),
         }
     }
 
@@ -169,8 +173,18 @@ impl Planet {
         f64::from_bits(self.years.load(std::sync::atomic::Ordering::Relaxed))
     }
 
+    /// The lava that is running now.
+    pub fn live(&self) -> &crate::running::Live {
+        &self.live
+    }
+
     /// How hot lava is at a place now, from 0 for cold rock to 1 for molten.
     pub fn heat(&self, direction: DVec3) -> f32 {
+        if let Some((lies, glow, _)) = self.live.at(direction, self.radius)
+            && lies.value > 0.02
+        {
+            return glow;
+        }
         self.flows
             .as_ref()
             .and_then(|f| f.rock(direction, self.years()))
@@ -180,6 +194,20 @@ impl Planet {
     /// What the ground is made of in a direction, where a volcano built
     /// it: how much it is that volcano's rock, and how fresh, each 0 to 1.
     pub fn rock(&self, direction: DVec3) -> [f32; 3] {
+        // Lava that is running or has just set is as fresh as rock can be.
+        if let Some((lies, _, silica)) = self.live.at(direction, self.radius) {
+            let share = (lies.value / 0.1).clamp(0.0, 1.0) as f32;
+            let silica = ((silica - 45.0) / 30.0).clamp(0.0, 1.0) as f32;
+            let under = self
+                .volcanoes
+                .as_ref()
+                .map_or([0.0; 3], |v| v.rock(direction));
+            return [
+                under[0].max(share),
+                under[1] + (1.0 - under[1]) * share,
+                under[2] + (silica - under[2]) * share,
+            ];
+        }
         // A flow is its volcano's rock, as fresh as it is young.
         let now = self.years();
         if let Some((flow, share, _)) = self.flows.as_ref().and_then(|f| f.rock(direction, now)) {
@@ -204,6 +232,11 @@ impl Planet {
     /// Where the ground is a lava flow: how many years ago it came, and
     /// the silica of its melt. Nothing at its thin edge or off it.
     pub fn young_rock(&self, direction: DVec3) -> Option<(f64, f64)> {
+        if let Some((lies, _, silica)) = self.live.at(direction, self.radius)
+            && lies.value > 0.05
+        {
+            return Some((0.0, silica));
+        }
         let now = self.years();
         let (flow, share, _) = self.flows.as_ref()?.rock(direction, now)?;
         (share > 0.5).then_some((now - flow.starts, flow.silica))
@@ -281,6 +314,15 @@ impl Planet {
     /// `spacing` is the distance in metres between the points being asked for.
     /// Detail finer than that is left out.
     pub fn height(&self, direction: DVec3, spacing: f64) -> Field {
+        let ground = self.ground(direction, spacing);
+        match self.live.at(direction, self.radius) {
+            Some((lies, _, _)) => ground + lies,
+            None => ground,
+        }
+    }
+
+    /// The ground without the lava that is running on it now.
+    pub fn ground(&self, direction: DVec3, spacing: f64) -> Field {
         let spacing = spacing / self.radius;
         let atlas = match &self.land {
             Land::Moon(land) => return land.height(direction, spacing),

@@ -23,6 +23,7 @@ pub mod moonland;
 pub mod noise;
 pub mod patch;
 pub mod plates;
+pub mod running;
 pub mod seed;
 pub mod strand;
 pub mod terrain;

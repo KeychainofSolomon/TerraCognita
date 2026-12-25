@@ -110,6 +110,120 @@ Written before building.
 
 **Still not right:** the body has no front as such, only a film that thickens, so "how thick it arrives" has no one answer. Plates of skin that float down and jam into a roof are not in; a roof forms only on lava slow enough to skin. The four-minute pulse is in the roof's strength but was not looked for in a run: a cell is far larger than a toe. A day after the feed stops most roofed lava is still liquid, which is true to thick lava and is left so.
 
+### The liquid in the running world
+
+The owner on 25 December 2026: "add the liquid already jeez".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | The eruptions to come no longer have paths laid out beforehand. Each is kept as what it is: where, when, how much a second, for how long, of what melt | `flows.rs` |
+| 2 | **A body of lava for each eruption that has begun**, 10 km across in cells of 40 m, over the ground as it stands there, fed at a vent just outside the crater's rim. It is stepped from the eruption's first moment to the world's time, in steps of ten seconds, on a thread of its own, so the same moment always shows the same lava. An eruption passed over while time ran fast is worked through to two days after its end | new `running.rs`; a thread in the app |
+| 3 | The ground reads the body: its height has the lava on it, its rock is fresh there, nothing grows under it, and its heat lights it by the glow already built. Ground near it is asked for anew as it changes, as before | `terrain.rs`, `app/planet.rs` |
+| 4 | The clippy warning left in the last commit is mended | `flowing.rs` |
+
+**Not in it:** lava leaving its 10 km; its vent anywhere but one spot by the crater; the forms (ropes, toes) drawn; the stone kept once the program is closed other than by working the eruption through again.
+
+**How to tell that it worked:** in a world moved to the middle of an eruption there is lava on the mountain that was not laid by a path, higher than the ground before, hot where it is open; later there is more of it; all tests and the self-test pass.
+
+**Result (25 December 2026).** The liquid is in the world.
+
+- Seed 1, an eruption of runny lava (silica 48) of 60 m³/s lasting nine days, looked at 13.8 hours in, at night, from the ground and from 3 m: lava lies on 373 cells (0.6 km²), reaches 1.4 km from its vent, and is a dark field with fire where it is open or breaking out. Stepping those 13.8 hours took 5.4 s on one thread here.
+- **Changed from the plan:** only eruptions within 150 km of whoever watches are run. The first try stepped every eruption of the world that had begun, and did not come back.
+- Lava welling up at a vent breaks the skin over it.
+
+**Not right:**
+
+- **Not seen moving, and not by day.** Stills only, again.
+- **The fire is in blots the size of a cell** (40 m), spread evenly between cells: no ropes, toes or plates are drawn, and no river showed at this moment though 60 m³/s should keep one open near the vent.
+- **36 m thick at its thickest**: it has filled some hollow by the vent. Not looked into.
+- Nothing is kept: leave and come back, and the eruption is stepped again from its start. An eruption of a month costs minutes of one thread.
+- The ground now asks the running lava at every height it gives. What that costs was not measured.
+- The full run of tests and the self-test were not yet done when this was written.
+
+### The direction, in the owner's words
+
+The owner on 25 December 2026: "remember its spread! and keep pyroclastic flow in mind too"; "oh yeah, also, lava fountaining! it's made of the same material as the flow" (with a picture: a fountain out of a cone of its own spatter, feeding a stream that widens into a sheet of plates); "are you starting to see the design. this is making it so terrain can be liquefied under the right circumstances. making it easy for us to 'melt' the world to a primordial slate and start from there"; "you wouldnt be walking on the primordial world, it's pointless. but from a zoomed out view, for sure, because i want to see the tectonic drift and cooling of the world".
+
+So, written down to be built toward, none of it built:
+
+| What | How it joins what is there |
+|---|---|
+| **Stone and liquid are one stuff in two states.** Liquid sets to stone (built). Stone melts to liquid when hot enough | The same rule run the other way, in the same cell. Needs the set stone to be kept as ground for good, which is also what "malleable terrain with real densities" asked |
+| **The fountain is the flow's own lava** | What the fountain throws up and what falls back is what the body is fed with; what lands half set builds the cone round the vent |
+| **Glowing avalanches** | The same body with another row: hot, light and fast. Needs the body to carry momentum, which it does not |
+| **The world melted to its first state, seen from far off**, cooling, skinning over, its plates drifting | The same rules on cells far coarser than a walk needs, as part of making the world and of watching it made; not walked on |
+
+### Three looks of lava, and one number that moves between them
+
+The owner on 25 December 2026: "look into a dynamic lava pattern, one for when it's superhot, one for when it's got some rock crust on it, and then one where it's (nearly) cooled. a system to transition between them based on temperatures, on the code back end. no gen ai, just back end code as usual".
+
+Written before building. Everything is reckoned; no picture is stored or made by a model.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **One number for the state of a spot of lava, from its temperatures**, 1 to 0. Open lava: 0.80 to 1 by how far it is above setting. Lava under a skin: 0.80 down to 0.45 as the skin thickens. Set stone: 0.45 down to 0 as it loses its warmth, over days, the longer the thicker it lies | `flowing.rs` (`Body::state`); handed on by `running.rs` |
+| 2 | **Superhot** (above about 0.85): all fire, yellow to orange by its heat, with brighter and duller streaks that move, and the first dark flecks of skin as it falls toward 0.8 | `falling.wgsl` |
+| 3 | **Crusted** (0.45 to 0.8): dark skin in plates, large ones broken into smaller, with fire in the seams. The seams are wide and yellow-orange when hot, narrow and red when cooler; the plates drift while the lava under them is hot. Ropes on the skin | `falling.wgsl` |
+| 4 | **Nearly cold** (below about 0.4): the rock's own colour with its ropes; the last seams dull red, then dark | `falling.wgsl` |
+| 5 | The colour of fire by heat is one rule for all three (dull red, orange, yellow), and so is the plate pattern, so that one look turns into the next without a jump | `falling.wgsl` |
+
+The pattern is a rule of a spot's state and place, and does not care what surface it is drawn on: it serves the lava laid into the ground today and the lava drawn as a surface of its own later.
+
+**How to tell that it worked:** in one picture of a running flow all three looks show, each where it belongs: fire at the vent and in break-outs, plates with seams round them, dark rock at the old edges; by day and by night.
+
+### The looks of lava made thick
+
+The owner on 25 December 2026: "also make the magma flow texture a bit better too, while we're at it ok? like the pattern used on the code back-end. it doesn't feel viscous enough".
+
+**What was wrong:** the pattern was round blots that slid sideways at one speed, the same in every direction, with ropes all lying one way whatever the ground did.
+
+**What changes** (`falling.wgsl`, `lava_glow`): the pattern is told which way is downhill, from the ground's own normal, and takes that for the way the lava runs. Everything is drawn out four times along it; bent into swirls by a slow waviness; the fire slides downhill in bands; plates are long and creep downhill; ropes lie across the flow in two sets, one five times as close as the other, and bow. On level ground, where there is no one way, it falls back to having none.
+
+**How to tell:** in pictures the fire and plates run with the slope, and the ropes lie across it.
+
+**Result, and a seam (25 December 2026).** Pictures by night and by early day, 14 m from open lava from the ground and from 3 m: the open lava is a bright pool with bands drawn out along it, the skinned lava is dark with ropes and has fire in long seams, and nothing grows on the field.
+
+The owner, of a picture looking up a crest: "also i'm noticing a texture seam here". It was there: a straight line up the crest where the pattern on one side did not meet the pattern on the other. The pattern was laid along the way downhill, and that turns right about at a crest. **Mended:** the pattern is laid twice, along two level directions that never change, and mixed by how much of the flow goes along each; turned right about, the mix is the same. Also: open lava a third less bright (it was white), and ropes in patches and half as wide (they lay everywhere in even stripes, like the grain of wood).
+
+**Not right:** what slides and creeps still changes its way at a crest, so bands of open fire running off both sides of one will part there. Pictures of the mended pattern were not yet taken when this was written.
+
+### Lava kills what grows on it and near it
+
+The owner on 25 December 2026, after the first day pictures showed grass standing on lava that was running: "make lava remove any plants in its path and in a decent range around it".
+
+**What was wrong:** plants were kept off lava only by the age of the rock, asked where lava lay at least 5 cm thick, and nothing was killed beside it.
+
+**What changes:** each body of lava says how surely nothing lives at a spot: all dead on the lava and one cell round it, and out to 120 m from lava that is hot, thinning with distance (`running.rs`, `Live::scorched`). The patch takes plants out by that, each by its own lot (`patch.rs`).
+
+**How to tell:** on the lava nothing grows; 60 m beside it most is gone; four kilometres off all is as before; pictures by day show no plants on the dark field.
+
+### Decided with the owner: three levels, and templates where nobody watches
+
+Talked through on 25 December 2026; none of it built. The owner asked whether lava is "just a 2d thing" (it has a thickness at each spot, laid into the ground, and nothing can be over or under anything), whether going on so would be "work that'll be undone/redone later", whether real lava can be had "without shooting into ridiculous 1 tb RAM territory", and "can you do it within 150m".
+
+**The three levels.** One is in charge, the others add to it and must agree with it at their edges.
+
+| Level | What | Where | Memory |
+|---|---|---|---|
+| 1 | **Cells**: how much lava is where, how hot, how fast, in what state. In charge. Built (`flowing.rs`, `running.rs`); to gain layers (stone, liquid, air, stone) for pipes and ledges | The whole field, at any distance | About 5 MB an eruption |
+| 2 | **Pieces that fly**: the fountain, spatter, lava over an edge. The same stuff; where they land they join the cells | Where they are | Small |
+| 3 | **Pieces of liquid near the watcher** ("marbles"): 10 cm to 30 m, 20 cm to 75 m, 40 cm to 150 m. Only what is liquid and moving. What sets stops being a piece and becomes ground | Within 150 m | 50 to 80 MB at the worst reckoned, 1.7 million pieces |
+
+What stays whatever comes: the rules of gravity for liquids, cooling, the roof and its strength, the list of eruptions and their stepping. What would be thrown away: lava laid into the ground's height, and patterns painted on that. The three looks of lava are a rule of state and place and go with any surface.
+
+**Templates.** The owner: "couldn't we run several simulations of lava where it cools using the marbles, then ... copy that result without the simulation elsewhere in the terrain?"; "we'd simply have a template of lava foldings for different terrain extremities, for when it's out of range to do it live (which brings unique permutations with it)"; "there should be at least 40 variations for this to keep it from looking samey. we should do the same for effusive eruptions and other eruption types."
+
+- Pieces of liquid are run beforehand, slowly and finely, on small patches, and only the set shape is kept.
+- **By the lie of the ground**: steep, gentle, level, into a hollow, over an edge, against a wall; and by the melt and the feed.
+- **At least 40 of each**, turned to the way the lava ran, mirrored, bent, and blended at their edges.
+- Out of range, lava that sets takes a template that fits. In range it is run live and its own shape is kept: no two alike. What was once laid stays as it was laid.
+- **The same for every kind of eruption**, not lava alone: what a glowing avalanche leaves, fallen blocks and bombs, spatter round a vent, ash in drifts.
+- A creature, or the walker, asks the cells what it stands on and is burned or not, at any distance; nothing asks yet.
+
+**Open:** sameness and seams are where this can fail and are not tried. Until the ground holds more than one surface a template can be bumps only, not shapes with room under them.
+
 ## Ground that fire makes, in tiers
 
 By the volcanism line. No version is raised. The research: `docs/research/fire-made-ground.md` (handed over by the planetary line, checked here), `fire-that-flows.md`, `rock-from-melt.md`.

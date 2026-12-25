@@ -141,6 +141,19 @@ impl PatchData {
             if planet.flows().is_some() {
                 plants.retain(|plant| {
                     let at = (center + glam::Vec3::from(plant.offset).as_dvec3()).normalize();
+                    // The owner: "make lava remove any plants in its path
+                    // and in a decent range around it". Lava that runs
+                    // kills by its heat what stands on it and near it.
+                    let scorched = planet.live().scorched(at, planet.radius);
+                    if scorched > 0.0 {
+                        let lot = (plant.offset[2].to_bits()
+                            ^ plant.offset[0].to_bits().rotate_left(7))
+                        .wrapping_mul(0x85eb_ca6b)
+                            >> 8;
+                        if f64::from(lot) / f64::from(1u32 << 24) < scorched {
+                            return false;
+                        }
+                    }
                     let Some((years, silica)) = planet.young_rock(at) else {
                         return true;
                     };

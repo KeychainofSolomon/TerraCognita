@@ -101,6 +101,9 @@ pub struct PlanetWorld {
     streamer: Streamer,
     /// The clock at which ground near running lava was last asked anew.
     lava_asked: f64,
+    /// Held for as long as this world is: the thread that steps the lava
+    /// ends when it is let go.
+    lava_runs: std::sync::Arc<()>,
     slots: HashMap<PatchId, PatchSlot>,
     plan: Plan,
 }
@@ -319,6 +322,7 @@ impl PlanetWorld {
             valley: (DVec3::Z, 0.0),
             beach: (DVec3::Z, 0.0),
             settings,
+            lava_runs: run_lava(&planet),
             streamer: Streamer::new(planet, settings),
             lava_asked: f64::NEG_INFINITY,
             slots: HashMap::new(),
@@ -717,9 +721,17 @@ impl PlanetWorld {
     /// Lava that is running or cooling changes the ground: what lies
     /// within sight of the camera is asked anew, every few seconds while
     /// it runs and seldom while it only cools. `now` is a clock in seconds.
+    /// Whether the lava that runs is as it should be at this moment: gives
+    /// how many steps it is still behind.
+    pub fn lava_owed(&self) -> usize {
+        let _ = &self.lava_runs;
+        self.planet.live().advance(&self.planet, 0)
+    }
+
     fn lava(&mut self, camera: WorldPos, now: f64) {
         let years = self.years();
         self.planet.set_years(years);
+        self.planet.live().watch(camera.0.normalize());
         let Some(flows) = self.planet.flows() else {
             return;
         };
@@ -730,6 +742,13 @@ impl PlanetWorld {
         let up = camera.0.normalize();
         let within = 200_000.0 / self.planet.radius;
         let mut asked = false;
+        // Lava that runs as a liquid: the ground under it was stepped on.
+        for (middle, reach) in self.planet.live().take_changed() {
+            if middle.angle_between(up) < reach + within {
+                self.streamer.refresh(middle, reach);
+                asked = true;
+            }
+        }
         for (middle, reach, running) in flows.changing(years) {
             if middle.angle_between(up) < reach + within
                 && (running || !(0.0..30.0).contains(&since))
@@ -1631,4 +1650,23 @@ impl PlanetWorld {
         }
         (best.1, best.2)
     }
+}
+
+/// Starts the thread that steps the lava of a world's eruptions up to the
+/// world's time, and gives what keeps it going: it ends when that is let
+/// go.
+fn run_lava(planet: &Planet) -> std::sync::Arc<()> {
+    let held = std::sync::Arc::new(());
+    let seen = std::sync::Arc::downgrade(&held);
+    let planet = planet.clone();
+    let _ = std::thread::Builder::new()
+        .name("lava".into())
+        .spawn(move || {
+            while seen.strong_count() > 0 {
+                if planet.live().advance(&planet, 200) == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+            }
+        });
+    held
 }

@@ -364,22 +364,96 @@ fn smoke_behind_clouds(dir: vec3f, far: f32) -> vec4f {
     return smoke(dir, far);
 }
 
-// Lava that has run out over the ground, by how hot it still is (from 0
-// for cold to 1 for molten). Where it has just come it is all fire. Within
-// hours it has a dark skin in plates, torn where it still moves, with fire
-// in the seams; then the seams close one by one over days to months.
-fn lava_glow(color: vec3f, heat: f32, still: vec3f) -> vec3f {
-    if (heat <= 0.004) { return color; }
-    let slow = g.ticks.x * 0.012 * heat;
-    let plates = abs(ground_blotches(still + slow, 0.0625) - 0.5) + 0.4 * abs(ground_blotches(still - slow + 17.0, 0.25) - 0.5);
-    let seams = 1.0 - smoothstep(0.004 + 0.05 * heat, 0.012 + 0.20 * heat, plates);
-    let molten = smoothstep(0.78, 0.98, heat);
-    // The skin is darker than any cold rock while fire shows through it.
-    let skin = mix(color, vec3f(0.012, 0.010, 0.010), smoothstep(0.0, 0.25, heat));
-    let fire = max(molten, seams * smoothstep(0.0, 0.3, heat));
-    // Molten rock goes from dull red through orange to yellow with its heat.
-    let hue = mix(vec3f(1.0, 0.16, 0.02), vec3f(1.0, 0.62, 0.20), molten);
-    return skin * (1.0 - fire) + LAVA.r * hue * fire * (0.06 + 0.30 * heat);
+// What molten rock gives off by how hot it is, from 0 to 1: nothing, then
+// dull red, orange, yellow, and far brighter the hotter.
+fn lava_fire(heat: f32) -> vec3f {
+    let red = vec3f(0.60, 0.035, 0.004);
+    let orange = vec3f(1.0, 0.27, 0.03);
+    let yellow = vec3f(1.0, 0.70, 0.26);
+    let hue = mix(mix(red, orange, smoothstep(0.35, 0.65, heat)), yellow, smoothstep(0.72, 1.0, heat));
+    return hue * heat * heat * heat;
+}
+
+// What lava shows when it is drawn out along one level direction: how
+// bright its open fire is (x), how far a spot is from a seam between
+// plates (y), and the backs and troughs of its ropes (z). `runs` is how
+// far along that direction it runs, with its sign; `state` as below.
+fn lava_drawn(still: vec3f, axis: vec3f, runs: f32, lean: f32, state: f32) -> vec3f {
+    let along = dot(still, axis);
+    // Drawn out four times along the flow.
+    let drawn = still - axis * along * 0.75 * lean;
+    // Bent into swirls: a slow waviness moves every spot aside.
+    let aside = vec3f(ground_blotches(drawn, 0.11) - 0.5, 0.0, ground_blotches(drawn + 31.0, 0.11) - 0.5);
+    let bent = drawn + aside * 5.0;
+    // Open fire: bands that slide downhill, and the first rags of skin.
+    let moved = bent - axis * runs * g.ticks.x * 0.07 * 0.25 * lean;
+    let bands = 0.55 * ground_blotches(moved, 0.30) + 0.30 * ground_blotches(moved + 7.0, 0.9)
+        + 0.15 * ground_blotches(moved - 3.0, 2.6);
+    let rags = smoothstep(0.56, 0.70, ground_blotches(moved + 11.0, 1.3)) * (1.0 - smoothstep(0.86, 1.0, state));
+    // Plates, long ones broken into shorter, that creep while what is
+    // under them is hot.
+    let creep = axis * runs * g.ticks.x * 0.0015 * smoothstep(0.45, 0.80, state) * lean;
+    let plates = abs(ground_blotches(bent - creep, 0.0625) - 0.5)
+        + 0.40 * abs(ground_blotches(bent - creep + 17.0, 0.25) - 0.5)
+        + 0.12 * abs(ground_blotches(bent + 5.0, 1.5) - 0.5);
+    // Ropes: folds across the flow, a wide set carrying a fine one some
+    // five times as close, both bowed by the same waviness.
+    let bow = (ground_blotches(still, 0.22) - 0.5) * 9.0;
+    let lay = along + bow;
+    let ropes = 0.5 + 0.30 * sin(lay * 9.0) + 0.20 * sin(lay * 45.0 + 2.0 * bow);
+    return vec3f((0.74 + 0.26 * bands) * (1.0 - 0.8 * rags), plates, ropes);
+}
+
+// Lava by its state, one number from its temperatures (1 to 0): open and
+// all fire; then under a dark skin in plates with fire in the seams, which
+// narrow and redden as it cools; then stone, nearly cold. One rule of fire
+// and one pattern of plates serve all three, so each turns into the next
+// without a jump. It asks only for the state, the place, which way is up
+// and which way is downhill (`fall`: the part of the ground's normal that
+// lies level, which points down the slope), not for what surface it is
+// drawn on.
+//
+// Lava is thick: nothing on it is a round blot. Everything is drawn out
+// along the way it runs, bent into swirls, and its skin is pushed into
+// ropes that lie across the flow.
+//
+// The way it runs turns sharply at every crest and crease of the ground,
+// and a pattern laid along it would tear there. So the pattern is laid
+// twice, along two level directions that never change, and the two are
+// mixed by how much of the flow goes along each. Where the flow turns
+// right about, as over a crest, the mix is the same on both sides.
+fn lava_glow(color: vec3f, state: f32, still: vec3f, up: vec3f, fall: vec3f) -> vec3f {
+    if (state <= 0.004) { return color; }
+    let open = smoothstep(0.76, 0.90, state);
+    let cold = 1.0 - smoothstep(0.12, 0.45, state);
+
+    // The way it runs, and how surely: on level ground it has no one way.
+    let steep = length(fall);
+    let lean = smoothstep(0.008, 0.05, steep);
+    let down = fall / max(steep, 1.0e-5);
+    var east = cross(vec3f(0.0, 1.0, 0.0), up);
+    if (dot(east, east) < 1.0e-4) { east = cross(vec3f(1.0, 0.0, 0.0), up); }
+    east = normalize(east);
+    let north = cross(up, east);
+    let by_east = dot(down, east);
+    let by_north = dot(down, north);
+    let share = by_east * by_east / max(by_east * by_east + by_north * by_north, 1.0e-6);
+    let seen = mix(lava_drawn(still, north, by_north, lean, state), lava_drawn(still, east, by_east, lean, state), share);
+
+    let bare = lava_fire(seen.x);
+    let wide = smoothstep(0.10, 0.80, state);
+    let seams = (1.0 - smoothstep(0.003 + 0.05 * wide, 0.010 + 0.22 * wide, seen.y)) * (1.0 - cold * cold);
+    // Ropes come in patches, where the skin was pushed together.
+    let roped = smoothstep(0.38, 0.62, ground_blotches(still + 41.0, 0.045));
+    let ropes = mix(0.5, seen.z, roped);
+    // The skin is darker than any cold rock while fire shows through it,
+    // with a dull shine on the backs of its ropes; nearly cold, it is the
+    // rock's own colour.
+    let dark = vec3f(0.011, 0.010, 0.010) + vec3f(0.020, 0.019, 0.021) * ropes * ropes;
+    let skin = mix(dark, color * (0.72 + 0.40 * ropes), cold);
+    let crusted = skin * (1.0 - seams) + LAVA.r * 0.36 * lava_fire(clamp(state + 0.12, 0.0, 0.86)) * seams;
+
+    return mix(crusted, LAVA.r * 0.24 * bare, open);
 }
 
 // All that hangs in the air along a line of sight: rain and snow, and over

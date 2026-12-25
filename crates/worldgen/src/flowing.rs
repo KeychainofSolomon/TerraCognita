@@ -192,6 +192,9 @@ pub struct Body {
     pub set: Vec<f64>,
     /// Metres of set skin lying on the liquid of each cell.
     pub roof: Vec<f64>,
+    /// How much of its warmth what has set on each cell still has, from 1
+    /// when it set to 0.
+    pub warm: Vec<f64>,
     /// Metres a second: how fast the liquid last left each cell.
     pub speed: Vec<f64>,
     /// Whether set skin grows on it. On, but for comparing.
@@ -224,6 +227,7 @@ impl Body {
             heat: vec![AIR; cells],
             set: vec![0.0; cells],
             roof: vec![0.0; cells],
+            warm: vec![0.0; cells],
             speed: vec![0.0; cells],
             roofed: true,
             moved: vec![0.0; cells],
@@ -249,9 +253,13 @@ impl Body {
     pub fn pour(&mut self, cell: usize, volume: f64) {
         let added = volume / (self.spacing * self.spacing);
         let hot = self.matter.sets.map_or(AIR, |s| s.pours);
+        // What wells up breaks the skin over it.
+        let roof = std::mem::take(&mut self.roof[cell]);
+        let cold = self.matter.sets.map_or(AIR, |s| s.sets);
         let had = self.depth[cell];
-        self.heat[cell] = (self.heat[cell] * had + hot * added) / (had + added);
-        self.depth[cell] = had + added;
+        self.heat[cell] =
+            (self.heat[cell] * had + cold * roof + hot * added) / (had + roof + added);
+        self.depth[cell] = had + roof + added;
     }
 
     /// m³ of liquid, and of what has set.
@@ -317,10 +325,11 @@ impl Body {
         }
         // From under a roof onto bare ground it must burst the roof first.
         let roof = self.roof[from];
-        if roof > 0.0 && self.depth[to] <= 1.0e-6 {
-            if pull.presses(self.matter.density, drop) < withstands(roof) {
-                return;
-            }
+        if roof > 0.0
+            && self.depth[to] <= 1.0e-6
+            && pull.presses(self.matter.density, drop) < withstands(roof)
+        {
+            return;
         }
         let share = held / deep;
         let free = 1.0 - 1.5 * share + 0.5 * share.powi(3);
@@ -330,10 +339,11 @@ impl Body {
             * free
             * pull.runs(deep, sine, self.matter.density, self.matter.stiffness(heat));
         // No more may pass than levels the two, shared among the four
-        // neighbours a cell has.
+        // neighbours a cell has; and never all that a cell holds in one
+        // step, lest it empty and fill by turns.
         let passed = (speed * deep * seconds / self.spacing)
-            .min(0.25 * deep)
-            .min(0.25 * drop);
+            .min(0.2 * deep)
+            .min(0.2 * drop);
         if passed <= 0.0 {
             return;
         }
@@ -357,6 +367,11 @@ impl Body {
     /// under it.
     fn cool(&mut self, seconds: f64, sets: Sets) {
         for cell in 0..self.depth.len() {
+            // Stone loses its warmth over days, the slower the thicker.
+            if self.warm[cell] > 0.0 {
+                let days = 1.0 + 3.0 * self.set[cell];
+                self.warm[cell] *= (-seconds / (86_400.0 * days)).exp();
+            }
             let deep = self.depth[cell];
             if deep <= 1.0e-6 {
                 continue;
@@ -388,10 +403,33 @@ impl Body {
                 self.depth[cell] = 0.0;
                 self.roof[cell] = 0.0;
                 self.heat[cell] = AIR;
+                self.warm[cell] = 1.0;
             } else {
                 self.heat[cell] = cooled;
             }
         }
+    }
+
+    /// The state of what lies on a cell, as one number from its
+    /// temperatures, for whatever draws it. From 1 to 0.80: open liquid, by
+    /// how far it is above setting. From 0.80 to 0.45: liquid under a skin,
+    /// as the skin thickens. From 0.45 to 0: set stone, as it loses its
+    /// warmth. 0 where nothing lies, and for a liquid that does not set.
+    pub fn state(&self, cell: usize) -> f64 {
+        let Some(sets) = self.matter.sets else {
+            return 0.0;
+        };
+        if self.depth[cell] > 1.0e-6 {
+            if self.roof[cell] > 0.002 {
+                return 0.45 + 0.35 * (-self.roof[cell] / 0.03).exp();
+            }
+            let above = (self.heat[cell] - sets.sets) / (sets.pours - sets.sets);
+            return 0.80 + 0.20 * above.clamp(0.0, 1.0);
+        }
+        if self.set[cell] > 0.0 {
+            return 0.45 * self.warm[cell];
+        }
+        0.0
     }
 
     /// What the surface of a cell is. The steps between the forms are those
@@ -539,6 +577,31 @@ mod tests {
         let (_, roofed) = fed_slowly(true);
         let (_, bare) = fed_slowly(false);
         assert!(roofed > bare + 3, "{roofed} against {bare}");
+    }
+
+    #[test]
+    fn the_state_of_lava_falls_from_open_through_skinned_to_cold() {
+        let mut body = Body::new(8, 10.0, Matter::lava(50.0), |_, _| 0.0);
+        let spot = body.cell(4, 4);
+        assert_eq!(body.state(spot), 0.0);
+        body.pour(spot, 200.0);
+        // Just poured: open and as hot as it gets.
+        assert!(body.state(spot) > 0.99);
+        let mut last = body.state(spot);
+        let mut seen = [false; 3];
+        for _ in 0..(40 * 8640) {
+            body.step(10.0, Pull::EARTH);
+            let now = body.state(spot);
+            // It only ever cools.
+            assert!(now <= last + 1.0e-9, "{last} then {now}");
+            last = now;
+            seen[0] |= now > 0.8;
+            seen[1] |= now > 0.45 && now <= 0.8;
+            seen[2] |= now > 0.0 && now <= 0.45;
+        }
+        assert_eq!(seen, [true; 3]);
+        // Forty days on it is stone and nearly cold.
+        assert!(last < 0.1, "{last}");
     }
 
     #[test]

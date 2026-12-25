@@ -124,10 +124,30 @@ fn cell_of(direction: DVec3) -> (usize, usize) {
     )
 }
 
+/// An eruption of lava that is still to come, or is going on.
+#[derive(Clone, Debug)]
+pub struct Coming {
+    /// The number of its volcano.
+    pub mount: usize,
+    /// Where the lava comes out, as a direction from the planet's middle.
+    pub vent: DVec3,
+    /// Years from today when it begins.
+    pub when: f64,
+    /// Seconds that it lasts.
+    pub lasts: f64,
+    /// Cubic metres a second, while it lasts.
+    pub rate: f64,
+    /// Parts of silica in a hundred of its melt.
+    pub silica: f64,
+}
+
 /// Every flow of a world that still shows.
 #[derive(Clone, Debug, Default)]
 pub struct Flows {
     pub flows: Vec<Flow>,
+    /// The eruptions to come, which are run as a liquid when their time is
+    /// there ([`crate::running`]).
+    pub coming: Vec<Coming>,
     cells: Vec<Vec<u32>>,
     radius: f64,
 }
@@ -143,6 +163,7 @@ impl Flows {
         ground: impl Fn(DVec3, f64) -> Field,
     ) -> Self {
         let mut flows = Vec::new();
+        let mut coming_up = Vec::new();
         for (which, m) in volcanoes.mounts.iter().enumerate() {
             let Some(shape) = volcanoes.shape(which) else {
                 continue;
@@ -168,6 +189,23 @@ impl Flows {
                 let salt = mix(m.chance(e.number).to_bits());
                 // Cubic metres a second, while it lasted.
                 let rate = volume / (e.lasts() * 31_557_600.0);
+                if e.when >= 0.0 {
+                    // Just outside the rim of its crater, on a side that
+                    // is its own.
+                    let round = std::f64::consts::TAU * m.chance(e.number ^ 0x0011_fe00);
+                    let side = m.at.cross(DVec3::Y).normalize_or(DVec3::X);
+                    let out = side * round.cos() + m.at.cross(side) * round.sin();
+                    let vent = (m.at + out * (1.3 * shape.hole.0 / radius)).normalize();
+                    coming_up.push(Coming {
+                        mount: which,
+                        vent,
+                        when: e.when,
+                        lasts: e.lasts() * 31_557_600.0,
+                        rate,
+                        silica,
+                    });
+                    continue;
+                }
                 // A volcano of runny melt opens along a crack through its
                 // top, the same crack each time; one of sticky melt, at
                 // its top or anywhere on its upper sides.
@@ -194,7 +232,9 @@ impl Flows {
                 ));
             }
         }
-        Self::of(flows, radius)
+        let mut all = Self::of(flows, radius);
+        all.coming = coming_up;
+        all
     }
 
     /// From the flows themselves.
@@ -218,6 +258,7 @@ impl Flows {
         }
         Self {
             flows,
+            coming: Vec::new(),
             cells,
             radius,
         }
