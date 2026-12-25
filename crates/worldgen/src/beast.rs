@@ -16,26 +16,21 @@
 //!   wide it settles into spots and loops, and where it is thin there is
 //!   room only for bands: which is why tails are ringed.
 //!
-//! They are kept as the pictures of games twenty years old were: small, with
-//! light and dirt painted in, and few colours each. See [`picture`].
+//! All of it is painted into one small skin for the whole beast, as games of
+//! twenty years ago had them, with light and dirt in the paint: see
+//! `paint.rs`.
 //!
 //! Nothing in the world uses this yet.
 
 mod paint;
 mod upright;
 
-pub use paint::{SKIN, Skin};
+pub use paint::{Paint, Skin};
 
 use crate::seed::mix;
 use glam::Vec3;
 use std::f32::consts::TAU;
 
-/// Points along the side of a hide's picture as it is grown, and as it is
-/// kept.
-const SIDE: usize = 128;
-pub const TEXELS: usize = 64;
-/// How many colours a picture has.
-const INKS: usize = 24;
 /// The marks: points around the body and along it.
 pub const AROUND: usize = 128;
 pub const ALONG: usize = 320;
@@ -51,14 +46,7 @@ pub enum Hide {
 }
 
 impl Hide {
-    pub const WORN: [Hide; 5] = [
-        Hide::Beads,
-        Hide::Bosses,
-        Hide::Cracks,
-        Hide::Horn,
-        Hide::Bands,
-    ];
-    /// Metres that one picture covers.
+    /// Metres that one step of `Corner::on_hide` is.
     fn covers(self) -> f32 {
         match self {
             Hide::Beads => 1.00,
@@ -76,7 +64,8 @@ pub struct Corner {
     pub at: Vec3,
     pub tint: Vec3,
     pub hide: Hide,
-    /// Where in the picture of its hide, which repeats.
+    /// Where on its hide it lies, around and along: how its skin is laid flat
+    /// before it is painted (`paint.rs`).
     pub on_hide: [f32; 2],
     /// Where in the marks, around and along, from 0 to 1; and how much they
     /// show there.
@@ -186,14 +175,14 @@ const HEAD: usize = 36;
 /// either side of them stay: they are its outline.
 const SPARED: [usize; 7] = [1, 3, 5, 7, 11, 13, 32];
 
-const BACK: Vec3 = Vec3::new(0.105, 0.088, 0.058);
-const FLANK: Vec3 = Vec3::new(0.270, 0.200, 0.112);
-const BELLY: Vec3 = Vec3::new(0.430, 0.300, 0.150);
-const THROAT: Vec3 = Vec3::new(0.380, 0.130, 0.048);
-const GULLET: Vec3 = Vec3::new(0.105, 0.018, 0.016);
-const BONE: Vec3 = Vec3::new(0.440, 0.355, 0.215);
-const DARK: Vec3 = Vec3::new(0.045, 0.036, 0.028);
-const MUD: Vec3 = Vec3::new(0.105, 0.070, 0.036);
+const BACK: Vec3 = Vec3::new(0.054, 0.047, 0.030);
+const FLANK: Vec3 = Vec3::new(0.105, 0.080, 0.042);
+const BELLY: Vec3 = Vec3::new(0.255, 0.180, 0.085);
+const THROAT: Vec3 = Vec3::new(0.200, 0.058, 0.022);
+const GULLET: Vec3 = Vec3::new(0.075, 0.014, 0.012);
+const BONE: Vec3 = Vec3::new(0.300, 0.235, 0.130);
+const DARK: Vec3 = Vec3::new(0.022, 0.018, 0.014);
+const MUD: Vec3 = Vec3::new(0.062, 0.040, 0.020);
 
 struct Dice(u64);
 impl Dice {
@@ -609,7 +598,7 @@ impl Beast {
     /// startled, or stuck on. The lower lid comes up to meet it, further
     /// than the upper comes down, as in lizards.
     fn eye(&mut self, mid: Vec3, half: f32, side: f32, shut: f32) {
-        let amber = Vec3::new(0.62, 0.27, 0.030);
+        let amber = Vec3::new(0.32, 0.125, 0.014);
         let ball = (mid, half, side);
         self.peel(ball, (0.21, 0.0), 2, Hide::Bare, (DARK, amber));
         self.peel(ball, (0.0, -0.21), 2, Hide::Bare, (amber, DARK));
@@ -779,7 +768,7 @@ impl Beast {
                     let at = mid + to[n % 3] * wide * if inner { 0.93 } else { 1.0 };
                     self.point(Corner {
                         at,
-                        tint: if inner { THROAT * 0.30 } else { FLANK * 0.75 },
+                        tint: if inner { THROAT * 0.22 } else { FLANK * 0.75 },
                         hide: Hide::Cracks,
                         on_hide: [0.09 * (n % 3) as f32, 0.28 * t],
                         on_marks: [0.0; 3],
@@ -798,7 +787,7 @@ impl Beast {
         self.horn(Vec3::new(3.00, 0.500, 0.0), 0.50, 0.95, 0.125);
         self.horn(Vec3::new(2.70, 0.610, 0.0), 0.85, 0.42, 0.085);
         // A forked tongue, which smells.
-        let ink = Vec3::new(0.200, 0.070, 0.066);
+        let ink = Vec3::new(0.056, 0.017, 0.016);
         let stem = [
             (Vec3::new(2.62, 0.300, 0.0), 0.026),
             (Vec3::new(2.98, 0.245, 0.0), 0.024),
@@ -914,126 +903,8 @@ fn smooth(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn wrap(d: f32) -> f32 {
-    d - d.round()
-}
-
-/// Places strewn over a picture that repeats, pushed apart until they stand
-/// about evenly: what grows and presses on its neighbours ends so.
-fn strewn(across: usize, along: usize, wild: f32, seed: u64) -> Vec<(f32, f32)> {
-    let mut dice = Dice(mix(seed));
-    let mut places: Vec<(f32, f32)> = (0..along)
-        .flat_map(|j| (0..across).map(move |i| (i, j)))
-        .map(|(i, j)| {
-            // Rows set off by half, as things pack closest.
-            let off = if j % 2 == 0 { 0.25 } else { 0.75 };
-            (
-                (i as f32 + off + wild * (dice.roll() - 0.5)) / across as f32,
-                (j as f32 + 0.5 + wild * (dice.roll() - 0.5)) / along as f32,
-            )
-        })
-        .collect();
-    let room = 0.88 / ((across * along) as f32).sqrt();
-    for _ in 0..30 {
-        for i in 0..places.len() {
-            for j in 0..i {
-                let (du, dv) = (
-                    wrap(places[i].0 - places[j].0),
-                    wrap(places[i].1 - places[j].1),
-                );
-                let far = du.hypot(dv).max(1e-5);
-                if far < room {
-                    let by = 0.25 * (room - far) / far;
-                    places[i].0 += du * by;
-                    places[i].1 += dv * by;
-                    places[j].0 -= du * by;
-                    places[j].1 -= dv * by;
-                }
-            }
-        }
-    }
-    places
-}
-
-/// The two nearest places to a spot: how far, and which is the nearest.
-fn nearest(places: &[(f32, f32)], u: f32, v: f32) -> (f32, f32, usize) {
-    let (mut first, mut second, mut which) = (f32::MAX, f32::MAX, 0);
-    for (k, p) in places.iter().enumerate() {
-        let d = wrap(u - p.0).hypot(wrap(v - p.1));
-        if d < first {
-            (second, first, which) = (first, d, k);
-        } else if d < second {
-            second = d;
-        }
-    }
-    (first, second, which)
-}
-
 fn lot(k: usize, salt: u64) -> f32 {
     (mix(k as u64 ^ (salt << 32)) >> 40) as f32 / (1u64 << 24) as f32
-}
-
-/// How high the hide stands at each spot of its picture, from 0 to 1.
-fn heights(hide: Hide) -> Vec<f32> {
-    let small = strewn(14, 14, 0.45, 11);
-    let large = strewn(5, 5, 0.55, 23);
-    let fields = strewn(6, 7, 1.25, 37);
-    let fine = strewn(17, 11, 1.1, 41);
-    (0..SIDE * SIDE)
-        .map(|k| {
-            let u = ((k % SIDE) as f32 + 0.5) / SIDE as f32;
-            let v = ((k / SIDE) as f32 + 0.5) / SIDE as f32;
-            match hide {
-                Hide::Bare => 0.5,
-                Hide::Beads => {
-                    let (a, b, which) = nearest(&small, u, v);
-                    let groove = smooth(0.0, 0.020, b - a);
-                    let dome = 1.0 - (a / 0.052).powi(2).min(1.0);
-                    groove * (0.30 + 0.45 * dome + 0.22 * lot(which, 3))
-                }
-                Hide::Bosses => {
-                    let (a, _, which) = nearest(&large, u, v);
-                    let size = 0.060 + 0.032 * lot(which, 5);
-                    if a < size {
-                        // Worn flat on top.
-                        0.45 + 0.55 * (1.0 - (a / size).powi(3)).min(0.8)
-                    } else {
-                        let (p, q, _) = nearest(&small, u, v);
-                        let ring = smooth(size, size + 0.018, a);
-                        ring * smooth(0.0, 0.022, q - p) * (0.22 + 0.26 * (1.0 - p / 0.05))
-                    }
-                }
-                Hide::Cracks => {
-                    // Bent, so that no crack runs straight.
-                    let bend = 0.020 * (TAU * (2.0 * v + u)).sin();
-                    let (a, b, which) = nearest(&fields, u + bend, v);
-                    let deep = smooth(0.0, 0.032, b - a);
-                    let (p, q, _) = nearest(&fine, u, v + bend);
-                    let hair = smooth(0.0, 0.016, q - p);
-                    deep * (0.44 + 0.30 * hair + 0.24 * lot(which, 7))
-                }
-                Hide::Bands => {
-                    // The belly: broad scales in rows, each lying over the
-                    // next one down, so that it can slide along the ground.
-                    let row = (v * 7.0).floor();
-                    let y = v * 7.0 - row + 0.10 * (TAU * (u + 0.13 * row)).sin();
-                    let y = y - y.floor();
-                    let x = u * 2.0 + 0.5 * row.rem_euclid(2.0) + 0.1 * lot(row as usize, 53);
-                    let seam = (x - x.round()).abs();
-                    let over = smooth(0.0, 0.16, y) * (0.50 + 0.45 * y);
-                    over * (0.45 + 0.55 * smooth(0.0, 0.03, seam))
-                }
-                Hide::Horn => {
-                    let k = (u * 22.0).floor();
-                    let f = u * 22.0 - k;
-                    let fibre = 0.5 - 0.5 * (f * TAU).cos();
-                    let own = lot(k as usize, 13);
-                    let ring = (0.5 + 0.5 * (TAU * (4.0 * v + 0.10 * own)).sin()).powi(6);
-                    0.28 + 0.34 * fibre + 0.20 * own - 0.24 * ring
-                }
-            }
-        })
-        .collect()
 }
 
 /// Soft noise from 0 to 1 that repeats with the picture, with so many bumps
@@ -1050,73 +921,6 @@ fn bumps(u: f32, v: f32, across: i32, along: i32, salt: u64) -> f32 {
     let low = at(0, 0) + (at(1, 0) - at(0, 0)) * fx;
     let high = at(0, 1) + (at(1, 1) - at(0, 1)) * fx;
     low + (high - low) * fy
-}
-
-/// A hide as it is worn: what to multiply a body's colour by at each of
-/// `TEXELS` by `TEXELS` spots, one being the average.
-///
-/// It is painted from the heights as a hand would have done it for a small
-/// picture. Light falls from above and is part of the paint. Pits hold dirt,
-/// which is brown, and what stands up is rubbed pale and yellowish; so
-/// shadow is another colour and not only less light. Cracks are pressed
-/// harder here and fainter there. Stains run over everything without regard
-/// for what lies under them. Then it is made small, and its colours few.
-pub fn picture(hide: Hide) -> Vec<Vec3> {
-    let salt = 100 * hide as u64;
-    let high = heights(hide);
-    let n = SIDE as i32;
-    // Bent and blurred a little: no line of it is drawn with a ruler.
-    let height = |x: i32, y: i32| {
-        let (u, v) = (x as f32 / n as f32, y as f32 / n as f32);
-        let bend = |salt| ((bumps(u, v, 9, 9, salt) - 0.5) * 5.0).round() as i32;
-        let (x, y) = (x + bend(salt + 1), y + bend(salt + 2));
-        let at = |x: i32, y: i32| high[(y.rem_euclid(n) * n + x.rem_euclid(n)) as usize];
-        0.4 * at(x, y) + 0.15 * (at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1))
-    };
-    let relief: Vec<f32> = (0..n * n).map(|k| height(k % n, k / n)).collect();
-    let at = |x: i32, y: i32| relief[(y.rem_euclid(n) * n + x.rem_euclid(n)) as usize];
-    let dirt = Vec3::new(0.46, 0.33, 0.21);
-    let worn = Vec3::new(1.52, 1.32, 0.98);
-    let painted = |x: i32, y: i32| {
-        let (u, v) = (x as f32 / n as f32, y as f32 / n as f32);
-        let lean = at(x, y - 2) - at(x, y + 2);
-        let around = 0.25 * (at(x - 4, y) + at(x + 4, y) + at(x, y - 4) + at(x, y + 4));
-        // Strokes, longer than they are wide, and the grain of the cloth.
-        let stroke = bumps(u, v, 26, 9, salt + 3) - 0.5;
-        let grain = bumps(u, v, 58, 58, salt + 4) - 0.5;
-        let press = 0.45 + 0.95 * bumps(u, v, 5, 4, salt + 5);
-        let tone = 0.52
-            + press * (0.75 * (at(x, y) - 0.5) + 0.80 * (at(x, y) - around))
-            + 0.40 * lean
-            + 0.26 * stroke
-            + 0.24 * grain;
-        let tone = smooth(0.0, 1.0, tone.clamp(0.0, 1.0));
-        let ink = dirt.lerp(worn, tone);
-        // Old stains: mould in some places, rust in others.
-        let mould = smooth(0.52, 0.85, bumps(u, v, 3, 4, salt + 6));
-        let rust = smooth(0.42, 1.0, bumps(u, v, 4, 3, salt + 7));
-        ink * Vec3::ONE.lerp(Vec3::new(0.78, 0.84, 0.72), mould)
-            * Vec3::ONE.lerp(Vec3::new(1.05, 0.86, 0.72), rust)
-    };
-    let by = SIDE / TEXELS;
-    let mut small: Vec<Vec3> = (0..TEXELS * TEXELS)
-        .map(|k| {
-            (0..by * by)
-                .map(|n| {
-                    let x = k % TEXELS * by + n % by;
-                    let y = k / TEXELS * by + n / by;
-                    painted(x as i32, y as i32)
-                })
-                .sum::<Vec3>()
-                / (by * by) as f32
-        })
-        .collect();
-    // One in light and one in hue, all together, so that a hide does not
-    // change the colour of what wears it.
-    let mean = small.iter().sum::<Vec3>() / small.len() as f32;
-    small.iter_mut().for_each(|c| *c /= mean);
-    few(&mut small, INKS);
-    small
 }
 
 /// Brings a picture down to so many colours: each spot takes the nearest, and
@@ -1287,10 +1091,15 @@ mod tests {
     #[test]
     fn a_skin_covers_it() {
         let b = Beast::upright_monitor(true);
-        let skin = b.painted(0.050);
-        assert_eq!(skin.dots, b.painted(0.050).dots);
+        let paint = Paint {
+            side: 256,
+            plates: 0.050,
+            marks: None,
+        };
+        let skin = b.painted(paint);
+        assert_eq!(skin.dots, b.painted(paint).dots);
         assert_eq!(skin.at.len(), b.triangles.len() / 3);
-        let side = SKIN as f32;
+        let side = skin.side as f32;
         assert!(
             skin.at
                 .iter()
@@ -1309,22 +1118,6 @@ mod tests {
             100.0 * used.len() as f32 / skin.dots.len() as f32
         );
         assert!(used.len() * 2 > skin.dots.len() && (0.01..0.25).contains(&mean));
-    }
-
-    /// A picture has few colours, and none of it changes what it lies on.
-    #[test]
-    fn hides_are_small_and_plain() {
-        for hide in Hide::WORN {
-            let p = picture(hide);
-            let mut inks: Vec<[u32; 3]> =
-                p.iter().map(|c| c.to_array().map(f32::to_bits)).collect();
-            inks.sort_unstable();
-            inks.dedup();
-            let mean = p.iter().sum::<Vec3>() / p.len() as f32;
-            println!("{hide:?}: {} colours, mean {mean:.3}", inks.len());
-            assert!(p.len() == TEXELS * TEXELS && inks.len() <= INKS);
-            assert!((mean - Vec3::ONE).abs().max_element() < 0.02);
-        }
     }
 
     /// The marks settle: neither all bare nor all dark; the same each time;

@@ -494,9 +494,13 @@ the body stands around a spot), scales that are drawn in some patches and
 lost in others, dirt that has run, stains, 96 colours, no dithering, no
 smoothing. It is painted in space, so scales run on over joints.
 
+The horned beast has since been painted the same way, at the owner's word,
+and the repeated hides of section 16 are gone from the code. It is some
+ten metres long, so its skin is 512 by 512: its dots are about as large
+as the other's. Its marks lie under the dirt, worn off in places.
+
 **Weak points.** Dots change direction where one part meets the next.
-Painting takes some seconds, so a skin must be made once and kept. The
-horned beast still wears the old repeated hides. Nothing moves, nothing
+Painting takes some seconds, so a skin must be made once and kept. Nothing moves, nothing
 is in the game, and the arms look thin beside the trunk. Waiting: a
 leopard with a wombat, a kangaroo with a crocodile, a nuthatch with a
 pteranodon.

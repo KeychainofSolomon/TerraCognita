@@ -15,16 +15,28 @@
 //! - **It is muddy.** All values lie in the darker half, warm runs into cool
 //!   and cool into warm, and nothing is clean.
 
-use super::{Beast, Hide, few, smooth};
+use super::{ALONG, AROUND, Beast, Hide, few, smooth};
 use crate::seed::mix;
 use glam::{Vec2, Vec3};
 
-/// Dots along the side of a skin.
-pub const SKIN: usize = 256;
+/// How a beast is painted.
+#[derive(Clone, Copy)]
+pub struct Paint<'a> {
+    /// Dots along the side of its skin. A large beast has a larger one, so
+    /// that the dots of all beasts are about as large where they stand side
+    /// by side.
+    pub side: usize,
+    /// How wide its scales are, in metres. What else is painted, stains and
+    /// shadows, is in keeping with them.
+    pub plates: f32,
+    /// Marks under the dirt, laid out as `marks` does, and their dye.
+    pub marks: Option<(&'a [f32], Vec3)>,
+}
 
 /// A skin, and where on it the corners of every face of its beast lie, in
 /// dots.
 pub struct Skin {
+    pub side: usize,
     pub dots: Vec<Vec3>,
     pub at: Vec<[Vec2; 3]>,
 }
@@ -196,7 +208,7 @@ impl Beast {
     /// Lays the pieces out on the skin, the tallest first, in rows. Returns
     /// the corner of each and how many dots there are to the metre, or
     /// nothing if they do not fit.
-    fn laid_out(pieces: &[Piece], dense: f32) -> Option<Vec<[usize; 4]>> {
+    fn laid_out(pieces: &[Piece], dense: f32, side: usize) -> Option<Vec<[usize; 4]>> {
         let boxes: Vec<[usize; 2]> = pieces
             .iter()
             .map(|p| [p.size.x, p.size.y].map(|m| ((m * dense).ceil() as usize + 1).max(2)))
@@ -207,13 +219,13 @@ impl Beast {
         let mut out = vec![[0; 4]; pieces.len()];
         for k in order {
             let [w, h] = boxes[k];
-            if w > SKIN {
+            if w > side {
                 return None;
             }
-            if x + w > SKIN {
+            if x + w > side {
                 (x, y, high) = (0, y + high, 0);
             }
-            if y + h > SKIN {
+            if y + h > side {
                 return None;
             }
             out[k] = [x, y, w, h];
@@ -223,12 +235,13 @@ impl Beast {
         Some(out)
     }
 
-    /// Paints it. `plates` is how wide its scales are, in metres.
-    pub fn painted(&self, plates: f32) -> Skin {
+    /// Paints it.
+    pub fn painted(&self, paint: Paint) -> Skin {
+        let (side, plates) = (paint.side, paint.plates);
         let (pieces, flat) = self.pieces();
         let mut dense = 400.0f32;
         let boxes = loop {
-            if let Some(b) = Self::laid_out(&pieces, dense) {
+            if let Some(b) = Self::laid_out(&pieces, dense, side) {
                 break b;
             }
             dense *= 0.98;
@@ -257,7 +270,7 @@ impl Beast {
         for (n, t) in self.triangles.chunks_exact(3).enumerate() {
             let c = [0, 1, 2].map(|k| place(t[k] as usize));
             let area = 0.5 * (c[1] - c[0]).cross(c[2] - c[0]).length();
-            let many = (area / 0.0009).ceil().min(60.0) as i32;
+            let many = (area / (0.36 * plates * plates)).ceil().min(60.0) as i32;
             for k in 0..many {
                 let (a, b) = (lot([n as i32, k, 0], 21), lot([n as i32, k, 1], 22));
                 let (a, b) = if a + b > 1.0 {
@@ -268,7 +281,7 @@ impl Beast {
                 strewn.push(c[0] + (c[1] - c[0]) * a + (c[2] - c[0]) * b);
             }
         }
-        let near = 0.16f32;
+        let near = 3.2 * plates;
         let cell = |p: Vec3| {
             let q = (p / near).floor();
             [q.x as i32, q.y as i32, q.z as i32]
@@ -296,9 +309,9 @@ impl Beast {
             1.0 - (-sum * 0.075).exp()
         };
 
-        let mut dots = vec![Vec3::ZERO; SKIN * SKIN];
+        let mut dots = vec![Vec3::ZERO; side * side];
         let mut at = vec![[Vec2::ZERO; 3]; self.triangles.len() / 3];
-        let mut inked = vec![false; SKIN * SKIN];
+        let mut inked = vec![false; side * side];
         for (piece, [x0, y0, w, h]) in pieces.iter().zip(boxes) {
             let base = Vec2::new(x0 as f32 + 0.5, y0 as f32 + 0.5);
             for (face, t) in &piece.triangles {
@@ -334,13 +347,19 @@ impl Beast {
                     let p = mixed(t.map(place));
                     let n = mixed(t.map(|k| looks[k])).normalize_or(Vec3::Y);
                     let tint = mixed(t.map(|k| self.corners[k].tint));
+                    let marks = paint.marks.map(|(marks, dye)| {
+                        let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
+                        let i = (on.x * AROUND as f32) as usize % AROUND;
+                        let j = ((on.y * ALONG as f32) as usize).min(ALONG - 1);
+                        (on.z * marks[j * AROUND + i], dye)
+                    });
                     let hide = self.corners[t[0]].hide;
                     let along = piece.low.y + (y - y0) as f32 / dense;
-                    inked[y * SKIN + x] = hide != Hide::Bare;
-                    dots[y * SKIN + x] = if hide == Hide::Bare {
+                    inked[y * side + x] = hide != Hide::Bare;
+                    dots[y * side + x] = if hide == Hide::Bare {
                         tint
                     } else {
-                        spot_of(p, n, tint, hide, along, hollow(p, n), plates)
+                        spot_of(p, n, tint, hide, along, hollow(p, n), plates, marks)
                     };
                 }
             }
@@ -352,17 +371,29 @@ impl Beast {
         for (k, c) in which.into_iter().zip(hide) {
             dots[k] = c;
         }
-        Skin { dots, at }
+        Skin { side, dots, at }
     }
 }
 
 /// The paint of one spot.
-fn spot_of(p: Vec3, n: Vec3, tint: Vec3, hide: Hide, along: f32, deep: f32, plates: f32) -> Vec3 {
+#[allow(clippy::too_many_arguments)]
+fn spot_of(
+    p: Vec3,
+    n: Vec3,
+    tint: Vec3,
+    hide: Hide,
+    along: f32,
+    deep: f32,
+    plates: f32,
+    marks: Option<(f32, Vec3)>,
+) -> Vec3 {
+    // What is as wide as a hand on a small beast is wider on a large one.
+    let by = plates / 0.050;
     // Drawn, half lost, or gone: in patches as wide as a hand.
     let kept = smooth(
         0.34,
         0.58,
-        cloud(p, 0.17, 1) * 0.75 + 0.25 * cloud(p, 0.06, 2),
+        cloud(p, 0.17 * by, 1) * 0.75 + 0.25 * cloud(p, 0.06 * by, 2),
     );
     let mut tone = match hide {
         Hide::Horn => {
@@ -370,7 +401,7 @@ fn spot_of(p: Vec3, n: Vec3, tint: Vec3, hide: Hide, along: f32, deep: f32, plat
             0.52 + 0.30 * ring
         }
         Hide::Bands => {
-            let row = along / (plates * 0.95) + 0.35 * cloud(p, 0.10, 3);
+            let row = along / (plates * 0.95) + 0.35 * cloud(p, 0.10 * by, 3);
             let y = row - row.floor();
             let own = lot([row.floor() as i32, 0, 0], 32) - 0.5;
             let edge = 1.0 - smooth(0.0, 0.24, y);
@@ -378,7 +409,12 @@ fn spot_of(p: Vec3, n: Vec3, tint: Vec3, hide: Hide, along: f32, deep: f32, plat
         }
         _ => {
             // Some wide and some narrow.
-            let size = plates * (0.72 + 0.7 * cloud(p, 0.30, 4));
+            let kind = match hide {
+                Hide::Beads => 0.62,
+                Hide::Bosses => 1.30,
+                _ => 1.0,
+            };
+            let size = plates * kind * (0.72 + 0.7 * cloud(p, 0.30 * by, 4));
             let (seam, up, own) = scale(p, size);
             let line = 1.0 - smooth(0.05, 0.27, seam);
             let rim = 0.46 * up;
@@ -389,7 +425,7 @@ fn spot_of(p: Vec3, n: Vec3, tint: Vec3, hide: Hide, along: f32, deep: f32, plat
     tone += 0.26 * (cloud(p, 0.024, 5) - 0.5) + 0.18 * (cloud(p, 0.055, 6) - 0.5);
     // Dirt that has run down.
     let run = cloud(Vec3::new(p.x, p.y * 0.12, p.z), 0.022, 7);
-    let runs = smooth(0.62, 0.86, run) * smooth(0.4, 0.7, cloud(p, 0.22, 8));
+    let runs = smooth(0.62, 0.86, run) * smooth(0.4, 0.7, cloud(p, 0.22 * by, 8));
     tone -= 0.26 * runs;
     // The body itself: lit from above, dark in its hollows.
     tone += 0.17 * n.y;
@@ -398,11 +434,16 @@ fn spot_of(p: Vec3, n: Vec3, tint: Vec3, hide: Hide, along: f32, deep: f32, plat
     // Shadow is not the same colour with less light in it.
     let hue = Vec3::new(0.90, 0.82, 0.92).lerp(Vec3::new(1.12, 1.04, 0.80), tone);
     // Warm into cool and cool into warm, over all of it.
-    let flow = smooth(0.30, 0.70, cloud(p, 0.26, 9));
+    let flow = smooth(0.30, 0.70, cloud(p, 0.26 * by, 9));
     let flow = Vec3::new(0.80, 0.98, 1.06).lerp(Vec3::new(1.24, 0.98, 0.74), flow);
     // Stains without a rim.
-    let stain = 1.0 - 0.42 * smooth(0.56, 0.76, cloud(p, 0.13, 10));
+    let stain = 1.0 - 0.42 * smooth(0.56, 0.76, cloud(p, 0.13 * by, 10));
     let shade = Vec3::ONE.lerp(Vec3::new(0.20, 0.15, 0.16), deep);
+    // The marks lie in the hide, under all of this: worn off in places.
+    let tint = marks.map_or(tint, |(much, dye)| {
+        let worn = smooth(0.22, 0.60, cloud(p, 0.20 * by, 40));
+        tint.lerp(dye, 0.92 * much * (0.40 + 0.60 * worn))
+    });
     let ink = tint * light * hue * flow * stain * shade;
     // Nothing is black, and nothing leaves the darker half.
     let bright = ink.dot(Vec3::new(0.3, 0.59, 0.11)).max(1e-4);
