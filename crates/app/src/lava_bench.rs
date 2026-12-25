@@ -118,7 +118,7 @@ pub fn report(gpu: &Gpu, config: &Config) -> String {
             -35.0,
         ),
     ];
-    let mut look = |world: &mut PlanetWorld, from: DVec3, up: f64, to: DVec3, pitch: f64| {
+    let look = |world: &mut PlanetWorld, from: DVec3, up: f64, to: DVec3, pitch: f64| {
         let frame = LocalFrame::on_sphere(from, radius);
         let towards = to - from;
         let bearing = towards
