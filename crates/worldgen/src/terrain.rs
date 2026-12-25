@@ -108,6 +108,10 @@ const ROLLING: Layers = Layers {
     gain: 0.5,
 };
 
+/// Metres between points for the broad lie of the land, which decides where
+/// the ground crosses the layers of rock: nothing under some 250 m is in it.
+const BROAD: f64 = 120.0;
+
 impl Planet {
     /// Works out the plates and the atlas. This takes a few seconds.
     pub fn new(seed: u64, radius: f64, sea: f64, gravity: f64) -> Self {
@@ -337,7 +341,44 @@ impl Planet {
             Land::Moon(land) => return land.height(direction, spacing),
             Land::Plates(atlas) => atlas,
         };
+        let (mut height, stepped) = self.worn_land(atlas, direction, spacing);
+        // On a step of rock how steep the ground is depends on how that
+        // itself changes from place to place, which the sums above do not
+        // carry. There it is measured, from two points a hair away.
+        if stepped {
+            let hair = 0.02 / self.radius;
+            let (a, b) = {
+                let a = direction.any_orthonormal_vector();
+                (a, direction.cross(a))
+            };
+            let towards = |way: DVec3| {
+                let there = self.worn_land(atlas, direction + way * hair, spacing).0;
+                (there.value - height.value) / hair
+            };
+            let outward = direction * direction.dot(height.slope);
+            height.slope = a * towards(a) + b * towards(b) + outward;
+        }
+        // Each volcano's own mountain, on top of what the plates built.
+        if let Some(volcanoes) = &self.volcanoes {
+            height = height + volcanoes.relief(direction);
+        }
+        // And on that, the lava of their last eruptions.
+        if let Some(flows) = &self.flows {
+            height = height + flows.relief(direction, spacing * self.radius, self.years());
+        }
+        // The one place where the sea's level enters: every height is
+        // counted from it, so shore, climate and pools follow by themselves.
+        height + -self.sea
+    }
+
+    /// What the plates built and wear has shaped, before volcanoes, and
+    /// whether a layer of rock makes a step here.
+    fn worn_land(&self, atlas: &Atlas, direction: DVec3, spacing: f64) -> (Field, bool) {
         let raw = |f: Field| f;
+        let mut stepped = false;
+        // Beside the ground itself runs its broad lie, without what is smaller
+        // than some hundreds of metres: the layers of rock are read by that one.
+        let broad = BROAD / self.radius;
         let plates = atlas.at(direction);
 
         // Coasts wander at every size below what the plates decide.
@@ -357,11 +398,18 @@ impl Planet {
         chains.slope *= 26.0;
         let chains = chains.ridge(1.6) * 0.8 + 0.2;
         let belt = plates.belt * stretch * chains * base.smoothstep(-2500.0, -200.0);
-        let peaks = MOUNTAINS.sum(self.seed, direction, spacing, |n| n.ridge(1.7));
-        let mountains = belt * peaks * 2100.0;
+        let peaks = MOUNTAINS.sums(
+            self.seed,
+            direction,
+            spacing,
+            broad,
+            |n| n.ridge(1.7),
+            |n| n.round_ridge(1.7),
+        );
+        let peak = belt * 2100.0;
 
-        let hills = HILLS.sum(self.seed, direction, spacing, raw)
-            * (continent * 220.0 + 40.0 + belt * 500.0);
+        let hills = HILLS.sums(self.seed, direction, spacing, broad, raw, raw);
+        let hill = continent * 220.0 + 40.0 + belt * 500.0;
 
         // Some regions are plains, others are broken country. The old
         // middles of continents are worn flat.
@@ -370,31 +418,61 @@ impl Planet {
         rough.slope *= 14.0;
         let rough = rough.smoothstep(-0.15, 0.40);
         let worn = plates.core * -0.6 + 1.0;
-        let rolling = ROLLING.sum(self.seed, direction, spacing, raw)
-            * ((rough * 110.0 + belt * 120.0) * worn + 22.0);
+        let rolling = ROLLING.sums(self.seed, direction, spacing, broad, raw, raw);
+        let roll = (rough * 110.0 + belt * 120.0) * worn + 22.0;
 
-        let mut height = base + mountains + hills + rolling;
+        let mut lie = base + peaks.0 * peak + hills.0 * hill + rolling.0 * roll;
+        let mut height = base + peaks.1 * peak + hills.1 * hill + rolling.1 * roll;
         // Crests are the costliest part of the ground. They are left out
         // where the belt has all but faded, and grow in from nothing.
         let crested = (belt + -0.04).at_least(0.0);
         if crested.value > 0.0 {
-            height = height + self.ranges(direction, spacing) * crested * 3950.0;
+            let crests = self.ranges(direction, spacing, broad);
+            lie = lie + crests.0 * crested * 3950.0;
+            height = height + crests.1 * crested * 3950.0;
         }
-        // Each volcano's own mountain, on top of what the plates built.
-        if let Some(volcanoes) = &self.volcanoes {
-            height = height + volcanoes.relief(direction);
+        let cone = self
+            .volcanoes
+            .as_ref()
+            .map_or(Field::constant(0.0), |v| v.relief(direction));
+        // Rock in layers wears by its hardness: hard ones stand as cliffs,
+        // soft ones lie back. In broken country and where mountains are
+        // built; plains are worn level and lie under their own earth, and
+        // what a volcano piled up is not of these layers.
+        let broken = (rough * 0.8 + belt * 2.0).smoothstep(0.35, 0.80)
+            * base.smoothstep(-150.0, 0.0)
+            * (cone.smoothstep(20.0, 120.0) * -1.0 + 1.0);
+        if broken.value > 0.0 {
+            let metres = spacing * self.radius;
+            let rock = self.rock_lies(direction, &plates, metres);
+            let layered = broken * (rock.crystalline * -1.0 + 1.0) * (rock.basalt * -1.0 + 1.0);
+            if layered.value > 0.0 {
+                let bed = lie + rock.fold + -self.sea;
+                // How fast the ground crosses the beds, in metres a metre.
+                // (Without the beds' crumples, at whose clefts it would jump.)
+                let climbs = ((lie.slope + rock.smooth.slope).length() / self.radius).max(1.0e-6);
+                // A line of cliff that stands forward by so much is met so
+                // much sooner on the way up. (On steep ground less, or the
+                // clefts would cut it into lumps.)
+                let met = bed + self.cut_back(direction, metres) * climbs.min(0.12);
+                // Here a cliff stands free, there it is buried or worn
+                // down; and level country hardly has any.
+                let seed = derive(self.seed, Subsystem::Rock, 30);
+                let free = gradient(direction * 2200.0, seed)
+                    .smoothstep(-0.35, 0.10)
+                    .value;
+                let share = (0.25 + 0.75 * free) * (0.35 + 0.65 * (climbs / 0.05).min(1.0));
+                let worn = crate::rock::worn(met, climbs, metres, share, self.pull());
+                stepped = worn != met;
+                height = height + (worn + bed * -1.0) * layered;
+            }
         }
-        // And on that, the lava of their last eruptions.
-        if let Some(flows) = &self.flows {
-            height = height + flows.relief(direction, spacing * self.radius, self.years());
-        }
-        // The one place where the sea's level enters: every height is
-        // counted from it, so shore, climate and pools follow by themselves.
-        height + -self.sea
+        (height, stepped)
     }
 
     /// Mountain crests, bent so that they wander instead of forming a net.
-    fn ranges(&self, direction: DVec3, spacing: f64) -> Field {
+    /// The broad lie of them first (see `Layers::crests`).
+    fn ranges(&self, direction: DVec3, spacing: f64, broad: f64) -> (Field, Field) {
         const FREQUENCY: f64 = 95.0;
         const STRENGTH: f64 = 0.0045;
         let mut bent = direction;
@@ -405,10 +483,13 @@ impl Planet {
             b.slope *= FREQUENCY;
             bent[i] += b.value;
         }
-        let mut crests = RANGES.crests(self.seed, bent, spacing);
-        let s = crests.slope;
-        crests.slope = s + bends[0].slope * s.x + bends[1].slope * s.y + bends[2].slope * s.z;
-        crests
+        let unbend = |mut crests: Field| {
+            let s = crests.slope;
+            crests.slope = s + bends[0].slope * s.x + bends[1].slope * s.y + bends[2].slope * s.z;
+            crests
+        };
+        let (wide, crests) = RANGES.crests(self.seed, bent, spacing, broad);
+        (unbend(wide), unbend(crests))
     }
 
     /// Direction the ground faces, given its height there.
@@ -587,7 +668,9 @@ mod tests {
         let planet = earth();
         for d in directions(300) {
             let h = planet.height(d, 1000.0);
-            for axis in DVec3::AXES {
+            // Along the ground, which is all that anyone asks.
+            let a = d.any_orthonormal_vector();
+            for axis in [a, d.cross(a)] {
                 let e = 1e-8;
                 let up = planet.height(d + axis * e, 1000.0).value;
                 let down = planet.height(d - axis * e, 1000.0).value;

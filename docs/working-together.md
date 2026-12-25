@@ -332,3 +332,7 @@ Made on `volcanism` by the planetary line, 25 December 2026 (CHANGELOG, "Rock: t
 - **Whoever needs to know what the ground is made of** (soil, what a river cuts, what a slide leaves, what a plant roots in, what a fall digs up) asks there, and brings no rock of its own.
 - **For the volcanism line:** your `strata` stand-in is replaced by it, under the same name. A volcano's own rock still lies over it, as before. A ground point is now 36 bytes; `GroundPoint::climate` has 13 numbers, the last three how the rock lies.
 - **Next:** the land's height shaped by the layers' hardness (cliff over fallen slope). It changes every height in the world, and with them the checksums.
+
+### For every line: rock shapes the land now
+
+25 December 2026 (CHANGELOG, "Rock that shapes the land"). Every height in broken country and belts is new, and the checksum. Lava, rivers and plants that were looked at in one place may find a cliff there. `Planet::beds` asks for the spacing of the points that will show it. Whoever needs the ground's direction takes it from `Planet::height`'s slope as before: on steps of rock it is measured, which costs two more heights there.

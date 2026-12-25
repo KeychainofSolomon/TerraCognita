@@ -125,6 +125,12 @@ Items 1 and 2 are also what lava, ash, rivers' deposits and lying snow need. Tha
 | S6 | The dated list for history; scars and their age for the plant line | The past |
 | S7 | With rock: slabs, rock avalanches, flank failure | The great ones |
 
+## 9a. Asked by the owner on 25 December 2026: any ground that is unstable
+
+"overhangs that are right on the edge, if stood upon could snap off and turn into a falling object"; "terrain in general really that's unstable"; "use science to determine that for the terrain following the systems we presently have. take account of weather in the equation, wind included".
+
+So one rule for all ground: what holds it against what drives it. Section 3 has it for cover on a slope. To it belong an overhang (a beam that breaks when the pull at its root passes the stone's strength: 3 x weight x length squared / thickness, as used for overhangs on Earth and on a comet), a standing slab (topples by wind, quake or its own lean) and a heap at rest. Someone standing on a lip is a load at its end: nothing to a roof ten metres thick, and enough for a thin lip that is nearly gone. What breaks off becomes a loose stone (`stone-that-curls.md`, section 6). **Next to be built: the rule itself, fed by slope, rock, pull, plants, wet ground, snow, ash and wind.** Falling waits for loose stones (R5), overhangs for R3.
+
 ## Sources
 
 - The comparison. https://pdx.pressbooks.pub/earthsurface/?p=27 ; https://wiki.ubc.ca/Course:GEOBrefGuide/Geomorphology/factor_of_safety

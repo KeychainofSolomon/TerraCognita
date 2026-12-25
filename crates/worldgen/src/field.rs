@@ -58,6 +58,18 @@ impl Field {
         }
     }
 
+    /// `ridge` with its crest rounded off, so that its slope never jumps.
+    pub fn round_ridge(self, sharpness: f64) -> Self {
+        const ROUND: f64 = 0.06;
+        let away = libm::sqrt(self.value * self.value + ROUND * ROUND);
+        let r = 1.0 - (away - ROUND) * sharpness;
+        if r <= 0.0 {
+            Self::constant(0.0)
+        } else {
+            self.chain(r * r, -2.0 * r * sharpness * self.value / away)
+        }
+    }
+
     /// Turns zero crossings into sharp crests: 1 at zero, falling to 0.
     pub fn ridge(self, sharpness: f64) -> Self {
         let r = 1.0 - self.value.abs() * sharpness;

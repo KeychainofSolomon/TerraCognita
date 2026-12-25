@@ -111,7 +111,7 @@ impl PatchData {
                     parent_height: (up.height - own.height) as f32,
                     climate: {
                         let [rock, fresh, silica] = planet.rock(towards);
-                        let beds = planet.beds(towards);
+                        let beds = planet.beds(towards, spacing);
                         [
                             c.warmth,
                             c.rain,
