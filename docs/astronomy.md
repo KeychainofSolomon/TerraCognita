@@ -423,3 +423,16 @@ Above it says of the green moon that "one exception is made": physics alone woul
 Not decided: where its life comes from. The rule is that all life descends from the first lifeform of this world (`docs/life.md`). Three ways were put to the owner, and none is chosen yet: seeded from the planet; the place where life began, from which the planet was seeded; or made, and sharing nothing with the planet's.
 
 Asked of whoever builds its surface, and of the planetary line: `patch.rs` asks "is this a moon's ground?" where it means "is there air here?" ("Nothing grows without air"). On the day the green moon has ground to stand on, that would leave it bare. A world should say for itself whether it has air and whether it has water, as it now says its own pull. The ocean line will fill its seas, by its pull.
+
+### Its weight is made, and reaches only close in (the owner, 25 December 2026)
+
+Asked: "could its weight be explained by an artificial gravity engine at its core", and of whether that pull reaches out into space as mass does: "only close in". So: a shell is mostly hollow and should weigh far less than rock. An engine at its core makes up the pull at its ground, 1.10 m/s², which is what a moon of rock would have: the mask. Far off the engine does nothing, and the moon pulls only by what it truly weighs.
+
+What follows, for whoever holds the moons:
+
+- **Two numbers for this one moon**: its pull at the ground, and the mass by which it pulls on everything else. `heavens.rs` gives each moon one mass, used for its tide and its month. For the green moon that mass would be the true, smaller one. How much smaller is not decided.
+- **The tide it raises on the planet is weaker** than a moon of its seeming weight would raise. This is the flaw in the mask that can be found by measuring.
+- **Its own month hardly changes**: a moon's path about its planet scarcely depends on the moon's weight. So it gives nothing away there.
+- **Its air.** A pull that fades close in makes a shallower well than mass would, so it holds air worse, not better. The air is held by the shell itself. That agrees with the haze at its edge being the edge of what holds it.
+
+This is not known physics: gravity as we know it cannot be made to stop at a distance. It is the world's own, and is kept consistent by the points above. Not built; the ocean line has written this down only.
