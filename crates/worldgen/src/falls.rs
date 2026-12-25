@@ -18,6 +18,9 @@
 //! world under a shallow path; what the ground is made of beyond its
 //! heaviness and whether it is wet.
 
+pub mod flight;
+pub mod scars;
+
 use crate::gravity::Pull;
 use crate::rubble::body::{Make, Worn};
 use crate::rubble::matter::{
@@ -28,15 +31,15 @@ use glam::DVec3;
 /// Joules in a megaton, the measure great falls are told in.
 pub const MEGATON: f64 = 4.18e15;
 /// How hard the air drags on a blunt body.
-const DRAG: f64 = 2.0;
+pub(crate) const DRAG: f64 = 2.0;
 /// A broken body bursts when it has spread to so many times its width.
-const BURSTS_AT: f64 = 7.0;
+pub(crate) const BURSTS_AT: f64 = 7.0;
 /// Kilograms per cubic metre: ordinary ground.
 const GROUND: f64 = 2500.0;
 /// Metres per second: below this a body no longer glows.
-const DARK: f64 = 3000.0;
+pub(crate) const DARK: f64 = 3000.0;
 /// Metres: the height where air is first met in earnest.
-const TOP: f64 = 150_000.0;
+pub(crate) const TOP: f64 = 150_000.0;
 
 /// The air a body falls through.
 #[derive(Clone, Copy, Debug)]
@@ -148,6 +151,11 @@ pub struct Crater {
     pub fire: f64,
     /// Metres: how wide the hole first opened, before its walls slid in.
     pub first: f64,
+    /// So wide that a ring of hills stands on its floor, not one hill.
+    pub ring: bool,
+    /// From 0, a fall from straight above, towards 1: how much more of the
+    /// thrown rock lies ahead of the fall than behind it.
+    pub ahead: f64,
 }
 
 impl Crater {
@@ -220,58 +228,11 @@ impl Fall {
     /// this air, onto ground that is wet or dry.
     pub fn story(&self, pull: Pull, sky: Sky, wet: bool) -> Story {
         let heavy = self.make.origin.heaviness();
-        let width = self.make.width;
-        // The same stuff as a ball: what the rules of the air are for.
-        let mass = self.make.mass();
-        let ball = (6.0 * mass / (std::f64::consts::PI * heavy)).cbrt();
-        let strength = bears(heavy);
         let force = self.force();
-        let sin = self.slant.sin().max(0.02);
-
-        let mut height = TOP;
-        let mut speed = self.speed;
-        let mut across = ball;
-        let mut spreading = 0.0;
-        let mut broke_at = None;
-        let mut fate = None;
-        let step = 0.005;
-        while height > 0.0 && sky.thick > 0.0 {
-            let air = sky.at(height);
-            // The air's drag on its face.
-            let slows = DRAG * air * std::f64::consts::PI / 4.0 * across * across * speed * speed
-                / (2.0 * mass);
-            if broke_at.is_none() && air * speed * speed > strength {
-                broke_at = Some(height);
-            }
-            if broke_at.is_some() {
-                // Broken, it spreads sideways under the press of the air.
-                spreading += DRAG * air * speed * speed / (heavy * across) * step;
-                across += spreading * step;
-                if across >= BURSTS_AT * ball {
-                    fate = Some(Fate::Bursts {
-                        at: height,
-                        force: 0.5 * mass * speed * speed,
-                    });
-                    break;
-                }
-            }
-            // The world's pull along its path speeds it a little; the air
-            // slows it much.
-            speed += (pull.get() * sin - slows) * step;
-            height -= speed * sin * step;
-            if speed < DARK {
-                fate = Some(Fate::Stones {
-                    dark_at: height.max(0.0),
-                });
-                break;
-            }
-        }
-        let fate = match fate {
-            // A grain: gone long before any of this matters.
-            _ if sky.thick > 0.0 && width < 0.1 => Fate::Burns,
-            Some(f) => f,
-            None => Fate::Strikes { speed },
-        };
+        let flight = self.flight(pull, sky);
+        let (fate, broke_at) = (flight.fate, flight.broke_at);
+        // What is left of it when it strikes.
+        let mass = flight.moments.last().map_or(self.make.mass(), |m| m.mass);
 
         let crater = match fate {
             Fate::Strikes { speed } => Some(dig(mass, heavy, speed, self.slant, pull, wet)),
@@ -641,18 +602,22 @@ pub fn dig(mass: f64, heavy: f64, speed: f64, slant: f64, pull: Pull, wet: bool)
         quake: 0.67 * force.log10() - 5.87,
         fire: 0.002 * force.cbrt(),
         first,
+        // A ring of hills from ten times the width where bowls end: some
+        // 30 km on Earth, 200 on a moon like ours.
+        ring: width > 10.0 * turn,
+        ahead: 0.7 * slant.cos(),
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::gravity::EARTH;
 
     /// A ball of a width and heaviness, as a fall. `Make::mass` is half a
     /// ball's, so the width is given as that of the ball that weighs as
     /// much.
-    fn fall(ball: f64, origin: Origin, speed: f64, degrees: f64) -> Fall {
+    pub(crate) fn fall(ball: f64, origin: Origin, speed: f64, degrees: f64) -> Fall {
         let heavy = origin.heaviness();
         let mass = heavy * std::f64::consts::PI / 6.0 * ball.powi(3);
         let width = (mass / (0.5 * heavy * std::f64::consts::PI / 6.0)).cbrt();

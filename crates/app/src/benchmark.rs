@@ -20,12 +20,88 @@ pub const WARM_UP_SECONDS: f64 = 2.0;
 pub const RESULT_FILE: &str = "benchmark-results.txt";
 
 /// Name, and the share of the journey at which each part ends.
-pub const PARTS: [(&str, f64); 4] = [
+pub const PARTS: [(&str, f64); 5] = [
     ("Landing from 3000 km", 0.4),
     ("Car, 130 km/h", 0.7),
     ("Low jet, 1000 km/h", 1.0),
     ("Stormy sea, wind 20 m/s", f64::MAX),
+    ("Round an eruption: lava, ash, weather", f64::MAX),
 ];
+
+/// The part round an eruption. Like the sea's it starts somewhere else,
+/// after a pause to load; and at another time, when a volcano is erupting
+/// and, if the world has such a moment, a storm stands over it.
+pub const FIRE: usize = 4;
+/// Length of that part compared to the journey.
+pub const FIRE_SHARE: f64 = 0.35;
+/// How many times as fast as in truth the world's time runs round the
+/// eruption: at its true pace, as someone playing would stand there.
+pub const FIRE_SPEED: f64 = 1.0;
+
+/// An eruption to measure by: where its vent is, and the world's time, in
+/// seconds, at a moment while it runs. Of the eruptions to come on land
+/// the soonest that has a storm over it at some moment; failing that, the
+/// soonest, ten hours in. Nothing is made to happen that the world would
+/// not do by itself: the moment is chosen, not the weather.
+pub fn fire(world: &PlanetWorld) -> Option<(glam::DVec3, f64, bool)> {
+    const YEAR: f64 = 31_557_600.0;
+    let planet = &world.planet;
+    let mut coming: Vec<_> = planet
+        .flows()?
+        .coming
+        .iter()
+        .filter(|e| e.rate > 8.0 && e.lasts > 86_400.0)
+        .filter(|e| planet.ground(e.vent, 200.0).value > 100.0)
+        .collect();
+    coming.sort_by(|a, b| a.when.total_cmp(&b.when));
+    let stormy = coming.iter().take(120).find_map(|e| {
+        (1..=6).find_map(|k| {
+            let clock = e.when * YEAR + e.lasts * f64::from(k) / 7.0;
+            world
+                .weather
+                .storms(clock)
+                .iter()
+                .any(|s| {
+                    s.strength > 0.4
+                        && s.center.angle_between(e.vent) * planet.radius < 0.6 * s.radius
+                })
+                .then_some((e.vent, clock, true))
+        })
+    });
+    stormy.or_else(|| {
+        coming.first().map(|e| {
+            (
+                e.vent,
+                e.when * YEAR + 36_000.0_f64.min(0.5 * e.lasts),
+                false,
+            )
+        })
+    })
+}
+
+/// Round the vent of an eruption at walking height, looking at it, `t`
+/// seconds after the start: 260 m out, at 20 m/s.
+pub fn round_the_fire(world: &PlanetWorld, vent: glam::DVec3, t: f64) -> Camera {
+    let radius = world.planet.radius;
+    let there = LocalFrame::on_sphere(vent, radius);
+    let turn = 20.0 * t / 260.0;
+    let spot = (vent + (there.east * turn.cos() + there.north * turn.sin()) * (260.0 / radius))
+        .normalize();
+    let frame = LocalFrame::on_sphere(spot, radius);
+    let towards = vent - spot;
+    let yaw = towards
+        .dot(frame.east)
+        .atan2(towards.dot(frame.north))
+        .to_degrees();
+    let ground = world.true_height(spot);
+    Camera::new(
+        &frame,
+        frame.at(0.0, 0.0, ground.max(0.0) + 3.0),
+        yaw,
+        4.0,
+        0.0,
+    )
+}
 
 /// The part over the sea. It starts somewhere else, after a pause to load.
 pub const SEA: usize = 3;

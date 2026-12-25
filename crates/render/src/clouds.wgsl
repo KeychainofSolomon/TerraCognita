@@ -117,11 +117,28 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         let loose = (0.30 + 0.26 * puffs(up * 34.0 + f32(k) * 9.0 + g.heights.y * 40.0))
             * min(g.sun_counts.y, 1.3) * select(1.0, 0.45, g.fall.y == 1.0) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
         amount = max(amount, loose);
+        // Under a volcano's ash and gas the weather's clouds change, as has
+        // been measured (docs/research/ash-and-clouds.md): what it sends up
+        // gives a cloud many more and smaller drops, so cloud that is there
+        // is brighter, closes up and lasts; and after eruptions rich in ash
+        // there is more thin ice cloud high up, the ash being what ice forms on.
+        let ashen = ash_above(p - origin);
+        if (ashen > 0.0) {
+            if (s.stretch > 2.0) {
+                // The high veil: only below where the plume itself stands.
+                let stands = length(g.vent.xyz - g.center.xyz) - g.center.w + g.vent_more.z;
+                amount = max(amount, 0.5 * ashen * g.vent_more.w * step(s.height, stands));
+            } else {
+                amount = min(amount * (1.0 + 0.6 * ashen), 1.0);
+            }
+        }
         if (amount < 0.02) { continue; }
 
-        // Each sheet drifts at its own pace. Streaks run from west to east.
+        // Each sheet goes with the wind at its own height: the way that
+        // wind has carried it is summed frame by frame (`drifts`). Streaks
+        // run from west to east.
         let east = normalize(cross(vec3f(0.0, 1.0, 0.0), up) + vec3f(1.0e-4, 0.0, 0.0));
-        var q = p + east * (g.ticks.x * (6.0 + s.height * 0.002));
+        var q = p - g.drifts[select(k, 2 - k, falling)].xyz;
         q -= east * dot(q, east) * (1.0 - 1.0 / s.stretch);
         let slant = max(abs(dot(dir, up)), 0.03);
         let foot = t * g.misc.y * 2.0 / sqrt(slant);
@@ -152,7 +169,9 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         // By a low sun the told sky lays its warm colour over their bright sides.
         let hour = hour_of(dot(up, sun));
         let blush = g.look[11].rgb / weigh(g.look[11].rgb);
-        let sunlight = g.look[0].rgb * day.sun * daylight
+        // A plume that stands over the cloud takes its sun, as it takes the land's;
+        // and cloud with many small drops throws more of the light back.
+        let sunlight = g.look[0].rgb * day.sun * daylight * smoke_shade(p - origin) * (1.0 + 0.25 * ashen)
             * mix(vec3f(1.0), blush, 0.45 * g.look[8].w * (hour.y + 0.35 * hour.x));
         let skylight = told(day.sky * daylight, 0.75, dir, up);
         var color: vec3f;

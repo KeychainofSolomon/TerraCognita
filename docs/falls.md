@@ -133,6 +133,52 @@ Every link is numbers by formula. The same rock gives the same body, the same fa
 - **Tests** (18 new): shares add up and come out the same; crust carries what the ground table holds, and a great piece is nearly all stone; iron is iron; every colour is a colour; each grade has its faces and is a closed skin; a body is as wide as it is said to be, holds less than a ball, and every face looks outwards; the same number gives the same body; through the air it is crusted black; pieces are smaller and each its own; the four real falls above; size decides the fate and a moon without air takes every grain; a slow shallow fall leaves its stuff and a hard one turns it to vapour, and all of it is somewhere; crust strews rows of the ground table; a rock called down is a fall and is gone from the belt; rocks that fall of themselves arrive as found.
 - **Weak:** a body has one distance from its middle in each direction, so no holes and no overhangs. The shapes were looked at only in a quick picture made outside the engine, four great rocks, not through the engine's light or its filter. Small rocks, which should be more jagged, were not looked at. What a rock holds of rare things is set by hand. The rule for what stays solid in a blow rests on three found points for iron.
 
+## Joined with volcanism, and wired in
+
+The owner, 25 December 2026: "do the math on how an asteroid moves in flight, how it rotates, etc. its tail, you get it. the crater"; then "join it with volcanism", "wired in".
+
+**The join.** The branch `volcanism`, as it stood at 12:00 on the day (`17fe00d`), is taken into `falls`. It already held `main` 0.40.0. Four files clashed, each because both sides had added at the same place, and both sides were kept: `CHANGELOG.md`, `lib.rs`, `main.rs` (the options), `gravity.rs` (the list of rules and the test of Earth's numbers). Nothing of the volcanism line's was changed in the joining. **This branch is not the volcanism line's branch and nothing was pushed to that.** It keeps working on its own; `falls` will want it taken in again.
+
+### The flight (`falls/flight.rs`)
+
+The research is section 12. A fall is now a flight with a table of moments: at any second since it met the air, where it is, how high, how fast, how much of it is left, how brightly it shines, and how far it has turned. From that:
+
+| Asked of a flight | Gives |
+|---|---|
+| `at(seconds)` | That moment, read off the table without stepping |
+| `place(seconds, radius)` | Where the body is, in metres from the world's middle: for whoever draws it |
+| `turn(seconds)` | How it lies: its turning in space, and the air's spinning of a small body |
+| `brightest()` | When it shines brightest and how bright, as a rank |
+| `trail(seconds)` | The stretches of glowing air and smoke behind it, each with its width and how faded; it outlasts the body |
+| `flame` | The colour of its fire |
+| `Fall::onto(...)` | A fall aimed to strike a given place |
+
+### The hole (`falls/scars.rs`)
+
+`Crater::shape` is the crater as a figure: bowl, rim and blanket; for a wide one the flat floor, stepped walls, and a hill or a ring of hills; the blanket thrown ahead of a slanting fall. A world keeps the list of its craters (`Fallen`), each with its place, the way the body flew, and the moment it was dug.
+
+### Where it is wired into the world, and into volcanism's work
+
+| Wire | How | Where |
+|---|---|---|
+| **The ground** | The world's height adds the craters of every fall that has happened by the moment asked, as it adds each volcano's mountain and its lava. A crater is there from its fall on and not before, on every copy of the world, a moon's ground too | `terrain.rs`: `ground` is now the made ground (`made`, unchanged) plus `fallen.relief` |
+| **One clock** | Craters use the clock that lava uses (`set_years`) | `terrain.rs` |
+| **Ground that changes in play** | A crater says where the ground has changed, by the door running lava uses, once its fall has struck; the program makes that ground anew | `Fallen::take_changed`; `app/src/planet.rs`, in `lava()` |
+| **Heat** | The melt on a young crater's floor glows through the same `Planet::heat` that makes lava glow, and cools in days to centuries by how thick it lies | `terrain.rs`: `heat` |
+| **New rock, and what grows on it** | A crater and the thick of its blanket are new rock: `young_rock` says so, and the volcanism line's rule for plants returning to lava (`takes_root`) then holds for craters with no line of its own | `terrain.rs`: `young_rock` |
+| **A fall on a world** | `Planet::strike(fall, sky)`: reckons the whole fall by the world's own pull, reads off the ground whether it comes down on land or in water, and sets the crater | `terrain.rs` |
+| **An event in play** | The key **M**, or the button "A rock falls" in the panel beside the eclipses: one of the belt's unlisted rocks, 300 m, comes down 40 km east of the watcher. The note says what it is, in how many seconds it strikes, and how wide and deep the crater will be | `app`: `window.rs`, `panel.rs`, `planet.rs` (`bring_down`) |
+
+**Touched in the volcanism line's file, `terrain.rs`:** one field (`fallen`) set in both makers of a world; `ground` split in two as said; four lines at the top of `heat`, its old body now `heat_of_lava`; four lines in `young_rock`; new `fallen()` and `strike()`. Nothing else.
+
+**What it costs.** A world without craters, which is nearly every world nearly always, pays one read of a counter for each height asked. With craters, each one within reach of the place costs its figure twice. Not measured on the owner's card.
+
+**Not wired yet:** dust and smoke of a fall into the volcanism line's ash (`Volcanoes::ash`); the melt as a body of lava that runs (`running.rs`); a quake; the blast on plants; the sea's wave; the crater's own ground covers (glass, the strewn stuff). And nothing of the flight is drawn: when a rock is brought down in play, the sky shows nothing, and after the seconds told the ground has its crater.
+
+**Tests** (21 more): the flight runs down and forward and is the same whoever asks; Chelyabinsk's brightness and length; a pebble is a shooting star and a grazer takes its time; a slow body keeps more of itself; it flies a great circle the way it is headed; a great rock turns as in space and a small one is spun; the trail glows high, smokes lower and outlasts the body; the fire's colours; a bowl's figure; what is thrown out is about what was dug; a wide crater's floor, walls, hill and ring; a slanting fall throws ahead; a crater is on the world from its fall on and says where it changed; a young crater glows and is new ground; **a rock called down onto a whole world digs its ground**, with its floor as deep as told, a hill in its middle, heat, new rock, the changed ground reported, and a copy of the world showing the same.
+
+**Not checked, plainly:** none of this has been seen running. There is no graphics card here, so the program was built and its tests run, but the key, the button, the note and the ground being made anew round a crater were never watched. The first thing to do on the owner's machine is to press M and go and look.
+
 ## What this line is, and what it takes over
 
 | | |
@@ -234,6 +280,7 @@ Set before building, measured after (rule 9):
 
 ## Log
 
+- **25 December 2026, noon.** Committed and pushed at the owner's word. Then: the flight, the turning, the trail and the crater's figure; the branch `volcanism` taken in; craters wired into the world's ground, heat and new rock, and into the program by a key and a button. Research section 12. On the joined code: all 242 tests of the world generator pass (13 are set aside by their own lines, as before), and the program's 16; `cargo fmt` clean; `cargo clippy --locked --all-targets -- -D warnings` clean with the two rules of the newer compiler set aside, as below. Not run: the windowed self-test, the benchmarks, anything that needs a graphics card.
 - **25 December 2026, later still.** Built at the owner's word: what a rock holds, its body, the rules of a fall (F1), the door for an event, and `--fall`. Research section 11 written. All 186 tests of the world generator pass, 18 of them new. `cargo fmt` clean; `cargo clippy` clean with the same two older rules set aside as in the entry below. **Not checked:** the program's own tests and the windowed self-test; `fall.bat` on Windows; anything drawn by the engine. Nothing committed; nothing pushed.
 - **25 December 2026, later.** At the owner's word, this world's own sky was reckoned (research, section 10), from the engine's numbers by way of the almanac: 630 grains of rubble followed among the four moons. Built: the almanac and the list of the belt's great rocks. `cargo fmt` clean. All 168 tests of the world generator pass, the ten new ones among them, and the test that forbids a pull of one's own. `cargo clippy --locked --all-targets -- -D warnings` was run with a newer compiler than the project's (1.100 for 1.95): it stops on two rules that the older one does not have, in `descent/sea.rs`, `descent/evolve.rs` and `render/src/planet.rs`, none of them this line's; with those two rules set aside it is clean. **Not checked:** the program's own tests and the windowed self-test (no graphics card here); `almanac.bat` on Windows; the tools that reckoned section 10 are not in the repository. Nothing committed; nothing pushed.
 - **25 December 2026.** Read `working-together.md`, `game-plan.md`, `gravity.md`, `geology.md`, `astronomy.md`, `landforms-and-deep-time.md`, and the headers of the volcanism branch's new files. Research written. The rules of section 5 and 6 of the research were stepped outside the engine and tried against four falls; the numbers stand in the research. Not checked: listed at the research's end. Nothing built; nothing pushed.

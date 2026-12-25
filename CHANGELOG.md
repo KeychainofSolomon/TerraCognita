@@ -8,6 +8,80 @@ The owner gave a window one task: "simulate a real meteor shower/fall. also aste
 
 Touched outside its own files, each in a small place: `gravity.rs` (two rules: `air_thins`, `bowls_end`), `seed.rs` (`Falls = 15`), `lib.rs`, `app/src/main.rs` (two options), `app/src/planet.rs` (`SUN_AT_START` named).
 
+**Later on the day: joined with the branch `volcanism` and wired in**, at the owner's word. A fall is a flight with a table of moments (`falls/flight.rs`); a crater is a figure set on the ground (`falls/scars.rs`), added to the world's height in `terrain.rs` beside the volcanoes' mountains and their lava, on lava's clock, glowing through `Planet::heat`, new rock through `young_rock`, and reported as changed ground through the door running lava uses. The key M and a button in the panel bring a rock down. A world with no fall is the same world as before: `GENERATOR_VERSION` is still untouched. Not seen running: no graphics card where it was built. All of it in `docs/falls.md`, "Joined with volcanism, and wired in".
+## A plume that is part of the sky (planned 25 December 2026, on `volcanism`)
+
+The owner: "i'm noticing when volcanos smoke off they dont necessarily affect the sky near them? look into that", and, of what was then proposed: "these should all go into volcanism RN RN".
+
+**What was found on looking.** Much stands already: the cap of a great column and its tongue, smoke carried up to 250 km, noon turned to night under the cap, a dim brown day where ash falls. But the darkening is told "for the camera's place alone" (`day_at` in `air.wgsl`): land under the plume, seen from outside it, is as bright as any. A great column's cloud ends 1.2 cap-widths downwind. And the lumps of cloud slide east at a fixed pace, whatever the wind.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **One telling of the plume's parts** (`plume_parts`): its top, the wind there, the cap's and the tongue's middle, the veil carried off. The drawing reads it, and so does the shadow | `falling.wgsl` |
+| 2 | **The plume's shadow, place by place** (`smoke_shade`): how much of the sun's light the smoke over a place lets through, by the same rule by which it hides what lies behind it. Worked out from the parts' shapes, without their billows, so that it costs little. It goes into `cloud_light`, which land, sea, plants and mist already ask | `falling.wgsl`, `planet.wgsl` |
+| 3 | **A great column's cloud is carried on downwind as a veil**, as a small plume's is, for as far as the wind has had time to take it | `falling.wgsl` |
+| 4 | **Clouds drift with the wind** at the camera's place and at each sheet's own height: the way gone is summed frame by frame and told to the drawing, so a change of wind turns the clouds and does not throw them | `planet.wgsl` (one row more in what is told each frame), `clouds.wgsl`, `render/src/planet.rs`, `weather.rs`, `app/src/planet.rs` |
+
+**Stand-ins, named.** The shadow takes the ground as level about the volcano. Under the cap the camera's own darkening still dims all that is seen, far land in sunlight too. The clouds of the whole sky go with the wind where the camera stands. Ash does not thicken the weather's clouds nor bring rain. No rain shadow behind mountains: that changes where the biomes lie and is a step of its own.
+
+**Done when:** the lint check as the automatic build runs it, the tests and the self-test pass on fresh logs; an eruption by day is drawn from outside its shadow and looked at.
+
+### Added while it was being made: what ash does to the weather's clouds
+
+The owner: "so in that case shouldn't you look into doing thickening of weather's clouds from ash in this step too". Looked into the same hour; what was read, and what is only reckoned, stands in `docs/research/ash-and-clouds.md`. What was read says other than "ash brings rain": cloud under the plume has many more and smaller drops, so it is brighter, closes up and lasts, and **less** rain falls from it; and after eruptions rich in ash there is more thin ice cloud high up.
+
+| # | Change | Where |
+|---|---|---|
+| 5 | How much of a volcano's ash and gas hangs over a place (`ash_above`), from the same telling of the plume's parts | `falling.wgsl` |
+| 6 | Under it the two lower sheets hold more cloud and are brighter in the sun; the high sheet holds a veil where ash hangs. And the plume's shadow falls on the clouds as on the land | `clouds.wgsl` |
+
+### As made, and what was checked
+
+Made as planned. The shadow and the ash over a place are one reckoning (`smoke_between`), asked once towards the sun and once straight up.
+
+- The lint check as the automatic build runs it: clean. The drawing crate's tests (with a new one that holds the sheets' heights told to the app and those drawn together): passed. The app tests, a graphics card required: all passed. The self-test: finished. The world tests were not run: nothing of the world crate was touched.
+- Drawn and looked at: a column of 14.3 km a day into its eruption, by day, from the sea 43 km off and from 14 km up, under a clear sky and under the weather as it comes. The same views were drawn with the shadow switched off and set beside them: with it, the land beside the cap lies visibly darker (16,000 to 30,000 of 290,000 pixels darker by more than a twenty-fifth of full brightness in the views from above and from the far side), and cloud under the cap is dark.
+- **Not seen:** the clouds' drift (pictures are drawn without frames passing, so the way stays nought: it has not been seen to move at all, nor turn with the wind); the veil carried on from a great column, by itself; the changed clouds set against unchanged ones; a small plume's shadow; any of it on the owner's machine. Nothing was measured for speed: each pixel of land, plant and cloud now asks for the shadow while a volcano smokes within reach.
+- **Found and left, for its owner:** the height of a column (`Mount::column`) is Earth's rule and does not answer the world's pull. A note stands in `docs/working-together.md`.
+
+## Lightning in a volcano's column (planned 25 December 2026, on the branch `volcanic-lightning`)
+
+The owner, after 0.40.0 had made a flash run between any two points: "plug it in". The column is the volcanism line's and is not in `main`, so this is built on a branch of its own, made from `volcanism` (at b4444ef) with `main` (0.40.0) joined in; two clashes in code, each side kept. Not pushed into `volcanism`: that window takes it in. Research: `docs/research/volcanic-lightning.md`.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | The column's rise, its foot and its bow lifted out of `smoke` into `plume_rises`, `plume_foot`, `plume_knots` and `plume_at`; `smoke` reads them and draws as before | `falling.wgsl` |
+| 2 | `vent_strike`: 26 flashes of the column, by the dice and clock that storms' flashes have. Twelve near the vent: 60 m to 3 km long, in the lowest third, the more the more ash and the higher the column; a quarter end on the ground beside the crater. Twelve of the column: long, in its upper part, by the share of the freezing zone inside the column (`ice_share`, which `ice_zone` now reads too). Two of sparks: a flicker at the column's foot, no bolt, for jets rich in ash that rise faster than 55 m/s | the same |
+| 3 | A bolt is hidden by the ash before it: by how deep in the column it lies as seen from the eye (`Strike::clear`). The glow is hidden by half as much | `vs_bolt` |
+| 4 | A column's bolts are not dimmed as by rain between; the glow and what lies within the cloud take their size from the bolt's | `vs_bolt` |
+| 5 | Drawn whenever a volcano smokes, not only when something falls; 134 flashes for 108 | `render/src/planet.rs` |
+
+Stand-ins: sparks belong to the first seconds of each blast, and the engine has no blasts yet, so they come in bursts while the jet is fast. The warmth at the volcano is that at the camera, set right for height. A bolt to the ground ends at the height of the crater's floor.
+
+Done when: clippy, the tests and the self-test pass on fresh logs; an erupting volcano has been drawn by night and by day and looked at; a volcano that only steams shows no lightning.
+
+### Asked for while it was being made: the light of a flash lights what lies around it
+
+The owner, on seeing the first pictures, in which a column's flash was a painted disc of white: "make the glow a natural lighting element to illuminate the environment when it goes down, like lightning does!"
+
+Before, the light of all flashes was one number for the whole picture, by how far each flash is from the camera. Now (`flash_on` in `falling.wgsl`) the three strongest flashes light each pixel by how far what it shows lies from the flash, by the same falling-off as before (`flash_falls`); the lesser ones are summed as before. This holds for a storm's flashes and a column's alike: there is one rule. A column's flashes have no painted disc any more; the smoke, the cone and the land about them are lit instead.
+
+Stand-ins, named: the pass has not the picture's depth to hand, so land is taken as level at the height it has under the camera, and sky as whatever hangs nearest the flash on that line of sight. Nothing throws a shadow in this light: a mountain's far side is lit as its near side.
+
+### As made, and what was checked
+
+Made as planned, in `falling.wgsl` (`plume_at`, `vent_strike`, `flash`) and one condition in `render/src/planet.rs` (134 flashes, drawn whenever a column of ash stands, from any height).
+
+- The lint check passed for everything of this change; one line of the volcanism line's own failed it then, and that line has since been mended by its owner.
+- World tests: 193 and 5 passed. App tests: all passed, on a graphics card required. Self-test: finished.
+- Drawn and looked at: a volcano of stiff pale melt, column 12.4 km, by night, from near and from 20 km. Bolts stand in and beside the lower column; the smoke, the cone and nearby cloud light up with each and the plain far off stays dark.
+- **Not seen:** a bolt of the high column (none fell in the 26 moments drawn), the sparks at the vent by themselves, any of it by day while erupting (the day picture fell after the eruption's end: steam, and no lightning, as it should be), and none of it in motion. Nothing was measured for speed.
+- The brightest flashes turn the smoke next to them plain white. Whether that is too much is for the eye, in motion.
+
+### Joined into `volcanism`, at the owner's word ("merge it in with volcanism")
+
+The volcanism line had meanwhile joined main 0.40.0 itself and gone eight commits on. Two files clashed (this page, and the condition in `render/src/planet.rs` for when bolts are drawn); both settled by taking the newer text. The results of the checks on the joined code stand in the message of the commit that joins them.
+
 ## A flash between any two points (planned 25 December 2026, for 0.40.0)
 
 The owner, on the research into lightning in a volcano's column (`docs/research/volcanic-lightning.md`) and the offer to make the planetary line's part of it first: "good calls!", "and yes, start on it now."
@@ -30,6 +104,914 @@ For the volcanism line, what is there to use: give a `Strike` its `head` and its
 
 Not done, and not checked: no flash that is not a storm's exists yet, so a path that runs sideways or upward was never drawn; that it works rests on the formula. A bolt's width on the screen does not go with its length. 108 is still the number of bolts drawn; a column's flashes need their own count.
 
+
+## Liquids as bodies that flow, and lava as the first of them
+
+By the volcanism line. No version is raised. The research: `docs/research/lava-as-a-liquid.md`.
+
+The owner on 25 December 2026, of the lava that runs along a path laid out beforehand: "is it a liquid rn?"; "the liquid lava physics would cause it to then 'cool' in its motion… it would look really organic i think, and go with the idea of lava folding"; and, before anything was built: "remember the physics plug-in. look at the gravity tool made for this exact purpose".
+
+**What was found on looking.** Two things already stand ready, and the first plan (a grid for lava alone, with its own numbers) would have walked past both:
+
+- `liquid.rs` (the planetary line's): every liquid as one row of one table, and its own words, "Not yet: a liquid as a body that fills a hollow to a level, with a depth and a shore… The table is made so that only the body has to be added." `docs/roadmap.md` names liquids as bodies as the next step for the sea, lakes, creeks, acid and tar.
+- `gravity.rs` and `docs/gravity.md`: a liquid moves by the pull and by nothing else, so its rules belong on the one page, and the tool (`--example pull`) shows what they give on a light and a heavy world.
+
+**So what is built is the body, once, for every liquid.** Lava is the first to use it because it is the one asked for; water, mud and tar use the same body with their own row.
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | Three rules of gravity, by the five steps of `docs/gravity.md`: how fast a sheet of thick liquid creeps down a slope (in proportion to the pull); how fast a thin one rushes (the square root); how deep a liquid with a strength must stand before it moves (in inverse proportion). Listed for the tool, tested on Earth, a light world and a heavy one | `gravity.rs` |
+| 2 | **The body**: a grid of cells over a piece of ground. Each cell holds the ground's height, how deep the liquid stands, how hot it is, and how much has set to stone. Liquid moves between neighbours by the height of its surface, at the speed the rules of gravity give for its row of the table; it takes a `Pull` and a row, and no number of its own for either | new `flowing.rs` |
+| 3 | **Heat, for a liquid that sets** (lava; later water to ice): it loses heat from its surface by glowing, faster where it moves fast enough to keep tearing its skin; its thickness and strength follow from its heat; what cools to its setting point becomes ground in that cell | `flowing.rs` |
+| 4 | **The ladder of forms** (research, section 3): from a cell's depth, speed and the time its skin takes, which of river, ropes, torn plates, toes or clinker its surface is | `flowing.rs` |
+| 5 | Lava as a row of the liquids' kind, by its silica. Kept in `flowing.rs`, not added to the table in `liquid.rs`, which is the planetary line's and whose length the drawing code knows; handed to that line to take in | `flowing.rs` |
+
+**Not in this step:** laying the grid over a live eruption in the running world, drawing it, and giving the set stone back to the ground for good (L1's second half, L5). The paths laid out beforehand stay until then.
+
+**How to tell that it worked:** what is poured in is all there afterwards, as liquid or as stone; water poured into a hollow comes to rest level; lava poured on a slope runs downhill, goes round a wall, and stops because it cooled; fed faster it runs further; under a third of the pull the same lava lies thicker and runs slower; the tool prints the new rules; the four guarding tests of gravity pass; `flowing.rs` writes no pull.
+
+**Result (25 December 2026).** Built as planned; nothing of it is in the running world yet.
+
+- The tool now prints, for Earth, Mars, our moon and twice Earth: runny lava two metres deep on a slope of one in ten runs at 3.40, 1.29, 0.56 and 6.80 m/s; stiff lava with a strength of 100 kPa stops on it 42, 112, 257 and 21 m deep; a metre of water on one in a hundred runs at 3.13, 1.93, 1.27 and 4.43 m/s.
+- On a slope of one in ten, in cells of 20 m, fed for two hours and left a day:
+
+  | Lava | Fed, m³/s | Ran | Lies, mean | At most |
+  |---|---|---|---|---|
+  | Runny (silica 50) | 5 | 780 m | 0.7 m | 1.5 m |
+  | Runny | 20 | 1,340 m | 0.9 m | 2.3 m |
+  | Runny | 40 | 1,800 m, to the edge of the ground | 1.1 m | 2.7 m |
+  | Middling (60) | 20 | 520 m | 1.9 m | 2.8 m |
+  | Stiff (68) | 20 | 140 m | 5.9 m | 10.3 m |
+  | Middling, under Mars's pull | 20 | 320 m | 3.3 m | 4.6 m |
+
+- Eight tests of the body and the tests of gravity pass, the four that guard it among them. Water poured on the side of a bowl comes to rest in its middle, level to two centimetres.
+
+**Not right, or not known:**
+
+- Three numbers are stand-ins and say so where they stand: how long bare lava takes to skin (a minute), the drag of a bed on a tumbling liquid, and the steps between the forms, which are those of wax under water.
+- Runny lava lies about a metre thick. Real sheets of it swell to several metres afterwards, by lava pushed in under a set roof; that is step L4 and is not in.
+- The stiff and middling lava was still liquid after a day. That is true of thick lava, but it means "stone" here is so far only what cooled through.
+- A liquid has no momentum of its own: no waves, no running up a bank. For water this will show.
+- The cost in the running world is not measured. A step over 9,216 cells takes about 0.1 ms here.
+- **For the planetary line:** `Matter::lava` builds a row of the liquids' kind outside the table in `liquid.rs`, and `Matter` carries a density beside the row. Both belong in the table when that line takes them. The three rules on the page of gravity are new and were not asked of that line first.
+
+### Next under it: a roof of set skin, and sheets that swell
+
+The owner on 25 December 2026: "continue work on the underlying systems for it then"; and "remember the lava pattern/flow images i sent you. look up the science behind that, including their spread, and so on" (looked up: `lava-as-a-liquid.md`, section 7).
+
+**What is wrong:** a cell of lava is all liquid until all of it has cooled through. So nothing swells, nothing bursts, lava under its own skin loses heat as if it had none (by a made-up share), and runny lava lies a metre thick where real sheets end at one to five.
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | Each cell has a **roof**: metres of set skin lying on its liquid. It grows by the measured law (0.0779 m × √hours) on the share of the surface that is not being torn. The made-up share of heat lost under a skin goes; lava under a roof keeps its heat | `flowing.rs` |
+| 2 | Liquid moves under a roof, a quarter as fast (it drags on the roof as on the floor), and **lifts the roof** of the cell it enters: the sheet swells | `flowing.rs` |
+| 3 | **Break-outs**: from under a roof onto bare ground lava passes only when its push beats the roof's strength. The push is weight, so it is a rule of gravity: `Pull::presses` | `gravity.rs`, `flowing.rs` |
+
+**How to tell that it worked:** on gentle ground runny lava arrives some 20 to 30 cm thick and stands near a metre or more an hour or two later; it reaches further than without a roof for the same feed; what is poured is still all there; under a lighter pull it swells thicker before it bursts.
+
+**Result (25 December 2026).** Built as planned. Still only in tests and on a map drawn from above; not in the running world.
+
+- Fed 5 m³/s onto ground falling one in a hundred, 60 m from the vent: the lava lies 0.53 m thick two and a half minutes after it arrives, 1.45 m after an hour, 1.75 m after two. Seen on Hawaii: 0.2 to 0.3 m on arrival, a metre after one to two hours. Under Mars's pull: 0.47, 1.73 and 2.11 m.
+- On the map over rough ground the lava now keeps to a valley, sends off a side arm, parts at its front, and is dark under its roof with fire only at the vent and at the small places where it is breaking out. The first map was one bright tongue.
+- Ten tests of the body pass, and those of gravity. The tool prints the new rule: a metre of lava presses with 25.5 kPa on Earth, 9.7 on Mars, 4.2 on our moon.
+
+**Not right, or not known:**
+
+- **It does not reach further under a roof, but less far:** 1,140 m against 1,340 m before, from the vent, for 20 m³/s over two hours. The roof keeps the heat in, as it should, but lava under it is slowed and held back. Real roofed lava outruns open lava over days of steady feed, which was not tried.
+- It arrives about twice as thick as seen. A cell is 10 m; the real front is a film of toes far smaller.
+- A roof never breaks again once it has formed, and a river fast enough to stay open grows none. Plates carried along and jammed are not in.
+- The roof's strength (30 kPa when thick) is a stand-in. With it, pulses come at whatever the cells give, not at the four minutes that were measured.
+- A day after the feed stops, most of the lava under a roof is still liquid.
+
+### Set right after the first look at the roof
+
+The owner on 25 December 2026, of the list of what was not right: "adjust for these then".
+
+Written before building.
+
+| # | What was wrong | What changes |
+|---|---|---|
+| 1 | The roof's strength was a made-up number | It is taken from two things measured on Hawaii. A lobe's edge gives way about every four minutes, when its skin is 2 cm thick by the measured law, to lava a fifth of a metre deep. A sheet stands a metre thick after one to two hours, when its skin is 8 to 11 cm. Both give the same: a roof withstands some **250 kPa for each metre of its thickness**. So the strength goes with the roof, with no upper end |
+| 2 | A roof never broke again | Where the lava under a roof runs fast enough to be a river, the roof is torn up and carried: it goes back into the liquid and cools it |
+| 3 | Roofed lava was not shown to reach further | Tried as it happens: a small feed held for two days, with a roof and without. A body can be told to grow no roof, for comparing |
+| 4 | Lava arrived twice as thick as seen | Tried with cells half the size, to learn whether the cells make it so |
+| 5 | Two distances in the last result were measured from the edge of the test ground, not from the vent | Corrected there: 1,140 m against 1,340 m |
+
+**How to tell that it worked:** a roof four minutes old holds back a fifth of a metre of lava on Earth and not a third; the sheet on gentle ground still stands near a metre after an hour or two; a slow feed over two days reaches further with a roof than without; what is poured is all there.
+
+**Result (25 December 2026).**
+
+- **The roof's strength** is now the measured one, and a test holds it to both observations. The sheet on gentle ground swells as before: 1.45 m after an hour, 1.75 m after two (Mars: 1.78 and 2.21 m).
+- **A slow feed held for two days** (2 m³/s, slope one in twenty): with a roof the lava reaches **860 m** from its vent, growing none **300 m**. So the roof does carry lava further, as it does in the world; over two hours of a strong feed it does not, which stands.
+- **The thick arrival was mostly the measuring.** Half a minute after the lava reaches a spot it lies 5 cm thick there, five minutes after 0.5 m; the 20 to 30 cm that were seen lie between. Cells of 5 m give the same as cells of 10 m (0.05, 1.58 and 1.89 m), so the cells do not make it.
+- A river now tears up the roof over it.
+- Thirteen tests of the body and the tests of gravity pass.
+
+**Still not right:** the body has no front as such, only a film that thickens, so "how thick it arrives" has no one answer. Plates of skin that float down and jam into a roof are not in; a roof forms only on lava slow enough to skin. The four-minute pulse is in the roof's strength but was not looked for in a run: a cell is far larger than a toe. A day after the feed stops most roofed lava is still liquid, which is true to thick lava and is left so.
+
+### The liquid in the running world
+
+The owner on 25 December 2026: "add the liquid already jeez".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | The eruptions to come no longer have paths laid out beforehand. Each is kept as what it is: where, when, how much a second, for how long, of what melt | `flows.rs` |
+| 2 | **A body of lava for each eruption that has begun**, 10 km across in cells of 40 m, over the ground as it stands there, fed at a vent just outside the crater's rim. It is stepped from the eruption's first moment to the world's time, in steps of ten seconds, on a thread of its own, so the same moment always shows the same lava. An eruption passed over while time ran fast is worked through to two days after its end | new `running.rs`; a thread in the app |
+| 3 | The ground reads the body: its height has the lava on it, its rock is fresh there, nothing grows under it, and its heat lights it by the glow already built. Ground near it is asked for anew as it changes, as before | `terrain.rs`, `app/planet.rs` |
+| 4 | The clippy warning left in the last commit is mended | `flowing.rs` |
+
+**Not in it:** lava leaving its 10 km; its vent anywhere but one spot by the crater; the forms (ropes, toes) drawn; the stone kept once the program is closed other than by working the eruption through again.
+
+**How to tell that it worked:** in a world moved to the middle of an eruption there is lava on the mountain that was not laid by a path, higher than the ground before, hot where it is open; later there is more of it; all tests and the self-test pass.
+
+**Result (25 December 2026).** The liquid is in the world.
+
+- Seed 1, an eruption of runny lava (silica 48) of 60 m³/s lasting nine days, looked at 13.8 hours in, at night, from the ground and from 3 m: lava lies on 373 cells (0.6 km²), reaches 1.4 km from its vent, and is a dark field with fire where it is open or breaking out. Stepping those 13.8 hours took 5.4 s on one thread here.
+- **Changed from the plan:** only eruptions within 150 km of whoever watches are run. The first try stepped every eruption of the world that had begun, and did not come back.
+- Lava welling up at a vent breaks the skin over it.
+
+**Not right:**
+
+- **Not seen moving, and not by day.** Stills only, again.
+- **The fire is in blots the size of a cell** (40 m), spread evenly between cells: no ropes, toes or plates are drawn, and no river showed at this moment though 60 m³/s should keep one open near the vent.
+- **36 m thick at its thickest**: it has filled some hollow by the vent. Not looked into.
+- Nothing is kept: leave and come back, and the eruption is stepped again from its start. An eruption of a month costs minutes of one thread.
+- The ground now asks the running lava at every height it gives. What that costs was not measured.
+- The full run of tests and the self-test were not yet done when this was written.
+
+### The direction, in the owner's words
+
+The owner on 25 December 2026: "remember its spread! and keep pyroclastic flow in mind too"; "oh yeah, also, lava fountaining! it's made of the same material as the flow" (with a picture: a fountain out of a cone of its own spatter, feeding a stream that widens into a sheet of plates); "are you starting to see the design. this is making it so terrain can be liquefied under the right circumstances. making it easy for us to 'melt' the world to a primordial slate and start from there"; "you wouldnt be walking on the primordial world, it's pointless. but from a zoomed out view, for sure, because i want to see the tectonic drift and cooling of the world".
+
+So, written down to be built toward, none of it built:
+
+| What | How it joins what is there |
+|---|---|
+| **Stone and liquid are one stuff in two states.** Liquid sets to stone (built). Stone melts to liquid when hot enough | The same rule run the other way, in the same cell. Needs the set stone to be kept as ground for good, which is also what "malleable terrain with real densities" asked |
+| **The fountain is the flow's own lava** | What the fountain throws up and what falls back is what the body is fed with; what lands half set builds the cone round the vent |
+| **Glowing avalanches** | The same body with another row: hot, light and fast. Needs the body to carry momentum, which it does not |
+| **The world melted to its first state, seen from far off**, cooling, skinning over, its plates drifting | The same rules on cells far coarser than a walk needs, as part of making the world and of watching it made; not walked on |
+
+### Three looks of lava, and one number that moves between them
+
+The owner on 25 December 2026: "look into a dynamic lava pattern, one for when it's superhot, one for when it's got some rock crust on it, and then one where it's (nearly) cooled. a system to transition between them based on temperatures, on the code back end. no gen ai, just back end code as usual".
+
+Written before building. Everything is reckoned; no picture is stored or made by a model.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **One number for the state of a spot of lava, from its temperatures**, 1 to 0. Open lava: 0.80 to 1 by how far it is above setting. Lava under a skin: 0.80 down to 0.45 as the skin thickens. Set stone: 0.45 down to 0 as it loses its warmth, over days, the longer the thicker it lies | `flowing.rs` (`Body::state`); handed on by `running.rs` |
+| 2 | **Superhot** (above about 0.85): all fire, yellow to orange by its heat, with brighter and duller streaks that move, and the first dark flecks of skin as it falls toward 0.8 | `falling.wgsl` |
+| 3 | **Crusted** (0.45 to 0.8): dark skin in plates, large ones broken into smaller, with fire in the seams. The seams are wide and yellow-orange when hot, narrow and red when cooler; the plates drift while the lava under them is hot. Ropes on the skin | `falling.wgsl` |
+| 4 | **Nearly cold** (below about 0.4): the rock's own colour with its ropes; the last seams dull red, then dark | `falling.wgsl` |
+| 5 | The colour of fire by heat is one rule for all three (dull red, orange, yellow), and so is the plate pattern, so that one look turns into the next without a jump | `falling.wgsl` |
+
+The pattern is a rule of a spot's state and place, and does not care what surface it is drawn on: it serves the lava laid into the ground today and the lava drawn as a surface of its own later.
+
+**How to tell that it worked:** in one picture of a running flow all three looks show, each where it belongs: fire at the vent and in break-outs, plates with seams round them, dark rock at the old edges; by day and by night.
+
+### The looks of lava made thick
+
+The owner on 25 December 2026: "also make the magma flow texture a bit better too, while we're at it ok? like the pattern used on the code back-end. it doesn't feel viscous enough".
+
+**What was wrong:** the pattern was round blots that slid sideways at one speed, the same in every direction, with ropes all lying one way whatever the ground did.
+
+**What changes** (`falling.wgsl`, `lava_glow`): the pattern is told which way is downhill, from the ground's own normal, and takes that for the way the lava runs. Everything is drawn out four times along it; bent into swirls by a slow waviness; the fire slides downhill in bands; plates are long and creep downhill; ropes lie across the flow in two sets, one five times as close as the other, and bow. On level ground, where there is no one way, it falls back to having none.
+
+**How to tell:** in pictures the fire and plates run with the slope, and the ropes lie across it.
+
+**Result, and a seam (25 December 2026).** Pictures by night and by early day, 14 m from open lava from the ground and from 3 m: the open lava is a bright pool with bands drawn out along it, the skinned lava is dark with ropes and has fire in long seams, and nothing grows on the field.
+
+The owner, of a picture looking up a crest: "also i'm noticing a texture seam here". It was there: a straight line up the crest where the pattern on one side did not meet the pattern on the other. The pattern was laid along the way downhill, and that turns right about at a crest. **Mended:** the pattern is laid twice, along two level directions that never change, and mixed by how much of the flow goes along each; turned right about, the mix is the same. Also: open lava a third less bright (it was white), and ropes in patches and half as wide (they lay everywhere in even stripes, like the grain of wood).
+
+**Seen after mending (day, same place):** the line up the crest is gone. Ropes now lie in patches of fine lines with plain skin between. **New fault:** where the lava runs aslant to both fixed directions, the two layings show through each other as straight bands that cross, most plainly on the open fire. On the crest the skin is now nearly plain, with few seams of fire.
+
+**Not right:** what slides and creeps still changes its way at a crest, so bands of open fire running off both sides of one will part there. Pictures of the mended pattern were not yet taken when this was written.
+
+### Lava near the watcher as pieces, and a test of what they cost
+
+The owner on 25 December 2026, shown a draft of the three levels drawn from how others simulate lava ("look how they did it, then you yourself visual draft how its supposed to work for us"): "yes we need to bench this asap".
+
+**How others do it** (read the same day): one layer of pieces that each carry how thick the lava stands there, moved by the slope of the lava's surface, with the pull of thick lava on its neighbours got by smoothing their speeds (https://diglib.eg.org/bitstream/handle/10.2312/sca20241172/sca20241172.pdf: ten thousand pieces at over a hundred pictures a second on a strong card; no cooling). And pieces for the motion with an island of crust on each, shaped by its heat, for the surface (https://evasion.inrialpes.fr/~Fabrice.Neyret/Lave/index-eng.html).
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **Pieces**: each has a place, an amount of lava, its heat and its skin. How thick lava stands at a piece is summed from its neighbours; it moves down the slope of the lava's surface at the speed the rules of gravity give for its heat; its speed is evened with its neighbours'; it cools and skins by the rules the cells use. On the processor, on all its threads; no drawing | new `pieces.rs` |
+| 2 | **A test to run on the owner's machine**, `--lava-test`: steps ten thousand to a million pieces and one body of cells, and writes how long a step takes and how many steps a second that is, to `lava-test.txt` beside the program | new `app/lava_test.rs`, `main.rs` |
+
+**What the test answers:** how many pieces this machine can step in the time of one picture, on the processor alone. If that is far short of what 150 m needs, the pieces go to the graphics card, which is the larger build.
+
+**Not in it:** pieces of different sizes by distance; the handing over between cells and pieces; crust islands; anything drawn; the graphics card.
+
+**How to tell that it worked:** what is put in as lava is all there afterwards; pieces on a slope run downhill and slow as they cool; the test finishes and its file holds a row for each count.
+
+**Result (25 December 2026).** Built as planned; three tests of the pieces pass (a pad of lava stands as thick as it was poured; pieces run downhill, keep their lava and slow as they cool; one thread and several give the same). The download for Windows gains `Lava test.bat`, which runs the test and opens its result.
+
+On the machine this is built on, which has two threads and is no measure of the owner's:
+
+| Pieces | Sheet covers | A step, both threads | Steps a second |
+|---|---|---|---|
+| 10,000 | 33 m² | 4.8 ms | 210 |
+| 50,000 | 167 m² | 23 ms | 43 |
+| 200,000 | 667 m² | 89 ms | 11 |
+| 500,000 | 1,667 m² | 189 ms | 5 |
+| 1,000,000 | 3,333 m² | 318 ms | 3 |
+
+A step of the cells (65,536 of them, one eruption) takes 0.9 ms on one thread, so a day of an eruption is worked through in 8 s.
+
+**What it says so far:** here about 50,000 pieces fit in one picture, and some 300,000 if lava is stepped ten times a second, which its slowness allows. The 1.7 million reckoned for 150 m at its worst do not fit on a processor like this one; what the owner's does is what the test is for.
+
+**Not right:** the pieces have no lava over lava, so nothing folds yet; their thickness at the edge of a sheet is too small, since half the neighbours are missing there; not compared with the cells for the same lava.
+
+### A benchmark for what is new
+
+The owner on 25 December 2026, having run the lava test on his machine (12 threads: 170,000 pieces in the time of one picture, a million at ten steps a second; a step of the cells 0.8 ms) and learned that nothing yet measured what lava costs to draw: "i want benchmarks for the new things in our build rn!"
+
+Written before building.
+
+`--lava-benchmark`, run by `Lava benchmark.bat` in the download, writes `lava-benchmark.txt`. For each graphics system the machine has:
+
+| What | How |
+|---|---|
+| What drawing lava costs | Three views of one eruption ten hours in (3 m up beside its open lava; on the ground before its front; 300 m above its field), each timed before the eruption and with the lava there |
+| What stepping the lava costs in the world | How long the ten hours took to work through |
+| What making the ground anew costs | How long the ground near the lava takes to be ready after it has changed |
+
+And once, the lava test as before: the cells, and ten thousand to a million pieces.
+
+**Not in it:** lava seen moving in a window; pieces drawn; anything that does not exist yet.
+
+**How to tell that it worked:** the file holds every row, here and in the build for Windows.
+
+**Result (25 December 2026).** Built as planned. On the machine this is built on, which has no graphics card and draws by reckoning, one graphics system's part ran through all its measurements in about 35 minutes; its figures say nothing of a real card and are not kept here. The file is saved after each part, so a part that fails loses nothing measured before it. The download's `Lava test.bat` is now `Lava benchmark.bat`, and its result holds the lava test as well.
+
+**Not checked here:** the finished file was not read on this machine, since the second graphics system's part would have taken as long again; Direct3D 12 does not exist here, and what was run under its name was the same drawing by reckoning.
+
+### The benchmark in the game goes round an eruption
+
+The owner on 25 December 2026, given a benchmark of lava that draws without a window: "no in game benchmark?"; "i just want a benchmark that has both weather effects and lava. eruption. etc. that way we know if it lags or not. just benchmark the game but with forced event triggers".
+
+Written before building.
+
+The benchmark started from the panel ("Run benchmark") gains a fifth part after the stormy sea: **round an eruption**. The world's time is set to a moment while a volcano on land erupts, and of such moments one at which a storm stands over it, if the world has one among its first 120 eruptions to come (the log says which was found). The camera goes round the vent 260 m out at walking height, looking at it, for a third as long as the journey, in the real window, with everything on: the column and its ash, the lava as it lies at that moment, the weather, lightning, plants. Nothing is made to happen that the world would not do by itself; the moment is chosen. Measuring starts once the ground is ready and the lava has been worked through to its moment.
+
+**Time runs there (25 December 2026).** As first built, the world's time stood still round the eruption, as in the benchmark's other parts. The owner: "let time run duh, how else are we testing for whether you lag during eruptions?????" It was first made to run at 120 times its true pace; the owner: "just regular speed eruption". So it runs at its true pace while that part is measured, as for someone playing who stands there: the lava is stepped once in ten seconds and the ground under it made anew when it has moved.
+
+**A fault found on the way:** setting the world's time forgot when the ground near lava was last asked for, and the time is set with every picture. So near any lava that was running or still cooling, that ground was asked for anew with every picture, for as long as one stood there. Now only a leap in time of over ten minutes forgets it (`PlanetWorld::set_clock`). This was in the branch since lava first ran; it was not seen because nothing had been watched in a window.
+
+**Not in it:** a storm is not sure even where one is found, since rain falls only in parts of it; lava is not seen moving in so short a time; one thing at a time is not left out here as it is after the journey.
+
+**How to tell that it worked:** the result file has a row "Round an eruption: lava, ash, weather" with pictures a second for each graphics system.
+
+### The world from its molten start: which story of the first plates
+
+Asked by the owner on 25 December 2026 ("how close are we to our step, primal reversion?"; and, told that a free run would make its own plates and a steered one would land on today's: "that's fine. continental break should be organic, not predetermined! find a theory you think is fun and run with that"). Nothing of it is built. Looked up the same day; how Earth's plates began is not settled, and this is one story among several.
+
+**Chosen: a world that cools through its volcanoes, until rising heat breaks its lid.**
+
+1. **A sea of melt skins over.** The skin thickens with the square root of time, as the roof of a lava flow does here.
+2. **The pipes.** For a long age the world loses its heat as Io does now: melt comes up through narrow pipes and floods the surface, layer on layer; the older layers are pressed down, and the lid grows thick, cold and strong, one piece all round the world. (Read today: https://mantleplumes.awh.durham.ac.uk/WebDocuments/Moore2013.pdf ; https://ntrs.nasa.gov/api/citations/20140012797/downloads/20140012797.pdf)
+3. **The break.** As the heat within runs down, the floods fail. Then a great upwelling of hot rock under the lid weakens and thins it with its own melt, the lid there is heavy enough to sink, and it tears and goes down round the upwelling: the first place where lid sinks, with no plates needed beforehand. (Read today: https://doi.org/10.1038/nature15752 ; https://www.nature.com/articles/s43017-020-0031-4/email/correspondent/c1/new)
+4. **Plates.** Each such break spreads; the pieces between the breaks move as wholes. Where they are, and how many, is whatever the upwellings made of that world.
+
+**Why this one:** every step is something this engine already has a rule for or is building: skins that thicken, lava laid on lava, a roof that bursts where what pushes from below beats its strength. And it is the story in which volcanoes make the world.
+
+**What it needs** that is not there: the body laid round a globe in coarse cells; a rule for how a deep sea of melt and the rock under a lid churn, which is not how a thin sheet runs downhill; stone that melts; a far view with time run fast; and, for the world that is walked on to be the one that cooled, a change at the heart of how worlds are made, which is the planetary line's and the owner's to decide.
+
+**The crossing bands (25 December 2026, with the owner away: "keep on it, work on lava until a satisfying result's been reached, including secondary adjacently linked systems to it").** The two layings were mixed evenly by the flow's direction, so wherever lava ran aslant both showed. Now one or the other shows, and both only where the flow runs nearly midway between them. Turned right about at a crest the choice is still the same, so the mend of the seam stands.
+
+### What stands on lava
+
+A linked system, built with the owner away. He had asked: "couldn't you in theory make it so if a creature crosses the lava stream even where there arent marbles at play is still injured / dies?" It was answered yes, with the note that nothing asked the lava yet. Now something can.
+
+Written before building.
+
+- `Live::underfoot` (`running.rs`): for a mass standing on so many square metres at a place, under a world's pull: plain ground; near lava, with how strongly its heat is felt; set stone and how warm; a skin over liquid that bears it; a skin that breaks under it; or open lava. Read from the cells at any distance.
+- Whether a skin bears is weight against the skin's measured strength, and weight is gravity's: a new rule, `Pull::stands_with`, listed for the tool and tested. On a light world a walker crosses skins that Earth's would fall through.
+- `Underfoot::harms`: how much of a life a second takes. These numbers are stand-ins.
+
+**Not in it:** nothing in the program has a life to lose yet, the walker included, so nothing calls this. It is the question, ready for whoever is given one.
+
+**How to tell:** at the vent of a running eruption the answer is open lava and all harm; beside it, heat or skin or stone; four kilometres off, plain ground.
+
+**Seen (day, 14 m beside open lava, from 3 m):** the crossing bands are gone; the open lava has long bands drawn out along it with dark rags of skin, and the ropes lie in a patch.
+
+**Main 0.40.0 taken in (25 December 2026)**, so that the build can make a Windows download of this branch for the lava test. Four files had been changed on both sides and both sides were kept: the list of modules; ash and rain only for an eye that is not under water; ground made anew taking the place of what stood there, now with the sea's life handed on; and this log. Every test of the workspace and the self-test pass on the joined code.
+
+### The build for Windows, and a wait that could last minutes
+
+A draft pull request (number 6) was opened for this branch, only so that the build makes a Windows download with `Lava test.bat` in it. It says it is not to be joined. Its page carries a line at its foot that names the tool that opened it; that line comes back when the text is changed from here and has to be taken off by hand.
+
+The first build hung for over forty minutes while drawing its test pictures; the next, one commit on, passed in the usual time. The likely cause, not proven: an eruption near a picture's place being caught up with from far behind showed its lava after every 200 steps, each showing had the ground near it made anew, and the picture waited for that ground for as long as the catching up lasted. **Changed:** lava that is being caught up with was shown every 4,000 steps. **That was not enough:** the build after it hung at the same place. Making the ground anew near an eruption takes longer than those steps do, so the wait still never ended. **Changed again:** lava being caught up with from far behind is not shown at all until it has caught up; lava that keeps up with the world's time (within 400 steps) is shown as it moves (`running.rs`). Both hung builds were stopped.
+
+**What this costs:** with time run fast, lava near by stands still and then jumps to where it should be. And while an eruption is caught up with, one thread is busy; many long eruptions near one place can keep it busy for a long while.
+
+### Lava and the sea
+
+A linked system, built with the owner away. Found while looking into why lava stood tens of metres thick by a vent: two of the first five eruptions of runny lava in the world of seed 1 have their vents 230 and 720 m under the sea, and were being run as if on land.
+
+Written before building.
+
+- **A body of lava knows where the sea stands.** Lava whose top is under water sets at once: water takes its heat far faster than air. So lava that reaches the shore builds stone outward under the water until that stone stands to the water's surface, and then runs on over it: the shelf of `fire-made-ground.md`, row 5, in its plainest form (`flowing.rs`).
+- **An eruption whose vent is under the sea is not run** as a flow on land. What it should be instead (pillows, a mound, steam, in time an island) is its own piece of work (`running.rs`).
+
+**Left out:** steam; the shelf breaking off, as real ones do; the black sand and glass that the quenching makes; waves wearing it.
+
+**How to tell:** on ground that slopes into the sea, lava poured above the shore leaves no liquid under water, has set stone there, and ground that lay under water now stands at the water's surface.
+
+**Of the thick lava by the vent:** the ground there is as it should be: the vent sits just outside the crater's rim and the ground falls away from it. Not found out why lava stands so thick there; the likeliest is that thin overflows set at once and wall the vent in, which builds a cone.
+
+### Lava kills what grows on it and near it
+
+The owner on 25 December 2026, after the first day pictures showed grass standing on lava that was running: "make lava remove any plants in its path and in a decent range around it".
+
+**What was wrong:** plants were kept off lava only by the age of the rock, asked where lava lay at least 5 cm thick, and nothing was killed beside it.
+
+**What changes:** each body of lava says how surely nothing lives at a spot: all dead on the lava and one cell round it, and out to 120 m from lava that is hot, thinning with distance (`running.rs`, `Live::scorched`). The patch takes plants out by that, each by its own lot (`patch.rs`).
+
+**How to tell:** on the lava nothing grows; 60 m beside it most is gone; four kilometres off all is as before; pictures by day show no plants on the dark field.
+
+### Decided with the owner: three levels, and templates where nobody watches
+
+Talked through on 25 December 2026; none of it built. The owner asked whether lava is "just a 2d thing" (it has a thickness at each spot, laid into the ground, and nothing can be over or under anything), whether going on so would be "work that'll be undone/redone later", whether real lava can be had "without shooting into ridiculous 1 tb RAM territory", and "can you do it within 150m".
+
+**The three levels.** One is in charge, the others add to it and must agree with it at their edges.
+
+| Level | What | Where | Memory |
+|---|---|---|---|
+| 1 | **Cells**: how much lava is where, how hot, how fast, in what state. In charge. Built (`flowing.rs`, `running.rs`); to gain layers (stone, liquid, air, stone) for pipes and ledges | The whole field, at any distance | About 5 MB an eruption |
+| 2 | **Pieces that fly**: the fountain, spatter, lava over an edge. The same stuff; where they land they join the cells | Where they are | Small |
+| 3 | **Pieces of liquid near the watcher** ("marbles"): 10 cm to 30 m, 20 cm to 75 m, 40 cm to 150 m. Only what is liquid and moving. What sets stops being a piece and becomes ground | Within 150 m | 50 to 80 MB at the worst reckoned, 1.7 million pieces |
+
+What stays whatever comes: the rules of gravity for liquids, cooling, the roof and its strength, the list of eruptions and their stepping. What would be thrown away: lava laid into the ground's height, and patterns painted on that. The three looks of lava are a rule of state and place and go with any surface.
+
+**Templates.** The owner: "couldn't we run several simulations of lava where it cools using the marbles, then ... copy that result without the simulation elsewhere in the terrain?"; "we'd simply have a template of lava foldings for different terrain extremities, for when it's out of range to do it live (which brings unique permutations with it)"; "there should be at least 40 variations for this to keep it from looking samey. we should do the same for effusive eruptions and other eruption types."
+
+- Pieces of liquid are run beforehand, slowly and finely, on small patches, and only the set shape is kept.
+- **By the lie of the ground**: steep, gentle, level, into a hollow, over an edge, against a wall; and by the melt and the feed.
+- **At least 40 of each**, turned to the way the lava ran, mirrored, bent, and blended at their edges.
+- Out of range, lava that sets takes a template that fits. In range it is run live and its own shape is kept: no two alike. What was once laid stays as it was laid.
+- **The same for every kind of eruption**, not lava alone: what a glowing avalanche leaves, fallen blocks and bombs, spatter round a vent, ash in drifts.
+- A creature, or the walker, asks the cells what it stands on and is burned or not, at any distance; nothing asks yet.
+
+**Open:** sameness and seams are where this can fail and are not tried. Until the ground holds more than one surface a template can be bumps only, not shapes with room under them.
+
+## Ground that fire makes, in tiers
+
+By the volcanism line. No version is raised. The research: `docs/research/fire-made-ground.md` (handed over by the planetary line, checked here), `fire-that-flows.md`, `rock-from-melt.md`.
+
+The owner on 25 December 2026: "get the lava flows going then, keep in mind that the landscape should support shelving, and other land formations that do not merely rise toward a point"; "look into different rock formations from the contents of the magma itself as that would influence things like the shapes too, what they cool into. coloration"; and "start on implementing the research now, in a tiered fashion. keep in mind that dirt accumulates differently on terrain that doesn't already support vegetation. look into that before you start".
+
+Looked into first, as asked: `fire-made-ground.md`, section 7, "Ground that bears nothing yet".
+
+Of "shelving" the owner was asked whether he means level tops with a wall at their end, or rock standing out over empty space, and had not answered when this was written. Taken as the first, which the ground can hold today; the second is tier 5 and nothing below stands in its way.
+
+Written before building. Each tier is built, checked and pushed before the next is begun.
+
+| Tier | What | Rows of the research | Needs |
+|---|---|---|---|
+| **1** | **The melt.** Each volcano has its silica, from its source and how long its melt sits. From it: how much is blown out as ash, the kind of its eruptions, and the colour of its rock, black through grey to pale. The ground is told the rock's silica at each place | `rock-from-melt.md` M1 to M3; hierarchy row 1 | Nothing new |
+| **2** | **Sheets, and lava that flows.** A dated list of sheets for each volcano: where, how thick, of what, when. A path traced downhill over the real ground. A lava flow is a sheet with a level top for its slope, a wall at its front and sides, as thick as its melt stands on that slope; it lengthens while it is fed. The ground's height is the seed's plus the sheets that have come. Shelves, steps where flows end on each other, valleys filled | Hierarchy rows 2 and 3; `fire-that-flows.md` F1, F2, F6 | The ground asked for its height at a time; patches near a flow made anew |
+| **3** | **Surface and cover.** Each sheet's kind of surface (plate, clinker, blocks, cinders, pumice, ash, glass); rust by heat and age; ground eaten by acid gas round vents; and depth of loose cover, growing differently where nothing grows yet | Rows 6 and 7; M4 to M7; section 7 | Tier 2. Row 7 is the planetary line's: built with it or handed to it |
+| **4** | **Glowing avalanches, and the sea's edge.** Avalanches by the rule of the cone, thick in the low and thin on the high. Lava at the sea: the shelf, its fall, islands that stay or go | Rows 4 and 5 | Tier 2; the coast with the planetary line |
+| **5** | **More than one surface.** Pipes, ledges, the shelf over water, pits with upright rims | Row 9; `stone-that-curls.md` | A ground that can hold it |
+
+### Tier 1: the melt
+
+| # | What | Where |
+|---|---|---|
+| 1 | `Mount::silica`: hot spots and rifts 47 to 52 in a hundred; arcs 54 to 72, more the longer the melt sits (its chamber against its supply) | `volcano.rs` |
+| 2 | `Mount::ashy` and `Mount::burst` read the silica, not the source | `volcano.rs` |
+| 3 | `Volcanoes::rock` tells the silica of the rock at a place; it goes to the ground's corners as one more number | `volcano.rs`, `terrain.rs`, `patch.rs`, `render/src/planet.rs` |
+| 4 | Volcanic ground takes its colour from it: black lava and red-brown cinders for the runny, grey blocks for the middling, pale stone and pumice for the stiff | `planet.wgsl` `volcanic_ground` |
+
+Done when: the tests and the self-test pass; a picture of a runny and of a stiff volcano has been looked at, and they differ at a glance.
+
+**Result.** Built as planned. On the world of seed 1, of 1,297 volcanoes: 299 with silica under 55 in a hundred, 103 from 55 to 60, 544 from 60 to 65, 294 from 65 to 70, 57 above. That is too many between 60 and 65 beside the Earth's arcs, where 55 to 63 is the commonest; the spread wants another look. Tests `the_melt_follows_its_source` and `each_manner_of_eruption_has_its_cloud` hold. Seen: the most restless stiff volcano (silica 68, a cone of 2,000 m, every 259 years) stands pale tan over dark plains; the most restless runny one (silica 52, a shield of 760 m, every 27 years) is a low dark rise. They differ at a glance.
+
+Not checked: a picture of a middling one; the black glass in streaks from close by; whether the pale is too yellow under other looks than the one drawn.
+
+Added with it, at the owner's asking for "a spawn location near a volcano in game, a coastal one and an island one": the panel has "Go to a volcano: nearest / by a shore / an island" (`PlanetWorld::volcano_watch`). It sets the walker down outside the volcano's foot, facing it, and says what melt it has and when it next erupts. Not tried by hand in a window: it builds, and the places it chooses are those the pictures of a shore volcano and an island volcano were taken at by the same rule.
+
+### Tier 2, first half: the last flows of each volcano lie on it
+
+Written before building. Tier 2 is taken in two halves, because the second reaches into how ground is streamed, which is to be agreed with the planetary line first.
+
+**First half (this entry): sheets that are there when the world begins.** For each volcano, the lava of its last three eruptions before today is laid down as flows: each a path traced downhill over the real ground from near the vent, as long, wide and thick as its melt and its amount make it (table by kind in `fire-that-flows.md`; the formula only where it was found to hold). A flow has a top that follows the ground at its own thickness, banks a little higher than its middle where the melt is runny, and a wall at its sides and its front. It ends where it reaches the sea (the shelf is tier 4). The ground is told that it is that volcano's rock, fresh by the flow's age.
+
+**Second half (not in this entry):** the list read at the time of play, so that flows of eruptions that happen while one plays grow; patches near them made anew.
+
+| # | What | Where |
+|---|---|---|
+| 1 | A flow: its volcano, its date, its melt, its thickness, its path and half-widths | new `worldgen/src/flows.rs` |
+| 2 | The path: from 0.1 to 0.45 of the way down the volcano, by steps down the slope of the ground as it is without flows, keeping some of its heading | `Flows::build` |
+| 3 | Length, width, thickness from the amount of lava (what came up less what was blown out as ash) and the silica | `flows.rs` `size` |
+| 4 | Height: thickness × a level top with banks × a wall over twice the thickness at edge and front; with its slope, so that it is lit as it stands | `Flows::relief` |
+| 5 | The planet adds it to its ground and to what it says of the rock there | `terrain.rs` |
+| 6 | The world changes: version 8, a new stored check | `lib.rs`, `tests/world.rs` |
+
+Done when: tests hold that a flow runs downhill, that a runny one is longer and thinner than a stiff one of the same amount, that its top is level across and its edge a wall; all tests and the self-test pass; a picture of a flow has been looked at.
+
+**Result.** Built, and rebuilt once the same night. The first form was one smooth tongue of one width with a round end. The owner, on seeing it: "it seems too clean", and "check how lava flows move by following terrain etc and try again. see how it branches along terrain. does it work like rivers do?"
+
+Looked up for that (in `fire-that-flows.md`, "Lava is no river"): lava takes the steepest way as water does, but a river's branches join and lava's part. Its channels run from networks that part around obstacles to ones squeezed together by the ground; it parts more on steeper ground, where it is thinner and smaller things stand in its way; it thickens behind a barrier, and either splits round it or is gathered by it. Those who foretell its way use a bundle of steepest ways over ground shaken at random by a set height.
+
+So a flow is now **a bundle of arms** from one place (five for the runniest melt, one for the stiffest), each traced over the ground shaken by about the flow's own thickness; where arms overlap they are one sheet. An arm turns aside before ground higher than itself, or stops. Its edges are ragged, each side in its own way; its front ends in blunt toes; its back is humped (plates and pits on runny lava, blocks on the middling, ridges across the way on the stiff), with the slope of all of it told, so that it is lit.
+
+The world's pull is read in one place, `flows::size`: the same lava lies thicker where the pull is less. The owner then: "i'm having someone working on wiring in gravity properly right now. so just make the rest, gravity comes last". Left at that one number.
+
+On the world of seed 1: 3,864 arms on 1,297 volcanoes (1,648 of runny melt). Before the bundle, flow by kind: runny, 6.0 km long on average and 32 km at the longest, 5.8 m thick; middling, 5.3 km and 10.6 km, 23 m; stiff, 3.0 km and 7.3 km, 58 m. Making the world took 4.4 s with the first form; one height asked costs 2.25 millionths of a second. Tests: `a_flow_runs_downhill`, `runny_lava_lies_long_and_thin_and_stiff_lava_short_and_thick`, `a_flow_holds_about_what_came_out`, `its_top_is_level_across_and_its_edge_is_a_wall`, `runny_lava_parts_into_arms_on_open_ground_and_stiff_lava_does_not`. The world's version is 8.
+
+Seen: a stiff flow 133 years old, 3.6 km long and 106 m thick, as a pale plateau with a ragged edge, a wall with black glass in it, and a rolling back. It is a shelf, not a heap.
+
+Not right, and not checked:
+
+- **Runny flows hardly show.** The whole shield they lie on is drawn as one dark disc of fresh rock, so a flow is seen only where it leaves it; and at 6 m thick it is no landmark. The disc is the older fault: a volcano's rock should be its flows, not a circle.
+- **Too few flows.** Three eruptions' worth. A real flank is covered by dozens to hundreds, one on another. That is why the range looks small, though each length is within what is measured for its kind. No flow here is fed through a pipe, so none reaches the 50 to 100 km of the longest.
+- **A straight line down a smooth cone**: the stiff flow's path does not bend, because the ground under it has nothing to bend it and its shaking is small beside the slope.
+- The arms of the runny kind were not looked at from near after the rebuild; the last picture of them is from too far to tell.
+- Plants stand on a flow 79 years old as on any ground: the plant line does not yet read how fresh rock is.
+- Time and cost were measured before the bundle, not after.
+
+### Tier 2, between the halves: a flank made of its flows
+
+Written before building. The owner agreed on 25 December 2026 that two faults of the first half come before its second: too few flows, and the volcano drawn as one dark disc.
+
+| # | What | Where |
+|---|---|---|
+| 1 | Up to twelve eruptions' flows for each volcano where three were laid, none older than 20,000 years | `flows.rs` `LAST`, `OLDEST` |
+| 2 | A volcano's rock is fresh only round its vent. Its flanks are old rock, bare only where it is dry or steep; what is fresh on them is the flows, each by its age | `Volcanoes::rock` |
+| 3 | One runny flow in four is fed through a pipe: more than twice as long and as much narrower | `flows.rs` `lay` |
+| 4 | The main arm is shaken more, over shorter hummocks, so that it bends on a smooth cone | `flows.rs` `lay` |
+| 5 | The stiffest melt's longest flow 2,200 m where it was 3,000: the middling and stiff ran a little past what is measured | `flows.rs` `size` |
+| 6 | The world's version 9, a new stored check | `lib.rs`, `tests/world.rs` |
+
+Done when: the tests and the self-test pass; the time to make the world and the cost of one height have been measured again; a runny volcano has been looked at from above and its flows can be told from its flank.
+
+**Result.** Built as planned, then widened by what the owner asked as he looked on, in order:
+
+- "fix plant growth on flows, that shouldn't happen the way it is, look into it", and "some plants can grow on rock". Plants now come back to a flow by its age, the rain there and their own size (`Planet::takes_root`, applied in `patch.rs` to what `flora::stand` gives): nothing in the first year; small plants in cracks, thinly, from early on; a wood in under 150 years where it is wet, and not in thousands where it is dry; sooner on rough broken lava than on glass. By what is found on real lava (`fire-made-ground.md`, section 7). For the plant line: this thins plants after they are placed, by height alone, since kinds do not yet say which of them root on rock; that would be the better rule.
+- "take main in", and "the gravity system is in, you need to be able to plug it in ok?". Main 0.39.0 is taken in. Flows and volcanoes ask the world for its pull and carry none: `flows::size`, `Flows::build`, `Mount::shape`, `Mount::rise` and `Volcanoes::of` take a `Pull`; the rule for lava is `Pull::lava_lies` in `gravity.rs` (thickness in inverse proportion to the pull, with what it leaves out), listed for the tool and tested on Earth and Mars. No number for Earth's pull is left in this line's files; the four tests that guard the system pass.
+- "why only in these threads? are there no other ways lava flows? is this accurate?", "scientific accuracy #1", and of pools, "five too". It was not accurate: threads were the only way. Now, by what is measured on Hawaii, runny lava fed faster than 8 cubic metres a second lies as **ribbons** and fed slower as **sheets** (broad lobes, three times as long as wide, nearly twice as thick). Ribbons **fan out** towards their end and widen on gentle ground. A volcano of runny melt opens along **one crack** through its top, far down its flanks, the same crack each time. Lava that comes to level ground or a rise it cannot pass stands as a **pool**, thicker than what ran. No arm is thinner across than 25 times its thickness. Runny flows are 8 times as long as wide before they part, where they were 14.
+
+Measured on the world of seed 1 with twelve eruptions' flows, before sheets and pools: 11,374 arms; the world made in 7.3 s where it was 4.4; one height anywhere 2.05 millionths of a second, on a flank with flows 6.15. Tests: seven in `flows.rs` (the new ones: `fed_slowly_runny_lava_lies_as_a_sheet_and_fed_fast_as_ribbons`, `on_level_ground_lava_stands_as_a_pool`), `new_rock_is_taken_by_the_small_first_and_sooner_where_it_is_wet`. The world's version is 9.
+
+Seen: a volcano of runny melt in green country with broad dark bands of lava down its flanks, the flank between them green; from the ground on a flow 32 years old, a field of rough dark rubble with single ferns and tufts on it.
+
+Not right, and not checked:
+
+- Not counted or timed again after sheets, pools and the wider flows.
+- No picture was taken of a sheet, of a fan at a ribbon's end, or of a pool: that they are there rests on their tests.
+- **No lava is molten.** Every flow is cold rock from a past eruption. Glowing, moving lava comes with the second half of this tier.
+- A pool's top follows the ground at its own thickness; a true pool's top is level whatever lies under it.
+- A young flow in dry country still reads brown, not black.
+- `cargo clippy` fails on `strand.rs` as it stands in main (parentheses in four test lines), which is not this line's file.
+
+### Tier 2, second half: lava that runs while the world is played
+
+Written before building. The owner on 25 December 2026: "bring it on for the lava".
+
+| # | What | Where |
+|---|---|---|
+| 1 | Flows are also laid for each volcano's coming eruptions, up to two within 500 years. A flow has the time it starts and the time it takes to run its length, by the speed of its melt (runny half a kilometre an hour, middling some tens of metres, stiff some tens of metres a day) | `flows.rs`: `Flow::starts`, `advance`; `Flows::build` |
+| 2 | A flow lies only as far as it has run by the time asked. Its front is a wall that moves. A pool fills once its arm has reached it | `Flow::at`, `Flows::relief`, `Flows::rock` take the time |
+| 3 | Every place on a flow knows its heat: full where lava came within the hours, fading over days to months by the flow's thickness | `Flow::heat`; one more number to the ground's corners |
+| 4 | The world carries the time for its lava, shared by all that hold the world, the makers of ground included | `Planet::set_years` |
+| 5 | The ground near a flow that is running or cooling is made anew every few seconds, without a gap: the old stands until the new has come | `Streamer::refresh` (the planetary line's file: one function and a list, added because the owner asked for this now; to be looked at by that line); the app |
+| 6 | Hot lava is drawn: molten where it is new, then a dark skin in plates with fire in the seams, by its heat. It lights the dark | `falling.wgsl` `lava_glow`, `planet.wgsl` |
+
+Done when: tests hold that a flow is not there before its time, lies half its length at half its time, and is hottest at its front; the tests and the self-test pass; a flow has been seen running, by day and by night, from the ground.
+
+Not in it: lava as a light on what stands near; smoke and heat haze over it; what it does to one who walks on it; the shelf at the sea.
+
+**Result.** Built as planned. A flow of a coming eruption is not there before its time, lies as far as it has run, and ends in a wall that moves; a pool fills when its arm has come. Every place on it knows its heat: bare fire for a quarter of an hour (the first form had it for hours, which made a kilometre of molten lava behind the front; real lava skins over in minutes), then a dark skin torn for some hours, then fire in the cracks for days to months by its thickness. The world carries the time for its lava, shared by every copy of it. The ground near running or cooling lava is asked anew every three seconds while it runs and every thirty while it only cools, and what stands is drawn until the new has come. Test: `a_flow_runs_out_over_time_and_is_hottest_at_its_front`.
+
+Seen, at night: from 600 m up, a tongue of lava partway down a mountain, molten at its front, a dark skin with fire in its seams behind, its wall plain against the ground, the volcano's plume beyond. From the ground at its front: molten rock in the foreground, and behind it a dark field crossed by glowing seams to the horizon. From beside it: a low black wall with fire along its top.
+
+The owner, while this was built: "keep in mind lava kind of folds over itself, research how that builds landmass". Looked up and written as `fire-that-flows.md`, "Lava folds over itself, and that is how it builds land": folds at every size, from ropes of a centimetre through toes of a metre and ridges of tens of metres to flow on flow, which is the mountain. In the engine of that: flow on flow, and ridges on stiff flows. Owed: toes as shapes, ropes in the picture.
+
+Not right, and not checked:
+
+- **Never seen moving.** Only stills at set times. That the ground is remade as lava advances while one stands there has not been watched in a window, and what it costs there has not been measured.
+- **Not seen by day.** The moments chosen fell at night.
+- **The lava's back is spiky.** Its humps are finer than the ground's points near by can hold, and show as sharp peaks. Runny lava should be billowy.
+- **Lava does not light what is near it**, makes no smoke or haze, and does nothing to one who walks on it.
+- A flow's front is one wall across its whole width at once; real fronts advance toe by toe.
+- Flows are laid ready for two coming eruptions within 500 years of the world's start. One who plays past that sees eruptions without lava.
+- `Streamer::refresh` is in the planetary line's file and has not been looked at by that line.
+
+## A plume with a skin, a cap of true width, and night under it
+
+By the window that has the astronomical line and volcanism. No version is
+raised. Written while building and after, not before: the rule was broken
+again, in answering the owner as he looked on.
+
+The owner on 25 December 2026: "the plume's too smooth, it feels like a
+splotch of paint against the sky, it has barely any texture", "good call
+that sunlight should affect the plume's rendering so it's not so flat",
+"is the range of the plume in the image the maximum range? ... it feels
+really short", "am i correct in assuming that being directly under the
+plume in game would actually have it be very dark?", "is it intended for
+the clouds to feel higher up than the ash plume?", and "look into lava
+flows and pyroclastic flow as well".
+
+| # | What | Where |
+|---|---|---|
+| 1 | The plume's light is that of its skin: heaps, each bright towards the sun and dark in the cleft behind; what is seen first counts | `falling.wgsl` `smoke_cap`, `smoke_stretch`, `ash_heaps` |
+| 2 | The cap spreads as measured ones do: by the time to the power two thirds and the column's height to the power four thirds. It was seven to ten times too small | `Mount::crown_at` |
+| 3 | The cap follows the round of the world and keeps the thickness of a cloud | `smoke_cap` |
+| 4 | Under the cap it is night: sun, sky and clouds lose their light; ash falls there whatever the wind | `air.wgsl` `day_at`, `falling.wgsl` `under_the_cap`, `Volcanoes::ash` |
+| 5 | An eye below the clouds sees them before the plume; one above sees the plume first | `smoke_behind_clouds`, two calls in `planet.wgsl` |
+| 6 | A cap is seen from as far as it reaches | `Volcanoes::in_sight`, the app's `vent` |
+| 7 | Research: lava flows, glowing clouds, mud, flying rocks, with steps F1 to F7 | `docs/research/fire-that-flows.md` |
+
+Results. An eruption of 8.8 km³: column 34.5 km, cap 640 km to its rim
+after eight hours, 740 km at the end of its height. Seen: from 80 km (with
+the old, small cap) a heaped, sunlit mushroom; from 800 km a lumpy band on
+the horizon; from under it, night with ash falling.
+
+Not right yet, and not checked:
+
+- The heaps are a pattern on the skin, of one size: they read as mottling,
+  not as great billows. The owner's answer to this is to give weather
+  clouds and ash one way of being drawn, as bodies with depth.
+- Under the cap the sea stays lighter than the sky.
+- After its height the cap shrinks where it should drift off and thin.
+- No picture was taken of a blast's head or of a weak plume after these
+  changes; the last ones seen are from before them.
+- What twenty looks through the cap for each pixel cost on a graphics
+  card was not measured.
+
+## Eruptions by kind, great columns and their caps
+
+By the window that has the astronomical line and volcanism. No version is
+raised. The research is in `docs/research/volcanism.md`, "Kinds of eruption
+and their clouds".
+
+The owner on 24 December 2026: "the plume should be allowed to be bigger",
+"the super explosive ones even get mushroom clouds dont they?", then "why
+is it flat at the top", and "the plume also feels unaffected by the
+distance fog compared to the volcano it spews from".
+
+This entry was written while building, not before: the rule was broken
+here.
+
+| # | What | Where |
+|---|---|---|
+| 1 | An eruption has a kind: fountain, bursts, blast or column, by the melt and the amount. | `volcano.rs` `Burst`, `Mount::burst` |
+| 2 | An explosive one brings its rock out in a height of hours; the column's height follows from that, sinks after, and no longer ends at once. | `Mount::climax`, `column`, `column_at` |
+| 3 | A column of the great kind grows a cap, with time to the power two thirds; it thins after. | `Mount::crown_at`, `Mood.crown` |
+| 4 | The cap is drawn: a lens with a dome, lobed rim, ragged underside, pushed downwind, with a tongue drawn off it. A strong column stands straight. | `falling.wgsl` `smoke_cap`, `smoke` |
+| 5 | The plume is paled by mist and distance like the land. | `falling.wgsl` `smoke` |
+| 6 | The volcano shown is the one whose column fills most of the sky, not always the nearest. | `Volcanoes::in_sight` |
+
+Results. Columns: 0.003 km³ about 7 km, 1 km³ about 23 km, 10 km³ about
+35 km (test `each_manner_of_eruption_has_its_cloud`). Drawn for an eruption
+of 8.8 km³: column 34.5 km, cap 61 km to its rim at a little past half its
+height of 14 hours. Seen: a mushroom, hazed like its mountain. Still
+wrong: the cap is too smooth, its billows are lost; seen along the wind the
+tongue reads as a second disc under the cap; the column under a great cap
+is thin. Ash on the ground now follows the sinking column.
+
+## Wind, steps one and two: by height and roughness, and in gusts
+
+By the window that has the astronomical line and volcanism. No version is
+raised. The research is `docs/research/wind.md`; these are its steps W1
+and W2.
+
+The owner on 24 December 2026, on a volcano's plume: "the smoke does look
+better but how it interacts with the wind less so. too linear!", then "or
+is this pointing to a limitation of our wind system?", and after the
+research: "after, hit up wind steps".
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | How rough a ground is to the wind, as a length: open sea, bare land, grass, scrub, forest | `weather.rs`: `roughness` |
+| 2 | **The wind at a height over a ground.** The weather's wind as it was is taken as the wind at 10 m over grass. From it: slower near the ground and the slower the rougher, by the rule of the logarithm; the same high up whatever lies below; faster again towards the top of the weather. And turned: by some tens of degrees between the ground and a kilometre up, more over rough land than over sea, one way in the north and the other in the south | `Weather::wind_at` |
+| 3 | **Gusts.** The wind is never even: it swells and slackens and swings, slowly and quickly at once, the more the rougher the ground. The same moment gives the same gust | `Weather::gust` |
+| 4 | The wind around the camera is the wind of that ground with its gusts: rain and snow slant by it | `PlanetWorld::breeze` |
+| 5 | A volcano's plume is carried by the wind of each height it passes: its foot one way, its top another, so it bows and turns; what leaves its top goes with the wind up there | `falling.wgsl`: `smoke`; `VentView::wind_high` |
+
+Not in these steps: the land's shape (crests, lee, valleys, gaps); the
+breezes of day and night; a map of wind for the card, so clouds and far
+rain still go by the old wind; whirls.
+
+**Done when:** a test finds the sea's wind at 10 m about 0.70 of the wind
+a kilometre up and a forest's about a third, and the turn opposite in the
+two halves of the world; the plume is seen to turn with height.
+
+Results. Both steps are in; tests `wind_grows_and_turns_with_height` and
+`gusts_are_the_same_each_time_and_rougher_over_rough_ground` pass. A weak
+plume now bows and turns with the wind of each height; the breeze on plants
+gusts by the roughness of the ground. All tests and the self-test pass.
+
+## Cover by cause: the ground's colours follow the ground
+
+By the window that has volcanism. No version is raised; the stored number
+of the world is new, since every ground point now also says whether a
+volcano built it, and cones are steeper.
+
+The owner on 24 December 2026: "the texture patches feel off and not like
+reality", then "can you explain what's causing it to look so messy?", and
+when told: "COVER BY CAUSE IS THE WAY", and "pay attention to geological
+layers too, when doing this".
+
+**What caused it.** Where each cover lies on the ground was decided by a
+made-up "lie of the land": noise in lobes about 128 m wide. So every patch
+was of one size everywhere, every cover came in the same shares on a
+crater's wall as on a plain, and nothing followed the real slopes or the
+rock. How much of each cover a place has was already by cause (warmth,
+rain, height, steepness); only where it lies was chance.
+
+| # | What | Where |
+|---|---|---|
+| 1 | The lie of the land follows the ground itself where the ground says anything: steep is exposed and dry and takes what sits high; level keeps water and earth and takes what sits low. Where the ground is even, chance still decides, but in patches of many sizes at once | `planet.wgsl`: `lie_of_the_land` |
+| 2 | Every ground point knows whether a volcano built it and how fresh that rock is, from the volcano's record | `Volcanoes::rock`, `Planet::rock`; two free places in each point |
+| 3 | A volcano's ground is its rock: dark lava, cinders rusted red, pale ash. How much shows follows from causes: fresh rock is bare; steep rock sheds its cover; in a dry land nothing covers it for ages, in a wet one it is soon green. It ends in tongues, not along a line | `planet.wgsl`: `volcanic_ground` |
+| 4 | Rock in layers shows where the ground is steep enough to be bare: beds some tens of metres thick, each its own tone, thin beds inside, a dark ledge where a hard bed ends; nearly level, tilted a few degrees differently from country to country. The same height across a valley shows the same bed | `planet.wgsl`: `strata` |
+| 5 | Cones are steeper and more hollow: some thirty degrees under the top, a few at the foot, as cones of sticky lava are. Before, nothing on them counted as steep and they looked like dunes | `Shape::at` |
+
+**Seen in pictures:** a cone in dry country is now dark at its steep top,
+fading through rusty browns to the land's own colour at its foot; before,
+it was sand from top to bottom. On the plain the pale patches of one size
+are gone.
+
+**Not there yet, said plainly:**
+
+- Layers are a stand-in. Every bed is the ground's own colour varied, not
+  a stone of its own, and it is drawn on, not built: nothing stands out or
+  is cut back by its hardness. Real layers are the first step of
+  `docs/research/stone-that-curls.md` and belong in the making of the
+  world, with kinds of rock. On most ground they do not show at all,
+  because most ground here is too gentle to be bare.
+- True hollows and rises are not read yet, only steepness: the ground does
+  not tell the colouring where water would gather. That needs one more
+  number in each ground point, made when the ground is made.
+- Covers do not run downhill in streaks; flows of lava are not tongues of
+  different ages; nothing knows what a river laid down.
+- Plants still stand on fresh lava as on any ground: that is the plant
+  line's to read from the same two numbers.
+- Hot-spot volcanoes have no rock of their own yet, since the plates build
+  their mountains and not the volcano records.
+
+## Smoke and fire: a volcano shows what state it is in
+
+By the window that has volcanism. No version is raised.
+
+The owner on 24 December 2026, on the first pictures of volcanoes: "also
+magma, i dont see it yet in these screenshots, nor smoke. at least for
+active/dormant but not dead volcanos", and: "vents and fissure eruptions
+are really good calls for what could occur within range of a volcano
+within scientific parameters."
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **The state of a volcano at a moment, from its numbers:** how much it smokes and how much it glows. Erupting: all of both. After an eruption the glow dies over years and the steam over a century or two. A chamber that is nearly full steams again. A volcano that erupts every few years keeps an open vent: runny ones a lake of lava, sticky ones a faint glow. One whose source has stopped shows nothing, for good | `volcano.rs`: `Mount::mood`, `Mood` |
+| 2 | **Smoke in the picture:** a plume over the nearest volcano, standing as high as its state says (steam some hundred metres to two kilometres; an eruption's column by its own rule, kilometres), leaning with the weather's wind, widening as it rises, white for steam and dark for ash, lit by day and from below by the fire at night. Hidden by the mountains in front of it | `falling.wgsl`: `smoke`, within `curtain` |
+| 3 | **Fire in the picture:** the floor of the crater is a dark crust with glowing cracks, bright by night | `planet.wgsl`: `lava_floor` |
+| 4 | One volcano at a time is shown so: the nearest that is alive | `PlanetWorld::vent` |
+
+Not in this step: more than one plume in a picture; vents and cracks on a
+volcano's flanks and rows of fountains along a rift (written into the
+research as the next shapes to make: they need ground that changes);
+lava that flows; the plume's shadow on the ground.
+
+**Done when:** the state follows the eruption list in a test; plume and
+glow are seen in pictures by day and by night; all tests pass.
+
+**Results, and what the owner said on the way.** Built as planned, then
+changed three times the same evening:
+
+1. "the lava inside the volcano mouth also feels a bit cheap, like it's
+   just a circle. volcanos arent really ike that?" They are not. A lake of
+   lava is rare: it needs runny melt and a vent that never closes. So a
+   crater now holds one of three things, by the volcano's numbers
+   (`Inner`, `Within`): a pit of rubble over a closed vent; a mound of
+   stiff lava that plugs it, on volcanoes of sticky melt that erupt every
+   century or so; or, only where runny melt comes every few years, a pit
+   with a lake. Each lies off the crater's middle. A great fallen roof
+   has a young hill on its floor. The fire shows as seams between the
+   plates of a lake's skin and along its shore, or as sparks deep in a
+   mound's cracks, no longer as a lit disc. `GENERATOR_VERSION` stays 7;
+   the stored number is new again.
+2. "make the smoke trail more accurate to science please, and wire it
+   into the wind directions ... is volume accounted for already?" Volume
+   was and is: the column's height follows from the rock that comes out
+   each second. New: the wind is the weather's own at the volcano, not at
+   the camera; the plume climbs in a bow, steep first and flatter as it
+   slows; at its height it goes off level with the wind, for as far as
+   the wind has had time to carry it.
+3. "the plume using wind looks bad ... looks dirt cheap". It was a tube.
+   Now it is heaps of billows, large with smaller on them, its edge where
+   a billow ends; bright towards the sun and dim beneath; and what the
+   wind carries off thins by as much as it widens, to a veil.
+
+Also built, at "have a generative process for these tunnels and tubes ...
+including pressure systems that determine whether a volcano blows up one
+way or another way. early warning systems too", as numbers and no shapes
+yet:
+
+| What | Where |
+|---|---|
+| The ways inside a volcano, from its own seed: how deep its chamber, how wide its pipe, its side vents, the two or three lines along which a runny one splits, the tubes its lava left | `Mount::plumbing` |
+| How each eruption comes out: on top; from a side vent, the likelier the higher the mountain; as a crack with a row of fountains; sideways, where a high steep one was long plugged; with the roof falling in, when much leaves at once; or as steam alone where water lies on the vent | `Mount::way` |
+| What can be measured beforehand, from the depths up, as real ones warn: slow deep quakes, then the ground rising (by the melt that came in over the square of the depth), then swarms of small quakes and sharp gas, then heat at the top | `Mount::signs` |
+| The weather note says it in words: quiet, stirring, swelling, restless, about to erupt | `PlanetWorld::weather_note` |
+
+**Not good yet:** the plume is better and not yet good: its far end stops
+too plainly, and one sees it is made of five pieces if one looks for it.
+Steam over a quiet volcano is a small wisp, easily lost against cloud.
+Only the nearest volcano smokes. None of the inner ways is a shape one
+can walk into: tubes and pipes need the caves of
+`docs/research/stone-that-curls.md`. The way an eruption comes out is
+reckoned and not yet shown: every eruption still looks like one from the
+top.
+
+## Volcanism V2, first part: the volcanoes stand in the land
+
+By the window that has volcanism. No version of the program is raised;
+`GENERATOR_VERSION` goes from 6 to 7, since the same seed now gives
+another world.
+
+Since V1 every volcano of a world is a record with numbers, but only the
+eight over hot spots had a mountain: the land showed belts of mountains
+where plates dive, and no single volcano in them. This is step 2b of
+`docs/geology.md`, begun.
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | How much of its melt a volcano has piled up as a mountain: all of it over a hot spot (as the land already shows), a small share elsewhere, since most freezes below or is blown away | `volcano.rs`: `Mount::builds` |
+| 2 | **A shape by kind, read off the numbers.** A steep cone, hollow-sided, with a small crater, where sticky melt erupts little and often. A wide low mountain with a great hole where a great chamber empties much at once: the hole as wide as what one eruption lets out. A flat shield where plates part | `Mount::shape`, `Shape` |
+| 3 | The shapes are laid on the ground as it is made, at every fineness, with their slopes, so light and water follow | `Volcanoes::relief`; `Planet::height` |
+| 4 | Finding the volcanoes near a place costs next to nothing: the world is shared out in cells that each know theirs | `Volcanoes::near` |
+
+Not in this part: lava plateaus, rifts as cracks, the two falls as
+craters, the look of the rock, wear by age, calderas filled by lakes
+(the ground knows no lakes on mountains yet), and the pane edges of the
+sea floor. Hot spots keep the mountain they have.
+
+**Done when:** every volcano's record has its mountain at its place; the
+slopes agree with the heights; no ground stands higher than the world
+allows; the making of ground is not measurably slower; and it is looked at
+in pictures.
+
+**Results.** Built in `volcano.rs`, with four lines in `terrain.rs`.
+
+| On the world of seed 1 | |
+|---|---|
+| Tallest cone on land | 3,800 m over its foot (the limit set for such a pile), 17 km from top to foot, a crater 1.2 km across and 230 m deep |
+| Greatest fallen roof on land | a hole 12.5 km across and 1,000 m deep in a mountain 1,500 m high |
+| Widest shield on land | 900 m over 22 km: it can hardly be seen as a mountain, which is true of such |
+| Making a patch of ground | 10.4 ms with the mountains, 14 to 15 ms measured the same hour without them, on a machine whose timings wander by that much: not slower |
+| Making the world | 7.5 s as before |
+
+No mountain is a turned shape: its outline wanders in and out by up to a
+sixth, in lobes. A test asks 4,000 places the long way, through every
+volcano, and gets what the cells give.
+
+**Seen in pictures, and not good yet:** from afar a cone is still too
+smooth and too even, like a thing set down. What it lacks is what water
+does to it: gullies down its sides, a ring of fans at its foot. That
+waits for rivers. And many stand on ground that the belts of mountains
+already raised, so some are higher over the plain than their own numbers
+say.
+
+The owner, on the pictures: "the texture patches feel off and not like
+reality". They are: the ground's colours are laid in blotches of one
+size by chance, the same on a crater's wall as on a plain. On a real
+volcano colour follows cause: bare rock and rubble where it is steep,
+growth where it is gentle and old, snow above a line, and tongues of
+younger lava running downhill. That is rock and cover by cause, the
+first step of `docs/research/stone-that-curls.md` (R1) and the first of
+`ground-that-slides.md` (S1), and it is the next thing to do here.
+
+## Ashfall: the first weather that a volcano makes
+
+By the window that has volcanism and the astronomical line. No version is
+raised here. This branch now holds the astronomical line's branch as well,
+since the weather lives there: it can join `main` only after that one has.
+
+The owner on 24 December 2026: "ashfall should help plants take root ... so
+as a weather effect it might be a good thing to consider how volcanism
+alters the skies in its vicinity and when it erupts", and then, told that
+ash as weather was not built: "throw it in rn".
+
+| # | What | Where |
+|---|---|---|
+| 1 | An eruption lasts: days for a small one, months for a great one. A stand-in until the kinds of eruption are told apart | `volcano.rs`: `Eruption::lasts` |
+| 2 | How high its column stands, from the flow of rock, by the rule found for the Earth's eruptions; sticky gassy melt is blown to ash, runny melt hardly | `Mount::column`, `ashy` |
+| 3 | **Ash at a place and a time:** from every erupting volcano within reach, carried downwind by the weather's own wind, thinning with distance and spreading sideways; what lies grows as the eruption goes on | `Volcanoes::ash` |
+| 4 | A world knows its volcanoes | `Planet::volcanoes` |
+| 5 | **In the picture:** the day turns dim and brown and the sun red; a brown-grey veil hides what is far; grey flakes come down slowly, without a crystal's arms; ash lies on flat ground in patches and on what faces the sky of every plant, less under trees | `air.wgsl`: `day_at`; `falling.wgsl`: `curtain`, `ashen`, `on_plant`, the drops |
+| 6 | "Ashfall" among the weathers that can be asked for, to look at it without a volcano | `Asked::Ashfall` |
+| 7 | The weather note names the nearest volcano: how far, how full, and when it erupts | `PlanetWorld::weather_note` |
+
+It costs no new pass and no new picture: two numbers that were free in the
+frame's own, and a few sums where rain and snow already ask.
+
+**Not in it, said plainly:** ash is told for the camera's place alone, so
+the whole view has the same ash, and from high up it is let go. No column
+or cloud is seen standing over the volcano. Ash stops lying the moment the
+eruption ends: nothing is kept on the ground, since the ground keeps no
+changes yet. Rain does not wash it off or turn it to mud. No lightning in
+the column. Plants do not gain from it yet. And at the hour a world begins
+the nearest eruption is as a rule years off, so one sees it by asking for
+it, or by letting the clock run to the date the note gives.
+
+**Found with it, and mended:** the owner saw "blood splotches" where
+plants throw shadows. One look gives the soft rim of a shadow a red tint.
+That suits the long shadows of the land; the shadow of a tuft of grass is
+all rim, so all of it turned red. Since then only shadows of the land have
+the tint (`shade.wgsl`: `shaded`). This changes clear weather too.
+
+And: "the shadows on the ground cast by grass feel too harsh". What stands
+low over the ground is blades with air between them, so its shadow is now
+a slight dimming (softened once more at the owner's word) and no black patch; a crown some metres up still shades in full
+(`plant_shade`). Told apart by how far above the ground the thing hangs
+that stands in the light's way, which the shadow map already knows.
+
+**Tested:** ash falls thickest by the volcano and downwind, not at all far
+off, and only while it erupts; all other tests and the window's own test
+pass. Looked at in pictures of a wood and of open land.
+
+## Volcanism V1: every volcano as numbers, and its eruptions for any date
+
+By the window that has volcanism (branch `volcanism`). No version is raised here.
+
+The owner on 24 December 2026: "we're gonna need a pressure building and
+releasing system for volcanoes too. one that works on both geological and
+on normal in-game play timeframes", and "make very, very sure that the
+engine can comfortably support volcanic eruptions and volcano creation
+without spontaneously erupting". The research and the model are in
+`docs/research/volcanism.md`; this is its first step, V1.
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | The planet's heat through time, as a factor on every volcano's supply: several times stronger when the world was young | `volcano.rs`: `heat` |
+| 2 | A record for every volcano of a world, found from what is there: one over each hot spot, rows of them where one plate dives under another, and along the lines where plates part. Each with its supply, its chamber, how much one eruption lets out, and when it was born | `Volcanoes::new`, `Mount` |
+| 3 | A hot spot's supply is read off the mountain the world already builds there, so that the numbers and the land agree | `Mount::supply` |
+| 4 | **The list of eruptions, for any date, without stepping.** Gaps are uneven by the volcano's own seed, grouped by the thousand so that a date is found by dividing. An eruption is as large as the wait before it | `Mount::before`, `next`, `eruption` |
+| 5 | How full a volcano is at a moment, from 0 to 1: what the signs before an eruption will read | `Mount::fill` |
+| 6 | The great eruptions of a span as a dated list, for the labs of life | `Volcanoes::great` |
+
+**The five tests, written with it:** the same world twice gives the same
+list; rock let out over a thousand million years equals the supply; no
+volcano stands higher than rock can; no gap is shorter than its floor;
+jumping to a date equals stepping to it.
+
+Not in this step: anything drawn; quakes; one volcano acting on another;
+ice and weight; chambers that grow; the kinds of eruption. `Land::events`
+has no eruption among its strikes, and that file is the planetary line's:
+the list is ready for it to take.
+
+**Done when:** the five tests pass, and the count of eruptions a year on a
+world like Earth is of the size the Earth has.
+
+**Results.** Built as `crates/worldgen/src/volcano.rs`; no other file was
+changed but `lib.rs`, by one line. Seven tests, all passing: the five, one
+that a chamber fills evenly between its eruptions, and one against the
+Earth's own counts.
+
+| Measured on five worlds like Earth | Here | The Earth |
+|---|---|---|
+| Volcanoes | 870 to 1,300: 8 over hot spots, 550 to 1,000 over diving plates, 275 to 380 where plates part | about 1,350 that erupted since the ice went |
+| Eruptions a year on land and islands, of a million m3 or more | 12 to 14 | about 15 |
+| of ten million m3 or more | 1.6 to 2.6 | 4.6 |
+| of a hundred million m3 or more | 0.36 to 0.54 | 0.55 |
+| of a cubic kilometre or more | 0.05 to 0.12 | 0.07 |
+| of ten or more | 0.007 to 0.013 | 0.014 |
+| Eruptions of a hundred cubic kilometres or more in 100,000 years | 1 to 7 | some 36 |
+| Time to find all volcanoes of a world | 0.15 s on one core, once | |
+| Time to ask every volcano how full it is | 0.03 s for 1,300 | |
+
+Three numbers were set to reach this and are marked in the code: how much
+melt a diving plate gives, how the sizes of chambers are spread, and the
+share that reaches the surface. The greatest eruptions come too seldom by
+a factor of ten: chambers above 30 km3 a time are not made yet.
+
+**What was learned:** to have great eruptions as often as the Earth, a
+world needs more volcanoes with great chambers than with small ones, since
+a tenfold chamber erupts a tenth as often.
+
+**For the planetary line:** `Volcanoes::great(from, to, least)` gives the
+dated list asked for. `Strike` in `descent/evolve.rs` has no eruption yet;
+that file is yours.
 ## Gravity as one system (planned 25 December 2026, for 0.39.0)
 
 The owner, told which parts of the engine follow the world's gravity and which assume Earth's: "bring it all in line with the actual gravity please"; "gravity should be UNIVERSAL planetside. hear?"; "on the main world, gravity should answer 1 system"; "it should not NEED wiring"; "likewise, gravity on the moon should answer its specific gravity conditions. anything requiring gravity on the moons should heed their gravitational conditions".

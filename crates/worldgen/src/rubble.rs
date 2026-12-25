@@ -232,7 +232,16 @@ impl Rubble {
                     oval_start: TAU * d(7),
                     tilt: (2.5 * d(8)).to_radians(),
                     tilt_start: TAU * d(11),
-                    tumble: 2.5 + 20.0 * d(12) * d(12),
+                    // As its body turns: one rule for a rock in the belt
+                    // and for the same rock when it falls.
+                    tumble: Make {
+                        seed: mix(seed ^ u64::from(number).wrapping_mul(0xd1b5_4a32_d192_ed03)),
+                        width,
+                        origin,
+                        worn: Worn::Space,
+                    }
+                    .turns_in()
+                        / 3600.0,
                     leaves: Some((stays, end)),
                 }
             })
@@ -366,6 +375,28 @@ impl Rubble {
             },
             Called { number, when },
         ))
+    }
+
+    /// A rock of the belt too small to be listed, by the same rules as the
+    /// listed ones: so many metres across, and which of the many of that
+    /// size it is. For a fall in play that is to be watched and lived
+    /// through: the listed rocks are a kilometre and more.
+    pub fn loose(&self, heavens: &Heavens, width: f64, which: u64) -> Make {
+        let seed = mix(derive(heavens.settings.seed, Subsystem::Falls, 1)
+            ^ which.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let d = (mix(seed ^ 2) >> 11) as f64 / (1u64 << 53) as f64;
+        let origin = match d {
+            x if x < OF_CORE => Origin::Core,
+            x if x < OF_CORE + OF_SEAM => Origin::Seam,
+            x if x < OF_CORE + OF_SEAM + OF_CRUST => Origin::Crust,
+            _ => Origin::Mantle,
+        };
+        Make {
+            seed,
+            width,
+            origin,
+            worn: Worn::Space,
+        }
     }
 
     /// The rocks in the belt at a moment, less those that were called down

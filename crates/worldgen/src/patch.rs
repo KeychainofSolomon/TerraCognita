@@ -22,7 +22,9 @@ pub struct SurfacePoint {
     pub parent_height: f32,
     /// What grows here follows from these: warmth at sea level in degrees,
     /// rain, strangeness, crystal, pocket and kind (see `biome::Climate`).
-    pub climate: [f32; 6],
+    /// Then what the ground is made of where a volcano built it: from 0 to
+    /// 1, how much it is that volcano's rock, and how fresh that rock is.
+    pub climate: [f32; 10],
 }
 
 #[derive(Clone, Debug)]
@@ -107,7 +109,21 @@ impl PatchData {
                     parent_offset: (up.position - own.position).as_vec3().to_array(),
                     parent_normal: crate::cube::unit(up.normal).as_vec3().to_array(),
                     parent_height: (up.height - own.height) as f32,
-                    climate: [c.warmth, c.rain, c.strange, c.crystal, c.pocket, c.kind],
+                    climate: {
+                        let [rock, fresh, silica] = planet.rock(towards);
+                        [
+                            c.warmth,
+                            c.rain,
+                            c.strange,
+                            c.crystal,
+                            c.pocket,
+                            c.kind,
+                            rock,
+                            fresh,
+                            silica,
+                            planet.heat(towards),
+                        ]
+                    },
                 });
             }
         }
@@ -118,14 +134,49 @@ impl PatchData {
         let plants = if on_a_moon {
             Vec::new()
         } else {
-            crate::flora::stand(
+            let mut plants = crate::flora::stand(
                 planet.seed,
                 planet.radius,
                 planet.pull(),
                 id,
                 center,
                 &points,
-            )
+            );
+            // On a lava flow only so much grows as has had time to come.
+            if planet.flows().is_some() {
+                plants.retain(|plant| {
+                    let at = (center + glam::Vec3::from(plant.offset).as_dvec3()).normalize();
+                    // The owner: "make lava remove any plants in its path
+                    // and in a decent range around it". Lava that runs
+                    // kills by its heat what stands on it and near it.
+                    let scorched = planet.live().scorched(at, planet.radius);
+                    if scorched > 0.0 {
+                        let lot = (plant.offset[2].to_bits()
+                            ^ plant.offset[0].to_bits().rotate_left(7))
+                        .wrapping_mul(0x85eb_ca6b)
+                            >> 8;
+                        if f64::from(lot) / f64::from(1u32 << 24) < scorched {
+                            return false;
+                        }
+                    }
+                    let Some((years, silica)) = planet.young_rock(at) else {
+                        return true;
+                    };
+                    let grows = Planet::takes_root(
+                        years,
+                        silica,
+                        f64::from(plant.rain),
+                        f64::from(plant.height),
+                    );
+                    // Which ones stand is each plant's own lot.
+                    let lot = (plant.offset[0].to_bits()
+                        ^ plant.offset[2].to_bits().rotate_left(13))
+                    .wrapping_mul(0x9e37_79b9)
+                        >> 8;
+                    f64::from(lot) / f64::from(1u32 << 24) < grows
+                });
+            }
+            plants
         };
         let life = if on_a_moon {
             Default::default()

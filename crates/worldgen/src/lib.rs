@@ -14,6 +14,8 @@ pub mod falls;
 pub mod fare;
 pub mod field;
 pub mod flora;
+pub mod flowing;
+pub mod flows;
 pub mod gravity;
 pub mod ground;
 pub mod heavens;
@@ -23,12 +25,15 @@ pub mod moonland;
 pub mod noise;
 pub mod patch;
 pub mod pattern;
+pub mod pieces;
 pub mod plates;
 pub mod rubble;
+pub mod running;
 pub mod sea;
 pub mod seed;
 pub mod strand;
 pub mod terrain;
+pub mod volcano;
 pub mod waves;
 pub mod weather;
 
@@ -37,4 +42,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 6;
+pub const GENERATOR_VERSION: u32 = 9;

@@ -30,6 +30,19 @@ pub struct Planet {
     /// Metres per second, every second, at the ground.
     pub gravity: f64,
     land: Land,
+    /// Every volcano of this world. A moon has none yet.
+    volcanoes: Option<Arc<crate::volcano::Volcanoes>>,
+    /// The lava that their last eruptions left on the ground.
+    flows: Option<Arc<crate::flows::Flows>>,
+    /// The time for lava, in years from today, as the bits of a number.
+    /// Shared by every copy of this world, so that whoever makes ground
+    /// makes it for the same moment.
+    years: Arc<std::sync::atomic::AtomicU64>,
+    /// The lava that is running now, shared by every copy of this world.
+    live: Arc<crate::running::Live>,
+    /// The craters that falls from the sky have dug, shared by every copy
+    /// of this world.
+    fallen: Arc<crate::falls::scars::Fallen>,
 }
 
 /// What the ground is made by.
@@ -108,13 +121,31 @@ impl Planet {
             ocean: OCEAN,
             hot_spots: HOT_SPOTS,
         });
-        Self {
+        let mut planet = Self {
             seed,
             radius,
-            sea,
+            // Lava is laid on the world as it was made, whatever is done
+            // to the sea after.
+            sea: 0.0,
             gravity,
+            volcanoes: Some(Arc::new(crate::volcano::Volcanoes::new(&plates))),
+            flows: None,
+            years: Arc::default(),
+            live: Arc::default(),
+            fallen: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
+        };
+        if let Some(volcanoes) = planet.volcanoes.clone() {
+            let flows = crate::flows::Flows::build(
+                &volcanoes,
+                radius,
+                planet.pull(),
+                |direction, spacing| planet.height(direction, spacing),
+            );
+            planet.flows = Some(Arc::new(flows));
         }
+        planet.sea = sea;
+        planet
     }
 
     /// A moon as a world of its own. `radius` is that of its average ground;
@@ -126,7 +157,186 @@ impl Planet {
             sea: 0.0,
             gravity,
             land: Land::Moon(land),
+            volcanoes: None,
+            flows: None,
+            years: Arc::default(),
+            live: Arc::default(),
+            fallen: Arc::default(),
         }
+    }
+
+    /// Sets the time for lava, in years from today, for every copy of
+    /// this world. Flows of eruptions that have begun by then lie as far
+    /// as they have run; ground made after this is made for that moment.
+    pub fn set_years(&self, years: f64) {
+        self.years
+            .store(years.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The time for lava, in years from today.
+    pub fn years(&self) -> f64 {
+        f64::from_bits(self.years.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// The lava that is running now.
+    pub fn live(&self) -> &crate::running::Live {
+        &self.live
+    }
+
+    /// The craters that falls from the sky have dug on this world.
+    pub fn fallen(&self) -> &crate::falls::scars::Fallen {
+        &self.fallen
+    }
+
+    /// A body from the sky falls on this world: its whole fall is
+    /// reckoned through, by this world's pull and through the air given,
+    /// and if it digs, its crater is on the world from the moment it
+    /// strikes. The ground there says that it has changed
+    /// ([`crate::falls::scars::Fallen::take_changed`]), as running lava
+    /// does. Whether it strikes water or dry land is read off the ground
+    /// where it comes down.
+    pub fn strike(&self, fall: &crate::falls::Fall, sky: crate::falls::Sky) -> crate::falls::Story {
+        const YEAR: f64 = 31_557_600.0;
+        let flight = fall.flight(self.pull(), sky);
+        let along = flight.moments.last().map_or(0.0, |m| m.along);
+        let at = flight.above(along, self.radius).normalize();
+        // The way it was flying where it came down.
+        let course = (flight.above(along + 1000.0, self.radius) - at).normalize();
+        let wet = self.ground(at, 1000.0).value < 0.0;
+        let story = fall.story(self.pull(), sky, wet);
+        if let Some(crater) = story.crater {
+            self.fallen.add(
+                crate::falls::scars::Scar {
+                    at,
+                    course,
+                    when: fall.when + flight.lasts() / YEAR,
+                    crater,
+                    rock: fall.rock,
+                },
+                self.radius,
+            );
+        }
+        story
+    }
+
+    /// How hot lava is at a place now, from 0 for cold rock to 1 for molten.
+    pub fn heat(&self, direction: DVec3) -> f32 {
+        // The melt on the floor of a crater that a fall has just dug.
+        let struck = self.fallen.heat(direction, self.radius, self.years());
+        if struck > 0.0 {
+            return struck.max(self.heat_of_lava(direction));
+        }
+        self.heat_of_lava(direction)
+    }
+
+    fn heat_of_lava(&self, direction: DVec3) -> f32 {
+        if let Some((lies, glow, _)) = self.live.at(direction, self.radius)
+            && lies.value > 0.02
+        {
+            return glow;
+        }
+        self.flows
+            .as_ref()
+            .and_then(|f| f.rock(direction, self.years()))
+            .map_or(0.0, |(_, share, heat)| (heat * share.min(1.0)) as f32)
+    }
+
+    /// What the ground is made of in a direction, where a volcano built
+    /// it: how much it is that volcano's rock, and how fresh, each 0 to 1.
+    pub fn rock(&self, direction: DVec3) -> [f32; 3] {
+        // Lava that is running or has just set is as fresh as rock can be.
+        if let Some((lies, _, silica)) = self.live.at(direction, self.radius) {
+            let share = (lies.value / 0.1).clamp(0.0, 1.0) as f32;
+            let silica = ((silica - 45.0) / 30.0).clamp(0.0, 1.0) as f32;
+            let under = self
+                .volcanoes
+                .as_ref()
+                .map_or([0.0; 3], |v| v.rock(direction));
+            return [
+                under[0].max(share),
+                under[1] + (1.0 - under[1]) * share,
+                under[2] + (silica - under[2]) * share,
+            ];
+        }
+        // A flow is its volcano's rock, as fresh as it is young.
+        let now = self.years();
+        if let Some((flow, share, _)) = self.flows.as_ref().and_then(|f| f.rock(direction, now)) {
+            let fresh = (1.0 - libm::log10((now - flow.when).max(1.0)) / 5.5).clamp(0.2, 1.0);
+            let silica = ((flow.silica - 45.0) / 30.0).clamp(0.0, 1.0);
+            let under = self
+                .volcanoes
+                .as_ref()
+                .map_or([0.0; 3], |v| v.rock(direction));
+            let share = share as f32;
+            return [
+                under[0].max(share),
+                under[1] + (fresh as f32 - under[1]) * share,
+                under[2] + (silica as f32 - under[2]) * share,
+            ];
+        }
+        self.volcanoes
+            .as_ref()
+            .map_or([0.0; 3], |v| v.rock(direction))
+    }
+
+    /// Where the ground is a lava flow: how many years ago it came, and
+    /// the silica of its melt. Nothing at its thin edge or off it.
+    pub fn young_rock(&self, direction: DVec3) -> Option<(f64, f64)> {
+        if let Some((lies, _, silica)) = self.live.at(direction, self.radius)
+            && lies.value > 0.05
+        {
+            return Some((0.0, silica));
+        }
+        let now = self.years();
+        // Ground that a fall has dug or buried is new rock too, broken
+        // and rough: the roughest that lava comes.
+        if let Some(since) = self.fallen.young(direction, self.radius, now) {
+            return Some((since, 58.0));
+        }
+        let (flow, share, _) = self.flows.as_ref()?.rock(direction, now)?;
+        (share > 0.5).then_some((now - flow.starts, flow.silica))
+    }
+
+    /// How much of what would grow at a place does grow there, from 0 to
+    /// 1, for a plant so many metres tall, where the ground is rock that
+    /// came so many years ago.
+    ///
+    /// New rock is not barren for good, and not bare of everything: some
+    /// plants root on rock. What is found on lava (see
+    /// `docs/research/fire-made-ground.md`, section 7): the first to come
+    /// are the smallest, lichens and mosses, then ferns and the first
+    /// woody plants in cracks, each in its own pocket of litter; a wood
+    /// stands in under 150 years where it is wet and warm, and not in
+    /// thousands where it is dry. Rough broken lava catches dust and seed
+    /// sooner than smooth plates and glass.
+    pub fn takes_root(years: f64, silica: f64, rain: f64, tall: f64) -> f64 {
+        // Years until a wood stands, by how wet it is.
+        let full = (150.0 / libm::pow(rain.clamp(0.02, 1.0), 1.5)).min(20_000.0);
+        // Blocky lava of middling melt is the roughest; glass the smoothest.
+        let rough = 1.0 - ((silica - 58.0).abs() / 12.0).clamp(0.0, 1.0);
+        let stage = years / full * (0.7 + 0.6 * rough);
+        let rise = |from: f64, to: f64| {
+            let t = ((stage - from) / (to - from)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        if tall < 0.6 {
+            // In cracks from early on, thinly; a cover by half the time.
+            0.06 * rise(0.01, 0.05) + 0.94 * rise(0.05, 0.5)
+        } else if tall < 3.0 {
+            rise(0.12, 0.8)
+        } else {
+            rise(0.35, 1.0)
+        }
+    }
+
+    /// The lava that the volcanoes' last eruptions left on the ground.
+    pub fn flows(&self) -> Option<&crate::flows::Flows> {
+        self.flows.as_deref()
+    }
+
+    /// Every volcano of this world, with its eruptions for any date.
+    pub fn volcanoes(&self) -> Option<&crate::volcano::Volcanoes> {
+        self.volcanoes.as_deref()
     }
 
     /// The land of a moon, if this is one.
@@ -159,6 +369,22 @@ impl Planet {
     /// `spacing` is the distance in metres between the points being asked for.
     /// Detail finer than that is left out.
     pub fn height(&self, direction: DVec3, spacing: f64) -> Field {
+        let ground = self.ground(direction, spacing);
+        match self.live.at(direction, self.radius) {
+            Some((lies, _, _)) => ground + lies,
+            None => ground,
+        }
+    }
+
+    /// The ground without the lava that is running on it now.
+    pub fn ground(&self, direction: DVec3, spacing: f64) -> Field {
+        // The craters of what has fallen from the sky lie on whatever
+        // ground the world has, a moon's too.
+        self.made(direction, spacing) + self.fallen.relief(direction, self.radius, self.years())
+    }
+
+    /// The ground as the world's own making left it.
+    fn made(&self, direction: DVec3, spacing: f64) -> Field {
         let spacing = spacing / self.radius;
         let atlas = match &self.land {
             Land::Moon(land) => return land.height(direction, spacing),
@@ -207,6 +433,14 @@ impl Planet {
         if crested.value > 0.0 {
             height = height + self.ranges(direction, spacing) * crested * 3950.0;
         }
+        // Each volcano's own mountain, on top of what the plates built.
+        if let Some(volcanoes) = &self.volcanoes {
+            height = height + volcanoes.relief(direction);
+        }
+        // And on that, the lava of their last eruptions.
+        if let Some(flows) = &self.flows {
+            height = height + flows.relief(direction, spacing * self.radius, self.years());
+        }
         // The one place where the sea's level enters: every height is
         // counted from it, so shore, climate and pools follow by themselves.
         height + -self.sea
@@ -239,6 +473,28 @@ impl Planet {
 
 #[cfg(test)]
 mod tests {
+
+    /// The owner: "fix plant growth on flows, that shouldn't happen the way
+    /// it is", and "some plants can grow on rock".
+    #[test]
+    fn new_rock_is_taken_by_the_small_first_and_sooner_where_it_is_wet() {
+        let grows = |years, rain, tall| Planet::takes_root(years, 58.0, rain, tall);
+        // A flow of last year bears nothing.
+        assert_eq!(grows(1.0, 1.0, 0.2), 0.0);
+        assert_eq!(grows(1.0, 1.0, 10.0), 0.0);
+        // After twenty wet years: small plants in cracks, no trees.
+        assert!(grows(20.0, 1.0, 0.2) > 0.05 && grows(20.0, 1.0, 10.0) == 0.0);
+        // After 150 wet years a wood stands.
+        assert!(grows(150.0, 1.0, 10.0) > 0.9 && grows(150.0, 1.0, 0.2) > 0.99);
+        // In dry country the same flow is still all but bare, and trees
+        // have not come after a thousand years.
+        assert!(grows(150.0, 0.1, 0.2) < 0.06);
+        assert_eq!(grows(1000.0, 0.1, 10.0), 0.0);
+        // Rough lava is taken sooner than glass.
+        assert!(
+            Planet::takes_root(60.0, 58.0, 1.0, 0.2) > Planet::takes_root(60.0, 72.0, 1.0, 0.2)
+        );
+    }
     use super::*;
 
     /// One world for all tests that need no other: making one takes seconds.

@@ -41,8 +41,16 @@ pub struct WeatherView {
     /// Metres above the sea of the land under the camera, broadly taken: a
     /// plateau counts, a peak does not. Clouds ride up by it.
     pub lift: f32,
+    /// Metres that the wind has carried each sheet of cloud, lowest first,
+    /// in the planet's own directions. See `PlanetWorld::drift_clouds`.
+    pub drifts: [glam::Vec3; 3],
     pub storms: Vec<StormView>,
 }
+
+/// Metres above the sea at which the three sheets of cloud lie on a world
+/// with Earth's pull and level ground, lowest first: as `SHEETS` in
+/// clouds.wgsl has them (a test holds the two together).
+pub const CLOUD_SHEETS: [f32; 3] = [1700.0, 3900.0, 8800.0];
 
 /// The weather around the camera: as the world has it, or one asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,16 +61,43 @@ pub enum Asked {
     Rain,
     Thunderstorm,
     Snow,
+    /// Ash from a volcano, without one: to look at.
+    Ashfall,
 }
 
 impl Asked {
-    pub const ALL: [(Self, &str); 5] = [
+    pub const ALL: [(Self, &str); 6] = [
         (Self::AsItComes, "As it comes"),
         (Self::Clear, "Clear"),
         (Self::Rain, "Rain"),
         (Self::Thunderstorm, "Thunderstorm"),
         (Self::Snow, "Snow"),
+        (Self::Ashfall, "Ashfall"),
     ];
+}
+
+/// The volcano that is shown smoking and glowing. See `falling.wgsl`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct VentView {
+    /// The floor of its crater, from the camera, in metres.
+    pub at: glam::Vec3,
+    /// Metres from the middle of that floor to its edge.
+    pub wide: f32,
+    /// From 0 to 1 each.
+    pub smoke: f32,
+    pub glow: f32,
+    /// Metres that its plume stands.
+    pub high: f32,
+    /// From 0, white steam, to 1, dark ash.
+    pub ash: f32,
+    /// The weather's wind at the volcano's foot, in m/s, and at the height
+    /// that its plume reaches.
+    pub wind: glam::Vec3,
+    pub wind_high: glam::Vec3,
+    /// Metres from the middle to the edge of the flat cloud at its top.
+    pub crown: f32,
+    /// Metres that the wind has carried its smoke away from it.
+    pub trail: f32,
 }
 
 /// What falls from the clouds. See `falling.wgsl`.
@@ -75,6 +110,9 @@ pub struct FallView {
     pub warmth: f32,
     /// How far the northern year has come, 0 to 1 from the start of spring.
     pub season: f32,
+    /// Ash from a volcano around the camera, each from 0 to 1: how thickly
+    /// it falls, and how much lies.
+    pub ash: (f32, f32),
 }
 
 #[repr(C)]
@@ -380,5 +418,20 @@ impl WeatherMap {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.own, &[]);
         pass.draw(0..3, 0..1);
+    }
+}
+
+#[cfg(test)]
+mod sheet_tests {
+    /// The heights told here are those the drawing code draws at.
+    #[test]
+    fn the_sheets_of_cloud_are_told_once() {
+        let drawn = include_str!("clouds.wgsl");
+        for high in super::CLOUD_SHEETS {
+            assert!(
+                drawn.contains(&format!("Sheet({high:.1},")),
+                "no sheet at {high} m"
+            );
+        }
     }
 }

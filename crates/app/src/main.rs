@@ -6,7 +6,7 @@ use tc_render::BackendChoice;
 use terracognita::config::Config;
 use terracognita::scene::TestScene;
 use terracognita::window::{self, Mode};
-use terracognita::{benchmark, headless, planet, platform, speed_test};
+use terracognita::{benchmark, headless, lava_bench, lava_test, planet, platform, speed_test};
 
 const LOG_FILE: &str = "terracognita.log";
 const USAGE: &str = "\
@@ -19,6 +19,8 @@ TerraCognita
   --almanac                  write every number of this world's sky to almanac.txt
   --fall <number>            bring down a rock of the belt, by its number in the almanac,
                              and write what becomes of it, with its body as a shape
+  --lava-test                measure what lava costs on this machine's processor
+  --lava-benchmark           measure what lava costs to draw, step and stand on, and save the result
   --screenshots <folder>     save pictures without opening a window
   --light-study <folder>     save the same places at several hours, to judge the light
   --only <text>              of those, only pictures whose name contains this, or one of
@@ -40,6 +42,8 @@ enum Action {
     SpeedTest,
     Almanac,
     Fall(u32),
+    LavaTest,
+    LavaBenchmark,
     SelfTest,
     Screenshots(PathBuf),
     LightStudy(PathBuf),
@@ -74,6 +78,8 @@ fn arguments() -> Result<Arguments, String> {
                     format!("--fall needs the number of a rock, not \"{number}\".\n\n{USAGE}")
                 })?);
             }
+            "--lava-test" => parsed.action = Action::LavaTest,
+            "--lava-benchmark" => parsed.action = Action::LavaBenchmark,
             "--self-test" => parsed.action = Action::SelfTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--trial" => parsed.action = Action::Trial(value()?),
@@ -184,7 +190,12 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
                     rubble.rocks.len()
                 ))?;
             let pull = Pull(config.planet.gravity);
-            let page = fall.story(pull, Sky::of(pull), false).page(&fall);
+            let story = fall.story(pull, Sky::of(pull), false);
+            let mut page = story.page(&fall);
+            page.push_str(&fall.flight(pull, Sky::of(pull)).page(fall.turns_in()));
+            if let Some(crater) = &story.crater {
+                page.push_str(&crater.page());
+            }
             println!("{page}");
             let write = |name: String, text: String| std::fs::write(folder.join(name), text);
             write(format!("fall-{number}.txt"), page)
@@ -201,6 +212,30 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
                     )
                 })
                 .map_err(|e| e.to_string())
+        }
+        Action::LavaTest => {
+            let text = lava_test::report();
+            tracing::info!("\n{text}");
+            std::fs::write(folder.join("lava-test.txt"), text).map_err(|e| e.to_string())
+        }
+        Action::LavaBenchmark => {
+            let mut text = String::from(
+                "TerraCognita: benchmark of lava\n===============================\n\n",
+            );
+            for name in ["dx12", "vulkan"] {
+                text += &format!("Drawn with {name}\n-----------------\n");
+                match headless::open(backend(name)?, true) {
+                    Ok(gpu) => text += &lava_bench::report(&gpu, &config),
+                    Err(why) => text += &format!("  Not on this machine: {why}\n"),
+                }
+                text += "\n";
+                // Saved as it grows, so that a part that fails takes none
+                // of what was measured before it.
+                let _ = std::fs::write(folder.join("lava-benchmark.txt"), &text);
+            }
+            text += &lava_test::report();
+            tracing::info!("\n{text}");
+            std::fs::write(folder.join("lava-benchmark.txt"), text).map_err(|e| e.to_string())
         }
         Action::BenchmarkRun(name) => {
             let out = folder.join(format!("benchmark-{name}.tmp"));

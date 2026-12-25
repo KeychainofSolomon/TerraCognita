@@ -22,8 +22,12 @@ pub struct PatchVertex {
     parent: [u16; 4],
     /// Warmth at sea level, rain, strangeness and crystal, each from 0 to 1 over 16 bits.
     climate: [u16; 4],
-    /// Pocket and kind, each from 0 to 1 over 8 bits.
+    /// Pocket and kind, then a volcano's rock and its freshness, each from 0
+    /// to 1 over 8 bits.
     climate_more: [u8; 4],
+    /// The silica of a volcano's rock and how hot lava is there, each from
+    /// 0 to 1 over 8 bits; two to spare.
+    rock: [u8; 4],
 }
 
 /// A point of ground as it is handed over, in metres.
@@ -38,8 +42,11 @@ pub struct GroundPoint {
     pub parent_offset: [f32; 3],
     pub parent_normal: [f32; 3],
     pub parent_height: f32,
-    /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind.
-    pub climate: [f32; 6],
+    /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind;
+    /// then how much the ground is a volcano's rock, and how fresh.
+    /// and the silica of that rock.
+    /// and how hot lava is there.
+    pub climate: [f32; 10],
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -59,8 +66,14 @@ impl From<GroundPoint> for PatchVertex {
                 p.climate[3],
             ]
             .map(|v| (v.clamp(0.0, 1.0) * 65535.0).round() as u16),
-            climate_more: [p.climate[4], p.climate[5], 0.0, 0.0]
+            climate_more: [p.climate[4], p.climate[5], p.climate[6], p.climate[7]]
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
+            rock: [
+                (p.climate[8].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (p.climate[9].clamp(0.0, 1.0) * 255.0).round() as u8,
+                0,
+                0,
+            ],
         }
     }
 }
@@ -193,6 +206,11 @@ struct Globals {
     fall: Vec4,
     body: Vec4,
     body_more: Vec4,
+    vent: Vec4,
+    vent_wind: Vec4,
+    vent_high: Vec4,
+    drifts: [Vec4; 3],
+    vent_more: Vec4,
     home: Vec4,
     home_x: Vec4,
     home_y: Vec4,
@@ -208,6 +226,9 @@ const MAX_MOONS: usize = 4;
 const DROPS: u32 = 16000;
 /// A glow, 26 pieces of trunk and 4 twigs of 7 pieces.
 const BOLT_CORNERS: u32 = 6 * (1 + 26 + 9 * 7 + 9 * 4);
+/// Flashes at once: 108 of storms and 26 of a volcano's column. See
+/// `flash` in falling.wgsl.
+const FLASHES: u32 = 108 + 26;
 /// Bytes kept for the tables; they take about a tenth of it.
 const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
@@ -363,6 +384,8 @@ pub struct Conditions {
     pub home: HomeView,
     /// Rain and snow.
     pub fall: crate::FallView,
+    /// The volcano whose smoke and fire are shown.
+    pub vent: crate::VentView,
     /// The ground's pattern is made of squares; so many fit into the height of the picture.
     pub squares: f32,
     /// Greatest first.
@@ -768,9 +791,9 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
 }
 
 /// How the corners of the ground and of its patches lie in memory.
-const CORNERS_0: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+const CORNERS_0: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-    8 => Unorm16x4, 9 => Unorm8x4
+    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4
 ];
 const CORNERS_1: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];
@@ -1452,7 +1475,12 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
-            ticks: Vec4::new(conditions.seconds, conditions.plants_end, 0.0, 0.0),
+            ticks: Vec4::new(
+                conditions.seconds,
+                conditions.plants_end,
+                conditions.fall.ash.0,
+                conditions.fall.ash.1,
+            ),
             fall: Vec4::new(
                 conditions.fall.strength,
                 f32::from(conditions.fall.asked as u8),
@@ -1467,6 +1495,16 @@ impl PlanetRenderer {
             body_more: conditions
                 .body
                 .map_or(Vec4::ZERO, |b| Vec4::new(b.air, b.water, b.ice, b.fire)),
+            vent: conditions.vent.at.extend(conditions.vent.wide),
+            vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
+            vent_high: conditions.vent.wind_high.extend(conditions.vent.crown),
+            drifts: conditions.weather.drifts.map(|d| d.extend(0.0)),
+            vent_more: Vec4::new(
+                conditions.vent.smoke,
+                conditions.vent.glow,
+                conditions.vent.high,
+                conditions.vent.ash,
+            ),
             home: conditions
                 .home
                 .center
@@ -1727,11 +1765,18 @@ impl PlanetRenderer {
             }
             // What falls, over all the rest. Where nothing does, the card
             // finds that out corner by corner and draws nothing.
-            if dry && conditions.fall.strength > 0.0 && f64::from(globals.misc.x) < 30_000.0 {
+            let falls = (conditions.fall.strength > 0.0 || conditions.fall.ash.0 > 0.0)
+                && f64::from(globals.misc.x) < 30_000.0;
+            // A column of ash throws lightning of its own, seen from as far
+            // as the column is: 108 flashes are the storms', the rest its.
+            let column = conditions.vent.smoke > 0.0 && conditions.vent.ash > 0.05;
+            if dry && (falls || column) {
                 pass.set_pipeline(&self.pipelines.bolts);
-                pass.draw(0..BOLT_CORNERS, 0..108);
-                pass.set_pipeline(&self.pipelines.drops);
-                pass.draw(0..6, 0..DROPS);
+                pass.draw(0..BOLT_CORNERS, 0..FLASHES);
+                if falls {
+                    pass.set_pipeline(&self.pipelines.drops);
+                    pass.draw(0..6, 0..DROPS);
+                }
                 pass.set_pipeline(&self.pipelines.flash);
                 pass.draw(0..3, 0..1);
             }

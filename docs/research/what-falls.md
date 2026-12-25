@@ -493,6 +493,78 @@ Three more were lately found in one great iron and nowhere on Earth before†; t
 - The rule for what stays solid rests on three found points, all for iron at one speed. Applied here to stone and to other speeds without a source.
 - Everything marked ‡ in the table of what only the sky brings.
 
+## 12. A body in flight: its path, its turning, its trail, and the shape of the hole
+
+The owner, 25 December 2026: "do the math on how an asteroid moves in flight, how it rotates, etc. its tail, you get it. the crater".
+
+### The path
+
+A body is stepped through the air once, some thousands of small steps, and what is found is kept as a table of at most some hundreds of moments. Any moment of the flight is then read off the table. Four things act on it at each step:
+
+| What | Rule | Footing |
+|---|---|---|
+| The air slows it | By the air it pushes aside: drag × air's thickness × its face × speed², over twice its weight | The rule of section 5† |
+| The world speeds it | By the pull, along its slanting path | Newton |
+| It wears away | The share of itself that it loses goes with the speed it sheds times its speed. So what is left when it has slowed from one speed to another is e to the power of −(wear) × (first speed² − last speed²) ÷ 2 | The old rule of one body in the air†. The wear found for stones that reach the ground is 0.004 to 0.008 seconds² per km²†, about 0.005 for the common stone†; 0.006 is taken. For dark soft stone and comets far more, set by hand‡ |
+| It breaks and spreads | As in section 5 | † |
+
+**What follows from the wear**∑: a stone that is slowed whole from 17 km/s keeps about four tenths of itself, from 11 km/s seven tenths, from 25 km/s a sixth. The belt's slow rocks keep more of themselves. A body too great to be slowed loses nothing worth telling. (Most real stones lose far more than this, by breaking into dust, which the wear does not count.)
+
+**Where it is.** It flies a great circle over the ground, the way it is headed, from where it met the air. Its place at a moment is that circle, as far along as the table says, at the height the table says. Left out: the world turning under it in the seconds of its flight; a grazing body that skips out again.
+
+**A fall can be aimed** (`Fall::onto`): given the place it is to strike, where it must meet the air follows from its flight.
+
+### Its light
+
+| | |
+|---|---|
+| How much | A share of the force it loses each second becomes light. A reckoning of a real fall takes about 5 in 100†; a body that lost no stuff, measured at 12 km/s, gave 1.3†. 5 is taken, for all sizes and speeds, which is too simple |
+| How bright that is | A meteor of rank 0, the rank of the brightest stars, sends out 1,500 watts as seen from 100 km†; each 5 ranks is a hundredfold. The full moon is about −13 and the sun about −27‡ |
+| At a burst | All the force that is left goes into the air while its pieces stop |
+| Its colour | From what it is made of and how fast: stone yellow with blue-white, iron yellow with the green of its nickel; slow ones redder, fast ones bluer (section 5†) |
+
+Tried∑: Chelyabinsk comes out between rank −25 and −31 at its brightest, late in a flight of 10 to 40 seconds, some hundreds of kilometres over the ground. In truth it outshone the sun‡. A pebble of a centimetre at 30 km/s comes out as a bright shooting star.
+
+### How it turns
+
+- **In space.** No body wider than 150 to 200 m is found turning faster than once in 2.2 hours: such bodies are heaps of rubble and would fly apart†. Smaller ones are single stones and turn in minutes or seconds†. So: a great rock turns once in 2.5 to 22 hours; a small one the faster the smaller it is.
+- **In the air.** The air's press on an uneven body turns it. The turning it adds goes with the press over the body's heaviness and the square of its width, so a pebble is spun to many turns a second within its flight and a mountain not at all∑. The strength of that turning is one number set by hand‡. No stone is spun faster than its own strength holds it together.
+- **So what is seen:** a great body crosses the sky without visibly turning. A small one flickers.
+- How it lies at a moment is one turn about its own axis; the axis and the body are those of its number.
+
+### What it leaves in the air
+
+| | Where | How long | Footing |
+|---|---|---|---|
+| **Glowing air** | Above about 80 km (higher on a world whose air reaches higher) | A second or so; minutes behind a very fast body | Where and that fast ones leave it: section 5†. How long: set by hand‡ |
+| **Smoke** | Below that | Minutes to hours, the longer the more the body lost there | Where: section 5†. How long: set by hand‡ |
+
+Each stretch of the trail is as thick as what the body lost on that stretch, starts as wide as the body's own wake and widens by about 2 m each second as the air stirs it‡. The trail outlasts the body. Its drift and twisting on the high winds is for whoever draws it: the trail says only where it was laid and when.
+
+### The shape of the hole
+
+One function, `Crater::shape`: how much higher or lower the ground stands than before, at a distance from the middle and a place round it.
+
+| Part | Rule | Footing |
+|---|---|---|
+| **A bowl** | Deepest in the middle, rising as the square of the distance to the rim | The usual first figure‡ |
+| **The rim** | The same all round: it is ground pushed up, not thrown | ‡ |
+| **The blanket** | From the rim's height, falling as the cube of the distance; nothing beyond six half-widths | The rule of section 6† |
+| **Thrown ahead** | Beyond the rim the blanket is thicker ahead of a slanting fall than behind it, by up to seven tenths more and less; a fall from straight above throws evenly | That it is so: section 6‡. How much: set by hand |
+| **A wide crater** | A flat floor out to 0.55 of the half-width, then walls that rise in three steps, each a steep rise and a level bench where a slab slid down | The forms: `landforms-and-deep-time.md`†. The measures: set by hand‡ |
+| **The hill in the middle** | Out to 0.22 of the half-width, up to 0.45 of the depth of the floor | ‡ |
+| **A ring of hills** | In place of the hill, at half the rim's width, from craters ten times as wide as where bowls end: 32 km on Earth, about 200 km on a moon like ours | Half as wide†; 200 km on the Moon† |
+| **Melt on the floor** | The melted rock of section 6 spread over the inner floor; it cools from its faces inward, so in the measure of its thickness squared | ∑, with how fast heat creeps through rock from memory‡ |
+
+Tried∑: what is heaped round the hole is between a third and three times what was dug, for a bowl and for a wide crater. Metres of melt cool in days to years, a hundred metres in centuries.
+
+### Not checked, of this section
+
+- The shares of light, the strength of the air's turning, how long glow and smoke last, how fast the trail widens: set by hand.
+- The measures of a wide crater's floor, walls, hill and ring.
+- The wear of soft stone and comets.
+- That the wear is fed back into the slowing changes the heights of section 5 a little; the four real falls were tried again with it and still stand within their bounds.
+
 ## Not checked
 
 The engine will lean on these. Each is to be checked before it is built on, and this page corrected:
@@ -524,5 +596,7 @@ The engine will lean on these. Each is to be checked before it is built on, and 
 - The small crater measured whole: Folco and others, "Kamil Crater (Egypt)", Geology 39, 2011. https://www.media.inaf.it/wp-content/uploads/2011/02/Geology-2011-Di_Martino1.pdf ; https://core.ac.uk/download/80208343.pdf ; https://core.ac.uk/download/80208344.pdf
 - Stones strewn from a breaking in the air: https://nationalmaglab.org/library/publications/NHMFL_Publication-8908.pdf
 - What only the sky brings: https://en.wikipedia.org/wiki/List_of_meteorite_minerals ; https://en.wikipedia.org/wiki/Kamacite ; phosphorus: https://arxiv.org/pdf/2205.08212 ; shock diamond: https://www.site.uottawa.ca/~tcl/factguru1/meteorites/veryrareironmeteoritemineral_table.html ; grains older than the sun: "Mineralogical evolution of meteorites", Elements 6, 2010. https://repository.si.edu/server/api/core/bitstreams/954165b0-ddaa-4743-99eb-528c77ead833/content ; the three new ones: https://www.nationalgeographic.com/magazine/article/alien-minerals-never-found-on-earth-identified-in-meteorite
+- Wear, light and rank: Ceplecha and ReVelle, "Fragmentation model of meteoroid motion, mass loss, and radiation in the atmosphere", Meteoritics & Planetary Science 40, 2005. https://adsabs.harvard.edu/pdf/2005M%26PS...40...35C ; Borovička and others, 2020. https://arxiv.org/pdf/2006.07080 ; a fall reckoned with 5 in 100, and the capsule: https://arxiv.org/pdf/2303.12126
+- How bodies turn: https://arxiv.org/pdf/1904.06271 ; https://arxiv.org/pdf/2512.14279 ; https://arxiv.org/pdf/1907.02615
 - Comets: NASA, comet facts. https://science.nasa.gov/solar-system/comets/facts/ ; https://spaceplace.nasa.gov/comets/en/ ; Pennsylvania State University, course notes. https://courses.ems.psu.edu/astro801/content/l11_p9.html ; size and heaviness: https://en.wikipedia.org/wiki/Comet
 - Dark, cold and dying after a great fall: Senel and others, "Chicxulub impact winter sustained by fine silicate dust", Nature Geoscience 16, 2023. https://www.nature.com/articles/s41561-023-01290-4 ; soot: Bardeen and others, 2017. https://pmc.ncbi.nlm.nih.gov/articles/PMC5594694

@@ -214,6 +214,72 @@ impl Weather {
     }
 }
 
+/// How rough a ground is to the wind, as a length in metres: about a tenth
+/// to a thirtieth of the height of what stands on it. `height` is above the
+/// sea in metres, `rain` the climate's from 0 to 1, which here stands for
+/// how much grows. Open sea 0.0002, bare land 0.003, grass 0.03, forest 1.
+pub fn roughness(height: f64, rain: f64) -> f64 {
+    if height < 0.0 {
+        return 0.0002;
+    }
+    libm::pow(10.0, -2.5 + 2.5 * smooth(0.05, 0.6, rain))
+}
+
+/// The weather's own wind is the wind at this height over this roughness:
+/// ten metres up over grass, where wind is measured.
+const MEASURED: (f64, f64) = (10.0, 0.03);
+/// Metres up to which the ground slows the wind.
+const SLOWED: f64 = 1000.0;
+
+impl Weather {
+    /// The wind at a height over ground of a roughness, from the wind as
+    /// [`Self::wind`] gives it. Near the ground it is slowed, the more the
+    /// rougher, by the rule of the logarithm; a kilometre up it is the same
+    /// whatever lies below; higher still it grows on towards the fast
+    /// streams at the top of the weather. And it turns with height, since
+    /// slowed air cannot hold the course of the air above: more over rough
+    /// ground, one way north of the equator and the other way south.
+    pub fn wind_at(&self, up: DVec3, storms: &[Storm], high: f64, rough: f64) -> DVec3 {
+        let measured = self.wind(up, storms);
+        let aloft = libm::log(SLOWED / MEASURED.1) / libm::log(MEASURED.0 / MEASURED.1);
+        let speed = if high >= SLOWED {
+            aloft * (1.0 + 1.2 * smooth(SLOWED, 11_000.0, high))
+        } else {
+            // Under a few times the roughness there is no wind to speak of.
+            aloft * libm::log(high.max(rough) / rough) / libm::log(SLOWED / rough)
+        };
+        // Degrees between the wind at the ground and the wind aloft: about
+        // 12 over the sea, 35 over forest. The measured wind stands for
+        // grass, so aloft lies one grass-turn off it.
+        let turn = |rough: f64| (12.0 + 23.0 * smooth(-3.7, 0.0, libm::log10(rough))).to_radians();
+        let low = 1.0 - smooth(0.0, SLOWED, high);
+        let angle = turn(MEASURED.1) - turn(rough) * low * low;
+        // Clockwise with height in the north, the other way in the south.
+        let way = -up.y.signum() * angle;
+        let (sin, cos) = (libm::sin(way), libm::cos(way));
+        (measured * cos + up.cross(measured) * sin) * speed
+    }
+
+    /// The wind's unrest at a place and a moment in seconds: what to
+    /// multiply its speed by, and by how many radians it has swung. Gusts
+    /// come slowly and quickly at once, and are the stronger the rougher
+    /// the ground: over the sea the wind is nearly even, over a wood it is
+    /// never still.
+    pub fn gust(&self, up: DVec3, clock: f64, rough: f64) -> (f64, f64) {
+        let seed = derive(self.settings.seed, Subsystem::Weather, 0x6057);
+        // How unsteady: one over the logarithm of height by roughness.
+        let unrest = (1.0 / libm::log(MEASURED.0 / rough.min(3.0))).clamp(0.05, 0.6);
+        // Gusts are some hundred metres across and pass with the wind.
+        let place = up * (self.settings.radius / 400.0);
+        let at = |every: f64, salt: u64| {
+            crate::noise::gradient(place + DVec3::splat(clock / every), seed ^ salt).value
+        };
+        let swell = 0.55 * at(47.0, 1) + 0.30 * at(11.0, 2) + 0.15 * at(3.0, 3);
+        let swing = 0.6 * at(61.0, 4) + 0.4 * at(13.0, 5);
+        ((1.0 + 1.6 * unrest * swell).max(0.2), 0.9 * unrest * swing)
+    }
+}
+
 /// Longitude grows eastwards, the way the planet turns.
 fn direction(latitude: f64, longitude: f64) -> DVec3 {
     DVec3::new(
@@ -306,5 +372,73 @@ mod tests {
         let east_of_it = direction(0.8, 0.05);
         let blows = w.wind(east_of_it, &[s]) - w.belt_wind(east_of_it);
         assert!(blows.y > 5.0, "{blows:?}");
+    }
+    /// Wind by height and roughness, as measured on the Earth: at ten metres
+    /// the sea has about seven tenths of the wind a kilometre up, a forest
+    /// a third; a kilometre up they have the same; and it turns with height,
+    /// opposite ways in the two halves of the world.
+    #[test]
+    fn wind_grows_and_turns_with_height() {
+        let w = earth(86_400.0);
+        let storms = [];
+        for up in [
+            DVec3::new(0.6, 0.5, 0.3).normalize(),
+            DVec3::new(0.2, -0.6, 0.7).normalize(),
+        ] {
+            let at = |high: f64, rough: f64| w.wind_at(up, &storms, high, rough);
+            let aloft = at(1000.0, 0.03).length();
+            assert!((at(10.0, 0.03).length() - w.wind(up, &storms).length()).abs() < 1e-9);
+            assert!((at(10.0, 0.0002).length() / aloft - 0.70).abs() < 0.02);
+            assert!((at(10.0, 1.0).length() / aloft - 0.33).abs() < 0.02);
+            assert!((at(1000.0, 1.0).length() - at(1000.0, 0.0002).length()).abs() < 1e-9);
+            // Ever faster with height, and along the ground always.
+            let mut last = 0.0;
+            for high in [0.5, 2.0, 10.0, 50.0, 300.0, 1000.0, 4000.0, 12_000.0] {
+                let here = at(high, 0.03);
+                assert!(here.length() >= last && here.dot(up).abs() < 1e-9, "{high}");
+                last = here.length();
+            }
+            assert!(last > 1.9 * aloft);
+            // It turns: over forest more than over sea, clockwise seen from
+            // above in the north, the other way in the south.
+            let turned = |rough: f64| {
+                let (low, high) = (at(10.0, rough), at(1000.0, rough));
+                low.cross(high).dot(up).atan2(low.dot(high)).to_degrees()
+            };
+            assert!(turned(1.0).abs() > turned(0.0002).abs() + 15.0);
+            assert!((turned(0.0002).abs() - 12.0).abs() < 2.0);
+            assert!(turned(0.03) * up.y < 0.0, "{}", turned(0.03));
+        }
+        assert_eq!(roughness(-5.0, 0.9), 0.0002);
+        assert!(roughness(5.0, 0.0) < 0.005 && (roughness(5.0, 0.9) - 1.0).abs() < 1e-9);
+    }
+
+    /// Gusts: the same moment the same gust; stronger over rough ground;
+    /// and over time neither more nor less wind than without them.
+    #[test]
+    fn gusts_are_the_same_each_time_and_rougher_over_rough_ground() {
+        let w = earth(86_400.0);
+        let up = DVec3::new(0.3, 0.6, 0.5).normalize();
+        assert_eq!(w.gust(up, 1234.5, 0.03), w.gust(up, 1234.5, 0.03));
+        let spread = |rough: f64| {
+            let all: Vec<f64> = (0..4000)
+                .map(|i| w.gust(up, f64::from(i) * 1.7, rough).0)
+                .collect();
+            let mean = all.iter().sum::<f64>() / all.len() as f64;
+            let wide = (all.iter().map(|g| (g - mean) * (g - mean)).sum::<f64>()
+                / all.len() as f64)
+                .sqrt();
+            (mean, wide, all.iter().copied().fold(0.0, f64::max))
+        };
+        let (sea, wood) = (spread(0.0002), spread(1.0));
+        assert!(
+            (sea.0 - 1.0).abs() < 0.05 && (wood.0 - 1.0).abs() < 0.08,
+            "{sea:?} {wood:?}"
+        );
+        assert!(wood.1 > 2.5 * sea.1 && sea.1 > 0.01);
+        assert!(wood.2 < 2.2 && wood.2 > 1.15);
+        // It changes from second to second, but not in leaps.
+        let step = (w.gust(up, 500.0, 1.0).0 - w.gust(up, 500.2, 1.0).0).abs();
+        assert!(step < 0.08, "{step}");
     }
 }

@@ -74,12 +74,12 @@ pub struct Body {
 /// How many flat faces a grade has.
 pub const FACES: [usize; 4] = [20, 80, 320, 1280];
 
-fn dice(seed: u64, purpose: u64) -> f64 {
+pub(crate) fn dice(seed: u64, purpose: u64) -> f64 {
     (mix(seed ^ purpose.wrapping_mul(0x9e37_79b9_7f4a_7c15)) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// A direction that belongs to a seed and a purpose, even over the ball.
-fn way(seed: u64, purpose: u64) -> DVec3 {
+pub(crate) fn way(seed: u64, purpose: u64) -> DVec3 {
     let z = 2.0 * dice(seed, purpose) - 1.0;
     let a = std::f64::consts::TAU * dice(seed, purpose ^ 0x5bd1_e995);
     let r = (1.0 - z * z).sqrt();
@@ -252,6 +252,20 @@ impl Make {
             width: self.width * share.cbrt(),
             origin: self.origin,
             worn: self.worn,
+        }
+    }
+
+    /// Seconds for one turn about itself, as it drifts in space. A body
+    /// wider than some 200 m is a heap of rubble that would fly apart if it
+    /// turned faster than once in 2.2 hours; a smaller one is one stone, and
+    /// turns the faster the smaller it is, in minutes or seconds.
+    pub fn turns_in(&self) -> f64 {
+        const HEAP: f64 = 2.2 * 3600.0;
+        if self.width >= 200.0 {
+            // From the limit up to ten times as slow.
+            HEAP * (1.15 + 9.0 * dice(self.seed, 602).powi(2))
+        } else {
+            (HEAP * self.width / 200.0 * (0.2 + 2.0 * dice(self.seed, 602))).max(1.0)
         }
     }
 
