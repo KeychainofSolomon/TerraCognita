@@ -70,6 +70,63 @@ Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal
 - Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
 - **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
 
+## Keeping the pace on older cards; lava and smoke that do no needless work (25 December 2026, on `volcanism`)
+
+The owner: "do some optimising for average nvidia and amd rigs from 6 years ago", then "see what else we overlooked as far as optimisation goes for MY rig too. on the physics level especially! don't simplify it needlessly", and "smoke particles too!"
+
+**The rigs meant.** In 2020 the commonest cards were of the class of the GeForce GTX 1060 and 1650 and the Radeon RX 580, at 1920 x 1080, with four to six processor cores. Such a card does a quarter to a fifth of the owner's work (an estimate, not measured: none is at hand). The owner's Vulkan frames of 6 to 11 ms would be 25 to 50 ms there. The picture is drawn at 448 lines whatever the window's size, so a larger screen costs nothing more.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **The pace is kept by itself.** While the card needs more than 22 ms for a picture (45 a second) for a second and a half, one step is given up: first mist and hollows, then shadows, then a fifth of the lines, then a third. Under 11 ms for eight seconds, one step comes back. A note on the panel says which step is in force. Never during a benchmark or the self-test. Setting `ease` under `[graphics]`, on by default; an older settings file without it still loads. **`window.rs`, `config.rs`, `render/planet.rs` are shared files.** | new `app/src/ease.rs` |
+| 2 | **A step of the lava works only where something can happen:** on the cells that hold liquid or stone still warm, and their neighbours. Every other cell is left exactly as it was by a step anyway, so nothing is simplified: the numbers are the same to the last digit, and a test holds them to that. | `flowing.rs` |
+| 3 | **The smoke's shadow says "not near" first.** It is asked for every pixel of ground and at every step through the clouds, twice; it worked out the whole plume before finding that the place was far from it. Same picture. | `falling.wgsl` |
+
+**What the smoke is.** There are no smoke particles: the plume is a handful of shapes that every pixel looking at it walks through in ten steps each, with billows from noise at every step. Close to the vent the whole screen looks at it, which is the likeliest cause of the lag the owner felt at a volcano's mouth. Not changed here beyond row 3: making it cheaper without changing its look needs a measurement on his card first (a benchmark row "without the volcano's smoke" and a stop in a crater, still to be made).
+
+### As made, and what was checked
+
+- Lava: a step of a 256 x 256 body with an eruption on it took 0.165 ms on the busy cells against 2.449 ms on all of them, here on two slow cores (the ratio matters, not the numbers); `a_step_on_the_busy_cells_alone_gives_the_same_as_on_all` compares every field bit for bit after 3000 steps.
+- The pace keeper: three tests (a fast card keeps everything; a slow one gives up one thing at a time and gets all back; a step back never leads straight down again). **Not tried on a slow card:** the bounds of 22 and 11 ms and the order of the steps are reasoned from the owner's "what costs what", not measured on an old card.
+- Two thirds of the lines drawn with the development tool (`TC_LINES=0.67`): the picture is whole, only softer.
+- **Found while looking, not mended:** rings like a contour map on set lava seen from 300 m (eruption 5, two hours in), at full lines as well. A fault of the set stone's pattern at a distance.
+
+## More hot spots, and lesser ones among them (planned 25 December 2026, on `volcanism`)
+
+The owner: "increase chances of hotspot volcanoes, or improve conditions for them slightly, earth has several right?"
+
+**What was found on looking.** Every world has exactly eight hot spots (`HOT_SPOTS` in `terrain.rs`), each of a strength from a half to the whole. The Earth is counted to have some forty to fifty, of which seven to ten are held to come from the greatest depth and the rest to be lesser ones; over a hundred have been active in the last ten million years by one count. So eight matches the Earth's deep ones and the lesser ones are missing altogether.
+
+**What changes.** Twenty hot spots in place of eight. The first eight are the same as before, place and strength, so no mountain that a world already has moves or changes. The twelve new ones are lesser: a strength from 0.2 to 0.5, so lower shields, seamounts and island rows. **This touches `plates.rs` and `terrain.rs`, which every line shares: all worlds gain up to twelve mountains or island rows where there were none.**
+
+**Done when:** the lint check and the world's tests pass, `a_slow_plate_grows_a_giant` among them; a count over six worlds tells how many stand on land and how often they erupt.
+
+### As made, and what was checked
+
+Made as planned (`DEEP` in `plates.rs`, `HOT_SPOTS = 20` in `terrain.rs`). The world's stored checksum changed, as it must: `GENERATOR_VERSION` 9 to 10 and the new number stored.
+
+- Six worlds (seeds 1 to 6): of the twenty, 6 to 14 stand on land (57 of 120 in all), the rest are seamounts. All twenty of every world erupt within 500 years; the wait between two eruptions is under five years for most and over fifty for a few. They are the busiest volcanoes a world has.
+- A correction: an earlier count in this window found no hot-spot volcanoes at all. That count skipped them by mistake (it left out every volcano without a shape of its own, and a hot spot's shape is built by the land). There were always eight.
+- The world's tests: 207 passed, and the checksum test with the new number.
+
+## The fastest way of drawing the ground on each graphics system (25 December 2026, on `volcanism`)
+
+The owner: "run optimisation on the game with info garnered from my pc setup". His benchmark of 0.40.0 (Radeon RX 9060 XT, 1600 x 900) times six ways of telling the card the same thing:
+
+| Way | Direct3D 12, car / jet | Vulkan, car / jet |
+|---|---|---|
+| Own tables, loops, guarded (in use until now) | 15.5 / 27.8 ms | 7.5 / 12.9 ms |
+| Own tables, loops | 10.0 / 17.7 | **6.3 / 10.3** |
+| Own tables, written out | **6.7 / 10.6** | 7.6 / 12.3 |
+
+**What changes.** `Way::usual()` becomes `Way::usual_on(system)`: on Direct3D 12 the written-out sums, elsewhere the loops, and neither with the guard against endless loops (no shader of ours has a loop without a fixed end: there is no `loop` or `while` in any of them). **`ways.rs`, `planet.rs` and `sea.rs` of the render crate are shared files.** Expected on his card: the ground some 2.3 to 2.6 times as fast on Direct3D 12 and about a sixth faster on Vulkan, which the game uses by default. The picture is the same in all ways.
+
+**Measured on one card only.** Other cards may prefer another way; the benchmark's table tells, and the choice sits in one function.
+
+**Also seen in the same benchmark, not yet acted on:** shadows cost 2.4 ms (Vulkan) to 5.0 ms (Direct3D 12) of a frame; on landing the whole frame's slowest 1% is 34 ms where the card's is 20 ms, and the ground's detail is late in 94 of 1436 frames, so the hitches there are the processor's, not the card's.
+
+**Done when:** the lint check passes, the render and app tests pass, and the owner's next benchmark shows "Everything" near the fastest row of each system.
+
 ## What becomes of what falls: ash first (planned 25 December 2026, on `volcanism`)
 
 The owner: "weather persistence should be calculated for the different weather types. obviously rain cant last forever, but neither should ashfall just randomly go away. set conditions for them to go away, keep note of wind factor, force factor (like shockwave, volcanism might already have a system for this) competing rain factors. this matters for geological layering too in the long run i think. nothing just 'goes' nowhere."

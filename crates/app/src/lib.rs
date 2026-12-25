@@ -4,6 +4,7 @@ pub mod away;
 pub mod benchmark;
 pub mod camera;
 pub mod config;
+pub mod ease;
 pub mod headless;
 pub mod lab;
 pub mod lava_bench;

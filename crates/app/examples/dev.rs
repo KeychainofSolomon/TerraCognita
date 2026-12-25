@@ -308,6 +308,11 @@ fn look(
     );
     world.look = RETRO[0].look;
     world.retro = Some(0);
+    // For trying the fewer lines of a slower card (see `ease.rs`).
+    world.lines = std::env::var("TC_LINES")
+        .ok()
+        .and_then(|l| l.parse().ok())
+        .unwrap_or(1.0);
     world.shading = config.shading();
     world.asked = Asked::Clear;
     let planet = world.planet.clone();
