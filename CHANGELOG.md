@@ -70,6 +70,16 @@ Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal
 - Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
 - **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
 
+## The fire lights the smoke by how high it hangs (25 December 2026, on `volcanism`)
+
+The owner, from play: "strange red glow when you look directly up from the hot vents".
+
+**Why it was.** The plume is lit from below by the fire in the vent, less the higher it hangs. But the height was taken as the lowest point of smoke anywhere along the line of sight. Seen from the side that is right enough. Looking straight up from the mouth, the lowest point is at one's feet, so the whole column overhead, kilometres of it, was lit as if it hung in the fire: a red sky.
+
+**What changes** (`smoke` and `smoke_stretch` in `falling.wgsl`). Each part of the smoke that is seen is lit by its own height over the vent, and the parts are weighed by how much smoke each is. From the side the picture is as before.
+
+**Checked:** drawn from beside the vent, the plume glows at its foot and fades upward as it did. **Not seen here:** the look straight up from the mouth, which the development tool cannot take; the owner's next visit tells. If a red glow is still there, it is not this one and goes to the ocean line as its hot vents'.
+
 ## The lava's edge is a front, not a row of corners (25 December 2026, on `volcanism`)
 
 The owner: "why is it square at the edges?: the molten rock"

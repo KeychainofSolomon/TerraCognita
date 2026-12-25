@@ -146,7 +146,7 @@ const LAVA = vec3f(13.0, 2.9, 0.35); // the light of molten rock
 // already is at the start and at the end, each from 0 to 1.
 // x of the result: how much of it lies in the way, in metres of thick smoke.
 // y: how much of that is on the side the sun shines on. z: how far along the
-// middle line the sight passes most closely.
+// middle line the smoke that is seen lies, taken over all of it.
 fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, wide: f32, grows: f32,
                  flat: f32, up: vec3f, thins: f32, fades: vec2f, drift: vec3f) -> vec3f {
     if (long <= 0.0) { return vec3f(0.0); }
@@ -161,6 +161,7 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
     var weighed = 0.0;
     var seen = 1.0;
     let span = 2.5 * here;
+    var where_sum = 0.0;
     // How many of its own billows' lengths the smoke has gone.
     let churn = length(drift) / (0.75 * wide);
     for (var i = 0; i < 10; i++) {
@@ -192,6 +193,7 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
         let end = mix(fades.x, 1.0, smoothstep(0.0, 0.25, a / long)) * mix(1.0, fades.y, smoothstep(0.35, 1.0, a / long));
         let piece = body * pow(wide / r, thins) * end * span / 5.0;
         thick += piece;
+        where_sum += piece * clamp(a, 0.0, long);
         // The side towards the sun is bright, the far side and the underside
         // dim; and a billow is dark in the cleft behind its neighbour.
         let behind = (q + g.sun.xyz * 0.8);
@@ -202,7 +204,8 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
         weighed += piece * seen;
         seen *= exp(-piece / 45.0);
     }
-    return vec3f(thick, thick * lit / max(weighed, 1.0e-3), s);
+    if (thick > 0.0) { return vec3f(thick, thick * lit / max(weighed, 1.0e-3), where_sum / thick); }
+    return vec3f(0.0, 0.0, s);
 }
 
 // The billows of smoke, large with smaller ones on them. The large ones are
@@ -514,7 +517,9 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     let foot = plume_foot();
     let time = g.ticks.x;
     var sum = vec3f(0.0);
-    var low = 1.0e9;
+    // How much of the smoke that is seen the fire below lights: each part
+    // by how high over the vent it hangs.
+    var fired = 0.0;
     // The bow, in four straight pieces.
     let knots = plume_knots();
     var from_high = 0.0;
@@ -530,7 +535,7 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
         let piece = smoke_stretch(dir, reach, a, axis, long, wide, grows, 1.0, up, mix(0.8, 0.2, ash),
             vec2f(1.0, 1.0), axis * (time * rises * 0.5));
         sum += vec3f(piece.xy, 0.0);
-        if (piece.x > 0.0) { low = min(low, from_high + piece.z); }
+        fired += piece.x * exp(-(from_high + piece.z) / (4.0 * foot));
         from_high = to_high;
         a = b;
     }
@@ -569,7 +574,7 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     let sunny = sum.y / max(sum.x, 1.0e-3);
     var light = grey_light(here, dir) * mix(vec3f(3.4), vec3f(0.20, 0.18, 0.165), ash) * mix(0.22, 1.9, sunny);
     // Lit from below by the fire.
-    light += LAVA * g.vent_more.y * 0.03 * exp(-low / (4.0 * foot));
+    light += LAVA * g.vent_more.y * 0.03 * fired / max(sum.x, 1.0e-3);
     // The air between the eye and the plume pales it as it pales the
     // mountain under it: mist low down, and the blue of distance.
     let away = max(dot(vent + up * (0.5 * high), dir), 0.0);
