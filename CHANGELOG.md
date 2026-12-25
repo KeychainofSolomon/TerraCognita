@@ -289,7 +289,9 @@ Written before building.
 
 A draft pull request (number 6) was opened for this branch, only so that the build makes a Windows download with `Lava test.bat` in it. It says it is not to be joined. Its page carries a line at its foot that names the tool that opened it; that line comes back when the text is changed from here and has to be taken off by hand.
 
-The first build hung for over forty minutes while drawing its test pictures; the next, one commit on, passed in the usual time. The likely cause, not proven: an eruption near a picture's place being caught up with from far behind showed its lava after every 200 steps, each showing had the ground near it made anew, and the picture waited for that ground for as long as the catching up lasted. **Changed:** lava that is being caught up with is shown every 4,000 steps, and at once when it has caught up (`running.rs`). The hung build was stopped.
+The first build hung for over forty minutes while drawing its test pictures; the next, one commit on, passed in the usual time. The likely cause, not proven: an eruption near a picture's place being caught up with from far behind showed its lava after every 200 steps, each showing had the ground near it made anew, and the picture waited for that ground for as long as the catching up lasted. **Changed:** lava that is being caught up with was shown every 4,000 steps. **That was not enough:** the build after it hung at the same place. Making the ground anew near an eruption takes longer than those steps do, so the wait still never ended. **Changed again:** lava being caught up with from far behind is not shown at all until it has caught up; lava that keeps up with the world's time (within 400 steps) is shown as it moves (`running.rs`). Both hung builds were stopped.
+
+**What this costs:** with time run fast, lava near by stands still and then jumps to where it should be. And while an eruption is caught up with, one thread is busy; many long eruptions near one place can keep it busy for a long while.
 
 ### Lava and the sea
 

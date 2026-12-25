@@ -32,8 +32,9 @@ const STEP: f64 = 10.0;
 /// Seconds after an eruption's end to which a body is stepped.
 const AFTER: f64 = 2.0 * 86_400.0;
 const YEAR: f64 = 31_557_600.0;
-/// Steps: how often lava that is being caught up with is shown.
-const SHOWN_EVERY: usize = 4000;
+/// Steps: lava no further behind the world's time than this is keeping up
+/// with it, and is shown as it moves.
+const FOLLOWS: usize = 400;
 /// Metres: how far from hot lava its heat kills what grows.
 const SCORCHES: f64 = 120.0;
 /// Metres: eruptions within this of whoever watches are run.
@@ -262,8 +263,6 @@ pub struct Live {
     work: Mutex<Vec<Running>>,
     /// Where the ground has changed since it was last asked.
     changed: Mutex<Vec<(DVec3, f64)>>,
-    /// Steps taken since the lava was last shown.
-    unshown: std::sync::atomic::AtomicUsize,
     /// Where someone is. Only eruptions near there are run.
     watched: Mutex<Option<DVec3>>,
 }
@@ -389,16 +388,15 @@ impl Live {
             let until = wanted.min(running.of.lasts + AFTER);
             owed += ((until - running.done) / STEP).max(0.0) as usize;
         }
-        // While an eruption is being caught up with from far behind, the
-        // lava is shown only now and then: each showing has the ground
-        // near it made anew, and whoever waits for that ground would wait
-        // for as long as the catching up lasts.
-        use std::sync::atomic::Ordering::Relaxed;
-        let unshown = self.unshown.fetch_add(most - left, Relaxed) + (most - left);
+        // Lava that keeps up with the world's time is shown as it moves.
+        // Lava that is being caught up with from far behind is not shown
+        // until it has caught up: each showing has the ground near it made
+        // anew, and whoever waits for ground to be ready would wait for as
+        // long as the catching up lasts, which can be minutes.
+        let behind = owed + (most - left);
         let count = self.shown.read().map_or(0, |s| s.len());
-        let due = stepped && (owed == 0 || unshown >= SHOWN_EVERY);
+        let due = stepped && (owed == 0 || behind <= FOLLOWS);
         if due || count != work.len() {
-            self.unshown.store(0, Relaxed);
             let shown: Vec<Arc<Shown>> = work
                 .iter()
                 .map(|r| Arc::new(r.shown(planet.radius)))
