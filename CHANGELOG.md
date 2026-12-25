@@ -2,6 +2,44 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Lightning in a volcano's column (planned 25 December 2026, on the branch `volcanic-lightning`)
+
+The owner, after 0.40.0 had made a flash run between any two points: "plug it in". The column is the volcanism line's and is not in `main`, so this is built on a branch of its own, made from `volcanism` (at b4444ef) with `main` (0.40.0) joined in; two clashes in code, each side kept. Not pushed into `volcanism`: that window takes it in. Research: `docs/research/volcanic-lightning.md`.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | The column's rise, its foot and its bow lifted out of `smoke` into `plume_rises`, `plume_foot`, `plume_knots` and `plume_at`; `smoke` reads them and draws as before | `falling.wgsl` |
+| 2 | `vent_strike`: 26 flashes of the column, by the dice and clock that storms' flashes have. Twelve near the vent: 60 m to 3 km long, in the lowest third, the more the more ash and the higher the column; a quarter end on the ground beside the crater. Twelve of the column: long, in its upper part, by the share of the freezing zone inside the column (`ice_share`, which `ice_zone` now reads too). Two of sparks: a flicker at the column's foot, no bolt, for jets rich in ash that rise faster than 55 m/s | the same |
+| 3 | A bolt is hidden by the ash before it: by how deep in the column it lies as seen from the eye (`Strike::clear`). The glow is hidden by half as much | `vs_bolt` |
+| 4 | A column's bolts are not dimmed as by rain between; the glow and what lies within the cloud take their size from the bolt's | `vs_bolt` |
+| 5 | Drawn whenever a volcano smokes, not only when something falls; 134 flashes for 108 | `render/src/planet.rs` |
+
+Stand-ins: sparks belong to the first seconds of each blast, and the engine has no blasts yet, so they come in bursts while the jet is fast. The warmth at the volcano is that at the camera, set right for height. A bolt to the ground ends at the height of the crater's floor.
+
+Done when: clippy, the tests and the self-test pass on fresh logs; an erupting volcano has been drawn by night and by day and looked at; a volcano that only steams shows no lightning.
+
+### Asked for while it was being made: the light of a flash lights what lies around it
+
+The owner, on seeing the first pictures, in which a column's flash was a painted disc of white: "make the glow a natural lighting element to illuminate the environment when it goes down, like lightning does!"
+
+Before, the light of all flashes was one number for the whole picture, by how far each flash is from the camera. Now (`flash_on` in `falling.wgsl`) the three strongest flashes light each pixel by how far what it shows lies from the flash, by the same falling-off as before (`flash_falls`); the lesser ones are summed as before. This holds for a storm's flashes and a column's alike: there is one rule. A column's flashes have no painted disc any more; the smoke, the cone and the land about them are lit instead.
+
+Stand-ins, named: the pass has not the picture's depth to hand, so land is taken as level at the height it has under the camera, and sky as whatever hangs nearest the flash on that line of sight. Nothing throws a shadow in this light: a mountain's far side is lit as its near side.
+
+### As made, and what was checked
+
+Made as planned, in `falling.wgsl` (`plume_at`, `vent_strike`, `flash`) and one condition in `render/src/planet.rs` (134 flashes, drawn whenever a column of ash stands, from any height).
+
+- The lint check passed for everything of this change; one line of the volcanism line's own failed it then, and that line has since been mended by its owner.
+- World tests: 193 and 5 passed. App tests: all passed, on a graphics card required. Self-test: finished.
+- Drawn and looked at: a volcano of stiff pale melt, column 12.4 km, by night, from near and from 20 km. Bolts stand in and beside the lower column; the smoke, the cone and nearby cloud light up with each and the plain far off stays dark.
+- **Not seen:** a bolt of the high column (none fell in the 26 moments drawn), the sparks at the vent by themselves, any of it by day while erupting (the day picture fell after the eruption's end: steam, and no lightning, as it should be), and none of it in motion. Nothing was measured for speed.
+- The brightest flashes turn the smoke next to them plain white. Whether that is too much is for the eye, in motion.
+
+### Joined into `volcanism`, at the owner's word ("merge it in with volcanism")
+
+The volcanism line had meanwhile joined main 0.40.0 itself and gone eight commits on. Two files clashed (this page, and the condition in `render/src/planet.rs` for when bolts are drawn); both settled by taking the newer text. The results of the checks on the joined code stand in the message of the commit that joins them.
+
 ## A flash between any two points (planned 25 December 2026, for 0.40.0)
 
 The owner, on the research into lightning in a volcano's column (`docs/research/volcanic-lightning.md`) and the offer to make the planetary line's part of it first: "good calls!", "and yes, start on it now."
@@ -23,6 +61,7 @@ Done when: clippy as the automatic build runs it, the tests and the self-test pa
 For the volcanism line, what is there to use: give a `Strike` its `head` and its `at`, its `light`, `first`, `r`, `ground` and `veiled` (0 for a bolt with no cloud about its head), and `vs_bolt` draws it; add `flash_of(your_strike)` in `flash_sum`.
 
 Not done, and not checked: no flash that is not a storm's exists yet, so a path that runs sideways or upward was never drawn; that it works rests on the formula. A bolt's width on the screen does not go with its length. 108 is still the number of bolts drawn; a column's flashes need their own count.
+
 
 ## Liquids as bodies that flow, and lava as the first of them
 
