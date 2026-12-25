@@ -165,6 +165,8 @@ A field of two hundred pillars in view is the heavy case: several hundred patche
 
 Rock is geology step 5 and belongs to the planetary line; only step 2b was handed to this window. So this page is a proposal to the owner and to that line. R4's necks are needed by volcanism in any case.
 
+**Taken up on 25 December 2026** by the planetary line, on the owner's word. R1's first half is made (`crates/worldgen/src/rock.rs`; CHANGELOG, "Rock: the layers under the land"). Twelve more pictures were read for it: `mountains-read.md`. That reading moved R1's second half, the land's height shaped by hardness, to come next, and asked that the layer function carry the upright cracks too, which it does.
+
 ## 10. Questions for the owner
 
 1. **Bring rock forward?** The plan has it after rivers. Layers (R1) could come now, before rivers, since volcanoes lay down layers too and rivers will want to know what they cut.

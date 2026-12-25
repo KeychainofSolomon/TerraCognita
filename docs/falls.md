@@ -57,7 +57,7 @@ The owner, 25 December 2026: "determine some large-enough objects within the ast
 
 **Tests** (six): the same world has the same rocks, another world others; numbers follow the rule of sizes; rocks keep to their swarms and never come within reach of a moon, through four swings; a rock is where it was whoever asks and in whatever order; what leaves is gone from then on, and the ends come in the shares found; the listed rocks weigh what a small moon weighs.
 
-**Touched in shared files:** `seed.rs`, one entry at the end, `Falls = 15`.
+**Touched in shared files:** `seed.rs`, one entry at the end, `Falls = 16`.
 
 ## A rock's body, what it holds, and how it falls
 
@@ -280,6 +280,7 @@ Set before building, measured after (rule 9):
 
 ## Log
 
+- **25 December 2026, night.** Joined into `volcanism` at the owner's word. That line took the seed number 15 for its layers of rock on the same day, so `Falls` is now 16: the belt's great rocks are other rocks than those this page's examples name by number. The counts, sizes and shares hold; a given number is another rock.
 - **25 December 2026, noon.** Committed and pushed at the owner's word. Then: the flight, the turning, the trail and the crater's figure; the branch `volcanism` taken in; craters wired into the world's ground, heat and new rock, and into the program by a key and a button. Research section 12. On the joined code: all 242 tests of the world generator pass (13 are set aside by their own lines, as before), and the program's 16; `cargo fmt` clean; `cargo clippy --locked --all-targets -- -D warnings` clean with the two rules of the newer compiler set aside, as below. Not run: the windowed self-test, the benchmarks, anything that needs a graphics card.
 - **25 December 2026, later still.** Built at the owner's word: what a rock holds, its body, the rules of a fall (F1), the door for an event, and `--fall`. Research section 11 written. All 186 tests of the world generator pass, 18 of them new. `cargo fmt` clean; `cargo clippy` clean with the same two older rules set aside as in the entry below. **Not checked:** the program's own tests and the windowed self-test; `fall.bat` on Windows; anything drawn by the engine. Nothing committed; nothing pushed.
 - **25 December 2026, later.** At the owner's word, this world's own sky was reckoned (research, section 10), from the engine's numbers by way of the almanac: 630 grains of rubble followed among the four moons. Built: the almanac and the list of the belt's great rocks. `cargo fmt` clean. All 168 tests of the world generator pass, the ten new ones among them, and the test that forbids a pull of one's own. `cargo clippy --locked --all-targets -- -D warnings` was run with a newer compiler than the project's (1.100 for 1.95): it stops on two rules that the older one does not have, in `descent/sea.rs`, `descent/evolve.rs` and `render/src/planet.rs`, none of them this line's; with those two rules set aside it is clean. **Not checked:** the program's own tests and the windowed self-test (no graphics card here); `almanac.bat` on Windows; the tools that reckoned section 10 are not in the repository. Nothing committed; nothing pushed.

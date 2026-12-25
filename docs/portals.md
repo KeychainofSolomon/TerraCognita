@@ -68,7 +68,7 @@ At the owner's word: "a gate should be at most twice human size. put in a placeh
 
 **What marks the place.** The ground itself: within 9 m of the gate it is made level (`Site::level`, laid into `Planet::ground` after the craters), and eases back to its own shape over the next 14 m. This is the one thing that changes a world's ground; `GENERATOR_VERSION` is not raised on a branch, but the planetary line should know.
 
-**This world's two** (seed as in the settings): on the world at 35 degrees south, 76 west, its floor 136 m above the sea; on the third moon at 43 south, 1 west.
+**This world's two** (seed as in the settings): on the world at 42 degrees south, 179 west; on the third moon at 46 north, 92 east. (Before the join into `volcanism` they stood elsewhere: see the log.)
 
 **Checked:** seven tests in `gate/stand.rs` (a place is always found and always the same; fresh rock is passed over; the floor is level and the ground beyond its own; the way to a gate is told rightly; two gates that lead to each other; no gate wider than two people are tall; the frame holds the mouth and leaves the walker's lane clear) and one of the whole world in `terrain.rs` (the real world and a moon each have their gate on level dry ground at every fineness, the ground beyond meets the floor without a cliff, and a copy of the world has the same gate). `--gate` run on the real world.
 
@@ -93,7 +93,7 @@ At the owner's word: "a gate should be at most twice human size. put in a placeh
 ## Files
 
 - **New:** `crates/worldgen/src/gate.rs`, `crates/worldgen/src/gate/stand.rs`, `docs/gate.bat`, `docs/portals.md`, `docs/research/portals.md`, `docs/research/gates-and-worlds.md`.
-- **Touched:** `crates/worldgen/src/lib.rs` (one line); `crates/worldgen/src/seed.rs` (`Gates = 16`, at the end); `crates/worldgen/src/terrain.rs` (the volcanism line's file: a shared `gate` beside `fallen`; `Planet::gate`; `ground` lays the floor; lava is built on the ground before gates); `crates/app/src/main.rs` (the option `--gate`); `crates/app/src/planet.rs` (`gate_watch`); `crates/app/src/window.rs` and `panel.rs` (the key B, a button); `docs/how-to-run.txt` (one key).
+- **Touched:** `crates/worldgen/src/lib.rs` (one line); `crates/worldgen/src/seed.rs` (`Gates = 17`, at the end); `crates/worldgen/src/terrain.rs` (the volcanism line's file: a shared `gate` beside `fallen`; `Planet::gate`; `ground` lays the floor; lava is built on the ground before gates); `crates/app/src/main.rs` (the option `--gate`); `crates/app/src/planet.rs` (`gate_watch`); `crates/app/src/window.rs` and `panel.rs` (the key B, a button); `docs/how-to-run.txt` (one key).
 
 ## Not checked
 
@@ -120,6 +120,7 @@ At the owner's word: "a gate should be at most twice human size. put in a placeh
 
 ## Log
 
+- **25 December 2026, night.** The push to `volcanism` was refused: that line had pushed its layers of rock meanwhile. Joined again with that. Two conflicts: `lib.rs` (both kept) and `seed.rs`, where both lines had taken the number 15 on the same day. The layers of rock keep 15, since it is their branch; `Falls` moved to 16 and `Gates` to 17. **What that changes:** the belt's great rocks are other rocks than before (the same count and kinds, other sizes and paths, so a number given to `--fall` means another rock), and the gates stand in other places. Nothing of either was in main. On the joined code all 279 tests of the world generator pass, and the other crates'; `cargo fmt` clean; `cargo clippy` clean with the same two older rules set aside.
 - **25 December 2026, evening, later.** The owner first said "join it into main". The branch `falls` carried 48 changes of the volcanism line that main does not have, so the owner was asked, and said: "merge it into volcanism actually, that might work for now". Done: `falls` (falls, craters and gates) joined into `volcanism` as it stood then. One conflict, in `CHANGELOG.md`, where both had written at the top; both kept. On the joined code all 276 tests of the world generator pass, and those of the program, the drawing, the streaming and the bearings; `cargo fmt` clean; `cargo clippy` clean with the same two older rules set aside. Not seen running. Main is untouched.
 - **25 December 2026, evening.** The stand-in frame remade as a stone archway at the owner's word. Its tests pass (the mouth hangs clear inside it, the way under it is clear, stone stands on both sides and over).
 - **25 December 2026, later in the afternoon.** The owner asked for a short clip of passing through from the world to the moon, ten frames. There is no graphics card where this is built, so the running program could not be filmed. Instead `--gate` now also writes `gate-through.bmp`: ten stands on the way through this world's gate, with the bending worked by the engine's own rule and the `level` join, and made-up scenery (a day sky and green ground here; a black sky, grey ground and the world hanging in it there). It is not the engine's drawing. `picture_of` in `gate.rs` takes any two skies. Nothing committed; nothing pushed.
