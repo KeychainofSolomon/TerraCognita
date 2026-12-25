@@ -34,6 +34,7 @@ pub mod heat;
 pub mod inside;
 pub mod limbs;
 pub mod medusa;
+pub mod moving;
 pub mod pigment;
 pub mod place;
 pub mod senses;

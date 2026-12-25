@@ -124,3 +124,13 @@ This is a framework of what a body *does*, not of its parts, which is exactly wh
 - Bone: [it adapts to load](https://Www.Wikipedia.org/wiki/Wolff%27s_law); [loss without weight](https://www.wikipedia.org/wiki/Spaceflight_osteopenia), [where it is lost](https://pmc.ncbi.nlm.nih.gov/articles/PMC4008366).
 - Warmth and size: [the rule and its exceptions](https://en.wikipedia.org/wiki/Bergmann%27s_rule); [unresolved drivers](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10503470/); [cold-blooded animals](https://wikipedia.com/wiki/Temperature-size_rule), [the mixed cases](https://link.springer.com/article/10.1134/S2079086414030098), [breath as cause](https://pmc.ncbi.nlm.nih.gov/articles/PMC7821163); polar giants: [Chapelle and Peck 1999](https://ideas.repec.org/a/nat/nature/v399y1999i6732d10.1038_20099.html).
 - Food and gut: [mammals](https://pmc.ncbi.nlm.nih.gov/articles/PMC7893215); [fishes](https://link.springer.com/10.1007/s11160-024-09853-3); [reptiles](https://researchonline.ljmu.ac.uk/id/eprint/15231/1/PLoSOne%20reptile%20intestine%202021.pdf).
+
+## Moving reckoned: the first step, as built (25 December 2026)
+
+`sea/moving.rs` reckons how hard water holds a body back, from its shape alone: parting the water (worst for a blunt body, and above all a blunt hind end) and the water on its skin (more, the longer the body for its width). Between a ball and a needle the best is a spindle about four and a half times as long as wide. The numbers are a plain fit to that, not measured. Speed follows from strength against that drag, by the cube root.
+
+In the lab, only what goes one end first has a speed (a body with a front, or legs). Its strength is its wind element times its bulk. What is fast runs down more prey and is taken less often.
+
+Measured, three seas after 800 million years: the bodies that move are 1.4 to 1.6 times as long as wide, their hind ends 0.67 to 0.76 blunt; those that do not move are half as long as wide, hind ends 0.81 to 0.89. So movers are longer and more tapered than the rest, but far from a spindle, and it is not known how much of that the new reckoning did: no run without it was made to compare.
+
+Not built: a trunk that bends or runs a wave along itself; a stiff rod; a tail or fins that drive; any cost of going fast beyond what the wind element already costs; speed for bells; speed on land. Nothing was tuned to make spindles appear.

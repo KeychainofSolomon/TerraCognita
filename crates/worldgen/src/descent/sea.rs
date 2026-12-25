@@ -65,6 +65,7 @@ use crate::sea::dwellers::{DWELLERS, Dweller, Form, Glow, Size, Way};
 use crate::sea::frame::{Allow, Frame, Ring, Worth};
 use crate::sea::heat::Ages;
 use crate::sea::inside::Inside;
+use crate::sea::moving::Hull;
 use crate::sea::pigment::{self, Bands, Pigments};
 use crate::sea::senses::{self, Door, Senses};
 use crate::sea::skins::{Skin, Traits};
@@ -596,6 +597,9 @@ struct Life {
     shield: f32,
     /// How much of a bell it is: hollow, and hanging mouth down.
     stroke: f32,
+    /// How fast it is for what it is, from 0, still, towards 1: by its
+    /// shape and its strength. Only what goes one end first has a speed.
+    fast: f32,
     /// What its inside is worth, element by element.
     ins: Inside,
     /// What it is made of and how thick it stands, for `strand::stands`.
@@ -907,6 +911,23 @@ fn life(c: &Creature, world: &World) -> Life {
         throws: c.pig.throws(c.fed.0, chemistry(c)),
         clear: c.pig.see_through(hard),
         stroke: f.hollow * (0.5 - 0.5 * f.stands).clamp(0.0, 1.0),
+        fast: if moves {
+            let wide = f.long * f.girth;
+            let hull = Hull {
+                long: f.long,
+                wide,
+                high: wide * f.flat,
+                fore: f.fore,
+                aft: f.aft,
+                rough: (w.extent / f.long.max(1e-4) - 1.0).clamp(0.0, 3.0),
+            };
+            // Its strength: what it has of muscle and nerve, by its bulk.
+            let lengths = hull.speed(ins.wind * w.bulk);
+            // Against what a middling body of the lab does: eight lengths.
+            lengths / (lengths + 8.0)
+        } else {
+            0.0
+        },
         ins,
         stuff,
         across: 2.0 * w.foot,
@@ -1267,7 +1288,10 @@ impl Sea {
                     + 0.1 * keen(Door::Body);
                 let prey = (s.prey + c.used * s.kept.1) * finds;
                 // Seizing drifting food as well, a little.
-                (0.95 * prey / (prey + 0.5 + s.hunters) * (0.6 + 0.6 * c.chem.sting) * seizes
+                (0.95 * prey / (prey + 0.5 + s.hunters) * (0.6 + 0.6 * c.chem.sting)
+                    * seizes
+                    // What is fast runs its prey down.
+                    * (0.8 + 0.5 * l.fast)
                     / 0.85
                     + 0.25 * strains)
                     * lure
@@ -1403,6 +1427,8 @@ impl Sea {
             // Poison guards the less, the more used to it those are that
             // eat here.
             * (1.0 - keeps_off(&carried(c), if c.weed { s.used.0 } else { s.used.1 }))
+            // What is fast gets away.
+            * (1.0 - 0.3 * l.fast)
             // What sees or feels a hunter coming is taken less often, as
             // far as it can answer: draw in, let go, flee. That is wind.
             * (1.0
@@ -3272,6 +3298,38 @@ mod tests {
                 my(first[1]),
                 my(first[2]),
                 my(first[3]),
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "a look, not a check"]
+    fn who_is_fast() {
+        for seed in 1..=3 {
+            let sea = run(seed, 8_000);
+            let of = |moves: bool| {
+                let them: Vec<_> = sea
+                    .alive
+                    .iter()
+                    .filter(|b| !b.c.weed && (b.c.has & (FRONT | LEGS) != 0) == moves)
+                    .collect();
+                let n = them.len().max(1) as f32;
+                let mean =
+                    |f: &dyn Fn(&Creature) -> f32| them.iter().map(|b| f(&b.c)).sum::<f32>() / n;
+                (
+                    them.len(),
+                    mean(&|c| 1.0 / frame_of(c).girth),
+                    mean(&|c| life(c, &sea.world).fast),
+                    them.iter()
+                        .map(|b| life(&b.c, &sea.world).fast)
+                        .fold(0.0f32, f32::max),
+                    mean(&|c| frame_of(c).aft),
+                )
+            };
+            let (m, s) = (of(true), of(false));
+            println!(
+                "seed {seed}: {} that move: {:.1} times as long as wide, hind end {:.2}, fast {:.2} (most {:.2}); {} that do not: {:.1} times, hind end {:.2}",
+                m.0, m.1, m.4, m.2, m.3, s.0, s.1, s.4
             );
         }
     }
