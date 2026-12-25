@@ -680,6 +680,13 @@ impl State {
             let seconds = config.benchmark.seconds;
             let passed = b.started.map_or(0.0, |s| s.elapsed().as_secs_f64()) - WARM_UP_SECONDS;
             let t = (passed / seconds).clamp(0.0, 1.0);
+            // Round the eruption time runs, and fast: what is measured
+            // there is the lava being stepped and the ground under it
+            // being made anew, not a still picture of it.
+            if b.at_fire.is_some() && b.started.is_some() {
+                let clock = self.planet.clock() + dt.as_secs_f64().min(0.1) * benchmark::FIRE_SPEED;
+                self.planet.set_clock(clock);
+            }
             self.camera = if let Some(vent) = b.at_fire {
                 benchmark::round_the_fire(&self.planet, vent, passed.max(0.0))
             } else if b.at_sea {
