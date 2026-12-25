@@ -348,6 +348,18 @@ And once, the lava test as before: the cells, and ten thousand to a million piec
 
 **Not checked here:** the finished file was not read on this machine, since the second graphics system's part would have taken as long again; Direct3D 12 does not exist here, and what was run under its name was the same drawing by reckoning.
 
+### The benchmark in the game goes round an eruption
+
+The owner on 25 December 2026, given a benchmark of lava that draws without a window: "no in game benchmark?"; "i just want a benchmark that has both weather effects and lava. eruption. etc. that way we know if it lags or not. just benchmark the game but with forced event triggers".
+
+Written before building.
+
+The benchmark started from the panel ("Run benchmark") gains a fifth part after the stormy sea: **round an eruption**. The world's time is set to a moment while a volcano on land erupts, and of such moments one at which a storm stands over it, if the world has one among its first 120 eruptions to come (the log says which was found). The camera goes round the vent 260 m out at walking height, looking at it, for a third as long as the journey, in the real window, with everything on: the column and its ash, the lava as it lies at that moment, the weather, lightning, plants. Nothing is made to happen that the world would not do by itself; the moment is chosen. Measuring starts once the ground is ready and the lava has been worked through to its moment.
+
+**Not in it:** a storm is not sure even where one is found, since rain falls only in parts of it; lava is not seen moving in so short a time; one thing at a time is not left out here as it is after the journey.
+
+**How to tell that it worked:** the result file has a row "Round an eruption: lava, ash, weather" with pictures a second for each graphics system.
+
 ### The world from its molten start: which story of the first plates
 
 Asked by the owner on 25 December 2026 ("how close are we to our step, primal reversion?"; and, told that a free run would make its own plates and a steered one would land on today's: "that's fine. continental break should be organic, not predetermined! find a theory you think is fun and run with that"). Nothing of it is built. Looked up the same day; how Earth's plates began is not settled, and this is one story among several.
