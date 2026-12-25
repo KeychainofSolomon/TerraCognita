@@ -2,6 +2,49 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Buildings of segments; ruins; three restored ways (25 December 2026, on `volcanism`)
+
+The owner's rule: a building of two storeys or more has each storey above
+the ground one as a segment of its own that slots in; a building with no
+further storey simply has one of the roofs. And: restored versions of the
+ruins in the pictures sent (a rock-cut front of columns, brick towers
+with a bell and a spike, sanctuary towers in shrinking storeys), and the
+broken tower with its stones round it.
+
+- Segments: every `Style` has ground storeys, storeys and roofs
+  (`Style::storeys` gives how many storeys it builds of itself).
+  `Building::stacked(ground, &[storeys], roof, seed)` puts a ground storey
+  of one way, a storey for each way named, and a roof of a way together;
+  the ways may be mixed. What carries a storey is made flat on top.
+- New ways: `prang`, `stupa` (solid: nothing to go into), `front`. They
+  are built by `stacked` alone. A fifth family, tiered: temple, prang,
+  stupa. Pillared is now hall and front.
+- Ruin: `Body::broken` (0 to 1; `broken=` in a building's text). The top
+  is broken off along slanting planes, the wall shows its thickness at
+  the break, the inside shows, and stones lie round the foot.
+  `Building::ruined(by, seed)` takes the highest storeys away first,
+  breaks what is left and lets plants in. A body may not stand on a
+  broken one (a fault).
+- Lab: "Of segments" (ground storey, storeys to slot in or take out,
+  roof), "Let it fall to ruin", a "broken off" slider for each body.
+  Dev tool: `dev stacked GROUND [STOREY ...] ROOF`, `dev styles
+  --stacked` and `--ruin`.
+
+### As made, and what was checked
+
+- Test `segments_of_any_ways_slot_together_and_of_one_way_keep_to_its_set`:
+  every ground storey with every storey and every roof of the thirteen
+  ways, with none to three storeys, four seeds each: no rule broken, each
+  storey higher than the one under it; and of one way alone every part is
+  of that way's set.
+- Test `a_ruin_is_lower_than_what_it_was_keeps_the_rules_and_leaves_its_stones`:
+  forty seeds of each way at three depths of ruin.
+- Not done: the ten older ways still have their own whole-building
+  generators beside their segments (`sprung_in`); their extras (a keep's
+  wall, a church's long body and piers, a tower beside a house) are not
+  segments yet. The front stands free: nothing is cut into a cliff. No
+  carved faces. The lab's new controls were not clicked here.
+
 ## Buildings: ways of building as sets of parts, and families of ways (25 December 2026, on `volcanism`)
 
 The owner asked for parts grouped by style, so that there are sets of

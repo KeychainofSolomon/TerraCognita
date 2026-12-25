@@ -8,7 +8,8 @@
 use egui::{ComboBox, RichText, Sense, Slider, TextureHandle};
 use glam::DVec3;
 use tc_worldgen::built::{
-    Body, Building, Crown, Family, Form, Gallery, Kind, Opening, Shape, Solid, Stands, Stuff, Top,
+    Body, Building, Crown, Family, Form, Gallery, Kind, Opening, Shape, Solid, Stands, Stuff,
+    Style, Top,
 };
 
 /// What a face is painted as.
@@ -686,6 +687,13 @@ pub struct BuildLab {
     unread: Vec<String>,
     /// The seed of the last building put together by chance.
     seed: u64,
+    /// How far the next ruin is come down, from 0 to 1.
+    ruin: f32,
+    /// The segments chosen: the ways of the ground storey, of each storey
+    /// on it, and of the roof.
+    ground: Style,
+    storeys: Vec<Style>,
+    roof: Style,
     open: bool,
 }
 
@@ -710,6 +718,10 @@ impl Default for BuildLab {
             text: String::new(),
             unread: Vec::new(),
             seed: 0,
+            ruin: 0.5,
+            ground: Style::Keep,
+            storeys: Vec::new(),
+            roof: Style::Keep,
             open: asked.is_some(),
         }
     }
@@ -806,6 +818,49 @@ impl BuildLab {
                 self.body = 0;
             }
             ui.label(format!("seed {}", self.seed));
+        });
+        ui.separator();
+        ui.label(RichText::new("Of segments").strong());
+        ui.label("A ground storey, storeys that slot in on it, and a roof; each of any way.");
+        let pick = |ui: &mut egui::Ui, label: &str, way: &mut Style| {
+            egui::ComboBox::from_label(label)
+                .selected_text(way.name())
+                .show_ui(ui, |ui| {
+                    for style in Style::ALL {
+                        ui.selectable_value(way, style, style.name());
+                    }
+                });
+        };
+        pick(ui, "ground storey", &mut self.ground);
+        let mut gone = None;
+        for (k, way) in self.storeys.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                pick(ui, &format!("storey {}", k + 1), way);
+                if ui.small_button("take out").clicked() {
+                    gone = Some(k);
+                }
+            });
+        }
+        if let Some(k) = gone {
+            self.storeys.remove(k);
+        }
+        if self.storeys.len() < 6 && ui.button("Slot in another storey").clicked() {
+            self.storeys
+                .push(self.storeys.last().copied().unwrap_or(self.ground));
+        }
+        pick(ui, "roof", &mut self.roof);
+        if ui.button("Put these together").clicked() {
+            self.seed += 1;
+            self.building = Building::stacked(self.ground, &self.storeys, self.roof, self.seed);
+            self.body = 0;
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.add(Slider::new(&mut self.ruin, 0.0..=1.0).text("how far come down"));
+            if ui.button("Let it fall to ruin").clicked() {
+                self.building = self.building.ruined(self.ruin as f64, self.seed);
+                self.body = 0;
+            }
         });
         ui.label("or by chance in one way of building; those in a row go well together:");
         for family in Family::ALL {
@@ -1117,6 +1172,7 @@ impl BuildLab {
         ui.checkbox(&mut b.braces, "Struts under the eaves and the floor");
         ui.checkbox(&mut b.beams, "Beam ends in a row under the top");
         ui.add(Slider::new(&mut b.growth, 0.0..=1.0).text("overgrown"));
+        ui.add(Slider::new(&mut b.broken, 0.0..=1.0).text("broken off (ruin)"));
         ui.separator();
 
         ui.label(RichText::new("Its openings").strong());
