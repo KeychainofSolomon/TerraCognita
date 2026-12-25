@@ -5,6 +5,7 @@
 
 pub mod atlas;
 pub mod bark;
+pub mod beast;
 pub mod biome;
 pub mod cube;
 pub mod descent;

@@ -438,3 +438,30 @@ three families, drawn once and looked at, not checked by any test
 (format and lint pass; the whole suite was not run again, since only
 an example was added). Crossing two kinds can give what no grower was
 made for; none broke on this sheet. The clams differ least.
+
+## 16. A beast of the land, designed
+
+Asked for by the owner: a hybrid of a rhinoceros and a Komodo dragon "in
+the prebaked style", from code alone, its patterns too; then with fewer
+polygons, "more ps2", its hide "in line with ps2/morrowind", without
+dithering, and with eyelids. It is `crates/worldgen/src/beast.rs`, drawn
+by `examples/beast.rs`. One line was added to `lib.rs`.
+
+- **Body.** One skin over 36 cuts from tail to snout, 26 of them when
+  crunched; the folds of a rhinoceros part it into shields, and each
+  shield wears its own hide. 2309 triangles crunched, 5402 fine.
+- **Hides.** Beads, bosses, cracks and horn, each grown as heights by
+  what makes the real one, then painted: light from above, brown dirt in
+  the pits, stains, 64 by 64 points and 24 colours. Read smoothly.
+- **Marks.** One reaction of two stuffs over the whole hide. It gives
+  loops on the trunk and rings on the tail by itself, because the tail is
+  thin; a test holds it to that.
+- **Eyes** lie in the head between two lids. `eye` takes how far they are
+  shut, from 0 to 1, so that they can blink; nothing blinks yet.
+
+**Weak points.** It is designed and not evolved, and has no measures to
+vary yet, so it is one beast and no family. It does not move and is not
+in the game: its corners carry more than the game's plants and sea life
+do, so it needs a drawing step of its own. Its outer tail has no rings:
+the reaction dies out there. The scales are drawn out long on the legs.
+The bodies of the sea have no lids; most fish have none either.
