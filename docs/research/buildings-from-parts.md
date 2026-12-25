@@ -78,6 +78,30 @@ The owner: "research patterns for tiled roofs, brick walls, clay walls, by looki
 
 **In the lab's picture now.** Every stuff gives its own colour and how far it stands out at each place; the light is turned by the slopes of that; what stands back gets less; the sun is warm and the sky cool. Brick is a stuff of its own. `dev stuffs` draws them all close by.
 
+## Second round of pictures: shapes, roofs, depth, growth (25 December 2026)
+
+The owner sent twenty more, with: "obviously look at these for structural 3d depth too", "look into more building shapes than just 'rectangle' and 'circle'", "extract more roof types from the images too", "pay attention to windows too. windows should be able to snap onto a face much like doors to allow passage. bake collission into these things", "support beams and pillars as well", and "we're right now grabbing components so we can procedurally diversify buildings."
+
+**Measured as before** (regions chosen by eye): ivy on blocks is half as bright as the bare blocks beside it and olive, never a bright green; moss is greyer still; turf is yellow-olive; half-timbered walls at dusk are near black with a few warm lit panes; a sandstone hall by lamplight is strong orange throughout (colour strength 0.75), a ruin in daylight grey-green (0.30). The same lesson as before: the light carries the colour.
+
+**Outlines seen, beyond box and round.** Round-ended bastions; ovals; half rounds against a rock face; wings bent along a curve (a colonnade, an amphitheatre, a curved terrace); many-sided towers; plans of several boxes joined (L, T, a yard between). In the kit: `solid=oval`, `stadium`, `half`, `arc` (with `thick` and `sweep`), `sided`; joined plans are several bodies. All are walked round by one rule, so every part (openings, rings, plinths, tops) works on all of them.
+
+**Roofs seen.** Gables; roofs with a slope at each end; one slope against a higher wall; barrels over long rooms; steep-below-flat-above; roofs in tiers with eaves at each; turf over mounds; green scales; domes of several heights. In the kit: `top=hip`, `shed`, `vault`, and the crowns `mansard` and `tiered`, with roofing `turf` and `copper`. A bent wing takes a ridge or a barrel along its bend.
+
+**Depth in the build itself.** No front in the pictures is one flat face. Counting outward: hollows and niches set back; the wall; strips standing out up it; bands and a foot stepping out; brackets, galleries and eaves furthest. Three to five such steps within a pace is what makes a front read as built. In the kit: `kind=niche`, `pilasters=N`, `plinth=M`, with `courses` and `gallery` from before; upper storeys that jut are a wider body on a narrower.
+
+**Beams and pillars.** Struts under eaves and under floors on posts; rows of beam ends under flat earthen roofs; columns in rows and alone. In the kit: `braces=yes`, `beams=yes`, `columns=yes`; a pillar alone is a thin round body with a foot and a ring.
+
+**Windows, passing and meeting.** Every opening but a niche is a real gap in the faces and tells where one may pass (`Hole`, with its kind: a window's threshold is its sill). The faces themselves are what is solid: `Shape::meets` tells what a line meets first, `lets_pass` whether a walker's width gets from one place to another, `floor` what is stood on. The dark back of an opening is told as the inside, where an outside without an inside ends.
+
+**Growth.** In half the pictures plants have taken the stone. `growth=0..1`: ivy climbs from the ground in patches and thins upward, moss lies on what faces up.
+
+**Framed walls.** `wall=framed`: posts, rails and slanting braces of dark timber with plaster between.
+
+**By chance.** `Building::sprung(seed)` puts a building together out of one of five ways of building (towers of stone, blocks of earth, framed houses, halls of columns, grown houses), every choice within the rules. Three hundred seeds give three hundred different buildings without a fault (tested). This is the first use of the parts for what they are gathered for.
+
+**Seen and still missing:** stairs, bridges and walkways between bodies; dormers; shutters and panes in windows; tracery; lit windows by night; fluted and banded columns, and broken ones; corner turrets carried out on brackets; rock-cut fronts that are part of the ground; cracks, fallen stones and broken tops (the ruin step); trees growing from ledges.
+
 ## The reading: four things kept apart
 
 The brief's last sentence is the heart of it: stone walls with thatch, or with a flat stone roof, or with a tiled point. So four things must not know of each other more than they need to.

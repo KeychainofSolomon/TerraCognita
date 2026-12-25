@@ -24,6 +24,8 @@ struct Piece {
     normal: DVec3,
     paint: Paint,
     dark: f32,
+    /// How far plants have taken it.
+    grown: f32,
 }
 
 /// A number from 0 to 1 for a pair of whole numbers.
@@ -134,11 +136,11 @@ fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
             let blotch = 0.6 * drifting(s * 0.7, v * 0.7) + 0.4 * drifting(s * 2.3 + 9.0, v * 2.3);
             let bare =
                 drifting(s * 0.45 + 31.0, v * 0.45 + 7.0) + 0.25 * drifting(s * 3.0, v * 3.0);
-            if bare > 0.93 {
+            if bare > 1.12 {
                 let (rgb, stands) = surface(Paint::Of(Stuff::Brick), s, v, high)?;
                 return Some((tone(rgb, 0.9), 0.35 * stands));
             }
-            let edge = ((0.93 - bare) / 0.03).clamp(0.0, 1.0);
+            let edge = ((1.12 - bare) / 0.03).clamp(0.0, 1.0);
             let splash = ((0.7 - high) / 0.7).clamp(0.0, 1.0) as f32;
             let own = of_these(
                 &[[0.70, 0.58, 0.42], [0.82, 0.72, 0.55], [0.90, 0.83, 0.66]],
@@ -194,7 +196,53 @@ fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
                 (0.35 + 0.65 * (1.0 - layer) - shag).clamp(0.0, 1.0) * (0.85 + 0.15 * straw),
             )
         }
-        Paint::Of(Stuff::Tile | Stuff::Slate) => {
+        Paint::Of(Stuff::Framed) => {
+            // Posts a long pace apart, rails at every storey, and in some
+            // panels a slanting brace; plaster between.
+            let (post, storey, thick) = (1.15, 1.35, 0.085);
+            let near =
+                |x: f64, every: f64| (part(x / every) - 0.5).abs() * every > 0.5 * every - thick;
+            let panel = ((s / post).floor() as i64, (v / storey).floor() as i64);
+            let (px, pv) = (part(s / post), part(v / storey));
+            let lean = chance(panel.0, panel.1);
+            let slant = if lean > 0.66 {
+                ((px - pv) * post.min(storey)).abs() < thick
+            } else if lean < 0.2 {
+                ((px + pv - 1.0) * post.min(storey)).abs() < thick
+            } else {
+                false
+            };
+            if near(s, post) || near(v, storey) || slant {
+                let grain = drifting(s * 30.0, v * 30.0);
+                (
+                    of_these(
+                        &[[0.16, 0.11, 0.09], [0.24, 0.16, 0.12], [0.30, 0.21, 0.15]],
+                        grain,
+                    ),
+                    1.0,
+                )
+            } else {
+                let (rgb, stands) = surface(Paint::Of(Stuff::Plaster), s, v, high)?;
+                (rgb, 0.45 * stands)
+            }
+        }
+        Paint::Of(Stuff::Turf) => {
+            let tuft = 0.6 * drifting(s * 9.0, v * 9.0) + 0.4 * drifting(s * 1.3, v * 1.3);
+            (
+                of_these(
+                    &[
+                        [0.17, 0.17, 0.09],
+                        [0.27, 0.28, 0.15],
+                        [0.42, 0.44, 0.22],
+                        [0.49, 0.51, 0.28],
+                    ],
+                    tuft,
+                ),
+                drifting(s * 14.0, v * 14.0),
+            )
+        }
+        Paint::Of(Stuff::Tile | Stuff::Slate | Stuff::Copper) => {
+            let copper = paint == Paint::Of(Stuff::Copper);
             let slate = paint == Paint::Of(Stuff::Slate);
             // Rows up the slope; each tile covers the top of the one below
             // and is seen from its lip up to the next lip.
@@ -221,7 +269,18 @@ fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
             // Past its lip one looks down on the tile below, in its shadow.
             let gap = y > lip;
             let pick = chance(r * 13 + 1, tile);
-            let own = if slate {
+            let own = if copper {
+                // Gone green, paler where the rain runs.
+                of_these(
+                    &[
+                        [0.15, 0.22, 0.17],
+                        [0.24, 0.36, 0.30],
+                        [0.36, 0.50, 0.42],
+                        [0.55, 0.68, 0.58],
+                    ],
+                    pick,
+                )
+            } else if slate {
                 of_these(
                     &[
                         [0.20, 0.23, 0.29],
@@ -262,10 +321,45 @@ fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
 /// one sees through it. `lit` says how much light a face turned any way
 /// gets; what stands back in the pattern gets less, and its slopes turn it
 /// to or from the light.
+/// Leaves of ivy, each its own dull green, standing out from what they
+/// grow on; and moss, soft and low. The greens are the owner's pictures':
+/// olive and darker than the stone, never a bright green.
+fn grown_over(s: f64, v: f64, moss: bool) -> ([f32; 3], f32) {
+    if moss {
+        let soft = 0.6 * drifting(s * 5.0, v * 5.0) + 0.4 * drifting(s * 19.0, v * 19.0);
+        return (
+            of_these(
+                &[[0.19, 0.24, 0.16], [0.28, 0.34, 0.22], [0.40, 0.43, 0.22]],
+                soft,
+            ),
+            0.4 + 0.6 * soft,
+        );
+    }
+    let leaf = 0.13;
+    let row = (v / leaf).floor() as i64;
+    let along = s / leaf + 0.5 * row.rem_euclid(2) as f64 + 0.4 * chance(row, 17) as f64;
+    let (x, y) = (
+        along - along.floor() - 0.5,
+        v / leaf - (v / leaf).floor() - 0.5,
+    );
+    let round = (1.0 - (x * x + y * y) * 3.4).max(0.0) as f32;
+    let own = of_these(
+        &[
+            [0.10, 0.12, 0.07],
+            [0.17, 0.20, 0.11],
+            [0.25, 0.28, 0.15],
+            [0.33, 0.33, 0.19],
+        ],
+        chance(row * 5 + 2, along.floor() as i64) * 0.7 + 0.3 * round,
+    );
+    (own, round.sqrt())
+}
+
 fn painted(
     paint: Paint,
     at: DVec3,
     normal: DVec3,
+    grown: f32,
     lit: &dyn Fn(DVec3) -> [f32; 3],
 ) -> Option<[f32; 3]> {
     // Across the face and up it, in metres.
@@ -284,10 +378,33 @@ fn painted(
         }
     };
     let (s, v) = place(at);
-    let (own, stands) = surface(paint, s, v, at.y)?;
+    // Where plants have taken it: ivy climbs from the ground, thinning
+    // upward, in great patches with ragged edges; moss lies on what faces
+    // up. Not on what one sees through.
+    let green = if grown > 0.0 && matches!(paint, Paint::Of(stuff) if stuff != Stuff::Lattice) {
+        let up = normal.y > 0.45;
+        let patch =
+            0.65 * drifting(s * 0.45 + 3.0, v * 0.45) + 0.35 * drifting(s * 2.1, v * 2.1 + 8.0);
+        let reach = 3.0 + 16.0 * f64::from(grown);
+        let cover = if up {
+            0.85 * grown - 0.42 + patch
+        } else {
+            0.9 * grown - 0.9 * (at.y / reach) as f32 - 0.22 + patch
+        };
+        (cover > 0.5).then_some(up)
+    } else {
+        None
+    };
+    let (own, stands) = match green {
+        Some(moss) => grown_over(s, v, moss),
+        None => surface(paint, s, v, at.y)?,
+    };
     // How deep each pattern is cut, in metres.
     let deep = match paint {
-        Paint::Of(Stuff::Tile) => 0.035,
+        _ if green.is_some() => 0.04,
+        Paint::Of(Stuff::Tile | Stuff::Copper) => 0.035,
+        Paint::Of(Stuff::Turf) => 0.05,
+        Paint::Of(Stuff::Framed) => 0.02,
         Paint::Of(Stuff::Thatch) => 0.06,
         Paint::Of(Stuff::Stone | Stuff::Slate | Stuff::Timber | Stuff::Lattice) => 0.015,
         Paint::Of(Stuff::Brick) => 0.008,
@@ -296,7 +413,10 @@ fn painted(
     };
     let turned = if deep > 0.0 {
         let step = 0.006;
-        let beside = |ds: f64, dv: f64| surface(paint, s + ds, v + dv, at.y).map_or(0.0, |x| x.1);
+        let beside = |ds: f64, dv: f64| match green {
+            Some(moss) => grown_over(s + ds, v + dv, moss).1,
+            None => surface(paint, s + ds, v + dv, at.y).map_or(0.0, |x| x.1),
+        };
         let (by_s, by_v) = (
             (beside(step, 0.0) - stands) as f64 / step * deep,
             (beside(0.0, step) - stands) as f64 / step * deep,
@@ -341,6 +461,7 @@ fn figure(at: DVec3, tall: f64, out: &mut Vec<Piece>) {
         normal: f.normal,
         paint: Paint::Figure,
         dark: 0.0,
+        grown: 0.0,
     }));
 }
 
@@ -370,6 +491,7 @@ pub fn picture(
             normal: f.normal,
             paint: Paint::Of(f.stuff),
             dark: f.dark,
+            grown: f.grown,
         })
         .collect();
     // The figure stands before the first way in, a step aside.
@@ -411,6 +533,7 @@ pub fn picture(
                     normal: DVec3::Y,
                     paint: Paint::Ground,
                     dark: 0.0,
+                    grown: 0.0,
                 });
             }
         }
@@ -516,7 +639,7 @@ pub fn picture(
                 }
                 let at =
                     (piece.corners[0] * a + piece.corners[1] * b + piece.corners[2] * d) * depth;
-                let Some(seen) = painted(piece.paint, at, normal, &light) else {
+                let Some(seen) = painted(piece.paint, at, normal, piece.grown, &light) else {
                     continue;
                 };
                 nearest[y * w + x] = depth as f32;
@@ -561,6 +684,8 @@ pub struct BuildLab {
     text: String,
     /// What of a text taken in could not be read.
     unread: Vec<String>,
+    /// The seed of the last building put together by chance.
+    seed: u64,
     open: bool,
 }
 
@@ -584,6 +709,7 @@ impl Default for BuildLab {
             drawn: None,
             text: String::new(),
             unread: Vec::new(),
+            seed: 0,
             open: asked.is_some(),
         }
     }
@@ -673,6 +799,14 @@ impl BuildLab {
                 self.body = 0;
             }
         }
+        ui.horizontal(|ui| {
+            if ui.button("Put one together by chance").clicked() {
+                self.seed += 1;
+                self.building = Building::sprung(self.seed);
+                self.body = 0;
+            }
+            ui.label(format!("seed {}", self.seed));
+        });
         ui.add(Slider::new(&mut self.tall, 0.8..=3.0).text("the builders' height, m"));
         ui.separator();
 
@@ -721,6 +855,26 @@ impl BuildLab {
                 Solid::Sided { wide, sides } => {
                     format!("{}: {sides}-sided {wide:.1}, {:.1} high", i + 1, b.high)
                 }
+                Solid::Oval { wide, deep } => {
+                    format!("{}: oval {wide:.1} x {deep:.1}, {:.1} high", i + 1, b.high)
+                }
+                Solid::Stadium { wide, deep } => {
+                    format!(
+                        "{}: round-ended {wide:.1} x {deep:.1}, {:.1} high",
+                        i + 1,
+                        b.high
+                    )
+                }
+                Solid::Half { wide } => {
+                    format!("{}: half round {wide:.1}, {:.1} high", i + 1, b.high)
+                }
+                Solid::Arc { wide, sweep, .. } => {
+                    format!(
+                        "{}: wing bent {sweep:.0} degrees of {wide:.1}, {:.1} high",
+                        i + 1,
+                        b.high
+                    )
+                }
             };
             ui.selectable_value(&mut self.body, i, what);
         }
@@ -762,40 +916,69 @@ impl BuildLab {
         ui.separator();
 
         ui.label(RichText::new("Its form").strong());
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let wide = match b.solid {
-                Solid::Box { wide, .. } | Solid::Round { wide } | Solid::Sided { wide, .. } => wide,
+                Solid::Box { wide, .. }
+                | Solid::Round { wide }
+                | Solid::Sided { wide, .. }
+                | Solid::Oval { wide, .. }
+                | Solid::Stadium { wide, .. }
+                | Solid::Half { wide }
+                | Solid::Arc { wide, .. } => wide,
             };
-            if ui
-                .selectable_label(matches!(b.solid, Solid::Box { .. }), "box")
-                .clicked()
-            {
-                b.solid = Solid::Box { wide, deep: wide };
-            }
-            if ui
-                .selectable_label(matches!(b.solid, Solid::Round { .. }), "round")
-                .clicked()
-            {
-                b.solid = Solid::Round { wide };
-            }
-            if ui
-                .selectable_label(matches!(b.solid, Solid::Sided { .. }), "many-sided")
-                .clicked()
-            {
-                b.solid = Solid::Sided { wide, sides: 6 };
+            let kinds: [(&str, Solid); 7] = [
+                ("box", Solid::Box { wide, deep: wide }),
+                ("round", Solid::Round { wide }),
+                ("many-sided", Solid::Sided { wide, sides: 6 }),
+                (
+                    "oval",
+                    Solid::Oval {
+                        wide,
+                        deep: 0.65 * wide,
+                    },
+                ),
+                (
+                    "round-ended",
+                    Solid::Stadium {
+                        wide,
+                        deep: 0.5 * wide,
+                    },
+                ),
+                ("half round", Solid::Half { wide }),
+                (
+                    "bent wing",
+                    Solid::Arc {
+                        wide,
+                        thick: 0.25 * wide,
+                        sweep: 140.0,
+                    },
+                ),
+            ];
+            for (name, kind) in kinds {
+                let same = std::mem::discriminant(&b.solid) == std::mem::discriminant(&kind);
+                if ui.selectable_label(same, name).clicked() && !same {
+                    b.solid = kind;
+                }
             }
         });
         match &mut b.solid {
-            Solid::Box { wide, deep } => {
-                ui.add(Slider::new(wide, 0.8..=30.0).text("wide, m"));
-                ui.add(Slider::new(deep, 0.8..=30.0).text("deep, m"));
+            Solid::Box { wide, deep }
+            | Solid::Oval { wide, deep }
+            | Solid::Stadium { wide, deep } => {
+                ui.add(Slider::new(wide, 0.8..=40.0).text("wide, m"));
+                ui.add(Slider::new(deep, 0.8..=40.0).text("deep, m"));
             }
-            Solid::Round { wide } => {
-                ui.add(Slider::new(wide, 0.8..=30.0).text("wide, m"));
+            Solid::Round { wide } | Solid::Half { wide } => {
+                ui.add(Slider::new(wide, 0.8..=40.0).text("wide, m"));
             }
             Solid::Sided { wide, sides } => {
-                ui.add(Slider::new(wide, 0.8..=30.0).text("wide, m"));
+                ui.add(Slider::new(wide, 0.8..=40.0).text("wide, m"));
                 ui.add(Slider::new(sides, 3..=12).text("sides"));
+            }
+            Solid::Arc { wide, thick, sweep } => {
+                ui.add(Slider::new(wide, 4.0..=80.0).text("across its whole round, m"));
+                ui.add(Slider::new(thick, 0.8..=20.0).text("thick, m"));
+                ui.add(Slider::new(sweep, 20.0..=300.0).text("bent through, degrees"));
             }
         }
         ui.add(Slider::new(&mut b.high, 0.4..=40.0).text("high, m"));
@@ -860,18 +1043,27 @@ impl BuildLab {
                     teeth: false,
                 };
             }
-            if ui
-                .selectable_label(matches!(b.top, Top::Ridge { .. }), "ridge")
-                .clicked()
-            {
-                b.top = Top::Ridge { pitch: 45.0 };
+            let sloped: [(&str, Top); 4] = [
+                ("ridge", Top::Ridge { pitch: 45.0 }),
+                ("hip", Top::Hip { pitch: 40.0 }),
+                ("one slope", Top::Shed { pitch: 22.0 }),
+                ("barrel", Top::Vault),
+            ];
+            for (name, kind) in sloped {
+                let same = std::mem::discriminant(&b.top) == std::mem::discriminant(&kind);
+                if ui.selectable_label(same, name).clicked() && !same {
+                    b.top = kind;
+                }
             }
             for crown in Crown::ALL {
                 let now = matches!(b.top, Top::Raised { crown: c, .. } if c == crown);
                 if ui.selectable_label(now, crown.name()).clicked() && !now {
                     let pitch = match b.top {
-                        Top::Ridge { pitch } | Top::Raised { pitch, .. } => pitch,
-                        Top::Flat { .. } => 55.0,
+                        Top::Ridge { pitch }
+                        | Top::Hip { pitch }
+                        | Top::Shed { pitch }
+                        | Top::Raised { pitch, .. } => pitch,
+                        Top::Flat { .. } | Top::Vault => 55.0,
                     };
                     b.top = Top::Raised { crown, pitch };
                 }
@@ -882,9 +1074,10 @@ impl BuildLab {
                 ui.add(Slider::new(wall, 0.0..=2.5).text("the low wall round it, m"));
                 ui.checkbox(teeth, "with teeth");
             }
-            Top::Ridge { pitch } => {
+            Top::Ridge { pitch } | Top::Hip { pitch } | Top::Shed { pitch } => {
                 ui.add(Slider::new(pitch, 5.0..=80.0).text("steepness, degrees"));
             }
+            Top::Vault => {}
             Top::Raised { crown, pitch } => {
                 if crown.pitched() {
                     ui.add(Slider::new(pitch, 5.0..=80.0).text("steepness, degrees"));
@@ -895,6 +1088,14 @@ impl BuildLab {
         }
         stuff_choice(ui, "roof", "the top", &mut b.roof);
         stuff_choice(ui, "frame", "frames, ribs and spike", &mut b.frame);
+        ui.separator();
+
+        ui.label(RichText::new("What stands out of it, and what grows on it").strong());
+        ui.add(Slider::new(&mut b.plinth, 0.0..=3.0).text("a foot stepping out, m high"));
+        ui.add(Slider::new(&mut b.pilasters, 0..=8).text("strips up each side"));
+        ui.checkbox(&mut b.braces, "Struts under the eaves and the floor");
+        ui.checkbox(&mut b.beams, "Beam ends in a row under the top");
+        ui.add(Slider::new(&mut b.growth, 0.0..=1.0).text("overgrown"));
         ui.separator();
 
         ui.label(RichText::new("Its openings").strong());
@@ -949,6 +1150,9 @@ impl BuildLab {
             }
             if ui.button("a window").clicked() {
                 b.openings.push(fresh(Kind::Window, 0.7, 1.0, 1.0));
+            }
+            if ui.button("a niche").clicked() {
+                b.openings.push(fresh(Kind::Niche, 0.9, 1.8, 0.6));
             }
         });
     }

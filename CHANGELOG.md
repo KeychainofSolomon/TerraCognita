@@ -94,6 +94,22 @@ Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal
 - Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
 - **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
 
+## More parts for buildings, and buildings by chance (25 December 2026, on `volcanism`)
+
+The owner sent twenty more pictures and asked for more outlines than box and round, more roofs, depth in the build itself, windows one can pass, collision, support beams and pillars: "we're right now grabbing components so we can procedurally diversify buildings."
+
+**Made** (`built.rs`, `build_lab.rs`, `dev.rs`; what the pictures gave is in `docs/research/buildings-from-parts.md`, "Second round"):
+
+- **Outlines:** oval, round-ended, half round and a wing bent along a curve, besides box, round and many-sided. One rule walks round any outline, so every part fits all of them.
+- **Tops:** hip, one slope, barrel; crowns mansard and tiered; roofing of turf and of green copper.
+- **Depth:** niches, strips up the wall, a foot stepping out.
+- **Timber:** struts under eaves and floors, rows of beam ends, walls framed in timber.
+- **Passing and meeting:** windows tell where one may pass as doors do; `Shape::meets`, `lets_pass` and `floor` say what a line meets, whether a walker gets through and what is stood on. The faces are what is solid.
+- **Growth:** ivy and moss by one number.
+- **By chance:** `Building::sprung(seed)`, five ways of building; `dev sprung N` draws them, and the lab has a button.
+
+**Checked.** Eight tests of the kit, all passing: three hundred seeds give three hundred different buildings, none with a fault, each with a way in, each the same again from its seed and through its text; a walker's width passes a window at its height and is stopped a pace lower; a top is stood on. Looked at: every outline, every top, sixteen buildings by chance. **Rough still:** where growth is strong a building goes green all over, flatly; a one-slope roof stands a little off its back wall; plaster shows brick at its foot more evenly than it should.
+
 ## Patterns, colour and depth for the lab's stuffs (25 December 2026, on `volcanism`)
 
 The owner sent seven more pictures: "research patterns for tiled roofs, brick walls, clay walls, by looking at the images i sent you", "look into how colour maps in those images too", "infer depth".

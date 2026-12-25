@@ -29,10 +29,16 @@ pub enum Stuff {
     Thatch,
     Tile,
     Slate,
+    /// A frame of timber with plaster between.
+    Framed,
+    /// Earth with grass on it, as a roof.
+    Turf,
+    /// Scales of copper gone green.
+    Copper,
 }
 
 impl Stuff {
-    pub const ALL: [Stuff; 8] = [
+    pub const ALL: [Stuff; 11] = [
         Stuff::Stone,
         Stuff::Brick,
         Stuff::Plaster,
@@ -41,6 +47,9 @@ impl Stuff {
         Stuff::Thatch,
         Stuff::Tile,
         Stuff::Slate,
+        Stuff::Framed,
+        Stuff::Turf,
+        Stuff::Copper,
     ];
 
     pub fn name(self) -> &'static str {
@@ -53,12 +62,18 @@ impl Stuff {
             Stuff::Thatch => "thatch",
             Stuff::Tile => "tile",
             Stuff::Slate => "slate",
+            Stuff::Framed => "framed",
+            Stuff::Turf => "turf",
+            Stuff::Copper => "copper",
         }
     }
 
     /// Whether a wall can be made of it.
     pub fn walls(self) -> bool {
-        !matches!(self, Stuff::Thatch | Stuff::Tile | Stuff::Slate)
+        !matches!(
+            self,
+            Stuff::Thatch | Stuff::Tile | Stuff::Slate | Stuff::Turf | Stuff::Copper
+        )
     }
 
     /// Degrees: the least steepness at which a roof of it sheds water; none
@@ -69,12 +84,15 @@ impl Stuff {
     /// little rain falls.
     pub fn sheds_from(self) -> Option<f64> {
         match self {
-            Stuff::Stone | Stuff::Plaster => Some(0.0),
+            // Turf lies on a flat or a gentle roof; sheets of copper shed
+            // water from very little.
+            Stuff::Stone | Stuff::Plaster | Stuff::Turf => Some(0.0),
+            Stuff::Copper => Some(10.0),
             Stuff::Timber => Some(30.0),
             Stuff::Thatch => Some(45.0),
             Stuff::Tile => Some(22.0),
             Stuff::Slate => Some(25.0),
-            Stuff::Lattice | Stuff::Brick => None,
+            Stuff::Lattice | Stuff::Brick | Stuff::Framed => None,
         }
     }
 
@@ -84,6 +102,7 @@ impl Stuff {
     fn eaves(self) -> (f64, f64, f64) {
         match self {
             Stuff::Thatch => (0.28, 0.55, 0.30),
+            Stuff::Turf => (0.0, 0.25, 0.35),
             Stuff::Stone | Stuff::Plaster => (0.0, 0.15, 0.12),
             _ => (0.10, 0.35, 0.06),
         }
@@ -105,6 +124,28 @@ pub enum Solid {
     Sided {
         wide: f64,
         sides: usize,
+    },
+    /// An egg's outline: round, but longer one way.
+    Oval {
+        wide: f64,
+        deep: f64,
+    },
+    /// A box whose two shorter ends are half rounds.
+    Stadium {
+        wide: f64,
+        deep: f64,
+    },
+    /// Half a round: a bow to the front and a straight back.
+    Half {
+        wide: f64,
+    },
+    /// A wing bent along part of a round: `wide` across the whole round it
+    /// is part of, `thick` from its outer face to its inner, bent through
+    /// `sweep` degrees. Its front is its outer face.
+    Arc {
+        wide: f64,
+        thick: f64,
+        sweep: f64,
     },
 }
 
@@ -179,16 +220,22 @@ pub enum Crown {
     Ogive,
     /// Swelling above its foot, then drawn in to a point.
     Onion,
+    /// Steep below and nearly flat above.
+    Mansard,
+    /// Three roofs one over another, each with eaves of its own.
+    Tiered,
 }
 
 impl Crown {
-    pub const ALL: [Crown; 6] = [
+    pub const ALL: [Crown; 8] = [
         Crown::Cone,
         Crown::Bell,
         Crown::Dome,
         Crown::LowDome,
         Crown::Ogive,
         Crown::Onion,
+        Crown::Mansard,
+        Crown::Tiered,
     ];
 
     pub fn name(self) -> &'static str {
@@ -199,6 +246,8 @@ impl Crown {
             Crown::LowDome => "low-dome",
             Crown::Ogive => "ogive",
             Crown::Onion => "onion",
+            Crown::Mansard => "mansard",
+            Crown::Tiered => "tiered",
         }
     }
 
@@ -210,6 +259,23 @@ impl Crown {
     /// Its profile over a foot so many metres from middle to edge: each
     /// step as the share of that width left, and the metres climbed.
     fn curve(self, pitch: f64, r: f64) -> Vec<(f64, f64)> {
+        // Some are a few straight stretches.
+        match self {
+            Crown::Mansard => return vec![(1.0, 0.0), (0.72, 0.77 * r), (0.0, 1.1 * r)],
+            Crown::Tiered => {
+                return vec![
+                    (1.0, 0.0),
+                    (0.64, 0.40 * r),
+                    (0.80, 0.40 * r),
+                    (0.80, 0.46 * r),
+                    (0.44, 0.90 * r),
+                    (0.60, 0.90 * r),
+                    (0.60, 0.96 * r),
+                    (0.0, 1.75 * r),
+                ];
+            }
+            _ => {}
+        }
         let steps = 12;
         let rise = r * pitch.to_radians().tan();
         (0..=steps)
@@ -230,6 +296,7 @@ impl Crown {
                         (1.0 - s).powf(0.9) * (1.0 + 0.9 * (PI * s).sin() * (1.0 - s)),
                         1.9 * r * s,
                     ),
+                    Crown::Mansard | Crown::Tiered => (1.0 - s, r * s),
                 }
             })
             .collect()
@@ -245,6 +312,13 @@ pub enum Top {
     /// To a ridge along the longer side of a box, with a gable at either
     /// end. On any other body it is a cone. Degrees.
     Ridge { pitch: f64 },
+    /// A ridge shorter than the box, with a slope at either end in place of
+    /// a gable. On any other body it is a cone.
+    Hip { pitch: f64 },
+    /// One slope from the front up to the back.
+    Shed { pitch: f64 },
+    /// Half a barrel along the longer side of a box.
+    Vault,
     /// Rising to one point by a profile, over whatever outline the body
     /// has: a cone on a round body, a pyramid on a box. The steepness, in
     /// degrees, is for the profiles that take one.
@@ -282,15 +356,18 @@ pub enum Kind {
     Pointed,
     /// A door whose sides curve in to meet at its top.
     Tall,
+    /// A shallow round-headed hollow in the wall, leading nowhere.
+    Niche,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [
+    pub const ALL: [Kind; 6] = [
         Kind::Door,
         Kind::Window,
         Kind::Arch,
         Kind::Pointed,
         Kind::Tall,
+        Kind::Niche,
     ];
 
     pub fn name(self) -> &'static str {
@@ -300,6 +377,7 @@ impl Kind {
             Kind::Arch => "arch",
             Kind::Pointed => "pointed",
             Kind::Tall => "tall",
+            Kind::Niche => "niche",
         }
     }
 
@@ -364,6 +442,19 @@ pub struct Body {
     /// rail runs round it.
     pub deck: f64,
     pub rail: bool,
+    /// From 0 to 1: how far plants have taken it. Ivy climbs its walls from
+    /// the ground, moss lies on what faces up.
+    pub growth: f64,
+    /// Struts of timber: under the eaves of a sloping top, and from the
+    /// posts of stilts out to the floor they carry.
+    pub braces: bool,
+    /// The ends of the beams that carry its top, standing out of the wall
+    /// in a row under it.
+    pub beams: bool,
+    /// Metres high of a foot that steps out; none at 0.
+    pub plinth: f64,
+    /// Strips standing out from the wall up each side, so many to a side.
+    pub pilasters: usize,
     pub openings: Vec<Opening>,
 }
 
@@ -391,6 +482,11 @@ impl Body {
             finial: 0.0,
             deck: 0.9,
             rail: false,
+            growth: 0.0,
+            braces: false,
+            beams: false,
+            plinth: 0.0,
+            pilasters: 0,
             openings: Vec::new(),
         }
     }
@@ -403,31 +499,113 @@ impl Body {
         }
     }
 
-    fn round(&self) -> bool {
-        matches!(self.solid, Solid::Round { .. })
+    /// Into how many pieces each side of its outline is divided: one where
+    /// all its sides are straight.
+    fn per(&self) -> usize {
+        match self.solid {
+            Solid::Box { .. } | Solid::Sided { .. } => 1,
+            _ => ROUND,
+        }
+    }
+
+    fn bent(&self) -> bool {
+        self.per() > 1
+    }
+
+    /// A corner of its outline at its foot, counted round from the left end
+    /// of its front; any whole number, round and round.
+    fn corner(&self, k: isize) -> DVec3 {
+        let (sides, per) = (self.sides() as isize, self.per() as isize);
+        let k = k.rem_euclid(sides * per);
+        let (side, t) = (k / per, (k % per) as f64 / per as f64);
+        let on = |turn: f64, r: f64| DVec3::new(turn.sin() * r, 0.0, turn.cos() * r);
+        // Round its whole round, a quarter to each side.
+        let about = (k as f64 / per as f64 - 0.5) / 4.0 * TAU;
+        match self.solid {
+            Solid::Box { wide, deep } => {
+                let (w, d) = (0.5 * wide, 0.5 * deep);
+                [
+                    DVec3::new(-w, 0.0, d),
+                    DVec3::new(w, 0.0, d),
+                    DVec3::new(w, 0.0, -d),
+                    DVec3::new(-w, 0.0, -d),
+                ][side as usize]
+            }
+            Solid::Round { wide } => on(about, 0.5 * wide),
+            Solid::Sided { wide, .. } => on((k as f64 - 0.5) / sides as f64 * TAU, 0.5 * wide),
+            Solid::Oval { wide, deep } => {
+                DVec3::new(about.sin() * 0.5 * wide, 0.0, about.cos() * 0.5 * deep)
+            }
+            Solid::Stadium { wide, deep } => {
+                // Straight along its longer way, a half round at either end.
+                let r = 0.5 * wide.min(deep);
+                let a = 0.5 * (wide - deep).abs();
+                if wide >= deep {
+                    match side {
+                        0 => DVec3::new(-a + 2.0 * a * t, 0.0, r),
+                        1 => DVec3::X * a + on(PI * t, r),
+                        2 => DVec3::new(a - 2.0 * a * t, 0.0, -r),
+                        _ => -DVec3::X * a + on(PI + PI * t, r),
+                    }
+                } else {
+                    match side {
+                        0 => DVec3::Z * a + on(-FRAC_PI_2 + PI * t, r),
+                        1 => DVec3::new(r, 0.0, a - 2.0 * a * t),
+                        2 => -DVec3::Z * a + on(FRAC_PI_2 + PI * t, r),
+                        _ => DVec3::new(-r, 0.0, -a + 2.0 * a * t),
+                    }
+                }
+            }
+            Solid::Half { wide } => {
+                let r = 0.5 * wide;
+                // About the middle of its own ground, not of the round it
+                // is half of.
+                let back = DVec3::Z * (4.0 * r / (3.0 * PI));
+                let third = FRAC_PI_3;
+                match side {
+                    0 => on(-0.5 * third + third * t, r) - back,
+                    1 => on(0.5 * third + third * t, r) - back,
+                    2 => DVec3::new(r - 2.0 * r * t, 0.0, 0.0) - back,
+                    _ => on(-FRAC_PI_2 + third * t, r) - back,
+                }
+            }
+            Solid::Arc { wide, thick, sweep } => {
+                let outer = 0.5 * wide;
+                let inner = (outer - thick).max(0.05 * outer);
+                let half = 0.5 * sweep.clamp(10.0, 330.0).to_radians();
+                // About the middle of the wing itself.
+                let back = DVec3::Z * 0.5 * (outer + inner);
+                match side {
+                    0 => on(-half + 2.0 * half * t, outer) - back,
+                    1 => on(half, outer).lerp(on(half, inner), t) - back,
+                    2 => on(half - 2.0 * half * t, inner) - back,
+                    _ => on(-half, inner).lerp(on(-half, outer), t) - back,
+                }
+            }
+        }
     }
 
     /// Metres across each of its sides at its foot.
     fn across(&self, side: usize) -> f64 {
-        match self.solid {
-            Solid::Box { wide, deep } => {
-                if side.is_multiple_of(2) {
-                    wide
-                } else {
-                    deep
-                }
-            }
-            Solid::Round { wide } => FRAC_PI_2 * wide / 2.0,
-            Solid::Sided { wide, .. } => wide * (PI / self.sides() as f64).sin(),
-        }
+        let per = self.per();
+        (0..per)
+            .map(|j| {
+                let k = (side * per + j) as isize;
+                (self.corner(k + 1) - self.corner(k)).length()
+            })
+            .sum()
     }
 
     /// The shortest way through its middle.
     fn narrow(&self) -> f64 {
         match self.solid {
-            Solid::Box { wide, deep } => wide.min(deep),
+            Solid::Box { wide, deep }
+            | Solid::Oval { wide, deep }
+            | Solid::Stadium { wide, deep } => wide.min(deep),
             Solid::Round { wide } => wide,
             Solid::Sided { wide, .. } => wide * (PI / self.sides() as f64).cos(),
+            Solid::Half { wide } => 0.5 * wide,
+            Solid::Arc { wide, thick, .. } => thick.min(0.475 * wide),
         }
     }
 
@@ -446,58 +624,34 @@ impl Body {
     }
 
     /// A place on its wall, in its own frame: `u` runs round it from 0 to
-    /// the number of its sides, a whole number at each corner; `h` is the
-    /// height over its foot; `out` moves it so many metres outward. With
-    /// it, the way that leads level outward there.
+    /// the number of its sides, a whole number at each end of a side; `h`
+    /// is the height over its foot; `out` moves it so many metres outward.
+    /// With it, the way that leads level outward there.
     fn wall(&self, u: f64, h: f64, out: f64) -> (DVec3, DVec3) {
         let t = (h / self.high).clamp(0.0, 1.0);
-        let narrows = self.form.width(t) * (1.0 - self.lean * t);
-        let sides = self.sides();
-        match self.solid {
-            Solid::Box { wide, deep } => {
-                let (w, d) = (0.5 * wide * narrows, 0.5 * deep * narrows);
-                let corners = [
-                    DVec3::new(-w, 0.0, d),
-                    DVec3::new(w, 0.0, d),
-                    DVec3::new(w, 0.0, -d),
-                    DVec3::new(-w, 0.0, -d),
-                ];
-                let normals = [DVec3::Z, DVec3::X, -DVec3::Z, -DVec3::X];
-                let side = (u.floor() as usize).min(3);
-                let t = u - side as f64;
-                let p = corners[side].lerp(corners[(side + 1) % 4], t);
-                // At a corner the step outward goes out on both sides.
-                let n = normals[side];
-                let also = if t <= 0.0 {
-                    normals[(side + 3) % 4]
-                } else if t >= 1.0 {
-                    normals[(side + 1) % 4]
-                } else {
-                    DVec3::ZERO
-                };
-                (p + (n + also) * out + DVec3::Y * h, n)
-            }
-            Solid::Round { wide } => {
-                let turn = (u - 0.5) / 4.0 * TAU;
-                let n = DVec3::new(turn.sin(), 0.0, turn.cos());
-                (n * (0.5 * wide * narrows + out) + DVec3::Y * h, n)
-            }
-            Solid::Sided { wide, .. } => {
-                let corner = |k: usize| {
-                    let turn = (k as f64 - 0.5) / sides as f64 * TAU;
-                    DVec3::new(turn.sin(), 0.0, turn.cos())
-                };
-                let side = (u.floor() as usize).min(sides - 1);
-                let t = u - side as f64;
-                let facing = side as f64 / sides as f64 * TAU;
-                let n = DVec3::new(facing.sin(), 0.0, facing.cos());
-                // At a corner, out along the corner's own way, so that the
-                // sides stay joined.
-                let reach = out / (PI / sides as f64).cos();
-                let at = |k: usize| corner(k) * (0.5 * wide * narrows + reach);
-                (at(side).lerp(at(side + 1), t) + DVec3::Y * h, n)
-            }
-        }
+        // A bent wing has no middle to draw in towards.
+        let narrows = if matches!(self.solid, Solid::Arc { .. }) {
+            1.0
+        } else {
+            self.form.width(t) * (1.0 - self.lean * t)
+        };
+        let total = self.sides() * self.per();
+        let x = (u * self.per() as f64).clamp(0.0, total as f64);
+        let k = (x.floor() as usize).min(total - 1);
+        let t = x - k as f64;
+        let at = |i: isize| self.corner(k as isize + i);
+        let (a, b, c, d) = (at(-1), at(0), at(1), at(2));
+        // Outward from a stretch of the outline, which runs with the wall
+        // on its right.
+        let facing = |p: DVec3, q: DVec3| {
+            let e = q - p;
+            DVec3::new(-e.z, 0.0, e.x).normalize_or_zero()
+        };
+        let (before, here, after) = (facing(a, b), facing(b, c), facing(c, d));
+        // At a corner the step outward goes out on both its sides.
+        let mitre = |m: DVec3, n: DVec3| (m + n) / (1.0 + m.dot(n)).max(0.3);
+        let step = mitre(before, here).lerp(mitre(here, after), t);
+        (b.lerp(c, t) * narrows + step * out + DVec3::Y * h, here)
     }
 
     /// The opening that lies over a place round its wall.
@@ -533,7 +687,7 @@ impl Body {
         let straight = Self::straight(o);
         let w = o.wide;
         match o.kind {
-            Kind::Arch => straight + (0.25 * w * w - off * off).max(0.0).sqrt(),
+            Kind::Arch | Kind::Niche => straight + (0.25 * w * w - off * off).max(0.0).sqrt(),
             // Two arcs, each struck from the foot of the other.
             Kind::Pointed => {
                 let far = off.abs() + 0.5 * w;
@@ -550,7 +704,7 @@ impl Body {
     fn straight(o: &Opening) -> f64 {
         let top = o.sill + o.high;
         match o.kind {
-            Kind::Arch => top - 0.5 * o.wide,
+            Kind::Arch | Kind::Niche => top - 0.5 * o.wide,
             Kind::Pointed => top - 0.75_f64.sqrt() * o.wide,
             Kind::Tall => o.sill + 0.4 * o.high,
             _ => top,
@@ -568,6 +722,8 @@ pub struct Face {
     pub stuff: Stuff,
     /// From 0 to 1: how far inside an opening it lies, where no light comes.
     pub dark: f32,
+    /// From 0 to 1: how far plants have taken the body it belongs to.
+    pub grown: f32,
 }
 
 /// Where an opening lets a walker pass.
@@ -579,6 +735,22 @@ pub struct Hole {
     pub out: DVec3,
     pub wide: f64,
     pub high: f64,
+    /// A door's is at the foot; a window's is its sill, to be climbed to.
+    pub kind: Kind,
+}
+
+/// What a line of sight, or a walker, meets first.
+#[derive(Clone, Copy, Debug)]
+pub struct Met {
+    /// Metres along the line.
+    pub far: f64,
+    pub at: DVec3,
+    /// Outward from what was met.
+    pub normal: DVec3,
+    pub stuff: Stuff,
+    /// Whether it is the dark back of an opening: as far as an outside
+    /// without an inside lets one go.
+    pub inside: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -597,6 +769,63 @@ impl Shape {
         )
     }
 
+    /// What a line from a place, going one way, meets first within so many
+    /// metres. The faces themselves are what is solid: an opening is a
+    /// real gap in them, so what passes it is not stopped until the back
+    /// of its recess.
+    pub fn meets(&self, from: DVec3, way: DVec3, within: f64) -> Option<Met> {
+        let way = way.normalize_or_zero();
+        let mut first: Option<Met> = None;
+        for f in &self.faces {
+            let (a, b, c) = (f.corners[0], f.corners[1], f.corners[2]);
+            let (e1, e2) = (b - a, c - a);
+            let p = way.cross(e2);
+            let det = e1.dot(p);
+            if det.abs() < 1.0e-12 {
+                continue;
+            }
+            let s = from - a;
+            let u = s.dot(p) / det;
+            let q = s.cross(e1);
+            let v = way.dot(q) / det;
+            let far = e2.dot(q) / det;
+            if u >= 0.0
+                && v >= 0.0
+                && u + v <= 1.0
+                && far > 1.0e-6
+                && far <= within
+                && first.is_none_or(|m| far < m.far)
+            {
+                first = Some(Met {
+                    far,
+                    at: from + way * far,
+                    normal: f.normal,
+                    stuff: f.stuff,
+                    inside: f.dark > 0.9,
+                });
+            }
+        }
+        first
+    }
+
+    /// Whether something as thick as a walker can go from one place to
+    /// another in a straight line without meeting a face.
+    pub fn lets_pass(&self, from: DVec3, to: DVec3, thick: f64) -> bool {
+        let way = to - from;
+        let far = way.length();
+        let side = DVec3::Y.cross(way).normalize_or_zero() * 0.5 * thick;
+        [DVec3::ZERO, side, -side]
+            .iter()
+            .all(|off| self.meets(from + *off, way, far).is_none())
+    }
+
+    /// The height of what is stood on at a place, looking down from a
+    /// height: a floor, a top, a step.
+    pub fn floor(&self, x: f64, z: f64, from: f64) -> Option<f64> {
+        self.meets(DVec3::new(x, from, z), -DVec3::Y, from + 1.0e3)
+            .map(|m| m.at.y)
+    }
+
     fn three(&mut self, corners: [DVec3; 3], out: DVec3, stuff: Stuff, dark: f32) {
         let n = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
         if n.length_squared() < 1.0e-12 {
@@ -613,6 +842,7 @@ impl Shape {
             normal,
             stuff,
             dark,
+            grown: 0.0,
         });
     }
 
@@ -720,8 +950,14 @@ impl Building {
             }
             let (pitch, domed) = match b.top {
                 Top::Flat { .. } => (0.0, false),
-                Top::Ridge { pitch } => (pitch, false),
+                Top::Ridge { pitch } | Top::Hip { pitch } | Top::Shed { pitch } => (pitch, false),
                 Top::Raised { crown, pitch } if crown.pitched() => (pitch, false),
+                // Their lowest slope is steep.
+                Top::Raised {
+                    crown: Crown::Mansard | Crown::Tiered,
+                    ..
+                } => (48.0, false),
+                Top::Vault => (90.0, true),
                 // A dome is as steep as can be at its foot, and what is
                 // laid on it must bend to it.
                 Top::Raised { .. } => (90.0, true),
@@ -779,6 +1015,7 @@ impl Building {
             shape.faces.extend(own.faces.iter().map(|f| Face {
                 corners: f.corners.map(placed),
                 normal: turned(f.normal),
+                grown: body.growth.clamp(0.0, 1.0) as f32,
                 ..*f
             }));
             shape.holes.extend(own.holes.iter().map(|h| Hole {
@@ -797,7 +1034,7 @@ fn divided(body: &Body) -> Vec<f64> {
     let mut at = Vec::new();
     let sides = body.sides();
     for side in 0..sides {
-        let steps = if body.round() { ROUND } else { 1 };
+        let steps = body.per();
         at.extend((0..steps).map(|k| side as f64 + k as f64 / steps as f64));
     }
     at.push(sides as f64);
@@ -839,7 +1076,15 @@ fn piece(body: &Body, u: [f64; 2], from: [f64; 2], to: [f64; 2], out: f64, shape
 
 fn walls(body: &Body, shape: &mut Shape) {
     let at = divided(body);
-    let deep = body.thick() + RECESS;
+    // How far in an opening goes, and how dark it is in there: a niche is
+    // a shallow hollow in the light.
+    let hollow = |o: &Opening| {
+        if o.kind == Kind::Niche {
+            (0.35_f64.min(0.8 * body.thick()), 0.22)
+        } else {
+            (body.thick() + RECESS, 1.0)
+        }
+    };
     for pair in at.windows(2) {
         let u = [pair[0], pair[1]];
         let middle = 0.5 * (u[0] + u[1]);
@@ -856,6 +1101,7 @@ fn walls(body: &Body, shape: &mut Shape) {
         piece(body, u, head, [body.high; 2], 0.0, shape);
         // What is seen inside the opening: the wall's thickness above and
         // below, and a dark back a pace behind it.
+        let (deep, dim) = hollow(o);
         let inward = |u: f64, h: f64| body.wall(u, h, 0.0).0 - out * deep;
         let near = |u: f64, h: f64| body.wall(u, h, 0.0).0;
         shape.four(
@@ -867,7 +1113,7 @@ fn walls(body: &Body, shape: &mut Shape) {
             ],
             -DVec3::Y,
             body.wall,
-            0.6,
+            0.6 * dim,
         );
         shape.four(
             [
@@ -878,7 +1124,7 @@ fn walls(body: &Body, shape: &mut Shape) {
             ],
             DVec3::Y,
             body.wall,
-            0.5,
+            0.5 * dim,
         );
         shape.four(
             [
@@ -889,10 +1135,11 @@ fn walls(body: &Body, shape: &mut Shape) {
             ],
             out,
             body.wall,
-            1.0,
+            dim,
         );
     }
     for o in &body.openings {
+        let (deep, dim) = hollow(o);
         let (from, to) = body.span(o);
         let side = o.side.min(body.sides() - 1);
         let out = body.wall(0.5 * (from + to), 0.0, 0.0).1;
@@ -906,7 +1153,7 @@ fn walls(body: &Body, shape: &mut Shape) {
                 [near(o.sill), far(o.sill), far(straight), near(straight)],
                 along * facing,
                 body.wall,
-                0.8,
+                0.8 * dim,
             );
         }
         // Its frame, standing a little proud of the wall.
@@ -948,12 +1195,15 @@ fn walls(body: &Body, shape: &mut Shape) {
                 [o.sill; 2],
                 shape,
             );
-        } else {
+        }
+        // A window lets one through as a door does, from its sill.
+        if o.kind != Kind::Niche {
             shape.holes.push(Hole {
                 foot: body.wall(0.5 * (from + to), o.sill, 0.0).0,
                 out,
                 wide: o.wide,
                 high: o.high,
+                kind: o.kind,
             });
         }
     }
@@ -1039,6 +1289,7 @@ fn columns(body: &Body, shape: &mut Shape) {
         out,
         wide: 2.5 * thick,
         high: beam,
+        kind: Kind::Door,
     });
 }
 
@@ -1078,6 +1329,84 @@ fn rings(body: &Body, shape: &mut Shape) {
         let middle = body.high * k as f64 / (courses + 1) as f64;
         band(middle - 0.11, middle + 0.11, 0.08, shape);
     }
+    if body.beams {
+        // Beam ends some 0.8 m apart, a hand under the top.
+        for side in 0..body.sides() {
+            let count = ((body.across(side) / 0.8).round() as usize).max(1);
+            for k in 0..count {
+                let u = side as f64 + (k as f64 + 0.5) / count as f64;
+                let h = body.high - 0.45;
+                shape.beam(
+                    body.wall(u, h, -0.05).0,
+                    body.wall(u, h, 0.42).0,
+                    0.16,
+                    Stuff::Timber,
+                );
+            }
+        }
+    }
+    let sloping = !matches!(body.top, Top::Flat { .. } | Top::Vault);
+    if body.braces && sloping {
+        // A strut from the wall out to the eaves, a pace and a half apart.
+        let (share, least, _) = body.roof.eaves();
+        let reach = (share * 0.5 * body.narrow()).max(least) + body.steps_out();
+        for side in 0..body.sides() {
+            let count = ((body.across(side) / 1.5).round() as usize).max(1);
+            for k in 0..=count {
+                let u = (side as f64 + k as f64 / count as f64).min(body.sides() as f64 - 1.0e-6);
+                shape.beam(
+                    body.wall(u, body.high - 1.1 * reach - 0.2, 0.0).0,
+                    body.wall(u, body.high - 0.12, 0.9 * reach).0,
+                    0.11,
+                    Stuff::Timber,
+                );
+            }
+        }
+    }
+    let plinth = body.plinth.clamp(0.0, 0.5 * body.high);
+    if plinth > 0.0 {
+        band(0.0, plinth, 0.16, shape);
+    }
+    // Strips up the wall from the foot to under the top, where no opening
+    // is in their way.
+    let under = body.high
+        - if body.steps_out() > 0.0 {
+            RING.1.max(0.06 * body.high).min(0.4 * body.high)
+        } else {
+            0.0
+        };
+    for side in 0..body.sides() {
+        let count = body.pilasters.min(12);
+        let half = (0.28 / body.across(side)).min(0.2);
+        for k in 0..count {
+            let middle = side as f64 + (k as f64 + 0.5) / count as f64;
+            let u = [middle - half, middle + half];
+            let blocked = body.openings.iter().any(|o| {
+                let (from, to) = body.span(o);
+                !body.columns && u[0] < to && u[1] > from
+            });
+            if blocked {
+                continue;
+            }
+            let proud = 0.18;
+            piece(body, u, [plinth; 2], [under; 2], proud, shape);
+            let along = (body.wall(u[1], 0.0, 0.0).0 - body.wall(u[0], 0.0, 0.0).0).normalize();
+            for (at, facing) in [(u[0], -1.0), (u[1], 1.0)] {
+                let p = |h: f64, o: f64| body.wall(at, h, o).0;
+                shape.four(
+                    [
+                        p(plinth, 0.0),
+                        p(plinth, proud),
+                        p(under, proud),
+                        p(under, 0.0),
+                    ],
+                    along * facing,
+                    body.wall,
+                    0.0,
+                );
+            }
+        }
+    }
     let step = body.steps_out();
     if step <= 0.0 {
         return;
@@ -1112,9 +1441,50 @@ fn rings(body: &Body, shape: &mut Shape) {
     }
 }
 
+/// What closes an outline at the body's height. A bent wing's is laid in
+/// strips from its outer face to its inner, raised so many metres along
+/// its middle line; any other is level.
+fn cover(body: &Body, rim: &[DVec3], rise: f64, shape: &mut Shape) {
+    let n = rim.len();
+    if !matches!(body.solid, Solid::Arc { .. }) {
+        let middle = DVec3::Y * body.high;
+        for (i, &a) in rim.iter().enumerate() {
+            shape.three([a, rim[(i + 1) % n], middle], DVec3::Y, body.roof, 0.0);
+        }
+        return;
+    }
+    let per = body.per();
+    let outer = |i: usize| rim[i];
+    let inner = |i: usize| rim[(3 * per - i) % n];
+    let ridge = |i: usize| 0.5 * (outer(i) + inner(i)) + DVec3::Y * rise;
+    for i in 0..per {
+        let out = outer(i) + outer(i + 1) - inner(i) - inner(i + 1);
+        let out = DVec3::new(out.x, 0.0, out.z).normalize_or_zero();
+        shape.four(
+            [outer(i), outer(i + 1), ridge(i + 1), ridge(i)],
+            DVec3::Y + out * 0.01,
+            body.roof,
+            0.0,
+        );
+        shape.four(
+            [ridge(i), ridge(i + 1), inner(i + 1), inner(i)],
+            DVec3::Y - out * 0.01,
+            body.roof,
+            0.0,
+        );
+    }
+    if rise > 0.0 {
+        // A gable at either end.
+        for (i, beside) in [(0, 1), (per, per - 1)] {
+            let away = ridge(i) - ridge(beside);
+            shape.three([outer(i), inner(i), ridge(i)], away, body.wall, 0.0);
+        }
+    }
+}
+
 /// The outline of a body's top, so many metres further out than its wall.
 fn outline(body: &Body, out: f64) -> Vec<DVec3> {
-    let per = if body.round() { ROUND } else { 1 };
+    let per = body.per();
     (0..body.sides() * per)
         .map(|k| {
             body.wall(k as f64 / per as f64, body.high, body.steps_out() + out)
@@ -1157,23 +1527,18 @@ fn top(body: &Body, shape: &mut Shape) {
     };
     match body.top {
         Top::Flat { wall, teeth } => {
-            for (i, &a) in rim.iter().enumerate() {
-                shape.three(
-                    [a, rim[(i + 1) % rim.len()], middle],
-                    DVec3::Y,
-                    body.roof,
-                    0.0,
-                );
-            }
+            cover(body, &rim, 0.0, shape);
             if wall <= 0.0 {
                 return;
             }
             // The low wall round it, in pieces about a metre long; with
             // teeth, every other piece stands half as high.
             let n = rim.len();
+            let within = outline(body, -0.3);
             for i in 0..n {
                 let (a, b) = (rim[i], rim[(i + 1) % n]);
-                let pieces = if body.round() {
+                let (ia, ib) = (within[i], within[(i + 1) % n]);
+                let pieces = if body.bent() {
                     1
                 } else {
                     (((b - a).length() / 1.0).round() as usize).max(1) | 1
@@ -1183,11 +1548,11 @@ fn top(body: &Body, shape: &mut Shape) {
                         a.lerp(b, k as f64 / pieces as f64),
                         a.lerp(b, (k + 1) as f64 / pieces as f64),
                     );
-                    let low = teeth && (if body.round() { i } else { k }) % 2 == 1;
+                    let low = teeth && (if body.bent() { i } else { k }) % 2 == 1;
                     let tall = if low { 0.5 * wall } else { wall };
-                    let inward = |p: DVec3| p - level(p).normalize_or_zero() * 0.3;
+                    let inner = |k: usize| ia.lerp(ib, k as f64 / pieces as f64);
                     shape.block(
-                        &[p, q, inward(q), inward(p)],
+                        &[p, q, inner(k + 1), inner(k)],
                         body.high,
                         body.high + tall,
                         body.wall,
@@ -1195,7 +1560,83 @@ fn top(body: &Body, shape: &mut Shape) {
                 }
             }
         }
-        Top::Ridge { pitch } if matches!(body.solid, Solid::Box { .. }) => {
+        Top::Ridge { pitch }
+        | Top::Hip { pitch }
+        | Top::Shed { pitch }
+        | Top::Raised { pitch, .. }
+            if matches!(body.solid, Solid::Arc { .. }) =>
+        {
+            // A bent wing has a ridge along its bend, whatever is asked.
+            let rise = 0.5 * body.narrow() * pitch.clamp(5.0, 70.0).to_radians().tan();
+            cover(body, &rim, rise, shape);
+        }
+        Top::Vault => {
+            // Half a barrel along the longer side; a bent wing's follows
+            // its bend, and what is neither is covered level.
+            let Solid::Box { wide, deep } = body.solid else {
+                let rise = if matches!(body.solid, Solid::Arc { .. }) {
+                    0.5 * body.narrow()
+                } else {
+                    0.0
+                };
+                cover(body, &rim, rise, shape);
+                return;
+            };
+            let along_x = wide >= deep;
+            let (axis, across) = if along_x {
+                (DVec3::X, DVec3::Z)
+            } else {
+                (DVec3::Z, DVec3::X)
+            };
+            let long = rim.iter().map(|p| p.dot(axis)).fold(0.0, f64::max);
+            let r = rim.iter().map(|p| p.dot(across)).fold(0.0, f64::max);
+            let steps = 12;
+            let at = |end: f64, k: usize| {
+                let a = PI * k as f64 / steps as f64;
+                middle + axis * end * long - across * a.cos() * r + DVec3::Y * a.sin() * r
+            };
+            for k in 0..steps {
+                let away = at(0.0, k) + at(0.0, k + 1) - 2.0 * middle;
+                shape.four(
+                    [at(-1.0, k), at(1.0, k), at(1.0, k + 1), at(-1.0, k + 1)],
+                    away,
+                    body.roof,
+                    0.0,
+                );
+                for end in [-1.0, 1.0] {
+                    shape.three(
+                        [at(end, k), at(end, k + 1), middle + axis * end * long],
+                        axis * end,
+                        body.wall,
+                        0.0,
+                    );
+                }
+            }
+        }
+        Top::Shed { pitch } if matches!(body.solid, Solid::Box { .. }) => {
+            // Low at the front, high at the back; the walls go up to it.
+            let (out, drop) = eaves(shape, 0.0);
+            let _ = drop;
+            let rise = 2.0 * rim[0].z.abs() * pitch.to_radians().tan();
+            let up = DVec3::Y * rise;
+            let slope = up + DVec3::Y * reach * pitch.to_radians().tan();
+            shape.four(
+                [out[0], out[1], out[2] + slope, out[3] + slope],
+                DVec3::Y,
+                body.roof,
+                0.0,
+            );
+            shape.four(
+                [rim[2], rim[3], rim[3] + up, rim[2] + up],
+                -DVec3::Z,
+                body.wall,
+                0.0,
+            );
+            shape.three([rim[1], rim[2], rim[2] + up], DVec3::X, body.wall, 0.0);
+            shape.three([rim[0], rim[3], rim[3] + up], -DVec3::X, body.wall, 0.0);
+        }
+        Top::Ridge { pitch } | Top::Hip { pitch } if matches!(body.solid, Solid::Box { .. }) => {
+            let hip = matches!(body.top, Top::Hip { .. });
             let Solid::Box { wide, deep } = body.solid else {
                 return;
             };
@@ -1212,11 +1653,21 @@ fn top(body: &Body, shape: &mut Shape) {
             for k in 0..4 {
                 let (a, b) = (out[k], out[(k + 1) % 4]);
                 let (wa, wb) = (rim[k], rim[(k + 1) % 4]);
-                if k % 2 == first {
+                if k % 2 == first && hip {
+                    // A slope at the end, up to where the ridge begins.
+                    let sign = level(0.5 * (a + b)).dot(axis).signum();
+                    shape.three(
+                        [a, b, ridge(sign, -narrow)],
+                        axis * sign + DVec3::Y,
+                        body.roof,
+                        0.0,
+                    );
+                } else if k % 2 == first {
                     // A gable: the wall goes on up to the ridge.
                     let sign = level(0.5 * (wa + wb)).dot(axis).signum();
                     shape.three([wa, wb, ridge(sign, 0.0)], axis * sign, body.wall, 0.0);
                 } else {
+                    let reach = if hip { -narrow } else { reach };
                     let sa = level(a).dot(axis).signum();
                     let sb = level(b).dot(axis).signum();
                     let away = level(0.5 * (a + b)) + DVec3::Y * narrow;
@@ -1229,11 +1680,13 @@ fn top(body: &Body, shape: &mut Shape) {
                 }
             }
         }
-        Top::Ridge { .. } | Top::Raised { .. } => {
+        Top::Ridge { .. } | Top::Hip { .. } | Top::Shed { .. } | Top::Raised { .. } => {
             let (crown, pitch) = match body.top {
                 Top::Raised { crown, pitch } => (crown, pitch),
-                Top::Ridge { pitch } => (Crown::Cone, pitch),
-                Top::Flat { .. } => return,
+                Top::Ridge { pitch } | Top::Hip { pitch } | Top::Shed { pitch } => {
+                    (Crown::Cone, pitch)
+                }
+                Top::Flat { .. } | Top::Vault => return,
             };
             // What rises by its steepness has eaves; a dome sits on the
             // wall's own edge.
@@ -1268,7 +1721,7 @@ fn top(body: &Body, shape: &mut Shape) {
             let peak = DVec3::Y * (body.high - drop + curve[last].1);
             if body.ribs {
                 // On a round top every fourth place, else at each corner.
-                let every = if body.round() { ROUND / 2 } else { 1 };
+                let every = if body.bent() { ROUND / 2 } else { 1 };
                 for i in (0..n).step_by(every) {
                     for step in 0..last {
                         let lift = |p: DVec3| p + (level(p).normalize_or_zero() + DVec3::Y) * 0.06;
@@ -1299,10 +1752,10 @@ fn top(body: &Body, shape: &mut Shape) {
 /// Posts under a body, the floor they carry, and a rail round it.
 fn stilts(body: &Body, high: f64, shape: &mut Shape) {
     let sides = body.sides();
-    let posts = if body.round() { 6 } else { sides };
+    let posts = if body.bent() { 8 } else { sides };
     for k in 0..posts {
-        let u = if body.round() {
-            (k as f64 + 0.5) * 4.0 / 6.0
+        let u = if body.bent() {
+            (k as f64 + 0.5) * 4.0 / 8.0
         } else {
             k as f64
         };
@@ -1310,8 +1763,17 @@ fn stilts(body: &Body, high: f64, shape: &mut Shape) {
         let post = [(-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)]
             .map(|(x, z)| p + DVec3::new(x, 0.0, z));
         shape.block(&post, -high, 0.0, Stuff::Timber);
+        if body.braces {
+            let reach = (body.deck.max(0.3)).min(0.8 * high);
+            shape.beam(
+                p - DVec3::Y * (reach + 0.2),
+                body.wall(u, 0.0, reach - 0.1).0 - DVec3::Y * 0.2,
+                0.1,
+                Stuff::Timber,
+            );
+        }
     }
-    let per = if body.round() { ROUND } else { 1 };
+    let per = body.per();
     let edge = |k: usize, back: f64| {
         body.wall(
             (k % (sides * per)) as f64 / per as f64,
@@ -1367,13 +1829,15 @@ fn body_read(pairs: &[(&str, &str)], bad: &mut dyn FnMut(String)) -> Body {
         3.0,
     );
     let (mut solid, mut wide, mut deep, mut sides) = ("box", 4.0, 4.0, 6usize);
+    let mut sweep = 120.0;
     let (mut top, mut pitch, mut low, mut teeth) = ("flat", 45.0, 0.0, false);
     for &(key, v) in pairs {
         match (key, number(v)) {
             ("solid", _) => solid = v,
             ("top", _) => top = v,
             ("wide", Some(x)) => wide = x.clamp(0.3, 200.0),
-            ("deep", Some(x)) => deep = x.clamp(0.3, 200.0),
+            ("deep" | "thick", Some(x)) => deep = x.clamp(0.3, 200.0),
+            ("sweep", Some(x)) => sweep = x.clamp(10.0, 330.0),
             ("sides", Some(x)) => sides = (x as usize).clamp(3, 12),
             ("high", Some(x)) => b.high = x.clamp(0.2, 400.0),
             ("turn", Some(x)) => b.turn = x,
@@ -1382,8 +1846,13 @@ fn body_read(pairs: &[(&str, &str)], bad: &mut dyn FnMut(String)) -> Body {
             ("low-wall", Some(x)) => low = x.clamp(0.0, 20.0),
             ("finial", Some(x)) => b.finial = x.clamp(0.0, 50.0),
             ("deck", Some(x)) => b.deck = x.clamp(0.0, 20.0),
+            ("growth", Some(x)) => b.growth = x.clamp(0.0, 1.0),
+            ("plinth", Some(x)) => b.plinth = x.clamp(0.0, 50.0),
+            ("pilasters", Some(x)) => b.pilasters = (x as usize).min(12),
             ("courses", Some(x)) => b.courses = (x as usize).min(12),
             ("teeth", _) => teeth = truth(v),
+            ("braces", _) => b.braces = truth(v),
+            ("beams", _) => b.beams = truth(v),
             ("columns", _) => b.columns = truth(v),
             ("ribs", _) => b.ribs = truth(v),
             ("rail", _) => b.rail = truth(v),
@@ -1429,6 +1898,14 @@ fn body_read(pairs: &[(&str, &str)], bad: &mut dyn FnMut(String)) -> Body {
     }
     b.solid = match solid {
         "round" => Solid::Round { wide },
+        "oval" => Solid::Oval { wide, deep },
+        "stadium" => Solid::Stadium { wide, deep },
+        "half" => Solid::Half { wide },
+        "arc" => Solid::Arc {
+            wide,
+            thick: deep,
+            sweep,
+        },
         "sided" => Solid::Sided { wide, sides },
         "box" => Solid::Box { wide, deep },
         other => {
@@ -1439,6 +1916,9 @@ fn body_read(pairs: &[(&str, &str)], bad: &mut dyn FnMut(String)) -> Body {
     b.top = match (top, named(&Crown::ALL, Crown::name, top)) {
         ("flat", _) => Top::Flat { wall: low, teeth },
         ("ridge", _) => Top::Ridge { pitch },
+        ("hip", _) => Top::Hip { pitch },
+        ("shed", _) => Top::Shed { pitch },
+        ("vault", _) => Top::Vault,
         (_, Some(crown)) => Top::Raised { crown, pitch },
         (other, None) => {
             bad(format!("no top is called {other}"));
@@ -1484,6 +1964,12 @@ impl Building {
             let solid = match b.solid {
                 Solid::Box { wide, deep } => format!("solid=box wide={wide} deep={deep}"),
                 Solid::Round { wide } => format!("solid=round wide={wide}"),
+                Solid::Oval { wide, deep } => format!("solid=oval wide={wide} deep={deep}"),
+                Solid::Stadium { wide, deep } => format!("solid=stadium wide={wide} deep={deep}"),
+                Solid::Half { wide } => format!("solid=half wide={wide}"),
+                Solid::Arc { wide, thick, sweep } => {
+                    format!("solid=arc wide={wide} thick={thick} sweep={sweep}")
+                }
                 Solid::Sided { wide, sides } => format!("solid=sided sides={sides} wide={wide}"),
             };
             let stands = match b.stands {
@@ -1496,10 +1982,13 @@ impl Building {
                     format!("top=flat low-wall={wall} teeth={}", yes(teeth))
                 }
                 Top::Ridge { pitch } => format!("top=ridge pitch={pitch}"),
+                Top::Hip { pitch } => format!("top=hip pitch={pitch}"),
+                Top::Shed { pitch } => format!("top=shed pitch={pitch}"),
+                Top::Vault => "top=vault".to_string(),
                 Top::Raised { crown, pitch } => format!("top={} pitch={pitch}", crown.name()),
             };
             text += &format!(
-                "body {solid} high={} at={},{} turn={} {stands} lean={} form={} courses={} gallery={} columns={} wall={} {top} roof={} frame={} ribs={} finial={} deck={} rail={}\n",
+                "body {solid} high={} at={},{} turn={} {stands} lean={} form={} courses={} gallery={} columns={} wall={} {top} roof={} frame={} ribs={} finial={} deck={} rail={} growth={} plinth={} pilasters={} braces={} beams={}\n",
                 b.high,
                 b.place[0],
                 b.place[1],
@@ -1516,6 +2005,11 @@ impl Building {
                 b.finial,
                 b.deck,
                 yes(b.rail),
+                b.growth,
+                b.plinth,
+                b.pilasters,
+                yes(b.braces),
+                yes(b.beams),
             );
             for o in &b.openings {
                 text += &format!(
@@ -1576,6 +2070,494 @@ impl Building {
                 )
             })
             .collect()
+    }
+}
+
+/// Numbers by chance from a seed: the same seed, the same numbers.
+struct Chance(u64);
+
+impl Chance {
+    fn next(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn between(&mut self, low: f64, high: f64) -> f64 {
+        low + (high - low) * self.next()
+    }
+
+    fn one_of<T: Copy>(&mut self, of: &[T]) -> T {
+        of[((self.next() * of.len() as f64) as usize).min(of.len() - 1)]
+    }
+
+    fn yes(&mut self, share: f64) -> bool {
+        self.next() < share
+    }
+}
+
+impl Building {
+    /// A building put together by chance from a seed, out of the parts of
+    /// one of five ways of building: towers of stone, blocks of earth,
+    /// framed houses, halls of columns, and houses that look grown. The
+    /// same seed gives the same building. Every one keeps the rules: none
+    /// has a fault.
+    pub fn sprung(seed: u64) -> Building {
+        let mut c = Chance(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x5eed);
+        let window = |c: &mut Chance, sides: usize, sill: f64, kind: Kind| Opening {
+            kind,
+            side: (c.next() * sides as f64) as usize % sides,
+            along: c.between(0.3, 0.7),
+            wide: c.between(0.5, 0.8),
+            high: c.between(0.9, 1.4),
+            sill,
+        };
+        let mut bodies = Vec::new();
+        match (c.next() * 5.0) as usize {
+            0 => {
+                // A tower of stone, perhaps with a narrower one on it.
+                let wide = c.between(4.0, 9.0);
+                let high = wide * c.between(1.4, 3.2);
+                let squarish = wide * c.between(0.8, 1.0);
+                let solid = c.one_of(&[
+                    Solid::Round { wide },
+                    Solid::Round { wide },
+                    Solid::Sided { wide, sides: 6 },
+                    Solid::Sided { wide, sides: 8 },
+                    Solid::Box {
+                        wide,
+                        deep: squarish,
+                    },
+                ]);
+                let upper = c.yes(0.5);
+                let crown = c.one_of(&[Crown::Bell, Crown::Cone, Crown::Ogive, Crown::Tiered]);
+                let point = Top::Raised {
+                    crown,
+                    pitch: c.between(58.0, 74.0),
+                };
+                let teeth = Top::Flat {
+                    wall: c.between(0.9, 1.3),
+                    teeth: true,
+                };
+                let roof = if crown == Crown::Ogive {
+                    Stuff::Stone
+                } else {
+                    c.one_of(&[Stuff::Slate, Stuff::Tile, Stuff::Copper])
+                };
+                let mut tower = Body {
+                    form: c.one_of(&[Form::Straight, Form::FlaredFoot, Form::FlaredFoot]),
+                    courses: (c.next() * 4.0) as usize,
+                    gallery: c.one_of(&[
+                        Gallery::None,
+                        Gallery::Ring,
+                        Gallery::Brackets,
+                        Gallery::Brackets,
+                    ]),
+                    plinth: if c.yes(0.4) { c.between(0.4, 1.0) } else { 0.0 },
+                    growth: if c.yes(0.4) { c.between(0.2, 0.8) } else { 0.0 },
+                    top: if upper { teeth } else { point },
+                    roof: if upper { Stuff::Stone } else { roof },
+                    frame: Stuff::Stone,
+                    finial: if upper { 0.0 } else { c.between(0.0, 2.0) },
+                    ..Body::new(solid, high)
+                };
+                let sides = tower.sides();
+                tower.openings.push(Opening {
+                    kind: c.one_of(&[Kind::Arch, Kind::Pointed]),
+                    side: 0,
+                    along: 0.5,
+                    wide: c.between(1.1, 1.6),
+                    high: c.between(2.3, 3.0),
+                    sill: 0.0,
+                });
+                let storeys = ((high - 4.0) / 3.2) as usize;
+                for k in 0..storeys {
+                    tower
+                        .openings
+                        .push(window(&mut c, sides, 4.2 + 3.2 * k as f64, Kind::Window));
+                }
+                bodies.push(tower);
+                if upper {
+                    bodies.push(Body {
+                        stands: Stands::On(0),
+                        top: point,
+                        roof,
+                        frame: roof,
+                        finial: c.between(0.5, 2.2),
+                        openings: vec![Opening {
+                            kind: Kind::Arch,
+                            side: 0,
+                            along: 0.5,
+                            wide: 0.7,
+                            high: 1.4,
+                            sill: 0.6,
+                        }],
+                        ..Body::new(
+                            Solid::Round {
+                                wide: wide * c.between(0.55, 0.75),
+                            },
+                            c.between(2.4, 4.0),
+                        )
+                    });
+                }
+            }
+            1 => {
+                // Blocks of earth, leaning in, flat or domed.
+                let (wide, deep) = (c.between(5.0, 9.0), c.between(4.5, 7.5));
+                let high = c.between(3.2, 4.6);
+                let solid = c.one_of(&[
+                    Solid::Box { wide, deep },
+                    Solid::Box { wide, deep },
+                    Solid::Stadium {
+                        wide: wide.max(deep) + 3.0,
+                        deep,
+                    },
+                    Solid::Oval {
+                        wide: wide + 1.0,
+                        deep,
+                    },
+                ]);
+                let flat = Top::Flat {
+                    wall: c.between(0.3, 0.7),
+                    teeth: false,
+                };
+                let vault = matches!(solid, Solid::Box { .. }) && c.yes(0.25);
+                let mut block = Body {
+                    wall: Stuff::Plaster,
+                    roof: Stuff::Plaster,
+                    lean: c.between(0.05, 0.16),
+                    beams: c.yes(0.6),
+                    top: if vault { Top::Vault } else { flat },
+                    ..Body::new(solid, high)
+                };
+                block.openings.push(Opening {
+                    kind: c.one_of(&[Kind::Door, Kind::Tall, Kind::Arch]),
+                    side: 0,
+                    along: c.between(0.3, 0.7),
+                    wide: 1.0,
+                    high: 2.1,
+                    sill: 0.0,
+                });
+                let hollow = c.one_of(&[Kind::Window, Kind::Niche]);
+                block.openings.push(window(&mut c, 4, 1.4, hollow));
+                bodies.push(block);
+                if !vault && c.yes(0.6) {
+                    bodies.push(Body {
+                        wall: Stuff::Plaster,
+                        roof: Stuff::Plaster,
+                        stands: Stands::On(0),
+                        ribs: c.yes(0.5),
+                        top: Top::Raised {
+                            crown: c.one_of(&[Crown::LowDome, Crown::Dome, Crown::Ogive]),
+                            pitch: 0.0,
+                        },
+                        ..Body::new(
+                            Solid::Round {
+                                wide: 0.55 * wide.min(deep),
+                            },
+                            c.between(0.5, 1.4),
+                        )
+                    });
+                }
+                if c.yes(0.6) {
+                    let side = c.between(2.6, 3.8);
+                    let mut tower = Body {
+                        wall: Stuff::Plaster,
+                        roof: Stuff::Plaster,
+                        place: [0.5 * wide + 0.5 * side - 0.3, c.between(-1.5, 1.5)],
+                        lean: c.between(0.1, 0.2),
+                        beams: c.yes(0.5),
+                        top: flat,
+                        ..Body::new(
+                            Solid::Box {
+                                wide: side,
+                                deep: side,
+                            },
+                            high + c.between(1.7, 3.5),
+                        )
+                    };
+                    tower.openings.push(Opening {
+                        kind: Kind::Window,
+                        side: 1,
+                        along: 0.5,
+                        wide: 0.5,
+                        high: 0.8,
+                        sill: high + 0.2,
+                    });
+                    bodies.push(tower);
+                }
+            }
+            2 => {
+                // A framed house: stone below, a frame of timber above that
+                // juts out, and a steep roof.
+                let (wide, deep) = (c.between(5.5, 9.0), c.between(4.2, 6.0));
+                let roof = c.one_of(&[
+                    Stuff::Tile,
+                    Stuff::Tile,
+                    Stuff::Slate,
+                    Stuff::Thatch,
+                    Stuff::Timber,
+                ]);
+                let least = roof.sheds_from().unwrap_or(30.0);
+                let pitch = c.between(least.max(38.0), 58.0);
+                let top = if c.yes(0.7) {
+                    Top::Ridge { pitch }
+                } else {
+                    Top::Hip { pitch }
+                };
+                let two = c.yes(0.65);
+                let mut ground = Body {
+                    wall: c.one_of(&[Stuff::Stone, Stuff::Stone, Stuff::Brick, Stuff::Framed]),
+                    top: if two {
+                        Top::Flat {
+                            wall: 0.0,
+                            teeth: false,
+                        }
+                    } else {
+                        top
+                    },
+                    roof: if two { Stuff::Stone } else { roof },
+                    braces: !two,
+                    growth: if c.yes(0.3) { c.between(0.2, 0.6) } else { 0.0 },
+                    ..Body::new(Solid::Box { wide, deep }, c.between(2.6, 3.1))
+                };
+                ground.openings.push(Opening {
+                    kind: Kind::Door,
+                    side: 0,
+                    along: c.between(0.25, 0.75),
+                    wide: 1.0,
+                    high: 2.05,
+                    sill: 0.0,
+                });
+                for side in [1, 2, 3] {
+                    ground.openings.push(Opening {
+                        kind: Kind::Window,
+                        side,
+                        along: c.between(0.3, 0.7),
+                        wide: 0.8,
+                        high: 1.0,
+                        sill: 1.0,
+                    });
+                }
+                let low = ground.high;
+                bodies.push(ground);
+                if two {
+                    let jut = c.between(0.3, 0.6);
+                    let mut upper = Body {
+                        wall: Stuff::Framed,
+                        stands: Stands::On(0),
+                        top,
+                        roof,
+                        braces: true,
+                        ..Body::new(
+                            Solid::Box {
+                                wide: wide + 2.0 * jut,
+                                deep: deep + 2.0 * jut,
+                            },
+                            c.between(2.4, 2.8),
+                        )
+                    };
+                    for side in 0..4 {
+                        upper.openings.push(Opening {
+                            kind: Kind::Window,
+                            side,
+                            along: c.between(0.3, 0.7),
+                            wide: 0.8,
+                            high: 1.0,
+                            sill: 0.9,
+                        });
+                    }
+                    bodies.push(upper);
+                }
+                // A chimney through the roof.
+                bodies.push(Body {
+                    wall: c.one_of(&[Stuff::Stone, Stuff::Brick]),
+                    place: [c.between(-0.3, 0.3) * wide, c.between(-0.2, 0.2) * deep],
+                    top: Top::Flat {
+                        wall: 0.25,
+                        teeth: false,
+                    },
+                    ..Body::new(
+                        Solid::Box {
+                            wide: 0.9,
+                            deep: 0.9,
+                        },
+                        low + if two { 2.6 } else { 0.0 }
+                            + 0.5 * deep * pitch.to_radians().tan()
+                            + 0.6,
+                    )
+                });
+            }
+            3 => {
+                // A hall of columns on a foot, with a dome or a low roof.
+                let wide = c.between(8.0, 14.0);
+                let (share, sweep) = (c.between(0.5, 0.8), c.between(90.0, 170.0));
+                let solid = c.one_of(&[
+                    Solid::Round { wide },
+                    Solid::Box {
+                        wide,
+                        deep: wide * share,
+                    },
+                    Solid::Half { wide },
+                    Solid::Arc {
+                        wide: 1.8 * wide,
+                        thick: 0.3 * wide,
+                        sweep,
+                    },
+                ]);
+                let grown = if c.yes(0.5) { c.between(0.3, 0.9) } else { 0.0 };
+                let grow = |solid: Solid, by: f64| match solid {
+                    Solid::Round { wide } => Solid::Round { wide: wide + by },
+                    Solid::Box { wide, deep } => Solid::Box {
+                        wide: wide + by,
+                        deep: deep + by,
+                    },
+                    Solid::Half { wide } => Solid::Half { wide: wide + by },
+                    Solid::Arc { wide, thick, sweep } => Solid::Arc {
+                        wide: wide + by,
+                        thick: thick + by,
+                        sweep,
+                    },
+                    other => other,
+                };
+                bodies.push(Body {
+                    growth: grown,
+                    ..Body::new(grow(solid, 1.2), c.between(0.5, 1.1))
+                });
+                let high = c.between(4.5, 7.0);
+                let round = matches!(solid, Solid::Round { .. });
+                bodies.push(Body {
+                    stands: Stands::On(0),
+                    columns: true,
+                    growth: grown,
+                    top: if round {
+                        Top::Flat {
+                            wall: 0.0,
+                            teeth: false,
+                        }
+                    } else {
+                        c.one_of(&[
+                            Top::Flat {
+                                wall: 0.4,
+                                teeth: false,
+                            },
+                            Top::Ridge { pitch: 24.0 },
+                            Top::Hip { pitch: 26.0 },
+                        ])
+                    },
+                    roof: if round {
+                        Stuff::Stone
+                    } else {
+                        c.one_of(&[Stuff::Tile, Stuff::Copper])
+                    },
+                    ..Body::new(solid, high)
+                });
+                // What lies flat is of stone.
+                if let Some(hall) = bodies.last_mut()
+                    && matches!(hall.top, Top::Flat { .. })
+                {
+                    hall.roof = Stuff::Stone;
+                }
+                if let Some(Top::Flat { .. }) = bodies.last().map(|b| b.top)
+                    && round
+                {
+                    bodies.push(Body {
+                        stands: Stands::On(1),
+                        courses: 1,
+                        growth: grown,
+                        frame: Stuff::Stone,
+                        finial: c.between(0.0, 1.5),
+                        top: Top::Raised {
+                            crown: c.one_of(&[Crown::Dome, Crown::LowDome, Crown::Ogive]),
+                            pitch: 0.0,
+                        },
+                        openings: (0..4)
+                            .map(|side| Opening {
+                                kind: Kind::Niche,
+                                side,
+                                along: 0.5,
+                                wide: 0.9,
+                                high: 1.6,
+                                sill: 0.5,
+                            })
+                            .collect(),
+                        ..Body::new(Solid::Round { wide: 0.75 * wide }, c.between(2.4, 3.4))
+                    });
+                }
+            }
+            _ => {
+                // A house that looks grown: spread at the foot, rounded at
+                // the shoulder.
+                let wide = c.between(5.0, 8.5);
+                let high = wide * c.between(0.9, 1.5);
+                let solid = c.one_of(&[
+                    Solid::Round { wide },
+                    Solid::Round { wide },
+                    Solid::Oval {
+                        wide: wide * 1.3,
+                        deep: wide,
+                    },
+                ]);
+                let mut house = Body {
+                    wall: Stuff::Plaster,
+                    roof: Stuff::Plaster,
+                    frame: Stuff::Plaster,
+                    form: c.one_of(&[Form::Grown, Form::Grown, Form::Shouldered, Form::Bellied]),
+                    top: Top::Raised {
+                        crown: c.one_of(&[Crown::Dome, Crown::Ogive, Crown::Onion, Crown::LowDome]),
+                        pitch: 0.0,
+                    },
+                    growth: if c.yes(0.6) { c.between(0.3, 0.9) } else { 0.0 },
+                    finial: if c.yes(0.4) { c.between(0.8, 2.5) } else { 0.0 },
+                    ..Body::new(solid, high)
+                };
+                house.openings.push(Opening {
+                    kind: Kind::Tall,
+                    side: 0,
+                    along: 0.5,
+                    wide: c.between(1.2, 1.6),
+                    high: c.between(2.6, 3.4),
+                    sill: 0.0,
+                });
+                for side in [1, 3] {
+                    house.openings.push(Opening {
+                        kind: Kind::Tall,
+                        side,
+                        along: 0.5,
+                        wide: 0.9,
+                        high: 1.9,
+                        sill: 0.34 * high,
+                    });
+                }
+                bodies.push(house);
+                if c.yes(0.5) {
+                    let small = wide * c.between(0.45, 0.6);
+                    bodies.push(Body {
+                        wall: Stuff::Plaster,
+                        roof: Stuff::Plaster,
+                        frame: Stuff::Plaster,
+                        form: Form::Grown,
+                        place: [0.5 * wide + 0.3 * small, c.between(-1.0, 1.0)],
+                        top: Top::Raised {
+                            crown: Crown::Dome,
+                            pitch: 0.0,
+                        },
+                        openings: vec![Opening {
+                            kind: Kind::Tall,
+                            side: 0,
+                            along: 0.5,
+                            wide: 0.9,
+                            high: 2.0,
+                            sill: 0.0,
+                        }],
+                        ..Body::new(Solid::Round { wide: small }, small * c.between(1.0, 1.4))
+                    });
+                }
+            }
+        }
+        Building { bodies }
     }
 }
 
@@ -1664,27 +2646,12 @@ body solid=round wide=3.2 high=12 at=4,3.5 courses=2 gallery=brackets wall=stone
 mod tests {
     use super::*;
 
-    /// Metres along a line of sight to the first face it meets.
+    /// Metres along a line of sight to the first face it meets, and how
+    /// dark that face is.
     fn met(shape: &Shape, from: DVec3, way: DVec3) -> Option<(f64, f32)> {
-        let mut first: Option<(f64, f32)> = None;
-        for f in &shape.faces {
-            let (a, b, c) = (f.corners[0], f.corners[1], f.corners[2]);
-            let (e1, e2) = (b - a, c - a);
-            let p = way.cross(e2);
-            let det = e1.dot(p);
-            if det.abs() < 1.0e-12 {
-                continue;
-            }
-            let s = from - a;
-            let u = s.dot(p) / det;
-            let q = s.cross(e1);
-            let v = way.dot(q) / det;
-            let t = e2.dot(q) / det;
-            if u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 1.0e-6 && first.is_none_or(|m| t < m.0) {
-                first = Some((t, f.dark));
-            }
-        }
-        first
+        shape
+            .meets(from, way, 1.0e6)
+            .map(|m| (m.far, if m.inside { 1.0 } else { 0.0 }))
     }
 
     fn one(body: Body) -> Building {
@@ -1705,6 +2672,74 @@ mod tests {
             let (low, high) = shape.bounds();
             assert!(low.y > -1.0e-6 && high.y > 2.0, "{name}: {low} {high}");
         }
+    }
+
+    #[test]
+    fn buildings_sprung_from_seeds_keep_the_rules_and_differ() {
+        let mut seen = Vec::new();
+        for seed in 0..300 {
+            let b = Building::sprung(seed);
+            assert!(
+                b.faults().is_empty(),
+                "seed {seed}: {:?}\n{}",
+                b.faults(),
+                b.told()
+            );
+            let shape = b.shape();
+            assert!(!shape.holes.is_empty(), "seed {seed} has no way in");
+            assert!(
+                shape
+                    .faces
+                    .iter()
+                    .all(|f| f.corners.iter().all(|c| c.is_finite())),
+                "seed {seed}"
+            );
+            // The same seed, the same building; and it can be written out.
+            assert_eq!(Building::sprung(seed), b);
+            assert_eq!(Building::read(&b.told()).as_ref(), Ok(&b), "seed {seed}");
+            if !seen.contains(&b) {
+                seen.push(b);
+            }
+        }
+        assert!(seen.len() > 290, "only {} of 300 differ", seen.len());
+    }
+
+    #[test]
+    fn a_window_lets_one_through_and_a_wall_does_not_and_a_top_is_stood_on() {
+        let b = one(Body {
+            openings: vec![Opening {
+                kind: Kind::Window,
+                side: 0,
+                along: 0.5,
+                wide: 0.9,
+                high: 1.2,
+                sill: 1.0,
+            }],
+            ..Body::new(
+                Solid::Box {
+                    wide: 6.0,
+                    deep: 5.0,
+                },
+                3.0,
+            )
+        });
+        let shape = b.shape();
+        let hole = shape.holes[0];
+        assert_eq!(hole.kind, Kind::Window);
+        assert!((hole.foot.y - 1.0).abs() < 1.0e-9);
+        // From outside, at the height of the window, into its hollow: free.
+        let outside = hole.foot + hole.out * 3.0 + DVec3::Y * 0.6;
+        let within = hole.foot - hole.out * 0.2 + DVec3::Y * 0.6;
+        assert!(shape.lets_pass(outside, within, 0.5));
+        // The same a pace lower meets the wall under the sill.
+        let lower = DVec3::Y * 1.0;
+        assert!(!shape.lets_pass(outside - lower, within - lower, 0.5));
+        // Its back stops one, and is told as the inside.
+        let met = shape.meets(outside, -hole.out, 20.0).unwrap();
+        assert!(met.inside && met.far > 3.0);
+        // On its top one stands 3 m up; beside it, on nothing of it.
+        assert_eq!(shape.floor(0.0, 0.0, 50.0).map(|y| y.round()), Some(3.0));
+        assert_eq!(shape.floor(30.0, 0.0, 50.0), None);
     }
 
     #[test]

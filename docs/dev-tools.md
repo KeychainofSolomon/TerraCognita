@@ -70,15 +70,16 @@ Words left out keep their usual value. What cannot be read is told with its line
 
 | Word | Means | Values |
 |---|---|---|
-| `solid` | the body seen from above | `box` (with `wide`, `deep`), `round` (`wide`), `sided` (`wide`, `sides` 3 to 12) |
+| `solid` | the body seen from above | `box`, `oval`, `stadium` (with `wide`, `deep`), `round`, `half` (`wide`), `sided` (`wide`, `sides` 3 to 12), `arc` (`wide` across its whole round, `thick`, `sweep` in degrees) |
 | `high`, `at=X,Z`, `turn` | metres high; where it stands, to the right and to the front; degrees turned | |
 | `stands` | what it stands on | `ground`, `on:N` (body N of this building), `stilts:M` (with `deck`, `rail`) |
 | `form`, `lean` | the wall's profile; how much narrower at the top | `straight`, `flared-foot`, `shouldered`, `grown`, `bellied` |
 | `courses`, `gallery`, `columns` | thin rings up it; what steps out under its top; columns in place of the wall | `gallery`: `none`, `ring`, `brackets` |
-| `top` | what closes it | `flat` (with `low-wall`, `teeth`), `ridge`, or a crown: `cone`, `bell`, `dome`, `low-dome`, `ogive`, `onion`; `pitch` in degrees for ridge, cone and bell |
+| `top` | what closes it | `flat` (with `low-wall`, `teeth`), `ridge`, `hip`, `shed`, `vault`, or a crown: `cone`, `bell`, `dome`, `low-dome`, `ogive`, `onion`, `mansard`, `tiered`; `pitch` in degrees for ridge, hip, shed, cone and bell |
+| `plinth`, `pilasters`, `braces`, `beams`, `growth` | metres of a foot stepping out; strips up each side; struts of timber; beam ends under the top; how overgrown, 0 to 1 | |
 | `ribs`, `finial` | ribs on a crown; metres of spike on it | |
-| `wall`, `roof`, `frame` | what each is made of | `stone`, `brick`, `plaster`, `timber`, `lattice`, `thatch`, `tile`, `slate` |
-| `open kind=` | an opening on the body above | `door`, `window`, `arch`, `pointed`, `tall`; with `side` (1 the front, then round to the right), `along` (0 to 1 across the side), `wide`, `high`, `sill` |
+| `wall`, `roof`, `frame` | what each is made of | `stone`, `brick`, `plaster`, `framed`, `timber`, `lattice`, `thatch`, `tile`, `slate`, `copper`, `turf` |
+| `open kind=` | an opening on the body above | `door`, `window`, `arch`, `pointed`, `tall`, `niche`; with `side` (1 the front, then round to the right), `along` (0 to 1 across the side), `wide`, `high`, `sill` |
 
 ```
 cargo run --release -p terracognita --example dev -- buildings --out all.png     every ready building, two sides each
@@ -86,6 +87,7 @@ cargo run --release -p terracognita --example dev -- building FILE.txt          
 cargo run --release -p terracognita --example dev -- building 3 --text           ready building 3 as text, to start a file from
 cargo run --release -p terracognita --example dev -- parts --out parts           every wall profile, crown and opening on a plain body
 cargo run --release -p terracognita --example dev -- stuffs --out stuffs         every stuff close by, as a wall and as a roof
+cargo run --release -p terracognita --example dev -- sprung 16 --seed 1          sixteen buildings put together by chance
 ```
 
 Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.
