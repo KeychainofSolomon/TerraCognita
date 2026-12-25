@@ -413,3 +413,13 @@ On the files of `working-together.md`: that `shade`, `mist`, `mood`, `openness` 
 ## Not checked
 
 The moons' orbits beyond 300,000 years; what keeps the fire moon's orbit oval; air loss beyond a first estimate; anything on the development PC or on Direct3D 12.
+
+## The green moon is a shell world (the owner, 25 December 2026)
+
+Written here by the ocean line at the owner's word; nothing else on this page was touched.
+
+Above it says of the green moon that "one exception is made": physics alone would give a moon of its size about a hundredth of a bar. The owner has now given the exception a cause. Asked whether the reason it feels like an exception could be that this moon "is actually a masked dyson world", and then: "yes a shell world sorry". So: **the green moon is a shell world, masked.** It is made or tended, and it looks and weighs like a moon. Its pull of 1.10 m/s² at 1,379 km is about what plain rock would give, so nothing gives it away from the planet by weight; what holds its air is not nature. The haze that reaches past its edge and glows as a ring may be read as the edge of what holds the air in.
+
+Not decided: where its life comes from. The rule is that all life descends from the first lifeform of this world (`docs/life.md`). Three ways were put to the owner, and none is chosen yet: seeded from the planet; the place where life began, from which the planet was seeded; or made, and sharing nothing with the planet's.
+
+Asked of whoever builds its surface, and of the planetary line: `patch.rs` asks "is this a moon's ground?" where it means "is there air here?" ("Nothing grows without air"). On the day the green moon has ground to stand on, that would leave it bare. A world should say for itself whether it has air and whether it has water, as it now says its own pull. The ocean line will fill its seas, by its pull.
