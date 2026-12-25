@@ -134,7 +134,7 @@ pub struct Volcano {
 /// under it gives way. About 10 km on Earth (Mauna Kea, from the sea floor);
 /// in inverse proportion to gravity, so about 26 km on Mars (Olympus Mons).
 pub fn tallest(gravity: f64) -> f64 {
-    10_000.0 * 9.81 / gravity.max(0.1)
+    crate::gravity::Pull(gravity).tallest()
 }
 
 /// A hot spot's volcano at the speed plates usually have, for a strength of 1.
@@ -598,7 +598,7 @@ mod tests {
     }
 
     fn earth() -> Plates {
-        world(1, 9.81)
+        world(1, crate::gravity::EARTH)
     }
 
     /// The share of the surface that each plate holds.
@@ -729,7 +729,9 @@ mod tests {
 
     #[test]
     fn every_seed_has_plates_of_its_own() {
-        let worlds: Vec<Plates> = (1..=24).map(|seed| world(seed, 9.81)).collect();
+        let worlds: Vec<Plates> = (1..=24)
+            .map(|seed| world(seed, crate::gravity::EARTH))
+            .collect();
         let counts: std::collections::BTreeSet<usize> =
             worlds.iter().map(|w| w.plates.len()).collect();
         println!("plates per world: {counts:?}");
@@ -762,7 +764,7 @@ mod tests {
     fn plates_are_uneven_and_none_is_empty() {
         let mut ratios = Vec::new();
         for seed in 1..=24 {
-            let area = shares(&world(seed, 9.81));
+            let area = shares(&world(seed, crate::gravity::EARTH));
             let (small, large) = area
                 .iter()
                 .fold((1.0_f64, 0.0_f64), |(a, b), x| (a.min(*x), b.max(*x)));
@@ -782,7 +784,7 @@ mod tests {
         let mut tallest_seen = 0.0_f64;
         let mut giants = Vec::new();
         for seed in 1..=24 {
-            let w = world(seed, 9.81);
+            let w = world(seed, crate::gravity::EARTH);
             // Volcanoes of 8 km and more that this world really has.
             let real = |spot: &&HotSpot| w.volcano(spot, w.at(spot.at).plate).rise >= 8000.0;
             giants.push(w.hot_spots.iter().filter(real).count());
@@ -798,7 +800,7 @@ mod tests {
                     assert!(slow.trail <= fast.trail.max(slow.reach), "{pair:?}");
                 }
                 for (_, v) in all {
-                    assert!(v.rise <= tallest(9.81));
+                    assert!(v.rise <= tallest(crate::gravity::EARTH));
                     tallest_seen = tallest_seen.max(v.rise);
                 }
             }
@@ -811,7 +813,7 @@ mod tests {
 
     #[test]
     fn weak_gravity_allows_an_olympus() {
-        assert!((tallest(9.81) - 10_000.0).abs() < 1.0);
+        assert!((tallest(crate::gravity::EARTH) - 10_000.0).abs() < 1.0);
         assert!(tallest(3.71) > 21_900.0);
         // Measured on the ground itself, not from the rule: the top of the
         // tallest volcano above the ground at its foot.
@@ -841,7 +843,7 @@ mod tests {
             }
             best
         };
-        let (earth, mars) = (stands(9.81), stands(3.71));
+        let (earth, mars) = (stands(crate::gravity::EARTH), stands(3.71));
         println!(
             "tallest volcano found: {:.0} m and {:.0} km wide at Earth's gravity, {:.0} m and {:.0} km wide at Mars's",
             earth.0,
@@ -856,7 +858,7 @@ mod tests {
     fn both_sides_of_a_boundary_agree() {
         let (mut asked, mut agreed, mut same_speed) = (0, 0, 0);
         for seed in 1..=6 {
-            let w = world(seed, 9.81);
+            let w = world(seed, crate::gravity::EARTH);
             let r = w.settings.radius;
             for p in places(6000) {
                 let here = w.at(p);
@@ -896,7 +898,7 @@ mod tests {
     fn no_cliff_runs_along_a_boundary() {
         let mut steps = Vec::new();
         for seed in 1..=6 {
-            let w = world(seed, 9.81);
+            let w = world(seed, crate::gravity::EARTH);
             for p in places(3000) {
                 // Two places 300 km apart on different plates: close in on
                 // the boundary between them until they are a kilometre apart.

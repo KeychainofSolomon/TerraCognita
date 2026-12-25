@@ -109,6 +109,9 @@ pub struct Sky {
 pub struct Light {
     pub glow: f32,
     pub eyes: f32,
+    pub shadows: f32,
+    pub hollows: f32,
+    pub mist: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -121,6 +124,7 @@ pub struct Ground {
 #[serde(deny_unknown_fields)]
 pub struct Weather {
     pub clouds: f32,
+    pub rain: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -285,6 +289,18 @@ impl Config {
             "glow",
             "between 0 and 3",
         )?;
+        for (value, name) in [
+            (c.light.shadows, "shadows"),
+            (c.light.hollows, "hollows"),
+            (c.light.mist, "mist"),
+        ] {
+            let most = if name == "mist" { 3.0 } else { 1.0 };
+            check(
+                (0.0..=most).contains(&value),
+                name,
+                &format!("between 0 and {most}"),
+            )?;
+        }
         check(
             (0.0..=2.0).contains(&c.light.eyes),
             "eyes",
@@ -333,8 +349,9 @@ impl Config {
             tilt: self.time.tilt.to_radians(),
             planet_radius: self.planet.radius,
             gravity: self.planet.gravity,
-            // A sun like ours, at the distance of ours.
-            sun_distance: 1.496e11,
+            // A sun like ours. How far off it stands follows from the year:
+            // the two are one fact.
+            sun_distance: tc_worldgen::gravity::orbit(1.989e30, self.time.year_days * 86_400.0),
             sun_radius: 6.957e8,
             sun_mass: 1.989e30,
             tide_strength: self.tides.strength,
@@ -344,6 +361,15 @@ impl Config {
                 distance: self.moon.distance,
                 family: tc_worldgen::heavens::FAMILY.to_vec(),
             },
+        }
+    }
+
+    /// What keeps light away.
+    pub fn shading(&self) -> tc_render::Shading {
+        tc_render::Shading {
+            shadows: self.light.shadows,
+            hollows: self.light.hollows,
+            mist: self.light.mist,
         }
     }
 

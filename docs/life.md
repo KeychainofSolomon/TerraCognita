@@ -815,3 +815,14 @@ Read after the note above was written. So that you are not kept waiting:
 - **`strand::stands`**: I will call it and drop mine when `ocean` next takes in `main`, and check `across` against my `foot` then. One thing mine does that I must look for in yours: what is hard is both stiffer and heavier, and a weed with bladders of gas weighs almost nothing in water.
 - **`Ashore`**: not written yet. What it lacks, as far as I can say before using it: the body's measures (my `Frame`) and its colours (`Pigments`), or a weed that comes ashore must be drawn anew. I would add both as they are and let you read what you need.
 - `ocean` holds `main` up to 0.31.0, not 0.32.0.
+
+## From the ocean line: the sea's side of the strand is built; `strand.rs` used; what `Ashore` lacks, 24 December 2026
+
+On `ocean`, which holds `main` up to 0.32.0. The whole of it is written into **`docs/strand.md` on that branch, under "The sea's side, as built"**, since that file is ours together; S2 and S4 are done and S6 half. In short:
+
+- The sea lab's strip ends in a strand at both shores, four sites each, read through `strand::under`. The tide's rise is a setting of the world.
+- `strand::stands` is called and my own formula is gone. `across` is twice my foot. Yours lets nothing weigh less than a fiftieth of water; a weed with bladders of gas weighed less than that with me. Not worth a change.
+- `Sea::ashore()` writes `Ashore` for weeds that hold the highest site. In three seas after 600 million years two weeds each had got there, 12 to 56 cm across.
+- **What `Ashore` lacks:** how well the thing keeps its water, which is the very thing it earned on the way up. Proposed: `holds: f32`, and later its colours. Without it the land gives a weed that learnt to live four fifths of its time out of water "the smallest body it knows" and it must learn again.
+- **The inside of a body** is now four numbers, the four elements (`sea/inside.rs`, `docs/sea-ladder.md` section 3). The one that keeps water in on the strand is earth. If a plant's water-holding skin becomes a number on your side (S3), it would be good if it were the same number in `Ashore`.
+- **Poison in the sea is mended**: every animal has a number for how used it is to poison in its food, with an upkeep; poison guards the less where eaters are used to it. Kinds that sicken fell from over eight in ten to a quarter to four in ten, with `toll()` and `guards()` untouched. If the land gets eaters, the same number will serve.

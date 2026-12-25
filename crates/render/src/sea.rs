@@ -110,7 +110,6 @@ pub(crate) struct Sea {
     view: wgpu::Buffer,
     places: wgpu::Buffer,
     bind: wgpu::BindGroup,
-    pub tables: wgpu::BindGroup,
     corners: wgpu::Buffer,
     triangles: wgpu::Buffer,
     forms: Vec<[(u32, u32, i32); 2]>,
@@ -140,7 +139,7 @@ fn shader_text(ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
         // The warmth is the water's own, from the sea's table and not from
         // the air's.
         (
-            "at[0] = baked.x * 70.0 - 30.0 - max(height, 0.0) * 0.0065;",
+            "at[0] = baked.x * 70.0 - 30.0 - max(height, 0.0) * world_cools();",
             "at[0] = water_warmth(sea_warmth(up), -height);",
         ),
         // Under the covers lies sand or mud, not earth and turf.
@@ -169,10 +168,15 @@ fn shader_text(ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
         ground.tables.as_str(),
         include_str!("tables.wgsl"),
         &Way::usual().shader(&text, ground),
+        include_str!("gravity.wgsl"),
         include_str!("air.wgsl"),
         include_str!("clouds.wgsl"),
         include_str!("sun.wgsl"),
         include_str!("moons.wgsl"),
+        include_str!("falling.wgsl"),
+        include_str!("mood.wgsl"),
+        include_str!("shade.wgsl"),
+        include_str!("mist.wgsl"),
         include_str!("sea.wgsl"),
     ]
     .join("\n")
@@ -364,13 +368,13 @@ impl Sea {
     pub fn new(
         gpu: &Gpu,
         globals: &wgpu::BindGroupLayout,
+        shade: &wgpu::BindGroupLayout,
         weather: &wgpu::BindGroupLayout,
         shapes: &SeaShapes,
         ground_buffers: &[Option<wgpu::VertexBufferLayout>],
         body_buffers: &[Option<wgpu::VertexBufferLayout>],
     ) -> Self {
         let device = &gpu.device;
-        let (tables_layout, tables) = crate::planet::tables(gpu, &shapes.ground.tables);
         let entry = |binding, moves, size| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -426,7 +430,9 @@ impl Sea {
                 Some(globals),
                 Some(weather),
                 Some(&layout),
-                Some(&tables_layout),
+                // The shading and the tables, as the land has them: the
+                // one who draws binds them.
+                Some(shade),
             ],
             immediate_size: 0,
         });
@@ -476,7 +482,6 @@ impl Sea {
             view,
             places,
             bind,
-            tables,
             corners: fixed(
                 "sea life corners",
                 bytemuck::cast_slice(&shapes.corners),
@@ -543,7 +548,6 @@ impl Sea {
         self.drawn = 0;
         self.calls = 0;
         pass.set_bind_group(2, &self.bind, &[0]);
-        pass.set_bind_group(3, &self.tables, &[]);
         if !patches.is_empty() {
             for pipe in [&self.floor, &self.ceiling] {
                 pass.set_pipeline(pipe);

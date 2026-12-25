@@ -509,6 +509,8 @@ pub const LAYERS: &[Layer] = &[
         ground: Ink::Fixed([0.040, 0.032, 0.042]),
         figure: Ink::Fixed([0.100, 0.058, 0.092]),
         accent: ([0.040, 0.200, 0.190], 0.06),
+        // The caps shine from beneath at night, and light what is near them.
+        glow: ([0.024, 0.230, 0.200], 0.006),
         ..PLAIN
     },
     Layer {
@@ -996,11 +998,15 @@ mod tests {
             let along = start
                 .cross(Vec3::new(random(), random(), random()))
                 .normalize();
-            let mut before = amounts(climate(start, 100.0), 100.0, 0.0);
+            let mut before = amounts(
+                climate(start, 100.0, crate::gravity::Pull::EARTH),
+                100.0,
+                0.0,
+            );
             for km in 1..200 {
                 let angle = km as f32 / RADIUS;
                 let up = (start * angle.cos() + along * angle.sin()).normalize();
-                let now = amounts(climate(up, 100.0), 100.0, 0.0);
+                let now = amounts(climate(up, 100.0, crate::gravity::Pull::EARTH), 100.0, 0.0);
                 for i in 0..now.len() {
                     let change = (now[i] - before[i]).abs();
                     if change > worst.0 {

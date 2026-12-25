@@ -267,7 +267,7 @@ impl SeaLab {
         // The world the sea lies on. It takes effect when a sea is started.
         ui.horizontal(|ui| {
             ui.label("The world (for the next start):");
-            ui.add(egui::Slider::new(&mut self.world.gravity, 1.0..=30.0).text("pull, m/s²"));
+            ui.add(egui::Slider::new(&mut self.world.pull.0, 1.0..=30.0).text("pull, m/s²"));
             ui.add(egui::Slider::new(&mut self.world.tide, 0.0..=6.0).text("tide, m"));
             ui.add(egui::Slider::new(&mut self.world.star, 0.2..=1.6).text("sun"));
             ui.add(

@@ -40,8 +40,8 @@ const WATER: f32 = 1000.0;
 pub struct Stuff {
     /// How stiff: the force over an area that stretches it to twice its
     /// length, in pascals. Wood along the grain is some ten thousand
-    /// million; a soft green stem held taut by its sap a few hundred
-    /// million.
+    /// million; a green stem with its strands of fibre some two thousand
+    /// million; soft flesh held taut only by its sap far less.
     pub stiff: f32,
     /// How much a cubic metre of it weighs, in kilograms.
     pub dense: f32,
@@ -53,7 +53,7 @@ impl Stuff {
     pub fn stem(wood: f32) -> Self {
         let wood = wood.clamp(0.0, 1.0);
         Self {
-            stiff: 3.0e8 + 9.7e9 * wood,
+            stiff: 2.0e9 + 8.0e9 * wood,
             dense: 1000.0 - 400.0 * wood,
         }
     }
@@ -167,29 +167,29 @@ mod tests {
     #[test]
     fn a_column_stands_as_the_formula_says() {
         let wood = Stuff::stem(1.0);
-        let tree = stands(wood, 1.0, 9.81, 1.0);
+        let tree = stands(wood, 1.0, crate::gravity::EARTH as f32, 1.0);
         // A trunk a metre through: some ninety metres before it buckles,
         // so some twenty with the margin trees keep.
         assert!((80.0..110.0).contains(&tree), "{tree}");
         // Twice as thick stands taller by the cube root of four.
-        let stout = stands(wood, 2.0, 9.81, 1.0);
+        let stout = stands(wood, 2.0, crate::gravity::EARTH as f32, 1.0);
         assert!((stout / tree - 4f32.cbrt()).abs() < 1e-3);
         // A heavier world bears less: eight times the pull, half the height.
-        let heavy = stands(wood, 1.0, 8.0 * 9.81, 1.0);
+        let heavy = stands(wood, 1.0, 8.0 * (crate::gravity::EARTH as f32), 1.0);
         assert!((tree / heavy - 2.0).abs() < 1e-3);
         // Wood stands taller than a soft stem of the same thickness.
-        assert!(tree > 2.0 * stands(Stuff::stem(0.0), 1.0, 9.81, 1.0));
+        assert!(tree > 1.5 * stands(Stuff::stem(0.0), 1.0, crate::gravity::EARTH as f32, 1.0));
     }
 
     #[test]
     fn water_carries_what_stands_in_it() {
         let soft = Stuff::stem(0.0);
-        let mut before = stands(soft, 0.02, 9.81, 1.0);
+        let mut before = stands(soft, 0.02, crate::gravity::EARTH as f32, 1.0);
         let dry = before;
         let mut out = 1.0f32;
         while out > 0.0 {
             out -= 0.05;
-            let now = stands(soft, 0.02, 9.81, out);
+            let now = stands(soft, 0.02, crate::gravity::EARTH as f32, out);
             assert!(now >= before, "less water, yet taller: {out}");
             before = now;
         }

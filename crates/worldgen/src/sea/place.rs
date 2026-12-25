@@ -347,7 +347,7 @@ mod tests {
 
     fn planet() -> &'static Planet {
         static EARTH: std::sync::OnceLock<Planet> = std::sync::OnceLock::new();
-        EARTH.get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, 9.81))
+        EARTH.get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH))
     }
 
     /// Looks over the sea for places where a cover lies thick.

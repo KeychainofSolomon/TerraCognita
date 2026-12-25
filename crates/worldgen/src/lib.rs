@@ -4,6 +4,7 @@
 //! location. Nothing depends on the order or the thread in which it runs.
 
 pub mod atlas;
+pub mod bark;
 pub mod biome;
 pub mod cube;
 pub mod descent;
@@ -11,10 +12,12 @@ pub mod drainage;
 pub mod fare;
 pub mod field;
 pub mod flora;
+pub mod gravity;
 pub mod ground;
 pub mod heavens;
 pub mod leaf;
 pub mod liquid;
+pub mod moonland;
 pub mod noise;
 pub mod patch;
 pub mod pattern;

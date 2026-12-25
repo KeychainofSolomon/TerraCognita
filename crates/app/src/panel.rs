@@ -56,6 +56,10 @@ pub struct MoonNote {
     pub tide: f64,
     /// Watts per square metre from its inside.
     pub heat: f64,
+    /// We stand on it.
+    pub here: bool,
+    /// It can be stood on.
+    pub open: bool,
 }
 
 pub struct PanelData<'a> {
@@ -98,6 +102,11 @@ pub struct Controls {
     pub sun_eclipse: bool,
     pub moon_eclipse: bool,
     pub telescope: bool,
+    /// The weather asked for around the camera.
+    pub asked: tc_render::Asked,
+    pub storm_watch: bool,
+    /// Where to go: to a moon by its number, or, with none, to the planet.
+    pub travel: Option<Option<usize>>,
     /// Which art direction for colour and light.
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
@@ -220,6 +229,22 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ));
                     ui.label(format!("Below: {biome}"));
                     ui.label(weather);
+                    ui.horizontal(|ui| {
+                        let name = tc_render::Asked::ALL
+                            .iter()
+                            .find(|a| a.0 == c.asked)
+                            .map_or("", |a| a.1);
+                        egui::ComboBox::from_label("Weather here")
+                            .selected_text(name)
+                            .show_ui(ui, |ui| {
+                                for (asked, name) in tc_render::Asked::ALL {
+                                    ui.selectable_value(&mut c.asked, asked, name);
+                                }
+                            });
+                        if ui.button("Go to the nearest storm").clicked() {
+                            c.storm_watch = true;
+                        }
+                    });
                     ui.label(match spacing {
                         Some(s) => format!("Ground below: a point every {}", distance(s)),
                         None => "Ground below: being made".into(),
@@ -331,7 +356,7 @@ fn sky_controls(ui: &mut egui::Ui, c: &mut Controls, sky: &SkyData) {
     if !c.note.is_empty() {
         ui.colored_label(Color32::from_rgb(200, 190, 140), &c.note);
     }
-    if let Some(m) = sky.moons.first() {
+    if let Some(m) = sky.moons.first().filter(|m| !m.here) {
         ui.label(format!(
             "{}: {}, {:.0}% lit, {}",
             capital(m.name),
@@ -346,9 +371,24 @@ fn sky_controls(ui: &mut egui::Ui, c: &mut Controls, sky: &SkyData) {
         if sky.rising { "rising" } else { "falling" }
     ));
     ui.checkbox(&mut c.telescope, "Telescope (Z), mouse wheel: closer");
+    let on_moon = sky.moons.iter().any(|m| m.here);
+    ui.horizontal(|ui| {
+        for (i, m) in sky.moons.iter().enumerate() {
+            if m.open && !m.here && ui.button(format!("Land on {}", m.name)).clicked() {
+                c.travel = Some(Some(i));
+            }
+        }
+        if on_moon && ui.button("Back to the planet").clicked() {
+            c.travel = Some(None);
+        }
+    });
     ui.collapsing("The moons", |ui| {
         for m in &sky.moons {
             ui.strong(capital(m.name));
+            if m.here {
+                ui.label("You are standing on it");
+                continue;
+            }
             ui.label(format!(
                 "{}, {:.0}% lit. {} away, {} across",
                 if m.up { "Up" } else { "Below the horizon" },

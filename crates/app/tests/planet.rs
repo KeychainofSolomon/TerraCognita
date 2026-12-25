@@ -24,7 +24,7 @@ fn globe_is_closed_and_surrounded_by_space() {
         }
         Err(e) => panic!("{e}"),
     };
-    let planet = Planet::new(1, tc_coords::EARTH_RADIUS, 0.0, 9.81);
+    let planet = Planet::new(1, tc_coords::EARTH_RADIUS, 0.0, tc_worldgen::gravity::EARTH);
     let settings = Settings {
         max_level: 18,
         quality: 3.5,
@@ -123,6 +123,46 @@ fn globe_is_closed_and_surrounded_by_space() {
         println!("storm: {holes} pixels without water");
         assert!(holes <= 2, "{holes} holes in the sea");
     }
+
+    // It rains on about a tenth of the world, and the way to the nearest storm
+    // leads into the rain.
+    let far = world.viewpoints[0].camera.clone();
+    let from_far = far.view(far.pos.0.normalize(), 60.0);
+    let clock = world.clock();
+    world.clouds = 1.0;
+    for day in [0.0, 40.0, 200.0] {
+        world.set_clock(day * 86_400.0 + 500.0);
+        headless::draw_sky(&gpu, &mut world, &from_far, (64, 36)).unwrap();
+        let map = world.renderer.weather_sheet(&gpu);
+        let share = map.share(0.05);
+        println!("day {day}: it falls on {:.1}% of the world", share * 100.0);
+        assert!((0.05..0.16).contains(&share), "it falls on {share}");
+        if let Some(camera) = world.storm_watch(&gpu, far.pos) {
+            let up = camera.pos.0.normalize();
+            assert!(map.falls(up.as_vec3()) > 0.8);
+            assert!(world.true_height(up) > 0.0, "a storm on land");
+        }
+    }
+    world.set_clock(clock);
+
+    // Rain changes the picture, and can be switched off.
+    let camera = world.viewpoints[4].camera.clone();
+    let view = camera.view(world.place(camera.pos).up, 60.0);
+    let mut seen = |asked, rain| {
+        (world.asked, world.rain) = (asked, rain);
+        headless::draw_planet(&gpu, &mut world, &view, (320, 180)).unwrap()
+    };
+    let dry = seen(tc_render::Asked::Thunderstorm, 0.0);
+    for asked in [tc_render::Asked::Thunderstorm, tc_render::Asked::Snow] {
+        let wet = seen(asked, 1.0);
+        let changed = dry
+            .iter()
+            .zip(&wet)
+            .filter(|(a, b)| a.abs_diff(**b) > 6)
+            .count();
+        assert!(changed > dry.len() / 10, "{asked:?} changes {changed}");
+    }
+    (world.asked, world.rain) = (tc_render::Asked::AsItComes, 1.0);
 
     // Every way of drawing the ground gives the same picture.
     world.clouds = 1.0;

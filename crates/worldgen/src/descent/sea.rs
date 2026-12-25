@@ -87,6 +87,8 @@ pub const SLIDE: f32 = 0.06;
 /// A variant that earns this much more a step than its parent takes its
 /// place every other time; one that earns less of a gain, more seldom.
 const SURE: f32 = 0.004;
+/// Earth's pull, from the one page that may name it (`crate::gravity`).
+const EARTHS: f32 = crate::gravity::EARTH as f32;
 /// How often a kind that earns the same takes its parent's place.
 const BY_CHANCE: f32 = 0.1;
 /// How many kinds each kind of the lab stands for. An ocean holds kinds by
@@ -362,7 +364,8 @@ fn food(x: usize) -> f32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct World {
     /// How hard it pulls, in metres per second, every second.
-    pub gravity: f32,
+    /// Its pull, as every world carries it: see `crate::gravity`.
+    pub pull: crate::gravity::Pull,
     /// Tilt of its axis, in radians: the strength of its seasons.
     pub tilt: f32,
     /// Years the world was old when the lab begins. Its sun was fainter
@@ -382,7 +385,7 @@ pub struct World {
 impl World {
     pub fn earth() -> Self {
         Self {
-            gravity: 9.81,
+            pull: crate::gravity::Pull::EARTH,
             tilt: 0.409,
             began: 3.7e9,
             star: 1.0,
@@ -867,10 +870,10 @@ fn life(c: &Creature, world: &World) -> Life {
         stiff,
         dense: 1000.0 + heavy,
     };
-    let buckles = strand::stands(stuff, 2.0 * w.foot, world.gravity, 0.0);
+    let buckles = strand::stands(stuff, 2.0 * w.foot, world.pull.get() as f32, 0.0);
     // Hard armour is a weight to carry for what moves, and to keep afloat
     // for what swims; chambers of gas take most of it.
-    let pull = world.gravity / 9.81;
+    let pull = (world.pull.get() as f32) / EARTHS;
     let carries = if swims {
         0.12 * hard * pull * if c.has & COIL != 0 { 0.3 } else { 1.0 }
     } else if moves {
@@ -1208,7 +1211,7 @@ impl Sea {
         if l.swims && l.at > s.floor * 0.95 {
             return -0.3;
         }
-        let pull = self.world.gravity / 9.81;
+        let pull = (self.world.pull.get() as f32) / EARTHS;
         let at = if l.swims {
             l.at
         } else {
@@ -1419,7 +1422,7 @@ impl Sea {
             // In air it weighs all of what it is; in water only what it
             // has over the water's own.
             let may = if s.out > 0.0 {
-                strand::stands(l.stuff, l.across, self.world.gravity, s.out)
+                strand::stands(l.stuff, l.across, self.world.pull.get() as f32, s.out)
             } else {
                 l.buckles
             };
@@ -1585,7 +1588,7 @@ impl Sea {
             }
             // Rain of what dies above, thinner the deeper it has to sink. On a
             // world that pulls harder it sinks faster, and more of it arrives.
-            let pull = self.world.gravity / 9.81;
+            let pull = (self.world.pull.get() as f32) / EARTHS;
             let falls = drifting * (floor / pull / 60.0).max(1.0).powf(-0.42);
             self.mud[x] = (self.mud[x] + 0.05 * falls + 0.02 * (graze + prey)).min(1.5) * 0.96;
             let site = Site {
@@ -2407,11 +2410,11 @@ impl Creature {
 /// half times as hard, and on one that pulls a quarter as hard.
 pub fn sheet() -> Vec<(Dweller, String)> {
     let mut out = Vec::new();
-    for (name, gravity) in [("Earth", 9.81), ("heavy", 25.0), ("light", 2.5)] {
+    for (name, pull) in [("Earth", EARTHS), ("heavy", 25.0), ("light", 2.5)] {
         let mut sea = Sea::on(
             3,
             World {
-                gravity,
+                pull: crate::gravity::Pull(f64::from(pull)),
                 ..World::earth()
             },
         );
@@ -2764,8 +2767,8 @@ mod tests {
     /// less, waves are higher. In cold water bodies may be thick.
     #[test]
     fn worlds_leave_their_mark() {
-        let on = |gravity: f32| World {
-            gravity,
+        let on = |pull: f32| World {
+            pull: crate::gravity::Pull(f64::from(pull)),
             ..World::earth()
         };
         let sea = run(1, 200);
@@ -2785,11 +2788,11 @@ mod tests {
         });
         let (heavy, earth, light) = (
             life(&column, &on(25.0)),
-            life(&column, &on(9.81)),
+            life(&column, &on(EARTHS)),
             life(&column, &on(2.5)),
         );
         println!(
-            "a stony column with a foot of 3 cm may stand {:.1} m where the world pulls 25, {:.1} m at 9.81, {:.1} m at 2.5",
+            "a stony column with a foot of 3 cm may stand {:.1} m where the world pulls 25, {:.1} m at EARTHS, {:.1} m at 2.5",
             heavy.buckles, earth.buckles, light.buckles
         );
         assert!(heavy.buckles < earth.buckles && earth.buckles < light.buckles);
@@ -2797,10 +2800,10 @@ mod tests {
         column.has = FRONT | SHELL;
         assert!(life(&column, &on(25.0)).cost > life(&column, &on(2.5)).cost);
         // Whole seas: told, not asked, for three seas are few.
-        let tallest = |gravity: f32| {
+        let tallest = |pull: f32| {
             let mut sum = 0.0;
             for seed in 1..=3 {
-                let sea = run_on(seed, 6000, on(gravity));
+                let sea = run_on(seed, 6000, on(pull));
                 let mut high: Vec<f32> = sea
                     .alive
                     .iter()
@@ -2815,9 +2818,9 @@ mod tests {
             sum / 3.0
         };
         println!(
-            "the eight tallest that stand, on average of three seas: {:.2} m where the world pulls 25, {:.2} m at 9.81, {:.2} m at 2.5",
+            "the eight tallest that stand, on average of three seas: {:.2} m where the world pulls 25, {:.2} m at EARTHS, {:.2} m at 2.5",
             tallest(25.0),
-            tallest(9.81),
+            tallest(EARTHS),
             tallest(2.5)
         );
         // Breath: the same thick body, at home in each water, earns less in

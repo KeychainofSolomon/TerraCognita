@@ -5,9 +5,10 @@ use crate::config::Terrain;
 use glam::DVec3;
 use std::collections::HashMap;
 use tc_coords::{LocalFrame, WorldPos};
+use tc_render::Asked;
 use tc_render::{
     Conditions, DrawPatch, Gpu, GroundPoint, MoonView, PatchSlot, PatchVertex, PlanetRenderer,
-    PlantInstance, PlantShapes, RubbleView, SeaShapes, SeaWave, UnderView, wgpu,
+    PlantInstance, PlantShapes, RubbleView, SeaShapes, SeaWave, SmallLamp, UnderView, wgpu,
 };
 use tc_streaming::{Plan, Settings, Streamer};
 use tc_worldgen::biome::{self, Cover};
@@ -36,6 +37,15 @@ pub struct Viewpoint {
     pub camera: Camera,
 }
 
+/// Where to look at light under trees. See `find_wood`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wood {
+    Dense,
+    /// Single trees on open ground.
+    Sparse,
+    Fungal,
+}
+
 pub struct PlanetWorld {
     pub planet: Planet,
     /// Direction to the sun, now.
@@ -49,6 +59,10 @@ pub struct PlanetWorld {
     pub squares: f32,
     /// Glow of what dazzles, and eyes that adapt.
     pub exposure: tc_render::Exposure,
+    /// Shadows, hollows and mist.
+    pub shading: tc_render::Shading,
+    /// What glows on each patch, and lights what is around it.
+    lamps: HashMap<PatchId, Vec<SmallLamp>>,
     /// Parts left out while the benchmark measures what each costs.
     pub skip: tc_render::Skip,
     air: tc_render::AirView,
@@ -56,6 +70,10 @@ pub struct PlanetWorld {
     pub weather: Weather,
     /// How cloudy: 1 as on Earth, 0 for none.
     pub clouds: f32,
+    /// How much falls from the clouds: 1 as nature has it, 0 for none.
+    pub rain: f32,
+    /// The weather asked for around the camera.
+    pub asked: Asked,
     /// The art direction for colour and light: one of `tc_render::LOOKS`.
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
@@ -69,6 +87,15 @@ pub struct PlanetWorld {
     clock: f64,
     waves: WaveField,
     gravity: f64,
+    /// The moon that this world is, by its place in the table; none for the planet.
+    pub moon: Option<usize>,
+    /// The moon that we are on while this planet paints its portrait: it is
+    /// too near to be drawn, or to shine on anything.
+    pub left_for: Option<usize>,
+    /// Where the planet stands, if this is a moon.
+    home: Option<heavens::HomeNow>,
+    /// The planet's radius, whichever world this is.
+    home_radius: f64,
     pub renderer: PlanetRenderer,
     pub viewpoints: Vec<Viewpoint>,
     /// A low spot before mountains, and the direction towards them in degrees.
@@ -112,6 +139,7 @@ fn plant_shapes() -> PlantShapes {
         triangles: Vec::new(),
         forms: Vec::new(),
         leaves: (flora::LEAF_TEXTURE, flora::leaf_texture()),
+        barks: (tc_worldgen::bark::SIDE, tc_worldgen::bark::textures()),
     };
     for variant in flora::variants() {
         let forms = [&variant.full, &variant.simple].map(|shape| {
@@ -245,6 +273,31 @@ fn air_view(air: &Air) -> tc_render::AirView {
     }
 }
 
+/// The plants of a patch whose cover glows, as small lamps.
+fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
+    let up = patch.center.normalize();
+    patch
+        .plants
+        .iter()
+        .filter_map(|plant| {
+            // Plants of open ground have no row.
+            let (color, share) = tc_worldgen::ground::LAYERS
+                .get(usize::from(plant.row))?
+                .glow;
+            (share > 0.0 && plant.kind().build == flora::Build::Cap).then(|| SmallLamp {
+                // Under the cap.
+                at: WorldPos(
+                    patch.center
+                        + glam::Vec3::from(plant.offset).as_dvec3()
+                        + up * f64::from(plant.height * 0.62),
+                ),
+                reach: 6.0 + 3.0 * plant.height,
+                color: glam::Vec3::from(color) * (3.0 + 2.2 * plant.height),
+            })
+        })
+        .collect()
+}
+
 impl PlanetWorld {
     pub fn new(
         gpu: &Gpu,
@@ -255,18 +308,67 @@ impl PlanetWorld {
         sky_size: f64,
         wind: f64,
     ) -> Self {
-        let gravity = sky.gravity;
+        let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
+        let mut world = Self::build(gpu, format, planet, settings, heavens, sky_size, wind);
+        world.find_places();
+        world
+    }
+
+    /// A moon as a world of its own, with the settings and the time of `home`.
+    pub fn on_moon(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        home: &PlanetWorld,
+        planet: Planet,
+        settings: Settings,
+        moon: usize,
+    ) -> Self {
+        let heavens = home.heavens.clone();
+        let (size, wind) = (home.sky_size, home.wind);
+        let mut world = Self::build(gpu, format, planet, settings, heavens, size, wind);
+        world.moon = Some(moon);
+        world.home_radius = home.planet.radius;
+        world.squares = home.squares;
+        world.exposure = home.exposure;
+        // Shadows of the land as at home, but no mist without air.
+        world.shading = tc_render::Shading {
+            mist: 0.0,
+            ..home.shading
+        };
+        (world.look, world.retro) = (home.look, home.retro);
+        // Neither air nor cloud.
+        (world.clouds, world.rain) = (0.0, 0.0);
+        world.skip = tc_render::Skip {
+            air: true,
+            clouds: true,
+            ..Default::default()
+        };
+        world.set_clock(home.clock);
+        world
+    }
+
+    fn build(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        planet: Planet,
+        settings: Settings,
+        heavens: Heavens,
+        sky_size: f64,
+        wind: f64,
+    ) -> Self {
+        let gravity = planet.gravity;
         let weather = Weather::new(weather::Settings {
             seed: planet.seed,
-            day: sky.day,
+            day: heavens.settings.day,
             radius: planet.radius,
         });
-        let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
         let sky = heavens.at(0.0);
         let sun = sky.sun;
-        let mut world = Self {
+        Self {
             weather,
             clouds: 1.0,
+            rain: 1.0,
+            asked: Asked::default(),
             planet: planet.clone(),
             sun,
             heavens,
@@ -274,8 +376,10 @@ impl PlanetWorld {
             sky_size,
             squares: 180.0,
             exposure: Default::default(),
+            shading: Default::default(),
+            lamps: HashMap::new(),
             skip: Default::default(),
-            air: air_view(&Air::like_earth(planet.radius)),
+            air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
             look: 0,
             retro: None,
 
@@ -284,6 +388,10 @@ impl PlanetWorld {
             clock: 0.0,
             waves: WaveField::new(planet.seed, gravity),
             gravity,
+            moon: None,
+            left_for: None,
+            home: None,
+            home_radius: planet.radius,
             renderer: PlanetRenderer::new(
                 gpu,
                 format,
@@ -302,19 +410,42 @@ impl PlanetWorld {
             lamp: true,
             swimming: Default::default(),
             sea_warmth_due: false,
-        };
-        world.find_places();
-        world
+        }
+    }
+
+    /// The number that tells a moon's face apart from the others', times ten.
+    pub fn moon_salt(&self, moon: usize) -> u32 {
+        (self.planet.seed % 97) as u32 * 17 + moon as u32 * 130
+    }
+
+    /// Where the planet stands in the sky, if this is one of its moons.
+    pub fn home_now(&self) -> Option<heavens::HomeNow> {
+        self.home
     }
 
     pub fn clock(&self) -> f64 {
         self.clock
     }
 
+    /// The pull at a place at this moment, in m/s²: the world's own, with
+    /// what the moons and the sun add or take. See `tc_worldgen::gravity`.
+    pub fn pull_at(&self, pos: WorldPos) -> f64 {
+        self.planet
+            .pull()
+            .felt(self.planet.radius, pos.0.normalize(), &self.sky.pulls)
+    }
+
     /// Sets the world's time, in seconds since its first morning.
     pub fn set_clock(&mut self, clock: f64) {
         self.clock = clock;
-        self.sky = self.heavens.at(clock);
+        self.sky = match self.moon {
+            Some(moon) => {
+                let (sky, home) = self.heavens.from_moon(moon, clock);
+                self.home = Some(home);
+                sky
+            }
+            None => self.heavens.at(clock),
+        };
         self.sun = self.sky.sun;
     }
 
@@ -331,6 +462,14 @@ impl PlanetWorld {
 
     /// Share of the sun that the moon leaves uncovered at a place, from 0 to 1.
     pub fn daylight(&self, pos: WorldPos) -> f64 {
+        if let Some(home) = self.home {
+            // Only the planet covers the sun here for long.
+            let to = home.center - pos.0;
+            let apart = to.angle_between(self.sun);
+            let disc = (self.home_radius / to.length()).asin();
+            let sun = self.heavens.sun_size();
+            return ((apart - disc + sun) / (2.0 * sun)).clamp(0.0, 1.0);
+        }
         self.heavens.sun_share(&self.sky, pos.0, self.sky_size)
     }
 
@@ -365,6 +504,205 @@ impl PlanetWorld {
         (Camera::new(&frame, eye, yaw, pitch, 5.0), clock)
     }
 
+    /// Metres above the sea of the land around a place, broadly taken: the
+    /// mean of five points some 30 km apart, each without detail finer than
+    /// 60 km. A plateau counts, a peak does not. Clouds ride up by it.
+    fn broad_ground(&self, up: DVec3) -> f64 {
+        const APART: f64 = 30_000.0;
+        let east = up.cross(DVec3::Y).try_normalize().unwrap_or(DVec3::X);
+        let north = up.cross(east);
+        let step = APART / self.planet.radius;
+        [DVec3::ZERO, east, -east, north, -north]
+            .iter()
+            .map(|d| {
+                let at = (up + *d * step).normalize();
+                self.planet.height(at, 2.0 * APART).value.max(0.0)
+            })
+            .sum::<f64>()
+            / 5.0
+    }
+
+    /// The first time from now at which the sun stands at a height over a
+    /// place, given by its sine, on its way up or down. By night the green
+    /// moon must be up as well, if there is such a night within a year.
+    pub fn clock_when(&self, up: DVec3, height: f64, rising: bool) -> f64 {
+        let step = 300.0;
+        let sine = |c: f64| self.heavens.at(c).sun.dot(up);
+        let times = |i: u32| self.clock + f64::from(i) * step;
+        let fits = |c: f64| {
+            let (now, next) = (sine(c), sine(c + step));
+            let passes = (now - height) * (next - height) <= 0.0;
+            let moon = || {
+                let sky = self.heavens.at(c);
+                sky.moons.first().is_none_or(|m| {
+                    let towards = (m.center - up * self.planet.radius).normalize();
+                    (0.25..0.85).contains(&towards.dot(up)) && m.lit > 0.4
+                })
+            };
+            passes && (next > now) == rising && (height >= 0.0 || moon())
+        };
+        (0..100_000)
+            .map(times)
+            .find(|c| fits(*c))
+            .unwrap_or(self.clock)
+    }
+
+    /// High on the way to the mountains, looking at them: for judging how
+    /// their shadows fall.
+    pub fn slope(&self) -> Camera {
+        let (foot, yaw) = self.valley;
+        let frame = LocalFrame::on_sphere(foot, self.planet.radius);
+        let (s, c) = yaw.to_radians().sin_cos();
+        let on =
+            (foot + (frame.north * c + frame.east * s) * (9.0e3 / self.planet.radius)).normalize();
+        let own = LocalFrame::on_sphere(on, self.planet.radius);
+        let ground = self.true_height(on);
+        Camera::new(&own, own.at(0.0, 0.0, ground + 700.0), yaw, -9.0, 50.0)
+    }
+
+    /// A spot in a clearing of a wood, or of a forest of fungi, looking
+    /// towards the evening sun: for judging light under trees.
+    pub fn find_wood(&self, kind: Wood) -> Option<Camera> {
+        let r = self.planet.radius;
+        let level = (0..PatchId::MAX_LEVEL).find(|l| {
+            let widest = PatchId::spacing(*l, PATCH_CELLS) * f64::from(PATCH_CELLS) * r;
+            widest <= flora::widest_patch(r) * 1.01
+        })?;
+        (0..20_000)
+            .map(|i| {
+                let y = 1.0 - (2.0 * f64::from(i) + 1.0) / 20_000.0;
+                let flat = (1.0 - y * y).sqrt();
+                let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+                DVec3::new(flat * c, y, flat * s)
+            })
+            .filter(|d| {
+                let h = self.height(*d, 500.0);
+                (30.0..900.0).contains(&h)
+            })
+            .filter(|d| {
+                let c = tc_worldgen::biome::climate(
+                    d.as_vec3(),
+                    self.height(*d, 500.0) as f32,
+                    self.planet.pull(),
+                );
+                let mild = (6.0..22.0).contains(&c.warmth) && c.strange < 0.3;
+                match kind {
+                    Wood::Dense => mild && c.warmth < 18.0 && c.rain > 0.55,
+                    Wood::Sparse => mild && (0.36..0.66).contains(&c.rain),
+                    Wood::Fungal => c.strange > 0.66 && c.rain > 0.62 && c.pocket < 0.45,
+                }
+            })
+            .find_map(|d| {
+                let id = PatchId::containing(d, level);
+                let patch = PatchData::generate(&self.planet, id);
+                let caps = patch
+                    .plants
+                    .iter()
+                    .filter(|p| p.kind().build == flora::Build::Cap)
+                    .count();
+                let enough = match kind {
+                    Wood::Dense => patch.plants.len() >= 60,
+                    Wood::Sparse => (6..34).contains(&patch.plants.len()),
+                    Wood::Fungal => caps >= 25,
+                };
+                if !enough {
+                    return None;
+                }
+                // In the widest gap near the middle of the patch.
+                let up = patch.center.normalize();
+                let frame = LocalFrame::on_sphere(up, r);
+                let trunks: Vec<DVec3> = patch
+                    .plants
+                    .iter()
+                    .map(|p| glam::Vec3::from(p.offset).as_dvec3())
+                    .collect();
+                let gap = |at: DVec3| {
+                    trunks
+                        .iter()
+                        .map(|t| (*t - at - up * (*t - at).dot(up)).length())
+                        .fold(f64::MAX, f64::min)
+                };
+                let spot = (-10..=10)
+                    .flat_map(|a| (-10..=10).map(move |b| (a, b)))
+                    .map(|(a, b)| {
+                        frame.east * f64::from(a) * 1.5 + frame.north * f64::from(b) * 1.5
+                    })
+                    .max_by(|a, b| gap(*a).total_cmp(&gap(*b)))
+                    .filter(|spot| gap(*spot) > 5.5)?;
+                let stand = (patch.center + spot).normalize();
+                let own = LocalFrame::on_sphere(stand, r);
+                let ground = self.height(stand, FINEST_SPACING).max(0.0);
+                // Single trees are looked at with the light from the side.
+                let aside = if kind == Wood::Sparse { 65.0 } else { 0.0 };
+                Some(Camera::new(
+                    &own,
+                    own.at(0.0, 0.0, ground + EYE_HEIGHT),
+                    self.sun_yaw(&own) + aside,
+                    if aside > 0.0 { 1.0 } else { 6.0 },
+                    5.0,
+                ))
+            })
+    }
+
+    /// Three metres from the trunk of a well-grown tree of a kind, with the
+    /// morning sun from the side: for judging its bark.
+    pub fn find_trunk(&self, kind: &str) -> Option<Camera> {
+        let wanted = flora::KINDS.iter().find(|k| k.name == kind)?;
+        let r = self.planet.radius;
+        let level = (0..PatchId::MAX_LEVEL).find(|l| {
+            let widest = PatchId::spacing(*l, PATCH_CELLS) * f64::from(PATCH_CELLS) * r;
+            widest <= flora::widest_patch(r) * 1.01
+        })?;
+        let within = |span: [f32; 4], x: f32| (span[1]..span[2]).contains(&x);
+        (0..40_000)
+            .map(|i| {
+                let y = 1.0 - (2.0 * f64::from(i) + 1.0) / 40_000.0;
+                let flat = (1.0 - y * y).sqrt();
+                let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
+                DVec3::new(flat * c, y, flat * s)
+            })
+            .filter(|d| {
+                let h = self.height(*d, 500.0);
+                let c = tc_worldgen::biome::climate(d.as_vec3(), h as f32, self.planet.pull());
+                (5.0..2500.0).contains(&h)
+                    && within(wanted.warmth, c.warmth)
+                    && within(wanted.rain, c.rain)
+                    && c.rain > 0.5
+                    && c.strange < 0.35
+            })
+            .take(300)
+            .find_map(|d| {
+                let id = PatchId::containing(d, level);
+                let patch = PatchData::generate(&self.planet, id);
+                let tree = patch
+                    .plants
+                    .iter()
+                    .find(|p| p.kind().name == kind && p.height > 0.6 * wanted.tallest)?;
+                let foot = patch.center + glam::Vec3::from(tree.offset).as_dvec3();
+                let up = foot.normalize();
+                let frame = LocalFrame::on_sphere(up, r);
+                let trunk = 0.5 * f64::from(tree.height / wanted.slender);
+                let yaw = self.sun_yaw(&frame) + 40.0;
+                let (s, c) = yaw.to_radians().sin_cos();
+                let ahead = frame.north * c + frame.east * s;
+                let stand = (foot - ahead * (2.6 + 2.2 * trunk)).normalize();
+                let own = LocalFrame::on_sphere(stand, r);
+                let ground = self.height(stand, FINEST_SPACING).max(0.0);
+                let eye = own.at(0.0, 0.0, ground + EYE_HEIGHT);
+                Some(Camera::new(&own, eye, yaw, 4.0, 2.0))
+            })
+    }
+
+    /// Heading of the evening sun, a little to its side.
+    fn sun_yaw(&self, frame: &LocalFrame) -> f64 {
+        let sky = self.heavens.at(self.clock_when(frame.up, 0.17, true));
+        sky.sun
+            .dot(frame.east)
+            .atan2(sky.sun.dot(frame.north))
+            .to_degrees()
+            + 25.0
+    }
+
     /// Metres from the camera within which plants stand as objects: as far
     /// as the ground is sure to be fine enough to carry them.
     pub fn plants_end(&self) -> f32 {
@@ -384,6 +722,8 @@ impl PlanetWorld {
         for (_, slot) in self.slots.drain() {
             self.renderer.remove_patch(slot);
         }
+        self.lamps.clear();
+        self.renderer.forget_shade();
         self.plan = Plan::default();
         self.find_places();
     }
@@ -444,11 +784,16 @@ impl PlanetWorld {
             let life: Vec<(u16, PlantInstance)> = p.life.iter().map(sea_instance).collect();
             let slot =
                 self.renderer
-                    .add_patch(gpu, WorldPos(p.center), &vertices, &plants, full, &life);
+                    .add_patch(gpu, WorldPos(p.center), &vertices, &plants, &life, full);
             self.slots.insert(p.id, slot);
+            let lamps = lamps_of(&p);
+            if !lamps.is_empty() {
+                self.lamps.insert(p.id, lamps);
+            }
         }
         self.plan = self.streamer.plan(self.over_the_floor(camera), now);
         for id in &self.plan.forget {
+            self.lamps.remove(id);
             if let Some(slot) = self.slots.remove(id) {
                 self.renderer.remove_patch(slot);
             }
@@ -458,14 +803,43 @@ impl PlanetWorld {
     /// Waits until everything for this camera position is ready.
     pub fn settle(&mut self, gpu: &Gpu, camera: WorldPos) {
         loop {
-            self.update_with(gpu, camera, 0.0, usize::MAX);
+            self.update_with(gpu, camera, 0.0, 64);
             if self.plan.missing == 0 && self.plan.late == 0 {
                 // Once more, with a later clock, so that nothing is still fading in.
                 self.update_with(gpu, camera, 1.0e6, usize::MAX);
                 return;
             }
+            // The ground goes to the card in portions, each waited for. All of
+            // it at once is more than a gigabyte, and Windows takes a card
+            // that is busy with that for one that hangs.
+            gpu.queue.submit([]);
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
+    }
+
+    /// The nearest things that glow, on the patches being drawn.
+    fn lights(&self, camera: WorldPos) -> Vec<SmallLamp> {
+        const FARTHEST: f64 = 160.0;
+        let mut near: Vec<(f64, SmallLamp)> = self
+            .plan
+            .draw
+            .iter()
+            .filter_map(|s| self.lamps.get(&s.id))
+            .flatten()
+            .map(|l| (l.at.0.distance(camera.0), *l))
+            .filter(|(away, _)| *away < FARTHEST)
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.truncate(tc_render::MAX_LIGHTS);
+        // The last few fade, so that none goes out at once.
+        let end = near.last().map_or(FARTHEST, |l| l.0.min(FARTHEST));
+        near.into_iter()
+            .map(|(away, mut l)| {
+                l.color *= ((end - away) / (0.25 * end)).clamp(0.02, 1.0) as f32;
+                l
+            })
+            .collect()
     }
 
     /// Lights and water around a camera, now.
@@ -492,6 +866,8 @@ impl PlanetWorld {
             .iter()
             .zip(&self.sky.moons)
             .enumerate()
+            // The one we stand on is not in the sky.
+            .filter(|(i, _)| self.moon != Some(*i) && self.left_for != Some(*i))
             .map(|(i, (m, now))| MoonView {
                 center: WorldPos(now.center),
                 radius: m.radius as f32,
@@ -501,7 +877,7 @@ impl PlanetWorld {
                 water: m.row.water as f32,
                 ice: m.row.ice as f32,
                 fire: m.fire() as f32,
-                seed: (self.planet.seed % 97) as f32 * 1.7 + i as f32 * 13.0,
+                seed: self.moon_salt(i) as f32 * 0.1,
             })
             .collect();
         let around = self
@@ -518,10 +894,14 @@ impl PlanetWorld {
             sun_look: self.sun_view(),
             air: self.air,
             exposure: self.exposure,
+            shading: self.shading,
+            lights: self.lights(camera),
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
-            weather: self.weather_view(),
+            weather: self.weather_view(self.broad_ground(up) as f32),
+            pull: self.planet.pull().get() as f32,
+            fall: self.fall(camera),
             moons,
             rubble: RubbleView {
                 axis: self.sky.orbit_axis.as_vec3(),
@@ -532,6 +912,18 @@ impl PlanetWorld {
             look: self.look,
             retro: self.retro,
 
+            body: self.moon.map(|i| {
+                let m = &self.heavens.moons[i];
+                tc_render::BodyView {
+                    seed: self.moon_salt(i) as f32 * 0.1,
+                    radius: m.radius as f32,
+                    air: m.row.air as f32,
+                    water: m.row.water as f32,
+                    ice: m.row.ice as f32,
+                    fire: m.fire() as f32,
+                }
+            }),
+            home: self.home_view(camera),
             pulls: self
                 .sky
                 .pulls
@@ -542,10 +934,7 @@ impl PlanetWorld {
             waves,
             wind: self.wind as f32,
             seconds: self.time.rem_euclid(4096.0) as f32,
-            breeze: self
-                .weather
-                .wind(up, &self.weather.storms(self.clock))
-                .as_vec3(),
+            breeze: self.breeze(up).as_vec3(),
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
             under: self.under(camera),
@@ -570,8 +959,106 @@ impl PlanetWorld {
         }
     }
 
+    /// The planet, for drawing: below us, or a portrait in the sky.
+    fn home_view(&self, camera: WorldPos) -> tc_render::HomeView {
+        let mut view = tc_render::HomeView {
+            center: WorldPos(DVec3::ZERO),
+            radius: self.home_radius as f32,
+            right: glam::Vec3::ZERO,
+            up: glam::Vec3::ZERO,
+            lit: 0.0,
+        };
+        if let Some(home) = self.home {
+            let to = home.center - camera.0;
+            let half = crate::away::half_angle(self.home_radius, to.length()).tan();
+            // The same axes as the view that the portrait is painted by.
+            let right = to.normalize().cross(DVec3::Y).normalize();
+            let up = right.cross(to.normalize());
+            view.center = WorldPos(home.center);
+            view.right = (right / half).as_vec3();
+            view.up = (up / half).as_vec3();
+            view.lit = home.lit as f32;
+        }
+        view
+    }
+
+    /// The wind along the ground at a place, in m/s.
+    fn breeze(&self, up: DVec3) -> DVec3 {
+        let wind = self.weather.wind(up, &self.weather.storms(self.clock));
+        // A thunderstorm that was asked for brings its own wind.
+        if self.asked == Asked::Thunderstorm && wind.length() < 13.0 {
+            return wind.try_normalize().unwrap_or(DVec3::Y.cross(up)) * 13.0;
+        }
+        wind
+    }
+
+    /// What falls around a camera, and as what.
+    fn fall(&self, camera: WorldPos) -> tc_render::FallView {
+        let up = camera.0.normalize();
+        let height = (camera.0.length() - self.planet.radius).max(0.0);
+        let here = tc_worldgen::biome::climate(up.as_vec3(), height as f32, self.planet.pull());
+        // In deserts little of what falls reaches the ground.
+        let dry = (here.rain / 0.22).clamp(0.0, 1.0);
+        let asked = self.asked != Asked::AsItComes;
+        tc_render::FallView {
+            strength: self.rain * if asked { 1.0 } else { dry },
+            asked: self.asked,
+            warmth: match self.asked {
+                Asked::Snow => here.warmth.min(-4.0),
+                Asked::Rain | Asked::Thunderstorm => here.warmth.max(12.0),
+                _ => here.warmth + self.heavens.season_warmth(up, self.clock) as f32,
+            },
+            season: self.heavens.season(self.clock) as f32,
+        }
+    }
+
+    /// A place on land where it rains or snows hard, inside the nearest storm
+    /// that has one; and the weather that it reads for this.
+    pub fn storm_watch(&self, gpu: &Gpu, pos: WorldPos) -> Option<Camera> {
+        let up = pos.0.normalize();
+        let map = self.renderer.weather_sheet(gpu);
+        let mut storms = self.weather.storms(self.clock);
+        storms.retain(|s| s.strength > 0.4);
+        storms.sort_by(|a, b| {
+            a.center
+                .angle_between(up)
+                .total_cmp(&b.center.angle_between(up))
+        });
+        let spot = storms.iter().find_map(|storm| {
+            let frame = LocalFrame::on_sphere(storm.center, self.planet.radius);
+            let reach = storm.radius / self.planet.radius;
+            (0..600)
+                .map(|i| {
+                    // Evenly spread over the storm, like seeds in a sunflower.
+                    let (turn, out) = (f64::from(i) * 2.39996, (f64::from(i) / 600.0).sqrt());
+                    (storm.center
+                        + (frame.east * turn.cos() + frame.north * turn.sin()) * reach * out)
+                        .normalize()
+                })
+                .filter(|d| map.falls(d.as_vec3()) > 0.85)
+                .filter_map(|d| {
+                    let height = self.true_height(d);
+                    let here =
+                        tc_worldgen::biome::climate(d.as_vec3(), height as f32, self.planet.pull());
+                    // Open country, where the sky can be seen, but no desert.
+                    (height > 5.0 && here.rain > 0.2).then_some((d, here.rain))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(d, _)| d)
+        })?;
+        let frame = LocalFrame::on_sphere(spot, self.planet.radius);
+        let height = self.true_height(spot) + EYE_HEIGHT;
+        Some(Camera::new(
+            &frame,
+            frame.at(0.0, 0.0, height),
+            0.0,
+            6.0,
+            5.0,
+        ))
+    }
+
     /// The weather now, for drawing.
-    fn weather_view(&self) -> tc_render::WeatherView {
+    fn weather_view(&self, lift: f32) -> tc_render::WeatherView {
         let r = self.planet.radius;
         tc_render::WeatherView {
             clock: self.clock,
@@ -579,6 +1066,7 @@ impl PlanetWorld {
             cells: self.weather.cells as f32,
             belt_pace: (weather::BELT_WIND / r) as f32,
             cloudiness: self.clouds,
+            lift,
             storms: self
                 .weather
                 .storms(self.clock)
@@ -599,6 +1087,12 @@ impl PlanetWorld {
 
     /// Wind at a place, and the nearest storm, in words.
     pub fn weather_note(&self, pos: WorldPos) -> String {
+        if self.moon.is_some() {
+            return format!(
+                "No air, no weather. Things weigh {:.0}% of what they do at home",
+                100.0 * self.planet.gravity / self.heavens.settings.gravity
+            );
+        }
         let up = pos.0.normalize();
         let storms = self.weather.storms(self.clock);
         let wind = self.weather.wind(up, &storms);
@@ -646,6 +1140,18 @@ impl PlanetWorld {
     /// What to call the ground below a position: its zone and cover.
     pub fn biome(&self, pos: WorldPos) -> String {
         let up = pos.0.normalize();
+        if let Some(land) = self.planet.moon_land() {
+            let inside = (0..7).rev().any(|size| {
+                land.craters(up, size)
+                    .any(|c| up.distance(c.middle) < c.size * 0.9 && c.fresh > 0.3)
+            });
+            let ground = if land.plains(up) > 0.5 {
+                "dark plain of old lava"
+            } else {
+                "bright highland of dust"
+            };
+            return format!("{ground}{}", if inside { ", inside a crater" } else { "" });
+        }
         let height = self.height(up, self.finest());
         if height < self.tide(up) {
             let floor = self.sea_floor(up);
@@ -662,7 +1168,7 @@ impl PlanetWorld {
                 .dot(up)
                 .clamp(0.0, 1.0);
         let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
-        let here = biome::climate(up.as_vec3(), height as f32);
+        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull());
         let steep = (steep * steep * (3.0 - 2.0 * steep)) as f32;
         let liquids = tc_worldgen::ground::liquids(here, (height - self.tide(up)) as f32, steep);
         let name = biome::name(

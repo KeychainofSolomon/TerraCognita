@@ -4,10 +4,12 @@ mod develop;
 mod gpu;
 mod look;
 mod mesh;
+mod mist;
 mod overlay;
 mod planet;
 mod renderer;
 mod sea;
+mod shade;
 mod target;
 mod timing;
 mod ways;
@@ -18,14 +20,16 @@ pub use egui_wgpu::ScreenDescriptor;
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{
-    AirView, Conditions, DrawPatch, GroundPoint, MoonView, PatchSlot, PatchVertex, PlanetRenderer,
-    PlantInstance, PlantShapes, RubbleView, SeaWave, Skip, SunView,
+    AirView, BodyView, Conditions, DrawPatch, GroundPoint, HomeView, MAX_LIGHTS, MoonView,
+    PatchSlot, PatchVertex, PlanetRenderer, PlantInstance, PlantShapes, RubbleView, SeaWave, Skip,
+    SmallLamp, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};
 pub use sea::{SeaShapes, UnderView};
+pub use shade::Shading;
 pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;
 
-pub use look::{LOOKS, Look, RETRO, RetroStyle};
+pub use look::{LOOKS, Look, Mood, RETRO, RetroStyle};
 pub use ways::{GroundText, WAYS, Way};
-pub use weather::{MAX_STORMS, StormView, WeatherView};
+pub use weather::{Asked, FallView, MAX_STORMS, StormView, WeatherSheet, WeatherView};

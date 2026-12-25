@@ -1,8 +1,8 @@
 // The weather map: one picture of the whole planet, with longitude across
 // and latitude down. Red: the share of sky that cloud covers. Green: how
-// thick the cloud is. Blue: the wind's speed, where 1 is 40 m/s. Clouds,
-// their shadows, the roughness of the sea, and later rain and currents all
-// read this one map; nothing else works out weather.
+// thick the cloud is. Blue: the wind's speed, where 1 is 40 m/s. Alpha: how
+// hard it rains or snows. Clouds, their shadows, the roughness of the sea,
+// what falls (falling.wgsl) and later currents all read this one map; nothing else works out weather.
 //
 // The rules are those of weather.rs, which also provides the storms.
 
@@ -40,14 +40,17 @@ fn random3(p: vec3f) -> vec3f {
 }
 
 fn blotches(p: vec3f) -> f32 {
-    let i = floor(p) + 500.0;
+    // Corners are counted in whole numbers: cards round sums of broken ones
+    // each in their own way, and then two cells do not agree on the corner
+    // they share, which shows as straight edges.
+    let i = vec3i(floor(p)) + 500;
     let f = fract(p);
     let u = f * f * (3.0 - 2.0 * f);
-    let e = vec2f(0.0, 1.0);
-    let x00 = mix(random3(i).x, random3(i + e.yxx).x, u.x);
-    let x10 = mix(random3(i + e.xyx).x, random3(i + e.yyx).x, u.x);
-    let x01 = mix(random3(i + e.xxy).x, random3(i + e.yxy).x, u.x);
-    let x11 = mix(random3(i + e.xyy).x, random3(i + e.yyy).x, u.x);
+    let e = vec2i(0, 1);
+    let x00 = mix(random3(vec3f(i)).x, random3(vec3f(i + e.yxx)).x, u.x);
+    let x10 = mix(random3(vec3f(i + e.xyx)).x, random3(vec3f(i + e.yyx)).x, u.x);
+    let x01 = mix(random3(vec3f(i + e.xxy)).x, random3(vec3f(i + e.yxy)).x, u.x);
+    let x11 = mix(random3(vec3f(i + e.xyy)).x, random3(vec3f(i + e.yyy)).x, u.x);
     return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
 }
 
@@ -131,12 +134,16 @@ fn fs_weather(in: Out) -> @location(0) vec4f {
     // With cloudiness at nothing, there are none at all.
     // Masses of cloud thin out over some hundred kilometres: that is where
     // broken skies are.
-    let cover = smoothstep(1.0 - amount - 0.20, 1.0 - amount + 0.13, even) * (1.0 - eye) * smoothstep(0.0, 0.05, w.about.z);
+    let cover = smoothstep(1.0 - amount - 0.20, 1.0 - amount + 0.13, even + lift * 0.7) * (1.0 - eye) * smoothstep(0.0, 0.05, w.about.z);
     // Thick in the middle of a mass and in storms, thin at the edges.
     let thick = smoothstep(1.0 - amount, 1.0 - amount + 0.35, even + lift * 0.6) * cover;
     // The belts' steady wind (8 m/s at its strongest, as in weather.rs), with
     // gusty patches, and the storms.
     let here = 2.0 * w.about.x * asin(clamp(abs(p.y), 0.0, 1.0));
     let steady = 8.0 * abs(sin(here)) * (0.6 + 0.8 * blotches(p * 23.0 + w.more.z));
-    return vec4f(cover, thick, clamp((steady + gale) / 40.0, 0.0, 1.0), 1.0);
+    // It falls only in the heart of a mass of cloud, and around the middle of
+    // a storm: over about a tenth of the world at any moment, as on Earth.
+    let heart = even + lift * 0.6 - (1.0 - amount);
+    let falls = max(smoothstep(0.40, 0.88, heart), smoothstep(0.16, 0.32, lift) * smoothstep(0.15, 0.45, even + lift)) * cover;
+    return vec4f(cover, thick, clamp((steady + gale) / 40.0, 0.0, 1.0), falls);
 }

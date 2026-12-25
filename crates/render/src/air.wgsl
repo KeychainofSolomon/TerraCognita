@@ -115,6 +115,6 @@ fn haze_color(up: vec3f, dir: vec3f) -> vec3f {
     let day = day_at(dot(up, g.sun.xyz));
     let c = max(dot(dir, g.sun.xyz), 0.0);
     let towards = 0.055 + 0.16 * pow(c, 6.0) + 0.45 * pow(c, 48.0);
-    return (g.look[0].rgb * day.sun * towards + day.sky * 0.80) * daylight
-        + g.look[4].rgb + g.look[1].rgb * g.moon.w * 0.10 * (1.0 - smoothstep(-0.1, 0.05, dot(up, g.sun.xyz)));
+    return told((g.look[0].rgb * day.sun * towards + day.sky * 0.80) * daylight, 0.0, dir, up)
+        + night_glow(0.0, up) + shade_hue(g.look[1].rgb) * g.moon.w * 0.03 * (1.0 - smoothstep(-0.1, 0.05, dot(up, g.sun.xyz)));
 }

@@ -65,7 +65,7 @@ pub fn warmth(air: f32, depth: f32) -> f32 {
 pub fn climate_of(planet: &crate::terrain::Planet, up: glam::DVec3) -> Climate {
     Climate {
         warmth: heat::Table::of(planet).at(up),
-        ..crate::biome::climate(up.as_vec3(), 0.0)
+        ..crate::biome::climate(up.as_vec3(), 0.0, planet.pull())
     }
 }
 
@@ -480,7 +480,7 @@ mod tests {
     /// each where its like is on Earth.
     #[test]
     fn every_bed_occurs_in_its_place() {
-        let planet = Planet::new(1, 6_371_000.0, 0.0, 9.81);
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
         let mut found = std::collections::BTreeMap::new();
         let mut sea = 0;
         for k in 0..60_000 {

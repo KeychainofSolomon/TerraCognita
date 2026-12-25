@@ -2,6 +2,138 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Gravity as one system (planned 25 December 2026, for 0.39.0)
+
+The owner, told which parts of the engine follow the world's gravity and which assume Earth's: "bring it all in line with the actual gravity please"; "gravity should be UNIVERSAL planetside. hear?"; "on the main world, gravity should answer 1 system"; "it should not NEED wiring"; "likewise, gravity on the moon should answer its specific gravity conditions. anything requiring gravity on the moons should heed their gravitational conditions".
+
+| # | What | Where |
+|---|---|---|
+| 1 | One number: the pull of the world below, which a planet and a moon each carry (`Planet::gravity`, as now). Nothing else holds one | `terrain.rs`, unchanged |
+| 2 | One book of rules, `gravity.rs`: `Pull`, with what follows from it: how air cools with height, how high air and weather reach, how fast things fall through air, how tall a mountain stands, the speed of a leap. `Planet::pull()` hands it out | new `gravity.rs` |
+| 3 | The drawing code gets the same pull, once (`g.body.w`), and its own page of the same rules, `gravity.wgsl` | `render/src/planet.rs`, new `gravity.wgsl` |
+| 4 | Switched over: cooling with height in `biome::climate` (which now asks for the pull), in the plants of a patch, in the ground's colours and in lightning's ice; the top of the weather and the heights of the cloud sheets; the speed of rain and snow; the thinness of wave crests; the air's depth and amount; the land lab, which runs at the world's pull; the leap; `plates::tallest` | as named |
+| 5 | A test that reads the source and fails if Earth's pull or its cooling is written as a number anywhere but in the two pages of rules | `gravity.rs` |
+
+At Earth's pull every rule gives the number it gave before, so the world of the default settings does not change. A moon stood on is a world below with a pull of its own, so it follows without anything more.
+
+Not in it: what is not built cannot follow anything (lava, slides, wear by water, animals on land). The rule for the cooling of wet air by gravity is the dry one, taken to hold for the wet.
+
+Done when: the tests and the self-test pass on fresh logs; the rules are checked by number at other pulls; a heavy and a light world have each been drawn without fault.
+
+**Added while building, at the owner's words.**
+
+- "i meant the other way around too", "do they influence gravity?", and then, of leaving the walker out because the difference is small: "explain why it shouldnt affect the walker". It should: an exception is an exception. `Pull::felt` gives the pull at a spot at a moment, with what the moons and the sun take or add (the stretching that raises the tide); the walker falls by it (`PlanetWorld::pull_at`). Reckoned for this world's four moons and sun in line: 1.3 millionths, a tenth of a gram on 80 kg; our own moon takes a ninth of a millionth on Earth.
+- The year was a setting beside the sun's mass and distance: two numbers for one fact. Now the year is set and the distance follows by Kepler's law (`gravity::orbit`); the sun stands 0.006% further off than the round figure that was written in.
+- One constant of gravitation, in `gravity.rs`; `heavens.rs` takes it from there.
+- "you should create a tool that makes it easy for other[s] to plug future systems into the gravitational lattice": `docs/gravity.md` (the rule, where things are, five steps to join a system, how things go with the pull); a tool that prints every rule for any pull (`cargo run --release -p tc-worldgen --example pull`); `Pull::told`, the list it prints; and two more guards: the two pages of rules must agree number for number, and a new file may not take gravity as a bare number.
+
+**Result (0.39.0).** Built as planned and as added. The world's tests (105, eight of them new, in `gravity.rs` and the land lab), the app's tests and the self-test pass on fresh logs; the stored checksum of the default world is unchanged, as it had to be. The self-test, which also goes to a moon and back, was run as well on a world of Mars's pull (3.72) and one of twice Earth's (19.62): both finished without fault. The world of Mars's pull was drawn from seven places and two pictures looked at: from the ground the sky and clouds are sound; from orbit the rim of air is visibly deeper.
+
+A fault on the way: the drawing code's rules were first named `pull()`, `falls()` and so on, and clashed with names already used inside its functions; it would not start on a moon. They are named `world_...` now. The test of the planet did not catch it, the test of the moon did.
+
+Not checked, and what it does not do:
+
+- The heavy world was run, not looked at. No picture was taken on a moon after the change.
+- Whether lightning, rain and clouds look right at another pull: the rules are checked by number only.
+- The land lab now runs at the world's pull, but no land was grown at another pull to see what evolves there.
+- `waves.rs`, `strand.rs`, `plates.rs` and the walker still take the pull as a bare number handed to them from the world; they are named in the guard as the pages from before the rule. Their sums are right; their form is the old one.
+- While standing on a moon, `felt` has no bodies: the planet's pull on the one who stands there is missing.
+- Everything listed as owed in `docs/game-plan.md`, 11.2a.
+
+## The volcanism branch joined into main (planned 25 December 2026, for 0.39.0)
+
+The owner: "first join this shit in ok". Taken to mean `volcanism`, the branch of the astronomical line's window that is not in `main` and that the next steps on storms would otherwise write across. A trial join clashes in `CHANGELOG.md` and `docs/working-together.md` only. `ocean` clashes in five files of code and is not part of this.
+
+Done when: it builds; the world's tests, the app's tests and the self-test pass on fresh logs; a picture of a volcano has been looked at. `GENERATOR_VERSION` goes from 6 to 7 with it: the same seed gives another world.
+
+**Set aside the same hour, not done.** The join was made in the working copy and built, and then the owner said "huh wait": lava that flows and the rework of clouds are not there yet. Nothing of it was tested or pushed, and it was undone. One fault came of it: a lock file written for 0.39.0 went out with the next commit of research and the automatic build of that commit failed; it was put back in the commit after. `main` is at 0.38.0. The branch is joined when the owner says so.
+
+## Lightning that follows its causes (planned 25 December 2026, for 0.38.0)
+
+The owner asked for research into lightning (`docs/research/lightning.md`) and then: "implement". The files are the astronomical line's; its window is at work on volcanism, and what is touched is kept to the part of `falling.wgsl` below "Lightning", which that branch has not changed.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | A storm flashes only as far as its cloud holds the zone between freezing and forty below. The zone's foot is reckoned from the warmth at the camera and the broad height of the ground, at 6.5 degrees a kilometre; the cloud's top from how thick the weather map says it is, up to `WEATHER_TOP`. The chance of a flash goes with the depth of the zone inside the cloud | `falling.wgsl`: `ice_zone`, `strike` |
+| 2 | Three flashes in four stay in the cloud: a glow within it, no bolt, less light on the land. One in four goes to the ground | `strike`, `vs_bolt`, `vs_flash` |
+| 3 | A bolt starts at the base of the low sheet, lifted over high ground as the sheet is | `bolt_top` |
+| 4 | Twigs are lit by the first stroke only; later strokes light the trunk. One flash in five keeps a current flowing and stays lit for some tenths of a second | `strike`, `vs_bolt` |
+| 5 | Strength is spread as currents are: the middle one as now, most weaker, a few many times stronger; the strongest are one stroke alone | `strike` |
+| 6 | The bolt's light is white and takes its colour from the air it crosses to the eye, by `air_seen` | `vs_bolt` |
+| 7 | Added while building, at the owner's question whether the top of the bolt looks cut off (it did): the path begins 500 m inside the sheet, its uppermost part fades the deeper it lies in the cloud, and the glow sits where it comes out | `bolt_top`, `vs_bolt` |
+| 9 | Added while building, from pictures the owner showed of branching discharges: nine twigs to a bolt where four were, of unlike lengths, each bearing a lesser twig; every fork thinner and fainter than what bore it | `vs_bolt`: `twig_point`; `BOLT_CORNERS` |
+| 8 | Added while building, at the owner's word on clusters (`docs/research/lightning.md`, 4b): half of the ground flashes that have later strokes get a second foot up to some kilometres away, which the later strokes light; and a cell whose charging zone is deep under the hardest rain flashes twice as often | `strike`; 108 bolts drawn where 27 were (`render/src/planet.rs`, one line) |
+
+Not in it: a strike that seeks what stands highest (the drawing code knows no heights of ground or trees); fire; lightning as a cost on a tree's height in the land lab; nitrogen from rain. The last three change what evolves and are to be measured over seeds, each as its own step. Storms beyond the 27 cells around the camera (some 17 km) are not drawn, so far lightning reddened by the air will hardly be seen yet.
+
+Stand-ins: the cloud's top comes from the map's thickness, for want of a real one. The shares (one in four to the ground, one in five with a lasting current) are from general knowledge and were not looked up.
+
+Done when: the tests and the self-test pass on fresh logs, and a thunderstorm by night has been looked at.
+
+**Result (0.38.0).** Built, with rows 7 to 9 added on the way. The world's tests (97), the app's tests and the self-test pass on fresh logs. A thunderstorm by night on the plain was drawn at some hundred moments, four times over as the work went on, and the brightest pictures looked at:
+
+- Flashes in the cloud show as a soft light in it. The first try was a white disc a third of the sky wide; it was dimmed and capped.
+- A bolt comes out of a glow in the cloud with no upper end to be seen; before row 7 it ended in a clean cut in open sky.
+- A second foot stands beside some bolts, fainter, lit a moment later.
+- Twigs of unlike lengths, some with a lesser twig, thinner than what bears them.
+
+To see bolts at all in so few moments, the share that goes to the ground was set to all for the pictures and put back to one in four afterwards; the file was checked for it.
+
+Not checked, and what is not good yet:
+
+- Seen in still pictures only, never moving: the order of strokes, the flicker, twigs going dark after the first stroke and the lasting glow rest on the formulas.
+- Whether shallow rain now stays without lightning was not looked at: the thunderstorm that is asked for sets thick cloud and warm air.
+- The colour by the air could not show: nothing is drawn beyond some 17 km, and over that distance the air takes little.
+- The night sky under a storm is one even tone, so a bolt has no cloud to come out of but its own glow. That waits for clouds that build and darken (`docs/research/storms.md`).
+- Bolts still fall at random within their cell, and end at the height of the sea, so that over high land their feet are under the ground.
+- Four times the bolts are now reckoned for each picture (108 for 27). On the software renderer no difference was felt; on the owner's card it was not measured.
+
+## The lighting and astronomical lines joined into main (planned 24 December 2026, for 0.37.0)
+
+The owner: "get the lighting committed into main. do the same for astronomy."
+
+Found before starting: `astronomy` (at 2087a9e) holds all of `lighting-joined`, and took `main` in at 0.35.0, so the clash in `Shape::stem` that stopped the trial of this morning was settled on that side. One join brings both.
+
+| # | What |
+|---|---|
+| 1 | `astronomy` joined into `main`: shadows, sunbeams, mist, the mood of the Gloaming look, bark; rain, snow and lightning; the clearer belt of rubble; the follower moon to walk on |
+| 2 | The two lines that clash with 0.36.0 settled as `docs/working-together.md` says: `sun_counts` keeps the lamps in its third number and the clouds' lift in its fourth; the call of `weather_view` keeps the lift, and the `fall` line after it |
+| 3 | `volcanism` is not joined: it is another branch of the same window and the owner has not called it finished |
+
+Done when: it builds; the world's tests, the app's tests (with the two that the branch brings, for shadows and for leaving the planet) and the self-test pass on fresh logs; a picture has been looked at.
+
+Not checked by this: what shadows and mist cost on the owner's card. The lighting branch waited for those benchmarks.
+
+**Result (0.37.0).** Joined. Two files clashed, in three places, all foreseen: the fourth number of `sun_counts`, the call of `weather_view`, and the place where `broad_ground` and the astronomical line's new functions were both put; each side was kept whole. It built without a warning. The world's tests (97, eight of them new with the branch), the app's tests (with `a_moon_can_be_stood_on` and `mountains_throw_shadows_as_long_as_geometry_says`) and the self-test, which now also goes to a moon and back, pass on fresh logs. Pictures looked at: trunks throw shadows over the beach and rain falls there; tufts on the plain stand on their own shade; bark is on the trunks; the clouds of 0.36.0 are as they were.
+
+The owner, while it ran, on what to do if it is slow: "maybe not even switched off or lowered, just optimised". Taken as the rule: what the join costs is to be made cheaper, not left out.
+
+Not checked: speed on the owner's card, in any way. On the software renderer the picture of the plain took 102 s where it took 90 s before; that says little about a graphics card. The pictures of mist, sunbeams, snow, lightning and the Gloaming mood were not looked at by this line after the join; they rest on the tests and on what the two lines saw on their own branches. `volcanism` is not joined.
+
+## Clouds at a height that reads right (planned 24 December 2026, for 0.36.0)
+
+The owner: "distance from ground to the clouds still feels off, but i could be wrong. can you measure that?" Measured: the heights are true (1700, 3900 and 8800 m), but the low lumps are 4600 m across where a heap is about 1 km, and all heights are counted from the sea, while a tenth of the land stands above 2000 m. The owner then: "we do need this to make sense because else clouds hang too low", "i think you should work on it". The files are the astronomical line's; what is touched is listed for it in `docs/working-together.md`.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | Low lumps 1100 m across, middle 3200 m; the veil as it was | `clouds.wgsl`, `SHEETS` |
+| 2 | Sheets lifted by the broad height of the land under the camera (60 km of smoothing: a plateau, not a peak), squeezed under a top of 12 km so that they never cross: a sheet at height h rises by lift * (1 - h / 12 km). No lift from above 20 km upwards, fading out to 200 km | `clouds.wgsl`: `sheet_height`; one number in `sun_counts.w`; `WeatherView::lift` |
+| 3 | Shade on the ground looked up at the low sheet's height | `planet.wgsl`: `cloud_light` |
+
+Not in it: thickness for heaps; a top of the weather that comes from the world's gravity and warmth; a map of heights on the graphics card, without which the lift is that of the camera's place for the whole sky.
+
+Done when: all tests and the self-test pass on fresh logs, and a picture from the ground has been looked at.
+
+**Result (0.36.0).** Built as planned. The world's tests (89), the app's tests with the planet test, and the self-test pass on fresh logs. Pictures of the same place were taken before and after (a plain before a mountain, by day): after, the lumps are smaller, they draw together towards the horizon, and the sky reads as a layer well above the mountain.
+
+What it did not mend, and what was not checked:
+
+- The lumps are drawn out and smeared, not heaped. That is how the sheets were drawn before as well (each lump is bent along one slanting line), and it is part of what thickness would mend. Left to the astronomical line.
+- The picture after shows much more cloud than the one before. The share of sky covered is reckoned as it was; before, the masses were 23 km across and the camera stood under a gap, now they are 5.5 km and several are always in view. Not measured as a share of the sky.
+- The lift was not seen at work: no picture was taken on a plateau. That it is right there rests on the formula alone.
+- Seen on a software renderer only; what it costs on the owner's card was not measured. The number of looks at noise and at the map for each pixel is as before.
+- Trial joins with `astronomy` and `volcanism` were made and thrown away. The first form of the change clashed in four files; it was reworked until two lines clash, each of one line, named in `docs/working-together.md`. After the rework the program was built and the self-test run again; the tests were not, since what changed was where a number is set, not the number.
+
 ## What eating a thing does, kept unknown until it is eaten
 
 The owner on 24 December 2026: "give plants and mushrooms abstract
@@ -57,6 +189,234 @@ and what the lab has wrong. The plan that follows from it is stage F of
 | F4 | Colour and smell with their causes |
 
 Nothing of F1 to F4 is built in this entry.
+
+## What being small is good for
+
+The owner on 24 December 2026 asked what science says of why some plants
+stay short and some lean to giants, was given it, and said of bringing the
+small plants back: "ok go ahead then". Since 0.34.0 nothing under 0.4 m
+survives a run of the lab.
+
+What was found (sources given to the owner; the chief ones: Givnish 1982
+and 1988, Falster and Westoby 2003, Moles and others 2009, Falster and
+others 2017): height pays only against neighbours; each metre costs more
+than the last, because stem must grow faster than height; and the short
+live fast, taking ground that has lately been cleared before the tall
+arrive. A model with cleared ground, light shared by height and two such
+trades kept many kinds where light alone kept few.
+
+Written before building. Three brakes, of which the lab has none:
+
+| # | Brake | In the lab |
+|---|---|---|
+| 1 | **Height costs more than in proportion.** | A woody stem is paid for by its height to the power of 0.72: each metre cheaper than the last, which is the wrong way round. It becomes the power of 1.2, set so that a stem of 5 m costs what it did |
+| 2 | **Ground that has lately been cleared.** A step of the lab is ten thousand years. In that time every piece of ground is cleared many times over, by a fallen tree, a fire, a flood. So clearing is not an event in the lab: at any moment a share of every site stands open and is being taken again. A site gets that share as a number, through the door, a sixth everywhere until weather and ground say otherwise | `Site::open`; a kind earns partly in the closed stand, as now, and partly in the open share, in full light and with little crowding |
+| 3 | **A large body takes long to grow.** On open ground what counts is who is grown first. What a kind earns there is weighed by how soon it is grown: fully for what is a hand high, a third for what is a metre, a tenth for what is ten | In the open share only. In a closed stand, time does not tell |
+
+**Done when:** a test holds that a low plant earns more with open ground
+than without and a tall one less; at the end of runs low plants live
+beside trees; trees still arise; nothing leaps; the tests and the
+self-test pass. Measured: the heights alive at the end, before and after.
+
+### Result: 0.35.0
+
+Built as planned, with one change in how the second brake is reckoned and
+one fault of drawing mended that the owner saw while it was being built.
+
+- **A kind stands where it earns.** First a kind's earnings were mixed by
+  the shares of the two grounds. Measured, that kept the small out: a
+  plant that lives on cleared ground was charged for dying in the closed
+  stand, where it does not stand. Now a kind earns the better of the two,
+  and each ground is the more crowded the smaller its share of the site.
+- **Seen by the owner:** "where the leaves connect to the stem the base of
+  the leaf feels off, like it's much too wide where it joins the stem."
+  A spray bore leaves and side twigs from its very foot, so a small
+  plant's leaf sat on the ground as wide as it was. The foot of every twig
+  is bare now for a fifth of its length, and side twigs begin a third of
+  the way up: a spray joins its stem by a stalk.
+
+| Checked | Found |
+|---|---|
+| A low plant under trees earns more with cleared ground than without; the closed stand is the more crowded for it; on cleared ground what is a hand high counts ten times what stands ten metres | Held |
+| Nothing leaps; the same seed gives the same history; no picture cut off, none floating | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 89 in the world's crate and the program's passed; self-test finished |
+| The window at 360 million years | On one page: plants of 1 cm, 5 cm, 14 cm, 29 to 33 cm, 54 cm to 1 m, and trees of 3 and 3.4 m |
+
+Measured, five seeds, 400 million years, the heights alive at the end, by
+fifths from the least to the greatest:
+
+| | 0.34.0 | 0.35.0 |
+|---|---|---|
+| Least | 0.4 to 1.4 m | 1 cm in every seed |
+| A fifth of the kinds are under | 1.3 to 4 m | 2 to 7 cm |
+| Middle | 2 to 5 m | 14 to 30 cm, then 0.4 to 0.8 m |
+| Greatest | 8.5 to 12.7 m | 3.3 to 21 m |
+| Trees | in 5 of 5 | in 5 of 5, after 123 to 301 million years |
+| Kinds that are trees at the end | 26 to 55 of 60 | 2 to 7 of 60 |
+
+**Weak points.**
+
+- The balance has swung: most kinds are low now and few are trees. Which
+  is nearer to a real land is not known; a sixth of the ground open is a
+  made-up share.
+- **On cleared ground nothing shades anything.** Every height finds full
+  light there. In truth the open ground closes again and the later comers
+  overtop the first.
+- How soon a body is grown is weighed by the root of its height: a rule of
+  thumb.
+- A woody stem's cost now rises faster than its height; a soft stem's
+  already did. Neither exponent is from a source.
+- The name "bush" now stands on plants a centimetre high: whatever stands
+  and forks is grown by that routine. The name wants changing in the
+  window.
+- Seen on a software renderer only.
+
+## Soft plants that fork; a bush as a mass of leaf
+
+The owner on 24 December 2026, of 0.33.0: "this already looks WAY ...
+better"; "soft plants should be able to fork. 100%"; "bushes should be
+fixed too."
+
+Written before building.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **Forking needs only a plant that stands**, no longer wood. That is the order of the plant ladder: the first plants that stood, forked | `descent.rs`: what forking needs |
+| 2 | **One routine for whatever forks below a tree.** A plant that stands and forks is grown by the routine that was the bush's, soft or woody. Its stems are green where they are soft and take the colour of bark as they turn to wood, by degrees | `evolve.rs`: `read_off`; `flora.rs` |
+| 3 | **Within what a small plant may spend.** In the world a herb is 14 triangles. A herb that forks shows one fork, each piece a slim point of three triangles | `flora.rs`: the forking routine takes its budget from the storey |
+| 4 | **A bush as a mass of leaf.** The sprays of a plant that forks are made large enough to cover its crown, and the picture of a spray is drawn for that size: so a card shows a bough full of twigs, not a sprig. Leaves start lower on the twig, so that the twig stands in its leaves | `read_off`: the spray's size; `flora.rs`: where leaves sit |
+
+**Done when:** soft plants in the lab fork and are drawn forking; a herb
+that forks stays within 14 triangles, a bush within 84; every leaf still
+sits on a twig; bushes in the window are full; nothing leaps; the tests
+and the self-test pass.
+
+### Result: 0.34.0
+
+Built as planned, with two changes made on looking at the first picture.
+
+| # | What | How |
+|---|---|---|
+| 1 | Forking needs only a plant that stands | It comes to soft lines long before wood now |
+| 2 | One routine for whatever forks below a tree | A plant that stands and forks is grown as stems that fork, soft or woody. Its stems go from green to the colour of bark as they turn to wood |
+| 3 | A herb that forks stays a herb's handful | Every piece of a slim stem is a point of three triangles; a herb shows one fork and at most two stems |
+| 4 | A bush as a mass of leaf | A bush's sprays are a third of its height or more, and the picture is drawn for that size: a bough of up to nineteen twigs with leaves all along. Leaves sit low on the twig |
+| 5 | **Changed on looking:** soft stems were fat again | The formula of 0.32.0 took a green stem to be as soft as flesh held taut by sap, and with the margin that made a soft plant a metre tall need a stem 6.5 cm thick. A green stem has fibres: it is now taken at a fifth of the stiffness of wood, not a thirtieth. Round values, not looked up |
+| 6 | **Changed on measuring:** what a fork adds | A tenth more leaf and a tenth more stem for each fork (it was a fifth and a seventh). At the first figures small plants vanished under what forked |
+
+| Checked | Found |
+|---|---|
+| A herb of 1 to 7 stems forking 0 to 3 times, near and far | Never over 14 triangles; every last twig bears a leaf |
+| A bush likewise | Never over 84 |
+| Every leaf on its twig; nothing leaps; no picture cut off; none floating | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 88 in the world's crate and the program's passed; self-test finished |
+| The window at 220 million years | Soft plants and bushes that fork, slim green stems, leaves massed at the twigs, a herb of 25 cm with one fork |
+
+Measured, five seeds, 400 million years: trees in 5 of 5 after 125 to 232
+million years; tallest ever 11 to 14 m. Stems from 7 to 64 times as tall
+as thick. At the end 40 to 54 of 60 kinds fork three times.
+
+**Weak points.**
+
+- **The small have gone.** At the end of these runs the lowest plant
+  alive stands 0.4 to 1.4 m; nothing is a herb, where before a fifth of
+  the kinds stood under half a metre. Every line forks now, every forking
+  plant is grown as a bush, and for a soft plant height costs next to
+  nothing. Nothing in the lab gives a small plant a living of its own: no
+  gaps where a tree has fallen, no seasons, no time that a large body
+  takes to grow. This is the largest fault of the lab's balance and is
+  written into the plan as its own piece of work.
+- In four seeds of five most kinds at the end are trees.
+- What a body holds in leaf still comes from a table by the name of its
+  build. A soft herb that comes to forking is named a bush and takes a
+  bush's leaf at a stroke: a border, and part of why the small go.
+- Forking still goes to its most in nearly every line.
+- Only below a tree: a tree keeps its own routine for boughs.
+- Stiffness of stems: round values.
+- Seen on a software renderer only.
+
+## Stems that fork; leaves that fit their card; no colour or thickness that drifts for nothing
+
+The owner on 24 December 2026, with pictures of the lab in 0.31.0 run to
+400 and to 1,100 million years: "i'm noticing basically no plants generate
+branches off the trunk / stem?"; "tou-naes looks nonsensical. i'm seeing
+leaves elsewhere that render as squares. that should not be allowed."
+
+Written before building. All four faults are real.
+
+| # | Fault | Cause | What changes |
+|---|---|---|---|
+| 1 | **Leaves as squares** | A leaf is drawn at its true size against its card. Where the leaf is larger than the card, the card shows a piece cut out of one leaf: a square. Nothing forbade it | A spray is drawn whole and then fitted into its card with a margin, never cut. The card is made as large as the leaf it must show. A test fails on any picture with anything on its border but the twig's foot |
+| 2 | **Brown leaves** | A leaf's tint moved a little, each colour by itself, at every change, with no cost and no use. After hundreds of millions of years it had wandered to the colour of bark | The tint no longer moves. A leaf's colour is from where the plant is at home, as it was meant. Colour as numbers that follow the light is stage 6 of the plan |
+| 3 | **Fat stems on small plants** | A woody stem is paid for by its bulk; a soft one only by its height. So the thickness of a soft stem cost nothing and drifted | A stem is paid for by its bulk, soft or woody |
+| 4 | **No branches below a tree** | Only the routine for trees (woody, over three metres) grows boughs. A bush is a fan of bare stems from one foot. "Forking" is an invention that draws nothing below a tree | **Forking as numbers**: how many times a stem forks on its way up, and how evenly (two equal arms, or one that leads and a side twig). Drawn on bushes of any height, the arms thinner so that together they are as thick as what bears them; leaves on the last twigs. Its use: more twigs bear more leaf. Its cost: more stem |
+
+Not in this step: forking on a stem that bears one crown of leaves, and on
+soft plants; the tree's routine joined to this one (a tree is forking in
+which one arm always leads); the one grower for all plants. Those are
+stage 5 of the plan, of which this is the first piece.
+
+**Done when:** no leaf picture touches the border of its card, at any size
+and for any leaf the lab can come to; leaves in the lab are green; a bush
+with forking shows it, within its budget of triangles, with every leaf on
+a twig; the tests and the self-test pass; and the window has been looked
+at.
+
+### Result: 0.33.0
+
+Built as planned, and more, because the owner asked for more while it was
+being built: "please look into avoiding the issue that exists currently
+where a trunk has a flat top, that's not nature"; "look into giving leaves
+more density too, right now they're not impressive at all"; "like how are
+most of these supposed to form canopies?"
+
+| # | What | How |
+|---|---|---|
+| 1 | **No leaf is cut off into a square** | A spray is drawn whole on a sheet five times its card and then fitted into the card with a margin, the twig's foot at the middle of the lower edge. Made smaller where it must be, never larger. The card is made at least a quarter longer than the leaf |
+| 2 | **Leaves are green** | The tint no longer moves by itself |
+| 3 | **Soft stems are paid for by their bulk**, as woody ones were | Stems in the lab now run from 4 to 112 times as tall as thick; before, soft ones drifted stout |
+| 4 | **Stems fork** | Two numbers a line inherits: how many times a stem forks, and how alike the two arms are. A bush draws them: each arm thinner, so that the two together are as thick through as what bears them; leaves on the last twigs, a second leaf set across the first where the triangles allow. Use: each fork bears a fifth more leaf. Cost: a seventh more stem |
+| 5 | **Nothing ends flat** | The last twig of a bush ends in a point; so do the single stem under a crown of leaves, and canes |
+| 6 | **Sprays are full** | A twig bears leaves all the way along: what a line inherits is how closely its leaves are set, no longer how many there are. And a spray bears as many twigs as its leaves need to fill it: one where a leaf is a third as long as the spray, up to nineteen where leaves are small. The lab reckons with the same number of leaves that the picture shows, and twigs are paid for |
+
+| Checked | Found |
+|---|---|
+| No picture cut off at its card | 4,320 pictures, of leaves that had wandered for up to 3,000 changes, on sprays from a tenth of the leaf's length to four times: nothing on any edge but the twig's foot; the fullest fills 0.66 of its card |
+| No pixel floats free | 3,240 pictures |
+| A bush of 1 to 7 stems forking 0 to 3 times, four shapes each, near and far | Never over 84 triangles; every last twig bears a leaf; every leaf's foot within a hundredth of its twig's line |
+| The world's 69 kinds | All within their budgets; the 13 bushes now have pointed stems and more leaves for fewer triangles |
+| Nothing leaps, forks and evenness included | Held |
+| All tests, the checker, the windowed self-test, on fresh logs | 88 in the world's crate and the program's passed; self-test finished |
+| The window at 360 million years | Forked trees with full green crowns, bushes that fork with leaves at their twigs' ends, no squares, no flat ends |
+
+Measured, five seeds, 400 million years: trees in 5 of 5, after 161 to 312
+million years; tallest ever 8 to 22 m (before: 6 to 18). At the end 18 to
+55 of 60 kinds fork three times and none to 38 not at all.
+
+**Changed besides.** Forking comes to a parting line three and a half
+times as often as it did (it was among the rarest of the things a line can
+come to, and most bushes never had it). It still needs a woody stem first,
+which is wrong by the plant ladder: the first plants that stood, forked,
+long before wood. It stays so in this step only because soft plants cannot
+yet be drawn forking.
+
+**Weak points.**
+
+- **Forking is all or nothing in practice.** Once a line has it, it goes
+  to three forks, the most allowed, because a fork pays more than it
+  costs. Both figures are rules of thumb.
+- **Only bushes draw it.** A tree keeps its own routine for boughs; soft
+  plants, a single stem under a crown, and canes do not fork. So a bush
+  that grows past three metres still changes its look at a stroke.
+- **How alike the arms are** has no cost or use yet. It shapes the plant
+  and drifts.
+- In two seeds of five nearly every kind at the end is a tree.
+- A low bush counts as a herb in the world and may spend 14 triangles
+  there, not 84. The lab does not hold it to that.
+- The trunk of a tree, and boughs, may still end flat: not looked at.
+- Leaves on bushes are still few cards. Fuller, but a bush is not yet a
+  mass of leaf.
+- Seen on a software renderer only.
 
 ## The strand: the way from the sea onto the land, begun
 
@@ -1401,6 +1761,25 @@ Asked on 23 December 2026: "is it time to move to geology?", then "get on with w
 **Not checked:** cells at the eight corners of the cube one by one (the tests pass over them with all others); areas of cells are taken as equal, which they are only nearly.
 
 
+## Branch `lighting-joined`: the lighting line on top of 0.24.0, to be measured before it enters `main`
+
+Asked on 23 December 2026 ("start on step 2"): join the `lighting` branch onto the new `main` in a branch of its own, so that it can be benchmarked with shadows on and off.
+
+**Joined:** `main` at 0.24.0 (which holds the astronomical line and plants in two passes) with `lighting` at its handover.
+
+**Where they met, and what was decided**
+
+- Both lines had taken the last group of bindings a pipeline may have: one for the ground's tables, one for the shade maps. The tables now ride in the shade group (binding 6); `Shade::new` is handed their buffer.
+- The astronomical line builds its pipelines in `Pipelines`, rebuilt for each way of drawing; the lighting line needs the same shader for its maps and its mist. The shader's text and the corner layouts are now functions of their own (`shader_module`, `ground_buffers`, `plant_buffers`) that both use. The lighting line's three shader files are part of that text.
+- The numbers handed to the shader follow the lighting line's order (wind after the clock, sixteen rows of look, the small lamps).
+- Plants keep two passes in the picture. The lighting line's own passes, which draw plants as the light sees them, are untouched.
+- `fs_plant` reads its row of the table as the astronomical line asks (`// Reads: layers.`), rounded as the lighting line found necessary.
+- The benchmark's list of costs has ten lines: the lighting line's three (shadows, hollows, mist) and "Without plants".
+
+**Checks:** fmt, clippy, all tests of the workspace with a graphics card required, among them the lighting line's test of mountain shadows and the astronomical line's of its ways of drawing; the windowed self-test.
+
+**Not checked:** any picture. That the join draws what either line drew alone is unseen; the tests say only that it draws, and that mountain shadows are as long as geometry says. Speed: unknown, and the reason for this branch.
+
 ## 0.25.0: ground that rolls
 
 Noted on 23 December 2026: "mountains aside the ground seems frighteningly flat in most places". Cause, as written under 0.22.0: nothing carves the land between 100 m and 10 km. Method looked up under 0.23.0 (`docs/research/ground.md`): a noise that makes gullies down the slope of the land, each point by itself.
@@ -1492,6 +1871,44 @@ Left for after the next benchmark: fewer calls to the card (suspected cause of D
 
 **Not checked:** what it gains. The build machine draws without a graphics card, where the saving does not show. Wanted: the benchmark on the development PC, under both Vulkan and Direct3D 12.
 
+## Light, shadows and bark (branch `lighting`)
+
+Asked for on 23 December 2026: the light is "extremely bland"; at least the standard of 2020, not purely realistic, "something between horror and whimsy", with shadows; then bark to suit each kind of tree; then "Gloaming, 100%" on seeing it through Crunch. Plan and reading: `docs/research/light-and-mood.md`, `docs/research/bark.md`.
+
+**Built**
+
+- **A new look, "Gloaming"**, now the look of both Crunch and the soft style. Brightness still follows the physics of the air; its hue is chosen for day, dusk and night. Violet shade, warm sun and moon, large stars, clouds of light between them, a coloured rim on soft shadows, colours that turn blue in the dark. The other looks keep their colours.
+- **Shadows of plants**: depth maps from the sun or moon, near and far. They sway with the plants. Leaves let flecks of sun through. Crisp at the foot, soft further off.
+- **Shadows of land**: six height maps made from the ground that is loaded, and a walk towards the light for each pixel.
+- **Hollows**: less sky light in valleys, under trees and in corners.
+- **Ground mist and shafts of light**, by day and by moonlight.
+- **Plants that glow** light what is near them: the caps of the fungal forest, at night.
+- **Bark**: three pictures drawn by rule, and a row for each kind of tree.
+- Low plants, which are many and hide one another, read their shade with 9 looks at the maps where a tree takes some 45.
+- `--light-study <folder>` draws the same places at four hours; `--only` and `--style` choose among them.
+- Settings `[light] shadows`, `hollows`, `mist`; 0 turns each off. Each is a line of its own in the benchmark's cost list.
+
+**Tested**
+
+- The greatest mountain of seed 1, seen from above with a low sun, against plain geometry: 819 of 824 places are lit or shaded as they should be.
+- Shadows do not crawl when the viewer walks; sun and moon take over from each other without a jump; the pictures of bark have no seam and share one tone.
+
+**Found on the way and fixed:** plants read the wrong row of the ground table on scattered pixels, because a whole number was blended between corners and came out a hair too small. Moss was in square blocks; it now grows in ragged patches.
+
+**Weak, seen on pictures**
+
+- Deep oak wood is still very dark at noon.
+- Low plants under 0.7 m throw no shadow, and beyond 34 m only trees and tall bushes do.
+- Painted forests, further off than plants are drawn, throw none.
+- Mist does not follow the weather yet.
+
+**Not checked**
+
+- **The cost on the development PC.** Only a software renderer was at hand. The aim is 4 ms; the frame did not fit its time before this either.
+- Motion: swaying shadows, drifting mist, and the change from sun to moon are unseen.
+- Direct3D 12.
+- The bark of redwood, elm, alder, mangrove, wild service tree, poinciana, swamp cypress and tree fern one by one.
+- Seeds other than 1.
 
 ## 0.23.1: what the plants cost
 

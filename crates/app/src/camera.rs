@@ -164,7 +164,9 @@ impl Camera {
         self.pos = self.pos.offset(step);
 
         if self.grounded && input.up > 0.0 {
-            self.vertical = (gravity * 2.4).sqrt(); // jumps 1.2 m high
+            // The same legs everywhere: 1.2 m high on Earth, and the higher the
+            // less one weighs.
+            self.vertical = tc_worldgen::gravity::leap();
             self.grounded = false;
         }
         self.vertical -= gravity * dt;
@@ -376,7 +378,7 @@ mod tests {
         // A 98 m fall takes about four and a half seconds.
         let mut seconds = 0.0;
         while !c.grounded {
-            c.walk(&Input::default(), 0.01, 9.81, place);
+            c.walk(&Input::default(), 0.01, tc_worldgen::gravity::EARTH, place);
             seconds += 0.01;
         }
         assert!((4.2..4.8).contains(&seconds), "{seconds}");
@@ -386,7 +388,7 @@ mod tests {
             ..Default::default()
         };
         for _ in 0..6000 {
-            c.walk(&input, 0.01, 9.81, place);
+            c.walk(&input, 0.01, tc_worldgen::gravity::EARTH, place);
             assert!(
                 (place(c.pos).height - EYE_HEIGHT).abs() < 1e-3,
                 "left the ground"
@@ -419,7 +421,7 @@ mod tests {
         };
         let mut last = f.local(c.pos).z;
         for _ in 0..60 * 60 {
-            c.walk(&ahead, 1.0 / 60.0, 9.81, place);
+            c.walk(&ahead, 1.0 / 60.0, tc_worldgen::gravity::EARTH, place);
             let now = f.local(c.pos).z;
             assert!((now - last).abs() < 0.8, "a jump from {last} to {now}");
             last = now;
@@ -433,14 +435,14 @@ mod tests {
             ..Default::default()
         };
         for _ in 0..60 * 30 {
-            c.walk(&rise, 1.0 / 60.0, 9.81, place);
+            c.walk(&rise, 1.0 / 60.0, tc_worldgen::gravity::EARTH, place);
         }
         let high = f.local(c.pos).z;
         assert!((0.0..0.3).contains(&high), "{high}");
         // And back to the beach.
         c.heading = -c.heading;
         for _ in 0..60 * 120 {
-            c.walk(&ahead, 1.0 / 60.0, 9.81, place);
+            c.walk(&ahead, 1.0 / 60.0, tc_worldgen::gravity::EARTH, place);
         }
         let at = f.local(c.pos);
         assert!((at.z - (EYE_HEIGHT - 0.1 * at.y)).abs() < 0.05, "{at}");

@@ -203,7 +203,7 @@ mod tests {
             seed,
             radius: 6_371_000.0,
             count: None,
-            gravity: 9.81,
+            gravity: crate::gravity::EARTH,
             ocean: 0.6,
             hot_spots: 8,
         })

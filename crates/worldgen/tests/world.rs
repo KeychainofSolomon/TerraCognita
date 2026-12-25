@@ -6,7 +6,7 @@ use tc_worldgen::{PATCH_CELLS, PatchData, PatchId, Planet};
 
 /// One world for all tests: making one takes seconds.
 static EARTH: std::sync::LazyLock<Planet> =
-    std::sync::LazyLock::new(|| Planet::new(1, 6_371_000.0, 0.0, 9.81));
+    std::sync::LazyLock::new(|| Planet::new(1, 6_371_000.0, 0.0, tc_worldgen::gravity::EARTH));
 
 fn checksum(p: &PatchData) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
@@ -72,7 +72,7 @@ fn order_and_threads_do_not_matter() {
         forward,
         threaded.into_iter().map(|(_, c)| c).collect::<Vec<_>>()
     );
-    let other = Planet::new(2, 6_371_000.0, 0.0, 9.81);
+    let other = Planet::new(2, 6_371_000.0, 0.0, tc_worldgen::gravity::EARTH);
     assert_ne!(
         forward[0],
         checksum(&PatchData::generate(&other, ids[0])),

@@ -828,7 +828,7 @@ mod tests {
     /// what one answer costs.
     #[test]
     fn on_a_real_planet() {
-        let planet = crate::terrain::Planet::new(1, R, 0.0, 9.81);
+        let planet = crate::terrain::Planet::new(1, R, 0.0, crate::gravity::EARTH);
         let is_land = |up: DVec3| planet.height(up, 20_000.0).value > 0.0;
         let began = std::time::Instant::now();
         let (mut sea, mut warm, mut cold) = (0, 0, 0);
@@ -1004,7 +1004,7 @@ mod tests {
     /// and cold where they should be.
     #[test]
     fn a_planets_table_is_made_once_and_read() {
-        let planet = crate::terrain::Planet::new(1, R, 0.0, 9.81);
+        let planet = crate::terrain::Planet::new(1, R, 0.0, crate::gravity::EARTH);
         let began = std::time::Instant::now();
         let table = Table::of(&planet);
         let made = began.elapsed().as_secs_f64();

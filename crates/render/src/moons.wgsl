@@ -30,30 +30,49 @@ fn moon_detail(p: vec3f, pixel: f32) -> f32 {
     return sum + 0.5;
 }
 
-// Craters of about one size. xyz: how the ground leans, w: bright (above 0)
-// where rock was thrown out, dark (below) on the floors.
-fn craters(p: vec3f, per_radius: f32, seed: f32, pixel: f32) -> vec4f {
-    let keep = 1.0 - smoothstep(0.12, 0.35, pixel * per_radius);
+// Three numbers from 0 to 1 that belong to a cell. Reckoned in whole numbers,
+// so that every card and `whole3` in moonland.rs find the same.
+fn whole3(cell: vec3i, salt: u32) -> vec3f {
+    let c = vec3u(cell);
+    var h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u) ^ (c.z * 0xcb1ab31fu) ^ (salt * 0x9e3779b9u);
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12u)) * 0x297a2d39u;
+    h ^= h >> 15u;
+    let more = ((h ^ (h >> 7u)) * 0x5bd1e995u) >> 16u;
+    return vec3f(f32(h & 0xffffu), f32(h >> 16u), f32(more)) / 65535.0;
+}
+
+// Craters of one size, the same ones as in moonland.rs: `size` counts its list.
+// xyz: how the ground leans, w: bright (above 0) where rock was thrown out,
+// dark (below) on the floors.
+fn craters(p: vec3f, cells: f32, size: u32, seed: f32, pixel: f32) -> vec4f {
+    let keep = 1.0 - smoothstep(0.12, 0.35, pixel * cells);
     if (keep <= 0.0) { return vec4f(0.0); }
-    let q = p * per_radius;
-    let base = floor(q - 0.5);
+    let salt = u32(round(seed * 10.0)) + size * 1009u;
+    let q = p * cells;
+    let base = vec3i(floor(q));
     var lean = vec3f(0.0);
     var tone = 0.0;
-    for (var c = 0u; c < 8u; c++) {
-        let cell = base + vec3f(f32(c & 1u), f32((c >> 1u) & 1u), f32(c >> 2u));
-        let r = random3(cell + 300.0 + seed);
-        let size = 0.07 + 0.33 * r.x * r.x * r.x;
-        // The middle of a crater lies on the ground, not in the rock below.
-        let middle = normalize(cell + 0.5 + (r - 0.5) * 0.5) * per_radius;
-        let off = q - middle;
-        let away = length(off) / size;
+    for (var i = 0; i < 27; i++) {
+        let cell = base + vec3i(i % 3, (i / 3) % 3, i / 9) - 1;
+        let middle = vec3f(cell) + 0.5;
+        let near = middle - q;
+        if (dot(near, near) > 2.83 || abs(length(middle) - cells) > 0.94) { continue; }
+        let at = middle + (whole3(cell, salt) - 0.5) * 0.5;
+        let far = length(at);
+        if (abs(far - cells) > 0.5) { continue; }
+        let r = whole3(cell, salt + 77u);
+        let wide = 0.06 + 0.31 * r.x * r.x * r.x;
+        let off = q - at * (cells / far);
+        let away = length(off) / wide;
         if (away > 2.0) { continue; }
+        let worn = 0.35 + 0.65 * r.y * r.y;
         // A bowl inside, a raised rim, and a slope that runs out.
         let slope = away * (1.0 - smoothstep(0.80, 1.0, away))
             - 0.9 * smoothstep(0.88, 1.05, away) * (1.0 - smoothstep(1.05, 1.7, away));
-        lean -= normalize(off + vec3f(1.0e-5)) * slope;
-        let young = step(0.80, r.z);
-        tone += young * 0.6 * (1.0 - smoothstep(0.7, 1.9, away)) - 0.16 * (1.0 - smoothstep(0.6, 1.0, away));
+        lean -= normalize(off + vec3f(1.0e-5)) * slope * worn;
+        let young = step(0.88, r.y);
+        tone += young * 0.55 * (1.0 - smoothstep(0.7, 1.9, away)) - 0.16 * worn * (1.0 - smoothstep(0.6, 1.0, away));
     }
     return vec4f(lean, tone) * keep;
 }
@@ -94,10 +113,11 @@ fn moon_ground(m: Moon, p: vec3f, pixel: f32) -> MoonGround {
     if (old > 0.0) {
         // Ice flows, and heals; it keeps fewer craters than dust.
         let kept = old * (1.0 - 0.7 * m.az.w);
-        let large = craters(p, 3.0, seed, pixel);
-        let small = craters(p, 8.0, seed + 5.0, pixel);
-        out.tilt = (large.xyz * (1.0 - 0.5 * plains) + small.xyz * 0.7) * 0.55 * kept;
-        bare *= max(1.0 + (large.w + small.w * 0.8) * kept, 0.4);
+        let large = craters(p, 3.0, 0u, seed, pixel);
+        let small = craters(p, 8.0, 1u, seed, pixel);
+        let least = craters(p, 20.0, 2u, seed, pixel);
+        out.tilt = (large.xyz * (1.0 - 0.5 * plains) + small.xyz * 0.8 + least.xyz * 0.8) * 0.55 * kept;
+        bare *= max(1.0 + (large.w + small.w * 0.8 + least.w * 0.7) * kept, 0.4);
     }
 
     // Under air: forests near the water, scrub further off, sand and rock in
@@ -172,12 +192,12 @@ fn moon_ground(m: Moon, p: vec3f, pixel: f32) -> MoonGround {
 // Light that the sun still sends to a place near a moon, past the planet:
 // x for white light, y for the red that the planet's air bends into its shadow.
 fn planet_shadow(at: vec3f) -> vec2f {
-    let from_planet = at - g.center.xyz;
+    let from_planet = at - g.home.xyz;
     let behind = -dot(from_planet, g.sun.xyz);
     if (behind <= 0.0) { return vec2f(1.0, 0.0); }
     let beside = length(from_planet + g.sun.xyz * behind);
     let soft = behind * g.sun.w / g.moon_count.y;
-    let light = smoothstep(g.center.w - soft, g.center.w + soft, beside);
+    let light = smoothstep(g.home.w - soft, g.home.w + soft, beside);
     return vec2f(light, 1.0 - light);
 }
 
@@ -224,7 +244,7 @@ fn moon_seen(m: Moon, seen: vec3f, seen_pixel: f32) -> vec4f {
         let thick = smoothstep(0.02, 0.15, air);
         let lit = mix(dusty, sun_up, thick);
         // The night side is faintly lit by the planet.
-        let to_planet = normalize(g.center.xyz - m.at.xyz);
+        let to_planet = normalize(g.home.xyz - m.at.xyz);
         let planet_shine = vec3f(0.030, 0.042, 0.060) * max(dot(n, to_planet), 0.0) + vec3f(0.008, 0.010, 0.013);
         color = ground.color * (sunlight * lit + planet_shine) + ground.glow;
         // Its own air: thicker the more slanted the look through it. Haze is lit
@@ -277,14 +297,86 @@ fn moon_seen(m: Moon, seen: vec3f, seen_pixel: f32) -> vec4f {
     return vec4f(color, cover);
 }
 
+// The planet, seen from a moon: its portrait, painted by its own world and hung
+// where it stands.
+fn home_seen(seen: vec3f) -> vec4f {
+    if (g.home_x.w <= 0.0) { return vec4f(0.0); }
+    let middle = normalize(g.home.xyz);
+    let forward = dot(seen, middle);
+    if (forward <= 0.0) { return vec4f(0.0); }
+    let off = (seen - middle * forward) / g.moon_count.y;
+    let at = vec2f(dot(off, g.home_x.xyz), -dot(off, g.home_y.xyz)) / forward;
+    let r = length(at);
+    if (r > 1.0) { return vec4f(0.0); }
+    let color = textureSampleLevel(portrait, weather_look, at * 0.5 + 0.5, 0.0).rgb;
+    // The portrait shows a tenth more than the planet: a strip for its air.
+    let air = 1.0 - smoothstep(0.925, 0.975, r);
+    return vec4f(color * 1.35 * air, 1.0 - smoothstep(0.905, 0.930, r));
+}
+
+// The ground of a moon we stand on. What it is made of is told by the same
+// `moon_ground` that paints its face in the planet's sky.
+fn moon_land(in: Ground, up: vec3f, to_eye: vec3f, distance: f32) -> vec3f {
+    var m: Moon;
+    m.ax = vec4f(0.0, 0.0, 0.0, g.body_more.x);
+    m.ay = vec4f(0.0, 0.0, 0.0, g.body_more.y);
+    m.az = vec4f(0.0, 0.0, 0.0, g.body_more.z);
+    m.more = vec4f(g.body_more.w, g.body.y, 1.0, 0.0);
+    let footprint = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
+    var ground = moon_ground(m, up, max(footprint / g.body.z, 1.0e-6)).color;
+    // Underfoot: dust in soft patches, finer the nearer one looks, and stones.
+    var grain = 0.0;
+    var size = 0.03125;
+    for (var i = 0; i < 5; i++) {
+        let shows = 1.0 - smoothstep(0.20, 0.8, footprint * size);
+        grain += (ground_blotches(in.still + f32(i) * 19.0, size) - 0.5) * shows * (0.16 + 0.06 * f32(i));
+        size *= 4.0;
+    }
+    ground *= 1.0 + grain;
+    // Stones: a pale side to the sun, a dark one away from it.
+    for (var i = 0; i < 2; i++) {
+        let per_metre = select(8.0, 2.0, i == 1);
+        let near = 1.0 - smoothstep(0.25, 0.8, footprint * per_metre);
+        if (near <= 0.0) { continue; }
+        let place = (g.anchor.xyz + in.still) * per_metre;
+        let cell = floor(place);
+        let r = random3(cell + 31.0 + f32(i) * 57.0);
+        let off = place - cell - 0.5;
+        let wide = 0.18 + 0.30 * r.y;
+        if (r.x > select(0.955, 0.985, i == 1) && length(off) < wide) {
+            ground *= 1.0 + near * clamp(dot(off / wide, g.sun.xyz) * 1.1 - 0.15, -0.75, 0.75);
+        }
+    }
+    let n = normalize(in.normal);
+    let sun = g.sun.xyz;
+    let shadow = planet_shadow(in.rel);
+    // Without air there is no dusk: a place is in the sun, or it is not.
+    let risen = smoothstep(-0.004, 0.012, dot(up, sun));
+    let sun_up = max(dot(n, sun), 0.0) * risen;
+    let slant = max(dot(n, to_eye), 0.0);
+    // Dust throws light back the way it came.
+    let dusty = sun_up * 1.5 / (sun_up + slant + 0.10);
+    var lamps: SeaLight;
+    lamps.sun = (vec3f(2.3, 2.2, 2.0) * shadow.x + vec3f(0.30, 0.055, 0.02) * shadow.y) * dusty;
+    // The planet's light, blue and soft, and the stars'.
+    lamps.moon = vec3f(0.060, 0.082, 0.115) * g.moon.w * max(dot(n, g.moon.xyz), 0.0);
+    // A little of the lit ground's light falls into its shadows.
+    lamps.base = vec3f(0.020, 0.019, 0.018) * risen * shadow.x + vec3f(0.006, 0.007, 0.010);
+    // Crater walls and hills stand in the way of all three. See shade.wgsl.
+    let light = shaded(lamps, in.rel, in.height, n, false, false);
+    return ground * (light.sun + light.moon + light.base);
+}
+
 // All moons along a line of sight, the nearer ones in front.
 fn moons_seen(dir: vec3f, pixel: f32) -> vec4f {
     var out = vec4f(0.0);
     var nearest = 0.0;
-    for (var i = 0u; i < u32(g.moon_count.x); i++) {
-        let one = moon_seen(g.moons[i], dir, pixel);
+    let count = u32(g.moon_count.x);
+    for (var i = 0u; i <= count; i++) {
+        var one: vec4f;
+        if (i == count) { one = home_seen(dir); } else { one = moon_seen(g.moons[i], dir, pixel); }
         if (one.a <= 0.0 && one.g <= 0.0) { continue; }
-        let far = length(g.moons[i].at.xyz);
+        let far = select(length(g.moons[min(i, 3u)].at.xyz), length(g.home.xyz), i == count);
         if (far < nearest || nearest == 0.0) {
             out = one + out * (1.0 - one.a);
             nearest = far;
@@ -311,37 +403,49 @@ fn sun_share(p: vec3f) -> f32 {
     return share;
 }
 
-// The last of the rubble from the old moon: a ring of dust and rocks along the
+// The last of the rubble from the old moon: a belt of dust and rocks along the
 // path of the greatest. One description at two scales: a glow from far, and
 // single points of light.
 fn debris(dir: vec3f, pixel: f32) -> vec3f {
     let axis = g.ring.xyz;
     let height = dot(dir, axis);
-    if (abs(height) > 0.20) { return vec3f(0.0); }
+    if (abs(height) > 0.16) { return vec3f(0.0); }
     let lat = asin(height);
     let start = normalize(cross(axis, vec3f(0.31, 0.02, 0.95)));
     let lon = atan2(dot(dir, cross(axis, start)), dot(dir, start));
     let round = vec3f(cos(lon), sin(lon), 0.0);
-    // Ancient, so spread evenly, but for some clumps.
-    let clumps = 0.55 + 0.9 * blotches(round * 5.0 + 3.0) * blotches(round * 13.0);
-    let dust = exp(-pow(lat / 0.045, 2.0)) * clumps;
+    // Ancient, so spread all the way around, but torn into clumps and streaks.
+    let clumps = 0.35 + 1.3 * blotches(round * 5.0 + 3.0) * (0.35 + 1.3 * blotches(round * 17.0 + 8.0));
+    // Three lanes with darker gaps, each a little out of line with the others.
+    var dust = 0.0;
+    for (var k = 0; k < 3; k++) {
+        let lane = array<vec3f, 3>(vec3f(-0.030, 0.011, 0.55), vec3f(0.001, 0.016, 1.0), vec3f(0.034, 0.008, 0.45))[k];
+        let bent = lane.x + 0.006 * sin(lon * 2.0 + f32(k) * 2.1);
+        let grain = 0.55 + 0.9 * blotches(vec3f(round.xy * 22.0, lat * 260.0) + f32(k) * 13.0);
+        dust += exp(-pow((lat - bent) / lane.y, 2.0)) * lane.z * grain;
+    }
+    dust *= clumps;
+    let haze = exp(-pow(lat / 0.055, 2.0)) * clumps;
     // Dust shines most when lit from behind.
     let lit = 0.45 + 0.55 * (0.5 + 0.5 * dot(dir, g.sun.xyz));
-    var c = vec3f(0.30, 0.27, 0.23) * dust * 0.010 * lit;
-    // Rocks: three rings. Those nearer the planet circle faster (Kepler).
-    let cells = vec2f(900.0, 1.0 / 0.007);
-    for (var s = 0; s < 3; s++) {
-        let pace = array<f32, 3>(1.17, 1.0, 0.84)[s];
+    var c = vec3f(0.30, 0.26, 0.21) * (dust * 0.050 + haze * 0.012) * lit;
+    // Rocks, fine and coarse. Those nearer the planet circle faster (Kepler).
+    for (var s = 0; s < 4; s++) {
+        let coarse = s == 3;
+        let cells = select(vec2f(1100.0, 170.0), vec2f(260.0, 42.0), coarse);
+        let pace = array<f32, 4>(1.17, 1.0, 0.84, 1.0)[s];
         let around = fract((lon - pace * g.ring.w) / 6.2831853 + 1.0) * cells.x;
         let uv = vec2f(around, lat * cells.y + 64.0);
         let cell = floor(uv);
         let r = random3(vec3f(cell, f32(s) * 17.0 + 3.0));
-        if (r.x > 0.018) { continue; }
-        let off = (uv - cell - (0.2 + 0.6 * r.yz)) / cells * vec2f(6.2831853 * cos(lat), 1.0);
-        let size = clamp(0.0004, pixel * 0.35, pixel * 1.6);
+        if (r.x > select(0.045, 0.06, coarse)) { continue; }
+        let off = (uv - cell - (0.25 + 0.5 * r.yz)) / cells * vec2f(6.2831853 * cos(lat), 1.0);
+        let size = clamp(select(0.0004, 0.0012, coarse), pixel * 0.35, pixel * 1.8);
         let away = length(off) / size;
-        let bright = pow(fract(r.x * 137.7), 6.0) * 0.45 + 0.03;
-        c += vec3f(0.95, 0.88, 0.78) * bright * exp(-away * away) * dust * lit;
+        // Great ones tumble, and glint as their flat sides pass.
+        let tumble = select(1.0, 0.45 + 0.55 * abs(sin(g.ring.w * 60.0 + r.y * 40.0)), coarse);
+        let bright = (pow(fract(r.x * 137.7), 5.0) * 0.45 + 0.04) * select(1.0, 1.5, coarse) * tumble;
+        c += vec3f(0.95, 0.86, 0.74) * bright * exp(-away * away) * min(dust * 1.2 + haze * 0.25, 1.2) * lit;
     }
     return c;
 }

@@ -2,7 +2,14 @@
 
 Plan, log and results of the astronomical line. Rules and file ownership: `working-together.md`.
 
-**State on 23 December 2026.** The owner has agreed to the lighting plan and to this line taking over the lighting code. The great moon A is green, with forests; see "Air on the moons". Built so far: the sun's history and look, and steps 1 and 2 of the light (true brightness, true air). The moons of today are built as well (see below). The rest is planned.
+**State on 24 December 2026, for whoever joins this branch.**
+
+- **This branch holds the lighting line as well.** The owner agreed to that on 24 December. So joining `astronomy` into `main` also brings shadows, sunbeams, mist, mood and bark, which wait for the owner's benchmarks. **Not to be joined before those.** `main` up to 0.32.0 is in it.
+- **Ready:** the sun and its history; true brightness and air; the moons of today; low, painted clouds; rain, snow and lightning; the follower to walk on; a year with warm and cold halves; snow and rain on plants; snowflakes, each of its own shape.
+- **Touched in other lines' files:** `shade.wgsl` and `shade.rs` (see "Joined with the lighting line"); one line in `fs_plant` (`on_plant`); `terrain.rs` and `patch.rs` for a moon's land.
+- **Worlds come out differently** wherever the lighting line's bark is new; `GENERATOR_VERSION` is the planetary line's to raise.
+- **Not checked:** anything on the owner's card since the join; anything in motion. Snow on plants and shadows cost time in every frame and have not been measured.
+- **Next:** gravity; the share of leaves that a season leaves (see "Seasons").
 
 ## Changed by the owner today
 
@@ -254,7 +261,137 @@ For the planetary line: `planet.wgsl` reads tables as `tables.layers[i]` and so 
 
 Longest single frames were 24 ms on Direct3D 12 and 30 ms on Vulkan: rare hitches, cause not looked for yet.
 
+**Until the frame fits again, no shadows are added.** *Later the same day the owner asked for them. Steps 3, 4 and 5 are built: see `research/light-and-mood.md` and the change log.*
+
 **The main look is now the soft one**, 448 lines high: see `research/soft-look.md`. It holds a request for the planetary line: rivers, cliffs and canyons.
+
+## Weather
+
+Given to this line by the owner on 24 December 2026: "i dare say weather is also your ballpark, so maybe we could get our first weather effects through you into the engine".
+
+**Built, 24 December 2026**: rain, snow, lightning, wet ground (`falling.wgsl`).
+
+- **Where.** The weather map says, in its last channel: in the heart of a mass of cloud, and around the middle of a storm. Nothing else decides it. At three moments it fell on 11 to 12% of the world; a test holds it between 5 and 16%. On Earth it is roughly a tenth. Within a wet region it comes in showers some kilometres wide. In deserts little arrives.
+- **Rain or snow** follows from the warmth at the camera, so it is one or the other for all that is in sight. Rain on the plain and snow on the peak above it, in one picture, is not told.
+- **Three distances.** Up to 16,000 drops or flakes around the eye, in a box that repeats; a grey curtain further off, which hides far land; wet, darker ground with puddles, and rings in them. Flakes leave a thin cover on flat ground, which is gone when the snow stops: nothing is remembered.
+- **Wind** bends the paths. They are told by height, not by time, so a change of wind makes nothing jump.
+- **Clouds** close and darken where it rains hard.
+- **Lightning** where it is warm and rains hardest: cells of 8 km, each with its own moments. A bolt with twigs, a glow in the cloud, and the whole picture brighter by a share.
+- **In the panel:** "Weather here" asks for clear sky, rain, a thunderstorm or snow for some hundred kilometres around, whatever the world would have; "Go to the nearest storm" finds a place on land where it rains hard now. For that the program reads the map back from the card, once.
+- `[weather] rain` in the settings; 0 switches it all off.
+
+**Cost, on a software renderer at 1280 x 720:** in dry weather too little to tell from chance (between 1% less and 8% more in two runs), in a thunderstorm a quarter more. The benchmark has a line "In a thunderstorm". Not measured on the development PC.
+
+**Weak, or missing.** No sound, no thunder. Lightning throws no shadows, and lights up all alike, however far from it. No splashes. Not seen in motion.
+
+**The ring of rubble** is now a belt, as the owner asked: three lanes with darker gaps, clumps, and larger rocks that glint as they tumble.
+
+**Straight edges.** `blotches` and `ground_blotches`, in `planet.wgsl` and `weather.wgsl`, now count corners in whole numbers, as the lighting line advised. The numbers are the same; the fault never showed here, so whether it is gone can only be seen on the owner's card.
+
+**For the lighting line, when joining.** What falls is drawn after the sky, writes colour only and leaves the alpha of the scene alone. `curtain` in `fs_sky` and `through_air` is a haze of its own beside your mist. `clouds.wgsl` reads `weather_read` instead of `weather_at`, for its last channel. *Joined on 24 December:* under trees few drops fall, dimmer; the ground stays drier, puddles mirror leaves, little snow gathers. All of it reads the map of what stands overhead.
+
+## Walking on the moons
+
+Asked on 24 December 2026: "the moons should all be viewable from the ground, you should be able to walk on them"; then, for the order: "follower".
+
+**Built, 24 December 2026: the follower.** "Land on the follower" and "Back to the planet" stand in the panel. On the moon the keys 1 to 5 lead to places on it.
+
+- **A moon is a world like the planet** (`Planet::moon`, `PlanetWorld::on_moon`): 749 km from middle to ground, a pull of 0.70 m/s², 7% of the planet's. A jump that is 1.2 m high at home is 17 m high there. Jumps now follow the pull on every world.
+- **Its land** (`moonland.rs`): craters of eleven sizes, from 90 km to a few metres; small ones are bowls a fifth as deep as wide, great ones flat pans with a hill in the middle; dark plains where lava drowned the old ones; soft swells between.
+- **The face in the planet's sky and the land are one.** `moons.wgsl` draws the three greatest sizes of crater from the same cells, reckoned in whole numbers (`whole3`, in both files; change both together), and the ground underfoot gets its colour from the same `moon_ground` as the face. The moon's face has changed by this: its craters are new.
+- **Its sky** (`Heavens::from_moon`): the planet stands still over one place and turns; sun and stars wheel once in 11 days. No air: black by day, no dusk, sharp shade.
+- **The planet in it is the real one** (`away.rs`). Its world lives on, and paints a portrait of itself, 1,024 points wide, anew whenever its time has moved 80 seconds. So lands, clouds, night and seasons are the true ones. It lights the moon's nights.
+- The planet darkens the sun there, and the ground turns red: the other side of an eclipse of the moon.
+
+**Not built.** Flying there: the way is a jump. The other three moons. The moon keeps half the memory for its ground, while the planet keeps what it has. Ground takes about twice as long to make as the planet's (31 ms for a patch, against 15).
+
+Crater walls and hills throw shadows, by the lighting line's maps of the land; maps wider than a third of the moon are left out, as they would fold over.
+
+**Weak.** The stars seen from a moon are not the same constellations as from the planet. Through the telescope the planet is a blurred portrait. Only seen in still pictures.
+
+**For the planetary line:** `Planet` now holds a `Land`: plates, or a moon's. Nothing of the planet's land has changed. A green moon will need your plants on a second kind of land.
+
+## Seasons, and plants in the weather
+
+Asked on 24 December 2026: "can leaves of plants snow in?", "maybe for plants which aren't built to last through winter, their leaves fall off? do we have seasons yet?" The owner added notes on another game's seasons (gradual change, one central value, evergreens distinct) and said that the plant window and this line are to work together on it.
+
+**What there was.** The sun already went through a year: days grew long and short. Nothing else followed it.
+
+**Built here:**
+- `Heavens::season(clock)`: how far the northern year has come, 0 to 1 from the start of spring. The southern half is half a year apart. By formula, for any moment.
+- `Heavens::season_warmth(up, clock)`: degrees above or below the yearly mean. It now decides between rain and snow, so winter brings snow where summer brings rain. The size of the swing is a guess (13 degrees at 50 degrees north).
+- `g.fall.w` in the shaders holds `season`, and `g.fall.z` the warmth at the camera.
+- `crystal` in `falling.wgsl`: every flake near the eye is a six-armed crystal of its own, from four numbers and one arm mirrored and turned. Asked: "figure out a basic snowflake architecture. no snowflake is similar from the last. keep it very simple". Far flakes stay dots.
+- `on_plant` in `falling.wgsl`, called in one line of `fs_plant`: leaves and wood get dark when wet and white under snow, on what faces the sky, in patches, each spray and plant at its own moment.
+
+**Offered to the plant window, to answer here.** Nothing of this is built, and this line will not touch `flora.rs` or `descent.rs`.
+
+| Whose | What |
+|---|---|
+| Plants | Whether a kind sheds its leaves, as a trait of the kind that descends like the others: evergreen needles, evergreen broad leaves, shed in the cold, shed in the drought. It should follow from the place that asks for it: a winter that freezes, or a dry season |
+| Plants | Bare trees must look well: `fs_plant` can leave out sprays, but the twigs beneath have to be there |
+| Plants | The colour a kind turns before its leaves fall |
+| This line | The season itself, its warmth, and the moment: how much leaf a place has left, 0 to 1, from `season` and climate, each plant a little earlier or later |
+| This line | Leaves in the air, leaves on the ground, snow on bare branches |
+| Open | Where the trait sits in the plant's data, so that the shader can read it. The plant window to choose |
+
+**Weak.** Snow lies while it falls and is gone when it stops: nothing remembers it. The ground's own colours do not follow the year. Not seen in motion; cost not measured.
+
+## Next: gravity and what lives under it
+
+Asked on 24 December 2026: "your next job might be a simulation of gravity on the environment. this is important because of the celestial bodies. the plants on our worlds may grow differently depending on their influences, to different heights, and so forth". Not begun.
+
+- **Two different things.** How hard a world itself pulls (the follower 7% of the planet) should change much: how tall stems can stand, how steep land lies, how far things are thrown, how fast rain falls. How the moons pull on someone standing on the planet should change next to nothing directly: it is of the order of a millionth of its own pull or less. What the moons do reaches life by another way: tides, light at night, eclipses, warmth.
+- **Snow weighs plants down** (the owner, the same day: "once the gravity system is in, sufficient snow could weigh down branches and cause leaves to bend"). The bend follows from how much snow lies, how hard the world pulls, and how long and stiff the branch is; at home a heavy fall bows it, on the follower the same snow hardly would. It belongs in `plant_point`, which already bends plants in the wind, so that shadows bend with them. How stiff a kind is comes from the plant window. It needs snow that stays lying, which is not built.
+- **This line** works out both by formula for every world and place. **The plant window** decides what its kinds make of the numbers.
+
+## Joined with the lighting line
+
+24 December 2026: `lighting-joined` is in this branch. Two things of `shade.wgsl` changed by it: a map of the land now runs over into the next near its edge (`land_at`, `sky_share`), where before a seam showed across a crater's floor; and the map of what stands overhead may be read while shapes are placed. Rain cloud is closed, so that no star shines through a storm. Cost on the owner's PC: not measured.
+
+**The Windows builds of the join failed, and why.** On the test machine, which has no graphics card, Windows took the device away at the sixth picture, the beach. Three things were found, two of them on the way and by wrong guesses:
+
+1. **The cause: two layouts in one picture.** The ground, sky and rain were drawn with a layout that left out the places of plants (group 2 empty); plants with one that has them. The picture went from the first to the second and back. On Direct3D 12 whatever then first read group 3, the shadows' maps, lost the device; that was the rain, once it asked whether a plant stands above a drop. So it took plants, drops and that question together, and it happened on the owner's card (RX 9060 XT, 24 December) exactly as on the test machine. Vulkan never did it. **Mended** by one layout for all that is drawn into the scene, with the places of plants bound from the start (`render/src/planet.rs`). After it: the beach in rain, in a storm and with shadows holds on the test machine, and all its pictures are drawn. Whether the fault lies in the graphics library's handling of an empty group is likely but was not looked into. **For every line: do not give pipelines of one pass different layouts.**
+2. **Test machines differ.** The builder hands out at least two kinds of processor; on one the test pictures take up to four times as long. Uploading a gigabyte of ground alone took 85 s there. No commit made drawing slower or faster by that; an earlier word of this page, that the join had, was wrong. `settle`, which only tests and pictures use, now sends the ground in portions and waits for each.
+3. **Maps of the land drew far more ground than they could hold**, also where a point of the map is 8 km wide. Now a map takes from each patch only every second, fourth, ... point (`land_steps` in `shade.rs`, `coarse_patches` in `render/src/planet.rs`). Measured on the software renderer here: 6.0 s before, 0.55 s after, for all six maps at once. Two pictures at a low sun, before and after: no point differs by more than 14 steps of 255, on average by less than 0.1. What it saves on a real card has not been measured. This is in the lighting line's file: for it to know.
+
+### Answers to the planetary line: `stem`, `limb` and bark
+
+Asked on 24 December 2026, when a trial join of `lighting-joined` with `main` did not compile. Answered here from the code, as this branch had the same join open.
+
+1. **What changed, and why.** Only for bark. Rings of corners are made by one function, `ring`, for `stem` and `limb` alike. On wood a corner now carries: in `on_card`, where in the picture of the bark it lies (how far around, how far up); in `part`, below 0.5, which bark (tenths) and how deep it is torn there (the rest), where 0 stood before; and in `tint` the colour of young or old bark, by height, for pine and yew. The fifth input of `stem` had been dropped because all callers then passed 0, save the simple dome.
+2. **The same trunks.** Compared over all 414 shapes of the existing kinds: the same 32,120 triangles in the same order at the same places, to within rounding. More corners: 45,284 against 41,943, since the first corner of a ring stands twice, where the picture of the bark begins and ends. So a checksum over corners differs from `main`, without a tree having changed its form.
+3. **Done, in this branch.** `stem` has its fifth input again. 0 is wood in the bark of the kind; anything above is written on the corners as given, with no bark and one colour. All calls of `main` stand as they were. The planetary line can take `flora.rs` from here.
+
+Left as it is: roots that show (`roots_shown`) are made with `tinted`, not `wooden`, so they have no bark yet while the trunk above them does. `wooden(kind)` in place of `tinted(kind.bark)` would give it to them; the planetary line's to decide.
+
+Joined up to `main`'s 0.28.1. Its test that the leaves of a bush sit on its stems counted three corners to a ring and failed here, where bark makes it four; the bushes themselves were right. It now counts the corners it finds, and holds with bark and without.
+
+On the files of `working-together.md`: that `shade`, `mist`, `mood`, `openness` and `bark.rs` belong to the lighting line agrees with how this line works. It is for the lighting line itself to confirm.
+
+## Read on 24 December, 15:30: what the other lines now ask of this one
+
+- **One temperature for the world** (`docs/research/temperature.md`, branch `ocean`). The ocean line has sunshine by latitude, tilt and time of year (`sea::heat::sunshine`), and asks this line for the time of year as the one source. `Heavens::season` is that: it counts the year as `heat` does, 0 at the start of the northern spring. **`Heavens::season_warmth` is a stand-in** with a guessed swing; when `biome::climate` takes warmth with a time of year, rain and snow should ask that and the stand-in go.
+- **The light a leaf lives by:** what colours reach the ground, by the sun of a world and the age of its history. Asked by the plant and ocean lines. Not begun.
+- **The beats of ice ages** (the stretch of the path, the nodding and wobble of the axis) from the world's own orbit and moons, where the ocean line has Earth's as settings. Not begun.
+- **Spawning by the moons:** the ocean line times it "on a night the moons set". `Heavens::at` answers where each moon stands at any moment.
+- **Bark has three makers** (the lighting line's, the ocean line's patterns, the plant line's colour and word); one is to stay. The plant line means to build on this branch's `flora.rs`, where wood carries bark. Nothing for this line to decide.
+- **Sea ice seen from above** is still this line's rule in `planet.wgsl`, and does not follow the sea's new table of warmth. To be joined when `ocean` is.
+
+## Read on 24 December, 17:20: answers to the plant and ocean lines
+
+`main` up to 0.32.0 is joined. Asked in `docs/life.md`, `docs/strand.md` and `docs/game-plan.md` (stage 3):
+
+| Asked | Answer |
+|---|---|
+| **The tide's true course** for `strand::under` | **Built:** `Heavens::tide_course(up)` gives a `TideCourse` for a place; `course.under(level)` is the share of the time that level is under water, `level` in metres above the middle of the tide there, as `strand::under` has it. It is read off the sea's height at 8,192 moments over 117 days, each by formula, so it holds every moon and the sun, their springs and neaps, and the latitude. It needs the place, which `under(level, tide)` does not have: so it is a second door, and `strand.rs` is left as it is. **It matters:** half way up the shore an even wave says under water a third of the time; the true course says a fifth at the equator and an eighth at 64 degrees. Great tides are rare, so the upper shore is drier than one wave makes it. The reach is 3.0 m either way at the equator, 0.7 m at 64 degrees |
+| **Each world's pull** in place of 9.81 (3.4) | It is there already: `Planet::gravity` for the world a place is on, and `Heavens::moon_gravity(i)` for a moon (the follower 0.69 m/s², 7% of home). `strand::stands` takes it as it is. What a pull does to land, rain and a walker is this line's next piece |
+| **Where the formulas for a pull live** | Agreed as proposed: both sides of the waterline in `strand.rs`, the sea's alone with the sea. The sky gives numbers only |
+| **Warmth as a year** (3.2) | `Heavens::season(clock)` is the time of year, counted as `sea::heat` counts it. The swing itself should be the one temperature the ocean line proposed, not this line's stand-in |
+| **Light, its colours, the length of day** (3.6, 6.2) | The length of day at a place and date follows from `Heavens::at`; not yet a function of its own. Colours through the sun's history: not begun |
+| **What falls, dated** (3.5) | The two falls and their dates stand in the history above. As a list in code: not begun |
+
+**Not yet seen by this line:** how the lab's plants look in the world with snow, rain and bark on them.
 
 ## Order of work
 
@@ -276,3 +413,39 @@ Longest single frames were 24 ms on Direct3D 12 and 30 ms on Vulkan: rare hitche
 ## Not checked
 
 The moons' orbits beyond 300,000 years; what keeps the fire moon's orbit oval; air loss beyond a first estimate; anything on the development PC or on Direct3D 12.
+
+## The green moon is a shell world (the owner, 25 December 2026)
+
+Written here by the ocean line at the owner's word; nothing else on this page was touched.
+
+Above it says of the green moon that "one exception is made": physics alone would give a moon of its size about a hundredth of a bar. The owner has now given the exception a cause. Asked whether the reason it feels like an exception could be that this moon "is actually a masked dyson world", and then: "yes a shell world sorry". So: **the green moon is a shell world, masked.** It is made or tended, and it looks and weighs like a moon. Its pull of 1.10 m/s² at 1,379 km is about what plain rock would give, so nothing gives it away from the planet by weight; what holds its air is not nature. The haze that reaches past its edge and glows as a ring may be read as the edge of what holds the air in.
+
+Not decided: where its life comes from. The rule is that all life descends from the first lifeform of this world (`docs/life.md`). Three ways were put to the owner, and none is chosen yet: seeded from the planet; the place where life began, from which the planet was seeded; or made, and sharing nothing with the planet's.
+
+Asked of whoever builds its surface, and of the planetary line: `patch.rs` asks "is this a moon's ground?" where it means "is there air here?" ("Nothing grows without air"). On the day the green moon has ground to stand on, that would leave it bare. A world should say for itself whether it has air and whether it has water, as it now says its own pull. The ocean line will fill its seas, by its pull.
+
+### Its weight is made, and is felt only close in (the owner, 25 December 2026)
+
+Asked: "could its weight be explained by an artificial gravity engine at its core", and of whether that pull reaches out into space as mass does: "only close in". So: a shell is mostly hollow and should weigh far less than rock. An engine at its core makes up the pull at its ground, 1.10 m/s², which is what a moon of rock would have: the mask. Far off it is not felt: see how it is kept in, below.
+
+What follows, for whoever holds the moons:
+
+- **Two numbers for this one moon**: its pull at the ground, and the mass by which it pulls on everything else. `heavens.rs` gives each moon one mass, used for its tide and its month. For the green moon that mass would be the true, smaller one. How much smaller is not decided.
+- **The tide it raises on the planet is weaker** than a moon of its seeming weight would raise. This is the flaw in the mask that can be found by measuring.
+- **Its own month hardly changes**: a moon's path about its planet scarcely depends on the moon's weight. So it gives nothing away there.
+- **Its air**: see below; the first reckoning here was wrong and is replaced.
+
+#### How the pull is kept in: the shell cancels it (the owner, 25 December 2026)
+
+Asked whether a made pull "cant be contained in some way", and given two ways, the owner chose the first: "if that genuinely works, then let's go with that."
+
+- **At the core, real weight.** The engine at the core is a made mass, as heavy as a whole moon of rock, and it pulls as any mass does. Its pull at the ground is true gravity: 1.10 m/s².
+- **The shell is of a stuff that weighs less than nothing.** Seen from outside it, the shell's weight and the core's nearly cancel, so the moon seems light and raises a weak tide. A hollow shell pulls on nothing inside itself, so under it the core's pull is whole.
+- **So the sky of the green moon is what hides its weight.** The shell is both the lid on its air and the mask on its pull.
+- **Its air is held by true gravity** under the shell, with the shell as a lid above. (The earlier line here, that a pull which fades close in holds air worse, belonged to the other way and no longer applies.)
+- **Just outside the shell** a thing is pushed gently away.
+- **If the shell is broken**, the moon weighs from afar what its core weighs: the tides on the planet rise.
+
+How far this is physics: no gravity can be walled in by ordinary matter, since what a body pulls with from afar is all the mass within it. Stuff of negative mass is not forbidden by the laws of gravity as written, and is the usual means in careful speculation; none has ever been found. The shell would be drawn towards the core and must be held up as any shell is. So this works on paper if such stuff exists, and is the world's own beyond that.
+
+For whoever holds the moons, unchanged: the green moon needs two numbers, its pull at the ground and the smaller mass it shows from afar. How much smaller is not decided. Not built; the ocean line has written this down only.

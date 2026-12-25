@@ -13,7 +13,7 @@ use terracognita::{config::Config, headless, planet::PlanetWorld};
 fn main() {
     let gpu = headless::open(tc_render::BackendChoice::Vulkan, false).expect("a graphics card");
     let c = Config::default();
-    let planet = tc_worldgen::Planet::new(1, 6_371_000.0, 0.0, 9.81);
+    let planet = tc_worldgen::Planet::new(1, 6_371_000.0, 0.0, tc_worldgen::gravity::EARTH);
     let settings = terracognita::planet::streaming_settings(&planet, &c.terrain);
     let began = std::time::Instant::now();
     let format = tc_render::OffscreenTarget::FORMAT;
