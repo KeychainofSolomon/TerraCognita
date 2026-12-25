@@ -21,6 +21,9 @@
 //! `docs/research/mountains-read.md`. The kinds, their hardness and their
 //! colours are from general knowledge and are not read up yet.
 
+use crate::atlas::Sample;
+use crate::field::Field;
+use crate::gravity::Pull;
 use crate::noise::gradient;
 use crate::seed::{Subsystem, derive};
 use crate::terrain::Planet;
@@ -103,12 +106,16 @@ fn unit(i: i32, salt: u32) -> f64 {
     f64::from(hash((i as u32) ^ salt.wrapping_mul(0x9E37_79B9)) >> 8) / 16_777_216.0
 }
 
-/// Which formation a bed lies in, and how far up it: the pile cut into
-/// formations whose edges are shifted, each by its own chance.
+/// The lower edge of a formation, in even formations: shifted by its own
+/// chance, so that no two are as thick.
+fn edge(i: i32) -> f64 {
+    f64::from(i) + UNEVEN * (unit(i, 1) - 0.5)
+}
+
+/// Which formation a bed lies in, and how far up it.
 fn formation(bed: f64) -> (i32, f64) {
     let t = bed / FORMATION;
     let whole = t.floor();
-    let edge = |i: i32| f64::from(i) + UNEVEN * (unit(i, 1) - 0.5);
     let mut i = whole as i32;
     if t < edge(i) {
         i -= 1;
@@ -150,7 +157,8 @@ pub fn layer(bed: f64, crystalline: f64, basalt: f64) -> Layer {
     let (which, tone, firm) = (unit(i, 2), unit(i, 3), unit(i, 4));
     // Its family is its group's; within it, each formation is a little
     // lighter or darker.
-    let family = FAMILIES[(unit((bed / GROUP).floor() as i32, 6) * 4.0) as usize % 4];
+    let family = FAMILIES
+        [(unit(((f64::from(i) + 0.5) * FORMATION / GROUP).floor() as i32, 6) * 4.0) as usize % 4];
     let shade = |c: [f32; 3]| c.map(|x| x * (0.82 + 0.36 * tone as f32));
     if which < 0.40 {
         Layer {
@@ -188,6 +196,114 @@ pub fn layer(bed: f64, crystalline: f64, basalt: f64) -> Layer {
     }
 }
 
+/// How steep a cliff stands, as its rise over its run: some 70 degrees. A
+/// height map can hold no more without stretching; sheer walls wait for
+/// ground turned upright (R2).
+pub const CLIFF: f64 = 2.75;
+
+/// How steep what has fallen lies at rest, as its rise over its run: some 33
+/// degrees, in every picture that shows it.
+pub const REST: f64 = 0.65;
+/// How much of a step is hidden behind what has fallen from it.
+const FALLEN: f64 = 0.42;
+
+/// How much of a layer's own thickness the ground climbs in one step, by its
+/// hardness: none of a soft one, little of most, and most of the hardest.
+/// The rest lies back as a slope below it and a bench above.
+pub fn stands(hard: f64) -> f64 {
+    let h = ((hard - 0.45) / 0.35).clamp(0.0, 1.0);
+    0.85 * h * h.sqrt()
+}
+
+/// Where wear leaves the ground among the layers, given where it would be if
+/// all rock were alike.
+///
+/// Both are beds: metres along the pile. The two agree at every edge between
+/// formations, so the land as a whole keeps its height; but on its way
+/// through a hard formation the ground makes most of the climb in one step:
+/// first up what has fallen, which lies at rest, then up the cliff to a
+/// narrow rim. `spacing` is metres between the points of ground that will
+/// show it: a step narrower than they can hold is made wider, and is let go
+/// where they are too far apart to show any. `share`, from 0 to 1, is how
+/// much of its step this place has.
+///
+/// (How steep the ground is enters as a plain number: how that itself
+/// changes along the ground is not in the slope that comes back. Whoever
+/// needs the direction that the ground faces measures it: see
+/// `Planet::ground`.)
+///
+/// `pull` is the world's: a wall fails under its own weight, so the height
+/// that a stone can stand to goes against the pull. On a light world the
+/// same layer stands taller, on a heavy one it lies back sooner. (The slope
+/// of what has fallen does not ask for it: the pull that draws a stone down
+/// the heap also presses it into it.)
+pub fn worn(bed: Field, climbs: f64, spacing: f64, share: f64, pull: Pull) -> Field {
+    let (i, within) = formation(bed.value);
+    let (foot, top) = (edge(i) * FORMATION, edge(i + 1) * FORMATION);
+    let thick = top - foot;
+    let mut step =
+        (stands(layer(bed.value, 0.0, 0.0).hard) / pull.against_earth()).min(0.92) * share;
+    // Metres along the ground that the two parts of the step take: enough of
+    // them for the points of ground to hold each part and its bends.
+    let fallen = (FALLEN * step * thick / REST).max(2.5 * spacing);
+    // (The bends take a quarter of the cliff's way at less than its steepness.)
+    let cliff = (1.25 * (1.0 - FALLEN) * step * thick / CLIFF).max(3.0 * spacing);
+    let run = fallen + cliff;
+    let width = run * climbs / thick;
+    // Ground that is as steep already has no step to make.
+    step *= 1.0 - ((width - 0.6) / 0.6).clamp(0.0, 1.0);
+    if step <= 0.0 {
+        return bed;
+    }
+    let width = width.min(1.0);
+    // The rim lies in the upper part of its layer.
+    let rim = 0.85f64.max(width);
+    let t = ((within - rim) / width + 1.0).clamp(0.0, 1.0);
+    // How steep the step is along its way, in straight pieces: it bends
+    // everywhere over some points of ground and never from one to the next.
+    // A bend within one square of the mesh shows as a row of teeth, since
+    // its line cuts the squares' triangles one way and the other.
+    let bend = (0.12 * cliff).max(spacing) / run;
+    let at = fallen / run;
+    let (low, steep) = (FALLEN / at, (1.0 - FALLEN) / (1.0 - at));
+    let way = [
+        (0.0, 0.0),
+        ((0.5 * at).min(at - bend), low),
+        (at - bend, low),
+        (at + bend, steep),
+        (1.0 - 2.0 * bend, steep),
+        (1.0, 0.0),
+    ];
+    let (mut whole, mut up, mut grows) = (0.0, 0.0, 0.0);
+    for pair in way.windows(2) {
+        let ((from, a), (to, b)) = (pair[0], pair[1]);
+        let long = to - from;
+        whole += 0.5 * (a + b) * long;
+        if t >= to {
+            up += 0.5 * (a + b) * long;
+        } else if t > from {
+            let u = (t - from) / long;
+            grows = a + (b - a) * u;
+            up += 0.5 * (a + grows) * (t - from);
+        }
+    }
+    let (up, grows) = (up / whole, grows / whole);
+    Field {
+        value: foot + thick * ((1.0 - step) * within + step * up),
+        slope: bed.slope * ((1.0 - step) + step * grows / width),
+    }
+}
+
+/// How the rock lies at a place, with how that changes from place to place.
+#[derive(Clone, Copy, Debug)]
+pub struct Lies {
+    pub fold: Field,
+    /// `fold` without its crumples.
+    pub smooth: Field,
+    pub crystalline: Field,
+    pub basalt: Field,
+}
+
 /// How the rock lies at a place on a planet.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Beds {
@@ -219,7 +335,10 @@ impl Planet {
     /// are long worn off and the floor under them shows.
     ///
     /// (Folds do not yet run along their belt: they have no direction.)
-    pub fn beds(&self, direction: DVec3) -> Beds {
+    ///
+    /// `spacing` is metres between the points that will show it: crumples
+    /// finer than they can hold are left out.
+    pub fn beds(&self, direction: DVec3, spacing: f64) -> Beds {
         let Some(place) = self.place(direction) else {
             return Beds {
                 fold: 0.0,
@@ -227,23 +346,70 @@ impl Planet {
                 basalt: 0.0,
             };
         };
+        let lies = self.rock_lies(direction, &place, spacing);
+        Beds {
+            fold: lies.fold.value,
+            crystalline: lies.crystalline.value,
+            basalt: lies.basalt.value,
+        }
+    }
+
+    /// How far the line of a cliff stands forward at a place, in metres: in
+    /// bays and headlands, buttresses and ribs. A cliff is cut back along its
+    /// cracks, so its line has sharp clefts and rounded fronts between.
+    pub fn cut_back(&self, direction: DVec3, spacing: f64) -> Field {
+        let mut out = Field::constant(0.0);
+        for (index, wave) in [640.0, 300.0, 140.0, 64.0, 30.0].into_iter().enumerate() {
+            let keep = ((wave / spacing - 2.0) / 2.0).clamp(0.0, 1.0);
+            if keep <= 0.0 {
+                break;
+            }
+            let scale = self.radius / wave;
+            let mut n = gradient(
+                direction * scale + DVec3::splat(0.37 * index as f64),
+                derive(self.seed, Subsystem::Rock, 20 + index as u64),
+            );
+            n.slope *= scale;
+            // Sharp where the noise crosses nothing, round between.
+            let front = n * n.value.signum();
+            out = out + (front + -0.22) * (wave * 0.42 * keep);
+        }
+        out
+    }
+
+    /// `beds`, for one who has what the plates say already and wants to know
+    /// how it changes along the ground.
+    pub fn rock_lies(&self, direction: DVec3, place: &Sample, spacing: f64) -> Lies {
         let wave = |scale: f64, index: u64| {
-            gradient(
+            let mut n = gradient(
                 direction * scale + DVec3::splat(3.7 + 5.1 * index as f64),
                 derive(self.seed, Subsystem::Rock, index),
-            )
-            .value
+            );
+            n.slope *= scale;
+            n
         };
         // Where in the pile this world stands at all.
         let world = (derive(self.seed, Subsystem::Rock, 9) % 40_000) as f64;
-        let level = world + wave(3.0, 0) * 400.0 + wave(40.0, 1) * 1500.0;
-        let folded = place.belt.value * (wave(1500.0, 2) * 3500.0 + wave(4000.0, 3) * 1200.0);
-        Beds {
-            fold: level + folded,
-            crystalline: ((place.core.value - 0.45) / 0.25).clamp(0.0, 1.0),
-            basalt: 1.0
-                - ((crate::plates::Plates::continent_of(place.crust.value) - 0.2) / 0.3)
-                    .clamp(0.0, 1.0),
+        let level = wave(3.0, 0) * 400.0 + wave(40.0, 1) * 1500.0 + world;
+        let folded = place.belt * (wave(1500.0, 2) * 3500.0 + wave(4000.0, 3) * 1200.0);
+        // Beds that were bent are crumpled too: each wanders sideways, the
+        // more in height the steeper it stands.
+        let smooth = level + folded;
+        let mut fold = smooth;
+        let stands = (folded.slope.length() / self.radius - 0.02).min(0.6);
+        if stands > 0.0 {
+            fold = fold + self.cut_back(direction, spacing) * stands;
+        }
+        Lies {
+            fold,
+            smooth,
+            crystalline: place.core.smoothstep(0.45, 0.70),
+            basalt: (place
+                .crust
+                .smoothstep(-crate::plates::COAST, crate::plates::COAST)
+                * -1.0
+                + 1.0)
+                .smoothstep(0.5, 0.8),
         }
     }
 }
@@ -304,6 +470,34 @@ mod tests {
         assert_eq!(layer(123.0, 0.0, 1.0).kind, Kind::Basalt);
     }
 
+    /// The same hill on worlds of different pull: the lighter the world, the
+    /// taller its cliffs; the heavier, the lower.
+    #[test]
+    fn cliffs_heed_the_pull() {
+        let tallest = |pull: f64| {
+            let (rise, radius) = (0.2, 6_371_000.0);
+            let at = |bed: f64| {
+                let bed = Field {
+                    value: bed,
+                    slope: DVec3::X * rise * radius,
+                };
+                worn(bed, rise, 0.5, 1.0, Pull(pull))
+            };
+            // Metres climbed at more than 45 degrees, over the whole hill.
+            (0..200_000)
+                .map(|i| f64::from(i) * 0.05)
+                .filter(|bed| at(*bed).slope.length() / radius > 1.0)
+                .map(|bed| at(bed + 0.025).value - at(bed - 0.025).value)
+                .sum::<f64>()
+        };
+        let earth = crate::gravity::EARTH;
+        let (light, own, heavy) = (tallest(0.38 * earth), tallest(earth), tallest(2.0 * earth));
+        assert!(
+            light > 1.2 * own && heavy < 0.8 * own,
+            "{light} {own} {heavy}"
+        );
+    }
+
     /// The drawing code has the same pile: the same numbers and colours.
     #[test]
     fn the_drawing_code_has_the_same_pile() {
@@ -323,6 +517,16 @@ mod tests {
         has(format!("const ROCK_GROUP = {GROUP:?};"));
         for c in FAMILIES.iter().flatten().chain([&GRANITE, &BASALT]) {
             has(colour(*c));
+        }
+        // Its cracks stand as far apart there as here.
+        for line in [
+            "vec2f(0.0, 5.0 + 40.0 * u)",
+            "vec2f(1.0, 0.5)",
+            "vec2f(2.0, 10.0 + 60.0 * u)",
+            "vec2f(3.0, 8.0 + 30.0 * u)",
+            "vec2f(4.0, 1.0)",
+        ] {
+            has(line.into());
         }
         // And the scramble gives what it gives there, by its own sums.
         assert_eq!(hash(0), 129_708_002);
@@ -351,7 +555,8 @@ mod tests {
             }
             // The beds' slope: the change of the fold over 200 m of ground.
             let aside = (d + d.any_orthonormal_vector() * (200.0 / planet.radius)).normalize();
-            let dip = ((planet.beds(aside).fold - planet.beds(d).fold).abs() / 200.0)
+            let dip = ((planet.beds(aside, 2000.0).fold - planet.beds(d, 2000.0).fold).abs()
+                / 200.0)
                 .atan()
                 .to_degrees();
             if place.belt.value < 0.02 {
@@ -371,5 +576,63 @@ mod tests {
         let (level, steep) = (quiet[quiet.len() / 2], built[built.len() / 2]);
         assert!(level < 3.0, "quiet country's beds dip {level} degrees");
         assert!(steep > 10.0, "a belt's beds dip {steep} degrees");
+    }
+
+    /// Ground worn by hardness: it keeps its height at every edge between
+    /// formations and never falls where it rose; hard layers stand as
+    /// cliffs, soft ones have none; and the slope that comes back is the
+    /// slope there is.
+    #[test]
+    fn hard_layers_stand_and_soft_ones_lie_back() {
+        let radius = 6_371_000.0;
+        // A hillside of some eleven degrees, looked at every half metre.
+        let rise = 0.2;
+        let at = |bed: f64| {
+            let bed = Field {
+                value: bed,
+                slope: DVec3::X * rise * radius,
+            };
+            worn(bed, rise, 0.5, 1.0, Pull(crate::gravity::EARTH))
+        };
+        let (mut last, mut steepest_hard, mut steepest_soft) = (f64::MIN, 0.0f64, 0.0f64);
+        let step = 0.5 * rise;
+        for i in 0..100_000 {
+            let bed = f64::from(i) * step;
+            let ground = at(bed);
+            assert!(ground.value >= last - 1.0e-9, "falls at {bed}");
+            assert!((ground.value - bed).abs() < FORMATION);
+            let slope = (at(bed + 1.0e-4).value - at(bed - 1.0e-4).value) / 2.0e-4 * rise;
+            let told = ground.slope.length() / radius;
+            // (At a rim or an edge the two sides differ.)
+            if (slope - told).abs() > 0.02 * told.max(0.1) {
+                let near = (at(bed + 2.0e-4).slope - at(bed - 2.0e-4).slope).length() / radius;
+                assert!(near > 0.01, "{slope} told as {told} at {bed}");
+            }
+            let l = layer(bed, 0.0, 0.0);
+            if l.kind == Kind::Mudstone {
+                steepest_soft = steepest_soft.max(told);
+            } else {
+                steepest_hard = steepest_hard.max(told);
+            }
+            last = ground.value;
+        }
+        for i in 1..100 {
+            let e = edge(i) * FORMATION;
+            assert!((at(e).value - e).abs() < 1.0e-6);
+        }
+        assert!((2.0..3.6).contains(&steepest_hard), "{steepest_hard}");
+        assert!((steepest_soft - rise).abs() < 1.0e-6, "{steepest_soft}");
+        // Where the points of ground are far apart there is no cliff to hold.
+        let far = worn(
+            Field {
+                value: 500.0,
+                slope: DVec3::X * rise * radius,
+            },
+            rise,
+            2000.0,
+            1.0,
+            Pull(crate::gravity::EARTH),
+        );
+        assert_eq!(far.value, 500.0);
     }
 }

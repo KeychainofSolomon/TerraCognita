@@ -491,6 +491,8 @@ const ROCK_FORMATION = 90.0;
 const ROCK_BED = 6.0;
 const ROCK_UNEVEN = 0.35;
 const ROCK_GROUP = 1400.0;
+// The share of a layer, from each edge, over which it fades into the next.
+const ROCK_FADE = 0.22;
 
 fn rock_hash(x: u32) -> u32 {
     let v = x * 747796405u + 2891336453u;
@@ -514,15 +516,8 @@ struct RockLayer {
     which: i32,  // the formation's number in the pile
 }
 
-// The layer at a place in the pile. `kind.x`: how much the old floor shows
-// in place of layers; `kind.y`: how much the rock is a sea floor's.
-fn rock_layer(bed: f32, kind: vec2f) -> RockLayer {
-    var out: RockLayer;
-    let t = bed / ROCK_FORMATION;
-    var i = i32(floor(t));
-    if (t < rock_edge(i)) { i -= 1; } else if (t >= rock_edge(i + 1)) { i += 1; }
-    out.which = i;
-    out.within = clamp((t - rock_edge(i)) / (rock_edge(i + 1) - rock_edge(i)), 0.0, 1.0);
+// A formation's own colour, and how hard it is.
+fn rock_stone(i: i32) -> vec4f {
     let which = rock_unit(i, 2u);
     let tone = rock_unit(i, 3u);
     let firm = rock_unit(i, 4u);
@@ -535,19 +530,89 @@ fn rock_layer(bed: f32, kind: vec2f) -> RockLayer {
         vec3f(0.2, 0.17, 0.12), vec3f(0.13, 0.14, 0.12), vec3f(0.24, 0.22, 0.18),
         vec3f(0.14, 0.13, 0.13), vec3f(0.07, 0.07, 0.09), vec3f(0.19, 0.19, 0.2),
     );
-    let family = u32(rock_unit(i32(floor(bed / ROCK_GROUP)), 6u) * 4.0) % 4u;
+    let family = u32(rock_unit(i32(floor((f32(i) + 0.5) * ROCK_FORMATION / ROCK_GROUP)), 6u) * 4.0) % 4u;
     var kind_of = 2u;
+    var hard = 0.65 + 0.2 * firm;
     if (which < 0.40) {
         kind_of = 0u;
-        out.hard = 0.5 + 0.3 * firm;
+        hard = 0.5 + 0.3 * firm;
     } else if (which < 0.75) {
         kind_of = 1u;
-        out.hard = 0.1 + 0.2 * firm;
-    } else {
-        out.hard = 0.65 + 0.2 * firm;
+        hard = 0.1 + 0.2 * firm;
     }
     // Within its family each formation is a little lighter or darker.
-    out.colour = families[family * 3u + kind_of] * (0.82 + 0.36 * tone);
+    return vec4f(families[family * 3u + kind_of] * (0.82 + 0.36 * tone), hard);
+}
+
+// Which stone a place is, for its grain: x is 0 for sandstone, 1 mudstone,
+// 2 limestone, 3 the old floor's granite, 4 a sea floor's basalt; y is how
+// many metres its upright cracks stand apart. The same numbers as
+// `tc_worldgen::rock` has, by which walls will part into towers and pillars.
+fn rock_cracks(i: i32, kind: vec2f) -> vec2f {
+    let u = rock_unit(i, 5u);
+    if (kind.y > 0.5) { return vec2f(4.0, 1.0); }
+    if (kind.x > 0.5) { return vec2f(3.0, 8.0 + 30.0 * u); }
+    let which = rock_unit(i, 2u);
+    if (which < 0.40) { return vec2f(0.0, 5.0 + 40.0 * u); }
+    if (which < 0.75) { return vec2f(1.0, 0.5); }
+    return vec2f(2.0, 10.0 + 60.0 * u);
+}
+
+// How light or dark a bare face is at a point, by what the stone is: its
+// grain in the ground's own squares, its thin beds, the upright cracks that
+// part it, and dark streaks where rain runs down. `plumb` is the point's
+// place with its height taken off: the same all the way up a wall, so that
+// what is drawn by it runs upright.
+fn rock_grain(stone: vec2f, bed: f32, still: vec3f, plumb: vec3f, footprint: f32, rain: f32) -> f32 {
+    let is = vec4f(vec4<bool>(stone.x < 0.5, abs(stone.x - 1.0) < 0.5, abs(stone.x - 2.0) < 0.5, abs(stone.x - 3.0) < 0.5));
+    // Squares and lumps as on all ground (see `land_color`).
+    let fine = exp2(floor(log2(max(footprint * g.anchor.w, 0.125))));
+    let speck = random3(floor((g.anchor.xyz + still) / fine)).x;
+    let lump = ground_blotches(still, 1.0 / clamp(fine * 4.0, 1.0, 256.0));
+    // Granite is speckled, mud is even.
+    var tone = 1.0 + (speck - 0.5) * dot(is, vec4f(0.26, 0.16, 0.22, 0.46)) + (lump - 0.5) * 0.42;
+    // Flakes: mudstone comes off in sheets under a metre thick; sandstone's
+    // beds are a few metres.
+    let sheet = bed / dot(is, vec4f(2.2, 0.7, 3.5, 1.0));
+    let near = 1.0 - smoothstep(0.25, 1.0, footprint * 2.0 / dot(is, vec4f(2.2, 0.7, 3.5, 1.0)));
+    let leaf = rock_unit(i32(floor(sheet)), 8u);
+    let seam = smoothstep(0.75, 0.95, fract(sheet)) * step(0.35, leaf);
+    tone *= 1.0 - (0.22 * seam + 0.18 * (leaf - 0.5)) * near * dot(is, vec4f(1.0, 1.3, 0.5, 0.0));
+    // Upright cracks: the great ones as far apart as the stone has them,
+    // lesser ones between, each at least a pixel wide while it shows.
+    let swayed = plumb + (lump - 0.5) * 0.9;
+    for (var k = 0; k < 2; k++) {
+        let apart = stone.y * select(0.27, 1.0, k == 0);
+        let shows = 1.0 - smoothstep(0.12, 0.35, footprint / apart);
+        if (shows <= 0.0) { continue; }
+        let often = exp2(floor(log2(1.4 / apart)));
+        let wide = clamp(max(select(0.10, 0.22, k == 0), footprint * 0.8) * often * 0.8, 0.0, 0.12);
+        let off = abs(ground_blotches(swayed + f32(k) * 13.0, often) - 0.5);
+        tone *= 1.0 - (1.0 - smoothstep(wide * 0.4, wide, off)) * shows * select(0.26, 0.48, k == 0);
+    }
+    // Where rain runs down a face it leaves it dark; most on pale lime.
+    let run = smoothstep(0.52, 0.78, ground_blotches(plumb + 57.0, 0.25) * 0.65 + ground_blotches(plumb + 91.0, 1.0) * 0.35);
+    tone *= 1.0 - run * smoothstep(0.05, 0.45, rain) * dot(is, vec4f(0.26, 0.10, 0.38, 0.22)) * (1.0 - smoothstep(4.0, 12.0, footprint));
+    return tone;
+}
+
+// The layer at a place in the pile. `kind.x`: how much the old floor shows
+// in place of layers; `kind.y`: how much the rock is a sea floor's.
+fn rock_layer(bed: f32, kind: vec2f) -> RockLayer {
+    var out: RockLayer;
+    let t = bed / ROCK_FORMATION;
+    var i = i32(floor(t));
+    if (t < rock_edge(i)) { i -= 1; } else if (t >= rock_edge(i + 1)) { i += 1; }
+    out.which = i;
+    out.within = clamp((t - rock_edge(i)) / (rock_edge(i + 1) - rock_edge(i)), 0.0, 1.0);
+    let own = rock_stone(i);
+    out.hard = own.w;
+    // Sand gives way to mud and mud to lime over some metres, not at a
+    // line: near its edge a layer fades into its neighbour's colour, half
+    // and half at the edge itself.
+    let past = out.within - 0.5;
+    let next = rock_stone(i + select(-1, 1, past > 0.0));
+    out.colour = mix(own.rgb, next.rgb, 0.5 * smoothstep(0.5 - ROCK_FADE, 0.5, abs(past)));
     // The old floor under all layers, and a sea floor's rock: no layers.
     let granite = vec3f(0.2, 0.18, 0.18);
     let basalt = vec3f(0.06, 0.06, 0.07);
@@ -563,17 +628,21 @@ fn rock_layer(bed: f32, kind: vec2f) -> RockLayer {
 // Rock shows where the ground is steep enough to shed its cover, as in every
 // picture of a mountain: green on all that is flatter, bare above. What shows is
 // the layer that the ground cuts there: its own stone, with thin beds a
-// little lighter and darker inside it, and a dark ledge under the foot of
+// little lighter and darker inside it, and a faint shade at the foot of
 // each hard layer. Layers that lie level show the same bed at the same
 // height on the far side of a valley; folded ones bend over a crest.
-fn strata(land: vec3f, bed: f32, kind: vec2f, still: vec3f, slope: f32, footprint: f32, rain: f32) -> vec3f {
+fn strata(land: vec3f, bed: f32, kind: vec2f, still: vec3f, plumb: vec3f, slope: f32, footprint: f32, rain: f32) -> vec3f {
     // In dry country a gentler slope is bare already; and its level ground,
     // under sand and gravel, still takes a tinge of the rock it came from.
     let dry = 1.0 - smoothstep(0.06, 0.22, rain);
     // Plants and earth hold on all that is flatter than some 40 degrees;
     // by 50 it is bare. Where little grows, from 20 to 35. (`slope` is one
     // less the cosine of the ground's lean.)
-    let steep = smoothstep(mix(0.21, 0.06, dry), mix(0.36, 0.18, dry), slope);
+    // The cover does not end at a line: it thins out over the slope, sooner
+    // here and later there.
+    let holds = (ground_blotches(still, 0.125) - 0.5) * 0.6 + (ground_blotches(still + 31.0, 0.5) - 0.5) * 0.4;
+    let lean = slope * (1.0 + 0.45 * holds);
+    let steep = smoothstep(mix(0.15, 0.04, dry), mix(0.40, 0.20, dry), lean);
     let shows = max(steep * 0.92, dry * 0.14);
     if (shows <= 0.0) { return land; }
     // A bed's line is never ruled.
@@ -581,12 +650,16 @@ fn strata(land: vec3f, bed: f32, kind: vec2f, still: vec3f, slope: f32, footprin
     let layer = rock_layer(place, kind);
     // Thin beds melt into their layer before they are finer than the picture.
     let fine = 1.0 - smoothstep(1.5, 5.0, footprint);
-    let thin = rock_unit(i32(floor(place / ROCK_BED)), 7u);
+    let along = place / ROCK_BED;
+    let thin = mix(rock_unit(i32(floor(along)), 7u), rock_unit(i32(floor(along)) + 1, 7u), smoothstep(0.55, 1.0, fract(along)));
     let layered = 1.0 - max(smoothstep(0.35, 0.65, kind.x), smoothstep(0.35, 0.65, kind.y));
-    let tone = 1.0 + 0.24 * (thin - 0.5) * fine * mix(0.3, 1.0, layered);
-    let ledge = (1.0 - smoothstep(0.0, 0.07, layer.within)) * smoothstep(0.45, 0.6, layer.hard) * 0.30
+    let tone = 1.0 + 0.16 * (thin - 0.5) * fine * mix(0.3, 1.0, layered);
+    let ledge = smoothstep(0.0, 0.05, layer.within) * (1.0 - smoothstep(0.05, 0.14, layer.within)) * smoothstep(0.45, 0.6, layer.hard) * 0.14
         * (1.0 - smoothstep(8.0, 30.0, footprint)) * layered;
-    return mix(land, layer.colour * tone * (1.0 - ledge), shows);
+    // Level dry ground takes only a tinge of its rock, and none of its face.
+    var face = 1.0;
+    if (steep > 0.02) { face = mix(1.0, rock_grain(rock_cracks(layer.which, kind), place, still, plumb, footprint, rain), steep); }
+    return mix(land, layer.colour * tone * face * (1.0 - ledge), shows);
 }
 
 // The ground's colour. There are no biomes here, no borders, and no rule
@@ -1101,7 +1174,9 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         ground_glow = vec3f(0.0);
         var land = land_color(in.height, up, real, smoothstep(0.05, 0.20, slope), in.still, footprint, in.climate, in.climate_more.xy);
         land = volcanic_ground(land, in.climate_more.zw, in.rock.x, in.still, smoothstep(0.03, 0.15, slope), in.climate.y);
-        land = strata(land, in.beds, in.rock.zw, in.still, slope, footprint, in.climate.y);
+        // A wall is looked at from the front, not from above.
+        let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
+        land = strata(land, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), slope, on_face, in.climate.y);
         // Sand along the coast, dark where the water has just been.
         let sand = (1.0 - smoothstep(2.0, 7.0, in.height)) * (1.0 - smoothstep(5000.0, 20000.0, distance));
         land = mix(land, vec3f(0.185, 0.150, 0.100), sand * (1.0 - steep) * (1.0 - smoothstep(0.80, 0.9, abs(up.y))));

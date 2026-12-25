@@ -41,6 +41,44 @@ medieval country to be grouped as one; mixing by hand stays possible.
   storey; no chance building has a corner turret, a bridge or a covered
   way between houses, as the pictures do. The lab's buttons were not
   clicked here.
+## Rock that shapes the land: cliffs (R1, second half; 25 December 2026, on `volcanism`)
+
+The owner, shown that only 0.04 parts in a hundred of the land were steep enough to be bare, and that a folded hill was a smooth surface with stripes on it: "ok well make your move".
+
+**Written before building** (to the owner): where the ground climbs through a hard layer it does most of that climb in one steep step; through a soft one it lies back; the land as a whole keeps its height. In broken country and mountain belts, not on plains, the old floor or volcanoes' cones. Every height there changes, and the stored checksum with them.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **The rule of wear** (`rock::worn`): through a hard formation the ground climbs first what has fallen, at rest at some 33 degrees, then a cliff of some 70, to a narrow rim. How much of a layer stands follows from its hardness | `rock.rs` |
+| 2 | **The broad lie of the land**, told beside the ground itself: which layer the ground is in is read from the land without its small unevenness, with its ridges rounded | `noise.rs` (`sums`, `crests`), `field.rs`, `terrain.rs` |
+| 3 | **Bays, headlands and buttresses** (`cut_back`), and folded beds that are crumpled by the same rule, so that colour and shape stay together | `rock.rs` |
+| 4 | **The world's pull** says how tall a stone can stand: on a light world the same layer makes taller cliffs, on a heavy one lower. The slope of what has fallen does not ask for it | `rock.rs`, by `gravity::Pull` |
+| 5 | **Each stone draws its own face** (`rock_grain`): grain in the ground's squares, thin beds, mudstone's flakes, granite's speckle, dark streaks where rain runs, and upright cracks as far apart as `rock.rs` has them, which is where walls are to part into towers later. The owner: "the cliff texture seems almost untextured"; "have it be congruent with our geology systems"; "and gravity too" | `planet.wgsl` |
+| 6 | **Colours fade into the next**, at the owner's word: layers over a fifth of their thickness from each edge, cover into bare rock over some twenty degrees | `planet.wgsl` |
+
+**Found and mended on the way**
+
+- **Teeth.** The owner: "i'm noticing triangles here btw, make sure that's not happening". Where the slope changed at a line, that line cut the mesh's triangles one way and the other. Every bend of a step now takes at least one square of the mesh, so the foot eases out. Seen gone in the pictures at a cliff's foot.
+- **Light.** The direction the ground faces was off by 9 degrees at the middle and over 60 at worst on cliffs, since the sums leave out how steepness itself changes. It is measured on steps of rock now: off by 0.04 degrees at the middle, 1.3 at worst for 99 in 100. A test of slopes had caught it.
+- **Seams.** At sharp ridge lines steepness jumped, and the ground with it. The broad lie has rounded ridges.
+- **Lumps.** Buttresses cut in proportion to the ground's steepness made mountains into heaps of potatoes. They are held on steep ground.
+
+**Checked**
+
+- Lint clean. World tests 218 and 5, drawing tests 9, app tests all (a graphics card required), self-test finished. New tests: the rule keeps its height at every edge and never falls; soft layers have no step; the drawing code has the same crack spacings; a world of 0.38 of Earth's pull has over 1.2 times the cliff, one of twice the pull under 0.8.
+- **Counted:** land steeper than 40 degrees went from 0.05 to 0.7 parts in a hundred, 98 in 100 of the steep places in hard rock when first counted; the land's mean height is unchanged at 889 m. The stored checksum is new.
+- **Measured:** a point of land costs 6.5 millionths of a second for its height, where it was 3.7. A patch of ground has more to it than heights, so the whole takes less than that much longer; how much was not measured.
+- Drawn and looked at: dry and grassy country with cliffs, near and far, and a cliff in a wood.
+
+**Not right, or not seen**
+
+- Cliffs are at most one formation high, some 90 m. Walls of many hundreds of metres, as in the pictures of the table mountain and the pale towers, are not made.
+- High mountains gained broken ribs and outcrops, not great faces.
+- No overhang, tower or pillar (R2 to R4). Cracks are drawn and do not yet shape.
+- Beyond about a kilometre cliffs grow softer, as the mesh there is some 5 m and more.
+- Some low plants stand on cliff faces.
+- That a heap's slope does not ask for the pull is general knowledge and was not read up.
+- Not on the owner's card: neither seen nor measured. The face's grain adds sums to every bare pixel.
 
 ## Rock: the layers under the land (R1, first half; 25 December 2026, on `volcanism`)
 
