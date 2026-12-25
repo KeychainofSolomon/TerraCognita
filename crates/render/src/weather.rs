@@ -41,8 +41,16 @@ pub struct WeatherView {
     /// Metres above the sea of the land under the camera, broadly taken: a
     /// plateau counts, a peak does not. Clouds ride up by it.
     pub lift: f32,
+    /// Metres that the wind has carried each sheet of cloud, lowest first,
+    /// in the planet's own directions. See `PlanetWorld::drift_clouds`.
+    pub drifts: [glam::Vec3; 3],
     pub storms: Vec<StormView>,
 }
+
+/// Metres above the sea at which the three sheets of cloud lie on a world
+/// with Earth's pull and level ground, lowest first: as `SHEETS` in
+/// clouds.wgsl has them (a test holds the two together).
+pub const CLOUD_SHEETS: [f32; 3] = [1700.0, 3900.0, 8800.0];
 
 /// The weather around the camera: as the world has it, or one asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -410,5 +418,20 @@ impl WeatherMap {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.own, &[]);
         pass.draw(0..3, 0..1);
+    }
+}
+
+#[cfg(test)]
+mod sheet_tests {
+    /// The heights told here are those the drawing code draws at.
+    #[test]
+    fn the_sheets_of_cloud_are_told_once() {
+        let drawn = include_str!("clouds.wgsl");
+        for high in super::CLOUD_SHEETS {
+            assert!(
+                drawn.contains(&format!("Sheet({high:.1},")),
+                "no sheet at {high} m"
+            );
+        }
     }
 }

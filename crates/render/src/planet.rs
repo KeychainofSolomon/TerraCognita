@@ -209,6 +209,7 @@ struct Globals {
     vent: Vec4,
     vent_wind: Vec4,
     vent_high: Vec4,
+    drifts: [Vec4; 3],
     vent_more: Vec4,
     home: Vec4,
     home_x: Vec4,
@@ -225,6 +226,9 @@ const MAX_MOONS: usize = 4;
 const DROPS: u32 = 16000;
 /// A glow, 26 pieces of trunk and 4 twigs of 7 pieces.
 const BOLT_CORNERS: u32 = 6 * (1 + 26 + 9 * 7 + 9 * 4);
+/// Flashes at once: 108 of storms and 26 of a volcano's column. See
+/// `flash` in falling.wgsl.
+const FLASHES: u32 = 108 + 26;
 /// Bytes kept for the tables; they take about a tenth of it.
 const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
@@ -1494,6 +1498,7 @@ impl PlanetRenderer {
             vent: conditions.vent.at.extend(conditions.vent.wide),
             vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
             vent_high: conditions.vent.wind_high.extend(conditions.vent.crown),
+            drifts: conditions.weather.drifts.map(|d| d.extend(0.0)),
             vent_more: Vec4::new(
                 conditions.vent.smoke,
                 conditions.vent.glow,
@@ -1760,14 +1765,18 @@ impl PlanetRenderer {
             }
             // What falls, over all the rest. Where nothing does, the card
             // finds that out corner by corner and draws nothing.
-            if dry
-                && (conditions.fall.strength > 0.0 || conditions.fall.ash.0 > 0.0)
-                && f64::from(globals.misc.x) < 30_000.0
-            {
+            let falls = (conditions.fall.strength > 0.0 || conditions.fall.ash.0 > 0.0)
+                && f64::from(globals.misc.x) < 30_000.0;
+            // A column of ash throws lightning of its own, seen from as far
+            // as the column is: 108 flashes are the storms', the rest its.
+            let column = conditions.vent.smoke > 0.0 && conditions.vent.ash > 0.05;
+            if dry && (falls || column) {
                 pass.set_pipeline(&self.pipelines.bolts);
-                pass.draw(0..BOLT_CORNERS, 0..108);
-                pass.set_pipeline(&self.pipelines.drops);
-                pass.draw(0..6, 0..DROPS);
+                pass.draw(0..BOLT_CORNERS, 0..FLASHES);
+                if falls {
+                    pass.set_pipeline(&self.pipelines.drops);
+                    pass.draw(0..6, 0..DROPS);
+                }
                 pass.set_pipeline(&self.pipelines.flash);
                 pass.draw(0..3, 0..1);
             }

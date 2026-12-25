@@ -2,6 +2,79 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## A plume that is part of the sky (planned 25 December 2026, on `volcanism`)
+
+The owner: "i'm noticing when volcanos smoke off they dont necessarily affect the sky near them? look into that", and, of what was then proposed: "these should all go into volcanism RN RN".
+
+**What was found on looking.** Much stands already: the cap of a great column and its tongue, smoke carried up to 250 km, noon turned to night under the cap, a dim brown day where ash falls. But the darkening is told "for the camera's place alone" (`day_at` in `air.wgsl`): land under the plume, seen from outside it, is as bright as any. A great column's cloud ends 1.2 cap-widths downwind. And the lumps of cloud slide east at a fixed pace, whatever the wind.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **One telling of the plume's parts** (`plume_parts`): its top, the wind there, the cap's and the tongue's middle, the veil carried off. The drawing reads it, and so does the shadow | `falling.wgsl` |
+| 2 | **The plume's shadow, place by place** (`smoke_shade`): how much of the sun's light the smoke over a place lets through, by the same rule by which it hides what lies behind it. Worked out from the parts' shapes, without their billows, so that it costs little. It goes into `cloud_light`, which land, sea, plants and mist already ask | `falling.wgsl`, `planet.wgsl` |
+| 3 | **A great column's cloud is carried on downwind as a veil**, as a small plume's is, for as far as the wind has had time to take it | `falling.wgsl` |
+| 4 | **Clouds drift with the wind** at the camera's place and at each sheet's own height: the way gone is summed frame by frame and told to the drawing, so a change of wind turns the clouds and does not throw them | `planet.wgsl` (one row more in what is told each frame), `clouds.wgsl`, `render/src/planet.rs`, `weather.rs`, `app/src/planet.rs` |
+
+**Stand-ins, named.** The shadow takes the ground as level about the volcano. Under the cap the camera's own darkening still dims all that is seen, far land in sunlight too. The clouds of the whole sky go with the wind where the camera stands. Ash does not thicken the weather's clouds nor bring rain. No rain shadow behind mountains: that changes where the biomes lie and is a step of its own.
+
+**Done when:** the lint check as the automatic build runs it, the tests and the self-test pass on fresh logs; an eruption by day is drawn from outside its shadow and looked at.
+
+### Added while it was being made: what ash does to the weather's clouds
+
+The owner: "so in that case shouldn't you look into doing thickening of weather's clouds from ash in this step too". Looked into the same hour; what was read, and what is only reckoned, stands in `docs/research/ash-and-clouds.md`. What was read says other than "ash brings rain": cloud under the plume has many more and smaller drops, so it is brighter, closes up and lasts, and **less** rain falls from it; and after eruptions rich in ash there is more thin ice cloud high up.
+
+| # | Change | Where |
+|---|---|---|
+| 5 | How much of a volcano's ash and gas hangs over a place (`ash_above`), from the same telling of the plume's parts | `falling.wgsl` |
+| 6 | Under it the two lower sheets hold more cloud and are brighter in the sun; the high sheet holds a veil where ash hangs. And the plume's shadow falls on the clouds as on the land | `clouds.wgsl` |
+
+### As made, and what was checked
+
+Made as planned. The shadow and the ash over a place are one reckoning (`smoke_between`), asked once towards the sun and once straight up.
+
+- The lint check as the automatic build runs it: clean. The drawing crate's tests (with a new one that holds the sheets' heights told to the app and those drawn together): passed. The app tests, a graphics card required: all passed. The self-test: finished. The world tests were not run: nothing of the world crate was touched.
+- Drawn and looked at: a column of 14.3 km a day into its eruption, by day, from the sea 43 km off and from 14 km up, under a clear sky and under the weather as it comes. The same views were drawn with the shadow switched off and set beside them: with it, the land beside the cap lies visibly darker (16,000 to 30,000 of 290,000 pixels darker by more than a twenty-fifth of full brightness in the views from above and from the far side), and cloud under the cap is dark.
+- **Not seen:** the clouds' drift (pictures are drawn without frames passing, so the way stays nought: it has not been seen to move at all, nor turn with the wind); the veil carried on from a great column, by itself; the changed clouds set against unchanged ones; a small plume's shadow; any of it on the owner's machine. Nothing was measured for speed: each pixel of land, plant and cloud now asks for the shadow while a volcano smokes within reach.
+- **Found and left, for its owner:** the height of a column (`Mount::column`) is Earth's rule and does not answer the world's pull. A note stands in `docs/working-together.md`.
+
+## Lightning in a volcano's column (planned 25 December 2026, on the branch `volcanic-lightning`)
+
+The owner, after 0.40.0 had made a flash run between any two points: "plug it in". The column is the volcanism line's and is not in `main`, so this is built on a branch of its own, made from `volcanism` (at b4444ef) with `main` (0.40.0) joined in; two clashes in code, each side kept. Not pushed into `volcanism`: that window takes it in. Research: `docs/research/volcanic-lightning.md`.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | The column's rise, its foot and its bow lifted out of `smoke` into `plume_rises`, `plume_foot`, `plume_knots` and `plume_at`; `smoke` reads them and draws as before | `falling.wgsl` |
+| 2 | `vent_strike`: 26 flashes of the column, by the dice and clock that storms' flashes have. Twelve near the vent: 60 m to 3 km long, in the lowest third, the more the more ash and the higher the column; a quarter end on the ground beside the crater. Twelve of the column: long, in its upper part, by the share of the freezing zone inside the column (`ice_share`, which `ice_zone` now reads too). Two of sparks: a flicker at the column's foot, no bolt, for jets rich in ash that rise faster than 55 m/s | the same |
+| 3 | A bolt is hidden by the ash before it: by how deep in the column it lies as seen from the eye (`Strike::clear`). The glow is hidden by half as much | `vs_bolt` |
+| 4 | A column's bolts are not dimmed as by rain between; the glow and what lies within the cloud take their size from the bolt's | `vs_bolt` |
+| 5 | Drawn whenever a volcano smokes, not only when something falls; 134 flashes for 108 | `render/src/planet.rs` |
+
+Stand-ins: sparks belong to the first seconds of each blast, and the engine has no blasts yet, so they come in bursts while the jet is fast. The warmth at the volcano is that at the camera, set right for height. A bolt to the ground ends at the height of the crater's floor.
+
+Done when: clippy, the tests and the self-test pass on fresh logs; an erupting volcano has been drawn by night and by day and looked at; a volcano that only steams shows no lightning.
+
+### Asked for while it was being made: the light of a flash lights what lies around it
+
+The owner, on seeing the first pictures, in which a column's flash was a painted disc of white: "make the glow a natural lighting element to illuminate the environment when it goes down, like lightning does!"
+
+Before, the light of all flashes was one number for the whole picture, by how far each flash is from the camera. Now (`flash_on` in `falling.wgsl`) the three strongest flashes light each pixel by how far what it shows lies from the flash, by the same falling-off as before (`flash_falls`); the lesser ones are summed as before. This holds for a storm's flashes and a column's alike: there is one rule. A column's flashes have no painted disc any more; the smoke, the cone and the land about them are lit instead.
+
+Stand-ins, named: the pass has not the picture's depth to hand, so land is taken as level at the height it has under the camera, and sky as whatever hangs nearest the flash on that line of sight. Nothing throws a shadow in this light: a mountain's far side is lit as its near side.
+
+### As made, and what was checked
+
+Made as planned, in `falling.wgsl` (`plume_at`, `vent_strike`, `flash`) and one condition in `render/src/planet.rs` (134 flashes, drawn whenever a column of ash stands, from any height).
+
+- The lint check passed for everything of this change; one line of the volcanism line's own failed it then, and that line has since been mended by its owner.
+- World tests: 193 and 5 passed. App tests: all passed, on a graphics card required. Self-test: finished.
+- Drawn and looked at: a volcano of stiff pale melt, column 12.4 km, by night, from near and from 20 km. Bolts stand in and beside the lower column; the smoke, the cone and nearby cloud light up with each and the plain far off stays dark.
+- **Not seen:** a bolt of the high column (none fell in the 26 moments drawn), the sparks at the vent by themselves, any of it by day while erupting (the day picture fell after the eruption's end: steam, and no lightning, as it should be), and none of it in motion. Nothing was measured for speed.
+- The brightest flashes turn the smoke next to them plain white. Whether that is too much is for the eye, in motion.
+
+### Joined into `volcanism`, at the owner's word ("merge it in with volcanism")
+
+The volcanism line had meanwhile joined main 0.40.0 itself and gone eight commits on. Two files clashed (this page, and the condition in `render/src/planet.rs` for when bolts are drawn); both settled by taking the newer text. The results of the checks on the joined code stand in the message of the commit that joins them.
+
 ## A flash between any two points (planned 25 December 2026, for 0.40.0)
 
 The owner, on the research into lightning in a volcano's column (`docs/research/volcanic-lightning.md`) and the offer to make the planetary line's part of it first: "good calls!", "and yes, start on it now."
@@ -23,6 +96,7 @@ Done when: clippy as the automatic build runs it, the tests and the self-test pa
 For the volcanism line, what is there to use: give a `Strike` its `head` and its `at`, its `light`, `first`, `r`, `ground` and `veiled` (0 for a bolt with no cloud about its head), and `vs_bolt` draws it; add `flash_of(your_strike)` in `flash_sum`.
 
 Not done, and not checked: no flash that is not a storm's exists yet, so a path that runs sideways or upward was never drawn; that it works rests on the formula. A bolt's width on the screen does not go with its length. 108 is still the number of bolts drawn; a column's flashes need their own count.
+
 
 ## Liquids as bodies that flow, and lava as the first of them
 
