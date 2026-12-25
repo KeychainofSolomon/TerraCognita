@@ -101,6 +101,12 @@ pub struct Controls {
     pub first_morning: bool,
     pub sun_eclipse: bool,
     pub moon_eclipse: bool,
+    /// Bring a rock of the belt down near by.
+    pub fall: bool,
+    /// Asked the way to the gate; asked again, be taken there.
+    pub gate: bool,
+    /// The way has been told since the watcher was last taken anywhere.
+    pub gate_told: bool,
     pub telescope: bool,
     /// The weather asked for around the camera.
     pub asked: tc_render::Asked,
@@ -372,6 +378,12 @@ fn sky_controls(ui: &mut egui::Ui, c: &mut Controls, sky: &SkyData) {
         }
         if ui.button("First morning").clicked() {
             c.first_morning = true;
+        }
+        if ui.button("A rock falls").clicked() {
+            c.fall = true;
+        }
+        if ui.button("Find the gate").clicked() {
+            c.gate = true;
         }
     });
     if !c.note.is_empty() {

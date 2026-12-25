@@ -231,6 +231,25 @@ The owner asked the planetary line for research that was meant for you: "send th
 
 **The state of the join.** `main` is at 0.38.0 and holds the lighting and astronomical lines since 0.37.0. Your branch is not joined: a join was made and built on 25 December, then set aside at the owner's word before it was tested, because lava that flows was not there yet. When last tried it clashed only in `CHANGELOG.md` and this file. Since then `main` has changed `falling.wgsl` below the line "Lightning" and two lines of `render/src/planet.rs` (0.38.0), and `clouds.wgsl` and the lift of clouds (0.36.0); both are described above. Take `main` in before you go on.
 
+## For every line: a line for what falls from the sky (25 December 2026, on the branch `falls`)
+
+The owner gave a further window one task: meteors, asteroids, comets, and what they do to the ground. Its plan, what is built and what was not checked: `docs/falls.md`. Its research: `docs/research/what-falls.md`.
+
+| | |
+|---|---|
+| **Covers** | Every body that falls on the world or a moon; the belt's great rocks as things with numbers; their bodies; the rules of a fall; craters |
+| **Branch** | `falls`. It holds the branch `volcanism` as that stood at noon on 25 December, at the owner's word ("join it with volcanism"), and so `main` 0.40.0. Nothing was pushed to `volcanism` |
+| **Its files** | `crates/worldgen/src/`: `falls.rs` and `falls/`, `rubble.rs` and `rubble/`, `almanac.rs` |
+| **Touched in others' files** | `terrain.rs` (volcanism's): craters added to the ground, to `heat` and to `young_rock`; new `strike` and `fallen`. `gravity.rs`: two rules. `seed.rs`: `Falls = 16`. `app`: `main.rs` (two options), `planet.rs`, `window.rs`, `panel.rs` (the key M and a button). Each is listed in `docs/falls.md` |
+
+**What it offers the other lines:**
+
+- **The almanac.** `terracognita --almanac` writes every number of the sky as the engine has it: for a person (`almanac.txt`) and for a tool (`almanac.data`, `key = value`). Read your numbers from it and do not type them in.
+- **`Planet::strike(fall, sky)`**: a body falls on a world, and its crater is on the ground from then on. `Planet::fallen()` is the list.
+- **`Rubble`**: the belt's 498 great rocks, each with a number, a place at any moment, and a body when one is asked for.
+
+**Asked of the other lines:** in `docs/falls.md`, "Asked of the other lines". The three things found about this world's sky that are the astronomical line's to settle stand there first.
+
 ## For every line: gravity is one system (25 December 2026, 0.39.0)
 
 The owner: "gravity should be UNIVERSAL planetside", "it should not NEED wiring", "perfectly congruent"; and the same for a moon that is stood on, with its own pull.

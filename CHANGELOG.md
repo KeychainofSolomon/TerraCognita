@@ -133,6 +133,62 @@ Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal
 - Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
 - **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
 
+## More parts for buildings, and buildings by chance (25 December 2026, on `volcanism`)
+
+The owner sent twenty more pictures and asked for more outlines than box and round, more roofs, depth in the build itself, windows one can pass, collision, support beams and pillars: "we're right now grabbing components so we can procedurally diversify buildings."
+
+**Made** (`built.rs`, `build_lab.rs`, `dev.rs`; what the pictures gave is in `docs/research/buildings-from-parts.md`, "Second round"):
+
+- **Outlines:** oval, round-ended, half round and a wing bent along a curve, besides box, round and many-sided. One rule walks round any outline, so every part fits all of them.
+- **Tops:** hip, one slope, barrel; crowns mansard and tiered; roofing of turf and of green copper.
+- **Depth:** niches, strips up the wall, a foot stepping out.
+- **Timber:** struts under eaves and floors, rows of beam ends, walls framed in timber.
+- **Passing and meeting:** windows tell where one may pass as doors do; `Shape::meets`, `lets_pass` and `floor` say what a line meets, whether a walker gets through and what is stood on. The faces are what is solid.
+- **Growth:** ivy and moss by one number.
+- **By chance:** `Building::sprung(seed)`, five ways of building; `dev sprung N` draws them, and the lab has a button.
+
+**Checked.** Eight tests of the kit, all passing: three hundred seeds give three hundred different buildings, none with a fault, each with a way in, each the same again from its seed and through its text; a walker's width passes a window at its height and is stopped a pace lower; a top is stood on. Looked at: every outline, every top, sixteen buildings by chance. **Rough still:** where growth is strong a building goes green all over, flatly; a one-slope roof stands a little off its back wall; plaster shows brick at its foot more evenly than it should.
+
+## Patterns, colour and depth for the lab's stuffs (25 December 2026, on `volcanism`)
+
+The owner sent seven more pictures: "research patterns for tiled roofs, brick walls, clay walls, by looking at the images i sent you", "look into how colour maps in those images too", "infer depth".
+
+**Done.** Regions of his pictures were measured for their colours and their shares of light and dark; what follows from that is in `docs/research/buildings-from-parts.md`, "Patterns, colour and depth". Then in the lab's picture (`build_lab.rs`): each stuff tells its own colour and how far it stands out at every place, and the light is turned by that and fails in what stands back; the sun is warm and the sky cool, so shade has a colour. Clay tiles are lapping tongues, each of its own red; slates thin and square; stone in courses of blocks with worn edges, damp and green low down; plaster with blotches, a dark foot and bare patches; thatch in layers. **Brick** is a new stuff (`built.rs`). `dev stuffs` draws every stuff close by, as a wall and as a roof.
+
+**Checked:** looked at, each stuff as a wall and as a roof, lit side and shaded side; the lint check and the kit's tests. **Only in the lab's picture:** the world draws none of this yet. The colours chosen are near what was measured, not the measured ones: his pictures are lit, and a stuff's own colour is what is left when the light is taken away, which was judged by eye.
+
+## A lab for buildings (planned 25 December 2026, on `volcanism`)
+
+The owner: "yes we do need a building lab", and "you in charge of that now".
+
+**What is to be made.** The first step of `docs/research/buildings-from-parts.md`: a window of its own, like the plant lab, in which one building is put together and turned about. It needs nothing of the world.
+
+| # | What | Where |
+|---|---|---|
+| 1 | **The kit.** Bodies: a box or a cylinder of any width, depth and height, leaning in or not, standing on the ground, on another body or on stilts. Tops: flat with a low wall (with teeth or without), point, ridge, dome. Openings laid on a wall that cut it: door, window, arch; each door leaves a hole that says where a walker may pass. Stuff chosen apart from shape: stone, plaster, timber, lattice, thatch, tile, slate. From a building, its faces and its holes | new `worldgen/src/built.rs` |
+| 2 | **The rules, first few.** What may be a wall and what a roof; the least steepness at which each roofing sheds water. A building tells its own faults. The numbers are general knowledge and are named as stand-ins until researched | the same |
+| 3 | **The lab.** Ready-made buildings to start from; bodies added and taken away; every width, height, top, stuff and opening changed by hand; the builders' height as a figure standing by for scale; the faults listed. Drawn by the processor into a picture, so that what is checked here is what the owner sees | new `app/src/build_lab.rs`; three lines in `window.rs` (shared) |
+| 4 | `dev building NAME` draws the same picture to a file | `examples/dev.rs` |
+
+**Left out of this step, named:** the feet of buildings (plinths, terraces) and all that the ground does; ruin; stairs, bridges and walkways between bodies; columns; walls' thickness from their height and the world's pull (a fixed share of the height stands in); insides.
+
+**Done when:** the lint check and tests pass (new: a sight line through a door meets no wall, one beside it does; thatch laid too flat is told as a fault; a wider, higher body is wider and higher); every ready-made building has been drawn and looked at.
+
+### As made, and what was checked
+
+Made as planned, then made again the same day: the owner did not like the first six ready buildings ("i dont like the versions you made"), asked that his pictures be read for the profiles of parts, for previews while shapes are made, and for "a tool to make this easier for all of us".
+
+- **Profiles.** A wall has a profile (straight, flared foot, shouldered, grown, bellied) besides its lean; a top that rises has one too (cone, bell, dome, low dome, ogive, onion) and is carried over whatever outline the body has, so a pyramid, a spire and a dome over a box are one part. Bodies of three to twelve sides. Rings up a wall; a gallery under a top, with or without brackets. Ribs and a spike on a crown. Columns in place of a wall. A deck and a rail on stilts. Openings with a round, a pointed and a tall curved head. What the pictures gave and what of them is still missing is in `docs/research/buildings-from-parts.md`.
+- **The tool.** A building is a few lines of text, written and read by the kit (`Building::told`, `Building::read`), by the lab window ("As text") and by `dev building FILE`. `dev buildings` draws every ready building, `dev parts` every profile, crown and opening on a plain body. A few seconds each, no graphics card. `docs/dev-tools.md` has the words.
+- **Eight ready buildings**, kinds and not any one building: a spired tower with a gallery, a six-sided hut on stilts, a citadel of three drums, an earthen block with a low dome, a grown house on a flared foot, a round hall of columns, a stone house with a tiled ridge, a keep with a corner turret. All are written as text in the kit itself.
+- Tests, six, all passing: every ready building has faces, a way in and no faults; a building written out and read back is the same, and what cannot be read is told with its line; a sight line through an opening of each kind, on a box, a round and a six-sided body with each wall profile, meets nothing before the dark back of the recess, and one beside it meets the wall; roofing laid too flat, a wall of thatch and a thatched dome are faults; widths and heights are as told; the profiles do what their names say.
+- Looked at: every ready building from two sides, and the parts sheet. **Known and not mended:** on a round body an opening's side shows as a pale panel from some angles; a tall opening low on a flared foot leaves a wedge at its threshold; shading has no cast shadows, so parts read flatter than they are.
+- Three lint errors in work joined from other lines (`almanac.rs`, `gate/stand.rs`, `rubble/matter.rs`) made the Linux build fail; mended as the lint suggests, nothing else of theirs touched.
+
+## Buildings from parts: the brief written down (25 December 2026, on `volcanism`)
+
+The owner gave his brief for humanoid architecture with nine pictures: buildings of bodies (boxes and cylinders of any width and height), parts fitted to them (tops, walls, door frames that cut a passable hole), stuff chosen apart from shape (stone, thatch, timber, tile), ground that is hard or soft deciding how a building is founded and how it becomes a ruin; exteriors only for now. It is read back, with what it needs of the engine and an order of work, in `docs/research/buildings-from-parts.md`. **Nothing is built.** Proposed first step: a lab for buildings, like the plant lab, which needs nothing of the world and so does not wait for erosion.
+
 ## The fire lights the smoke by how high it hangs (25 December 2026, on `volcanism`)
 
 The owner, from play: "strange red glow when you look directly up from the hot vents".
@@ -259,6 +315,15 @@ Made as planned: `lingers.rs` (`Site`, `aloft`, `lying`), `Volcanoes::ash_with` 
 - **Measured:** working out the ash for one place costs some 1.8 thousandths of a second near volcanoes (up to about 4), on this machine's processor. It is kept and reused within thirty metres and one second of the world's time: once a second for someone standing or driving, every frame while time is run fast.
 - **Not seen:** any of it in a picture or in motion. The drawing code is told the same two numbers as before (how thickly it falls, how much lies); only that they no longer drop to nought at an eruption's end was tested, in numbers. The layer is not read by anything yet.
 - **A change to know of:** the wind for ash is now that at the volcano (at the time), not the gusty wind at the camera.
+
+## What falls from the sky: a new line (25 December 2026, on the branch `falls`; no version raised)
+
+The owner gave a window one task: "simulate a real meteor shower/fall. also asteroids. comets. that's all you do." The plan, what was built and what was not checked stand in `docs/falls.md`, the research in `docs/research/what-falls.md`. In short, built on the branch: the almanac of the sky (`terracognita --almanac`), the list of the belt's great rocks (`rubble.rs`), what a rock holds and its body in 3D (`rubble/`), the rules of a fall (`falls.rs`), and `terracognita --fall <number>`. Nothing is drawn in the running world and no world looks different: `GENERATOR_VERSION` is untouched.
+
+Touched outside its own files, each in a small place: `gravity.rs` (two rules: `air_thins`, `bowls_end`), `seed.rs` (`Falls = 16`), `lib.rs`, `app/src/main.rs` (two options), `app/src/planet.rs` (`SUN_AT_START` named).
+
+**Later on the day: joined with the branch `volcanism` and wired in**, at the owner's word. A fall is a flight with a table of moments (`falls/flight.rs`); a crater is a figure set on the ground (`falls/scars.rs`), added to the world's height in `terrain.rs` beside the volcanoes' mountains and their lava, on lava's clock, glowing through `Planet::heat`, new rock through `young_rock`, and reported as changed ground through the door running lava uses. The key M and a button in the panel bring a rock down. A world with no fall is the same world as before: `GENERATOR_VERSION` is still untouched. Not seen running: no graphics card where it was built. All of it in `docs/falls.md`, "Joined with volcanism, and wired in".
+**Later again: gates.** At the owner's word, a first step toward gates between places: the rule for how sight bends at a round mouth that opens on another place (`crates/worldgen/src/gate.rs`), and `terracognita --gate`, which writes `gate.txt` and a picture, `gate.bmp`. No mouth is drawn in the running world yet. Later the same day: every world is made with two gates that lead to each other, one on the world and one on its walkable moon, each on a round level floor laid into the ground (the one change to a world's ground; `GENERATOR_VERSION` untouched on this branch), no mouth wider than twice a person's height, a stand-in frame as a shape in a file, and the key B to find the gate. The plan and what is not checked: `docs/portals.md`; the research: `docs/research/portals.md` and `docs/research/gates-and-worlds.md`.
 
 ## A plume that is part of the sky (planned 25 December 2026, on `volcanism`)
 

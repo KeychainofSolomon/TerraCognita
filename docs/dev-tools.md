@@ -55,3 +55,39 @@ In the panel, beside "Go to a volcano": **Go to an eruption: the soonest / one i
 - Go to a place by its degrees.
 - Trigger other events: a blast, a column's lightning, a flood.
 - Show lava moving: every picture is a still.
+
+## Buildings
+
+A building is a few lines of text: one for each body, and under it one for each of its openings. The lab window writes and reads the same text ("As text"), so a building can be handed between the owner and any line.
+
+```
+body solid=round wide=4.4 high=15 form=flared-foot courses=3 gallery=brackets wall=stone top=flat low-wall=1 teeth=yes roof=stone
+  open kind=arch wide=1.3 high=2.5
+body solid=round wide=3.4 high=2.6 stands=on:1 top=bell pitch=70 roof=slate frame=slate finial=1.8
+```
+
+Words left out keep their usual value. What cannot be read is told with its line.
+
+| Word | Means | Values |
+|---|---|---|
+| `solid` | the body seen from above | `box`, `oval`, `stadium` (with `wide`, `deep`), `round`, `half` (`wide`), `sided` (`wide`, `sides` 3 to 12), `arc` (`wide` across its whole round, `thick`, `sweep` in degrees) |
+| `high`, `at=X,Z`, `turn` | metres high; where it stands, to the right and to the front; degrees turned | |
+| `stands` | what it stands on | `ground`, `on:N` (body N of this building), `stilts:M` (with `deck`, `rail`) |
+| `form`, `lean` | the wall's profile; how much narrower at the top | `straight`, `flared-foot`, `shouldered`, `grown`, `bellied` |
+| `courses`, `gallery`, `columns` | thin rings up it; what steps out under its top; columns in place of the wall | `gallery`: `none`, `ring`, `brackets` |
+| `top` | what closes it | `flat` (with `low-wall`, `teeth`), `ridge`, `hip`, `shed`, `vault`, or a crown: `cone`, `bell`, `dome`, `low-dome`, `ogive`, `onion`, `mansard`, `tiered`; `pitch` in degrees for ridge, hip, shed, cone and bell |
+| `plinth`, `pilasters`, `braces`, `beams`, `growth` | metres of a foot stepping out; strips up each side; struts of timber; beam ends under the top; how overgrown, 0 to 1 | |
+| `ribs`, `finial` | ribs on a crown; metres of spike on it | |
+| `wall`, `roof`, `frame` | what each is made of | `stone`, `brick`, `plaster`, `framed`, `timber`, `lattice`, `thatch`, `tile`, `slate`, `copper`, `turf` |
+| `open kind=` | an opening on the body above | `door`, `window`, `arch`, `pointed`, `tall`, `niche`; with `side` (1 the front, then round to the right), `along` (0 to 1 across the side), `wide`, `high`, `sill` |
+
+```
+cargo run --release -p terracognita --example dev -- buildings --out all.png     every ready building, two sides each
+cargo run --release -p terracognita --example dev -- building FILE.txt           one building from its text, four sides
+cargo run --release -p terracognita --example dev -- building 3 --text           ready building 3 as text, to start a file from
+cargo run --release -p terracognita --example dev -- parts --out parts           every wall profile, crown and opening on a plain body
+cargo run --release -p terracognita --example dev -- stuffs --out stuffs         every stuff close by, as a wall and as a roof
+cargo run --release -p terracognita --example dev -- sprung 16 --seed 1          sixteen buildings put together by chance
+```
+
+Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.

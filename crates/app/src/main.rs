@@ -16,6 +16,12 @@ TerraCognita
   --backend dx12|vulkan      use this graphics system
   --benchmark                compare the graphics systems and save the result
   --speed-test               check that ground detail keeps up with travelling
+  --almanac                  write every number of this world's sky to almanac.txt
+  --fall <number>            bring down a rock of the belt, by its number in the almanac,
+                             and write what becomes of it, with its body as a shape
+  --gate                     write how sight bends at a gate between two places, as gate.txt,
+                             with where this world's gates stand, two pictures
+                             and the stand-in frame as a shape
   --lava-test                measure what lava costs on this machine's processor
   --lava-benchmark           measure what lava costs to draw, step and stand on, and save the result
   --screenshots <folder>     save pictures without opening a window
@@ -37,6 +43,9 @@ enum Action {
     BenchmarkRun(String),
     Trial(String),
     SpeedTest,
+    Almanac,
+    Fall(u32),
+    Gate,
     LavaTest,
     LavaBenchmark,
     SelfTest,
@@ -66,6 +75,14 @@ fn arguments() -> Result<Arguments, String> {
             "--backend" => parsed.backend = Some(backend(&value()?)?),
             "--benchmark" => parsed.action = Action::Benchmark,
             "--speed-test" => parsed.action = Action::SpeedTest,
+            "--almanac" => parsed.action = Action::Almanac,
+            "--fall" => {
+                let number = value()?;
+                parsed.action = Action::Fall(number.parse().map_err(|_| {
+                    format!("--fall needs the number of a rock, not \"{number}\".\n\n{USAGE}")
+                })?);
+            }
+            "--gate" => parsed.action = Action::Gate,
             "--lava-test" => parsed.action = Action::LavaTest,
             "--lava-benchmark" => parsed.action = Action::LavaBenchmark,
             "--self-test" => parsed.action = Action::SelfTest,
@@ -128,6 +145,263 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             tracing::info!("\n{text}");
             std::fs::write(folder.join("speed-test.txt"), text).map_err(|e| e.to_string())
         }
+        Action::Almanac => {
+            // The sky as the running world has it: the same settings, and
+            // the sun where the world starts with it.
+            let heavens = tc_worldgen::heavens::Heavens::new(
+                config.heavens(),
+                terracognita::planet::SUN_AT_START,
+            );
+            let almanac = tc_worldgen::almanac::Almanac::of(&heavens);
+            // The belt's great rocks, each by its number.
+            let rubble = tc_worldgen::rubble::Rubble::of(&heavens);
+            let mut page = almanac.page();
+            page.push_str(&rubble.page());
+            println!("{page}");
+            std::fs::write(folder.join("almanac.txt"), page)
+                .and_then(|()| std::fs::write(folder.join("almanac.data"), almanac.data()))
+                .and_then(|()| std::fs::write(folder.join("belt.data"), rubble.data()))
+                .map_err(|e| e.to_string())
+        }
+        Action::Gate => {
+            use tc_worldgen::gate::{Gate, Table, picture};
+            // Three throats down the page, three distances across it:
+            // a window, a short tunnel and a long one, each seen from
+            // far, from near and from right at the mouth.
+            const SIDE: usize = 240;
+            let throats = [0.02, 1.0, 4.0];
+            let aways = [6.0, 2.0, 0.6];
+            // The gates this world is made with: one on the world, one
+            // on the moon that can be stood on, each leading to the other.
+            let world = config.world();
+            let heavens = tc_worldgen::heavens::Heavens::new(
+                config.heavens(),
+                terracognita::planet::SUN_AT_START,
+            );
+            const MOON: usize = 2;
+            let moon = tc_worldgen::Planet::moon(
+                world.seed,
+                tc_worldgen::moonland::MoonLand {
+                    salt: (world.seed % 97) as u32 * 17 + MOON as u32 * 130,
+                    radius: heavens.moons[MOON].radius,
+                },
+                heavens.moon_gravity(MOON),
+            );
+            let gates = tc_worldgen::gate::stand::Gates::of(*world.gate(), MOON, *moon.gate());
+            let frame = world.gate().frame().as_obj();
+            let mut page = gates.page();
+            page.push_str(
+                "\nIn the running world, press B (or \"Find the gate\" in the panel) to be told the way,\nand again to be taken there.\n\nHow sight bends at gates of several shapes, for the pictures:\n\n",
+            );
+            let mouth = 1.8;
+            let mut sheet = vec![0u8; SIDE * 3 * SIDE * 3 * 3];
+            for (down, throat) in throats.iter().enumerate() {
+                for (across, away) in aways.iter().enumerate() {
+                    let gate = Gate::new(mouth, mouth * throat, mouth * 0.1);
+                    let table = Table::of(gate, mouth * away);
+                    page.push_str(&table.page());
+                    page.push('\n');
+                    let dots = picture(&table, SIDE, SIDE, 1.2, false);
+                    for row in 0..SIDE {
+                        let from = row * SIDE * 3;
+                        let to = ((down * SIDE + row) * SIDE * 3 + across * SIDE) * 3;
+                        sheet[to..to + SIDE * 3].copy_from_slice(&dots[from..from + SIDE * 3]);
+                    }
+                }
+            }
+            // A walk through one gate, in seven stands from four radii
+            // outside to four radii beyond: looking onward above,
+            // looking back below.
+            let stands = [4.0, 1.5, 0.7, 0.0, -0.7, -1.5, -4.0];
+            let walked = Gate::new(mouth, mouth, mouth * 0.1);
+            let mut walk = vec![0u8; SIDE * stands.len() * SIDE * 2 * 3];
+            for (across, stand) in stands.iter().enumerate() {
+                let table = Table::along(walked, mouth * stand);
+                for (down, back) in [false, true].into_iter().enumerate() {
+                    let dots = picture(&table, SIDE, SIDE, 1.6, back);
+                    for row in 0..SIDE {
+                        let from = row * SIDE * 3;
+                        let to = ((down * SIDE + row) * SIDE * stands.len() + across * SIDE) * 3;
+                        walk[to..to + SIDE * 3].copy_from_slice(&dots[from..from + SIDE * 3]);
+                    }
+                }
+            }
+            // Ten stands on the way through this world's gate to the
+            // moon's, with made-up scenery: a day sky and green ground
+            // here, a black sky, grey ground and the world hanging in
+            // it there. The bending is the engine's own; the scenery
+            // is not the engine's drawing.
+            use tc_worldgen::gate::{Join, Side, picture_of};
+            const WIDE: usize = 384;
+            const HIGH: usize = 240;
+            const EYE: f64 = 1.7;
+            let site = *world.gate();
+            let floor = tc_worldgen::gate::stand::FLOOR;
+            let through_at = [8.0, 5.0, 3.2, 2.2, 1.3, 0.4, -0.5, -1.5, -3.0, -6.0];
+            let tiles = |x: f64, z: f64| ((x * 0.5).floor() + (z * 0.5).floor()).rem_euclid(2.0);
+            let speck = |d: glam::DVec3| {
+                let cell = (d * 90.0).floor();
+                let h = (cell.x * 127.1 + cell.y * 311.7 + cell.z * 74.7).sin() * 43_758.545;
+                h - h.floor()
+            };
+            let mut clip = vec![0u8; WIDE * 5 * HIGH * 2 * 3];
+            for (frame, along) in through_at.iter().enumerate() {
+                let table = Table::along(site.gate, *along);
+                // Where sight starts from in each place: the watcher,
+                // or the mouth it came out of.
+                let here = glam::DVec3::new(0.0, 0.0, *along);
+                let paint = |side: Side, sky: glam::DVec3| -> [f64; 3] {
+                    let from = match (side, *along >= 0.0) {
+                        (Side::Near, true) | (Side::Far, false) => here,
+                        _ => glam::DVec3::ZERO,
+                    };
+                    let ground = (sky.y < -1e-4).then(|| from - sky * (EYE / sky.y));
+                    match side {
+                        Side::Near => match ground {
+                            Some(at) => {
+                                let far = (at.x * at.x + at.z * at.z).sqrt();
+                                let haze = (far / 400.0).clamp(0.0, 1.0);
+                                let own = if far < floor {
+                                    [0.55, 0.54, 0.50]
+                                } else if tiles(at.x, at.z) > 0.5 {
+                                    [0.25, 0.42, 0.18]
+                                } else {
+                                    [0.21, 0.37, 0.16]
+                                };
+                                [
+                                    own[0] + (0.62 - own[0]) * haze,
+                                    own[1] + (0.74 - own[1]) * haze,
+                                    own[2] + (0.86 - own[2]) * haze,
+                                ]
+                            }
+                            None => {
+                                let up = sky.y.clamp(0.0, 1.0).sqrt();
+                                [0.62 - 0.40 * up, 0.74 - 0.30 * up, 0.86 - 0.10 * up]
+                            }
+                        },
+                        Side::Far => match ground {
+                            Some(at) => {
+                                let far = (at.x * at.x + at.z * at.z).sqrt();
+                                let own = if far < floor {
+                                    0.50
+                                } else {
+                                    0.30 + 0.05 * tiles(at.x, at.z)
+                                };
+                                let dim = 1.0 - 0.5 * (far / 300.0).clamp(0.0, 1.0);
+                                [own * dim, own * dim, own * dim * 1.03]
+                            }
+                            None => {
+                                let home = sky.dot(glam::DVec3::new(-0.25, 0.42, -1.0).normalize());
+                                if home > 0.985 {
+                                    let land = speck(sky * 0.3) > 0.55;
+                                    if land {
+                                        [0.30, 0.45, 0.25]
+                                    } else {
+                                        [0.15, 0.32, 0.60]
+                                    }
+                                } else if speck(sky) > 0.985 {
+                                    [0.9, 0.9, 0.85]
+                                } else {
+                                    [0.01, 0.01, 0.02]
+                                }
+                            }
+                        },
+                    }
+                };
+                let dots = picture_of(
+                    &table,
+                    WIDE,
+                    HIGH,
+                    1.45,
+                    false,
+                    Join::level(glam::DVec3::Z),
+                    &paint,
+                    &|side| match side {
+                        Side::Near => [0.42, 0.56, 0.60],
+                        Side::Far => [0.12, 0.12, 0.13],
+                    },
+                );
+                let (across, down) = (frame % 5, frame / 5);
+                for row in 0..HIGH {
+                    let from = row * WIDE * 3;
+                    let to = ((down * HIGH + row) * WIDE * 5 + across * WIDE) * 3;
+                    clip[to..to + WIDE * 3].copy_from_slice(&dots[from..from + WIDE * 3]);
+                }
+            }
+            std::fs::write(
+                folder.join("gate-through.bmp"),
+                bmp(&clip, WIDE * 5, HIGH * 2),
+            )
+            .map_err(|e| e.to_string())?;
+            println!("{page}");
+            std::fs::write(folder.join("gate.txt"), page)
+                .and_then(|()| {
+                    std::fs::write(folder.join("gate.bmp"), bmp(&sheet, SIDE * 3, SIDE * 3))
+                })
+                .and_then(|()| std::fs::write(folder.join("gate-frame.obj"), frame))
+                .and_then(|()| {
+                    std::fs::write(
+                        folder.join("gate-walk.bmp"),
+                        bmp(&walk, SIDE * stands.len(), SIDE * 2),
+                    )
+                })
+                .map_err(|e| e.to_string())
+        }
+        Action::Fall(number) => {
+            use tc_worldgen::falls::Sky;
+            use tc_worldgen::gravity::Pull;
+            use tc_worldgen::rubble::Rubble;
+            let heavens = tc_worldgen::heavens::Heavens::new(
+                config.heavens(),
+                terracognita::planet::SUN_AT_START,
+            );
+            let rubble = Rubble::of(&heavens);
+            // If this rock falls of itself one day, that fall; if not, it is
+            // called down now, over the equator, flying east, at 20 degrees.
+            let fall = rubble
+                .falls(&heavens, 0.0, f64::INFINITY)
+                .into_iter()
+                .find(|f| f.rock == Some(number))
+                .or_else(|| {
+                    rubble
+                        .call(
+                            &heavens,
+                            number,
+                            0.0,
+                            tc_worldgen::rubble::OVER_THE_EQUATOR,
+                            std::f64::consts::FRAC_PI_2,
+                            20f64.to_radians(),
+                        )
+                        .map(|c| c.0)
+                })
+                .ok_or(format!(
+                    "The belt has no rock {number}. Its rocks are numbered from 1 to {}.",
+                    rubble.rocks.len()
+                ))?;
+            let pull = Pull(config.planet.gravity);
+            let story = fall.story(pull, Sky::of(pull), false);
+            let mut page = story.page(&fall);
+            page.push_str(&fall.flight(pull, Sky::of(pull)).page(fall.turns_in()));
+            if let Some(crater) = &story.crater {
+                page.push_str(&crater.page());
+            }
+            println!("{page}");
+            let write = |name: String, text: String| std::fs::write(folder.join(name), text);
+            write(format!("fall-{number}.txt"), page)
+                .and_then(|()| {
+                    write(
+                        format!("rock-{number}-in-the-belt.obj"),
+                        fall.make.body(3).as_obj(),
+                    )
+                })
+                .and_then(|()| {
+                    write(
+                        format!("rock-{number}-in-the-air.obj"),
+                        fall.body(3).as_obj(),
+                    )
+                })
+                .map_err(|e| e.to_string())
+        }
         Action::LavaTest => {
             let text = lava_test::report();
             tracing::info!("\n{text}");
@@ -175,6 +449,32 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             headless::planet_screenshots(&gpu, planet, settings, &config, &to)
         }
     }
+}
+
+/// A picture as a plain .bmp file, which every machine can open.
+/// `dots` holds red, green, blue for each dot, top row first.
+fn bmp(dots: &[u8], width: usize, height: usize) -> Vec<u8> {
+    let row = (width * 3).div_ceil(4) * 4;
+    let size = 54 + row * height;
+    let mut file = Vec::with_capacity(size);
+    file.extend_from_slice(b"BM");
+    file.extend_from_slice(&(size as u32).to_le_bytes());
+    file.extend_from_slice(&[0; 4]);
+    file.extend_from_slice(&54u32.to_le_bytes());
+    file.extend_from_slice(&40u32.to_le_bytes());
+    file.extend_from_slice(&(width as i32).to_le_bytes());
+    file.extend_from_slice(&(height as i32).to_le_bytes());
+    file.extend_from_slice(&1u16.to_le_bytes());
+    file.extend_from_slice(&24u16.to_le_bytes());
+    file.extend_from_slice(&[0; 24]);
+    // This kind of file keeps its rows bottom first, and blue first.
+    for line in (0..height).rev() {
+        for dot in dots[line * width * 3..(line + 1) * width * 3].chunks_exact(3) {
+            file.extend_from_slice(&[dot[2], dot[1], dot[0]]);
+        }
+        file.resize(file.len() + row - width * 3, 0);
+    }
+    file
 }
 
 fn main() -> std::process::ExitCode {

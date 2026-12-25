@@ -342,6 +342,8 @@ struct State {
     lab: crate::lab::Lab,
     /// The same for the sea.
     sea_lab: crate::sea_lab::SeaLab,
+    /// The same for buildings.
+    build_lab: crate::build_lab::BuildLab,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -449,6 +451,7 @@ impl State {
             world,
             lab: crate::lab::Lab::under(pull),
             sea_lab: crate::sea_lab::SeaLab::default(),
+            build_lab: Default::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
@@ -466,6 +469,9 @@ impl State {
                 first_morning: false,
                 sun_eclipse: false,
                 moon_eclipse: false,
+                fall: false,
+                gate: false,
+                gate_told: false,
                 telescope: false,
                 asked: Default::default(),
                 storm_watch: false,
@@ -615,6 +621,8 @@ impl State {
             }
             KeyCode::KeyL => self.controls.look = (self.controls.look + 1) % tc_render::LOOKS.len(),
             KeyCode::KeyH => self.controls.skip += 3600.0,
+            KeyCode::KeyM => self.controls.fall = true,
+            KeyCode::KeyB => self.controls.gate = true,
             KeyCode::Digit8 => self.controls.viewpoint = Some(7),
             KeyCode::Digit9 => self.controls.viewpoint = Some(8),
             KeyCode::Digit0 => self.controls.viewpoint = Some(9),
@@ -1086,6 +1094,22 @@ impl State {
             self.planet.set_clock(0.0);
             self.controls.note.clear();
         }
+        if std::mem::take(&mut self.controls.fall) {
+            self.controls.note = self.planet.bring_down(self.camera.pos.0.normalize());
+        }
+        if std::mem::take(&mut self.controls.gate) {
+            // Asked once, the way is told; asked again, we are taken there.
+            let go = std::mem::take(&mut self.controls.gate_told);
+            let (camera, note) = self.planet.gate_watch(self.camera.pos, go);
+            match camera {
+                Some(camera) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                }
+                None => self.controls.gate_told = true,
+            }
+            self.controls.note = note;
+        }
         // Arrive twenty minutes of the world's time before the darkest moment.
         const BEFORE: f64 = 1200.0;
         let heavens = &self.planet.heavens;
@@ -1226,11 +1250,13 @@ impl State {
         let visible = self.panel_visible;
         let lab = &mut self.lab;
         let sea_lab = &mut self.sea_lab;
+        let build_lab = &mut self.build_lab;
         let output = ctx.run_pass(raw, |ctx| {
             if visible {
                 panel::show(ctx, &data, controls);
                 lab.show(ctx);
                 sea_lab.show(ctx);
+                build_lab.show(ctx);
             }
             if let Some(text) = report {
                 let mut open = true;
