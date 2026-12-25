@@ -94,6 +94,46 @@ Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal
 - Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
 - **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
 
+## The fire lights the smoke by how high it hangs (25 December 2026, on `volcanism`)
+
+The owner, from play: "strange red glow when you look directly up from the hot vents".
+
+**Why it was.** The plume is lit from below by the fire in the vent, less the higher it hangs. But the height was taken as the lowest point of smoke anywhere along the line of sight. Seen from the side that is right enough. Looking straight up from the mouth, the lowest point is at one's feet, so the whole column overhead, kilometres of it, was lit as if it hung in the fire: a red sky.
+
+**What changes** (`smoke` and `smoke_stretch` in `falling.wgsl`). Each part of the smoke that is seen is lit by its own height over the vent, and the parts are weighed by how much smoke each is. From the side the picture is as before.
+
+**Checked:** drawn from beside the vent, the plume glows at its foot and fades upward as it did. **Not seen here:** the look straight up from the mouth, which the development tool cannot take; the owner's next visit tells. If a red glow is still there, it is not this one and goes to the ocean line as its hot vents'.
+
+## The lava's edge is a front, not a row of corners (25 December 2026, on `volcanism`)
+
+The owner: "why is it square at the edges?: the molten rock"
+
+**Why it was.** The lava is worked out on cells 40 m wide. Between a cell with lava and one without, its thickness was taken evenly, so it thinned to nothing over a whole cell and was drawn wherever any of it was left: along the cells' own borders, with a corner every 40 m.
+
+**What changes** (`Shown::at` in `running.rs`). Real lava ends in a steep front a metre or a few high, lobed, toe beside toe. So the edge now lies where half of the ground between covered and bare cells is covered, wandering some metres out and in from place to place, and the lava falls to nothing across about six metres there. The ground's slope at the front is told with it. What the cells themselves hold is unchanged: this is how their edge is read, not how the lava runs.
+
+**Stand-ins, named.** A front height of 1 m at which a cell counts as wholly covered; the toes' wandering is a fixed pattern of 5 to 12 m, not worked out from the lava's own stiffness. The lobes' large shape still follows 40 m cells; that goes with the finer cells and pieces near the watcher.
+
+**Checked:** the same view drawn before and after (eruption 5, two hours in, from 400 m up): the row of corners is gone. The same run shows the earlier change at work: working those two hours of lava through took 12 s where it took 83 s.
+
+## Smoke that rolls, and what it costs (25 December 2026, on `volcanism`)
+
+The owner, from play: "volcanic smoke seems frozen?", and lag "right inside or by a volcano's mouth even when there's no lava in view". Then: "smoke time!"
+
+**What was found on looking.** The plume's billows are three sizes of one pattern, and all three were carried along the plume as one rigid block, at half the speed the plume rises. A steam plume rises 5 m/s and its large billows are 75 m and more across: half a minute to move by one billow, and nothing in it ever changes shape. From a kilometre off that reads as a still picture. The drawing itself: every pixel that looks at the plume walks through each of its four to six shapes in ten steps, and at every step asks the pattern nine times (three for the plume's sway, three for the billows, three for the cleft behind them), whether or not there is smoke at that step.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **The smaller billows roll and re-form** on the large ones as they are carried along, the smallest fastest: an eddy turns over in the time the flow takes to pass its own size. The middle size changes wholly in some 15 to 25 seconds, the smallest in 6 to 11. The large ones travel as before. | `smoke_heaps` in `falling.wgsl` |
+| 2 | **A step that falls in a gap between billows stops there:** the cleft's pattern is not asked where there is nothing to light. The same picture. | `smoke_stretch` |
+| 3 | **The lava benchmark times the smoke:** the same picture with and without it, from in the volcano's mouth looking up, from 500 m and from 5 km. Its line "ground was ready 0.0 s", which measured nothing, is gone. | `lava_bench.rs`; `Skip::smoke` in the render crate (shared) |
+
+**Not yet:** making the plume cheaper where it fills the screen. Row 3 is there to tell how much there is to gain before anything about its look is touched.
+
+### As made, and what was checked
+
+Drawn with the development tool (eruption 5, two hours in, from 400 m up by the vent): the plume stands and billows as before. **Its motion has not been seen:** only still pictures can be drawn here. The lint check, the world's and the drawing code's tests and the planet's test pictures pass.
+
 ## Keeping the pace on older cards; lava and smoke that do no needless work (25 December 2026, on `volcanism`)
 
 The owner: "do some optimising for average nvidia and amd rigs from 6 years ago", then "see what else we overlooked as far as optimisation goes for MY rig too. on the physics level especially! don't simplify it needlessly", and "smoke particles too!"

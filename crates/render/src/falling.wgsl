@@ -146,7 +146,7 @@ const LAVA = vec3f(13.0, 2.9, 0.35); // the light of molten rock
 // already is at the start and at the end, each from 0 to 1.
 // x of the result: how much of it lies in the way, in metres of thick smoke.
 // y: how much of that is on the side the sun shines on. z: how far along the
-// middle line the sight passes most closely.
+// middle line the smoke that is seen lies, taken over all of it.
 fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, wide: f32, grows: f32,
                  flat: f32, up: vec3f, thins: f32, fades: vec2f, drift: vec3f) -> vec3f {
     if (long <= 0.0) { return vec3f(0.0); }
@@ -161,6 +161,9 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
     var weighed = 0.0;
     var seen = 1.0;
     let span = 2.5 * here;
+    var where_sum = 0.0;
+    // How many of its own billows' lengths the smoke has gone.
+    let churn = length(drift) / (0.75 * wide);
     for (var i = 0; i < 10; i++) {
         let t = nearest + ((f32(i) + 0.5) / 10.0 * 2.0 - 1.0) * span;
         if (t < 0.0 || t > reach) { continue; }
@@ -181,24 +184,38 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
         // Smoke is no tube: it is heaps of billows, large with smaller ones
         // on them, and its edge is where a billow ends. They go with it.
         let q = (p + start - g.vent.xyz - drift) / (0.75 * r);
-        let rough = 0.58 * blotches(q) + 0.28 * blotches(q * 2.3 + 7.0) + 0.14 * blotches(q * 5.1 + 13.0);
+        let rough = smoke_heaps(q, churn);
         let billows = clamp(0.5 + (rough - 0.5) * 2.8, 0.0, 1.0);
         // A billow reaches out, the gap beside it reaches in.
         let body = (1.0 - smoothstep(0.45, 0.95, d + (0.5 - billows) * 0.8)) * (0.55 + 0.9 * billows);
+        // In a gap between billows there is nothing to light.
+        if (body <= 0.0) { continue; }
         let end = mix(fades.x, 1.0, smoothstep(0.0, 0.25, a / long)) * mix(1.0, fades.y, smoothstep(0.35, 1.0, a / long));
         let piece = body * pow(wide / r, thins) * end * span / 5.0;
         thick += piece;
+        where_sum += piece * clamp(a, 0.0, long);
         // The side towards the sun is bright, the far side and the underside
         // dim; and a billow is dark in the cleft behind its neighbour.
         let behind = (q + g.sun.xyz * 0.8);
-        let theirs = 0.58 * blotches(behind) + 0.28 * blotches(behind * 2.3 + 7.0) + 0.14 * blotches(behind * 5.1 + 13.0);
+        let theirs = smoke_heaps(behind, churn);
         let clefts = clamp(0.5 + (rough - theirs) * 4.5, 0.0, 1.0);
         let face = 0.5 + 0.5 * dot(off / max(length(off), 1.0), g.sun.xyz);
         lit += piece * seen * (0.6 * clefts + 0.4 * face) * (0.6 + 0.8 * billows);
         weighed += piece * seen;
         seen *= exp(-piece / 45.0);
     }
-    return vec3f(thick, thick * lit / max(weighed, 1.0e-3), s);
+    if (thick > 0.0) { return vec3f(thick, thick * lit / max(weighed, 1.0e-3), where_sum / thick); }
+    return vec3f(0.0, 0.0, s);
+}
+
+// The billows of smoke, large with smaller ones on them. The large ones are
+// carried along whole; the smaller roll and re-form on them as they go, the
+// smallest fastest, as eddies do: an eddy turns over in the time the flow
+// takes to pass its own size. `churn` counts the large billows' lengths gone.
+fn smoke_heaps(q: vec3f, churn: f32) -> f32 {
+    return 0.58 * blotches(q)
+        + 0.28 * blotches(q * 2.3 + 7.0 + vec3f(0.36, -0.48, 0.80) * (0.6 * churn))
+        + 0.14 * blotches(q * 5.1 + 13.0 + vec3f(-0.64, 0.60, -0.48) * (1.4 * churn));
 }
 
 // The heaps of a cloud of ash, large with smaller ones on them.
@@ -423,7 +440,7 @@ fn stretch_shades(to: vec3f, sun: vec3f, start: vec3f, axis: vec3f, long: f32, w
 // as level about the volcano. `to` is the place, from the camera, and `way`
 // leads from it to the light.
 fn smoke_between(to: vec3f, way: vec3f) -> f32 {
-    if (g.vent_more.x <= 0.0) { return 0.0; }
+    if (g.vent_more.x <= 0.0 || g.skip.w > 0.0) { return 0.0; }
     let high = g.vent_more.z;
     let crown = g.vent_high.w;
     // Nothing of it is near: the common case, and told before anything of
@@ -486,7 +503,7 @@ fn ash_above(to: vec3f) -> f32 {
 // nearly straight and spreads at its top.
 fn smoke(dir: vec3f, reach: f32) -> vec4f {
     let much = g.vent_more.x;
-    if (much <= 0.0) { return vec4f(0.0); }
+    if (much <= 0.0 || g.skip.w > 0.0) { return vec4f(0.0); }
     let vent = g.vent.xyz;
     let up = normalize(vent - g.center.xyz);
     let ash = g.vent_more.w;
@@ -500,7 +517,9 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     let foot = plume_foot();
     let time = g.ticks.x;
     var sum = vec3f(0.0);
-    var low = 1.0e9;
+    // How much of the smoke that is seen the fire below lights: each part
+    // by how high over the vent it hangs.
+    var fired = 0.0;
     // The bow, in four straight pieces.
     let knots = plume_knots();
     var from_high = 0.0;
@@ -516,7 +535,7 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
         let piece = smoke_stretch(dir, reach, a, axis, long, wide, grows, 1.0, up, mix(0.8, 0.2, ash),
             vec2f(1.0, 1.0), axis * (time * rises * 0.5));
         sum += vec3f(piece.xy, 0.0);
-        if (piece.x > 0.0) { low = min(low, from_high + piece.z); }
+        fired += piece.x * exp(-(from_high + piece.z) / (4.0 * foot));
         from_high = to_high;
         a = b;
     }
@@ -555,7 +574,7 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     let sunny = sum.y / max(sum.x, 1.0e-3);
     var light = grey_light(here, dir) * mix(vec3f(3.4), vec3f(0.20, 0.18, 0.165), ash) * mix(0.22, 1.9, sunny);
     // Lit from below by the fire.
-    light += LAVA * g.vent_more.y * 0.03 * exp(-low / (4.0 * foot));
+    light += LAVA * g.vent_more.y * 0.03 * fired / max(sum.x, 1.0e-3);
     // The air between the eye and the plume pales it as it pales the
     // mountain under it: mist low down, and the blue of distance.
     let away = max(dot(vent + up * (0.5 * high), dir), 0.0);
