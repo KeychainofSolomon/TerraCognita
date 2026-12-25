@@ -199,6 +199,9 @@ pub struct Body {
     pub speed: Vec<f64>,
     /// Whether set skin grows on it. On, but for comparing.
     pub roofed: bool,
+    /// Metres: where the sea stands, if there is one. A liquid that sets
+    /// does so at once where its top is under water.
+    pub sea: Option<f64>,
     moved: Vec<f64>,
     carried: Vec<f64>,
 }
@@ -230,6 +233,7 @@ impl Body {
             warm: vec![0.0; cells],
             speed: vec![0.0; cells],
             roofed: true,
+            sea: None,
             moved: vec![0.0; cells],
             carried: vec![0.0; cells],
         }
@@ -398,7 +402,9 @@ impl Body {
                 ((1.0 - bare) * ROOFS / (2.0 * self.roof[cell].max(0.005)) * seconds).min(deep);
             self.roof[cell] += grown;
             self.depth[cell] = deep - grown;
-            if cooled <= sets.sets || self.depth[cell] <= 1.0e-6 {
+            // Under water it is quenched: water takes its heat at once.
+            let drowned = self.sea.is_some_and(|sea| self.surface(cell) < sea);
+            if drowned || cooled <= sets.sets || self.depth[cell] <= 1.0e-6 {
                 self.set[cell] += self.depth[cell] + self.roof[cell];
                 self.depth[cell] = 0.0;
                 self.roof[cell] = 0.0;
@@ -602,6 +608,36 @@ mod tests {
         assert_eq!(seen, [true; 3]);
         // Forty days on it is stone and nearly cold.
         assert!(last < 0.1, "{last}");
+    }
+
+    #[test]
+    fn lava_that_reaches_the_sea_builds_a_shelf_to_the_waters_surface() {
+        // Ground falling one in ten into a sea that stands at 0: the shore
+        // is at row 20.
+        let mut body = Body::new(64, 20.0, Matter::lava(50.0), |_, y| 40.0 - 2.0 * y as f64);
+        body.sea = Some(0.0);
+        let vent = body.cell(32, 6);
+        for _ in 0..(6 * 720) {
+            body.pour(vent, 40.0 * 5.0);
+            body.step(5.0, Pull::EARTH);
+        }
+        let under = |b: &Body, c: usize| b.ground[c] < 0.0;
+        let cells = 64 * 64;
+        // No liquid stands with its top under water.
+        assert!(
+            (0..cells).all(|c| body.depth[c] <= 1.0e-6 || body.surface(c) >= 0.0),
+            "liquid under water"
+        );
+        // Stone lies on what was sea floor, and some of it has built up
+        // to the water's surface.
+        let built: Vec<usize> = (0..cells)
+            .filter(|&c| under(&body, c) && body.set[c] > 0.05)
+            .collect();
+        assert!(built.len() > 5, "{} cells", built.len());
+        assert!(
+            built.iter().any(|&c| body.ground[c] + body.set[c] >= -0.5),
+            "no shelf at the surface"
+        );
     }
 
     #[test]

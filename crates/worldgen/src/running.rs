@@ -136,6 +136,9 @@ impl Running {
         let body = Body::new(SIDE, SPACING, Matter::lava(of.silica), |x, y| {
             planet.ground(towards(x, y), SPACING).value
         });
+        let mut body = body;
+        // Heights are counted from the sea.
+        body.sea = Some(0.0);
         let vent = body.cell(SIDE / 2, SIDE / 2);
         Self {
             of: of.clone(),
@@ -360,7 +363,10 @@ impl Live {
         // Time was turned back: begin again.
         work.retain(|r| now >= r.of.when && (now - r.of.when) * YEAR + STEP >= r.done);
         for coming in &flows.coming {
-            let begun = now >= coming.when && near(coming.vent);
+            // A vent under the sea is not run as a flow on land.
+            let begun = now >= coming.when
+                && near(coming.vent)
+                && planet.ground(coming.vent, SPACING).value > 0.0;
             let known = work
                 .iter()
                 .any(|r| r.of.mount == coming.mount && r.of.when == coming.when);

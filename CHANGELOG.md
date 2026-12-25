@@ -285,6 +285,21 @@ Written before building.
 
 **Main 0.40.0 taken in (25 December 2026)**, so that the build can make a Windows download of this branch for the lava test. Four files had been changed on both sides and both sides were kept: the list of modules; ash and rain only for an eye that is not under water; ground made anew taking the place of what stood there, now with the sea's life handed on; and this log. Every test of the workspace and the self-test pass on the joined code.
 
+### Lava and the sea
+
+A linked system, built with the owner away. Found while looking into why lava stood tens of metres thick by a vent: two of the first five eruptions of runny lava in the world of seed 1 have their vents 230 and 720 m under the sea, and were being run as if on land.
+
+Written before building.
+
+- **A body of lava knows where the sea stands.** Lava whose top is under water sets at once: water takes its heat far faster than air. So lava that reaches the shore builds stone outward under the water until that stone stands to the water's surface, and then runs on over it: the shelf of `fire-made-ground.md`, row 5, in its plainest form (`flowing.rs`).
+- **An eruption whose vent is under the sea is not run** as a flow on land. What it should be instead (pillows, a mound, steam, in time an island) is its own piece of work (`running.rs`).
+
+**Left out:** steam; the shelf breaking off, as real ones do; the black sand and glass that the quenching makes; waves wearing it.
+
+**How to tell:** on ground that slopes into the sea, lava poured above the shore leaves no liquid under water, has set stone there, and ground that lay under water now stands at the water's surface.
+
+**Of the thick lava by the vent:** the ground there is as it should be: the vent sits just outside the crater's rim and the ground falls away from it. Not found out why lava stands so thick there; the likeliest is that thin overflows set at once and wall the vent in, which builds a cone.
+
 ### Lava kills what grows on it and near it
 
 The owner on 25 December 2026, after the first day pictures showed grass standing on lava that was running: "make lava remove any plants in its path and in a decent range around it".
