@@ -440,11 +440,21 @@ struct PlantPictures {
     barks_look: wgpu::Sampler,
 }
 
+/// The ground of a patch, as it is handed over.
+pub struct PatchGround<'a> {
+    pub center: WorldPos,
+    pub vertices: &'a [PatchVertex],
+    /// Its own triangles, where the shared ones would show teeth.
+    pub triangles: Option<&'a [u16]>,
+}
+
 struct Patch {
     center: WorldPos,
     /// Metres from the centre to the farthest point.
     reach: f64,
     vertices: wgpu::Buffer,
+    /// Its own triangles, where the shared ones would show teeth.
+    triangles: Option<wgpu::Buffer>,
     plants: Option<Plants>,
     /// Its lowest and highest ground, in metres from the average sea.
     heights: (f64, f64),
@@ -1203,12 +1213,16 @@ impl PlanetRenderer {
     pub fn add_patch(
         &mut self,
         gpu: &Gpu,
-        center: WorldPos,
-        vertices: &[PatchVertex],
+        ground: PatchGround,
         plants: &[(u16, PlantInstance)],
         life: &[(u16, PlantInstance)],
         plants_in_full: bool,
     ) -> PatchSlot {
+        let PatchGround {
+            center,
+            vertices,
+            triangles,
+        } = ground;
         let bytes: &[u8] = bytemuck::cast_slice(vertices);
         let buffer = match self.spare.pop() {
             Some(b) if b.size() == bytes.len() as u64 => b,
@@ -1252,6 +1266,14 @@ impl PlanetRenderer {
             center,
             reach,
             vertices: buffer,
+            triangles: triangles.map(|t| {
+                gpu.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("a patch's own triangles"),
+                        contents: bytemuck::cast_slice(t),
+                        usage: wgpu::BufferUsages::INDEX,
+                    })
+            }),
             plants,
             heights: vertices
                 .iter()
@@ -1565,6 +1587,7 @@ impl PlanetRenderer {
             .filter(|_| conditions.under.is_some())
             .map(|(p, _)| crate::sea::SeaPatch {
                 vertices: &p.vertices,
+                triangles: p.triangles.as_ref().unwrap_or(&self.indices),
                 life: p.life.as_ref(),
                 center: p.center.relative_to(view.pos).0,
                 near: near_under_water(p, view.pos).1 as f32,
@@ -1649,13 +1672,17 @@ impl PlanetRenderer {
                 let numbers = crate::shade::Shade::map_offset(crate::shade::PLANT_MAPS + map);
                 pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
                 let (triangles, parts, cells) = &self.coarse;
-                pass.set_index_buffer(triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
                 for (i, (p, _)) in (0u32..).zip(&everything) {
                     if self.shade.land_holds(map, p.center.0, p.reach) {
                         pass.set_vertex_buffer(0, p.vertices.slice(..));
                         // Without the curtains at a patch's edges.
                         let steps = crate::shade::Shade::land_steps(map, p.reach, *cells);
+                        // Drawn from every point, it is cut as it is seen;
+                        // both lists begin with the same squares.
+                        let own = p.triangles.as_ref().filter(|_| steps == 0);
+                        let list = own.unwrap_or(triangles);
+                        pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
                         pass.draw_indexed(parts[steps].clone(), 0, i..i + 1);
                     }
                 }
@@ -1719,13 +1746,8 @@ impl PlanetRenderer {
             if !dry {
                 // The sea binds its own places; what follows is handed
                 // back what it had.
-                self.sea.draw(
-                    &mut pass,
-                    &under,
-                    &self.offsets,
-                    &self.indices,
-                    self.index_count,
-                );
+                self.sea
+                    .draw(&mut pass, &under, &self.offsets, self.index_count);
                 self.plants_drawn = self.sea.drawn;
                 self.plant_calls = self.sea.calls;
                 pass.set_bind_group(2, &self.plant_places_bind, &[0]);
@@ -1733,9 +1755,10 @@ impl PlanetRenderer {
             }
             if dry && !visible.is_empty() {
                 pass.set_pipeline(&self.pipelines.ground);
-                pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
                 for (i, (p, _)) in (0u32..).zip(&visible) {
+                    let list = p.triangles.as_ref().unwrap_or(&self.indices);
+                    pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
                     pass.set_vertex_buffer(0, p.vertices.slice(..));
                     pass.draw_indexed(0..self.index_count, 0, i..i + 1);
                 }

@@ -886,9 +886,12 @@ impl PlanetWorld {
             let full = flora::cells_across(self.planet.radius, p.id)
                 .is_some_and(|cells| cells <= flora::FULL_WITHIN);
             let life: Vec<(u16, PlantInstance)> = p.life.iter().map(sea_instance).collect();
-            let slot =
-                self.renderer
-                    .add_patch(gpu, WorldPos(p.center), &vertices, &plants, &life, full);
+            let ground = tc_render::PatchGround {
+                center: WorldPos(p.center),
+                vertices: &vertices,
+                triangles: p.triangles.as_deref(),
+            };
+            let slot = self.renderer.add_patch(gpu, ground, &plants, &life, full);
             // Ground made anew takes the place of what stood there.
             if let Some(old) = self.slots.insert(p.id, slot) {
                 self.renderer.remove_patch(old);

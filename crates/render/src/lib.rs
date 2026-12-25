@@ -21,8 +21,8 @@ pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{
     AirView, BodyView, Conditions, DrawPatch, GroundPoint, HomeView, MAX_LIGHTS, MoonView,
-    PatchSlot, PatchVertex, PlanetRenderer, PlantInstance, PlantShapes, RubbleView, SeaWave, Skip,
-    SmallLamp, SunView,
+    PatchGround, PatchSlot, PatchVertex, PlanetRenderer, PlantInstance, PlantShapes, RubbleView,
+    SeaWave, Skip, SmallLamp, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};
 pub use sea::{SeaShapes, UnderView};

@@ -2,6 +2,18 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Teeth along rims (25 December 2026, on `volcanism`)
+
+The owner, with three enlarged pieces of a picture of the cliffs: "check for these triangles? what is them. if its a texture seam, fix it with a seamless gradient transition".
+
+**What it was.** Not a texture seam. Drawn again without plants, without shadows and without paint, the teeth stayed: they are the ground's own triangles. Every square of the mesh was cut along the same diagonal, and where the rim of a cliff ran across that diagonal each square left a notch. A gradient over it would have blurred the notches and kept them.
+
+**What changed.** A square is cut the way in which its ground bends least (`Ground::cut_across`, by the directions the ground faces at its corners). So cuts run along rims, crests and the feet of cliffs. Where it hardly matters the common cut stays, and a patch without any other shares the one list of triangles as before. A finer patch that slides into its parent's shape bends where the parent is cut. Shadows and the sea floor use the same cuts.
+
+**Checked.** The same two views before and after: the teeth along a rim 160 m away and along the top and foot of a wall 900 m away are gone, the rest of the picture is the same. The third place was not drawn again: the picture took too long here. New test: `squares_are_cut_along_rims`. Heights are unchanged; the stored checksum is new because it covers how fine ground slides into coarse.
+
+**Not right yet, or not checked.** Where a fine patch hands over to its parent, a square on the parent's cut can be cut the other way itself, so a rim may shift by a fraction of a square at that moment. Not measured on the owner's card; a patch with its own cuts takes 50 kB more.
+
 ## Whether ground holds: one rule for all of it (25 December 2026, on `volcanism`)
 
 The owner: "a cool idea could be that overhangs that are right on the edge, if stood upon could snap off and turn into a falling object"; "terrain in general really that's unstable"; "use science to determine that for the terrain following the systems we presently have. take account of weather in the equation, wind included".
