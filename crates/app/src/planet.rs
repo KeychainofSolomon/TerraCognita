@@ -903,12 +903,12 @@ impl PlanetWorld {
         else {
             return Default::default();
         };
-        // Beyond this its plume is below the horizon or a speck.
-        if away > 600_000.0 {
-            return Default::default();
-        }
         let m = &volcanoes.mounts[which];
         let mood = m.mood(when);
+        // Beyond this its plume is below the horizon or a speck.
+        if away > 600_000.0 + 1000.0 * mood.crown {
+            return Default::default();
+        }
         let high = if mood.column > 0.0 {
             (mood.column * 1000.0) as f32
         } else {

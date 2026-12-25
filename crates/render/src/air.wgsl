@@ -28,10 +28,12 @@ fn day_at(s: f32) -> Day {
     // Under the ash of a volcano the day is dim and brown, and the sun, if
     // it shows at all, is a red disc. Told for the camera's place alone.
     let ash = g.ticks.z * (1.0 - smoothstep(8.0e3, 2.5e4, g.misc.x));
+    // Under the cap of a great column no sun comes through: noon is night.
+    let dark = under_the_cap();
     return Day(
-        mix(g.day[i].rgb, g.day[i + 1u].rgb, f) * mix(vec3f(1.0), vec3f(0.34, 0.29, 0.24), ash),
+        mix(g.day[i].rgb, g.day[i + 1u].rgb, f) * mix(vec3f(1.0), vec3f(0.34, 0.29, 0.24), ash) * (1.0 - 0.97 * dark),
         mix(g.day[i + 32u].rgb, g.day[i + 33u].rgb, f) * SUN_STRENGTH / 3.1416 * g.air_tint.rgb
-            * mix(vec3f(1.0), vec3f(0.15, 0.085, 0.045), ash),
+            * mix(vec3f(1.0), vec3f(0.15, 0.085, 0.045), ash) * (1.0 - 0.93 * dark),
     );
 }
 

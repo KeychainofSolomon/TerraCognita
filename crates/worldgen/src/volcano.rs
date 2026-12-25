@@ -529,8 +529,11 @@ impl Mount {
     /// column spreads into where it can rise no further. Only a column
     /// that reaches some ten kilometres has one: lesser ones are bent over
     /// by the wind before. It grows for as long as the column feeds it, by
-    /// the time to the power of two thirds, and thins away after. A blast
-    /// has a head as wide as a third of its height.
+    /// the time to the power of two thirds, and the faster the more the
+    /// column carries up, which goes with its height to the power of four
+    /// thirds: as measured, a column of 37 km spread 135 km in its first
+    /// hour and 400 km in five. After, it is carried off and thins. A
+    /// blast has a head as wide as a third of its height.
     pub fn crown_at(&self, e: &Eruption, when: f64) -> f64 {
         let (since, height) = (when - e.when, self.climax(e));
         let fed = (since / height).clamp(0.0, 1.0);
@@ -539,7 +542,10 @@ impl Mount {
         match self.burst(e) {
             Burst::Column => {
                 let strong = ((peak - 8.0) / 8.0).clamp(0.0, 1.0);
-                peak * (0.3 + 1.7 * libm::pow(fed, 2.0 / 3.0)) * strong * after
+                let seconds = fed * height * 31_557_600.0;
+                let spreads = 0.576 * libm::pow(peak / 37.0, 4.0 / 3.0);
+                let lasting = libm::exp(-(since - height).max(0.0) / (4.0 * height));
+                (0.3 * peak + spreads * libm::pow(seconds, 2.0 / 3.0)) * strong * lasting
             }
             Burst::Blast => 0.35 * peak * libm::pow(fed, 2.0 / 3.0) * after,
             Burst::Fountain | Burst::Bursts => 0.0,
@@ -1052,10 +1058,14 @@ impl Volcanoes {
         let mut best = (near, 0.0);
         for (i, m) in self.mounts.iter().enumerate() {
             let away = libm::acos(m.at.dot(up).clamp(-1.0, 1.0)) * self.radius;
-            if away > 6.0e5 || when <= m.born || when >= m.dies {
+            if away > 2.0e6 || when <= m.born || when >= m.dies {
                 continue;
             }
             let Some(e) = m.erupting(when) else { continue };
+            // A cap reaches towards the eye by its own width.
+            if away > 6.0e5 + 1000.0 * m.crown_at(&e, when) {
+                continue;
+            }
             let looms = m.column_at(&e, when) * 1000.0 / away.max(1000.0);
             if looms > best.1 {
                 best = ((i, away), looms);
@@ -1191,6 +1201,13 @@ impl Volcanoes {
                 continue;
             };
             let column = m.column_at(&e, when);
+            // Under the cap of a great column ash falls everywhere,
+            // whatever the wind on the ground.
+            let crown = m.crown_at(&e, when);
+            if crown > 0.0 && away / 1000.0 < crown {
+                let x = ((1.0 - away / 1000.0 / crown) / 0.2).clamp(0.0, 1.0);
+                out.falls = out.falls.max(0.5 * x * x * (3.0 - 2.0 * x));
+            }
             // Along the wind and across it, in kilometres from the vent.
             let to = (up - m.at * m.at.dot(up)).normalize_or_zero() * (away / 1000.0);
             let blows = (wind - m.at * m.at.dot(wind)).try_normalize();
@@ -1569,8 +1586,9 @@ mod tests {
             assert!(crown > last);
             last = crown;
         }
-        assert!(last > 1.5 * m.column(&great));
-        assert!(m.crown_at(&great, 4.0 * height) < 0.1 * last);
+        // An eruption of a cubic kilometre: hundreds of kilometres.
+        assert!((150.0..600.0).contains(&last), "{last}");
+        assert!(m.crown_at(&great, 4.0 * height) < 0.6 * last);
         assert_eq!(m.crown_at(&of(0.0001), 0.001), 0.0);
         assert!(m.crown_at(&of(0.003), m.climax(&of(0.003))) < 0.4 * m.column(&of(0.003)));
         // After its height the column sinks, and does not go out at once.

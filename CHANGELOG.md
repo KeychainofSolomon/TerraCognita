@@ -2,6 +2,48 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## A plume with a skin, a cap of true width, and night under it
+
+By the window that has the astronomical line and volcanism. No version is
+raised. Written while building and after, not before: the rule was broken
+again, in answering the owner as he looked on.
+
+The owner on 25 December 2026: "the plume's too smooth, it feels like a
+splotch of paint against the sky, it has barely any texture", "good call
+that sunlight should affect the plume's rendering so it's not so flat",
+"is the range of the plume in the image the maximum range? ... it feels
+really short", "am i correct in assuming that being directly under the
+plume in game would actually have it be very dark?", "is it intended for
+the clouds to feel higher up than the ash plume?", and "look into lava
+flows and pyroclastic flow as well".
+
+| # | What | Where |
+|---|---|---|
+| 1 | The plume's light is that of its skin: heaps, each bright towards the sun and dark in the cleft behind; what is seen first counts | `falling.wgsl` `smoke_cap`, `smoke_stretch`, `ash_heaps` |
+| 2 | The cap spreads as measured ones do: by the time to the power two thirds and the column's height to the power four thirds. It was seven to ten times too small | `Mount::crown_at` |
+| 3 | The cap follows the round of the world and keeps the thickness of a cloud | `smoke_cap` |
+| 4 | Under the cap it is night: sun, sky and clouds lose their light; ash falls there whatever the wind | `air.wgsl` `day_at`, `falling.wgsl` `under_the_cap`, `Volcanoes::ash` |
+| 5 | An eye below the clouds sees them before the plume; one above sees the plume first | `smoke_behind_clouds`, two calls in `planet.wgsl` |
+| 6 | A cap is seen from as far as it reaches | `Volcanoes::in_sight`, the app's `vent` |
+| 7 | Research: lava flows, glowing clouds, mud, flying rocks, with steps F1 to F7 | `docs/research/fire-that-flows.md` |
+
+Results. An eruption of 8.8 km³: column 34.5 km, cap 640 km to its rim
+after eight hours, 740 km at the end of its height. Seen: from 80 km (with
+the old, small cap) a heaped, sunlit mushroom; from 800 km a lumpy band on
+the horizon; from under it, night with ash falling.
+
+Not right yet, and not checked:
+
+- The heaps are a pattern on the skin, of one size: they read as mottling,
+  not as great billows. The owner's answer to this is to give weather
+  clouds and ash one way of being drawn, as bodies with depth.
+- Under the cap the sea stays lighter than the sky.
+- After its height the cap shrinks where it should drift off and thin.
+- No picture was taken of a blast's head or of a weak plume after these
+  changes; the last ones seen are from before them.
+- What twenty looks through the cap for each pixel cost on a graphics
+  card was not measured.
+
 ## Eruptions by kind, great columns and their caps
 
 By the window that has the astronomical line and volcanism. No version is

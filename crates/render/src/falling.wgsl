@@ -86,6 +86,8 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
     if (nearest < -2.7 * here || nearest - 2.7 * here > reach || miss > 2.7 * here) { return vec3f(0.0, 0.0, s); }
     var thick = 0.0;
     var lit = 0.0;
+    var weighed = 0.0;
+    var seen = 1.0;
     let span = 2.5 * here;
     for (var i = 0; i < 10; i++) {
         let t = nearest + ((f32(i) + 0.5) / 10.0 * 2.0 - 1.0) * span;
@@ -114,16 +116,33 @@ fn smoke_stretch(dir: vec3f, reach: f32, start: vec3f, axis: vec3f, long: f32, w
         let end = mix(fades.x, 1.0, smoothstep(0.0, 0.25, a / long)) * mix(1.0, fades.y, smoothstep(0.35, 1.0, a / long));
         let piece = body * pow(wide / r, thins) * end * span / 5.0;
         thick += piece;
-        // The side towards the sun is bright, the far side and the underside dim.
-        lit += piece * (0.5 + 0.5 * dot(off / max(length(off), 1.0), g.sun.xyz));
+        // The side towards the sun is bright, the far side and the underside
+        // dim; and a billow is dark in the cleft behind its neighbour.
+        let behind = (q + g.sun.xyz * 0.8);
+        let theirs = 0.58 * blotches(behind) + 0.28 * blotches(behind * 2.3 + 7.0) + 0.14 * blotches(behind * 5.1 + 13.0);
+        let clefts = clamp(0.5 + (rough - theirs) * 4.5, 0.0, 1.0);
+        let face = 0.5 + 0.5 * dot(off / max(length(off), 1.0), g.sun.xyz);
+        lit += piece * seen * (0.6 * clefts + 0.4 * face) * (0.6 + 0.8 * billows);
+        weighed += piece * seen;
+        seen *= exp(-piece / 45.0);
     }
-    return vec3f(thick, lit, s);
+    return vec3f(thick, thick * lit / max(weighed, 1.0e-3), s);
+}
+
+// The heaps of a cloud of ash, large with smaller ones on them.
+fn ash_heaps(q: vec3f) -> f32 {
+    return 0.60 * blotches(q * 0.3) + 0.29 * blotches(q * 0.8 + 7.0) + 0.11 * blotches(q * 2.2 + 13.0);
 }
 
 // The cap of a great column: a lens of cloud lying level, thick in its
 // middle where the column pushes a dome up through it, thin at its rim,
 // heaped above and ragged below. Its thickness along a line of sight, and
 // how much of that is lit.
+//
+// What gives such a cloud its look is not its outline but its skin: heap
+// beside heap like a cauliflower, each bright on its sunward side and dark
+// in the cleft behind. So the light is that of the skin that is seen first,
+// and each place asks whether the heap towards the sun stands higher.
 fn smoke_cap(dir: vec3f, reach: f32, middle: vec3f, up: vec3f, deep: f32, wide: f32, drift: vec3f) -> vec2f {
     // The stretch of the line that passes through the ball around it.
     let along = dot(middle, dir);
@@ -133,39 +152,53 @@ fn smoke_cap(dir: vec3f, reach: f32, middle: vec3f, up: vec3f, deep: f32, wide: 
     let half = sqrt(ball * ball - miss2);
     var t0 = max(along - half, 0.0);
     var t1 = min(along + half, reach);
-    // And of that, what lies between its floor and its roof.
-    let climbs = dot(dir, up);
-    let below = dot(middle, up);
-    if (abs(climbs) > 1.0e-4) {
-        let x = (below - 1.2 * deep) / climbs;
-        let y = (below + 2.2 * deep) / climbs;
-        t0 = max(t0, min(x, y));
-        t1 = min(t1, max(x, y));
-    } else if (below > 1.2 * deep || below < -2.2 * deep) { return vec2f(0.0); }
+    // And of that, what lies between its floor and its roof. Both follow
+    // the round of the world: a cap is hundreds of kilometres wide, and
+    // over that width the ground falls away by tens.
+    let eye = -g.center.xyz;
+    let level = length(middle + eye);
+    let outer = ball_span(eye, dir, level + 2.6 * deep);
+    if (outer.x > outer.y) { return vec2f(0.0); }
+    t0 = max(t0, outer.x);
+    t1 = min(t1, outer.y);
+    let inner = ball_span(eye, dir, level - 1.4 * deep);
+    if (inner.x <= inner.y && inner.y > 0.0) {
+        if (inner.x > t0) { t1 = min(t1, inner.x); } else { t0 = max(t0, inner.y); }
+    }
     if (t1 <= t0) { return vec2f(0.0); }
-    let step = (t1 - t0) / 12.0;
+    let step = (t1 - t0) / 20.0;
+    let sun = g.sun.xyz;
     var thick = 0.0;
     var lit = 0.0;
-    for (var i = 0; i < 12; i++) {
+    var weighed = 0.0;
+    var seen = 1.0;
+    for (var i = 0; i < 20; i++) {
         let p = dir * (t0 + (f32(i) + 0.5) * step) - middle;
-        let rise = dot(p, up);
-        let flat = p - up * rise;
+        let out_there = p + middle + eye;
+        let rise = length(out_there) - level;
+        let flat = p - up * dot(p, up);
         let q = (p + middle - g.vent.xyz - drift) / (0.5 * deep);
-        let rough = 0.55 * blotches(q * 0.35) + 0.30 * blotches(q + 7.0) + 0.15 * blotches(q * 2.6 + 13.0);
-        // Its rim is lobed, not a circle.
-        let d = length(flat) / (wide * (0.8 + 0.4 * blotches(flat / (0.6 * wide) + 3.0)));
+        let rough = ash_heaps(q);
+        // Its rim is lobed, and each lobe is heaped.
+        let d = level * acos(clamp(dot(out_there / length(out_there), up), -1.0, 1.0)) / (wide * (0.8 + 0.4 * blotches(flat / (0.6 * wide) + 3.0))) + (0.5 - rough) * 0.22;
         if (d > 1.0) { continue; }
         // Thinning to the rim; a dome over the column.
-        let lens = sqrt(1.0 - d * d);
-        let roof = deep * (0.25 + 0.75 * lens) * (0.6 + 0.8 * rough) + 1.4 * deep * exp(-d * d * 40.0);
-        let floor = -deep * (0.2 + 0.8 * lens) * (0.4 + 1.2 * blotches(q * 0.8 + 21.0));
-        let inside = smoothstep(floor - 0.15 * deep, floor + 0.15 * deep, rise) * (1.0 - smoothstep(roof - 0.25 * deep, roof + 0.05 * deep, rise));
+        let lens = sqrt(1.0 - max(d, 0.0) * max(d, 0.0));
+        let roof = deep * (0.25 + 0.75 * lens) * (0.3 + 1.4 * rough) + 1.4 * deep * exp(-d * d * 40.0);
+        let floor = -deep * (0.2 + 0.8 * lens) * (0.3 + 1.4 * blotches(q * 0.8 + 21.0));
+        let inside = smoothstep(floor - 0.1 * deep, floor + 0.1 * deep, rise) * (1.0 - smoothstep(roof - 0.15 * deep, roof + 0.03 * deep, rise));
+        if (inside <= 0.0) { continue; }
         let piece = inside * (0.4 + 0.6 * lens) * step * 0.12;
         thick += piece;
+        // Does the heap towards the sun stand higher than this place?
+        let clefts = clamp(0.5 + (rough - ash_heaps(q + sun * 1.6)) * 4.0, 0.0, 1.0);
         let out = normalize(up * (rise / deep) + flat / wide);
-        lit += piece * (0.5 + 0.5 * dot(out, g.sun.xyz));
+        let face = 0.5 + 0.5 * dot(out, sun);
+        lit += piece * seen * (0.7 * clefts + 0.3 * face) * (0.55 + 0.9 * rough);
+        weighed += piece * seen;
+        seen *= exp(-piece / 45.0);
     }
-    return vec2f(thick, lit);
+    return vec2f(thick, thick * lit / max(weighed, 1.0e-3));
 }
 
 // The plume over a volcano, along a line of sight: its light, already
@@ -233,14 +266,14 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     // column. The wind pushes it off its middle, the more the harder it blows.
     if (crown > 0.0) {
         let off = lee * crown * 0.55 * min(blows / 25.0, 1.0);
-        let cap = smoke_cap(dir, reach, a - up * (0.2 * high) + off, up, max(0.14 * high, 0.10 * crown), crown,
+        let cap = smoke_cap(dir, reach, a - up * (0.2 * high) + off, up, 0.14 * high, crown,
             lee * (time * blows * 0.2));
         sum += vec3f(cap, 0.0);
         // Downwind the cap is drawn out into a long, thinner tongue.
         if (blows > 0.3) {
-            let reach_out = min(g.vent_wind.w, 2.5 * crown) * min(blows / 15.0, 1.0);
+            let reach_out = min(g.vent_wind.w, 1.2 * crown) * min(blows / 15.0, 1.0);
             let tongue = smoke_cap(dir, reach, a - up * (0.22 * high) + off + lee * reach_out, up,
-                max(0.08 * high, 0.06 * crown), 1.15 * crown, lee * (time * blows * 0.2) + 40.0);
+                0.09 * high, 1.15 * crown, lee * (time * blows * 0.2) + 40.0);
             sum += vec3f(tongue, 0.0) * 0.6;
         }
     }
@@ -259,7 +292,7 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     if (hides <= 0.0) { return vec4f(0.0); }
     let here = normalize(-g.center.xyz);
     let sunny = sum.y / max(sum.x, 1.0e-3);
-    var light = grey_light(here, dir) * mix(vec3f(3.4), vec3f(0.20, 0.18, 0.165), ash) * mix(0.45, 1.35, sunny);
+    var light = grey_light(here, dir) * mix(vec3f(3.4), vec3f(0.20, 0.18, 0.165), ash) * mix(0.22, 1.9, sunny);
     // Lit from below by the fire.
     light += LAVA * g.vent_more.y * 0.03 * exp(-low / (4.0 * foot));
     // The air between the eye and the plume pales it as it pales the
@@ -307,11 +340,37 @@ fn lava_floor(color: vec3f, rel: vec3f, still: vec3f) -> vec3f {
     return mix(color, color * 0.45, share) + LAVA * cracks * share * 0.35 * glow;
 }
 
+// How far under the cap of a great column the eye stands, from 0 to 1.
+fn under_the_cap() -> f32 {
+    let crown = g.vent_high.w;
+    if (crown <= 0.0 || g.vent_more.x <= 0.0) { return 0.0; }
+    let up = normalize(g.vent.xyz - g.center.xyz);
+    let high = dot(g.vent.xyz, up);
+    // Not for an eye above it.
+    if (high + 0.8 * g.vent_more.z < 0.0) { return 0.0; }
+    let aside = length(g.vent.xyz - up * high);
+    return 1.0 - smoothstep(0.7, 1.0, aside / crown);
+}
+
+// An eye below the weather sees the clouds before a volcano's plume, which
+// stands far higher than they do; one above them sees the plume first.
+fn under_the_clouds() -> bool {
+    return g.misc.x < 9000.0;
+}
+
+// The plume as it is to be laid in before the clouds are.
+fn smoke_behind_clouds(dir: vec3f, far: f32) -> vec4f {
+    if (!under_the_clouds()) { return vec4f(0.0); }
+    return smoke(dir, far);
+}
+
 // All that hangs in the air along a line of sight: rain and snow, and over
 // them the ash of a volcano, which is brown-grey and lets little light by.
 fn curtain(dir: vec3f, reach: f32, far: f32) -> vec4f {
-    // The smoke of a volcano stands behind the rain that is near.
-    var out = smoke(dir, far);
+    // The smoke of a volcano stands behind the rain that is near. For an
+    // eye below the clouds it was laid in behind them already.
+    var out = vec4f(0.0);
+    if (!under_the_clouds()) { out = smoke(dir, far); }
     let rain = rain_curtain(dir, reach);
     out = vec4f(out.rgb * (1.0 - rain.a) + rain.rgb, 1.0 - (1.0 - out.a) * (1.0 - rain.a));
     let ash = ash_near().x;

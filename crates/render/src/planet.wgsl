@@ -1056,8 +1056,11 @@ fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32
     let above = 0.6 * smoothstep(2.0e4, 6.0e5, g.misc.x) * smoothstep(0.15, 0.6, dot(up, to_eye));
     color = color * mix(veil.through, vec3f(1.0), above) + veil.light * (1.0 - above);
     // Clouds between the eye and the ground.
+    let plume = smoke_behind_clouds(-to_eye, distance);
+    color = color * (1.0 - plume.a) + plume.rgb;
     let cloud = clouds(-g.center.xyz, -to_eye, distance);
-    color = color * (1.0 - cloud.a) + cloud.rgb;
+    // Clouds under the cap of a great column get no sun either.
+    color = color * (1.0 - cloud.a) + cloud.rgb * (1.0 - 0.94 * under_the_cap());
     let rain = curtain(-to_eye, distance, distance);
     color = color * (1.0 - rain.a) + rain.rgb;
     return min(color, vec3f(60.0));
@@ -1442,8 +1445,11 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     veil.light = mix(veil.light, told(veil.light, lift, dir, here) + (night_glow(lift, here) - g.look[4].rgb) * (1.0 - 0.8 * body.a), inside);
     var color = seen * veil.through + veil.light;
     // Clouds against the sky.
+    let plume = smoke_behind_clouds(dir, 1.0e9);
+    color = color * (1.0 - plume.a) + plume.rgb;
     let cloud = clouds(-c, dir, 1.0e9);
-    color = color * (1.0 - cloud.a) + cloud.rgb;
+    // Clouds under the cap of a great column get no sun either.
+    color = color * (1.0 - cloud.a) + cloud.rgb * (1.0 - 0.94 * under_the_cap());
     let rain = curtain(dir, 6.0e4, 1.0e9); // see falling.wgsl
     color = color * (1.0 - rain.a) + rain.rgb;
     return vec4f(min(color, vec3f(60.0)), 0.0);
