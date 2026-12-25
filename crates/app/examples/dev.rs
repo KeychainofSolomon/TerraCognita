@@ -20,7 +20,8 @@ dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
                                             one building from its text (or ready building N), from four
                                             sides; --text prints its text to start a file from
 dev sprung [N] [--seed S] [--out FILE.png]  N buildings put together by chance, from seed S on
-dev styles [--family NAME] [--only STYLE] [--turn DEG] [--seed S] [--out FILE.png]  the ways of building, a row each, and their sets of parts
+dev styles [--family NAME] [--only STYLE] [--turn DEG] [--ruin 0..1] [--stacked] [--seed S] [--out FILE.png]  the ways of building, a row each, and their sets of parts
+dev stacked GROUND [STOREY ...] ROOF [--seed S] [--out FILE.png]  one building of segments, each the name of a way
 dev stuffs [--out NAME]                     every stuff close by, as a wall and as a roof
 dev parts [--out NAME]                      every wall profile, crown and opening, each on a plain body
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
@@ -114,6 +115,9 @@ fn main() {
                 .filter(|s| only.as_deref().is_none_or(|o| o == s.name()))
                 .collect();
             let turn: f32 = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(30.0);
+            let stacked = std::env::args().any(|a| a == "--stacked");
+            // `--ruin` shows each come down by so much, from 0 to 1.
+            let ruin: f64 = after("--ruin").and_then(|s| s.parse().ok()).unwrap_or(0.0);
             if styles.is_empty() {
                 let names: Vec<_> = Family::ALL.iter().map(|f| f.name()).collect();
                 println!("no such family; there are: {}", names.join(", "));
@@ -131,7 +135,15 @@ fn main() {
                 );
                 println!("    {}", set.marks);
                 for col in 0..across {
-                    let building = Building::sprung_in(*style, first + col as u64);
+                    let seed = first + col as u64;
+                    // `--stacked`: the same way from segments, with no,
+                    // one, two and three storeys on its ground storey.
+                    let building = if stacked {
+                        Building::stacked(*style, &vec![*style; col], *style, first)
+                    } else {
+                        Building::sprung_in(*style, seed)
+                    }
+                    .ruined(ruin, seed);
                     let one =
                         terracognita::build_lab::picture(&building, turn, 14.0, 1.8, (w, h), true);
                     for y in 0..h {
@@ -141,6 +153,37 @@ fn main() {
                 }
             }
             save(&out, ((across * w) as u32, (styles.len() * h) as u32), &all);
+        }
+        (Some("stacked"), _) => {
+            // One building of segments: `dev stacked GROUND [STOREY ...] ROOF`,
+            // each the name of a way of building.
+            use tc_worldgen::built::{Building, Style};
+            let names: Vec<String> = std::env::args()
+                .skip(2)
+                .take_while(|a| !a.starts_with("--"))
+                .collect();
+            let ways: Vec<Style> = names
+                .iter()
+                .filter_map(|n| Style::ALL.into_iter().find(|s| s.name() == n))
+                .collect();
+            if ways.len() < 2 || ways.len() != names.len() {
+                let all: Vec<_> = Style::ALL.iter().map(|s| s.name()).collect();
+                println!(
+                    "name a ground storey, any storeys, and a roof, of: {}",
+                    all.join(", ")
+                );
+                return;
+            }
+            let seed: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let out = after("--out").unwrap_or_else(|| "stacked.png".into());
+            let building = Building::stacked(
+                ways[0],
+                &ways[1..ways.len() - 1],
+                ways[ways.len() - 1],
+                seed,
+            );
+            print!("{}", building.told());
+            sheet_of(&[building], &[28.0, 208.0], &out, 1.8);
         }
         (Some("sprung"), _) => {
             // Buildings put together by chance, one for each seed from

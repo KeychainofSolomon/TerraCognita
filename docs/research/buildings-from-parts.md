@@ -123,6 +123,23 @@ would build side by side are a family (`Family`). The northern family
 holds keep, framed, marsh, spire and belfry: stone, timber frame, thatch,
 slate, steep points.
 
+## Segments (the owner's rule, 25 December 2026)
+
+A building is a ground storey, then as many storeys as it has, each a
+segment of its own that slots in on the one under it, and last a roof. A
+building with no further storey simply has one of the roofs on its
+ground storey. Every way of building has its own ground storeys, storeys
+and roofs, and they may be mixed (`Building::stacked`).
+
+Restored from the fourth round of pictures (ruins as they stand today,
+built here as they would have stood whole): `front` (a deep porch of
+columns on a foot under a low gable, and over it a round of columns
+under a low point), `stupa` (a wide brick terrace, a plastered square
+body with a niche between strips on each side, eight-sided rings, a bell
+and a long spike), `prang` (a square tower on a high foot, a door on one
+side and blind doors on the others, storeys that grow smaller, a bud).
+Not taken: the great carved faces, and cutting a front into living rock.
+
 ## The reading: four things kept apart
 
 The brief's last sentence is the heart of it: stone walls with thatch, or with a flat stone roof, or with a tiled point. So four things must not know of each other more than they need to.

@@ -40,6 +40,49 @@ The owner: "a cool idea could be that overhangs that are right on the edge, if s
 - The strengths of soils and stones are round numbers from general knowledge.
 - Not seen or measured on the owner's own card.
 
+## Buildings of segments; ruins; three restored ways (25 December 2026, on `volcanism`)
+
+The owner's rule: a building of two storeys or more has each storey above
+the ground one as a segment of its own that slots in; a building with no
+further storey simply has one of the roofs. And: restored versions of the
+ruins in the pictures sent (a rock-cut front of columns, brick towers
+with a bell and a spike, sanctuary towers in shrinking storeys), and the
+broken tower with its stones round it.
+
+- Segments: every `Style` has ground storeys, storeys and roofs
+  (`Style::storeys` gives how many storeys it builds of itself).
+  `Building::stacked(ground, &[storeys], roof, seed)` puts a ground storey
+  of one way, a storey for each way named, and a roof of a way together;
+  the ways may be mixed. What carries a storey is made flat on top.
+- New ways: `prang`, `stupa` (solid: nothing to go into), `front`. They
+  are built by `stacked` alone. A fifth family, tiered: temple, prang,
+  stupa. Pillared is now hall and front.
+- Ruin: `Body::broken` (0 to 1; `broken=` in a building's text). The top
+  is broken off along slanting planes, the wall shows its thickness at
+  the break, the inside shows, and stones lie round the foot.
+  `Building::ruined(by, seed)` takes the highest storeys away first,
+  breaks what is left and lets plants in. A body may not stand on a
+  broken one (a fault).
+- Lab: "Of segments" (ground storey, storeys to slot in or take out,
+  roof), "Let it fall to ruin", a "broken off" slider for each body.
+  Dev tool: `dev stacked GROUND [STOREY ...] ROOF`, `dev styles
+  --stacked` and `--ruin`.
+
+### As made, and what was checked
+
+- Test `segments_of_any_ways_slot_together_and_of_one_way_keep_to_its_set`:
+  every ground storey with every storey and every roof of the thirteen
+  ways, with none to three storeys, four seeds each: no rule broken, each
+  storey higher than the one under it; and of one way alone every part is
+  of that way's set.
+- Test `a_ruin_is_lower_than_what_it_was_keeps_the_rules_and_leaves_its_stones`:
+  forty seeds of each way at three depths of ruin.
+- Not done: the ten older ways still have their own whole-building
+  generators beside their segments (`sprung_in`); their extras (a keep's
+  wall, a church's long body and piers, a tower beside a house) are not
+  segments yet. The front stands free: nothing is cut into a cliff. No
+  carved faces. The lab's new controls were not clicked here.
+
 ## Buildings: ways of building as sets of parts, and families of ways (25 December 2026, on `volcanism`)
 
 The owner asked for parts grouped by style, so that there are sets of
@@ -496,7 +539,6 @@ Done when: clippy as the automatic build runs it, the tests and the self-test pa
 For the volcanism line, what is there to use: give a `Strike` its `head` and its `at`, its `light`, `first`, `r`, `ground` and `veiled` (0 for a bolt with no cloud about its head), and `vs_bolt` draws it; add `flash_of(your_strike)` in `flash_sum`.
 
 Not done, and not checked: no flash that is not a storm's exists yet, so a path that runs sideways or upward was never drawn; that it works rests on the formula. A bolt's width on the screen does not go with its length. 108 is still the number of bolts drawn; a column's flashes need their own count.
-
 
 ## Liquids as bodies that flow, and lava as the first of them
 
@@ -3184,7 +3226,6 @@ Asked on 23 December 2026: "is it time to move to geology?", then "get on with w
 
 **Not checked:** cells at the eight corners of the cube one by one (the tests pass over them with all others); areas of cells are taken as equal, which they are only nearly.
 
-
 ## Branch `lighting-joined`: the lighting line on top of 0.24.0, to be measured before it enters `main`
 
 Asked on 23 December 2026 ("start on step 2"): join the `lighting` branch onto the new `main` in a branch of its own, so that it can be benchmarked with shadows on and off.
@@ -3228,7 +3269,6 @@ A tool came out of it and stays: the test `shade_the_land` in `terrain.rs` draws
 2. **Dales by folding the existing noise** along its middle lines. It drew pillows with creases between them, like cauliflower, and the creases ran below sea level along every coast and let the sea in. Slopes doubled and were still small: half under 1.6 to 2.5 degrees.
 
 **What this says about the next try.** Valleys are not a texture to lay over the land: they are what the land is, and they run to the sea in trees. A stand-in has to start from where water goes. Two ways to look at: a drainage net worked out once on the atlas (rivers, which the roadmap wants in any case) with the land shaped towards it; or a noise that makes branching nets by itself at every scale ("Dendry", Gaillard and others, 2019, found while looking up the first method). Either belongs with the geology step on rivers, not before it.
-
 
 ## 0.24.1: straight edges in the clouds
 
@@ -3405,7 +3445,6 @@ The rolling ground is to follow as 0.24.0: it changes every height, so it gets a
 - That the patches of the painted cover and of the grass agree everywhere: seen to agree on one picture, and tested nowhere.
 - The other retro looks.
 
-
 ## 0.22.0: the forest floor
 
 Asked for on 23 December 2026. Also noted then: away from mountains the ground is very flat. Cause: nothing yet carves the land between 100 m and 10 km, where rivers do it in nature; what fills that range is smooth noise with slopes of a degree or two, made calmer still on old cores in 0.17.0. A stopgap of noise shaped like eroded ground is offered for the step after this.
@@ -3460,7 +3499,6 @@ Asked for on 23 December 2026. Also noted then: away from mountains the ground i
 - The speed test (ground keeping up while travelling) with the slower fine patches.
 - The other retro looks.
 - Whether the wind's direction in the drawing matches the panel's on screen.
-
 
 ## 0.21.1: mangroves stand in the tide
 

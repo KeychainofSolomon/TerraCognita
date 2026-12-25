@@ -89,6 +89,9 @@ cargo run --release -p terracognita --example dev -- parts --out parts          
 cargo run --release -p terracognita --example dev -- stuffs --out stuffs         every stuff close by, as a wall and as a roof
 cargo run --release -p terracognita --example dev -- sprung 16 --seed 1          sixteen buildings put together by chance
 cargo run --release -p terracognita --example dev -- styles --family northern          a row for each way of building in a family, and its set of parts
+cargo run --release -p terracognita --example dev -- styles --only belfry --stacked      one way from segments, with no, one, two and three storeys
+cargo run --release -p terracognita --example dev -- styles --family northern --ruin 0.45  the same as ruins
+cargo run --release -p terracognita --example dev -- stacked keep framed marsh           a keep's ground storey, a framed storey on it, a marsh roof
 ```
 
 Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.

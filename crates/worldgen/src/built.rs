@@ -445,6 +445,10 @@ pub struct Body {
     /// From 0 to 1: how far plants have taken it. Ivy climbs its walls from
     /// the ground, moss lies on what faces up.
     pub growth: f64,
+    /// From 0 to 1: how much of it has come down. Its top is broken off
+    /// slanting, its wall shows its thickness there, and its stones lie
+    /// round its foot.
+    pub broken: f64,
     /// Struts of timber: under the eaves of a sloping top, and from the
     /// posts of stilts out to the floor they carry.
     pub braces: bool,
@@ -483,6 +487,7 @@ impl Body {
             deck: 0.9,
             rail: false,
             growth: 0.0,
+            broken: 0.0,
             braces: false,
             beams: false,
             plinth: 0.0,
@@ -945,6 +950,13 @@ impl Building {
             if !b.wall.walls() {
                 faults.push(format!("{name}: no wall is made of {}.", b.wall.name()));
             }
+            if let Stands::On(under) = b.stands
+                && self.bodies.get(under).is_some_and(|u| u.broken > 0.0)
+            {
+                faults.push(format!(
+                    "{name}: it stands on a body whose top is broken off."
+                ));
+            }
             if b.columns && !matches!(b.wall, Stuff::Stone | Stuff::Timber) {
                 faults.push(format!("{name}: no columns are made of {}.", b.wall.name()));
             }
@@ -1007,6 +1019,9 @@ impl Building {
             if let Stands::Stilts(high) = body.stands {
                 stilts(body, high, &mut own);
             }
+            if body.broken > 0.0 {
+                broken(body, i, &mut own);
+            }
             // From its own frame to the building's.
             let (s, c) = body.turn.to_radians().sin_cos();
             let foot = self.foot(i);
@@ -1023,8 +1038,245 @@ impl Building {
                 out: turned(h.out),
                 ..*h
             }));
+            if body.broken > 0.0 && body.wall != Stuff::Lattice {
+                // What stands on another drops its stones round the one
+                // that carries it.
+                let mut under = i;
+                while let Stands::On(k) = self.bodies[under].stands {
+                    if k >= under {
+                        break;
+                    }
+                    under = k;
+                }
+                let half = 0.5 * self.bodies[under].narrow().max(body.narrow());
+                fallen(
+                    body,
+                    i,
+                    half,
+                    DVec3::new(body.place[0], 0.0, body.place[1]),
+                    &mut shape,
+                );
+            }
         }
         shape
+    }
+
+    /// The same building come down by so much, from 0 to 1: what stands
+    /// highest goes first and altogether, what carried it is left broken
+    /// off, and plants take what is left. The same seed, the same ruin.
+    pub fn ruined(&self, by: f64, seed: u64) -> Building {
+        let by = by.clamp(0.0, 1.0);
+        if by == 0.0 {
+            return self.clone();
+        }
+        let mut c = Chance(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x0dd);
+        let mut bodies = self.bodies.clone();
+        // Bodies that stand on others go, from the last, as the ruin grows.
+        loop {
+            let carried = bodies
+                .iter()
+                .filter(|b| matches!(b.stands, Stands::On(_)))
+                .count();
+            let last = bodies.len() - 1;
+            let on_top = !bodies.iter().any(|b| b.stands == Stands::On(last));
+            let goes = carried > 0
+                && on_top
+                && matches!(bodies[last].stands, Stands::On(_))
+                && c.yes(by * 1.3);
+            if !goes {
+                break;
+            }
+            bodies.pop();
+        }
+        let n = bodies.len();
+        for i in 0..n {
+            let carries = bodies.iter().any(|b| b.stands == Stands::On(i));
+            let b = &mut bodies[i];
+            b.growth = (b.growth + by * c.between(0.2, 0.7)).min(0.85);
+            if !carries {
+                b.broken = (by * c.between(0.6, 1.2)).clamp(0.05, 1.0);
+                b.finial = 0.0;
+            }
+        }
+        Building { bodies }
+    }
+}
+
+/// The part of a triangle on the near side of a plane (`n . p <= d`), as
+/// triangles, and the edge the plane cut it along.
+fn below(t: [DVec3; 3], n: DVec3, d: f64) -> (Vec<[DVec3; 3]>, Option<[DVec3; 2]>) {
+    let over = t.map(|p| n.dot(p) - d);
+    let inside: Vec<usize> = (0..3).filter(|&k| over[k] <= 0.0).collect();
+    let cut = |a: usize, b: usize| t[a] + (t[b] - t[a]) * (over[a] / (over[a] - over[b]));
+    match inside.len() {
+        3 => (vec![t], None),
+        0 => (Vec::new(), None),
+        1 => {
+            let a = inside[0];
+            let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+            let (p, q) = (cut(a, b), cut(a, c));
+            (vec![[t[a], p, q]], Some([p, q]))
+        }
+        _ => {
+            // The one corner beyond the plane is cut off.
+            let a = (0..3).find(|k| !inside.contains(k)).unwrap_or(0);
+            let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+            let (p, q) = (cut(b, a), cut(c, a));
+            (vec![[t[b], t[c], q], [t[b], q, p]], Some([p, q]))
+        }
+    }
+}
+
+/// The planes a broken body's top is broken off along, in its own frame:
+/// what is under all of them still stands.
+fn breaks(body: &Body, which: usize, top: f64) -> Vec<(DVec3, f64)> {
+    let by = body.broken.clamp(0.0, 1.0);
+    let mut c = Chance(
+        (which as u64 + 1).wrapping_mul(0x517c_c1b7_2722_0a95)
+            ^ body.high.to_bits()
+            ^ body.narrow().to_bits().rotate_left(17),
+    );
+    let half = 0.5 * body.narrow();
+    // The middle of the break comes down with the ruin; a wall is never
+    // broken off lower than a pace above its foot.
+    let middle = (top * (1.0 - by)).max(0.9).min(0.85 * top);
+    let turn = c.between(0.0, TAU);
+    let level = (DVec3::Y, middle + 0.5 * (top - middle));
+    (0..3)
+        .map(|k| {
+            let way = turn + TAU * (k as f64 / 3.0) + c.between(-0.5, 0.5);
+            // How steeply it slants: a break runs down across the body.
+            let slant = c.between(0.25, 1.1) * (0.3 + by) * (top / (2.0 * half)).min(2.0);
+            let n = DVec3::new(-slant * way.cos(), 1.0, -slant * way.sin());
+            let through = DVec3::new(
+                half * c.between(-0.5, 0.5),
+                middle + half * slant * c.between(0.0, 0.6),
+                half * c.between(-0.5, 0.5),
+            );
+            (n, n.dot(through))
+        })
+        .chain([level])
+        .collect()
+}
+
+/// Breaks a body's top off: what is above the break is gone, the wall
+/// shows its thickness where it was broken, and inside is a floor of what
+/// fell in.
+fn broken(body: &Body, which: usize, shape: &mut Shape) {
+    let top = shape
+        .faces
+        .iter()
+        .flat_map(|f| f.corners)
+        .fold(body.high, |m, p| m.max(p.y));
+    let planes = breaks(body, which, top);
+    let thick = body.thick();
+    let mut faces = Vec::with_capacity(shape.faces.len());
+    let mut caps = Shape::default();
+    for face in &shape.faces {
+        let mut parts = vec![face.corners];
+        for &(n, d) in &planes {
+            let mut next = Vec::new();
+            for part in parts {
+                let (kept, edge) = below(part, n, d);
+                next.extend(kept);
+                // Where an upright piece of the wall was cut, its
+                // thickness shows, level, running inward.
+                if let Some([p, q]) = edge
+                    && face.normal.y.abs() < 0.5
+                    && face.stuff == body.wall
+                    && face.dark == 0.0
+                {
+                    let inward =
+                        -DVec3::new(face.normal.x, 0.0, face.normal.z).normalize_or_zero() * thick;
+                    caps.four([p, q, q + inward, p + inward], DVec3::Y, body.wall, 0.0);
+                }
+            }
+            parts = next;
+        }
+        faces.extend(parts.into_iter().map(|corners| Face { corners, ..*face }));
+    }
+    // The caps too end where another break runs lower.
+    for cap in &caps.faces {
+        let mut parts = vec![cap.corners];
+        for &(n, d) in &planes {
+            parts = parts
+                .into_iter()
+                .flat_map(|p| below(p, n, d + 1.0e-6).0)
+                .collect();
+        }
+        faces.extend(parts.into_iter().map(|corners| Face { corners, ..*cap }));
+    }
+    // The inside of the wall, and what fell in lying on the floor.
+    if !body.columns {
+        let ring = outline(body, -body.steps_out() - thick);
+        let middle = ring.iter().sum::<DVec3>() / ring.len() as f64;
+        let lowest = faces
+            .iter()
+            .filter(|f| f.stuff == body.wall && f.normal.y.abs() < 0.5)
+            .flat_map(|f| f.corners)
+            .fold(0.0_f64, |m, p| m.max(p.y));
+        let floor = (0.35 * lowest).min(1.2);
+        let mut inner = Shape::default();
+        let at = |p: DVec3, y: f64| DVec3::new(p.x, y, p.z);
+        for (k, &a) in ring.iter().enumerate() {
+            let b = ring[(k + 1) % ring.len()];
+            let inward = middle - 0.5 * (a + b);
+            inner.four(
+                [at(a, floor), at(b, floor), at(b, top), at(a, top)],
+                DVec3::new(inward.x, 0.0, inward.z),
+                body.wall,
+                0.35,
+            );
+            inner.three(
+                [at(a, floor), at(b, floor), at(middle, floor)],
+                DVec3::Y,
+                body.wall,
+                0.2,
+            );
+        }
+        for face in &inner.faces {
+            let mut parts = vec![face.corners];
+            for &(n, d) in &planes {
+                parts = parts.into_iter().flat_map(|p| below(p, n, d).0).collect();
+            }
+            faces.extend(parts.into_iter().map(|corners| Face { corners, ..*face }));
+        }
+    }
+    shape.faces = faces;
+    // An opening whose threshold is gone lets no one through.
+    shape.holes.retain(|h| {
+        planes
+            .iter()
+            .all(|&(n, d)| n.dot(h.foot + DVec3::Y * 0.5 * h.high) <= d)
+    });
+}
+
+/// The stones of a broken body, lying on the ground round its foot.
+fn fallen(body: &Body, which: usize, half: f64, at: DVec3, shape: &mut Shape) {
+    let mut c =
+        Chance((which as u64 + 7).wrapping_mul(0x2f0b_3a9d_1c44_e5ab) ^ body.high.to_bits());
+    let many = (4.0 + 22.0 * body.broken * (body.high / 6.0).min(2.0)) as usize;
+    for _ in 0..many {
+        let way = c.between(0.0, TAU);
+        let far =
+            half * c.between(1.15, 1.5) + c.between(0.0, 1.0).powi(2) * (2.0 + 0.5 * body.high);
+        let size = c.between(0.25, 0.75) * if c.yes(0.12) { 1.8 } else { 1.0 };
+        let (long, flat) = (size * c.between(1.0, 1.9), size * c.between(0.5, 0.9));
+        let turn = c.between(0.0, TAU);
+        let (s, k) = turn.sin_cos();
+        let middle = at + DVec3::new(far * way.cos(), 0.0, far * way.sin());
+        let corner = |x: f64, z: f64| middle + DVec3::new(x * k + z * s, 0.0, -x * s + z * k);
+        let ring = [
+            corner(-0.5 * long, -0.5 * size),
+            corner(0.5 * long, -0.5 * size),
+            corner(0.5 * long, 0.5 * size),
+            corner(-0.5 * long, 0.5 * size),
+        ];
+        let before = shape.faces.len();
+        shape.block(&ring, -0.1, flat, body.wall);
+        for face in &mut shape.faces[before..] {
+            face.grown = (0.5 * body.growth) as f32;
+        }
     }
 }
 
@@ -1847,6 +2099,7 @@ fn body_read(pairs: &[(&str, &str)], bad: &mut dyn FnMut(String)) -> Body {
             ("finial", Some(x)) => b.finial = x.clamp(0.0, 50.0),
             ("deck", Some(x)) => b.deck = x.clamp(0.0, 20.0),
             ("growth", Some(x)) => b.growth = x.clamp(0.0, 1.0),
+            ("broken", Some(x)) => b.broken = x.clamp(0.0, 1.0),
             ("plinth", Some(x)) => b.plinth = x.clamp(0.0, 50.0),
             ("pilasters", Some(x)) => b.pilasters = (x as usize).min(12),
             ("courses", Some(x)) => b.courses = (x as usize).min(12),
@@ -1988,7 +2241,7 @@ impl Building {
                 Top::Raised { crown, pitch } => format!("top={} pitch={pitch}", crown.name()),
             };
             text += &format!(
-                "body {solid} high={} at={},{} turn={} {stands} lean={} form={} courses={} gallery={} columns={} wall={} {top} roof={} frame={} ribs={} finial={} deck={} rail={} growth={} plinth={} pilasters={} braces={} beams={}\n",
+                "body {solid} high={} at={},{} turn={} {stands} lean={} form={} courses={} gallery={} columns={} wall={} {top} roof={} frame={} ribs={} finial={} deck={} rail={} growth={} plinth={} pilasters={} braces={} beams={} broken={}\n",
                 b.high,
                 b.place[0],
                 b.place[1],
@@ -2010,6 +2263,7 @@ impl Building {
                 b.pilasters,
                 yes(b.braces),
                 yes(b.beams),
+                b.broken,
             );
             for o in &b.openings {
                 text += &format!(
@@ -2086,6 +2340,9 @@ pub enum Style {
     Marsh,
     Spire,
     Belfry,
+    Prang,
+    Stupa,
+    Front,
 }
 
 /// Ways of building that go well together side by side: what one people,
@@ -2097,17 +2354,21 @@ pub enum Family {
     Northern,
     /// Earth and plaster, flat tops and domes.
     Earthen,
-    /// Columns, heavy edges and storeys of stone.
+    /// Columns under beams and gables.
     Pillared,
+    /// Storeys of stone or brick one on another, each smaller, up to a
+    /// bud or a bell.
+    Tiered,
     /// Rounded, grown or carried on posts.
     Wild,
 }
 
 impl Family {
-    pub const ALL: [Family; 4] = [
+    pub const ALL: [Family; 5] = [
         Family::Northern,
         Family::Earthen,
         Family::Pillared,
+        Family::Tiered,
         Family::Wild,
     ];
 
@@ -2116,6 +2377,7 @@ impl Family {
             Family::Northern => "northern",
             Family::Earthen => "earthen",
             Family::Pillared => "pillared",
+            Family::Tiered => "tiered",
             Family::Wild => "wild",
         }
     }
@@ -2152,7 +2414,7 @@ pub struct Set {
 }
 
 impl Style {
-    pub const ALL: [Style; 10] = [
+    pub const ALL: [Style; 13] = [
         Style::Keep,
         Style::Earthen,
         Style::Framed,
@@ -2163,6 +2425,9 @@ impl Style {
         Style::Marsh,
         Style::Spire,
         Style::Belfry,
+        Style::Prang,
+        Style::Stupa,
+        Style::Front,
     ];
 
     pub fn family(self) -> Family {
@@ -2171,7 +2436,8 @@ impl Style {
                 Family::Northern
             }
             Style::Earthen => Family::Earthen,
-            Style::Hall | Style::Temple => Family::Pillared,
+            Style::Hall | Style::Front => Family::Pillared,
+            Style::Temple | Style::Prang | Style::Stupa => Family::Tiered,
             Style::Grown | Style::Stilt => Family::Wild,
         }
     }
@@ -2188,6 +2454,9 @@ impl Style {
             Style::Marsh => "marsh",
             Style::Spire => "spire",
             Style::Belfry => "belfry",
+            Style::Prang => "prang",
+            Style::Stupa => "stupa",
+            Style::Front => "front",
         }
     }
 
@@ -2239,7 +2508,7 @@ impl Style {
                 what: "Houses that look grown: spread at the foot, rounded at the shoulder, no straight line.",
                 solids: &["round", "oval"],
                 forms: &[Form::Grown, Form::Shouldered, Form::Bellied],
-                tops: &["dome", "ogive", "onion", "low-dome"],
+                tops: &["flat", "dome", "ogive", "onion", "low-dome"],
                 openings: &[Tall],
                 walls: &[Plaster],
                 roofs: &[Plaster],
@@ -2249,7 +2518,7 @@ impl Style {
                 what: "Huts carried high: many-sided, of lattice and timber under thatch.",
                 solids: &["sided", "round"],
                 forms: &[Form::Straight],
-                tops: &["cone"],
+                tops: &["flat", "cone"],
                 openings: &[Door],
                 walls: &[Lattice, Timber, Framed],
                 roofs: &[Thatch, Timber],
@@ -2295,6 +2564,818 @@ impl Style {
                 roofs: &[Stone, Copper],
                 marks: "an edge on brackets at every storey, arches in threes, an eight-sided lantern under a dome",
             },
+            Style::Prang => Set {
+                what: "Sanctuary towers: square, on a high foot, in storeys that grow smaller up to a bud.",
+                solids: &["box"],
+                forms: &[Form::Straight],
+                tops: &["flat", "ogive", "low-dome"],
+                openings: &[Door, Niche],
+                walls: &[Stone],
+                roofs: &[Stone],
+                marks: "a door on one side and blind doors on the others, an edge on brackets at every storey, strips at the corners, a spike",
+            },
+            Style::Stupa => Set {
+                what: "Solid towers of brick and plaster: a wide terrace, a square body with a niche on each side, eight-sided rings, a bell and a long spike.",
+                solids: &["box", "sided"],
+                forms: &[Form::Straight],
+                tops: &["flat", "bell", "dome"],
+                openings: &[Niche],
+                walls: &[Brick, Plaster],
+                roofs: &[Stone, Plaster],
+                marks: "nothing to go into; strips beside the niches; rings up the wall",
+            },
+            Style::Front => Set {
+                what: "Great fronts of columns: a deep porch on a foot, and over it a round of columns under a low point.",
+                solids: &["box", "round"],
+                forms: &[Form::Straight],
+                tops: &["flat", "ridge", "cone", "low-dome"],
+                openings: &[],
+                walls: &[Stone],
+                roofs: &[Stone],
+                marks: "columns carrying a beam, a low gable, an urn on the point",
+            },
+        }
+    }
+}
+
+/// The same outline, so many times as large.
+fn scaled(solid: Solid, by: f64) -> Solid {
+    match solid {
+        Solid::Box { wide, deep } => Solid::Box {
+            wide: wide * by,
+            deep: deep * by,
+        },
+        Solid::Round { wide } => Solid::Round { wide: wide * by },
+        Solid::Sided { wide, sides } => Solid::Sided {
+            wide: wide * by,
+            sides,
+        },
+        Solid::Oval { wide, deep } => Solid::Oval {
+            wide: wide * by,
+            deep: deep * by,
+        },
+        Solid::Stadium { wide, deep } => Solid::Stadium {
+            wide: wide * by,
+            deep: deep * by,
+        },
+        Solid::Half { wide } => Solid::Half { wide: wide * by },
+        Solid::Arc { wide, thick, sweep } => Solid::Arc {
+            wide: wide * by,
+            thick: thick * by,
+            sweep,
+        },
+    }
+}
+
+/// Puts an opening on a body, made to fit its wall; one that would not
+/// fit at all is left out.
+fn open(body: &mut Body, kind: Kind, side: usize, along: f64, wide: f64, high: f64, sill: f64) {
+    if side >= body.sides() {
+        return;
+    }
+    let wide = wide.min(0.8 * body.across(side));
+    let high = high.min(body.high - sill - 0.25);
+    if wide >= 0.3 && high >= 0.4 {
+        body.openings.push(Opening {
+            kind,
+            side,
+            along,
+            wide,
+            high,
+            sill,
+        });
+    }
+}
+
+/// A building is put together of segments: a ground storey, then as many
+/// storeys as it has, each a segment of its own that slots in on the one
+/// under it, and last a roof. A building with no further storey simply
+/// has one of the roofs on its ground storey. Every way of building has
+/// its own ground storeys, storeys and roofs; they may be mixed.
+impl Style {
+    /// The fewest and the most storeys above the ground one that this way
+    /// builds of itself.
+    pub fn storeys(self) -> (usize, usize) {
+        match self {
+            Style::Keep
+            | Style::Earthen
+            | Style::Hall
+            | Style::Grown
+            | Style::Stilt
+            | Style::Front => (0, 1),
+            Style::Framed | Style::Spire => (0, 2),
+            Style::Marsh => (1, 1),
+            Style::Temple => (1, 3),
+            Style::Belfry => (1, 4),
+            Style::Prang => (3, 5),
+            Style::Stupa => (2, 4),
+        }
+    }
+
+    /// A ground storey of this way, flat on top until something is put on it.
+    fn ground(self, c: &mut Chance) -> Body {
+        match self {
+            Style::Keep => {
+                let wide = c.between(4.0, 9.0);
+                let deep = wide * c.between(0.8, 1.0);
+                let solid = c.one_of(&[
+                    Solid::Round { wide },
+                    Solid::Round { wide },
+                    Solid::Sided { wide, sides: 6 },
+                    Solid::Sided { wide, sides: 8 },
+                    Solid::Box { wide, deep },
+                ]);
+                let high = wide * c.between(1.2, 2.4);
+                let mut b = Body {
+                    form: c.one_of(&[Form::Straight, Form::FlaredFoot]),
+                    courses: (c.next() * 4.0) as usize,
+                    plinth: if c.yes(0.4) { c.between(0.4, 1.0) } else { 0.0 },
+                    frame: Stuff::Stone,
+                    ..Body::new(solid, high)
+                };
+                open(
+                    &mut b,
+                    c.one_of(&[Kind::Arch, Kind::Pointed]),
+                    0,
+                    0.5,
+                    c.between(1.1, 1.6),
+                    c.between(2.3, 3.0),
+                    0.0,
+                );
+                let sides = b.sides();
+                for k in 0..((high - 4.0) / 3.2).max(0.0) as usize {
+                    let side = (c.next() * sides as f64) as usize % sides;
+                    open(
+                        &mut b,
+                        Kind::Window,
+                        side,
+                        c.between(0.3, 0.7),
+                        0.7,
+                        1.2,
+                        4.2 + 3.2 * k as f64,
+                    );
+                }
+                b
+            }
+            Style::Earthen => {
+                let (wide, deep) = (c.between(5.0, 9.0), c.between(4.5, 8.0));
+                let solid = c.one_of(&[
+                    Solid::Box { wide, deep },
+                    Solid::Box { wide, deep },
+                    Solid::Stadium {
+                        wide: wide.max(deep + 1.5),
+                        deep,
+                    },
+                    Solid::Oval { wide, deep },
+                    Solid::Round { wide },
+                ]);
+                let mut b = Body {
+                    wall: Stuff::Plaster,
+                    roof: Stuff::Plaster,
+                    lean: c.between(0.04, 0.1),
+                    beams: c.yes(0.7),
+                    ..Body::new(solid, c.between(3.0, 4.6))
+                };
+                open(
+                    &mut b,
+                    c.one_of(&[Kind::Door, Kind::Tall, Kind::Arch]),
+                    0,
+                    c.between(0.35, 0.65),
+                    1.0,
+                    2.1,
+                    0.0,
+                );
+                open(
+                    &mut b,
+                    c.one_of(&[Kind::Window, Kind::Niche]),
+                    2,
+                    c.between(0.3, 0.7),
+                    0.6,
+                    0.9,
+                    1.4,
+                );
+                b
+            }
+            Style::Framed | Style::Marsh => {
+                let (wide, deep) = (c.between(4.8, 9.0), c.between(4.0, 6.0));
+                let wall = if self == Style::Marsh {
+                    c.one_of(&[Stuff::Stone, Stuff::Stone, Stuff::Plaster])
+                } else {
+                    c.one_of(&[Stuff::Stone, Stuff::Stone, Stuff::Brick, Stuff::Framed])
+                };
+                let mut b = Body {
+                    wall,
+                    ..Body::new(Solid::Box { wide, deep }, c.between(2.6, 3.2))
+                };
+                let door = if self == Style::Marsh {
+                    c.one_of(&[Kind::Arch, Kind::Door])
+                } else {
+                    Kind::Door
+                };
+                open(&mut b, door, 0, c.between(0.3, 0.7), 1.05, 2.05, 0.0);
+                for side in [1, 2, 3] {
+                    open(
+                        &mut b,
+                        Kind::Window,
+                        side,
+                        c.between(0.3, 0.7),
+                        0.8,
+                        1.0,
+                        1.0,
+                    );
+                }
+                b
+            }
+            Style::Hall => {
+                let wide = c.between(7.0, 13.0);
+                let solid = c.one_of(&[
+                    Solid::Round { wide },
+                    Solid::Box {
+                        wide: wide * 1.3,
+                        deep: wide * 0.7,
+                    },
+                    Solid::Half { wide: wide * 1.2 },
+                ]);
+                Body {
+                    columns: true,
+                    plinth: c.between(0.4, 0.9),
+                    frame: Stuff::Stone,
+                    ..Body::new(solid, c.between(4.0, 6.0))
+                }
+            }
+            Style::Grown => {
+                let wide = c.between(4.5, 7.5);
+                let solid = if c.yes(0.6) {
+                    Solid::Round { wide }
+                } else {
+                    Solid::Oval {
+                        wide: wide * 1.25,
+                        deep: wide,
+                    }
+                };
+                let mut b = Body {
+                    wall: Stuff::Plaster,
+                    roof: Stuff::Plaster,
+                    form: c.one_of(&[Form::Grown, Form::Shouldered, Form::Bellied]),
+                    growth: c.between(0.0, 0.5),
+                    ..Body::new(solid, c.between(4.0, 6.5))
+                };
+                open(&mut b, Kind::Tall, 0, 0.5, 1.2, 2.6, 0.0);
+                b
+            }
+            Style::Stilt => {
+                let wide = c.between(3.8, 6.0);
+                let solid = c.one_of(&[
+                    Solid::Sided { wide, sides: 6 },
+                    Solid::Sided { wide, sides: 8 },
+                    Solid::Round { wide },
+                ]);
+                let mut b = Body {
+                    wall: c.one_of(&[Stuff::Lattice, Stuff::Lattice, Stuff::Timber, Stuff::Framed]),
+                    stands: Stands::Stilts(c.between(1.8, 4.0)),
+                    deck: c.between(0.9, 1.5),
+                    rail: true,
+                    braces: true,
+                    ..Body::new(solid, c.between(2.3, 2.8))
+                };
+                open(&mut b, Kind::Door, 0, 0.5, 0.9, 1.9, 0.0);
+                b
+            }
+            Style::Temple | Style::Prang => {
+                let prang = self == Style::Prang;
+                let wide = if prang {
+                    c.between(6.0, 10.0)
+                } else {
+                    c.between(7.0, 12.0)
+                };
+                let solid = if !prang && c.yes(0.4) {
+                    Solid::Sided { wide, sides: 8 }
+                } else {
+                    Solid::Box { wide, deep: wide }
+                };
+                let boxed = matches!(solid, Solid::Box { .. });
+                let high = if prang {
+                    c.between(4.2, 6.0)
+                } else {
+                    c.between(3.4, 5.0)
+                };
+                let mut b = Body {
+                    gallery: Gallery::Brackets,
+                    pilasters: if boxed { 2 } else { 0 },
+                    plinth: if prang {
+                        c.between(0.9, 1.6)
+                    } else {
+                        c.between(0.5, 1.0)
+                    },
+                    courses: if prang { 2 } else { 0 },
+                    growth: if prang { 0.0 } else { c.between(0.0, 0.5) },
+                    frame: Stuff::Stone,
+                    ..Body::new(solid, high)
+                };
+                let door = if prang {
+                    Kind::Door
+                } else {
+                    c.one_of(&[Kind::Pointed, Kind::Arch])
+                };
+                open(&mut b, door, 0, 0.5, 1.3, 2.6, 0.0);
+                for side in 1..b.sides() {
+                    open(
+                        &mut b,
+                        Kind::Niche,
+                        side,
+                        0.5,
+                        if prang { 1.3 } else { 0.8 },
+                        0.55 * high,
+                        if prang { 0.0 } else { 0.22 * high },
+                    );
+                }
+                b
+            }
+            Style::Spire | Style::Belfry => {
+                let spire = self == Style::Spire;
+                let wide = c.between(5.0, 8.0);
+                let solid = if spire && c.yes(0.4) {
+                    Solid::Sided { wide, sides: 8 }
+                } else {
+                    Solid::Box { wide, deep: wide }
+                };
+                let high = if spire {
+                    c.between(8.0, 13.0)
+                } else {
+                    c.between(5.0, 8.0)
+                };
+                let mut b = Body {
+                    pilasters: if spire && matches!(solid, Solid::Box { .. }) {
+                        2
+                    } else {
+                        0
+                    },
+                    courses: if spire { 2 } else { 0 },
+                    gallery: if spire {
+                        Gallery::None
+                    } else {
+                        Gallery::Brackets
+                    },
+                    plinth: c.between(0.4, 0.9),
+                    frame: Stuff::Stone,
+                    ..Body::new(solid, high)
+                };
+                open(
+                    &mut b,
+                    if spire { Kind::Pointed } else { Kind::Arch },
+                    0,
+                    0.5,
+                    1.4,
+                    2.8,
+                    0.0,
+                );
+                if spire {
+                    for side in 1..b.sides() {
+                        open(
+                            &mut b,
+                            Kind::Pointed,
+                            side,
+                            0.5,
+                            1.0,
+                            0.45 * high,
+                            0.3 * high,
+                        );
+                    }
+                }
+                b
+            }
+            Style::Stupa => {
+                // The terrace all the rest stands on.
+                let wide = c.between(8.0, 13.0);
+                Body {
+                    wall: Stuff::Brick,
+                    plinth: c.between(0.4, 0.7),
+                    courses: 1,
+                    ..Body::new(Solid::Box { wide, deep: wide }, c.between(1.2, 2.2))
+                }
+            }
+            Style::Front => {
+                let wide = c.between(10.0, 16.0);
+                Body {
+                    columns: true,
+                    plinth: c.between(0.6, 1.1),
+                    frame: Stuff::Stone,
+                    ..Body::new(
+                        Solid::Box {
+                            wide,
+                            deep: wide * c.between(0.32, 0.45),
+                        },
+                        c.between(6.0, 8.5),
+                    )
+                }
+            }
+        }
+    }
+
+    /// A storey of this way, fitted on the body under it, which it may
+    /// change where the two meet. `last` says that a roof comes next.
+    fn storey(self, c: &mut Chance, under: &mut Body, last: bool) -> Body {
+        let narrow = under.narrow();
+        let round = |by: f64| Solid::Round {
+            wide: (narrow * by).max(1.6),
+        };
+        match self {
+            Style::Keep => {
+                // A narrower drum behind teeth.
+                under.top = Top::Flat {
+                    wall: c.between(0.9, 1.3),
+                    teeth: true,
+                };
+                if under.gallery == Gallery::None && c.yes(0.6) {
+                    under.gallery = Gallery::Brackets;
+                }
+                let mut b = Body {
+                    frame: Stuff::Stone,
+                    ..Body::new(round(c.between(0.55, 0.75)), c.between(2.4, 4.0))
+                };
+                open(&mut b, Kind::Arch, 0, 0.5, 0.7, 1.4, 0.6);
+                b
+            }
+            Style::Earthen => {
+                under.top = Top::Flat {
+                    wall: c.between(0.3, 0.7),
+                    teeth: false,
+                };
+                let solid = if c.yes(0.6) {
+                    round(c.between(0.45, 0.6))
+                } else {
+                    scaled(under.solid, c.between(0.5, 0.7))
+                };
+                let mut b = Body {
+                    wall: Stuff::Plaster,
+                    roof: Stuff::Plaster,
+                    ..Body::new(solid, c.between(1.0, 2.4))
+                };
+                open(&mut b, Kind::Niche, 0, 0.5, 0.5, 0.7, 0.5);
+                b
+            }
+            Style::Framed | Style::Marsh => {
+                // A frame of timber that juts over what carries it.
+                let jut = c.between(0.3, 0.6);
+                let mut b = Body {
+                    wall: Stuff::Framed,
+                    braces: true,
+                    ..Body::new(scaled(under.solid, 1.0 + jut / narrow), c.between(2.5, 3.1))
+                };
+                for side in [0, 2] {
+                    open(
+                        &mut b,
+                        Kind::Window,
+                        side,
+                        c.between(0.3, 0.7),
+                        0.8,
+                        1.0,
+                        0.8,
+                    );
+                }
+                b
+            }
+            Style::Hall | Style::Front => {
+                // A round on the middle: a drum with niches, or columns.
+                let front = self == Style::Front;
+                let mut b = Body {
+                    columns: front,
+                    frame: Stuff::Stone,
+                    ..Body::new(
+                        round(if front {
+                            c.between(0.7, 0.85)
+                        } else {
+                            c.between(0.6, 0.75)
+                        }),
+                        if front {
+                            c.between(4.0, 5.2)
+                        } else {
+                            c.between(1.6, 2.6)
+                        },
+                    )
+                };
+                if !front {
+                    for side in 0..b.sides() {
+                        open(&mut b, Kind::Niche, side, 0.5, 0.7, 1.0, 0.4);
+                    }
+                }
+                b
+            }
+            Style::Grown => {
+                let mut b = Body {
+                    wall: Stuff::Plaster,
+                    roof: Stuff::Plaster,
+                    form: c.one_of(&[Form::Bellied, Form::Shouldered]),
+                    ..Body::new(round(c.between(0.5, 0.65)), c.between(2.0, 3.2))
+                };
+                open(&mut b, Kind::Tall, 0, 0.5, 0.7, 1.4, 0.3);
+                b
+            }
+            Style::Stilt => {
+                let mut b = Body {
+                    wall: c.one_of(&[Stuff::Lattice, Stuff::Timber]),
+                    ..Body::new(
+                        scaled(under.solid, c.between(0.65, 0.8)),
+                        c.between(2.1, 2.5),
+                    )
+                };
+                open(&mut b, Kind::Door, 0, 0.5, 0.8, 1.8, 0.0);
+                b
+            }
+            Style::Temple | Style::Prang => {
+                // The same again, smaller, with its own heavy edge.
+                let prang = self == Style::Prang;
+                let by = if prang {
+                    c.between(0.82, 0.9)
+                } else {
+                    c.between(0.62, 0.78)
+                };
+                let high = if prang {
+                    (under.high * c.between(0.7, 0.82)).max(1.5)
+                } else {
+                    c.between(2.4, 3.6)
+                };
+                let solid = scaled(under.solid, by);
+                let mut b = Body {
+                    gallery: Gallery::Brackets,
+                    pilasters: if matches!(solid, Solid::Box { .. }) {
+                        2
+                    } else {
+                        0
+                    },
+                    growth: under.growth,
+                    frame: Stuff::Stone,
+                    ..Body::new(solid, high)
+                };
+                for side in 0..b.sides() {
+                    open(
+                        &mut b,
+                        Kind::Niche,
+                        side,
+                        0.5,
+                        if prang { 1.0 } else { 0.8 },
+                        0.55 * high,
+                        0.2 * high,
+                    );
+                }
+                b
+            }
+            Style::Spire => {
+                under.gallery = Gallery::Ring;
+                let high = c.between(5.0, 8.0);
+                let mut b = Body {
+                    courses: 1,
+                    frame: Stuff::Stone,
+                    ..Body::new(scaled(under.solid, c.between(0.8, 0.9)), high)
+                };
+                for side in 0..b.sides() {
+                    open(
+                        &mut b,
+                        Kind::Pointed,
+                        side,
+                        0.5,
+                        1.0,
+                        0.55 * high,
+                        0.2 * high,
+                    );
+                }
+                b
+            }
+            Style::Belfry => {
+                if last && c.yes(0.7) {
+                    // The lantern: eight sides, an arch in each.
+                    let high = c.between(2.8, 4.0);
+                    let mut b = Body {
+                        gallery: Gallery::Ring,
+                        frame: Stuff::Stone,
+                        ..Body::new(
+                            Solid::Sided {
+                                wide: (narrow * c.between(0.62, 0.78)).max(1.8),
+                                sides: 8,
+                            },
+                            high,
+                        )
+                    };
+                    for side in 0..8 {
+                        let wide = 0.5 * b.across(side);
+                        open(
+                            &mut b,
+                            Kind::Arch,
+                            side,
+                            0.5,
+                            wide,
+                            0.62 * high,
+                            0.15 * high,
+                        );
+                    }
+                    return b;
+                }
+                let high = c.between(3.6, 5.0);
+                let mut b = Body {
+                    gallery: Gallery::Brackets,
+                    frame: Stuff::Stone,
+                    ..Body::new(scaled(under.solid, c.between(0.9, 0.97)), high)
+                };
+                let big = c.yes(0.5);
+                for side in 0..b.sides() {
+                    let across = b.across(side);
+                    let (wide, tall) = if big {
+                        (0.17 * across, 0.6 * high)
+                    } else {
+                        (0.11 * across, 0.35 * high)
+                    };
+                    for along in [0.25, 0.5, 0.75] {
+                        open(&mut b, Kind::Arch, side, along, wide, tall, 0.22 * high);
+                    }
+                }
+                b
+            }
+            Style::Stupa => {
+                if matches!(under.stands, Stands::Ground) {
+                    // The square body, a niche between strips on each side.
+                    let high = c.between(3.6, 5.2);
+                    let mut b = Body {
+                        wall: Stuff::Plaster,
+                        gallery: Gallery::Brackets,
+                        pilasters: 3,
+                        plinth: c.between(0.5, 0.9),
+                        frame: Stuff::Stone,
+                        ..Body::new(scaled(under.solid, c.between(0.62, 0.74)), high)
+                    };
+                    for side in 0..b.sides() {
+                        open(&mut b, Kind::Niche, side, 0.5, 1.4, 0.6 * high, 0.15 * high);
+                    }
+                    b
+                } else {
+                    // Rings of eight sides, each smaller.
+                    Body {
+                        wall: Stuff::Brick,
+                        courses: 1,
+                        gallery: Gallery::Ring,
+                        ..Body::new(
+                            Solid::Sided {
+                                wide: (narrow * c.between(0.74, 0.84)).max(1.8),
+                                sides: 8,
+                            },
+                            c.between(0.9, 1.5),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// One of this way's roofs, put on a body.
+    fn roofed(self, c: &mut Chance, body: &mut Body) {
+        let boxed = matches!(body.solid, Solid::Box { .. });
+        let raised = |crown: Crown, pitch: f64| Top::Raised { crown, pitch };
+        match self {
+            Style::Keep => {
+                if c.yes(0.25) {
+                    body.top = Top::Flat {
+                        wall: c.between(0.9, 1.3),
+                        teeth: true,
+                    };
+                    return;
+                }
+                let crown = c.one_of(&[
+                    Crown::Bell,
+                    Crown::Cone,
+                    Crown::Cone,
+                    Crown::Ogive,
+                    Crown::Tiered,
+                ]);
+                body.top = raised(crown, c.between(58.0, 74.0));
+                body.roof = if crown == Crown::Ogive {
+                    Stuff::Stone
+                } else {
+                    c.one_of(&[Stuff::Slate, Stuff::Tile, Stuff::Copper])
+                };
+                body.frame = body.roof;
+                body.finial = c.between(0.0, 2.0);
+            }
+            Style::Earthen => {
+                body.roof = Stuff::Plaster;
+                body.top = match (c.next() * 4.0) as usize {
+                    0 => Top::Flat {
+                        wall: c.between(0.3, 0.8),
+                        teeth: false,
+                    },
+                    1 if boxed => Top::Vault,
+                    1 => raised(Crown::LowDome, 0.0),
+                    2 => raised(Crown::Dome, 0.0),
+                    _ => raised(Crown::Ogive, 0.0),
+                };
+                body.ribs = c.yes(0.3) && !matches!(body.top, Top::Flat { .. } | Top::Vault);
+            }
+            Style::Framed | Style::Marsh => {
+                let marsh = self == Style::Marsh;
+                body.roof = if marsh {
+                    Stuff::Thatch
+                } else {
+                    c.one_of(&[
+                        Stuff::Tile,
+                        Stuff::Tile,
+                        Stuff::Slate,
+                        Stuff::Thatch,
+                        Stuff::Timber,
+                    ])
+                };
+                let least = body.roof.sheds_from().unwrap_or(30.0).max(38.0);
+                body.top = if boxed {
+                    let pitch = c.between(least + 2.0, 60.0);
+                    if c.yes(if marsh { 0.8 } else { 0.7 }) {
+                        Top::Ridge { pitch }
+                    } else {
+                        Top::Hip { pitch }
+                    }
+                } else if marsh {
+                    raised(
+                        c.one_of(&[Crown::Tiered, Crown::Bell]),
+                        c.between(60.0, 72.0),
+                    )
+                } else {
+                    raised(Crown::Cone, c.between(least + 8.0, 66.0))
+                };
+                body.braces = true;
+            }
+            Style::Hall | Style::Front => {
+                let front = self == Style::Front;
+                body.roof = if front {
+                    Stuff::Stone
+                } else {
+                    c.one_of(&[Stuff::Stone, Stuff::Tile, Stuff::Copper])
+                };
+                let least = body.roof.sheds_from().unwrap_or(0.0);
+                body.top = if boxed {
+                    let pitch = c.between(least.max(16.0) + 1.0, least.max(16.0) + 9.0);
+                    if front || c.yes(0.6) {
+                        Top::Ridge { pitch }
+                    } else {
+                        Top::Hip { pitch }
+                    }
+                } else if front {
+                    body.finial = c.between(0.9, 1.6);
+                    raised(
+                        c.one_of(&[Crown::Cone, Crown::Cone, Crown::LowDome]),
+                        c.between(26.0, 38.0),
+                    )
+                } else {
+                    raised(c.one_of(&[Crown::Dome, Crown::LowDome, Crown::Ogive]), 50.0)
+                };
+                if matches!(body.top, Top::Raised { crown, .. } if !crown.pitched())
+                    && body.roof == Stuff::Tile
+                {
+                    body.roof = Stuff::Stone;
+                }
+            }
+            Style::Grown => {
+                body.roof = Stuff::Plaster;
+                body.top = raised(
+                    c.one_of(&[Crown::Dome, Crown::Ogive, Crown::Onion, Crown::LowDome]),
+                    0.0,
+                );
+                body.finial = c.between(0.0, 1.4);
+            }
+            Style::Stilt => {
+                body.roof = c.one_of(&[Stuff::Thatch, Stuff::Thatch, Stuff::Timber]);
+                let least = body.roof.sheds_from().unwrap_or(45.0);
+                body.top = raised(Crown::Cone, c.between(least + 1.0, least + 12.0));
+                body.ribs = c.yes(0.6);
+                body.finial = c.between(0.0, 0.8);
+            }
+            Style::Temple => {
+                body.top = raised(
+                    c.one_of(&[Crown::Tiered, Crown::Tiered, Crown::Mansard, Crown::Cone]),
+                    50.0,
+                );
+                body.finial = c.between(0.0, 1.8);
+            }
+            Style::Spire => {
+                body.roof = c.one_of(&[Stuff::Slate, Stuff::Slate, Stuff::Copper]);
+                body.frame = body.roof;
+                body.top = raised(Crown::Cone, c.between(76.0, 82.0));
+                body.finial = c.between(1.0, 2.5);
+            }
+            Style::Belfry => {
+                body.roof = c.one_of(&[Stuff::Stone, Stuff::Stone, Stuff::Copper]);
+                body.top = raised(c.one_of(&[Crown::Dome, Crown::Dome, Crown::Ogive]), 50.0);
+                body.finial = c.between(0.8, 2.0);
+            }
+            Style::Prang => {
+                // The bud that ends it.
+                body.top = raised(c.one_of(&[Crown::Ogive, Crown::Ogive, Crown::LowDome]), 0.0);
+                body.finial = c.between(1.0, 2.4);
+            }
+            Style::Stupa => {
+                // The bell, and the long spike on it.
+                body.roof = c.one_of(&[Stuff::Plaster, Stuff::Stone]);
+                body.top = raised(
+                    c.one_of(&[Crown::Bell, Crown::Bell, Crown::Dome]),
+                    c.between(58.0, 68.0),
+                );
+                body.finial = c.between(3.0, 6.0);
+            }
         }
     }
 }
@@ -2361,6 +3442,41 @@ impl Building {
     pub fn sprung(seed: u64) -> Building {
         let style = Style::ALL[(seed % Style::ALL.len() as u64) as usize];
         Self::sprung_in(style, seed / Style::ALL.len() as u64)
+    }
+
+    /// A building put together of segments: the ground storey of one way
+    /// of building, on it a storey for each way named, in order, and on
+    /// the last the roof of a way. With no storeys named, the roof sits on
+    /// the ground storey. The ways may all be one, or mixed.
+    pub fn stacked(ground: Style, storeys: &[Style], roof: Style, seed: u64) -> Building {
+        let mut c = Chance(
+            seed.wrapping_mul(0x2545_f491_4f6c_dd1d)
+                ^ 0x5e9
+                ^ ((ground as u64) << 40)
+                ^ ((roof as u64) << 48),
+        );
+        let mut bodies = vec![ground.ground(&mut c)];
+        for (k, style) in storeys.iter().enumerate() {
+            let under = &mut bodies[k];
+            // What carries a storey is flat on top, and of what bears.
+            under.top = Top::Flat {
+                wall: 0.0,
+                teeth: false,
+            };
+            under.roof = if under.wall == Stuff::Plaster {
+                Stuff::Plaster
+            } else {
+                Stuff::Stone
+            };
+            under.finial = 0.0;
+            let mut storey = style.storey(&mut c, under, k + 1 == storeys.len());
+            storey.stands = Stands::On(k);
+            storey.place = under.place;
+            bodies.push(storey);
+        }
+        let last = bodies.len() - 1;
+        roof.roofed(&mut c, &mut bodies[last]);
+        Building { bodies }
     }
 
     /// A building put together by chance in one way of building, out of
@@ -3220,6 +4336,11 @@ impl Building {
                 }
                 bodies.push(top);
             }
+            Style::Prang | Style::Stupa | Style::Front => {
+                let (least, most) = style.storeys();
+                let n = least + (c.next() * (most - least + 1) as f64) as usize;
+                return Building::stacked(style, &vec![style; n.min(most)], style, seed);
+            }
             Style::Grown => {
                 // A house that looks grown: spread at the foot, rounded at
                 // the shoulder.
@@ -3419,7 +4540,15 @@ mod tests {
                 b.told()
             );
             let shape = b.shape();
-            assert!(!shape.holes.is_empty(), "seed {seed} has no way in");
+            // A stupa is solid: there is nothing to go into.
+            let solid = b
+                .bodies
+                .iter()
+                .any(|b| b.wall == Stuff::Brick && b.openings.is_empty());
+            assert!(
+                solid || !shape.holes.is_empty(),
+                "seed {seed} has no way in"
+            );
             assert!(
                 shape
                     .faces
@@ -3451,7 +4580,7 @@ mod tests {
                     b.told()
                 );
                 assert!(
-                    !b.shape().holes.is_empty(),
+                    style == Style::Stupa || !b.shape().holes.is_empty(),
                     "{style:?} {seed} has no way in"
                 );
                 for body in &b.bodies {
@@ -3474,6 +4603,103 @@ mod tests {
                 "{style:?}: only {} of 120 differ",
                 seen.len()
             );
+        }
+    }
+
+    #[test]
+    fn a_ruin_is_lower_than_what_it_was_keeps_the_rules_and_leaves_its_stones() {
+        for style in Style::ALL {
+            for seed in 0..40 {
+                let whole = Building::sprung_in(style, seed);
+                let high = whole.shape().bounds().1.y;
+                for by in [0.3, 0.6, 1.0] {
+                    let ruin = whole.ruined(by, seed);
+                    let what = format!("{style:?} {seed} by {by}:\n{}", ruin.told());
+                    assert!(ruin.faults().is_empty(), "{:?}\n{what}", ruin.faults());
+                    assert_eq!(ruin, ruin.clone().ruined(0.0, 1), "{what}");
+                    assert_eq!(ruin, whole.ruined(by, seed), "{what}");
+                    assert_eq!(Building::read(&ruin.told()).as_ref(), Ok(&ruin), "{what}");
+                    let shape = ruin.shape();
+                    assert!(shape.bounds().1.y < high, "{what}");
+                    assert!(shape.faces.len() > 12, "{what}");
+                    for f in &shape.faces {
+                        assert!(f.corners.iter().all(|p| p.is_finite()), "{what}");
+                    }
+                    // Stones lie low on the ground.
+                    if ruin
+                        .bodies
+                        .iter()
+                        .any(|b| b.broken > 0.0 && b.wall != Stuff::Lattice)
+                    {
+                        let low = shape
+                            .faces
+                            .iter()
+                            .filter(|f| f.corners.iter().all(|p| p.y < 1.7 && p.y > -0.2))
+                            .count();
+                        let out = low >= 16;
+                        assert!(out, "{what}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn segments_of_any_ways_slot_together_and_of_one_way_keep_to_its_set() {
+        // Any ground storey, any storeys on it, any roof: no rule broken.
+        for ground in Style::ALL {
+            for middle in Style::ALL {
+                for roof in Style::ALL {
+                    for seed in 0..4 {
+                        for storeys in [
+                            &[][..],
+                            &[middle][..],
+                            &[middle, roof][..],
+                            &[roof, middle, middle][..],
+                        ] {
+                            let b = Building::stacked(ground, storeys, roof, seed);
+                            assert_eq!(b.bodies.len(), storeys.len() + 1);
+                            assert!(
+                                b.faults().is_empty(),
+                                "{ground:?} {storeys:?} {roof:?} {seed}: {:?}\n{}",
+                                b.faults(),
+                                b.told()
+                            );
+                            assert!(b.shape().faces.len() > 12);
+                            // Each storey stands higher than the one under it.
+                            for k in 1..b.bodies.len() {
+                                assert!(b.foot(k) > b.foot(k - 1));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Of one way alone, every part is of that way's set.
+        for style in Style::ALL {
+            let set = style.set();
+            let (least, most) = style.storeys();
+            for n in least..=most {
+                for seed in 0..40 {
+                    let b = Building::stacked(style, &vec![style; n], style, seed);
+                    let what = format!("{style:?} {n} {seed}:\n{}", b.told());
+                    assert_eq!(b, Building::stacked(style, &vec![style; n], style, seed));
+                    // What a storey stands on is a floor, not a roof.
+                    let last = b.bodies.last().unwrap();
+                    assert!(set.roofs.contains(&last.roof), "{what}");
+                    for body in &b.bodies {
+                        assert!(set.solids.contains(&body.solid.name()), "{what}");
+                        assert!(set.forms.contains(&body.form), "{what}");
+                        let carries = !std::ptr::eq(body, last);
+                        assert!(carries || set.tops.contains(&body.top.name()), "{what}");
+                        assert!(set.walls.contains(&body.wall), "{what}");
+
+                        for o in &body.openings {
+                            assert!(set.openings.contains(&o.kind), "{what}");
+                        }
+                    }
+                }
+            }
         }
     }
 
