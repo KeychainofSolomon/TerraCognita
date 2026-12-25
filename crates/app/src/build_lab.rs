@@ -8,7 +8,7 @@
 use egui::{ComboBox, RichText, Sense, Slider, TextureHandle};
 use glam::DVec3;
 use tc_worldgen::built::{
-    Body, Building, Crown, Form, Gallery, Kind, Opening, Shape, Solid, Stands, Stuff, Top,
+    Body, Building, Crown, Family, Form, Gallery, Kind, Opening, Shape, Solid, Stands, Stuff, Top,
 };
 
 /// What a face is painted as.
@@ -807,6 +807,27 @@ impl BuildLab {
             }
             ui.label(format!("seed {}", self.seed));
         });
+        ui.label("or by chance in one way of building; those in a row go well together:");
+        for family in Family::ALL {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(RichText::new(family.name()).strong()).clicked() {
+                    self.seed += 1;
+                    self.building = family.sprung(self.seed);
+                    self.body = 0;
+                }
+                for style in family.styles() {
+                    if ui
+                        .button(style.name())
+                        .on_hover_text(style.set().what)
+                        .clicked()
+                    {
+                        self.seed += 1;
+                        self.building = Building::sprung_in(style, self.seed);
+                        self.body = 0;
+                    }
+                }
+            });
+        }
         ui.add(Slider::new(&mut self.tall, 0.8..=3.0).text("the builders' height, m"));
         ui.separator();
 

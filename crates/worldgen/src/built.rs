@@ -2073,6 +2073,261 @@ impl Building {
     }
 }
 
+/// A way of building: a set of parts that go well together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    Keep,
+    Earthen,
+    Framed,
+    Hall,
+    Grown,
+    Stilt,
+    Temple,
+    Marsh,
+    Spire,
+    Belfry,
+}
+
+/// Ways of building that go well together side by side: what one people,
+/// or one country, would build.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    /// Stone, timber frame, thatch and steep points: keeps and their
+    /// walls, town houses, marsh villages, great churches, bell towers.
+    Northern,
+    /// Earth and plaster, flat tops and domes.
+    Earthen,
+    /// Columns, heavy edges and storeys of stone.
+    Pillared,
+    /// Rounded, grown or carried on posts.
+    Wild,
+}
+
+impl Family {
+    pub const ALL: [Family; 4] = [
+        Family::Northern,
+        Family::Earthen,
+        Family::Pillared,
+        Family::Wild,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Family::Northern => "northern",
+            Family::Earthen => "earthen",
+            Family::Pillared => "pillared",
+            Family::Wild => "wild",
+        }
+    }
+
+    pub fn styles(self) -> Vec<Style> {
+        Style::ALL
+            .into_iter()
+            .filter(|s| s.family() == self)
+            .collect()
+    }
+
+    /// A building put together by chance in one of this family's ways.
+    pub fn sprung(self, seed: u64) -> Building {
+        let styles = self.styles();
+        let n = styles.len() as u64;
+        Building::sprung_in(styles[(seed % n) as usize], seed / n)
+    }
+}
+
+/// The parts of one way of building, by name where they are words of a
+/// building's text. Parts of several sets may be mixed by hand; a building
+/// put together by chance in a style takes from its own set alone.
+#[derive(Clone, Copy, Debug)]
+pub struct Set {
+    pub what: &'static str,
+    pub solids: &'static [&'static str],
+    pub forms: &'static [Form],
+    pub tops: &'static [&'static str],
+    pub openings: &'static [Kind],
+    pub walls: &'static [Stuff],
+    pub roofs: &'static [Stuff],
+    /// What else belongs to it, in words.
+    pub marks: &'static str,
+}
+
+impl Style {
+    pub const ALL: [Style; 10] = [
+        Style::Keep,
+        Style::Earthen,
+        Style::Framed,
+        Style::Hall,
+        Style::Grown,
+        Style::Stilt,
+        Style::Temple,
+        Style::Marsh,
+        Style::Spire,
+        Style::Belfry,
+    ];
+
+    pub fn family(self) -> Family {
+        match self {
+            Style::Keep | Style::Framed | Style::Marsh | Style::Spire | Style::Belfry => {
+                Family::Northern
+            }
+            Style::Earthen => Family::Earthen,
+            Style::Hall | Style::Temple => Family::Pillared,
+            Style::Grown | Style::Stilt => Family::Wild,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Style::Keep => "keep",
+            Style::Earthen => "earthen",
+            Style::Framed => "framed",
+            Style::Hall => "hall",
+            Style::Grown => "grown",
+            Style::Stilt => "stilt",
+            Style::Temple => "temple",
+            Style::Marsh => "marsh",
+            Style::Spire => "spire",
+            Style::Belfry => "belfry",
+        }
+    }
+
+    pub fn set(self) -> Set {
+        use Kind::*;
+        use Stuff::*;
+        match self {
+            Style::Keep => Set {
+                what: "Towers and keeps of stone: tall, upright, toothed, with steep points.",
+                solids: &["round", "sided", "box"],
+                forms: &[Form::Straight, Form::FlaredFoot],
+                tops: &["flat", "bell", "cone", "ogive", "tiered"],
+                openings: &[Arch, Pointed, Window],
+                walls: &[Stone],
+                roofs: &[Stone, Slate, Tile, Copper],
+                marks: "rings up the wall, a gallery on brackets, teeth, a foot, a spike; a narrower drum on top; a toothed wall with a gate, running to a lesser tower",
+            },
+            Style::Earthen => Set {
+                what: "Blocks of earth: low, leaning in, flat-topped or domed, close together.",
+                solids: &["box", "stadium", "oval", "round"],
+                forms: &[Form::Straight],
+                tops: &["flat", "vault", "low-dome", "dome", "ogive"],
+                openings: &[Door, Tall, Arch, Window, Niche],
+                walls: &[Plaster],
+                roofs: &[Plaster],
+                marks: "walls leaning in, a low wall round the top, beam ends in a row, a drum with a dome, a taller block beside",
+            },
+            Style::Framed => Set {
+                what: "Houses of a town: stone below, a frame of timber above that juts out, steep roofs.",
+                solids: &["box"],
+                forms: &[Form::Straight],
+                tops: &["flat", "ridge", "hip"],
+                openings: &[Door, Window],
+                walls: &[Stone, Brick, Framed],
+                roofs: &[Stone, Tile, Slate, Thatch, Timber],
+                marks: "an upper storey wider than the lower, struts under the eaves, a chimney",
+            },
+            Style::Hall => Set {
+                what: "Halls of columns: wide, on a foot, round or bent, under a dome or a low roof.",
+                solids: &["round", "box", "half", "arc"],
+                forms: &[Form::Straight],
+                tops: &["flat", "ridge", "hip", "dome", "low-dome", "ogive"],
+                openings: &[Niche],
+                walls: &[Stone],
+                roofs: &[Stone, Tile, Copper],
+                marks: "columns carrying a beam, a foot under all, a drum with niches under the dome",
+            },
+            Style::Grown => Set {
+                what: "Houses that look grown: spread at the foot, rounded at the shoulder, no straight line.",
+                solids: &["round", "oval"],
+                forms: &[Form::Grown, Form::Shouldered, Form::Bellied],
+                tops: &["dome", "ogive", "onion", "low-dome"],
+                openings: &[Tall],
+                walls: &[Plaster],
+                roofs: &[Plaster],
+                marks: "tall openings whose sides curve in, a spike, a smaller one beside, plants on it",
+            },
+            Style::Stilt => Set {
+                what: "Huts carried high: many-sided, of lattice and timber under thatch.",
+                solids: &["sided", "round"],
+                forms: &[Form::Straight],
+                tops: &["cone"],
+                openings: &[Door],
+                walls: &[Lattice, Timber, Framed],
+                roofs: &[Thatch, Timber],
+                marks: "posts, a floor wider than the hut with a rail, struts, ribs on the roof, a second hut near by",
+            },
+            Style::Temple => Set {
+                what: "Storeys of stone one on another, each narrower, each with a heavy edge.",
+                solids: &["box", "sided"],
+                forms: &[Form::Straight],
+                tops: &["flat", "tiered", "mansard", "cone"],
+                openings: &[Pointed, Arch, Niche],
+                walls: &[Stone],
+                roofs: &[Stone],
+                marks: "an edge on brackets at every storey, strips and niches on every face, a foot, a spike, much grown over",
+            },
+            Style::Marsh => Set {
+                what: "Village houses of a wet country: stone below, frame above, deep thatch.",
+                solids: &["box", "round"],
+                forms: &[Form::Straight],
+                tops: &["flat", "ridge", "hip", "tiered", "bell"],
+                openings: &[Door, Arch, Window],
+                walls: &[Stone, Plaster, Framed],
+                roofs: &[Stone, Thatch],
+                marks: "an upper storey that juts on struts, a round tower beside under thatch in tiers",
+            },
+            Style::Spire => Set {
+                what: "Great churches: long and high under a steep roof, with needles.",
+                solids: &["box", "sided"],
+                forms: &[Form::Straight],
+                tops: &["ridge", "cone"],
+                openings: &[Pointed],
+                walls: &[Stone],
+                roofs: &[Stone, Slate, Copper],
+                marks: "strips standing out between tall pointed windows, a tower with a needle, small needles at the corners",
+            },
+            Style::Belfry => Set {
+                what: "Bell towers: square storeys, each ending in a heavy edge, a lantern on top.",
+                solids: &["box", "sided"],
+                forms: &[Form::Straight],
+                tops: &["flat", "dome", "ogive"],
+                openings: &[Arch],
+                walls: &[Stone],
+                roofs: &[Stone, Copper],
+                marks: "an edge on brackets at every storey, arches in threes, an eight-sided lantern under a dome",
+            },
+        }
+    }
+}
+
+impl Solid {
+    /// The word a building's text has for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Solid::Box { .. } => "box",
+            Solid::Round { .. } => "round",
+            Solid::Sided { .. } => "sided",
+            Solid::Oval { .. } => "oval",
+            Solid::Stadium { .. } => "stadium",
+            Solid::Half { .. } => "half",
+            Solid::Arc { .. } => "arc",
+        }
+    }
+}
+
+impl Top {
+    /// The word a building's text has for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Top::Flat { .. } => "flat",
+            Top::Ridge { .. } => "ridge",
+            Top::Hip { .. } => "hip",
+            Top::Shed { .. } => "shed",
+            Top::Vault => "vault",
+            Top::Raised { crown, .. } => crown.name(),
+        }
+    }
+}
+
 /// Numbers by chance from a seed: the same seed, the same numbers.
 struct Chance(u64);
 
@@ -2099,13 +2354,20 @@ impl Chance {
 }
 
 impl Building {
-    /// A building put together by chance from a seed, out of the parts of
-    /// one of five ways of building: towers of stone, blocks of earth,
-    /// framed houses, halls of columns, and houses that look grown. The
-    /// same seed gives the same building. Every one keeps the rules: none
-    /// has a fault.
+    /// A building put together by chance from a seed, in one of the ways of
+    /// building ([`Style`]), which the seed chooses too. The same seed
+    /// gives the same building. Every one keeps the rules: none has a
+    /// fault.
     pub fn sprung(seed: u64) -> Building {
-        let mut c = Chance(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x5eed);
+        let style = Style::ALL[(seed % Style::ALL.len() as u64) as usize];
+        Self::sprung_in(style, seed / Style::ALL.len() as u64)
+    }
+
+    /// A building put together by chance in one way of building, out of
+    /// that way's own set of parts ([`Style::set`]).
+    pub fn sprung_in(style: Style, seed: u64) -> Building {
+        let mut c =
+            Chance(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x5eed ^ ((style as u64) << 40));
         let window = |c: &mut Chance, sides: usize, sill: f64, kind: Kind| Opening {
             kind,
             side: (c.next() * sides as f64) as usize % sides,
@@ -2115,8 +2377,8 @@ impl Building {
             sill,
         };
         let mut bodies = Vec::new();
-        match (c.next() * 5.0) as usize {
-            0 => {
+        match style {
+            Style::Keep => {
                 // A tower of stone, perhaps with a narrower one on it.
                 let wide = c.between(4.0, 9.0);
                 let high = wide * c.between(1.4, 3.2);
@@ -2168,7 +2430,7 @@ impl Building {
                     kind: c.one_of(&[Kind::Arch, Kind::Pointed]),
                     side: 0,
                     along: 0.5,
-                    wide: c.between(1.1, 1.6),
+                    wide: c.between(1.1, 1.6).min(0.85 * tower.across(0)),
                     high: c.between(2.3, 3.0),
                     sill: 0.0,
                 });
@@ -2202,8 +2464,61 @@ impl Building {
                         )
                     });
                 }
+                if c.yes(0.4) {
+                    // A wall with teeth on an edge of brackets, running
+                    // from the tower to a lesser one; a gate in it.
+                    let long = c.between(9.0, 16.0);
+                    let wall_high = (0.5 * high).clamp(4.5, 8.0);
+                    let lesser = wide * c.between(0.6, 0.85);
+                    let gate = c.yes(0.6);
+                    let mut wall = Body {
+                        place: [0.5 * (wide + long) - 0.6, 0.0],
+                        gallery: Gallery::Brackets,
+                        frame: Stuff::Stone,
+                        top: Top::Flat {
+                            wall: 1.0,
+                            teeth: true,
+                        },
+                        ..Body::new(
+                            Solid::Box {
+                                wide: long,
+                                deep: c.between(1.6, 2.4),
+                            },
+                            wall_high,
+                        )
+                    };
+                    if gate {
+                        for side in [0, 2] {
+                            wall.openings.push(Opening {
+                                kind: Kind::Pointed,
+                                side,
+                                along: 0.5,
+                                wide: 2.2,
+                                high: (0.62 * wall_high).min(3.6),
+                                sill: 0.0,
+                            });
+                        }
+                    }
+                    bodies.push(wall);
+                    bodies.push(Body {
+                        place: [wide * 0.5 + long + lesser * 0.5 - 1.2, 0.0],
+                        gallery: Gallery::Brackets,
+                        courses: 2,
+                        frame: Stuff::Stone,
+                        roof,
+                        top: Top::Raised {
+                            crown: Crown::Cone,
+                            pitch: c.between(58.0, 70.0),
+                        },
+                        finial: c.between(0.0, 1.5),
+                        ..Body::new(
+                            Solid::Round { wide: lesser },
+                            wall_high * c.between(1.3, 1.7),
+                        )
+                    });
+                }
             }
-            1 => {
+            Style::Earthen => {
                 // Blocks of earth, leaning in, flat or domed.
                 let (wide, deep) = (c.between(5.0, 9.0), c.between(4.5, 7.5));
                 let high = c.between(3.2, 4.6);
@@ -2289,7 +2604,7 @@ impl Building {
                     bodies.push(tower);
                 }
             }
-            2 => {
+            Style::Framed => {
                 // A framed house: stone below, a frame of timber above that
                 // juts out, and a steep roof.
                 let (wide, deep) = (c.between(5.5, 9.0), c.between(4.2, 6.0));
@@ -2390,7 +2705,7 @@ impl Building {
                     )
                 });
             }
-            3 => {
+            Style::Hall => {
                 // A hall of columns on a foot, with a dome or a low roof.
                 let wide = c.between(8.0, 14.0);
                 let (share, sweep) = (c.between(0.5, 0.8), c.between(90.0, 170.0));
@@ -2487,7 +2802,425 @@ impl Building {
                     });
                 }
             }
-            _ => {
+            Style::Stilt => {
+                // Huts carried high on posts, of lattice and timber under
+                // thatch, with a floor and a rail round them.
+                let hut = |c: &mut Chance, wide: f64, place: [f64; 2]| {
+                    let wall =
+                        c.one_of(&[Stuff::Lattice, Stuff::Lattice, Stuff::Timber, Stuff::Framed]);
+                    let roof = c.one_of(&[Stuff::Thatch, Stuff::Thatch, Stuff::Timber]);
+                    let least = roof.sheds_from().unwrap_or(45.0);
+                    let solid = c.one_of(&[
+                        Solid::Sided { wide, sides: 6 },
+                        Solid::Sided { wide, sides: 8 },
+                        Solid::Round { wide },
+                    ]);
+                    Body {
+                        wall,
+                        roof,
+                        place,
+                        stands: Stands::Stilts(c.between(1.8, 4.0)),
+                        deck: c.between(0.9, 1.5),
+                        rail: true,
+                        braces: true,
+                        ribs: c.yes(0.6),
+                        finial: c.between(0.0, 0.8),
+                        top: Top::Raised {
+                            crown: Crown::Cone,
+                            pitch: c.between(least + 1.0, least + 12.0),
+                        },
+                        openings: vec![Opening {
+                            kind: Kind::Door,
+                            side: 0,
+                            along: 0.5,
+                            wide: 0.9,
+                            high: 1.9,
+                            sill: 0.0,
+                        }],
+                        ..Body::new(solid, c.between(2.2, 2.8))
+                    }
+                };
+                let wide = c.between(3.8, 6.0);
+                bodies.push(hut(&mut c, wide, [0.0, 0.0]));
+                if c.yes(0.5) {
+                    let small = (wide * c.between(0.6, 0.8)).max(3.2);
+                    let far = 0.5 * (wide + small) + c.between(3.2, 4.5);
+                    let turn = c.between(0.0, TAU);
+                    bodies.push(hut(&mut c, small, [far * turn.cos(), far * turn.sin()]));
+                }
+            }
+            Style::Temple => {
+                // Storeys of stone one on another, each narrower, each
+                // with a heavy edge stepping out; strips and niches on
+                // their faces; taken by plants.
+                let wide = c.between(7.0, 12.0);
+                let eight = c.yes(0.4);
+                let storeys = 2 + (c.next() * 3.0) as usize;
+                let growth = c.between(0.25, 0.9);
+                let mut across = wide;
+                for k in 0..storeys {
+                    let last = k + 1 == storeys;
+                    let high = if k == 0 {
+                        c.between(3.4, 5.0)
+                    } else {
+                        c.between(2.4, 3.6)
+                    };
+                    let solid = if eight {
+                        Solid::Sided {
+                            wide: across,
+                            sides: 8,
+                        }
+                    } else {
+                        Solid::Box {
+                            wide: across,
+                            deep: across,
+                        }
+                    };
+                    let sides = if eight { 8 } else { 4 };
+                    let mut storey = Body {
+                        stands: if k == 0 {
+                            Stands::Ground
+                        } else {
+                            Stands::On(k - 1)
+                        },
+                        gallery: Gallery::Brackets,
+                        pilasters: if eight { 0 } else { 2 },
+                        plinth: if k == 0 { c.between(0.5, 1.0) } else { 0.0 },
+                        growth,
+                        frame: Stuff::Stone,
+                        finial: if last { c.between(0.0, 1.8) } else { 0.0 },
+                        top: if last {
+                            Top::Raised {
+                                crown: c.one_of(&[
+                                    Crown::Tiered,
+                                    Crown::Tiered,
+                                    Crown::Mansard,
+                                    Crown::Cone,
+                                ]),
+                                pitch: 50.0,
+                            }
+                        } else {
+                            Top::Flat {
+                                wall: 0.0,
+                                teeth: false,
+                            }
+                        },
+                        ..Body::new(solid, high)
+                    };
+                    for side in 0..sides {
+                        let door = k == 0 && side == 0;
+                        storey.openings.push(Opening {
+                            kind: if door {
+                                c.one_of(&[Kind::Pointed, Kind::Arch])
+                            } else {
+                                Kind::Niche
+                            },
+                            side,
+                            along: 0.5,
+                            wide: if door { 1.3 } else { 0.8 },
+                            high: if door { 2.6 } else { 0.55 * high },
+                            sill: if door { 0.0 } else { 0.22 * high },
+                        });
+                    }
+                    bodies.push(storey);
+                    across *= c.between(0.62, 0.78);
+                }
+            }
+            Style::Marsh => {
+                // A village house of a wet country: stone or plaster
+                // below, a frame above that juts, deep thatch; and often
+                // a round tower under thatch in tiers.
+                let (wide, deep) = (c.between(4.5, 7.5), c.between(4.0, 5.5));
+                let pitch = c.between(47.0, 60.0);
+                let top = if c.yes(0.2) {
+                    Top::Hip { pitch }
+                } else {
+                    Top::Ridge { pitch }
+                };
+                let mut ground = Body {
+                    wall: c.one_of(&[Stuff::Stone, Stuff::Stone, Stuff::Plaster]),
+                    top: Top::Flat {
+                        wall: 0.0,
+                        teeth: false,
+                    },
+                    roof: Stuff::Stone,
+                    growth: c.between(0.0, 0.5),
+                    ..Body::new(Solid::Box { wide, deep }, c.between(2.6, 3.2))
+                };
+                ground.openings.push(Opening {
+                    kind: c.one_of(&[Kind::Arch, Kind::Door]),
+                    side: 0,
+                    along: 0.5,
+                    wide: 1.1,
+                    high: 2.1,
+                    sill: 0.0,
+                });
+                let low = ground.high;
+                bodies.push(ground);
+                let jut = c.between(0.3, 0.6);
+                let mut upper = Body {
+                    wall: Stuff::Framed,
+                    stands: Stands::On(0),
+                    top,
+                    roof: Stuff::Thatch,
+                    braces: true,
+                    ..Body::new(
+                        Solid::Box {
+                            wide: wide + jut,
+                            deep: deep + jut,
+                        },
+                        c.between(2.8, 3.3),
+                    )
+                };
+                for side in [0, 2] {
+                    upper.openings.push(Opening {
+                        kind: Kind::Window,
+                        side,
+                        along: 0.5,
+                        wide: 0.8,
+                        high: 1.0,
+                        sill: 0.8,
+                    });
+                }
+                bodies.push(upper);
+                if c.yes(0.55) {
+                    let round = c.between(3.0, 4.4);
+                    let mut tower = Body {
+                        place: [0.5 * (wide + round) - 0.4, c.between(-0.3, 0.3) * deep],
+                        courses: 1,
+                        roof: Stuff::Thatch,
+                        frame: Stuff::Timber,
+                        top: Top::Raised {
+                            crown: c.one_of(&[Crown::Tiered, Crown::Tiered, Crown::Bell]),
+                            pitch: c.between(60.0, 72.0),
+                        },
+                        finial: c.between(0.3, 1.2),
+                        ..Body::new(Solid::Round { wide: round }, low + c.between(3.5, 6.5))
+                    };
+                    tower
+                        .openings
+                        .push(window(&mut c, 4, low + 1.2, Kind::Window));
+                    bodies.push(tower);
+                }
+            }
+            Style::Spire => {
+                // A great church: a long high body under a steep roof,
+                // strips standing out between tall pointed windows, a
+                // tower with a needle on it, small needles at the corners.
+                let (wide, long) = (c.between(7.0, 10.0), c.between(14.0, 22.0));
+                let high = c.between(9.0, 14.0);
+                let roof = c.one_of(&[Stuff::Slate, Stuff::Slate, Stuff::Copper]);
+                let needle = |c: &mut Chance| Top::Raised {
+                    crown: Crown::Cone,
+                    pitch: c.between(76.0, 82.0),
+                };
+                let mut nave = Body {
+                    pilasters: 3,
+                    plinth: c.between(0.5, 1.0),
+                    courses: 1,
+                    frame: Stuff::Stone,
+                    roof,
+                    top: Top::Ridge {
+                        pitch: c.between(56.0, 63.0),
+                    },
+                    ..Body::new(
+                        Solid::Box {
+                            wide: long,
+                            deep: wide,
+                        },
+                        high,
+                    )
+                };
+                nave.openings.push(Opening {
+                    kind: Kind::Pointed,
+                    side: 1,
+                    along: 0.5,
+                    wide: 1.8,
+                    high: 3.4,
+                    sill: 0.0,
+                });
+                for side in [0, 2] {
+                    for along in [0.2, 0.5, 0.8] {
+                        nave.openings.push(Opening {
+                            kind: Kind::Pointed,
+                            side,
+                            along,
+                            wide: 1.5,
+                            high: 0.58 * high,
+                            sill: 0.2 * high,
+                        });
+                    }
+                }
+                bodies.push(nave);
+                let square = wide * c.between(0.55, 0.75);
+                let tower_high = (high + 0.85 * wide) * c.between(1.15, 1.6);
+                let solid = if c.yes(0.5) {
+                    Solid::Box {
+                        wide: square,
+                        deep: square,
+                    }
+                } else {
+                    Solid::Sided {
+                        wide: square,
+                        sides: 8,
+                    }
+                };
+                let mut tower = Body {
+                    place: [-(0.5 * long + 0.5 * square - 1.0), 0.0],
+                    pilasters: if matches!(solid, Solid::Box { .. }) {
+                        2
+                    } else {
+                        0
+                    },
+                    courses: 3,
+                    gallery: Gallery::Ring,
+                    frame: Stuff::Stone,
+                    roof,
+                    top: needle(&mut c),
+                    finial: c.between(1.0, 2.5),
+                    ..Body::new(solid, tower_high)
+                };
+                let sides = tower.sides();
+                for side in 0..sides {
+                    tower.openings.push(Opening {
+                        kind: Kind::Pointed,
+                        side,
+                        along: 0.5,
+                        wide: (0.3 * tower.across(side)).min(1.0),
+                        high: 3.0,
+                        sill: tower_high - 4.2,
+                    });
+                }
+                bodies.push(tower);
+                // Piers against the long walls, each ending in a needle.
+                let slim = c.between(1.3, 1.8);
+                let piers = 2 + (c.next() * 2.0) as usize;
+                for k in 0..piers {
+                    let x =
+                        long * ((k as f64 + 0.5) / piers as f64 - 0.5) + 0.2 * long / piers as f64;
+                    for y in [-0.5 * wide - 0.45 * slim, 0.5 * wide + 0.45 * slim] {
+                        bodies.push(Body {
+                            place: [x, y],
+                            frame: Stuff::Stone,
+                            roof,
+                            courses: 1,
+                            top: Top::Raised {
+                                crown: Crown::Cone,
+                                pitch: 80.0,
+                            },
+                            finial: 0.6,
+                            ..Body::new(
+                                Solid::Box {
+                                    wide: slim,
+                                    deep: slim,
+                                },
+                                high * c.between(1.1, 1.3),
+                            )
+                        });
+                    }
+                }
+            }
+            Style::Belfry => {
+                // A square tower in storeys, each ending in an edge on
+                // brackets, arches in threes, and on top an eight-sided
+                // lantern under a dome.
+                let mut across = c.between(5.0, 8.0);
+                let storeys = 2 + (c.next() * 3.0) as usize;
+                for k in 0..storeys {
+                    let high = if k == 0 {
+                        c.between(5.0, 8.0)
+                    } else {
+                        c.between(3.6, 5.0)
+                    };
+                    let mut storey = Body {
+                        stands: if k == 0 {
+                            Stands::Ground
+                        } else {
+                            Stands::On(k - 1)
+                        },
+                        gallery: Gallery::Brackets,
+                        plinth: if k == 0 { c.between(0.4, 0.9) } else { 0.0 },
+                        growth: c.between(0.0, 0.25),
+                        frame: Stuff::Stone,
+                        top: Top::Flat {
+                            wall: 0.0,
+                            teeth: false,
+                        },
+                        ..Body::new(
+                            Solid::Box {
+                                wide: across,
+                                deep: across,
+                            },
+                            high,
+                        )
+                    };
+                    for side in 0..4 {
+                        if k == 0 {
+                            if side == 0 {
+                                storey.openings.push(Opening {
+                                    kind: Kind::Arch,
+                                    side,
+                                    along: 0.5,
+                                    wide: 1.3,
+                                    high: 2.5,
+                                    sill: 0.0,
+                                });
+                            }
+                            continue;
+                        }
+                        let (arch_wide, arch_high) = if k + 1 == storeys {
+                            (0.17 * across, 0.6 * high)
+                        } else {
+                            (0.11 * across, 0.35 * high)
+                        };
+                        for along in [0.25, 0.5, 0.75] {
+                            storey.openings.push(Opening {
+                                kind: Kind::Arch,
+                                side,
+                                along,
+                                wide: arch_wide,
+                                high: arch_high,
+                                sill: 0.22 * high,
+                            });
+                        }
+                    }
+                    bodies.push(storey);
+                    across *= c.between(0.9, 0.97);
+                }
+                let lantern = across * c.between(0.62, 0.78);
+                let lantern_high = c.between(2.8, 4.0);
+                let mut top = Body {
+                    stands: Stands::On(storeys - 1),
+                    gallery: Gallery::Ring,
+                    frame: Stuff::Stone,
+                    roof: c.one_of(&[Stuff::Stone, Stuff::Stone, Stuff::Copper]),
+                    top: Top::Raised {
+                        crown: c.one_of(&[Crown::Dome, Crown::Dome, Crown::Ogive]),
+                        pitch: 50.0,
+                    },
+                    finial: c.between(0.8, 2.0),
+                    ..Body::new(
+                        Solid::Sided {
+                            wide: lantern,
+                            sides: 8,
+                        },
+                        lantern_high,
+                    )
+                };
+                for side in 0..8 {
+                    let wide = 0.5 * top.across(side);
+                    top.openings.push(Opening {
+                        kind: Kind::Arch,
+                        side,
+                        along: 0.5,
+                        wide,
+                        high: 0.62 * lantern_high,
+                        sill: 0.15 * lantern_high,
+                    });
+                }
+                bodies.push(top);
+            }
+            Style::Grown => {
                 // A house that looks grown: spread at the foot, rounded at
                 // the shoulder.
                 let wide = c.between(5.0, 8.5);
@@ -2702,6 +3435,46 @@ mod tests {
             }
         }
         assert!(seen.len() > 290, "only {} of 300 differ", seen.len());
+    }
+
+    #[test]
+    fn a_building_sprung_in_a_style_takes_its_parts_from_that_styles_set() {
+        for style in Style::ALL {
+            let set = style.set();
+            let mut seen = Vec::new();
+            for seed in 0..120 {
+                let b = Building::sprung_in(style, seed);
+                assert!(
+                    b.faults().is_empty(),
+                    "{style:?} {seed}: {:?}\n{}",
+                    b.faults(),
+                    b.told()
+                );
+                assert!(
+                    !b.shape().holes.is_empty(),
+                    "{style:?} {seed} has no way in"
+                );
+                for body in &b.bodies {
+                    let what = format!("{style:?} {seed}:\n{}", b.told());
+                    assert!(set.solids.contains(&body.solid.name()), "{what}");
+                    assert!(set.forms.contains(&body.form), "{what}");
+                    assert!(set.tops.contains(&body.top.name()), "{what}");
+                    assert!(set.walls.contains(&body.wall), "{what}");
+                    assert!(set.roofs.contains(&body.roof), "{what}");
+                    for o in &body.openings {
+                        assert!(set.openings.contains(&o.kind), "{what}");
+                    }
+                }
+                if !seen.contains(&b) {
+                    seen.push(b);
+                }
+            }
+            assert!(
+                seen.len() > 110,
+                "{style:?}: only {} of 120 differ",
+                seen.len()
+            );
+        }
     }
 
     #[test]

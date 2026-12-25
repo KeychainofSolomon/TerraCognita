@@ -102,6 +102,27 @@ The owner sent twenty more, with: "obviously look at these for structural 3d dep
 
 **Seen and still missing:** stairs, bridges and walkways between bodies; dormers; shutters and panes in windows; tracery; lit windows by night; fluted and banded columns, and broken ones; corner turrets carried out on brackets; rock-cut fronts that are part of the ground; cracks, fallen stones and broken tops (the ruin step); trees growing from ledges.
 
+## Third round of pictures: ways of building, and what goes together (25 December 2026)
+
+Eight more pictures: a marsh village, two castles, a great church in
+mist, a bell tower, a broken round tower, a town of shacks on a crag.
+
+What they show that the kit did not have as a way of building:
+
+| Seen | Reading | In the kit as |
+|---|---|---|
+| Houses with stone below, frame above, thatch so deep it rounds the eaves; a round tower whose thatch lies in tiers | one village, three parts | way `marsh` |
+| Square towers under four-sided points beside round towers under cones; walls with teeth on a row of small arches; a gate between two towers | a castle is towers joined by walls | `keep`, now with a wall, a gate and a lesser tower |
+| A long high body, pointed windows as tall as the wall, piers between them, every pier and tower ending in a needle | upward lines repeated at every size | way `spire` |
+| Square storeys, each ending in a band on small arches; arches in threes, set back in steps; an eight-sided lantern under a dome | the same edge at every storey | way `belfry` |
+| A tower broken off slanting, its stones lying round it | the ruin step | not yet |
+| A covered way on posts from house to house; plank walks with posts and rope; a rounded gable with an arched window in the thatch; small turrets on the corners of a tower | joining parts and small parts | not yet |
+
+A way of building is a set of parts (`Style::set`). Ways that one country
+would build side by side are a family (`Family`). The northern family
+holds keep, framed, marsh, spire and belfry: stone, timber frame, thatch,
+slate, steep points.
+
 ## The reading: four things kept apart
 
 The brief's last sentence is the heart of it: stone walls with thatch, or with a flat stone roof, or with a tiled point. So four things must not know of each other more than they need to.

@@ -40,6 +40,45 @@ The owner: "a cool idea could be that overhangs that are right on the edge, if s
 - The strengths of soils and stones are round numbers from general knowledge.
 - Not seen or measured on the owner's own card.
 
+## Buildings: ways of building as sets of parts, and families of ways (25 December 2026, on `volcanism`)
+
+The owner asked for parts grouped by style, so that there are sets of
+shapes that go well together, and for every way that fits a northern,
+medieval country to be grouped as one; mixing by hand stays possible.
+
+- `built::Style`: ten ways of building. Each has a `Set` (`Style::set`):
+  its outlines, wall forms, tops, openings, wall and roof stuffs, and its
+  marks in words. `Building::sprung_in(style, seed)` puts one together by
+  chance from that set alone; `Building::sprung(seed)` lets the seed
+  choose the way too.
+- `built::Family`: ways that stand well side by side. Northern: keep,
+  framed, marsh, spire, belfry. Earthen: earthen. Pillared: hall, temple.
+  Wild: grown, stilt. `Family::sprung(seed)`.
+- New ways, from the third round of pictures: marsh (stone below, frame
+  above, deep thatch, a round tower under thatch in tiers), spire (a long
+  high body under a steep roof, tall pointed windows, a tower with a
+  needle, piers along the walls), belfry (square storeys each ending in
+  an edge on brackets, arches in threes, an eight-sided lantern under a
+  dome), stilt (many-sided huts on posts), temple (narrowing storeys with
+  heavy edges and niches). The keep may have a toothed wall with a gate
+  running to a lesser tower.
+- Lab: a row of buttons for each family and its ways. Dev tool:
+  `dev styles [--family NAME] [--only STYLE] [--turn DEG]` draws a row
+  for each way and prints its set.
+
+### As made, and what was checked
+
+- Test `a_building_sprung_in_a_style_takes_its_parts_from_that_styles_set`:
+  120 seeds in each of the ten ways; none breaks a rule, each has a way
+  in, every part is of its way's set, and more than 110 of 120 differ.
+  The 300-seed test still holds. Two faults it found were mended (a
+  keep's door wider than a face of a narrow eight-sided tower; a small
+  hut too narrow for its door).
+- Seen in pictures, not yet right: the spire's piers end under the eaves
+  so their needles do not show; deep thatch hides most of an upper
+  storey; no chance building has a corner turret, a bridge or a covered
+  way between houses, as the pictures do. The lab's buttons were not
+  clicked here.
 ## Rock that shapes the land: cliffs (R1, second half; 25 December 2026, on `volcanism`)
 
 The owner, shown that only 0.04 parts in a hundred of the land were steep enough to be bare, and that a folded hill was a smooth surface with stripes on it: "ok well make your move".
