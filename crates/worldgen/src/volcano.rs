@@ -10,6 +10,7 @@
 //! kilometres. See `docs/research/volcanism.md`, section 3.
 
 use crate::field::Field;
+use crate::lingers::{self, Site};
 use crate::noise::gradient;
 use crate::plates::{Meeting, Plates};
 use crate::seed::{Subsystem, derive, mix};
@@ -325,7 +326,16 @@ pub struct Ash {
     pub column: f64,
     /// Metres to that volcano.
     pub away: f64,
+    /// How much of it has been grown over and taken into the ground here:
+    /// a layer that stays. In the same measure as `lies`, and it can pass 1
+    /// where eruption has followed eruption.
+    pub layer: f64,
 }
+
+/// How many of a volcano's last eruptions are asked for their ash, and for
+/// how many years after its end one is asked.
+const PAST_ERUPTIONS: u64 = 12;
+const LINGERS: f64 = 60.0;
 
 fn unit(h: u64) -> f64 {
     (h >> 11) as f64 / (1u64 << 53) as f64
@@ -535,6 +545,41 @@ impl Mount {
             Burst::Column => 2.0 + 6.0 * libm::cbrt(e.surfaced),
         };
         (hours / 8766.0).min(e.lasts())
+    }
+
+    /// How thickly the ash of this volcano falls at a place, from 0 to 1,
+    /// for a column so many kilometres high and a cap so many kilometres
+    /// from middle to edge. `away` is metres from the volcano to the place,
+    /// `wind` the wind along the ground in m/s.
+    pub fn falls_at(&self, up: DVec3, away: f64, column: f64, crown: f64, wind: DVec3) -> f64 {
+        let mut falls: f64 = 0.0;
+        // Under the cap of a great column ash falls everywhere, whatever
+        // the wind on the ground.
+        if crown > 0.0 && away / 1000.0 < crown {
+            let x = ((1.0 - away / 1000.0 / crown) / 0.2).clamp(0.0, 1.0);
+            falls = 0.5 * x * x * (3.0 - 2.0 * x);
+        }
+        // Along the wind and across it, in kilometres from the vent.
+        let to = (up - self.at * self.at.dot(up)).normalize_or_zero() * (away / 1000.0);
+        let blows = (wind - self.at * self.at.dot(wind)).try_normalize();
+        let (along, across) = match blows {
+            Some(dir) => (to.dot(dir), (to - dir * to.dot(dir)).length()),
+            None => (0.0, to.length()),
+        };
+        // It thins with distance, the slower the higher the column and the
+        // stronger the wind; and it spreads sideways as it goes.
+        let reach = column * (3.0 + 0.6 * wind.length());
+        let wide = column * 0.8 + 0.3 * along.max(0.0);
+        let lee = if along >= 0.0 {
+            libm::exp(-along / reach.max(1.0))
+        } else {
+            libm::exp(along / column.max(1.0))
+        };
+        falls.max(
+            (column / 15.0).clamp(0.1, 1.0)
+                * lee
+                * libm::exp(-(across / wide.max(1.0)) * (across / wide.max(1.0))),
+        )
     }
 
     /// Kilometres that the column of an eruption stands above its vent at
@@ -1230,57 +1275,93 @@ impl Volcanoes {
         self.shape(which).map_or(m.at, |s| self.inner_at(m, s))
     }
 
-    /// The ash at a place and a time: from every volcano near enough that
-    /// is erupting then, carried by the wind. `wind` is in metres a second
-    /// along the ground; `radius` is the planet's, in metres.
+    /// The ash at a place and a time, with one wind for all of it and
+    /// middling ground. See `ash_with`.
     pub fn ash(&self, up: DVec3, radius: f64, when: f64, wind: DVec3) -> Ash {
+        self.ash_with(up, radius, when, &|_, _| wind, &Site::default())
+    }
+
+    /// The ash at a place and a time: from every volcano near enough,
+    /// carried by the wind. `wind_at` gives the wind along the ground at a
+    /// place and a time (in years), in m/s; `radius` is the planet's, in
+    /// metres; `site` says what the place is like.
+    ///
+    /// Not only from a volcano that is erupting. What an eruption sent up
+    /// goes on settling when it has ended, and what it laid down goes on
+    /// lying, each for as long as `lingers` gives it: so each near
+    /// volcano's last eruptions are gone through. An eruption's ash lies
+    /// where the wind of its own days put it.
+    pub fn ash_with(
+        &self,
+        up: DVec3,
+        radius: f64,
+        when: f64,
+        wind_at: &dyn Fn(DVec3, f64) -> DVec3,
+        site: &Site,
+    ) -> Ash {
         let mut out = Ash::default();
+        // What lies of each eruption lies on what lay before.
+        let mut bare = 1.0;
+        let mut lying_from = (0.0, 0.0, 0.0);
         for m in &self.mounts {
             // Ash that matters falls within some hundreds of kilometres.
             let away = libm::acos(m.at.dot(up).clamp(-1.0, 1.0)) * radius;
-            if away > 1.5e6 || when <= m.born || when >= m.dies {
+            if away > 1.5e6 || when <= m.born {
                 continue;
             }
-            let Some(e) = m.erupting(when) else {
-                continue;
-            };
-            let column = m.column_at(&e, when);
-            // Under the cap of a great column ash falls everywhere,
-            // whatever the wind on the ground.
-            let crown = m.crown_at(&e, when);
-            if crown > 0.0 && away / 1000.0 < crown {
-                let x = ((1.0 - away / 1000.0 / crown) / 0.2).clamp(0.0, 1.0);
-                out.falls = out.falls.max(0.5 * x * x * (3.0 - 2.0 * x));
-            }
-            // Along the wind and across it, in kilometres from the vent.
-            let to = (up - m.at * m.at.dot(up)).normalize_or_zero() * (away / 1000.0);
-            let blows = (wind - m.at * m.at.dot(wind)).try_normalize();
-            let (along, across) = match blows {
-                Some(dir) => (to.dot(dir), (to - dir * to.dot(dir)).length()),
-                None => (0.0, to.length()),
-            };
-            // It thins with distance, the slower the higher the column and
-            // the stronger the wind; and it spreads sideways as it goes.
-            let reach = column * (3.0 + 0.6 * wind.length());
-            let wide = column * 0.8 + 0.3 * along.max(0.0);
-            let lee = if along >= 0.0 {
-                libm::exp(-along / reach.max(1.0))
-            } else {
-                libm::exp(along / column.max(1.0))
-            };
-            let falls = (column / 15.0).clamp(0.1, 1.0)
-                * lee
-                * libm::exp(-(across / wide.max(1.0)) * (across / wide.max(1.0)));
-            if falls > out.falls {
-                // What lies grows through the first fifth of the eruption.
-                let since = ((when - e.when) / (0.2 * e.lasts())).clamp(0.0, 1.0);
-                out = Ash {
-                    falls,
-                    lies: falls * since,
-                    column,
-                    away,
+            let last = m.before(when.min(m.dies));
+            for back in 1..=PAST_ERUPTIONS {
+                let Some(e) = last.checked_sub(back).and_then(|n| m.eruption(n)) else {
+                    break;
                 };
+                let end = e.when + e.lasts();
+                if when < end {
+                    // It is erupting: as thick as its column now makes it.
+                    let column = m.column_at(&e, when);
+                    let falls =
+                        m.falls_at(up, away, column, m.crown_at(&e, when), wind_at(m.at, when));
+                    // What lies grows through the first fifth of the eruption.
+                    let since = ((when - e.when) / (0.2 * e.lasts())).clamp(0.0, 1.0);
+                    bare *= 1.0 - falls * since;
+                    if falls > out.falls {
+                        (out.falls, out.column, out.away) = (falls, column, away);
+                    }
+                    continue;
+                }
+                let years = when - end;
+                if years > LINGERS {
+                    break;
+                }
+                // It is over: its ash as it fell at its height, under the
+                // wind of that time.
+                let height = e.when + 0.5 * m.climax(&e);
+                let column = m.column(&e);
+                let fell = m.falls_at(
+                    up,
+                    away,
+                    column,
+                    m.crown_at(&e, height),
+                    wind_at(m.at, height),
+                );
+                if fell <= 0.0 {
+                    continue;
+                }
+                let settles = fell * lingers::aloft(years * 365.25, site.raining);
+                if settles > out.falls {
+                    (out.falls, out.column, out.away) = (settles, column, away);
+                }
+                let fate = lingers::lying(years, site);
+                bare *= 1.0 - fell * fate.loose;
+                out.layer += fell * fate.kept;
+                if fell * fate.loose > lying_from.0 {
+                    lying_from = (fell * fate.loose, column, away);
+                }
             }
+        }
+        out.lies = 1.0 - bare;
+        // Where none falls any more, what lies is told of its own volcano.
+        if out.falls <= 0.0 {
+            (out.column, out.away) = (lying_from.1, lying_from.2);
         }
         out
     }
@@ -1694,9 +1775,52 @@ mod tests {
         // What lies comes with time.
         let early = e.when + 0.01 * e.lasts();
         assert!(at(10.0, 0.0, early).lies < 0.3 * at(10.0, 0.0, during).lies);
-        // Before and after: clear air.
+        // Before: clear air.
         assert_eq!(at(10.0, 0.0, e.when - 1.0e-4), Ash::default());
-        assert_eq!(at(10.0, 0.0, e.when + 1.01 * e.lasts()), Ash::default());
+        // After: it does not go at once. What is in the air settles within
+        // days, what lies is taken over years, and in the end all of it is
+        // washed, blown or a layer in the ground.
+        let end = e.when + e.lasts();
+        let (at_end, hour, week, decade, age) = (
+            at(10.0, 0.0, end - 1.0e-6),
+            at(10.0, 0.0, end + 1.0 / 8766.0),
+            at(10.0, 0.0, end + 7.0 / 365.25),
+            at(10.0, 0.0, end + 10.0),
+            at(10.0, 0.0, end + 59.0),
+        );
+        assert!(hour.falls > 0.5 * at_end.falls, "{at_end:?} then {hour:?}");
+        assert!(
+            week.falls < 0.01 && week.lies > 0.8 * at_end.lies,
+            "{week:?}"
+        );
+        assert!(
+            decade.lies < 0.2 * week.lies && decade.lies > 0.0,
+            "{decade:?}"
+        );
+        assert!(age.lies < 1.0e-6 && age.layer > decade.layer, "{age:?}");
+        // Today's wind does not move what a past wind laid down: with the
+        // wind turned about since, the ash lies as it did; had the wind of
+        // the eruption's own days been the other, it would lie elsewhere.
+        let then = e.when + 0.5 * all.mounts[0].climax(&e);
+        let lies = |since_turned: bool| {
+            let up = (DVec3::Y + DVec3::X * (150.0 * 1000.0 / radius)).normalize();
+            let blows = |_: DVec3, t: f64| {
+                if ((t - then).abs() < 1.0e-9) == since_turned {
+                    wind
+                } else {
+                    -wind
+                }
+            };
+            all.ash_with(up, radius, end + 1.0, &blows, &Site::default())
+                .lies
+        };
+        assert_eq!(lies(true), at(150.0, 0.0, end + 1.0).lies);
+        assert!(
+            lies(true) > 0.0 && lies(true) > 1.2 * lies(false),
+            "{} {}",
+            lies(true),
+            lies(false)
+        );
         // A runny volcano blows out far less.
         let mut runny = m;
         runny.source = Source::HotSpot;

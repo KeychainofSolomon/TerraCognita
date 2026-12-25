@@ -2,6 +2,36 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## What becomes of what falls: ash first (planned 25 December 2026, on `volcanism`)
+
+The owner: "weather persistence should be calculated for the different weather types. obviously rain cant last forever, but neither should ashfall just randomly go away. set conditions for them to go away, keep note of wind factor, force factor (like shockwave, volcanism might already have a system for this) competing rain factors. this matters for geological layering too in the long run i think. nothing just 'goes' nowhere."
+
+**What was found on looking.** Ash falls and lies only while its volcano erupts (`Volcanoes::ash` asks `erupting(when)` and nothing else): at the eruption's end both are gone at once. Storms end by a timetable of six or nine days, not by what befalls them. Volcanism has blasts as a kind of eruption, and no wave of force that pushes anything.
+
+**The principle.** Each kind of stuff that the weather lays down gets a ledger: where it is, what takes it away, how fast, and where it goes. The shares always sum to one.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **A page of rules**, `lingers.rs`: `aloft` (the share of fine ash still in the air so many days after nothing more is sent up; shorter under rain) and `lying` (of ash on the ground after so many years: the shares still loose, washed off, blown off, and grown over into a layer), from a place's rain, slope, growth and wind (`Site`) | `worldgen/src/lingers.rs` |
+| 2 | `Volcanoes::ash` goes back through each near volcano's last eruptions and not only the one that runs: what still settles, what still lies, and the layer that is kept. Each eruption's ash lies where the wind **of its own days** put it | `worldgen/src/volcano.rs` |
+| 3 | The app tells the place's site and the wind of any past moment (the weather can be asked for any moment) | `app/src/planet.rs` |
+
+**Stand-ins, named.** What still hangs in the air after the end falls where it fell during the eruption: it is not carried further. Whether it rains now is taken from the storms' reach, not from the weather map as drawn. What is washed and blown off has a destination by name only: nothing arrives at a river's mouth or on a lee slope yet. The kept layer is a number, not yet ground. The plume that is drawn still ends with the eruption.
+
+**Planned after it, not in this step** (also in `docs/game-plan.md`, 11.3b): storms that end for a cause; snow and wet ground that lie by warmth, sun and wind; a blast's wave that sweeps ash and cloud outward (it needs a rule for the wave first, which is the volcanism line's); what is washed and blown arriving as sediment.
+
+**Done when:** the lint check, the tests (new: the shares sum to one; ash outlasts its eruption and is at last all gone to its destinations; rain shortens its stay in the air; today's wind does not move a past eruption's ash) and the self-test pass.
+
+### As made, and what was checked
+
+Made as planned: `lingers.rs` (`Site`, `aloft`, `lying`), `Volcanoes::ash_with` and `Mount::falls_at` in `volcano.rs`, `Ash::layer`, and the site and the past wind told by `PlanetWorld::ash`. The old `Volcanoes::ash` stands, for one wind and middling ground.
+
+- The lint check as the automatic build runs it: clean. World tests: 203 and 5 passed, the gravity guards among them. App tests, a graphics card required: all passed. Self-test: finished.
+- New tests, all passing: the shares sum to one on every kind of ground at every age; wet, steep ground has lost 40 to 50 parts in 100 to rain after six years, most of it early, and hardly more after thirty; each cause takes more where there is more of it; on bare, dry, level, still ground ash lies; an hour after an eruption's end more than half as much ash still falls, after a week none, while what lies is nearly all there; after ten years a little lies yet, after fifty-nine none, and the layer has grown; with the wind turned about since, the ash lies exactly as it did.
+- **Measured:** working out the ash for one place costs some 1.8 thousandths of a second near volcanoes (up to about 4), on this machine's processor. It is kept and reused within thirty metres and one second of the world's time: once a second for someone standing or driving, every frame while time is run fast.
+- **Not seen:** any of it in a picture or in motion. The drawing code is told the same two numbers as before (how thickly it falls, how much lies); only that they no longer drop to nought at an eruption's end was tested, in numbers. The layer is not read by anything yet.
+- **A change to know of:** the wind for ash is now that at the volcano (at the time), not the gusty wind at the camera.
+
 ## A plume that is part of the sky (planned 25 December 2026, on `volcanism`)
 
 The owner: "i'm noticing when volcanos smoke off they dont necessarily affect the sky near them? look into that", and, of what was then proposed: "these should all go into volcanism RN RN".
