@@ -107,6 +107,9 @@ pub struct Controls {
     pub storm_watch: bool,
     /// To a volcano: 0 the nearest, 1 one by a shore, 2 one that is an island.
     pub volcano_watch: Option<u8>,
+    /// Go to an eruption while it runs: 0 the soonest, 1 one with a storm
+    /// over it.
+    pub eruption_watch: Option<u8>,
     /// Where to go: to a moon by its number, or, with none, to the planet.
     pub travel: Option<Option<usize>>,
     /// Which art direction for colour and light.
@@ -251,6 +254,14 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                             for (which, name) in [(0, "nearest"), (1, "by a shore"), (2, "an island")] {
                                 if ui.button(name).clicked() {
                                     c.volcano_watch = Some(which);
+                                }
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Go to an eruption:");
+                            for (which, name) in [(0, "the soonest"), (1, "one in a storm")] {
+                                if ui.button(name).clicked() {
+                                    c.eruption_watch = Some(which);
                                 }
                             }
                         });

@@ -43,7 +43,7 @@ pub const FIRE_SPEED: f64 = 1.0;
 /// the soonest that has a storm over it at some moment; failing that, the
 /// soonest, ten hours in. Nothing is made to happen that the world would
 /// not do by itself: the moment is chosen, not the weather.
-pub fn fire(world: &PlanetWorld) -> Option<(glam::DVec3, f64, bool)> {
+pub fn eruption(world: &PlanetWorld, in_a_storm: bool) -> Option<(glam::DVec3, f64, bool)> {
     const YEAR: f64 = 31_557_600.0;
     let planet = &world.planet;
     let mut coming: Vec<_> = planet
@@ -54,20 +54,23 @@ pub fn fire(world: &PlanetWorld) -> Option<(glam::DVec3, f64, bool)> {
         .filter(|e| planet.ground(e.vent, 200.0).value > 100.0)
         .collect();
     coming.sort_by(|a, b| a.when.total_cmp(&b.when));
-    let stormy = coming.iter().take(120).find_map(|e| {
-        (1..=6).find_map(|k| {
-            let clock = e.when * YEAR + e.lasts * f64::from(k) / 7.0;
-            world
-                .weather
-                .storms(clock)
-                .iter()
-                .any(|s| {
-                    s.strength > 0.4
-                        && s.center.angle_between(e.vent) * planet.radius < 0.6 * s.radius
-                })
-                .then_some((e.vent, clock, true))
-        })
-    });
+    let stormy = coming
+        .iter()
+        .take(if in_a_storm { 120 } else { 0 })
+        .find_map(|e| {
+            (1..=6).find_map(|k| {
+                let clock = e.when * YEAR + e.lasts * f64::from(k) / 7.0;
+                world
+                    .weather
+                    .storms(clock)
+                    .iter()
+                    .any(|s| {
+                        s.strength > 0.4
+                            && s.center.angle_between(e.vent) * planet.radius < 0.6 * s.radius
+                    })
+                    .then_some((e.vent, clock, true))
+            })
+        });
     stormy.or_else(|| {
         coming.first().map(|e| {
             (
