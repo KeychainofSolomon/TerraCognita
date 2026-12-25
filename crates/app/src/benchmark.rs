@@ -152,6 +152,7 @@ pub fn leave_out(
         air: i == Some(2),
         ground: i == Some(3),
         plants: i == Some(9),
+        smoke: false,
     };
     world.asked = match i {
         Some(10) => tc_render::Asked::Thunderstorm,

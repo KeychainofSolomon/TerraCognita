@@ -27,6 +27,9 @@ use crate::terrain::Planet;
 /// Cells along a side of a body, and metres from one to the next.
 const SIDE: usize = 256;
 const SPACING: f64 = 40.0;
+/// Metres: lava as thick as this at a cell counts as covering it wholly. A
+/// front of runny lava stands about so high.
+const FRONT: f64 = 1.0;
 /// Seconds in a step.
 const STEP: f64 = 10.0;
 /// Seconds after an eruption's end to which a body is stepped.
@@ -72,7 +75,14 @@ impl Shown {
     }
 
     /// The lava at a direction: how thick it lies, with its slope, and how
-    /// it glows. Between cells it is taken evenly.
+    /// it glows. Between cells it is taken evenly; and it ends in a front.
+    ///
+    /// Lava does not thin out to nothing over the width of a cell: it ends
+    /// in a steep front a metre or a few high, and the front's line is
+    /// lobed, toe beside toe. So the edge is drawn where half of the ground
+    /// between cells with and without lava is covered, a little further out
+    /// or in from place to place, and not along the cells' own borders,
+    /// which would give it corners 40 m apart.
     pub fn at(&self, direction: DVec3, radius: f64) -> Option<(Field, f32, f32)> {
         let (x, y) = self.place(direction, radius)?;
         let (i, j) = (x as usize, y as usize);
@@ -87,12 +97,33 @@ impl Shown {
             ]
         };
         let l = of(&self.lies);
-        let value = l[0] * (1.0 - u) * (1.0 - v)
-            + l[1] * u * (1.0 - v)
-            + l[2] * (1.0 - u) * v
-            + l[3] * u * v;
-        let by_x = ((l[1] - l[0]) * (1.0 - v) + (l[3] - l[2]) * v) / SPACING;
-        let by_y = ((l[2] - l[0]) * (1.0 - u) + (l[3] - l[1]) * u) / SPACING;
+        let even = |c: [f64; 4], u: f64, v: f64| {
+            c[0] * (1.0 - u) * (1.0 - v)
+                + c[1] * u * (1.0 - v)
+                + c[2] * (1.0 - u) * v
+                + c[3] * u * v
+        };
+        // Each corner counts as covered by how near it is to a front's height.
+        let covered = l.map(|t| (t / FRONT).min(1.0));
+        let whole = covered.iter().all(|c| *c >= 1.0);
+        let thick = |u: f64, v: f64| {
+            let lies = even(l, u, v);
+            if whole {
+                return lies;
+            }
+            // The front's line wanders by some metres: toes.
+            let (px, py) = (i as f64 + u, j as f64 + v);
+            let toes = 0.13 * libm::sin(5.1 * px + 1.7 * libm::sin(3.3 * py))
+                + 0.09 * libm::sin(7.9 * py + 2.3 * libm::sin(4.7 * px));
+            let share = even(covered, u, v) + toes;
+            let t = ((share - 0.42) / 0.16).clamp(0.0, 1.0);
+            lies * t * t * (3.0 - 2.0 * t)
+        };
+        let value = thick(u, v);
+        // The slope from a metre to either side, the front's included.
+        let d = 1.0 / SPACING;
+        let by_x = (thick(u + d, v) - thick(u - d, v)) / 2.0;
+        let by_y = (thick(u, v + d) - thick(u, v - d)) / 2.0;
         let s = of(&self.scorch);
         let scorch = s[0] * (1.0 - u) * (1.0 - v)
             + s[1] * u * (1.0 - v)

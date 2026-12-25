@@ -145,11 +145,37 @@ pub fn report(gpu: &Gpu, config: &Config) -> String {
         .iter()
         .map(|&(_, from, up, to, pitch)| look(&mut world, from, up, to, pitch))
         .collect();
-    // An hour on, the ground near the lava is made anew.
-    world.set_clock(then + 3600.0);
-    while planet.live().advance(&planet, 5000) > 0 {}
-    let (_, from, up, to, pitch) = stops[0];
-    let (_, anew) = look(&mut world, from, up, to, pitch);
+    // The volcano's smoke, from where it fills the picture and from afar.
+    let mount = planet
+        .volcanoes()
+        .map_or(eruption.vent, |v| v.mounts[eruption.mount].at);
+    let beside = |metres: f64| (mount + east * (metres / radius)).normalize();
+    let smokes = [
+        ("In its mouth, looking up", mount, 3.0, beside(50.0), 60.0),
+        (
+            "500 m off, towards the column",
+            beside(500.0),
+            3.0,
+            mount,
+            25.0,
+        ),
+        (
+            "5 km off, the whole of it",
+            beside(5000.0),
+            3.0,
+            mount,
+            15.0,
+        ),
+    ];
+    let mut smoke = Vec::new();
+    for &(_, from, up, to, pitch) in &smokes {
+        world.skip.smoke = false;
+        let (with, _) = look(&mut world, from, up, to, pitch);
+        world.skip.smoke = true;
+        let (bare, _) = look(&mut world, from, up, to, pitch);
+        smoke.push((bare, with));
+    }
+    world.skip.smoke = false;
     // Before the eruption: the same places without lava.
     world.set_clock(eruption.when * YEAR - 3600.0);
     planet.live().advance(&planet, 1);
@@ -172,8 +198,15 @@ pub fn report(gpu: &Gpu, config: &Config) -> String {
             a - b
         );
     }
-    text += &format!(
-        "\n  Ground near the lava was ready {anew:.1} s after the lava had moved on by an hour.\n"
-    );
+    text += "\n  The same eruption's smoke                 without smoke     with smoke    smoke costs\n";
+    for (stop, (b, a)) in smokes.iter().zip(&smoke) {
+        text += &format!(
+            "    {:<34} {b:>7.2} ms {:>5.0}/s   {a:>7.2} ms {:>5.0}/s   {:>+6.2} ms\n",
+            stop.0,
+            1000.0 / b,
+            1000.0 / a,
+            a - b
+        );
+    }
     text
 }

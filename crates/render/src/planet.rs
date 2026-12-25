@@ -342,6 +342,8 @@ pub struct Skip {
     pub ground: bool,
     /// Trees, bushes, grass.
     pub plants: bool,
+    /// A volcano's smoke, and its shadow.
+    pub smoke: bool,
 }
 
 /// Something near by that glows and lights what is around it.
@@ -1459,7 +1461,7 @@ impl PlanetRenderer {
             ),
             spots,
             skip: Vec4::from_array(
-                [skip.clouds, skip.air, skip.ground, false].map(|s| f32::from(u8::from(s))),
+                [skip.clouds, skip.air, skip.ground, skip.smoke].map(|s| f32::from(u8::from(s))),
             ),
             air: [
                 air.clear.extend(air.height),
