@@ -69,6 +69,118 @@ pub struct Weather {
     pub spin: f64,
     /// Belts of rising and sinking air per hemisphere. Earth: 3.
     pub cells: u32,
+    /// What lies under the weather, if it has been told.
+    under: Option<std::sync::Arc<Under>>,
+}
+
+/// What the weather feels under it at a place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Feels {
+    pub land: bool,
+    /// The sea's warmth at its top, in degrees.
+    pub warmth: f32,
+    /// Metres above the sea, for land.
+    pub height: f32,
+}
+
+impl Feels {
+    /// Warm open sea: what the weather takes to lie under it where it has
+    /// not been told.
+    pub const WARM_SEA: Feels = Feels {
+        land: false,
+        warmth: 28.0,
+        height: 0.0,
+    };
+}
+
+/// What lies under the weather: a coarse map of the planet, as storms feel
+/// it. A storm is hundreds of kilometres wide and does not feel less.
+pub struct Under {
+    wide: usize,
+    high: usize,
+    cells: Vec<Feels>,
+}
+
+impl Under {
+    /// A map of `wide` by `high` places, each asked of `feels`.
+    pub fn new(wide: usize, high: usize, feels: &dyn Fn(DVec3) -> Feels) -> Self {
+        let mut cells = Vec::with_capacity(wide * high);
+        for j in 0..high {
+            let latitude = ((j as f64 + 0.5) / high as f64 - 0.5) * PI;
+            for i in 0..wide {
+                cells.push(feels(direction(
+                    latitude,
+                    (i as f64 + 0.5) / wide as f64 * TAU,
+                )));
+            }
+        }
+        Self { wide, high, cells }
+    }
+
+    pub fn at(&self, up: DVec3) -> Feels {
+        let latitude = up.y.clamp(-1.0, 1.0).asin();
+        // As `direction` lays them out.
+        let longitude = (-up.z).atan2(up.x).rem_euclid(TAU);
+        let j = (((latitude / PI + 0.5) * self.high as f64) as usize).min(self.high - 1);
+        let i = ((longitude / TAU * self.wide as f64) as usize).min(self.wide - 1);
+        self.cells[j * self.wide + i]
+    }
+}
+
+/// How a tropical storm stands after so many seconds of a life of `life`
+/// seconds, from 0 to 1, where `feels(age)` tells what lay under it at each
+/// age. It lives on warm sea: over water above some 26 degrees it grows
+/// from a stir to a storm in a few days; over cooler water it fades; over
+/// land it has nothing to live on and loses its strength in about a day,
+/// sooner over heights.
+fn tropical_life(age: f64, life: f64, feels: &dyn Fn(f64) -> Feels) -> f64 {
+    let mut strong = 0.04;
+    let step = life / 36.0;
+    let mut at = 0.0;
+    while at < age {
+        let dt = step.min(age - at);
+        let under = feels(at + 0.5 * dt);
+        let days = dt / DAY;
+        if under.land {
+            strong -= strong * (1.0 + f64::from(under.height.max(0.0)) / 1500.0) * days;
+        } else {
+            let warm = smooth(25.0, 28.0, f64::from(under.warmth));
+            strong += (strong * (1.0 - strong) * warm / 0.7 - (1.0 - warm) * strong / 2.0) * days;
+        }
+        strong = strong.clamp(0.0, 1.0);
+        at += dt;
+    }
+    strong
+}
+
+/// The same for a frontal storm. It is born of the contrast of warm and
+/// cold air and lives on that stock: it grows by using it, and when the
+/// cold air has cut the warm off from the ground there is no more to use,
+/// and it dies. Sea feeds it a little; land and heights drag on it.
+fn frontal_life(age: f64, life: f64, feels: &dyn Fn(f64) -> Feels) -> f64 {
+    let (mut stock, mut strong) = (1.0, 0.03);
+    let step = life / 48.0;
+    let mut at = 0.0;
+    while at < age {
+        let dt = step.min(age - at);
+        let under = feels(at + 0.5 * dt);
+        let days = dt / DAY;
+        let (feed, drag) = if under.land {
+            (
+                0.95,
+                1.05 + 0.4 * (f64::from(under.height) / 2500.0).clamp(0.0, 1.0),
+            )
+        } else {
+            (1.1, 0.8)
+        };
+        let uses = 3.0 * strong * stock * days;
+        strong = (strong + uses * feed - strong * drag * days).max(0.0);
+        stock = (stock - 1.1 * uses).max(0.0);
+        at += dt;
+    }
+    // Below a breath of wind it is no storm; a strong one over open sea
+    // stands at 1.
+    ((strong - 0.03) / 0.40).clamp(0.0, 1.0)
 }
 
 fn unit(h: u64) -> f64 {
@@ -89,7 +201,18 @@ impl Weather {
             settings,
             spin,
             cells,
+            under: None,
         }
+    }
+
+    /// Tells the weather what lies under it.
+    pub fn over(mut self, under: Under) -> Self {
+        self.under = Some(std::sync::Arc::new(under));
+        self
+    }
+
+    fn feels(&self, up: DVec3) -> Feels {
+        self.under.as_ref().map_or(Feels::WARM_SEA, |u| u.at(up))
     }
 
     /// How strongly moving air is turned aside at a latitude (its sine), per second.
@@ -126,6 +249,10 @@ impl Weather {
 
     /// All storms alive at a moment, in seconds since the world began. The
     /// same moment always gives the same storms.
+    ///
+    /// A storm is born by a timetable: a place in its belt every so many
+    /// days. How it stands then follows from what has befallen it since, on
+    /// its way from its birth: see `tropical_life` and `frontal_life`.
     pub fn storms(&self, clock: f64) -> Vec<Storm> {
         let r = self.settings.radius;
         let seed = derive(self.settings.seed, Subsystem::Weather, 0);
@@ -146,15 +273,18 @@ impl Weather {
                     let born = (since / life).floor();
                     let age = since - born * life;
                     let h = mix(key ^ (born as i64 as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15));
-                    let part = age / life;
-                    let latitude = track + (unit(mix(h ^ 1)) - 0.5) * 0.5 * width + 0.10 * part;
-                    let longitude =
-                        unit(mix(h ^ 2)) * TAU + 10.0 * age / (r * latitude.cos().max(0.2));
+                    let way = |age: f64| {
+                        let latitude =
+                            track + (unit(mix(h ^ 1)) - 0.5) * 0.5 * width + 0.10 * age / life;
+                        let longitude =
+                            unit(mix(h ^ 2)) * TAU + 10.0 * age / (r * latitude.cos().max(0.2));
+                        direction(sign * latitude, longitude)
+                    };
                     storms.push(Storm {
                         kind: StormKind::Frontal,
-                        center: direction(sign * latitude, longitude),
+                        center: way(age),
                         radius: size * (0.7 + 0.5 * unit(mix(h ^ 3))),
-                        strength: smooth(0.0, 0.25, part) * (1.0 - smooth(0.7, 1.0, part)),
+                        strength: frontal_life(age, life, &|then| self.feels(way(then))),
                         turn: sign,
                         age,
                         wind: 16.0 + 10.0 * unit(mix(h ^ 4)),
@@ -174,15 +304,26 @@ impl Weather {
                 if unit(mix(h ^ 5)) < 0.35 {
                     continue;
                 }
-                let part = age / life;
+                // Its way curves from the tropics to just past where the
+                // westerlies begin.
                 let reach = width.min(0.5);
-                let latitude = reach * (0.30 + 0.25 * unit(mix(h ^ 1))) + reach * 0.5 * part * part;
-                let longitude = unit(mix(h ^ 2)) * TAU - 5.0 * age / (r * latitude.cos());
+                let (from, to) = (reach * (0.30 + 0.25 * unit(mix(h ^ 1))), 1.1 * reach);
+                let latitude_at = |age: f64| from + (to - from) * (age / life) * (age / life);
+                let way = |age: f64| {
+                    let latitude = latitude_at(age);
+                    direction(
+                        sign * latitude,
+                        unit(mix(h ^ 2)) * TAU - 5.0 * age / (r * latitude.cos()),
+                    )
+                };
+                // There the winds aloft tear it apart.
+                let torn = smooth(0.85 * reach, 1.1 * reach, latitude_at(age));
                 storms.push(Storm {
                     kind: StormKind::Tropical,
-                    center: direction(sign * latitude, longitude),
+                    center: way(age),
                     radius: 250_000.0 + 250_000.0 * unit(mix(h ^ 3)),
-                    strength: smooth(0.0, 0.3, part) * (1.0 - smooth(0.75, 1.0, part)),
+                    strength: tropical_life(age, life, &|then| self.feels(way(then)))
+                        * (1.0 - torn),
                     turn: sign,
                     age,
                     wind: 35.0 + 25.0 * unit(mix(h ^ 4)),
@@ -440,5 +581,130 @@ mod tests {
         // It changes from second to second, but not in leaps.
         let step = (w.gust(up, 500.0, 1.0).0 - w.gust(up, 500.2, 1.0).0).abs();
         assert!(step < 0.08, "{step}");
+    }
+
+    const SEA: fn(f64) -> Feels = |_| Feels::WARM_SEA;
+
+    /// A tropical storm lives on warm sea and dies of what it comes over.
+    #[test]
+    fn a_tropical_storm_lives_on_warm_sea() {
+        let life = 9.0 * DAY;
+        // Over warm sea it grows to a storm in some days and holds.
+        assert!(tropical_life(1.0 * DAY, life, &SEA) < 0.3);
+        assert!(tropical_life(5.0 * DAY, life, &SEA) > 0.9);
+        assert!(tropical_life(8.0 * DAY, life, &SEA) > 0.9);
+        // Come ashore on the fifth day, it has lost more than half a day
+        // later, as was measured, and is nearly gone after three.
+        let ashore = |age: f64| Feels {
+            land: age > 5.0 * DAY,
+            warmth: 28.0,
+            height: 100.0,
+        };
+        let (at, day, three) = (
+            tropical_life(5.0 * DAY, life, &ashore),
+            tropical_life(6.0 * DAY, life, &ashore),
+            tropical_life(8.0 * DAY, life, &ashore),
+        );
+        assert!((0.25 * at..0.5 * at).contains(&day), "{at} then {day}");
+        assert!(three < 0.08 * at, "{three}");
+        // Over heights sooner.
+        let hills = |age: f64| Feels {
+            height: 2000.0,
+            ..ashore(age)
+        };
+        assert!(tropical_life(6.0 * DAY, life, &hills) < 0.6 * day);
+        // Over cool sea it never becomes one, and one that comes over it fades.
+        let cool = |_: f64| Feels {
+            warmth: 22.0,
+            ..Feels::WARM_SEA
+        };
+        assert!(tropical_life(6.0 * DAY, life, &cool) < 0.04);
+        let cools = |age: f64| Feels {
+            warmth: if age > 5.0 * DAY { 20.0 } else { 28.0 },
+            ..Feels::WARM_SEA
+        };
+        assert!(
+            tropical_life(8.0 * DAY, life, &cools) < 0.4 * tropical_life(5.0 * DAY, life, &cools)
+        );
+    }
+
+    /// A frontal storm uses up what it was born of: with nothing but sea
+    /// under it, it is at its height after a day and a half to three and
+    /// gone by the sixth. Land weakens it; it still crosses.
+    #[test]
+    fn a_frontal_storm_uses_itself_up() {
+        let life = 6.0 * DAY;
+        let over = |feels: &dyn Fn(f64) -> Feels| {
+            let all: Vec<f64> = (0..=60)
+                .map(|i| frontal_life(f64::from(i) * 0.1 * DAY, life, feels))
+                .collect();
+            let height = all.iter().copied().fold(0.0, f64::max);
+            let when = all.iter().position(|&s| s == height).unwrap() as f64 * 0.1;
+            (height, when, all[60])
+        };
+        let (height, when, last) = over(&SEA);
+        assert!(height > 0.8, "{height}");
+        assert!((1.5..3.0).contains(&when), "at its height on day {when}");
+        assert!(last < 0.03, "{last}");
+        let land = |_: f64| Feels {
+            land: true,
+            warmth: 0.0,
+            height: 300.0,
+        };
+        let (on_land, _, last) = over(&land);
+        assert!(on_land < 0.7 * height && on_land > 0.15, "{on_land}");
+        assert!(last < 0.03, "{last}");
+        // At its birth it is nothing yet.
+        assert_eq!(frontal_life(0.0, life, &SEA), 0.0);
+    }
+
+    /// Told what lies under it, the weather has fewer storms over land,
+    /// and the same moment still gives the same storms.
+    #[test]
+    fn storms_feel_what_lies_under_them() {
+        let sea = earth(86_164.0);
+        let land = earth(86_164.0).over(Under::new(48, 24, &|_| Feels {
+            land: true,
+            warmth: 0.0,
+            height: 500.0,
+        }));
+        let (mut over_sea, mut over_land) = (0.0, 0.0);
+        for day in 0..40 {
+            let clock = f64::from(day) * DAY;
+            let (a, b) = (sea.storms(clock), land.storms(clock));
+            assert_eq!(b.len(), land.storms(clock).len());
+            for (s, t) in a.iter().zip(&b) {
+                // Its way is the same; only how it stands differs.
+                assert_eq!(s.center, t.center);
+                assert_eq!(
+                    t.strength,
+                    land.storms(clock)
+                        .iter()
+                        .find(|u| u.center == t.center)
+                        .unwrap()
+                        .strength
+                );
+                over_sea += s.strength;
+                over_land += t.strength;
+            }
+        }
+        assert!(over_land < 0.6 * over_sea, "{over_land} against {over_sea}");
+    }
+
+    /// The map under the weather gives back what was put in.
+    #[test]
+    fn the_map_under_the_weather() {
+        let under = Under::new(72, 36, &|up| Feels {
+            land: up.y > 0.0,
+            warmth: (up.x * 10.0) as f32,
+            height: (up.z * 10.0) as f32,
+        });
+        for (latitude, longitude) in [(0.7, 1.0), (-0.7, 4.0), (0.1, 6.2), (-1.5, 0.0)] {
+            let up = direction(latitude, longitude);
+            let feels = under.at(up);
+            assert_eq!(feels.land, latitude > 0.0);
+            assert!((f64::from(feels.warmth) - up.x * 10.0).abs() < 1.5);
+            assert!((f64::from(feels.height) - up.z * 10.0).abs() < 1.5);
+        }
     }
 }

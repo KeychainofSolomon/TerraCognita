@@ -2,6 +2,34 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Storms that end for a cause (planned 25 December 2026, on `volcanism`)
+
+The owner, of the ledger of what falls: "continue work then". This is its second entry (game plan, 11.3b (2)), and the first step of storms as things with a life (11.3a (1)).
+
+**What was found on looking.** `Weather::storms` gives every frontal storm six days and every tropical one nine, rising and fading by its age alone, whatever lies under it. The weather knows the planet's size, turn and seed, and nothing of its land and sea.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **What lies under the weather** (`Under`): a coarse map of land or sea, the sea's warmth, the land's height. Built once from the planet by the app and given to the weather (`Weather::over`). Without one, all is warm sea, as for the tests of old | `worldgen/src/weather.rs`, `app/src/planet.rs` |
+| 2 | **A tropical storm lives on warm sea**: it grows over water above some 26 degrees, fades over cooler water, and over land loses its strength within about a day, faster over heights. Where its way takes it out of the tropics into the westerlies it is torn apart: its way is drawn out a little so that every one gets there | `weather.rs` |
+| 3 | **A frontal storm lives on a stock**: the contrast of warm and cold air that it was born of. It grows by using it, is at its height after some two days, and dies when it is used up. Sea feeds it a little; land and heights drag on it | `weather.rs` |
+| 4 | Both are worked out from the storm's birth along its way, each time anew: any moment can still be asked for without the ones before | `weather.rs` |
+
+**Stand-ins, named.** A storm is still born by a timetable (a place in its belt every so many days); only its end has a cause. Its way does not bend round land or heights. The fallen rain goes nowhere yet.
+
+**Done when:** the lint check, the tests (new: over warm sea a tropical storm grows and holds; over land it has lost more than half in a day; over cold sea it never becomes one; a frontal storm is at its height after one and a half to three days and gone by six, with no land at all; land weakens it; the same moment gives the same storms) and the self-test pass; the weather is drawn from far above and looked at.
+
+### As made, and what was checked
+
+Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal_life` in `weather.rs`; `under_the_weather` in the app. A new world made in the running engine now gets a weather of its own seed and its own ground (before, it kept the first world's).
+
+- **A fault found and mended before it left:** the map under the weather had east and west swapped. The first test of it could not tell, and was made to.
+- The lint check as the automatic build runs it: clean. World tests: 207 and 5 passed. App tests, a graphics card required: all passed. Self-test: finished.
+- New tests, all passing: over warm sea a tropical storm is a storm by the fifth day and holds; come ashore it stands at a quarter to a half a day later and is nearly gone after three, sooner over heights; over sea of 22 degrees it never becomes one; a frontal storm over nothing but sea is at its height between a day and a half and three days and gone by the sixth; over land it reaches less than seven tenths of that; told that all is land, the weather's storms are less than six tenths as strong, on the same ways; the same moment gives the same storms.
+- **Measured:** asking for all storms costs 29 millionths of a second. On the default world, through 120 days: storms whose middle is over sea stand at 0.32 on average, over land at 0.21; some six at a time stand above 0.3.
+- Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
+- **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
+
 ## What becomes of what falls: ash first (planned 25 December 2026, on `volcanism`)
 
 The owner: "weather persistence should be calculated for the different weather types. obviously rain cant last forever, but neither should ashfall just randomly go away. set conditions for them to go away, keep note of wind factor, force factor (like shockwave, volcanism might already have a system for this) competing rain factors. this matters for geological layering too in the long run i think. nothing just 'goes' nowhere."

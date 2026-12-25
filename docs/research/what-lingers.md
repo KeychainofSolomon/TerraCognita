@@ -41,6 +41,19 @@ They compete: what one has taken the others cannot. What is lost is shared out b
 
 Washed: to the streams, and by them to the lowland and the sea. Blown: downwind. Grown over: a layer in the ground. The first two are named and not yet followed; the third is kept as a number.
 
+## Storms
+
+Read today:
+
+- A tropical storm over land weakens by a rule that has been fitted many times: its wind falls off with time since it came ashore, towards a low remainder (Kaplan and DeMaria, 1995, and those after them). How fast depends on the storm, the sea's warmth by the shore, and the land: its cover, its wetness, its heights.
+- In the late 1960s a usual hurricane lost some three quarters of its strength in the first day over land; of late, with warmer seas, about half (a study of fifty years of landfalls).
+- A frontal storm lives on the contrast of warm and cold air: that stock is turned into wind, and when it is used up the storm decays. It usually ends after the cold air has caught up with the warm and lifted it from the ground, so that cold air lies on both sides.
+- It can be at its strongest within 36 to 48 hours of forming; the whole life runs from several days to over a week; in one count of a stretch of the Atlantic side of North America, 99 in 100 lasted less than eight days.
+
+General knowledge, not checked today: a tropical storm needs sea of some 26 to 27 degrees; it is torn apart by the winds aloft when it leaves the tropics.
+
+Reckoned here: every number in `tropical_life` and `frontal_life`. They are set so that the tests hold what was read: more than half lost in a day over land; the height after a day and a half to three; gone by the sixth day.
+
 ## Not looked into yet
 
-How long rain, snow and wet ground last; what ends a storm; what a blast's wave does to cloud and ash.
+How long rain, snow and wet ground last; what a blast's wave does to cloud and ash; what makes a storm be born where it is.

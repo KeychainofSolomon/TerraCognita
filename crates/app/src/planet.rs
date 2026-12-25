@@ -191,6 +191,21 @@ fn sea_warmth(planet: &Planet) -> (u32, u32, Vec<u8>, [f32; 2]) {
     (wide, high, all, [sea::heat::LOWEST, sea::heat::HIGHEST])
 }
 
+/// What lies under the weather of a planet, as its storms feel it: land or
+/// sea, the sea's warmth, the land's height. Storms live and die by it.
+fn under_the_weather(planet: &Planet) -> weather::Under {
+    let warmth = sea::heat::Table::of(planet);
+    weather::Under::new(96, 48, &|up| {
+        // Broadly: a storm does not feel a single peak.
+        let height = planet.height(up, 20_000.0).value;
+        weather::Feels {
+            land: height > 0.0,
+            warmth: warmth.at(up),
+            height: height.max(0.0) as f32,
+        }
+    })
+}
+
 /// What lives in the sea and the ground it lives on, for drawing.
 fn sea_shapes(planet: &Planet) -> SeaShapes {
     let mut shapes = SeaShapes {
@@ -373,7 +388,8 @@ impl PlanetWorld {
             seed: planet.seed,
             day: heavens.settings.day,
             radius: planet.radius,
-        });
+        })
+        .over(under_the_weather(&planet));
         let sky = heavens.at(0.0);
         let sun = sky.sun;
         Self {
@@ -743,6 +759,12 @@ impl PlanetWorld {
         self.waves = WaveField::new(seed, self.gravity);
         self.swimming.take();
         self.ash_kept.set(None);
+        // The weather is this planet's: its seed, and what lies under it.
+        self.weather = Weather::new(weather::Settings {
+            seed,
+            ..self.weather.settings
+        })
+        .over(under_the_weather(&self.planet));
         self.sea_warmth_due = true;
         self.streamer = Streamer::new(self.planet.clone(), self.settings);
         for (_, slot) in self.slots.drain() {
