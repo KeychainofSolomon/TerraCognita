@@ -131,6 +131,8 @@ This is a framework of what a body *does*, not of its parts, which is exactly wh
 
 In the lab, only what goes one end first has a speed (a body with a front, or legs). Its strength is its wind element times its bulk. What is fast runs down more prey and is taken less often.
 
-Measured, three seas after 800 million years: the bodies that move are 1.4 to 1.6 times as long as wide, their hind ends 0.67 to 0.76 blunt; those that do not move are half as long as wide, hind ends 0.81 to 0.89. So movers are longer and more tapered than the rest, but far from a spindle, and it is not known how much of that the new reckoning did: no run without it was made to compare.
+Measured, three seas after 800 million years: the bodies that move are 1.4 to 1.6 times as long as wide, their hind ends 0.67 to 0.76 blunt; those that do not move are half as long as wide, hind ends 0.81 to 0.89. So movers are longer and more tapered than the rest, but far from a spindle, and far from a spindle.
+
+The same three seas with the reward for speed switched off (every body counted as middling fast): the bodies that move are 1.0 times as long as wide, which is the least a lying body may be, and their hind ends 0.70 to 0.75 blunt. So the reckoning does lengthen what moves, by about half; it does not taper the hind end, which is as blunt with it as without.
 
 Not built: a trunk that bends or runs a wave along itself; a stiff rod; a tail or fins that drive; any cost of going fast beyond what the wind element already costs; speed for bells; speed on land. Nothing was tuned to make spindles appear.
