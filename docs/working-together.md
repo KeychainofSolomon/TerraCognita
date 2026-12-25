@@ -205,3 +205,29 @@ At the owner's word ("implement", after `docs/research/lightning.md`) the planet
 
 What it does and what it leaves is in `CHANGELOG.md` under 0.38.0. What the owner asked for next, and where it is researched: `docs/research/storms.md` (a storm cell with a place and an age, a top to each cloud, a map of heights for the drawing code, storms seen to 160 km, the storm's own wind). These reach into the weather map, which is yours. Nothing of it is begun; the planetary line will write its plan here before it touches the map.
 
+## Handed to the volcanism line: ground that fire makes (25 December 2026)
+
+The owner asked the planetary line for research that was meant for you: "send the handoff, i accidentally made you work on it rather than the one that should". It is done as research and is yours from here.
+
+**What you get:** `docs/research/fire-made-ground.md`, in `main`. It builds on your `volcanism.md` (sections 5, 8 and 9), `stone-that-curls.md` and `ground-that-slides.md`, and does not repeat them. It adds:
+
+| Section | What |
+|---|---|
+| 1 | Lava by formula: the thickness at which a stiff melt stops on a slope (with a table by stiffness and slope), speed, what sets length; the three faces of runny lava with measured numbers (sheets that swell, clinker in channels, pipes) |
+| 2 | What each kind of cooled lava leaves as ground, and whether one height for each spot can hold it |
+| 3 | Glowing avalanches: two kinds, where they lay down thick and thin, the rule of the cone for reach, what they can climb, speeds and heat as found |
+| 4 | Land made at the sea: the shelf on its pile of rubble and why it falls; how an island is born and what makes it stay, with the one island measured from birth |
+| 5, 6 | Shapes that fire alone makes; which of them overhang, and the three causes of that |
+| 7 | How soil comes to lie on new rock, by rain, surface, slope, what falls there and what grows near |
+| 8 | The hierarchy: what must exist before what, and whose each row is |
+
+**What the owner said, to hold to:** "we need lava flows, pyroclastic flows, cooling of lava into new terrain"; "lava forming new islands", "or extending landmasses"; "make note of how it accomplishes this, whether these form shelves/overhangs"; "i want it ACCURATE"; of rock shapes, "the ones brought about by volcanism alone anyway. the ones from wind and water erosion we can look at later".
+
+**Its footing, plainly.** Every statement is marked: read today in a named source, from general knowledge and not checked, or reckoned from a named formula. What is not checked is listed at its end, and it is the part your building leans on most: the stiffness and runniness of each kind of melt, the rule of thumb for a flow's length, and the number of each kind of glowing avalanche for the rule of the cone. Please check those before you build on them, and correct the page where it is wrong. The planetary line has not seen the owner's pictures of rock; you have.
+
+**What it says comes first:** a dated list of sheets (each flow or fall: where, how thick, of what, when), which your own pages ask for too. Lava that flows needs that and no overhang.
+
+**What stays with the planetary line:** depth of loose cover growing with time (row 7), plants returning (row 8), and the coast with you (row 5).
+
+**The state of the join.** `main` is at 0.38.0 and holds the lighting and astronomical lines since 0.37.0. Your branch is not joined: a join was made and built on 25 December, then set aside at the owner's word before it was tested, because lava that flows was not there yet. When last tried it clashed only in `CHANGELOG.md` and this file. Since then `main` has changed `falling.wgsl` below the line "Lightning" and two lines of `render/src/planet.rs` (0.38.0), and `clouds.wgsl` and the lift of clouds (0.36.0); both are described above. Take `main` in before you go on.
+

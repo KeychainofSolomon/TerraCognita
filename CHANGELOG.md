@@ -8,6 +8,8 @@ The owner: "first join this shit in ok". Taken to mean `volcanism`, the branch o
 
 Done when: it builds; the world's tests, the app's tests and the self-test pass on fresh logs; a picture of a volcano has been looked at. `GENERATOR_VERSION` goes from 6 to 7 with it: the same seed gives another world.
 
+**Set aside the same hour, not done.** The join was made in the working copy and built, and then the owner said "huh wait": lava that flows and the rework of clouds are not there yet. Nothing of it was tested or pushed, and it was undone. One fault came of it: a lock file written for 0.39.0 went out with the next commit of research and the automatic build of that commit failed; it was put back in the commit after. `main` is at 0.38.0. The branch is joined when the owner says so.
+
 ## Lightning that follows its causes (planned 25 December 2026, for 0.38.0)
 
 The owner asked for research into lightning (`docs/research/lightning.md`) and then: "implement". The files are the astronomical line's; its window is at work on volcanism, and what is touched is kept to the part of `falling.wgsl` below "Lightning", which that branch has not changed.
