@@ -52,9 +52,7 @@ const SHEETS = array<Sheet, 3>(
     Sheet(8800.0, 21000.0, 0.42, 3.2),
 );
 
-// Metres: above this there is no weather. A stand-in, until a world's own
-// gravity and warmth say where its weather ends.
-const WEATHER_TOP = 12000.0;
+// Where the weather ends is the world's own: `world_weather_top()` in gravity.wgsl.
 
 // Height of a sheet above the sea, as seen by an eye at height `eye`. Cloud
 // forms at a height above the ground, not above the sea: over a plateau the
@@ -64,8 +62,11 @@ const WEATHER_TOP = 12000.0;
 // `WeatherView::lift`, handed over in `g.sun_counts.w`); from far above no one
 // place counts, and none is taken.
 fn sheet_height(base: f32, eye: f32) -> f32 {
-    let lift = min(g.sun_counts.w, WEATHER_TOP * 0.75) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
-    return base + lift * (1.0 - base / WEATHER_TOP);
+    // The sheets' own heights are Earth's; on another world they stand as
+    // much higher or lower as all its air does.
+    let own = base * world_reach();
+    let lift = min(g.sun_counts.w, world_weather_top() * 0.75) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
+    return own + lift * (1.0 - own / world_weather_top());
 }
 
 // Lumps in lumps, about 0.5 on average. What is smaller than `foot`, the size

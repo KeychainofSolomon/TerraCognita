@@ -11,7 +11,7 @@
 
 use crate::field::Field;
 use crate::noise::gradient;
-use crate::plates::{Meeting, Plates, tallest};
+use crate::plates::{Meeting, Plates};
 use crate::seed::{Subsystem, derive, mix};
 use glam::DVec3;
 use std::f64::consts::PI;
@@ -799,8 +799,8 @@ impl Mount {
 
     /// The mountain it has built by a time, if it has built one worth the
     /// name. Its form follows from how it erupts.
-    pub fn shape(&self, when: f64, gravity: f64) -> Option<Shape> {
-        let rise = self.rise(when, gravity);
+    pub fn shape(&self, when: f64, pull: crate::gravity::Pull) -> Option<Shape> {
+        let rise = self.rise(when, pull);
         if rise < 40.0 {
             return None;
         }
@@ -879,9 +879,9 @@ impl Mount {
 
     /// Metres from its foot to its top at a time: the rock it has piled up,
     /// lying as a cone at its slope, and never higher than rock can stand.
-    pub fn rise(&self, when: f64, gravity: f64) -> f64 {
+    pub fn rise(&self, when: f64, pull: crate::gravity::Pull) -> f64 {
         let rock = self.taken_in(when) * self.builds() * 1.0e9;
-        libm::cbrt(3.0 * rock * self.slope * self.slope / PI).min(tallest(gravity))
+        libm::cbrt(3.0 * rock * self.slope * self.slope / PI).min(pull.tallest())
     }
 }
 
@@ -1023,12 +1023,16 @@ impl Volcanoes {
             };
             mounts.push(mount);
         }
-        Self::of(mounts, radius, plates.settings.gravity)
+        Self::of(
+            mounts,
+            radius,
+            crate::gravity::Pull(plates.settings.gravity),
+        )
     }
 
     /// From the volcanoes themselves, on a world of a size and a pull.
-    pub fn of(mounts: Vec<Mount>, radius: f64, gravity: f64) -> Self {
-        let shapes: Vec<Option<Shape>> = mounts.iter().map(|m| m.shape(0.0, gravity)).collect();
+    pub fn of(mounts: Vec<Mount>, radius: f64, pull: crate::gravity::Pull) -> Self {
+        let shapes: Vec<Option<Shape>> = mounts.iter().map(|m| m.shape(0.0, pull)).collect();
         let mut cells = vec![Vec::new(); CELLS.0 * CELLS.1];
         for (which, (m, shape)) in mounts.iter().zip(&shapes).enumerate() {
             let Some(shape) = shape else { continue };
@@ -1330,7 +1334,7 @@ mod tests {
             seed,
             radius: 6_371_000.0,
             count: None,
-            gravity: 9.81,
+            gravity: crate::gravity::EARTH,
             ocean: 0.6,
             hot_spots: 8,
         })
@@ -1411,15 +1415,15 @@ mod tests {
             let plates = world(seed);
             let all = Volcanoes::new(&plates);
             for m in &all.mounts {
-                let top = m.rise(m.dies, 9.81);
-                assert!(top <= tallest(9.81), "{top} m");
+                let top = m.rise(m.dies, crate::gravity::Pull::EARTH);
+                assert!(top <= crate::gravity::Pull::EARTH.tallest(), "{top} m");
                 assert!(top > 0.0);
             }
             // A hot spot's volcano ends as high as the land shows it.
             for (m, spot) in all.mounts.iter().zip(&plates.hot_spots) {
                 assert_eq!(m.source, Source::HotSpot);
                 let built = plates.volcano(spot, plates.at(spot.at).plate);
-                let top = m.rise(m.dies, 9.81);
+                let top = m.rise(m.dies, crate::gravity::Pull::EARTH);
                 assert!(
                     (top - built.rise).abs() < 0.02 * built.rise,
                     "{top} against {}",
@@ -1429,7 +1433,10 @@ mod tests {
         }
         // And on a heavy world a great supply still stops at the limit.
         let giant = lone(1.0, 10.0, 0.001, (-1.0e8, 1.0));
-        assert_eq!(giant.rise(0.0, 25.0), tallest(25.0));
+        assert_eq!(
+            giant.rise(0.0, crate::gravity::Pull(25.0)),
+            crate::gravity::Pull(25.0).tallest()
+        );
     }
 
     /// The second safeguard: a volcano cannot go off twice in a breath.
@@ -1667,7 +1674,7 @@ mod tests {
         m.at = DVec3::Y;
         let e = m.next(0.0).unwrap();
         let radius = 6_371_000.0;
-        let all = Volcanoes::of(vec![m], radius, 9.81);
+        let all = Volcanoes::of(vec![m], radius, crate::gravity::Pull::EARTH);
         let during = e.when + 0.5 * e.lasts();
         let wind = DVec3::X * 10.0;
         let at = |east_km: f64, north_km: f64, when: f64| {

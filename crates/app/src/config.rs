@@ -349,8 +349,9 @@ impl Config {
             tilt: self.time.tilt.to_radians(),
             planet_radius: self.planet.radius,
             gravity: self.planet.gravity,
-            // A sun like ours, at the distance of ours.
-            sun_distance: 1.496e11,
+            // A sun like ours. How far off it stands follows from the year:
+            // the two are one fact.
+            sun_distance: tc_worldgen::gravity::orbit(1.989e30, self.time.year_days * 86_400.0),
             sun_radius: 6.957e8,
             sun_mass: 1.989e30,
             tide_strength: self.tides.strength,

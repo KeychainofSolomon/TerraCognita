@@ -124,10 +124,12 @@ impl Planet {
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
         if let Some(volcanoes) = planet.volcanoes.clone() {
-            let flows =
-                crate::flows::Flows::build(&volcanoes, radius, gravity, |direction, spacing| {
-                    planet.height(direction, spacing)
-                });
+            let flows = crate::flows::Flows::build(
+                &volcanoes,
+                radius,
+                planet.pull(),
+                |direction, spacing| planet.height(direction, spacing),
+            );
             planet.flows = Some(Arc::new(flows));
         }
         planet.sea = sea;
@@ -153,7 +155,7 @@ impl Planet {
     pub fn rock(&self, direction: DVec3) -> [f32; 3] {
         // A flow is its volcano's rock, as fresh as it is young.
         if let Some((flow, share)) = self.flows.as_ref().and_then(|f| f.rock(direction)) {
-            let fresh = (1.0 - libm::log10((-flow.when).max(1.0)) / 4.5).clamp(0.2, 1.0);
+            let fresh = (1.0 - libm::log10((-flow.when).max(1.0)) / 5.5).clamp(0.2, 1.0);
             let silica = ((flow.silica - 45.0) / 30.0).clamp(0.0, 1.0);
             let under = self
                 .volcanoes
@@ -366,7 +368,7 @@ mod tests {
     fn earth() -> Planet {
         static EARTH: std::sync::OnceLock<Planet> = std::sync::OnceLock::new();
         EARTH
-            .get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, 9.81))
+            .get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH))
             .clone()
     }
 
@@ -452,7 +454,7 @@ mod tests {
     fn worlds_have_land_sea_and_mountains() {
         let mut shares = Vec::new();
         for seed in 0..6 {
-            let planet = Planet::new(seed, 6_371_000.0, 0.0, 9.81);
+            let planet = Planet::new(seed, 6_371_000.0, 0.0, crate::gravity::EARTH);
             let h: Vec<f64> = directions(4000)
                 .map(|d| planet.height(d, 20_000.0).value)
                 .collect();

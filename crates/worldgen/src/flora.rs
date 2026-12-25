@@ -4177,6 +4177,7 @@ impl Site<'_> {
 pub fn stand(
     seed: u64,
     radius: f64,
+    pull: crate::gravity::Pull,
     id: PatchId,
     center: DVec3,
     points: &[SurfacePoint],
@@ -4203,7 +4204,7 @@ pub fn stand(
             let slope = 1.0 - facing.normalize_or(up).dot(up).clamp(0.0, 1.0);
             let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
             let climate = crate::biome::Climate {
-                warmth: p.climate[0] - p.height.max(0.0) * 0.0065,
+                warmth: p.climate[0] - p.height.max(0.0) * pull.cools() as f32,
                 rain: p.climate[1],
                 strange: p.climate[2],
                 crystal: p.climate[3],
@@ -4646,7 +4647,14 @@ mod tests {
             let patch = PatchData::generate(&planet, id);
             let whole = started.elapsed();
             let started = std::time::Instant::now();
-            let again = stand(planet.seed, planet.radius, id, patch.center, &patch.points);
+            let again = stand(
+                planet.seed,
+                planet.radius,
+                planet.pull(),
+                id,
+                patch.center,
+                &patch.points,
+            );
             if id == near {
                 println!(
                     "a patch 16 cells wide took {:.1} ms, of which its {} plants {:.1} ms",
@@ -4738,7 +4746,7 @@ mod tests {
             if !(3.0..600.0).contains(&height) {
                 continue;
             }
-            let c = crate::biome::climate(d.as_vec3(), height);
+            let c = crate::biome::climate(d.as_vec3(), height, planet.pull());
             let amounts = ground::amounts(c, height, 0.0);
             let trees: f32 = LAYERS
                 .iter()
@@ -4808,7 +4816,7 @@ mod tests {
     fn forest(d: DVec3) -> (Planet, DVec3) {
         static EARTH: std::sync::OnceLock<Planet> = std::sync::OnceLock::new();
         let planet = EARTH
-            .get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, 9.81))
+            .get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH))
             .clone();
         (planet, d.normalize())
     }
@@ -4822,7 +4830,14 @@ mod tests {
         let patch = PatchData::generate(&planet, id);
         let whole = began.elapsed().as_secs_f64() * 1000.0;
         let began = std::time::Instant::now();
-        let again = stand(planet.seed, planet.radius, id, patch.center, &patch.points);
+        let again = stand(
+            planet.seed,
+            planet.radius,
+            planet.pull(),
+            id,
+            patch.center,
+            &patch.points,
+        );
         let plants = began.elapsed().as_secs_f64() * 1000.0;
         assert_eq!(again, patch.plants);
         println!("making the patch took {whole:.1} ms, of which its plants {plants:.2} ms");

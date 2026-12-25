@@ -25,7 +25,7 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
         }
         Err(e) => panic!("{e}"),
     };
-    let planet = Planet::new(1, tc_coords::EARTH_RADIUS, 0.0, 9.81);
+    let planet = Planet::new(1, tc_coords::EARTH_RADIUS, 0.0, tc_worldgen::gravity::EARTH);
     let settings = Settings {
         max_level: 16,
         quality: 3.5,

@@ -94,6 +94,25 @@ Written before building. The owner agreed on 25 December 2026 that two faults of
 
 Done when: the tests and the self-test pass; the time to make the world and the cost of one height have been measured again; a runny volcano has been looked at from above and its flows can be told from its flank.
 
+**Result.** Built as planned, then widened by what the owner asked as he looked on, in order:
+
+- "fix plant growth on flows, that shouldn't happen the way it is, look into it", and "some plants can grow on rock". Plants now come back to a flow by its age, the rain there and their own size (`Planet::takes_root`, applied in `patch.rs` to what `flora::stand` gives): nothing in the first year; small plants in cracks, thinly, from early on; a wood in under 150 years where it is wet, and not in thousands where it is dry; sooner on rough broken lava than on glass. By what is found on real lava (`fire-made-ground.md`, section 7). For the plant line: this thins plants after they are placed, by height alone, since kinds do not yet say which of them root on rock; that would be the better rule.
+- "take main in", and "the gravity system is in, you need to be able to plug it in ok?". Main 0.39.0 is taken in. Flows and volcanoes ask the world for its pull and carry none: `flows::size`, `Flows::build`, `Mount::shape`, `Mount::rise` and `Volcanoes::of` take a `Pull`; the rule for lava is `Pull::lava_lies` in `gravity.rs` (thickness in inverse proportion to the pull, with what it leaves out), listed for the tool and tested on Earth and Mars. No number for Earth's pull is left in this line's files; the four tests that guard the system pass.
+- "why only in these threads? are there no other ways lava flows? is this accurate?", "scientific accuracy #1", and of pools, "five too". It was not accurate: threads were the only way. Now, by what is measured on Hawaii, runny lava fed faster than 8 cubic metres a second lies as **ribbons** and fed slower as **sheets** (broad lobes, three times as long as wide, nearly twice as thick). Ribbons **fan out** towards their end and widen on gentle ground. A volcano of runny melt opens along **one crack** through its top, far down its flanks, the same crack each time. Lava that comes to level ground or a rise it cannot pass stands as a **pool**, thicker than what ran. No arm is thinner across than 25 times its thickness. Runny flows are 8 times as long as wide before they part, where they were 14.
+
+Measured on the world of seed 1 with twelve eruptions' flows, before sheets and pools: 11,374 arms; the world made in 7.3 s where it was 4.4; one height anywhere 2.05 millionths of a second, on a flank with flows 6.15. Tests: seven in `flows.rs` (the new ones: `fed_slowly_runny_lava_lies_as_a_sheet_and_fed_fast_as_ribbons`, `on_level_ground_lava_stands_as_a_pool`), `new_rock_is_taken_by_the_small_first_and_sooner_where_it_is_wet`. The world's version is 9.
+
+Seen: a volcano of runny melt in green country with broad dark bands of lava down its flanks, the flank between them green; from the ground on a flow 32 years old, a field of rough dark rubble with single ferns and tufts on it.
+
+Not right, and not checked:
+
+- Not counted or timed again after sheets, pools and the wider flows.
+- No picture was taken of a sheet, of a fan at a ribbon's end, or of a pool: that they are there rests on their tests.
+- **No lava is molten.** Every flow is cold rock from a past eruption. Glowing, moving lava comes with the second half of this tier.
+- A pool's top follows the ground at its own thickness; a true pool's top is level whatever lies under it.
+- A young flow in dry country still reads brown, not black.
+- `cargo clippy` fails on `strand.rs` as it stands in main (parentheses in four test lines), which is not this line's file.
+
 ## A plume with a skin, a cap of true width, and night under it
 
 By the window that has the astronomical line and volcanism. No version is
@@ -498,6 +517,44 @@ a tenfold chamber erupts a tenth as often.
 **For the planetary line:** `Volcanoes::great(from, to, least)` gives the
 dated list asked for. `Strike` in `descent/evolve.rs` has no eruption yet;
 that file is yours.
+## Gravity as one system (planned 25 December 2026, for 0.39.0)
+
+The owner, told which parts of the engine follow the world's gravity and which assume Earth's: "bring it all in line with the actual gravity please"; "gravity should be UNIVERSAL planetside. hear?"; "on the main world, gravity should answer 1 system"; "it should not NEED wiring"; "likewise, gravity on the moon should answer its specific gravity conditions. anything requiring gravity on the moons should heed their gravitational conditions".
+
+| # | What | Where |
+|---|---|---|
+| 1 | One number: the pull of the world below, which a planet and a moon each carry (`Planet::gravity`, as now). Nothing else holds one | `terrain.rs`, unchanged |
+| 2 | One book of rules, `gravity.rs`: `Pull`, with what follows from it: how air cools with height, how high air and weather reach, how fast things fall through air, how tall a mountain stands, the speed of a leap. `Planet::pull()` hands it out | new `gravity.rs` |
+| 3 | The drawing code gets the same pull, once (`g.body.w`), and its own page of the same rules, `gravity.wgsl` | `render/src/planet.rs`, new `gravity.wgsl` |
+| 4 | Switched over: cooling with height in `biome::climate` (which now asks for the pull), in the plants of a patch, in the ground's colours and in lightning's ice; the top of the weather and the heights of the cloud sheets; the speed of rain and snow; the thinness of wave crests; the air's depth and amount; the land lab, which runs at the world's pull; the leap; `plates::tallest` | as named |
+| 5 | A test that reads the source and fails if Earth's pull or its cooling is written as a number anywhere but in the two pages of rules | `gravity.rs` |
+
+At Earth's pull every rule gives the number it gave before, so the world of the default settings does not change. A moon stood on is a world below with a pull of its own, so it follows without anything more.
+
+Not in it: what is not built cannot follow anything (lava, slides, wear by water, animals on land). The rule for the cooling of wet air by gravity is the dry one, taken to hold for the wet.
+
+Done when: the tests and the self-test pass on fresh logs; the rules are checked by number at other pulls; a heavy and a light world have each been drawn without fault.
+
+**Added while building, at the owner's words.**
+
+- "i meant the other way around too", "do they influence gravity?", and then, of leaving the walker out because the difference is small: "explain why it shouldnt affect the walker". It should: an exception is an exception. `Pull::felt` gives the pull at a spot at a moment, with what the moons and the sun take or add (the stretching that raises the tide); the walker falls by it (`PlanetWorld::pull_at`). Reckoned for this world's four moons and sun in line: 1.3 millionths, a tenth of a gram on 80 kg; our own moon takes a ninth of a millionth on Earth.
+- The year was a setting beside the sun's mass and distance: two numbers for one fact. Now the year is set and the distance follows by Kepler's law (`gravity::orbit`); the sun stands 0.006% further off than the round figure that was written in.
+- One constant of gravitation, in `gravity.rs`; `heavens.rs` takes it from there.
+- "you should create a tool that makes it easy for other[s] to plug future systems into the gravitational lattice": `docs/gravity.md` (the rule, where things are, five steps to join a system, how things go with the pull); a tool that prints every rule for any pull (`cargo run --release -p tc-worldgen --example pull`); `Pull::told`, the list it prints; and two more guards: the two pages of rules must agree number for number, and a new file may not take gravity as a bare number.
+
+**Result (0.39.0).** Built as planned and as added. The world's tests (105, eight of them new, in `gravity.rs` and the land lab), the app's tests and the self-test pass on fresh logs; the stored checksum of the default world is unchanged, as it had to be. The self-test, which also goes to a moon and back, was run as well on a world of Mars's pull (3.72) and one of twice Earth's (19.62): both finished without fault. The world of Mars's pull was drawn from seven places and two pictures looked at: from the ground the sky and clouds are sound; from orbit the rim of air is visibly deeper.
+
+A fault on the way: the drawing code's rules were first named `pull()`, `falls()` and so on, and clashed with names already used inside its functions; it would not start on a moon. They are named `world_...` now. The test of the planet did not catch it, the test of the moon did.
+
+Not checked, and what it does not do:
+
+- The heavy world was run, not looked at. No picture was taken on a moon after the change.
+- Whether lightning, rain and clouds look right at another pull: the rules are checked by number only.
+- The land lab now runs at the world's pull, but no land was grown at another pull to see what evolves there.
+- `waves.rs`, `strand.rs`, `plates.rs` and the walker still take the pull as a bare number handed to them from the world; they are named in the guard as the pages from before the rule. Their sums are right; their form is the old one.
+- While standing on a moon, `felt` has no bodies: the planet's pull on the one who stands there is missing.
+- Everything listed as owed in `docs/game-plan.md`, 11.2a.
+
 ## The volcanism branch joined into main (planned 25 December 2026, for 0.39.0)
 
 The owner: "first join this shit in ok". Taken to mean `volcanism`, the branch of the astronomical line's window that is not in `main` and that the next steps on storms would otherwise write across. A trial join clashes in `CHANGELOG.md` and `docs/working-together.md` only. `ocean` clashes in five files of code and is not part of this.

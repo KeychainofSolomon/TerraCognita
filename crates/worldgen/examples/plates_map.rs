@@ -11,7 +11,10 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let seed = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
     let file = args.get(2).cloned().unwrap_or_else(|| "plates.ppm".into());
-    let gravity = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(9.81);
+    let gravity = args
+        .get(3)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(tc_worldgen::gravity::EARTH);
     let world = Plates::new(Settings {
         seed,
         radius: 6_371_000.0,

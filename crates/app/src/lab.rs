@@ -21,6 +21,8 @@ const SLOTS: usize = 10;
 
 pub struct Lab {
     land: Land,
+    /// The pull of the world this lab belongs to: its life grows under it.
+    pull: tc_worldgen::gravity::Pull,
     seed: u64,
     seed_text: String,
     running: bool,
@@ -40,19 +42,21 @@ pub struct Lab {
     open: bool,
 }
 
-impl Default for Lab {
-    fn default() -> Self {
+impl Lab {
+    /// The lab of a world with the given pull.
+    pub fn under(pull: tc_worldgen::gravity::Pull) -> Self {
         // For checking the window without a hand on the mouse: `TC_LAB` is
         // a number of steps to run before the first frame, with the window
         // open.
         let ahead: Option<u32> = std::env::var("TC_LAB").ok().and_then(|v| v.parse().ok());
-        let mut land = Land::new(1);
+        let mut land = Land::under(1, pull);
         for _ in 0..ahead.unwrap_or(0) {
             land.step();
         }
         Self {
             open: ahead.is_some(),
             land,
+            pull,
             seed: 1,
             seed_text: "1".into(),
             running: false,
@@ -267,7 +271,7 @@ impl Lab {
             ui.add(egui::TextEdit::singleline(&mut self.seed_text).desired_width(50.0));
             if ui.button("Start again").clicked() {
                 self.seed = self.seed_text.trim().parse().unwrap_or(1);
-                self.land = Land::new(self.seed);
+                self.land = Land::under(self.seed, self.pull);
                 self.shapes.clear();
                 self.own_leaves.clear();
                 self.known = Known::default();

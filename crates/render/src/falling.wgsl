@@ -5,7 +5,7 @@
 // warm it is at the camera. The same rain is told at three distances: single
 // drops near the eye, a grey curtain further off, and wet ground below.
 
-const RAIN_FALLS = 9.0;  // m/s
+const RAIN_FALLS = 9.0;  // m/s, on Earth: see `world_falls` in gravity.wgsl
 const SNOW_FALLS = 1.3;
 const RAIN_CLOUD = 3000.0; // rain falls from about this height
 const ASH_FALLS = 0.9;
@@ -496,7 +496,7 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     let ashen = fract(more.z * 7.13) < ash / (ash + falls + 1.0e-5);
     let snow = select(step(more.y, snowy()), 1.0, ashen);
     let box = select(16.0, 64.0, i % 5u > 2u);
-    let speed = select(mix(RAIN_FALLS, SNOW_FALLS, snow), ASH_FALLS, ashen) * (0.8 + 0.4 * more.z);
+    let speed = world_falls(select(mix(RAIN_FALLS, SNOW_FALLS, snow), ASH_FALLS, ashen)) * (0.8 + 0.4 * more.z);
     // All this in the frame that stands still on the planet, so that walking
     // moves the eye through the rain and does not drag the rain along.
     var p = r * box - up * (speed * g.ticks.x) - g.anchor.xyz;
@@ -616,11 +616,11 @@ struct Strike {
 // stands tall, up to the top of the weather.)
 fn ice_zone(up: vec3f) -> f32 {
     let base = sheet_height(SHEETS[0].height, g.misc.x);
-    let top = mix(base + 1500.0, WEATHER_TOP, weather_read(up).y);
-    // It cools by 6.5 degrees for each kilometre above the ground.
-    let freezing = g.sun_counts.w + max(g.fall.z, 0.0) / 0.0065;
-    let depth = min(freezing + 40.0 / 0.0065, top) - max(freezing, base);
-    return smoothstep(800.0, 4200.0, depth);
+    let top = mix(base + 1500.0 * world_reach(), world_weather_top(), weather_read(up).y);
+    // How fast it cools with height is the world's own.
+    let freezing = g.sun_counts.w + max(g.fall.z, 0.0) / world_cools();
+    let depth = min(freezing + 40.0 / world_cools(), top) - max(freezing, base);
+    return smoothstep(800.0 * world_reach(), 4200.0 * world_reach(), depth);
 }
 
 // The lightning of one of the 27 cells around the camera. Which cells flash,

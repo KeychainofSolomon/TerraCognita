@@ -113,14 +113,15 @@ fn billows(p: Vec3) -> f32 {
     blotches(p) * 0.5 + blotches(p * 2.03 + 7.1) * 0.3 + blotches(p * 4.1 + 3.3) * 0.2
 }
 
-/// Warmth and rain in a direction from the planet's centre, `height` metres above the sea.
-pub fn climate(up: Vec3, height: f32) -> Climate {
+/// Warmth and rain in a direction from the planet's centre, `height` metres above the sea,
+/// on a world of the given pull: the stronger it is, the faster air cools with height.
+pub fn climate(up: Vec3, height: f32, pull: crate::gravity::Pull) -> Climate {
     let lat = up.y.abs();
     // Whole regions are wetter or drier; within them lie pockets.
     let region = billows(up * 3.0 + 40.0);
     let pocket = billows(up * 23.0 + 90.0);
     // Warm at the equator, cold at the poles and on mountains.
-    let warmth = 30.0 - 46.0 * lat * lat - height.max(0.0) * 0.0065
+    let warmth = 30.0 - 46.0 * lat * lat - height.max(0.0) * pull.cools() as f32
         + (region - 0.5) * 5.0
         + (pocket - 0.5) * 2.0;
     // Rain as on Earth: wet at the equator, dry near 30 degrees, wet near 50, dry poles.
@@ -229,8 +230,18 @@ mod tests {
 
     #[test]
     fn belts_as_on_earth() {
-        assert_eq!(zone(climate(Vec3::Y, 0.0).warmth), Zone::Arctic);
-        assert_eq!(cover(climate(Vec3::Y, 0.0), 10.0, 0.0), Cover::Ice);
+        assert_eq!(
+            zone(climate(Vec3::Y, 0.0, crate::gravity::Pull::EARTH).warmth),
+            Zone::Arctic
+        );
+        assert_eq!(
+            cover(
+                climate(Vec3::Y, 0.0, crate::gravity::Pull::EARTH),
+                10.0,
+                0.0
+            ),
+            Cover::Ice
+        );
         let mut seen = HashSet::new();
         let (mut dry, mut wet, mut warm_equator) = (0.0, 0.0, 0);
         let (mut alien, mut borders) = (0u32, 0u32);
@@ -240,7 +251,7 @@ mod tests {
             let (s, c) = (i as f32 * 2.399_963).sin_cos();
             let r = (1.0 - y * y).sqrt();
             let up = Vec3::new(r * c, y, r * s);
-            let here = climate(up, 100.0);
+            let here = climate(up, 100.0, crate::gravity::Pull::EARTH);
             let found = cover(here, 100.0, 0.0);
             seen.insert((zone(here.warmth), found));
             // The same place, were it a hillside.
@@ -395,6 +406,9 @@ mod tests {
         };
         assert_eq!(cover(shore, 1.0, 0.0), Cover::Tidal);
         // A mountain at the equator reaches the cold.
-        assert_eq!(zone(climate(Vec3::X, 6500.0).warmth), Zone::Arctic);
+        assert_eq!(
+            zone(climate(Vec3::X, 6500.0, crate::gravity::Pull::EARTH).warmth),
+            Zone::Arctic
+        );
     }
 }

@@ -15,7 +15,8 @@
 //! shaken a little, by about the flow's own thickness. So is it done here.
 
 use crate::field::Field;
-use crate::volcano::Volcanoes;
+use crate::gravity::Pull;
+use crate::volcano::{Source, Volcanoes};
 use glam::DVec3;
 
 /// How many of a volcano's last eruptions before today have left a flow
@@ -45,6 +46,9 @@ pub struct Flow {
     pub half: Vec<f64>,
     /// Metres along its path from end to end.
     pub long: f64,
+    /// Lava that came to rest in a hollow or on level ground and stood
+    /// there as a pool, not an arm that ran.
+    pub pooled: bool,
     /// For its edge, which is lobed.
     salt: u64,
     middle: DVec3,
@@ -54,19 +58,17 @@ pub struct Flow {
 
 /// How long, how wide across and how thick a flow of so many cubic metres
 /// of a melt lies, on ground of five degrees. Runny melt: thin, narrow and
-/// long. Stiff melt: thick, stubby and short. `gravity` is the world's, in
-/// metres a second each second: what holds a flow up against its own
-/// weight is its stiffness, so on a world that pulls half as hard the same
-/// lava lies twice as thick.
-pub fn size(volume: f64, silica: f64, gravity: f64) -> (f64, f64, f64) {
+/// long. Stiff melt: thick, stubby and short. On a world that pulls half
+/// as hard the same lava lies twice as thick ([`Pull::lava_lies`]).
+pub fn size(volume: f64, silica: f64, pull: Pull) -> (f64, f64, f64) {
     let stiff = ((silica - 50.0) / 20.0).clamp(0.0, 1.0);
     let between = |runny: f64, sticky: f64| {
         libm::exp(libm::log(runny) * (1.0 - stiff) + libm::log(sticky) * stiff)
     };
-    let thick = between(4.0, 120.0) * (9.81 / gravity.max(0.5)).clamp(0.3, 6.0);
+    let thick = between(4.0, 120.0) * pull.lava_lies();
     // Length against width, and the longest that such a melt gets before
     // its front has cooled.
-    let long_for_wide = between(14.0, 1.6);
+    let long_for_wide = between(8.0, 1.6);
     let longest = between(40_000.0, 2_200.0);
     let area = volume / thick;
     let mut wide = libm::sqrt(area / long_for_wide);
@@ -128,7 +130,7 @@ impl Flows {
     pub fn build(
         volcanoes: &Volcanoes,
         radius: f64,
-        gravity: f64,
+        pull: Pull,
         ground: impl Fn(DVec3, f64) -> Field,
     ) -> Self {
         let mut flows = Vec::new();
@@ -152,6 +154,17 @@ impl Flows {
                     continue;
                 }
                 let salt = mix(m.chance(e.number).to_bits());
+                // Cubic metres a second, while it lasted.
+                let rate = volume / (e.lasts() * 31_557_600.0);
+                // A volcano of runny melt opens along a crack through its
+                // top, the same crack each time; one of sticky melt, at
+                // its top or anywhere on its upper sides.
+                let crack = match m.source {
+                    Source::Arc => None,
+                    Source::HotSpot | Source::Rift => {
+                        Some(std::f64::consts::TAU * m.chance(0x00c2_ac00))
+                    }
+                };
                 flows.extend(lay(
                     which,
                     m.at,
@@ -159,10 +172,12 @@ impl Flows {
                     shape.hole.0,
                     silica,
                     volume,
+                    rate,
+                    crack,
                     e.when,
                     salt,
                     radius,
-                    gravity,
+                    pull,
                     &ground,
                 ));
             }
@@ -283,7 +298,7 @@ impl Flow {
         let mut half = self.half_at(along, side);
         // Its front is no half circle: it ends in toes, none of which
         // reaches further than the flow is wide.
-        if along >= 0.999 {
+        if along >= 0.999 && !self.pooled {
             let round = libm::atan2(off.dot(left), off.dot(runs));
             let ahead = off.try_normalize().map_or(0.0, |n| n.dot(runs).max(0.0));
             let toes = self.half[self.half.len() - 1]
@@ -305,9 +320,11 @@ impl Flow {
         // Runny melt runs lowest down its middle, between banks it built.
         let stiff = ((self.silica - 50.0) / 20.0).clamp(0.0, 1.0);
         let runny = 1.0 - ((self.silica - 50.0) / 8.0).clamp(0.0, 1.0);
+        // A pool has no banks and no channel: its top is its level.
+        let banks = if self.pooled { 0.0 } else { runny };
         let u = across * (1.0 / half);
         let u = u * u;
-        let mut top = u * u * (0.22 * runny) + (1.0 - 0.22 * runny);
+        let mut top = u * u * (0.22 * banks) + (1.0 - 0.22 * banks);
         // No flow's back is smooth. Runny lava swells in plates and leaves
         // pits between them; the middling kind is a field of blocks; stiff
         // lava wrinkles in ridges across its way.
@@ -345,7 +362,11 @@ impl Flow {
             top = top * (ridge * (0.10 * shows * (stiff - 0.6) / 0.4) + 1.0);
         }
         // It thins to nothing where it left the vent.
-        let from_vent = (along / 0.08).min(1.0);
+        let from_vent = if self.pooled {
+            1.0
+        } else {
+            (along / 0.08).min(1.0)
+        };
         Some(inside * top * (self.thick * from_vent))
     }
 
@@ -365,6 +386,18 @@ impl Flow {
 /// part and leave old ground between them. Runny lava parts into many arms,
 /// stiff lava hardly at all: a thick flow rides over what a thin one must
 /// go round.
+///
+/// Runny lava lies in two ways that look unlike, and which it is follows
+/// from how fast it is fed (as measured on Hawaii: above some 5 to 10
+/// cubic metres a second the first, below it the second):
+///
+/// - **ribbons**: rivers between their own banks, long and narrow, that
+///   spread into a fan where the ground flattens;
+/// - **sheets**: broad lobed fields, creeping and swelling from within,
+///   thicker and far shorter for the same lava.
+///
+/// And where any of it comes to a hollow or to level ground, it stands as
+/// a **pool**.
 #[allow(clippy::too_many_arguments)]
 fn lay(
     mount: usize,
@@ -373,56 +406,100 @@ fn lay(
     hole: f64,
     silica: f64,
     volume: f64,
+    rate: f64,
+    crack: Option<f64>,
     when: f64,
     salt: u64,
     radius: f64,
-    gravity: f64,
+    pull: Pull,
     ground: &impl Fn(DVec3, f64) -> Field,
 ) -> Vec<Flow> {
-    let (long, wide, thick) = size(volume, silica, gravity);
+    let (long, wide, thick) = size(volume, silica, pull);
     if long < 150.0 {
         return Vec::new();
     }
     let stiff = ((silica - 50.0) / 20.0).clamp(0.0, 1.0);
-    let arms = (5.0 - 4.0 * stiff).round() as u64;
-    // One runny flow in four roofs itself over and runs in a pipe, which
-    // keeps its heat: far longer for the same lava, and as much narrower.
-    let piped = silica < 52.5 && unit(mix(salt ^ 3)) < 0.25;
+    let sheet = silica < 55.0 && rate < 8.0;
+    // A sheet swells to nearly twice the thickness, and is three times as
+    // long as wide.
+    let (long, wide, thick) = if sheet {
+        let wide = libm::sqrt(long * wide / 1.8 / 3.0);
+        (3.0 * wide, wide, 1.8 * thick)
+    } else {
+        (long, wide, thick)
+    };
+    let arms = if sheet {
+        3
+    } else {
+        (5.0 - 4.0 * stiff).round() as u64
+    };
+    // One runny river in four roofs itself over and runs in a pipe, which
+    // keeps its heat: far longer for the same lava.
+    let piped = !sheet && silica < 52.5 && unit(mix(salt ^ 3)) < 0.25;
     let (long, wide) = if piped {
-        (2.3 * long, wide / 1.5)
+        (2.3 * long, wide)
     } else {
         (long, wide)
     };
-    // It breaks out somewhere on the upper mountain, outside the crater.
-    let bearing = std::f64::consts::TAU * unit(mix(salt ^ 1));
-    let out = ((0.10 + 0.35 * unit(mix(salt ^ 2))) * reach).max(1.15 * hole);
+    // Where it breaks out: along the volcano's crack, to either side of
+    // its top and far down its flank; or somewhere on the upper mountain.
     let east = vent.cross(DVec3::Y).try_normalize().unwrap_or(DVec3::X);
     let north = east.cross(vent).normalize();
+    let (bearing, out) = match crack {
+        Some(crack) => (
+            crack
+                + if unit(mix(salt ^ 1)) < 0.5 {
+                    0.0
+                } else {
+                    std::f64::consts::PI
+                },
+            ((0.04 + 0.6 * unit(mix(salt ^ 2))) * reach).max(1.15 * hole),
+        ),
+        None => (
+            std::f64::consts::TAU * unit(mix(salt ^ 1)),
+            ((0.10 + 0.35 * unit(mix(salt ^ 2))) * reach).max(1.15 * hole),
+        ),
+    };
     let heading = east * libm::sin(bearing) + north * libm::cos(bearing);
     let start = (vent + heading * (out / radius)).normalize();
+    // From a crack it sets out to one side of it, not along it.
+    let heading = if crack.is_some() {
+        let aside = heading.cross(start).normalize();
+        if unit(mix(salt ^ 4)) < 0.5 {
+            aside
+        } else {
+            -aside
+        }
+    } else {
+        heading
+    };
     // The first arm is the main one; the others are shorter and narrower.
+    // The lobes of a sheet are more alike.
     let sizes: Vec<(f64, f64)> = (0..arms)
         .map(|k| {
+            let (u, v) = (unit(mix(salt ^ (10 + k))), unit(mix(salt ^ (20 + k))));
             if k == 0 {
-                (long, 0.62 * wide)
+                (long, if sheet { 0.8 * wide } else { 0.62 * wide })
+            } else if sheet {
+                (long * (0.6 + 0.4 * u), wide * (0.6 + 0.3 * v))
             } else {
-                (
-                    long * (0.4 + 0.55 * unit(mix(salt ^ (10 + k)))),
-                    wide * (0.40 + 0.30 * unit(mix(salt ^ (20 + k)))),
-                )
+                (long * (0.4 + 0.55 * u), wide * (0.40 + 0.30 * v))
             }
         })
         .collect();
     // Together they cover what the amount of lava covers.
     let covered: f64 = sizes.iter().map(|s| s.0 * s.1).sum();
     let fit = (long * wide / covered).clamp(0.5, 1.6);
+    // A river spreads into a fan towards its end; a sheet and stiff lava
+    // do not.
+    let fans = if sheet { 0.0 } else { 1.4 * (1.0 - stiff) };
     sizes
         .iter()
         .enumerate()
-        .filter_map(|(k, (long, wide))| {
+        .flat_map(|(k, (long, wide))| {
             let k = k as u64;
             // Shaken by about its own thickness, over hummocks some widths
-            // across; the main arm least.
+            // across.
             let shake = thick.max(3.0)
                 * if k == 0 {
                     1.5
@@ -447,6 +524,7 @@ fn lay(
                 // No arm is a thread: lava that thin has frozen.
                 (wide * fit).max(25.0 * thick),
                 thick,
+                fans,
                 when,
                 mix(salt ^ (50 + k)),
                 radius,
@@ -457,9 +535,10 @@ fn lay(
         .collect()
 }
 
-/// One arm of a flow, traced down the ground from where it starts.
-/// `felt` is the ground as the lava finds its way over it; `ground` is the
-/// ground as it is, by which it is seen where the sea begins.
+/// One arm of a flow, traced down the ground from where it starts, and the
+/// pool it ends in, if it ends in one. `felt` is the ground as the lava
+/// finds its way over it; `ground` is the ground as it is, by which it is
+/// seen where the sea begins.
 #[allow(clippy::too_many_arguments)]
 fn strand(
     mount: usize,
@@ -469,17 +548,21 @@ fn strand(
     long: f64,
     wide: f64,
     thick: f64,
+    fans: f64,
     when: f64,
     salt: u64,
     radius: f64,
     felt: &impl Fn(DVec3, f64) -> Field,
     ground: &impl Fn(DVec3, f64) -> Field,
-) -> Option<Flow> {
+) -> Vec<Flow> {
     let step = long / STEPS as f64;
     let mut heading = heading;
     let mut p = start;
     let mut path = vec![p];
     let mut steep = Vec::new();
+    // Whether it was held, by a rise or by level ground.
+    let mut held = false;
+    let mut level = 0;
     for _ in 0..STEPS {
         // It ends at the sea. What it builds there is another matter.
         if ground(p, step).value < 0.0 {
@@ -491,6 +574,13 @@ fn strand(
         if let Some(down) = down.try_normalize().filter(|_| tilt > 1.0e-4) {
             heading = (down * 0.65 + (heading - p * heading.dot(p)).normalize_or_zero() * 0.35)
                 .normalize_or(down);
+        }
+        // On ground of less than half a degree it has nowhere to go: after
+        // a few steps of that it stands.
+        level = if tilt < 0.008 { level + 1 } else { 0 };
+        if level >= 3 {
+            held = true;
+            break;
         }
         // Before ground that stands higher than itself it turns aside to
         // the lower hand, or stops.
@@ -507,6 +597,7 @@ fn strand(
                 turned[1]
             };
             if ahead(lower) > here.value + 1.5 * thick {
+                held = true;
                 break;
             }
             heading = lower;
@@ -515,40 +606,69 @@ fn strand(
         p = (p + heading * (step / radius)).normalize();
         path.push(p);
     }
-    if path.len() < 4 {
-        return None;
+    let run = path.len() - 1;
+    let mut out = Vec::new();
+    let finish = |path: Vec<DVec3>, half: Vec<f64>, thick: f64, pooled: bool, salt: u64| {
+        let middle = path.iter().sum::<DVec3>().normalize();
+        let widest = half.iter().fold(0.0, |a: f64, b| a.max(*b));
+        let reach = path
+            .iter()
+            .map(|q| libm::acos(q.dot(middle).clamp(-1.0, 1.0)))
+            .fold(0.0, f64::max)
+            + 2.2 * widest / radius;
+        let long = path
+            .windows(2)
+            .map(|w| (w[1] - w[0]).length() * radius)
+            .sum();
+        Flow {
+            mount,
+            when,
+            silica,
+            thick,
+            path,
+            half,
+            long,
+            pooled,
+            salt,
+            middle,
+            reach,
+        }
+    };
+    // What did not run on stands where it was held: a pool, as wide as
+    // the lava left over makes it, and thicker than what ran.
+    if held {
+        let left = (STEPS - run) as f64 / STEPS as f64 * long * wide;
+        let round = libm::sqrt(left / (std::f64::consts::PI * 1.6)).max(0.6 * wide);
+        let pool: Vec<DVec3> = (0..4)
+            .map(|k| (p + heading * (f64::from(k) * 0.1 * round / radius)).normalize())
+            .collect();
+        out.push(finish(
+            pool,
+            vec![round; 4],
+            1.6 * thick,
+            true,
+            mix(salt ^ 0x9001),
+        ));
     }
-    steep.push(*steep.last()?);
-    // Five degrees is a tilt of 0.0875. Gentler ground: wider and thicker.
-    let usual = steep.iter().sum::<f64>() / steep.len() as f64;
-    let thick = thick * libm::sqrt(0.0875 / usual.max(0.01)).clamp(0.6, 2.2);
-    let half: Vec<f64> = steep
-        .iter()
-        .map(|tilt| 0.5 * wide * libm::pow(0.0875 / tilt.max(0.01), 0.25).clamp(0.7, 1.6))
-        .collect();
-    let middle = path.iter().sum::<DVec3>().normalize();
-    let widest = half.iter().fold(0.0, |a: f64, b| a.max(*b));
-    let reach = path
-        .iter()
-        .map(|q| libm::acos(q.dot(middle).clamp(-1.0, 1.0)))
-        .fold(0.0, f64::max)
-        + 2.2 * widest / radius;
-    let long = path
-        .windows(2)
-        .map(|w| (w[1] - w[0]).length() * radius)
-        .sum();
-    Some(Flow {
-        mount,
-        when,
-        silica,
-        thick,
-        path,
-        half,
-        long,
-        salt,
-        middle,
-        reach,
-    })
+    if run >= 3 {
+        steep.push(*steep.last().unwrap_or(&0.0875));
+        // Five degrees is a tilt of 0.0875. Gentler ground: wider and
+        // thicker. And a river fans out towards its end.
+        let usual = steep.iter().sum::<f64>() / steep.len() as f64;
+        let thick = thick * libm::sqrt(0.0875 / usual.max(0.01)).clamp(0.6, 2.2);
+        let half: Vec<f64> = steep
+            .iter()
+            .enumerate()
+            .map(|(i, tilt)| {
+                let along = i as f64 / STEPS as f64;
+                0.5 * wide
+                    * libm::pow(0.0875 / tilt.max(0.01), 0.6).clamp(0.6, 3.0)
+                    * (1.0 + fans * along * along * along)
+            })
+            .collect();
+        out.push(finish(path, half, thick, false, salt));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -566,7 +686,7 @@ mod tests {
     }
 
     fn one(silica: f64, volume: f64) -> Flow {
-        let (long, wide, thick) = size(volume, silica, 9.81);
+        let (long, wide, thick) = size(volume, silica, Pull::EARTH);
         let ground = tilted();
         let start = (DVec3::X + DVec3::Y * (1000.0 / RADIUS)).normalize();
         strand(
@@ -577,12 +697,14 @@ mod tests {
             long,
             wide,
             thick,
+            0.0,
             -100.0,
             7,
             RADIUS,
             &ground,
             &ground,
         )
+        .pop()
         .unwrap()
     }
 
@@ -600,7 +722,10 @@ mod tests {
 
     #[test]
     fn runny_lava_lies_long_and_thin_and_stiff_lava_short_and_thick() {
-        let (runny, stiff) = (size(3.0e7, 50.0, 9.81), size(3.0e7, 70.0, 9.81));
+        let (runny, stiff) = (
+            size(3.0e7, 50.0, Pull::EARTH),
+            size(3.0e7, 70.0, Pull::EARTH),
+        );
         assert!(
             runny.0 > 4.0 * stiff.0 && runny.2 < stiff.2 / 10.0,
             "{runny:?} {stiff:?}"
@@ -609,10 +734,13 @@ mod tests {
         assert!((1.0..12.0).contains(&runny.2) && (3_000.0..40_001.0).contains(&runny.0));
         assert!((60.0..200.0).contains(&stiff.2) && stiff.0 <= 3_000.0);
         // No melt makes a flow longer than its kind can get.
-        assert!(size(2.0e9, 50.0, 9.81).0 <= 40_000.0 && size(2.0e9, 60.0, 9.81).0 < 12_000.0);
+        assert!(
+            size(2.0e9, 50.0, Pull::EARTH).0 <= 40_000.0
+                && size(2.0e9, 60.0, Pull::EARTH).0 < 12_000.0
+        );
         // On a world that pulls a third as hard, the same lava lies three
         // times as thick.
-        let light = size(3.0e7, 50.0, 9.81 / 3.0);
+        let light = size(3.0e7, 50.0, Pull(crate::gravity::EARTH / 3.0));
         assert!((light.2 / runny.2 - 3.0).abs() < 0.01);
     }
 
@@ -679,10 +807,12 @@ mod tests {
                 300.0,
                 silica,
                 6.0e7,
+                50.0,
+                None,
                 -100.0,
                 11,
                 RADIUS,
-                9.81,
+                Pull::EARTH,
                 &ground,
             )
         };
@@ -705,5 +835,81 @@ mod tests {
         let flows = Flows::of(runny.clone(), RADIUS);
         let thickest = runny.iter().map(|f| f.thick).fold(0.0, f64::max);
         assert!(flows.relief(runny[0].path[3], 1.0).value < 1.5 * thickest);
+    }
+
+    /// The owner, of ribbons alone: "why only in these threads? are there
+    /// no other ways lava flows? is this accurate?" It was not.
+    #[test]
+    fn fed_slowly_runny_lava_lies_as_a_sheet_and_fed_fast_as_ribbons() {
+        let ground = tilted();
+        let lay_at = |rate: f64| {
+            lay(
+                0,
+                DVec3::X,
+                8000.0,
+                300.0,
+                50.0,
+                6.0e7,
+                rate,
+                None,
+                -100.0,
+                11,
+                RADIUS,
+                Pull::EARTH,
+                &ground,
+            )
+        };
+        let (sheet, ribbons) = (lay_at(2.0), lay_at(50.0));
+        let longest = |f: &[Flow]| f.iter().map(|f| f.long).fold(0.0, f64::max);
+        let widest = |f: &[Flow]| f.iter().map(|f| f.half[0]).fold(0.0, f64::max);
+        assert!(longest(&sheet) < 0.5 * longest(&ribbons));
+        assert!(widest(&sheet) > 1.5 * widest(&ribbons));
+        assert!(sheet[0].thick > 1.5 * ribbons[0].thick);
+        // A ribbon is wider at its end than at its start: it fans out.
+        let main = ribbons
+            .iter()
+            .max_by(|a, b| a.long.total_cmp(&b.long))
+            .unwrap();
+        assert!(main.half[main.half.len() - 1] > 1.8 * main.half[0]);
+    }
+
+    /// Lava that runs out onto level ground stands there as a pool.
+    #[test]
+    fn on_level_ground_lava_stands_as_a_pool() {
+        // Tilted five degrees for two kilometres, then level.
+        let ground = |p: DVec3, _: f64| {
+            let down = p.z * RADIUS;
+            if down < 2000.0 {
+                Field {
+                    value: 500.0 - down * 0.0875,
+                    slope: DVec3::new(0.0, 0.0, -RADIUS * 0.0875),
+                }
+            } else {
+                Field::constant(325.0)
+            }
+        };
+        let (long, wide, thick) = size(6.0e7, 50.0, Pull::EARTH);
+        let made = strand(
+            0,
+            DVec3::X,
+            DVec3::Z,
+            50.0,
+            long,
+            wide,
+            thick,
+            0.0,
+            -100.0,
+            7,
+            RADIUS,
+            &ground,
+            &ground,
+        );
+        let pool = made.iter().find(|f| f.pooled).expect("a pool");
+        // It lies on the level ground, is wider than the arm that fed it,
+        // and stands thicker than lava that ran.
+        assert!(pool.path[0].z * RADIUS > 1900.0);
+        assert!(pool.half[0] > 0.6 * wide && pool.thick > 1.5 * thick);
+        let middle = pool.at(pool.path[1], RADIUS, 1.0).unwrap().value;
+        assert!(middle > 0.7 * pool.thick, "{middle}");
     }
 }

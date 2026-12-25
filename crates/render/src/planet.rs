@@ -366,6 +366,9 @@ pub struct Conditions {
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
     pub weather: crate::weather::WeatherView,
+    /// The pull of the world below at its ground, in m/s²: the planet's, or
+    /// that of the moon stood on. See `tc_worldgen::gravity`.
+    pub pull: f32,
     /// If the world below is a moon.
     pub body: Option<BodyView>,
     /// The planet, whether we stand on it or on one of its moons.
@@ -746,6 +749,7 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
         &ground.tables,
         include_str!("tables.wgsl"),
         &way.shader(include_str!("planet.wgsl"), ground),
+        include_str!("gravity.wgsl"),
         include_str!("air.wgsl"),
         include_str!("clouds.wgsl"),
         include_str!("sun.wgsl"),
@@ -1447,7 +1451,9 @@ impl PlanetRenderer {
             ),
             body: conditions
                 .body
-                .map_or(Vec4::ZERO, |b| Vec4::new(1.0, b.seed, b.radius, 0.0)),
+                .map_or(Vec4::new(0.0, 0.0, 0.0, conditions.pull), |b| {
+                    Vec4::new(1.0, b.seed, b.radius, conditions.pull)
+                }),
             body_more: conditions
                 .body
                 .map_or(Vec4::ZERO, |b| Vec4::new(b.air, b.water, b.ice, b.fire)),

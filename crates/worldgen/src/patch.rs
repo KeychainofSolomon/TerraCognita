@@ -98,7 +98,7 @@ impl PatchData {
             for i in 0..=N {
                 let towards = id.direction(i, j, N);
                 let own = Ground::at(planet, towards, spacing);
-                let c = crate::biome::climate(towards.as_vec3(), 0.0);
+                let c = crate::biome::climate(towards.as_vec3(), 0.0, planet.pull());
                 let up = if id.level == 0 { own } else { parent_at(i, j) };
                 points.push(SurfacePoint {
                     offset: (own.position - center).as_vec3().to_array(),
@@ -121,7 +121,14 @@ impl PatchData {
         let plants = if planet.moon_land().is_some() {
             Vec::new()
         } else {
-            let mut plants = crate::flora::stand(planet.seed, planet.radius, id, center, &points);
+            let mut plants = crate::flora::stand(
+                planet.seed,
+                planet.radius,
+                planet.pull(),
+                id,
+                center,
+                &points,
+            );
             // On a lava flow only so much grows as has had time to come.
             if planet.flows().is_some() {
                 plants.retain(|plant| {

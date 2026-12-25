@@ -750,7 +750,13 @@ fn earns_on(b: &Body, m: &Member, held: f32, met: &Met, cleared: bool) -> f32 {
 }
 
 impl Land {
+    /// A land on a world of Earth's pull.
     pub fn new(seed: u64) -> Self {
+        Self::under(seed, crate::gravity::Pull::EARTH)
+    }
+
+    /// A land on a world of the given pull.
+    pub fn under(seed: u64, pull: crate::gravity::Pull) -> Self {
         let mut dice = Dice(mix(seed ^ 0x5e1e_c7ed));
         // The founders are the sandbox's: a mat on wet ground and a crust.
         let none = History {
@@ -768,7 +774,7 @@ impl Land {
             by_chance: true,
             ground: Ground::strip(),
             events: Vec::new(),
-            gravity: 9.81,
+            gravity: pull.get() as f32,
             ever: 0,
             covered: None,
             ever_plants: 0,
@@ -1949,6 +1955,22 @@ mod tests {
     /// cleared, a low plant under tall neighbours earns more than without,
     /// and a tall one earns less.
     #[test]
+    fn a_land_grows_under_its_worlds_pull() {
+        use crate::gravity::Pull;
+        assert_eq!(Land::new(1).gravity, Pull::EARTH.get() as f32);
+        let heavy = Land::under(1, Pull(2.0 * crate::gravity::EARTH));
+        assert_eq!(heavy.gravity, 2.0 * crate::gravity::EARTH as f32);
+        // The same stem stands less tall there, by the cube root of the pull.
+        let wood = Stuff::stem(1.0);
+        let here = strand::stands(wood, 0.3, Land::new(1).gravity, 1.0);
+        let there = strand::stands(wood, 0.3, heavy.gravity, 1.0);
+        assert!(
+            (here / there - 2.0f32.cbrt()).abs() < 0.01,
+            "{here} {there}"
+        );
+    }
+
+    #[test]
     fn the_small_live_on_cleared_ground() {
         let land = Land::new(1);
         let b = land.alive.iter().find(|b| !b.m.fungus).expect("a plant");
@@ -1978,7 +2000,7 @@ mod tests {
             soil: 0.5,
             browse: 0.0,
             on_trunks: 0.0,
-            gravity: 9.81,
+            gravity: crate::gravity::EARTH as f32,
             open,
             // A closed stand of trees ten metres tall.
             stands: vec![Stood {
@@ -2026,7 +2048,7 @@ mod tests {
             soil: 0.5,
             browse,
             on_trunks: 0.0,
-            gravity: 9.81,
+            gravity: crate::gravity::EARTH as f32,
             open: 0.0,
             stands: Vec::new(),
         };
@@ -2047,7 +2069,7 @@ mod tests {
             soil: 0.5,
             browse: 0.0,
             on_trunks: 0.0,
-            gravity: 9.81,
+            gravity: crate::gravity::EARTH as f32,
             open: 0.0,
             stands: vec![Stood {
                 h: 2.0,
