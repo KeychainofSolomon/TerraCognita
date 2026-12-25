@@ -28,7 +28,7 @@ mod upright;
 pub use paint::{Paint, Skin};
 
 use crate::seed::mix;
-use glam::Vec3;
+use glam::{Quat, Vec3};
 use std::f32::consts::TAU;
 
 /// The marks: points around the body and along it.
@@ -121,42 +121,42 @@ const fn square(c: Cut, by: f32) -> Cut {
 const BODY: [Cut; 43] = {
     use Hide::{Beads, Bosses, Cracks};
     [
-        cut(-6.000, 0.050, 0.658, 0.012, 0.012, 0.012, Beads),
-        cut(-5.700, 0.060, 0.586, 0.040, 0.050, 0.040, Beads),
-        cut(-5.300, 0.090, 0.332, 0.075, 0.100, 0.070, Beads),
-        cut(-4.900, 0.130, -0.000, 0.115, 0.150, 0.110, Beads),
-        cut(-4.500, 0.190, -0.287, 0.160, 0.200, 0.160, Beads),
-        cut(-4.120, 0.260, -0.434, 0.215, 0.260, 0.210, Beads),
-        cut(-3.750, 0.340, -0.430, 0.280, 0.310, 0.280, Beads),
-        cut(-3.450, 0.410, -0.335, 0.350, 0.340, 0.340, Beads),
-        cut(-3.240, 0.460, -0.235, 0.410, 0.370, 0.370, Beads),
-        fold(cut(-3.160, 0.480, -0.193, 0.385, 0.340, 0.360, Bosses)),
-        cut(-3.060, 0.500, -0.139, 0.470, 0.410, 0.390, Bosses),
-        cut(-2.820, 0.530, -0.011, 0.530, 0.440, 0.410, Bosses),
-        cut(-2.580, 0.530, 0.116, 0.550, 0.430, 0.410, Bosses),
-        cut(-2.420, 0.530, 0.194, 0.540, 0.400, 0.410, Bosses),
-        fold(cut(-2.350, 0.485, 0.224, 0.493, 0.297, 0.350, Cracks)),
-        cut(-2.250, 0.485, 0.264, 0.562, 0.333, 0.380, Cracks),
-        cut(-1.850, 0.475, 0.356, 0.578, 0.333, 0.380, Cracks),
-        fold(cut(-1.500, 0.475, 0.335, 0.493, 0.288, 0.350, Cracks)),
-        cut(-1.400, 0.475, 0.312, 0.567, 0.333, 0.380, Cracks),
-        cut(-1.000, 0.475, 0.156, 0.583, 0.333, 0.380, Cracks),
-        fold(cut(-0.650, 0.475, -0.027, 0.493, 0.288, 0.350, Cracks)),
-        cut(-0.550, 0.475, -0.080, 0.567, 0.333, 0.380, Cracks),
-        cut(-0.150, 0.475, -0.264, 0.583, 0.342, 0.380, Cracks),
-        fold(cut(0.200, 0.485, -0.324, 0.493, 0.297, 0.350, Cracks)),
-        cut(0.300, 0.485, -0.304, 0.567, 0.342, 0.380, Cracks),
-        cut(0.620, 0.495, -0.199, 0.583, 0.360, 0.380, Cracks),
-        fold(cut(0.740, 0.540, -0.153, 0.475, 0.350, 0.390, Bosses)),
-        cut(0.840, 0.560, -0.115, 0.560, 0.460, 0.420, Bosses),
-        cut(1.060, 0.580, -0.046, 0.570, 0.530, 0.430, Bosses),
-        cut(1.280, 0.590, -0.006, 0.520, 0.500, 0.420, Bosses),
-        fold(cut(1.400, 0.580, 0.000, 0.415, 0.380, 0.370, Beads)),
-        cut(1.490, 0.570, 0.000, 0.470, 0.430, 0.400, Beads),
-        cut(1.660, 0.560, 0.000, 0.440, 0.380, 0.390, Beads),
-        fold(cut(1.740, 0.550, 0.000, 0.365, 0.300, 0.340, Beads)),
-        cut(1.820, 0.550, 0.000, 0.410, 0.340, 0.350, Beads),
-        fold(cut(1.960, 0.540, 0.000, 0.335, 0.270, 0.270, Beads)),
+        cut(-6.852, 0.050, -0.690, 0.012, 0.012, 0.012, Beads),
+        cut(-6.387, 0.060, -0.651, 0.043, 0.053, 0.043, Beads),
+        cut(-5.767, 0.090, -0.044, 0.087, 0.113, 0.080, Beads),
+        cut(-5.147, 0.136, 0.511, 0.140, 0.176, 0.132, Beads),
+        cut(-4.527, 0.196, 0.463, 0.195, 0.235, 0.192, Beads),
+        cut(-3.938, 0.261, -0.007, 0.265, 0.308, 0.254, Beads),
+        cut(-3.364, 0.371, -0.375, 0.347, 0.366, 0.336, Beads),
+        cut(-2.899, 0.434, -0.381, 0.425, 0.395, 0.400, Beads),
+        cut(-2.574, 0.474, -0.242, 0.491, 0.423, 0.428, Beads),
+        fold(cut(-2.450, 0.497, -0.172, 0.468, 0.392, 0.421, Bosses)),
+        cut(-2.366, 0.518, -0.121, 0.568, 0.471, 0.452, Bosses),
+        cut(-2.164, 0.553, 0.000, 0.631, 0.498, 0.468, Bosses),
+        cut(-1.962, 0.560, 0.115, 0.639, 0.475, 0.454, Bosses),
+        cut(-1.828, 0.574, 0.184, 0.631, 0.441, 0.452, Bosses),
+        fold(cut(-1.769, 0.530, 0.212, 0.576, 0.327, 0.384, Cracks)),
+        cut(-1.685, 0.543, 0.247, 0.659, 0.366, 0.416, Cracks),
+        cut(-1.349, 0.564, 0.327, 0.667, 0.359, 0.404, Cracks),
+        fold(cut(-1.055, 0.577, 0.306, 0.547, 0.300, 0.357, Cracks)),
+        cut(-0.971, 0.583, 0.284, 0.630, 0.348, 0.387, Cracks),
+        cut(-0.635, 0.567, 0.142, 0.670, 0.358, 0.401, Cracks),
+        fold(cut(-0.341, 0.546, -0.024, 0.580, 0.316, 0.381, Cracks)),
+        cut(-0.257, 0.546, -0.072, 0.672, 0.368, 0.417, Cracks),
+        cut(0.079, 0.522, -0.240, 0.703, 0.386, 0.428, Cracks),
+        fold(cut(0.373, 0.517, -0.274, 0.601, 0.339, 0.401, Cracks)),
+        cut(0.457, 0.518, -0.258, 0.693, 0.393, 0.439, Cracks),
+        cut(0.726, 0.521, -0.172, 0.710, 0.414, 0.439, Cracks),
+        fold(cut(0.826, 0.565, -0.134, 0.577, 0.401, 0.452, Bosses)),
+        cut(0.910, 0.585, -0.102, 0.678, 0.528, 0.487, Bosses),
+        cut(1.095, 0.600, -0.043, 0.675, 0.599, 0.490, Bosses),
+        cut(1.280, 0.607, -0.007, 0.600, 0.554, 0.469, Bosses),
+        fold(cut(1.400, 0.592, 0.000, 0.490, 0.430, 0.424, Beads)),
+        cut(1.490, 0.581, 0.000, 0.549, 0.484, 0.455, Beads),
+        cut(1.660, 0.566, 0.000, 0.505, 0.422, 0.439, Beads),
+        fold(cut(1.740, 0.554, 0.000, 0.416, 0.333, 0.381, Beads)),
+        cut(1.820, 0.553, 0.000, 0.465, 0.376, 0.391, Beads),
+        fold(cut(1.960, 0.540, 0.000, 0.376, 0.296, 0.299, Beads)),
         square(cut(2.060, 0.550, 0.000, 0.400, 0.300, 0.130, Beads), 0.5),
         square(cut(2.220, 0.530, 0.000, 0.440, 0.300, 0.050, Beads), 0.9),
         square(cut(2.420, 0.500, 0.000, 0.370, 0.300, 0.040, Beads), 1.0),
@@ -167,7 +167,7 @@ const BODY: [Cut; 43] = {
     ]
 };
 /// Half its width where it is widest.
-const WIDEST: f32 = 0.585;
+const WIDEST: f32 = 0.710;
 /// Where on the body the throat and the head begin.
 const THROAT_FROM: usize = 30;
 const HEAD: usize = 36;
@@ -437,7 +437,13 @@ impl Beast {
                 let thick = half[k] + (half[k + 1] - half[k]) * t;
                 let waist = if n == 0 && k > 0 { 0.90 } else { 1.0 };
                 let swell = 1.0 + 0.10 * (t * TAU * 0.5).sin();
-                places.push((a.lerp(b, t), thick * waist * swell));
+                // It grows out of the trunk: its root is small, and inside.
+                let root = if k == 0 {
+                    [0.30, 0.72, 0.96, 1.0][n]
+                } else {
+                    1.0
+                };
+                places.push((a.lerp(b, t), thick * waist * swell * root));
             }
         }
         places.push((joints[3], half[3]));
@@ -449,7 +455,12 @@ impl Beast {
         // The legs wear the marks of the rings before the neck: a leg is thin,
         // as the tail is.
         let marked = Some((0.66, 0.94));
-        self.marked_tube(&places, 11, Hide::Beads, (FLANK, BACK * 1.1), marked);
+        // Few sides, but every row: its muscle is in the rows.
+        let crunched = std::mem::take(&mut self.crunched);
+        let sides = if crunched { 7 } else { 11 };
+        let ink = (FLANK * 0.80, BACK * 1.2);
+        self.marked_tube(&places, sides, Hide::Beads, ink, marked);
+        self.crunched = crunched;
         let foot = Vec3::new(joints[3].x, 0.0, joints[3].z);
         let wide = half[3];
         for n in 0..5 {
@@ -457,20 +468,20 @@ impl Beast {
             let turn = f * 1.9 + 0.30 * sign;
             let out = Vec3::new(turn.cos(), 0.0, turn.sin());
             let root = foot + Vec3::new(0.0, 0.075, 0.0) + out * wide * 0.55;
-            let long = 0.21 - 0.10 * f.abs();
+            let long = 0.27 - 0.12 * f.abs();
             let knuckle = root + out * long * 0.6 + Vec3::Y * 0.025;
             let end = root + out * long - Vec3::Y * 0.015;
             self.tube(
-                &[(root, 0.066), (knuckle, 0.066), (end, 0.046)],
+                &[(root, 0.078), (knuckle, 0.080), (end, 0.054)],
                 6,
                 Hide::Beads,
                 (BACK * 1.2, BACK),
             );
             self.tube(
                 &[
-                    (end - out * 0.02, 0.038),
-                    (end + out * 0.08 + Vec3::Y * 0.012, 0.024),
-                    (end + out * 0.16 - Vec3::Y * 0.050, 0.0),
+                    (end - out * 0.02, 0.046),
+                    (end + out * 0.09 + Vec3::Y * 0.014, 0.030),
+                    (end + out * 0.19 - Vec3::Y * 0.055, 0.0),
                 ],
                 5,
                 Hide::Horn,
@@ -706,7 +717,18 @@ impl Beast {
                     );
                 }
             }
-            self.eye(Vec3::new(2.500, 0.580, s * 0.226), 0.090, s, 0.0);
+            // The eye: small, sunk under the brow, and turned a little ahead.
+            let from = self.corners.len();
+            let mid = Vec3::new(2.500, 0.584, s * 0.252);
+            self.eye(mid, 0.058, s, 0.0);
+            let turn = Quat::from_rotation_y(s * 0.28);
+            for c in &mut self.corners[from..] {
+                c.at = mid + turn * (c.at - mid);
+                if c.hide != Hide::Bare {
+                    // Its lids are of the head's own colour.
+                    c.tint = BACK * 0.75;
+                }
+            }
             // The brow: one hard ridge that comes down over the eye towards
             // the nose, and runs out behind in a spike.
             self.tube(
@@ -828,23 +850,23 @@ impl Beast {
             // of the belly, and the trunk hangs between them.
             b.leg(
                 [
-                    Vec3::new(1.08, 0.60, s * 0.36),
-                    Vec3::new(0.94 + 0.5 * step, 0.54, s * 0.86),
-                    Vec3::new(1.08 + step, 0.21, s * 1.00),
-                    Vec3::new(1.15 + step, 0.03, s * 1.03),
+                    Vec3::new(1.05, 0.62, s * 0.26),
+                    Vec3::new(0.86 + 0.5 * step, 0.50, s * 0.94),
+                    Vec3::new(1.02 + step, 0.24, s * 1.05),
+                    Vec3::new(1.12 + step, 0.05, s * 1.09),
                 ],
-                [0.260, 0.180, 0.125, 0.145],
+                [0.340, 0.245, 0.165, 0.185],
                 s,
             );
             b.leg(
                 [
                     // The hips are turned as the spine winds.
-                    Vec3::new(-2.82 - 0.16 * s, 0.56, s * 0.32),
-                    Vec3::new(-2.58 - 0.30 * s, 0.52, s * 0.82),
-                    Vec3::new(-2.84 - 0.36 * s, 0.21, s * 0.96),
-                    Vec3::new(-2.78 - 0.36 * s, 0.03, s * 0.99),
+                    Vec3::new(-2.16 - 0.12 * s, 0.60, s * 0.24),
+                    Vec3::new(-1.86 - 0.32 * s, 0.50, s * 0.92),
+                    Vec3::new(-2.18 - 0.38 * s, 0.25, s * 1.04),
+                    Vec3::new(-2.10 - 0.38 * s, 0.05, s * 1.08),
                 ],
-                [0.290, 0.200, 0.130, 0.150],
+                [0.400, 0.285, 0.175, 0.195],
                 s,
             );
         }
@@ -1068,7 +1090,7 @@ mod tests {
     fn it_stands() {
         for (crunched, most, make) in [
             (false, 6500, Beast::horned_monitor as fn(bool) -> Beast),
-            (true, 2900, Beast::horned_monitor),
+            (true, 3200, Beast::horned_monitor),
             (false, 6500, Beast::upright_monitor),
             (true, 3200, Beast::upright_monitor),
         ] {

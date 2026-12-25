@@ -33,7 +33,7 @@ fn horned(crunched: bool) -> Shown {
         }),
         beast,
         far: 13.0,
-        middle: Vec3::new(-1.2, 0.0, 0.0),
+        middle: Vec3::new(-1.6, 0.0, 0.0),
         views: [
             (0.66, 0.30, [0, 0, 1600, 760], -1.0),
             (0.0, 0.10, [0, 760, 800, 330], -1.0),

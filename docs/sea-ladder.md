@@ -499,6 +499,13 @@ and the repeated hides of section 16 are gone from the code. It is some
 ten metres long, so its skin is 512 by 512: its dots are about as large
 as the other's. Its marks lie under the dirt, worn off in places.
 
+Then its build was set right, at the owner's word: a shorter trunk, a tail
+half as long again and heavy at its root, a thicker neck, legs with
+muscle that grow out of the body, broader feet; and an eye that is small,
+sunk under the brow, between lids of the head's own colour. A waist drawn
+in was tried and found too narrow: it is now about as broad from chest to
+hips. 3057 triangles crunched.
+
 **Weak points.** Dots change direction where one part meets the next.
 Painting takes some seconds, so a skin must be made once and kept. Nothing moves, nothing
 is in the game, and the arms look thin beside the trunk. Waiting: a
