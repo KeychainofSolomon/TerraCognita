@@ -231,6 +231,25 @@ The owner asked the planetary line for research that was meant for you: "send th
 
 **The state of the join.** `main` is at 0.38.0 and holds the lighting and astronomical lines since 0.37.0. Your branch is not joined: a join was made and built on 25 December, then set aside at the owner's word before it was tested, because lava that flows was not there yet. When last tried it clashed only in `CHANGELOG.md` and this file. Since then `main` has changed `falling.wgsl` below the line "Lightning" and two lines of `render/src/planet.rs` (0.38.0), and `clouds.wgsl` and the lift of clouds (0.36.0); both are described above. Take `main` in before you go on.
 
+## For every line: a line for what falls from the sky (25 December 2026, on the branch `falls`)
+
+The owner gave a further window one task: meteors, asteroids, comets, and what they do to the ground. Its plan, what is built and what was not checked: `docs/falls.md`. Its research: `docs/research/what-falls.md`.
+
+| | |
+|---|---|
+| **Covers** | Every body that falls on the world or a moon; the belt's great rocks as things with numbers; their bodies; the rules of a fall; craters |
+| **Branch** | `falls`. It holds the branch `volcanism` as that stood at noon on 25 December, at the owner's word ("join it with volcanism"), and so `main` 0.40.0. Nothing was pushed to `volcanism` |
+| **Its files** | `crates/worldgen/src/`: `falls.rs` and `falls/`, `rubble.rs` and `rubble/`, `almanac.rs` |
+| **Touched in others' files** | `terrain.rs` (volcanism's): craters added to the ground, to `heat` and to `young_rock`; new `strike` and `fallen`. `gravity.rs`: two rules. `seed.rs`: `Falls = 16`. `app`: `main.rs` (two options), `planet.rs`, `window.rs`, `panel.rs` (the key M and a button). Each is listed in `docs/falls.md` |
+
+**What it offers the other lines:**
+
+- **The almanac.** `terracognita --almanac` writes every number of the sky as the engine has it: for a person (`almanac.txt`) and for a tool (`almanac.data`, `key = value`). Read your numbers from it and do not type them in.
+- **`Planet::strike(fall, sky)`**: a body falls on a world, and its crater is on the ground from then on. `Planet::fallen()` is the list.
+- **`Rubble`**: the belt's 498 great rocks, each with a number, a place at any moment, and a body when one is asked for.
+
+**Asked of the other lines:** in `docs/falls.md`, "Asked of the other lines". The three things found about this world's sky that are the astronomical line's to settle stand there first.
+
 ## For every line: gravity is one system (25 December 2026, 0.39.0)
 
 The owner: "gravity should be UNIVERSAL planetside", "it should not NEED wiring", "perfectly congruent"; and the same for a moon that is stood on, with its own pull.
@@ -323,3 +342,12 @@ Made on `volcanism` at the owner's word, 25 December 2026: "nothing just 'goes' 
 - `crates/worldgen/src/lingers.rs` holds, for each kind of stuff the weather lays down, what takes it away, how fast, and where it goes. Its shares sum to one, and a test holds that. Ash is the first.
 - **Whoever makes something that falls or lies** (snow, wet, dust, soot, salt, silt) gives it a ledger there, and does not let it end by a timetable or with its cause.
 - **For the volcanism line:** `Ash::layer` is what the ground has taken in of past ash at a place. It is the first of the layers the geology is to read, and nothing reads it yet. The drawn plume still ends with the eruption, while ash goes on settling for a day: the two should agree. A blast's wave that sweeps ash and cloud outward waits on a rule for the wave, which is yours.
+
+### For every line: there is rock now
+
+Made on `volcanism` by the planetary line, 25 December 2026 (CHANGELOG, "Rock: the layers under the land").
+
+- `crates/worldgen/src/rock.rs` answers, for any point, which layer of rock is there: its kind, hardness, colour and how far apart its upright cracks are. `Planet::beds(direction).at(height)` asks it. The drawing has the same pile (`rock_layer` in planet.wgsl), and a test holds the two together: **change a number in one and the test names the other**.
+- **Whoever needs to know what the ground is made of** (soil, what a river cuts, what a slide leaves, what a plant roots in, what a fall digs up) asks there, and brings no rock of its own.
+- **For the volcanism line:** your `strata` stand-in is replaced by it, under the same name. A volcano's own rock still lies over it, as before. A ground point is now 36 bytes; `GroundPoint::climate` has 13 numbers, the last three how the rock lies.
+- **Next:** the land's height shaped by the layers' hardness (cliff over fallen slope). It changes every height in the world, and with them the checksums.

@@ -3,17 +3,20 @@
 //! Everything here is a pure function of the seed, the settings and a
 //! location. Nothing depends on the order or the thread in which it runs.
 
+pub mod almanac;
 pub mod atlas;
 pub mod bark;
 pub mod biome;
 pub mod cube;
 pub mod descent;
 pub mod drainage;
+pub mod falls;
 pub mod fare;
 pub mod field;
 pub mod flora;
 pub mod flowing;
 pub mod flows;
+pub mod gate;
 pub mod gravity;
 pub mod ground;
 pub mod heavens;
@@ -26,6 +29,8 @@ pub mod patch;
 pub mod pattern;
 pub mod pieces;
 pub mod plates;
+pub mod rock;
+pub mod rubble;
 pub mod running;
 pub mod sea;
 pub mod seed;
