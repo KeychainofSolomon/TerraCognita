@@ -261,3 +261,41 @@ Missing, in the order to build them:
 - **A body has no youth.** One border stands in for it: a weed must be able to live, small, on its own ground.
 - **Gravity shows little** in the sea lab, and rightly: water carries most bodies there. It will show on the strand, in armour that must be carried, and in bone.
 - **The lab's seven ways of feeding are still a list**, and so is its list of inventions. Sections 3 to 6 are what lets both follow from the body.
+
+## 11. The kingdoms part in the first crust
+
+The lab used to begin with two founders, a crust of weed and a crust of
+sponge: the split between plant and animal was taken as done. Now it
+begins with one crust, of cells without walls, that soaks up what is
+dissolved. The kingdoms come out of it, by what a line's cells take up:
+
+- **Light-eaters kept in every cell, and a wall round each: a weed.** Only
+  where there is light. The wall holds the body up for nothing and shuts
+  the cell off from swallowing, from muscle and from nerve. So a weed has
+  no doors, which is the rule for plants, now with its reason.
+- **A wall, and threads that soak up the dead: a rot.** Walled like a weed,
+  fed like an animal. It lives on what has settled in the mud and does
+  not have to go to it.
+- **Cells kept bare: an animal.** Everything an animal builds (canals,
+  polyps, combs, a front and a back) stays open to it.
+
+Both steps come only to a crust that has built nothing else, and a wall
+is for good: no walled line takes an animal's invention, and none loses
+its wall. The first crust stays, as before, and where none is left one
+forms again; so a weed can arise more than once, from crusts that are
+not each other's kin, as the green, red and brown weeds of Earth did.
+
+Measured, five seas of 600 million years: the first weed after 6 to 14
+million years, the first built animal after 10 to 28, the first rot
+after 2 to 73. At the end each sea held its 34 kinds of weed and 75 or
+76 of animal, and one rot or none.
+
+**Weak points.** On Earth this happened among single cells, a thousand
+million years before bodies; here it happens in the lab's first crust,
+which stands for them. On Earth the light-eater came first and the wall
+after; here they are one step. A rot hardly holds on: it is counted
+among the animals and gives way to them, it has no inventions of its
+own (no threads drawn, no fruiting body), and it wears a crust's skin.
+Nothing ashore knows of it yet. A sponge's skins (pores, sieves, pipes,
+cells) are now only a sponge's and the first crust's: what has polyps or
+combs no longer wears them.

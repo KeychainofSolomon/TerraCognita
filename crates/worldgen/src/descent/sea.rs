@@ -7,7 +7,11 @@
 //! after a hundred metres, food comes from above as a thin rain, and most
 //! that stands still is an animal, which can be eaten. So here:
 //!
-//! - Two founders: a crust of weed and a crust of sponge.
+//! - One founder: a crust of cells without walls, which soaks up what is
+//!   dissolved. The kingdoms part from it, each by what its cells take up:
+//!   light-eaters kept in every cell make a weed; a wall and threads that
+//!   soak up the dead make a rot; what keeps its cells bare stays free to
+//!   swallow, to move and to feel, and is an animal. A wall is for good.
 //! - Seven ways to live, `dwellers::Way`: by light; by light and by catching,
 //!   with guests in the flesh; by straining; on mud; by grazing; by
 //!   hunting; and on what vents give off.
@@ -100,6 +104,13 @@ const BY_CHANCE: f32 = 0.1;
 /// another. The owner's word: "we need more dice rolls then".
 const TRIES: f32 = 20.0;
 
+/// What is walled has no doors: the owner's rule for plants, and a rot's
+/// cells are shut in the same way.
+const NO_DOORS: Senses = Senses {
+    keen: [0.0; 6],
+    feels: [0.0; 4],
+};
+
 /// How much seldomer an invention comes than its own chance says.
 const RARE: f32 = 0.04;
 /// Steps a parted line is left alone before it can be counted as one with
@@ -136,10 +147,22 @@ pub mod invented {
     pub const WAVE: u32 = 1 << 21;
     /// A hind end drawn out and flattened, which the wave drives.
     pub const TAIL: u32 = 1 << 22;
+    /// Light-eaters taken into every cell and kept, and a wall round each
+    /// cell. From here on the line is a weed. The wall holds it up for
+    /// nothing, and shuts it off from swallowing, from muscle and from
+    /// nerve: so a weed has no doors.
+    pub const LIGHT: u32 = 1 << 23;
+    /// A wall round each cell, and threads that soak up what has died and
+    /// settled. Walled like a weed and for the same price, but fed like an
+    /// animal: the third kingdom.
+    pub const ROT: u32 = 1 << 24;
 
     /// The bit, its name, what it needs first, whether it is a weed's, and
     /// the chance that a child which could invent it does.
-    pub const ALL: [(u32, &str, u32, bool, f32); 23] = [
+    pub const ALL: [(u32, &str, u32, bool, f32); 25] = [
+        // The kingdoms part first: see `Sea::part`.
+        (LIGHT, "light-eaters kept in its cells", 0, false, 0.30),
+        (ROT, "walls, and threads through the dead", 0, false, 0.08),
         (HOLDFAST, "a holdfast and blades", 0, true, 0.20),
         (BLADDER, "bladders of gas", HOLDFAST, true, 0.08),
         (ROOTS, "roots in sand", HOLDFAST, true, 0.06),
@@ -477,6 +500,9 @@ fn ways(has: u32, f: &Frame, weed: bool) -> Vec<Way> {
     if weed {
         return vec![Way::Light];
     }
+    if has & ROT != 0 {
+        return vec![Way::Mud];
+    }
     let limbs = f.rings.iter().any(|r| r.count > 0);
     // What has neither mouth nor canals takes what is dissolved in the
     // water through its skin, and nothing else can: a mouth or a canal is
@@ -528,7 +554,9 @@ fn fits(skin: Skin, has: u32, weed: bool) -> bool {
         // Floats and blisters.
         Bubbles => !front,
         // Pores, sieves, pipes, cells: a body that water is pumped through.
-        Sponge | Sieve | Tubes | Honeycomb => !weed && !front,
+        // Only a sponge has them, and the first crust it came from: not
+        // what has polyps or combs, and nothing walled.
+        Sponge | Sieve | Tubes | Honeycomb => !weed && !front && has & (POLYP | COMBS | ROT) == 0,
         // The mouths and columns of polyps, and a bell's own skin.
         Cups | Column | Petals | Bell => !weed && !front && has & (POLYP | BELL | COMBS) != 0,
         Glass => has & GLASS != 0,
@@ -716,7 +744,7 @@ fn most_inside(has: u32, weed: bool) -> Inside {
     } else {
         0.35
     };
-    let (water, fire, wind) = if weed {
+    let (water, fire, wind) = if weed || has & ROT != 0 {
         // Sap, and next to nothing of what an animal burns and moves by.
         (0.3, 0.05, 0.05)
     } else if has & FRONT != 0 {
@@ -1068,9 +1096,8 @@ impl Sea {
         };
         sea.weather();
         sea.icy = sea.ages.icy(0.0) > 0.5;
-        sea.found(true);
-        sea.found(false);
-        sea.say("A crust of weed and a crust of sponge cover the first rocks".into());
+        sea.found();
+        sea.say("A crust covers the first rocks".into());
         sea
     }
 
@@ -1086,8 +1113,8 @@ impl Sea {
         self.world.star * now * self.sunshine[x]
     }
 
-    fn found(&mut self, weed: bool) {
-        // The founders wear the surfaces and colours of living crusts.
+    /// A crust as the living ones are: their surface and colours.
+    fn crust(weed: bool) -> Dweller {
         let like: Vec<&Dweller> = DWELLERS
             .iter()
             .filter(|d| d.form == Form::Lumps && (d.way == Way::Light) == weed)
@@ -1099,6 +1126,14 @@ impl Sea {
             body.way = Way::Soak;
         }
         body.tallest = Frame::CRUST.worth().extent;
+        body
+    }
+
+    /// The first crust: many cells of the one kind that was there, bare
+    /// of walls. Everything else in the lab comes from it.
+    fn found(&mut self) {
+        let weed = false;
+        let body = Self::crust(weed);
         let name = format!(
             "{}-{}",
             capital(&syllable(&mut self.dice, false)),
@@ -1121,19 +1156,8 @@ impl Sea {
             chem: Chem::NONE,
             fed: (supply(body.way), 0.0),
             turns: 0,
-            pig: if weed {
-                Pigments::FIRST_WEED
-            } else {
-                Pigments::FIRST
-            },
-            senses: if weed {
-                Senses {
-                    keen: [0.0; 6],
-                    feels: [0.0; 4],
-                }
-            } else {
-                Senses::FIRST
-            },
+            pig: Pigments::FIRST,
+            senses: Senses::FIRST,
         };
         let mut c = c;
         paint(&mut c);
@@ -1351,6 +1375,8 @@ impl Sea {
                     + 0.35 * strains
             }
             Way::Strain => strains,
+            // A rot does not go to the mud: its threads lie in it.
+            Way::Mud if c.has & ROT != 0 => 0.8 * s.mud / (s.mud + 0.45),
             Way::Mud => 1.2 * s.mud / (s.mud + 0.45) * walks,
             Way::Graze => {
                 // Used to poison, it eats what others must leave.
@@ -1814,14 +1840,11 @@ impl Sea {
         // but all its crusts came from them, and where no crust is left
         // one forms again: seldom, some ten million years apart. Bodies of
         // many cells have arisen from single ones many times over.
-        for weed in [true, false] {
-            let crusts = self
-                .alive
-                .iter()
-                .any(|b| b.c.weed == weed && b.c.has & !GLOW == 0);
-            let none = !self.alive.iter().any(|b| b.c.weed == weed);
+        {
+            let crusts = self.alive.iter().any(|b| b.c.has & !GLOW == 0);
+            let none = self.alive.is_empty();
             if none || (!crusts && f64::from(self.dice.roll()) < STEP / 12.0) {
-                self.found(weed);
+                self.found();
                 if none {
                     self.say("The rocks are bare. A crust settles again".into());
                 }
@@ -1910,7 +1933,7 @@ impl Sea {
         frame.hard = if hard { c.inside.earth } else { 0.0 };
         // Its doors: each a little more or less keen; one that is shut
         // opens seldom, and only a crack.
-        if !weed {
+        if !weed && c.has & ROT == 0 {
             let mut roll = || dice.roll();
             c.senses = senses::child(&c.senses, &mut roll).within(c.inside.worth().wind);
         }
@@ -2033,10 +2056,16 @@ impl Sea {
                 // docs/research/origins-of-life.md.
                 COMBS => c.has & (CANALS | POLYP | FRONT) != 0,
 
+                // The kingdoms part in the first crust, before anything
+                // else is built on it; and only where there is light does
+                // a light-eater pay for its keep.
+                LIGHT => c.has & !GLOW != 0 || c.deep > 4.2,
+                ROT => c.has & !GLOW != 0,
                 GUESTS => c.warm < 17.0 || c.deep > 4.2,
                 MICROBES => c.has & (SHELL | TUBE) == 0,
                 _ => false,
-            };
+                // What has walled its cells builds nothing an animal builds.
+            } || (c.has & ROT != 0 && bit != GLOW);
             if weeds != c.weed || c.has & bit != 0 || c.has & needs != needs || barred {
                 continue;
             }
@@ -2070,6 +2099,16 @@ impl Sea {
         // invention lets it change from here on, by the same small steps.
         let mut frame = frame_of(&c);
         match c.gained {
+            // It greens, and its doors close: the body is as it was.
+            LIGHT => {
+                let (frame, tallest) = (c.body.frame, c.body.tallest);
+                c.body = Self::crust(true);
+                (c.body.frame, c.body.tallest) = (frame, tallest);
+                c.weed = true;
+                c.pig = Pigments::FIRST_WEED;
+                c.senses = NO_DOORS;
+            }
+            ROT => c.senses = NO_DOORS,
             // A few stinging stubs around a mouth.
             POLYP => {
                 c.chem.sting = c.chem.sting.max(0.08);
@@ -2354,6 +2393,8 @@ impl Creature {
         let body = frame_of(self).name();
         let what = if self.weed {
             format!("weed: {body}")
+        } else if self.has & ROT != 0 {
+            format!("rot: {body}")
         } else {
             body
         };
@@ -2740,6 +2781,58 @@ mod tests {
             "{slid} slides of length, {counted} changes of a count, {born} rings born, in three seas of 500 million years: none a leap"
         );
         assert!(slid > 1000 && born > 3);
+    }
+
+    /// One crust, and three kingdoms out of it. A weed and a rot come
+    /// from the first crust and from nothing later; what is walled has no
+    /// doors and builds nothing an animal builds; and a wall is not
+    /// taken down again.
+    #[test]
+    fn the_kingdoms_part() {
+        let animals = CANALS | COMBS | POLYP | FRONT;
+        for seed in 1..=5 {
+            let mut sea = Sea::new(seed);
+            sea.by_chance = false;
+            assert_eq!(sea.alive.len(), 1, "one founder");
+            assert!(!sea.alive[0].c.weed && sea.alive[0].c.has == 0);
+            let (mut weed, mut rot, mut animal) = (None, None, None);
+            let mut walled = std::collections::HashSet::new();
+            for _ in 0..6000 {
+                sea.step();
+                for b in &sea.alive {
+                    let c = &b.c;
+                    assert_eq!(c.weed, c.has & LIGHT != 0);
+                    if c.weed || c.has & ROT != 0 {
+                        walled.insert(b.id);
+                        assert_eq!(c.has & animals, 0, "{} is walled", c.name);
+                        assert!(c.senses.keen.iter().all(|k| *k == 0.0));
+                        assert!(c.has & (LIGHT | ROT) != (LIGHT | ROT));
+                    } else {
+                        assert!(!walled.contains(&b.parent), "{} lost its wall", c.name);
+                    }
+                    if c.weed {
+                        weed.get_or_insert(sea.clock);
+                    } else if c.has & ROT != 0 {
+                        rot.get_or_insert(sea.clock);
+                    } else if c.has & animals != 0 {
+                        animal.get_or_insert(sea.clock);
+                    }
+                }
+            }
+            let count =
+                |f: &dyn Fn(&Creature) -> bool| sea.alive.iter().filter(|b| f(&b.c)).count();
+            println!(
+                "sea {seed}: first weed at {:.0} My, first rot at {}, first built animal at {:.0} My; \
+                 after 600 My {} weeds, {} rots, {} animals",
+                weed.expect("a weed"),
+                rot.map_or("never".into(), |t: f64| format!("{t:.0} My")),
+                animal.expect("an animal"),
+                count(&|c| c.weed),
+                count(&|c| c.has & ROT != 0),
+                count(&|c| !c.weed && c.has & ROT == 0),
+            );
+            assert!(count(&|c| c.weed) > 3);
+        }
     }
 
     /// Things come slowly, and the great ones late.
