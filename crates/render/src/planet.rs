@@ -25,7 +25,8 @@ pub struct PatchVertex {
     /// Pocket and kind, then a volcano's rock and its freshness, each from 0
     /// to 1 over 8 bits.
     climate_more: [u8; 4],
-    /// The silica of a volcano's rock, from 0 to 1 over 8 bits; three to spare.
+    /// The silica of a volcano's rock and how hot lava is there, each from
+    /// 0 to 1 over 8 bits; two to spare.
     rock: [u8; 4],
 }
 
@@ -44,7 +45,8 @@ pub struct GroundPoint {
     /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind;
     /// then how much the ground is a volcano's rock, and how fresh.
     /// and the silica of that rock.
-    pub climate: [f32; 9],
+    /// and how hot lava is there.
+    pub climate: [f32; 10],
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -68,7 +70,7 @@ impl From<GroundPoint> for PatchVertex {
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
             rock: [
                 (p.climate[8].clamp(0.0, 1.0) * 255.0).round() as u8,
-                0,
+                (p.climate[9].clamp(0.0, 1.0) * 255.0).round() as u8,
                 0,
                 0,
             ],

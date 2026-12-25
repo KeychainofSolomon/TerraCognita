@@ -34,6 +34,10 @@ pub struct Planet {
     volcanoes: Option<Arc<crate::volcano::Volcanoes>>,
     /// The lava that their last eruptions left on the ground.
     flows: Option<Arc<crate::flows::Flows>>,
+    /// The time for lava, in years from today, as the bits of a number.
+    /// Shared by every copy of this world, so that whoever makes ground
+    /// makes it for the same moment.
+    years: Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// What the ground is made by.
@@ -121,6 +125,7 @@ impl Planet {
             gravity,
             volcanoes: Some(Arc::new(crate::volcano::Volcanoes::new(&plates))),
             flows: None,
+            years: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
         if let Some(volcanoes) = planet.volcanoes.clone() {
@@ -147,15 +152,38 @@ impl Planet {
             land: Land::Moon(land),
             volcanoes: None,
             flows: None,
+            years: Arc::default(),
         }
+    }
+
+    /// Sets the time for lava, in years from today, for every copy of
+    /// this world. Flows of eruptions that have begun by then lie as far
+    /// as they have run; ground made after this is made for that moment.
+    pub fn set_years(&self, years: f64) {
+        self.years
+            .store(years.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The time for lava, in years from today.
+    pub fn years(&self) -> f64 {
+        f64::from_bits(self.years.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// How hot lava is at a place now, from 0 for cold rock to 1 for molten.
+    pub fn heat(&self, direction: DVec3) -> f32 {
+        self.flows
+            .as_ref()
+            .and_then(|f| f.rock(direction, self.years()))
+            .map_or(0.0, |(_, share, heat)| (heat * share.min(1.0)) as f32)
     }
 
     /// What the ground is made of in a direction, where a volcano built
     /// it: how much it is that volcano's rock, and how fresh, each 0 to 1.
     pub fn rock(&self, direction: DVec3) -> [f32; 3] {
         // A flow is its volcano's rock, as fresh as it is young.
-        if let Some((flow, share)) = self.flows.as_ref().and_then(|f| f.rock(direction)) {
-            let fresh = (1.0 - libm::log10((-flow.when).max(1.0)) / 5.5).clamp(0.2, 1.0);
+        let now = self.years();
+        if let Some((flow, share, _)) = self.flows.as_ref().and_then(|f| f.rock(direction, now)) {
+            let fresh = (1.0 - libm::log10((now - flow.when).max(1.0)) / 5.5).clamp(0.2, 1.0);
             let silica = ((flow.silica - 45.0) / 30.0).clamp(0.0, 1.0);
             let under = self
                 .volcanoes
@@ -176,8 +204,9 @@ impl Planet {
     /// Where the ground is a lava flow: how many years ago it came, and
     /// the silica of its melt. Nothing at its thin edge or off it.
     pub fn young_rock(&self, direction: DVec3) -> Option<(f64, f64)> {
-        let (flow, share) = self.flows.as_ref()?.rock(direction)?;
-        (share > 0.5).then_some((-flow.when, flow.silica))
+        let now = self.years();
+        let (flow, share, _) = self.flows.as_ref()?.rock(direction, now)?;
+        (share > 0.5).then_some((now - flow.starts, flow.silica))
     }
 
     /// How much of what would grow at a place does grow there, from 0 to
@@ -306,7 +335,7 @@ impl Planet {
         }
         // And on that, the lava of their last eruptions.
         if let Some(flows) = &self.flows {
-            height = height + flows.relief(direction, spacing * self.radius);
+            height = height + flows.relief(direction, spacing * self.radius, self.years());
         }
         // The one place where the sea's level enters: every height is
         // counted from it, so shore, climate and pools follow by themselves.

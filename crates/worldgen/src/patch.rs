@@ -24,7 +24,7 @@ pub struct SurfacePoint {
     /// rain, strangeness, crystal, pocket and kind (see `biome::Climate`).
     /// Then what the ground is made of where a volcano built it: from 0 to
     /// 1, how much it is that volcano's rock, and how fresh that rock is.
-    pub climate: [f32; 9],
+    pub climate: [f32; 10],
 }
 
 #[derive(Clone, Debug)]
@@ -110,8 +110,16 @@ impl PatchData {
                     climate: {
                         let [rock, fresh, silica] = planet.rock(towards);
                         [
-                            c.warmth, c.rain, c.strange, c.crystal, c.pocket, c.kind, rock, fresh,
+                            c.warmth,
+                            c.rain,
+                            c.strange,
+                            c.crystal,
+                            c.pocket,
+                            c.kind,
+                            rock,
+                            fresh,
                             silica,
+                            planet.heat(towards),
                         ]
                     },
                 });

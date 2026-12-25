@@ -364,6 +364,24 @@ fn smoke_behind_clouds(dir: vec3f, far: f32) -> vec4f {
     return smoke(dir, far);
 }
 
+// Lava that has run out over the ground, by how hot it still is (from 0
+// for cold to 1 for molten). Where it has just come it is all fire. Within
+// hours it has a dark skin in plates, torn where it still moves, with fire
+// in the seams; then the seams close one by one over days to months.
+fn lava_glow(color: vec3f, heat: f32, still: vec3f) -> vec3f {
+    if (heat <= 0.004) { return color; }
+    let slow = g.ticks.x * 0.012 * heat;
+    let plates = abs(ground_blotches(still + slow, 0.0625) - 0.5) + 0.4 * abs(ground_blotches(still - slow + 17.0, 0.25) - 0.5);
+    let seams = 1.0 - smoothstep(0.004 + 0.05 * heat, 0.012 + 0.20 * heat, plates);
+    let molten = smoothstep(0.78, 0.98, heat);
+    // The skin is darker than any cold rock while fire shows through it.
+    let skin = mix(color, vec3f(0.012, 0.010, 0.010), smoothstep(0.0, 0.25, heat));
+    let fire = max(molten, seams * smoothstep(0.0, 0.3, heat));
+    // Molten rock goes from dull red through orange to yellow with its heat.
+    let hue = mix(vec3f(1.0, 0.16, 0.02), vec3f(1.0, 0.62, 0.20), molten);
+    return skin * (1.0 - fire) + LAVA.r * hue * fire * (0.06 + 0.30 * heat);
+}
+
 // All that hangs in the air along a line of sight: rain and snow, and over
 // them the ash of a volcano, which is brown-grey and lets little light by.
 fn curtain(dir: vec3f, reach: f32, far: f32) -> vec4f {

@@ -99,6 +99,8 @@ pub struct PlanetWorld {
     pub beach: (DVec3, f64),
     settings: Settings,
     streamer: Streamer,
+    /// The clock at which ground near running lava was last asked anew.
+    lava_asked: f64,
     slots: HashMap<PatchId, PatchSlot>,
     plan: Plan,
 }
@@ -318,6 +320,7 @@ impl PlanetWorld {
             beach: (DVec3::Z, 0.0),
             settings,
             streamer: Streamer::new(planet, settings),
+            lava_asked: f64::NEG_INFINITY,
             slots: HashMap::new(),
             plan: Plan::default(),
         }
@@ -348,6 +351,9 @@ impl PlanetWorld {
     /// Sets the world's time, in seconds since its first morning.
     pub fn set_clock(&mut self, clock: f64) {
         self.clock = clock;
+        // Lava lies as far as it has run by now, for all who make ground.
+        self.planet.set_years(clock / 31_557_600.0);
+        self.lava_asked = f64::NEG_INFINITY;
         self.sky = match self.moon {
             Some(moon) => {
                 let (sky, home) = self.heavens.from_moon(moon, clock);
@@ -639,6 +645,7 @@ impl PlanetWorld {
     /// Collects finished ground, drops forgotten ground and decides what to
     /// draw. Call once per frame. `now` is a clock in seconds.
     pub fn update(&mut self, gpu: &Gpu, camera: WorldPos, now: f64) {
+        self.lava(camera, now);
         self.update_with(gpu, camera, now, UPLOADS_PER_FRAME);
     }
 
@@ -689,7 +696,10 @@ impl PlanetWorld {
             let slot = self
                 .renderer
                 .add_patch(gpu, WorldPos(p.center), &vertices, &plants, full);
-            self.slots.insert(p.id, slot);
+            // Ground made anew takes the place of what stood there.
+            if let Some(old) = self.slots.insert(p.id, slot) {
+                self.renderer.remove_patch(old);
+            }
             let lamps = lamps_of(&p);
             if !lamps.is_empty() {
                 self.lamps.insert(p.id, lamps);
@@ -701,6 +711,35 @@ impl PlanetWorld {
             if let Some(slot) = self.slots.remove(id) {
                 self.renderer.remove_patch(slot);
             }
+        }
+    }
+
+    /// Lava that is running or cooling changes the ground: what lies
+    /// within sight of the camera is asked anew, every few seconds while
+    /// it runs and seldom while it only cools. `now` is a clock in seconds.
+    fn lava(&mut self, camera: WorldPos, now: f64) {
+        let years = self.years();
+        self.planet.set_years(years);
+        let Some(flows) = self.planet.flows() else {
+            return;
+        };
+        let since = now - self.lava_asked;
+        if (0.0..3.0).contains(&since) {
+            return;
+        }
+        let up = camera.0.normalize();
+        let within = 200_000.0 / self.planet.radius;
+        let mut asked = false;
+        for (middle, reach, running) in flows.changing(years) {
+            if middle.angle_between(up) < reach + within
+                && (running || !(0.0..30.0).contains(&since))
+            {
+                self.streamer.refresh(middle, reach);
+                asked = true;
+            }
+        }
+        if asked || since < 0.0 {
+            self.lava_asked = now;
         }
     }
 

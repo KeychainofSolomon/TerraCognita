@@ -24,6 +24,10 @@ use glam::DVec3;
 const LAST: u64 = 12;
 /// Years: older flows are under soil and under later ones.
 const OLDEST: f64 = 20_000.0;
+/// How many of a volcano's coming eruptions are laid ready, and within
+/// how many years.
+const COMING: u64 = 2;
+const AHEAD: f64 = 500.0;
 /// Steps of a flow's path.
 const STEPS: usize = 24;
 /// Rows and columns of the grid that flows are looked up by.
@@ -34,8 +38,13 @@ const CELLS: (usize, usize) = (180, 360);
 pub struct Flow {
     /// The number of its volcano.
     pub mount: usize,
-    /// Years from today, below 0, when it came out.
+    /// Years from today when its eruption began: below 0 for one that is
+    /// past.
     pub when: f64,
+    /// Years from today when lava first came to where this arm starts, and
+    /// the years it took or takes to run its length.
+    pub starts: f64,
+    pub advance: f64,
     /// Parts of silica in a hundred of its melt.
     pub silica: f64,
     /// Metres that it stands thick.
@@ -143,14 +152,17 @@ impl Flows {
             }
             let silica = m.silica();
             let next = m.before(0.0);
-            for back in 1..=LAST.min(next) {
-                let Some(e) = m.eruption(next - back) else {
+            // The last ones before today, and the next ones to come.
+            let past = (1..=LAST.min(next)).map(|back| next - back);
+            let coming = next..next + COMING;
+            for number in past.chain(coming) {
+                let Some(e) = m.eruption(number) else {
                     continue;
                 };
                 // What came up as lava, in cubic metres; one sheet holds
                 // no more than two cubic kilometres.
                 let volume = (e.surfaced * (1.0 - m.ashy()) * 1.0e9).min(2.0e9);
-                if volume < 2.0e5 || e.when >= 0.0 || e.when < -OLDEST {
+                if volume < 2.0e5 || e.when < -OLDEST || e.when > AHEAD {
                     continue;
                 }
                 let salt = mix(m.chance(e.number).to_bits());
@@ -224,7 +236,9 @@ impl Flows {
     ///
     /// `spacing` is the distance in metres between the points being asked
     /// for. Humps finer than that are left out.
-    pub fn relief(&self, direction: DVec3, spacing: f64) -> Field {
+    /// `now` is the time, in years from today: a flow lies only as far as
+    /// it has run by then.
+    pub fn relief(&self, direction: DVec3, spacing: f64, now: f64) -> Field {
         // The arms of one eruption are one sheet: where they overlap, the
         // thicker counts. Sheets of different eruptions lie on each other.
         let mut out = Field::constant(0.0);
@@ -236,7 +250,7 @@ impl Flows {
                 one = Field::constant(0.0);
                 of = (flow.mount, flow.when);
             }
-            if let Some(lies) = flow.at(direction, self.radius, spacing)
+            if let Some(lies) = flow.at(direction, self.radius, spacing, now)
                 && lies.value > one.value
             {
                 one = lies;
@@ -245,15 +259,27 @@ impl Flows {
         out + one
     }
 
-    /// The flow that lies uppermost at a place, if any, with how much of
-    /// the ground there is its rock, from 0 at its edge to 1.
-    pub fn rock(&self, direction: DVec3) -> Option<(&Flow, f64)> {
+    /// The flow that lies uppermost at a place at a time, if any, with how
+    /// much of the ground there is its rock, from 0 at its edge to 1, and
+    /// how hot it is there, from 0 for cold to 1 for molten.
+    pub fn rock(&self, direction: DVec3, now: f64) -> Option<(&Flow, f64, f64)> {
         self.near(direction)
             .filter_map(|flow| {
-                let lies = flow.at(direction, self.radius, f64::MAX)?;
-                Some((flow, (lies.value / (0.4 * flow.thick)).clamp(0.0, 1.0)))
+                let lies = flow.at(direction, self.radius, f64::MAX, now)?;
+                let share = (lies.value / (0.4 * flow.thick)).clamp(0.0, 1.0);
+                Some((flow, share, flow.heat(direction, self.radius, now)))
             })
             .max_by(|a, b| a.0.when.total_cmp(&b.0.when).then(a.1.total_cmp(&b.1)))
+    }
+
+    /// The flows that are running or still hot at a time: where each lies
+    /// and how far it reaches, as an angle, and whether it is still
+    /// running. The ground there is changing.
+    pub fn changing(&self, now: f64) -> impl Iterator<Item = (DVec3, f64, bool)> {
+        self.flows
+            .iter()
+            .filter(move |f| now > f.starts && now < f.starts + f.advance + f.cools())
+            .map(move |f| (f.middle, f.reach, now < f.starts + f.advance))
     }
 }
 
@@ -290,12 +316,57 @@ impl Flow {
 
     /// Metres that it stands at a place, with the slope of that; nothing
     /// outside it.
-    pub fn at(&self, direction: DVec3, radius: f64, spacing: f64) -> Option<Field> {
+    /// Years over which it still shows its heat after lava has come to a
+    /// place: the thicker, the longer.
+    pub fn cools(&self) -> f64 {
+        (24.0 * self.thick.max(1.0)) * 6.0 / 8766.0
+    }
+
+    /// How far along its path it has run by a time, from 0 to 1.
+    pub fn run(&self, now: f64) -> f64 {
+        ((now - self.starts) / self.advance.max(1.0e-9)).clamp(0.0, 1.0)
+    }
+
+    /// How hot it is at a place at a time, from 0 for cold to 1 for molten.
+    /// New lava is bare fire for minutes; then it has a dark skin, torn
+    /// for hours, and shows fire in its cracks for days to months, by its
+    /// thickness.
+    pub fn heat(&self, direction: DVec3, radius: f64, now: f64) -> f64 {
+        let (_, along, _, _) = self.nearest(direction, radius);
+        let came = self.starts
+            + if self.pooled {
+                0.0
+            } else {
+                along * self.advance
+            };
+        let hours = (now - came) * 8766.0;
+        if hours < 0.0 {
+            return 0.0;
+        }
+        // Bare fire for a quarter of an hour; then a skin, torn for some
+        // hours where the lava under it still moves; then cracks only.
+        let skin = libm::exp(-hours / 0.25);
+        let torn = 0.75 * libm::exp(-hours / 6.0);
+        let cracks = 0.45 * libm::exp(-hours / (24.0 * self.thick.max(1.0)));
+        let skin = skin.max(torn);
+        skin.max(cracks)
+    }
+
+    pub fn at(&self, direction: DVec3, radius: f64, spacing: f64, now: f64) -> Option<Field> {
+        if now <= self.starts {
+            return None;
+        }
+        let run = self.run(now);
         let (across, along, q, runs) = self.nearest(direction, radius);
         let off = direction - q;
         let left = runs.cross(q);
         let side = if off.dot(left) > 0.0 { 1 } else { 2 };
-        let mut half = self.half_at(along, side);
+        // It has not come here yet.
+        if !self.pooled && along > run {
+            return None;
+        }
+        // A pool widens as it fills.
+        let mut half = self.half_at(along, side) * if self.pooled { libm::sqrt(run) } else { 1.0 };
         // Its front is no half circle: it ends in toes, none of which
         // reaches further than the flow is wide.
         if along >= 0.999 && !self.pooled {
@@ -367,7 +438,17 @@ impl Flow {
         } else {
             (along / 0.08).min(1.0)
         };
-        Some(inside * top * (self.thick * from_vent))
+        // Where it is still running, its front is a wall across its way.
+        let front = if self.pooled || run >= 1.0 {
+            Field::constant(1.0)
+        } else {
+            let along = Field {
+                value: along * self.long,
+                slope: runs * radius,
+            };
+            along.smoothstep(run * self.long - wall, run * self.long) * -1.0 + 1.0
+        };
+        Some(inside * front * top * (self.thick * from_vent))
     }
 
     /// Cubic metres that lie in it, reckoned from its shape.
@@ -608,6 +689,12 @@ fn strand(
     }
     let run = path.len() - 1;
     let mut out = Vec::new();
+    // How fast its front goes, in metres a second: runny lava at a walk's
+    // pace or less, stiff lava some tens of metres a day.
+    let stiff = ((silica - 50.0) / 20.0).clamp(0.0, 1.0);
+    let pace = libm::exp(libm::log(0.15) * (1.0 - stiff) + libm::log(0.0005) * stiff);
+    // Years until the arm came to where it was held.
+    let arm_took = run as f64 * step / pace / 31_557_600.0;
     let finish = |path: Vec<DVec3>, half: Vec<f64>, thick: f64, pooled: bool, salt: u64| {
         let middle = path.iter().sum::<DVec3>().normalize();
         let widest = half.iter().fold(0.0, |a: f64, b| a.max(*b));
@@ -616,13 +703,20 @@ fn strand(
             .map(|q| libm::acos(q.dot(middle).clamp(-1.0, 1.0)))
             .fold(0.0, f64::max)
             + 2.2 * widest / radius;
-        let long = path
+        let long: f64 = path
             .windows(2)
             .map(|w| (w[1] - w[0]).length() * radius)
             .sum();
+        let took = long / pace / 31_557_600.0;
         Flow {
             mount,
             when,
+            starts: when + if pooled { arm_took } else { 0.0 },
+            advance: if pooled {
+                0.2 * arm_took.max(1.0e-6)
+            } else {
+                took
+            },
             silica,
             thick,
             path,
@@ -766,8 +860,13 @@ mod tests {
         let across = (next - mid).normalize().cross(mid).normalize();
         let half = flow.half_at(k as f64 / (flow.path.len() - 1) as f64, 1);
         let at = |metres: f64| {
-            flow.at((mid + across * (metres / RADIUS)).normalize(), RADIUS, 1.0)
-                .map_or(0.0, |f| f.value)
+            flow.at(
+                (mid + across * (metres / RADIUS)).normalize(),
+                RADIUS,
+                1.0,
+                0.0,
+            )
+            .map_or(0.0, |f| f.value)
         };
         // Over the middle half of its width it stands at one height, but
         // for its humps and blocks, which are a fifth of it at most.
@@ -788,6 +887,7 @@ mod tests {
                 (mid + across * ((half - 0.5 * wall) / RADIUS)).normalize(),
                 RADIUS,
                 1.0,
+                0.0,
             )
             .unwrap();
         let fall = f.slope.dot(across) / RADIUS;
@@ -834,7 +934,7 @@ mod tests {
         // Where arms overlap they are one sheet, not one on the other.
         let flows = Flows::of(runny.clone(), RADIUS);
         let thickest = runny.iter().map(|f| f.thick).fold(0.0, f64::max);
-        assert!(flows.relief(runny[0].path[3], 1.0).value < 1.5 * thickest);
+        assert!(flows.relief(runny[0].path[3], 1.0, 0.0).value < 1.5 * thickest);
     }
 
     /// The owner, of ribbons alone: "why only in these threads? are there
@@ -909,7 +1009,40 @@ mod tests {
         // and stands thicker than lava that ran.
         assert!(pool.path[0].z * RADIUS > 1900.0);
         assert!(pool.half[0] > 0.6 * wide && pool.thick > 1.5 * thick);
-        let middle = pool.at(pool.path[1], RADIUS, 1.0).unwrap().value;
+        let middle = pool.at(pool.path[1], RADIUS, 1.0, 0.0).unwrap().value;
         assert!(middle > 0.7 * pool.thick, "{middle}");
+    }
+
+    /// The owner: "bring it on for the lava".
+    #[test]
+    fn a_flow_runs_out_over_time_and_is_hottest_at_its_front() {
+        let mut flow = one(50.0, 3.0e7);
+        flow.starts = 10.0;
+        let (start, took) = (flow.starts, flow.advance);
+        // Runny lava: some kilometres in a day or two.
+        assert!(
+            took * 365.25 > 0.2 && took * 365.25 < 5.0,
+            "{}",
+            took * 365.25
+        );
+        let last = flow.path.len() - 1;
+        let (near, mid, far) = (flow.path[3], flow.path[last / 2], flow.path[last - 1]);
+        let lies = |p: DVec3, now: f64| flow.at(p, RADIUS, 1.0, now).map_or(0.0, |f| f.value);
+        // Before it starts there is nothing.
+        assert_eq!(lies(near, start - 0.001), 0.0);
+        // At a third of its time it lies near the vent and not yet halfway.
+        assert!(lies(near, start + 0.33 * took) > 0.5 * flow.thick);
+        assert_eq!(lies(mid, start + 0.33 * took), 0.0);
+        // At two thirds it has passed the middle and not reached the end.
+        assert!(lies(mid, start + 0.67 * took) > 0.5 * flow.thick);
+        assert_eq!(lies(far, start + 0.67 * took), 0.0);
+        assert!(lies(far, start + 1.01 * took) > 0.0);
+        // Where it has just come it is molten; where it came long before, cooler.
+        let now = start + 0.67 * took;
+        let hot = flow.heat(flow.path[(0.66 * last as f64) as usize], RADIUS, now);
+        let cooler = flow.heat(near, RADIUS, now);
+        assert!(hot > 0.5 && cooler < hot, "{hot} {cooler}");
+        // Years after, it is cold.
+        assert!(flow.heat(near, RADIUS, start + 5.0) < 0.01);
     }
 }

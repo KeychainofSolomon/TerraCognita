@@ -113,6 +113,39 @@ Not right, and not checked:
 - A young flow in dry country still reads brown, not black.
 - `cargo clippy` fails on `strand.rs` as it stands in main (parentheses in four test lines), which is not this line's file.
 
+### Tier 2, second half: lava that runs while the world is played
+
+Written before building. The owner on 25 December 2026: "bring it on for the lava".
+
+| # | What | Where |
+|---|---|---|
+| 1 | Flows are also laid for each volcano's coming eruptions, up to two within 500 years. A flow has the time it starts and the time it takes to run its length, by the speed of its melt (runny half a kilometre an hour, middling some tens of metres, stiff some tens of metres a day) | `flows.rs`: `Flow::starts`, `advance`; `Flows::build` |
+| 2 | A flow lies only as far as it has run by the time asked. Its front is a wall that moves. A pool fills once its arm has reached it | `Flow::at`, `Flows::relief`, `Flows::rock` take the time |
+| 3 | Every place on a flow knows its heat: full where lava came within the hours, fading over days to months by the flow's thickness | `Flow::heat`; one more number to the ground's corners |
+| 4 | The world carries the time for its lava, shared by all that hold the world, the makers of ground included | `Planet::set_years` |
+| 5 | The ground near a flow that is running or cooling is made anew every few seconds, without a gap: the old stands until the new has come | `Streamer::refresh` (the planetary line's file: one function and a list, added because the owner asked for this now; to be looked at by that line); the app |
+| 6 | Hot lava is drawn: molten where it is new, then a dark skin in plates with fire in the seams, by its heat. It lights the dark | `falling.wgsl` `lava_glow`, `planet.wgsl` |
+
+Done when: tests hold that a flow is not there before its time, lies half its length at half its time, and is hottest at its front; the tests and the self-test pass; a flow has been seen running, by day and by night, from the ground.
+
+Not in it: lava as a light on what stands near; smoke and heat haze over it; what it does to one who walks on it; the shelf at the sea.
+
+**Result.** Built as planned. A flow of a coming eruption is not there before its time, lies as far as it has run, and ends in a wall that moves; a pool fills when its arm has come. Every place on it knows its heat: bare fire for a quarter of an hour (the first form had it for hours, which made a kilometre of molten lava behind the front; real lava skins over in minutes), then a dark skin torn for some hours, then fire in the cracks for days to months by its thickness. The world carries the time for its lava, shared by every copy of it. The ground near running or cooling lava is asked anew every three seconds while it runs and every thirty while it only cools, and what stands is drawn until the new has come. Test: `a_flow_runs_out_over_time_and_is_hottest_at_its_front`.
+
+Seen, at night: from 600 m up, a tongue of lava partway down a mountain, molten at its front, a dark skin with fire in its seams behind, its wall plain against the ground, the volcano's plume beyond. From the ground at its front: molten rock in the foreground, and behind it a dark field crossed by glowing seams to the horizon. From beside it: a low black wall with fire along its top.
+
+The owner, while this was built: "keep in mind lava kind of folds over itself, research how that builds landmass". Looked up and written as `fire-that-flows.md`, "Lava folds over itself, and that is how it builds land": folds at every size, from ropes of a centimetre through toes of a metre and ridges of tens of metres to flow on flow, which is the mountain. In the engine of that: flow on flow, and ridges on stiff flows. Owed: toes as shapes, ropes in the picture.
+
+Not right, and not checked:
+
+- **Never seen moving.** Only stills at set times. That the ground is remade as lava advances while one stands there has not been watched in a window, and what it costs there has not been measured.
+- **Not seen by day.** The moments chosen fell at night.
+- **The lava's back is spiky.** Its humps are finer than the ground's points near by can hold, and show as sharp peaks. Runny lava should be billowy.
+- **Lava does not light what is near it**, makes no smoke or haze, and does nothing to one who walks on it.
+- A flow's front is one wall across its whole width at once; real fronts advance toe by toe.
+- Flows are laid ready for two coming eruptions within 500 years of the world's start. One who plays past that sees eruptions without lava.
+- `Streamer::refresh` is in the planetary line's file and has not been looked at by that line.
+
 ## A plume with a skin, a cap of true width, and night under it
 
 By the window that has the astronomical line and volcanism. No version is

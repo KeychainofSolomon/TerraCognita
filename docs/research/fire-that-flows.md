@@ -98,6 +98,28 @@ Those who foretell where lava will go do not follow one steepest line. They foll
 
 Sources: https://ui.adsabs.harvard.edu/abs/2013AGUFM.V44A..02T/abstract ; https://meetingorganizer.copernicus.org/EGU2010/EGU2010-7990.pdf ; https://scholarsbank.uoregon.edu/server/api/core/bitstreams/8e440547-4914-4d2b-9ba1-e1555685f319/content ; https://ui.adsabs.harvard.edu/abs/2011AGUFM.V41A2484D/abstract ; https://agu.confex.com/agu/fm14/webprogram/Paper14112.html ; https://grantome.com/index.php/grant/NSF/EAR-1250431 ; https://link.springer.com/doi/10.1007/s00445-013-0756-8
 
+### Lava folds over itself, and that is how it builds land
+
+The owner: "keep in mind lava kind of folds over itself, research how that builds landmass".
+
+It does, at every size, and the land a volcano builds is the sum of it.
+
+| Size | What folds | How | What it leaves |
+|---|---|---|---|
+| **Centimetres** | The skin of runny lava | The skin is stiffer than what is under it. Where the flow slows, the skin is pushed together and buckles into folds, evenly spaced, bowed downstream where the middle runs faster: the "ropes". The spacing follows from how much stiffer the skin is than the inside, and from how thick the skin is. Where the skin has thickened enough, the whole train folds again at a larger size | Ropes of a centimetre or two, and ropes on ropes |
+| **Half a metre to two** | Toes and lobes | Runny lava fed slowly does not advance as one front. A toe breaks out of the cooled crust, runs a little, skins over and stops; the next breaks out beside it or over it. Each is a small pillow-like body with a chilled rim | A hummocky pile of toes lying on and against each other: the "compound" flow |
+| **Metres** | A sheet of joined toes | Toes that have run together are fed from inside and swell as one, lifting their own crust | A level plate metres thick (see `fire-made-ground.md`, section 1) |
+| **Tens of metres** | The crust of stiff lava | The crust of a thick sticky flow is pushed together against its slowed front and stands up in ridges across the flow, some tens of metres apart, bowed downstream. Most read them as folds, with a spacing that goes with the thickness of the flow; one study holds that they are breaks in a brittle crust and that reading their spacing as folds misleads. A flow can fold, stall, and fold again at a larger size | Ridges like wrinkles in a pushed cloth |
+| **Kilometres** | Flow on flow | A flow builds its own banks and dams, so the next takes other ground, and in time lies beside and on the first | The mountain |
+
+**How that builds land.** Nothing a volcano of runny melt builds is one body. A sheet is thousands of toes; a flow field is many sheets and ribbons; a shield is thousands of flow fields, each a few metres thick, each lying where the ones before left a low. Two ways of stacking are told apart in old lava piles: flows of one unit, metres to tens of metres thick and kilometres across, and flows made of stacks of toes and lobes half a metre to two across. Land grows upward by the thickness of each, and outward where a flow passes the edge of the pile. That is why such a mountain is so gently sloped: it is built by things that run far and lie thin.
+
+**In the engine now.** Flow on flow: there, since sheets of different eruptions lie on each other and each ends in its own wall. Ridges across stiff flows: there. The hummocks of toes: only as a rolling back, not as toes. Ropes: not there; they are a matter for the ground's picture close by, and need the way the flow ran at each place, which a flow knows.
+
+**Owed.** Toes as shapes with creases between them (rounded above, sharp where two meet), pointing the way the flow ran. Ropes in the picture. Folding by how thick the crust is, so that an old slow flow is more wrinkled than a quick one.
+
+Sources: ropes as folds. https://pure.psu.edu/en/publications/ropy-pahoehoe-surface-folding-of-a-viscous-fluid/ ; https://core.ac.uk/download/223095905.pdf ; https://gsa.confex.com/gsa/2018NE/webprogram/Paper311084.html ; ridges on stiff flows, and the doubt. https://par.nsf.gov/servlets/purl/10201618 ; https://link.springer.com/10.1007/s00445-018-1222-4 ; https://flore.unifi.it/retrieve/3d9d3f35-dcdb-4fd1-89bd-d3cfce0e8e6b/Manuscript%20file_track%20changes_Sepulveda%20et%20al.pdf ; toes and lobes, one unit or many. https://link.springer.com/article/10.1007/s00445-023-01693-6 ; https://home.nps.gov/articles/000/lava-flow-forms.htm
+
 ## 2. Glowing clouds (pyroclastic flows)
 
 Hot ash, pumice, blocks and gas, moving as one heavy fluid along the

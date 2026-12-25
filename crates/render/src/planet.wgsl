@@ -85,7 +85,7 @@ struct Ground {
     @location(5) tide: f32,    // metres that the sea stands above its average
     @location(6) climate: vec4f,       // warmth at sea level (0 to 1 for -30 to 40 degrees), rain, strangeness, crystal
     @location(7) climate_more: vec4f,  // pocket and kind; how much the ground is a volcano's rock, and how fresh
-    @location(8) rock: vec4f,          // the silica of a volcano's rock (0 for 45 parts in a hundred, 1 for 75); three to spare
+    @location(8) rock: vec4f,          // the silica of a volcano's rock (0 for 45 parts in a hundred, 1 for 75); how hot lava is there; two to spare
 };
 
 fn unpack_direction(p: vec2f) -> vec3f {
@@ -1022,6 +1022,7 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         color = land * lamps;
         color = puddles(color, in.rel, in.still, up, to_eye, even_ground, distance);
         color = lava_floor(color, in.rel, in.still); // see falling.wgsl
+        color = lava_glow(color, in.rock.y, in.still);
         if (pool > 0.0) {
             // Pools are liquid: the same surface as the sea's, by their kind.
             color = mix(color, pool_color(pool_liquid, in.still, up, to_eye, footprint, light), pool * (1.0 - smoothstep(0.8, 3.0, footprint)));
