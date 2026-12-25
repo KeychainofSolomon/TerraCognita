@@ -454,10 +454,15 @@ impl PlanetWorld {
 
     /// Sets the world's time, in seconds since its first morning.
     pub fn set_clock(&mut self, clock: f64) {
+        // A leap in time: the ground near lava is asked for anew at once.
+        // Time merely passing does not do that, or it would be asked for
+        // with every picture.
+        if (clock - self.clock).abs() > 600.0 {
+            self.lava_asked = f64::NEG_INFINITY;
+        }
         self.clock = clock;
         // Lava lies as far as it has run by now, for all who make ground.
         self.planet.set_years(clock / 31_557_600.0);
-        self.lava_asked = f64::NEG_INFINITY;
         self.sky = match self.moon {
             Some(moon) => {
                 let (sky, home) = self.heavens.from_moon(moon, clock);
