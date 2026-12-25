@@ -2,6 +2,30 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Rock: the layers under the land (R1, first half; 25 December 2026, on `volcanism`)
+
+The owner, of the fifteen mountain pictures and the page read from them (`docs/research/stone-that-curls.md`): "shouldn't you be working on that? it's the biggest thing we're missing." Then ten more pictures, and two after: "analyse these for their qualities and geometry"; "run a 3d geometric analysis on each"; "by analysing one face, you can infer how other faces might run and supplement generation with geological information". Read into `docs/research/mountains-read.md`.
+
+**Written before building** (to the owner, then here): that page's own order, R1 to R6. R1 is that rock exists: one function that says, for any point in space, which layer is there. This is its first half, colour. Its second half, the land's height shaped by the layers' hardness, was to wait; the twelve pictures brought it forward to come next, since six of them are cliff over fallen slope and need no upright ground.
+
+**What was found on looking.** The ground's drawing had bands on steep ground already (`strata`), marked by its maker as "a stand-in until rock has kinds": the ground's own colour varied by height. Nothing in the world knew of rock but a volcano's own.
+
+| # | Change | Where |
+|---|---|---|
+| 1 | **A page of rock.** One pile of layers, the same everywhere: formations 90 m thick on average and none as thick as the next, each sandstone, mudstone or limestone with its hardness and the spacing of its upright cracks; groups of some fifteen formations of one family of colour (red beds, grey, drab, dark). From whole-number sums that come out alike on every machine | new `worldgen/src/rock.rs` |
+| 2 | **How the layers lie on a planet** (`Planet::beds`): nearly level in quiet country, leaning a degree or so; folded where the plates build mountains, at four kilometres and at one and a half, the more the harder the belt is built; the old floor showing in the middles of continents; a sea floor's rock under the sea | `rock.rs`, `terrain.rs` (`Planet::place`) |
+| 3 | **Every point of ground carries its place among the layers**: what the folds add to its height, and how much the rock is the old floor's or the sea floor's. A ground point is 36 bytes, not 32 | `patch.rs`, `render/src/planet.rs` |
+| 4 | **The drawing reads the same pile** (`rock_layer`), in place of the stand-in: each layer its own stone, thin beds within, a dark ledge under each hard layer's foot | `planet.wgsl` |
+| 5 | **Rock shows where the ground is too steep to hold its cover**: from 40 degrees, bare by 50; in dry country from 20. Level dry ground stays under its sand and takes a tinge of its rock | `planet.wgsl` |
+
+**Thrown out on the way.** First rock showed on every dry and every sloping ground at once, in pale bright colours of every kind side by side: flat desert read as a map of contours in sweets. Three things mended it, each from the pictures: rock shows only where it is steep (point 7 of the reading: "plants draw the form"); a country has one family of colour; and the colours were darkened to sit with the land.
+
+- The lint check as the automatic build runs it: clean. World tests: 215 and 5 passed. Drawing tests: 9. App tests, a graphics card required: all passed. Self-test: finished.
+- New tests, all passing: the pile is the same each time, its formations average 90 m and none is under six tenths or over fourteen tenths of that; sandstone, mudstone and limestone come in about four, three and a half and two and a half parts in ten; mudstone is the soft one; in quiet country the beds dip under 3 degrees at the middle of what was looked at, in strong belts over 10; the drawing code has the same numbers and colours.
+- **Measured:** asking how the rock lies costs 0.9 millionths of a second a point, beside 3.0 for the ground's height: a patch of ground takes some three tenths longer to make.
+- Drawn and looked at: the steepest country of a belt, from 600 m and from 4 km, and dry high country. Bent bands on the steep faces, green and earth below them; the dry plain under its sand.
+- **Not right, or not seen:** the pale layers are bright against the dark land, near white in sun: whether that is too much is for the owner's eye. Folds have no direction: they do not run along their belt. The kinds, their hardness, colours and crack spacings are from general knowledge and were not read up. Nothing reads the hardness or the cracks yet. Not seen in motion or on the owner's card; what the 4 bytes more a point and the layer's sums for each bare pixel cost there is not measured.
+
 ## What has fallen stays: wet ground and snow (planned 25 December 2026, on `volcanism`)
 
 The owner, asked what should come next on the ledger of what falls: "get on it. also we already did a benchmark, so read up".

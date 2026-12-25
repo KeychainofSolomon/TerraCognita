@@ -322,6 +322,14 @@ impl Planet {
         }
     }
 
+    /// What the plates say about a direction, on a world that has plates.
+    pub fn place(&self, direction: DVec3) -> Option<crate::atlas::Sample> {
+        match &self.land {
+            Land::Plates(atlas) => Some(atlas.at(direction)),
+            Land::Moon(_) => None,
+        }
+    }
+
     /// The ground without the lava that is running on it now.
     pub fn ground(&self, direction: DVec3, spacing: f64) -> Field {
         let spacing = spacing / self.radius;

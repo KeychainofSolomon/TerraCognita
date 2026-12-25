@@ -10,7 +10,7 @@ use glam::{DVec3, Mat4, Vec3, Vec4};
 use tc_coords::WorldPos;
 use wgpu::util::DeviceExt;
 
-/// One point of ground, packed into 32 bytes.
+/// One point of ground, packed into 36 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct PatchVertex {
@@ -25,9 +25,14 @@ pub struct PatchVertex {
     /// Pocket and kind, then a volcano's rock and its freshness, each from 0
     /// to 1 over 8 bits.
     climate_more: [u8; 4],
-    /// The silica of a volcano's rock and how hot lava is there, each from
-    /// 0 to 1 over 8 bits; two to spare.
+    /// The silica of a volcano's rock and how hot lava is there; then how
+    /// much the old floor shows in place of layers of rock, and how much the
+    /// rock is a sea floor's (`tc_worldgen::rock::Beds`). Each from 0 to 1
+    /// over 8 bits.
     rock: [u8; 4],
+    /// Metres to add to the height to get the place among the layers of
+    /// rock: what the folds add here.
+    beds: f32,
 }
 
 /// A point of ground as it is handed over, in metres.
@@ -45,8 +50,10 @@ pub struct GroundPoint {
     /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind;
     /// then how much the ground is a volcano's rock, and how fresh.
     /// and the silica of that rock.
-    /// and how hot lava is there.
-    pub climate: [f32; 10],
+    /// and how hot lava is there; then how the rock lies: metres that its
+    /// folds add to the height, how much the old floor shows, how much it is
+    /// a sea floor's.
+    pub climate: [f32; 13],
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -71,9 +78,10 @@ impl From<GroundPoint> for PatchVertex {
             rock: [
                 (p.climate[8].clamp(0.0, 1.0) * 255.0).round() as u8,
                 (p.climate[9].clamp(0.0, 1.0) * 255.0).round() as u8,
-                0,
-                0,
+                (p.climate[11].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (p.climate[12].clamp(0.0, 1.0) * 255.0).round() as u8,
             ],
+            beds: p.climate[10],
         }
     }
 }
@@ -794,9 +802,9 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
 }
 
 /// How the corners of the ground and of its patches lie in memory.
-const CORNERS_0: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
+const CORNERS_0: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4
+    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Float32
 ];
 const CORNERS_1: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];

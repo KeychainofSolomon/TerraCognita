@@ -323,3 +323,12 @@ Made on `volcanism` at the owner's word, 25 December 2026: "nothing just 'goes' 
 - `crates/worldgen/src/lingers.rs` holds, for each kind of stuff the weather lays down, what takes it away, how fast, and where it goes. Its shares sum to one, and a test holds that. Ash is the first.
 - **Whoever makes something that falls or lies** (snow, wet, dust, soot, salt, silt) gives it a ledger there, and does not let it end by a timetable or with its cause.
 - **For the volcanism line:** `Ash::layer` is what the ground has taken in of past ash at a place. It is the first of the layers the geology is to read, and nothing reads it yet. The drawn plume still ends with the eruption, while ash goes on settling for a day: the two should agree. A blast's wave that sweeps ash and cloud outward waits on a rule for the wave, which is yours.
+
+### For every line: there is rock now
+
+Made on `volcanism` by the planetary line, 25 December 2026 (CHANGELOG, "Rock: the layers under the land").
+
+- `crates/worldgen/src/rock.rs` answers, for any point, which layer of rock is there: its kind, hardness, colour and how far apart its upright cracks are. `Planet::beds(direction).at(height)` asks it. The drawing has the same pile (`rock_layer` in planet.wgsl), and a test holds the two together: **change a number in one and the test names the other**.
+- **Whoever needs to know what the ground is made of** (soil, what a river cuts, what a slide leaves, what a plant roots in, what a fall digs up) asks there, and brings no rock of its own.
+- **For the volcanism line:** your `strata` stand-in is replaced by it, under the same name. A volcano's own rock still lies over it, as before. A ground point is now 36 bytes; `GroundPoint::climate` has 13 numbers, the last three how the rock lies.
+- **Next:** the land's height shaped by the layers' hardness (cliff over fallen slope). It changes every height in the world, and with them the checksums.

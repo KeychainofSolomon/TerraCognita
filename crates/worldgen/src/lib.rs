@@ -26,6 +26,7 @@ pub mod patch;
 pub mod pattern;
 pub mod pieces;
 pub mod plates;
+pub mod rock;
 pub mod running;
 pub mod sea;
 pub mod seed;

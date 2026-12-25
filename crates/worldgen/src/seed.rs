@@ -33,6 +33,8 @@ pub enum Subsystem {
     /// The sun. Not used yet: the sun still borrows from the moon's, and
     /// changing that changes its look, which is for the astronomical line to do.
     Sun = 14,
+    /// How the layers of rock lie.
+    Rock = 15,
 }
 
 /// The seed for one part of one world.
