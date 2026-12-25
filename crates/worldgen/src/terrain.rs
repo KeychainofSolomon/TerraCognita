@@ -40,6 +40,12 @@ pub struct Planet {
     years: Arc<std::sync::atomic::AtomicU64>,
     /// The lava that is running now, shared by every copy of this world.
     live: Arc<crate::running::Live>,
+    /// The craters that falls from the sky have dug, shared by every copy
+    /// of this world.
+    fallen: Arc<crate::falls::scars::Fallen>,
+    /// Where this world's gate stands; chosen when first asked for,
+    /// and shared by every copy of this world.
+    gate: Arc<std::sync::OnceLock<crate::gate::stand::Site>>,
 }
 
 /// What the ground is made by.
@@ -130,6 +136,8 @@ impl Planet {
             flows: None,
             years: Arc::default(),
             live: Arc::default(),
+            fallen: Arc::default(),
+            gate: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
         if let Some(volcanoes) = planet.volcanoes.clone() {
@@ -137,7 +145,9 @@ impl Planet {
                 &volcanoes,
                 radius,
                 planet.pull(),
-                |direction, spacing| planet.height(direction, spacing),
+                // The gate's place is chosen clear of lava, so lava is
+                // laid before any gate's floor.
+                |direction, spacing| planet.before_gates(direction, spacing),
             );
             planet.flows = Some(Arc::new(flows));
         }
@@ -158,6 +168,8 @@ impl Planet {
             flows: None,
             years: Arc::default(),
             live: Arc::default(),
+            fallen: Arc::default(),
+            gate: Arc::default(),
         }
     }
 
@@ -179,8 +191,53 @@ impl Planet {
         &self.live
     }
 
+    /// The craters that falls from the sky have dug on this world.
+    pub fn fallen(&self) -> &crate::falls::scars::Fallen {
+        &self.fallen
+    }
+
+    /// A body from the sky falls on this world: its whole fall is
+    /// reckoned through, by this world's pull and through the air given,
+    /// and if it digs, its crater is on the world from the moment it
+    /// strikes. The ground there says that it has changed
+    /// ([`crate::falls::scars::Fallen::take_changed`]), as running lava
+    /// does. Whether it strikes water or dry land is read off the ground
+    /// where it comes down.
+    pub fn strike(&self, fall: &crate::falls::Fall, sky: crate::falls::Sky) -> crate::falls::Story {
+        const YEAR: f64 = 31_557_600.0;
+        let flight = fall.flight(self.pull(), sky);
+        let along = flight.moments.last().map_or(0.0, |m| m.along);
+        let at = flight.above(along, self.radius).normalize();
+        // The way it was flying where it came down.
+        let course = (flight.above(along + 1000.0, self.radius) - at).normalize();
+        let wet = self.ground(at, 1000.0).value < 0.0;
+        let story = fall.story(self.pull(), sky, wet);
+        if let Some(crater) = story.crater {
+            self.fallen.add(
+                crate::falls::scars::Scar {
+                    at,
+                    course,
+                    when: fall.when + flight.lasts() / YEAR,
+                    crater,
+                    rock: fall.rock,
+                },
+                self.radius,
+            );
+        }
+        story
+    }
+
     /// How hot lava is at a place now, from 0 for cold rock to 1 for molten.
     pub fn heat(&self, direction: DVec3) -> f32 {
+        // The melt on the floor of a crater that a fall has just dug.
+        let struck = self.fallen.heat(direction, self.radius, self.years());
+        if struck > 0.0 {
+            return struck.max(self.heat_of_lava(direction));
+        }
+        self.heat_of_lava(direction)
+    }
+
+    fn heat_of_lava(&self, direction: DVec3) -> f32 {
         if let Some((lies, glow, _)) = self.live.at(direction, self.radius)
             && lies.value > 0.02
         {
@@ -239,6 +296,11 @@ impl Planet {
             return Some((0.0, silica));
         }
         let now = self.years();
+        // Ground that a fall has dug or buried is new rock too, broken
+        // and rough: the roughest that lava comes.
+        if let Some(since) = self.fallen.young(direction, self.radius, now) {
+            return Some((since, 58.0));
+        }
         let (flow, share, _) = self.flows.as_ref()?.rock(direction, now)?;
         (share > 0.5).then_some((now - flow.starts, flow.silica))
     }
@@ -324,6 +386,45 @@ impl Planet {
 
     /// The ground without the lava that is running on it now.
     pub fn ground(&self, direction: DVec3, spacing: f64) -> Field {
+        // The craters of what has fallen from the sky lie on whatever
+        // ground the world has, a moon's too.
+        // And the gate's level floor is laid into that.
+        self.gate().level(
+            direction,
+            self.radius,
+            self.before_gates(direction, spacing),
+        )
+    }
+
+    /// The ground with its craters, before any gate's floor is laid.
+    fn before_gates(&self, direction: DVec3, spacing: f64) -> Field {
+        self.made(direction, spacing) + self.fallen.relief(direction, self.radius, self.years())
+    }
+
+    /// Where this world's gate stands. The place is chosen by the one
+    /// rule in `gate/stand.rs`, from the ground as the world's own
+    /// making left it, the first time it is asked for.
+    pub fn gate(&self) -> &crate::gate::stand::Site {
+        self.gate.get_or_init(|| {
+            crate::gate::stand::Site::choose(
+                self.seed,
+                self.radius,
+                matches!(self.land, Land::Plates(_)),
+                |direction| self.made(direction, 4.0).value,
+                // Clear of every flow the world is made with, those of
+                // eruptions yet to come as well: the place must not
+                // hang on the moment it is first asked for.
+                |direction| {
+                    self.flows
+                        .as_ref()
+                        .is_some_and(|flows| flows.rock(direction, 1.0e12).is_some())
+                },
+            )
+        })
+    }
+
+    /// The ground as the world's own making left it.
+    fn made(&self, direction: DVec3, spacing: f64) -> Field {
         let spacing = spacing / self.radius;
         let atlas = match &self.land {
             Land::Moon(land) => return land.height(direction, spacing),
@@ -606,5 +707,52 @@ mod tests {
             worst < 1500.0,
             "a mountain moved by {worst} m between levels of detail"
         );
+    }
+
+    #[test]
+    fn a_world_and_its_moon_each_have_a_gate_on_level_dry_ground() {
+        use crate::gate::stand::{EASES, FLOOR, Gates, On};
+        // A world of its own: others' tests dig craters in the shared one.
+        let world = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        let moon = Planet::moon(
+            1,
+            MoonLand {
+                salt: 277,
+                radius: 1_200_000.0,
+            },
+            1.6,
+        );
+        for (body, sea) in [(&world, true), (&moon, false)] {
+            let site = *body.gate();
+            // The same asked again, and of a copy of the world.
+            assert_eq!(site, *body.clone().gate());
+            if sea {
+                assert!(site.floor >= 40.0, "{}", site.floor);
+            }
+            // The floor is level in the world's own ground, at every
+            // fineness, and one can stand on it.
+            let east = DVec3::Y.cross(site.up).normalize();
+            let north = site.up.cross(east);
+            for way in [north, east, -north, -east] {
+                for metres in [0.0, 3.0, FLOOR - 0.5] {
+                    let at = (site.up + way * (metres / body.radius)).normalize();
+                    for spacing in [0.5, 8.0, 200.0] {
+                        assert_eq!(body.ground(at, spacing).value, site.floor);
+                    }
+                }
+                // And the ground beyond meets it without a cliff.
+                let edge = (site.up + way * ((FLOOR + EASES) / body.radius)).normalize();
+                let step = (body.ground(edge, 1.0).value - site.floor).abs();
+                assert!(step < 12.0, "{step} m at the floor's far edge");
+            }
+            assert!(body.young_rock(site.up).is_none());
+            // Asked at another time, the place is the same.
+            let later = body.clone();
+            later.set_years(5_000.0);
+            assert_eq!(site, *later.gate());
+        }
+        let gates = Gates::of(*world.gate(), 2, *moon.gate());
+        let here = gates.on(On::World).expect("the world's");
+        assert_eq!(gates.beyond(here).map(|there| there.on), Some(On::Moon(2)));
     }
 }

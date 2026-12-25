@@ -108,6 +108,8 @@ pub struct PlanetWorld {
     streamer: Streamer,
     /// The clock at which ground near running lava was last asked anew.
     lava_asked: f64,
+    /// How many rocks have been brought down in play: each is another.
+    fallen: u64,
     /// Metres that the wind has carried each sheet of cloud, lowest first,
     /// and the moment up to which that is summed.
     drifts: [DVec3; 3],
@@ -330,6 +332,10 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .collect()
 }
 
+/// Where the sun stands when the world's clock reads zero. The almanac
+/// (`--almanac`) makes its sky from the same.
+pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
+
 impl PlanetWorld {
     pub fn new(
         gpu: &Gpu,
@@ -340,7 +346,7 @@ impl PlanetWorld {
         sky_size: f64,
         wind: f64,
     ) -> Self {
-        let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
+        let heavens = Heavens::new(sky, SUN_AT_START);
         let mut world = Self::build(gpu, format, planet, settings, heavens, sky_size, wind);
         world.find_places();
         world
@@ -441,6 +447,7 @@ impl PlanetWorld {
             lava_runs: run_lava(&planet),
             streamer: Streamer::new(planet, settings),
             lava_asked: f64::NEG_INFINITY,
+            fallen: 0,
             drifts: [DVec3::ZERO; 3],
             drifted: f64::NAN,
             ash_kept: std::cell::Cell::new(None),
@@ -892,9 +899,117 @@ impl PlanetWorld {
         self.planet.live().advance(&self.planet, 0)
     }
 
+    /// The way to this body's gate from where the watcher stands; and,
+    /// if `go` is set, the watcher set down twelve metres short of it,
+    /// looking along the line through it. Every world and every moon
+    /// that can be stood on has one gate; the world's and the moon's
+    /// lead to each other. Nothing of the mouth is drawn yet: the level
+    /// round floor in the ground marks the place.
+    pub fn gate_watch(&self, pos: WorldPos, go: bool) -> (Option<Camera>, String) {
+        let site = *self.planet.gate();
+        let (far, bearing) = site.from(pos.0.normalize(), self.planet.radius);
+        let leads = match self.moon {
+            None => "the gate on the moon".to_string(),
+            Some(_) => "the gate on the world".to_string(),
+        };
+        if !go && far > 30.0 {
+            const WINDS: [&str; 8] = [
+                "north",
+                "north-east",
+                "east",
+                "south-east",
+                "south",
+                "south-west",
+                "west",
+                "north-west",
+            ];
+            let wind = WINDS[((bearing + 22.5) / 45.0) as usize % 8];
+            let how_far = if far >= 10_000.0 {
+                format!("{:.0} km", far / 1000.0)
+            } else if far >= 1000.0 {
+                format!("{:.1} km", far / 1000.0)
+            } else {
+                format!("{far:.0} m")
+            };
+            return (
+                None,
+                format!(
+                    "The gate lies {how_far} to the {wind} ({bearing:.0} degrees). It leads to {leads}. Press B again to be taken there"
+                ),
+            );
+        }
+        let frame = LocalFrame::on_sphere(site.up, self.planet.radius);
+        // The line through runs north; stand to the south, looking north.
+        let camera = Camera::new(
+            &frame,
+            frame.at(0.0, -12.0, site.floor + EYE_HEIGHT),
+            0.0,
+            0.0,
+            5.0,
+        );
+        (
+            Some(camera),
+            format!(
+                "The gate's floor: level ground {:.0} m across. The mouth, {:.1} m wide, would hang {:.1} m above its middle; it is not drawn yet. It leads to {leads}",
+                tc_worldgen::gate::stand::FLOOR * 2.0,
+                site.gate.mouth * 2.0,
+                site.middle()
+            ),
+        )
+    }
+
+    /// Something in play brings a rock of the belt down: one of its
+    /// unlisted rocks, 300 m across, to strike 40 km east of where the
+    /// watcher stands, as slowly and at as shallow a slant as the belt
+    /// sends them. Gives what to tell the watcher. The ground changes when
+    /// it strikes; nothing of its flight is drawn yet.
+    pub fn bring_down(&mut self, up: DVec3) -> String {
+        use tc_worldgen::falls::{Fall, Fate, Sky};
+        use tc_worldgen::rubble::Rubble;
+        let rubble = Rubble::of(&self.heavens);
+        self.fallen += 1;
+        let make = rubble.loose(&self.heavens, 300.0, self.fallen);
+        let pull = self.planet.pull();
+        let sky = Sky::of(pull);
+        let east = DVec3::Y.cross(up).normalize_or(DVec3::X);
+        let target = (up + east * (40_000.0 / self.planet.radius)).normalize();
+        let fall = Fall::onto(
+            make,
+            None,
+            Rubble::lands_at(&self.heavens),
+            self.years(),
+            target,
+            std::f64::consts::FRAC_PI_2,
+            20f64.to_radians(),
+            pull,
+            sky,
+            self.planet.radius,
+        );
+        let seconds = fall.flight(pull, sky).lasts();
+        let story = self.planet.strike(&fall, sky);
+        let what = make.origin.name();
+        match (story.fate, story.crater) {
+            (Fate::Strikes { .. }, Some(c)) => format!(
+                "A rock falls: {what}, 300 m. In {seconds:.0} s it strikes 40 km east of here and digs a crater {:.1} km wide and {:.0} m deep",
+                c.width / 1000.0,
+                c.depth
+            ),
+            (Fate::Bursts { at, .. }, _) => format!(
+                "A rock falls: {what}, 300 m. In {seconds:.0} s it bursts {:.0} km up, east of here, and digs nothing",
+                at / 1000.0
+            ),
+            _ => format!("A rock falls: {what}, 300 m"),
+        }
+    }
+
     fn lava(&mut self, camera: WorldPos, now: f64) {
         let years = self.years();
         self.planet.set_years(years);
+        // Ground that a fall from the sky has dug is made anew, as ground
+        // that lava has run over is.
+        for (middle, reach) in self.planet.fallen().take_changed(years) {
+            self.streamer.refresh(middle, reach);
+        }
         self.planet.live().watch(camera.0.normalize());
         let Some(flows) = self.planet.flows() else {
             return;

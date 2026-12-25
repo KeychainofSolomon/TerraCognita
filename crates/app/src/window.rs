@@ -466,6 +466,9 @@ impl State {
                 first_morning: false,
                 sun_eclipse: false,
                 moon_eclipse: false,
+                fall: false,
+                gate: false,
+                gate_told: false,
                 telescope: false,
                 asked: Default::default(),
                 storm_watch: false,
@@ -615,6 +618,8 @@ impl State {
             }
             KeyCode::KeyL => self.controls.look = (self.controls.look + 1) % tc_render::LOOKS.len(),
             KeyCode::KeyH => self.controls.skip += 3600.0,
+            KeyCode::KeyM => self.controls.fall = true,
+            KeyCode::KeyB => self.controls.gate = true,
             KeyCode::Digit8 => self.controls.viewpoint = Some(7),
             KeyCode::Digit9 => self.controls.viewpoint = Some(8),
             KeyCode::Digit0 => self.controls.viewpoint = Some(9),
@@ -1085,6 +1090,22 @@ impl State {
         if std::mem::take(&mut self.controls.first_morning) {
             self.planet.set_clock(0.0);
             self.controls.note.clear();
+        }
+        if std::mem::take(&mut self.controls.fall) {
+            self.controls.note = self.planet.bring_down(self.camera.pos.0.normalize());
+        }
+        if std::mem::take(&mut self.controls.gate) {
+            // Asked once, the way is told; asked again, we are taken there.
+            let go = std::mem::take(&mut self.controls.gate_told);
+            let (camera, note) = self.planet.gate_watch(self.camera.pos, go);
+            match camera {
+                Some(camera) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                }
+                None => self.controls.gate_told = true,
+            }
+            self.controls.note = note;
         }
         // Arrive twenty minutes of the world's time before the darkest moment.
         const BEFORE: f64 = 1200.0;
