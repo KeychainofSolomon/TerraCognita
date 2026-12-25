@@ -2,6 +2,12 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The volcanism branch joined into main (planned 25 December 2026, for 0.39.0)
+
+The owner: "first join this shit in ok". Taken to mean `volcanism`, the branch of the astronomical line's window that is not in `main` and that the next steps on storms would otherwise write across. A trial join clashes in `CHANGELOG.md` and `docs/working-together.md` only. `ocean` clashes in five files of code and is not part of this.
+
+Done when: it builds; the world's tests, the app's tests and the self-test pass on fresh logs; a picture of a volcano has been looked at. `GENERATOR_VERSION` goes from 6 to 7 with it: the same seed gives another world.
+
 ## Lightning that follows its causes (planned 25 December 2026, for 0.38.0)
 
 The owner asked for research into lightning (`docs/research/lightning.md`) and then: "implement". The files are the astronomical line's; its window is at work on volcanism, and what is touched is kept to the part of `falling.wgsl` below "Lightning", which that branch has not changed.
