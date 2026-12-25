@@ -1,0 +1,87 @@
+# Buildings from parts: the owner's brief, and how it could be built
+
+Written 25 December 2026 on the `volcanism` line, for whichever line builds it. Nothing of this is built. It is a brief read back and a proposal, to be corrected by the owner before work begins.
+
+## The brief, in the owner's words
+
+"there are only a few things we need to keep in mind with architecture. cell-based procedural buildings, buildings which account for terrain hardness / softness (for our ruin system). for procedural, we'll be designing components for things like tower rooves, tower cylinders/rectangles, doorframes which when mapped onto a surface cut out a passable area. variable cylinders and rectangles in width and height. wooden/thatch types. and yes, we do want individual parts because that way you could have stone walls, thatch roofing, or stone walls, stone flat roofing. or tiled pointed roofing. you get me! for now, just exteriors."
+
+Before it he asked whether humanoid architecture or erosion should come first; the answer given was erosion for anything *placed in the world*, and that design and a parts kit can begin now (see "Order" below).
+
+## What his nine pictures have in common
+
+Described by what is in them, not by where they are from; none is to be copied.
+
+| Seen | What it asks of the kit |
+|---|---|
+| Round huts of lattice and thatch on platforms round living trunks, joined by rope bridges | A body may be carried by something other than the ground: a trunk, posts, brackets. Bridges that sag |
+| Round stone towers with pointed slate roofs, a ring stepping out under the top, domes between them, low houses with tiled roofs below | Cylinders of any width and height; rings that step out; cone, dome and pitched tops; the same top on many bodies |
+| A city stacked up a crag, bodies on bodies, a bridge winding up to its gate | Bodies standing on other bodies and on steep rock; one great opening; a walkway that follows the ground |
+| A curved stone walkway on arches between pointed roofs | Walkways that bend and are carried on arches |
+| Rounded houses of pale plaster grown over rocks, with feet that spread like roots; steps up a rock | Walls that lean inward and swell at the foot; bodies that keep to the rock under them |
+| Flat-roofed blocks of mud brick with low domes, close together round a yard | Boxes with flat tops and a low wall round them; domes on boxes; bodies sharing walls |
+| Halls with rows of columns, a round hall of many storeys, single tall columns | Columns as a part; rows of them along a curve; storeys |
+| A plank bridge to a doorway cut into a sea rock | **A door frame set on a surface that is not a wall of ours: the living rock** |
+
+## The reading: four things kept apart
+
+The brief's last sentence is the heart of it: stone walls with thatch, or with a flat stone roof, or with a tiled point. So four things must not know of each other more than they need to.
+
+1. **Bodies** (his "cells"): a building is a handful of simple solids, each a **box** or a **cylinder** of its own width, depth and height. Not a grid of equal cubes: "variable cylinders and rectangles in width and height". A body stands on the ground, on another body, or on supports.
+2. **Parts**, each fitted to a place on a body:
+
+| Place on a body | Parts |
+|---|---|
+| Foot | Plinth, spread foot, platform cut into rock, posts or stilts, a terrace wall on a slope |
+| Wall (each face of a box, the round of a cylinder) | Plain, leaning in, lattice, with a ring stepping out, with buttresses, a row of columns in place of a wall |
+| Opening, laid on a wall | **Door frame**, window, arch, gate. A door frame brings a hole with it: it takes away the wall behind it for the eye and for the walker |
+| Top | Cone, pyramid, pitched with gables, flat with a low wall, dome, thatch cap, battlements |
+| Between bodies | Stair, bridge, rope bridge, walkway on arches, ladder |
+
+3. **Stuff**: what a part is made of, chosen apart from its shape. Stone (of the rock that is there: the ground already tells its kind and colour), mud brick and plaster, timber, lattice, thatch, tile, slate, shingle.
+4. **Rules that say which go together**, so that not every mix is built. These are physics and trade, not taste, and should be stated as numbers with their sources when researched:
+   - A top's steepness by its stuff: thatch sheds water only when steep, tile less so, a flat roof needs dry weather or stone.
+   - How wide a flat span each stuff can bridge, and when a span needs an arch, a dome or a row of columns.
+   - How thick a wall must be for its height, **under the world's own pull** (`Pull`, as `docs/gravity.md` requires: a light world builds taller and thinner).
+   - What stuff there is: timber and thatch where trees and reeds grow, stone where rock is near the surface, mud brick where there is clay and little rain.
+
+## Hard and soft ground, and ruins
+
+The ground under a building decides two things: how it is founded when built, and how it fails when left.
+
+| Ground | Built | Left alone |
+|---|---|---|
+| Bare hard rock | A platform cut into it; walls straight off the rock | Stands longest; loses roof, then floors, then wall tops; little is buried |
+| Soft: deep soil, river silt, ash, sand | A wide foot, a platform, or posts | Settles unevenly, leans, cracks; sinks and is buried as more is laid down |
+| Slope | Terraces with a wall, or stilts on the low side | The low side goes first; a slide can take all of it |
+
+A ruin would then be worked out, not drawn by hand: from the building's parts and stuff, its age, the ground, the weather and what has happened there, parts are taken away in the order they really go (thatch and timber within decades, floors next, walls from the top down), rubble is laid at the foot, and the ground's own cover (ash, soil, sand, lava) rises round it. The engine already knows some of this at any place: the rock and its age, ash that lies and how long it stays (`lingers.rs`), lava that has run there, and the pull. Wear by water and frost waits for erosion.
+
+**To be settled with the owner:** `docs/world-theory.md` describes the ancient builders' cities as frames of diamond under a living skin of stone, lasting through deep time. Thatch and timber cannot be theirs. This brief is taken to be about **younger peoples**, with the ancients' cities as a separate kind built later from the same kit of bodies and openings but with their own stuff and their own way of failing.
+
+## "For now, just exteriors"
+
+Taken as: the outside is whole and can be walked round and up against; a door frame cuts a hole that can be walked into, and behind it is a dark recess a pace or two deep, no rooms. Nothing in the plan may make rooms impossible later: a body keeps its inner width, depth and height from the start.
+
+## What it needs that the engine does not have
+
+| Need | State |
+|---|---|
+| Solid shapes drawn in the world that are not the ground | Missing. The same need as rock columns (tier 5 of "Ground that fire makes"), being researched in another window. Build once, use for both |
+| Walking and bumping against such shapes, and through a cut opening | Missing |
+| A footprint made level, cut or terraced in the ground | Missing; the lava already raises the ground under it by a like means (`Planet::height` = ground + what lies on it) |
+| Far away: a cheap outline in place of the parts | Missing |
+| Where to build (water, soil, shelter, stone near by) and how the land has worn since | Waits for erosion and rivers |
+
+## Order proposed
+
+1. **A lab for buildings**, like the plant lab and the sea lab: a window of its own where one building is put together from bodies, parts and stuff and turned about. It needs nothing of the world, so it does not wait for erosion, and it is where the kit is designed and judged by eye. First parts: box and cylinder bodies; cone, pitched, flat and dome tops; a door frame that cuts; stone, timber and thatch.
+2. The rules of section 4, researched and with numbers, so that the lab only offers what could stand.
+3. Ruin by taking parts away, in the lab, on a slider of years and a choice of ground.
+4. Solid shapes in the world (with tier 5), then placing; siting after erosion.
+
+## Open questions for the owner
+
+- How tall are the builders? Door height, stair rise and storey height follow from it.
+- Are the younger peoples one culture or several? Several would be several sets of rules and stuff over the one kit.
+- May a building lean on a tree, as in the first picture, in the first version, or is that later?

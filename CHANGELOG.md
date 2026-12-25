@@ -70,6 +70,10 @@ Made as planned: `Under`, `Feels`, `Weather::over`, `tropical_life` and `frontal
 - Drawn from far above at three places and looked at: masses of cloud, clear stretches between, one round storm with its arm. **Not set against a picture from before**: none was drawn, so whether the world is more or less clouded than it was is not known. Not seen in motion.
 - **What was read and what not** stands in `docs/research/what-lingers.md`, under "Storms".
 
+## Buildings from parts: the brief written down (25 December 2026, on `volcanism`)
+
+The owner gave his brief for humanoid architecture with nine pictures: buildings of bodies (boxes and cylinders of any width and height), parts fitted to them (tops, walls, door frames that cut a passable hole), stuff chosen apart from shape (stone, thatch, timber, tile), ground that is hard or soft deciding how a building is founded and how it becomes a ruin; exteriors only for now. It is read back, with what it needs of the engine and an order of work, in `docs/research/buildings-from-parts.md`. **Nothing is built.** Proposed first step: a lab for buildings, like the plant lab, which needs nothing of the world and so does not wait for erosion.
+
 ## The fire lights the smoke by how high it hangs (25 December 2026, on `volcanism`)
 
 The owner, from play: "strange red glow when you look directly up from the hot vents".
