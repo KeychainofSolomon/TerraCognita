@@ -2,6 +2,18 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.41.0: volcanism joined into main (26 December 2026)
+
+At the owner's word ("merge it into main right now", "together with this").
+`main` had nothing that this branch lacked, so nothing had to be fitted.
+Everything below that says "on `volcanism`" is in `main` from here on.
+
+- Tests here: all pass. The Windows build of this very state was still
+  running when it was joined; the last that passed there was `d6b491b`,
+  before caves and moving air.
+- Not measured: how fast rivers, dunes, caves and moving air draw on the
+  owner's card.
+
 ## Wind that touches whatever it can reach (26 December 2026, on `volcanism`)
 
 **What was wrong**, in the owner's words: "wind should be able to act

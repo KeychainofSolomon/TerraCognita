@@ -109,7 +109,7 @@ Life is one tree. The ocean line gives the first lifeform and the lines that com
 | `main` | 0.27.0: land from plates and continents, the evolution lab in the program with water, warmth and roots | |
 | `astronomy` | First weather (rain, snow, lightning), a clearer belt of rubble, the follower moon to walk on | Yes, as 0.37.0, at the owner's word on 24 December 2026 |
 | `lighting-joined` | Shadows, sunbeams, mist, mood, bark | Yes, with `astronomy`, which held it, as 0.37.0. The owner's benchmarks are still owed; if it is slow it is to be made cheaper, not switched off |
-| `volcanism` | Volcanoes, ash, smoke, cover by cause; by the window of the astronomical line | No: waits for the owner's word |
+| `volcanism` | Volcanoes, ash, smoke, cover by cause, rock and cliffs, rivers, wind and sand, caves, the builders' lab; by the window of the astronomical line and others | Yes, as 0.41.0, at the owner's word on 26 December 2026. The owner's benchmark of it is still owed |
 | `plant-lab`, `geology` | Nothing: both are in `main` | Yes |
 
 ## The sky: what was decided at the start
