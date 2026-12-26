@@ -127,6 +127,22 @@ impl Climate {
     }
 }
 
+/// The numbers that a point of a mesh carries (`Planet::makeup`), with
+/// water beside it.
+pub(crate) fn makeup_beside_water(mut made: [f32; 13], over: f32) -> [f32; 13] {
+    let wet = Climate {
+        warmth: made[0],
+        rain: made[1],
+        strange: made[2],
+        crystal: made[3],
+        pocket: made[4],
+        kind: made[5],
+    }
+    .beside_water(over);
+    (made[1], made[4]) = (wet.rain, wet.pocket);
+    made
+}
+
 fn fract(v: Vec3) -> Vec3 {
     v - v.floor()
 }

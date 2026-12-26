@@ -102,7 +102,7 @@ pub fn hash(x: u32) -> u32 {
 }
 
 /// From 0 to 1, for a whole number and a salt.
-fn unit(i: i32, salt: u32) -> f64 {
+pub fn unit(i: i32, salt: u32) -> f64 {
     f64::from(hash((i as u32) ^ salt.wrapping_mul(0x9E37_79B9)) >> 8) / 16_777_216.0
 }
 
@@ -194,6 +194,21 @@ pub fn layer(bed: f64, crystalline: f64, basalt: f64) -> Layer {
             within,
         }
     }
+}
+
+/// How much harder or softer than its layer a single bed is, and whether
+/// the place lies in a parting. The beds are those that are drawn lighter
+/// and darker (`strata` in planet.wgsl): the light ones are the firm ones.
+///
+/// A parting is a seam of mud between two beds, about a metre thick: a flood
+/// or a deep calm between two ages of sand or lime. It lets no water through,
+/// so what has sunk into the rock comes out above it, and there the rock is
+/// eaten first. Every third or fourth bed lies on one.
+pub fn bed(place: f64) -> (f64, bool) {
+    let along = place / BED;
+    let i = along.floor();
+    let parting = (along - i) * BED < 1.4 && unit(i as i32, 9) < 0.3;
+    (0.30 * (unit(i as i32, 7) - 0.5), parting)
 }
 
 /// How steep a cliff stands, as its rise over its run: some 70 degrees. A

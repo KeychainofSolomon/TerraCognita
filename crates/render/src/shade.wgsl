@@ -71,6 +71,17 @@ fn fs_plant_shade(in: PlantShade) {
     }
 }
 
+// A piece of cliff with an inside. The maps of the land hold one height for
+// each place and know nothing of roofs; so it throws its shadow here, where
+// what stands is seen from the light.
+@vertex
+fn vs_rock_shade(@location(0) offset: vec3f, @location(5) patch_center: vec3f) -> @builtin(position) vec4f {
+    return drawing.view * vec4f(patch_center + offset, 1.0);
+}
+
+@fragment
+fn fs_rock_shade() {}
+
 struct LandPoint {
     @builtin(position) clip: vec4f,
     @location(0) height: f32,
@@ -103,6 +114,11 @@ fn fs_land(in: LandPoint) -> @location(0) vec4f {
 }
 
 // ---- Reading them.
+
+// 1 while the light on a piece of cliff is worked out, and how much of the
+// sun the land around leaves in sight.
+var<private> in_rock: f32 = 0.0;
+var<private> land_sun: f32 = 1.0;
 
 // Height above the sea of a place given from the camera. Exact near by,
 // where the planet's centre is too far away to count from.
@@ -210,7 +226,8 @@ fn plant_shade(rel: vec3f, n: vec3f) -> f32 {
     // not a black patch. A crown some metres up shades in full.
     var low_over = 0.0;
     if (found > 0.0) { low_over = gap / found * shades.sizes.z; }
-    share = mix(1.0, share, mix(0.30, 1.0, smoothstep(0.35, 3.0, low_over)));
+    // (A ledge of rock is no grass: under it the shade is whole.)
+    share = mix(1.0, share, mix(0.30, 1.0, max(smoothstep(0.35, 3.0, low_over), in_rock)));
     return mix(share, 1.0, smoothstep(0.78, 0.98, far / shades.reach.y));
 }
 
@@ -303,6 +320,7 @@ fn shaded(all: SeaLight, rel: vec3f, height: f32, n: vec3f, thin: bool, low: boo
         if (thin || dot(n, lamp) > -0.35) {
             of_land = land_shade(rel, height, lamp, select(select(20, 14, distance > 4.0e3), 7, low));
             share = of_land;
+            land_sun = of_land;
             if (share > 0.0) {
                 if (low) { of_plants = plant_shade_low(rel); } else { of_plants = plant_shade(rel, n); }
                 share *= of_plants;

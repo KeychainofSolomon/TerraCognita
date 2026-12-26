@@ -49,6 +49,9 @@ pub struct Planet {
     /// The rivers of this world; laid when ground is first asked for, and
     /// shared by every copy of this world with the same sea.
     rivers: Arc<std::sync::OnceLock<crate::rivers::Rivers>>,
+    /// The pieces of cliff that time has worked on, as far as they were
+    /// asked for; shared by every copy of this world.
+    walls: Arc<crate::walls::Walls>,
 }
 
 /// What the ground is made by.
@@ -146,6 +149,7 @@ impl Planet {
             fallen: Arc::default(),
             gate: Arc::default(),
             rivers: Arc::default(),
+            walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
         if let Some(volcanoes) = planet.volcanoes.clone() {
@@ -180,6 +184,7 @@ impl Planet {
             fallen: Arc::default(),
             gate: Arc::default(),
             rivers: Arc::default(),
+            walls: Arc::default(),
         }
     }
 
@@ -703,6 +708,33 @@ impl Planet {
         };
         let (wide, crests) = RANGES.crests(self.seed, bent, spacing, broad);
         (unbend(wide), unbend(crests))
+    }
+
+    pub(crate) fn walls(&self) -> &crate::walls::Walls {
+        &self.walls
+    }
+
+    /// What the ground is made of and what grows by, at a place: the numbers
+    /// that every point of a mesh carries (`patch::SurfacePoint::climate`).
+    pub fn makeup(&self, towards: DVec3, spacing: f64) -> [f32; 13] {
+        let c = crate::biome::climate(towards.as_vec3(), 0.0, self.pull());
+        let [rock, fresh, silica] = self.rock(towards);
+        let beds = self.beds(towards, spacing);
+        [
+            c.warmth,
+            c.rain,
+            c.strange,
+            c.crystal,
+            c.pocket,
+            c.kind,
+            rock,
+            fresh,
+            silica,
+            self.heat(towards),
+            beds.fold as f32,
+            beds.crystalline as f32,
+            beds.basalt as f32,
+        ]
     }
 
     /// Direction the ground faces, given its height there.

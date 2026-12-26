@@ -458,6 +458,9 @@ pub struct PatchGround<'a> {
     pub vertices: &'a [PatchVertex],
     /// Its own triangles, where the shared ones would show teeth.
     pub triangles: Option<&'a [u16]>,
+    /// The same with squares left out where a piece of cliff stands
+    /// (`PlanetRenderer::set_open`).
+    pub open: Option<&'a [u16]>,
 }
 
 struct Patch {
@@ -467,10 +470,35 @@ struct Patch {
     vertices: wgpu::Buffer,
     /// Its own triangles, where the shared ones would show teeth.
     triangles: Option<wgpu::Buffer>,
+    /// Its triangles where a piece of cliff takes the place of some of it,
+    /// and whether that piece stands.
+    open: Option<wgpu::Buffer>,
+    opened: bool,
+    /// How many corners its own list has, if it is no square of ground: then
+    /// it is always drawn whole.
+    loose: Option<u32>,
     plants: Option<Plants>,
     /// Its lowest and highest ground, in metres from the average sea.
     heights: (f64, f64),
     life: Option<crate::sea::Life>,
+}
+
+impl Patch {
+    /// How many corners that list has; `shared` is how many the shared one has.
+    fn corners(&self, shared: u32) -> u32 {
+        match &self.open {
+            Some(open) if self.opened => (open.size() / 2) as u32,
+            _ => self.loose.unwrap_or(shared),
+        }
+    }
+
+    /// The list of triangles that is drawn, if not the shared one.
+    fn list(&self) -> Option<&wgpu::Buffer> {
+        self.open
+            .as_ref()
+            .filter(|_| self.opened)
+            .or(self.triangles.as_ref())
+    }
 }
 
 /// Triangles of a patch's top, without the curtains at its edges, from every
@@ -678,6 +706,7 @@ pub struct PlanetRenderer {
     /// Draws the land from above, and plants as the light sees them.
     land_heights: wgpu::RenderPipeline,
     plant_shadows: wgpu::RenderPipeline,
+    rock_shadows: wgpu::RenderPipeline,
     mist: crate::mist::Mist,
     /// The world under the sea.
     sea: crate::sea::Sea,
@@ -1152,6 +1181,13 @@ impl PlanetRenderer {
             Some(crate::shade::LAND_FORMAT),
             wgpu::CompareFunction::Greater,
         );
+        let rock_shadows = map_pipeline(
+            ("vs_rock_shade", "fs_rock_shade"),
+            &layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]),
+            &buffers,
+            None,
+            wgpu::CompareFunction::Less,
+        );
         let plant_shadows = map_pipeline(
             ("vs_plant_shade", "fs_plant_shade"),
             &layout_of(&[
@@ -1178,6 +1214,7 @@ impl PlanetRenderer {
             shade,
             land_heights,
             plant_shadows,
+            rock_shadows,
             mist,
             sea,
             plant_corners: fixed(
@@ -1234,6 +1271,7 @@ impl PlanetRenderer {
             center,
             vertices,
             triangles,
+            open,
         } = ground;
         let bytes: &[u8] = bytemuck::cast_slice(vertices);
         let buffer = match self.spare.pop() {
@@ -1274,18 +1312,24 @@ impl PlanetRenderer {
                 full: plants_in_full,
             }
         });
+        let list = |t: &[u16]| {
+            gpu.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("a patch's own triangles"),
+                    contents: bytemuck::cast_slice(t),
+                    usage: wgpu::BufferUsages::INDEX,
+                })
+        };
         let patch = Some(Patch {
             center,
             reach,
             vertices: buffer,
-            triangles: triangles.map(|t| {
-                gpu.device
-                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("a patch's own triangles"),
-                        contents: bytemuck::cast_slice(t),
-                        usage: wgpu::BufferUsages::INDEX,
-                    })
-            }),
+            loose: triangles
+                .map(|t| t.len() as u32)
+                .filter(|n| *n != self.index_count),
+            triangles: triangles.map(list),
+            open: open.map(list),
+            opened: false,
             plants,
             heights: vertices
                 .iter()
@@ -1304,6 +1348,15 @@ impl PlanetRenderer {
                 self.patches.push(patch);
                 PatchSlot(self.patches.len() - 1)
             }
+        }
+    }
+
+    /// Whether a patch is left open where a piece of cliff stands.
+    pub fn set_open(&mut self, slot: PatchSlot, open: bool) {
+        if let Some(p) = &mut self.patches[slot.0]
+            && p.opened != open
+        {
+            p.opened = open;
         }
     }
 
@@ -1599,7 +1652,8 @@ impl PlanetRenderer {
             .filter(|_| conditions.under.is_some())
             .map(|(p, _)| crate::sea::SeaPatch {
                 vertices: &p.vertices,
-                triangles: p.triangles.as_ref().unwrap_or(&self.indices),
+                triangles: p.list().unwrap_or(&self.indices),
+                corners: p.corners(self.index_count),
                 life: p.life.as_ref(),
                 center: p.center.relative_to(view.pos).0,
                 near: near_under_water(p, view.pos).1 as f32,
@@ -1663,7 +1717,10 @@ impl PlanetRenderer {
         let lamp = crate::shade::Lamp::choose(sun, moonlight.truncate(), above);
         // A number that changes when other ground is drawn.
         let ground = patches.iter().fold(patches.len() as u64, |n, d| {
-            n.wrapping_add((d.slot.0 as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+            let open = self.patches[d.slot.0].as_ref().is_some_and(|p| p.opened);
+            n.wrapping_add(
+                (2 * d.slot.0 as u64 + 1 + u64::from(open)).wrapping_mul(0x9e37_79b9_7f4a_7c15),
+            )
         });
         let work = self.shade.prepare(
             gpu,
@@ -1672,7 +1729,8 @@ impl PlanetRenderer {
             conditions.highest,
             lamp,
             shading,
-            !planted.is_empty(),
+            // Rock with an inside is drawn on the plants' maps too.
+            !planted.is_empty() || everything.iter().any(|(p, _)| p.loose.is_some()),
             ground,
         );
         let mut started = false;
@@ -1692,10 +1750,15 @@ impl PlanetRenderer {
                         let steps = crate::shade::Shade::land_steps(map, p.reach, *cells);
                         // Drawn from every point, it is cut as it is seen;
                         // both lists begin with the same squares.
-                        let own = p.triangles.as_ref().filter(|_| steps == 0);
-                        let list = own.unwrap_or(triangles);
+                        // What is open, or no square, always is itself.
+                        let always = p.opened || p.loose.is_some();
+                        let own = p.list().filter(|_| steps == 0 || always);
+                        let (list, part) = match own {
+                            Some(own) => (own, p.loose.map_or(parts[0].clone(), |n| 0..n)),
+                            None => (triangles, parts[steps].clone()),
+                        };
                         pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
-                        pass.draw_indexed(parts[steps].clone(), 0, i..i + 1);
+                        pass.draw_indexed(part, 0, i..i + 1);
                     }
                 }
             }
@@ -1706,10 +1769,23 @@ impl PlanetRenderer {
                 let clock = scene.timer().filter(|_| !started).map(|t| t.begin_writes());
                 started = true;
                 let mut pass = self.shade.begin_plants(encoder, map, clock);
-                pass.set_pipeline(&self.plant_shadows);
                 pass.set_bind_group(0, &self.globals.bind, &[]);
                 let numbers = crate::shade::Shade::map_offset(map);
                 pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
+                pass.set_pipeline(&self.rock_shadows);
+                pass.set_vertex_buffer(1, self.offsets.slice(..));
+                for (i, (p, _)) in (0u32..).zip(&everything) {
+                    let (Some(corners), Some(list)) = (p.loose, p.list()) else {
+                        continue;
+                    };
+                    let away = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
+                    if away < crate::shade::Shade::plant_reach(map) {
+                        pass.set_vertex_buffer(0, p.vertices.slice(..));
+                        pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
+                        pass.draw_indexed(0..corners, 0, i..i + 1);
+                    }
+                }
+                pass.set_pipeline(&self.plant_shadows);
                 pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(0, self.plant_corners.slice(..));
                 for (k, p) in planted.iter().enumerate() {
@@ -1758,8 +1834,7 @@ impl PlanetRenderer {
             if !dry {
                 // The sea binds its own places; what follows is handed
                 // back what it had.
-                self.sea
-                    .draw(&mut pass, &under, &self.offsets, self.index_count);
+                self.sea.draw(&mut pass, &under, &self.offsets);
                 self.plants_drawn = self.sea.drawn;
                 self.plant_calls = self.sea.calls;
                 pass.set_bind_group(2, &self.plant_places_bind, &[0]);
@@ -1769,10 +1844,11 @@ impl PlanetRenderer {
                 pass.set_pipeline(&self.pipelines.ground);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
                 for (i, (p, _)) in (0u32..).zip(&visible) {
-                    let list = p.triangles.as_ref().unwrap_or(&self.indices);
+                    let list = p.list().unwrap_or(&self.indices);
                     pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
+                    let corners = p.corners(self.index_count);
                     pass.set_vertex_buffer(0, p.vertices.slice(..));
-                    pass.draw_indexed(0..self.index_count, 0, i..i + 1);
+                    pass.draw_indexed(0..corners, 0, i..i + 1);
                 }
             }
             // Plants are drawn twice: first where they are, then their
