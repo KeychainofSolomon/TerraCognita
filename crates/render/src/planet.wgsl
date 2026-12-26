@@ -1405,9 +1405,9 @@ fn nearby(distance: f32) -> f32 {
 // The hue of the light down there: teal, blue and violet, each over some
 // hundred metres. By measure from the owner's pictures most of it is blue.
 fn deep_hue(at: vec3f) -> vec3f {
-    let where_to = ground_blotches(at, 0.0075) * 0.8 + ground_blotches(at + 57.0, 0.021) * 0.2;
+    let where_to = ground_blotches(at, 0.0038) * 0.85 + ground_blotches(at + 57.0, 0.013) * 0.15;
     let cool = mix(vec3f(0.028, 0.290, 0.265), vec3f(0.040, 0.125, 0.340), smoothstep(0.36, 0.52, where_to));
-    return mix(cool, vec3f(0.165, 0.060, 0.330), smoothstep(0.56, 0.70, where_to));
+    return mix(cool, vec3f(0.120, 0.058, 0.285), smoothstep(0.58, 0.76, where_to));
 }
 
 // The haze in a direction, `at` metres off. It gathers low over water and
@@ -1418,13 +1418,98 @@ fn deep_air(at: vec3f, deep: f32) -> vec3f {
     let lift = dot(at, up) / max(length(at), 0.01);
     let band = exp(-pow((lift - 0.05) / 0.30, 2.0));
     let drift = 0.65 + 0.7 * ground_blotches(at - up * 0.6 * dot(at, up), 0.021);
-    return deep_hue(at) * deep * (0.05 + 0.75 * band * drift);
+    return deep_hue(at * select(1.0, 0.12, g.drifts[2].w > 0.0)) * deep * (0.05 + 0.75 * band * drift);
 }
 
 // Farther off all goes into the haze.
 fn deep_haze(color: vec3f, at: vec3f, distance: f32, deep: f32) -> vec3f {
-    let thick = 1.0 - exp(-pow(max(distance - 8.0, 0.0) / mix(500.0, 95.0, deep), 1.4));
+    // (In the world beneath one sees for a kilometre or two.)
+    let clear = select(mix(500.0, 95.0, deep), 1500.0, g.drifts[2].w > 0.0);
+    let thick = 1.0 - exp(-pow(max(distance - 8.0, 0.0) / clear, 1.4));
     return mix(color, deep_air(at, deep), thick * smoothstep(0.02, 0.35, deep));
+}
+
+// ---- The world beneath: see `beneath.rs` of the generator.
+
+// How far the roof hangs down over a place, in metres.
+fn hangs(at: vec3f) -> f32 {
+    let broad = ground_blotches(at, 0.00390625);
+    let spikes = ground_blotches(at + 91.0, 0.03125);
+    return 190.0 * broad * broad + 110.0 * pow(spikes, 4.0) * (0.4 + broad);
+}
+
+// The roof, in a direction. It takes no geometry: what holds it, the pillars,
+// is ground, and cuts it off.
+fn under_the_roof(dir: vec3f, pixel: f32) -> vec3f {
+    let up = normalize(-g.center.xyz);
+    let haze = deep_air(dir * 1400.0, 1.0);
+    let lift = dot(dir, up);
+    if (lift < 0.012) { return haze; }
+    // To where the lowest of it can be, and on in steps.
+    let eye_high = max(g.misc.x, 0.0);
+    let whole = max(g.drifts[2].w - eye_high, 20.0);
+    var near = max(whole - 260.0, 5.0) / lift;
+    var far = whole / lift;
+    if (near > 9000.0) { return haze; }
+    var t = near;
+    for (var k = 0; k < 9; k++) {
+        t = mix(near, far, (f32(k) + 0.5) / 9.0);
+        if (t * lift > whole - hangs(dir * t)) { break; }
+    }
+    // Of squares, like all else.
+    let size = exp2(ceil(log2(max(t * pixel * 3.0, 0.5))));
+    let at = floor((g.anchor.xyz + dir * t) / size) * size - g.anchor.xyz;
+    let low = clamp((whole - t * lift) / 260.0, 0.0, 1.0);
+    let hue = deep_hue(at * 0.12);
+    let rough = ground_blotches(at, 0.0625) * 0.6 + ground_blotches(at, 0.25) * 0.4;
+    // Lit from below, and so most where it hangs lowest.
+    var color = (hue + vec3f(0.02)) * (0.03 + 0.30 * low * low) * (0.4 + 1.2 * rough);
+    // What lives on it: points of light, in drifts, as if it were a sky.
+    let spot = floor((g.anchor.xyz + at) / max(size, 4.0));
+    let lot = random3(spot);
+    let drifts_of = smoothstep(0.42, 0.72, ground_blotches(at + 400.0, 0.0078125));
+    color += mix(hue * 2.4, vec3f(0.35, 0.75, 0.85), lot.y) * step(0.965, lot.x) * drifts_of * (0.4 + lot.z);
+    // And threads of it along the cracks.
+    let crack = abs(ground_blotches(at + 31.0, 0.03125) - 0.5) + 0.35 * abs(ground_blotches(at, 0.125) - 0.5);
+    color += hue * 1.4 * (1.0 - smoothstep(0.012, 0.05, crack)) * drifts_of;
+    return deep_haze(color, dir * t, t, 1.0);
+}
+
+// The floor of the world beneath, and its sea.
+fn below_ground(given: Ground, up: vec3f, to_eye: vec3f, distance: f32) -> vec4f {
+    var in = given;
+    // What goes up into the roof is no longer seen.
+    if (in.height > g.drifts[2].w + 20.0) { discard; }
+    let real = normalize(in.normal);
+    let none = SeaLight(vec3f(0.0), vec3f(0.0), vec3f(0.0));
+    let small = lamp_light(in.rel, real, 0.0);
+    in.sees = vec2f(1.0, 3.0);
+    in.climate.z = 1.0;
+    in.mud = 0.0;
+    var color: vec3f;
+    if (in.height < 0.05) {
+        in.river = vec4f(max(-in.height, 0.03), 0.06 * normalize(cross(up, vec3f(0.3, 0.2, 0.9))));
+        color = cave_water(in, up, up, to_eye, distance, small, none);
+    } else {
+        color = cave_color(in, up, real, to_eye, distance, none, small, none);
+        let pixel = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
+        let dab = dab_at(in.still, up, real, 0.0, pixel);
+        let hue = deep_hue(dab.at * 0.12);
+        // Light from all round falls on what lies level.
+        let level = smoothstep(0.55, 0.92, dot(real, up));
+        color += vec3f(0.115, 0.10, 0.10) * hue * (0.9 + 1.6 * level);
+        // A carpet of threads and small fungi: dark, in patches, with points
+        // of light in it.
+        let grown = smoothstep(0.42, 0.62, ground_blotches(dab.at, 0.03125) * 0.65 + ground_blotches(dab.at, 0.25) * 0.35) * level;
+        let lot = random3(floor((g.anchor.xyz + dab.at) * 4.0));
+        let turf = mix(vec3f(0.030, 0.085, 0.080), vec3f(0.085, 0.040, 0.110), smoothstep(0.35, 0.65, ground_blotches(dab.at + 77.0, 0.015625)));
+        let lit = small + hue * 0.9 + vec3f(0.04);
+        color = mix(color, turf * lit * (0.7 + 0.9 * lot.y) * 2.2, grown * 0.85);
+        color += hue * 1.6 * step(0.985, lot.x) * grown;
+        // The foot of the water shines on its shore.
+        color += hue * 0.10 * (1.0 - smoothstep(0.1, 2.5, in.height));
+    }
+    return vec4f(deep_haze(color, in.rel, distance, 1.0), keep_far(distance));
 }
 
 // Water in a cave: lakes, streams and falls (`cavewater.rs`).
@@ -1544,6 +1629,7 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
         in.still = dust.at;
         return vec4f(painted(moon_land(in, up, to_eye, distance), dust, 0.0, 0.6 * nearby(distance)), keep_far(distance));
     } // see moons.wgsl
+    if (g.drifts[2].w > 0.0) { return below_ground(in, up, to_eye, distance); }
     let sun = g.sun.xyz;
     daylight = sun_share(in.rel);
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
@@ -2288,6 +2374,9 @@ fn stars(dir: vec3f, pixel: f32) -> vec3f {
 fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let c = g.center.xyz;
     let sharp = normalize(in.dir);
+    if (g.drifts[2].w > 0.0) {
+        return vec4f(under_the_roof(sharp, g.misc.y), 0.0);
+    }
     if (g.drifts[1].w > 0.0) {
         // Deep down there is no sky: what is too far to be seen is haze.
         return vec4f(deep_air(sharp * 160.0, g.drifts[1].w), 0.0);

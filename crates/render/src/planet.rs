@@ -409,6 +409,8 @@ pub struct Conditions {
     pub dark: f32,
     /// How far the eye is under the spell of the deep, from 0 to 1.
     pub deep: f32,
+    /// In the world beneath: metres from its sea to its roof. Else nought.
+    pub roof: f32,
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -1629,7 +1631,7 @@ impl PlanetRenderer {
             vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
             vent_high: conditions.vent.wind_high.extend(conditions.vent.crown),
             drifts: std::array::from_fn(|k| {
-                let own = [conditions.dark, conditions.deep, 0.0][k];
+                let own = [conditions.dark, conditions.deep, conditions.roof][k];
                 conditions.weather.drifts[k].extend(own)
             }),
             vent_more: Vec4::new(

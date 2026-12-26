@@ -74,6 +74,8 @@ pub struct PlanetWorld {
     trunks: HashMap<PatchId, (DVec3, f64, Vec<Standing>)>,
     /// Whether the eye is so deep that no ground is drawn.
     hides_ground: bool,
+    /// Whether this is the world beneath.
+    pub below: bool,
     /// Parts left out while the benchmark measures what each costs.
     pub skip: tc_render::Skip,
     air: tc_render::AirView,
@@ -493,6 +495,82 @@ impl PlanetWorld {
         world
     }
 
+    /// The world beneath `home`, as a world of its own, with its settings and
+    /// its time. See `tc_worldgen::beneath`.
+    pub fn beneath(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        home: &PlanetWorld,
+        terrain: &Terrain,
+    ) -> Self {
+        let planet = home.planet.beneath();
+        let mut settings = streaming_settings(&planet, terrain);
+        // The world above keeps some of the memory.
+        settings.max_patches /= 2;
+        let heavens = home.heavens.clone();
+        let mut world = Self::build(gpu, format, planet, settings, heavens, home.sky_size, 1.5);
+        world.below = true;
+        world.home_radius = home.planet.radius;
+        world.squares = home.squares;
+        world.exposure = home.exposure;
+        world.shading = tc_render::Shading {
+            mist: 0.0,
+            shadows: 0.0,
+            ..home.shading
+        };
+        (world.look, world.retro) = (home.look, home.retro);
+        (world.clouds, world.rain) = (0.0, 0.0);
+        world.skip = tc_render::Skip {
+            air: true,
+            clouds: true,
+            ..Default::default()
+        };
+        world.set_clock(home.clock);
+        world
+    }
+
+    /// Whether there is neither sky nor weather here: on a moon, and in the
+    /// world beneath.
+    fn no_sky(&self) -> bool {
+        self.moon.is_some() || self.below
+    }
+
+    /// A shore below, near a direction, to arrive at: looking over the water.
+    pub fn shore_below(&self, towards: DVec3) -> Camera {
+        let radius = self.planet.radius;
+        let (a, b) = {
+            let a = towards.any_orthonormal_vector();
+            (a, towards.cross(a))
+        };
+        let high = |d: DVec3| self.planet.height(d, 8.0).value;
+        let found = (0..40_000u32).find_map(|k| {
+            let (r, t) = (22.0 * f64::from(k).sqrt(), f64::from(k) * 2.399_963);
+            let d = (towards + (a * t.cos() + b * t.sin()) * (r / radius)).normalize();
+            let here = high(d);
+            if !(1.5..7.0).contains(&here) {
+                return None;
+            }
+            // Water one way, for a good while, and a way out behind.
+            (0..8u32).find_map(|n| {
+                let t = f64::from(n) * 0.785_398;
+                let way = a * t.cos() + b * t.sin();
+                let on = |m: f64| high((d + way * (m / radius)).normalize());
+                (on(40.0) < -0.5 && on(120.0) < -2.0 && on(300.0) < -2.0 && on(-30.0) > 1.0)
+                    .then_some((d, way))
+            })
+        });
+        let (d, way) = found.unwrap_or((towards, a));
+        let frame = LocalFrame::on_sphere(d, radius);
+        let yaw = way.dot(frame.east).atan2(way.dot(frame.north)).to_degrees();
+        Camera::new(
+            &frame,
+            frame.at(0.0, 0.0, self.true_height(d) + EYE_HEIGHT),
+            yaw,
+            4.0,
+            5.0,
+        )
+    }
+
     fn build(
         gpu: &Gpu,
         format: wgpu::TextureFormat,
@@ -527,6 +605,7 @@ impl PlanetWorld {
             lamps: HashMap::new(),
             trunks: HashMap::new(),
             hides_ground: false,
+            below: false,
             skip: Default::default(),
             air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
             look: 0,
@@ -924,7 +1003,7 @@ impl PlanetWorld {
     fn drift_clouds(&mut self, camera: WorldPos, now: f64) {
         let passed = (now - self.drifted).clamp(0.0, 0.25);
         self.drifted = now;
-        if passed.is_nan() || passed <= 0.0 || self.moon.is_some() {
+        if passed.is_nan() || passed <= 0.0 || self.no_sky() {
             return;
         }
         let up = camera.0.normalize();
@@ -1022,7 +1101,7 @@ impl PlanetWorld {
         let up = camera.0.normalize();
         let blows = self.breeze(up);
         let high = camera.0.length() - self.planet.radius - self.planet.height(up, 30.0).value;
-        let high = if self.moon.is_some() { f64::MAX } else { high };
+        let high = if self.no_sky() { f64::MAX } else { high };
         let (planet, cliffs) = (&self.planet, &self.cliffs);
         let solid = || tc_worldgen::solid::Solid {
             planet: planet.clone(),
@@ -1207,7 +1286,7 @@ impl PlanetWorld {
                 - self.planet.radius
                 - self.planet.height(camera.0.normalize(), 30.0).value;
             let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0)
-                && (self.moon.is_some() || self.airs.settled(camera.0, high));
+                && (self.no_sky() || self.airs.settled(camera.0, high));
             let waited = began.elapsed().as_secs();
             if waited > 60 * told {
                 told += 1;
@@ -1339,6 +1418,11 @@ impl PlanetWorld {
             lights: self.lights(camera),
             dark: self.darkness(camera) as f32,
             deep: self.wonder(camera) as f32,
+            roof: if self.below {
+                tc_worldgen::beneath::ROOF as f32
+            } else {
+                0.0
+            },
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
@@ -2126,7 +2210,7 @@ impl PlanetWorld {
             wind: 0.0,
         };
         // The moons' weather is not known here, only their pull.
-        if self.moon.is_none() {
+        if !self.no_sky() {
             let here = tc_worldgen::biome::climate(
                 up.as_vec3(),
                 height.max(0.0) as f32,
@@ -2203,6 +2287,9 @@ impl PlanetWorld {
                 "No air, no weather. Things weigh {:.0}% of what they do at home",
                 100.0 * self.planet.gravity / self.heavens.settings.gravity
             );
+        }
+        if self.below {
+            return "The world beneath. No sky, no weather; the air hardly stirs".into();
         }
         let up = pos.0.normalize();
         let storms = self.weather.storms(self.clock);
@@ -2314,6 +2401,16 @@ impl PlanetWorld {
             };
             return format!("{ground}{}", if inside { ", inside a crater" } else { "" });
         }
+        if self.below {
+            let high = self.planet.height(up, 4.0).value;
+            return match () {
+                () if high < 0.0 => "Sea of the world beneath",
+                () if high < 4.0 => "Its shore",
+                () if high > tc_worldgen::beneath::ROOF => "A pillar that holds the roof",
+                () => "Floor of the world beneath",
+            }
+            .into();
+        }
         let height = self.height(up, self.finest());
         if height < self.tide(up) {
             let floor = self.sea_floor(up);
@@ -2365,7 +2462,7 @@ impl PlanetWorld {
 
     /// Metres of rock over someone in a cave; nought in the open.
     pub fn under_the_ground(&self, pos: WorldPos) -> f64 {
-        if self.darkness(pos) < 0.99 {
+        if self.below || self.darkness(pos) < 0.99 {
             return 0.0;
         }
         // (Asked of the world and not of the ground that is loaded: that goes.)
@@ -2493,7 +2590,7 @@ impl PlanetWorld {
         };
         // Loose rocks: one stands on them, or they are in the way.
         let mut bottom = bottom;
-        if !in_cave && self.moon.is_none() {
+        if !in_cave && !self.no_sky() {
             let feet = pos.0 - up * EYE_HEIGHT;
             let high = feet.length() - self.planet.radius;
             if high < bottom + 12.0 {
@@ -2562,6 +2659,9 @@ impl PlanetWorld {
 
     /// How far someone is under the spell of the deep: from 0 to 1.
     pub fn wonder(&self, pos: WorldPos) -> f64 {
+        if self.below {
+            return 1.0;
+        }
         self.cliffs
             .cave(pos.0)
             .filter(|_| self.darkness(pos) > 0.0)
@@ -2570,6 +2670,9 @@ impl PlanetWorld {
 
     /// How dark it is around someone: 1 deep in a cave, 0 under the sky.
     pub fn darkness(&self, pos: WorldPos) -> f64 {
+        if self.below {
+            return 1.0;
+        }
         let Some(cave) = self.cliffs.cave(pos.0) else {
             return 0.0;
         };

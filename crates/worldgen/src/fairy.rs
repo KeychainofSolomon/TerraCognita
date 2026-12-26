@@ -178,7 +178,7 @@ impl Planet {
 
     /// The fairy rings whose middles lie within so many metres of a place.
     pub fn fairy_rings(&self, direction: DVec3, reach: f64) -> Vec<Ring> {
-        if self.moon_land().is_some() {
+        if !self.has_plates() {
             return Vec::new();
         }
         let level = self.ring_level();

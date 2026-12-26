@@ -66,7 +66,7 @@ pub struct Input {
 pub struct Camera {
     pub pos: WorldPos,
     /// Level direction the camera faces. Always perpendicular to up.
-    heading: DVec3,
+    pub heading: DVec3,
     pitch: f64,
     velocity: DVec3,
     /// Metres per second.
@@ -169,6 +169,7 @@ impl Camera {
         self.pitch = (self.pitch + input.pitch).clamp(-MAX_PITCH, MAX_PITCH);
         self.walk_speed = (self.walk_speed * 1.25f64.powf(input.speed_steps)).clamp(0.5, 150.0);
 
+        let before = self.pos;
         let here = place(self.pos);
         if here.depth > WADING && here.height < 0.25 {
             self.swim(input, dt, right, place);
@@ -219,6 +220,14 @@ impl Camera {
             self.grounded = true;
         } else {
             self.grounded = false;
+        }
+        // The way down can be narrower than the way there: whoever would sink
+        // in between rocks where he does not fit stays where he stood.
+        if !here.wall && place(self.pos).wall {
+            self.pos = before;
+            self.velocity = DVec3::ZERO;
+            self.vertical = 0.0;
+            self.grounded = true;
         }
         self.level(up);
     }

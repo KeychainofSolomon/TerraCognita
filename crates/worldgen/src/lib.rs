@@ -8,6 +8,7 @@ pub mod almanac;
 pub mod aquifer;
 pub mod atlas;
 pub mod bark;
+pub mod beneath;
 pub mod biome;
 pub mod boulders;
 pub mod built;

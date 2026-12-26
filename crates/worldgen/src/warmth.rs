@@ -344,7 +344,7 @@ impl<'a> Moment<'a> {
             cloud,
             sea: None,
         };
-        let sea = planet.moon_land().is_none() && planet.height(up, 400.0).value < 0.0;
+        let sea = planet.has_plates() && planet.height(up, 400.0).value < 0.0;
         if sea {
             own.sea = Some(f64::from(crate::sea::heat::Table::of(planet).at(up)));
         }

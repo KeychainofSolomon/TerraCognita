@@ -124,8 +124,14 @@ impl CaveMonitor {
             let b = at.cross(a);
             let mut seen = std::collections::HashSet::new();
             let mut found = 0;
-            for k in 0..60_000u32 {
-                let to = if whole_world {
+            // (Near by first; where there is none, as over the sea, anywhere.)
+            let near = if whole_world { 0 } else { 60_000u32 };
+            for k in 0..near + 60_000 {
+                if k == near && found > 0 {
+                    return;
+                }
+                let to = if k >= near {
+                    let k = k - near;
                     let y = 1.0 - 2.0 * (f64::from(k) * 0.618_034).fract();
                     let (t, r) = (f64::from(k) * 2.399_963, (1.0 - y * y).sqrt());
                     DVec3::new(r * t.cos(), y, r * t.sin())
@@ -155,7 +161,17 @@ impl CaveMonitor {
             return;
         }
         if !self.asked {
-            self.look(planet, at, false);
+            // (`TC_CAVES=x,y,z` looks from there.)
+            let from: Vec<f64> = std::env::var("TC_CAVES")
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|x| x.parse().ok())
+                .collect();
+            let from = match from[..] {
+                [x, y, z] => DVec3::new(x, y, z).normalize(),
+                _ => at,
+            };
+            self.look(planet, from, false);
         }
         while let Some(hear) = &self.looking {
             match hear.try_recv() {

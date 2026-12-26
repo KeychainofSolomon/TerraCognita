@@ -609,7 +609,7 @@ pub fn widest_roof(half: f64, over: f64, hard: f64, wet: f64, pull: crate::gravi
 impl Planet {
     /// The caves whose squares come within so many metres of a place.
     pub fn caves_near(&self, direction: DVec3, reach: f64) -> Vec<Arc<Cave>> {
-        if self.moon_land().is_some() {
+        if !self.has_plates() {
             return Vec::new();
         }
         let east = direction.any_orthonormal_vector();

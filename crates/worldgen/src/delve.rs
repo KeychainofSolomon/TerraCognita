@@ -576,6 +576,17 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
             }
         }
     }
+    // Side shafts come up under slopes: none of them out of the ground. (What
+    // did has fallen in, and is a hollow in the ground above.)
+    for k in &mut knots[1..] {
+        if k.way < 24.0 {
+            continue;
+        }
+        const CRUST: f64 = 3.0;
+        let over = (from.ground)(k.at) - k.at.z;
+        k.high = k.high.min((over - CRUST).max(0.8));
+        k.at.z = k.at.z.min((from.ground)(k.at) - CRUST - k.high);
+    }
     // ---- Rooms, where ways meet and beds have come down between them.
     let mut halls = Vec::new();
     let mut places: Vec<(Cross, usize)> = there.into_iter().collect();

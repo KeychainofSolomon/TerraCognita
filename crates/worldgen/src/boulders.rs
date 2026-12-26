@@ -1023,7 +1023,7 @@ impl Planet {
 
     /// The loose rocks whose feet lie within so many metres of a place.
     pub fn rocks_near(&self, direction: DVec3, reach: f64) -> Vec<Loose> {
-        if self.moon_land().is_some() {
+        if !self.has_plates() {
             return Vec::new();
         }
         let level = self.rock_level();

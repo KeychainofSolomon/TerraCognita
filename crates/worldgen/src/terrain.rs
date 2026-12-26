@@ -73,6 +73,8 @@ enum Land {
     Plates(Arc<Atlas>),
     /// A moon's: craters and old lava.
     Moon(MoonLand),
+    /// The floor of the world beneath: see `beneath.rs`.
+    Beneath(crate::beneath::Beneath),
 }
 
 impl PartialEq for Planet {
@@ -152,7 +154,7 @@ impl Planet {
     pub(crate) fn old_floor(&self, direction: DVec3) -> Option<(Field, Field)> {
         match &self.land {
             Land::Plates(atlas) => Some(floor_of(&atlas.at(direction))),
-            Land::Moon(_) => None,
+            Land::Moon(_) | Land::Beneath(_) => None,
         }
     }
 
@@ -207,12 +209,26 @@ impl Planet {
     /// A moon as a world of its own. `radius` is that of its average ground;
     /// `Planet::radius` lies `moonland::DEEP` below that.
     pub fn moon(seed: u64, land: MoonLand, gravity: f64) -> Self {
+        Self::bare(
+            seed,
+            land.radius - moonland::DEEP,
+            Land::Moon(land),
+            gravity,
+        )
+    }
+
+    /// See `Planet::beneath`.
+    pub(crate) fn of_the_deep(seed: u64, land: crate::beneath::Beneath, gravity: f64) -> Self {
+        Self::bare(seed, land.radius, Land::Beneath(land), gravity)
+    }
+
+    fn bare(seed: u64, radius: f64, land: Land, gravity: f64) -> Self {
         Self {
             seed,
-            radius: land.radius - moonland::DEEP,
+            radius,
             sea: 0.0,
             gravity,
-            land: Land::Moon(land),
+            land,
             volcanoes: None,
             flows: None,
             years: Arc::default(),
@@ -415,8 +431,22 @@ impl Planet {
     pub fn moon_land(&self) -> Option<&MoonLand> {
         match &self.land {
             Land::Moon(land) => Some(land),
-            Land::Plates(_) => None,
+            Land::Plates(_) | Land::Beneath(_) => None,
         }
+    }
+
+    /// The floor of the world beneath, if this is it.
+    pub fn deep_land(&self) -> Option<&crate::beneath::Beneath> {
+        match &self.land {
+            Land::Beneath(land) => Some(land),
+            _ => None,
+        }
+    }
+
+    /// Whether plates, sun and weather have made this ground. Else it has no
+    /// caves, cliffs, loose rocks or rivers: a moon, and the world beneath.
+    pub fn has_plates(&self) -> bool {
+        matches!(self.land, Land::Plates(_))
     }
 
     /// The same world with the sea at another level.
@@ -438,6 +468,7 @@ impl Planet {
     pub fn highest_ground(&self) -> f64 {
         match self.land {
             Land::Moon(_) => moonland::DEEP + 9_000.0,
+            Land::Beneath(_) => 3.0 * crate::beneath::ROOF,
             Land::Plates(_) => plates::tallest(self.gravity).max(10_000.0) + 2_000.0,
         }
     }
@@ -455,7 +486,7 @@ impl Planet {
     pub fn place(&self, direction: DVec3) -> Option<crate::atlas::Sample> {
         match &self.land {
             Land::Plates(atlas) => Some(atlas.at(direction)),
-            Land::Moon(_) => None,
+            Land::Moon(_) | Land::Beneath(_) => None,
         }
     }
 
@@ -768,6 +799,7 @@ impl Planet {
         let spacing = spacing / self.radius;
         let atlas = match &self.land {
             Land::Moon(land) => return (land.height(direction, spacing), None),
+            Land::Beneath(land) => return (land.height(direction, spacing), None),
             Land::Plates(atlas) => atlas,
         };
         // Each volcano's own mountain, on top of what the plates built; and

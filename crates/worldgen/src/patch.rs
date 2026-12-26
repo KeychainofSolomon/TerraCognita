@@ -391,9 +391,14 @@ impl PatchData {
         // Nothing grows without air, and this airless ground has no sea.
         // (It asks "is this a moon's ground?" where it means "is there air and
         // water here?": the green moon will need a better question.)
-        let on_a_moon = planet.moon_land().is_some();
+        let on_a_moon = !planet.has_plates();
         let growing = crate::stopwatch::watch(crate::stopwatch::Part::Plants);
-        let plants = if on_a_moon {
+        let plants = if planet.deep_land().is_some() {
+            let mut plants = Vec::new();
+            crate::beneath::furnish(planet, id, spacing, &points, center, &mut plants);
+            crate::laws::settle(&mut plants, planet.pull());
+            plants
+        } else if on_a_moon {
             Vec::new()
         } else {
             let standing = crate::stopwatch::watch(crate::stopwatch::Part::Stand);

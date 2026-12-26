@@ -222,7 +222,7 @@ impl Planet {
 
     /// The pieces of cliff alone.
     pub fn cliffs_near(&self, direction: DVec3, reach: f64) -> Vec<Arc<Wall>> {
-        if self.moon_land().is_some() {
+        if !self.has_plates() {
             return Vec::new();
         }
         let east = direction.any_orthonormal_vector();

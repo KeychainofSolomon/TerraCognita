@@ -1381,6 +1381,43 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let way = at.any_orthonormal_vector();
                 (off(at, way, 2.6 * own.high + 4.0), 1.7, at, 0.35 * own.high)
             }
+            // The world beneath: `below-shore`, `below-wood`, `below-high`.
+            below if below.starts_with("below") => {
+                let began = std::time::Instant::now();
+                let mut there = planet::PlanetWorld::beneath(
+                    &gpu,
+                    OffscreenTarget::FORMAT,
+                    &world,
+                    &config.terrain,
+                );
+                let towards = {
+                    let y = 0.7 * (f64::from(number as u32) * 0.618_034 + 0.31).fract() - 0.2;
+                    let t = f64::from(number as u32) * 2.399_963 + 1.0;
+                    let r = (1.0 - y * y).sqrt();
+                    DVec3::new(r * t.sin(), y, r * t.cos())
+                };
+                let mut eye = there.shore_below(towards);
+                let up = eye.pos.0.normalize();
+                if below.ends_with("wood") {
+                    eye.heading = -eye.heading;
+                    let to = (eye.pos.0 + eye.heading * 160.0).normalize();
+                    let high = there.true_height(to);
+                    eye.pos = tc_coords::WorldPos(to * (there.planet.radius + high + 1.7));
+                } else if below.ends_with("high") {
+                    eye.pos = eye.pos.offset(up * 130.0);
+                }
+                there.time = 100.0;
+                let view = eye.view(up, 70.0);
+                let pixels =
+                    headless::draw_planet(&gpu, &mut there, &view, size).expect("a picture");
+                save(&format!("{out}/{of}-{number}.png"), size, &pixels);
+                println!(
+                    "  {of} in {:.0} s: {}",
+                    began.elapsed().as_secs_f64(),
+                    there.biome(eye.pos)
+                );
+                continue;
+            }
             // `cave-lime`, `cave-lime-in`, `cave-lime-hall`, and so on.
             cave if cave.starts_with("cave-") => {
                 use planet::InCave;
