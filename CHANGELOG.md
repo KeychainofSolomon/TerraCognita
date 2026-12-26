@@ -2,6 +2,30 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Crystals stand on mineral ground (26 December 2026, on `volcanism`)
+
+The owner: "let's look at rock formations like those that spawn from the
+circles". On mineral ground crystals were only painted, as flat circles.
+
+- Rows of the ground table now carry crystals as others carry trees
+  (`Stand::Gypsum`, `Quartz`, `Frost`, `Glade`, `Glass`). Near by the painted
+  circles give way to them; from afar the paint takes over, as with trees.
+- One way to grow them all (`Build::Crystal`): six-sided columns with a slant
+  roof; pressed flat they are blades, drawn out they are needles and shards.
+- Thirteen kinds: gypsum blades, sheaf and beams (to 11 m: the longest known
+  on Earth, in a cave at Naica, are as long); quartz clusters, smoky quartz,
+  amethyst, spires (to 14 m); ice needles and blades; two of the green glade;
+  shards and fangs of black glass.
+- Crystals keep their own colour, let light through, mirror the sky and flash
+  in the sun.
+
+**Checked** on pictures of gypsum, quartz, glass and glade, and by the tests
+for shapes, budgets and tables.
+
+**Not yet.** One walks through them. They do not glow by night. On salt pans,
+quicksand and acid flats nothing stands yet. Ice was seen only before its
+colour was mended. Not measured on a graphics card.
+
 ## Fresh water as a country of its own; stones; cliffs without trees (26 December 2026, on `volcanism`)
 
 The owner, on a picture: "whats with these landshapes that are intruding on

@@ -31,7 +31,7 @@ dev parts [--out NAME]                      every wall profile, crown and openin
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
 dev look E [--hours H] [--day|--night] [--stand front,beside,above,vent]
            [--up METRES] [--size WxH] [--out FOLDER]   pictures of eruption E
-dev waters [--of fall,lip,shore,lake,creek,cliff] [--number N] [--size WxH] [--out FOLDER]
+dev waters [--of fall,lip,shore,lake,creek,cliff,gypsum,quartz,frost,glade,glass] [--number N] [--size WxH] [--out FOLDER]
                                             pictures of a waterfall, a lake and a creek; N takes another one
 dev river [--at SHARE,..] [--stand bank,over,high] [--steep] [--size WxH] [--out FOLDER]
                                             pictures of the world's greatest river (--steep: of one where it comes down fast), at
@@ -1001,8 +1001,54 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let out = -(slope - at * at.dot(slope)).normalize();
                 (off(at, out, 38.0), 3.0, at, 3.0)
             }
+            "gypsum" | "quartz" | "frost" | "glade" | "glass" => {
+                let row = tc_worldgen::ground::LAYERS
+                    .iter()
+                    .position(|l| {
+                        l.name.starts_with(match of {
+                            "gypsum" => "gypsum",
+                            "quartz" => "quartz spires, on heights",
+                            "frost" => "frost needles",
+                            "glade" => "crystal glade",
+                            _ => "glass",
+                        })
+                    })
+                    .expect("a mineral ground");
+                let most = tc_worldgen::ground::LAYERS[row].most;
+                let found = (0..600_000u32)
+                    .map(|k| {
+                        let y = 0.93 - 1.86 * f64::from(k) / 600_000.0;
+                        let a = 2.399_963 * f64::from(k);
+                        let r = (1.0 - y * y).sqrt();
+                        DVec3::new(r * a.sin(), y, r * a.cos())
+                    })
+                    .filter(|d| {
+                        let h = planet.height(*d, 200.0);
+                        let slope = h.slope.length() / radius;
+                        if h.value < 5.0 || slope > 0.2 {
+                            return false;
+                        }
+                        let c =
+                            tc_worldgen::biome::climate(d.as_vec3(), h.value as f32, planet.pull());
+                        let all = tc_worldgen::ground::amounts(c, h.value as f32, 0.0);
+                        // Where it leads.
+                        all[row] > 0.85 * most
+                            && (row + 1..all.len()).all(|o| {
+                                tc_worldgen::ground::LAYERS[o].cover.is_none() || all[o] < 0.2
+                            })
+                    })
+                    .nth(number);
+                let Some(at) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                let way = at.any_orthonormal_vector();
+                (at, 3.2, off(at, way, 60.0), 1.0)
+            }
             other => {
-                println!("no water called {other}: fall, shore, lake, creek, cliff");
+                println!(
+                    "no water called {other}: fall, lip, shore, lake, creek, cliff, gypsum, quartz, frost, glade, glass"
+                );
                 continue;
             }
         };

@@ -1631,6 +1631,12 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             leaf_ink = ink(l.figure, warmth);
         }
         c = akin(leaf_ink * in.tint, floor_tone, l.kin);
+        let crystal = in.part >= 2.0 && in.part < 2.5;
+        if (crystal) {
+            // Clear stone keeps its own colour; what it stands on only
+            // shines up into its foot.
+            c = mix(leaf_ink * in.tint, c, 0.45 * (1.0 - smoothstep(0.0, 0.22, in.own.y)));
+        }
         if (open || in.part >= 6.5) {
             c = floor_tone * in.tint;
         }
@@ -1689,6 +1695,16 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         + (light.sun * max(-dot(to_eye, sun), 0.0) + light.moon * max(-dot(to_eye, g.moon.xyz), 0.0)) * edge
         + lamp_light(in.rel, n, 0.4);
     var color = c * lamps;
+    if (in.part >= 2.0 && in.part < 2.5) {
+        // A crystal: light goes in at one face and comes out at another, so
+        // it is never quite dark, and brightest against the sun and towards
+        // its thin end. Its faces are smooth: they mirror the sky and flash.
+        let inside = (light.sun * (0.20 + 0.55 * pow(max(-dot(to_eye, sun), 0.0), 2.0)) + light.base * 0.35) * (0.45 + 0.75 * in.own.y);
+        color = c * (lamps * 0.72 + inside);
+        let pixel = distance * g.misc.y;
+        color = mix(color, mirrored_sky(up, reflect(-to_eye, n)), mirrors(n, to_eye, 0.002) * 0.85 + 0.03);
+        color += light.sun * vec3f(1.0, 0.97, 0.92) * min(glitter(n, to_eye, sun, 0.004), 6.0) * 0.5 * (1.0 - smoothstep(0.2, 1.0, pixel));
+    }
     if (!open && l.glow.w > 0.0 && in.part > 0.5 && in.part < 2.5) {
         // Of a cover that glows, the plants do too: from beneath, and more in the dark.
         let dark = 1.0 - smoothstep(-0.05, 0.30, dot(up, sun)) * 0.9;

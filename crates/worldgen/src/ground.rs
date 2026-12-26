@@ -353,6 +353,7 @@ pub const LAYERS: &[Layer] = &[
     // it where the place suits them.
     Layer {
         name: "gypsum blades",
+        stand: Stand::Gypsum,
         seat: 0.70,
         edge: 0.30,
         kin: 0.40,
@@ -395,6 +396,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "quartz spires, on heights",
+        stand: Stand::Quartz,
         seat: 0.85,
         edge: 0.30,
         kin: 0.35,
@@ -410,6 +412,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "quartz spires, on slopes",
+        stand: Stand::Quartz,
         seat: 0.80,
         edge: 0.30,
         kin: 0.35,
@@ -425,6 +428,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "frost needles",
+        stand: Stand::Frost,
         seat: 0.62,
         edge: 0.50,
         kin: 0.30,
@@ -438,6 +442,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "crystal glade",
+        stand: Stand::Glade,
         cover: Some(Cover::CrystalGlade),
         ranges: &[above(Crystal, 0.74, 0.80), WOODED],
         most: 0.35,
@@ -484,6 +489,7 @@ pub const LAYERS: &[Layer] = &[
     },
     Layer {
         name: "glass barrens",
+        stand: Stand::Glass,
         seat: 0.20,
         edge: 0.12,
         kin: 0.50,
