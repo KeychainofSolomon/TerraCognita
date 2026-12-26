@@ -515,3 +515,62 @@ Painting takes some seconds, so a skin must be made once and kept. Nothing moves
 is in the game, and the arms look thin beside the trunk. Waiting: a
 leopard with a wombat, a kangaroo with a crocodile, a nuthatch with a
 pteranodon.
+
+## 18. Five more, each of two or three animals, and a solid body for all
+
+The owner chose the animals and agreed to a design of each before it was
+built: "work on these. keep the build principles in mind", "just look what
+the lizardman did", "remember body collision". So the upright monitor is
+the template: one spine, limbs along lines of places, one small painted
+skin, few large faces.
+
+| Beast | Made of | File | Size | Skin | Faces |
+|---|---|---|---|---|---|
+| Cliff squatter | day gecko, tokay gecko, toad | `squatter.rs` | 1.6 m long | 256 | 2,540 |
+| Rollback, walking and rolled up | three-banded armadillo, trilobite | `rollback.rs` | 1.5 m long | 256 | 2,856 and 1,638 |
+| Condor | jackdaw, Pesquet's parrot | `condor.rs` | 1.25 m tall | 256 | 2,525 |
+| Bog horse | feathered cob, spotted salamander | `bog.rs` | 1.6 m at the withers | 512 | 3,226 |
+| Silverleap | red-necked wallaby, gorilla | `silverleap.rs` | 1.9 m to the crown | 512 | 2,506 |
+
+Each is drawn with `--example beast -- out.ppm NAME`, NAME being
+`squatter`, `rollback`, `rolled`, `condor`, `bog` or `silverleap`.
+
+**What is shared** (`parts.rs`): warts, ragged strips of hair, long
+feathers, sheets from a function, two kinds of eye (one with lids, one flat
+and round as a bird's), spots laid by hand, and the paint of feathers, fur
+and wet skin.
+
+**Weathering.** The first pictures were too clean and too bright beside the
+lizardman. `weathered` is one step that the five go through last: every
+colour is dulled towards brown, the brightest are pressed down furthest,
+and what goes near the ground is caked with it. Eyes are painted too
+(`Hide::Eye`): clouded, dark under the lid, never the brightest thing on
+the beast. The two older beasts do not go through it; they were painted
+muddy by hand, and look as they did.
+
+**The solid body** (`body.rs`): rounded rods, taken from the numbers that
+draw the beast, so that the two cannot differ. All seven beasts have one;
+the two monitors had none before. `walks` says where someone ends up who
+goes at a beast, `pushes` how to get out of it, `bumps` how two beasts part.
+
+Tests hold every beast to this: it reaches no further than it is drawn; its
+weight lies over its feet; no limb passes through the rest of it; nobody
+walks through it, from sixteen sides; two that stand in each other come
+free.
+
+**From the owner's looks at it.** The condor's first eye was a ball with
+lids, a mammal's; it stood upright like a person; then it stood well but
+had no ferocity. What gave it that: a straight ridge of bone across the top
+of the eye, the head low and thrust out, an open beak, hackles up, wings
+half lifted, long talons. The silverleap's eyes went from the sides of its
+head to the front, close together under one ridge. The rollback's eyes were
+dark patches; they are turrets with rows of lenses now.
+
+**For whoever makes the other creatures.** `Hide` has four new members,
+`Beast` has `solid` and `dabs`, `shut_jaw` lays its own rods. A new beast
+gets its body from `trunk(spine)` and `bone(part, places)`.
+
+**Weak points.** Nothing moves yet, and nothing is in the game: the solid
+body is tested, but no walker in the game asks it anything. Hair, feathers
+and spines are not solid. The rolled rollback is one ball, without its
+spines.

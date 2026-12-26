@@ -292,7 +292,10 @@ impl Beast {
                 let on = |v: [Vec3; 3]| v[0] + (v[1] - v[0]) * a + (v[2] - v[0]) * b;
                 let ink = [0, 1, 2].map(|k| self.corners[t[k] as usize].tint);
                 // Horn, teeth and eyes do not run into the skin.
-                let skin = !matches!(self.corners[t[0] as usize].hide, Hide::Horn | Hide::Bare);
+                let skin = !matches!(
+                    self.corners[t[0] as usize].hide,
+                    Hide::Horn | Hide::Bare | Hide::Eye
+                );
                 strewn.push((on(c), on(ink), if skin { part[n] } else { usize::MAX }));
             }
         }
@@ -378,13 +381,23 @@ impl Beast {
                     // runs over into the other: there is no edge.
                     let (deep, other, share) = hollow(p, n, piece.part);
                     // But what is small, as an eyelid, keeps its own.
-                    let runs = matches!(self.corners[t[0]].hide, Hide::Horn | Hide::Bare)
-                        || piece.size.max_element() < 3.5 * plates;
+                    let runs =
+                        matches!(self.corners[t[0]].hide, Hide::Horn | Hide::Bare | Hide::Eye)
+                            || piece.size.max_element() < 3.5 * plates;
                     let tint = if runs {
                         tint
                     } else {
                         tint.lerp(other, 0.92 * smooth(0.0, 0.62, share))
                     };
+                    // Spots that were laid by hand, with rims that wander.
+                    let tint = self.dabs.iter().fold(tint, |tint, d| {
+                        let far = p.distance(d.at) / d.half;
+                        if far > 1.6 {
+                            return tint;
+                        }
+                        let far = far + 0.7 * (cloud(p, d.half * 0.7, 41) - 0.5);
+                        tint.lerp(d.ink, 0.94 * smooth(1.08, 0.86, far))
+                    });
                     let marks = paint.marks.map(|(marks, dye)| {
                         let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
                         let i = (on.x * AROUND as f32) as usize % AROUND;
@@ -393,11 +406,14 @@ impl Beast {
                     });
                     let hide = self.corners[t[0]].hide;
                     let along = piece.low.y + (y - y0) as f32 / dense;
-                    inked[y * side + x] = hide != Hide::Bare;
+                    let across = piece.low.x + (x - x0) as f32 / dense;
+                    inked[y * side + x] = !matches!(hide, Hide::Bare | Hide::Eye);
                     dots[y * side + x] = if hide == Hide::Bare {
                         tint
+                    } else if hide == Hide::Eye {
+                        eye_of(p, n, tint)
                     } else {
-                        spot_of(p, n, tint, hide, along, deep, plates, marks)
+                        spot_of(p, n, tint, hide, (across, along), deep, plates, marks)
                     };
                 }
             }
@@ -413,6 +429,20 @@ impl Beast {
     }
 }
 
+/// The paint of a spot on an eye: a few dots, none of them clean. It is
+/// clouded, dark under the upper lid, with a wet, brown rim below; it is
+/// never the brightest thing on the beast.
+fn eye_of(p: Vec3, n: Vec3, tint: Vec3) -> Vec3 {
+    let mottled = 0.62 * cloud(p, 0.008, 61) + 0.38 * cloud(p, 0.019, 62);
+    let shade = 1.0 - 0.62 * smooth(-0.05, 0.75, n.y);
+    let ink = tint * (0.48 + 0.80 * mottled) * shade;
+    let rim = smooth(0.05, -0.65, n.y) * 0.45;
+    let ink = ink.lerp(Vec3::new(0.030, 0.012, 0.008), rim);
+    let bright = ink.dot(Vec3::new(0.3, 0.59, 0.11)).max(1e-4);
+    let held = 0.0040 + bright / (1.0 + bright / 0.16);
+    (ink / bright).lerp(Vec3::ONE, 0.10) * held
+}
+
 /// The paint of one spot.
 #[allow(clippy::too_many_arguments)]
 fn spot_of(
@@ -420,7 +450,7 @@ fn spot_of(
     n: Vec3,
     tint: Vec3,
     hide: Hide,
-    along: f32,
+    (across, along): (f32, f32),
     deep: f32,
     plates: f32,
     marks: Option<(f32, Vec3)>,
@@ -433,7 +463,19 @@ fn spot_of(
         0.58,
         cloud(p, 0.17 * by, 1) * 0.75 + 0.25 * cloud(p, 0.06 * by, 2),
     );
+    let mut tint = tint;
     let mut tone = match hide {
+        Hide::Feathers | Hide::Fur | Hide::Wet => {
+            // Noise on the hide itself, so many plates from bump to bump
+            // across it and along it.
+            let on = |wide: f32, long: f32, salt: u64| {
+                let q = Vec3::new(across / wide, along / long, 0.37 * p.z / plates) / plates;
+                cloud(Vec3::new(q.x, q.y, q.z * plates), 1.0, salt + 50)
+            };
+            let (tone, dyed) = super::parts::worn(hide, (across, along), plates, kept, tint, on);
+            tint = dyed;
+            tone
+        }
         Hide::Horn => {
             let ring = lot([(along / 0.017).floor() as i32, 0, 0], 31) - 0.5;
             0.52 + 0.30 * ring

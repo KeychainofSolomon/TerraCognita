@@ -22,10 +22,18 @@
 //!
 //! Nothing in the world uses this yet.
 
+mod body;
+mod bog;
+mod condor;
 mod horned;
 mod paint;
+mod parts;
+mod rollback;
+mod silverleap;
+mod squatter;
 mod upright;
 
+pub use body::{Part, Rod, Stands};
 pub use paint::{Paint, Skin};
 
 use crate::seed::mix;
@@ -44,6 +52,14 @@ pub enum Hide {
     Cracks = 3,
     Horn = 4,
     Bands = 5,
+    /// Rows of feathers with pale rims.
+    Feathers = 6,
+    /// Hair, in strokes the way it lies.
+    Fur = 7,
+    /// Bare skin that is never dry.
+    Wet = 8,
+    /// An eye: painted like the rest, but with its own few colours.
+    Eye = 9,
 }
 
 impl Hide {
@@ -55,7 +71,7 @@ impl Hide {
             Hide::Cracks => 1.30,
             Hide::Horn => 0.50,
             Hide::Bands => 0.60,
-            Hide::Bare => 1.0,
+            Hide::Bare | Hide::Feathers | Hide::Fur | Hide::Wet | Hide::Eye => 1.0,
         }
     }
 }
@@ -77,6 +93,10 @@ pub struct Corner {
 pub struct Beast {
     pub corners: Vec<Corner>,
     pub triangles: Vec<u32>,
+    /// What one bumps into: see `body.rs`.
+    pub solid: Vec<Rod>,
+    /// Spots laid in the skin by hand.
+    dabs: Vec<parts::Dab>,
     /// Made of few, large faces.
     crunched: bool,
 }
@@ -417,6 +437,14 @@ impl Beast {
     /// how far forward each cut is, how high its rim, half its width, and
     /// how deep it is.
     fn shut_jaw(&mut self, rows: &[(f32, f32, f32, f32)], hide: Hide, ink: (Vec3, Vec3)) {
+        let solid: Vec<(Vec3, f32)> = rows
+            .iter()
+            .map(|(x, y, wide, deep)| {
+                let half = (deep * 0.6).min(*wide);
+                (Vec3::new(*x, y - deep + half, 0.0), half)
+            })
+            .collect();
+        self.bone(Part::Trunk, &solid);
         let sides = if self.crunched { 6 } else { 10 };
         let mut last: Vec<u32> = Vec::new();
         for (x, y, wide, deep) in rows {
@@ -751,6 +779,17 @@ mod tests {
             (true, 3300, Beast::horned_monitor),
             (false, 6500, Beast::upright_monitor),
             (true, 3200, Beast::upright_monitor),
+            (false, 6500, Beast::cliff_squatter),
+            (true, 3300, Beast::cliff_squatter),
+            (false, 6500, |crunched| Beast::rollback(crunched, false)),
+            (true, 3300, |crunched| Beast::rollback(crunched, false)),
+            (true, 3300, |crunched| Beast::rollback(crunched, true)),
+            (false, 6500, Beast::condor),
+            (true, 3300, Beast::condor),
+            (false, 6500, Beast::bog_horse),
+            (true, 3300, Beast::bog_horse),
+            (false, 6500, Beast::silverleap),
+            (true, 3300, Beast::silverleap),
         ] {
             let b = make(crunched);
             assert!(
@@ -770,34 +809,42 @@ mod tests {
     /// to the darker half.
     #[test]
     fn a_skin_covers_it() {
-        let b = Beast::upright_monitor(true);
-        let paint = Paint {
-            side: 256,
-            plates: 0.050,
-            marks: None,
-        };
-        let skin = b.painted(paint);
-        assert_eq!(skin.dots, b.painted(paint).dots);
-        assert_eq!(skin.at.len(), b.triangles.len() / 3);
-        let side = skin.side as f32;
-        assert!(
-            skin.at
+        for (side, plates, b) in [
+            (256, 0.050, Beast::upright_monitor(true)),
+            (256, 0.048, Beast::cliff_squatter(true)),
+            (256, 0.042, Beast::rollback(true, false)),
+            (256, 0.050, Beast::condor(true)),
+            (512, 0.070, Beast::bog_horse(true)),
+            (512, 0.060, Beast::silverleap(true)),
+        ] {
+            let paint = Paint {
+                side,
+                plates,
+                marks: None,
+            };
+            let skin = b.painted(paint);
+            assert_eq!(skin.dots, b.painted(paint).dots);
+            assert_eq!(skin.at.len(), b.triangles.len() / 3);
+            let wide = skin.side as f32;
+            assert!(
+                skin.at
+                    .iter()
+                    .flatten()
+                    .all(|p| p.min_element() >= 0.0 && p.max_element() <= wide)
+            );
+            let used: Vec<f32> = skin
+                .dots
                 .iter()
-                .flatten()
-                .all(|p| p.min_element() >= 0.0 && p.max_element() <= side)
-        );
-        let used: Vec<f32> = skin
-            .dots
-            .iter()
-            .filter(|c| **c != Vec3::ZERO)
-            .map(|c| c.dot(Vec3::new(0.3, 0.59, 0.11)))
-            .collect();
-        let mean = used.iter().sum::<f32>() / used.len() as f32;
-        println!(
-            "{:.0}% of the skin is used, mean light {mean:.3}",
-            100.0 * used.len() as f32 / skin.dots.len() as f32
-        );
-        assert!(used.len() * 2 > skin.dots.len() && (0.01..0.25).contains(&mean));
+                .filter(|c| **c != Vec3::ZERO)
+                .map(|c| c.dot(Vec3::new(0.3, 0.59, 0.11)))
+                .collect();
+            let mean = used.iter().sum::<f32>() / used.len() as f32;
+            println!(
+                "{:.0}% of the skin is used, mean light {mean:.3}",
+                100.0 * used.len() as f32 / skin.dots.len() as f32
+            );
+            assert!(used.len() * 2 > skin.dots.len() && (0.01..0.25).contains(&mean));
+        }
     }
 
     /// The marks settle: neither all bare nor all dark; the same each time;

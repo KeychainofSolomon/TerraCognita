@@ -5,7 +5,7 @@
 //! forward over its own weight, and the tail holds the balance. It wears
 //! nothing yet.
 
-use super::{Beast, DARK, Hide, MUD, Rib, smooth};
+use super::{Beast, DARK, Hide, MUD, Part, Rib, smooth};
 use glam::Vec3;
 
 const BACK: Vec3 = Vec3::new(0.013, 0.016, 0.012);
@@ -54,7 +54,13 @@ const SKULL: usize = 20;
 
 impl Beast {
     /// A limb through its places, in plates.
-    fn plated(&mut self, places: &[(Vec3, f32)], sides: usize, fine: f32, ink: (Vec3, Vec3)) {
+    pub(super) fn plated(
+        &mut self,
+        places: &[(Vec3, f32)],
+        sides: usize,
+        fine: f32,
+        ink: (Vec3, Vec3),
+    ) {
         let from = self.corners.len();
         // Few sides, but every place: the muscle is in the places.
         let crunched = std::mem::take(&mut self.crunched);
@@ -236,6 +242,7 @@ impl Beast {
             (Hide::Bands, tint.lerp(RUST, 0.35 * neck) * shade, 0.0)
         };
         b.mantle(&SPINE, (-0.16, 0.16), sides.1, belly);
+        b.trunk(&SPINE);
         b.muzzle();
         b.keel(&SPINE, 2..SKULL, 0.11, BACK * 1.5);
         for s in [-1.0f32, 1.0] {
@@ -243,26 +250,24 @@ impl Beast {
             // The legs of a thing that walks on its toes: thigh forward,
             // shank back, foot forward again. One foot leads.
             let step = 0.10 * s;
-            b.plated(
-                &[
-                    (at(-0.170, 1.075, 0.120), 0.030),
-                    (at(-0.155, 1.030, 0.145), 0.110),
-                    (at(-0.110, 0.950, 0.172), 0.156),
-                    (at(-0.040 + 0.2 * step, 0.850, 0.195), 0.162),
-                    (at(0.080 + 0.5 * step, 0.725, 0.222), 0.128),
-                    (at(0.145 + 0.7 * step, 0.640, 0.232), 0.098),
-                    (at(0.105 + 0.8 * step, 0.560, 0.234), 0.096),
-                    (at(0.015 + 0.9 * step, 0.460, 0.236), 0.084),
-                    (at(-0.095 + step, 0.345, 0.238), 0.056),
-                    (at(-0.135 + step, 0.285, 0.240), 0.058),
-                    (at(-0.090 + step, 0.190, 0.244), 0.050),
-                    (at(-0.010 + step, 0.085, 0.250), 0.064),
-                    (at(0.040 + step, 0.055, 0.254), 0.058),
-                ],
-                9,
-                2.8,
-                (SKIN, SKIN * 0.72),
-            );
+            let side = u8::from(s > 0.0);
+            let leg = [
+                (at(-0.170, 1.075, 0.120), 0.030),
+                (at(-0.155, 1.030, 0.145), 0.110),
+                (at(-0.110, 0.950, 0.172), 0.156),
+                (at(-0.040 + 0.2 * step, 0.850, 0.195), 0.162),
+                (at(0.080 + 0.5 * step, 0.725, 0.222), 0.128),
+                (at(0.145 + 0.7 * step, 0.640, 0.232), 0.098),
+                (at(0.105 + 0.8 * step, 0.560, 0.234), 0.096),
+                (at(0.015 + 0.9 * step, 0.460, 0.236), 0.084),
+                (at(-0.095 + step, 0.345, 0.238), 0.056),
+                (at(-0.135 + step, 0.285, 0.240), 0.058),
+                (at(-0.090 + step, 0.190, 0.244), 0.050),
+                (at(-0.010 + step, 0.085, 0.250), 0.064),
+                (at(0.040 + step, 0.055, 0.254), 0.058),
+            ];
+            b.plated(&leg, 9, 2.8, (SKIN, SKIN * 0.72));
+            b.bone(Part::Limb(2 + side), &leg);
             for (turn, long) in [
                 (-0.50f32, 0.175f32),
                 (0.0, 0.215),
@@ -274,12 +279,9 @@ impl Beast {
                 let root = at(0.010 + step, 0.050, 0.252) + out * 0.030;
                 let mid = root + out * long * 0.55 + Vec3::Y * 0.012;
                 let end = root + out * long - Vec3::Y * 0.012;
-                b.plated(
-                    &[(root, 0.040), (mid, 0.040), (end, 0.028)],
-                    7,
-                    4.0,
-                    (SKIN * 0.75, BACK * 1.7),
-                );
+                let toe = [(root, 0.040), (mid, 0.040), (end, 0.028)];
+                b.plated(&toe, 7, 4.0, (SKIN * 0.75, BACK * 1.7));
+                b.bone(Part::Limb(2 + side), &toe);
                 b.claw(end, out, Vec3::NEG_Y, 0.025, 0.085);
             }
             // The arms hang forward from heavy shoulders, one lower, one with
@@ -300,25 +302,22 @@ impl Beast {
             };
             let from = b.corners.len();
             let shoulder = at(0.165, 1.630, 0.352);
-            b.plated(
-                &[
-                    (at(0.215, 1.755, 0.170), 0.040),
-                    (at(0.205, 1.745, 0.230), 0.100),
-                    (at(0.190, 1.715, 0.300), 0.138),
-                    (shoulder, 0.144),
-                    (shoulder.lerp(elbow, 0.30), 0.112),
-                    (shoulder.lerp(elbow, 0.60), 0.092),
-                    (shoulder.lerp(elbow, 0.88), 0.072),
-                    (elbow, 0.074),
-                    (elbow.lerp(fore, 0.60), 0.086),
-                    (fore, 0.082),
-                    (fore.lerp(wrist, 0.60), 0.060),
-                    (wrist, 0.047),
-                ],
-                15,
-                3.4,
-                (SKIN, SKIN * 1.30),
-            );
+            let arm = [
+                (at(0.215, 1.755, 0.170), 0.040),
+                (at(0.205, 1.745, 0.230), 0.100),
+                (at(0.190, 1.715, 0.300), 0.138),
+                (shoulder, 0.144),
+                (shoulder.lerp(elbow, 0.30), 0.112),
+                (shoulder.lerp(elbow, 0.60), 0.092),
+                (shoulder.lerp(elbow, 0.88), 0.072),
+                (elbow, 0.074),
+                (elbow.lerp(fore, 0.60), 0.086),
+                (fore, 0.082),
+                (fore.lerp(wrist, 0.60), 0.060),
+                (wrist, 0.047),
+            ];
+            b.plated(&arm, 15, 3.4, (SKIN, SKIN * 1.30));
+            b.bone(Part::Limb(side), &arm);
             // Dark behind and above, as the back is, and paler before and
             // within, by degrees.
             let bones = [at(0.205, 1.745, 0.230), shoulder, elbow, fore, wrist];
@@ -336,17 +335,24 @@ impl Beast {
                 let high = 0.70 + 0.30 * smooth(1.0, 1.45, c.at.y);
                 c.tint = c.tint.lerp(BACK, 0.94 * behind * high);
             }
-            if up {
+            let along = if up {
                 let along = at(0.30, -0.90, -0.42).normalize();
                 let palm = at(-0.80, -0.30, -0.60);
                 let palm = (palm - along * palm.dot(along)).normalize();
                 b.grip(wrist, along, palm.cross(along) * s, palm, 0.50);
+                along
             } else {
                 let along = at(0.34, -0.94, -0.04).normalize();
                 let palm = at(-0.30, -0.10, -0.95);
                 let palm = (palm - along * palm.dot(along)).normalize();
                 b.grip(wrist, along, palm.cross(along) * s, palm, 0.34);
-            }
+                along
+            };
+            // The hand is one rod, as far as its bent fingers.
+            b.bone(
+                Part::Limb(side),
+                &[(wrist, 0.047), (wrist + along * 0.26, 0.050)],
+            );
         }
         for c in &mut b.corners {
             if c.hide != Hide::Bare {

@@ -1,5 +1,5 @@
 //! Draws a beast of `beast.rs` from four sides, and its skin, for judging
-//! it: `cargo run --release --example beast -- beast.ppm [horned|upright]
+//! it: `cargo run --release --example beast -- beast.ppm [horned|upright|squatter|rollback|rolled|condor|bog|silverleap]
 //! [fine]`. Without `fine` it is made of few, large faces.
 
 use glam::{Vec2, Vec3};
@@ -63,6 +63,27 @@ fn upright(crunched: bool) -> Shown {
     }
 }
 
+/// A beast in one small painted skin, seen from before and aside, its head,
+/// its side, and from behind.
+fn standing(beast: Beast, side: usize, plates: f32, far: f32, head: (f32, f32)) -> Shown {
+    Shown {
+        skin: beast.painted(Paint {
+            side,
+            plates,
+            marks: None,
+        }),
+        beast,
+        far,
+        middle: Vec3::new(0.0, head.0 * 0.5, 0.0),
+        views: [
+            (0.72, 0.20, [0, 0, 940, 1100], -1.0),
+            (1.15, 0.12, [940, 0, 660, 560], head.1),
+            (0.0, 0.10, [940, 600, 660, 500], -1.0),
+            (-2.3, 0.45, [940, 1110, 660, 380], -1.0),
+        ],
+    }
+}
+
 fn main() {
     let file = std::env::args()
         .nth(1)
@@ -71,6 +92,36 @@ fn main() {
     let crunched = !asked("fine");
     let shown = if asked("upright") {
         upright(crunched)
+    } else if asked("squatter") {
+        standing(
+            Beast::cliff_squatter(crunched),
+            256,
+            0.048,
+            4.0,
+            (0.25, 0.18),
+        )
+    } else if asked("rolled") {
+        standing(
+            Beast::rollback(crunched, true),
+            256,
+            0.042,
+            3.5,
+            (0.8, -1.0),
+        )
+    } else if asked("rollback") {
+        standing(
+            Beast::rollback(crunched, false),
+            256,
+            0.042,
+            4.5,
+            (0.6, 0.06),
+        )
+    } else if asked("condor") {
+        standing(Beast::condor(crunched), 256, 0.050, 5.0, (1.5, 1.0))
+    } else if asked("bog") {
+        standing(Beast::bog_horse(crunched), 512, 0.070, 8.0, (1.7, 1.25))
+    } else if asked("silverleap") {
+        standing(Beast::silverleap(crunched), 512, 0.060, 7.0, (2.0, 1.30))
     } else {
         horned(crunched)
     };
