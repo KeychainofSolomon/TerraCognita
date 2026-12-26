@@ -49,6 +49,8 @@ fn main() {
     };
     let number = |at: usize, or: usize| args.get(at).and_then(|a| a.parse().ok()).unwrap_or(or);
     let config = config::Config::default();
+    // Shared by every run, so that only the first waits for the rivers.
+    tc_worldgen::rivers::keep_in(std::env::temp_dir().join("terracognita-rivers"));
     match (
         args.first().map(String::as_str),
         args.get(1).map(String::as_str),

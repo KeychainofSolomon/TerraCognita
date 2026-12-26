@@ -455,18 +455,14 @@ impl Planet {
         direction: DVec3,
         spacing: f64,
     ) -> (Field, Option<crate::rivers::Water>) {
-        self.built(direction, spacing, self.rivers())
+        self.built(direction, spacing, self.rivers(), self.years())
     }
 
     /// The rivers of this world. A moon has none. Laying them takes some
     /// seconds, the first time they are asked for.
     pub fn rivers(&self) -> Option<&crate::rivers::Rivers> {
-        matches!(self.land, Land::Plates(_)).then(|| {
-            self.rivers.get_or_init(|| {
-                let drainage = crate::drainage::Drainage::new(self, 9);
-                crate::rivers::Rivers::new(self, &drainage)
-            })
-        })
+        matches!(self.land, Land::Plates(_))
+            .then(|| self.rivers.get_or_init(|| crate::rivers::Rivers::of(self)))
     }
 
     /// The ground as `height` gives it, and the water of a river there, if
@@ -499,23 +495,25 @@ impl Planet {
     /// How high the ground is with the great rivers cut into it, but not the
     /// creeks: for these are laid on it.
     pub(crate) fn with_rivers_only(&self, direction: DVec3, spacing: f64) -> f64 {
-        self.built(direction, spacing.max(100.0), self.rivers.get())
+        self.built(direction, spacing.max(100.0), self.rivers.get(), 0.0)
             .0
             .value
     }
 
-    /// The land before any river ran.
+    /// The land before any river ran, with the lava that lay there on the
+    /// world's first day: rivers must not hang on when they are asked for.
     pub fn unwatered(&self, direction: DVec3, spacing: f64) -> Field {
-        self.built(direction, spacing, None).0
+        self.built(direction, spacing, None, 0.0).0
     }
 
     /// Everything that made this ground, from the plates to the last lava,
-    /// with the rivers given cut into it.
+    /// with the rivers given cut into it, at a time in years from today.
     fn built(
         &self,
         direction: DVec3,
         spacing: f64,
         rivers: Option<&crate::rivers::Rivers>,
+        years: f64,
     ) -> (Field, Option<crate::rivers::Water>) {
         let metres = spacing;
         let spacing = spacing / self.radius;
@@ -532,7 +530,7 @@ impl Planet {
             over = over + volcanoes.relief(direction);
         }
         if let Some(flows) = &self.flows {
-            over = over + flows.relief(direction, metres, self.years());
+            over = over + flows.relief(direction, metres, years);
         }
         let near = rivers.filter(|r| r.reach(direction, metres));
         let worn = |d: DVec3, over: Field| self.worn_land(atlas, d, spacing, over, near);

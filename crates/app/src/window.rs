@@ -419,6 +419,14 @@ impl State {
         let scene = TestScene::new(config.planet.radius, config.scene.blocks);
         let planet = config.world();
         let settings = streaming_settings(&planet, &config.terrain);
+        // The first time a world is seen its rivers are laid, which may take
+        // half a minute. Say so where it can be read meanwhile.
+        let title = window.title();
+        window.set_title("TerraCognita: making the world (the first time takes longest)");
+        let began = Instant::now();
+        planet.rivers();
+        tracing::info!("rivers ready in {:.1} s", began.elapsed().as_secs_f64());
+        window.set_title(&title);
         let mut planet = PlanetWorld::new(
             &gpu,
             surface_config.format,

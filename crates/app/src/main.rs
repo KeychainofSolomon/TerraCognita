@@ -131,6 +131,8 @@ fn start_log(folder: &Path, append: bool) {
 
 fn run(args: Arguments, folder: &Path) -> Result<(), String> {
     let config = Config::load(folder)?;
+    // To lay a world's rivers takes long: once is enough.
+    tc_worldgen::rivers::keep_in(folder.join("rivers"));
 
     let choice = args.backend.unwrap_or(config.graphics.backend.into());
     match args.action {

@@ -48,8 +48,10 @@
 //! is simulated while one plays.
 
 mod creeks;
+mod kept;
 mod lakes;
 
+pub use kept::keep_in;
 pub use lakes::Lake;
 
 use crate::cube::{Face, PatchId};
@@ -316,6 +318,31 @@ fn on_all_cores<T: Sync, R: Send + Clone + Default>(
 }
 
 impl Rivers {
+    /// A world with no river yet.
+    fn without_any(planet: &Planet) -> Self {
+        let (seed, radius) = (planet.seed, planet.radius);
+        Self {
+            radius,
+            seed,
+            pull: planet.pull(),
+            weather: Weather::new(Settings {
+                seed,
+                // (As in `drainage.rs`.)
+                day: 86_400.0,
+                radius,
+            }),
+            moved: [0.0; 3],
+            knots: Vec::new(),
+            cells: HashMap::new(),
+            near: Vec::new(),
+            lakes: Vec::new(),
+            shores: HashMap::new(),
+            creeks: Default::default(),
+            steep: Default::default(),
+            passing: Default::default(),
+        }
+    }
+
     /// Lays the rivers of a world on its land as it was before them.
     pub fn new(planet: &Planet, drainage: &Drainage) -> Self {
         let (seed, radius) = (planet.seed, planet.radius);
@@ -510,26 +537,8 @@ impl Rivers {
             }
         }
 
-        let mut rivers = Self {
-            radius,
-            seed,
-            pull: planet.pull(),
-            weather: Weather::new(Settings {
-                seed,
-                // (As in `drainage.rs`.)
-                day: 86_400.0,
-                radius,
-            }),
-            moved: [0.0; 3],
-            knots,
-            cells: HashMap::new(),
-            near: Vec::new(),
-            lakes: Vec::new(),
-            shores: HashMap::new(),
-            creeks: Default::default(),
-            steep: Default::default(),
-            passing: Default::default(),
-        };
+        let mut rivers = Self::without_any(planet);
+        rivers.knots = knots;
         let lies = rivers.lowest_beside(&lies, &ground);
         told("beside");
         let rock = rivers.rock_there(planet, &lies);
@@ -1642,7 +1651,7 @@ mod tests {
     use super::*;
     use crate::Planet;
 
-    fn earth() -> &'static Planet {
+    pub(super) fn earth() -> &'static Planet {
         static EARTH: std::sync::OnceLock<Planet> = std::sync::OnceLock::new();
         EARTH.get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH))
     }

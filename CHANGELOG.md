@@ -2,6 +2,29 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Rivers are kept on disk (26 December 2026, on `volcanism`)
+
+**Wanted.** Laying a world's rivers takes half a minute at every start. The
+owner: "good idea, save rivers to disk".
+
+- `rivers/kept.rs`: a file for each world in the folder `rivers` beside the
+  program, some 110 MB. The four used last are kept.
+- A file is known by a number drawn from seed, size, sea, pull, version and
+  the land's height and rock at 160 places. One that is damaged, cut short or
+  another world's is passed over, and the rivers are laid anew.
+- **Whoever changes how rivers are laid raises `LAID` in that file**, or
+  old rivers will be read.
+- **Found on the way.** Rivers hung on the lava of the moment at which they
+  were first asked for. Now they are laid on the lava of the first day.
+- While they are laid the window's title says so.
+
+**Checked.** The real program: 46 s at the first start, 0.2 s at the second.
+What is read is to the bit what was laid; a file with one bit turned is
+refused. Checksum of the world unchanged.
+
+**Not yet.** At the first start the window does not answer while the rivers
+are laid. Tests lay them anew each time, on purpose, and take longer for it.
+
 ## Rivers, lakes, creeks, falls and marsh (26 December 2026, on `volcanism`)
 
 The owner: "make river water (freshwater). starts at a high point, flows
@@ -37,7 +60,7 @@ geology. (Written while it was built, not before: the wish grew with it.)
   hundred: its width along the way is left out.
 - Not run on a graphics card, and the frame rate near water not measured.
 - Laying the rivers takes some 30 s on two cores, once, when the world is
-  first asked for. **Too long; to be made faster or kept on disk.**
+  first asked for. (Since then kept on disk: see above.)
 
 ### Not yet
 
