@@ -313,6 +313,8 @@ impl<'a> Moment<'a> {
         height: f64,
         cloud: f64,
     ) -> Self {
+        // (Over the weather it grows no colder: nothing rises there.)
+        let height = height.min(planet.pull().weather_top());
         let climate = crate::biome::climate(up.as_vec3(), height as f32, planet.pull());
         let day = heavens.day();
         let suns = std::array::from_fn(|j| heavens.sun_at(clock - day * j as f64 / LOOKS as f64));

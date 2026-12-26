@@ -18,6 +18,8 @@ pub const SIZE: (u32, u32) = (1600, 900);
 pub const MAX_RESTARTS: u32 = 5;
 pub const WARM_UP_SECONDS: f64 = 2.0;
 pub const RESULT_FILE: &str = "benchmark-results.txt";
+/// How a result begins, before the report itself.
+const COMPARED: &str = "How this run stands against the last";
 
 /// Name, and the share of the journey at which each part ends.
 pub const PARTS: [(&str, f64); 5] = [
@@ -305,6 +307,10 @@ impl Run {
                 p.plants.1 / frames.max(1)
             );
         }
+        text += "  Where the time goes that the ground takes to make\n";
+        for line in tc_worldgen::stopwatch::told().lines() {
+            text += &format!("    {line}\n");
+        }
         text += "  What costs what, standing still at the end of the flight\n";
         let times: Vec<_> = costs.into_iter().map(|p| Summary::of(p.gpu_ms)).collect();
         let all = times.first().and_then(|s| s.as_ref()).map(|s| s.mean);
@@ -380,7 +386,13 @@ pub fn trial(gpu: &Gpu, config: &Config) -> String {
 /// Starts one run per backend and collects the results into one file.
 pub fn run_all(folder: &Path) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut text = format!("TerraCognita {} benchmark\n\n", env!("CARGO_PKG_VERSION"));
+    // (Made by the builder, it is known of which commit.)
+    let build = option_env!("GITHUB_SHA").map_or("by hand", |b| b.get(..7).unwrap_or(b));
+    let now = crate::ledger::stamp(std::time::SystemTime::now());
+    let mut text = format!(
+        "TerraCognita {} benchmark\nBuild {build}, {now}\n\n",
+        env!("CARGO_PKG_VERSION")
+    );
     let backends: &[&str] = if cfg!(windows) {
         &["dx12", "vulkan"]
     } else {
@@ -409,7 +421,26 @@ pub fn run_all(folder: &Path) -> Result<String, String> {
         let _ = std::fs::remove_file(&part);
     }
 
-    std::fs::write(folder.join(RESULT_FILE), &text).map_err(|e| e.to_string())?;
+    // What the last build measured in this folder must not be lost: from
+    // before reports were kept.
+    let shelf = crate::ledger::folder(folder);
+    let last = folder.join(RESULT_FILE);
+    if let (Ok(old), Ok(at)) = (
+        std::fs::read_to_string(&last),
+        std::fs::metadata(&last).and_then(|m| m.modified()),
+    ) && !old.contains(COMPARED)
+    {
+        let name = format!("{}-before.txt", crate::ledger::stamp(at));
+        let _ = std::fs::create_dir_all(&shelf);
+        let _ = std::fs::write(shelf.join(name), old);
+    }
+    let compared = match crate::ledger::keep(&shelf, &text) {
+        Ok(name) => crate::ledger::Ledger::open(&shelf).told(&name),
+        Err(e) => format!("This run could not be kept in {}: {e}\n\n", shelf.display()),
+    };
+    // First what matters most.
+    let text = format!("{COMPARED}\n\n{compared}{text}");
+    std::fs::write(last, &text).map_err(|e| e.to_string())?;
     Ok(text)
 }
 

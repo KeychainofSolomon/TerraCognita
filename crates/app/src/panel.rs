@@ -99,6 +99,7 @@ pub struct Controls {
     pub vsync: bool,
     pub viewpoint: Option<usize>,
     pub run_benchmark: bool,
+    pub benchmark_memory: bool,
     pub walking: bool,
     /// Whether a lamp shines under water where it is dark.
     pub lamp: bool,
@@ -274,7 +275,8 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         if ui.button("Go to the nearest storm").clicked() {
                             c.storm_watch = true;
                         }
-                        ui.horizontal(|ui| {
+                    });
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Go to a volcano:");
                             for (which, name) in [(0, "nearest"), (1, "by a shore"), (2, "an island")] {
                                 if ui.button(name).clicked() {
@@ -282,7 +284,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                                 }
                             }
                         });
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Go to a cave:");
                             for (which, name) in CAVES.iter().enumerate() {
                                 if ui.button(name.0).clicked() {
@@ -290,7 +292,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                                 }
                             }
                         });
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Go to an eruption:");
                             for (which, name) in [(0, "the soonest"), (1, "one in a storm")] {
                                 if ui.button(name).clicked() {
@@ -298,7 +300,6 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                                 }
                             }
                         });
-                    });
                     ui.label(match spacing {
                         Some(s) => format!("Ground below: a point every {}", distance(s)),
                         None => "Ground below: being made".into(),
@@ -307,6 +308,17 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         "Patches: {drawn} drawn, {patches} kept, {missing} in the making\nPlants: {} drawn in {} calls",
                         plants.0, plants.1
                     ));
+                    ui.collapsing("Where the ground's time goes", |ui| {
+                        ui.horizontal(|ui| {
+                            if ui.button("Count anew").clicked() {
+                                tc_worldgen::stopwatch::run(true);
+                            }
+                            if ui.button("Stop").clicked() {
+                                tc_worldgen::stopwatch::run(false);
+                            }
+                        });
+                        ui.monospace(tc_worldgen::stopwatch::told());
+                    });
                     ui.separator();
                     sky_controls(ui, c, sky);
                 }
@@ -326,6 +338,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             });
             if ui.button("Run benchmark (about 4 minutes)").clicked() {
                 c.run_benchmark = true;
+            }
+            if ui.button("Benchmark memory: all runs so far").clicked() {
+                c.benchmark_memory = true;
             }
             ui.collapsing("Controls", |ui| {
                 for line in [

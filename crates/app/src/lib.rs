@@ -12,6 +12,7 @@ pub mod headless;
 pub mod lab;
 pub mod lava_bench;
 pub mod lava_test;
+pub mod ledger;
 pub mod panel;
 pub mod planet;
 pub mod platform;

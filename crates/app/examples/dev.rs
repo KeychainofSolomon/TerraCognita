@@ -1177,7 +1177,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     } else {
                         // Out of the wood: where hardly a tree is left.
                         let open = (0..12).find_map(|i| {
-                            let turn = f64::from(i) * 0.5236;
+                            let turn = f64::from(i) * std::f64::consts::FRAC_PI_6;
                             let at = to(95.0, turn);
                             let there = tall(at);
                             let dry = planet

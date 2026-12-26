@@ -50,6 +50,7 @@ pub mod sea;
 pub mod seed;
 pub mod solid;
 pub mod steady;
+pub mod stopwatch;
 pub mod strand;
 pub mod terrain;
 pub mod tongue;

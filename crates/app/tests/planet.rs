@@ -57,6 +57,7 @@ fn globe_is_closed_and_surrounded_by_space() {
         quality: 3.5,
         max_patches: 6000,
         workers: 2,
+        settle_in: || {},
     };
     let config = terracognita::config::Config::default();
     let mut world = PlanetWorld::new(

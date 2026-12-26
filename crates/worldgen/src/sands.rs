@@ -94,7 +94,7 @@ pub struct Sands {
     /// Cubic kilometres that the wind took up, dropped on land, and blew
     /// into the sea.
     pub moved: [f64; 3],
-    around: Handy<u32, Option<Arc<Vec<Node>>>>,
+    around: Handy<u32, Vec<Node>>,
 }
 
 /// The middle of a cell, with what its dunes are drawn by.
@@ -382,7 +382,8 @@ impl Sands {
     /// The cells about a cell, or nothing where the wind has no hand in it.
     fn nodes(&self, direction: DVec3) -> Option<Arc<Vec<Node>>> {
         let id = PatchId::containing(direction, LEVEL);
-        self.around.get_or(number(id) as u32, || {
+        // (None at all stands for no wind.)
+        let own = self.around.get_or(number(id) as u32, || {
             let mut ids = vec![id];
             for a in Edge::ALL.map(|e| id.neighbour(e)) {
                 ids.push(a);
@@ -394,8 +395,13 @@ impl Sands {
                 let c = self.cells[number(*i)];
                 c.sand > 0.3 || c.worn > 0.3
             });
-            any.then(|| Arc::new(ids.into_iter().map(|i| self.node(i)).collect()))
-        })
+            if any {
+                ids.into_iter().map(|i| self.node(i)).collect()
+            } else {
+                Vec::new()
+            }
+        });
+        (!own.is_empty()).then_some(own)
     }
 
     /// Whether the wind has had a hand in the country about there.
@@ -408,7 +414,15 @@ impl Sands {
     /// the metres between points of ground. Then, from 1 where all is sand
     /// to -1 where only stones are left; and the metres of sand if it were
     /// spread evenly.
-    pub fn at(&self, direction: DVec3, spacing: f64, steep: f64) -> (Field, f64, f64) {
+    ///
+    /// How steep the land is costs as much to tell as the land itself, so it
+    /// is asked for only where on level land there would be anything.
+    pub fn at(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+        steep: impl FnOnce() -> f64,
+    ) -> (Field, f64, f64) {
         let nothing = (Field::constant(0.0), 0.0, 0.0);
         let Some(nodes) = self.nodes(direction) else {
             return nothing;
@@ -437,13 +451,17 @@ impl Sands {
         (sand, worn, hard) = (sand / sum, worn / sum, hard / sum);
         // Sand lies in patches with bare ground between, the more so the
         // less there is. None on steep ground.
-        let hold = 1.0 - smooth(0.38, 0.72, steep);
         let patch = gradient(direction * (self.radius / 11_000.0), self.seed).value
             + 0.5 * gradient(direction * (self.radius / 3_700.0), self.seed ^ 1).value;
         // In the midst of a sand sea it is thinner here and thicker there, but
         // no longer bare.
         let uneven = 1.5 - 1.0 * smooth(6.0, 30.0, sand);
-        let own = (sand * (1.0 + uneven * patch).max(0.0) - 0.5 + 1.2 * patch).max(0.0) * hold;
+        let own = (sand * (1.0 + uneven * patch).max(0.0) - 0.5 + 1.2 * patch).max(0.0);
+        if own <= 0.15 && worn <= 0.25 && sand <= 0.4 {
+            return nothing;
+        }
+        let hold = 1.0 - smooth(0.38, 0.72, steep());
+        let own = own * hold;
         let covered = smooth(0.15, 2.2, own);
         let stripped = smooth(0.25, 1.6, worn) * (1.0 - covered) * hold;
         // Between dunes the ground is swept: stones, and next to nothing that
@@ -1067,7 +1085,7 @@ mod tests {
                 let far = 30.0 * f64::from(k).sqrt() / planet.radius;
                 let d =
                     (at + (node.along * turn.cos() + node.across * turn.sin()) * far).normalize();
-                let (h, _, _) = sands.at(d, 1.0, 0.0);
+                let (h, _, _) = sands.at(d, 1.0, || 0.0);
                 (top, low) = (top.max(h.value), low.min(h.value));
                 let steep = h.slope.length() / planet.radius;
                 asked += 1;

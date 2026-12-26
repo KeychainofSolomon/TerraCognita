@@ -123,3 +123,33 @@ cargo run --release -p terracognita --example quick -- --at 12.5,-40 --ask      
 ```
 
 Places: `dunes crescents longdunes stars hulls stones oasis`, with `--number N` for another one.
+
+## Loose rocks, forests
+
+```
+cargo run --release -p terracognita --example dev -- rocks --out rocks.png           all 45 cut rocks on one sheet, without a card
+cargo run --release -p terracognita --example dev -- waters --of rocks-granite       where they lie; also -sandstone -limestone -basalt -mudstone
+cargo run --release -p terracognita --example dev -- waters --of forest --number 2   a forest; edge: where one ends. Numbers 0 to 4 from cold to hot
+```
+
+`TC_LOOK=Crunch` before any of these takes the picture through that look. `TC_ROCK_LAB=1` opens the game with the rock lab unfolded.
+
+## Where the time goes
+
+`crates/worldgen/src/stopwatch.rs` has a name for every part of making ground; `let _w = watch(Part::Rivers);` at the head of a block counts it. A part's time holds that of the parts within it. To add one, give it a line in `parts!`.
+
+- **In the game:** the panel, "Where the ground's time goes". "Count anew" starts it; walk, then read.
+- **In the benchmark:** at the end of each report.
+- **Without a window:**
+
+```
+cargo run --release -p tc-worldgen --example pace                   a patch at three levels, part by part; then single points
+cargo run --release -p tc-worldgen --example pace -- --threads 8    patches a second with 1, 2, 4, 8 threads
+target/release/terracognita --speed-test                            whether ground keeps up with a horse, a car, a jet
+```
+
+One run differs from the next by up to a quarter: compare several, old and new in turn.
+
+## Benchmark memory
+
+`crates/app/src/ledger.rs`. Every benchmark is kept and held against the last on the same card. In the game: "Benchmark memory: all runs so far"; `TC_SHELF=1` opens it at the start. **When the owner sends a report, put it into `docs/benchmarks/`** as `YYYY-MM-DD-HHMM-VERSION.txt` and add it to `BUILT_IN`: then every line sees it. A change counts only if it is greater than what two runs of one build differ by on that card.

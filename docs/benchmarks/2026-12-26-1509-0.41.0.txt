@@ -1,0 +1,102 @@
+TerraCognita 0.41.0 benchmark
+
+Direct3D 12
+  AMD Radeon RX 9060 XT
+  32.0.32031.5009 
+  1600 x 900, memory: 1339 MB graphics, 755 MB program
+  Landing from 3000 km
+    Whole frame     average   7.713 ms   slowest 1%  13.291 ms   longest  20.530 ms at 13.2 s   (130 frames per second)
+    Graphics card   average   7.172 ms   slowest 1%  12.571 ms
+    Ground detail   late in 1512 of 2074 frames
+    Plants          average 171 drawn in 34 calls
+  Car, 130 km/h
+    Whole frame     average   7.147 ms   slowest 1%  13.576 ms   longest  25.593 ms at 3.7 s   (140 frames per second)
+    Graphics card   average   6.017 ms   slowest 1%   9.918 ms
+    Ground detail   late in 725 of 1679 frames
+    Plants          average 476 drawn in 107 calls
+  Low jet, 1000 km/h
+    Whole frame     average   8.172 ms   slowest 1%  13.612 ms   longest  20.255 ms at 1.7 s   (122 frames per second)
+    Graphics card   average   7.584 ms   slowest 1%  11.720 ms
+    Ground detail   late in 1400 of 1470 frames
+    Plants          average 341 drawn in 38 calls
+  Stormy sea, wind 20 m/s
+    Whole frame     average   4.927 ms   slowest 1%   5.815 ms   longest  12.034 ms at 8.9 s   (203 frames per second)
+    Graphics card   average   4.618 ms   slowest 1%   5.072 ms
+    Ground detail   late in 0 of 2031 frames
+    Plants          average 0 drawn in 0 calls
+  Round an eruption: lava, ash, weather
+    Whole frame     average   9.812 ms   slowest 1%  15.646 ms   longest  19.916 ms at 13.5 s   (102 frames per second)
+    Graphics card   average   8.562 ms   slowest 1%   9.986 ms
+    Ground detail   late in 3 of 1428 frames
+    Plants          average 23488 drawn in 2865 calls
+  What costs what, standing still at the end of the flight
+    Everything                          8.686 ms   difference   0.000 ms
+    Without clouds                      9.941 ms   difference  -1.255 ms
+    Without air                        10.115 ms   difference  -1.428 ms
+    Without what lies on the ground     7.402 ms   difference   1.284 ms
+    Without glow                       10.385 ms   difference  -1.699 ms
+    Without shadows                     7.943 ms   difference   0.743 ms
+    Without hollows and corners        10.209 ms   difference  -1.522 ms
+    Without mist                       10.057 ms   difference  -1.371 ms
+    Every pixel, not 448 lines         21.112 ms   difference -12.426 ms
+    Without plants                     10.248 ms   difference  -1.562 ms
+    In a thunderstorm                  11.058 ms   difference  -2.371 ms
+  Ways to draw the ground             car          jet
+    Own tables, loops                   8.025 ms    16.375 ms
+    Tables in memory, loops             8.129 ms    16.226 ms
+    Own tables, written out             6.737 ms    11.757 ms
+    Tables in memory, written out       7.008 ms    12.234 ms
+    Own tables, loops                   8.027 ms    15.499 ms
+    Without what lies on the ground     5.344 ms     8.405 ms
+    Without plants                      7.353 ms    15.287 ms
+
+Vulkan
+  AMD Radeon RX 9060 XT
+  AMD proprietary driver 26.12.1 (LLPC)
+  1600 x 900, memory: 1213 MB graphics, 441 MB program
+  Landing from 3000 km
+    Whole frame     average  13.520 ms   slowest 1%  28.625 ms   longest  40.869 ms at 7.5 s   (74 frames per second)
+    Graphics card   average   8.380 ms   slowest 1%  15.021 ms
+    Ground detail   late in 752 of 1183 frames
+    Plants          average 125 drawn in 25 calls
+  Car, 130 km/h
+    Whole frame     average  15.479 ms   slowest 1%  29.215 ms   longest  45.250 ms at 0.3 s   (65 frames per second)
+    Graphics card   average   8.871 ms   slowest 1%  11.312 ms
+    Ground detail   late in 222 of 776 frames
+    Plants          average 470 drawn in 107 calls
+  Low jet, 1000 km/h
+    Whole frame     average  18.645 ms   slowest 1%  36.858 ms   longest  47.590 ms at 1.0 s   (54 frames per second)
+    Graphics card   average  11.172 ms   slowest 1%  18.981 ms
+    Ground detail   late in 619 of 644 frames
+    Plants          average 360 drawn in 39 calls
+  Stormy sea, wind 20 m/s
+    Whole frame     average   8.995 ms   slowest 1%  13.649 ms   longest  15.199 ms at 7.2 s   (111 frames per second)
+    Graphics card   average   5.496 ms   slowest 1%   8.420 ms
+    Ground detail   late in 0 of 1112 frames
+    Plants          average 0 drawn in 0 calls
+  Round an eruption: lava, ash, weather
+    Whole frame     average  24.568 ms   slowest 1%  42.420 ms   longest  52.580 ms at 10.7 s   (41 frames per second)
+    Graphics card   average  13.293 ms   slowest 1%  15.966 ms
+    Ground detail   late in 1 of 571 frames
+    Plants          average 23494 drawn in 2866 calls
+  What costs what, standing still at the end of the flight
+    Everything                         12.288 ms   difference   0.000 ms
+    Without clouds                     12.915 ms   difference  -0.627 ms
+    Without air                         9.603 ms   difference   2.685 ms
+    Without what lies on the ground     7.425 ms   difference   4.863 ms
+    Without glow                        9.794 ms   difference   2.494 ms
+    Without shadows                     7.374 ms   difference   4.914 ms
+    Without hollows and corners         9.416 ms   difference   2.872 ms
+    Without mist                        9.549 ms   difference   2.739 ms
+    Every pixel, not 448 lines         19.082 ms   difference  -6.794 ms
+    Without plants                      9.774 ms   difference   2.514 ms
+    In a thunderstorm                  10.849 ms   difference   1.439 ms
+  Ways to draw the ground             car          jet
+    Own tables, loops                   6.255 ms    10.572 ms
+    Tables in memory, loops             7.146 ms    12.339 ms
+    Own tables, written out             6.377 ms     9.790 ms
+    Tables in memory, written out       6.438 ms     9.760 ms
+    Own tables, loops                   6.206 ms     9.604 ms
+    Without what lies on the ground     5.011 ms     7.308 ms
+    Without plants                      5.626 ms     9.647 ms
+

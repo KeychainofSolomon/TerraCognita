@@ -2,11 +2,52 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Benchmark memory (26 December 2026, on `volcanism`)
+
+**Wanted**, in the owner's words: "benchmark memory is paramount". Until now each run wrote over the last, and what had become slower was found by laying two files side by side.
+
+- Every report is kept, on Windows in `%LOCALAPPDATA%\TerraCognita\benchmarks`, where a new version unpacked into a new folder finds it. The four that the owner sent before are built in (`docs/benchmarks/`), so the next run already has something to stand against.
+- A result begins with how it stands against the last run on the same card, at the same size, under the same graphics system: what was, what is, by how much, and the best there ever was, so that many small losses do not go unseen. It says too if ground comes later, and if the driver is another.
+- Panel, **"Benchmark memory: all runs so far"**: a line to a run, red where slower than the one before, green where faster.
+- **What is chance is not called a change.** Two runs of 0.21.1 on the owner's card differed by up to 13% under DX12 and by up to a third under Vulkan. So a change must be greater than runs of one build have differed by on that card.
+- Each report tells its build and its moment.
+- Any report laid into the folder by hand counts too.
+- Put right on the way: the panel's row of places to go to no longer pulls it across the whole screen; and in space it says that there is no air, where it told of -29998 degrees.
+
+## Ground that comes sooner (26 December 2026, on `volcanism`)
+
+**What was wrong:** the owner's measurement of 0.41.0 showed twice the pictures a second under DX12, but ground that came late: in 73 frames of a hundred while landing, in 1400 of 1470 in the jet. Wanted: "do an optimisation pass, research it", and "make dev tools to better identify".
+
+**Tools first:**
+
+- `stopwatch.rs`: every part of the work on a patch of ground has a watch. The panel shows it ("Where the ground's time goes"), and so does the benchmark's report. Each thread counts for itself.
+- `pace` (an example of the generator): the same without a window, part by part and point by point; `--threads N` shows whether threads wait for each other.
+
+**Then what they showed:**
+
+- Slopes at steps of rock were asked for three times over. Once is enough: what faces where changes by 0.2 degrees in the middle case, by 4 in two of a hundred.
+- Finer ground worked the points of the coarser under it out again, a sixth of the work. The last 96 patches are remembered.
+- The climate was asked for at every point, though it hardly changes in metres. Under 100 m between points every eighth is asked, the rest lie between.
+- Ground is asked for where the eye will be 0.9 s from now, and not refined where it is passed in under 0.7 s.
+- Two cores are left to the game and the card's driver, and the threads that make ground give way to it (on Windows).
+- What threads look up all the time (rivers, creeks, sand, stones), each keeps a copy of. **Unproven:** with the two cores here it makes no difference that can be told from chance; it is meant for ten and more.
+- DX12 is what the program starts with now: in the owner's measurement it was the faster in every part.
+
+**Measured here** (two cores, no card): a patch at level 13 from 40 to 26 ms, at level 17 from 58 to 32. `--speed-test`, frames in which ground was late, before and after: race car 475 of 595, now 378 of 596; low jet 574 of 596, now 578 of 595 - **no better**, with 40 patches a second in place of 35. The others were in time before and are now.
+
+**Not measured:** the owner's card, with the painted squares and the boulders in.
+
+- In dry country the ground was built three times over for the sand to lie on, also where none lay. Now only where some does: some 3% over all land, more in deserts.
+- Far from rivers their bends and banks are no longer worked out.
+
+**What is left**, by share of the time: noise for mountains and hills (three tenths), rivers (a sixth), crests (a tenth).
+
 ## Loose rock is rock (26 December 2026, on `volcanism`)
 
 **What was wrong**, in the owner's words: nothing stood between pebble and cliff, and "loose rocks should work the same way as these cliff pieces do". Wanted: boulders up to 7 m high and twice as wide, with the qualities of the geology under them, and a rock lab.
 
 - `boulders.rs` cuts loose rocks out of their own rock along its cracks and beds, and the code that wears the cliffs wears them. Granite piles up in rounded blocks, sandstone is undercut and hollowed, basalt stands in columns, mudstone lies low and flaky. 45 shapes, made once in some seconds when the program starts.
+- Seen from far, some hung in the air by a tenth of their height: their foot now reaches the ground.
 - They lie where rock is bare, in groups, and at the foot of walls, in the colour of the layer under them. The small stones of rivers and deserts are of the same make now.
 - One stands on them and cannot walk through them; wind and shade know them.
 - **Rock lab** in the panel; `dev rocks` for all of them on one sheet.

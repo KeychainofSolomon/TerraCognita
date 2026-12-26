@@ -118,7 +118,10 @@ impl App {
                 note("reopen");
                 self.state = None;
                 match State::new(event_loop, &self.config, self.backend, &self.mode) {
-                    Ok(s) => self.state = Some(s),
+                    Ok(mut s) => {
+                        s.shelf = crate::ledger::Shelf::new(&self.data);
+                        self.state = Some(s);
+                    }
                     Err(e) => self.stop(event_loop, Some(e)),
                 }
             }
@@ -149,7 +152,10 @@ impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.state.is_none() {
             match State::new(event_loop, &self.config, self.backend, &self.mode) {
-                Ok(s) => self.state = Some(s),
+                Ok(mut s) => {
+                    s.shelf = crate::ledger::Shelf::new(&self.data);
+                    self.state = Some(s);
+                }
                 Err(e) => self.stop(event_loop, Some(e)),
             }
         }
@@ -260,6 +266,8 @@ impl ApplicationHandler for App {
                     state.window.set_title("TerraCognita");
                     state.last_frame = Instant::now();
                     state.benchmark_report = Some(text);
+                    state.shelf.read_again();
+                    state.shelf.open = true;
                 }
                 (Err(e), _) => self.stop(event_loop, Some(e)),
                 _ => {}
@@ -356,6 +364,7 @@ struct State {
     memory: (Instant, Option<u64>, Option<u64>),
     benchmark: Option<BenchmarkProgress>,
     benchmark_report: Option<String>,
+    shelf: crate::ledger::Shelf,
 }
 
 impl State {
@@ -366,6 +375,8 @@ impl State {
         mode: &Mode,
     ) -> Result<Self, String> {
         let measuring = matches!(mode, Mode::Benchmark(_));
+        // (The report tells which part of the ground takes how long.)
+        tc_worldgen::stopwatch::run(measuring);
         let mut attributes = Window::default_attributes().with_title("TerraCognita");
         attributes = if measuring {
             // The same number of pixels on every computer, whatever its display scaling.
@@ -467,6 +478,7 @@ impl State {
                 vsync,
                 viewpoint: None,
                 run_benchmark: false,
+                benchmark_memory: false,
                 walking: false,
                 lamp: true,
                 wind: planet.wind,
@@ -519,6 +531,7 @@ impl State {
             ease: Default::default(),
             memory: (now, platform::process_memory(), None),
             benchmark_report: None,
+            shelf: Default::default(),
         })
     }
 
@@ -1279,6 +1292,8 @@ impl State {
         let sea_lab = &mut self.sea_lab;
         let build_lab = &mut self.build_lab;
         let rock_lab = &mut self.rock_lab;
+        let shelf = &mut self.shelf;
+        shelf.open |= std::mem::take(&mut controls.benchmark_memory);
         let output = ctx.run_pass(raw, |ctx| {
             if visible {
                 panel::show(ctx, &data, controls);
@@ -1286,6 +1301,7 @@ impl State {
                 sea_lab.show(ctx);
                 build_lab.show(ctx);
                 rock_lab.show(ctx);
+                shelf.show(ctx);
             }
             if let Some(text) = report {
                 let mut open = true;

@@ -313,8 +313,11 @@ pub fn streaming_settings(planet: &Planet, terrain: &Terrain) -> Settings {
         max_level,
         quality: terrain.quality,
         max_patches: (terrain.memory_mb as usize) * 1024 * 1024 / patch_bytes,
-        // One core stays free, so that the window remains responsive.
-        workers: (cores - 1).max(1),
+        // Two stay free, one for the window and one for the graphics system,
+        // and the rest give way to them: with one, and all as urgent, the
+        // card stood waiting for a third of every picture.
+        workers: (cores - 2).max(1),
+        settle_in: crate::platform::give_way,
     }
 }
 
@@ -1573,6 +1576,9 @@ impl PlanetWorld {
         let Some(w) = self.warmth(pos) else {
             return String::new();
         };
+        if pos.0.length() - self.planet.radius > 12.0 * self.planet.pull().air_thins() {
+            return "No air up here".into();
+        }
         let sun = match w.sun {
             s if s > 350.0 => "in the sun",
             s if s > 25.0 => "in shade or low light",

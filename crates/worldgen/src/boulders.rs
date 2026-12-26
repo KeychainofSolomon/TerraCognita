@@ -444,6 +444,14 @@ pub fn skin(block: &Block, step: usize) -> Skin {
         .map(|c| c.y)
         .fold(0.0, f32::max)
         .max(1e-3);
+    // Large steps can miss its foot: seen from far it would hang in the air.
+    let low = out.corners.iter().map(|c| c.y).fold(top, f32::min);
+    if low > 0.0 && low < top {
+        let longer = top / (top - low);
+        for c in &mut out.corners {
+            c.y = top - (top - c.y) * longer;
+        }
+    }
     let mean = out.shade.iter().sum::<f32>() / out.shade.len().max(1) as f32;
     out.corners.iter_mut().for_each(|c| *c /= top);
     out.top = top;
@@ -543,7 +551,7 @@ fn one(kind: Kind, v: usize) -> Made {
         };
         Rock {
             // The first in dry air, the second in wet.
-            rain: if v % 3 == 0 { 0.05 } else { 0.65 },
+            rain: if v.is_multiple_of(3) { 0.05 } else { 0.65 },
             ..Rock::of(kind, past, 3.6, seed)
         }
     } else {
@@ -731,7 +739,7 @@ impl Planet {
     /// ground, the greatest of them first.
     fn rocks_in(&self, id: PatchId) -> Arc<Vec<Loose>> {
         let key = (id.face as u8, id.x, id.y);
-        self.loose.get_or(key, || Arc::new(self.lay_rocks(id)))
+        self.loose.get_or(key, || self.lay_rocks(id))
     }
 
     fn lay_rocks(&self, id: PatchId) -> Vec<Loose> {
