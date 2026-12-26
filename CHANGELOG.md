@@ -2,6 +2,17 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The picture test says where it stands
+
+**Why.** Since the rivers went in, the picture test stands still for hours on
+the Windows build machine, every time at the same place: at the first picture
+taken from eye height after the weather. It was put down to memory at first;
+the bounded memory of `a233e40` did not end it, so that was not the cause.
+
+- The test says each step before it begins it, draws the ground there bare,
+  then with its covers, then with its plants, and gives up after ten minutes
+  at one step with the name of that step.
+
 ## Crystals wait for the caves (26 December 2026, on `volcanism`)
 
 The owner, on pictures: "i feel like the crystals dont look right in the
