@@ -189,7 +189,7 @@ pub fn report() -> Vec<Row> {
         "how high it stands inland",
         [
             Measured(under(whole, 0.4), under(half, 0.4)),
-            Except("no wind comes there"),
+            Owes("wind over a spring or a cave lake does not draw on it"),
             Owes("ground that never thaws does not hold it back"),
             Measured(under(whole, 0.4), under(whole, 0.7)),
         ],
@@ -255,25 +255,29 @@ pub fn report() -> Vec<Row> {
         ],
     );
     let roof = |pull: Pull, wet: f64| crate::caves::widest_roof(40.0, 12.0, 0.6, wet, pull);
+    let draught = |draws: f64| erosion::air_opens(draws, 14.0, 5.0, 2.0e5);
     let eaten = |rain: f64| erosion::eaten_by_seeping(rain, 0.6, 1.0);
     row(
         "Caves",
         "how wide a roof can be; how far they are eaten out",
         [
             Measured(roof(whole, 0.4), roof(half, 0.4)),
-            Except("wind blows through them, and does not shape them"),
-            Except("rock down there has one warmth all year; frost caves are their own kind"),
+            Measured(draught(1.0), draught(8.0)),
+            Measured(erosion::hungry(4.0), erosion::hungry(24.0)),
             Measured(eaten(0.3), eaten(0.8)),
         ],
     );
+    let opens = |pull: Pull, flow: f64, warmth: f64| {
+        erosion::water_opens(flow, 0.1, warmth, 0.6, 1.0, 1.0e5, pull)
+    };
     row(
         "Water in caves",
-        "how fast it runs",
+        "how wide it opens the rock",
         [
-            Owes("no water runs in caves"),
-            Except("no wind that would move it"),
-            Except("one warmth all year"),
-            Owes("no water runs in caves"),
+            Measured(opens(whole, 0.05, 10.0), opens(half, 0.05, 10.0)),
+            Owes("the draught neither ruffles nor dries it"),
+            Measured(opens(whole, 0.05, 3.0), opens(whole, 0.05, 30.0)),
+            Measured(opens(whole, 0.05, 10.0), opens(whole, 0.5, 10.0)),
         ],
     );
     let peak = |pull: Pull| pull.tallest();
@@ -331,8 +335,8 @@ pub fn report() -> Vec<Row> {
         "how wide a hole it digs",
         [
             Measured(hole(whole, false), hole(half, false)),
-            Except("too fast and too heavy"),
-            Except("it brings its own heat"),
+            Owes("wind does not turn small ones aside"),
+            Owes("frozen ground is not dug less deep"),
             Measured(hole(whole, false), hole(whole, true)),
         ],
     );
@@ -369,7 +373,7 @@ pub fn report() -> Vec<Row> {
             Measured(whole.weather_top(), half.weather_top()),
             Except("it is the wind"),
             Owes("warm air does not rise by itself"),
-            Except("the climate's rain is given, not reckoned from the clouds"),
+            Owes("the climate's rain is given, not reckoned from the clouds"),
         ],
     );
 
@@ -411,7 +415,7 @@ pub fn report() -> Vec<Row> {
                 },
                 match build {
                     _ if !alive => Except(no),
-                    Build::Log => Except("lies on the ground"),
+                    Build::Log => Owes("the wind does not roll what lies"),
                     _ => Measured(wind(2.0), wind(20.0)),
                 },
                 match build {
@@ -522,7 +526,7 @@ mod tests {
             }
         }
         println!("{} things owed:\n  {}", owed.len(), owed.join("\n  "));
-        assert!(owed.len() <= 23, "{} owed", owed.len());
+        assert!(owed.len() <= 25, "{} owed", owed.len());
     }
 
     /// Every kind of thing there is, one by one, goes through the gate.

@@ -1391,10 +1391,26 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     Some("hall") => InCave::Hall,
                     Some("wall") => InCave::Writing,
                     Some("grown") => InCave::Grown,
+                    Some("lake") => InCave::Lake,
+                    Some("fall") => InCave::Fall,
+                    // `dry3`: the fourth largest of its dry rooms far down.
+                    Some(room) if room.starts_with("dry") => {
+                        InCave::Dry(room[3..].parse().unwrap_or(0))
+                    }
                     _ => InCave::Mouth,
                 };
                 let began = std::time::Instant::now();
-                let from = world.viewpoints[4].camera.pos;
+                // (`TC_CAVE=x,y,z` looks from there: the example `delve` tells
+                // where the deep ones are.)
+                let from = std::env::var("TC_CAVE")
+                    .ok()
+                    .and_then(|t| {
+                        let v: Vec<f64> = t.split(',').filter_map(|x| x.parse().ok()).collect();
+                        (v.len() == 3).then(|| glam::DVec3::new(v[0], v[1], v[2]).normalize())
+                    })
+                    .map_or(world.viewpoints[4].camera.pos, |d| {
+                        tc_coords::WorldPos(d * world.planet.radius)
+                    });
                 let Some((eye, note)) = world.cave_watch(from, cause, number, spot) else {
                     println!("no {of}");
                     continue;

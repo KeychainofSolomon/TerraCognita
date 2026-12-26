@@ -356,6 +356,7 @@ struct State {
     fungus_lab: crate::fungus_lab::FungusLab,
     erosion: crate::erosion_monitor::Monitor,
     laws: crate::laws_monitor::LawsMonitor,
+    caves: crate::cave_monitor::CaveMonitor,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -479,6 +480,7 @@ impl State {
             fungus_lab: Default::default(),
             erosion: Default::default(),
             laws: Default::default(),
+            caves: Default::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
@@ -487,6 +489,7 @@ impl State {
                 benchmark_memory: false,
                 erosion_monitor: false,
                 laws_monitor: false,
+                cave_monitor: false,
                 ring_watch: false,
                 walking: false,
                 lamp: true,
@@ -1155,6 +1158,17 @@ impl State {
                 None => "This world has no such cave".into(),
             };
         }
+        if let Some((cave, spot)) = self.caves.go.take() {
+            let up = self.camera.pos.0.normalize();
+            self.controls.note = match self.planet.stand_in(&cave, spot, up) {
+                Some((camera, note)) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    note
+                }
+                None => "This cave has none".into(),
+            };
+        }
         if let Some(which) = self.controls.volcano_watch.take() {
             self.controls.note = match self.planet.volcano_watch(self.camera.pos, which) {
                 Some((camera, note)) => {
@@ -1334,6 +1348,8 @@ impl State {
         let build_lab = &mut self.build_lab;
         let rock_lab = &mut self.rock_lab;
         let fungus_lab = &mut self.fungus_lab;
+        let caves = &mut self.caves;
+        caves.open |= std::mem::take(&mut controls.cave_monitor);
         let laws = &mut self.laws;
         laws.open |= std::mem::take(&mut controls.laws_monitor);
         let erosion = &mut self.erosion;
@@ -1351,6 +1367,7 @@ impl State {
                 fungus_lab.show(ctx);
                 erosion.show(ctx, ground, walker);
                 laws.show(ctx);
+                caves.show(ctx, ground, walker);
                 shelf.show(ctx);
             }
             if let Some(text) = report {

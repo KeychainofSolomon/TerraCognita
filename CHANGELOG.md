@@ -2,6 +2,19 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The deep (26 December 2026, on `volcanism`)
+
+**Wanted**, in the owner's words: "the deeper into the earth you go the more magical it gets, though other worldly laws like physics and erosion continue to apply naturally"; "these too linear. look into the math behind formation of caves"; "there'll be subterranean lakes"; caves that "start to act as a loading screen for that world, while loading out the world above"; "build tools for this part too".
+
+- **Some caves go deep**, to more than 2 km, as nets that water finds for itself: wells above the water table, long galleries in it, dry old storeys over wet young ones. See [docs/research/deep-caves.md](docs/research/deep-caves.md).
+- **Water in them**: streams in their beds, falls down the wells, lakes that all stand at one level.
+- **Warmth by depth**, everywhere and for everything: rock warms with depth, by a volcano steeply; running water carries it off.
+- **Light of the deep**: a haze lit from far behind, teal to blue to violet, by measures taken from the owner's pictures. The sky is no longer seen where the rock is not loaded yet.
+- **Gypsum beams** grow great only where rock is near 55 degrees, as in Naica, and are clear stone now, not brown.
+- **The world above is let go** from 70 m down and comes back on the way up.
+- Caves and their water stand under every law; none is excepted any more.
+- **Cave monitor** in the panel (`TC_CAVES`): a cut and a plan of the cave one is in, by water, warmth, width, depth or flood; a slider for rain; rooms where people could live, and why; buttons to go there. Examples `delve` (cuts of many caves as one picture) and `tiles` (what they cost).
+
 ## One erosion for all, and fungi that cross (26 December 2026, on `volcanism`)
 
 ### Erosion

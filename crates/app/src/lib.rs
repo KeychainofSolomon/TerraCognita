@@ -5,6 +5,7 @@ pub mod away;
 pub mod benchmark;
 pub mod build_lab;
 pub mod camera;
+pub mod cave_monitor;
 pub mod cliffs;
 pub mod config;
 pub mod ease;

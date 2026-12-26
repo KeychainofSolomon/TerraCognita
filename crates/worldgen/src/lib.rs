@@ -12,6 +12,7 @@ pub mod biome;
 pub mod boulders;
 pub mod built;
 pub mod caves;
+mod cavewater;
 pub mod crags;
 pub mod cube;
 pub mod delve;

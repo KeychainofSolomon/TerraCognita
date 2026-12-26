@@ -25,8 +25,19 @@ const MADE_BELOW: f64 = 6000.0;
 const TILES_WITHIN: f64 = 130.0;
 const TILES_KEPT: f64 = 210.0;
 
-/// What a look around gave: the nearest piece that was missing, if any.
-type Found = Option<Hewn>;
+/// In a cave with great halls one sees further.
+const HALLS_WITHIN: f64 = 175.0;
+const HALLS_KEPT: f64 = 250.0;
+/// Tiles made at one go, nearest first.
+const AT_ONCE: usize = 4;
+
+fn seen_within(cave: &Cave) -> f64 {
+    if cave.halls.is_empty() {
+        TILES_WITHIN
+    } else {
+        HALLS_WITHIN
+    }
+}
 
 #[derive(Default)]
 pub struct Cliffs {
@@ -35,7 +46,11 @@ pub struct Cliffs {
     /// which pieces it needs before it is.
     open: HashMap<PatchId, (PatchSlot, Vec<PatchId>)>,
     /// The look around that is under way.
-    looking: Option<Receiver<Found>>,
+    looking: Option<Receiver<Hewn>>,
+    /// Whether that look has found anything yet.
+    found: bool,
+    /// The caves that are being asked for: a deep one takes a second or two.
+    asking: Option<Receiver<Vec<Arc<Cave>>>>,
     /// Where the last look that found nothing more to make was, from the
     /// planet's centre.
     done_at: Option<DVec3>,
@@ -49,13 +64,13 @@ pub struct Cliffs {
 }
 
 /// The tiles of these caves within so many metres of a place.
-fn tiles(caves: &[Arc<Cave>], pos: DVec3, within: f64) -> Vec<(Arc<Cave>, usize)> {
+fn tiles(caves: &[Arc<Cave>], pos: DVec3) -> Vec<(Arc<Cave>, usize)> {
     let mut all: Vec<(f64, Arc<Cave>, usize)> = caves
         .iter()
         .flat_map(|cave| {
             (0..cave.tiles.len()).map(move |k| (cave.off_tile(k, pos), cave.clone(), k))
         })
-        .filter(|t| t.0 < within)
+        .filter(|t| t.0 < seen_within(&t.1))
         .collect();
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
     all.into_iter().map(|(_, cave, k)| (cave, k)).collect()
@@ -124,27 +139,33 @@ impl Cliffs {
         wind: impl Fn(DVec3) -> DVec3,
         camera: DVec3,
     ) {
-        if let Some(looking) = &self.looking {
+        while let Some(looking) = &self.looking {
             match looking.try_recv() {
-                Ok(Some(made)) => {
-                    self.looking = None;
+                Ok(made) => {
+                    self.found = true;
                     self.stand(gpu, renderer, made);
                 }
-                Ok(None) => {
-                    self.looking = None;
-                    self.done_at = Some(camera);
-                }
-                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
-                    // It failed at this one place: not again and again.
+                    // (Nothing came: all stands, or it failed at this one
+                    // place. Not again and again.)
                     self.looking = None;
-                    self.done_at = Some(camera);
+                    if !self.found {
+                        self.done_at = Some(camera);
+                    }
                 }
             }
         }
         self.standing.retain(|_, (slot, made)| {
             let near = match &made.wall.cave {
-                Some((cave, k)) if *k > 0 => cave.off_tile(*k, camera) < TILES_KEPT,
+                Some((cave, k)) if *k > 0 => {
+                    let kept = if cave.halls.is_empty() {
+                        TILES_KEPT
+                    } else {
+                        HALLS_KEPT
+                    };
+                    cave.off_tile(*k, camera) < kept
+                }
                 _ => made.center.distance(camera) < KEPT_WITHIN,
             };
             if !near {
@@ -165,7 +186,24 @@ impl Cliffs {
         let moved = self.done_at.is_none_or(|at| at.distance(camera) > far);
         if high < MADE_BELOW && self.asked_at.is_none_or(|at| at.distance(camera) > 200.0) {
             self.asked_at = Some(camera);
-            self.caves = planet.caves_near(camera.normalize(), 900.0);
+            let (planet, at) = (planet.clone(), camera.normalize());
+            let (tell, hear) = channel();
+            self.asking = Some(hear);
+            std::thread::spawn(move || {
+                let _ = tell.send(planet.caves_near(at, 1500.0));
+            });
+        }
+        if let Some(asking) = &self.asking {
+            match asking.try_recv() {
+                Ok(caves) => {
+                    self.caves = caves;
+                    self.asking = None;
+                    // (There may be more to make now.)
+                    self.done_at = None;
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => self.asking = None,
+            }
         }
         if self.looking.is_none() && moved && high < MADE_BELOW {
             let known: Vec<PatchId> = self.standing.keys().copied().collect();
@@ -173,14 +211,29 @@ impl Cliffs {
             let caves = self.caves.clone();
             let (tell, hear) = channel();
             self.looking = Some(hear);
+            self.found = false;
             std::thread::spawn(move || {
                 // First what one may be about to walk into.
-                let tile = tiles(&caves, camera, TILES_WITHIN)
+                let some: Vec<_> = tiles(&caves, camera)
                     .into_iter()
                     .map(|(cave, k)| Arc::new(cave.tile(k)))
-                    .find(|w| !known.contains(&w.id));
-                if let Some(tile) = tile {
-                    let _ = tell.send(Some(planet.hew(&tile, blows)));
+                    .filter(|w| !known.contains(&w.id))
+                    .take(AT_ONCE)
+                    .collect();
+                if !some.is_empty() {
+                    std::thread::scope(|scope| {
+                        for part in some.chunks(AT_ONCE.div_ceil(2)) {
+                            let (tell, planet) = (tell.clone(), &planet);
+                            scope.spawn(move || {
+                                for tile in part {
+                                    // (Whoever asked may be gone.)
+                                    if tell.send(planet.hew(tile, blows)).is_err() {
+                                        return;
+                                    }
+                                }
+                            });
+                        }
+                    });
                     return;
                 }
                 let missing = planet
@@ -191,8 +244,9 @@ impl Cliffs {
                         let far = |w: &tc_worldgen::walls::Wall| w.middle().distance(camera);
                         far(a).total_cmp(&far(b))
                     });
-                // Whoever asked may be gone; then nobody listens.
-                let _ = tell.send(missing.map(|w| planet.hew(&w, blows)));
+                if let Some(w) = missing {
+                    let _ = tell.send(planet.hew(&w, blows));
+                }
             });
         }
     }
@@ -207,10 +261,13 @@ impl Cliffs {
             .iter()
             .all(|w| self.standing.contains_key(&w.id))
             && self.asked_at.is_some()
-            && tiles(&self.caves, camera, TILES_WITHIN)
+            && self.asking.is_none()
+            && tiles(&self.caves, camera)
                 .iter()
                 .all(|(cave, k)| self.standing.contains_key(&cave.tile(*k).id))
-            || self.looking.is_none() && self.done_at.is_some_and(|at| at.distance(camera) < 150.0)
+            || self.looking.is_none()
+                && self.asking.is_none()
+                && self.done_at.is_some_and(|at| at.distance(camera) < 150.0)
     }
 
     fn stand(&mut self, gpu: &Gpu, renderer: &mut PlanetRenderer, made: Hewn) {
@@ -280,7 +337,17 @@ impl Cliffs {
 
     /// The cave that a position lies in or over, if there is one.
     pub fn cave(&self, pos: DVec3) -> Option<&Arc<Cave>> {
-        self.caves.iter().find(|cave| cave.near(pos))
+        // (Deep ones reach far, and may lie beside or over each other.)
+        let mut near = self.caves.iter().filter(|cave| cave.near(pos));
+        let first = near.next()?;
+        let free = |cave: &Arc<Cave>| cave.air(cave.local(pos)).free;
+        match near.next() {
+            None => Some(first),
+            Some(second) => std::iter::once(first)
+                .chain(std::iter::once(second))
+                .chain(near)
+                .max_by(|a, b| free(a).total_cmp(&free(b))),
+        }
     }
 
     /// Every piece that stands, and every cave near by.

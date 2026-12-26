@@ -77,6 +77,14 @@ pub(crate) fn furnish(
     };
     // (Of two in a row, the first is lime and the second ice.)
     let icy = usize::from(cave.cause == Cause::Frost);
+    // Gypsum grows to beams where water stood still for a million years just
+    // under the 58 degrees at which one sulphate turns into the other: so in
+    // Naica at 54 to 58, eleven metres long. Colder or washed, it stays small.
+    let giants = {
+        let mid = cave.local(center);
+        let warm = cave.warmth(planet, mid, cave.air(mid).flow);
+        ((-((warm - 55.0) / 7.0).powi(2)).exp() * crate::caves::smooth(80.0, 300.0, -mid.z)) as f32
+    };
     let (stone, colour) = crate::boulders::stone_of(planet, cave.origin.normalize());
     let mut all = Vec::new();
     for (k, p) in points.iter().enumerate() {
@@ -101,7 +109,8 @@ pub(crate) fn furnish(
         let pos = center + Vec3::from(p.offset).as_dvec3();
         let here = cave.local(pos);
         let air = cave.air(here + DVec3::Z * 0.5 * f64::from(Vec3::from(p.normal).dot(up)));
-        if air.way < (5.0 * cave.bore).min(12.0) || air.way == f64::MAX {
+        // (Nor under water.)
+        if air.way < (5.0 * cave.bore).min(12.0) || air.way == f64::MAX || cave.under_water(here) {
             continue;
         }
         let faces = Vec3::from(p.normal).dot(up);
@@ -205,10 +214,12 @@ pub(crate) fn furnish(
                     let own = *fits[((roll() * fits.len() as f32) as usize).min(fits.len() - 1)];
                     let kind = &KINDS[own.0];
                     let giant = kind.storey == Storey::Giant;
-                    if giant && roll() > 0.30 {
+                    if giant && roll() > 0.12 + 0.5 * giants {
                         continue;
                     }
-                    let tall = kind.tallest * (0.25 + 0.75 * roll().powi(2));
+                    let grown = 0.25 + 0.35 * giants;
+                    let tall = kind.tallest * (grown + (1.0 - grown) * roll().powi(2));
+                    let tall = tall * (0.7 + 0.8 * giants);
                     put(own, tall.min(0.8 * high), [roll(), roll(), roll()], 0.05);
                 }
             } else if first < many + 0.012 {

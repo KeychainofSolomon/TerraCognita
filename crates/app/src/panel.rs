@@ -103,6 +103,8 @@ pub struct Controls {
     pub erosion_monitor: bool,
     /// To see what answers to which law.
     pub laws_monitor: bool,
+    /// To see the deep caves cut open.
+    pub cave_monitor: bool,
     /// The nearest fairy ring is asked for.
     pub ring_watch: bool,
     pub walking: bool,
@@ -349,6 +351,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             }
             if ui.button("Laws monitor: what answers to gravity, wind, heat and water").clicked() {
                 c.laws_monitor = true;
+            }
+            if ui.button("Cave monitor: deep caves cut open").clicked() {
+                c.cave_monitor = true;
             }
             if ui.button("Erosion monitor: what shapes the ground here").clicked() {
                 c.erosion_monitor = true;

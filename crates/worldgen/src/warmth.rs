@@ -24,8 +24,13 @@ const LOOKS: usize = 32;
 const WAVES: usize = 7;
 /// Sunshine above the air, watts on a square metre.
 const SUN: f64 = 1361.0;
-/// Degrees by which the ground grows warmer with every metre of depth.
+/// Degrees by which the ground grows warmer with every metre of depth, in
+/// usual country on Earth.
 const INNER: f64 = 0.025;
+/// Degrees at which rock begins to melt and turn over: from there down to the
+/// core it is stirred, and grows warmer only as it is pressed.
+const STIRRED: f64 = 1300.0;
+const PRESSED: f64 = 0.0004;
 /// Bearings and heights over the horizon at which shade is looked for.
 const ROUND: usize = 16;
 const TALL: usize = 9;
@@ -170,6 +175,8 @@ pub struct Under {
     pub shut: f64,
     /// Metres that the place lies over the mouth.
     pub over_mouth: f64,
+    /// How much of the rock's heat running water carries off, from 0 to 1.
+    pub washed: f64,
 }
 
 /// What is asked about, besides the place itself.
@@ -291,6 +298,9 @@ pub struct Moment<'a> {
     /// Where the sun stood in the last day, now first.
     suns: [DVec3; LOOKS],
     /// The air's yearly mean at this height, and the season's part.
+    /// Degrees warmer for each metre down (`Planet::warms_down`).
+    warms: f64,
+    pull: crate::gravity::Pull,
     mean: f64,
     season: f64,
     /// The share of the year with rain.
@@ -320,6 +330,8 @@ impl<'a> Moment<'a> {
         let suns = std::array::from_fn(|j| heavens.sun_at(clock - day * j as f64 / LOOKS as f64));
         let rain = f64::from(climate.rain);
         let mut own = Self {
+            warms: planet.warms_down(up),
+            pull: planet.pull(),
             heavens,
             clock,
             up,
@@ -391,7 +403,9 @@ impl<'a> Moment<'a> {
         let year = self.heavens.year();
         let in_waves = deep / (stuff.spreads * year / std::f64::consts::PI).sqrt();
         let then = self.clock - in_waves / TAU * year;
-        self.mean + self.heavens.season_warmth(self.up, then) * (-in_waves).exp() + INNER * deep
+        self.mean
+            + self.heavens.season_warmth(self.up, then) * (-in_waves).exp()
+            + self.warms * deep
     }
 
     /// The warmth of open ground so many metres down.
@@ -446,7 +460,12 @@ impl<'a> Moment<'a> {
         let straight = beam(rise, self.cloud) * lit;
         let mut sun = straight * rise.max(0.0) + skylight(rise, self.cloud) * spot.open.sky();
         if let Some(under) = spot.under {
+            // Cold water from above keeps rock cold that it has run over for
+            // ages; itself it grows warmer only by its fall, for all that
+            // weight coming down turns to warmth.
+            let by_water = self.mean + self.pull.get() * under.roof.max(0.0) / 4186.0;
             let rock = self.within(Stuff::ROCK, under.roof);
+            let rock = rock + (by_water - rock) * under.washed.clamp(0.0, 1.0);
             // Cold air is heavy. It runs down into what lies below the mouth
             // and stays; warm air rises into what lies above it. The other
             // way round little moves.
@@ -498,6 +517,47 @@ pub fn feels(air: f64, wind: f64, damp: f64, sun: f64) -> f64 {
     air + 0.348 * vapour - 0.70 * wind + 0.70 * (0.16 * sun) / (wind + 10.0) - 4.25
 }
 
+impl Planet {
+    /// Degrees that the rock under a place grows warmer for each metre down.
+    /// The heat comes from the world's middle and from the rock itself. Old
+    /// thick middles of continents let little of it through; where plates
+    /// meet the crust is hot; and most over the chamber of a volcano, which
+    /// lies some kilometres down with melt of a thousand degrees in it.
+    ///
+    /// Left out: water that carries heat up or down, as in hot springs, and
+    /// that a small world has cooled further than a large one.
+    pub fn warms_down(&self, up: DVec3) -> f64 {
+        let Some(place) = self.place(up) else {
+            // (A dead moon.)
+            return 0.4 * INNER;
+        };
+        let country = INNER
+            * (1.0 - 0.45 * place.core.value.clamp(0.0, 1.0)
+                + 0.45 * place.belt.value.clamp(0.0, 1.0));
+        let melt = self.volcanoes().map_or(0.0, |v| {
+            let from = |m: &crate::volcano::Mount| {
+                let deep = m.deep.max(1500.0);
+                let away = m.at.distance(up) * self.radius;
+                if away > 6.0 * deep {
+                    return 0.0;
+                }
+                1000.0 / deep * (-(away / (1.6 * deep)).powi(2)).exp()
+            };
+            v.mounts.iter().map(from).fold(0.0, f64::max)
+        });
+        country.max(melt)
+    }
+
+    /// The warmth of the rock so many metres under a place, from the mean of
+    /// the year at the face of the ground.
+    pub fn warmth_below(&self, up: DVec3, mean: f64, deep: f64) -> f64 {
+        let deep = deep.max(0.0);
+        let by = self.warms_down(up);
+        let knee = (STIRRED - mean) / by;
+        mean + by * deep.min(knee) + PRESSED * self.pull().against_earth() * (deep - knee).max(0.0)
+    }
+}
+
 /// What lava round a place sends to it, in watts on a square metre: by the
 /// fourth power of its heat, and by how much of the view it fills.
 pub fn glow_of(planet: &Planet, at: DVec3) -> f64 {
@@ -537,6 +597,39 @@ pub fn of_lava(heat: f64, ground: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Old country is cool to great depth, and over a volcano's chamber it is
+    /// hot at once.
+    #[test]
+    fn it_grows_hot_sooner_in_some_places_than_in_others() {
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        let mut all: Vec<f64> = (0..20_000u32)
+            .map(|k| {
+                let y = 1.0 - 2.0 * (f64::from(k) + 0.5) / 20_000.0;
+                let (t, r) = (f64::from(k) * 2.399_963, (1.0 - y * y).sqrt());
+                DVec3::new(r * t.cos(), y, r * t.sin())
+            })
+            .filter(|d| planet.place(*d).unwrap().crust.value > 0.0)
+            .map(|d| planet.warms_down(d) * 1000.0)
+            .collect();
+        all.sort_by(f64::total_cmp);
+        let at = |share: f64| all[((all.len() - 1) as f64 * share) as usize];
+        println!(
+            "degrees a km under land: least {:.0}, a tenth under {:.0}, half {:.0}, nine tenths {:.0}, most {:.0}",
+            at(0.0),
+            at(0.1),
+            at(0.5),
+            at(0.9),
+            at(1.0)
+        );
+        let peak = planet.volcanoes().unwrap().mounts[0].at;
+        let on = planet.warms_down(peak) * 1000.0;
+        println!("on a volcano {on:.0}");
+        assert!(at(0.0) < 17.0 && (18.0..32.0).contains(&at(0.5)) && on > 150.0);
+        // Down to where rock is stirred, and from there slowly.
+        let deep = |km: f64| planet.warmth_below(peak, 10.0, km * 1000.0);
+        assert!(deep(1.0) > 150.0 && deep(2900.0) < 3500.0 && deep(2900.0) > deep(100.0));
+    }
 
     fn world() -> (Planet, Heavens) {
         let planet = Planet::new(20_260_922, 6_371_000.0, 0.65, crate::gravity::EARTH);
@@ -705,6 +798,7 @@ mod tests {
                     roof: 25.0,
                     shut,
                     over_mouth,
+                    washed: 0.0,
                 }),
                 wind: 0.0,
                 ..spot(up, Stuff::ROCK)

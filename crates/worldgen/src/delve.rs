@@ -61,12 +61,10 @@ pub(crate) struct From<'a> {
     pub ground: &'a dyn Fn(DVec3) -> f64,
 }
 
-const MOST: usize = 5000;
+const MOST: usize = 14_000;
 /// Metres in a metre that water under the ground falls on its way to its
 /// spring: in the mountain of Krubera 7 to 8 in a thousand.
 const LEANS: f64 = 0.0075;
-/// Degrees that rock is warmer for each metre down.
-const WARMS: f64 = 0.025;
 
 fn way_of(heading: f64) -> DVec3 {
     DVec3::new(libm::sin(heading), libm::cos(heading), 0.0)
@@ -79,6 +77,7 @@ const TALL: f64 = 22.0;
 const REACH: i32 = 20;
 /// What a crack still costs once water has opened it.
 const OPEN: f64 = 0.20;
+const SIDE: usize = (2 * REACH + 3) as usize;
 
 type Cross = [i32; 3];
 
@@ -93,9 +92,13 @@ struct Net<'a> {
     /// What water has opened, and how many times.
     open: HashMap<Cross, u32>,
     seed: u64,
+    /// Degrees that the rock is warmer for each metre down.
+    warms: f64,
     /// The rock of each storey of the net.
     rocks: Vec<(f64, bool)>,
     ground: std::cell::RefCell<HashMap<[i32; 2], f64>>,
+    /// Where each crossing lies and how dear its country is, once asked.
+    known: Vec<std::cell::Cell<Option<(glam::Vec3, f32)>>>,
 }
 
 fn chance(seed: u64, a: Cross, b: u64) -> f64 {
@@ -135,9 +138,28 @@ impl<'a> Net<'a> {
             table: from.table,
             open: HashMap::new(),
             seed: from.seed,
+            warms: planet.warms_down(from.up),
             rocks,
             ground: std::cell::RefCell::default(),
+            known: vec![std::cell::Cell::new(None); SIDE * SIDE * (deep + 1)],
         }
+    }
+
+    fn place(c: Cross) -> usize {
+        (c[2] as usize * SIDE + (c[1] + REACH + 1) as usize) * SIDE + (c[0] + REACH + 1) as usize
+    }
+
+    /// Where a crossing within the net lies, and how dear its country is.
+    fn told(&self, c: Cross) -> (DVec3, f64) {
+        let known = &self.known[Self::place(c)];
+        let (at, dear) = known.get().unwrap_or_else(|| {
+            let at = self.at(c);
+            let country = gradient(at / 105.0, self.seed ^ 0xc0).value;
+            let told = (at.as_vec3(), libm::exp(1.9 * country) as f32);
+            known.set(Some(told));
+            told
+        });
+        (at.as_dvec3(), f64::from(dear))
     }
 
     /// Where a crossing lies. (One over the other stands straight: an upright
@@ -186,12 +208,12 @@ impl<'a> Net<'a> {
             .borrow_mut()
             .entry([c[0], c[1]])
             .or_insert_with(|| (self.from.ground)(self.at([c[0], c[1], 1])));
-        self.at(c).z < ground - 24.0
+        self.told(c).0.z < ground - 24.0
     }
 
     /// What it costs water to go from one crossing to the next.
     fn costs(&self, a: Cross, b: Cross) -> f64 {
-        let (p, q) = (self.at(a), self.at(b));
+        let ((p, country), (q, _)) = (self.told(a), self.told(b));
         let off = q - p;
         let long = off.length();
         let level = off.x.hypot(off.y);
@@ -205,8 +227,7 @@ impl<'a> Net<'a> {
             .zip(&low)
             .fold(0u64, |k, (x, y)| k * 3 + (x - y + 1) as u64);
         let own = chance(self.seed, low, 100 + which) + chance(self.seed, low, 200 + which) - 1.0;
-        let country = gradient(p / 105.0, self.seed ^ 0xc0).value;
-        let mut cost = long * dear * libm::exp(2.3 * own + 1.9 * country);
+        let mut cost = long * dear * country * libm::exp(2.3 * own);
         // Along the cracks, or across them.
         if level > 4.0 {
             let heading = off.x.atan2(off.y);
@@ -232,67 +253,75 @@ impl<'a> Net<'a> {
             cost *= 0.30 * (1.0 + 2.2 * steep.abs()) * (1.0 + under / 45.0);
         }
         if self.open.contains_key(&a) && self.open.contains_key(&b) {
-            cost *= OPEN;
+            // (An old gallery that hangs over the water leaks: nothing runs
+            // far along it before it finds a crack down.)
+            cost *= if mid > self.table + 2.0 * TALL && steep < 0.4 {
+                2.6 * OPEN
+            } else {
+                OPEN
+            };
         }
         cost
     }
 
-    /// The cheapest way from one crossing to another. `shy`: how many times
-    /// dearer it finds what is open already.
-    fn way(&self, start: Cross, end: Cross, shy: f64) -> Option<Vec<Cross>> {
-        let goal = self.at(end);
-        // (Never more than the truth, so that the way found is the cheapest
-        // but for a little.)
-        let least = |c: Cross| 0.20 * self.at(c).distance(goal);
-        let bits = |v: f64| Reverse((v * 1000.0) as u64);
-        let side = (2 * REACH + 3) as usize;
-        let place = |c: Cross| {
-            (c[2] as usize * side + (c[1] + REACH + 1) as usize) * side
-                + (c[0] + REACH + 1) as usize
-        };
-        // The cost to there, and by which of its neighbours.
-        let mut best = vec![(f32::MAX, 0u8); side * side * self.rocks.len()];
-        best[place(start)] = (0.0, 13);
+    /// The cheapest ways from many crossings to one, found from its end on:
+    /// for all that runs down to one spring makes one tree. `shy`: how many
+    /// times dearer they find what is open already; `about`: how many
+    /// crossings from the end they may go at the most.
+    fn ways(&self, starts: &[Cross], end: Cross, shy: f64, about: i32) -> Vec<Option<Vec<Cross>>> {
+        let place = Self::place;
+        // The cost from there, and by which of its neighbours it goes on.
+        let mut best = vec![(f32::MAX, 0u8); SIDE * SIDE * self.rocks.len()];
+        best[place(end)] = (0.0, 13);
         let step = |k: u8| {
             let k = i32::from(k);
             [k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1]
         };
-        let mut next = BinaryHeap::from([(bits(least(start)), start)]);
-        while let Some((guess, here)) = next.pop() {
-            let so_far = f64::from(best[place(here)].0);
-            if here == end {
-                let mut way = vec![end];
-                let mut at = end;
-                while at != start {
-                    let back = step(best[place(at)].1);
-                    at = [at[0] - back[0], at[1] - back[1], at[2] - back[2]];
-                    way.push(at);
-                }
-                way.reverse();
-                return Some(way);
-            }
-            if guess.0 > ((so_far + least(here)) * 1000.0) as u64 + 50 {
+        let mut left: std::collections::HashSet<Cross> = starts.iter().copied().collect();
+        let mut next = BinaryHeap::from([(Reverse(0u32), end)]);
+        while let Some((so_far, here)) = next.pop() {
+            let known = f64::from(best[place(here)].0);
+            if f64::from(so_far.0) > known * 64.0 + 1.0 {
                 continue;
+            }
+            if left.remove(&here) && left.is_empty() {
+                break;
             }
             for k in 0..27u8 {
                 let d = step(k);
                 let to = [here[0] + d[0], here[1] + d[1], here[2] + d[2]];
-                if k == 13 || !self.within(to) {
+                if k == 13 || (0..3).any(|n| (to[n] - end[n]).abs() > about) || !self.within(to) {
                     continue;
                 }
-                let mut cost = self.costs(here, to);
+                // (It runs from there to here.)
+                let mut cost = self.costs(to, here);
                 if shy > 1.0 && self.open.contains_key(&to) {
                     cost *= shy / OPEN;
                 }
-                let all = so_far + cost;
-                let known = &mut best[place(to)];
-                if (all as f32) < known.0 {
-                    *known = (all as f32, k);
-                    next.push((bits(all + least(to)), to));
+                let all = known + cost;
+                let old = &mut best[place(to)];
+                if (all as f32) < old.0 {
+                    *old = (all as f32, k);
+                    next.push((Reverse((all * 64.0) as u32), to));
                 }
             }
         }
-        None
+        starts
+            .iter()
+            .map(|start| {
+                if best[place(*start)].0 == f32::MAX {
+                    return None;
+                }
+                let mut way = vec![*start];
+                let mut at = *start;
+                while at != end {
+                    let back = step(best[place(at)].1);
+                    at = [at[0] - back[0], at[1] - back[1], at[2] - back[2]];
+                    way.push(at);
+                }
+                Some(way)
+            })
+            .collect()
     }
 }
 
@@ -381,7 +410,20 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
         let years = from.years * lot.between(0.6, 1.6);
         // Springs come out a little to this side or that at each age.
         let aim = spring + lot.between(-1.3, 1.3) * if age + 1 == ages { 0.3 } else { 1.0 };
-        let out = way_of(aim) * WIDE * f64::from(REACH) * 0.82;
+        let round = WIDE * f64::from(REACH) * 0.82;
+        // (Not right under where it has come down to: the water in the ground
+        // leads it through the mountain before it lets it out.)
+        let low = net
+            .open
+            .keys()
+            .max_by_key(|c| (c[2], c[0], c[1]))
+            .map_or(DVec3::ZERO, |c| net.at(*c).with_z(0.0));
+        let aim = [0.0, 0.9, -0.9, 1.8, -1.8]
+            .into_iter()
+            .map(|by| aim + by)
+            .find(|a| (way_of(*a) * round).distance(low) > 0.95 * round)
+            .unwrap_or(aim + std::f64::consts::PI);
+        let out = way_of(aim) * round;
         let mut end = net.nearest(out.with_z(net.table));
         for _ in 0..REACH {
             if net.within(end) {
@@ -419,8 +461,10 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
                 Some((old[which], flow * lot_two.between(0.15, 0.7)))
             }))
             .collect();
-        for (sink, flow) in some {
-            let Some(way) = net.way(sink, end, 1.0) else {
+        let starts: Vec<Cross> = some.iter().map(|s| s.0).collect();
+        let found = net.ways(&starts, end, 1.0, i32::MAX);
+        for ((_, flow), way) in some.into_iter().zip(found) {
+            let Some(way) = way else {
                 continue;
             };
             for w in way.windows(2) {
@@ -454,7 +498,7 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
                 continue;
             }
             let b = near[(lot.next() * near.len() as f64) as usize];
-            let Some(way) = net.way(a, b, 5.0) else {
+            let Some(way) = net.ways(&[a], b, 5.0, 7).remove(0) else {
                 continue;
             };
             if way.len() > 14 {
@@ -503,7 +547,9 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
     let mut done: std::collections::HashSet<(Cross, Cross)> = Default::default();
     let mut queue = std::collections::VecDeque::from([mouth]);
     while let Some(c) = queue.pop_front() {
-        for key in hangs.get(&c).cloned().unwrap_or_default() {
+        let mut ways = hangs.get(&c).cloned().unwrap_or_default();
+        ways.sort_by(|a, b| stretches[b].now.total_cmp(&stretches[a].now));
+        for key in ways {
             if !done.insert(key) || knots.len() > MOST {
                 continue;
             }
@@ -521,7 +567,12 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
             );
             if let std::collections::hash_map::Entry::Vacant(v) = there.entry(other) {
                 v.insert(end);
-                queue.push_back(other);
+                // (Where water runs first, then the rest.)
+                if s.now > 0.0 {
+                    queue.push_front(other);
+                } else {
+                    queue.push_back(other);
+                }
             }
         }
     }
@@ -537,14 +588,21 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
         let deep = (-k.at.z / 1100.0).clamp(0.0, 1.6);
         let meets = ways.saturating_sub(2) as f64;
         let low = k.at.z < from.table + 0.9 * TALL;
-        let likely = 0.03 + 0.26 * meets + if low { 0.16 } else { 0.0 };
+        let low = low && k.flow > 0.0;
+        // Where the water first comes to the water, and at the end of its way,
+        // it has worked longest.
+        let likely = if low && lakes < 3 {
+            0.75
+        } else {
+            0.03 + 0.26 * meets + if low { 0.16 } else { 0.0 }
+        };
         if -k.at.z < 45.0 || lot.next() > likely {
             continue;
         }
         let wish = (6.0 + 27.0 * deep)
             * libm::exp(lot.between(-0.6, 0.75))
             * if low { 1.0 + 0.7 * deep_most } else { 1.0 };
-        let lake = if low && k.flow > 0.0 && lakes < 7 {
+        let lake = if k.at.z < from.table + 0.9 * TALL && k.flow > 0.0 && lakes < 9 {
             lakes += 1;
             2.0 + 0.10 * wish
         } else {
@@ -578,7 +636,7 @@ fn dig(
         Kind::Sandstone => 0.30,
         _ => 0.12,
     };
-    let warmth = net.from.warmth - a.at.z.min(0.0) * WARMS;
+    let warmth = net.from.warmth - a.at.z.min(0.0) * net.warms;
     let opens = |slope: f64| {
         water_opens(s.ever, slope, warmth, rock.hard, lime, s.years, pull)
             * libm::exp(0.55 * gradient(a.at / 60.0, net.seed ^ 0x51).value)
@@ -676,6 +734,123 @@ fn dig(
     last
 }
 
+impl crate::caves::Cave {
+    /// Metres that the water stands over its usual height at the foot of the
+    /// cave, when so many times as much comes down as on most days.
+    ///
+    /// What comes down must go out through the ways at the water's level, and
+    /// they are as wide as they are. The more it has to carry the harder the
+    /// water must be pushed, and what pushes it is its own height: so it backs
+    /// up in the wells, by the square of what comes (Darcy and Weisbach). In
+    /// Krubera it has stood 228 m over its lowest pool.
+    ///
+    /// Left out: that it takes hours to fill, and that air is shut in.
+    pub fn floods(&self, times: f64, pull: crate::gravity::Pull) -> f64 {
+        // How rough a cave is to water that fills it.
+        const ROUGH: f64 = 0.06;
+        let foot = self.foot();
+        let mut up = 0.0;
+        for k in &self.knots[1..] {
+            let from = self.knots[k.from];
+            let level = !k.shaft && k.at.z < foot + 45.0;
+            if !level || k.flow <= 0.0 {
+                continue;
+            }
+            let wide = 2.0 * k.half.min(0.6 * k.high).min(from.half);
+            let through = std::f64::consts::FRAC_PI_4 * wide * wide;
+            let fast = k.flow * times / through;
+            let long = k.at.distance(from.at);
+            up += ROUGH * long / wide * fast * fast / (2.0 * pull.get());
+        }
+        up.min(0.9 * -foot)
+    }
+
+    /// Whether a place lies under one of its lakes.
+    pub fn under_water(&self, p: DVec3) -> bool {
+        self.halls.iter().any(|h| {
+            h.lake > 0.0
+                && p.z < h.level + 0.05
+                && p.z > h.at.z - h.lake - 6.0
+                && (p - h.at).with_z(0.0).length() < h.half
+        })
+    }
+
+    /// Whether a floor is that of a lake: a stream that comes there is over.
+    pub(crate) fn in_lake(&self, floor: DVec3) -> bool {
+        // (The way in may lie some metres over it: there it drips in.)
+        self.halls.iter().any(|h| {
+            let off = floor - h.at;
+            h.lake > 0.0
+                && off.x.hypot(off.y) < 0.95 * h.half
+                && off.z < 0.8 * h.high
+                && off.z > -h.lake - 6.0
+        })
+    }
+
+    /// How high its lowest standing water lies, from the mouth.
+    pub fn foot(&self) -> f64 {
+        self.knots
+            .iter()
+            .map(|k| k.at.z)
+            .fold(0.0, f64::min)
+            .max(self.table)
+    }
+
+    /// How warm the rock is at a place, in degrees, the year round.
+    pub fn warmth(&self, planet: &Planet, p: DVec3, flow: f64) -> f64 {
+        let up = self.origin.normalize();
+        let mean =
+            f64::from(crate::biome::climate(up.as_vec3(), self.base as f32, planet.pull()).warmth);
+        let deep = (-p.z).max(0.0);
+        let rock = planet.warmth_below(up, mean, deep);
+        let water = mean + planet.pull().get() * deep / 4186.0;
+        rock + (water - rock) * self.washed(flow)
+    }
+
+    /// How much of the rock's heat water carries off, from 0 to 1, where so
+    /// much of it runs. (Where none does, some of the cool still comes over
+    /// from where it does.)
+    pub fn washed(&self, flow: f64) -> f64 {
+        if flow > 0.0 {
+            flow / (flow + 0.004)
+        } else if self.halls.is_empty() {
+            0.0
+        } else {
+            0.35
+        }
+    }
+
+    /// Rooms where people could live: over the greatest floods, with water
+    /// that stands near by, room to stand, and neither too cold nor too hot.
+    /// Each with what speaks for it, the best first.
+    pub fn homes(&self, planet: &Planet) -> Vec<(usize, f64)> {
+        let high = self.foot() + self.floods(60.0, planet.pull());
+        let mut all: Vec<(usize, f64)> = self
+            .halls
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| h.half > 7.0 && h.lake <= 0.0 && h.at.z > high + 4.0)
+            // (Nor where a stream runs through that swells.)
+            .filter(|(_, h)| h.flow < 0.02)
+            .filter_map(|(n, h)| {
+                let warm = self.warmth(planet, h.at, h.flow);
+                let water = self
+                    .knots
+                    .iter()
+                    .filter(|k| k.bed > 0.0 && !k.shaft)
+                    .map(|k| k.at.distance(h.at))
+                    .fold(f64::MAX, f64::min);
+                ((3.0..32.0).contains(&warm) && water < 260.0).then(|| {
+                    let mild = 1.0 - ((warm - 18.0) / 16.0).abs().min(1.0);
+                    (n, h.half.min(40.0) / 40.0 + mild + 1.0 - water / 260.0)
+                })
+            })
+            .collect();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1));
+        all
+    }
+}
+
 /// Metres deep and half as wide as a stream lies in its bed.
 fn stream(flow: f64, lean: f64, half: f64, pull: crate::gravity::Pull) -> (f64, f64) {
     let wide = (1.6 * flow.max(1.0e-4).powf(0.4)).clamp(0.35, 1.3 * half);
@@ -708,12 +883,21 @@ fn room(
     }
     let high = high.min(1.5 * half);
     // (Its floor lies where the way comes in; a lake lies as high as the water.)
+    // (All its lakes stand at one height: they are one water.)
+    let at = if lake > 0.0 {
+        k.at.with_z(from.table + 0.25)
+    } else {
+        k.at
+    };
     Some(Hall {
-        at: k.at,
+        at,
         half,
         high,
         lake,
-        level: if lake > 0.0 { k.at.z - 0.25 } else { f64::MIN },
+        level: if lake > 0.0 { from.table } else { f64::MIN },
         way: k.way,
+        // (All that sinks into the cave comes by here on its way out, whatever
+        // runs in by this one passage: so a lake is cool, however deep.)
+        flow: if lake > 0.0 { k.flow.max(0.03) } else { k.flow },
     })
 }

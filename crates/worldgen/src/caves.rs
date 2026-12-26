@@ -39,6 +39,8 @@ pub const TILE: usize = 48;
 pub(crate) const MOUTH: [f64; 3] = [0.5, 0.25, 0.36];
 /// Tiles that differ by their level alone.
 const NAMES: usize = 180;
+/// Metres to a box of a cave's index.
+const BOX: f64 = 32.0;
 /// Metres between knots.
 const STEP: f64 = 5.0;
 
@@ -120,6 +122,8 @@ pub struct Hall {
     pub lake: f64,
     pub level: f64,
     pub way: f64,
+    /// Cubic metres a second that run through it.
+    pub flow: f64,
 }
 
 /// Rock left or grown between floor and roof.
@@ -158,6 +162,8 @@ pub struct Cave {
     /// The lowest and the highest that it reaches, with its rock around it.
     low: DVec3,
     top: DVec3,
+    /// Which knots come near each box of so many metres ([`BOX`]).
+    index: std::collections::HashMap<[i32; 3], Vec<u32>>,
 }
 
 /// What is to be known of a place in a cave.
@@ -170,6 +176,8 @@ pub struct Air {
     /// How wide and high the passage is there.
     pub half: f64,
     pub high: f64,
+    /// Cubic metres a second that run past it.
+    pub flow: f64,
 }
 
 pub(crate) struct Lot(pub(crate) u64);
@@ -184,7 +192,7 @@ impl Lot {
     }
 }
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
+pub(crate) fn smooth(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -205,21 +213,59 @@ impl Cave {
         p.cmpge(self.low).all() && p.cmple(self.top).all()
     }
 
+    /// The box about a knot's passage towards the knot before it.
+    fn around(knots: &[Knot], k: usize) -> (DVec3, DVec3) {
+        let (a, b) = (knots[k], knots[knots[k].from]);
+        let wide = if a.shaft {
+            a.half.max(b.half).max(b.high) + 3.0
+        } else {
+            a.half.max(b.half).max(a.high).max(b.high) + 3.0
+        };
+        (a.at.min(b.at) - wide, a.at.max(b.at) + wide)
+    }
+
+    fn indexed(knots: &[Knot]) -> std::collections::HashMap<[i32; 3], Vec<u32>> {
+        let mut all: std::collections::HashMap<[i32; 3], Vec<u32>> = Default::default();
+        for k in 1..knots.len() {
+            let (from, to) = Self::around(knots, k);
+            let (from, to) = (
+                (from / BOX).floor().as_ivec3(),
+                (to / BOX).floor().as_ivec3(),
+            );
+            for x in from.x..=to.x {
+                for y in from.y..=to.y {
+                    for z in from.z..=to.z {
+                        all.entry([x, y, z]).or_default().push(k as u32);
+                    }
+                }
+            }
+        }
+        all
+    }
+
     /// The knots whose passage towards the knot before them comes near a box.
     fn beside(&self, low: DVec3, top: DVec3) -> Vec<u32> {
-        (1..self.knots.len())
-            .filter(|k| {
-                let (a, b) = (self.knots[*k], self.knots[self.knots[*k].from]);
-                let wide = if a.shaft {
-                    a.half.max(b.half).max(b.high) + 3.0
-                } else {
-                    a.half.max(b.half).max(a.high).max(b.high) + 3.0
-                };
-                let (from, to) = (a.at.min(b.at) - wide, a.at.max(b.at) + wide);
-                from.cmple(top).all() && to.cmpge(low).all()
-            })
-            .map(|k| k as u32)
-            .collect()
+        let (from, to) = (
+            (low / BOX).floor().as_ivec3(),
+            (top / BOX).floor().as_ivec3(),
+        );
+        let mut all = Vec::new();
+        for x in from.x..=to.x {
+            for y in from.y..=to.y {
+                for z in from.z..=to.z {
+                    all.extend(self.index.get(&[x, y, z]).into_iter().flatten().copied());
+                }
+            }
+        }
+        if from != to {
+            all.sort_unstable();
+            all.dedup();
+        }
+        all.retain(|k| {
+            let (from, to) = Self::around(&self.knots, *k as usize);
+            from.cmple(top).all() && to.cmpge(low).all()
+        });
+        all
     }
 
     /// The air at a place, by its measures from the mouth.
@@ -234,6 +280,7 @@ impl Cave {
             way: f64::MAX,
             half: 0.0,
             high: 0.0,
+            flow: 0.0,
         };
         let mut best = nothing;
         let mut free = f64::MIN;
@@ -257,6 +304,7 @@ impl Cave {
                     way: hall.way + off.x.hypot(off.y) * 0.3,
                     half: hall.half,
                     high: hall.high,
+                    flow: hall.flow,
                 };
                 over = floor;
             }
@@ -293,6 +341,7 @@ impl Cave {
                         way: a.way + (b.way - a.way) * t,
                         half,
                         high: (a.at.z - b.at.z).min(40.0),
+                        flow: b.flow,
                     };
                     over = p.z - b.at.z;
                 }
@@ -327,6 +376,7 @@ impl Cave {
                     way: a.way + (b.way - a.way) * t,
                     half,
                     high,
+                    flow: b.flow,
                 };
                 over = off.z;
             }
@@ -400,6 +450,14 @@ impl Cave {
     pub fn fades(&self, way: f64) -> f64 {
         let wide = (self.bore / 2.2).clamp(0.15, 1.5);
         smooth(6.0 * wide, 34.0 * wide, way)
+    }
+
+    /// How far a place is under the spell of the deep, from 0 to 1. The owner:
+    /// "the deeper into the earth you go the more magical it gets, though
+    /// other worldly laws like physics and erosion continue to apply
+    /// naturally". It shines and grows; nothing else is let off anything.
+    pub fn wonder(&self, p: DVec3) -> f64 {
+        smooth(70.0, 900.0, -p.z)
     }
 
     /// The floor under someone whose feet are at a place: how many metres
@@ -593,6 +651,11 @@ impl Planet {
         self.walls().keep_cave(id, found)
     }
 
+    /// The cave of a square, found anew: for tools that time it.
+    pub fn dig_again(&self, id: PatchId) -> Option<Cave> {
+        self.find_cave(id)
+    }
+
     fn find_cave(&self, id: PatchId) -> Option<Cave> {
         let seed = derive(
             self.seed,
@@ -736,7 +799,6 @@ impl Planet {
         let hard = self.beds(up, 4.0).at(here.value - 8.0).hard;
         let soft = libm::exp(-1.6 * (hard - 0.6)).clamp(0.5, 1.7);
         let eats = match cause {
-            Cause::Water => 0.45 + 0.9 * f64::from(climate.rain),
             Cause::Frost => 0.8,
             _ => 1.0,
         };
@@ -746,11 +808,32 @@ impl Planet {
             _ => libm::exp(lot.between(-1.9, 0.75)),
         };
         let soft = if cause == Cause::Lava { 1.0 } else { soft };
-        let eaten = (eats * soft * lasted).clamp(0.10, 2.4);
+        let eaten = match cause {
+            Cause::Water => crate::erosion::eaten_by_seeping(f64::from(climate.rain), hard, lasted),
+            _ => eats * soft * lasted,
+        }
+        .clamp(0.10, 2.4);
         let (half, high) = (half * light * eaten, high * light * eaten);
         let steps = ((steps as f64 * eaten.sqrt().clamp(0.35, 1.2)) as usize).max(5);
         let forks = if eaten < 0.4 { forks.min(1) } else { forks };
-        let cell = (0.42 * half).clamp(0.16, 0.8);
+        // Where lime stands high over the water in the ground, the stream that
+        // made it did not stop here: it found its way down.
+        let table = -self
+            .sands()
+            .and_then(|s| s.down(up))
+            .unwrap_or(0.0)
+            .min(here.value)
+            .max(0.0);
+        let deep_one = matches!(cause, Cause::Water | Cause::Below)
+            && half > 1.0
+            && table < -70.0
+            && lot.next() < 0.75;
+        // (What is that large is made of coarser cells, or it would be endless.)
+        let cell = if deep_one {
+            0.8
+        } else {
+            (0.42 * half).clamp(0.16, 0.8)
+        };
         // How long it took, how hard the air draws through it and how much
         // the warmth outside swings from day to night and over the year.
         // (The climate as it is on the whole: `Planet` knows no weather.)
@@ -892,18 +975,6 @@ impl Planet {
                 }
             }
         }
-        // Where lime stands high over the water in the ground, the stream that
-        // made it did not stop here: it found its way down.
-        let table = -self
-            .sands()
-            .and_then(|s| s.down(up))
-            .unwrap_or(0.0)
-            .min(here.value)
-            .max(0.0);
-        let deep_one = matches!(cause, Cause::Water | Cause::Below)
-            && half > 0.9
-            && table < -70.0
-            && lot.next() < 0.75;
         let halls_made = if deep_one {
             let ground = |p: DVec3| ground(p);
             crate::delve::delve(
@@ -1027,7 +1098,7 @@ impl Planet {
             );
             fill(&mut tiles, from, to);
         }
-        tiles.truncate(20 * NAMES);
+        tiles.truncate(80 * NAMES);
         let mut low = DVec3::splat(f64::MAX);
         let mut top = DVec3::splat(f64::MIN);
         for k in &knots {
@@ -1043,6 +1114,7 @@ impl Planet {
         // Whoever stands over it is near it as well.
         top.z += 60.0;
         Some(Cave {
+            index: Cave::indexed(&knots),
             id,
             cause,
             origin,

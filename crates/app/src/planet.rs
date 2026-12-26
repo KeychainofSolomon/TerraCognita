@@ -72,6 +72,8 @@ pub struct PlanetWorld {
     /// What of each patch has bark to touch, with its middle and how far it
     /// all reaches.
     trunks: HashMap<PatchId, (DVec3, f64, Vec<Standing>)>,
+    /// Whether the eye is so deep that no ground is drawn.
+    hides_ground: bool,
     /// Parts left out while the benchmark measures what each costs.
     pub skip: tc_render::Skip,
     air: tc_render::AirView,
@@ -419,6 +421,9 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
 /// (`--almanac`) makes its sky from the same.
 pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
 
+/// Metres of rock over one from which on the world above is let go.
+const LEAVES: f64 = 70.0;
+
 /// Where in a cave to go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InCave {
@@ -429,6 +434,14 @@ pub enum InCave {
     Writing,
     /// In a hall where fungi grow.
     Grown,
+    /// On the shore of its greatest lake.
+    Lake,
+    /// At the foot of its highest fall.
+    Fall,
+    /// In a certain hall of it.
+    Room(usize),
+    /// The so-and-so-largest of its dry rooms far down.
+    Dry(usize),
 }
 
 impl PlanetWorld {
@@ -513,6 +526,7 @@ impl PlanetWorld {
             shading: Default::default(),
             lamps: HashMap::new(),
             trunks: HashMap::new(),
+            hides_ground: false,
             skip: Default::default(),
             air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
             look: 0,
@@ -986,6 +1000,7 @@ impl PlanetWorld {
                 self.lamps.insert(p.id, lamps);
             }
         }
+        self.hides_ground = self.under_the_ground(camera) > LEAVES;
         self.plan = self.streamer.plan(self.over_the_floor(camera), now);
         for id in &self.plan.forget {
             self.lamps.remove(id);
@@ -1323,6 +1338,7 @@ impl PlanetWorld {
             shading: self.shading,
             lights: self.lights(camera),
             dark: self.darkness(camera) as f32,
+            deep: self.wonder(camera) as f32,
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
@@ -1581,6 +1597,8 @@ impl PlanetWorld {
                 roof,
                 shut: cave.fades(air.way),
                 over_mouth: p.z,
+                // (Where none runs, some of the cool still comes over.)
+                washed: cave.washed(air.flow),
             })
         });
         let spot = Spot {
@@ -1734,6 +1752,10 @@ impl PlanetWorld {
                                         || !tc_worldgen::scratches::sites(c).is_empty()
                                 })
                                 .filter(|c| {
+                                    !matches!(spot, InCave::Lake | InCave::Fall)
+                                        || c.halls.iter().any(|h| h.lake > 0.0)
+                                })
+                                .filter(|c| {
                                     let hall = c.heart();
                                     spot != InCave::Grown
                                         || hall.high > 5.0
@@ -1751,6 +1773,17 @@ impl PlanetWorld {
             found.extend(parts.into_iter().flatten());
         }
         let cave = found.get(over)?.clone();
+        self.stand_in(&cave, spot, up)
+    }
+
+    /// Someone who stands in a cave, at a sort of place.
+    pub fn stand_in(
+        &self,
+        cave: &std::sync::Arc<tc_worldgen::caves::Cave>,
+        spot: InCave,
+        up: DVec3,
+    ) -> Option<(Camera, String)> {
+        let radius = self.planet.radius;
         let (stand, to) = match spot {
             InCave::Mouth => {
                 let mut stand = DVec3::new(2.0, -13.0, 0.0);
@@ -1766,6 +1799,55 @@ impl PlanetWorld {
                 let mut stand = hall.at + way * 0.72 * hall.half;
                 stand.z = hall.at.z;
                 (stand, hall.at - way * 0.5 * hall.half)
+            }
+            InCave::Lake => {
+                let hall = cave
+                    .halls
+                    .iter()
+                    .filter(|h| h.lake > 0.0)
+                    .max_by(|a, b| a.half.total_cmp(&b.half))?;
+                // Where on its shore one stands the freest.
+                let on = |k: u32| {
+                    let a = f64::from(k) * 0.3927;
+                    hall.at
+                        + DVec3::new(a.cos(), a.sin(), 0.0) * 0.86 * hall.half
+                        + DVec3::Z * 0.07 * hall.high
+                };
+                let best = (0..16u32).max_by(|a, b| {
+                    let free = |k: u32| cave.air(on(k) + DVec3::Z * 2.0).free;
+                    free(*a).total_cmp(&free(*b))
+                })?;
+                (on(best), hall.at + DVec3::Z * 0.16 * hall.high)
+            }
+            InCave::Dry(nth) => {
+                let mut dry: Vec<usize> = (0..cave.halls.len())
+                    .filter(|k| cave.halls[*k].lake <= 0.0 && cave.halls[*k].at.z < -400.0)
+                    .collect();
+                dry.sort_by(|a, b| cave.halls[*b].half.total_cmp(&cave.halls[*a].half));
+                return self.stand_in(cave, InCave::Room(*dry.get(nth)?), up);
+            }
+            InCave::Room(which) => {
+                let hall = cave.halls.get(which)?;
+                let way = DVec3::X;
+                (
+                    hall.at + way * 0.62 * hall.half + DVec3::Z * 0.03 * hall.high,
+                    hall.at - way * 0.4 * hall.half + DVec3::Z * 0.12 * hall.high,
+                )
+            }
+            InCave::Fall => {
+                let foot = (1..cave.knots.len())
+                    .filter(|k| cave.knots[*k].shaft && cave.knots[*k].flow > 0.0)
+                    .filter(|k| cave.knots[*k].bed > 0.0 && cave.knots[*k].half > 2.5)
+                    .max_by(|a, b| {
+                        let high =
+                            |k: usize| cave.knots[cave.knots[k].from].at.z - cave.knots[k].at.z;
+                        high(*a).total_cmp(&high(*b))
+                    })?;
+                let k = cave.knots[foot];
+                (
+                    k.at - DVec3::X * 0.72 * k.half + DVec3::Z * 0.4,
+                    k.at + DVec3::X * 0.3 * k.half + DVec3::Z * 0.7 * k.half,
+                )
             }
             InCave::Passage | InCave::Hall => {
                 let end = match spot {
@@ -1787,7 +1869,7 @@ impl PlanetWorld {
                 (from.at, to.at + DVec3::Z * 0.12 * to.high)
             }
             InCave::Writing => {
-                let sites = tc_worldgen::scratches::sites(&cave);
+                let sites = tc_worldgen::scratches::sites(cave);
                 let site = sites.first()?.0;
                 let mut stand = site.middle - site.into * 2.0;
                 stand.z -= 1.45;
@@ -2281,10 +2363,23 @@ impl PlanetWorld {
         self.waves.typical_height(self.wind)
     }
 
+    /// Metres of rock over someone in a cave; nought in the open.
+    pub fn under_the_ground(&self, pos: WorldPos) -> f64 {
+        if self.darkness(pos) < 0.99 {
+            return 0.0;
+        }
+        // (Asked of the world and not of the ground that is loaded: that goes.)
+        let up = pos.0.normalize();
+        (self.planet.height(up, 60.0).value - (pos.0.length() - self.planet.radius)).max(0.0)
+    }
+
     pub fn draw_list(&self) -> Vec<DrawPatch> {
+        // (Nobody sees the ground from deep under it.)
+        let hidden = self.hides_ground;
         self.plan
             .draw
             .iter()
+            .filter(move |_| !hidden)
             .filter_map(|s| {
                 let slot = *self.slots.get(&s.id)?;
                 // Whole faces have no parent to blend into.
@@ -2331,9 +2426,6 @@ impl PlanetWorld {
         PatchId::spacing(self.settings.max_level, PATCH_CELLS) * self.planet.radius
     }
 
-    /// Which way is up at a position, and how high it is above the ground.
-    ///
-    /// This is the true ground, whatever detail happens to be on screen.
     /// The bark nearest to a place within so many metres, of all that stands
     /// about, bent as the wind bends it now; and whose it is. For whoever
     /// leans, perches or climbs: see `tc_worldgen::trunks`.
@@ -2358,6 +2450,9 @@ impl PlanetWorld {
             .min_by(|a, b| a.1.away.total_cmp(&b.1.away))
     }
 
+    /// Which way is up at a position, and how high it is above the ground.
+    ///
+    /// This is the true ground, whatever detail happens to be on screen.
     pub fn place(&self, pos: WorldPos) -> Place {
         let up = pos.0.normalize();
         // Among rock with an inside it matters how high one is: the floor is
@@ -2465,6 +2560,14 @@ impl PlanetWorld {
         }
     }
 
+    /// How far someone is under the spell of the deep: from 0 to 1.
+    pub fn wonder(&self, pos: WorldPos) -> f64 {
+        self.cliffs
+            .cave(pos.0)
+            .filter(|_| self.darkness(pos) > 0.0)
+            .map_or(0.0, |cave| cave.wonder(cave.local(pos.0)))
+    }
+
     /// How dark it is around someone: 1 deep in a cave, 0 under the sky.
     pub fn darkness(&self, pos: WorldPos) -> f64 {
         let Some(cave) = self.cliffs.cave(pos.0) else {
@@ -2496,7 +2599,18 @@ impl PlanetWorld {
     /// For choosing how fine the ground must be: under water one is as near
     /// to the floor as one would be to land, though the patches count from
     /// the surface.
+    ///
+    /// And whoever goes down into a deep cave leaves the world above: the
+    /// further down, the less of it is asked for, as if one rose from it. The
+    /// owner: the caves "start to act as a loading screen for that world,
+    /// while loading out the world above". On the way up it comes back by the
+    /// same measure, before one is there.
     fn over_the_floor(&self, pos: WorldPos) -> WorldPos {
+        let under = self.under_the_ground(pos);
+        if under > LEAVES {
+            let share = ((under - LEAVES) / 300.0).min(1.0);
+            return pos.offset(pos.0.normalize() * (under + 60_000.0 * share * share));
+        }
         let here = self.place(pos);
         if here.height >= 0.0 {
             return pos;

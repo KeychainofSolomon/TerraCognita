@@ -1400,6 +1400,87 @@ fn nearby(distance: f32) -> f32 {
     return 1.0 - smoothstep(2.0e4, 1.0e5, distance);
 }
 
+// ---- The deep. See docs/research/deep-caves.md, section 5.
+
+// The hue of the light down there: teal, blue and violet, each over some
+// hundred metres. By measure from the owner's pictures most of it is blue.
+fn deep_hue(at: vec3f) -> vec3f {
+    let where_to = ground_blotches(at, 0.0075) * 0.8 + ground_blotches(at + 57.0, 0.021) * 0.2;
+    let cool = mix(vec3f(0.028, 0.290, 0.265), vec3f(0.040, 0.125, 0.340), smoothstep(0.36, 0.52, where_to));
+    return mix(cool, vec3f(0.165, 0.060, 0.330), smoothstep(0.56, 0.70, where_to));
+}
+
+// The haze in a direction, `at` metres off. It gathers low over water and
+// floors and far off, and thins out under the roof: so things near by stand
+// dark before a light that comes from behind them.
+fn deep_air(at: vec3f, deep: f32) -> vec3f {
+    let up = normalize(-g.center.xyz);
+    let lift = dot(at, up) / max(length(at), 0.01);
+    let band = exp(-pow((lift - 0.05) / 0.30, 2.0));
+    let drift = 0.65 + 0.7 * ground_blotches(at - up * 0.6 * dot(at, up), 0.021);
+    return deep_hue(at) * deep * (0.05 + 0.75 * band * drift);
+}
+
+// Farther off all goes into the haze.
+fn deep_haze(color: vec3f, at: vec3f, distance: f32, deep: f32) -> vec3f {
+    let thick = 1.0 - exp(-pow(max(distance - 8.0, 0.0) / mix(500.0, 95.0, deep), 1.4));
+    return mix(color, deep_air(at, deep), thick * smoothstep(0.02, 0.35, deep));
+}
+
+// Water in a cave: lakes, streams and falls (`cavewater.rs`).
+fn cave_water(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, small: vec3f, open: SeaLight) -> vec3f {
+    let deep = in.climate.z;
+    let dark = clamp(in.sees.y - 2.0, 0.0, 1.0);
+    let runs = in.river.yzw;
+    let fast = length(runs);
+    let pixel = distance * g.misc.y / sqrt(max(abs(dot(real, to_eye)), 0.04));
+    let hue = deep_hue(in.still);
+    let around = small + (open.sun * 0.10 + open.base * 0.35) * (1.0 - dark) + hue * deep * 0.16;
+    let steep = smoothstep(0.35, 0.8, 1.0 - abs(dot(real, up)));
+    if (steep > 0.5) {
+        // It hangs in threads a few centimetres wide and metres long; the
+        // faster it is, the more it has torn.
+        let high = dot(in.still, up) + 7.0 * g.ticks.x;
+        // (One measure for all of it: else it would shear as time goes on.)
+        let drawn = 0.30;
+        let sway = 0.05 * sin(high * 0.9 + in.river.x * 3.0);
+        let threads = blotches(vec3f((in.river.x + sway) * 26.0, high * drawn, 3.0));
+        let tufts = blotches(vec3f(in.river.x * 7.0, high * drawn * 2.2, 11.0));
+        let body = threads * 0.62 + tufts * 0.38;
+        if (body < 0.36 + 0.16 * smoothstep(2.0, 18.0, fast)) {
+            discard;
+        }
+        let light = min(FOAM * around * 0.9, vec3f(0.42, 0.50, 0.58)) + mix(hue, vec3f(0.16, 0.34, 0.50), 0.5) * deep * 1.1;
+        return light * mix(0.45, 1.25, smoothstep(0.4, 0.75, body));
+    }
+    let dab = dab_at(in.still, up, up, 0.0, pixel);
+    let turn = 5.0;
+    let clock = g.ticks.x / turn;
+    let one = fract(clock);
+    let two = fract(clock + 0.5);
+    let share = abs(one * 2.0 - 1.0);
+    let a = dab.at - runs * ((one - 0.5) * turn) + vec3f(17.3, 4.1, 9.7) * floor(clock);
+    let b = dab.at - runs * ((two - 0.5) * turn) + vec3f(5.9, 23.7, 12.1) * floor(clock + 0.5);
+    let wave = mix(ripples(a, up, pixel, 1.0), ripples(b, up, pixel, 1.0), share) * (0.20 + 0.7 * smoothstep(0.1, 1.6, fast));
+    let n = normalize(up - wave * 0.6);
+    // Down through it and back: what lies shallow shows its stones.
+    let through = exp(-in.river.x * vec3f(1.1, 0.42, 0.34));
+    let bed = vec3f(0.125, 0.108, 0.080) * (0.6 + 0.8 * ground_blotches(dab.at, 1.6));
+    var color = around * mix(vec3f(0.010, 0.026, 0.034), bed, through);
+    // It shines by itself where it is deep.
+    let pools = smoothstep(0.46, 0.72, ground_blotches(dab.at + wave * 3.0, 0.045));
+    let shine = (1.0 - through.g) * deep * (0.05 + 0.75 * pools) * (0.6 + 0.8 * ground_blotches(dab.at + wave * 2.0, 0.6));
+    color += mix(hue, vec3f(0.02, 0.36, 0.46), 0.6) * shine;
+    // The haze over it lies on it, and lamps glitter.
+    let mirrored = pow(1.0 - clamp(dot(n, to_eye), 0.0, 1.0), 4.0);
+    let off = reflect(-to_eye, n);
+    color = mix(color, deep_air(off * 90.0, deep) + small * 0.10, clamp(0.03 + 0.9 * mirrored, 0.0, 0.92));
+    color += small * pow(max(dot(n, to_eye), 0.0), 60.0) * 0.5;
+    let web = mix(lace(a, pixel), lace(b, pixel), share);
+    color = mix(color, FOAM * around, smoothstep(1.6, 4.0, fast) * smoothstep(0.4, 0.8, web) * 0.7);
+    return color;
+}
+
 // The wall, floor or roof of a cave: bare rock on all sides, silt where it
 // is level, ice where it never thaws. `open`: the light outside its mouth.
 fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight, small: vec3f, sky: SeaLight) -> vec3f {
@@ -1430,12 +1511,23 @@ fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f3
     let sun = light.sun * max(dot(real, g.sun.xyz), 0.0) + light.moon * max(dot(real, g.moon.xyz), 0.0);
     // By day some light finds its way in from the mouth, off floor and walls.
     let strays = sky.sun * 0.10 + sky.base * 0.35;
-    let lamps = (sun + light.base * in.sees.x) * (1.0 - dark) + strays * in.sees.x + small;
+    // Down where the deep begins to shine its light comes from all round, most
+    // from below and from the open.
+    let deep = in.climate.z;
+    let hue = deep_hue(in.still);
+    let glow = hue * deep * (0.55 + 0.45 * dot(real, to_eye)) * (0.10 + 0.30 * smoothstep(0.4, 0.7, ground_blotches(given.still, 0.05)));
+    let lamps = (sun + light.base * in.sees.x) * (1.0 - dark) + strays * in.sees.x + small + glow;
     var color = rock * lamps;
     // Wet stone throws a lamp's light back.
     if (on_face < 0.05) {
         let wet = smoothstep(0.45, 0.8, damp) * (1.0 - young) + icy;
         color += small * pow(max(dot(real, to_eye), 0.0), 24.0) * 0.05 * wet;
+    }
+    // Threads of light in the rock, where water has seeped along its cracks.
+    if (deep > 0.15) {
+        let crack = abs(ground_blotches(in.still + 31.0, 0.33) - 0.5) + 0.35 * abs(ground_blotches(in.still, 1.3) - 0.5);
+        let lit = (1.0 - smoothstep(0.010, 0.050, crack)) * smoothstep(0.50, 0.68, ground_blotches(in.still - 7.0, 0.06));
+        color += hue * 2.2 * lit * deep * deep;
     }
     return color;
 }
@@ -1492,7 +1584,12 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
     let river_over = in.height + in.river.x - shore;
     if (in.sees.y > 1.5) {
         let dark = clamp(in.sees.y - 2.0, 0.0, 1.0);
-        color = cave_color(in, up, real, to_eye, distance, light, small, open);
+        if (in.river.x > 0.0) {
+            color = cave_water(in, up, real, to_eye, distance, small, open);
+        } else {
+            color = cave_color(in, up, real, to_eye, distance, light, small, open);
+        }
+        color = deep_haze(color, in.still, distance, in.climate.z);
         return vec4f(mix(through_air(color, up, to_eye, distance, in.height), color, dark), keep_far(distance));
     } else if (in.river.x > 0.0 && river_over > 0.0) {
         color = river_color(in, up, real, to_eye, distance, light);
@@ -2046,7 +2143,12 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             let stained = akin(mix(vec3f(grey), own, 0.45) * 0.42, floor_tone, 0.45);
             c = mix(stained, own * 0.78, clear) * (0.82 + 0.36 * blotches(in.own * in.tall * 3.0 + in.hues.w * 40.0));
         }
-        if (open || in.part >= 6.5) {
+        if (crystal && in.dark > 0.01) {
+            // In caves it is gypsum or its like, that no rain has clouded:
+            // pale, milky in its foot, with a few veils in it.
+            let veils = blotches(in.own * in.tall * vec3f(2.0, 0.7, 2.0) + in.hues.w * 40.0);
+            c = in.tint * mix(vec3f(0.17, 0.155, 0.13), vec3f(0.33, 0.36, 0.38), smoothstep(0.0, 0.45, in.own.y)) * (0.62 + 0.7 * veils);
+        } else if (open || in.part >= 6.5) {
             c = floor_tone * in.tint;
         }
         if (in.part >= 4.5 && in.part < 6.5) {
@@ -2139,6 +2241,19 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         let dark = 1.0 - smoothstep(-0.05, 0.30, dot(up, sun)) * 0.9;
         color += l.glow.rgb * dark * mix(0.16, 1.0, 1.0 - smoothstep(-0.6, 0.3, dot(n, up)));
     }
+    if (in.dark > 0.01) {
+        // What stands in the haze of the deep goes into it as the rock does.
+        let deep = g.drifts[1].w;
+        color += c * deep_hue(in.rel) * deep * 0.45;
+        if (in.part >= 2.0 && in.part < 2.5) {
+            // Clear stone: the light of the haze behind it comes through,
+            // bent, and most by its edges and its thin end.
+            let bent = normalize(-to_eye - n * 0.45);
+            let rim = 0.25 + 0.75 * pow(1.0 - max(dot(n, to_eye), 0.0), 2.0);
+            color += deep_air(bent * 110.0, deep) * (0.6 + 1.4 * c) * rim * (0.35 + 0.65 * in.own.y);
+        }
+        color = deep_haze(color, in.rel, distance, deep);
+    }
     return vec4f(mix(through_air(color, up, to_eye, distance, height), color, in.dark), keep_far(distance));
 }
 
@@ -2173,6 +2288,10 @@ fn stars(dir: vec3f, pixel: f32) -> vec3f {
 fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let c = g.center.xyz;
     let sharp = normalize(in.dir);
+    if (g.drifts[1].w > 0.0) {
+        // Deep down there is no sky: what is too far to be seen is haze.
+        return vec4f(deep_air(sharp * 160.0, g.drifts[1].w), 0.0);
+    }
     let pixel = fwidth(in.dir.x) + fwidth(in.dir.y);
     // Of the same squares as the land. Not from orbit, where there is no dome.
     let dome = sky_dab(sharp, normalize(-c));

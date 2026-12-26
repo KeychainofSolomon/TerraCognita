@@ -38,6 +38,10 @@ fall,shore,lake,creek` takes each of those; `--number 3` takes another one. For 
 `crescents`, `longdunes`, `stars`, `hulls`, `stones`; with `-high` behind it
 from far above. Caves: `cave-lime`, `cave-gypsum`, `cave-tube`, `cave-quartz`,
 `cave-frost`, and behind it `-in`, `-hall` or `-wall` (one with writing).
+Deep ones: `cave-any-lake`, `cave-any-fall`, `cave-any-dry0` (the largest dry
+room far down), with `TC_CAVE=x,y,z` for which cave; the example `delve` finds
+them, draws their cuts and tells where they are; `tiles` times them. In the
+game: **Cave monitor** (`TC_CAVES=1`).
 
 ## Pictures of the world: `dev look`
 

@@ -600,6 +600,8 @@ impl Planet {
             };
             if inside > 0.5 {
                 point.climate = rock;
+                // How deep in the world, and so how strange (`Cave::wonder`).
+                point.climate[2] = cave.wonder(p) as f32;
             }
             let way = if here.way == f64::MAX { 99.0 } else { here.way };
             let dark = cave.fades(way);
@@ -627,6 +629,20 @@ impl Planet {
         crate::scratches::carve(cave, tile, center, &mut points, &mut triangles);
         let mut things = crate::hollows::furnish(self, cave, center, &points, tile);
         crate::laws::settle(&mut things, self.pull());
+        if let Some(like) = points.first().copied() {
+            crate::cavewater::pour(
+                cave,
+                tile,
+                self.pull(),
+                center,
+                SurfacePoint {
+                    climate: rock,
+                    ..like
+                },
+                &mut points,
+                &mut triangles,
+            );
+        }
         Hewn {
             wall: wall.clone(),
             block,
