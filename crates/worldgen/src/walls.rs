@@ -599,6 +599,7 @@ impl Planet {
                         climate,
                         river: [crate::patch::DRY, 0.0, 0.0, 0.0],
                         mud: 0.0,
+                        blown: 0.0,
                     });
                 }
             }

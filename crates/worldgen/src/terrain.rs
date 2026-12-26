@@ -49,6 +49,8 @@ pub struct Planet {
     /// The rivers of this world; laid when ground is first asked for, and
     /// shared by every copy of this world with the same sea.
     rivers: Arc<std::sync::OnceLock<crate::rivers::Rivers>>,
+    /// What the wind has done on dry land; worked out after the rivers.
+    sands: Arc<std::sync::OnceLock<crate::sands::Sands>>,
     /// The pieces of cliff that time has worked on, as far as they were
     /// asked for; shared by every copy of this world.
     walls: Arc<crate::walls::Walls>,
@@ -149,6 +151,7 @@ impl Planet {
             fallen: Arc::default(),
             gate: Arc::default(),
             rivers: Arc::default(),
+            sands: Arc::default(),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
@@ -184,6 +187,7 @@ impl Planet {
             fallen: Arc::default(),
             gate: Arc::default(),
             rivers: Arc::default(),
+            sands: Arc::default(),
             walls: Arc::default(),
         }
     }
@@ -376,6 +380,7 @@ impl Planet {
             sea,
             // Another sea, other shores: its rivers end elsewhere.
             rivers: Arc::default(),
+            sands: Arc::default(),
             ..self.clone()
         }
     }
@@ -455,7 +460,85 @@ impl Planet {
         direction: DVec3,
         spacing: f64,
     ) -> (Field, Option<crate::rivers::Water>) {
-        self.built(direction, spacing, self.rivers(), self.years())
+        let (made, water, _) = self.made_water_and_sand(direction, spacing);
+        (made, water)
+    }
+
+    /// The same, and how much of the ground there is blown sand: from 1
+    /// where all is sand to -1 where the wind has left only stones.
+    fn made_water_and_sand(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+    ) -> (Field, Option<crate::rivers::Water>, f64) {
+        let (made, water) = self.built(direction, spacing, self.rivers(), self.years());
+        let Some(sands) = self.sands() else {
+            return (made, water, 0.0);
+        };
+        if made.value < 1.0 {
+            return (made, water, 0.0);
+        }
+        if !sands.near(direction) {
+            return (made, water, 0.0);
+        }
+        // Sand lies on the country at large, and goes over its small steps:
+        // so it is laid on the ground without what is less than a kilometre
+        // or so, as far as it is deep enough to fill it.
+        const COUNTRY: f64 = 1300.0;
+        let broad = if spacing < COUNTRY {
+            self.built(direction, COUNTRY, self.rivers(), 0.0).0
+        } else {
+            made
+        };
+        let steep = broad.slope.length() / self.radius;
+        let (lies, blown, deep) = sands.at(direction, spacing, steep);
+        if blown == 0.0 {
+            return (made, water, 0.0);
+        }
+        // Rivers and lakes keep themselves clear of it, and the sea's edge.
+        let open = |from: f64, to: f64, x: f64| {
+            let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let over = water.map_or(f64::MAX, |w| -w.deep);
+        let kept = open(1.5, 9.0, over) * open(1.0, 6.0, made.value);
+        let foot = if broad.value > made.value + 1.1 * deep {
+            made + 1.1 * deep
+        } else {
+            broad
+        };
+        let top = foot + lies;
+        // What stands out of the sand is rock, with its foot drifted up. A
+        // thin veil of sand goes over every step as it is.
+        // (With how the share itself changes over the ground, or the slope
+        // would be another than the height has.)
+        let over = top + made * -1.0;
+        let share = over.smoothstep(-1.5, 2.5);
+        let on = over * share;
+        let share = share.value;
+        let fills = open(0.15, 1.2, deep);
+        let laid = lies + (on + lies * -1.0) * fills;
+        let ground = made + laid * kept;
+        // (The rock is swept bare.)
+        let shown = 1.0 - fills * (1.0 - share);
+        let blown = kept * (blown * shown - 0.8 * blown.max(0.0) * (1.0 - shown));
+        let water = water.map(|w| crate::rivers::Water {
+            deep: if w.deep > 0.0 {
+                w.deep
+            } else {
+                w.deep - (ground.value - made.value)
+            },
+            ..w
+        });
+        (ground, water, blown)
+    }
+
+    /// What the wind has done on this world. A moon has none.
+    pub fn sands(&self) -> Option<&crate::sands::Sands> {
+        matches!(self.land, Land::Plates(_)).then(|| {
+            self.sands
+                .get_or_init(|| crate::sands::Sands::new(self, self.rivers()))
+        })
     }
 
     /// The rivers of this world. A moon has none. Laying them takes some
@@ -473,7 +556,18 @@ impl Planet {
         direction: DVec3,
         spacing: f64,
     ) -> (Field, Option<crate::rivers::Water>) {
-        let (made, water) = self.made_and_water(direction, spacing);
+        let (ground, water, _) = self.ground_water_and_sand(direction, spacing);
+        (ground, water)
+    }
+
+    /// The same, and how much of the ground is blown sand: from 1 where all
+    /// is sand to -1 where the wind has left only stones.
+    pub fn ground_water_and_sand(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+    ) -> (Field, Option<crate::rivers::Water>, f64) {
+        let (made, water, blown) = self.made_water_and_sand(direction, spacing);
         // Everything that `height` lays on that, and in the same order.
         let ground = self.gate().level(
             direction,
@@ -489,7 +583,7 @@ impl Planet {
             deep: w.deep - (ground.value - made.value),
             ..w
         });
-        (ground, water)
+        (ground, water, blown)
     }
 
     /// How high the ground is with the great rivers cut into it, but not the
@@ -923,7 +1017,14 @@ mod tests {
                 // the valley's own width changes along it: a metre or two
                 // in a hundred at the most.
                 let valley = planet.rivers().is_some_and(|r| r.reach(d, 1000.0));
-                let loose = if valley { 0.02 * planet.radius } else { 0.0 };
+                // Nor, on sand, how its depth changes over kilometres: a
+                // twentieth of a degree.
+                let sandy = planet.sands().is_some_and(|s| s.near(d));
+                let loose = match () {
+                    () if valley => 0.02 * planet.radius,
+                    () if sandy => 0.002 * planet.radius,
+                    () => 0.0,
+                };
                 assert!(
                     error < 1e-3 * h.slope.length() + 50.0 + loose,
                     "{d}: {} {measured}",

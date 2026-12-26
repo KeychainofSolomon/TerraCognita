@@ -43,6 +43,8 @@ pub enum Subsystem {
     Gates = 17,
     /// Where rivers wind.
     Rivers = 18,
+    /// What the wind lays down and takes.
+    Sands = 19,
 }
 
 /// The seed for one part of one world.

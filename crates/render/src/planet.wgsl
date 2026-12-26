@@ -90,6 +90,7 @@ struct Ground {
     @location(6) climate: vec4f,       // warmth at sea level (0 to 1 for -30 to 40 degrees), rain, strangeness, crystal
     @location(7) climate_more: vec4f,  // pocket and kind; how much the ground is a volcano's rock, and how fresh
     @location(8) rock: vec4f,          // the silica of a volcano's rock (0 for 45 parts in a hundred, 1 for 75); how hot lava is there; how much the old floor shows in place of layers; how much the rock is a sea floor's
+    @location(13) blown: f32,          // 1: all blown sand; -1: only stones left by the wind
     @location(11) mud: f32,            // how much silt that water carries, 0 to 1
     @location(10) river: vec4f,        // metres of river water over the ground (below 0: how far it stands out of it), and which way it runs in m/s
     @location(12) sees: vec2f,         // how much of the sky the place sees, and 1 if that was worked out for it: it lies in a piece of cliff
@@ -145,6 +146,16 @@ fn ground_blotches(rel: vec3f, per_metre: f32) -> f32 {
     let x01 = mix(random3(vec3f(a.xy, b.z)).x, random3(vec3f(b.x, a.y, b.z)).x, u.x);
     let x11 = mix(random3(vec3f(a.x, b.yz)).x, random3(b).x, u.x);
     return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
+}
+
+// How bright ground is where stones of about one size lie side by side; or
+// `under`, where none lies.
+fn one_stone(rel: vec3f, size: f32, few: f32, under: f32) -> f32 {
+    let spot = (g.anchor.xyz + rel) / size;
+    let cell = floor(spot);
+    let r = random3(cell + 40.0 * size);
+    let away = length(spot - cell - 0.5 - (r - 0.5) * 0.35);
+    return mix(under, 0.80 + 0.55 * r.z - 0.5 * away, (1.0 - smoothstep(0.30, 0.40, away)) * step(few, r.y));
 }
 
 // The lacework of foam on water, from 0 to 1.
@@ -220,6 +231,7 @@ fn vs_ground(
     @location(11) beds: f32,
     @location(12) river: vec4f,
     @location(13) mud: f32,
+    @location(14) blown: f32,
 ) -> Ground {
     var out: Ground;
     let own = patch_center + offset;
@@ -246,6 +258,7 @@ fn vs_ground(
     // water. (The surface is what is highest of ground, river and sea.)
     out.river = river;
     out.mud = mud;
+    out.blown = blown;
     let stands = above + max(river.x, 0.0);
     out.rel += up * (max(stands, out.tide) - max(stands, 0.0));
     out.height = above - out.tide;
@@ -1271,6 +1284,38 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         // A wall is looked at from the front, not from above.
         let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
         land = strata(land, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), slope, on_face, in.climate.y);
+        // What the wind has laid down, and what it has left behind.
+        let lies = in.blown + (ground_blotches(in.still, 0.25) - 0.5) * 0.35 * (1.0 - smoothstep(2.0, 10.0, footprint));
+        let drift = smoothstep(0.12, 0.50, lies);
+        if (drift > 0.0) {
+            // Pale where it is young, redder the longer it has lain: rust.
+            let old = blotches(up * 37.0 + 5.0);
+            var dune = mix(vec3f(0.345, 0.262, 0.160), vec3f(0.330, 0.178, 0.095), smoothstep(0.35, 0.75, old));
+            // Ripples a hand apart, across the wind.
+            let wind = normalize(g.breeze.xyz + vec3f(1.0e-4, 0.0, 0.0));
+            let place = dot(g.anchor.xyz + in.still, wind) + (ground_blotches(in.still, 0.5) - 0.5) * 1.1;
+            let ripple = sin(place * 39.27) * (1.0 - smoothstep(0.02, 0.07, on_face)) * (1.0 - smoothstep(0.10, 0.16, slope));
+            dune *= 1.0 + 0.10 * ripple + 0.10 * (ground_blotches(in.still, 0.125) - 0.5);
+            land = mix(land, dune, drift);
+            ground_glow *= 1.0 - drift;
+            pool *= 1.0 - drift;
+        }
+        let stones = smoothstep(0.12, 0.45, -lies);
+        if (stones > 0.0) {
+            // Stones side by side, dark with the varnish of ages, and the
+            // paler earth here and there between.
+            let near = 1.0 - smoothstep(0.05, 0.4, footprint);
+            let pave = ground_blotches(in.still, 4.0) * 0.6 + ground_blotches(in.still, 1.0) * 0.4;
+            var tone = mix(0.92, 0.62 + 0.76 * pave, near);
+            // Near by, stone by stone, in two sizes.
+            let close = 1.0 - smoothstep(0.012, 0.05, footprint);
+            if (close > 0.0) {
+                let over = one_stone(in.still, 0.21, 0.55, one_stone(in.still, 0.075, 0.25, 0.72));
+                tone *= mix(1.0, over, close);
+            }
+            land = mix(land, mix(min(land, vec3f(0.14)) * 0.62, vec3f(0.112, 0.086, 0.064), 0.72 + 0.23 * stones) * tone, stones * 0.96 * (1.0 - 0.7 * smoothstep(0.10, 0.25, slope)));
+            ground_glow *= 1.0 - stones;
+        }
         // Moss on bare rock, by the rule that logs have: where it is damp, on
         // the shaded side and on ledges, and beside fresh water.
         let bare = smoothstep(0.12, 0.30, slope) * nearby(distance);

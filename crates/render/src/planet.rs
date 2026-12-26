@@ -10,7 +10,7 @@ use glam::{DVec3, Mat4, Vec3, Vec4};
 use tc_coords::WorldPos;
 use wgpu::util::DeviceExt;
 
-/// One point of ground, packed into 48 bytes.
+/// One point of ground, packed into 52 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct PatchVertex {
@@ -38,6 +38,8 @@ pub struct PatchVertex {
     river: [u16; 4],
     /// How much silt it carries, from 0 to 1.
     mud: f32,
+    /// From 1, all blown sand, to -1, only stones left by the wind.
+    blown: f32,
 }
 
 /// A point of ground as it is handed over, in metres.
@@ -64,6 +66,8 @@ pub struct GroundPoint {
     pub river: [f32; 4],
     /// How much silt that water carries, from 0 to 1.
     pub mud: f32,
+    /// From 1, all blown sand, to -1, only stones left by the wind.
+    pub blown: f32,
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -93,6 +97,7 @@ impl From<GroundPoint> for PatchVertex {
             ],
             beds: p.climate[10],
             mud: p.mud,
+            blown: p.blown,
             river: p.river.map(|v| half::f16::from_f32(v).to_bits()),
         }
     }
@@ -855,9 +860,10 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
 }
 
 /// How the corners of the ground and of its patches lie in memory.
-const CORNERS_0: [wgpu::VertexAttribute; 11] = wgpu::vertex_attr_array![
+const CORNERS_0: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Float32, 12 => Float16x4, 13 => Float32
+    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Float32, 12 => Float16x4, 13 => Float32,
+    14 => Float32
 ];
 const CORNERS_1: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];

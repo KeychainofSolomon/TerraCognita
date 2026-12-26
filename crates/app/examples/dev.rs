@@ -1001,6 +1001,39 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let out = -(slope - at * at.dot(slope)).normalize();
                 (off(at, out, 38.0), 3.0, at, 3.0)
             }
+            "dunes" | "crescents" | "longdunes" | "stars" | "hulls" | "stones" | "dunes-high"
+            | "crescents-high" | "longdunes-high" | "stars-high" | "hulls-high" => {
+                let sands = planet.sands().expect("a world with wind");
+                let (form, high) = match of.strip_suffix("-high") {
+                    Some(form) => (form, true),
+                    None => (of, false),
+                };
+                let form = match form {
+                    "dunes" => "across",
+                    "longdunes" => "along",
+                    form => form,
+                };
+                let all = sands.places(form);
+                println!("{} places with {form}", all.len());
+                let Some(&(at, metres)) = all.get(all.len() / 5 + number * 7) else {
+                    continue;
+                };
+                println!("{metres:.1} m of sand");
+                // From the highest place about.
+                let (a, b) = (at.any_orthonormal_vector(), at);
+                let mut best = (f64::MIN, at);
+                for k in 0..900 {
+                    let turn = 2.4 * f64::from(k);
+                    let way = a * turn.cos() + b.cross(a) * turn.sin();
+                    let d = off(at, way, 40.0 * f64::from(k).sqrt());
+                    let h = planet.height(d, 4.0).value;
+                    if h > best.0 {
+                        best = (h, d);
+                    }
+                }
+                let to = off(best.1, a, if high { 1500.0 } else { 400.0 });
+                (best.1, if high { 420.0 } else { 3.0 }, to, 0.0)
+            }
             "gypsum" | "quartz" | "frost" | "glade" | "glass" => {
                 let row = tc_worldgen::ground::LAYERS
                     .iter()

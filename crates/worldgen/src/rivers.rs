@@ -26,8 +26,8 @@
 //! ## Wind
 //!
 //! How much water there is hangs on the wind: ranges that stand in its way
-//! take the rain (`drainage.rs`). And in dry country it takes the silt off
-//! the valley's floor and heaps it on the lee side.
+//! take the rain (`drainage.rs`). And in dry country it takes the sand that
+//! rivers lay down and builds dunes of it (`sands.rs`).
 //!
 //! ## Gravity
 //!
@@ -48,7 +48,7 @@
 //! is simulated while one plays.
 
 mod creeks;
-mod handy;
+pub(crate) mod handy;
 mod kept;
 mod lakes;
 
@@ -62,9 +62,8 @@ use crate::gravity::Pull;
 use crate::noise::gradient;
 use crate::seed::{Subsystem, derive};
 use crate::terrain::Planet;
-use crate::weather::{Settings, Weather};
 use glam::DVec3;
-use handy::Handy;
+pub(crate) use handy::Handy;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -266,7 +265,6 @@ pub struct Rivers {
     radius: f64,
     seed: u64,
     pull: Pull,
-    weather: Weather,
     /// What was cut out of the land, what of it was laid down on the way,
     /// and what reached the sea, in cubic kilometres.
     pub moved: [f64; 3],
@@ -329,12 +327,6 @@ impl Rivers {
             radius,
             seed,
             pull: planet.pull(),
-            weather: Weather::new(Settings {
-                seed,
-                // (As in `drainage.rs`.)
-                day: 86_400.0,
-                radius,
-            }),
             moved: [0.0; 3],
             knots: Vec::new(),
             cells: HashMap::new(),
@@ -1180,27 +1172,6 @@ impl Rivers {
                 * (3.0 + 0.6 * curve.2.sqrt()).min(14.0);
             rise.value -= dug;
             let deep = deep + dug;
-            // In dry country the wind takes the silt off the floor and heaps
-            // it in dunes along the lee side, lower the further off.
-            if here.dry > 0.0 && spacing < 60.0 {
-                let wind = self.weather.belt_wind(direction);
-                let blows = wind.normalize_or_zero();
-                let lee = (aside / far.max(1.0)).dot(blows);
-                if lee > 0.0 {
-                    let often = self.radius / 95.0;
-                    let seed = derive(self.seed, Subsystem::Rivers, 1 << 62);
-                    // Long across the wind, short along it.
-                    let across = blows.cross(direction);
-                    let on = direction * often - across * (direction.dot(across) * often * 0.75);
-                    let mut heap = gradient(on, seed);
-                    heap.slope = (heap.slope - across * (heap.slope.dot(across) * 0.75)) * often;
-                    let from = 1.6 * shown + 25.0;
-                    let band = off.smoothstep(from, from + 90.0)
-                        * (off.smoothstep(from + 250.0, from + 1100.0) * -1.0 + 1.0);
-                    let tall = 7.0 * here.dry * lee.min(0.7) * (0.35 + 0.65 * here.mud);
-                    rise = rise + heap.ridge(1.6) * band * (tall * (wind.length() / 8.0).min(1.0));
-                }
-            }
             let floor = stands + rise;
             // A valley is cut as far as these points can show one.
             let broad = 300.0 + 4.0 * size.wide;
@@ -1488,6 +1459,18 @@ impl Rivers {
         let creeks = self.creeks_of(planet, of);
         let c = creeks.iter().max_by(|a, b| a.2.total_cmp(&b.2))?;
         Some((c.at(0.5).normalize(), c.along(0.5).normalize()))
+    }
+
+    /// The sand that rivers bring into dry country: where, and how many
+    /// cubic metres a year, if so much of their water is sand.
+    pub(crate) fn sand_in_dry_country(&self, load: f64) -> impl Iterator<Item = (DVec3, f64)> {
+        self.knots
+            .iter()
+            .filter(|k| k.here.dry > 0.0 && !k.lake)
+            .map(move |k| {
+                let sand = k.flow * YEAR * load * k.here.dry * (0.15 + 0.85 * k.here.laid);
+                (k.at.normalize(), sand)
+            })
     }
 
     /// How many places its rivers are told by, for whoever counts.

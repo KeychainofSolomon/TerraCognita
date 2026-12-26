@@ -66,6 +66,66 @@ fn stone_of(planet: &Planet, at: DVec3) -> Option<usize> {
         .map(|k| k.0)
 }
 
+/// Strews stones where the wind has taken all that was finer.
+pub(crate) fn strew(
+    planet: &Planet,
+    id: PatchId,
+    spacing: f64,
+    center: DVec3,
+    points: &[SurfacePoint],
+    plants: &mut Vec<Plant>,
+) {
+    if spacing > 3.0 || points.iter().all(|p| p.blown > -0.3) {
+        return;
+    }
+    let Some(stone) = stone_of(planet, center.normalize()) else {
+        return;
+    };
+    let n = PATCH_CELLS as usize;
+    let place = |i: usize, j: usize| Vec3::from(points[j * (n + 1) + i].offset);
+    let ways = [place(n, 0) - place(0, 0), place(0, n) - place(0, 0)].map(|s| s / n as f32);
+    let area = ways[0].length() * ways[1].length();
+    let seed = derive(planet.seed, Subsystem::Sands, 0x57e4)
+        ^ (u64::from(id.face as u8) << 60)
+        ^ (u64::from(id.level) << 54)
+        ^ (u64::from(id.x) << 27)
+        ^ u64::from(id.y);
+    let before = plants.len();
+    for k in 0..n * n {
+        let p = &points[k / n * (n + 1) + k % n];
+        let mut dice = mix(mix(seed) ^ k as u64);
+        let mut roll = || {
+            dice = mix(dice);
+            (dice >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let swept = ((-p.blown - 0.3) / 0.5).clamp(0.0, 1.0);
+        // They lie thick here and thin there.
+        let spot = (center + Vec3::from(p.offset).as_dvec3()) / 31.0;
+        let heaps = (0.5 + 1.8 * gradient(spot, planet.seed ^ 91).value as f32).max(0.05);
+        if roll() < (0.045 * swept * heaps * area).min(1.0) {
+            let foot = place(k % n, k / n) + ways[0] * roll() + ways[1] * roll();
+            plants.push(Plant {
+                offset: foot.to_array(),
+                // Many small ones, now and then a boulder.
+                height: 0.10 + 0.30 * roll() + 1.3 * roll().powi(9),
+                turn: roll() * std::f32::consts::TAU,
+                // Broken and cut by blown sand, seldom round.
+                shape: (stone * VARIANTS + usize::from(roll() > 0.15) + usize::from(roll() > 0.6))
+                    .min(stone * VARIANTS + VARIANTS - 1) as u16,
+                row: OPEN_GROUND,
+                warmth: p.climate[0],
+                rain: p.climate[1],
+                tint: roll(),
+                clad: false,
+                far: false,
+            });
+        }
+    }
+    if plants.len() > before {
+        plants.sort_by_key(|p| p.shape);
+    }
+}
+
 /// Puts on a patch what belongs to the fresh water on it.
 pub(crate) fn fill(
     planet: &Planet,

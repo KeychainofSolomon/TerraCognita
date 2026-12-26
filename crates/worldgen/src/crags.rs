@@ -24,6 +24,17 @@ pub(crate) fn clear(
     plants: &mut Vec<Plant>,
 ) {
     let steep = Steep::of(points);
+    // Little takes root in sand that moves, or among stones swept bare.
+    if points.iter().any(|p| p.blown > 0.3 || p.blown < -0.2) {
+        plants.retain(|plant| {
+            let sand = points[steep.nearest(plant.offset)].blown;
+            let lot = (plant.offset[2].to_bits() ^ plant.offset[0].to_bits().rotate_left(5))
+                .wrapping_mul(0x85eb_ca6b)
+                >> 8;
+            let bare = ((sand - 0.3) * 1.6).max((-sand - 0.2) * 1.7).min(0.95);
+            (lot as f32) / ((1u32 << 24) as f32) > bare
+        });
+    }
     if !steep.any {
         return;
     }
@@ -102,6 +113,16 @@ impl Steep {
             up,
             ways: flat.map(|f| f / f.length_squared().max(1.0e-6)),
         }
+    }
+
+    /// The number of the point next to a place.
+    fn nearest(&self, offset: [f32; 3]) -> usize {
+        let n = PATCH_CELLS as usize;
+        let from = Vec3::from(offset) - self.corner;
+        let [i, j] = self
+            .ways
+            .map(|w| (from.dot(w).max(0.0).round() as usize).min(n));
+        j * (n + 1) + i
     }
 
     fn at(&self, offset: [f32; 3]) -> f32 {

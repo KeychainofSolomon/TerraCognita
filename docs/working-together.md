@@ -371,6 +371,14 @@ In `flora.rs` it added, at the end of each list: `Stand::Cliff`,
 `Stand::Stone`, `Build::Drape`, `Build::Stone` and six rows of `KINDS`. They
 are placed by `crags.rs` and `fresh.rs`, never by `flora::stand`.
 
+**Wind and sand, by the same line, 26 December 2026** (`sands.rs`,
+`docs/research/sand.md`). `Planet::ground_water_and_sand` gives the ground,
+fresh water and how much of the ground is blown sand: 1 for all sand, -1 for
+stones that the wind has left. `Planet::height` is with the dunes on. A point
+of ground is now 52 bytes and carries that number as `blown`. **Whoever sets
+something down that lasts** (a building, a gate) asks for it and keeps out of
+deep sand, or lets the sand lie against it.
+
 The owner asked whether another window should take erosion up while the planetary line builds overhangs, arches and the walls they stand in. Yes: it is step 3 of the geology in `docs/game-plan.md`, and nothing else has it.
 
 **Start from `volcanism`, on a new branch `erosion`.** `main` has no rock, no cliffs and no rule for whether ground holds. Read first: `docs/geology.md`, `docs/research/landforms-and-deep-time.md`, `docs/research/ground-that-slides.md`, the head of `rock.rs`, `steady.rs` and `lingers.rs`.

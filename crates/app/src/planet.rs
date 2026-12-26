@@ -864,6 +864,7 @@ impl PlanetWorld {
                         climate: v.climate,
                         river: v.river,
                         mud: v.mud,
+                        blown: v.blown,
                     })
                 })
                 .collect();
@@ -1872,9 +1873,13 @@ impl PlanetWorld {
                 .dot(up)
                 .clamp(0.0, 1.0);
         let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
-        let river = self.planet.ground_and_water(up, self.finest()).1;
+        let (_, river, blown) = self.planet.ground_water_and_sand(up, self.finest());
         let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull())
             .beside_water(river.map_or(-40.0, |w| w.deep as f32));
+        // So is what the wind has made.
+        if let Some(name) = self.planet.sands().and_then(|s| s.name(up, blown)) {
+            return name.into();
+        }
         // Fresh water is a country of its own.
         let falls = self.planet.height(up, self.finest()).slope.length() / self.planet.radius;
         if let Some(name) = river

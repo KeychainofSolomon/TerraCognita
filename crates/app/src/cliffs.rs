@@ -143,6 +143,7 @@ impl Cliffs {
                     climate: v.climate,
                     river: v.river,
                     mud: v.mud,
+                    blown: v.blown,
                 })
             })
             .collect();

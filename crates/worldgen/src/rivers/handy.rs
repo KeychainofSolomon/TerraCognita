@@ -7,7 +7,7 @@ use std::sync::RwLock;
 /// What was worked out, by what it was asked with. Full, it is emptied and
 /// begins anew: what is asked for again is worked out again, and comes out
 /// the same.
-pub(super) struct Handy<K, V> {
+pub(crate) struct Handy<K, V> {
     kept: RwLock<HashMap<K, V>>,
     most: usize,
 }

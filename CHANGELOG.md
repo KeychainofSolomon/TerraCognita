@@ -2,6 +2,41 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Wind and sand (26 December 2026, on `volcanism`)
+
+**Wanted.** "wire river erosion into the geology and wind systems"; "do
+research into how dunes work"; "geometric research too". Until now a desert
+was a colour. (`docs/research/sand.md`; `crates/worldgen/src/sands.rs`.)
+
+**What there is now.**
+
+- A **ledger of sand** for the whole world, once, on cells of 40 km: dry
+  rivers and soft bare rock give it, the year's winds carry it by the third
+  power of their speed, and drop it where they slacken. Nothing is lost: on
+  world 1, 205,000 cubic km were taken up, 198,000 dropped on land and 7,300
+  blown into the sea.
+- **Dunes by cause**: how much sand and how many winds. Single crescents,
+  ridges across the wind, long winding ridges, stars. Each is built from
+  measured proportions, not from noise: breadth, length and horns of a
+  crescent follow from its height, its front is a parabola and lies at 32
+  degrees.
+- **What is left behind**: stones side by side and strewn boulders; and in
+  soft rock long hulls cut by the wind, blunt in front.
+- Sand buries small steps of the ground. What stands higher is swept rock.
+  Rivers, lakes and the shore keep clear of it. Next to nothing grows in it.
+- Colour from pale to rust by age, ripples a hand apart across the wind.
+- Names for all of it in the panel: "Dune sea", "Crescent dunes", "Long
+  dunes", "Star dunes", "Stone desert", "Wind-cut desert".
+
+**Found on the way.** The small dunes that rivers had on their lee side never
+stretched along the wind (a product that is always nought); they are gone,
+the ledger does their work.
+
+Every height changes: generator 12, new checksum.
+
+**Not done:** see the end of `docs/research/sand.md`. Dunes stand still, no
+blowing sand is seen in a storm, no salt pans, no fertile dust.
+
 ## The picture test says where it stands
 
 **Why.** Since the rivers went in, the picture test stands still for hours on

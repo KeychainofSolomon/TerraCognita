@@ -34,7 +34,9 @@ Steps eruption 5 to twelve hours in and draws its lava from above, as wide as sh
 
 `dev river --at 0.3,0.7` follows the greatest river and takes pictures at
 shares of its way; `--steep` takes one that comes down fast. `dev waters --of
-fall,shore,lake,creek` takes each of those; `--number 3` takes another one.
+fall,shore,lake,creek` takes each of those; `--number 3` takes another one. For dry land: `dunes`,
+`crescents`, `longdunes`, `stars`, `hulls`, `stones`; with `-high` behind it
+from far above.
 
 ## Pictures of the world: `dev look`
 

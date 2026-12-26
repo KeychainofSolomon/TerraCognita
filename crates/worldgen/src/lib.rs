@@ -38,6 +38,7 @@ pub mod rivers;
 pub mod rock;
 pub mod rubble;
 pub mod running;
+pub mod sands;
 pub mod sea;
 pub mod seed;
 pub mod steady;
@@ -55,4 +56,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 11;
+pub const GENERATOR_VERSION: u32 = 12;

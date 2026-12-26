@@ -33,6 +33,8 @@ pub struct SurfacePoint {
     pub river: [f32; 4],
     /// How much silt that water carries, from 0 to 1.
     pub mud: f32,
+    /// From 1, all blown sand, to -1, where the wind has left only stones.
+    pub blown: f32,
 }
 
 /// What stands for "no river near".
@@ -68,15 +70,17 @@ struct Ground {
     height: f64,
     river: [f32; 4],
     mud: f32,
+    blown: f32,
 }
 
 impl Ground {
     fn at(planet: &Planet, direction: DVec3, spacing: f64) -> Self {
-        let (h, water) = planet.ground_and_water(direction, spacing);
+        let (h, water, blown) = planet.ground_water_and_sand(direction, spacing);
         // A river's water is the surface, as the sea's is.
         let over = water.map_or(0.0, |w| w.deep.max(0.0));
         Self {
             mud: water.map_or(0.0, |w| w.mud as f32),
+            blown: blown as f32,
             river: water.map_or([DRY, 0.0, 0.0, 0.0], |w| {
                 let runs = w.runs.as_vec3();
                 [(w.deep as f32).max(DRY), runs.x, runs.y, runs.z]
@@ -106,6 +110,7 @@ impl Ground {
             height: self.height + (other.height - self.height) * share,
             river: self.river,
             mud: self.mud,
+            blown: self.blown,
         }
     }
 
@@ -116,6 +121,7 @@ impl Ground {
             height: (a.height + b.height) * 0.5,
             river: a.river,
             mud: a.mud,
+            blown: a.blown,
         }
     }
 }
@@ -186,6 +192,7 @@ impl PatchData {
                     parent_height: (up.height - own.height) as f32,
                     river: own.river,
                     mud: own.mud,
+                    blown: own.blown,
                     climate: crate::biome::makeup_beside_water(
                         planet.makeup(towards, spacing),
                         own.river[0],
@@ -300,6 +307,7 @@ impl PatchData {
             }
             // What belongs to fresh water: stones, reeds and lilies.
             crate::fresh::fill(planet, id, spacing, center, &points, &mut plants);
+            crate::fresh::strew(planet, id, spacing, center, &points, &mut plants);
             // What grew where a wall has worn is gone with the ground.
             if !walls.is_empty() {
                 plants.retain(|p| !taken(center + glam::Vec3::from(p.offset).as_dvec3()));
