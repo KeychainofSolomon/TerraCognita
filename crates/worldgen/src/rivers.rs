@@ -2078,14 +2078,23 @@ mod tests {
     fn land_far_from_rivers_costs_no_more_than_before() {
         let planet = earth();
         planet.rivers();
-        let spots: Vec<DVec3> = (0..40_000)
+        let spots: Vec<DVec3> = (0..900)
             .map(|k| {
-                let y = 1.0 - (2.0 * f64::from(k) + 1.0) / 40_000.0;
+                let y = 1.0 - (2.0 * f64::from(k) + 1.0) / 900.0;
                 let a = 2.399_963 * f64::from(k);
                 let r = (1.0 - y * y).sqrt();
                 DVec3::new(r * a.sin(), y, r * a.cos())
             })
             .filter(|d| planet.unwatered(*d, 500.0).value > 20.0)
+            // As a patch asks: many points close together.
+            .flat_map(|d| {
+                let (a, b) = (d.any_orthonormal_vector(), d);
+                (0..100).map(move |k| {
+                    let turn = 2.4 * f64::from(k);
+                    let way = a * turn.cos() + b.cross(a) * turn.sin();
+                    (d + way * (f64::from(k) / 6_371_000.0)).normalize()
+                })
+            })
             .collect();
         let time = |f: &dyn Fn(DVec3) -> f64| {
             let began = std::time::Instant::now();
