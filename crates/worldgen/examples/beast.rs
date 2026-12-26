@@ -3,7 +3,7 @@
 //! [fine]`. Without `fine` it is made of few, large faces.
 
 use glam::{Vec2, Vec3};
-use tc_worldgen::beast::{Beast, Paint, Skin, marks};
+use tc_worldgen::beast::{Beast, Paint, Skin};
 
 const W: usize = 1600;
 const H: usize = 1500;
@@ -24,7 +24,7 @@ struct Shown {
 
 fn horned(crunched: bool) -> Shown {
     let beast = Beast::horned_monitor(crunched);
-    let marks = marks(1);
+    let marks = Beast::horned_marks(1);
     Shown {
         skin: beast.painted(Paint {
             side: 512,
@@ -32,13 +32,13 @@ fn horned(crunched: bool) -> Shown {
             marks: Some((&marks, Vec3::new(0.012, 0.009, 0.007))),
         }),
         beast,
-        far: 13.0,
-        middle: Vec3::new(-1.6, 0.0, 0.0),
+        far: 11.0,
+        middle: Vec3::new(-0.9, 0.5, 0.0),
         views: [
-            (0.66, 0.30, [0, 0, 1600, 760], -1.0),
-            (0.0, 0.10, [0, 760, 800, 330], -1.0),
+            (0.72, 0.16, [0, 0, 1600, 760], -1.0),
+            (0.0, 0.08, [0, 760, 800, 330], -1.0),
             (-1.35, 0.12, [800, 760, 400, 330], -1.0),
-            (2.45, 0.42, [1200, 760, 400, 330], -1.0),
+            (1.35, 0.10, [1200, 760, 400, 330], -1.0),
         ],
     }
 }
@@ -122,7 +122,8 @@ fn main() {
             let to_eye = Vec3::Z * shown.far - stood(k[0].at);
             let n = if see(n).dot(to_eye) < 0.0 { -n } else { n };
             let sun = n.dot(light).max(0.0);
-            let lit = 0.30 + 0.16 * n.y + 1.15 * sun;
+            // Softly: most of its light is in the paint.
+            let lit = 0.46 + 0.14 * n.y + 0.72 * sun;
             let area = (p[1] - p[0]).truncate().perp_dot((p[2] - p[0]).truncate());
             if area.abs() < 1e-6 {
                 continue;

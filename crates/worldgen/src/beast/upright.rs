@@ -5,112 +5,54 @@
 //! forward over its own weight, and the tail holds the balance. It wears
 //! nothing yet.
 
-use super::{BONE, Beast, Corner, DARK, Hide, MUD, angular, smooth};
-use glam::{Quat, Vec3};
-use std::f32::consts::TAU;
+use super::{Beast, DARK, Hide, MUD, Rib, smooth};
+use glam::Vec3;
 
 const BACK: Vec3 = Vec3::new(0.013, 0.016, 0.012);
 const SKIN: Vec3 = Vec3::new(0.062, 0.062, 0.034);
 const PALE: Vec3 = Vec3::new(0.255, 0.205, 0.105);
 const RUST: Vec3 = Vec3::new(0.190, 0.052, 0.020);
 
-/// A cut across the spine: how far forward and how high its middle lies,
-/// half its width, how far it reaches to the back and to the belly, and how
-/// angular it is.
-type Rib = (f32, f32, f32, f32, f32, f32);
-
 /// One line from the tip of the tail over the ground, up through the hips
 /// and the bent back, and forward again into neck and snout.
 const SPINE: [Rib; 31] = [
-    (-2.050, 0.026, 0.008, 0.008, 0.008, 0.0),
-    (-1.820, 0.042, 0.036, 0.040, 0.034, 0.0),
-    (-1.520, 0.064, 0.056, 0.064, 0.054, 0.0),
-    (-1.220, 0.108, 0.077, 0.090, 0.076, 0.0),
-    (-0.940, 0.215, 0.100, 0.115, 0.098, 0.0),
-    (-0.700, 0.390, 0.126, 0.138, 0.122, 0.0),
-    (-0.500, 0.590, 0.156, 0.156, 0.142, 0.0),
-    (-0.340, 0.785, 0.192, 0.170, 0.160, 0.0),
-    (-0.220, 0.950, 0.228, 0.172, 0.178, 0.0),
-    (-0.125, 1.095, 0.226, 0.156, 0.186, 0.0),
-    (-0.055, 1.225, 0.206, 0.146, 0.186, 0.0),
-    (0.005, 1.350, 0.228, 0.166, 0.194, 0.0),
-    (0.065, 1.470, 0.284, 0.200, 0.212, 0.0),
-    (0.132, 1.585, 0.336, 0.226, 0.220, 0.0),
-    (0.212, 1.690, 0.350, 0.216, 0.216, 0.0),
-    (0.300, 1.772, 0.320, 0.204, 0.214, 0.000),
-    (0.390, 1.832, 0.262, 0.182, 0.208, 0.000),
-    (0.478, 1.874, 0.216, 0.160, 0.200, 0.000),
-    (0.560, 1.902, 0.190, 0.144, 0.188, 0.100),
-    (0.630, 1.916, 0.184, 0.134, 0.156, 0.300),
-    (0.700, 1.920, 0.196, 0.124, 0.098, 0.600),
-    (0.775, 1.916, 0.186, 0.120, 0.050, 0.900),
-    (0.850, 1.908, 0.154, 0.114, 0.042, 1.000),
-    (0.925, 1.896, 0.128, 0.098, 0.040, 1.000),
-    (1.000, 1.882, 0.114, 0.085, 0.040, 0.900),
-    (1.075, 1.868, 0.108, 0.080, 0.040, 0.800),
-    (1.140, 1.856, 0.100, 0.073, 0.040, 0.700),
-    (1.190, 1.846, 0.078, 0.056, 0.036, 0.500),
-    (1.215, 1.841, 0.044, 0.032, 0.026, 0.200),
-    (1.216, 1.841, 0.022, 0.016, 0.013, 0.000),
-    (1.218, 1.841, 0.006, 0.004, 0.004, 0.000),
+    (-2.050, 0.026, 0.0, 0.008, 0.008, 0.008, 0.0),
+    (-1.820, 0.042, 0.0, 0.036, 0.040, 0.034, 0.0),
+    (-1.520, 0.064, 0.0, 0.056, 0.064, 0.054, 0.0),
+    (-1.220, 0.108, 0.0, 0.077, 0.090, 0.076, 0.0),
+    (-0.940, 0.215, 0.0, 0.100, 0.115, 0.098, 0.0),
+    (-0.700, 0.390, 0.0, 0.126, 0.138, 0.122, 0.0),
+    (-0.500, 0.590, 0.0, 0.156, 0.156, 0.142, 0.0),
+    (-0.340, 0.785, 0.0, 0.192, 0.170, 0.160, 0.0),
+    (-0.220, 0.950, 0.0, 0.228, 0.172, 0.178, 0.0),
+    (-0.125, 1.095, 0.0, 0.226, 0.156, 0.186, 0.0),
+    (-0.055, 1.225, 0.0, 0.206, 0.146, 0.186, 0.0),
+    (0.005, 1.350, 0.0, 0.228, 0.166, 0.194, 0.0),
+    (0.065, 1.470, 0.0, 0.284, 0.200, 0.212, 0.0),
+    (0.132, 1.585, 0.0, 0.336, 0.226, 0.220, 0.0),
+    (0.212, 1.690, 0.0, 0.350, 0.216, 0.216, 0.0),
+    (0.300, 1.772, 0.0, 0.320, 0.204, 0.214, 0.000),
+    (0.390, 1.832, 0.0, 0.262, 0.182, 0.208, 0.000),
+    (0.478, 1.874, 0.0, 0.216, 0.160, 0.200, 0.000),
+    (0.560, 1.902, 0.0, 0.190, 0.144, 0.188, 0.100),
+    (0.630, 1.916, 0.0, 0.184, 0.134, 0.156, 0.300),
+    (0.700, 1.920, 0.0, 0.196, 0.124, 0.098, 0.600),
+    (0.775, 1.916, 0.0, 0.186, 0.120, 0.050, 0.900),
+    (0.850, 1.908, 0.0, 0.154, 0.114, 0.042, 1.000),
+    (0.925, 1.896, 0.0, 0.128, 0.098, 0.040, 1.000),
+    (1.000, 1.882, 0.0, 0.114, 0.085, 0.040, 0.900),
+    (1.075, 1.868, 0.0, 0.108, 0.080, 0.040, 0.800),
+    (1.140, 1.856, 0.0, 0.100, 0.073, 0.040, 0.700),
+    (1.190, 1.846, 0.0, 0.078, 0.056, 0.036, 0.500),
+    (1.215, 1.841, 0.0, 0.044, 0.032, 0.026, 0.200),
+    (1.216, 1.841, 0.0, 0.022, 0.016, 0.013, 0.000),
+    (1.218, 1.841, 0.0, 0.006, 0.004, 0.004, 0.000),
 ];
 /// Where the neck begins, and the skull.
 const NECK: usize = 16;
 const SKULL: usize = 20;
 
 impl Beast {
-    /// Where a cut of the spine lies: its middle, the way along, aside, up.
-    fn rib(k: usize) -> (Vec3, Vec3, Vec3, Vec3) {
-        let at = |k: usize| Vec3::new(SPINE[k].0, SPINE[k].1, 0.0);
-        let along = (at((k + 1).min(SPINE.len() - 1)) - at(k.saturating_sub(1))).normalize();
-        let aside = along.cross(Vec3::Y).normalize();
-        (at(k), along, aside, aside.cross(along))
-    }
-
-    /// The skin over the spine between two turns about it, the belly being
-    /// at 0 and 1 and the back at a half.
-    fn mantle(
-        &mut self,
-        turns: (f32, f32),
-        sides: usize,
-        hide: Hide,
-        fine: f32,
-        ink: impl Fn(usize, f32) -> Vec3,
-    ) {
-        let mut last: Vec<u32> = Vec::new();
-        let mut far = 0.0;
-        for (k, r) in SPINE.iter().enumerate() {
-            let (mid, _, aside, up) = Self::rib(k);
-            if k > 0 {
-                far += mid.distance(Self::rib(k - 1).0);
-            }
-            // The hide is finer where it is thin, and finest on the head.
-            let ring: Vec<u32> = (0..=sides)
-                .map(|n| {
-                    let round = turns.0 + (turns.1 - turns.0) * n as f32 / sides as f32;
-                    let (s, c) = ((round - 0.25) * TAU).sin_cos();
-                    let bulge = 1.0 + r.5 * (angular(s) - 1.0);
-                    let reach = if s > 0.0 { r.3 } else { r.4 };
-                    self.point(Corner {
-                        at: mid + (aside * c * r.2 + up * s * reach) * bulge,
-                        tint: ink(k, s),
-                        hide,
-                        on_hide: [
-                            (round - 0.5) * TAU * (0.35 + 0.65 * r.2 / 0.35) * 0.35 * fine
-                                / hide.covers(),
-                            far * fine / hide.covers(),
-                        ],
-                        on_marks: [0.0; 3],
-                    })
-                })
-                .collect();
-            if !last.is_empty() {
-                self.join(&last, &ring);
-            }
-            last = ring;
-        }
-    }
-
     /// A limb through its places, in plates.
     fn plated(&mut self, places: &[(Vec3, f32)], sides: usize, fine: f32, ink: (Vec3, Vec3)) {
         let from = self.corners.len();
@@ -122,20 +64,6 @@ impl Beast {
         for c in &mut self.corners[from..] {
             c.on_hide = c.on_hide.map(|v| v * fine);
         }
-    }
-
-    /// A claw at the end of a finger or a toe.
-    fn claw(&mut self, root: Vec3, way: Vec3, down: Vec3, half: f32, long: f32) {
-        self.tube(
-            &[
-                (root - way * half, half),
-                (root + way * long * 0.5 - down * long * 0.06, half * 0.72),
-                (root + way * long + down * long * 0.30, 0.0),
-            ],
-            5,
-            Hide::Horn,
-            (BONE * 0.42, DARK * 0.7),
-        );
     }
 
     /// A hand: broad in the palm, with four fingers and a thumb, thick at the
@@ -189,7 +117,6 @@ impl Beast {
     }
 
     fn muzzle(&mut self) {
-        // The lower jaw lies shut under the upper, a little narrower.
         let rows = [
             (0.600, 1.840, 0.150, 0.120),
             (0.690, 1.858, 0.184, 0.142),
@@ -201,29 +128,7 @@ impl Beast {
             (1.170, 1.810, 0.072, 0.040),
             (1.196, 1.806, 0.024, 0.014),
         ];
-        let sides = if self.crunched { 6 } else { 10 };
-        let mut last: Vec<u32> = Vec::new();
-        for (x, y, wide, deep) in rows {
-            let ring: Vec<u32> = (0..=sides)
-                .map(|n| {
-                    let round = n as f32 / sides as f32;
-                    // From one rim under the chin to the other.
-                    let (s, c) = (round * TAU * 0.5).sin_cos();
-                    let tint = SKIN.lerp(PALE, 0.75 * s) * (0.55 + 0.45 * (1.0 - s * 0.5));
-                    self.point(Corner {
-                        at: Vec3::new(x, y - s * deep, c * wide),
-                        tint,
-                        hide: Hide::Cracks,
-                        on_hide: [round * 0.9, x * 4.4],
-                        on_marks: [0.0; 3],
-                    })
-                })
-                .collect();
-            if !last.is_empty() {
-                self.join(&last, &ring);
-            }
-            last = ring;
-        }
+        self.shut_jaw(&rows, Hide::Cracks, (SKIN, PALE));
         for s in [-1.0f32, 1.0] {
             // The line of the mouth, long, and turned up behind.
             let lip: Vec<(Vec3, f32)> = [
@@ -237,38 +142,19 @@ impl Beast {
             ]
             .map(|(x, y, z, half)| (Vec3::new(x, y, z * s), half))
             .to_vec();
-            let crunched = std::mem::take(&mut self.crunched);
-            self.tube(&lip, 4, Hide::Bare, (DARK * 0.35, DARK * 0.35));
-            self.crunched = crunched;
+            self.lips(&lip);
             // A few teeth that no lip covers.
             for (x, y, z, long) in [
                 (1.120, 1.824, 0.098, 0.036),
                 (0.970, 1.851, 0.119, 0.024),
                 (0.880, 1.865, 0.140, 0.040),
             ] {
-                self.tube(
-                    &[
-                        (Vec3::new(x, y, z * s), 0.0085),
-                        (Vec3::new(x - 0.008, y - long, z * s * 1.01), 0.0),
-                    ],
-                    4,
-                    Hide::Bare,
-                    (BONE * 0.8, BONE * 1.2),
-                );
+                self.fang(Vec3::new(x, y, z * s), long);
             }
             // The eye, dull red, under a hard brow.
-            let from = self.corners.len();
             let mid = Vec3::new(0.868, 1.943, s * 0.119);
-            self.eye(mid, 0.031, s, 0.0);
-            let turn = Quat::from_rotation_y(s * 0.28);
-            for c in &mut self.corners[from..] {
-                c.at = mid + turn * (c.at - mid);
-                if c.hide == Hide::Bare {
-                    c.tint *= Vec3::new(0.34, 0.05, 0.28);
-                } else {
-                    c.tint = BACK * 1.5;
-                }
-            }
+            let red = Vec3::new(0.21, 0.013, 0.008);
+            self.sunk_eye(mid, 0.031, s, red, BACK * 1.5);
             self.tube(
                 &[
                     (Vec3::new(0.962, 1.958, s * 0.090), 0.009),
@@ -318,23 +204,6 @@ impl Beast {
         }
     }
 
-    /// Keeled scutes down the neck, the back and the tail.
-    fn keel(&mut self) {
-        for k in 2..SKULL {
-            let (a, along, _, up) = Self::rib(k);
-            let (b, _, _, over) = Self::rib(k + 1);
-            for n in 0..2 {
-                let t = n as f32 * 0.5;
-                let out = up.lerp(over, t).normalize();
-                let reach = SPINE[k].3 + (SPINE[k + 1].3 - SPINE[k].3) * t;
-                let wide = SPINE[k].2;
-                let foot = a.lerp(b, t) + out * (reach - 0.004);
-                let size = 0.020 + 0.11 * wide;
-                self.scute(foot, along, size * 1.5, size * 0.75, size, BACK * 1.5);
-            }
-        }
-    }
-
     /// The upright monitor, in metres, standing on the ground, its head
     /// towards x.
     pub fn upright_monitor(crunched: bool) -> Self {
@@ -344,7 +213,7 @@ impl Beast {
         };
         let sides = if crunched { (8, 4) } else { (14, 6) };
         // Back and flanks in plates, the belly in bands.
-        b.mantle((0.16, 0.84), sides.0, Hide::Cracks, 3.1, |k, s| {
+        b.mantle(&SPINE, (0.16, 0.84), sides.0, |k, s| {
             let top = smooth(-0.2, 0.85, s);
             let base = SKIN.lerp(BACK, top);
             // The skull is worn paler than the rest, the throat rusty; the
@@ -352,22 +221,23 @@ impl Beast {
             if k >= SKULL {
                 let ridge = smooth(0.60, 0.80, s) * smooth(0.98, 0.85, s);
                 let under = 1.0 - ((s - 0.34).abs() / 0.28).min(1.0);
-                return base.lerp(PALE, 0.50 + 0.40 * ridge) * (1.0 - 0.60 * under);
+                let tint = base.lerp(PALE, 0.50 + 0.40 * ridge) * (1.0 - 0.60 * under);
+                return (Hide::Cracks, tint, 0.0);
             }
             let saddle = if k % 3 == 0 { 0.45 } else { 1.0 };
             let neck = smooth(NECK as f32 - 2.0, SKULL as f32, k as f32);
-            base.lerp(RUST, 0.45 * neck * (1.0 - top)) * (1.0 - (1.0 - saddle) * top)
+            let tint = base.lerp(RUST, 0.45 * neck * (1.0 - top));
+            (Hide::Cracks, tint * (1.0 - (1.0 - saddle) * top), 0.0)
         });
         let belly = |k: usize, s: f32| {
             let shade = if (10..13).contains(&k) { 0.62 } else { 0.92 };
             let neck = smooth(NECK as f32 - 2.0, SKULL as f32, k as f32);
-            SKIN.lerp(PALE, smooth(-0.45, -0.9, s))
-                .lerp(RUST, 0.35 * neck)
-                * shade
+            let tint = SKIN.lerp(PALE, smooth(-0.45, -0.9, s));
+            (Hide::Bands, tint.lerp(RUST, 0.35 * neck) * shade, 0.0)
         };
-        b.mantle((-0.16, 0.16), sides.1, Hide::Bands, 2.0, belly);
+        b.mantle(&SPINE, (-0.16, 0.16), sides.1, belly);
         b.muzzle();
-        b.keel();
+        b.keel(&SPINE, 2..SKULL, 0.11, BACK * 1.5);
         for s in [-1.0f32, 1.0] {
             let at = |x: f32, y: f32, z: f32| Vec3::new(x, y, z * s);
             // The legs of a thing that walks on its toes: thigh forward,
@@ -428,6 +298,7 @@ impl Beast {
                     at(0.265, 0.900, 0.455),
                 )
             };
+            let from = b.corners.len();
             let shoulder = at(0.165, 1.630, 0.352);
             b.plated(
                 &[
@@ -444,10 +315,27 @@ impl Beast {
                     (fore.lerp(wrist, 0.60), 0.060),
                     (wrist, 0.047),
                 ],
-                12,
+                15,
                 3.4,
-                (SKIN * 0.90, SKIN * 1.60),
+                (SKIN, SKIN * 1.30),
             );
+            // Dark behind and above, as the back is, and paler before and
+            // within, by degrees.
+            let bones = [at(0.205, 1.745, 0.230), shoulder, elbow, fore, wrist];
+            for c in &mut b.corners[from..] {
+                let near = bones
+                    .windows(2)
+                    .map(|w| {
+                        let t = (c.at - w[0]).dot(w[1] - w[0]) / (w[1] - w[0]).length_squared();
+                        c.at - w[0].lerp(w[1], t.clamp(0.0, 1.0))
+                    })
+                    .min_by(|a, b| a.length().total_cmp(&b.length()))
+                    .expect("a bone");
+                let out = near.normalize_or(Vec3::Y);
+                let behind = smooth(-0.35, 0.95, -0.85 * out.x + 0.45 * out.y + 0.15 * out.z * s);
+                let high = 0.70 + 0.30 * smooth(1.0, 1.45, c.at.y);
+                c.tint = c.tint.lerp(BACK, 0.94 * behind * high);
+            }
             if up {
                 let along = at(0.30, -0.90, -0.42).normalize();
                 let palm = at(-0.80, -0.30, -0.60);

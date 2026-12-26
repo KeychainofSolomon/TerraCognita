@@ -46,6 +46,8 @@ struct Piece {
     /// Its faces: which each is, and its corners.
     triangles: Vec<(usize, [usize; 3])>,
     corners: Vec<usize>,
+    /// Which part of the body it is of: a part may lie in several pieces.
+    part: usize,
     /// Where it begins, laid flat: a long piece is cut in lengths.
     low: Vec2,
     /// Its size in metres, laid flat.
@@ -126,6 +128,7 @@ impl Beast {
             let r = find(&mut root, t[0] as usize);
             let n = *which.entry(r).or_insert_with(|| {
                 pieces.push(Piece {
+                    part: pieces.len(),
                     triangles: Vec::new(),
                     corners: Vec::new(),
                     low: Vec2::ZERO,
@@ -195,6 +198,7 @@ impl Beast {
                     continue;
                 }
                 cut.push(Piece {
+                    part: piece.part,
                     triangles: faces,
                     corners: piece.corners.clone(),
                     low,
@@ -266,7 +270,14 @@ impl Beast {
         }
         // Spots strewn over the whole body, to tell how much stands around a
         // place.
-        let mut strewn: Vec<Vec3> = Vec::new();
+        // And what colour that is, and of which part.
+        let mut part = vec![0; self.triangles.len() / 3];
+        for piece in &pieces {
+            for (face, _) in &piece.triangles {
+                part[*face] = piece.part;
+            }
+        }
+        let mut strewn: Vec<(Vec3, Vec3, usize)> = Vec::new();
         for (n, t) in self.triangles.chunks_exact(3).enumerate() {
             let c = [0, 1, 2].map(|k| place(t[k] as usize));
             let area = 0.5 * (c[1] - c[0]).cross(c[2] - c[0]).length();
@@ -278,7 +289,11 @@ impl Beast {
                 } else {
                     (a, b)
                 };
-                strewn.push(c[0] + (c[1] - c[0]) * a + (c[2] - c[0]) * b);
+                let on = |v: [Vec3; 3]| v[0] + (v[1] - v[0]) * a + (v[2] - v[0]) * b;
+                let ink = [0, 1, 2].map(|k| self.corners[t[k] as usize].tint);
+                // Horn, teeth and eyes do not run into the skin.
+                let skin = !matches!(self.corners[t[0] as usize].hide, Hide::Horn | Hide::Bare);
+                strewn.push((on(c), on(ink), if skin { part[n] } else { usize::MAX }));
             }
         }
         let near = 3.2 * plates;
@@ -286,19 +301,30 @@ impl Beast {
             let q = (p / near).floor();
             [q.x as i32, q.y as i32, q.z as i32]
         };
-        let mut cells: std::collections::HashMap<[i32; 3], Vec<Vec3>> =
+        let mut cells: std::collections::HashMap<[i32; 3], Vec<(Vec3, Vec3, usize)>> =
             std::collections::HashMap::new();
         for p in &strewn {
-            cells.entry(cell(*p)).or_default().push(*p);
+            cells.entry(cell(p.0)).or_default().push(*p);
         }
-        let hollow = |p: Vec3, n: Vec3| {
+        // How deep in a hollow a spot lies; and the colour of what other parts
+        // of the body come close to it, with how much of all that is near it
+        // is theirs.
+        let hollow = |p: Vec3, n: Vec3, part: usize| {
             let c = cell(p);
             let mut sum = 0.0;
+            let (mut own, mut theirs, mut ink) = (1e-6f32, 0.0f32, Vec3::ZERO);
             for k in 0..27 {
                 let at = [c[0] + k % 3 - 1, c[1] + k / 3 % 3 - 1, c[2] + k / 9 - 1];
-                for q in cells.get(&at).into_iter().flatten() {
+                for (q, tint, of) in cells.get(&at).into_iter().flatten() {
                     let d = *q - p;
                     let far = d.length();
+                    let close = (1.0 - far / near).max(0.0).powi(2);
+                    if *of == part {
+                        own += close;
+                    } else if *of != usize::MAX {
+                        theirs += close;
+                        ink += *tint * close;
+                    }
                     if far > 0.008 && far < near {
                         // Only what stands up before it takes its light.
                         let up = (d / far).dot(n) - 0.18;
@@ -306,7 +332,8 @@ impl Beast {
                     }
                 }
             }
-            1.0 - (-sum * 0.075).exp()
+            let ink = ink / theirs.max(1e-6);
+            (1.0 - (-sum * 0.075).exp(), ink, theirs / (own + theirs))
         };
 
         let mut dots = vec![Vec3::ZERO; side * side];
@@ -347,6 +374,17 @@ impl Beast {
                     let p = mixed(t.map(place));
                     let n = mixed(t.map(|k| looks[k])).normalize_or(Vec3::Y);
                     let tint = mixed(t.map(|k| self.corners[k].tint));
+                    // Where two parts of the body meet, the paint of each
+                    // runs over into the other: there is no edge.
+                    let (deep, other, share) = hollow(p, n, piece.part);
+                    // But what is small, as an eyelid, keeps its own.
+                    let runs = matches!(self.corners[t[0]].hide, Hide::Horn | Hide::Bare)
+                        || piece.size.max_element() < 3.5 * plates;
+                    let tint = if runs {
+                        tint
+                    } else {
+                        tint.lerp(other, 0.92 * smooth(0.0, 0.62, share))
+                    };
                     let marks = paint.marks.map(|(marks, dye)| {
                         let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
                         let i = (on.x * AROUND as f32) as usize % AROUND;
@@ -359,7 +397,7 @@ impl Beast {
                     dots[y * side + x] = if hide == Hide::Bare {
                         tint
                     } else {
-                        spot_of(p, n, tint, hide, along, hollow(p, n), plates, marks)
+                        spot_of(p, n, tint, hide, along, deep, plates, marks)
                     };
                 }
             }
@@ -435,7 +473,7 @@ fn spot_of(
     let hue = Vec3::new(0.90, 0.82, 0.92).lerp(Vec3::new(1.12, 1.04, 0.80), tone);
     // Warm into cool and cool into warm, over all of it.
     let flow = smooth(0.30, 0.70, cloud(p, 0.26 * by, 9));
-    let flow = Vec3::new(0.80, 0.98, 1.06).lerp(Vec3::new(1.24, 0.98, 0.74), flow);
+    let flow = Vec3::new(0.93, 0.99, 0.99).lerp(Vec3::new(1.17, 0.98, 0.80), flow);
     // Stains without a rim.
     let stain = 1.0 - 0.42 * smooth(0.56, 0.76, cloud(p, 0.13 * by, 10));
     let shade = Vec3::ONE.lerp(Vec3::new(0.20, 0.15, 0.16), deep);
@@ -447,7 +485,7 @@ fn spot_of(
     let ink = tint * light * hue * flow * stain * shade;
     // Nothing is black, and nothing leaves the darker half.
     let bright = ink.dot(Vec3::new(0.3, 0.59, 0.11)).max(1e-4);
-    let held = 0.0065 + bright / (1.0 + bright / 0.42);
+    let held = 0.0066 + bright / (1.0 + bright / 0.42);
     // A little grey in everything.
     (ink / bright).lerp(Vec3::ONE, 0.14) * held
 }
