@@ -1270,6 +1270,16 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         // A wall is looked at from the front, not from above.
         let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
         land = strata(land, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), slope, on_face, in.climate.y);
+        // Moss on bare rock, by the rule that logs have: where it is damp, on
+        // the shaded side and on ledges, and beside fresh water.
+        let bare = smoothstep(0.12, 0.30, slope) * nearby(distance);
+        if (bare > 0.0) {
+            let warmth = in.climate.x * 70.0 - 30.0 - max(in.height, 0.0) * world_cools();
+            let over = max(-in.river.x, 0.0) * 0.25;
+            let spot = g.anchor.xyz + in.still;
+            let mossy = moss(real, up, over, spot * 0.45, warmth, in.climate.y) * step(-0.2, dot(real, up));
+            land = mix(land, sward(warmth, 0.8) * vec3f(0.80, 1.02, 0.52), mossy * bare * 0.85 * (1.0 - smoothstep(0.15, 0.7, on_face)));
+        }
         // Sand along the coast, dark where the water has just been.
         let sand = (1.0 - smoothstep(2.0, 7.0, in.height)) * (1.0 - smoothstep(5000.0, 20000.0, distance));
         land = mix(land, vec3f(0.185, 0.150, 0.100), sand * (1.0 - steep) * (1.0 - smoothstep(0.80, 0.9, abs(up.y))));
@@ -1450,7 +1460,7 @@ fn sway(foot: vec3f, up: vec3f, corner: vec4f, tall: f32, own: f32) -> vec3f {
     let side = cross(up, along);
     let moved = (along * lean + side * flutter * 0.025) * high * tall * gives;
     // What leans over also comes down a little, and does not grow longer.
-    return moved - up * dot(moved, moved) / max(2.0 * corner.y * tall, 0.05);
+    return moved - up * dot(moved, moved) / max(2.0 * abs(corner.y) * tall, 0.05);
 }
 
 // A point of a plant in the world, with the plant's own directions.
@@ -1603,7 +1613,10 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         c *= mix(0.75, 1.1, smoothstep(0.0, 0.5, in.own.y));
         if (in.tint.r >= 0.0) {
             // Moss, in the green of the ground of its climate.
-            let mossy = moss(n, up, in.own.y * in.tall, in.own * in.tall, warmth, in.hues.y);
+            // (Loose stone has no bark. It is moved about and rained clean:
+            // moss keeps to its top and its shaded side.)
+            let loose = f32(skin == 0);
+            let mossy = moss(n, up, in.own.y * in.tall + 1.6 * loose, in.own * in.tall + 3.0 * in.hues.w * loose, warmth, in.hues.y - 0.10 * loose);
             c = mix(c, sward(warmth, 0.8) * vec3f(0.95, 1.18, 0.58), mossy);
         }
     } else {

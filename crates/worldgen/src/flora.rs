@@ -50,6 +50,11 @@ pub enum Stand {
     Marsh,
     /// What lives on the sea floor. See `sea/dwellers.rs`.
     Sea,
+    /// What hangs down cliffs. See `crags.rs`.
+    Cliff,
+    /// No plant: loose stone, by its colour. Drawn as plants are, because
+    /// moss and snow take to both. See `fresh.rs`.
+    Stone,
 }
 
 /// The storey a kind belongs to. The big decide for the small.
@@ -99,6 +104,11 @@ pub enum Build {
     Log,
     /// Canes from one foot, with leaves towards their tops: bamboo.
     Cane,
+    /// Strands that hang from where it is rooted, down a wall. Its measure
+    /// is its length.
+    Drape,
+    /// A block of rock, partly in the ground.
+    Stone,
 }
 
 /// The form of a fungus.
@@ -366,6 +376,15 @@ const HERB: Kind = Kind {
     reach: 0.2,
     skin: Bark::NONE,
     ..TREE
+};
+const STONE: Kind = Kind {
+    on: Stand::Stone,
+    storey: Storey::Brush,
+    build: Build::Stone,
+    bare: true,
+    tallest: 4.0,
+    reach: 0.6,
+    ..HERB
 };
 const GRASS: Kind = Kind {
     crown: (0.7, 0.0, 1.0),
@@ -1332,6 +1351,59 @@ pub const KINDS: &[Kind] = &[
         bark: [0.10, 0.07, 0.055],
         skin: Bark::of(Skin::Fibrous, 1.30, 4.0, 0.85),
         ..TREE
+    },
+    // ---- Climbers that hang down cliffs (placed by `crags.rs`).
+    Kind {
+        name: "pale stone",
+        bark: [0.235, 0.205, 0.165],
+        ..STONE
+    },
+    Kind {
+        name: "grey stone",
+        bark: [0.135, 0.135, 0.130],
+        ..STONE
+    },
+    Kind {
+        name: "dark stone",
+        bark: [0.055, 0.053, 0.052],
+        ..STONE
+    },
+    Kind {
+        name: "red stone",
+        bark: [0.190, 0.090, 0.055],
+        ..STONE
+    },
+    Kind {
+        name: "hanging ivy",
+        on: Stand::Cliff,
+        storey: Storey::Brush,
+        build: Build::Drape,
+        warmth: [2.0, 7.0, 19.0, 24.0],
+        rain: [0.42, 0.58, 998.0, 999.0],
+        common: 0.5,
+        tallest: 5.0,
+        crown: (0.30, 0.0, 0.0),
+        leaf: Picture::Vine,
+        foliage: [0.55, 0.78, 0.55],
+        climbs: true,
+        reach: 0.5,
+        ..HERB
+    },
+    Kind {
+        name: "curtain vine",
+        on: Stand::Cliff,
+        storey: Storey::Brush,
+        build: Build::Drape,
+        warmth: [15.0, 20.0, 998.0, 999.0],
+        rain: [0.45, 0.62, 998.0, 999.0],
+        common: 0.6,
+        tallest: 9.0,
+        crown: (0.20, 0.0, 0.0),
+        leaf: Picture::Hanging,
+        foliage: [0.75, 1.0, 0.55],
+        climbs: true,
+        reach: 0.6,
+        ..HERB
     },
 ];
 
@@ -2909,6 +2981,123 @@ fn mound(kind: &Kind, dice: &mut Dice) -> Shape {
     shape
 }
 
+/// A stone, one unit high over the ground and a third of that beneath it.
+/// The first of a kind is a rounded boulder, as rivers make them; the second
+/// a block with flat faces, fresh from a cliff; the third a slab.
+fn stone(kind: &Kind, variant: usize, dice: &mut Dice) -> Shape {
+    let mut shape = Shape::tinted(kind.bark);
+    // An octahedron, each face cut in four and once more: 80 would be too
+    // many for something so common, 32 are enough to be no longer a gem.
+    let axes = [Vec3::X, Vec3::Z, -Vec3::X, -Vec3::Z];
+    let mut faces: Vec<[Vec3; 3]> = Vec::new();
+    for k in 0..4 {
+        let (a, b) = (axes[k], axes[(k + 1) % 4]);
+        faces.push([a, Vec3::Y, b]);
+        faces.push([b, Vec3::NEG_Y, a]);
+    }
+    let cut: Vec<[Vec3; 3]> = faces
+        .iter()
+        .flat_map(|&[a, b, c]| {
+            let m = |p: Vec3, q: Vec3| (p + q).normalize();
+            let (ab, bc, ca) = (m(a, b), m(b, c), m(c, a));
+            [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+        })
+        .collect();
+    // Planes that cut it: many shallow ones leave it round, few deep ones
+    // make a block.
+    let (planes, deep, size) = match variant {
+        0 => (5, 0.86, Vec3::new(1.05, 0.72, 0.9)),
+        1 => (7, 0.62, Vec3::new(0.95, 0.95, 0.85)),
+        _ => (6, 0.70, Vec3::new(1.5, 0.45, 1.05)),
+    };
+    let sides: Vec<(Vec3, f32)> = (0..planes)
+        .map(|_| {
+            let turn = dice.between(0.0, std::f32::consts::TAU);
+            let up = dice.between(-0.5, 0.95);
+            let flat = (1.0 - up * up).sqrt();
+            let n = Vec3::new(turn.cos() * flat, up, turn.sin() * flat);
+            (n, deep * dice.between(0.9, 1.15))
+        })
+        .collect();
+    let mut known: Vec<(Vec3, Vec3)> = Vec::new();
+    for face in cut {
+        let first = shape.corners.len() as u16;
+        for p in face {
+            let at = match known.iter().find(|k| k.0.distance(p) < 1.0e-3) {
+                Some(k) => k.1,
+                None => {
+                    let mut at = p * dice.between(0.90, 1.06);
+                    for (n, far) in &sides {
+                        at -= *n * (at.dot(*n) - far).max(0.0);
+                    }
+                    let at = at * size;
+                    known.push((p, at));
+                    at
+                }
+            };
+            shape.corners.push(Corner {
+                at: at.to_array(),
+                part: 0.0,
+                on_card: [0.0, 0.0],
+                tint: kind.bark,
+            });
+        }
+        shape.triangles.extend([first, first + 1, first + 2]);
+    }
+    // A quarter of its height stands in the ground.
+    let high = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
+    let low = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::min);
+    let ground = low + 0.25 * (high - low);
+    let scale = 1.0 / (high - ground);
+    for c in &mut shape.corners {
+        c.at = [c.at[0] * scale, (c.at[1] - ground) * scale, c.at[2] * scale];
+    }
+    shape
+}
+
+/// Strands of leaves that hang from the origin, side by side along a wall:
+/// the wall lies along x, and z points away from it.
+fn drape(kind: &Kind, dice: &mut Dice) -> Shape {
+    let wide = kind.crown.0;
+    let mut shape = Shape::tinted(kind.foliage);
+    let strands = 6;
+    for k in 0..strands {
+        // One of them is as long as the plant is said to be.
+        let long = if k == 2 { 1.0 } else { dice.between(0.4, 0.95) };
+        let x = wide * (2.0 * (k as f32 + dice.between(0.2, 0.8)) / strands as f32 - 1.0);
+        let parts = if long > 0.65 { 3 } else { 2 };
+        let mut at = Vec3::new(x, 0.0, dice.between(-0.01, 0.02));
+        for part in 0..parts {
+            // It falls over the edge, and hangs plumb from there.
+            let out = if part == 0 {
+                0.10
+            } else {
+                dice.between(-0.05, 0.03)
+            };
+            let down = Vec3::new(dice.between(-0.05, 0.05), -1.0, out) * (long / parts as f32);
+            let down = Vec3::new(down.x, -long / parts as f32, down.z);
+            let turn = dice.between(-0.5, 0.5);
+            // Narrower towards its end.
+            let broad = wide * dice.between(0.55, 0.8) * (1.0 - 0.25 * part as f32);
+            shape.card(
+                at,
+                down * 1.08,
+                Vec3::new(turn.cos(), 0.0, turn.sin()) * broad,
+                kind.leaf,
+                3.0,
+                dice,
+            );
+            at += down;
+        }
+    }
+    // The laps between the parts reach a little past the end.
+    let low = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::min);
+    for c in &mut shape.corners {
+        c.at[1] /= -low;
+    }
+    shape
+}
+
 /// Leaves that lie on the water, and a flower that stands out of it.
 fn pad(kind: &Kind, dice: &mut Dice) -> Shape {
     let (wide, head, _) = kind.crown;
@@ -3036,6 +3225,8 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         Build::Rosette => twice(rosette(kind, &mut dice)),
         Build::Mound => twice(mound(kind, &mut dice)),
         Build::Pad => twice(pad(kind, &mut dice)),
+        Build::Drape => twice(drape(kind, &mut dice)),
+        Build::Stone => twice(stone(kind, variant, &mut dice)),
         Build::Log => twice(log(kind, &mut dice)),
         Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
         Build::Bush => {
@@ -3102,7 +3293,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
             (full, simple)
         }
     };
-    if kind.build != Build::Log {
+    if !matches!(kind.build, Build::Log | Build::Drape | Build::Stone) {
         full.stand_one_unit_tall();
         simple.stand_one_unit_tall();
     }
@@ -4461,14 +4652,19 @@ mod tests {
                 let low = shape.corners.iter().map(|c| c.at[1]).fold(1.0, f32::min);
                 // One unit tall, standing on the ground; a lying trunk is
                 // one unit long.
-                let size = if kind.build == Build::Log {
+                let hangs = kind.build == Build::Drape;
+                let size = if hangs {
+                    -low
+                } else if kind.build == Build::Log {
                     let ends = shape.corners.iter().map(|c| c.at[0]);
                     ends.clone().fold(0.0, f32::max) - ends.fold(0.0, f32::min)
                 } else {
                     top
                 };
                 assert!(
-                    (size - 1.0).abs() < 1.0e-3 && low > -0.25 && low < 0.02,
+                    (size - 1.0).abs() < 1.0e-3
+                        && (hangs || kind.build == Build::Stone || low > -0.25)
+                        && low < 0.02,
                     "{}: {low} {size}",
                     kind.name
                 );

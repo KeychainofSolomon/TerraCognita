@@ -1860,6 +1860,13 @@ impl PlanetWorld {
         let river = self.planet.ground_and_water(up, self.finest()).1;
         let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull())
             .beside_water(river.map_or(-40.0, |w| w.deep as f32));
+        // Fresh water is a country of its own.
+        let falls = self.planet.height(up, self.finest()).slope.length() / self.planet.radius;
+        if let Some(name) = river
+            .and_then(|w| tc_worldgen::fresh::name(&w, falls, biome::zone(here.warmth), here.rain))
+        {
+            return name;
+        }
         let steep = (steep * steep * (3.0 - 2.0 * steep)) as f32;
         let liquids = tc_worldgen::ground::liquids(here, (height - self.tide(up)) as f32, steep);
         let name = biome::name(

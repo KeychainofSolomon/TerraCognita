@@ -367,6 +367,9 @@ layers as asked below. For others: `Planet::ground_and_water` gives the
 ground and any fresh water there; `Planet::height` is with rivers cut in;
 `Planet::unwatered` is the land before them. `biome::Climate::beside_water`
 is how wet a place is beside water: use it where you ask what grows.
+In `flora.rs` it added, at the end of each list: `Stand::Cliff`,
+`Stand::Stone`, `Build::Drape`, `Build::Stone` and six rows of `KINDS`. They
+are placed by `crags.rs` and `fresh.rs`, never by `flora::stand`.
 
 The owner asked whether another window should take erosion up while the planetary line builds overhangs, arches and the walls they stand in. Yes: it is step 3 of the geology in `docs/game-plan.md`, and nothing else has it.
 

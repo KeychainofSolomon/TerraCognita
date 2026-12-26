@@ -253,6 +253,8 @@ pub struct Water {
     pub slope: f64,
     /// How much silt it carries, from 0, clear, to 1, thick.
     pub mud: f64,
+    /// Metres from bank to bank; nought for a lake.
+    pub wide: f64,
     /// Where it is a lake: metres over the sea at which it stands. (Then
     /// `deep` is only told once the ground is made.)
     pub lake: Option<f64>,
@@ -883,6 +885,7 @@ impl Rivers {
                     curve.2,
                     slope,
                     &here,
+                    None,
                 )
                 .1
                 .value;
@@ -1058,6 +1061,7 @@ impl Rivers {
             runs: DVec3::ZERO,
             slope: 0.0,
             mud: own.map_or(0.12, |w| 0.5 * w.mud),
+            wide: 0.0,
             lake: Some(lake.level),
         };
         (land, Some(still), zone)
@@ -1153,8 +1157,31 @@ impl Rivers {
                 value: level,
                 slope: unbend(way) * (change / long.max(1.0) * self.radius) + drawn,
             };
-            let (deep, mut rise, stream) =
-                self.profile(direction, spacing, off, shown, size, curve.2, slope, &here);
+            // Where in this stretch: how far down it, and how far to one side.
+            let across = direction.cross(way).normalize_or_zero();
+            let on = Reach {
+                down: Field {
+                    value: t * whole,
+                    slope: unbend(way) * self.radius,
+                },
+                whole,
+                side: Field {
+                    value: aside.dot(across) / shown,
+                    slope: unbend(across) * (self.radius / shown),
+                },
+                seed: derive(self.seed, Subsystem::Rivers, b.x.to_bits() ^ b.z.to_bits()),
+            };
+            let (deep, mut rise, stream) = self.profile(
+                direction,
+                spacing,
+                off,
+                shown,
+                size,
+                curve.2,
+                slope,
+                &here,
+                (times == 1.0).then_some(&on),
+            );
             // A fall digs the deeper the higher it is and the more comes down
             // (its bed is left out of the slope that is told).
             let dug = pool
@@ -1200,6 +1227,7 @@ impl Rivers {
                     * (size.fast * stream),
                 slope,
                 mud: here.mud,
+                wide: size.wide,
                 lake: None,
             };
             if seen > 0.0 && best.as_ref().is_none_or(|b| deep > b.0.deep) {
@@ -1320,6 +1348,7 @@ impl Rivers {
                     runs: (way - direction * way.dot(direction)).normalize_or_zero() * size.fast,
                     slope,
                     mud: 0.0,
+                    wide: size.wide,
                     lake: None,
                 });
             }
@@ -1344,6 +1373,7 @@ impl Rivers {
         flow: f64,
         slope: f64,
         here: &Country,
+        on: Option<&Reach>,
     ) -> (f64, Field, f64) {
         // Things that go with a river's width have one of a few lengths, or
         // they would drift as it widens.
@@ -1359,10 +1389,12 @@ impl Rivers {
             // Where it carries too much for one bed it lays down bars, and
             // runs round them in several arms that part and meet again.
             let parts = braids(flow, slope, here);
-            if parts > 0.02 && spacing < 0.15 * long {
-                let bars = (mottled(0.42, 1) + mottled(0.19, 2) * 0.4).smoothstep(0.06, 0.34);
-                let within = round * round * -1.0 + 1.0;
-                bed = bed + bars * within * (parts * (1.3 * size.deep + 0.3));
+            if let Some(on) = on
+                && parts > 0.15
+                && spacing < 0.12 * size.wide
+            {
+                let ragged = mottled(0.30, 1) + mottled(0.11, 2) * 0.45;
+                bed = bed + on.bars(size.wide, parts, ragged) * (1.05 * size.deep + 0.5);
             }
             return (-bed.value, bed, 1.0);
         }
@@ -1532,6 +1564,64 @@ impl Rivers {
         }
         course.reverse();
         course
+    }
+}
+
+/// A place in a stretch of river.
+struct Reach {
+    /// Metres from where the stretch begins, and how long it is.
+    down: Field,
+    whole: f64,
+    /// From -1 at one bank to 1 at the other.
+    side: Field,
+    /// The stretch's own number.
+    seed: u64,
+}
+
+impl Reach {
+    /// The bars that lie in it, from 0 to 1: long and narrow with the
+    /// stream, blunt where it meets them and drawn out to a tail behind, as
+    /// running water leaves what it lays down. By turns nearer to one bank
+    /// and to the other, never against either: there is always a way past.
+    fn bars(&self, wide: f64, parts: f64, ragged: Field) -> Field {
+        let mut all = Field::constant(0.0);
+        let many = (self.whole / (4.2 * wide)).floor().min(12.0);
+        for k in 0..many as u64 {
+            let lot = |n: u64| {
+                (crate::seed::mix(self.seed ^ (k * 8 + n)) >> 11) as f64 / (1u64 << 53) as f64
+            };
+            if lot(0) > 0.75 * parts {
+                continue;
+            }
+            let long = wide * (0.8 + 0.9 * lot(1));
+            let at = self.whole * (k as f64 + 0.5 + 0.3 * (lot(2) - 0.5)) / many;
+            // A share of the half-width.
+            let broad = 0.12 + 0.17 * lot(3);
+            let hand = if (k + self.seed % 2).is_multiple_of(2) {
+                1.0
+            } else {
+                -1.0
+            };
+            let aside = hand * (0.12 + 0.36 * lot(4));
+            let x = (self.down + -at) * (1.0 / long);
+            if x.value.abs() >= 1.0 {
+                continue;
+            }
+            // Broadest a third of the way down.
+            let taper = x * -0.55 + 1.0;
+            let y = (self.side + -aside + ragged * 0.16) * (1.0 / broad);
+            let y = Field {
+                value: y.value / taper.value,
+                slope: (y.slope * taper.value - taper.slope * y.value)
+                    / (taper.value * taper.value),
+            };
+            // Its edge is eaten into, and its back uneven.
+            let over = x * x * -1.0 + y * y * -1.0 + ragged * 0.55 + 1.0;
+            if over.value > 0.0 {
+                all = all + over.smoothstep(0.0, 0.75) * (0.75 + 0.25 * lot(5));
+            }
+        }
+        all
     }
 }
 

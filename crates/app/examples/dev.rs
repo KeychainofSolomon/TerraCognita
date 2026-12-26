@@ -31,7 +31,7 @@ dev parts [--out NAME]                      every wall profile, crown and openin
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
 dev look E [--hours H] [--day|--night] [--stand front,beside,above,vent]
            [--up METRES] [--size WxH] [--out FOLDER]   pictures of eruption E
-dev waters [--of fall,shore,lake,creek] [--number N] [--size WxH] [--out FOLDER]
+dev waters [--of fall,lip,shore,lake,creek,cliff] [--number N] [--size WxH] [--out FOLDER]
                                             pictures of a waterfall, a lake and a creek; N takes another one
 dev river [--at SHARE,..] [--stand bank,over,high] [--steep] [--size WxH] [--out FOLDER]
                                             pictures of the world's greatest river (--steep: of one where it comes down fast), at
@@ -919,6 +919,16 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     0.45 * fall,
                 )
             }
+            "lip" => {
+                // From the river above a fall, over its edge.
+                let falls = rivers.falls(&planet, 60.0, |d| {
+                    mild(d) && planet.height(d, 400.0).value < 3500.0
+                });
+                let Some(&(foot, way, _)) = falls.get(number) else {
+                    continue;
+                };
+                (off(foot, way, -95.0), 9.0, off(foot, way, -45.0), 0.0)
+            }
             "shore" | "lake" => {
                 let mut lakes: Vec<_> = rivers
                     .lakes()
@@ -963,8 +973,36 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 };
                 (off(at, way, 45.0), 14.0, off(at, way, -60.0), 0.0)
             }
+            "cliff" => {
+                // Steep, damp and mild; each number is another one.
+                let found = (0..400_000u32)
+                    .map(|k| {
+                        let y = 0.75 - 1.5 * f64::from(k) / 400_000.0;
+                        let a = 2.399_963 * f64::from(k);
+                        let r = (1.0 - y * y).sqrt();
+                        DVec3::new(r * a.sin(), y, r * a.cos())
+                    })
+                    .filter(|d| {
+                        let h = planet.height(*d, 6.0);
+                        h.value > 30.0 && h.slope.length() / radius > 1.7 && {
+                            let c = tc_worldgen::biome::climate(
+                                d.as_vec3(),
+                                h.value as f32,
+                                planet.pull(),
+                            );
+                            c.rain > 0.6 && c.warmth > 9.0
+                        }
+                    })
+                    .nth(number);
+                let Some(at) = found else {
+                    continue;
+                };
+                let slope = planet.height(at, 6.0).slope;
+                let out = -(slope - at * at.dot(slope)).normalize();
+                (off(at, out, 38.0), 3.0, at, 3.0)
+            }
             other => {
-                println!("no water called {other}: fall, shore, lake, creek");
+                println!("no water called {other}: fall, shore, lake, creek, cliff");
                 continue;
             }
         };

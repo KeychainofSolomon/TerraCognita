@@ -2,6 +2,40 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Fresh water as a country of its own; stones; cliffs without trees (26 December 2026, on `volcanism`)
+
+The owner, on a picture: "whats with these landshapes that are intruding on
+the river. fix it"; "make freshwater a distinct biome"; "rocks at top of
+waterfall. important"; "rocks should also turn up here and there alongside
+riverbanks, and in the river. varying sizes and shapes"; "make it so plants
+dont really grow on cliffs"; "some moss is fine tho. and climbing plants".
+
+- **Bars** were blots of noise that lay across the stream. They are now laid
+  one by one: long with the stream, blunt above and drawn out below, by turns
+  nearer to one bank and the other. None where a river falls.
+- **Stones** (`fresh.rs`; shapes in `flora.rs`, `Build::Stone`): rounded
+  boulder, block and slab, 12 cm to 4 m, in the colour of the rock there. The
+  faster the water, the more and the larger. On the lip of every fall and at
+  its foot. They stand in the water and dam nothing.
+- **Reeds, sedge and lilies** in the shallows of slow water.
+- **Names** in the panel: river, great river, creek, rapids, waterfall, lake,
+  old arm, gravel bar, river bank, lake shore, floodplain.
+- **Cliffs** (`crags.rs`): trees let go between 33 and 45 degrees, low plants
+  by some 55; one in twenty-five stays in cracks. Two kinds hang: ivy where it
+  is mild, a curtain vine where it is warm. Moss on bare rock by the rule that
+  logs have.
+- Touched in the planetary line's `flora.rs`: two stands, two builds, six
+  rows at the end of `KINDS`. Nothing that was there has moved.
+
+**Checked.** All of 14 falls looked at have stones; the ground under them is
+unchanged. At 18 damp cliffs 41 of 1,729 trees stand where the ground rises
+more than 1.4 m in a metre: on ledges. 750 climbers hang there. No stretch of
+river of 464 is dry (5 before).
+
+**Not yet.** The water does not swell or foam about a stone. Stones are looked
+at, not walked on. Pieces of cliff with an inside (`walls.rs`) carry no moss
+of their own kind and no climbers. Not measured on a graphics card.
+
 ## Rivers are kept on disk (26 December 2026, on `volcanism`)
 
 **Wanted.** Laying a world's rivers takes half a minute at every start. The
