@@ -226,7 +226,10 @@ fn globe_is_closed_and_surrounded_by_space() {
     // loop has ended for all pixels of a group it reads once more for the
     // first of them, which may not be ground at all. See CHANGELOG.md.
     let software = gpu.info.device_type == tc_render::wgpu::DeviceType::Cpu;
-    for (name, way) in tc_render::WAYS {
+    // (Those with a guard last: they are the hardest to build.)
+    let mut ways = tc_render::WAYS;
+    ways.sort_by_key(|(_, way)| way.guarded);
+    for (name, way) in ways {
         if software && !way.own_tables && !way.written_out {
             println!("{name}: left out on a software renderer");
             continue;

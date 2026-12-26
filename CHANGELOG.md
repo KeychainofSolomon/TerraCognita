@@ -12,6 +12,15 @@ the bounded memory of `a233e40` did not end it, so that was not the cause.
 - The test says each step before it begins it, draws the ground there bare,
   then with its covers, then with its plants, and gives up after ten minutes
   at one step with the name of that step.
+- **What it told.** Every picture is drawn in seconds. What never ends is
+  *building the shader* the first of the six ways ("own tables, loops,
+  guarded"), with the compiler of Direct3D 12. The game itself draws there in
+  another way (own tables, written out) and starts as before; but the
+  benchmark goes through all six and would have stood still as well.
+- **The cure tried.** Soft blotches on the ground had a loop over eight
+  corners. Rivers ask for blotches some forty times more in one shader, and
+  that compiler writes loops out, one inside the other. The corners are now
+  written out by hand. The test builds the guarded ways last.
 
 ## Crystals wait for the caves (26 December 2026, on `volcanism`)
 
