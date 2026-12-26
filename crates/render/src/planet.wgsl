@@ -1635,7 +1635,13 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         if (crystal) {
             // Clear stone keeps its own colour; what it stands on only
             // shines up into its foot.
-            c = mix(leaf_ink * in.tint, c, 0.45 * (1.0 - smoothstep(0.0, 0.22, in.own.y)));
+            // Milky and stained where it left the rock, clear only towards
+            // its tip, and flawed: no two parts are equally bright.
+            let own = leaf_ink * in.tint;
+            let grey = dot(own, vec3f(0.3, 0.5, 0.2));
+            let clear = smoothstep(0.05, 0.75, in.own.y);
+            let stained = akin(mix(vec3f(grey), own, 0.45) * 0.42, floor_tone, 0.45);
+            c = mix(stained, own * 0.78, clear) * (0.82 + 0.36 * blotches(in.own * in.tall * 3.0 + in.hues.w * 40.0));
         }
         if (open || in.part >= 6.5) {
             c = floor_tone * in.tint;

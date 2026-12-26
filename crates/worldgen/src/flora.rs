@@ -1375,6 +1375,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "gypsum blades",
         on: Stand::Gypsum,
+        bark: [0.205, 0.175, 0.125],
         storey: Storey::Canopy,
         common: 1.0,
         tallest: 2.6,
@@ -1388,6 +1389,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "gypsum sheaf",
         on: Stand::Gypsum,
+        bark: [0.205, 0.175, 0.125],
         storey: Storey::Under,
         common: 1.0,
         tallest: 1.1,
@@ -1401,6 +1403,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "gypsum beams",
         on: Stand::Gypsum,
+        bark: [0.205, 0.175, 0.125],
         storey: Storey::Giant,
         common: 1.0,
         tallest: 11.0,
@@ -1414,6 +1417,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "quartz cluster",
         on: Stand::Quartz,
+        bark: [0.120, 0.116, 0.112],
         storey: Storey::Canopy,
         common: 1.0,
         tallest: 2.4,
@@ -1427,6 +1431,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "smoky quartz",
         on: Stand::Quartz,
+        bark: [0.120, 0.116, 0.112],
         storey: Storey::Canopy,
         common: 0.35,
         tallest: 1.8,
@@ -1440,6 +1445,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "amethyst",
         on: Stand::Quartz,
+        bark: [0.120, 0.116, 0.112],
         storey: Storey::Under,
         common: 1.0,
         tallest: 0.9,
@@ -1453,6 +1459,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "quartz spire",
         on: Stand::Quartz,
+        bark: [0.120, 0.116, 0.112],
         storey: Storey::Giant,
         common: 1.0,
         tallest: 14.0,
@@ -1466,6 +1473,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "ice needles",
         on: Stand::Frost,
+        bark: [0.150, 0.160, 0.170],
         storey: Storey::Canopy,
         common: 1.0,
         tallest: 1.5,
@@ -1479,6 +1487,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "ice blade",
         on: Stand::Frost,
+        bark: [0.150, 0.160, 0.170],
         storey: Storey::Giant,
         common: 1.0,
         tallest: 5.0,
@@ -1492,6 +1501,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "glade crystal",
         on: Stand::Glade,
+        bark: [0.085, 0.092, 0.080],
         storey: Storey::Canopy,
         common: 1.0,
         tallest: 2.2,
@@ -1505,6 +1515,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "great glade crystal",
         on: Stand::Glade,
+        bark: [0.085, 0.092, 0.080],
         storey: Storey::Canopy,
         common: 0.18,
         tallest: 5.5,
@@ -1518,6 +1529,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "glass shards",
         on: Stand::Glass,
+        bark: [0.046, 0.044, 0.048],
         storey: Storey::Canopy,
         common: 1.0,
         tallest: 2.2,
@@ -1531,6 +1543,7 @@ pub const KINDS: &[Kind] = &[
     Kind {
         name: "glass fang",
         on: Stand::Glass,
+        bark: [0.046, 0.044, 0.048],
         storey: Storey::Giant,
         common: 1.0,
         tallest: 8.0,
@@ -3176,9 +3189,27 @@ fn mound(kind: &Kind, dice: &mut Dice) -> Shape {
 /// is how quartz grows; pressed flat it is a blade, as gypsum's are; drawn
 /// out to nothing it is a needle or a shard.
 fn crystals(kind: &Kind, many: usize, dice: &mut Dice) -> Shape {
-    let mut shape = Shape::tinted(kind.foliage);
+    // They grew out of rock, and that rock is still there: a low rough lump
+    // from which they stand up.
+    let mut shape = if many > 3 {
+        let mut host = stone(kind, 2, dice);
+        let wide = kind.crown.0 * 0.62 + 0.10;
+        for c in &mut host.corners {
+            c.at = [
+                c.at[0] * wide * 0.62,
+                c.at[1] * 0.17 - 0.03,
+                c.at[2] * wide * 0.78,
+            ];
+        }
+        host
+    } else {
+        Shape::default()
+    };
     let (apart, flat, sharp) = kind.crown;
-    for k in 0..many {
+    // Some have broken off and lie about.
+    let fallen = if many > 3 { 3 } else { 0 };
+    for k in 0..many + fallen {
+        let lies = k >= many;
         let turn = 2.4 * k as f32 + dice.between(-0.4, 0.4);
         // From the middle outward.
         let out = if k == 0 {
@@ -3188,12 +3219,16 @@ fn crystals(kind: &Kind, many: usize, dice: &mut Dice) -> Shape {
         };
         let high = if k == 0 {
             1.0
+        } else if lies {
+            dice.between(0.16, 0.34)
         } else {
             (1.0 - 0.55 * out) * dice.between(0.55, 1.0)
         };
         let away = Vec3::new(turn.cos(), 0.0, turn.sin());
         let lean = if k == 0 {
             0.08
+        } else if lies {
+            1.45
         } else {
             kind.bend * (0.35 + 0.65 * out)
         } * dice.between(0.7, 1.2);
@@ -3204,7 +3239,11 @@ fn crystals(kind: &Kind, many: usize, dice: &mut Dice) -> Shape {
         let side = side.cross(up).normalize();
         let front = up.cross(side);
         let wide = 0.5 * high / kind.slender * dice.between(0.85, 1.35);
-        let foot = away * out * apart * 0.55 - up * (0.10 + 1.5 * wide);
+        let foot = if lies {
+            away * (apart * dice.between(0.75, 1.15) + 0.06) + Vec3::Y * wide * 0.5
+        } else {
+            away * out * apart * 0.55 - up * (0.10 + 1.5 * wide)
+        };
         let long = high + 0.10 + 1.5 * wide;
         // Where the roof begins; sharp ones taper all the way.
         let roof = long * (1.0 - sharp * 0.75) - 1.5 * wide * (1.0 - sharp);
@@ -3496,7 +3535,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
             let mut again = Dice(dice.0);
             (
                 crystals(kind, usize::from(kind.stems), &mut dice),
-                crystals(kind, usize::from(kind.stems).div_ceil(2).min(3), &mut again),
+                crystals(kind, 2, &mut again),
             )
         }
         Build::Log => twice(log(kind, &mut dice)),
@@ -4463,12 +4502,23 @@ impl Site<'_> {
             .map(|(k, _)| *k)
     }
 
+    /// How deep in an outcrop of crystals a place lies, from 0 outside to 1
+    /// in its heart.
+    fn outcrop(&self) -> f32 {
+        let at = (self.center + self.offset.as_dvec3()) / 26.0;
+        let near = crate::noise::gradient(at, 0x0c7a).value as f32;
+        let ragged = crate::noise::gradient(at * 3.7, 0x0c7b).value as f32;
+        let x = ((near + 0.22 * ragged - 0.10) / 0.34).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    }
+
     /// A tree or a cap, if a candidate of a storey has kept this place.
     fn tree(&self, own: &Candidate, storey: Storey) -> Option<Plant> {
         // Whatever the cover, no dry-footed tree stands in a pool.
         let pool = (0..LAYERS.len()).any(|row| self.pool(row));
         // Which cover's plant this is, if any: each takes its share of the lot.
         let mut lot = own.lots[0];
+        let mut heart = 0.0;
         for (row, layer) in LAYERS.iter().enumerate() {
             if matches!(layer.stand, Stand::Nothing | Stand::Floor) {
                 continue;
@@ -4489,7 +4539,13 @@ impl Site<'_> {
                 layer.stand,
                 Stand::Gypsum | Stand::Quartz | Stand::Frost | Stand::Glade | Stand::Glass
             ) {
-                cover = (cover * 2.4).min(0.85);
+                // They come in outcrops some tens of metres across, thick in
+                // the heart and with bare ground between.
+                heart = self.outcrop();
+                cover = (cover * 4.5 * heart).min(0.9);
+                if storey == Storey::Giant && heart < 0.7 {
+                    cover = 0.0;
+                }
             }
             // Dry-land trees do not stand in the tide; the lower storey
             // and giants need a forest about them.
@@ -4534,7 +4590,11 @@ impl Site<'_> {
                 Build::Cap => 3.0 + 6.0 * own.lots[2] * own.lots[2],
                 // Many small ones and few large: they grow as long as they
                 // are left alone, whatever the weather.
-                Build::Crystal => kind.tallest * (0.30 + 0.70 * own.lots[2] * own.lots[2]),
+                Build::Crystal => {
+                    // The largest in the heart of the outcrop.
+                    let grown = own.lots[2] * own.lots[2];
+                    kind.tallest * (0.16 + 0.34 * heart * heart + 0.50 * grown * heart)
+                }
                 _ => open_height(kind, open) * site * grew,
             };
             // Climbers take to some trees where they live, in the same

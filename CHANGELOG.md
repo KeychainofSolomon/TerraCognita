@@ -2,6 +2,18 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Crystals wait for the caves (26 December 2026, on `volcanism`)
+
+The owner, on pictures: "i feel like the crystals dont look right in the
+environment". Outcrops, host rock, broken pieces and duller feet were tried;
+then: "lets allocate the crystaline growths for when we do caves, this isnt
+working".
+
+- No row of the ground table carries crystals any more. Mineral ground is
+  painted as it was before this day, circles and all.
+- Kept for caves: `Build::Crystal`, the thirteen kinds, their shading, the
+  lump of rock they stand on, and `outcrop` for where they stand thick.
+
 ## Rivers took gigabytes of memory (26 December 2026, on `volcanism`)
 
 **Found** because the Windows build hung for two hours in the test that looks
