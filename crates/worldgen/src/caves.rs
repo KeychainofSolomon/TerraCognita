@@ -37,6 +37,8 @@ const LEVEL: u8 = 12;
 pub const TILE: usize = 48;
 /// Where the mouth lies in its tile, as shares of it.
 pub(crate) const MOUTH: [f64; 3] = [0.5, 0.25, 0.36];
+/// Tiles that differ by their level alone.
+const NAMES: usize = 180;
 /// Metres between knots.
 const STEP: f64 = 5.0;
 
@@ -76,6 +78,48 @@ pub struct Knot {
     pub way: f64,
     /// The knot before it; the first is its own.
     pub from: usize,
+    /// Cubic metres a second that run here: nought where the water has long
+    /// found another way.
+    pub flow: f64,
+    /// Metres that the bed lies under the floor, and half as wide as it is.
+    pub bed: f64,
+    pub banks: f64,
+    /// Whether one comes here from the knot before down a shaft.
+    pub shaft: bool,
+}
+
+impl Knot {
+    pub(crate) fn new(at: DVec3, half: f64, high: f64, way: f64, from: usize) -> Self {
+        Self {
+            at,
+            half,
+            high,
+            way,
+            from,
+            flow: 0.0,
+            bed: 0.0,
+            banks: 0.0,
+            shaft: false,
+        }
+    }
+
+    /// Metres from the mouth's height at which its water stands.
+    pub fn level(&self) -> f64 {
+        self.at.z - (0.25 * self.bed).min(0.12)
+    }
+}
+
+/// A great room: rounder and wider than any passage.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hall {
+    /// In the middle of its floor.
+    pub at: DVec3,
+    pub half: f64,
+    pub high: f64,
+    /// Metres deep that a lake lies in it; and at what height it stands.
+    pub lake: f64,
+    pub level: f64,
+    pub way: f64,
 }
 
 /// Rock left or grown between floor and roof.
@@ -99,6 +143,9 @@ pub struct Cave {
     /// What the folds add to a height here to get its bed (`rock.rs`).
     fold: f64,
     pub knots: Vec<Knot>,
+    pub halls: Vec<Hall>,
+    /// Metres that the water table lies above the mouth: less than nought.
+    pub table: f64,
     pillars: Vec<Pillar>,
     /// The tiles that hold anything of it; the mouth's is the first.
     pub tiles: Vec<[i32; 3]>,
@@ -125,14 +172,14 @@ pub struct Air {
     pub high: f64,
 }
 
-struct Lot(u64);
+pub(crate) struct Lot(pub(crate) u64);
 
 impl Lot {
-    fn next(&mut self) -> f64 {
+    pub(crate) fn next(&mut self) -> f64 {
         self.0 = mix(self.0);
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }
-    fn between(&mut self, a: f64, b: f64) -> f64 {
+    pub(crate) fn between(&mut self, a: f64, b: f64) -> f64 {
         a + (b - a) * self.next()
     }
 }
@@ -163,7 +210,11 @@ impl Cave {
         (1..self.knots.len())
             .filter(|k| {
                 let (a, b) = (self.knots[*k], self.knots[self.knots[*k].from]);
-                let wide = a.half.max(b.half).max(a.high).max(b.high) + 3.0;
+                let wide = if a.shaft {
+                    a.half.max(b.half).max(b.high) + 3.0
+                } else {
+                    a.half.max(b.half).max(a.high).max(b.high) + 3.0
+                };
                 let (from, to) = (a.at.min(b.at) - wide, a.at.max(b.at) + wide);
                 from.cmple(top).all() && to.cmpge(low).all()
             })
@@ -187,10 +238,67 @@ impl Cave {
         let mut best = nothing;
         let mut free = f64::MIN;
         let mut over = 0.0;
+        for hall in &self.halls {
+            let off = p - hall.at;
+            let aside = off.x.hypot(off.y) / hall.half;
+            if aside > 1.3 || off.z > 1.3 * hall.high || off.z < -hall.lake - 4.0 {
+                continue;
+            }
+            // A dome over a floor that rises towards its walls; under a lake
+            // a bowl.
+            let dome = (1.0 - (aside * aside + (off.z / hall.high).powi(2)).sqrt())
+                * hall.half.min(hall.high);
+            let bowl = hall.lake * (1.0 - (aside / 0.86).powi(4)).max(0.0);
+            let floor = off.z + bowl - 0.10 * hall.high * aside.powi(4);
+            let own = dome.min(floor);
+            if own > best.free {
+                best = Air {
+                    free: own,
+                    way: hall.way + off.x.hypot(off.y) * 0.3,
+                    half: hall.half,
+                    high: hall.high,
+                };
+                over = floor;
+            }
+            free = free.max(own);
+        }
         for k in near {
-            let b = self.knots[*k as usize];
-            let a = self.knots[b.from];
+            let mut b = self.knots[*k as usize];
+            let mut a = self.knots[b.from];
+            if b.shaft && b.at.z > a.at.z {
+                // (One that comes down to it from above.)
+                (a, b) = (
+                    Knot { high: b.high, ..b },
+                    Knot {
+                        shaft: true,
+                        half: b.half,
+                        ..a
+                    },
+                );
+            }
             let along = b.at - a.at;
+            if b.shaft {
+                // A round well, wider at its foot, where the water beats.
+                let t = ((a.at.z - p.z) / (a.at.z - b.at.z).max(0.1)).clamp(0.0, 1.0);
+                let axis = a.at + along * t;
+                let half = a.half.min(b.half) + (b.half - a.half.min(b.half)) * t.powi(3);
+                let aside = (p.x - axis.x).hypot(p.y - axis.y);
+                let bowl = b.bed * (1.0 - (aside / b.banks.max(0.1)).powi(2)).max(0.0);
+                let own = (half - aside)
+                    .min(p.z - b.at.z + bowl)
+                    .min(a.at.z + a.high * 0.9 - p.z);
+                if own > best.free {
+                    best = Air {
+                        free: own,
+                        way: a.way + (b.way - a.way) * t,
+                        half,
+                        high: (a.at.z - b.at.z).min(40.0),
+                    };
+                    over = p.z - b.at.z;
+                }
+                free = free.max(own);
+                continue;
+            }
             let t = ((p - a.at).dot(along) / along.length_squared().max(1.0e-9)).clamp(0.0, 1.0);
             let s = t * t * (3.0 - 2.0 * t);
             let floor = a.at + along * t;
@@ -208,7 +316,11 @@ impl Cave {
                 0.85 * high
             };
             let round = (1.0 - (aside / half).hypot((off.z - mid) / up)) * half.min(0.6 * high);
-            let own = round.min(off.z);
+            // The stream has its own bed in the floor.
+            let bed = a.bed + (b.bed - a.bed) * t;
+            let banks = (a.banks + (b.banks - a.banks) * t).max(0.05);
+            let bowl = bed * (1.0 - (aside / banks).powi(2)).max(0.0);
+            let own = round.min(off.z + bowl);
             if own > best.free {
                 best = Air {
                     free: own,
@@ -313,7 +425,8 @@ impl Cave {
                 // Through open air at once down to the ground.
                 (below - top - 1.0).max(0.25)
             } else {
-                0.25
+                // (Down a shaft in strides, and never through a ledge.)
+                (-0.4 * rock(below)).clamp(0.25, 6.0)
             };
             if below < lowest {
                 break;
@@ -347,7 +460,13 @@ impl Cave {
         Wall {
             // (Levels that no patch has: names of tiles.)
             id: PatchId {
-                level: if k == 0 { LEVEL } else { 64 + k as u8 },
+                level: if k == 0 {
+                    LEVEL
+                } else {
+                    64 + (k % NAMES) as u8
+                },
+                // (A square has few numbers, and there is room above them.)
+                x: self.id.x + ((k / NAMES) as u32) * (1 << LEVEL),
                 ..self.id
             },
             corner: self.world(DVec3::from_array(corner)),
@@ -405,6 +524,28 @@ impl Cave {
             Cause::Frost => "Frost cave",
         }
     }
+}
+
+/// Half as wide as a roof `over` metres thick lets a hollow be, if it would
+/// be `half` wide: what is wider has long come down. (Rock on both sides bears
+/// some six times what a ledge does, as in `hewn.rs`.)
+pub fn widest_roof(half: f64, over: f64, hard: f64, wet: f64, pull: crate::gravity::Pull) -> f64 {
+    let holds = |half: f64| {
+        let lip = crate::steady::Lip {
+            juts: half,
+            thick: over.max(0.1),
+            hard,
+            wet,
+            bears: 0.0,
+            wind: 0.0,
+        };
+        6.0 * crate::steady::lip(&lip, pull) >= 1.0
+    };
+    let mut half = half;
+    while half > 0.1 && !holds(half) {
+        half *= 0.92;
+    }
+    half
 }
 
 impl Planet {
@@ -610,6 +751,12 @@ impl Planet {
         let steps = ((steps as f64 * eaten.sqrt().clamp(0.35, 1.2)) as usize).max(5);
         let forks = if eaten < 0.4 { forks.min(1) } else { forks };
         let cell = (0.42 * half).clamp(0.16, 0.8);
+        // How long it took, how hard the air draws through it and how much
+        // the warmth outside swings from day to night and over the year.
+        // (The climate as it is on the whole: `Planet` knows no weather.)
+        let years = 1.5e5 * lasted;
+        let draws = (2.0 + here.value / 500.0).min(9.0);
+        let swings = 6.0 + 20.0 * (1.0 - up.y.abs()) * up.y.abs() * 4.0 * 0.5;
         let long = TILE as f64 * cell;
         let first = Knot {
             at: {
@@ -619,10 +766,7 @@ impl Planet {
                 let at = DVec3::new(0.0, out, 0.0);
                 at + DVec3::Z * (ground(at) - 0.06 * high)
             },
-            half: half * 1.15,
-            high,
-            way: 0.0,
-            from: 0,
+            ..Knot::new(DVec3::ZERO, half * 1.15, high, 0.0, 0)
         };
         if wet(first.at) || wet(DVec3::new(0.0, 12.0, 0.0)) {
             return None;
@@ -632,22 +776,7 @@ impl Planet {
         // (Rock on both sides bears some six times what a ledge does, as in
         // `hewn.rs`.)
         let spans = |half: f64, over: f64| -> f64 {
-            let holds = |half: f64| {
-                let lip = crate::steady::Lip {
-                    juts: half,
-                    thick: over.max(0.1),
-                    hard,
-                    wet: f64::from(climate.rain),
-                    bears: 0.0,
-                    wind: 0.0,
-                };
-                6.0 * crate::steady::lip(&lip, self.pull()) >= 1.0
-            };
-            let mut half = half;
-            while half > 0.1 && !holds(half) {
-                half *= 0.92;
-            }
-            half
+            widest_roof(half, over, hard, f64::from(climate.rain), self.pull())
         };
         let mut knots = vec![first];
         let mut heads: Vec<(usize, f64, usize, f64)> = vec![(0, 0.0, steps, 1.0)];
@@ -734,17 +863,21 @@ impl Planet {
                 };
                 heading = turn - turning * 0.5;
                 let over = ground(to) - to.z - own_high;
-                knots.push(Knot {
-                    at: to,
-                    half: if entering {
+                let way = k.way + k.at.distance(to);
+                // The wind that draws through it has eaten it as well.
+                let by_air = crate::erosion::air_opens(draws, swings, way, years);
+                let own_half = own_half + by_air;
+                knots.push(Knot::new(
+                    to,
+                    if entering {
                         own_half
                     } else {
                         spans(own_half, over)
                     },
-                    high: own_high,
-                    way: k.way + k.at.distance(to),
-                    from: last,
-                });
+                    own_high + 1.5 * by_air,
+                    way,
+                    last,
+                ));
                 last = knots.len() - 1;
                 if forked < forks && step > 8 && step + 6 < steps && lot.next() < 0.11 {
                     forked += 1;
@@ -759,6 +892,38 @@ impl Planet {
                 }
             }
         }
+        // Where lime stands high over the water in the ground, the stream that
+        // made it did not stop here: it found its way down.
+        let table = -self
+            .sands()
+            .and_then(|s| s.down(up))
+            .unwrap_or(0.0)
+            .min(here.value)
+            .max(0.0);
+        let deep_one = matches!(cause, Cause::Water | Cause::Below)
+            && half > 0.9
+            && table < -70.0
+            && lot.next() < 0.75;
+        let halls_made = if deep_one {
+            let ground = |p: DVec3| ground(p);
+            crate::delve::delve(
+                self,
+                &crate::delve::From {
+                    up,
+                    base: here.value,
+                    table,
+                    rain: f64::from(climate.rain),
+                    warmth: f64::from(climate.warmth),
+                    years,
+                    seed: lot.0,
+                    place: &place,
+                    ground: &ground,
+                },
+                &mut knots,
+            )
+        } else {
+            Vec::new()
+        };
         // It must have come under a roof within the mouth's tile, and gone
         // on from there.
         let far = knots.iter().map(|k| k.way).fold(0.0, f64::max);
@@ -786,7 +951,7 @@ impl Planet {
             };
             let at = lot.between(from, to) * far;
             let Some(k) = (1..knots.len())
-                .filter(|k| knots[*k].way > 34.0)
+                .filter(|k| knots[*k].way > 34.0 && !knots[*k].shaft && knots[*k].flow == 0.0)
                 .min_by(|a, b| {
                     (knots[*a].way - at)
                         .abs()
@@ -830,12 +995,8 @@ impl Planet {
             }
         }
         let mut tiles = vec![[0, 0, 0]];
-        for k in &knots {
-            let wide = k.half.max(k.high) + 2.5;
-            let (from, to) = (
-                k.at.min(knots[k.from].at) - DVec3::new(wide, wide, 2.5),
-                k.at.max(knots[k.from].at) + DVec3::new(wide, wide, k.high + 2.5),
-            );
+        let mut had = std::collections::HashSet::from([[0, 0, 0]]);
+        let mut fill = |tiles: &mut Vec<[i32; 3]>, from: DVec3, to: DVec3| {
             let of = |v: DVec3| -> [i32; 3] {
                 std::array::from_fn(|d| (v[d] / long + MOUTH[d]).floor() as i32)
             };
@@ -843,21 +1004,41 @@ impl Planet {
             for x in from[0]..=to[0] {
                 for y in from[1]..=to[1] {
                     for z in from[2]..=to[2] {
-                        if !tiles.contains(&[x, y, z]) {
+                        if had.insert([x, y, z]) {
                             tiles.push([x, y, z]);
                         }
                     }
                 }
             }
+        };
+        for k in &knots {
+            let wide = if k.shaft { k.half } else { k.half.max(k.high) } + 2.5;
+            let (from, to) = (
+                k.at.min(knots[k.from].at) - DVec3::new(wide, wide, 2.5),
+                k.at.max(knots[k.from].at) + DVec3::new(wide, wide, k.high + 2.5),
+            );
+            fill(&mut tiles, from, to);
         }
-        // (A tile's name has room for so many.)
-        tiles.truncate(180);
+        for hall in &halls_made {
+            let wide = DVec3::new(hall.half, hall.half, 0.0) + 3.0;
+            let (from, to) = (
+                hall.at - wide - DVec3::Z * hall.lake,
+                hall.at + wide + DVec3::Z * hall.high,
+            );
+            fill(&mut tiles, from, to);
+        }
+        tiles.truncate(20 * NAMES);
         let mut low = DVec3::splat(f64::MAX);
         let mut top = DVec3::splat(f64::MIN);
         for k in &knots {
             let wide = DVec3::new(k.half, k.half, k.high) + 3.0;
             low = low.min(k.at - wide);
             top = top.max(k.at + wide);
+        }
+        for hall in &halls_made {
+            let wide = DVec3::new(hall.half, hall.half, hall.high) + 3.0;
+            low = low.min(hall.at - wide.with_z(hall.lake + 3.0));
+            top = top.max(hall.at + wide);
         }
         // Whoever stands over it is near it as well.
         top.z += 60.0;
@@ -869,6 +1050,8 @@ impl Planet {
             base: here.value,
             fold: self.beds(up, 4.0).fold,
             knots,
+            halls: halls_made,
+            table,
             pillars,
             tiles,
             seed: lot.0,

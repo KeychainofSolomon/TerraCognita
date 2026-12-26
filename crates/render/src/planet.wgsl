@@ -1688,6 +1688,88 @@ struct Plant {
     @location(9) @interpolate(flat) dark: f32,     // 0 under the sky, 1 where in a cave no light comes
 };
 
+// The nearest and the second nearest of points strewn one to a cell, as
+// distances: small cells between them read as warts, tiles or cobbles.
+fn cells(p: vec3f) -> vec2f {
+    let q = p - 0.5;
+    let home = floor(q);
+    var near = vec2f(9.0);
+    for (var c = 0u; c < 8u; c++) {
+        let cell = home + vec3f(f32(c & 1u), f32((c >> 1u) & 1u), f32(c >> 2u));
+        let d = length(cell + 0.5 + (random3(cell + 57.0) - 0.5) * 0.7 - p);
+        if (d < near.x) { near = vec2f(d, near.x); } else { near.y = min(near.y, d); }
+    }
+    return near;
+}
+
+// The marks on a fungus, by the numbers of `fruit::marks`: how light a spot
+// is (x), and how brightly it shines (y). `round` counts gills about the
+// middle; what is finer than a pixel fades into its mean. How each is made in
+// nature stands in docs/research/fungi.md, section 10.
+fn flesh(part: f32, round: f32, spot: vec3f, tall: f32) -> vec2f {
+    let kind = i32(clamp(floor((part - 0.5) * 25.0), 0.0, 9.0));
+    let out = clamp(((part - 0.5) * 25.0 - f32(kind) - 0.05) / 0.9, 0.0, 1.0);
+    // Marks are of the fungus's own size: a great one has them larger.
+    let own = spot / max(tall, 0.02);
+    let uneven = blotches(own * 9.0);
+    let seen = 1.0 - smoothstep(0.22, 0.55, fwidth(round));
+    let grain = 1.0 - smoothstep(0.05, 0.25, fwidth(own.x) + fwidth(own.y) + fwidth(own.z));
+    switch kind {
+        case 0: { return vec2f(0.85 + 0.30 * uneven, 1.0); }
+        case 1: { // Threads, that waver and part.
+            let w = 1.0 - abs(2.0 * fract(round + 0.35 * uneven + 0.12 * sin(out * 9.0)) - 1.0);
+            let s = mix(0.5, w, seen);
+            return vec2f(0.58 + 0.44 * s + 0.18 * uneven, 0.55 + 0.65 * s);
+        }
+        case 2: { // Gills; where they part, short ones between; then shorter.
+            var g = 1.0 - abs(2.0 * fract(round) - 1.0);
+            g = max(g * g, smoothstep(0.38, 0.50, out) * pow(1.0 - abs(2.0 * fract(round + 0.5) - 1.0), 3.0) * 0.9);
+            g = max(g, smoothstep(0.70, 0.80, out) * pow(1.0 - abs(2.0 * fract(2.0 * round + 0.5) - 1.0), 4.0) * 0.7);
+            let s = mix(0.45, g, seen);
+            return vec2f(0.38 + 0.85 * s, (0.20 + 1.15 * s) * (1.15 - 0.35 * out));
+        }
+        case 3: { // Panels between ribs; near the rim each rib forks.
+            let x = abs(2.0 * fract(0.5 * round + 0.04 * (uneven - 0.5)) - 1.0);
+            let fork = smoothstep(0.60, 1.0, out);
+            let rib = max(smoothstep(0.86 - 0.10 * out, 0.97, x), fork * smoothstep(0.16, 0.04, abs(x - (1.0 - 0.62 * fork))));
+            let s = 1.0 - rib * mix(0.3, 1.0, seen);
+            return vec2f(0.25 + 0.95 * s, s * (1.45 - 0.85 * out) * (0.80 + 0.40 * uneven));
+        }
+        case 4: { // Soft veins that fork, and flecks of light.
+            let x = 0.5 * round + 0.55 * (uneven - 0.5) * out + 0.10 * sin(out * 13.0 + round);
+            var v = pow(1.0 - abs(2.0 * fract(x) - 1.0), 2.0);
+            v = max(v, smoothstep(0.35, 0.70, out) * pow(1.0 - abs(2.0 * fract(2.0 * x + 0.5) - 1.0), 2.0) * 0.8);
+            let fleck = smoothstep(0.30, 0.12, cells(own * 15.0).x) * grain;
+            let s = mix(0.45, v, seen);
+            return vec2f(0.70 + 0.45 * s + 0.40 * fleck, (0.55 + 0.45 * s) * (1.10 - 0.55 * out * out) + 1.3 * fleck);
+        }
+        case 5: { return vec2f(0.82 + 0.36 * uneven, 1.0); }
+        case 6: { // Zones, laid on at the rim, unevenly far apart; creased.
+            let zone = out * 8.0 + 1.1 * sin(out * 5.0 + 1.7) + 0.9 * (uneven - 0.5) + 0.22 * sin(round * 1.571);
+            let z = fract(zone);
+            let band = fract(floor(zone) * 0.618 + 0.3);
+            let crease = 1.0 - 0.28 * pow(abs(cos(round * 1.571)), 6.0) * smoothstep(0.2, 0.9, out);
+            let pale = smoothstep(0.90, 0.97, out);
+            return vec2f((0.45 + 0.75 * band) * (0.72 + 0.50 * smoothstep(0.0, 0.7, z)) * crease + 0.75 * pale, 0.7 + band + pale);
+        }
+        case 7: { // Scraps of a torn skin: close in the middle, wide apart outward.
+            let c = cells(own * mix(17.0, 11.0, out));
+            let scrap = smoothstep(0.36, 0.26, c.x) * mix(1.0, step(fract(floor(round) * 0.37 + out * 3.0), 0.8), out);
+            return vec2f(mix(0.95, 4.2, scrap * (1.0 - 0.3 * out)), 1.0 + scrap);
+        }
+        case 8: { // Packed cells: a cobble each, dark between, larger outward.
+            let c = cells(own * mix(20.0, 9.0, out));
+            let seam = smoothstep(0.02, 0.22, c.y - c.x);
+            return vec2f(mix(0.75, 0.35 + 0.95 * seam * (1.15 - 0.6 * c.x), max(grain, 0.3)), 0.4 + 0.9 * seam);
+        }
+        default: { // Cracked by drying: flat tiles, thin dark seams.
+            let c = cells(own * 11.0 + 5.0);
+            let seam = smoothstep(0.02, 0.09, c.y - c.x);
+            return vec2f(mix(0.85, 0.40 + 0.62 * seam + 0.20 * uneven, max(grain, 0.3)), 1.6 - 0.8 * seam);
+        }
+    }
+}
+
 // Moss, lichen and whatever else takes to a damp surface: how much of a
 // spot it covers, from 0 to 1, with hard edges. It grows as it does in
 // nature: more the wetter the climate and not in hard frost; thickest near
@@ -1744,8 +1826,8 @@ fn sway(foot: vec3f, up: vec3f, corner: vec4f, tall: f32, own: f32) -> vec3f {
     let flutter = sin(t * 1630.0 + own * 7.0) * 0.6 + sin(t * 2609.0 + own * 3.0) * 0.4;
     // How readily it gives way: grass wholly, a tall tree hardly.
     var gives = clamp(1.2 / max(tall, 0.1), 0.03, 1.0);
-    if (corner.w < 0.5) {
-        // Wood: the trunk stands; what reaches out from it stirs in strong wind.
+    if (corner.w < 1.0) {
+        // Wood, and the flesh of fungi: the trunk stands; what reaches out from it stirs in strong wind.
         gives *= smoothstep(0.03, 0.25, length(corner.xz)) * smoothstep(7.0, 20.0, speed);
     }
     let high = corner.y * corner.y;
@@ -1819,6 +1901,13 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     out.part = corner.w;
     out.on_card = on_card;
     out.tint = select(tint, tint * stone.rgb * stone.rgb, stone.a > 0.5);
+    if (corner.w > 0.7 && corner.w < 1.0 && stone.a > 0.5 && stone.a < 0.95) {
+        // The skin of a fungus's cap may be of another colour than its
+        // flesh: see `dressed` in fruit.rs.
+        let hue = stone.rgb * stone.rgb;
+        let other = select(hue.gbr, hue.brg, stone.a < 0.78);
+        out.tint = tint * mix(hue, other, 0.75);
+    }
     // (Whole eighths of darkness come with the rain: see `hollows.rs`.)
     out.dark = clamp(floor(more.z + 0.005) / 8.0, 0.0, 1.0);
     out.hues = vec4f(more.y, max(more.z - floor(more.z + 0.005), 0.0), floor(more.w), fract(more.w));
@@ -1869,6 +1958,8 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     let skin = clamp(i32(floor(in.part * 10.0)), 0, 3);
     let bark = textureSample(barks, barks_look, in.on_card, max(skin - 1, 0));
     let deep = clamp((fract(in.part * 10.0) - 0.05) / 0.85, 0.0, 1.0);
+    // The marks of a fungus likewise.
+    let f = flesh(in.part, in.on_card.x, in.own * in.tall, in.tall);
     // Which way the picture lies on the trunk, from how it changes here.
     let along_x = dpdx(in.rel);
     let along_y = dpdy(in.rel);
@@ -1884,6 +1975,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     var c: vec3f;
     var wrap = 0.0;
     var through = vec3f(0.0);
+    var shines = vec3f(0.0);
     if (in.part < 0.5) {
         // Wood, in its kind's own colour, or the stem of something that
         // takes the colour of its ground.
@@ -1921,6 +2013,15 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
                 c = painted(akin(c, floor_tone, 0.25), dab_at(in.rel, up, n, 1.0, size), in.hues.y, 0.9);
             }
         }
+    } else if (in.part < 1.0) {
+        // The flesh of a fungus: its own colour, and its marks.
+        // By full day those that shine are bland and tan, as the brightest
+        // of the real ones is; their colour comes with the dusk.
+        let coloured = max(1.0 - 0.60 * smoothstep(0.0, 0.35, dot(up, sun)) * (1.0 - in.dark), step(in.on_card.y, 0.001));
+        let bland = weight(in.tint) * vec3f(1.45, 1.02, 0.66);
+        c = akin(mix(bland, in.tint, coloured) * f.x, floor_tone, 0.12) * mix(0.70, 1.08, smoothstep(0.0, 0.35, in.own.y));
+        shines = in.tint * in.on_card.y * f.y;
+        wrap = 0.30;
     } else {
         // Foliage, in the colour its cover has from far; no two sprays and
         // no two plants quite alike, and darker inside the crown.
@@ -2025,7 +2126,15 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
         color = mix(color, mirrored, mirrors(n, to_eye, 0.002) * 0.85 + 0.03);
         color += light.sun * vec3f(1.0, 0.97, 0.92) * min(glitter(n, to_eye, sun, 0.004), 6.0) * 0.5 * (1.0 - smoothstep(0.2, 1.0, pixel));
     }
-    if (!open && l.glow.w > 0.0 && in.part > 0.5 && in.part < 2.5) {
+    if (in.part > 0.5 && in.part < 1.0) {
+        // Fungi shine only where there is little light: from dusk, and in
+        // caves. In deep shade by day no more than a trace.
+        let open_sun = weigh(lamps_at(up, clear).sun);
+        let sunlit = clamp(weigh(light.sun) / max(open_sun, 1.0e-4), 0.0, 1.0);
+        let day_here = smoothstep(-0.05, 0.26, dot(up, sun)) * lit;
+        color += shines * (1.0 - day_here * mix(0.80, 1.0, sunlit)) * 1.35;
+    }
+    if (!open && l.glow.w > 0.0 && in.part > 1.0 && in.part < 2.5) {
         // Of a cover that glows, the plants do too: from beneath, and more in the dark.
         let dark = 1.0 - smoothstep(-0.05, 0.30, dot(up, sun)) * 0.9;
         color += l.glow.rgb * dark * mix(0.16, 1.0, 1.0 - smoothstep(-0.6, 0.3, dot(n, up)));

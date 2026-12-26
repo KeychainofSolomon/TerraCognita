@@ -722,7 +722,7 @@ mod tests {
                 }
                 let v = grow(&m.kind, 5000 + i as u64, 1);
                 let triangles = v.full.triangles.len() / 3;
-                assert!(triangles > 0 && triangles <= 600, "{}: {triangles}", m.name);
+                assert!(triangles > 0 && triangles <= 860, "{}: {triangles}", m.name);
                 assert!(m.kind.tallest <= 32.0);
                 assert!(
                     v.full

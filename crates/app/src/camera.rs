@@ -24,6 +24,9 @@ pub struct Place {
     pub depth: f64,
     /// Whether there is only rock here: one cannot be where one asks about.
     pub wall: bool,
+    /// Metres and which way bark pushes one off that one leans into, or that
+    /// the wind has swung against one.
+    pub push: DVec3,
 }
 
 /// Metres of water in which one still walks. In deeper water one swims.
@@ -40,6 +43,7 @@ impl Place {
             floor: EYE_HEIGHT,
             depth: 0.0,
             wall: false,
+            push: DVec3::ZERO,
         }
     }
 }
@@ -180,6 +184,10 @@ impl Camera {
         self.velocity = wish + (level - wish) * keep;
         let step = self.velocity * dt;
         self.slide(step, up, &place);
+        let push = place(self.pos).push;
+        if push != DVec3::ZERO {
+            self.slide(push - up * push.dot(up), up, &place);
+        }
 
         if self.grounded && input.up > 0.0 {
             // The same legs everywhere: 1.2 m high on Earth, and the higher the
@@ -358,6 +366,7 @@ mod tests {
             floor: 10.0,
             depth: 0.0,
             wall: false,
+            push: DVec3::ZERO,
         };
         let start = LocalFrame::on_sphere(DVec3::new(0.02, 0.0, 1.0), radius);
         let mut c = Camera::new(&start, start.at(0.0, 0.0, 5000.0), 0.0, 0.0, 2.0e4);
@@ -393,6 +402,7 @@ mod tests {
             floor: EYE_HEIGHT,
             depth: 0.0,
             wall: false,
+            push: DVec3::ZERO,
         };
         let f = LocalFrame::on_sphere(DVec3::new(0.0, 0.2, 1.0), radius);
         let mut c = Camera::new(&f, f.at(0.0, 0.0, 100.0), 90.0, 0.0, 1.0);
@@ -429,6 +439,7 @@ mod tests {
             floor: EYE_HEIGHT + bottom - water,
             depth: water - bottom,
             wall: false,
+            push: DVec3::ZERO,
         }
     }
 

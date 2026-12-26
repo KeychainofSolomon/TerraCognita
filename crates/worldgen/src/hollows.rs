@@ -47,6 +47,18 @@ fn kinds_on(stand: Stand) -> Vec<(usize, u8)> {
         .collect()
 }
 
+/// How thickly fungi grow at a place in a cave, from 0 to 1.
+pub fn overgrown(cave: &Cave, here: DVec3) -> f32 {
+    let drift = gradient(here / 13.0, u64::from(cave.id.y) ^ 0xf9).value as f32;
+    let damp = match cave.cause {
+        Cause::Water => 1.0,
+        Cause::Below | Cause::Veins => 0.6,
+        Cause::Lava => 0.35,
+        Cause::Frost => 0.0,
+    };
+    ((drift + 0.14) * 3.4).clamp(0.0, 1.0) * damp
+}
+
 /// Puts into a tile of a cave what belongs there. `points` are its skin's.
 pub(crate) fn furnish(
     planet: &Planet,
@@ -75,6 +87,7 @@ pub(crate) fn furnish(
         let mut dice = mix(mix(u64::from(cave.id.x) << 32 ^ u64::from(cave.id.y))
             ^ (tile as u64) << 40
             ^ k as u64);
+        let dice_at = dice;
         let mut roll = || {
             dice = mix(dice);
             (dice >> 40) as f32 / (1u64 << 24) as f32
@@ -110,6 +123,65 @@ pub(crate) fn furnish(
                 stone: if kind == stone { colour } else { [0; 4] },
             });
         };
+        // Fungi of the dark: in drifts, each of one kind or two, where the
+        // rock is damp. Not in ice, and few on young lava.
+        let grows = overgrown(cave, here);
+        // (Dice of its own, so that what stood here before still does.)
+        let mut own = mix(dice_at ^ 0xf09a);
+        let mut lot = || {
+            own = mix(own);
+            (own >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let wall = faces > -0.35 && faces < 0.45;
+        let chance = lot() / (cave.cell / 0.8).powi(2) as f32;
+        let storey = match () {
+            () if wall && chance < 0.12 * grows => Some(Storey::Under),
+            () if faces < 0.80 => None,
+            () if chance < 0.008 * grows && high > 6.0 => Some(Storey::Giant),
+            () if chance < 0.11 * grows => Some(Storey::Brush),
+            () if chance < 0.30 * grows => Some(Storey::Herb),
+            () => None,
+        };
+        if let Some(storey) = storey {
+            let fits: Vec<usize> = KINDS
+                .iter()
+                .enumerate()
+                .filter(|(_, k)| k.on == Stand::Deep && k.storey == storey)
+                .map(|(k, _)| k)
+                .collect();
+            // Which kind, follows the drift.
+            let which = gradient(here / 21.0, u64::from(cave.id.x) ^ 0xf7).value as f32;
+            let which = ((0.5 + 0.9 * which + 0.25 * (lot() - 0.5)).clamp(0.0, 0.999)
+                * fits.len() as f32) as usize;
+            if let Some(&kind) = fits.get(which) {
+                let normal = Vec3::from(p.normal);
+                let turn = if wall {
+                    // A shelf looks straight out from its wall.
+                    let foot = pos.normalize();
+                    let east = foot.cross(DVec3::Y).normalize_or(DVec3::X).as_vec3();
+                    let north = foot.as_vec3().cross(east);
+                    normal.dot(north).atan2(normal.dot(east))
+                } else {
+                    lot() * std::f32::consts::TAU
+                };
+                let tall = KINDS[kind].tallest * (0.35 + 0.65 * lot().powi(2));
+                let sunk = if wall { normal * 0.06 } else { Vec3::ZERO };
+                all.push(Plant {
+                    offset: (Vec3::from(p.offset) - sunk).to_array(),
+                    height: tall.min(0.72 * high.max(0.5)),
+                    turn,
+                    shape: (kind * VARIANTS + (lot() * 2.999) as usize) as u16,
+                    row: OPEN_GROUND,
+                    warmth: p.climate[0],
+                    rain: dim(p.climate[1], cave.fades(air.way)),
+                    tint: lot(),
+                    clad: false,
+                    far: false,
+                    stone: crate::fruit::dressed(KINDS[kind].hues, pos, kind as u64, lot()),
+                });
+                continue;
+            }
+        }
         if faces > 0.80 {
             // ---- The floor.
             let thick = (0.30 + 1.6 * heaps).max(0.0);

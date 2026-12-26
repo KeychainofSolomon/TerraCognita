@@ -54,7 +54,10 @@ pub struct Ground {
 
 /// How high the water table stands in each cell, in metres above the sea.
 /// `wide`: metres across a cell.
-pub fn table(cells: &[Ground], wide: f64) -> Vec<f64> {
+///
+/// Water creeps by its weight: the harder the world pulls the sooner it runs
+/// off, and the lower it stands.
+pub fn table(cells: &[Ground], wide: f64, pull: crate::gravity::Pull) -> Vec<f64> {
     let top = |c: &Ground| {
         if c.height < 0.0 {
             0.0
@@ -67,7 +70,7 @@ pub fn table(cells: &[Ground], wide: f64) -> Vec<f64> {
         .iter()
         .map(|c| {
             let rain = (c.rain - NONE_BELOW).max(0.0);
-            RAINS * SINKS * rain * rain * wide * wide / PASSES
+            RAINS * SINKS * rain * rain * wide * wide / (PASSES * pull.against_earth())
         })
         .collect();
     for _ in 0..1500 {
@@ -126,7 +129,10 @@ mod tests {
 
     #[test]
     fn rain_on_hills_stands_under_the_dry_land_beside_them() {
-        let (wet, dry) = (table(&strip(0.7), 40_000.0), table(&strip(0.02), 40_000.0));
+        let (wet, dry) = (
+            table(&strip(0.7), 40_000.0, crate::gravity::Pull::EARTH),
+            table(&strip(0.02), 40_000.0, crate::gravity::Pull::EARTH),
+        );
         println!(
             "{:.0} m and {:.0} m; without the hills' rain {:.0} m",
             wet[6], wet[20], dry[20]

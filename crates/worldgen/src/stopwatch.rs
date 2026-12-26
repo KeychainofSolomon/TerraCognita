@@ -26,6 +26,7 @@ parts! {
     Plates "plates" 3,
     Shapes "mountains, hills, coasts" 3,
     Crests "crests of ranges" 3,
+    Wash "rain, creep and fallen trees" 3,
     Rivers "rivers" 3,
     Rock "layers of rock" 3,
     Volcanoes "volcanoes and flows" 2,

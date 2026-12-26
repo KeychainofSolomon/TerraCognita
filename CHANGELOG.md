@@ -2,6 +2,34 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## One erosion for all, and fungi that cross (26 December 2026, on `volcanism`)
+
+### Erosion
+
+**What was wrong**, in the owner's words: the forest "feels like it's got way too much evenness of the terrain. practically a flatland". Nothing wore the land between the rivers. Then: "do not make a separate erosion system. all erosion answers to 1 system", and "make a devtool engine-side to monitor this perfectly".
+
+- `erosion.rs` holds the laws of all that wears the ground; rivers, sands and cliffs ask it now instead of each having its own.
+- New at work: rain between the rivers (dales and gullies, by rain, rock and plants), creep, pits and mounds of fallen trees (only where trees grow), dunes behind beaches, dust on cold dry plains, gullies on young cones.
+- Measured at 160 places where woods can stand: the rise within 150 m from 4.2 to 10.1 m in the middle case; off a straight line of 12 m from 3 to 31 cm, of 120 m from 0.27 to 1.4 m.
+- **Erosion monitor** in the panel, and `dev erosion`: who took and laid how much, at every point, from an account that must add up to the ground.
+- Generator version 14. See [docs/research/erosion.md](docs/research/erosion.md), also for what is left out.
+
+### Fungi
+
+- One body of some forty numbers in place of thirteen forms; any two of 27 parents can be crossed; seven marks for their surfaces. The black ring under the old caps is gone with them.
+- Under the sky all are small now and stand in arcs and troops; shelves grow on trunks. The great ones live in caves. The fungal forest is a wood with a carpet of them.
+- They shine only where there is little light.
+- **Fairy rings**: rare, of a sort by their place, each with a number of its own for later use as doors. Panel: "Go to the nearest fairy ring".
+- **Fungus lab** in the panel. See [docs/research/fungi.md](docs/research/fungi.md), section 10.
+
+### Also
+
+- **Gravity comes by itself.** The owner: "anything added in should automatically answer to gravity ... the only thing that requires specification is an exception". Whatever stands, hangs or lies in the world goes through one gate (`laws::settle`) and is as tall as the pull lets it be: trees, fungi, grass, all kinds, also those not yet thought of. Exceptions stand in one list with their reasons. Tests go through every kind and every page of source. Water under the ground and ash in the air now heed the pull as well.
+- **The laws monitor** (panel; `TC_LAWS`): what answers to gravity, wind, temperature and water. It changes a law and measures; it claims nothing. 21 things are owed and shown in red.
+- **No gully cuts below its river.** What rain has dug lower than the water it runs to is given back.
+- **Bark can be touched** (`trunks.rs`): trunks, limbs, roots and the flesh of great fungi are in the way of who walks, by the very mesh that is drawn, leaning in the wind by the same numbers. Made for creatures that climb: `Standing::touch`, and a hold on the bark that goes with the branch (`Standing::held`; in the app `PlanetWorld::bark_near`).
+- Odd soils (red weed, seep heath) were painted ground with nothing on it; what would grow there otherwise grows there now, in the soil's colour.
+
 ## Benchmark memory (26 December 2026, on `volcanism`)
 
 **Wanted**, in the owner's words: "benchmark memory is paramount". Until now each run wrote over the last, and what had become slower was found by laying two files side by side.

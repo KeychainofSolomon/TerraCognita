@@ -100,6 +100,11 @@ pub struct Controls {
     pub viewpoint: Option<usize>,
     pub run_benchmark: bool,
     pub benchmark_memory: bool,
+    pub erosion_monitor: bool,
+    /// To see what answers to which law.
+    pub laws_monitor: bool,
+    /// The nearest fairy ring is asked for.
+    pub ring_watch: bool,
     pub walking: bool,
     /// Whether a lamp shines under water where it is dark.
     pub lamp: bool,
@@ -293,6 +298,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                             }
                         });
                         ui.horizontal_wrapped(|ui| {
+                            if ui.button("Go to the nearest fairy ring").clicked() {
+                                c.ring_watch = true;
+                            }
                             ui.label("Go to an eruption:");
                             for (which, name) in [(0, "the soonest"), (1, "one in a storm")] {
                                 if ui.button(name).clicked() {
@@ -338,6 +346,12 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             });
             if ui.button("Run benchmark (about 4 minutes)").clicked() {
                 c.run_benchmark = true;
+            }
+            if ui.button("Laws monitor: what answers to gravity, wind, heat and water").clicked() {
+                c.laws_monitor = true;
+            }
+            if ui.button("Erosion monitor: what shapes the ground here").clicked() {
+                c.erosion_monitor = true;
             }
             if ui.button("Benchmark memory: all runs so far").clicked() {
                 c.benchmark_memory = true;

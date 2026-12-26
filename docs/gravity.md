@@ -8,6 +8,15 @@ A world has one pull at its ground and carries it itself: the planet, and each m
 
 The owner, on 25 December 2026: "gravity should be UNIVERSAL planetside", "it should not NEED wiring", "perfectly congruent", and for moons "anything requiring gravity on the moons should heed their gravitational conditions".
 
+## By default, and not by wiring (26 December 2026)
+
+The owner: "anything added in should automatically answer to gravity", "it shouldn't require it to be specified. the only thing that requires specification is an exception".
+
+- What is put into the world to stand, hang or lie goes through one gate, `laws::settle`, last of all. A new kind needs nothing.
+- An exception is written into `laws::EXCEPT` with its reason. There is no other way out.
+- A new page of source that heeds no pull fails `every_page_heeds_gravity_or_says_why_not`.
+- The laws monitor in the panel (`TC_LAWS`) measures who answers to gravity, wind, temperature and water. When you build something that is owed there, turn its `Owes` into `Measured`.
+
 ## Where things are
 
 | What | Where |

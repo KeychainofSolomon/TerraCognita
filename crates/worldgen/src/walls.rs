@@ -625,7 +625,8 @@ impl Planet {
             ];
         }
         crate::scratches::carve(cave, tile, center, &mut points, &mut triangles);
-        let things = crate::hollows::furnish(self, cave, center, &points, tile);
+        let mut things = crate::hollows::furnish(self, cave, center, &points, tile);
+        crate::laws::settle(&mut things, self.pull());
         Hewn {
             wall: wall.clone(),
             block,

@@ -1,0 +1,645 @@
+//! The laws of the world, and who answers to them.
+//!
+//! The owner, on 26 December 2026: "anything added in should automatically
+//! answer to gravity", "it shouldn't require it to be specified. the only
+//! thing that requires specification is an exception".
+//!
+//! So nothing is wired to gravity, and what does not answer to it is written
+//! down:
+//!
+//! - **The gate.** Whatever is put into the world to stand, hang or lie in it
+//!   goes through [`settle`], last of all, and is made as tall as the pull of
+//!   that world lets it be. Who adds a kind need not know of it.
+//! - **The exceptions** ([`EXCEPT`]), each with its reason. There is no other
+//!   way out.
+//! - **The proof.** [`report`] does not ask what anybody says of himself: it
+//!   changes a law and measures whether the thing changes with it. A test
+//!   goes through every kind there is and every page of source, and fails
+//!   for one that neither answers nor is excepted.
+//!
+//! The other laws (wind, heat, water) are held to the same way for what is
+//! listed here, but have no gate yet. What is known to be missing stands in
+//! [`State::Owes`], in words, and is shown in red.
+
+use crate::erosion::{self, Here};
+use crate::flora::{Build, KINDS, Plant, VARIANTS};
+use crate::flowing::Matter;
+use crate::gravity::{EARTH, Pull};
+use crate::steady;
+use glam::{DVec3, Vec3};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Law {
+    Gravity,
+    Wind,
+    Heat,
+    Water,
+}
+
+impl Law {
+    pub const ALL: [Self; 4] = [Self::Gravity, Self::Wind, Self::Heat, Self::Water];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Gravity => "Gravity",
+            Self::Wind => "Wind",
+            Self::Heat => "Temperature",
+            Self::Water => "Water",
+        }
+    }
+
+    /// What is done to it to see who heeds it.
+    pub fn trial(self) -> &'static str {
+        match self {
+            Self::Gravity => "half the pull",
+            Self::Wind => "a gale for a breeze",
+            Self::Heat => "colder or hotter",
+            Self::Water => "wetter or drier",
+        }
+    }
+}
+
+// ---- The gate.
+
+/// How a kind may be let off gravity, and why.
+pub const EXCEPT: [(Build, &str); 3] = [
+    (
+        Build::Pad,
+        "floats: water bears it, and water answers for it",
+    ),
+    (
+        Build::Stone,
+        "its own block has been worn and let fall by the world's pull already",
+    ),
+    (
+        Build::Crystal,
+        "grew in still water that bore it, as large as its hollow let it",
+    ),
+];
+
+pub fn excepted(build: Build) -> Option<&'static str> {
+    EXCEPT.iter().find(|e| e.0 == build).map(|e| e.1)
+}
+
+/// How many times as tall as on Earth a stem of one shape stands under a
+/// pull: a column that buckles by its own weight (Greenhill, 1881; see
+/// `strand::stands`), with its thickness kept.
+pub fn stands_taller(pull: Pull) -> f32 {
+    ((EARTH / pull.get()).cbrt() as f32).clamp(0.35, 2.5)
+}
+
+/// What has been put into the world is given over to its pull. The last thing
+/// that is done to it; whoever puts something in need not know of it.
+pub fn settle(all: &mut [Plant], pull: Pull) {
+    let taller = stands_taller(pull);
+    if (taller - 1.0).abs() < 1.0e-4 {
+        return;
+    }
+    for one in all {
+        if excepted(one.kind().build).is_none() {
+            one.height *= taller;
+        }
+    }
+}
+
+// ---- The proof.
+
+/// How a thing stands to a law.
+#[derive(Clone, Debug, PartialEq)]
+pub enum State {
+    /// It was measured: a number of it as things are, and with the law
+    /// changed.
+    Measured(f64, f64),
+    /// The law does not touch it, and why.
+    Except(&'static str),
+    /// It should, and does not yet.
+    Owes(&'static str),
+}
+
+impl State {
+    /// Whether it does what it must.
+    pub fn holds(&self) -> bool {
+        match self {
+            Self::Measured(a, b) => {
+                a.is_finite() && b.is_finite() && (a - b).abs() > 0.005 * a.abs().max(b.abs())
+            }
+            Self::Except(_) => true,
+            Self::Owes(_) => false,
+        }
+    }
+}
+
+/// A thing in the world, and how it stands to each law.
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub thing: &'static str,
+    /// What was measured of it.
+    pub by: &'static str,
+    pub laws: [State; 4],
+}
+
+/// Everything, measured now.
+pub fn report() -> Vec<Row> {
+    use State::{Except, Measured, Owes};
+    let (whole, half) = (Pull::EARTH, Pull(EARTH * 0.5));
+    let mut all = Vec::new();
+    let mut row = |thing, by, laws| all.push(Row { thing, by, laws });
+
+    // ---- Water.
+    let river = |flow: f64, pull: Pull| crate::rivers::speed_of(flow, 0.004, pull);
+    row(
+        "Rivers and creeks",
+        "how fast they run",
+        [
+            Measured(river(80.0, whole), river(80.0, half)),
+            Owes("no wind ruffles a river"),
+            Owes("rivers do not freeze"),
+            Measured(river(80.0, whole), river(20.0, whole)),
+        ],
+    );
+    let waves =
+        |pull: Pull, wind: f64| crate::waves::WaveField::new(1, pull.get()).typical_height(wind);
+    row(
+        "Waves of the sea",
+        "how high they go",
+        [
+            Measured(waves(whole, 8.0), waves(half, 8.0)),
+            Measured(waves(whole, 4.0), waves(whole, 16.0)),
+            Owes("sea ice does not calm them"),
+            Except("they are water"),
+        ],
+    );
+    let under = |pull: Pull, rain: f64| {
+        let cell = |height: f64, lowest: f64, beside: [u32; 4]| crate::aquifer::Ground {
+            height,
+            lowest,
+            rain,
+            passes: 1.0,
+            beside,
+        };
+        let cells = [
+            cell(-10.0, -10.0, [0, 1, 0, 1]),
+            cell(9000.0, 9000.0, [0, 2, 1, 1]),
+            cell(9000.0, 9000.0, [1, 1, 2, 2]),
+        ];
+        crate::aquifer::table(&cells, 60_000.0, pull)[2]
+    };
+    row(
+        "Water under the ground",
+        "how high it stands inland",
+        [
+            Measured(under(whole, 0.4), under(half, 0.4)),
+            Except("no wind comes there"),
+            Owes("ground that never thaws does not hold it back"),
+            Measured(under(whole, 0.4), under(whole, 0.7)),
+        ],
+    );
+
+    // ---- Rock and soil.
+    let wall = |pull: Pull, wet: f64| steady::wall(60.0, 1.4, 0.5, wet, pull);
+    let lip = |pull: Pull, wind: f64| {
+        let lip = steady::Lip {
+            juts: 4.0,
+            thick: 2.0,
+            hard: 0.6,
+            wet: 0.3,
+            bears: 0.0,
+            wind,
+        };
+        steady::lip(&lip, pull)
+    };
+    row(
+        "Cliffs and overhangs",
+        "how many times over they hold",
+        [
+            Measured(wall(whole, 0.2), wall(half, 0.2)),
+            Measured(lip(whole, 3.0), lip(whole, 60.0)),
+            Owes("frost does not split them"),
+            Measured(wall(whole, 0.0), wall(whole, 1.0)),
+        ],
+    );
+    let soil = |pull: Pull, wind: f64, soaked: f64| {
+        let cover = steady::Cover {
+            lean: 0.6,
+            deep: 1.0,
+            grip: 0.6,
+            sticks: 3000.0,
+            roots: 5000.0,
+            soaked,
+            laden: 0.0,
+            trees: 0.7,
+            wind,
+        };
+        steady::cover(&cover, pull)
+    };
+    let creep = |warmth: f64| erosion::creeps(&Here::under(0.4, warmth));
+    row(
+        "Soil on a slope",
+        "how many times over it holds; how it creeps",
+        [
+            Measured(soil(whole, 3.0, 0.3), soil(half, 3.0, 0.3)),
+            Measured(soil(whole, 3.0, 0.3), soil(whole, 40.0, 0.3)),
+            Measured(creep(0.0), creep(18.0)),
+            Measured(soil(whole, 3.0, 0.0), soil(whole, 3.0, 1.0)),
+        ],
+    );
+    let stone = |pull: Pull, wind: f64| steady::standing(3.0, 0.8, wind, 0.3, pull);
+    row(
+        "Loose rocks",
+        "how many times over they stand",
+        [
+            Measured(stone(whole, 5.0), stone(half, 5.0)),
+            Measured(stone(whole, 5.0), stone(whole, 60.0)),
+            Owes("heat and frost do not split them"),
+            Owes("a flood does not carry them off"),
+        ],
+    );
+    let roof = |pull: Pull, wet: f64| crate::caves::widest_roof(40.0, 12.0, 0.6, wet, pull);
+    let eaten = |rain: f64| erosion::eaten_by_seeping(rain, 0.6, 1.0);
+    row(
+        "Caves",
+        "how wide a roof can be; how far they are eaten out",
+        [
+            Measured(roof(whole, 0.4), roof(half, 0.4)),
+            Except("wind blows through them, and does not shape them"),
+            Except("rock down there has one warmth all year; frost caves are their own kind"),
+            Measured(eaten(0.3), eaten(0.8)),
+        ],
+    );
+    row(
+        "Water in caves",
+        "how fast it runs",
+        [
+            Owes("no water runs in caves"),
+            Except("no wind that would move it"),
+            Except("one warmth all year"),
+            Owes("no water runs in caves"),
+        ],
+    );
+    let peak = |pull: Pull| pull.tallest();
+    let takes = |rain: f64| erosion::rain_takes(&Here::under(rain, 14.0));
+    let dust = |warmth: f64| erosion::dust_lies(&Here::under(0.28, warmth));
+    row(
+        "Mountains and open land",
+        "how high they stand; what rain, frost and wind take",
+        [
+            Measured(peak(whole), peak(half)),
+            Measured(erosion::loose_and_dry(0.05), erosion::loose_and_dry(0.3)),
+            Measured(dust(-1.0), dust(12.0)),
+            Measured(takes(0.15), takes(0.8)),
+        ],
+    );
+    row(
+        "Dunes",
+        "how much sand the wind has to move",
+        [
+            Owes("their size does not heed the pull"),
+            Measured(erosion::loose_and_dry(0.05), erosion::loose_and_dry(0.3)),
+            Owes("frozen sand moves like dry sand"),
+            Measured(erosion::sand_flies(0.02), erosion::sand_flies(0.3)),
+        ],
+    );
+
+    // ---- Fire.
+    let lava = Matter::lava(50.0);
+    let runs = |pull: Pull, heat: f64| pull.runs(1.0, 0.1, lava.density, lava.stiffness(heat));
+    row(
+        "Lava",
+        "how fast it runs",
+        [
+            Measured(runs(whole, 1400.0), runs(half, 1400.0)),
+            Owes("wind does not cool it"),
+            Measured(runs(whole, 1400.0), runs(whole, 1300.0)),
+            Owes("rain does not cool it (the sea does)"),
+        ],
+    );
+    let ash = crate::lingers::aloft;
+    row(
+        "Ash and smoke",
+        "how much is still in the air after a day",
+        [
+            Measured(ash(1.0, 0.0, whole), ash(1.0, 0.0, half)),
+            Except("it goes where the wind goes: drawn, and not measured here"),
+            Owes("cold air does not press it down"),
+            Measured(ash(1.0, 0.0, whole), ash(1.0, 0.8, whole)),
+        ],
+    );
+    let hole =
+        |pull: Pull, wet: bool| crate::falls::dig(1.0e9, 3000.0, 15_000.0, 0.8, pull, wet).width;
+    row(
+        "What falls from the sky",
+        "how wide a hole it digs",
+        [
+            Measured(hole(whole, false), hole(half, false)),
+            Except("too fast and too heavy"),
+            Except("it brings its own heat"),
+            Measured(hole(whole, false), hole(whole, true)),
+        ],
+    );
+
+    // ---- Weather.
+    let dries = crate::lingers::dries_in;
+    row(
+        "Rain and wet ground",
+        "how fast drops fall; how soon it dries",
+        [
+            Measured(whole.falls(9.0), half.falls(9.0)),
+            Measured(dries(12.0, 1.0, 0.3), dries(12.0, 12.0, 0.3)),
+            Measured(dries(5.0, 3.0, 0.3), dries(25.0, 3.0, 0.3)),
+            Except("it is water"),
+        ],
+    );
+    row(
+        "Snow",
+        "how fast it falls; how soon it melts",
+        [
+            Measured(whole.falls(1.3), half.falls(1.3)),
+            Owes("wind does not heap it into drifts"),
+            Measured(
+                crate::lingers::melts_in(1.0),
+                crate::lingers::melts_in(12.0),
+            ),
+            Owes("rain does not melt it"),
+        ],
+    );
+    row(
+        "Air and clouds",
+        "where the weather ends",
+        [
+            Measured(whole.weather_top(), half.weather_top()),
+            Except("it is the wind"),
+            Owes("warm air does not rise by itself"),
+            Except("the climate's rain is given, not reckoned from the clouds"),
+        ],
+    );
+
+    // ---- What grows: each way of being built that there is.
+    for &build in &builds() {
+        let tall = |pull: Pull| {
+            let mut one = [some_plant(build)];
+            settle(&mut one, pull);
+            f64::from(one[0].height)
+        };
+        let grows = |rain: f64, warmth: f64| Here::under(rain, warmth).plants;
+        let alive = !matches!(build, Build::Stone | Build::Crystal | Build::Drip);
+        let wind = |speed: f32| {
+            let foot = DVec3::new(0.3, 0.7, 0.6).normalize() * 6.0e6;
+            let up = foot.normalize().as_vec3();
+            let along = up.cross(Vec3::Y).normalize() * speed;
+            f64::from(
+                crate::trunks::sway(
+                    foot,
+                    up,
+                    Vec3::new(0.4, 0.8, 0.0),
+                    8.0,
+                    0.3,
+                    along,
+                    false,
+                    7.0,
+                )
+                .length(),
+            )
+        };
+        let no = "stone: neither grows nor bends";
+        row(
+            name_of(build),
+            "how tall it stands; how it bends; how thick it grows",
+            [
+                match excepted(build) {
+                    Some(why) => Except(why),
+                    None => Measured(tall(whole), tall(half)),
+                },
+                match build {
+                    _ if !alive => Except(no),
+                    Build::Log => Except("lies on the ground"),
+                    _ => Measured(wind(2.0), wind(20.0)),
+                },
+                match build {
+                    _ if !alive => Except(no),
+                    _ => Measured(grows(0.4, 14.0), grows(0.4, -8.0)),
+                },
+                match build {
+                    _ if !alive => Except(no),
+                    _ => Measured(grows(0.15, 14.0), grows(0.4, 14.0)),
+                },
+            ],
+        );
+    }
+
+    // ---- What was built, and who walks there.
+    row(
+        "The builders' works",
+        "nothing yet",
+        [
+            Owes("roofs and towers span the same on every world"),
+            Owes("wind does not wear them"),
+            Owes("frost does not crack them"),
+            Owes("rain does not wear them by the system all else does"),
+        ],
+    );
+    let feels = crate::warmth::feels;
+    row(
+        "Whoever walks there",
+        "how high a leap carries; what it feels like",
+        [
+            Measured(
+                crate::gravity::leap().powi(2) / whole.get(),
+                crate::gravity::leap().powi(2) / half.get(),
+            ),
+            Measured(feels(12.0, 1.0, 0.5, 0.0), feels(12.0, 12.0, 0.5, 0.0)),
+            Measured(feels(12.0, 1.0, 0.5, 0.0), feels(25.0, 1.0, 0.5, 0.0)),
+            Measured(feels(25.0, 1.0, 0.2, 0.0), feels(25.0, 1.0, 0.9, 0.0)),
+        ],
+    );
+    all
+}
+
+/// Every way of being built that any kind has: read from the table, so that a
+/// new one is held to the laws without being named here.
+fn builds() -> Vec<Build> {
+    let mut all = Vec::new();
+    for kind in KINDS {
+        if !all.contains(&kind.build) {
+            all.push(kind.build);
+        }
+    }
+    all
+}
+
+fn some_plant(build: Build) -> Plant {
+    let kind = KINDS.iter().position(|k| k.build == build).unwrap_or(0);
+    Plant {
+        offset: [0.0; 3],
+        height: 4.0,
+        turn: 0.0,
+        shape: (kind * VARIANTS) as u16,
+        row: 255,
+        warmth: 10.0,
+        rain: 0.5,
+        tint: 0.0,
+        clad: false,
+        far: false,
+        stone: [0; 4],
+    }
+}
+
+fn name_of(build: Build) -> &'static str {
+    match build {
+        Build::Grown => "Trees",
+        Build::Whorled => "Conifers",
+        Build::Cap => "Fungi",
+        Build::Tuft => "Grass and herbs",
+        Build::Rosette => "Ferns and fronds",
+        Build::Bush => "Bushes",
+        Build::Mound => "Creepers",
+        Build::Pad => "Water lilies",
+        Build::Log => "Fallen trunks",
+        Build::Cane => "Canes",
+        Build::Drape => "What hangs down cliffs",
+        Build::Stone => "Stones and boulders",
+        Build::Crystal => "Crystals",
+        Build::Drip => "Dripstone",
+        Build::Palm => "Palms",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every thing answers to gravity or is excepted, and whatever says that
+    /// it was measured does change. What is owed is counted: when some of it
+    /// is built the number here goes down, and it must never go up.
+    #[test]
+    fn everything_answers_or_is_excepted() {
+        let mut owed = Vec::new();
+        for row in report() {
+            for (law, state) in Law::ALL.iter().zip(&row.laws) {
+                match state {
+                    State::Owes(what) => owed.push(format!("{}: {what}", row.thing)),
+                    state => assert!(state.holds(), "{} and {law:?}: {state:?}", row.thing),
+                }
+            }
+        }
+        println!("{} things owed:\n  {}", owed.len(), owed.join("\n  "));
+        assert!(owed.len() <= 23, "{} owed", owed.len());
+    }
+
+    /// Every kind of thing there is, one by one, goes through the gate.
+    #[test]
+    fn every_kind_stands_taller_where_less_pulls() {
+        for (k, kind) in KINDS.iter().enumerate() {
+            let mut one = [Plant {
+                shape: (k * VARIANTS) as u16,
+                ..some_plant(kind.build)
+            }];
+            let was = one[0].height;
+            settle(&mut one, Pull::EARTH);
+            assert_eq!(one[0].height, was);
+            settle(&mut one, Pull(EARTH / 6.0));
+            let changed = one[0].height > 1.5 * was;
+            assert!(
+                changed != excepted(kind.build).is_some(),
+                "{} does not heed the pull",
+                kind.name
+            );
+        }
+    }
+
+    /// Every page of source either takes the world's pull or is named here
+    /// with the reason why it need not. A new page is not named: so it is
+    /// held to gravity from its first day.
+    #[test]
+    fn every_page_heeds_gravity_or_says_why_not() {
+        const NOTHING_IN_IT: &str = "sums, tables or patterns: nothing in it has weight";
+        const GOES_BY_THE_GATE: &str = "what it makes goes through `settle`";
+        const OF_THE_BUILDERS: &str = "owed: the builders' works";
+        const AFLOAT: &str = "lives in water, which bears it (`sea/place.rs` weighs it)";
+        let named: &[(&str, &[&str])] = &[
+            (
+                NOTHING_IN_IT,
+                &[
+                    "solid.rs",
+                    "stopwatch.rs",
+                    "fare.rs",
+                    "cube.rs",
+                    "leaf.rs",
+                    "tongue.rs",
+                    "field.rs",
+                    "seed.rs",
+                    "scratches.rs",
+                    "reckoning.rs",
+                    "bark.rs",
+                    "noise.rs",
+                    "handy.rs",
+                    "liquid.rs",
+                    "sun.rs",
+                    "gate.rs",
+                ],
+            ),
+            (
+                GOES_BY_THE_GATE,
+                &["oases.rs", "hollows.rs", "fungi.rs", "fruit.rs"],
+            ),
+            (
+                OF_THE_BUILDERS,
+                &["stand.rs", "rooms.rs", "within.rs", "things.rs"],
+            ),
+            (
+                AFLOAT,
+                &[
+                    "body.rs",
+                    "moving.rs",
+                    "medusa.rs",
+                    "pigment.rs",
+                    "dwellers.rs",
+                    "senses.rs",
+                    "limbs.rs",
+                ],
+            ),
+            (
+                "is handed the pull by who asks: creeks by `rivers.rs`, air by `gravity.rs`",
+                &["creeks.rs", "air.rs"],
+            ),
+            (
+                "wind among things: air as light as itself neither rises nor falls. Owed: \
+                 warm air that does",
+                &["airs.rs", "weather.rs"],
+            ),
+            (
+                "bends with the wind as it is drawn: stiffness, not weight. Owed: that limbs \
+                 hang lower where more pulls",
+                &["trunks.rs"],
+            ),
+            (
+                "a moon's ground: its craters come from `atlas.rs`, by the pull",
+                &["moonland.rs"],
+            ),
+        ];
+        fn walk(dir: &std::path::Path, all: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, all);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let name = path.file_name().unwrap().to_string_lossy().to_string();
+                    all.push((name, std::fs::read_to_string(&path).unwrap()));
+                }
+            }
+        }
+        let mut pages = Vec::new();
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut pages,
+        );
+        for (name, text) in &pages {
+            let heeds = ["pull", "Pull", "gravity"].iter().any(|w| text.contains(w));
+            let named = named.iter().any(|(_, n)| n.contains(&name.as_str()));
+            assert!(
+                heeds || named,
+                "{name} does not heed gravity. Ask the world for its pull (docs/gravity.md), or \
+                 name it here with the reason why it need not."
+            );
+        }
+    }
+}

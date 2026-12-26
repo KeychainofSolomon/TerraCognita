@@ -425,6 +425,7 @@ impl PatchData {
             {
                 let _t = crate::stopwatch::watch(crate::stopwatch::Part::Loose);
                 crate::boulders::lay(planet, id, center, &points, &mut plants);
+                crate::fairy::lay(planet, id, center, &points, &mut plants);
             }
             // What grew where a wall has worn is gone with the ground.
             if !walls.is_empty() {
@@ -464,6 +465,8 @@ impl PatchData {
                     f64::from(lot) / f64::from(1u32 << 24) < grows
                 });
             }
+            // Last of all: whatever came to stand here answers to the pull.
+            crate::laws::settle(&mut plants, planet.pull());
             plants
         };
         drop(growing);

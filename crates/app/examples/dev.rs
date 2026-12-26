@@ -105,6 +105,67 @@ fn main() {
                 }
             }
         }
+        (Some("fungi"), _) => {
+            // The parents; or, with `--crossed`, children of any two.
+            use tc_worldgen::fruit::{Dice, HUES, PARENTS};
+            let seed: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let crossed = args.iter().any(|a| a == "--crossed");
+            let many = if crossed { 35 } else { PARENTS.len() };
+            let mut dice = Dice(seed);
+            let all: Vec<_> = (0..many)
+                .map(|k| {
+                    let any = |dice: &mut Dice, n: usize| (dice.roll() * n as f32) as usize;
+                    let own = seed ^ (k as u64) << 8;
+                    let hue = HUES[any(&mut dice, HUES.len())].1;
+                    if !crossed {
+                        return (PARENTS[k].1.settled(), hue, own);
+                    }
+                    let (a, b) = (any(&mut dice, PARENTS.len()), any(&mut dice, PARENTS.len()));
+                    let child = PARENTS[a].1.cross(&PARENTS[b].1, 0.5, &mut Dice(own));
+                    println!("{k}: {} x {}", PARENTS[a].0, PARENTS[b].0);
+                    (child, hue, own)
+                })
+                .collect();
+            let across = if crossed { 7 } else { 5 };
+            let (pixels, size) = terracognita::fungus_lab::sheet(&all, across, 260);
+            save(
+                &after("--out").unwrap_or_else(|| "fungi.png".into()),
+                (size.0 as u32, size.1 as u32),
+                &pixels,
+            );
+        }
+        (Some("erosion"), _) => {
+            // The monitor's map of a place, in several ways side by side.
+            use terracognita::erosion_monitor::{By, Map, SIDE};
+            let number =
+                |name: &str, or: f64| after(name).and_then(|s| s.parse().ok()).unwrap_or(or);
+            let planet = terracognita::config::Config::default().world();
+            let (north, east) = (number("--north", 40.0), number("--east", 10.0));
+            let (sn, cn) = f64::to_radians(north).sin_cos();
+            let (se, ce) = f64::to_radians(east).sin_cos();
+            let at = glam::DVec3::new(cn * se, sn, cn * ce);
+            let map = Map::of(&planet, at, number("--across", 3000.0));
+            let ways = [By::Most, By::All, By::Hard];
+            let wide = SIDE * ways.len();
+            let mut pixels = vec![255u8; wide * SIDE * 4];
+            for (n, by) in ways.into_iter().enumerate() {
+                for (k, c) in map.picture(by).into_iter().enumerate() {
+                    let at = (k / SIDE * wide + n * SIDE + k % SIDE) * 4;
+                    pixels[at..at + 3].copy_from_slice(&c);
+                }
+            }
+            println!("{:?}", map.points[SIDE * SIDE / 2 + SIDE / 2]);
+            for agent in tc_worldgen::erosion::Agent::ALL {
+                let (taken, laid) = map.sums(agent);
+                println!("  {:24} {taken:9.2} m {laid:+9.2} m", agent.name());
+            }
+            println!("  unaccounted {:.6} m", map.unaccounted());
+            save(
+                &after("--out").unwrap_or_else(|| "erosion.png".into()),
+                (wide as u32, SIDE as u32),
+                &pixels,
+            );
+        }
         (Some("rocks"), _) => {
             let turn = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(25.0);
             let (pixels, size) = terracognita::rock_lab::sheet(turn);
@@ -1104,7 +1165,32 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 (from, if of == "oasis" { 1.7 } else { 110.0 }, own.at, 0.0)
             }
             // `forest`, from within; `edge`, from open ground beside one.
-            "forest" | "edge" => {
+            "fairy" => {
+                // From some metres off, over the ring.
+                let sort = number % 5;
+                let found = (0..400_000u32).find_map(|k| {
+                    let y = 0.93 - 1.86 * f64::from(k * 31 % 400_000) / 400_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 400_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    planet
+                        .fairy_rings(d, 400.0)
+                        .into_iter()
+                        .find(|r| r.sort == tc_worldgen::fairy::Sort::ALL[sort] && r.radius > 1.6)
+                });
+                let Some(ring) = found else {
+                    println!("no ring");
+                    continue;
+                };
+                println!("{ring:?}");
+                let foot = ring.middle.normalize();
+                let side = foot.any_orthonormal_vector();
+                let away = ring.radius + 1.6;
+                let from = (foot + side * (away / radius)).normalize();
+                (from, 1.5, foot, 0.0)
+            }
+            "forest" | "edge" | "fungal" => {
+                let fungal = of == "fungal";
                 let tall = |d: DVec3| -> (usize, usize, Vec<DVec3>) {
                     let id = tc_worldgen::PatchId::containing(d, 17);
                     let patch = tc_worldgen::PatchData::generate(&planet, id);
@@ -1114,7 +1200,18 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                         .filter(|p| p.height > 0.7)
                         .map(|p| patch.center + glam::Vec3::from(p.offset).as_dvec3())
                         .collect();
-                    let trees = patch.plants.iter().filter(|p| p.height > 6.0).count();
+                    // Trees; or, where these are asked for, great fungi.
+                    let trees = patch
+                        .plants
+                        .iter()
+                        .filter(|p| {
+                            if fungal {
+                                p.kind().build == tc_worldgen::flora::Build::Cap
+                            } else {
+                                p.height > 6.0
+                            }
+                        })
+                        .count();
                     let rocks = planet.rocks_near(d, 40.0);
                     (trees, rocks.iter().filter(|r| r.high > 1.4).count(), feet)
                 };
@@ -1142,7 +1239,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                         return None;
                     }
                     let (trees, rocks, feet) = tall(d);
-                    if trees < 14 {
+                    if trees < if fungal { 220 } else { 14 } {
                         return None;
                     }
                     let east = d.any_orthonormal_vector();
@@ -1164,7 +1261,9 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                             .max_by(|a, b| free(*a, feet).total_cmp(&free(*b, feet)))
                             .unwrap_or(mid)
                     };
-                    let (from, look) = if of == "forest" {
+                    let (from, look) = if of == "fungal" {
+                        (freest(d, &feet), off(d, east, 30.0))
+                    } else if of == "forest" {
                         if rocks == 0 {
                             return None;
                         }
@@ -1203,6 +1302,39 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     println!("no {of}");
                     continue;
                 };
+                // What grows close by, by kind.
+                let level = (0..tc_worldgen::PatchId::MAX_LEVEL)
+                    .find(|l| {
+                        let id = tc_worldgen::PatchId::containing(from, *l);
+                        tc_worldgen::flora::cells_across(radius, id)
+                            .is_some_and(|c| c <= tc_worldgen::flora::FULL_WITHIN / 2)
+                    })
+                    .unwrap_or(18);
+                let id = tc_worldgen::PatchId::containing(from, level);
+                let patch = tc_worldgen::PatchData::generate(&planet, id);
+                let mut kinds = std::collections::BTreeMap::new();
+                for p in &patch.plants {
+                    *kinds.entry(p.kind().name).or_insert(0) += 1;
+                }
+                println!("on the patch there (level {level}): {kinds:?}");
+                {
+                    let p = &patch.points[2112];
+                    let steep = 0.0;
+                    let climate = tc_worldgen::biome::Climate {
+                        warmth: p.climate[0],
+                        rain: p.climate[1],
+                        strange: p.climate[2],
+                        crystal: p.climate[3],
+                        pocket: p.climate[4],
+                        kind: p.climate[5],
+                    };
+                    let rows = tc_worldgen::ground::amounts(climate, p.height, steep);
+                    for (l, a) in tc_worldgen::ground::LAYERS.iter().zip(rows) {
+                        if a > 0.01 {
+                            println!("  {} {a:.2}", l.name);
+                        }
+                    }
+                }
                 (from, 1.7, look, 1.2)
             }
             // `rocks-granite`, `rocks-sandstone` and so on.
@@ -1258,6 +1390,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     Some("in") => InCave::Passage,
                     Some("hall") => InCave::Hall,
                     Some("wall") => InCave::Writing,
+                    Some("grown") => InCave::Grown,
                     _ => InCave::Mouth,
                 };
                 let began = std::time::Instant::now();
@@ -1340,14 +1473,22 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         };
         let mut clock = world.clock();
         // (Woods by a lower sun, that comes in between the stems.)
-        let high_sun = if matches!(of, "forest" | "edge") {
+        let high_sun = if of == "fungal" {
+            // Most of them by night or at dusk, when they shine.
+            [0.02, 0.45, -0.16, 0.10, -0.16][number % 5]
+        } else if matches!(of, "forest" | "edge") {
             [0.24, 0.34, 0.45, 0.38, 0.55][number % 5]
         } else {
             0.55
         };
         for hour in 0..96 {
             let then = clock + f64::from(hour) * 900.0;
-            if world.heavens.at(then).sun.dot(from) > high_sun {
+            let sun = world.heavens.at(then).sun.dot(from);
+            if if of == "fungal" {
+                (sun - high_sun).abs() < 0.05
+            } else {
+                sun > high_sun
+            } {
                 clock = then;
                 break;
             }

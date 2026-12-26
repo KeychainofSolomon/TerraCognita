@@ -44,6 +44,8 @@ pub struct Cliffs {
     asked_at: Option<DVec3>,
     /// Things that glow in the tiles that stand.
     lamps: HashMap<PatchId, Vec<SmallLamp>>,
+    /// Great fungi that one can touch.
+    trunks: HashMap<PatchId, Vec<tc_worldgen::trunks::Standing>>,
 }
 
 /// The tiles of these caves within so many metres of a place.
@@ -68,6 +70,9 @@ fn glowing(made: &Hewn) -> Vec<SmallLamp> {
         .iter()
         .filter_map(|thing| {
             let kind = thing.kind();
+            if kind.on == Stand::Deep {
+                return crate::planet::fungus_lamp(thing, made.center);
+            }
             let color = match kind.on {
                 Stand::Gypsum if kind.storey == Storey::Giant => [0.55, 0.75, 1.0],
                 Stand::Quartz if thing.height > 1.5 => [0.75, 0.55, 1.0],
@@ -149,6 +154,7 @@ impl Cliffs {
         });
         let standing = &self.standing;
         self.lamps.retain(|id, _| standing.contains_key(id));
+        self.trunks.retain(|id, _| standing.contains_key(id));
         for (slot, walls) in self.open.values() {
             let all = walls.iter().all(|w| self.standing.contains_key(w));
             renderer.set_open(*slot, all);
@@ -239,6 +245,9 @@ impl Cliffs {
             // (Nothing here is seen from afar.)
             true,
         );
+        let trunks = made.things.iter();
+        let trunks = trunks.filter_map(|t| tc_worldgen::trunks::Standing::of(t, made.center));
+        self.trunks.insert(made.wall.id, trunks.collect());
         let glows = glowing(&made);
         if !glows.is_empty() {
             self.lamps.insert(made.wall.id, glows);
@@ -246,6 +255,10 @@ impl Cliffs {
         if let Some((old, _)) = self.standing.insert(made.wall.id, (slot, Arc::new(made))) {
             renderer.remove_patch(old);
         }
+    }
+
+    pub(crate) fn trunks(&self) -> impl Iterator<Item = &tc_worldgen::trunks::Standing> {
+        self.trunks.values().flatten()
     }
 
     /// What is to be drawn.

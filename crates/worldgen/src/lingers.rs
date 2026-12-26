@@ -41,8 +41,10 @@ impl Default for Site {
 /// nothing more is sent up. Grains clump and fall together: without rain a
 /// third is left after a day. Rain washes it out: under full rain a third
 /// is left after an hour. What leaves the air comes to lie.
-pub fn aloft(days: f64, raining: f64) -> f64 {
-    let lasts = 1.0 / (1.0 + 23.0 * raining.clamp(0.0, 1.0));
+///
+/// It sinks as all does that falls through air: by the root of the pull.
+pub fn aloft(days: f64, raining: f64, pull: crate::gravity::Pull) -> f64 {
+    let lasts = 1.0 / (pull.falls(1.0) + 23.0 * raining.clamp(0.0, 1.0));
     libm::exp(-days.max(0.0) / lasts)
 }
 
@@ -343,11 +345,14 @@ mod tests {
     /// Ash leaves the air in days, and in hours under rain.
     #[test]
     fn ash_leaves_the_air() {
-        assert_eq!(aloft(0.0, 0.0), 1.0);
-        assert!((0.3..0.4).contains(&aloft(1.0, 0.0)));
-        assert!(aloft(5.0, 0.0) < 0.01);
-        assert!((0.3..0.4).contains(&aloft(1.0 / 24.0, 1.0)));
-        assert!(aloft(0.5, 0.5) < aloft(0.5, 0.0));
+        assert_eq!(aloft(0.0, 0.0, crate::gravity::Pull::EARTH), 1.0);
+        assert!((0.3..0.4).contains(&aloft(1.0, 0.0, crate::gravity::Pull::EARTH)));
+        assert!(aloft(5.0, 0.0, crate::gravity::Pull::EARTH) < 0.01);
+        assert!((0.3..0.4).contains(&aloft(1.0 / 24.0, 1.0, crate::gravity::Pull::EARTH)));
+        assert!(
+            aloft(0.5, 0.5, crate::gravity::Pull::EARTH)
+                < aloft(0.5, 0.0, crate::gravity::Pull::EARTH)
+        );
     }
 
     /// Wet ground dries in hours where it is warm, windy and sunny, and in

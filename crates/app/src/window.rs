@@ -353,6 +353,9 @@ struct State {
     /// The same for buildings.
     build_lab: crate::build_lab::BuildLab,
     rock_lab: crate::rock_lab::RockLab,
+    fungus_lab: crate::fungus_lab::FungusLab,
+    erosion: crate::erosion_monitor::Monitor,
+    laws: crate::laws_monitor::LawsMonitor,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -473,12 +476,18 @@ impl State {
             sea_lab: crate::sea_lab::SeaLab::default(),
             build_lab: Default::default(),
             rock_lab: Default::default(),
+            fungus_lab: Default::default(),
+            erosion: Default::default(),
+            laws: Default::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
                 viewpoint: None,
                 run_benchmark: false,
                 benchmark_memory: false,
+                erosion_monitor: false,
+                laws_monitor: false,
+                ring_watch: false,
                 walking: false,
                 lamp: true,
                 wind: planet.wind,
@@ -1035,6 +1044,7 @@ impl State {
                 || self.controls.volcano_watch.is_some()
                 || self.controls.cave_watch.is_some()
                 || self.controls.eruption_watch.is_some()
+                || self.controls.ring_watch
                 || self.controls.sun_eclipse
                 || self.controls.moon_eclipse)
         {
@@ -1098,6 +1108,37 @@ impl State {
                     }
                 }
                 None => "This world has no eruption to come on land".into(),
+            };
+        }
+        if std::mem::take(&mut self.controls.ring_watch) {
+            let from = self.camera.pos.0.normalize();
+            let radius = self.planet.planet.radius;
+            // Wider and wider about.
+            let near = [3_000.0, 9_000.0, 27_000.0].into_iter().find_map(|reach| {
+                let rings = self.planet.planet.fairy_rings(from, reach);
+                rings.into_iter().min_by(|a, b| {
+                    let far = |r: &tc_worldgen::fairy::Ring| r.middle.normalize().distance(from);
+                    far(a).total_cmp(&far(b))
+                })
+            });
+            self.controls.note = match near {
+                Some(ring) => {
+                    let foot = ring.middle.normalize();
+                    let side = foot.any_orthonormal_vector();
+                    let stand = (foot + side * ((ring.radius + 1.8) / radius)).normalize();
+                    let frame = tc_coords::LocalFrame::on_sphere(stand, radius);
+                    let to = foot - stand;
+                    let yaw = to.dot(frame.east).atan2(to.dot(frame.north)).to_degrees();
+                    let high = self.planet.true_height(stand) + crate::camera::EYE_HEIGHT;
+                    self.controls.walking = true;
+                    self.camera = Camera::new(&frame, frame.at(0.0, 0.0, high), yaw, -20.0, 4.0);
+                    format!(
+                        "A fairy ring, {:.0} m across and {:.0} years old",
+                        2.0 * ring.radius,
+                        ring.age
+                    )
+                }
+                None => "No fairy ring within 27 km: they are rare".into(),
             };
         }
         if let Some(which) = self.controls.cave_watch.take() {
@@ -1292,6 +1333,12 @@ impl State {
         let sea_lab = &mut self.sea_lab;
         let build_lab = &mut self.build_lab;
         let rock_lab = &mut self.rock_lab;
+        let fungus_lab = &mut self.fungus_lab;
+        let laws = &mut self.laws;
+        laws.open |= std::mem::take(&mut controls.laws_monitor);
+        let erosion = &mut self.erosion;
+        erosion.open |= std::mem::take(&mut controls.erosion_monitor);
+        let (ground, walker) = (&self.planet.planet, self.camera.pos.0.normalize());
         let shelf = &mut self.shelf;
         shelf.open |= std::mem::take(&mut controls.benchmark_memory);
         let output = ctx.run_pass(raw, |ctx| {
@@ -1301,6 +1348,9 @@ impl State {
                 sea_lab.show(ctx);
                 build_lab.show(ctx);
                 rock_lab.show(ctx);
+                fungus_lab.show(ctx);
+                erosion.show(ctx, ground, walker);
+                laws.show(ctx);
                 shelf.show(ctx);
             }
             if let Some(text) = report {

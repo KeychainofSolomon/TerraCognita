@@ -332,8 +332,8 @@ mod tests {
             let d = laid.knots[k].at.normalize();
             let land = [crate::field::Field::constant(laid.knots[k].level + 20.0); 2];
             let (a, b) = (
-                laid.carve(planet, d, 5.0, land),
-                read.carve(planet, d, 5.0, land),
+                laid.carve(planet, d, 5.0, land, 0.0),
+                read.carve(planet, d, 5.0, land, 0.0),
             );
             assert_eq!(a.0[0].value, b.0[0].value);
             assert_eq!(a.1, b.1);

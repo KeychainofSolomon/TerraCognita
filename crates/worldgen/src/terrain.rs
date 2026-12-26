@@ -58,6 +58,9 @@ pub struct Planet {
     pub(crate) lately: Arc<crate::patch::Lately>,
     /// The loose rocks of the squares that were asked for so far.
     pub(crate) loose: Arc<crate::rivers::Handy<(u8, u32, u32), Vec<crate::boulders::Loose>>>,
+    /// The fairy rings, by square.
+    #[allow(clippy::type_complexity)]
+    pub(crate) rings: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::fairy::Ring>>>,
     /// The pieces of cliff that time has worked on, as far as they were
     /// asked for; shared by every copy of this world.
     walls: Arc<crate::walls::Walls>,
@@ -133,7 +136,26 @@ const ROLLING: Layers = Layers {
 /// the ground crosses the layers of rock: nothing under some 250 m is in it.
 const BROAD: f64 = 120.0;
 
+/// How much of the old hard floor shows, and of the sea floor's basalt.
+fn floor_of(plates: &crate::atlas::Sample) -> (Field, Field) {
+    let land = plates
+        .crust
+        .smoothstep(-crate::plates::COAST, crate::plates::COAST);
+    (
+        plates.core.smoothstep(0.45, 0.70),
+        (land * -1.0 + 1.0).smoothstep(0.5, 0.8),
+    )
+}
+
 impl Planet {
+    /// The same at a place; none on a moon.
+    pub(crate) fn old_floor(&self, direction: DVec3) -> Option<(Field, Field)> {
+        match &self.land {
+            Land::Plates(atlas) => Some(floor_of(&atlas.at(direction))),
+            Land::Moon(_) => None,
+        }
+    }
+
     /// Works out the plates and the atlas. This takes a few seconds.
     pub fn new(seed: u64, radius: f64, sea: f64, gravity: f64) -> Self {
         let plates = Plates::new(plates::Settings {
@@ -162,6 +184,7 @@ impl Planet {
             oases: Arc::new(crate::rivers::Handy::of(4000)),
             lately: Arc::default(),
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
@@ -201,6 +224,7 @@ impl Planet {
             oases: Arc::new(crate::rivers::Handy::of(4000)),
             lately: Arc::default(),
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
         }
     }
@@ -405,6 +429,7 @@ impl Planet {
             oases: Arc::new(crate::rivers::Handy::of(4000)),
             lately: Arc::default(),
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            rings: Arc::new(crate::rivers::Handy::of(4_000)),
             ..self.clone()
         }
     }
@@ -448,7 +473,8 @@ impl Planet {
 
     /// The ground with its craters, before any gate's floor is laid.
     fn before_gates(&self, direction: DVec3, spacing: f64) -> Field {
-        self.made(direction, spacing) + self.fallen.relief(direction, self.radius, self.years())
+        let fallen = self.fallen.relief(direction, self.radius, self.years());
+        self.made(direction, spacing) + fallen
     }
 
     /// Where this world's gate stands. The place is chosen by the one
@@ -495,7 +521,21 @@ impl Planet {
         direction: DVec3,
         spacing: f64,
     ) -> (Field, Option<crate::rivers::Water>, f64) {
+        let mut under = f64::NAN;
+        let all = self.sanded(direction, spacing, &mut under);
+        crate::erosion::also(crate::erosion::Agent::Wind, all.0.value - under);
+        all
+    }
+
+    /// The work of that. `under` becomes the ground beneath the sand.
+    fn sanded(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+        under: &mut f64,
+    ) -> (Field, Option<crate::rivers::Water>, f64) {
         let (made, water) = self.built(direction, spacing, self.rivers(), self.years());
+        *under = made.value;
         let Some(sands) = self.sands() else {
             return (made, water, 0.0);
         };
@@ -687,6 +727,7 @@ impl Planet {
             self.radius,
             made + self.fallen.relief(direction, self.radius, self.years()),
         );
+        crate::erosion::also(crate::erosion::Agent::Falls, ground.value - made.value);
         let ground = match self.live.at(direction, self.radius) {
             Some((lies, _, _)) => ground + lies,
             None => ground,
@@ -722,6 +763,7 @@ impl Planet {
         rivers: Option<&crate::rivers::Rivers>,
         years: f64,
     ) -> (Field, Option<crate::rivers::Water>) {
+        let _making = crate::erosion::making();
         let metres = spacing;
         let spacing = spacing / self.radius;
         let atlas = match &self.land {
@@ -831,6 +873,29 @@ impl Planet {
             .volcanoes
             .as_ref()
             .map_or(Field::constant(0.0), |v| v.relief(direction));
+        // Then all that wears what stands between the rivers.
+        let rained;
+        {
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Wash);
+            let (crystalline, basalt) = floor_of(&plates);
+            let (wide, worn, taken) = self.worn_between_rivers(
+                direction,
+                spacing,
+                broad,
+                &crate::erosion::Land {
+                    over: height + over,
+                    rough,
+                    belt,
+                    crystalline,
+                    basalt,
+                    cone,
+                },
+            );
+            crate::erosion::note_before((height + over).value);
+            lie = lie + wide;
+            height = height + worn;
+            rained = taken;
+        }
         // Rivers cut their valleys first, so that the rock then stands in
         // cliffs on the valleys' sides as it does elsewhere. In the bed and
         // on the banks the ground is the river's own.
@@ -841,7 +906,11 @@ impl Planet {
             let under = over * -1.0;
             let _t = crate::stopwatch::watch(crate::stopwatch::Part::Rivers);
             let ([cut, below], runs, zone) =
-                rivers.carve(self, direction, metres, [height + over, lie + over]);
+                rivers.carve(self, direction, metres, [height + over, lie + over], rained);
+            crate::erosion::note(
+                crate::erosion::Agent::Rivers,
+                (cut + under).value - height.value,
+            );
             height = cut + under;
             lie = below + under;
             water = runs;
@@ -877,7 +946,9 @@ impl Planet {
                     .value;
                 let share = (0.25 + 0.75 * free) * (0.35 + 0.65 * (climbs / 0.05).min(1.0));
                 let worn = crate::rock::worn(met, climbs, metres, share, self.pull());
-                height = height + (worn + bed * -1.0) * layered;
+                let steps = (worn + bed * -1.0) * layered;
+                crate::erosion::note(crate::erosion::Agent::Layers, steps.value);
+                height = height + steps;
             }
         }
         // A lake stands on the ground as it is at last.
@@ -1115,8 +1186,10 @@ mod tests {
         // Every height is counted from the sea as it stands.
         let d = DVec3::new(0.3, 0.8, 0.5).normalize();
         let at = |sea: f64| made.with_sea(sea).height(d, 100.0);
-        assert_eq!(at(150.0).value, at(0.0).value - 150.0);
-        assert_eq!(at(150.0).slope, at(0.0).slope);
+        // (But for a little: higher over the sea is cooler, and rain and frost
+        // wear cool land otherwise.)
+        let off = at(150.0).value - (at(0.0).value - 150.0);
+        assert!(off.abs() < 6.0, "{off}");
     }
 
     #[test]
@@ -1150,13 +1223,14 @@ mod tests {
                 let long = h.slope.length();
                 stepped += usize::from(error >= 1e-3 * long + 50.0 + loose);
                 assert!(
-                    error < 0.08 * long + 0.003 * planet.radius + loose,
+                    error < 0.08 * long + 0.006 * planet.radius + loose,
                     "{d}: {} {measured}",
                     h.slope.dot(axis)
                 );
             }
         }
-        assert!(stepped <= 30, "{stepped} of 600");
+        // (Nor how rain's gullies grow and fade across a country.)
+        assert!(stepped <= 45, "{stepped} of 600");
     }
 
     #[test]

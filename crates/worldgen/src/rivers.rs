@@ -52,6 +52,7 @@ pub(crate) mod handy;
 mod kept;
 mod lakes;
 
+use crate::erosion::{cuts, side_of};
 pub use kept::keep_in;
 pub use lakes::Lake;
 
@@ -179,6 +180,16 @@ impl Size {
             fast: flow / (wide * deep),
         }
     }
+}
+
+/// Metres a second that a river runs which carries so much, on such a slope,
+/// in middling country.
+pub fn speed_of(flow: f64, slope: f64, pull: Pull) -> f64 {
+    let here = Country {
+        hard: 0.4,
+        ..Country::default()
+    };
+    Size::of(flow, slope, &here, pull).fast
 }
 
 /// How much a river parts round bars and islands, from 0 to 1: where it is
@@ -1011,6 +1022,10 @@ impl Rivers {
     /// is near. `spacing` is the metres between points of ground: what is
     /// too fine to be shown by them is left out, or made just wide enough.
     ///
+    /// `rained`: the metres that rain has cut there on its way to the river.
+    /// No water digs below the river it runs to: what lies lower is given
+    /// back.
+    ///
     /// Last comes how much the ground there is the river's own bed and bank,
     /// from 0 to 1.
     pub fn carve(
@@ -1019,9 +1034,10 @@ impl Rivers {
         direction: DVec3,
         spacing: f64,
         land: [Field; 2],
+        rained: f64,
     ) -> ([Field; 2], Option<Water>, Field) {
         let was = land[0].value;
-        let (land, own, zone) = self.carve_rivers(planet, direction, spacing, land);
+        let (land, own, zone) = self.carve_rivers(planet, direction, spacing, land, rained);
         let (land, own, zone) = if spacing < creeks::SEEN {
             self.carve_creeks(planet, direction, spacing, land, own, zone)
         } else {
@@ -1057,6 +1073,7 @@ impl Rivers {
         direction: DVec3,
         spacing: f64,
         land: [Field; 2],
+        rained: f64,
     ) -> ([Field; 2], Option<Water>, Field) {
         let none = Field::constant(0.0);
         if spacing > 6000.0 || self.about(direction).is_empty() {
@@ -1188,6 +1205,19 @@ impl Rivers {
             for (cut, land) in cut.iter_mut().zip(land) {
                 let over = land + floor * -1.0;
                 *cut = lower(*cut, land + rounded(over, 6.0) * fades * -1.0);
+            }
+            // What rain has cut below the river that it runs to is given back.
+            let least = stands + off * crate::erosion::RUNS_DOWN;
+            for cut in &mut cut {
+                let under = least + *cut * -1.0;
+                if under.value > 0.0 && rained > 0.0 {
+                    let back = if under.value < rained {
+                        under
+                    } else {
+                        Field::constant(rained)
+                    };
+                    *cut = *cut + back * fades;
+                }
             }
             let water = Water {
                 deep,
@@ -1604,18 +1634,6 @@ impl Reach {
         }
         all
     }
-}
-
-/// How steep a valley's sides stand in rock so hard, as rise over run: clay
-/// slumps back to some ten degrees, the hardest stands at forty.
-fn side_of(hard: f64) -> f64 {
-    0.17 + 0.70 * hard * hard
-}
-
-/// How easily a rock is cut, against one of middling hardness: the softest
-/// some ten times as easily, the hardest a tenth.
-fn cuts(hard: f64) -> f64 {
-    10.0f64.powf((0.5 - hard) * 2.0)
 }
 
 /// Nought or more of a field, with the turn rounded over so many metres.
@@ -2052,6 +2070,7 @@ mod tests {
                             d,
                             1.0,
                             [Field::constant(curve.level(0.5).0 + 3.0); 2],
+                            0.0,
                         )
                         .1
                 })
@@ -2132,12 +2151,12 @@ mod tests {
             for step in [-700.0, -160.0, -31.0, 9.0, 53.0, 420.0] {
                 let d = (middle + across * step / planet.radius).normalize();
                 let flat = [Field::constant(curve.level(0.4).0 + 90.0); 2];
-                let here = rivers.carve(planet, d, 1.0, flat).0[0];
+                let here = rivers.carve(planet, d, 1.0, flat, 0.0).0[0];
                 let hair = 0.05 / planet.radius;
                 let there = (d + across * hair).normalize();
                 let back = (d - across * hair).normalize();
-                let measured = (rivers.carve(planet, there, 1.0, flat).0[0].value
-                    - rivers.carve(planet, back, 1.0, flat).0[0].value)
+                let measured = (rivers.carve(planet, there, 1.0, flat, 0.0).0[0].value
+                    - rivers.carve(planet, back, 1.0, flat, 0.0).0[0].value)
                     / 0.1;
                 let told = here.slope.dot(across) / planet.radius;
                 many += 1;

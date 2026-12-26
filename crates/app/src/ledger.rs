@@ -235,7 +235,13 @@ impl Ledger {
             .map(|(n, t)| ((*n).into(), (*t).into()))
             .collect();
         let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
-        for file in files.filter(|f| f.path().extension().is_some_and(|e| e == "txt")) {
+        // (Those that this program kept itself come first: of two that say the
+        // same, the one with its own date stays.)
+        let mut files: Vec<_> = files
+            .filter(|f| f.path().extension().is_some_and(|e| e == "txt"))
+            .collect();
+        files.sort_by_key(std::fs::DirEntry::file_name);
+        for file in files {
             let Ok(text) = std::fs::read_to_string(file.path()) else {
                 continue;
             };

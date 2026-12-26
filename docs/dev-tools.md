@@ -153,3 +153,23 @@ One run differs from the next by up to a quarter: compare several, old and new i
 ## Benchmark memory
 
 `crates/app/src/ledger.rs`. Every benchmark is kept and held against the last on the same card. In the game: "Benchmark memory: all runs so far"; `TC_SHELF=1` opens it at the start. **When the owner sends a report, put it into `docs/benchmarks/`** as `YYYY-MM-DD-HHMM-VERSION.txt` and add it to `BUILT_IN`: then every line sees it. A change counts only if it is greater than what two runs of one build differ by on that card.
+
+## Erosion
+
+```
+cargo run --release -p terracognita --example dev -- erosion --north 40 --east 10 --across 3000 --out map.png    who did most, all together, hardness
+cargo run --release -p tc-worldgen --example evenness                                                         how uneven the ground is at each size
+```
+
+In the game: "Erosion monitor"; `TC_EROSION=1` opens it at the start. How to add a way of wearing: `docs/research/erosion.md`, section 3.
+
+## Fungi
+
+```
+cargo run --release -p terracognita --example dev -- fungi                      the parents
+cargo run --release -p terracognita --example dev -- fungi --crossed --seed 5   thirty-five children of any two
+cargo run --release -p terracognita --example dev -- waters --of fairy          a fairy ring; --number 0 to 4 for its five sorts
+cargo run --release -p terracognita --example dev -- waters --of cave-lime-grown   a hall where great fungi grow
+```
+
+**Laws monitor** (panel, or `TC_LAWS=1`). Things down the side, laws along the top. Green was measured a moment ago with the law changed; grey is excepted, with the reason under the mouse; red is owed. `crates/worldgen/src/laws.rs`, `crates/app/src/laws_monitor.rs`.

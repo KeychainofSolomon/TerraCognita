@@ -206,7 +206,7 @@ impl Sands {
                         let rain = f64::from(
                             crate::biome::climate(at.as_vec3(), height as f32, planet.pull()).rain,
                         );
-                        out.dry = 1.0 - smooth(0.11, 0.25, rain);
+                        out.dry = crate::erosion::loose_and_dry(rain);
                         out.rain = rain;
                         let rock = planet.beds(at, 400.0).at(height - 60.0);
                         out.passes = crate::aquifer::passes(rock.kind);
@@ -252,7 +252,7 @@ impl Sands {
                 beside: Edge::ALL.map(|e| number(id_of(k).neighbour(e)) as u32),
             })
             .collect();
-        let table = crate::aquifer::table(&ground, wide);
+        let table = crate::aquifer::table(&ground, wide, planet.pull());
         if let Some(rivers) = rivers {
             for (at, sand) in rivers.sand_in_dry_country(LOAD) {
                 let cell = &mut land[number(PatchId::containing(at, LEVEL))];

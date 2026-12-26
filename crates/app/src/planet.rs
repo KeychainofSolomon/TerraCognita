@@ -21,6 +21,7 @@ use tc_worldgen::sea::{
     self,
     dwellers::{Size, kinds},
 };
+use tc_worldgen::trunks::{self, Standing, Touch};
 use tc_worldgen::warmth::{Moment, Spot, Stuff, Under, Warmth};
 use tc_worldgen::waves::{WaveField, weight};
 use tc_worldgen::weather::{self, StormKind, Weather};
@@ -68,6 +69,9 @@ pub struct PlanetWorld {
     pub shading: tc_render::Shading,
     /// What glows on each patch, and lights what is around it.
     lamps: HashMap<PatchId, Vec<SmallLamp>>,
+    /// What of each patch has bark to touch, with its middle and how far it
+    /// all reaches.
+    trunks: HashMap<PatchId, (DVec3, f64, Vec<Standing>)>,
     /// Parts left out while the benchmark measures what each costs.
     pub skip: tc_render::Skip,
     air: tc_render::AirView,
@@ -337,6 +341,22 @@ fn air_view(air: &Air) -> tc_render::AirView {
     }
 }
 
+/// What a fungus lights about it: the larger ones, each in its own colour.
+pub(crate) fn fungus_lamp(plant: &flora::Plant, center: glam::DVec3) -> Option<SmallLamp> {
+    if plant.kind().build != flora::Build::Cap || plant.height < 1.1 {
+        return None;
+    }
+    let foot = center + glam::Vec3::from(plant.offset).as_dvec3();
+    let color = glam::Vec3::from(tc_worldgen::fruit::light_of(plant.stone));
+    let tall = plant.height.min(14.0);
+    Some(SmallLamp {
+        // Under the cap.
+        at: WorldPos(foot + foot.normalize() * f64::from(plant.height * 0.62)),
+        reach: 5.0 + 2.4 * tall,
+        color: color * 0.40 * (2.0 + 1.9 * tall),
+    })
+}
+
 /// The plants of a patch whose cover glows, as small lamps.
 fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
     let up = patch.center.normalize();
@@ -344,6 +364,9 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .plants
         .iter()
         .filter_map(|plant| {
+            if plant.stone[3] > 0 && plant.kind().build == flora::Build::Cap {
+                return fungus_lamp(plant, patch.center);
+            }
             // Plants of open ground have no row.
             let (color, share) = tc_worldgen::ground::LAYERS
                 .get(usize::from(plant.row))?
@@ -404,6 +427,8 @@ pub enum InCave {
     Hall,
     /// Before a wall that is written on.
     Writing,
+    /// In a hall where fungi grow.
+    Grown,
 }
 
 impl PlanetWorld {
@@ -487,6 +512,7 @@ impl PlanetWorld {
             exposure: Default::default(),
             shading: Default::default(),
             lamps: HashMap::new(),
+            trunks: HashMap::new(),
             skip: Default::default(),
             air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
             look: 0,
@@ -861,6 +887,7 @@ impl PlanetWorld {
             self.renderer.remove_patch(slot);
         }
         self.lamps.clear();
+        self.trunks.clear();
         self.cliffs.clear(&mut self.renderer);
         self.renderer.forget_shade();
         self.plan = Plan::default();
@@ -936,6 +963,24 @@ impl PlanetWorld {
             if let Some(old) = self.slots.insert(p.id, slot) {
                 self.renderer.remove_patch(old);
             }
+            // (The finest ground only: nobody touches a tree from afar.)
+            let near = flora::cells_across(self.planet.radius, p.id)
+                .is_some_and(|c| c <= flora::HERBS_WITHIN);
+            let trunks: Vec<Standing> = if near {
+                let all = p.plants.iter();
+                all.filter_map(|q| Standing::of(q, p.center)).collect()
+            } else {
+                Vec::new()
+            };
+            if trunks.is_empty() {
+                self.trunks.remove(&p.id);
+            } else {
+                let far = trunks
+                    .iter()
+                    .map(|t| t.foot.distance(p.center) + f64::from(t.reach.max(t.tall)) * 1.15);
+                let reach = far.fold(0.0, f64::max) + 2.0;
+                self.trunks.insert(p.id, (p.center, reach, trunks));
+            }
             let lamps = lamps_of(&p);
             if !lamps.is_empty() {
                 self.lamps.insert(p.id, lamps);
@@ -944,6 +989,7 @@ impl PlanetWorld {
         self.plan = self.streamer.plan(self.over_the_floor(camera), now);
         for id in &self.plan.forget {
             self.lamps.remove(id);
+            self.trunks.remove(id);
             self.cliffs.ground_went(*id);
             if let Some(slot) = self.slots.remove(id) {
                 self.renderer.remove_patch(slot);
@@ -1176,14 +1222,24 @@ impl PlanetWorld {
     /// The nearest things that glow, on the patches being drawn.
     fn lights(&self, camera: WorldPos) -> Vec<SmallLamp> {
         const FARTHEST: f64 = 160.0;
+        // What lives under the sky shines only when there is little light, as
+        // its own flesh does (`fs_plant`): by the same rule.
+        let high = self.sun.dot(camera.0.normalize());
+        let day = ((high + 0.05) / 0.31).clamp(0.0, 1.0);
+        let dusk = (1.0 - day * day * (3.0 - 2.0 * day)) as f32;
         let mut near: Vec<(f64, SmallLamp)> = self
             .plan
             .draw
             .iter()
             .filter_map(|s| self.lamps.get(&s.id))
             .flatten()
-            .chain(self.cliffs.lamps())
-            .map(|l| (l.at.0.distance(camera.0), *l))
+            .filter(|_| dusk > 0.02)
+            .map(|l| SmallLamp {
+                color: l.color * dusk,
+                ..*l
+            })
+            .chain(self.cliffs.lamps().copied())
+            .map(|l| (l.at.0.distance(camera.0), l))
             .filter(|(away, _)| *away < FARTHEST)
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1677,6 +1733,13 @@ impl PlanetWorld {
                                     spot != InCave::Writing
                                         || !tc_worldgen::scratches::sites(c).is_empty()
                                 })
+                                .filter(|c| {
+                                    let hall = c.heart();
+                                    spot != InCave::Grown
+                                        || hall.high > 5.0
+                                            && hall.half > 5.0
+                                            && tc_worldgen::hollows::overgrown(c, hall.at) > 0.7
+                                })
                                 .collect::<Vec<_>>()
                         })
                     })
@@ -1694,6 +1757,15 @@ impl PlanetWorld {
                 let to = cave.world(stand).normalize();
                 stand.z = self.planet.height(to, self.finest()).value - cave.base;
                 (stand, DVec3::new(0.0, 6.0, 0.0))
+            }
+            InCave::Grown => {
+                // From where the way comes in, a little inside.
+                let hall = cave.heart();
+                let from = cave.knots[hall.from];
+                let way = (from.at - hall.at).with_z(0.0).normalize_or(DVec3::X);
+                let mut stand = hall.at + way * 0.72 * hall.half;
+                stand.z = hall.at.z;
+                (stand, hall.at - way * 0.5 * hall.half)
             }
             InCave::Passage | InCave::Hall => {
                 let end = match spot {
@@ -1723,7 +1795,14 @@ impl PlanetWorld {
             }
         };
         let feet = cave.world(stand);
-        let pos = WorldPos(feet + feet.normalize() * EYE_HEIGHT);
+        // (Where the roof is low, one ducks.)
+        let low = cave.air(stand + DVec3::Z * 0.4).high * 0.6;
+        let high = if spot == InCave::Mouth {
+            EYE_HEIGHT
+        } else {
+            EYE_HEIGHT.min(low.max(0.3))
+        };
+        let pos = WorldPos(feet + feet.normalize() * high);
         let frame = LocalFrame::on_sphere(feet.normalize(), radius);
         let towards = cave.world(to + DVec3::Z * 1.0) - pos.0;
         let level = towards.dot(frame.east).hypot(towards.dot(frame.north));
@@ -2255,6 +2334,30 @@ impl PlanetWorld {
     /// Which way is up at a position, and how high it is above the ground.
     ///
     /// This is the true ground, whatever detail happens to be on screen.
+    /// The bark nearest to a place within so many metres, of all that stands
+    /// about, bent as the wind bends it now; and whose it is. For whoever
+    /// leans, perches or climbs: see `tc_worldgen::trunks`.
+    pub fn bark_near(&self, at: DVec3, within: f32) -> Option<(Standing, Touch)> {
+        let breeze = self.breeze(at.normalize());
+        let wind = |at: DVec3| match self.airs.at(at) {
+            Some(share) => ((share * breeze.length()).as_vec3(), true),
+            None => (breeze.as_vec3(), false),
+        };
+        let air = trunks::Air {
+            wind: &wind,
+            seconds: self.time.rem_euclid(4096.0) as f32,
+        };
+        self.trunks
+            .values()
+            .filter(|(middle, reach, _)| {
+                middle.distance_squared(at) < (reach + f64::from(within)).powi(2)
+            })
+            .flat_map(|(_, _, all)| all)
+            .chain(self.cliffs.trunks())
+            .filter_map(|t| Some((*t, t.touch(at, within, &air)?)))
+            .min_by(|a, b| a.1.away.total_cmp(&b.1.away))
+    }
+
     pub fn place(&self, pos: WorldPos) -> Place {
         let up = pos.0.normalize();
         // Among rock with an inside it matters how high one is: the floor is
@@ -2307,6 +2410,21 @@ impl PlanetWorld {
                 }
             }
         }
+        let mut push = DVec3::ZERO;
+        // Bark, and the flesh of great fungi: as they are drawn, bent as the
+        // wind bends them. Felt from the knee up: one steps over roots.
+        if self.moon.is_none() && pos.0.length() - self.planet.radius < bottom + 60.0 {
+            let feet = pos.0 - up * EYE_HEIGHT;
+            const ROUND: f64 = 0.24;
+            for high in [0.45, 1.0, EYE_HEIGHT] {
+                if let Some((_, bark)) = self.bark_near(feet + up * high, ROUND as f32) {
+                    let by = (ROUND - f64::from(bark.away)).min(0.5);
+                    if by > push.length() {
+                        push = bark.faces.as_dvec3() * by;
+                    }
+                }
+            }
+        }
         let mut ground = bottom;
         let tide = self.tide(up);
         // (No water runs through a piece of rock with an inside.)
@@ -2343,6 +2461,7 @@ impl PlanetWorld {
             },
             depth,
             wall,
+            push,
         }
     }
 
@@ -2745,4 +2864,27 @@ fn run_lava(planet: &Planet) -> std::sync::Arc<()> {
             }
         });
     held
+}
+
+#[cfg(test)]
+mod tests {
+    /// Whoever climbs a tree holds on to where `trunks::sway` says the bark
+    /// is; the card draws it where `sway` in the drawing code does. When one
+    /// is changed, so must the other be: this tells of it.
+    #[test]
+    fn both_sways_are_the_same() {
+        let drawn = include_str!("../../render/src/planet.wgsl");
+        let from = drawn.find("fn sway(").expect("the drawing code sways");
+        let drawn = &drawn[from..from + drawn[from..].find("\n}").unwrap()];
+        let felt = include_str!("../../worldgen/src/trunks.rs");
+        let from = felt.find("pub fn sway(").expect("bark sways");
+        let felt = &felt[from..from + felt[from..].find("\n}").unwrap()];
+        for number in [
+            "391.0", "1103.0", "1630.0", "2609.0", "0.35", "0.15", "0.37", "97.0", "0.025", "0.40",
+            "5.3", "1.2", "20.0", "18.0",
+        ] {
+            assert!(drawn.contains(number), "{number} is no longer drawn");
+            assert!(felt.contains(number), "{number} is not felt");
+        }
+    }
 }

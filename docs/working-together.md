@@ -423,3 +423,10 @@ Useful to ask of: `steady::cover` for whether a valley's side holds; `lingers::s
 - **Whatever is drawn is painted.** A colour is not finished until it has been through `painted(...)` with a `dab_on(...)` of its own places (`planet.wgsl`; why: `docs/research/painted-squares.md`). Ask for patterns at the middle of the square, `dab.at`.
 - **Whoever wants a temperature asks `warmth.rs`**, and keeps none of its own.
 - Touched in files of other lines: `flora.rs` (palms and thorns, at the end of the table), `clouds` as they are drawn in `fs_sky`, `sea.wgsl` (`fs_floor`, `fs_life`), `moons.wgsl` not at all.
+
+## Gravity by default, and bark to climb (26 December 2026)
+
+- `laws.rs`: all that stands goes through `laws::settle`. Do not wire gravity into a new kind; write an exception there if it must have one.
+- `trunks.rs`, for whoever makes creatures: `Standing::touch` gives the nearest bark with the way it faces, `Touch::hold` stays on the branch as it sways, `Standing::held` tells where it is later; in the app `PlanetWorld::bark_near`. `trunks::sway` and `sway` in `planet.wgsl` must stay alike.
+- Fungi: `flora.rs` kinds with `Build::Cap` have their bodies from `fruit.rs` now. `descent/fungi.rs` allows them 860 triangles.
+- All that wears the ground takes its laws from `erosion.rs` and notes there what it did.
