@@ -241,6 +241,7 @@ impl Steep {
                         tint: roll(),
                         clad: false,
                         far: false,
+                        stone: [0; 4],
                     });
                 }
             }

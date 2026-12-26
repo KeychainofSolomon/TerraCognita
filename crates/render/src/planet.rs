@@ -134,6 +134,9 @@ pub struct PlantInstance {
     /// layer of grass: drawn wide, and only from some way off. 3 if it is
     /// stone, which no wind bends.
     pub clad: f32,
+    /// The colour of a loose rock, as the root of each part; and 255 if it
+    /// has one.
+    pub stone: [u8; 4],
 }
 
 /// The shapes that plants are drawn with, all in one list of corners and
@@ -876,8 +879,8 @@ const CORNERS_1: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];
 const CORNERS_2: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3];
-const CORNERS_3: [wgpu::VertexAttribute; 3] =
-    wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2];
+const CORNERS_3: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2, 6 => Unorm8x4];
 
 fn ground_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
     [

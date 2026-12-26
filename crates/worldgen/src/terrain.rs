@@ -53,6 +53,8 @@ pub struct Planet {
     sands: Arc<std::sync::OnceLock<crate::sands::Sands>>,
     /// How high the water stands in the oases that were asked for so far.
     oases: Arc<crate::rivers::Handy<(u64, i64, i64), f64>>,
+    /// The loose rocks of the squares that were asked for so far.
+    pub(crate) loose: Arc<crate::rivers::Handy<(u8, u32, u32), Arc<Vec<crate::boulders::Loose>>>>,
     /// The pieces of cliff that time has worked on, as far as they were
     /// asked for; shared by every copy of this world.
     walls: Arc<crate::walls::Walls>,
@@ -155,6 +157,7 @@ impl Planet {
             rivers: Arc::default(),
             sands: Arc::default(),
             oases: Arc::new(crate::rivers::Handy::of(4000)),
+            loose: Arc::new(crate::rivers::Handy::of(20_000)),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
@@ -192,6 +195,7 @@ impl Planet {
             rivers: Arc::default(),
             sands: Arc::default(),
             oases: Arc::new(crate::rivers::Handy::of(4000)),
+            loose: Arc::new(crate::rivers::Handy::of(20_000)),
             walls: Arc::default(),
         }
     }
@@ -386,6 +390,7 @@ impl Planet {
             rivers: Arc::default(),
             sands: Arc::default(),
             oases: Arc::new(crate::rivers::Handy::of(4000)),
+            loose: Arc::new(crate::rivers::Handy::of(20_000)),
             ..self.clone()
         }
     }

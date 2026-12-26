@@ -484,6 +484,8 @@ impl Planet {
             sea: wall
                 .shore
                 .then(|| -round([0.5 * nx as f64, 0.5 * ny as f64, 0.0])),
+            loose: false,
+            rolled: 0.0,
         };
         if wall.rib.is_some() {
             // How far a rib has got is its own lot, not how many years it
@@ -840,30 +842,8 @@ impl Hewn {
         &self.block
     }
 
-    /// How much of a point is rock, from 0 to 1, read between the cells;
-    /// above the piece none, below it all.
     fn full(&self, cells: [f64; 3]) -> f64 {
-        let q = cells.map(|c| c - 0.5);
-        let mut sum = 0.0;
-        for k in 0..8usize {
-            let mut share = 1.0;
-            let mut i = [0usize; 3];
-            for d in 0..3 {
-                let low = q[d].floor();
-                let o = (k >> d & 1) as f64;
-                let u = q[d] - low;
-                share *= if o > 0.0 { u } else { 1.0 - u };
-                let at = low + o;
-                if d == 2 && at >= self.block.size[2] as f64 {
-                    share = 0.0;
-                }
-                i[d] = at.clamp(0.0, self.block.size[d] as f64 - 1.0) as usize;
-            }
-            if share > 0.0 {
-                sum += share * f64::from(self.block.left[self.block.index(i)]);
-            }
-        }
-        sum
+        self.block.full(cells)
     }
 
     /// Metres from a place to its rock, below nought within it, as far as a

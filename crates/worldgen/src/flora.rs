@@ -417,6 +417,13 @@ const STONE: Kind = Kind {
     reach: 0.6,
     ..HERB
 };
+/// (The number of its stems says which three of `boulders::shapes` it is.)
+const BOULDER: Kind = Kind {
+    storey: Storey::Giant,
+    tallest: 7.0,
+    reach: 1.0,
+    ..STONE
+};
 const GRASS: Kind = Kind {
     crown: (0.7, 0.0, 1.0),
     ..HERB
@@ -1569,23 +1576,23 @@ pub const KINDS: &[Kind] = &[
     },
     // ---- Loose stone, by its colour (placed by `fresh.rs`).
     Kind {
-        name: "pale stone",
-        bark: [0.235, 0.205, 0.165],
+        name: "limestone",
+        stems: 8,
         ..STONE
     },
     Kind {
-        name: "grey stone",
-        bark: [0.135, 0.135, 0.130],
+        name: "granite",
+        stems: 2,
         ..STONE
     },
     Kind {
-        name: "dark stone",
-        bark: [0.055, 0.053, 0.052],
+        name: "basalt",
+        stems: 11,
         ..STONE
     },
     Kind {
-        name: "red stone",
-        bark: [0.190, 0.090, 0.055],
+        name: "sandstone",
+        stems: 5,
         ..STONE
     },
     Kind {
@@ -1701,6 +1708,61 @@ pub const KINDS: &[Kind] = &[
         foliage: [0.86, 0.90, 0.46],
         bark: [0.110, 0.085, 0.066],
         ..TREE
+    },
+    Kind {
+        name: "mudstone",
+        stems: 14,
+        ..STONE
+    },
+    Kind {
+        name: "granite boulder",
+        stems: 0,
+        ..BOULDER
+    },
+    Kind {
+        name: "granite boulder",
+        stems: 1,
+        ..BOULDER
+    },
+    Kind {
+        name: "sandstone boulder",
+        stems: 3,
+        ..BOULDER
+    },
+    Kind {
+        name: "sandstone boulder",
+        stems: 4,
+        ..BOULDER
+    },
+    Kind {
+        name: "limestone boulder",
+        stems: 6,
+        ..BOULDER
+    },
+    Kind {
+        name: "limestone boulder",
+        stems: 7,
+        ..BOULDER
+    },
+    Kind {
+        name: "basalt boulder",
+        stems: 9,
+        ..BOULDER
+    },
+    Kind {
+        name: "basalt boulder",
+        stems: 10,
+        ..BOULDER
+    },
+    Kind {
+        name: "mudstone boulder",
+        stems: 12,
+        ..BOULDER
+    },
+    Kind {
+        name: "mudstone boulder",
+        stems: 13,
+        ..BOULDER
     },
 ];
 
@@ -1828,6 +1890,9 @@ pub struct Plant {
     /// A tuft of the far layer of grass: drawn wide, and only from some
     /// way off, where single tufts can no longer be told apart.
     pub far: bool,
+    /// The colour of the rock it is of, if it is a loose rock
+    /// (`boulders::packed`); else noughts.
+    pub stone: [u8; 4],
 }
 
 impl Plant {
@@ -3327,7 +3392,9 @@ fn crystals(kind: &Kind, many: usize, dice: &mut Dice) -> Shape {
     // They grew out of rock, and that rock is still there: a low rough lump
     // from which they stand up.
     let mut shape = if many > 3 {
-        let mut host = stone(kind, 2, dice);
+        // (Granite fresh from its cracks, in this kind's own colour.)
+        let rock = Kind { stems: 2, ..*kind };
+        let mut host = stone(&rock, 2).0;
         let wide = kind.crown.0 * 0.62 + 0.10;
         for c in &mut host.corners {
             c.at = [
@@ -3335,6 +3402,7 @@ fn crystals(kind: &Kind, many: usize, dice: &mut Dice) -> Shape {
                 c.at[1] * 0.17 - 0.03,
                 c.at[2] * wide * 0.78,
             ];
+            c.tint = std::array::from_fn(|k| kind.bark[k] * c.tint[k]);
         }
         host
     } else {
@@ -3423,75 +3491,25 @@ fn crystals(kind: &Kind, many: usize, dice: &mut Dice) -> Shape {
 /// A stone, one unit high over the ground and a third of that beneath it.
 /// The first of a kind is a rounded boulder, as rivers make them; the second
 /// a block with flat faces, fresh from a cliff; the third a slab.
-fn stone(kind: &Kind, variant: usize, dice: &mut Dice) -> Shape {
-    let mut shape = Shape::tinted(kind.bark);
-    // An octahedron, each face cut in four and once more: 80 would be too
-    // many for something so common, 32 are enough to be no longer a gem.
-    let axes = [Vec3::X, Vec3::Z, -Vec3::X, -Vec3::Z];
-    let mut faces: Vec<[Vec3; 3]> = Vec::new();
-    for k in 0..4 {
-        let (a, b) = (axes[k], axes[(k + 1) % 4]);
-        faces.push([a, Vec3::Y, b]);
-        faces.push([b, Vec3::NEG_Y, a]);
-    }
-    let cut: Vec<[Vec3; 3]> = faces
-        .iter()
-        .flat_map(|&[a, b, c]| {
-            let m = |p: Vec3, q: Vec3| (p + q).normalize();
-            let (ab, bc, ca) = (m(a, b), m(b, c), m(c, a));
-            [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
-        })
-        .collect();
-    // Planes that cut it: many shallow ones leave it round, few deep ones
-    // make a block.
-    let (planes, deep, size) = match variant {
-        0 => (5, 0.86, Vec3::new(1.05, 0.72, 0.9)),
-        1 => (7, 0.62, Vec3::new(0.95, 0.95, 0.85)),
-        _ => (6, 0.70, Vec3::new(1.5, 0.45, 1.05)),
-    };
-    let sides: Vec<(Vec3, f32)> = (0..planes)
-        .map(|_| {
-            let turn = dice.between(0.0, std::f32::consts::TAU);
-            let up = dice.between(-0.5, 0.95);
-            let flat = (1.0 - up * up).sqrt();
-            let n = Vec3::new(turn.cos() * flat, up, turn.sin() * flat);
-            (n, deep * dice.between(0.9, 1.15))
-        })
-        .collect();
-    let mut known: Vec<(Vec3, Vec3)> = Vec::new();
-    for face in cut {
-        let first = shape.corners.len() as u16;
-        for p in face {
-            let at = match known.iter().find(|k| k.0.distance(p) < 1.0e-3) {
-                Some(k) => k.1,
-                None => {
-                    let mut at = p * dice.between(0.90, 1.06);
-                    for (n, far) in &sides {
-                        at -= *n * (at.dot(*n) - far).max(0.0);
-                    }
-                    let at = at * size;
-                    known.push((p, at));
-                    at
-                }
-            };
-            shape.corners.push(Corner {
+fn stone(kind: &Kind, variant: usize) -> (Shape, Shape) {
+    let made = &crate::boulders::shapes()[usize::from(kind.stems) * 3 + variant];
+    let clothe = |skin: &crate::boulders::Skin| Shape {
+        corners: skin
+            .corners
+            .iter()
+            .zip(&skin.shade)
+            .map(|(at, shade)| Corner {
                 at: at.to_array(),
                 part: 0.0,
-                on_card: [0.0, 0.0],
-                tint: kind.bark,
-            });
-        }
-        shape.triangles.extend([first, first + 1, first + 2]);
-    }
-    // A quarter of its height stands in the ground.
-    let high = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
-    let low = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::min);
-    let ground = low + 0.25 * (high - low);
-    let scale = 1.0 / (high - ground);
-    for c in &mut shape.corners {
-        c.at = [c.at[0] * scale, (c.at[1] - ground) * scale, c.at[2] * scale];
-    }
-    shape
+                on_card: [0.0; 2],
+                // (How light or dark it is against its rock.)
+                tint: [*shade; 3],
+            })
+            .collect(),
+        triangles: skin.triangles.clone(),
+        ..Shape::default()
+    };
+    (clothe(&made.skins[0]), clothe(&made.skins[1]))
 }
 
 /// Stone that has grown drop by drop. What stands is blunt, for the drop
@@ -3729,7 +3747,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         Build::Mound => twice(mound(kind, &mut dice)),
         Build::Pad => twice(pad(kind, &mut dice)),
         Build::Drape => twice(drape(kind, &mut dice)),
-        Build::Stone => twice(stone(kind, variant, &mut dice)),
+        Build::Stone => stone(kind, variant),
         Build::Drip => twice(drip(kind, &mut dice)),
         Build::Palm => twice(palm(kind, &mut dice)),
         Build::Crystal => {
@@ -4830,6 +4848,7 @@ impl Site<'_> {
                 tint: own.lots[1],
                 clad,
                 far: false,
+                stone: [0; 4],
             });
         }
         None
@@ -4908,6 +4927,7 @@ impl Site<'_> {
             tint: own.lots[1],
             clad: false,
             far,
+            stone: [0; 4],
         })
     }
 }
@@ -5188,8 +5208,13 @@ mod tests {
                 let most = if kind.storey == Storey::Herb { 14 } else { 84 };
                 assert!(full <= most && simple <= full, "{}: {full}", kind.name);
             } else {
+                let most = if kind.build == Build::Stone {
+                    1500
+                } else {
+                    790
+                };
                 assert!(
-                    full <= 790 && simple <= 60 && simple < full,
+                    full <= most && simple <= 60 && simple < full,
                     "{}",
                     kind.name
                 );

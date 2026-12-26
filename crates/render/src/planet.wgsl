@@ -1812,13 +1812,13 @@ fn plant_point(corner: vec4f, place: vec4f, turn: f32, kept: vec2f) -> PlantPoin
 }
 
 @vertex
-fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(5) kept: vec2f, @location(3) on_card: vec2f, @location(4) tint: vec3f) -> Plant {
+fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) more: vec4f, @location(5) kept: vec2f, @location(3) on_card: vec2f, @location(4) tint: vec3f, @location(6) stone: vec4f) -> Plant {
     var out: Plant;
     let p = plant_point(corner, place, more.x, kept);
     out.rel = p.rel;
     out.part = corner.w;
     out.on_card = on_card;
-    out.tint = tint;
+    out.tint = select(tint, tint * stone.rgb * stone.rgb, stone.a > 0.5);
     // (Whole eighths of darkness come with the rain: see `hollows.rs`.)
     out.dark = clamp(floor(more.z + 0.005) / 8.0, 0.0, 1.0);
     out.hues = vec4f(more.y, max(more.z - floor(more.z + 0.005), 0.0), floor(more.w), fract(more.w));

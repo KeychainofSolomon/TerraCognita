@@ -20,6 +20,7 @@ dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
                                             one building from its text (or ready building N), from four
                                             sides; --text prints its text to start a file from
 dev sprung [N] [--seed S] [--out FILE.png]  N buildings put together by chance, from seed S on
+dev rocks [--turn DEG] [--out FILE.png]     every loose rock of the world: a row for each kind of rock, its boulders and then its stones
 dev styles [--family NAME] [--only STYLE] [--turn DEG] [--ruin 0..1] [--stacked] [--seed S] [--out FILE.png]  the ways of building, a row each, and their sets of parts
 dev stacked GROUND [STOREY ...] ROOF [--seed S] [--out FILE.png]  one building of segments, each the name of a way
 dev fusion [--out FILE.png]  the shapes of the fusion set, a row for each tier: ground plans, storeys, roofs
@@ -103,6 +104,15 @@ fn main() {
                     sheet_of(&rows, &turns, &out, tall(&after("--tall")));
                 }
             }
+        }
+        (Some("rocks"), _) => {
+            let turn = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(25.0);
+            let (pixels, size) = terracognita::rock_lab::sheet(turn);
+            save(
+                &after("--out").unwrap_or_else(|| "rocks.png".into()),
+                (size.0 as u32, size.1 as u32),
+                &pixels,
+            );
         }
         (Some("styles"), _) => {
             // The ways of building, one to a row, four buildings by chance
@@ -1093,6 +1103,152 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 }
                 (from, if of == "oasis" { 1.7 } else { 110.0 }, own.at, 0.0)
             }
+            // `forest`, from within; `edge`, from open ground beside one.
+            "forest" | "edge" => {
+                let tall = |d: DVec3| -> (usize, usize, Vec<DVec3>) {
+                    let id = tc_worldgen::PatchId::containing(d, 17);
+                    let patch = tc_worldgen::PatchData::generate(&planet, id);
+                    let feet: Vec<DVec3> = patch
+                        .plants
+                        .iter()
+                        .filter(|p| p.height > 0.7)
+                        .map(|p| patch.center + glam::Vec3::from(p.offset).as_dvec3())
+                        .collect();
+                    let trees = patch.plants.iter().filter(|p| p.height > 6.0).count();
+                    let rocks = planet.rocks_near(d, 40.0);
+                    (trees, rocks.iter().filter(|r| r.high > 1.4).count(), feet)
+                };
+                // One of each climate in turn, from cold to hot.
+                const WARM: [(f32, f32); 5] = [
+                    (-3.0, 5.0),
+                    (5.0, 11.0),
+                    (11.0, 17.0),
+                    (17.0, 23.0),
+                    (23.0, 32.0),
+                ];
+                let (low, high) = WARM[number % 5];
+                let mut over = number / 5;
+                let found = (0..90_000u32).find_map(|k| {
+                    let y = 0.93 - 1.86 * f64::from(k * 31 % 90_000) / 90_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 90_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    let h = planet.height(d, 200.0);
+                    if h.value < 8.0 || h.slope.length() / radius > 0.45 {
+                        return None;
+                    }
+                    let c = tc_worldgen::biome::climate(d.as_vec3(), h.value as f32, planet.pull());
+                    if c.rain < 0.42 || !(low..high).contains(&c.warmth) {
+                        return None;
+                    }
+                    let (trees, rocks, feet) = tall(d);
+                    if trees < 14 {
+                        return None;
+                    }
+                    let east = d.any_orthonormal_vector();
+                    let north = d.cross(east);
+                    let to =
+                        |far: f64, turn: f64| off(d, east * turn.cos() + north * turn.sin(), far);
+                    // The spot, of many, that is freest of leaves and stems.
+                    let free = |at: DVec3, feet: &[DVec3]| {
+                        let p = at * (radius + planet.height(at, 2.0).value);
+                        feet.iter().map(|f| f.distance(p)).fold(9.0, f64::min)
+                    };
+                    let freest = |mid: DVec3, feet: &[DVec3]| {
+                        (0..90)
+                            .map(|i| {
+                                let turn = 2.4 * f64::from(i);
+                                let far = 2.6 * f64::from(i).sqrt();
+                                off(mid, east * turn.cos() + north * turn.sin(), far)
+                            })
+                            .max_by(|a, b| free(*a, feet).total_cmp(&free(*b, feet)))
+                            .unwrap_or(mid)
+                    };
+                    let (from, look) = if of == "forest" {
+                        if rocks == 0 {
+                            return None;
+                        }
+                        let from = freest(d, &feet);
+                        let rock = planet
+                            .rocks_near(d, 40.0)
+                            .into_iter()
+                            .max_by(|a, b| a.high.total_cmp(&b.high))?;
+                        (from, rock.foot.normalize())
+                    } else {
+                        // Out of the wood: where hardly a tree is left.
+                        let open = (0..12).find_map(|i| {
+                            let turn = f64::from(i) * 0.5236;
+                            let at = to(95.0, turn);
+                            let there = tall(at);
+                            let dry = planet
+                                .ground_and_water(at, 4.0)
+                                .1
+                                .is_none_or(|w| w.deep < -0.5);
+                            (there.0 <= 2 && dry && planet.height(at, 30.0).value > 3.0)
+                                .then_some((at, there.2))
+                        })?;
+                        (freest(open.0, &open.1), off(d, east, 30.0))
+                    };
+                    if over > 0 {
+                        over -= 1;
+                        return None;
+                    }
+                    println!(
+                        "{trees} trees, {rocks} rocks, {:.0} degrees, rain {:.2}",
+                        c.warmth, c.rain
+                    );
+                    Some((from, look))
+                });
+                let Some((from, look)) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                (from, 1.7, look, 1.2)
+            }
+            // `rocks-granite`, `rocks-sandstone` and so on.
+            rock if rock.starts_with("rocks-") => {
+                use tc_worldgen::boulders::{BOULDERS, STONES, shapes};
+                let kind = rock.trim_start_matches("rocks-");
+                let mut left = number;
+                let mut looked = (0usize, 0usize, 0usize);
+                let found = (0..60_000u32).find_map(|k| {
+                    let y = 0.85 - 1.7 * f64::from(k) / 60_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    if planet.height(d, 400.0).value < 30.0 {
+                        return None;
+                    }
+                    let near = planet.rocks_near(d, 45.0);
+                    looked.0 += 1;
+                    looked.1 += near.len();
+                    looked.2 += usize::from(!near.is_empty());
+                    let own = near.iter().max_by(|a, b| a.high.total_cmp(&b.high))?;
+                    let is = terracognita::rock_lab::name(shapes()[own.shape].rock.kind) == kind;
+                    if !is || own.high < 3.4 || own.shape % (BOULDERS + STONES) >= BOULDERS {
+                        return None;
+                    }
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    Some((*own, near.len()))
+                });
+                println!(
+                    "{} places on land: rocks at {}, {:.1} to a place",
+                    looked.0,
+                    looked.2,
+                    looked.1 as f64 / looked.0.max(1) as f64
+                );
+                let Some((own, others)) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("{:.1} m high, {others} round it", own.high);
+                let at = own.foot.normalize();
+                let way = at.any_orthonormal_vector();
+                (off(at, way, 2.6 * own.high + 4.0), 1.7, at, 0.35 * own.high)
+            }
             // `cave-lime`, `cave-lime-in`, `cave-lime-hall`, and so on.
             cave if cave.starts_with("cave-") => {
                 use planet::InCave;
@@ -1183,9 +1339,15 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             }
         };
         let mut clock = world.clock();
-        for hour in 0..24 {
-            let then = clock + f64::from(hour) * 3600.0;
-            if world.heavens.at(then).sun.dot(from) > 0.55 {
+        // (Woods by a lower sun, that comes in between the stems.)
+        let high_sun = if matches!(of, "forest" | "edge") {
+            [0.24, 0.34, 0.45, 0.38, 0.55][number % 5]
+        } else {
+            0.55
+        };
+        for hour in 0..96 {
+            let then = clock + f64::from(hour) * 900.0;
+            if world.heavens.at(then).sun.dot(from) > high_sun {
                 clock = then;
                 break;
             }

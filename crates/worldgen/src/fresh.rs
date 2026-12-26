@@ -11,7 +11,7 @@
 
 use crate::biome::Zone;
 use crate::cube::PatchId;
-use crate::flora::{Build, Feet, KINDS, Kind, OPEN_GROUND, Plant, Stand, VARIANTS, share};
+use crate::flora::{Build, Feet, KINDS, OPEN_GROUND, Plant, Stand, VARIANTS, share};
 use crate::noise::gradient;
 use crate::patch::{PATCH_CELLS, SurfacePoint};
 use crate::rivers::Water;
@@ -53,19 +53,6 @@ pub fn name(water: &Water, falls: f64, zone: Zone, rain: f32) -> Option<String> 
     }
 }
 
-/// The kind of loose stone whose colour is nearest to that of the rock there.
-pub(crate) fn stone_of(planet: &Planet, at: DVec3) -> Option<usize> {
-    let height = planet.unwatered(at, 30.0).value;
-    let colour = planet.beds(at, 30.0).at(height).colour;
-    let off = |k: &Kind| (0..3).map(|c| (k.bark[c] - colour[c]).powi(2)).sum::<f32>();
-    KINDS
-        .iter()
-        .enumerate()
-        .filter(|(_, k)| k.on == Stand::Stone)
-        .min_by(|a, b| off(a.1).total_cmp(&off(b.1)))
-        .map(|k| k.0)
-}
-
 /// Strews stones where the wind has taken all that was finer.
 pub(crate) fn strew(
     planet: &Planet,
@@ -78,9 +65,7 @@ pub(crate) fn strew(
     if spacing > 3.0 || points.iter().all(|p| p.blown > -0.3) {
         return;
     }
-    let Some(stone) = stone_of(planet, center.normalize()) else {
-        return;
-    };
+    let (stone, colour) = crate::boulders::stone_of(planet, center.normalize());
     let n = PATCH_CELLS as usize;
     let place = |i: usize, j: usize| Vec3::from(points[j * (n + 1) + i].offset);
     let ways = [place(n, 0) - place(0, 0), place(0, n) - place(0, 0)].map(|s| s / n as f32);
@@ -118,6 +103,7 @@ pub(crate) fn strew(
                 tint: roll(),
                 clad: false,
                 far: false,
+                stone: colour,
             });
         }
     }
@@ -138,9 +124,7 @@ pub(crate) fn fill(
     if spacing > 6.0 || points.iter().all(|p| p.river[0] < -5.0) {
         return;
     }
-    let Some(stone) = stone_of(planet, center.normalize()) else {
-        return;
-    };
+    let (stone, colour) = crate::boulders::stone_of(planet, center.normalize());
     let n = PATCH_CELLS as usize;
     let at = |i: usize, j: usize| &points[j * (n + 1) + i];
     let place = |p: &SurfacePoint| Vec3::from(p.offset);
@@ -248,6 +232,7 @@ pub(crate) fn fill(
                 tint: roll(),
                 clad: false,
                 far: false,
+                stone: colour,
             });
         }
         // ---- What grows in slow water.
@@ -285,6 +270,7 @@ pub(crate) fn fill(
                     tint: roll(),
                     clad: false,
                     far: false,
+                    stone: [0; 4],
                 });
             }
         }

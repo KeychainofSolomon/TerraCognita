@@ -65,7 +65,7 @@ pub(crate) fn furnish(
     };
     // (Of two in a row, the first is lime and the second ice.)
     let icy = usize::from(cave.cause == Cause::Frost);
-    let stone = crate::fresh::stone_of(planet, cave.origin.normalize());
+    let (stone, colour) = crate::boulders::stone_of(planet, cave.origin.normalize());
     let mut all = Vec::new();
     for (k, p) in points.iter().enumerate() {
         // (Nor in a gouge.)
@@ -107,6 +107,7 @@ pub(crate) fn furnish(
                 tint: lot[2],
                 clad: false,
                 far: false,
+                stone: if kind == stone { colour } else { [0; 4] },
             });
         };
         if faces > 0.80 {
@@ -138,9 +139,7 @@ pub(crate) fn furnish(
                     let tall = kind.tallest * (0.25 + 0.75 * roll().powi(2));
                     put(own, tall.min(0.8 * high), [roll(), roll(), roll()], 0.05);
                 }
-            } else if first < many + 0.012
-                && let Some(stone) = stone
-            {
+            } else if first < many + 0.012 {
                 // What has fallen from the roof.
                 put(
                     (stone, OPEN_GROUND),

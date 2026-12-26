@@ -9,6 +9,7 @@ pub mod aquifer;
 pub mod atlas;
 pub mod bark;
 pub mod biome;
+pub mod boulders;
 pub mod built;
 pub mod caves;
 pub mod crags;

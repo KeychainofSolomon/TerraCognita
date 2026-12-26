@@ -36,6 +36,11 @@ pub struct Works {
     pub wind: [f64; 2],
     /// Metres above the block's floor at which the sea stands, if it does.
     pub sea: Option<f64>,
+    /// It lies loose in the open: nothing goes on beyond its sides.
+    pub loose: bool,
+    /// How much running water rolls it about, from 0 to 1: that knocks off
+    /// every corner alike, and heeds no crack and no bed.
+    pub rolled: f64,
 }
 
 /// A block of rock: its cells along the cliff, out of it, and up.
@@ -255,7 +260,11 @@ impl Block {
                     let t = ((cells as f64 - 5.0) / over).clamp(0.0, 1.0);
                     t * t * (3.0 - 2.0 * t)
                 };
-                let free = ease(x.min(nx - 1 - x), 20.0) * ease(y.min(ny - 1 - y), 8.0);
+                let free = if works.loose {
+                    f64::from(u8::from(x > 0 && y > 0 && x + 1 < nx && y + 1 < ny))
+                } else {
+                    ease(x.min(nx - 1 - x), 20.0) * ease(y.min(ny - 1 - y), 8.0)
+                };
                 if free <= 0.0 {
                     continue;
                 }
@@ -263,7 +272,7 @@ impl Block {
                 while top > 0 && !self.solid((top - 1) * layer + y * nx + x) {
                     top -= 1;
                 }
-                for z in 3..top {
+                for z in if works.loose { 1 } else { 3 }..top {
                     let i = z * layer + y * nx + x;
                     if self.left[i] <= 0.0 {
                         continue;
@@ -353,12 +362,19 @@ impl Block {
                     }
                     let locks = bears / f64::max(n, 1.0) / LOCKS;
                     let locks = (1.0 / (1.0 + locks * locks)).max(AT_LEAST);
+                    if works.rolled > 0.0 {
+                        // Corners stick out furthest, and are hit the most.
+                        let knocks = step * 0.10 * works.rolled * (open - 0.9).max(0.0) * free;
+                        lost.push((i, knocks as f32));
+                    }
                     let goes = step
                         * 0.25
                         * takes
                         * open
                         * soft
-                        * (1.0 + 0.2 * (f64::from(self.weak[i]) - 1.0))
+                        * (1.0
+                            + if works.loose { 1.0 } else { 0.2 }
+                                * (f64::from(self.weak[i]) - 1.0))
                         * locks
                         * free;
                     lost.push((i, goes as f32));
@@ -369,6 +385,42 @@ impl Block {
             self.left[i] = (self.left[i] - goes).max(0.0);
         }
         self.fall(works);
+    }
+
+    /// How much of a point is rock, from 0 to 1, read between the cells;
+    /// above the piece none, below it all.
+    pub fn full(&self, cells: [f64; 3]) -> f64 {
+        let q = cells.map(|c| c - 0.5);
+        let mut sum = 0.0;
+        for k in 0..8usize {
+            let mut share = 1.0;
+            let mut i = [0usize; 3];
+            for d in 0..3 {
+                let low = q[d].floor();
+                let o = (k >> d & 1) as f64;
+                let u = q[d] - low;
+                share *= if o > 0.0 { u } else { 1.0 - u };
+                let at = low + o;
+                if d == 2 && at >= self.size[2] as f64 {
+                    share = 0.0;
+                }
+                i[d] = at.clamp(0.0, self.size[d] as f64 - 1.0) as usize;
+            }
+            if share > 0.0 {
+                sum += share * f64::from(self.left[self.index(i)]);
+            }
+        }
+        sum
+    }
+
+    /// Takes away what is joined to nothing.
+    pub fn settle(&mut self, pull: Pull) {
+        self.bear(pull);
+        for i in 0..self.left.len() {
+            if self.way[i] == FAR {
+                self.left[i] = self.left[i].min(0.4);
+            }
+        }
     }
 
     /// Lets go what no longer holds: roofs that are too thin for how far they
@@ -459,6 +511,8 @@ mod tests {
             rain: 0.1,
             wind: [0.0, -6.0],
             sea: None,
+            loose: false,
+            rolled: 0.0,
         }
     }
 

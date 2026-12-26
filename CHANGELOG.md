@@ -2,6 +2,16 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Loose rock is rock (26 December 2026, on `volcanism`)
+
+**What was wrong**, in the owner's words: nothing stood between pebble and cliff, and "loose rocks should work the same way as these cliff pieces do". Wanted: boulders up to 7 m high and twice as wide, with the qualities of the geology under them, and a rock lab.
+
+- `boulders.rs` cuts loose rocks out of their own rock along its cracks and beds, and the code that wears the cliffs wears them. Granite piles up in rounded blocks, sandstone is undercut and hollowed, basalt stands in columns, mudstone lies low and flaky. 45 shapes, made once in some seconds when the program starts.
+- They lie where rock is bare, in groups, and at the foot of walls, in the colour of the layer under them. The small stones of rivers and deserts are of the same make now.
+- One stands on them and cannot walk through them; wind and shade know them.
+- **Rock lab** in the panel; `dev rocks` for all of them on one sheet.
+- See [docs/research/loose-rock.md](docs/research/loose-rock.md).
+
 ## Painted squares, oases, and one temperature (26 December 2026, on `volcanism`)
 
 ### Everything is painted by one hand

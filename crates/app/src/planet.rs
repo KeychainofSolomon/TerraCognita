@@ -297,6 +297,7 @@ fn sea_instance(p: &flora::Plant) -> (u16, PlantInstance) {
         row_and_tint: p.tint * 0.99,
         reach,
         clad: 0.0,
+        stone: [0; 4],
     };
     (p.shape, instance)
 }
@@ -383,6 +384,7 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
         } else {
             f32::from(u8::from(plant.clad))
         },
+        stone: plant.stone,
     };
     (plant.shape, instance)
 }
@@ -962,6 +964,7 @@ impl PlanetWorld {
             planet: planet.clone(),
             pieces: cliffs.pieces().collect(),
             caves: cliffs.caves().to_vec(),
+            rocks: planet.rocks_near(up, 75.0),
         };
         self.airs.update(
             gpu,
@@ -2284,6 +2287,20 @@ impl PlanetWorld {
             }
             _ => (bottom, false),
         };
+        // Loose rocks: one stands on them, or they are in the way.
+        let mut bottom = bottom;
+        if !in_cave && self.moon.is_none() {
+            let feet = pos.0 - up * EYE_HEIGHT;
+            let high = feet.length() - self.planet.radius;
+            if high < bottom + 12.0 {
+                for rock in self.planet.rocks_near(up, 16.0) {
+                    match rock.floor(feet, STEP, EYE_HEIGHT) {
+                        Some(over) => bottom = bottom.max(high + over),
+                        None => wall = true,
+                    }
+                }
+            }
+        }
         let mut ground = bottom;
         let tide = self.tide(up);
         // (No water runs through a piece of rock with an inside.)

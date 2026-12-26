@@ -327,6 +327,7 @@ impl PatchData {
             crate::fresh::fill(planet, id, spacing, center, &points, &mut plants);
             crate::fresh::strew(planet, id, spacing, center, &points, &mut plants);
             crate::oases::plant(planet, id, spacing, center, &points, &mut plants);
+            crate::boulders::lay(planet, id, center, &points, &mut plants);
             // What grew where a wall has worn is gone with the ground.
             if !walls.is_empty() {
                 plants.retain(|p| !taken(center + glam::Vec3::from(p.offset).as_dvec3()));

@@ -90,6 +90,7 @@ pub(crate) fn plant(
                 tint: lot[4],
                 clad: false,
                 far: false,
+                stone: [0; 4],
             });
         };
         if oasis && (0.25..6.5).contains(&over) {
