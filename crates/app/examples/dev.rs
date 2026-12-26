@@ -898,8 +898,11 @@ fn world_to_see(config: &config::Config) -> (tc_render::Gpu, planet::PlanetWorld
         config.sky.size,
         4.0,
     );
-    world.look = RETRO[0].look;
-    world.retro = Some(0);
+    // Through the look the program starts with, or another that is named.
+    let style = std::env::var("TC_LOOK").unwrap_or_default();
+    let style = RETRO.iter().position(|r| r.name == style).unwrap_or(0);
+    world.look = RETRO[style].look;
+    world.retro = Some(style);
     world.shading = config.shading();
     world.asked = Asked::Clear;
     (gpu, world)
@@ -1058,6 +1061,38 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let to = off(best.1, a, if high { 1500.0 } else { 400.0 });
                 (best.1, if high { 420.0 } else { 3.0 }, to, 0.0)
             }
+            "oasis" | "oasis-high" => {
+                let sands = planet.sands().expect("a world with wind");
+                let mut all = sands.oases(4000);
+                println!("{} hollows found", all.len());
+                // The larger ones that hold water.
+                all.sort_by(|a, b| (b.deep).total_cmp(&a.deep));
+                let mut wet = all.iter().filter(|o| {
+                    planet
+                        .ground_and_water(o.at, 4.0)
+                        .1
+                        .is_some_and(|w| w.deep > 0.5)
+                });
+                let Some(own) = wet.nth(number * 9) else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("water {:.0} m down, {:.1} m deep", own.down, own.deep);
+                let way = own.at.any_orthonormal_vector();
+                let far = if of == "oasis" { 0.0 } else { 520.0 };
+                let mut from = off(own.at, way, far);
+                if of == "oasis" {
+                    // To its shore.
+                    for k in 1..200 {
+                        from = off(own.at, way, 6.0 * f64::from(k));
+                        let water = planet.ground_and_water(from, 2.0).1;
+                        if water.is_none_or(|w| w.deep < -1.2) {
+                            break;
+                        }
+                    }
+                }
+                (from, if of == "oasis" { 1.7 } else { 110.0 }, own.at, 0.0)
+            }
             // `cave-lime`, `cave-lime-in`, `cave-lime-hall`, and so on.
             cave if cave.starts_with("cave-") => {
                 use planet::InCave;
@@ -1093,6 +1128,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 println!("  darkness {:.2}", world.darkness(eye.pos));
                 save(&format!("{out}/{of}-{number}.png"), size, &pixels);
                 println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
+                println!("  {}", world.warmth_note(eye.pos));
                 continue;
             }
             "gypsum" | "quartz" | "frost" | "glade" | "glass" => {
@@ -1173,6 +1209,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
         save(&format!("{out}/{of}-{number}.png"), size, &pixels);
         println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
+        println!("  {}", world.warmth_note(eye.pos));
     }
 }
 

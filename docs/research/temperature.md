@@ -154,3 +154,20 @@ The lab's strip had a climate of its own: a slow wave of a degree and a half, an
 - Toward generalized Milankovitch theory. Climate of the Past, 2024. https://cp.copernicus.org/articles/20/151/2024/
 - Obliquity and precession as pacemakers of Pleistocene deglaciations. 2015. https://arxiv.org/pdf/1505.02183
 - Caballero and Lynch, on time scales of the climate. https://maths.ucd.ie/~plynch/Publications/caballero_lynch_revised.pdf
+
+## The land, the day, the shade and the rock (26 December 2026)
+
+The owner: "is temperature also universal? make sure of it. temperature should matter. rock insulation should matter. temperature can fluctuate and be influenced by wind"; "shade should matter for temperature too"; "sunlight too"; "universal". Built as `crates/worldgen/src/warmth.rs`: whoever wants a temperature asks there, for a place and a moment.
+
+| What | How it is taken | Source |
+|---|---|---|
+| Heat goes into the ground as a wave | It comes later and smaller with depth: by e at each sqrt(2 x spread / speed). In rock that is 17 cm for a day and some 3 m for a year | [Soil temperatures](https://open.library.okstate.edu/rainorshine/chapter/13-4-sub-surface-soil-temperatures/) |
+| What the ground is of | The swing at its face goes down as its inertia goes up: dry sand swings most, water hardly | [Dry lands swing more, 2015](https://ui.adsabs.harvard.edu/abs/2015GeoRL..42.7572A) |
+| Wind | Takes warmth off faster, and so evens ground and air out | general knowledge |
+| Caves | Deep in, the mean of the year; near the mouth the outside comes in by the draught | [Cave air and rock, 2023](https://www.nature.com/articles/s41598-023-48014-7) |
+| Holes that go down | Heavy winter air runs in and stays | [Ice caves, 2022](https://tc.copernicus.org/articles/16/3163/2022/) |
+| What it feels like | Air, damp, wind and sun in one number | Steadman, 1994, from general knowledge |
+
+The last day's sunshine on the very spot, with its shade, is split into seven waves, and the exact answer of a deep slab to each is summed. So a stone in the shade of a wall since noon is colder than one just shaded.
+
+**Not done:** the shade of trees; snow on the ground, plants and frost still go by the year's mean; stones split by the day's heat ([Eppes and others](https://www.nature.com/articles/ncomms7712)), which ought to say how many stones lie on a plain.

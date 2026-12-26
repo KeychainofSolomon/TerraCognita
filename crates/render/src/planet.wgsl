@@ -129,6 +129,154 @@ fn random3(p: vec3f) -> vec3f {
     return fract((q.xxy + q.yxx) * q.zyx);
 }
 
+// Three soft washes at once, about one unit across, each from 0 to 1.
+// (Its corners written out, without a loop: see `ground_blotches`.)
+fn washes(p: vec2f, salt: f32) -> vec3f {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let low = mix(random3(vec3f(i, salt)), random3(vec3f(i + vec2f(1.0, 0.0), salt)), u.x);
+    let top = mix(random3(vec3f(i + vec2f(0.0, 1.0), salt)), random3(vec3f(i + 1.0, salt)), u.x);
+    return mix(low, top, u.y);
+}
+
+// ---- The painted ground. See docs/research/painted-squares.md.
+//
+// The ground is a picture of hard squares, each of one colour, as in the
+// games of 1997 to 2001. But no square is alone: they were painted by a
+// hand, so that neighbours make up strokes, lumps and cracks together.
+
+// Metres to the side of a square close by. Further off it is as wide as a
+// pixel, so that far ground is grain.
+const DAB: f32 = 0.13;
+
+struct Dab {
+    at: vec3f,   // the middle of the square, from the camera
+    wide: f32,   // its side, in metres
+    tone: f32,   // from 0, the darkest of its colours, to 1, the lightest
+    hue: f32,    // from 0, towards rust, to 1, towards moss (or slate, where it is dry)
+};
+
+fn dab_at(still: vec3f, up: vec3f, facing: vec3f, steep: f32, footprint: f32) -> Dab {
+    // On steep ground they lie on its own face, or they would be drawn out
+    // into streaks.
+    var dab = dab_on(g.anchor.xyz + still, mix(up, facing, step(0.8, steep)), footprint, DAB);
+    dab.at -= g.anchor.xyz;
+    return dab;
+}
+
+// The same for whatever has places of its own, in metres, and moves about
+// with them: a leaf, a trunk, a fish. `size`: metres to a square close by.
+fn dab_on(place: vec3f, facing: vec3f, footprint: f32, size: f32) -> Dab {
+    // The two directions that run most along it.
+    let lie = abs(facing);
+    let side = lie.x > lie.y && lie.x > lie.z;
+    let front = !side && lie.z > lie.y;
+    let flat = select(select(place.xz, place.xy, front), place.zy, side);
+    // Which size: where one goes over into the next they are mixed square by
+    // square, and no line shows.
+    let level = max(log2(footprint * 1.25 / size), 0.0);
+    let first = size * exp2(floor(level));
+    let lot = random3(vec3f(floor(flat / (first * 4.0)), 5.0)).x;
+    let wide = size * exp2(floor(level + lot * step(0.001, level)));
+    let cell = floor(flat / wide);
+    let off = (cell + 0.5) * wide - flat;
+    var out = by_hand(cell);
+    out.wide = wide;
+    out.at = place + select(select(vec3f(off.x, 0.0, off.y), vec3f(off, 0.0), front), vec3f(0.0, off.y, off.x), side);
+    return out;
+}
+
+// What the hand did to a square, by its number across and up.
+fn by_hand(cell: vec2f) -> Dab {
+    var out: Dab;
+    // Strokes that lean here one way and there another,
+    // lumps, and a little that is every square's own.
+    let lump = washes(cell * 0.105, 11.0);
+    let bent = cell + (washes(cell * 0.041, 12.0).xy - 0.5) * 17.0;
+    let leans = select(vec2f(bent.x + 0.45 * bent.y, bent.y - 0.45 * bent.x), vec2f(bent.y - 0.3 * bent.x, bent.x + 0.3 * bent.y), lump.z > 0.55);
+    let stroke = washes(leans * vec2f(0.115, 0.47), 13.0);
+    let own = random3(vec3f(cell, 14.0));
+    var tone = 0.44 * stroke.x + 0.42 * lump.x + 0.14 * own.x;
+    tone = smoothstep(0.24, 0.76, tone);
+    // Here and there a crack winds along, dark, with a lit edge.
+    let along = stroke.y - 0.5 + (own.y - 0.5) * 0.05;
+    let cracked = smoothstep(0.50, 0.66, lump.y);
+    tone = mix(tone, 0.06, (1.0 - smoothstep(0.018, 0.045, abs(along))) * cracked);
+    tone = mix(tone, max(tone, 0.86), (1.0 - smoothstep(0.02, 0.04, abs(along - 0.075))) * cracked);
+    out.tone = tone;
+    out.hue = smoothstep(0.30, 0.70, 0.62 * lump.z + 0.26 * stroke.z + 0.12 * own.z);
+    return out;
+}
+
+// A colour as that hand would lay it: one of six, from a dark that is cool to
+// a light that is warm, and never the same colour made only darker.
+// `rain` tells whether there is moss for it to lean to.
+fn painted(c: vec3f, dab: Dab, rain: f32, much: f32) -> vec3f {
+    let weight = max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 1.0e-5);
+    let dark = mix(c, weight * vec3f(0.45, 1.08, 1.45), 0.72) * 0.30;
+    let light = mix(c, weight * vec3f(1.22, 1.06, 0.58), 0.28) * 1.85;
+    let t = floor(min(dab.tone, 0.999) * 6.0) / 5.0;
+    var out = select(mix(c, light, t * 2.0 - 1.0), mix(dark, c, t * 2.0), t < 0.5);
+    let green = smoothstep(0.14, 0.34, rain);
+    out *= mix(mix(vec3f(1.12, 0.97, 0.84), vec3f(1.24, 0.93, 0.74), green), mix(vec3f(0.95, 0.99, 1.06), vec3f(0.80, 1.06, 0.98), green), dab.hue);
+    // (Nothing in those palettes is garish: the paint takes the edge off.)
+    out = mix(out, vec3f(dot(out, vec3f(0.2126, 0.7152, 0.0722))), 0.20);
+    return mix(c, out, much);
+}
+
+// The square of the sky that lies in a direction: a dome painted once, its
+// squares upright over the horizon. x to z: its middle; they are about half
+// a degree wide.
+const SKY_DAB: f32 = 0.0085;
+
+struct SkyDab {
+    dir: vec3f,
+    dab: Dab,
+};
+
+fn sky_dab(dir: vec3f, here: vec3f) -> SkyDab {
+    let east = normalize(cross(vec3f(0.0, 1.0, 0.0), here) + vec3f(1.0e-4, 0.0, 0.0));
+    let north = cross(here, east);
+    let own = vec3f(dot(dir, east), dot(dir, north), dot(dir, here));
+    let far = abs(own);
+    // On the four walls and the lid of a box round the eye.
+    var at: vec2f;
+    var side = 0.0;
+    if (far.z > far.x && far.z > far.y) {
+        at = own.xy / far.z;
+        side = 400.0;
+    } else if (far.x > far.y) {
+        at = own.yz / far.x;
+        side = 100.0 * sign(own.x);
+    } else {
+        at = own.xz / far.y;
+        side = 200.0 * sign(own.y);
+    }
+    let cell = floor(at / SKY_DAB);
+    let mid = (cell + 0.5) * SKY_DAB;
+    var back: vec3f;
+    if (side == 400.0) {
+        back = vec3f(mid, sign(own.z));
+    } else if (abs(side) == 100.0) {
+        back = vec3f(sign(own.x), mid);
+    } else {
+        back = vec3f(mid.x, sign(own.y), mid.y);
+    }
+    var out: SkyDab;
+    out.dir = normalize(east * back.x + north * back.y + here * back.z);
+    // Long strokes, level as the clouds lie.
+    out.dab = by_hand(vec2f(cell.x * 0.45, cell.y) + side);
+    return out;
+}
+
+// Pools of light and shade, many metres wide, as they were painted into the
+// corners of those lands: smooth, and with a colour of their own.
+fn pooled(still: vec3f, much: f32) -> vec3f {
+    let wide = ground_blotches(still, 0.03125) * 0.62 + ground_blotches(still + 57.0, 0.125) * 0.38;
+    return mix(vec3f(1.0), mix(vec3f(0.40, 0.50, 0.62), vec3f(1.26, 1.18, 1.02), smoothstep(0.27, 0.70, wide)), much);
+}
+
 // Soft random blotches, about one unit across, from 0 to 1.
 fn blotches(p: vec3f) -> f32 {
     // Corners are counted in whole numbers: cards round sums of broken ones
@@ -719,7 +867,8 @@ fn strata(land: vec3f, bed: f32, kind: vec2f, still: vec3f, plumb: vec3f, slope:
 // `up` points away from the planet, `facing` is the ground's own normal, `still` the place from the camera,
 // `footprint` the size of a pixel on the ground, `baked` what was worked out
 // once per ground point when the patch was made.
-fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, footprint: f32, baked: vec4f, baked_more: vec2f) -> vec3f {
+fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, dab: Dab, footprint: f32, baked: vec4f, baked_more: vec2f) -> vec3f {
+    let still = dab.at;
     if (g.skip.z > 0.0) { return vec3f(0.2); }
     var at: array<f32, 8>;
     at[0] = baked.x * 70.0 - 30.0 - max(height, 0.0) * world_cools();
@@ -733,11 +882,9 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     let warmth = at[0];
     let rain = at[1];
 
-    // Squares fixed to the world. So many fit into the height of the picture,
-    // whatever its size; they double with distance.
-    let square = footprint * g.anchor.w;
-    let level = log2(max(square, 0.125));
-    let fine = exp2(floor(level));
+    // The squares of `dab_at`.
+    let square = dab.wide;
+    let fine = dab.wide;
     let place = g.anchor.xyz + still;
     // They lie on the ground: on the two directions that run most along it.
     // On steep ground that is the slope's own facing, so that they do not
@@ -755,8 +902,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     sunward = sunward / max(length(sunward), 0.001);
     let cell = floor(flat / fine);
     let near = random3(vec3f(cell, 1.0));
-    let far = random3(vec3f(floor(flat / (2.0 * fine)), 1.0));
-    let speck = mix(near.x, far.x, fract(level));
+    let speck = dab.tone;
     // Lumps a few squares wide. The noise holds no lumps wider than 256 m.
     let clump = ground_blotches(still, 1.0 / clamp(fine * 4.0, 1.0, 256.0));
     // Single squares are told apart up to this distance.
@@ -804,7 +950,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     let ripples = sin((place.x + place.z) * 0.3927 + clump * 5.0) * (1.0 - smoothstep(4.0, 12.0, square));
     let dunes = sin((place.x - place.z) * 0.0491 + ground_blotches(still, 0.015625) * 6.0);
     v += dry * (0.20 * ripples + 0.22 * dunes - 0.10);
-    c = mix(c, c * 0.45, dry * step(0.94, speck) * detail);
+    
 
     var glow = vec3f(0.0);
     pool = 0.0;
@@ -932,7 +1078,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
                 // shores of a pan that dried in stages: they follow the lie
                 // of the land, like everything else here.
                 let rings = max(1.0, floor(amount * fit * 9.0));
-                figure = step(abs(fract(across * rings + 0.5) - 0.5), 0.045) * step(0.02, across) * step(across, 0.98);
+                figure = step(abs(fract(across * rings + 0.5) - 0.5), 0.045) * step(0.02, across) * step(across, 0.98) * 0.35 * step(0.55, clump);
             }
         }
         figure = mix(average, figure, shows);
@@ -974,9 +1120,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, still: vec3f, f
     // The ground's tone drifts with the lie of the land, over tens of kilometres.
     c *= 0.88 + 0.24 * at[4];
 
-    // Four shades, chosen square by square.
-    let shade = 0.70 + 0.155 * floor(clamp(v, 0.0, 0.999) * 4.0);
-    return c * mix(1.0, shade, detail);
+    return c * mix(1.0, 0.86 + 0.28 * clamp(v, 0.0, 1.0), detail);
 }
 
 // How strongly a wavy surface mirrors a lamp towards the eye.
@@ -1065,9 +1209,12 @@ fn pool_color(kind: u32, still: vec3f, up: vec3f, to_eye: vec3f, pixel: f32, lig
 
 // Fresh water that runs: clear over its bed where it is shallow, brown-green
 // where it is deep, wrinkled along its way, white where it falls fast.
-fn river_color(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight) -> vec3f {
+fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight) -> vec3f {
+    var in = given;
     let depth = in.river.x;
     let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
+    let dab = dab_at(in.still, up, up, 0.0, pixel);
+    in.still = dab.at;
     let runs = in.river.yzw - up * dot(in.river.yzw, up);
     let fast = length(runs);
     // The pattern is carried by the water. As it would be torn if carried
@@ -1116,7 +1263,19 @@ fn river_color(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32,
     // Torn water throws light about in itself: it is pale in shade as well.
     let open_sky = lamps_at(up, 1.0);
     let all_round = lit + (open_sky.sun * max(dot(up, g.sun.xyz), 0.0) * 0.22 + open_sky.base * 0.5) * steep;
-    return mix(color, FOAM * all_round, clamp(max(max(white * 0.9, rim * 0.6), steep * torn), 0.0, 1.0));
+    // The brush goes with the stream: long strokes that are carried along.
+    let strokes = mix(water_strokes(a, runs, fast), water_strokes(b, runs, fast), share);
+    color *= mix(vec3f(0.62, 0.80, 0.90), vec3f(1.42, 1.34, 1.12), strokes);
+    return mix(color, FOAM * all_round, clamp(max(max(white * 0.7 * smoothstep(0.35, 0.75, strokes), rim * 0.6), steep * torn), 0.0, 1.0));
+}
+
+// Strokes of the brush on running water, six tones, drawn out along its way.
+fn water_strokes(at: vec3f, runs: vec3f, fast: f32) -> f32 {
+    let way = runs / max(fast, 0.01);
+    let along = dot(at, way) * smoothstep(0.02, 0.4, fast);
+    let drawn = at - way * along * 0.82;
+    let tone = ground_blotches(drawn, 2.0) * 0.6 + ground_blotches(drawn + 13.0, 0.5) * 0.4;
+    return floor(smoothstep(0.22, 0.78, tone) * 5.999) / 5.0;
 }
 
 struct SeaLight {
@@ -1138,11 +1297,14 @@ fn lamps_at(up: vec3f, clear: f32) -> SeaLight {
     );
 }
 
-fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pull: f32, light: SeaLight) -> vec3f {
+fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pull: f32, light: SeaLight) -> vec3f {
+    var in = given;
     // The wind here: the setting, made stronger or weaker by the weather.
     let wind = g.sea.y * clamp(0.35 + weather_wind(up) / 10.0, 0.35, 3.0);
     // Size of a pixel on the water; it stretches towards the horizon.
     let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
+    // Each square of it leans one way, as a whole.
+    if (distance < 3.0e4) { in.still = dab_at(in.still, up, up, 0.0, pixel).at; }
     var slope = vec3f(0.0);
     var unseen = 0.0035 + 0.0005 * wind; // ripples too small to be waves of their own
     var steep = 0.0;
@@ -1221,6 +1383,10 @@ fn sea_color(in: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pu
         apron *= 0.55 * smoothstep(0.42, 0.88, web);
     }
     let foam = clamp(max(max(caps * 0.9, apron), max(surf, edge)), 0.0, 1.0);
+    // Strokes that lie across the wind, as the swell does.
+    let blows = normalize(g.breeze.xyz + vec3f(1.0e-4, 0.0, 0.0));
+    let strokes = water_strokes(in.still - blows * (0.5 * g.ticks.x), cross(up, blows), 1.0);
+    color *= mix(vec3f(1.0), mix(vec3f(0.66, 0.84, 0.94), vec3f(1.38, 1.30, 1.10), strokes), 0.8 * (1.0 - smoothstep(0.6, 6.0, pixel)));
     return mix(color, FOAM * lit, foam);
 }
 
@@ -1236,7 +1402,11 @@ fn nearby(distance: f32) -> f32 {
 
 // The wall, floor or roof of a cave: bare rock on all sides, silt where it
 // is level, ice where it never thaws. `open`: the light outside its mouth.
-fn cave_color(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight, small: vec3f, sky: SeaLight) -> vec3f {
+fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight, small: vec3f, sky: SeaLight) -> vec3f {
+    var in = given;
+    let pixel = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
+    let dab = dab_at(in.still, up, real, 1.0, pixel);
+    in.still = dab.at;
     let dark = clamp(in.sees.y - 2.0, 0.0, 1.0);
     let plumb = in.still - up * (in.height + in.tide);
     let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
@@ -1254,6 +1424,7 @@ fn cave_color(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
     rock = mix(rock, silt, smoothstep(0.78, 0.95, level) * 0.75);
     let ice = mix(vec3f(0.24, 0.36, 0.44), vec3f(0.46, 0.55, 0.60), damp);
     rock = mix(rock, ice, icy * smoothstep(0.30, 0.52, damp + 0.10 * abs(level)));
+    rock = painted(rock, dab, 0.1, 0.85) * pooled(given.still, 0.5);
     // What was cut into it stands dark in its own shade.
     rock *= 1.0 - 0.80 * clamp(in.blown, 0.0, 1.0);
     let sun = light.sun * max(dot(real, g.sun.xyz), 0.0) + light.moon * max(dot(real, g.moon.xyz), 0.0);
@@ -1270,11 +1441,17 @@ fn cave_color(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
 }
 
 @fragment
-fn fs_ground(in: Ground) -> @location(0) vec4f {
+fn fs_ground(given: Ground) -> @location(0) vec4f {
+    var in = given;
     let up = normalize(in.rel - g.center.xyz);
     let distance = length(in.rel);
     let to_eye = -in.rel / max(distance, 1e-3);
-    if (g.body.x > 0.0) { return vec4f(moon_land(in, up, to_eye, distance), keep_far(distance)); } // see moons.wgsl
+    if (g.body.x > 0.0) {
+        let wide = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
+        let dust = dab_at(in.still, up, normalize(in.normal), 0.0, wide);
+        in.still = dust.at;
+        return vec4f(painted(moon_land(in, up, to_eye, distance), dust, 0.0, 0.6 * nearby(distance)), keep_far(distance));
+    } // see moons.wgsl
     let sun = g.sun.xyz;
     daylight = sun_share(in.rel);
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
@@ -1336,7 +1513,11 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         let footprint = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
         // For the biome, only the slope of the ground counts, as in biome.rs.
         ground_glow = vec3f(0.0);
-        var land = land_color(in.height, up, real, smoothstep(0.05, 0.20, slope), in.still, footprint, in.climate, in.climate_more.xy);
+        // From here on everything is asked for the middle of a square.
+        let smooth_at = in.still;
+        let dab = dab_at(in.still, up, real, smoothstep(0.05, 0.20, slope), footprint);
+        in.still = dab.at;
+        var land = land_color(in.height, up, real, smoothstep(0.05, 0.20, slope), dab, footprint, in.climate, in.climate_more.xy);
         land = volcanic_ground(land, in.climate_more.zw, in.rock.x, in.still, smoothstep(0.03, 0.15, slope), in.climate.y);
         // A wall is looked at from the front, not from above.
         let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
@@ -1402,6 +1583,10 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         let damp = sand * (1.0 - steep) * (1.0 - smoothstep(mark - 0.05, mark + 0.12, in.height));
         land = mix(land, mix(WET_SAND * 1.35, vec3f(0.030, 0.042, 0.026), 0.35 * ground_blotches(in.still, 0.6)), damp * 0.8);
         let even_ground = 1.0 - smoothstep(0.02, 0.10, slope);
+        // Sand is evener than anything else, and far ground than near.
+        let hand = mix(mix(0.66, 0.92, smoothstep(0.12, 0.32, in.climate.y)), 0.38, max(drift, sand * (1.0 - steep))) * mix(1.0, 0.45, smoothstep(3.0, 40.0, dab.wide));
+        land = painted(land, dab, in.climate.y, hand);
+        land *= pooled(smooth_at, mix(0.85, 0.30, drift) * nearby(distance));
         land = wet_ground(land, in.rel, in.still, up, even_ground); // see falling.wgsl
         // What glows by itself shows when it is dark.
         // What does not face the sky faces other ground, and has its light
@@ -1730,6 +1915,11 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             let loose = f32(skin == 0);
             let mossy = moss(n, up, in.own.y * in.tall + 1.6 * loose, in.own * in.tall + 3.0 * in.hues.w * loose, warmth, in.hues.y - 0.10 * loose) * step(in.dark, 0.01);
             c = mix(c, sward(warmth, 0.8) * vec3f(0.95, 1.18, 0.58), mossy);
+            if (skin == 0 && distance < 400.0) {
+                // Stone lies in the ground's picture, and is of its squares.
+                let size = distance * g.misc.y / sqrt(max(dot(n, to_eye), 0.05));
+                c = painted(akin(c, floor_tone, 0.25), dab_at(in.rel, up, n, 1.0, size), in.hues.y, 0.9);
+            }
         }
     } else {
         // Foliage, in the colour its cover has from far; no two sprays and
@@ -1798,6 +1988,13 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             }
         }
     }
+    // Of squares like everything else, only finer, and its own: they go with
+    // it when the wind moves it.
+    let across_it = distance * g.misc.y / sqrt(max(dot(n, to_eye), 0.12));
+    if (in.tall > 0.0 && across_it < 1.5 && !(in.part < 0.5 && skin == 0 && in.tint.r >= 0.0)) {
+        let mark = dab_on(in.own * in.tall + in.hues.w * 37.0, within, across_it, 0.05);
+        c = painted(c, mark, in.hues.y, select(0.75, 0.55, in.part > 0.5));
+    }
     // Snow on it, or wet: see falling.wgsl.
     let caught = on_plant(c, in.rel, n, up, fract(in.part * 7.3) * 0.4 + leaf.r * 0.25 + in.hues.w * 0.35, in.part > 0.5);
     c = select(caught.rgb, c, in.dark > 0.01);
@@ -1865,14 +2062,19 @@ fn stars(dir: vec3f, pixel: f32) -> vec3f {
 
 @fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4f {
-    let dir = normalize(in.dir);
     let c = g.center.xyz;
-    daylight = sun_share(vec3f(0.0));
+    let sharp = normalize(in.dir);
     let pixel = fwidth(in.dir.x) + fwidth(in.dir.y);
+    // Of the same squares as the land. Not from orbit, where there is no dome.
+    let dome = sky_dab(sharp, normalize(-c));
+    let on_ground = g.misc.x < 3.0e4;
+    let dir = select(sharp, dome.dir, on_ground);
+    daylight = sun_share(vec3f(0.0));
     let body = moons_seen(dir, pixel); // see moons.wgsl
     // The stars stand still while the planet turns under them.
-    let fixed = vec3f(dir.x * g.misc.z + dir.z * g.misc.w, dir.y, dir.z * g.misc.z - dir.x * g.misc.w);
-    let space = (stars(fixed, pixel) + storybook(fixed, pixel) + debris(dir, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
+    // (Stars are finer than any square and would be lost between them.)
+    let starry = vec3f(sharp.x * g.misc.z + sharp.z * g.misc.w, sharp.y, sharp.z * g.misc.z - sharp.x * g.misc.w);
+    let space = (stars(starry, pixel) + storybook(starry, pixel) + debris(sharp, pixel) + vec3f(0.0022, 0.0020, 0.0042)) * (1.0 - body.a);
     // By day, the lit air outshines the stars, and the moon turns pale.
     let here = normalize(-c);
     let lit = min(1.45 * smoothstep(-0.20, 0.10, dot(here, g.sun.xyz)) * exp(-max(g.misc.x, 0.0) / 42000.0) * smoothstep(0.0, 0.2, daylight), 1.0) * (1.0 - g.body.x);
@@ -1893,6 +2095,12 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let cloud = clouds(-c, dir, 1.0e9);
     // Clouds under the cap of a great column get no sun either.
     color = color * (1.0 - cloud.a) + cloud.rgb * (1.0 - 0.94 * under_the_cap());
+    if (on_ground) {
+        // Laid on with the same brush: clouds thickly, clear air thinly, and
+        // next to nothing where the sun itself burns.
+        let burns = smoothstep(3.0, 12.0, weigh(color));
+        color = painted(color, dome.dab, 0.0, mix(0.13, 0.42, cloud.a) * (1.0 - burns));
+    }
     let rain = curtain(dir, 6.0e4, 1.0e9); // see falling.wgsl
     color = color * (1.0 - rain.a) + rain.rgb;
     return vec4f(min(color, vec3f(60.0)), 0.0);

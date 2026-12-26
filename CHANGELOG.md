@@ -2,6 +2,37 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Painted squares, oases, and one temperature (26 December 2026, on `volcanism`)
+
+### Everything is painted by one hand
+
+**What was wrong**, in the owner's words: "it it just me or does the terrain texture feel off. does it match our overall vibe?" Wanted: a hybrid of Queen's Domain and Final Fantasy IX; and "when i say everything i MEAN everything". Read and measured in [docs/research/painted-squares.md](docs/research/painted-squares.md).
+
+- Ground, cave walls, loose stones, bark, leaves, rivers, the sea, its floor and what lives there, the moons' ground, the sky and its clouds are laid on in hard squares of a true size, in strokes, lumps and cracks, from a cool dark to a warm light (`dab_on`, `painted`, `sky_dab` in `planet.wgsl`).
+- Measured on the same grassland: how much brightness varies from spot to spot went from 3.0 to 6.5 (the owner's pictures: 5 to 7), the spread of colours from 5.8 to 12.3.
+- Thrown away: a first try that blurred the squares.
+- Not painted yet: the building lab, which draws without a card; rain and snow in the air.
+- **Not measured: what it costs on a card.** Every painted spot asks for some twenty more random numbers.
+
+### Deserts
+
+- **Water under the ground** (`aquifer.rs`): rain sinks in, creeps through what lets it, and stands near the surface far from where it fell.
+- **Oases** (`oases.rs`) where the wind has dug down to it: a lake, damp ground, date palms and scrub; thorn trees out on the plain wherever their roots still reach. 47 on this world.
+- **Dunes** in three sizes, the lesser askew upon the greater, with rounded and sharp crests; sand goes up against rock as a ramp. Ridges along the wind no longer have teeth like a comb's.
+- Generator version 13.
+
+### One temperature
+
+"is temperature also universal? make sure of it." It was not: one number for a year. Now `warmth.rs` is the one place that answers how warm it is, for any place and moment, from the sun and the shade, the way a slope faces, cloud, wind, what the ground is of, depth in rock, caves, the sea and lava near by. Nothing is stepped.
+
+- In a desert the sand goes from -2 before dawn to 45 soon after noon, rock from 1 to 35 and later, the air from 8 to 25; a wind of 12 m/s takes a third off the sand's swing. A metre down the day is gone, twenty metres down the year. A cave deep in stays at 3.6 where outside goes from -10 to 22.
+- Read by: the panel, and whether rain or snow falls. **Not yet by:** lying snow, plants, the shade of trees.
+
+### Tools
+
+- `quick` (an example of the app): any land in some twenty seconds without a graphics card, from above or from a stand; `--ask` tells what is known of a place with its warmth through a day; `--warm HOUR` draws how hot the ground is.
+- `TC_LOOK=Crunch` before `dev` takes its pictures through that look.
+
 ## 0.41.0: volcanism joined into main (26 December 2026)
 
 At the owner's word ("merge it into main right now", "together with this").

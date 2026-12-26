@@ -21,6 +21,7 @@ use tc_worldgen::sea::{
     self,
     dwellers::{Size, kinds},
 };
+use tc_worldgen::warmth::{Moment, Spot, Stuff, Under, Warmth};
 use tc_worldgen::waves::{WaveField, weight};
 use tc_worldgen::weather::{self, StormKind, Weather};
 use tc_worldgen::{PATCH_CELLS, PatchData, PatchId, Planet};
@@ -132,6 +133,8 @@ pub struct PlanetWorld {
     /// Pieces of cliff that time has worked on.
     cliffs: crate::cliffs::Cliffs,
     airs: crate::airs::AirAround,
+    /// What gives shade and glow round the camera.
+    around: crate::warmth::Surroundings,
     slots: HashMap<PatchId, PatchSlot>,
     plan: Plan,
     /// Whether a lamp shines under water where it is dark.
@@ -517,6 +520,7 @@ impl PlanetWorld {
             past_kept: std::cell::RefCell::new(None),
             cliffs: Default::default(),
             airs: Default::default(),
+            around: Default::default(),
             slots: HashMap::new(),
             plan: Plan::default(),
             lamp: true,
@@ -954,6 +958,11 @@ impl PlanetWorld {
         let high = camera.0.length() - self.planet.radius - self.planet.height(up, 30.0).value;
         let high = if self.moon.is_some() { f64::MAX } else { high };
         let (planet, cliffs) = (&self.planet, &self.cliffs);
+        let solid = || tc_worldgen::solid::Solid {
+            planet: planet.clone(),
+            pieces: cliffs.pieces().collect(),
+            caves: cliffs.caves().to_vec(),
+        };
         self.airs.update(
             gpu,
             &mut self.renderer,
@@ -961,12 +970,11 @@ impl PlanetWorld {
             high,
             blows,
             cliffs.count(),
-            || tc_worldgen::solid::Solid {
-                planet: planet.clone(),
-                pieces: cliffs.pieces().collect(),
-                caves: cliffs.caves().to_vec(),
-            },
+            solid,
         );
+        if high < 400.0 {
+            self.around.update(camera.0, solid);
+        }
     }
 
     /// Lava that is running or cooling changes the ground: what lies
@@ -1482,6 +1490,97 @@ impl PlanetWorld {
         }
     }
 
+    /// How warm it is at a place, now: by the sun and the shade, the wind as
+    /// it blows just there, the ground, the depth of a cave, and lava near by.
+    /// Everything that needs a temperature asks this.
+    pub fn warmth(&self, pos: WorldPos) -> Option<Warmth> {
+        if self.moon.is_some() {
+            return None;
+        }
+        let up = pos.0.normalize();
+        let over_sea = pos.0.length() - self.planet.radius;
+        let (ground, river, blown) = self.planet.ground_water_and_sand(up, self.finest());
+        let now = Moment::new(
+            &self.planet,
+            &self.heavens,
+            self.clock,
+            up,
+            over_sea.max(0.0),
+            self.overhead(up),
+        );
+        let (open, glow) = self.around.at(pos.0);
+        let falls = ground.slope.length() / self.planet.radius;
+        let blows = self.breeze(up).length();
+        let under = self.cliffs.cave(pos.0).and_then(|cave| {
+            let p = cave.local(pos.0);
+            let air = cave.air(p);
+            let roof = ground.value - over_sea;
+            (air.free > -2.5 && roof > 0.0).then(|| Under {
+                roof,
+                shut: cave.fades(air.way),
+                over_mouth: p.z,
+            })
+        });
+        let spot = Spot {
+            faces: self.planet.normal(up, ground),
+            stuff: Stuff::of_ground(
+                blown,
+                now.rain,
+                falls,
+                now.year_here(),
+                river.map_or(99.0, |w| -w.deep),
+            ),
+            open,
+            wind: self.airs.at(pos.0).map_or(blows, |a| a.length() * blows),
+            high: over_sea - ground.value.max(0.0),
+            under,
+            glow,
+        };
+        let mut own = now.at(&spot);
+        let lava = f64::from(self.planet.heat(up));
+        if lava > 0.0 && under.is_none() {
+            own.ground = tc_worldgen::warmth::of_lava(lava, own.ground);
+        }
+        Some(own)
+    }
+
+    /// The share of the sky under cloud at a place.
+    fn overhead(&self, up: DVec3) -> f64 {
+        if matches!(
+            self.asked,
+            Asked::Rain | Asked::Thunderstorm | Asked::Snow | Asked::Ashfall
+        ) {
+            return 1.0;
+        }
+        let storm = self
+            .weather
+            .storms(self.clock)
+            .iter()
+            .map(|s| {
+                s.strength * (1.0 - s.center.angle_between(up) * self.planet.radius / s.radius)
+            })
+            .fold(0.0, f64::max);
+        let rain =
+            f64::from(tc_worldgen::biome::climate(up.as_vec3(), 0.0, self.planet.pull()).rain);
+        ((0.05 + 0.6 * rain).max(storm.min(1.0)) * f64::from(self.clouds)).clamp(0.0, 1.0)
+    }
+
+    /// How warm it is at a place, in words.
+    pub fn warmth_note(&self, pos: WorldPos) -> String {
+        let Some(w) = self.warmth(pos) else {
+            return String::new();
+        };
+        let sun = match w.sun {
+            s if s > 350.0 => "in the sun",
+            s if s > 25.0 => "in shade or low light",
+            _ => "in the dark",
+        };
+        format!(
+            "Air {:.0}\u{b0}, ground {:.0}\u{b0}, feels like {:.0}\u{b0}, {sun}",
+            w.air, w.ground, w.feels
+        )
+    }
+
     /// What falls around a camera, and as what.
     fn fall(&self, camera: WorldPos) -> tc_render::FallView {
         let up = camera.0.normalize();
@@ -1498,7 +1597,7 @@ impl PlanetWorld {
             warmth: match self.asked {
                 Asked::Snow => here.warmth.min(-4.0),
                 Asked::Rain | Asked::Thunderstorm => here.warmth.max(12.0),
-                _ => here.warmth + self.heavens.season_warmth(up, self.clock) as f32,
+                _ => self.warmth(camera).map_or(here.warmth, |w| w.air as f32),
             },
             season: self.heavens.season(self.clock) as f32,
             ash: if self.asked == Asked::Ashfall {
@@ -1957,7 +2056,8 @@ impl PlanetWorld {
             .rem_euclid(360.0);
         let from = NAMES[((bearing + 22.5) / 45.0) as usize % 8];
         let mut note = format!(
-            "Wind of the weather: {:.0} m/s from the {from}",
+            "{}\nWind of the weather: {:.0} m/s from the {from}",
+            self.warmth_note(pos),
             wind.length()
         );
         let nearest = storms

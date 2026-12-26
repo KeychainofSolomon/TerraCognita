@@ -417,3 +417,9 @@ The owner asked whether another window should take erosion up while the planetar
 - Every height in the world changes with this, and the stored checksum in `crates/worldgen/tests/world.rs`. So join it into `volcanism` in one go, not piece by piece, and say so here.
 
 Useful to ask of: `steady::cover` for whether a valley's side holds; `lingers::soaked` for water in the soil; `steady::stands_in` for how it seeps away.
+
+## To all, 26 December 2026: paint, and warmth
+
+- **Whatever is drawn is painted.** A colour is not finished until it has been through `painted(...)` with a `dab_on(...)` of its own places (`planet.wgsl`; why: `docs/research/painted-squares.md`). Ask for patterns at the middle of the square, `dab.at`.
+- **Whoever wants a temperature asks `warmth.rs`**, and keeps none of its own.
+- Touched in files of other lines: `flora.rs` (palms and thorns, at the end of the table), `clouds` as they are drawn in `fs_sky`, `sea.wgsl` (`fs_floor`, `fs_life`), `moons.wgsl` not at all.

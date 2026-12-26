@@ -51,6 +51,8 @@ pub struct Planet {
     rivers: Arc<std::sync::OnceLock<crate::rivers::Rivers>>,
     /// What the wind has done on dry land; worked out after the rivers.
     sands: Arc<std::sync::OnceLock<crate::sands::Sands>>,
+    /// How high the water stands in the oases that were asked for so far.
+    oases: Arc<crate::rivers::Handy<(u64, i64, i64), f64>>,
     /// The pieces of cliff that time has worked on, as far as they were
     /// asked for; shared by every copy of this world.
     walls: Arc<crate::walls::Walls>,
@@ -152,6 +154,7 @@ impl Planet {
             gate: Arc::default(),
             rivers: Arc::default(),
             sands: Arc::default(),
+            oases: Arc::new(crate::rivers::Handy::of(4000)),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
@@ -188,6 +191,7 @@ impl Planet {
             gate: Arc::default(),
             rivers: Arc::default(),
             sands: Arc::default(),
+            oases: Arc::new(crate::rivers::Handy::of(4000)),
             walls: Arc::default(),
         }
     }
@@ -381,6 +385,7 @@ impl Planet {
             // Another sea, other shores: its rivers end elsewhere.
             rivers: Arc::default(),
             sands: Arc::default(),
+            oases: Arc::new(crate::rivers::Handy::of(4000)),
             ..self.clone()
         }
     }
@@ -502,8 +507,19 @@ impl Planet {
         };
         let over = water.map_or(f64::MAX, |w| -w.deep);
         let kept = open(1.5, 9.0, over) * open(1.0, 6.0, made.value);
-        let foot = if broad.value > made.value + 1.1 * deep {
-            made + 1.1 * deep
+        // It levels what is lower than it is deep. Where rock rises higher
+        // than that the sand goes up against it, as a ramp some hundred
+        // metres long, and the rock stands out above.
+        let ramp = if spacing < 130.0 {
+            self.built(direction, 130.0, self.rivers(), 0.0).0
+        } else {
+            made
+        };
+        let evens = broad.value - ramp.value;
+        let foot = if evens > 0.9 * deep {
+            ramp + 0.9 * deep
+        } else if evens < -0.6 * deep {
+            ramp + -0.6 * deep
         } else {
             broad
         };
@@ -530,7 +546,78 @@ impl Planet {
             },
             ..w
         });
+        // Where the wind has dug down to the water under the ground.
+        if water.is_none_or(|w| w.deep < -9.0)
+            && let Some(oasis) = sands.oasis(direction)
+        {
+            let level = self.oases.get_or(oasis.key, || {
+                let there = self.built(oasis.at, COUNTRY, self.rivers(), 0.0).0;
+                // Not on a hillside, where it would run out.
+                let level = there.value - oasis.down;
+                let flat = there.slope.length() / self.radius < 0.05;
+                if flat && level > 2.0 { level } else { f64::MIN }
+            });
+            if level > f64::MIN {
+                return self.dug(&oasis, level, spacing, ground, water, blown);
+            }
+        }
         (ground, water, blown)
+    }
+
+    /// The ground in and about an oasis, with its water.
+    fn dug(
+        &self,
+        oasis: &crate::sands::Oasis,
+        level: f64,
+        spacing: f64,
+        ground: Field,
+        water: Option<crate::rivers::Water>,
+        blown: f64,
+    ) -> (Field, Option<crate::rivers::Water>, f64) {
+        if spacing > 200.0 {
+            return (ground, water, blown);
+        }
+        let beyond = oasis.beyond;
+        // The bed: a flat shore, then up, at last as steep as sand lies.
+        let (rises, steep) = if beyond < 0.0 {
+            let t = (1.0 - oasis.out * oasis.out).clamp(0.0, 1.0);
+            (-oasis.deep * t, 0.04)
+        } else {
+            let far = beyond.min(60.0);
+            let flat = 0.035 * far + 0.0022 * far * far;
+            (
+                flat + 0.30 * (beyond - 60.0).max(0.0),
+                (0.035 + 0.0044 * far).min(0.30),
+            )
+        };
+        let bed = Field {
+            value: level + rises,
+            slope: oasis.way * (steep * self.radius),
+        };
+        let cut = bed.value < ground.value;
+        // And what lay lower than the water is filled up over it.
+        let own = if cut {
+            bed
+        } else {
+            let t = ((beyond - 40.0) / 60.0).clamp(0.0, 1.0);
+            bed + (ground + bed * -1.0) * (t * t * (3.0 - 2.0 * t))
+        };
+        let over = own.value - level;
+        if over > 14.0 || beyond > 200.0 {
+            return (own, water, blown);
+        }
+        // Close to the water the ground is damp, and held by roots.
+        let damp = ((3.0 - over) / 2.2).clamp(0.0, 1.0);
+        let lake = crate::rivers::Water {
+            deep: -over,
+            runs: DVec3::ZERO,
+            slope: 0.0,
+            mud: 0.10,
+            wide: 0.0,
+            lake: Some(level),
+        };
+        let sandy = blown.max(0.85 * f64::from(u8::from(cut)));
+        (own, Some(lake), sandy * (1.0 - damp))
     }
 
     /// What the wind has done on this world. A moon has none.

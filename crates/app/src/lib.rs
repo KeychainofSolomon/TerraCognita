@@ -19,4 +19,5 @@ pub mod scene;
 pub mod sea_lab;
 pub mod speed_test;
 pub mod stats;
+pub mod warmth;
 pub mod window;

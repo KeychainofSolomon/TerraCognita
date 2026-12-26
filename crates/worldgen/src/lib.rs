@@ -5,6 +5,7 @@
 
 pub mod airs;
 pub mod almanac;
+pub mod aquifer;
 pub mod atlas;
 pub mod bark;
 pub mod biome;
@@ -32,6 +33,7 @@ pub mod lingers;
 pub mod liquid;
 pub mod moonland;
 pub mod noise;
+pub(crate) mod oases;
 pub mod patch;
 pub mod pattern;
 pub mod pieces;
@@ -52,6 +54,7 @@ pub mod terrain;
 pub mod tongue;
 pub mod volcano;
 pub mod walls;
+pub mod warmth;
 pub mod waves;
 pub mod weather;
 pub mod within;
@@ -61,4 +64,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 12;
+pub const GENERATOR_VERSION: u32 = 13;

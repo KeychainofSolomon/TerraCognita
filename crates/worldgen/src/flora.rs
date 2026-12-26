@@ -65,6 +65,8 @@ pub enum Stand {
     /// the roof; first of lime, then of ice. See `hollows.rs`.
     Drip,
     Hang,
+    /// What lives on the water under a desert. See `oases.rs`.
+    Oasis,
 }
 
 /// The storey a kind belongs to. The big decide for the small.
@@ -129,6 +131,10 @@ pub enum Build {
     /// Stone that water has built up drop by drop, layer on layer. Its crown
     /// is: how thick its foot is, in its own heights; and 1 if it hangs.
     Drip,
+    /// A palm: a bare stem and a head of long fronds, the outer ones
+    /// hanging. Its crown is: how far they reach, in its own heights, and
+    /// how much of it is stem.
+    Palm,
 }
 
 /// The form of a fungus.
@@ -1650,6 +1656,52 @@ pub const KINDS: &[Kind] = &[
         bark: [0.46, 0.56, 0.62],
         ..STONE
     },
+    Kind {
+        name: "date palm",
+        on: Stand::Oasis,
+        storey: Storey::Brush,
+        build: Build::Palm,
+        tallest: 15.0,
+        slender: 24.0,
+        bend: 0.16,
+        crown: (0.27, 0.80, 0.0),
+        leaf: Picture::Frond,
+        foliage: [0.62, 0.82, 0.42],
+        bark: [0.150, 0.110, 0.072],
+        skin: Bark::NONE,
+        reach: 1.2,
+        ..TREE
+    },
+    Kind {
+        name: "palm scrub",
+        on: Stand::Oasis,
+        storey: Storey::Brush,
+        build: Build::Palm,
+        tallest: 3.4,
+        slender: 9.0,
+        crown: (0.72, 0.12, 0.0),
+        leaf: Picture::Frond,
+        foliage: [0.50, 0.74, 0.36],
+        bark: [0.130, 0.098, 0.066],
+        skin: Bark::NONE,
+        reach: 0.7,
+        ..TREE
+    },
+    Kind {
+        name: "umbrella thorn",
+        on: Stand::Oasis,
+        tallest: 8.5,
+        slender: 26.0,
+        stems: 2,
+        bend: 0.22,
+        crown: (0.44, 0.09, 0.88),
+        leaf: Picture::Feather,
+        spray: 1.3,
+        dense: 0.8,
+        foliage: [0.86, 0.90, 0.46],
+        bark: [0.110, 0.085, 0.066],
+        ..TREE
+    },
 ];
 
 /// One corner of a shape. A plant is one unit tall and stands on the origin.
@@ -3009,6 +3061,46 @@ fn rosette(kind: &Kind, dice: &mut Dice) -> Shape {
     shape
 }
 
+/// A palm. Of its fronds the young ones stand, the old ones arch over and
+/// hang: each is two cards, the outer one bent down.
+fn palm(kind: &Kind, dice: &mut Dice) -> Shape {
+    let (wide, heart, _) = kind.crown;
+    let mut shape = Shape::wooden(kind);
+    let top = Vec3::new(
+        dice.between(-1.0, 1.0) * kind.bend * heart,
+        heart,
+        dice.between(-1.0, 1.0) * kind.bend * heart,
+    );
+    let thick = (0.42 / kind.slender).clamp(0.012, 0.10);
+    shape.bowed(Vec3::ZERO, top, (thick * 1.5, thick), 4, kind.bend, dice);
+    shape.tint = kind.foliage;
+    const FRONDS: usize = 13;
+    for k in 0..FRONDS {
+        // Round and round, each a golden turn on from the last.
+        let turn = 2.4 * k as f32 + dice.between(-0.2, 0.2);
+        let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+        let old = k as f32 / (FRONDS - 1) as f32;
+        let long = wide * dice.between(0.85, 1.05);
+        let rise = (1.0 - heart) * (1.05 - 1.25 * old);
+        let first = out * long * (0.35 + 0.30 * old) + Vec3::Y * rise;
+        let then = out * long * (0.45 - 0.10 * old) - Vec3::Y * long * (0.10 + 0.75 * old);
+        // (Not into the ground.)
+        let hangs = (top + first).y;
+        let then = Vec3::new(then.x, then.y.max(0.05 - hangs), then.z);
+        let across = out.cross(Vec3::Y) * long * 0.21;
+        shape.card(top, first, across, kind.leaf, 3.0, dice);
+        shape.card(
+            top + first * 0.97,
+            then,
+            across * 0.95,
+            kind.leaf,
+            3.0,
+            dice,
+        );
+    }
+    shape
+}
+
 /// A bush: a few stems and a dome of sprays, some in flower.
 fn bush(kind: &Kind, full: bool, dice: &mut Dice) -> Shape {
     bush_and_twigs(kind, full, dice).0
@@ -3639,6 +3731,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         Build::Drape => twice(drape(kind, &mut dice)),
         Build::Stone => twice(stone(kind, variant, &mut dice)),
         Build::Drip => twice(drip(kind, &mut dice)),
+        Build::Palm => twice(palm(kind, &mut dice)),
         Build::Crystal => {
             let mut again = Dice(dice.0);
             (

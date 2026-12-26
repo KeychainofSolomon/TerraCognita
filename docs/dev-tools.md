@@ -110,3 +110,16 @@ cargo run --release -p terracognita --example dev -- within --tiers 1,0,0,1 --wi
 In `--plans`, one entry a floor: a plan from 1 to 8, `t` and its quarter turns, `m` for mirrored; `-` leaves it to chance.
 
 Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.
+
+## A quick look at the land
+
+`quick` draws the ground as the generator makes it, in some twenty seconds and without a graphics card. Plain colours, nothing that grows: for shapes, and for where things lie.
+
+```
+cargo run --release -p terracognita --example quick -- dunes                    from a stand 45 m up
+cargo run --release -p terracognita --example quick -- oasis --plan --wide 2400  from above, so many metres across
+cargo run --release -p terracognita --example quick -- oasis --plan --warm 13    how hot the ground is at one in the afternoon
+cargo run --release -p terracognita --example quick -- --at 12.5,-40 --ask       what is known of a place, and its warmth through a day
+```
+
+Places: `dunes crescents longdunes stars hulls stones oasis`, with `--number N` for another one.
