@@ -398,6 +398,8 @@ pub struct Conditions {
     pub shading: crate::Shading,
     /// The nearest things that glow; at most `MAX_LIGHTS` are used.
     pub lights: Vec<SmallLamp>,
+    /// How dark it is around the eye: 1 deep in a cave.
+    pub dark: f32,
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -1609,7 +1611,10 @@ impl PlanetRenderer {
             vent: conditions.vent.at.extend(conditions.vent.wide),
             vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
             vent_high: conditions.vent.wind_high.extend(conditions.vent.crown),
-            drifts: conditions.weather.drifts.map(|d| d.extend(0.0)),
+            drifts: std::array::from_fn(|k| {
+                let own = if k == 0 { conditions.dark } else { 0.0 };
+                conditions.weather.drifts[k].extend(own)
+            }),
             vent_more: Vec4::new(
                 conditions.vent.smoke,
                 conditions.vent.glow,

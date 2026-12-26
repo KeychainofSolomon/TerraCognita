@@ -379,6 +379,16 @@ of ground is now 52 bytes and carries that number as `blown`. **Whoever sets
 something down that lasts** (a building, a gate) asks for it and keeps out of
 deep sand, or lets the sand lie against it.
 
+**Caves, by the same line, 26 December 2026** (`caves.rs`, `hollows.rs`,
+`scratches.rs`, `docs/research/caves.md`). They use the cliffs' skin and the
+cliffs' thread: `Wall` has a field `cave`, `Hewn` has `things`, and
+`walls_near` also gives the mouths of caves (`cliffs_near` gives cliffs
+alone). `Planet::caves_near` tells whoever builds or digs what is hollow
+below. In `flora.rs`, at the ends of the lists: `Stand::Drip`, `Stand::Hang`,
+`Build::Drip` and four rows. A plant's rain now carries its darkness in whole
+eighths (`hollows::dim`). `PlanetWorld::darkness` says how dark it is round
+someone.
+
 The owner asked whether another window should take erosion up while the planetary line builds overhangs, arches and the walls they stand in. Yes: it is step 3 of the geology in `docs/game-plan.md`, and nothing else has it.
 
 **Start from `volcanism`, on a new branch `erosion`.** `main` has no rock, no cliffs and no rule for whether ground holds. Read first: `docs/geology.md`, `docs/research/landforms-and-deep-time.md`, `docs/research/ground-that-slides.md`, the head of `rock.rs`, `steady.rs` and `lingers.rs`.

@@ -82,7 +82,7 @@ page is to be mended.
     not cut off.
 22. **The poems that were used to find words are not put into the game.**
 
-### In caves (planned)
+### In caves
 
 ![A cave wall from before the script was made even](pictures/builders/cave-wall.jpg)
 

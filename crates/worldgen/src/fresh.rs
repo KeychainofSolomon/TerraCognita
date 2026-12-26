@@ -54,7 +54,7 @@ pub fn name(water: &Water, falls: f64, zone: Zone, rain: f32) -> Option<String> 
 }
 
 /// The kind of loose stone whose colour is nearest to that of the rock there.
-fn stone_of(planet: &Planet, at: DVec3) -> Option<usize> {
+pub(crate) fn stone_of(planet: &Planet, at: DVec3) -> Option<usize> {
     let height = planet.unwatered(at, 30.0).value;
     let colour = planet.beds(at, 30.0).at(height).colour;
     let off = |k: &Kind| (0..3).map(|c| (k.bark[c] - colour[c]).powi(2)).sum::<f32>();

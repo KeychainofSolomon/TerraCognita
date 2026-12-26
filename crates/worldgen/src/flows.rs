@@ -313,6 +313,23 @@ impl Flows {
             .max_by(|a, b| a.0.when.total_cmp(&b.0.when).then(a.1.total_cmp(&b.1)))
     }
 
+    /// Places in the midst of lava, within so great an angle of a direction,
+    /// under which a tunnel may have run empty: thin lava that came far, and
+    /// has long been cold.
+    pub fn tubes(&self, near: DVec3, within: f64, now: f64) -> Vec<DVec3> {
+        self.flows
+            .iter()
+            .filter(|f| f.middle.distance(near) < within + f.reach)
+            .filter(|f| !f.pooled && f.long > 1500.0 && f.silica < 52.5 && now - f.starts > 30.0)
+            .flat_map(|f| {
+                // Neither at the vent nor where it came to rest.
+                let n = f.path.len();
+                f.path[n / 6..(n * 4 / 5).max(n / 6)].iter().copied()
+            })
+            .filter(|d| d.distance(near) < within)
+            .collect()
+    }
+
     /// The flows that are running or still hot at a time: where each lies
     /// and how far it reaches, as an angle, and whether it is still
     /// running. The ground there is changing.

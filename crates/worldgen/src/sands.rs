@@ -868,4 +868,32 @@ mod tests {
         println!("{wet} wet places in dry country, {buried} with sand on them");
         assert!(wet > 50 && buried == 0);
     }
+
+    /// What sand costs whoever makes ground.
+    #[test]
+    #[ignore = "a clock, not a check"]
+    fn how_long_dunes_take() {
+        let planet = earth();
+        let sands = planet.sands().unwrap();
+        let dunes = sands.places("across");
+        let plain: Vec<_> = (0..400)
+            .map(|k| sands.node(id_of(k * 977)).at)
+            .filter(|d| !sands.near(*d) && planet.height(*d, 1000.0).value > 50.0)
+            .collect();
+        for (what, all) in [
+            (
+                "dunes",
+                dunes.iter().map(|d| d.0).take(40).collect::<Vec<_>>(),
+            ),
+            ("plain", plain.into_iter().take(40).collect()),
+        ] {
+            let clock = std::time::Instant::now();
+            for d in &all {
+                let id = PatchId::containing(*d, 13);
+                std::hint::black_box(crate::patch::PatchData::generate(planet, id));
+            }
+            let each = clock.elapsed().as_secs_f64() * 1000.0 / all.len() as f64;
+            println!("{what}: {each:.1} ms a patch");
+        }
+    }
 }

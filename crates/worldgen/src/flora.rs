@@ -61,6 +61,10 @@ pub enum Stand {
     /// No plant: loose stone, by its colour. Drawn as plants are, because
     /// moss and snow take to both. See `fresh.rs`.
     Stone,
+    /// No plants: what dripping water leaves in caves, on the floor and at
+    /// the roof; first of lime, then of ice. See `hollows.rs`.
+    Drip,
+    Hang,
 }
 
 /// The storey a kind belongs to. The big decide for the small.
@@ -122,6 +126,9 @@ pub enum Build {
     /// blade; and how sharply it runs out, from 0 for a crystal's blunt
     /// roof to 1 for a needle.
     Crystal,
+    /// Stone that water has built up drop by drop, layer on layer. Its crown
+    /// is: how thick its foot is, in its own heights; and 1 if it hangs.
+    Drip,
 }
 
 /// The form of a fungus.
@@ -1606,6 +1613,42 @@ pub const KINDS: &[Kind] = &[
         climbs: true,
         reach: 0.6,
         ..HERB
+    },
+    Kind {
+        name: "dripstone",
+        on: Stand::Drip,
+        build: Build::Drip,
+        tallest: 2.2,
+        crown: (0.17, 0.0, 0.0),
+        bark: [0.265, 0.215, 0.150],
+        ..STONE
+    },
+    Kind {
+        name: "standing ice",
+        on: Stand::Drip,
+        build: Build::Drip,
+        tallest: 2.0,
+        crown: (0.15, 0.0, 0.0),
+        bark: [0.42, 0.52, 0.58],
+        ..STONE
+    },
+    Kind {
+        name: "hanging dripstone",
+        on: Stand::Hang,
+        build: Build::Drip,
+        tallest: 2.4,
+        crown: (0.10, 1.0, 0.0),
+        bark: [0.290, 0.240, 0.170],
+        ..STONE
+    },
+    Kind {
+        name: "icicle",
+        on: Stand::Hang,
+        build: Build::Drip,
+        tallest: 2.0,
+        crown: (0.07, 1.0, 0.0),
+        bark: [0.46, 0.56, 0.62],
+        ..STONE
     },
 ];
 
@@ -3359,6 +3402,70 @@ fn stone(kind: &Kind, variant: usize, dice: &mut Dice) -> Shape {
     shape
 }
 
+/// Stone that has grown drop by drop. What stands is blunt, for the drop
+/// bursts on it; what hangs is slim and runs out to where the drop hangs.
+/// Both swell and shrink with wet and dry years.
+fn drip(kind: &Kind, dice: &mut Dice) -> Shape {
+    let (thick, hangs, _) = kind.crown;
+    let hangs = hangs > 0.5;
+    let mut shape = Shape::tinted(kind.bark);
+    const AROUND: usize = 6;
+    let rings: &[f32] = if hangs {
+        &[-0.015, 0.06, 0.24, 0.46, 0.72, 0.97]
+    } else {
+        &[-0.08, 0.08, 0.26, 0.48, 0.70, 0.88, 0.98]
+    };
+    let lean = Vec3::new(dice.between(-0.05, 0.05), 0.0, dice.between(-0.05, 0.05));
+    let mut corners: Vec<Vec<Vec3>> = Vec::new();
+    for &h in rings {
+        let t = h.max(0.0);
+        let own = if hangs {
+            (1.0 - t).powf(1.35) + 0.02
+        } else if t > 0.95 {
+            0.12
+        } else {
+            0.34 + 0.66 * (1.0 - t).powf(1.6)
+        };
+        let wide = thick * own * dice.between(0.85, 1.18);
+        let flat = dice.between(0.85, 1.15);
+        let ring = (0..AROUND)
+            .map(|k| {
+                let turn = std::f32::consts::TAU * k as f32 / AROUND as f32 + 0.45 * h;
+                let own = wide * dice.between(0.90, 1.10);
+                let y = if hangs { -h } else { h };
+                Vec3::new(turn.cos() * own * flat, y, turn.sin() * own / flat) + lean * t
+            })
+            .collect();
+        corners.push(ring);
+    }
+    let mut face = |three: [Vec3; 3]| {
+        let first = shape.corners.len() as u16;
+        for at in three {
+            shape.corners.push(Corner {
+                at: at.to_array(),
+                part: 0.0,
+                on_card: [0.0, 0.0],
+                tint: kind.bark,
+            });
+        }
+        shape.triangles.extend([first, first + 1, first + 2]);
+    };
+    for pair in corners.windows(2) {
+        for k in 0..AROUND {
+            let n = (k + 1) % AROUND;
+            let (a, b, c, d) = (pair[0][k], pair[0][n], pair[1][n], pair[1][k]);
+            face([a, c, b]);
+            face([a, d, c]);
+        }
+    }
+    let end = &corners[corners.len() - 1];
+    let tip = end.iter().sum::<Vec3>() / AROUND as f32 + Vec3::Y * if hangs { -0.03 } else { 0.02 };
+    for k in 0..AROUND {
+        face([end[k], tip, end[(k + 1) % AROUND]]);
+    }
+    shape
+}
+
 /// Strands of leaves that hang from the origin, side by side along a wall:
 /// the wall lies along x, and z points away from it.
 fn drape(kind: &Kind, dice: &mut Dice) -> Shape {
@@ -3531,6 +3638,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         Build::Pad => twice(pad(kind, &mut dice)),
         Build::Drape => twice(drape(kind, &mut dice)),
         Build::Stone => twice(stone(kind, variant, &mut dice)),
+        Build::Drip => twice(drip(kind, &mut dice)),
         Build::Crystal => {
             let mut again = Dice(dice.0);
             (
@@ -3604,7 +3712,10 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
             (full, simple)
         }
     };
-    if !matches!(kind.build, Build::Log | Build::Drape | Build::Stone) {
+    if !matches!(
+        kind.build,
+        Build::Log | Build::Drape | Build::Stone | Build::Drip
+    ) {
         full.stand_one_unit_tall();
         simple.stand_one_unit_tall();
     }
@@ -4995,7 +5106,7 @@ mod tests {
                 let low = shape.corners.iter().map(|c| c.at[1]).fold(1.0, f32::min);
                 // One unit tall, standing on the ground; a lying trunk is
                 // one unit long.
-                let hangs = kind.build == Build::Drape;
+                let hangs = kind.build == Build::Drape || kind.on == Stand::Hang;
                 let size = if hangs {
                     -low
                 } else if kind.build == Build::Log {

@@ -1,0 +1,950 @@
+//! Caves: hollows in the rock, each only where something made one.
+//!
+//! ## What makes them
+//!
+//! - **Water** in limestone. Rain that has gone through soil is sour and
+//!   eats lime. It sinks in where it can, and runs out lower down; of all the
+//!   ways through the rock, the one that carries most grows fastest and takes
+//!   the others' water. So there is a trunk and there are branches.
+//! - **Sour water from below**, in limestone under dry country: it eats out
+//!   great halls, and leaves gypsum, which grows into crystals.
+//! - **Lava.** A stream of thin lava skins over, and runs on below its own
+//!   roof. When it ends the tunnel runs empty: one long smooth tube.
+//! - **Hot veins** in the old floor: small hollows lined with quartz.
+//! - **Frost**: where it never thaws, damp air grows ice on the rock.
+//!
+//! ## How one is held
+//!
+//! A cave is a tree of knots, each with a floor, a breadth and a height; and
+//! one field, `air`, that says how far a place is from rock. Everything asks
+//! that field: the skin that is drawn, the walker's feet, and the dark. It is
+//! drawn in tiles of some forty metres, made as one comes near; each has the
+//! skin that pieces of cliff have (`walls.rs`). The ground stays whole above,
+//! and is left open only at the mouth.
+
+use crate::cube::PatchId;
+use crate::noise::gradient;
+use crate::rock::{self, Kind};
+use crate::seed::{Subsystem, derive, mix};
+use crate::terrain::Planet;
+use crate::walls::Wall;
+use glam::DVec3;
+use std::sync::Arc;
+
+/// The level of the squares that may hold one cave each: 2.4 km across.
+const LEVEL: u8 = 12;
+/// Cells along each side of a tile, and metres to a cell.
+pub const TILE: usize = 48;
+pub const CELL: f64 = 0.8;
+/// Where the mouth lies in its tile, as shares of it.
+pub(crate) const MOUTH: [f64; 3] = [0.5, 0.25, 0.36];
+/// Metres between knots.
+const STEP: f64 = 5.0;
+
+/// What made a cave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    Water,
+    Below,
+    Lava,
+    Veins,
+    Frost,
+}
+
+impl Cause {
+    /// By a short word, for tools.
+    pub fn called(word: &str) -> Option<Self> {
+        Some(match word {
+            "lime" => Self::Water,
+            "gypsum" => Self::Below,
+            "tube" => Self::Lava,
+            "quartz" => Self::Veins,
+            "frost" => Self::Frost,
+            _ => return None,
+        })
+    }
+}
+
+/// A place in the middle of a passage's floor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Knot {
+    /// Metres along, into the hill and up from the mouth.
+    pub at: DVec3,
+    /// Half as wide as it is there, and how high.
+    pub half: f64,
+    pub high: f64,
+    /// Metres to walk from the mouth.
+    pub way: f64,
+    /// The knot before it; the first is its own.
+    pub from: usize,
+}
+
+/// Rock left or grown between floor and roof.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pillar {
+    at: DVec3,
+    thick: f64,
+    high: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cave {
+    pub id: PatchId,
+    pub cause: Cause,
+    /// From the planet's centre to the mouth.
+    pub origin: DVec3,
+    /// Along the slope, into the hill, and up.
+    pub ways: [DVec3; 3],
+    /// Metres above the sea at the mouth.
+    pub base: f64,
+    /// What the folds add to a height here to get its bed (`rock.rs`).
+    fold: f64,
+    pub knots: Vec<Knot>,
+    pillars: Vec<Pillar>,
+    /// The tiles that hold anything of it; the mouth's is the first.
+    pub tiles: Vec<[i32; 3]>,
+    seed: u64,
+    /// The lowest and the highest that it reaches, with its rock around it.
+    low: DVec3,
+    top: DVec3,
+}
+
+/// What is to be known of a place in a cave.
+#[derive(Clone, Copy, Debug)]
+pub struct Air {
+    /// Metres to the rock; below nought within it.
+    pub free: f64,
+    /// Metres to walk from the mouth.
+    pub way: f64,
+    /// How wide and high the passage is there.
+    pub half: f64,
+    pub high: f64,
+}
+
+struct Lot(u64);
+
+impl Lot {
+    fn next(&mut self) -> f64 {
+        self.0 = mix(self.0);
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn between(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.next()
+    }
+}
+
+fn smooth(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+impl Cave {
+    pub fn local(&self, pos: DVec3) -> DVec3 {
+        let off = pos - self.origin;
+        DVec3::from_array(self.ways.map(|w| off.dot(w)))
+    }
+
+    pub fn world(&self, p: DVec3) -> DVec3 {
+        self.origin + self.ways[0] * p.x + self.ways[1] * p.y + self.ways[2] * p.z
+    }
+
+    /// Whether a place lies in or right beside the box that holds it all.
+    pub fn near(&self, pos: DVec3) -> bool {
+        let p = self.local(pos);
+        p.cmpge(self.low).all() && p.cmple(self.top).all()
+    }
+
+    /// The knots whose passage towards the knot before them comes near a box.
+    fn beside(&self, low: DVec3, top: DVec3) -> Vec<u32> {
+        (1..self.knots.len())
+            .filter(|k| {
+                let (a, b) = (self.knots[*k], self.knots[self.knots[*k].from]);
+                let wide = a.half.max(b.half).max(a.high).max(b.high) + 3.0;
+                let (from, to) = (a.at.min(b.at) - wide, a.at.max(b.at) + wide);
+                from.cmple(top).all() && to.cmpge(low).all()
+            })
+            .map(|k| k as u32)
+            .collect()
+    }
+
+    /// The air at a place, by its measures from the mouth.
+    pub fn air(&self, p: DVec3) -> Air {
+        let near = self.beside(p, p);
+        self.air_among(p, &near)
+    }
+
+    fn air_among(&self, p: DVec3, near: &[u32]) -> Air {
+        let nothing = Air {
+            free: -9.0,
+            way: f64::MAX,
+            half: 0.0,
+            high: 0.0,
+        };
+        let mut best = nothing;
+        let mut free = f64::MIN;
+        let mut over = 0.0;
+        let mut way_through = f64::MIN;
+        for k in near {
+            let b = self.knots[*k as usize];
+            let a = self.knots[b.from];
+            let along = b.at - a.at;
+            let t = ((p - a.at).dot(along) / along.length_squared().max(1.0e-9)).clamp(0.0, 1.0);
+            let s = t * t * (3.0 - 2.0 * t);
+            let floor = a.at + along * t;
+            let (half, high) = (
+                a.half + (b.half - a.half) * s,
+                a.high + (b.high - a.high) * s,
+            );
+            let off = p - floor;
+            let aside = off.x.hypot(off.y);
+            // An oval whose belly lies low, cut off by the floor.
+            let mid = 0.40 * high;
+            let up = if off.z > mid {
+                0.60 * high
+            } else {
+                0.85 * high
+            };
+            let round = (1.0 - (aside / half).hypot((off.z - mid) / up)) * half.min(0.6 * high);
+            let own = round.min(off.z);
+            // Water and feet have kept a way open, whatever stands or juts.
+            way_through = way_through.max((0.95 - aside).min(2.3 - off.z).min(off.z - 0.1));
+            if own > best.free {
+                best = Air {
+                    free: own,
+                    way: a.way + (b.way - a.way) * t,
+                    half,
+                    high,
+                };
+                over = off.z;
+            }
+            // Where passages meet their corners are round.
+            const ROUND: f64 = 0.7;
+            free = if free == f64::MIN {
+                own
+            } else {
+                let h = (0.5 + 0.5 * (own - free) / ROUND).clamp(0.0, 1.0);
+                free + (own - free) * h + ROUND * h * (1.0 - h)
+            };
+        }
+        if free < -3.0 {
+            return Air {
+                free: free.max(-9.0),
+                ..best
+            };
+        }
+        // No wall is smooth. How rough it is, is its maker's hand.
+        let (coarse, fine, ledges) = match self.cause {
+            Cause::Water => (1.0, 0.35, 3.2),
+            Cause::Below => (1.5, 0.30, 1.6),
+            Cause::Lava => (0.35, 0.10, 0.0),
+            Cause::Veins => (1.2, 0.55, 0.0),
+            Cause::Frost => (0.8, 0.20, 1.0),
+        };
+        // The floor is what has settled there: nearly even.
+        let wall = 0.22 + 0.78 * smooth(0.3, 1.8, over);
+        let seed = self.seed;
+        let mut rough = coarse * gradient(p / 5.3, seed ^ 1).value;
+        rough += fine * gradient(p / 1.9, seed ^ 2).value;
+        if ledges > 0.0 {
+            // Firm beds stand out, soft ones are eaten back.
+            rough -= ledges * rock::bed(self.base + p.z + self.fold).0;
+        }
+        free += rough * wall;
+        for pillar in &self.pillars {
+            let off = p - pillar.at;
+            let far = off.x.hypot(off.y);
+            if far > pillar.thick * 3.0 {
+                continue;
+            }
+            // Slim in the middle, broad where it meets floor and roof.
+            let t = (2.0 * off.z / pillar.high - 1.0).abs().min(1.4);
+            let ribs =
+                0.12 * gradient(DVec3::new(off.x, off.y, off.z * 0.15) / 0.7, seed ^ 3).value;
+            let thick = pillar.thick * (0.62 + 0.75 * t.powi(4)) + ribs;
+            free = free.min(far - thick);
+        }
+        Air {
+            free: free.max(way_through),
+            ..best
+        }
+    }
+
+    /// How dark it is at a place, from 0 in the open to 1 where no light
+    /// comes. `ground`: metres that the ground lies above the sea there.
+    pub fn dark(&self, pos: DVec3, ground: f64) -> f64 {
+        let p = self.local(pos);
+        let high = self.base + p.z;
+        if high > ground - 0.5 {
+            return 0.0;
+        }
+        let air = self.air(p);
+        if air.free < -2.5 {
+            return 0.0;
+        }
+        fades(air.way)
+    }
+
+    /// The floor under someone whose feet are at a place: how many metres
+    /// above the feet it lies, as `Hewn::floor` tells it; `ground` as above.
+    pub fn floor(&self, feet: DVec3, ground: f64, step: f64, tall: f64) -> Option<f64> {
+        let p = self.local(feet);
+        let near = self.beside(p - DVec3::Z * 60.0, p + DVec3::Z * (step + tall));
+        let top = ground - self.base;
+        let rock = |z: f64| -> f64 {
+            // Above nought in rock.
+            let air = self.air_among(DVec3::new(p.x, p.y, z), &near).free;
+            (top - z).min(-air)
+        };
+        let mut at = p.z + step;
+        if rock(at) > 0.0 {
+            return None;
+        }
+        let lowest = self.low.z - 2.0;
+        let mut below = at - 0.25;
+        while rock(below) <= 0.0 {
+            at = below;
+            below -= if top - below < -2.0 {
+                // Through open air at once down to the ground.
+                (below - top - 1.0).max(0.25)
+            } else {
+                0.25
+            };
+            if below < lowest {
+                break;
+            }
+        }
+        for _ in 0..12 {
+            let mid = 0.5 * (at + below);
+            if rock(mid) > 0.0 {
+                below = mid;
+            } else {
+                at = mid;
+            }
+        }
+        let mut head = at + 0.35;
+        while head < at + tall {
+            if rock(head) > 0.0 {
+                return None;
+            }
+            head += 0.3;
+        }
+        Some(at - p.z)
+    }
+
+    /// The tile of a number, as a piece that `walls.rs` can skin.
+    pub fn tile(self: &Arc<Self>, k: usize) -> Wall {
+        let size = TILE + 2;
+        let lies = self.tiles[k];
+        let corner: [f64; 3] =
+            std::array::from_fn(|d| (f64::from(lies[d]) - MOUTH[d]) * TILE as f64 * CELL - CELL);
+        Wall {
+            // (Levels that no patch has: names of tiles.)
+            id: PatchId {
+                level: if k == 0 { LEVEL } else { 64 + k as u8 },
+                ..self.id
+            },
+            corner: self.world(DVec3::from_array(corner)),
+            ways: self.ways,
+            size: [size; 3],
+            cell: CELL,
+            high: 0.0,
+            shore: false,
+            rib: None,
+            age: 0,
+            cave: Some((self.clone(), k)),
+        }
+    }
+
+    /// Metres from a place to the nearest part of a tile.
+    pub fn off_tile(&self, k: usize, pos: DVec3) -> f64 {
+        let p = self.local(pos);
+        let long = TILE as f64 * CELL;
+        let far = |d: usize| {
+            let from = (f64::from(self.tiles[k][d]) - MOUTH[d]) * long;
+            (from - p[d]).max(p[d] - from - long).max(0.0)
+        };
+        far(0).hypot(far(1)).hypot(far(2))
+    }
+
+    /// The air at many places of one tile: what is near is found once.
+    pub fn asks(&self, low: DVec3, top: DVec3) -> impl Fn(DVec3) -> Air + '_ {
+        let near = self.beside(low, top);
+        move |p| self.air_among(p, &near)
+    }
+
+    /// The most roomy place of it: where to go to see it.
+    pub fn heart(&self) -> &Knot {
+        self.knots
+            .iter()
+            .filter(|k| k.way > 25.0)
+            .max_by(|a, b| (a.half * a.high).total_cmp(&(b.half * b.high)))
+            .unwrap_or(&self.knots[0])
+    }
+
+    /// How long all its passages are together, in metres.
+    pub fn length(&self) -> f64 {
+        self.knots
+            .iter()
+            .map(|k| k.at.distance(self.knots[k.from].at))
+            .sum()
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self.cause {
+            Cause::Water => "Limestone cave",
+            Cause::Below => "Gypsum halls",
+            Cause::Lava => "Lava tube",
+            Cause::Veins => "Crystal hollow",
+            Cause::Frost => "Frost cave",
+        }
+    }
+}
+
+/// How dark it is so many metres from the mouth.
+pub fn fades(way: f64) -> f64 {
+    smooth(6.0, 34.0, way)
+}
+
+impl Planet {
+    /// The caves whose squares come within so many metres of a place.
+    pub fn caves_near(&self, direction: DVec3, reach: f64) -> Vec<Arc<Cave>> {
+        if self.moon_land().is_some() {
+            return Vec::new();
+        }
+        let east = direction.any_orthonormal_vector();
+        let north = direction.cross(east);
+        let side = std::f64::consts::FRAC_PI_2 / f64::from(1u32 << LEVEL) * self.radius;
+        let steps = (reach / (0.6 * side)).ceil().max(1.0) as i32;
+        let mut seen = Vec::new();
+        let mut all = Vec::new();
+        for i in -steps..=steps {
+            for j in -steps..=steps {
+                let off = (east * f64::from(i) + north * f64::from(j)) * (reach / f64::from(steps));
+                let id =
+                    PatchId::containing(crate::cube::unit(direction + off / self.radius), LEVEL);
+                if !seen.contains(&id) {
+                    seen.push(id);
+                    all.extend(self.cave_in(id));
+                }
+            }
+        }
+        all
+    }
+
+    /// The square that a direction lies in, for `cave_in`.
+    pub fn cave_square(direction: DVec3) -> PatchId {
+        PatchId::containing(direction, LEVEL)
+    }
+
+    /// How wide a square is, as an angle.
+    fn square(&self) -> f64 {
+        std::f64::consts::FRAC_PI_2 / f64::from(1u32 << LEVEL)
+    }
+
+    /// The cave that a square holds, if any.
+    pub fn cave_in(&self, id: PatchId) -> Option<Arc<Cave>> {
+        if let Some(known) = self.walls().caves(id) {
+            return known;
+        }
+        let found = self.find_cave(id).map(Arc::new);
+        self.walls().keep_cave(id, found)
+    }
+
+    fn find_cave(&self, id: PatchId) -> Option<Cave> {
+        let seed = derive(
+            self.seed,
+            Subsystem::Rock,
+            0x4341_5645_0000_0000
+                ^ (u64::from(id.face as u8) << 58)
+                ^ (u64::from(id.x) << 29)
+                ^ u64::from(id.y),
+        );
+        let mut lot = Lot(mix(seed));
+        // Land at all? (Asked first, for most of a world is sea.)
+        let middle = id.direction(1, 1, 2);
+        if self.height(middle, 500.0).value < 20.0 {
+            return None;
+        }
+        // A few places, and the best of them.
+        let mut best: Option<(f64, DVec3, Cause)> = None;
+        // Lava is narrow: chance would seldom hit it.
+        if let Some(flows) = self.flows() {
+            for up in flows.tubes(middle, 0.75 * self.square(), self.years()) {
+                if PatchId::containing(up, LEVEL) != id || self.height(up, 4.0).value < 12.0 {
+                    continue;
+                }
+                if self.hollows(up, 100.0).is_some_and(|h| h.0 == Cause::Lava) {
+                    best = Some((2.0, up, Cause::Lava));
+                    break;
+                }
+            }
+        }
+        for tried in 0..24 {
+            if best.is_some_and(|b| b.0 > 1.5) {
+                break;
+            }
+            // (Where eight places have no rock for it, the rest have none.)
+            if tried == 8 && best.is_none() {
+                return None;
+            }
+            let (i, j) = (
+                (lot.next() * 40.0) as u32 + 12,
+                (lot.next() * 40.0) as u32 + 12,
+            );
+            let up = id.direction(i, j, 64);
+            let here = self.height(up, 4.0);
+            if here.value < 25.0 {
+                continue;
+            }
+            let steep = here.slope.length() / self.radius;
+            let Some((cause, likely)) = self.hollows(up, here.value) else {
+                continue;
+            };
+            // Best where a hillside lets one walk straight in.
+            let suits =
+                likely * (0.25 + smooth(0.06, 0.35, steep)) * (1.0 - smooth(0.7, 1.0, steep));
+            if suits > best.map_or(0.0, |b| b.0) {
+                best = Some((suits, up, cause));
+            }
+        }
+        let (_, up, cause) = best?;
+        // Not every place that could have one has one.
+        let often = match cause {
+            Cause::Water => 0.55,
+            Cause::Below => 0.40,
+            Cause::Lava => 0.60,
+            Cause::Veins => 0.22,
+            Cause::Frost => 0.30,
+        };
+        if lot.next() > often {
+            return None;
+        }
+        // Neither among cliffs with an inside of their own, nor by water.
+        if self
+            .cliffs_near(up, 60.0)
+            .iter()
+            .any(|w| w.middle().normalize().distance(up) * self.radius < w.reach() + 45.0)
+        {
+            return None;
+        }
+        (0..4).find_map(|_| self.dig(id, up, cause, &mut lot))
+    }
+
+    /// What would have hollowed the rock at a place, and how likely.
+    fn hollows(&self, up: DVec3, height: f64) -> Option<(Cause, f64)> {
+        let climate = crate::biome::climate(up.as_vec3(), height as f32, self.pull());
+        let warmth = f64::from(climate.warmth);
+        let rain = f64::from(climate.rain);
+        if let Some((years, silica)) = self.young_rock(up) {
+            // Only thin lava runs far enough under its skin; and it must
+            // have cooled and run dry.
+            return (years > 30.0 && silica < 52.5).then_some((Cause::Lava, 1.0));
+        }
+        let stone = self.beds(up, 4.0).at(height - 8.0);
+        match stone.kind {
+            Kind::Limestone if warmth < -3.0 => Some((Cause::Frost, 0.8)),
+            Kind::Limestone if rain > 0.30 => Some((Cause::Water, 0.6 + 0.4 * rain)),
+            Kind::Limestone => Some((Cause::Below, 0.7)),
+            Kind::Granite => Some((Cause::Veins, 0.35)),
+            // Old sea floors and old lava still hold their tubes for a while.
+            Kind::Basalt => Some((Cause::Lava, 0.4)),
+            _ => None,
+        }
+    }
+
+    /// Lays a cave from a mouth into the hill; nothing if it finds no room.
+    fn dig(&self, id: PatchId, up: DVec3, cause: Cause, lot: &mut Lot) -> Option<Cave> {
+        let here = self.height(up, 2.0);
+        let rises = here.slope - up * up.dot(here.slope);
+        let steep = rises.length() / self.radius;
+        let some = up.any_orthonormal_vector();
+        let turn = lot.between(0.0, std::f64::consts::TAU);
+        // Into the hill; a tube under a gentle slope runs down it, as its
+        // lava did.
+        let into = match cause {
+            _ if steep > 0.06 => rises.normalize(),
+            _ => some * libm::cos(turn) + up.cross(some) * libm::sin(turn),
+        };
+        let ways = [into.cross(up), into, up];
+        let origin = up * (self.radius + here.value);
+        // Hollows are the wider the less the roof weighs.
+        let light = self.pull().reach().sqrt().clamp(0.7, 3.0);
+        let place = |p: DVec3| {
+            let at = origin + ways[0] * p.x + ways[1] * p.y;
+            crate::cube::unit(at)
+        };
+        let ground = |p: DVec3| self.height(place(p), 2.0).value - here.value;
+        let wet = |p: DVec3| {
+            self.ground_and_water(place(p), 8.0)
+                .1
+                .is_some_and(|w| w.deep > -3.0)
+        };
+        let (half, high, steps, forks) = match cause {
+            Cause::Water => (lot.between(1.7, 2.8), lot.between(3.0, 4.6), 70, 4),
+            Cause::Below => (lot.between(2.0, 3.0), lot.between(3.0, 4.2), 34, 2),
+            Cause::Lava => (lot.between(3.6, 5.4), lot.between(4.2, 5.6), 75, 1),
+            Cause::Veins => (lot.between(1.5, 1.9), lot.between(2.7, 3.2), 11, 1),
+            Cause::Frost => (lot.between(1.8, 2.8), lot.between(3.0, 4.0), 26, 1),
+        };
+        let (half, high) = (half * light, high * light);
+        let first = Knot {
+            at: DVec3::new(0.0, -5.0, ground(DVec3::new(0.0, -5.0, 0.0)) - 0.2),
+            half: half * 1.15,
+            high: high.max(3.0),
+            way: 0.0,
+            from: 0,
+        };
+        if wet(first.at) || wet(DVec3::new(0.0, 12.0, 0.0)) {
+            return None;
+        }
+        let mut knots = vec![first];
+        let mut heads: Vec<(usize, f64, usize, f64)> = vec![(0, 0.0, steps, 1.0)];
+        let mut forked = 0;
+        while let Some((start, heading, steps, share)) = heads.pop() {
+            let mut heading = heading;
+            let mut last = start;
+            let mut turning = 0.0;
+            for step in 0..steps {
+                let k = knots[last];
+                let entering = k.way < 26.0;
+                turning = 0.7 * turning
+                    + lot.between(-1.0, 1.0)
+                        * match cause {
+                            _ if entering => 0.05,
+                            Cause::Lava => 0.10,
+                            Cause::Veins => 0.12,
+                            _ => 0.30,
+                        };
+                // Along a passage it is now wide, now narrow; and here and
+                // there water has cut down through the floor: a high cleft.
+                let swell = 1.0 + 0.45 * gradient(k.at / 23.0, lot.0 & 0xffff).value;
+                let cleft = cause == Cause::Water
+                    && !entering
+                    && gradient(k.at / 41.0, id.x.into()).value > 0.22;
+                let (own_half, own_high) = if cleft {
+                    ((half * 0.62).max(1.1), high * 1.9)
+                } else {
+                    (half * swell, high * (0.6 + 0.4 * swell))
+                };
+                let (own_half, own_high) =
+                    ((own_half * share).max(1.1), (own_high * share).max(2.4));
+                let need = if entering {
+                    -9.0
+                } else {
+                    3.5 + 0.35 * own_half
+                };
+                let found = [0.0, 0.35, -0.35, 0.8, -0.8, 1.3, -1.3]
+                    .into_iter()
+                    .take(if entering { 1 } else { 7 })
+                    .find_map(|aside| {
+                        let turn = heading + turning + aside;
+                        let to = k.at + DVec3::new(libm::sin(turn), libm::cos(turn), 0.0) * STEP;
+                        let top = ground(to);
+                        // How deep it wants to lie.
+                        let falls = if entering {
+                            // Down until there is a roof over it.
+                            if top - k.at.z - own_high < 4.5 {
+                                -0.50
+                            } else {
+                                -0.10
+                            }
+                        } else if cause == Cause::Lava {
+                            ((top - own_high - 6.0 - k.at.z) / STEP).clamp(-0.28, 0.28)
+                        } else {
+                            let deep = top - own_high - k.at.z;
+                            let way = 0.5 * gradient(k.at / 17.0, id.y.into()).value;
+                            if deep > 32.0 {
+                                way.max(0.0) + 0.2
+                            } else if deep < 6.0 {
+                                -0.4
+                            } else {
+                                way
+                            }
+                        };
+                        let to = DVec3::new(to.x, to.y, k.at.z + falls * STEP);
+                        // As much rock over its shoulders as over its head.
+                        let side = DVec3::new(libm::cos(turn), -libm::sin(turn), 0.0) * own_half;
+                        let cover =
+                            top.min(ground(to + side)).min(ground(to - side)) - to.z - own_high;
+                        let fits = cover > need
+                            && here.value + to.z > 7.0
+                            && to.x.hypot(to.y) < 900.0
+                            // Not back into where it has been.
+                            && !knots.iter().any(|o| {
+                                o.way + 3.0 * STEP < k.way
+                                    && o.at.distance(to) < o.half + own_half + 2.0
+                            })
+                            && !wet(to);
+                        fits.then_some((to, turn))
+                    });
+                let Some((to, turn)) = found else {
+                    break;
+                };
+                heading = turn - turning * 0.5;
+                knots.push(Knot {
+                    at: to,
+                    half: own_half,
+                    high: own_high,
+                    way: k.way + k.at.distance(to),
+                    from: last,
+                });
+                last = knots.len() - 1;
+                if forked < forks && step > 8 && step + 6 < steps && lot.next() < 0.11 {
+                    forked += 1;
+                    let side = if lot.next() < 0.5 { 1.0 } else { -1.0 };
+                    let left = ((steps - step) as f64 * lot.between(0.3, 0.7)) as usize;
+                    heads.push((
+                        last,
+                        heading + side * lot.between(0.8, 1.35),
+                        left,
+                        share * lot.between(0.65, 0.85),
+                    ));
+                }
+            }
+        }
+        // It must have come under a roof within the mouth's tile, and gone
+        // on from there.
+        let far = knots.iter().map(|k| k.way).fold(0.0, f64::max);
+        let least = if cause == Cause::Veins { 30.0 } else { 70.0 };
+        let roofed = knots
+            .iter()
+            .filter(|k| k.at.y > 17.0 && k.way < 40.0)
+            .all(|k| ground(k.at) - k.at.z - k.high > 1.5);
+        if far < least || !roofed {
+            return None;
+        }
+        // Halls: where passages meet and at their ends.
+        let halls = match cause {
+            Cause::Water => 3,
+            Cause::Below => 2,
+            Cause::Lava => 0,
+            _ => 1,
+        };
+        let mut pillars = Vec::new();
+        for n in 0..halls {
+            let (from, to) = match cause {
+                Cause::Veins => (0.75, 1.0),
+                Cause::Below if n == 0 => (0.8, 1.0),
+                _ => (0.3 + 0.2 * f64::from(n), 0.55 + 0.2 * f64::from(n)),
+            };
+            let at = lot.between(from, to) * far;
+            let Some(k) = (1..knots.len())
+                .filter(|k| knots[*k].way > 34.0)
+                .min_by(|a, b| {
+                    (knots[*a].way - at)
+                        .abs()
+                        .total_cmp(&(knots[*b].way - at).abs())
+                })
+            else {
+                continue;
+            };
+            let size = match cause {
+                Cause::Water => lot.between(6.0, 13.0),
+                Cause::Below => lot.between(9.0, 17.0),
+                Cause::Veins => lot.between(4.0, 6.5),
+                _ => lot.between(5.0, 9.0),
+            } * light;
+            // As large as the rock over it lets it be.
+            let own = knots[k];
+            let over = (0..8)
+                .map(|t| {
+                    let t = f64::from(t) * std::f64::consts::FRAC_PI_4;
+                    ground(own.at + DVec3::new(libm::cos(t), libm::sin(t), 0.0) * size)
+                })
+                .fold(ground(own.at), f64::min)
+                - own.at.z;
+            let tall = (size * lot.between(0.8, 1.25)).min(over - 5.0);
+            if tall < own.high {
+                continue;
+            }
+            knots[k].half = size.min(1.6 * tall);
+            knots[k].high = tall;
+            if cause == Cause::Water {
+                for _ in 0..(size * 0.6) as usize {
+                    let turn = lot.between(0.0, std::f64::consts::TAU);
+                    let far = size * lot.between(0.25, 0.75);
+                    pillars.push(Pillar {
+                        at: own.at + DVec3::new(libm::cos(turn), libm::sin(turn), 0.0) * far,
+                        thick: lot.between(0.75, 1.5),
+                        high: tall * (1.0 - 0.45 * (far / size).powi(2)),
+                    });
+                }
+            }
+        }
+        let long = TILE as f64 * CELL;
+        let mut tiles = vec![[0, 0, 0]];
+        for k in &knots {
+            let wide = k.half.max(k.high) + 2.5;
+            let (from, to) = (
+                k.at.min(knots[k.from].at) - DVec3::new(wide, wide, 2.5),
+                k.at.max(knots[k.from].at) + DVec3::new(wide, wide, k.high + 2.5),
+            );
+            let of = |v: DVec3| -> [i32; 3] {
+                std::array::from_fn(|d| (v[d] / long + MOUTH[d]).floor() as i32)
+            };
+            let (from, to) = (of(from), of(to));
+            for x in from[0]..=to[0] {
+                for y in from[1]..=to[1] {
+                    for z in from[2]..=to[2] {
+                        if !tiles.contains(&[x, y, z]) {
+                            tiles.push([x, y, z]);
+                        }
+                    }
+                }
+            }
+        }
+        // (A tile's name has room for so many.)
+        tiles.truncate(180);
+        let mut low = DVec3::splat(f64::MAX);
+        let mut top = DVec3::splat(f64::MIN);
+        for k in &knots {
+            let wide = DVec3::new(k.half, k.half, k.high) + 3.0;
+            low = low.min(k.at - wide);
+            top = top.max(k.at + wide);
+        }
+        // Whoever stands over it is near it as well.
+        top.z += 60.0;
+        Some(Cave {
+            id,
+            cause,
+            origin,
+            ways,
+            base: here.value,
+            fold: self.beds(up, 4.0).fold,
+            knots,
+            pillars,
+            tiles,
+            seed: lot.0,
+            low,
+            top,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn earth() -> &'static Planet {
+        static EARTH: std::sync::OnceLock<Planet> = std::sync::OnceLock::new();
+        EARTH.get_or_init(|| Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH))
+    }
+
+    fn some_caves(most: usize) -> (Vec<Arc<Cave>>, usize) {
+        let planet = earth();
+        let mut found = Vec::new();
+        let mut looked = 0;
+        for k in 0..40_000u64 {
+            let mut lot = Lot(mix(k ^ 0xcafe));
+            let z = lot.between(-0.95, 0.95);
+            let t = lot.between(0.0, std::f64::consts::TAU);
+            let r = (1.0 - z * z).sqrt();
+            let d = DVec3::new(r * t.cos(), z, r * t.sin());
+            if planet.height(d, 5000.0).value < 30.0 {
+                continue;
+            }
+            looked += 1;
+            found.extend(planet.cave_in(Planet::cave_square(d)));
+            if found.len() >= most {
+                break;
+            }
+        }
+        (found, looked)
+    }
+
+    #[test]
+    fn caves_lie_under_a_roof_and_can_be_walked_from_end_to_end() {
+        let planet = earth();
+        let (caves, looked) = some_caves(40);
+        println!("{} caves in {looked} squares of land", caves.len());
+        let mut blocked = 0;
+        let mut all = 0;
+        for cave in &caves {
+            println!(
+                "{}: {:.0} m, {} tiles, {:.0} m wide at most, mouth at {:.0} m",
+                cave.name(),
+                cave.length(),
+                cave.tiles.len(),
+                2.0 * cave.heart().half,
+                cave.base
+            );
+            for k in &cave.knots[1..] {
+                let pos = cave.world(k.at);
+                let ground = planet.height(pos.normalize(), 2.0).value;
+                if k.way > 30.0 {
+                    let over = ground - cave.base - k.at.z - k.high;
+                    assert!(over > 1.0, "{}: roof of {over} m", cave.name());
+                }
+            }
+            // Walk to the farthest place, as a walker does: up steps of half
+            // a metre, round what is in the way, and never through rock.
+            let mut trail = vec![
+                (0..cave.knots.len())
+                    .max_by(|a, b| cave.knots[*a].way.total_cmp(&cave.knots[*b].way))
+                    .unwrap(),
+            ];
+            while *trail.last().unwrap() != 0 {
+                trail.push(cave.knots[*trail.last().unwrap()].from);
+            }
+            trail.reverse();
+            let ground = |at: DVec3| planet.height(cave.world(at).normalize(), 2.0).value;
+            let mut at = cave.knots[0].at;
+            at.z = ground(at) - cave.base;
+            let mut worst = 0.0f64;
+            let mut there = 0.0;
+            'way: for k in &trail[1..] {
+                let to = cave.knots[*k].at;
+                for _ in 0..200 {
+                    let left = DVec3::new(to.x - at.x, to.y - at.y, 0.0);
+                    if left.length() < 1.2 {
+                        there = cave.knots[*k].way;
+                        continue 'way;
+                    }
+                    let step = left.normalize() * 0.3;
+                    let next = [0.0f64, 0.6, -0.6, 1.2, -1.2, 1.7, -1.7]
+                        .into_iter()
+                        .find_map(|turn| {
+                            let step = DVec3::new(
+                                step.x * turn.cos() - step.y * turn.sin(),
+                                step.x * turn.sin() + step.y * turn.cos(),
+                                0.0,
+                            );
+                            let feet = at + step;
+                            let floor = cave.floor(cave.world(feet), ground(feet), 0.5, 1.7)?;
+                            Some(feet + DVec3::Z * floor)
+                        });
+                    let Some(next) = next else {
+                        break 'way;
+                    };
+                    worst = worst.max(at.z - next.z);
+                    at = next;
+                }
+                break;
+            }
+            let end = cave.knots[*trail.last().unwrap()].way;
+            println!("    walked {there:.0} of {end:.0} m, deepest step down {worst:.1} m");
+            all += 1;
+            blocked += i32::from(there < 0.9 * end);
+        }
+        println!("{blocked} of {all} caves could not be walked to the end");
+        assert!(caves.len() >= 20 && blocked * 10 < all);
+        // Something is cut into some walls, and never where daylight comes.
+        let walls: Vec<_> = caves
+            .iter()
+            .flat_map(|c| {
+                crate::scratches::sites(c)
+                    .into_iter()
+                    .map(move |s| (c, s.0))
+            })
+            .collect();
+        println!("{} walls with something cut into them", walls.len());
+        assert!(walls.len() > 5);
+        for (cave, site) in &walls {
+            let before = cave.air(site.middle - site.into * 0.6);
+            assert!(before.free > 0.0 && before.way > 20.0, "{before:?}");
+        }
+        // The same again.
+        let again = planet.find_cave(caves[0].id).unwrap();
+        assert_eq!(again, *caves[0]);
+    }
+}

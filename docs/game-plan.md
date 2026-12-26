@@ -232,7 +232,7 @@ In `geology.md`, with its research. In order:
 | 2a | Continents that stand up | Done |
 | 2b | Volcanism: arcs, cones, lava plateaus, rifts. The two great falls as craters, before rivers | **Taken up by another window** on 24 December 2026, at the owner's word; see `working-together.md` |
 | 3 | Valleys and rivers; lakes and rivers as bodies of water; salt, fresh and brackish | **Fresh water is in** (26 December 2026, `docs/research/rivers.md`). Left: salt lakes, brackish mouths, deltas |
-| 3b | **Caves carry the crystals** (the owner, 26 December 2026: "lets allocate the crystaline growths for when we do caves"). Shapes are ready: `Stand::Gypsum`, `Quartz`, `Frost`, `Glade`, `Glass` in `flora.rs`. Not on open ground | Waits for caves |
+| 3b | **Caves carry the crystals** (the owner, 26 December 2026: "lets allocate the crystaline growths for when we do caves"). Shapes are ready: `Stand::Gypsum`, `Quartz`, `Frost`, `Glade`, `Glass` in `flora.rs`. Not on open ground | **Done** on 26 December 2026 (`caves.rs`, `docs/research/caves.md`); glade crystals have no place yet |
 | 4 | Wet and dry from the land | |
 | 5 | Rock, soil, outcrops; the covers that wait for it | |
 | 6 | History through time: drift, climates that change, events, on the clock agreed with the astronomical line | |

@@ -37,6 +37,24 @@ pub struct SurfacePoint {
     pub blown: f32,
 }
 
+impl SurfacePoint {
+    /// One that shows nothing.
+    pub(crate) fn speck() -> Self {
+        Self {
+            offset: [0.0; 3],
+            normal: [0.0, 1.0, 0.0],
+            height: 100.0,
+            parent_offset: [0.0, 1.0, 0.0],
+            parent_normal: [0.0, 1.0, 0.0],
+            parent_height: 0.0,
+            climate: [0.0; 13],
+            river: [DRY, 0.0, 0.0, 0.0],
+            mud: 0.0,
+            blown: 0.0,
+        }
+    }
+}
+
 /// What stands for "no river near".
 pub const DRY: f32 = -40.0;
 

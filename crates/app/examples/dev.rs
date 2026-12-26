@@ -1034,6 +1034,43 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let to = off(best.1, a, if high { 1500.0 } else { 400.0 });
                 (best.1, if high { 420.0 } else { 3.0 }, to, 0.0)
             }
+            // `cave-lime`, `cave-lime-in`, `cave-lime-hall`, and so on.
+            cave if cave.starts_with("cave-") => {
+                use planet::InCave;
+                let mut words = cave.split('-').skip(1);
+                let cause = tc_worldgen::caves::Cause::called(words.next().unwrap_or(""));
+                let spot = match words.next() {
+                    Some("in") => InCave::Passage,
+                    Some("hall") => InCave::Hall,
+                    Some("wall") => InCave::Writing,
+                    _ => InCave::Mouth,
+                };
+                let began = std::time::Instant::now();
+                let from = world.viewpoints[4].camera.pos;
+                let Some((eye, note)) = world.cave_watch(from, cause, number, spot) else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("{note}; found in {:.1} s", began.elapsed().as_secs_f64());
+                let up = eye.pos.0.normalize();
+                let mut clock = world.clock();
+                for hour in 0..24 {
+                    let then = clock + f64::from(hour) * 3600.0;
+                    if world.heavens.at(then).sun.dot(up) > 0.55 {
+                        clock = then;
+                        break;
+                    }
+                }
+                world.set_clock(clock);
+                world.time = 100.0;
+                let view = eye.view(up, 70.0);
+                let pixels =
+                    headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
+                println!("  darkness {:.2}", world.darkness(eye.pos));
+                save(&format!("{out}/{of}-{number}.png"), size, &pixels);
+                println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
+                continue;
+            }
             "gypsum" | "quartz" | "frost" | "glade" | "glass" => {
                 let row = tc_worldgen::ground::LAYERS
                     .iter()

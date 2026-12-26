@@ -12,6 +12,7 @@ use tc_render::{
 };
 use tc_streaming::{Plan, Settings, Streamer};
 use tc_worldgen::biome::{self, Cover};
+use tc_worldgen::caves::Cause;
 use tc_worldgen::flora;
 use tc_worldgen::heavens::air::Air;
 use tc_worldgen::heavens::sun::{Sun, SunSettings};
@@ -353,9 +354,42 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .collect()
 }
 
+/// A plant, or what is drawn as one, as the card has it.
+pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
+    let instance = PlantInstance {
+        offset: plant.offset,
+        height: plant.height,
+        turn: plant.turn,
+        warmth: plant.warmth,
+        rain: plant.rain,
+        row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
+        reach: if plant.far {
+            flora::FAR_REACH
+        } else {
+            plant.kind().reach
+        },
+        clad: if plant.far {
+            2.0
+        } else {
+            f32::from(u8::from(plant.clad))
+        },
+    };
+    (plant.shape, instance)
+}
+
 /// Where the sun stands when the world's clock reads zero. The almanac
 /// (`--almanac`) makes its sky from the same.
 pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
+
+/// Where in a cave to go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InCave {
+    Mouth,
+    Passage,
+    Hall,
+    /// Before a wall that is written on.
+    Writing,
+}
 
 impl PlanetWorld {
     pub fn new(
@@ -868,31 +902,7 @@ impl PlanetWorld {
                     })
                 })
                 .collect();
-            let plants: Vec<(u16, PlantInstance)> = p
-                .plants
-                .iter()
-                .map(|plant| {
-                    let instance = PlantInstance {
-                        offset: plant.offset,
-                        height: plant.height,
-                        turn: plant.turn,
-                        warmth: plant.warmth,
-                        rain: plant.rain,
-                        row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
-                        reach: if plant.far {
-                            flora::FAR_REACH
-                        } else {
-                            plant.kind().reach
-                        },
-                        clad: if plant.far {
-                            2.0
-                        } else {
-                            f32::from(u8::from(plant.clad))
-                        },
-                    };
-                    (plant.shape, instance)
-                })
-                .collect();
+            let plants: Vec<(u16, PlantInstance)> = p.plants.iter().map(instance).collect();
             let full = flora::cells_across(self.planet.radius, p.id)
                 .is_some_and(|cells| cells <= flora::FULL_WITHIN);
             let life: Vec<(u16, PlantInstance)> = p.life.iter().map(sea_instance).collect();
@@ -1127,19 +1137,34 @@ impl PlanetWorld {
             .iter()
             .filter_map(|s| self.lamps.get(&s.id))
             .flatten()
+            .chain(self.cliffs.lamps())
             .map(|l| (l.at.0.distance(camera.0), *l))
             .filter(|(away, _)| *away < FARTHEST)
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.truncate(tc_render::MAX_LIGHTS);
+        near.truncate(tc_render::MAX_LIGHTS - 1);
         // The last few fade, so that none goes out at once.
         let end = near.last().map_or(FARTHEST, |l| l.0.min(FARTHEST));
-        near.into_iter()
+        let mut all: Vec<SmallLamp> = near
+            .into_iter()
             .map(|(away, mut l)| {
                 l.color *= ((end - away) / (0.25 * end)).clamp(0.02, 1.0) as f32;
                 l
             })
-            .collect()
+            .collect();
+        // Whoever walks where no light comes carries one.
+        let dark = self.darkness(camera) as f32;
+        if dark > 0.02 {
+            let up = camera.0.normalize();
+            let side = up.any_orthonormal_vector();
+            all.push(SmallLamp {
+                // (Held out to one side, so that what is cut shows its shade.)
+                at: camera.offset(up * 0.30 + side * 0.65),
+                reach: 44.0,
+                color: glam::Vec3::new(1.0, 0.74, 0.46) * 17.0 * dark,
+            });
+        }
+        all
     }
 
     /// Lights and water around a camera, now.
@@ -1196,6 +1221,7 @@ impl PlanetWorld {
             exposure: self.exposure,
             shading: self.shading,
             lights: self.lights(camera),
+            dark: self.darkness(camera) as f32,
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
@@ -1434,7 +1460,9 @@ impl PlanetWorld {
         let dry = (here.rain / 0.22).clamp(0.0, 1.0);
         let asked = self.asked != Asked::AsItComes;
         tc_render::FallView {
-            strength: self.rain * if asked { 1.0 } else { dry },
+            strength: self.rain
+                * if asked { 1.0 } else { dry }
+                * (1.0 - self.darkness(camera) as f32),
             asked: self.asked,
             warmth: match self.asked {
                 Asked::Snow => here.warmth.min(-4.0),
@@ -1449,6 +1477,134 @@ impl PlanetWorld {
                 (ash.falls as f32, ash.lies as f32)
             },
         }
+    }
+
+    /// The nearest cave to `pos`, or the nearest that a certain cause made;
+    /// passing over so many. Whoever goes there stands before its mouth, in
+    /// a passage, or at the edge of its largest hall. With what it is.
+    pub fn cave_watch(
+        &self,
+        pos: WorldPos,
+        cause: Option<Cause>,
+        over: usize,
+        spot: InCave,
+    ) -> Option<(Camera, String)> {
+        let up = pos.0.normalize();
+        let radius = self.planet.radius;
+        let (a, b) = {
+            let a = up.any_orthonormal_vector();
+            (a, up.cross(a))
+        };
+        // Outwards, like seeds in a sunflower, one to a square or so.
+        let mut seen = std::collections::HashSet::new();
+        // Lava is asked where it lies; the others are looked for.
+        let mut flows: Vec<DVec3> = match (cause, self.planet.flows()) {
+            (Some(Cause::Lava), Some(flows)) => flows.tubes(up, f64::MAX, self.planet.years()),
+            _ => Vec::new(),
+        };
+        flows.sort_by(|a, b| a.distance(up).total_cmp(&b.distance(up)));
+        let mut squares = flows
+            .into_iter()
+            .chain((0..60_000u32).map(|k| {
+                let (turn, out) = (f64::from(k) * 2.39996, 1250.0 * f64::from(k).sqrt());
+                (up + (a * turn.cos() + b * turn.sin()) * (out / radius)).normalize()
+            }))
+            // Not in this country: then anywhere, the nearer side first.
+            .chain((0..200_000u32).map(|k| {
+                let high = 1.0 - 2.0 * (f64::from(k) + 0.5) / 200_000.0;
+                let (turn, flat) = (f64::from(k) * 2.39996, (1.0 - high * high).sqrt());
+                up * high + (a * turn.cos() + b * turn.sin()) * flat
+            }))
+            .map(Planet::cave_square)
+            .filter(|id| seen.insert(*id));
+        // Many at a time, for whoever asks waits for the answer.
+        let planet = &self.planet;
+        let hands = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let mut found: Vec<std::sync::Arc<tc_worldgen::caves::Cave>> = Vec::new();
+        while found.len() <= over {
+            let some: Vec<_> = squares.by_ref().take(hands * 24).collect();
+            if some.is_empty() {
+                break;
+            }
+            let parts: Vec<Vec<_>> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = some
+                    .chunks(24)
+                    .map(|part| {
+                        scope.spawn(|| {
+                            part.iter()
+                                .filter_map(|id| planet.cave_in(*id))
+                                .filter(|c| cause.is_none_or(|own| own == c.cause))
+                                .filter(|c| {
+                                    spot != InCave::Writing
+                                        || !tc_worldgen::scratches::sites(c).is_empty()
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+                jobs.into_iter()
+                    .map(|job| job.join().unwrap_or_default())
+                    .collect()
+            });
+            found.extend(parts.into_iter().flatten());
+        }
+        let cave = found.get(over)?.clone();
+        let (stand, to) = match spot {
+            InCave::Mouth => {
+                let mut stand = DVec3::new(2.0, -13.0, 0.0);
+                let to = cave.world(stand).normalize();
+                stand.z = self.planet.height(to, self.finest()).value - cave.base;
+                (stand, DVec3::new(0.0, 6.0, 0.0))
+            }
+            InCave::Passage | InCave::Hall => {
+                let end = match spot {
+                    InCave::Passage => cave
+                        .knots
+                        .iter()
+                        .position(|k| k.way > 62.0)
+                        .unwrap_or(cave.knots.len() - 1),
+                    _ => {
+                        let heart = cave.heart();
+                        cave.knots.iter().position(|k| k == heart)?
+                    }
+                };
+                let to = cave.knots[end];
+                let mut from = cave.knots[to.from];
+                if spot == InCave::Passage {
+                    from = cave.knots[cave.knots[from.from].from];
+                }
+                (from.at, to.at + DVec3::Z * 0.12 * to.high)
+            }
+            InCave::Writing => {
+                let sites = tc_worldgen::scratches::sites(&cave);
+                let site = sites.first()?.0;
+                let mut stand = site.middle - site.into * 2.0;
+                stand.z -= 1.45;
+                (stand, site.middle - DVec3::Z * 1.0)
+            }
+        };
+        let feet = cave.world(stand);
+        let pos = WorldPos(feet + feet.normalize() * EYE_HEIGHT);
+        let frame = LocalFrame::on_sphere(feet.normalize(), radius);
+        let towards = cave.world(to + DVec3::Z * 1.0) - pos.0;
+        let level = towards.dot(frame.east).hypot(towards.dot(frame.north));
+        let camera = Camera::new(
+            &frame,
+            pos,
+            towards
+                .dot(frame.east)
+                .atan2(towards.dot(frame.north))
+                .to_degrees(),
+            towards.dot(frame.up).atan2(level).to_degrees(),
+            4.0,
+        );
+        let note = format!(
+            "{}: {:.0} m of passages, {:.0} km from where you were",
+            cave.name(),
+            cave.length(),
+            cave.origin.normalize().angle_between(up) * radius / 1000.0
+        );
+        Some((camera, note))
     }
 
     /// A place to stand and look at a volcano, the nearest to `pos` of a
@@ -1982,11 +2138,26 @@ impl PlanetWorld {
             }
             None => plain.value,
         };
+        // In a cave, and at its mouth, the floor is the cave's.
+        let (bottom, in_cave) = match self.cliffs.cave(pos.0) {
+            Some(cave) if !in_rock => {
+                let feet = pos.0 - up * EYE_HEIGHT;
+                let high = feet.length() - self.planet.radius;
+                match cave.floor(feet, plain.value, STEP, EYE_HEIGHT) {
+                    Some(above) => (high + above, high + above < plain.value - 0.3),
+                    None => {
+                        wall = true;
+                        (high, high < plain.value)
+                    }
+                }
+            }
+            _ => (bottom, false),
+        };
         let mut ground = bottom;
         let tide = self.tide(up);
         // (No water runs through a piece of rock with an inside.)
         let river = match river {
-            Some(w) if !in_rock => bottom + w.deep,
+            Some(w) if !in_rock && !in_cave => bottom + w.deep,
             _ => f64::MIN,
         };
         let in_river = river > bottom && river > tide;
@@ -2021,11 +2192,22 @@ impl PlanetWorld {
         }
     }
 
+    /// How dark it is around someone: 1 deep in a cave, 0 under the sky.
+    pub fn darkness(&self, pos: WorldPos) -> f64 {
+        let Some(cave) = self.cliffs.cave(pos.0) else {
+            return 0.0;
+        };
+        let up = pos.0.normalize();
+        cave.dark(pos.0, self.height(up, self.finest()))
+    }
+
     /// Where to look from. The same as `pos`, except while only coarse ground
     /// is ready that would cover the camera: then just above that.
     pub fn eye(&self, pos: WorldPos) -> WorldPos {
         let up = pos.0.normalize();
         match self.spacing_below(pos) {
+            // (Under a roof there is no ground to come out of.)
+            _ if self.darkness(pos) > 0.0 => pos,
             Some(shown) if shown > self.finest() * 1.5 => {
                 let mut ground = self.height(up, shown);
                 if self.place(pos).height >= 0.0 {

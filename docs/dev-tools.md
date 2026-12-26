@@ -36,7 +36,8 @@ Steps eruption 5 to twelve hours in and draws its lava from above, as wide as sh
 shares of its way; `--steep` takes one that comes down fast. `dev waters --of
 fall,shore,lake,creek` takes each of those; `--number 3` takes another one. For dry land: `dunes`,
 `crescents`, `longdunes`, `stars`, `hulls`, `stones`; with `-high` behind it
-from far above.
+from far above. Caves: `cave-lime`, `cave-gypsum`, `cave-tube`, `cave-quartz`,
+`cave-frost`, and behind it `-in`, `-hall` or `-wall` (one with writing).
 
 ## Pictures of the world: `dev look`
 

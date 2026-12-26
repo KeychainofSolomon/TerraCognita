@@ -186,7 +186,8 @@ fn high_sun(c: vec3f) -> vec3f {
 fn fs_whole(in: SkyOut) -> @location(0) vec4f {
     let seen = textureLoad(scene, vec2i(in.clip.xy), 0);
     let uv = in.clip.xy / vec2f(textureDimensions(scene));
-    let air = textureSampleLevel(air_drawn, evenly, uv, 0.0);
+    // (Deep in a cave there is no mist, and no sunbeam in it.)
+    let air = mix(textureSampleLevel(air_drawn, evenly, uv, 0.0), vec4f(0.0, 0.0, 0.0, 1.0), g.drifts[0].w);
     let corner = textureSampleLevel(corners_drawn, evenly, uv, 0.0).r;
     return vec4f(high_sun(seen.rgb * corner * air.a + air.rgb), 1.0);
 }

@@ -2,6 +2,30 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Caves (26 December 2026, on `volcanism`)
+
+**Wanted.** Step two of the night's order: caves dissolved by water, tubes of
+lava, the crystals that were taken off open ground, and the builders' oldest
+writing: "not paint, scratchmarks", "deep scratches".
+(`docs/research/caves.md`.)
+
+- **Five causes, five sorts**: limestone caves, gypsum halls, lava tubes,
+  crystal hollows, frost caves. None without its cause. One in every four
+  squares of land, 2.4 km wide, has one.
+- One walks in from the hillside or down a sinkhole, up to some 360 m from
+  the mouth; limestone caves have up to 900 m of passages.
+- **It is dark in there.** One carries a light by itself. Rain and mist stay
+  outside.
+- **Crystals stand where they belong**: gypsum beams in halls, quartz in
+  hollows, ice where it never thaws. Dripstone is new (`Build::Drip`).
+- **Writing**: deep gouges by the rules of the tongue, claw marks beside.
+- Panel: "Go to a cave", the nearest or by its sort.
+- For pictures: `dev waters --of cave-lime`, `-gypsum`, `-tube`, `-quartz`,
+  `-frost`; behind it nothing for the mouth, or `-in`, `-hall`, `-wall`.
+
+**Not done:** see the end of `docs/research/caves.md`; above all, no water in
+them yet.
+
 ## Wind and sand (26 December 2026, on `volcanism`)
 
 **Wanted.** "wire river erosion into the geology and wind systems"; "do

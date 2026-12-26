@@ -2,12 +2,15 @@
 //! camera: made on a thread beside the one that draws, nearest first, and let
 //! go when they are far behind.
 
-use glam::DVec3;
+use crate::planet::instance;
+use glam::{DVec3, Vec3};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use tc_coords::WorldPos;
-use tc_render::{Gpu, GroundPoint, PatchGround, PatchSlot, PatchVertex, PlanetRenderer};
+use tc_render::{Gpu, GroundPoint, PatchGround, PatchSlot, PatchVertex, PlanetRenderer, SmallLamp};
+use tc_worldgen::caves::Cave;
+use tc_worldgen::flora::{Stand, Storey};
 use tc_worldgen::walls::Hewn;
 use tc_worldgen::{PatchId, Planet};
 
@@ -17,6 +20,10 @@ const KEPT_WITHIN: f64 = 4000.0;
 
 /// Metres up from which none are made: they would be specks.
 const MADE_BELOW: f64 = 6000.0;
+
+/// The same for the tiles of caves: nobody sees them from outside.
+const TILES_WITHIN: f64 = 130.0;
+const TILES_KEPT: f64 = 210.0;
 
 /// What a look around gave: the nearest piece that was missing, if any.
 type Found = Option<Hewn>;
@@ -32,6 +39,53 @@ pub struct Cliffs {
     /// Where the last look that found nothing more to make was, from the
     /// planet's centre.
     done_at: Option<DVec3>,
+    /// The caves near by, and where they were asked for.
+    caves: Vec<Arc<Cave>>,
+    asked_at: Option<DVec3>,
+    /// Things that glow in the tiles that stand.
+    lamps: HashMap<PatchId, Vec<SmallLamp>>,
+}
+
+/// The tiles of these caves within so many metres of a place.
+fn tiles(caves: &[Arc<Cave>], pos: DVec3, within: f64) -> Vec<(Arc<Cave>, usize)> {
+    let mut all: Vec<(f64, Arc<Cave>, usize)> = caves
+        .iter()
+        .flat_map(|cave| {
+            (0..cave.tiles.len()).map(move |k| (cave.off_tile(k, pos), cave.clone(), k))
+        })
+        .filter(|t| t.0 < within)
+        .collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all.into_iter().map(|(_, cave, k)| (cave, k)).collect()
+}
+
+/// Crystals that shine a little by themselves, the largest of a tile: the
+/// eye needs something to go by.
+fn glowing(made: &Hewn) -> Vec<SmallLamp> {
+    let up = made.center.normalize();
+    let mut all: Vec<SmallLamp> = made
+        .things
+        .iter()
+        .filter_map(|thing| {
+            let kind = thing.kind();
+            let color = match kind.on {
+                Stand::Gypsum if kind.storey == Storey::Giant => [0.55, 0.75, 1.0],
+                Stand::Quartz if thing.height > 1.5 => [0.75, 0.55, 1.0],
+                Stand::Glass if thing.height > 0.8 => [1.0, 0.45, 0.20],
+                Stand::Frost if thing.height > 1.0 => [0.45, 0.80, 1.0],
+                _ => return None,
+            };
+            let high = f64::from(thing.height);
+            Some(SmallLamp {
+                at: WorldPos(made.center + Vec3::from(thing.offset).as_dvec3() + up * high * 0.5),
+                reach: 7.0 + 1.5 * thing.height,
+                color: Vec3::from(color) * (0.5 + 0.35 * thing.height),
+            })
+        })
+        .collect();
+    all.sort_by(|a, b| b.reach.total_cmp(&a.reach));
+    all.truncate(5);
+    all
 }
 
 impl Cliffs {
@@ -84,24 +138,45 @@ impl Cliffs {
             }
         }
         self.standing.retain(|_, (slot, made)| {
-            let near = made.center.distance(camera) < KEPT_WITHIN;
+            let near = match &made.wall.cave {
+                Some((cave, k)) if *k > 0 => cave.off_tile(*k, camera) < TILES_KEPT,
+                _ => made.center.distance(camera) < KEPT_WITHIN,
+            };
             if !near {
                 renderer.remove_patch(*slot);
             }
             near
         });
+        let standing = &self.standing;
+        self.lamps.retain(|id, _| standing.contains_key(id));
         for (slot, walls) in self.open.values() {
             let all = walls.iter().all(|w| self.standing.contains_key(w));
             renderer.set_open(*slot, all);
         }
         let high = camera.length() - planet.radius;
-        let moved = self.done_at.is_none_or(|at| at.distance(camera) > 150.0);
+        // (Under the ground one looks again sooner: tiles are small.)
+        let far = if self.caves.is_empty() { 150.0 } else { 20.0 };
+        let moved = self.done_at.is_none_or(|at| at.distance(camera) > far);
+        if high < MADE_BELOW && self.asked_at.is_none_or(|at| at.distance(camera) > 200.0) {
+            self.asked_at = Some(camera);
+            self.caves = planet.caves_near(camera.normalize(), 900.0);
+        }
         if self.looking.is_none() && moved && high < MADE_BELOW {
             let known: Vec<PatchId> = self.standing.keys().copied().collect();
             let (planet, blows) = (planet.clone(), wind(camera.normalize()));
+            let caves = self.caves.clone();
             let (tell, hear) = channel();
             self.looking = Some(hear);
             std::thread::spawn(move || {
+                // First what one may be about to walk into.
+                let tile = tiles(&caves, camera, TILES_WITHIN)
+                    .into_iter()
+                    .map(|(cave, k)| Arc::new(cave.tile(k)))
+                    .find(|w| !known.contains(&w.id));
+                if let Some(tile) = tile {
+                    let _ = tell.send(Some(planet.hew(&tile, blows)));
+                    return;
+                }
                 let missing = planet
                     .walls_near(camera.normalize(), MADE_WITHIN)
                     .into_iter()
@@ -125,6 +200,10 @@ impl Cliffs {
             .walls_near(camera.normalize(), within)
             .iter()
             .all(|w| self.standing.contains_key(&w.id))
+            && self.asked_at.is_some()
+            && tiles(&self.caves, camera, TILES_WITHIN)
+                .iter()
+                .all(|(cave, k)| self.standing.contains_key(&cave.tile(*k).id))
             || self.looking.is_none() && self.done_at.is_some_and(|at| at.distance(camera) < 150.0)
     }
 
@@ -155,10 +234,15 @@ impl Cliffs {
                 triangles: Some(&made.triangles),
                 open: None,
             },
+            &made.things.iter().map(instance).collect::<Vec<_>>(),
             &[],
-            &[],
-            false,
+            // (Nothing here is seen from afar.)
+            true,
         );
+        let glows = glowing(&made);
+        if !glows.is_empty() {
+            self.lamps.insert(made.wall.id, glows);
+        }
         if let Some((old, _)) = self.standing.insert(made.wall.id, (slot, Arc::new(made))) {
             renderer.remove_patch(old);
         }
@@ -178,6 +262,15 @@ impl Cliffs {
         self.standing
             .values()
             .map(|(_, made)| &**made)
-            .find(|made| made.wall.holds(pos))
+            .find(|made| made.wall.cave.is_none() && made.wall.holds(pos))
+    }
+
+    /// The cave that a position lies in or over, if there is one.
+    pub fn cave(&self, pos: DVec3) -> Option<&Arc<Cave>> {
+        self.caves.iter().find(|cave| cave.near(pos))
+    }
+
+    pub fn lamps(&self) -> impl Iterator<Item = &SmallLamp> {
+        self.lamps.values().flatten()
     }
 }

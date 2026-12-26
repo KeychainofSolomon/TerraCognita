@@ -3,6 +3,7 @@
 use crate::stats::History;
 use egui::{Color32, RichText, Stroke, pos2, vec2};
 use tc_render::Precision;
+use tc_worldgen::caves::Cause;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorldKind {
@@ -82,6 +83,16 @@ pub struct PanelData<'a> {
     pub world: WorldData,
 }
 
+/// The caves that one can ask to be taken to.
+pub const CAVES: [(&str, Option<Cause>); 6] = [
+    ("the nearest", None),
+    ("limestone", Some(Cause::Water)),
+    ("gypsum", Some(Cause::Below)),
+    ("quartz", Some(Cause::Veins)),
+    ("lava tube", Some(Cause::Lava)),
+    ("frost", Some(Cause::Frost)),
+];
+
 /// Things the panel's controls can change.
 pub struct Controls {
     pub precision: Precision,
@@ -115,6 +126,8 @@ pub struct Controls {
     pub storm_watch: bool,
     /// To a volcano: 0 the nearest, 1 one by a shore, 2 one that is an island.
     pub volcano_watch: Option<u8>,
+    /// To a cave: its row in [`CAVES`].
+    pub cave_watch: Option<u8>,
     /// Go to an eruption while it runs: 0 the soonest, 1 one with a storm
     /// over it.
     pub eruption_watch: Option<u8>,
@@ -266,6 +279,14 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                             for (which, name) in [(0, "nearest"), (1, "by a shore"), (2, "an island")] {
                                 if ui.button(name).clicked() {
                                     c.volcano_watch = Some(which);
+                                }
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Go to a cave:");
+                            for (which, name) in CAVES.iter().enumerate() {
+                                if ui.button(name.0).clicked() {
+                                    c.cave_watch = Some(which as u8);
                                 }
                             }
                         });

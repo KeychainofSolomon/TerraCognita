@@ -13,6 +13,7 @@
 //! The weather, or the sea, works on a rib from both sides, and first where
 //! other cracks cross it. Where it is worn through, there is a hole.
 
+use crate::caves::{Cave, fades};
 use crate::cube::PatchId;
 use crate::hewn::{Block, Stuff, Works};
 use crate::patch::SurfacePoint;
@@ -61,11 +62,33 @@ pub struct Wall {
     pub rib: Option<f64>,
     /// Steps of time that have worked on it.
     pub age: usize,
+    /// If it is no piece of cliff but a tile of a cave: which cave, and
+    /// which of its tiles. The first holds the mouth, and the ground there.
+    pub cave: Option<(Arc<Cave>, usize)>,
 }
 
 /// The pieces found so far; shared by every copy of a world.
 #[derive(Default)]
-pub struct Walls(Mutex<HashMap<PatchId, Option<Arc<Wall>>>>);
+pub struct Walls(
+    Mutex<HashMap<PatchId, Option<Arc<Wall>>>>,
+    Mutex<HashMap<PatchId, Option<Arc<Cave>>>>,
+);
+
+impl Walls {
+    /// The cave of a square, if that has been asked before.
+    pub(crate) fn caves(&self, id: PatchId) -> Option<Option<Arc<Cave>>> {
+        self.1.lock().expect("caves").get(&id).cloned()
+    }
+
+    pub(crate) fn keep_cave(&self, id: PatchId, found: Option<Arc<Cave>>) -> Option<Arc<Cave>> {
+        self.1
+            .lock()
+            .expect("caves")
+            .entry(id)
+            .or_insert(found)
+            .clone()
+    }
+}
 
 /// A piece as time has left it.
 pub struct Hewn {
@@ -76,6 +99,8 @@ pub struct Hewn {
     pub center: DVec3,
     pub points: Vec<SurfacePoint>,
     pub triangles: Vec<u16>,
+    /// What stands and hangs in it, if it is a tile of a cave.
+    pub things: Vec<crate::flora::Plant>,
 }
 
 fn unit(h: u64) -> f64 {
@@ -181,8 +206,22 @@ impl Wall {
 }
 
 impl Planet {
-    /// The pieces that stand within so many metres of a place.
+    /// The pieces that stand within so many metres of a place, and the mouths
+    /// of caves: all that takes the ground's place.
     pub fn walls_near(&self, direction: DVec3, reach: f64) -> Vec<Arc<Wall>> {
+        let mut all = self.cliffs_near(direction, reach);
+        for cave in self.caves_near(direction, reach + 60.0) {
+            let mouth = cave.tile(0);
+            if mouth.middle().normalize().distance(direction) * self.radius < reach + mouth.reach()
+            {
+                all.push(Arc::new(mouth));
+            }
+        }
+        all
+    }
+
+    /// The pieces of cliff alone.
+    pub fn cliffs_near(&self, direction: DVec3, reach: f64) -> Vec<Arc<Wall>> {
         if self.moon_land().is_some() {
             return Vec::new();
         }
@@ -322,6 +361,7 @@ impl Planet {
             shore,
             rib,
             age: 40 + (60.0 * unit(lot.rotate_left(34))) as usize,
+            cave: None,
         })
     }
 
@@ -329,6 +369,9 @@ impl Planet {
     /// `wind` is the one that blows most there, in m/s. Takes a second or
     /// more: not for the thread that draws.
     pub fn hew(&self, wall: &Arc<Wall>, wind: DVec3) -> Hewn {
+        if let Some((cave, tile)) = &wall.cave {
+            return self.hollow(wall, cave, *tile);
+        }
         let [nx, ny, _] = wall.size;
         let cell = wall.cell;
         // The ground and its beds, once for each column.
@@ -479,6 +522,109 @@ impl Planet {
             center,
             points,
             triangles,
+            things: Vec::new(),
+        }
+    }
+
+    /// Fills a tile of a cave with rock and air, and skins it.
+    fn hollow(&self, wall: &Arc<Wall>, cave: &Arc<Cave>, tile: usize) -> Hewn {
+        let [nx, ny, nz] = wall.size;
+        let cell = wall.cell;
+        let mouth = tile == 0;
+        let low = cave.local(wall.corner);
+        let long = DVec3::new(nx as f64, ny as f64, nz as f64) * cell;
+        let air = cave.asks(low, low + long);
+        // Only at the mouth does the ground itself pass through.
+        let ground: Vec<f64> = if mouth {
+            (0..nx * ny)
+                .map(|k| {
+                    let at = wall.at([(k % nx) as f64 + 0.5, (k / nx) as f64 + 0.5, 0.0]);
+                    self.height(crate::cube::unit(at), cell).value - cave.base
+                })
+                .collect()
+        } else {
+            vec![f64::MAX; nx * ny]
+        };
+        let block = Block::new(wall.size, cell, |at| {
+            let p = low + DVec3::from_array(at);
+            let (x, y) = ((at[0] / cell) as usize, (at[1] / cell) as usize);
+            let free = air(p).free;
+            let side = x == 0 || y == 0 || x + 1 == nx || y + 1 == ny;
+            // Closed at its sides, as the pieces of cliff are; but the way
+            // in stays open.
+            let fills = if mouth && side && free < -1.6 {
+                0.0
+            } else {
+                let over = ((ground[y * nx + x] - p.z) / cell).min(9.0);
+                (over.min(-free / cell) + 0.5).clamp(0.0, 1.0)
+            };
+            Stuff {
+                fills,
+                hard: 0.5,
+                weak: 1.0,
+            }
+        });
+        let (center, mut points, mut triangles) = self.skin(wall, &block);
+        if triangles.is_empty() {
+            // All rock, or all air: one speck stands for it, for a tile is
+            // drawn as every other.
+            points = vec![SurfacePoint::speck()];
+            triangles = vec![0, 0, 0];
+        }
+        // One rock for the whole cave, or its shade would change where two
+        // tiles meet.
+        let rock = self.makeup(cave.origin.normalize(), 2.0 * cell);
+        for point in &mut points {
+            let pos = center + Vec3::from(point.offset).as_dvec3();
+            let p = cave.local(pos);
+            let here = air(p);
+            // Which of the two it is that ends here: the ground, or the rock
+            // round the cave.
+            let inside = if mouth {
+                let [x, y, _] = wall.cells(pos);
+                let k = (y as usize).min(ny - 1) * nx + (x as usize).min(nx - 1);
+                // (The closed sides belong to the ground.)
+                let edge = x.min(y).min(nx as f64 - x).min(ny as f64 - y);
+                if edge < 2.0 && here.free < -1.0 {
+                    point.normal = cave.ways[2].as_vec3().to_array();
+                    point.parent_normal = point.normal;
+                    0.0
+                } else {
+                    (((ground[k] - p.z).abs() - here.free.abs()) / 0.9 + 0.4).clamp(0.0, 1.0)
+                }
+            } else {
+                1.0
+            };
+            if inside > 0.5 {
+                point.climate = rock;
+            }
+            let way = if here.way == f64::MAX { 99.0 } else { here.way };
+            let dark = fades(way);
+            let [sees, ..] = point.parent_offset;
+            let gate = 1.0 - inside * (1.0 - libm::exp(-(way - 3.0).max(0.0) / 11.0));
+            // What it is made of, for the drawing: old lava, or ice on stone.
+            point.mud = match cave.cause {
+                crate::caves::Cause::Lava => 0.5,
+                crate::caves::Cause::Frost => 1.0,
+                _ => 0.0,
+            } * inside as f32;
+            // From 1 to 2: how much it is a cave's wall; from there on how
+            // far from the light.
+            point.parent_offset = [
+                sees * gate as f32,
+                (1.0 + inside * (1.0 + 0.99 * dark)) as f32,
+                0.0,
+            ];
+        }
+        crate::scratches::carve(cave, tile, center, &mut points, &mut triangles);
+        let things = crate::hollows::furnish(self, cave, center, &points, tile);
+        Hewn {
+            wall: wall.clone(),
+            block,
+            center,
+            points,
+            triangles,
+            things,
         }
     }
 
@@ -490,7 +636,16 @@ impl Planet {
         // Closed at its sides, as a body: ground seen from afar is coarser
         // than the piece, and where the two miss each other by some metres
         // there must be rock behind, not sky. So a row of air lies around it.
-        let block = &block.padded();
+        // (A tile of a cave brings a row of its neighbours instead.)
+        let tile = wall.cave.as_ref().map(|c| c.1);
+        let padded;
+        let block = if tile.is_some() {
+            block
+        } else {
+            padded = block.padded();
+            &padded
+        };
+        let shift = if tile.is_some() { 0.0 } else { 1.0 };
         let [nx, ny, nz] = block.size;
         let center = wall.middle();
         let full = |x: usize, y: usize, z: usize| f64::from(block.left[block.index([x, y, z])]);
@@ -537,6 +692,8 @@ impl Planet {
             }
             (seen / RAYS as f64).min(1.0)
         };
+        // Deep in a cave all that is asked of it is what rock it is.
+        let lump = if tile.is_some_and(|t| t > 0) { 16 } else { 2 };
         let mut points = Vec::new();
         let mut makings: HashMap<(usize, usize), [f32; 13]> = HashMap::new();
         for z in 0..nz - 1 {
@@ -566,7 +723,7 @@ impl Planet {
                     let c = [x, y, z];
                     // (Counted in the padded block; without its rim in the piece.)
                     let at: [f64; 3] = std::array::from_fn(|d| c[d] as f64 + 0.5 + sum[d] / n);
-                    let own = [at[0] - 1.0, at[1] - 1.0, at[2]];
+                    let own = [at[0] - shift, at[1] - shift, at[2]];
                     // It faces the way the rock grows less.
                     let less: [f64; 3] = std::array::from_fn(|axis| {
                         (0..8usize)
@@ -582,11 +739,11 @@ impl Planet {
                     let normal = (a * less[0] + o * less[1] + u * less[2]).normalize_or(u);
                     let mut pos = wall.at(own);
                     let height = pos.length() - self.radius;
-                    if height < 0.0 {
+                    if height < 0.0 && tile.is_none() {
                         pos *= self.radius / pos.length();
                     }
                     let climate = *makings
-                        .entry((x / 2, y / 2))
+                        .entry((x / lump, y / lump))
                         .or_insert_with(|| self.makeup(crate::cube::unit(pos), 2.0 * wall.cell));
                     number[block.index([x, y, z])] = points.len() as u32;
                     points.push(SurfacePoint {
@@ -626,6 +783,10 @@ impl Planet {
         for z in 0..nz - 1 {
             for y in 0..ny - 1 {
                 for x in 0..nx - 1 {
+                    // Of two tiles that meet, one has the squares between.
+                    if tile.is_some() && (z == 0 || tile != Some(0) && (x == 0 || y == 0)) {
+                        continue;
+                    }
                     let here = full(x, y, z) > 0.5;
                     let at = |x: usize, y: usize, z: usize| number[block.index([x, y, z])];
                     if y > 0 && z > 0 && here != (full(x + 1, y, z) > 0.5) {

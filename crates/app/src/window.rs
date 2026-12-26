@@ -484,6 +484,7 @@ impl State {
                 asked: Default::default(),
                 storm_watch: false,
                 volcano_watch: None,
+                cave_watch: None,
                 eruption_watch: None,
                 travel: None,
                 // The soft look is the main one.
@@ -1017,6 +1018,7 @@ impl State {
             && (self.controls.new_seed.is_some()
                 || self.controls.storm_watch
                 || self.controls.volcano_watch.is_some()
+                || self.controls.cave_watch.is_some()
                 || self.controls.eruption_watch.is_some()
                 || self.controls.sun_eclipse
                 || self.controls.moon_eclipse)
@@ -1081,6 +1083,20 @@ impl State {
                     }
                 }
                 None => "This world has no eruption to come on land".into(),
+            };
+        }
+        if let Some(which) = self.controls.cave_watch.take() {
+            let cause = crate::panel::CAVES[usize::from(which)].1;
+            let found =
+                self.planet
+                    .cave_watch(self.camera.pos, cause, 0, crate::planet::InCave::Mouth);
+            self.controls.note = match found {
+                Some((camera, note)) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    note
+                }
+                None => "This world has no such cave".into(),
             };
         }
         if let Some(which) = self.controls.volcano_watch.take() {
