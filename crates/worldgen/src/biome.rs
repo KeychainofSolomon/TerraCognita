@@ -102,6 +102,47 @@ pub struct Climate {
     pub crystal: f32,
 }
 
+impl Climate {
+    /// How well plants grow, from 0 to 1: by rain and warmth; none in frost.
+    pub fn growth(&self) -> f64 {
+        f64::from(self.rain) * (f64::from(self.warmth) / 15.0).clamp(0.0, 1.0)
+    }
+
+    /// The same place with a river or lake by it: `over` is how many metres
+    /// its water stands over this ground, below nought how far the ground
+    /// stands out of it. How high ground lies over the nearest water tells
+    /// how wet it is better than anything else (Nobre and others, 2011). So
+    /// a river through a desert has green banks, and what lies hardly over
+    /// the water is marsh.
+    pub fn beside_water(mut self, over: f32) -> Self {
+        let near = |from: f32, to: f32| {
+            let t = ((over + from) / (from - to)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let (green, marsh) = (near(11.0, 1.5), near(1.5, 0.6));
+        self.rain += (0.52 - self.rain).max(0.0) * 0.8 * green;
+        self.rain += (0.66 - self.rain).max(0.0) * marsh;
+        self.pocket += (0.72 - self.pocket).max(0.0) * marsh;
+        self
+    }
+}
+
+/// The numbers that a point of a mesh carries (`Planet::makeup`), with
+/// water beside it.
+pub(crate) fn makeup_beside_water(mut made: [f32; 13], over: f32) -> [f32; 13] {
+    let wet = Climate {
+        warmth: made[0],
+        rain: made[1],
+        strange: made[2],
+        crystal: made[3],
+        pocket: made[4],
+        kind: made[5],
+    }
+    .beside_water(over);
+    (made[1], made[4]) = (wet.rain, wet.pocket);
+    made
+}
+
 fn fract(v: Vec3) -> Vec3 {
     v - v.floor()
 }

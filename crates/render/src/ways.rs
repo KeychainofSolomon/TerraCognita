@@ -44,9 +44,19 @@ pub const WAYS: [(&str, Way); 6] = [
 ];
 
 impl Way {
-    /// How the program draws.
-    pub const fn usual() -> Self {
-        WAYS[0].1
+    /// How the program draws on a given graphics system: the fastest way
+    /// that the benchmark has found there. None is guarded, since every loop
+    /// of these shaders counts up to a fixed end.
+    ///
+    /// Measured on a Radeon RX 9060 XT (CHANGELOG, 25 December 2026): on
+    /// Direct3D 12 the written-out sums draw the ground in 6.7 ms where the
+    /// guarded loops take 15.5; on Vulkan the loops without a guard take 6.3
+    /// against 7.5. One card only: to be measured on others.
+    pub const fn usual_on(system: wgpu::Backend) -> Self {
+        match system {
+            wgpu::Backend::Dx12 => way(true, true, false),
+            _ => way(true, false, false),
+        }
     }
 
     /// `planet.wgsl` in this way of drawing.

@@ -42,6 +42,13 @@ pub struct Graphics {
     pub backend: Backend,
     pub vsync: bool,
     pub max_fps: u32,
+    /// Leaves out ornaments while the card cannot keep the pace (`ease.rs`).
+    #[serde(default = "yes")]
+    pub ease: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

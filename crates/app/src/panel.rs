@@ -3,6 +3,7 @@
 use crate::stats::History;
 use egui::{Color32, RichText, Stroke, pos2, vec2};
 use tc_render::Precision;
+use tc_worldgen::caves::Cause;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorldKind {
@@ -23,6 +24,8 @@ pub enum WorldData {
         waves: f64,
         biome: String,
         weather: String,
+        /// How firmly the ground below holds.
+        ground: String,
         sky: Box<SkyData>,
     },
     Test {
@@ -80,6 +83,16 @@ pub struct PanelData<'a> {
     pub world: WorldData,
 }
 
+/// The caves that one can ask to be taken to.
+pub const CAVES: [(&str, Option<Cause>); 6] = [
+    ("the nearest", None),
+    ("limestone", Some(Cause::Water)),
+    ("gypsum", Some(Cause::Below)),
+    ("quartz", Some(Cause::Veins)),
+    ("lava tube", Some(Cause::Lava)),
+    ("frost", Some(Cause::Frost)),
+];
+
 /// Things the panel's controls can change.
 pub struct Controls {
     pub precision: Precision,
@@ -101,10 +114,23 @@ pub struct Controls {
     pub first_morning: bool,
     pub sun_eclipse: bool,
     pub moon_eclipse: bool,
+    /// Bring a rock of the belt down near by.
+    pub fall: bool,
+    /// Asked the way to the gate; asked again, be taken there.
+    pub gate: bool,
+    /// The way has been told since the watcher was last taken anywhere.
+    pub gate_told: bool,
     pub telescope: bool,
     /// The weather asked for around the camera.
     pub asked: tc_render::Asked,
     pub storm_watch: bool,
+    /// To a volcano: 0 the nearest, 1 one by a shore, 2 one that is an island.
+    pub volcano_watch: Option<u8>,
+    /// To a cave: its row in [`CAVES`].
+    pub cave_watch: Option<u8>,
+    /// Go to an eruption while it runs: 0 the soonest, 1 one with a storm
+    /// over it.
+    pub eruption_watch: Option<u8>,
     /// Where to go: to a moon by its number, or, with none, to the planet.
     pub travel: Option<Option<usize>>,
     /// Which art direction for colour and light.
@@ -192,6 +218,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     waves,
                     ref biome,
                     ref weather,
+                    ref ground,
                     ref sky,
                 } => {
                     planet_controls(ui, c, seed);
@@ -229,6 +256,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ));
                     ui.label(format!("Below: {biome}"));
                     ui.label(weather);
+                    if !ground.is_empty() {
+                        ui.label(ground);
+                    }
                     ui.horizontal(|ui| {
                         let name = tc_render::Asked::ALL
                             .iter()
@@ -244,6 +274,30 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         if ui.button("Go to the nearest storm").clicked() {
                             c.storm_watch = true;
                         }
+                        ui.horizontal(|ui| {
+                            ui.label("Go to a volcano:");
+                            for (which, name) in [(0, "nearest"), (1, "by a shore"), (2, "an island")] {
+                                if ui.button(name).clicked() {
+                                    c.volcano_watch = Some(which);
+                                }
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Go to a cave:");
+                            for (which, name) in CAVES.iter().enumerate() {
+                                if ui.button(name.0).clicked() {
+                                    c.cave_watch = Some(which as u8);
+                                }
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Go to an eruption:");
+                            for (which, name) in [(0, "the soonest"), (1, "one in a storm")] {
+                                if ui.button(name).clicked() {
+                                    c.eruption_watch = Some(which);
+                                }
+                            }
+                        });
                     });
                     ui.label(match spacing {
                         Some(s) => format!("Ground below: a point every {}", distance(s)),
@@ -351,6 +405,12 @@ fn sky_controls(ui: &mut egui::Ui, c: &mut Controls, sky: &SkyData) {
         }
         if ui.button("First morning").clicked() {
             c.first_morning = true;
+        }
+        if ui.button("A rock falls").clicked() {
+            c.fall = true;
+        }
+        if ui.button("Find the gate").clicked() {
+            c.gate = true;
         }
     });
     if !c.note.is_empty() {

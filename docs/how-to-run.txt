@@ -20,6 +20,12 @@ CONTROLS
                             7 a night with the moon high
   Z                         telescope; the mouse wheel then brings things closer
   H                         one hour later
+  M                         a rock of the belt falls: it strikes 40 km east of
+                            you within a minute and digs a crater. Its flight
+                            is not drawn yet; go and look at the ground
+  B                         the way to this world's gate; pressed again, you are
+                            taken to it. Its mouth is not drawn yet: a level
+                            round floor marks the place
   L                         next look: eight art directions for colour and light
   K                         small picture: five styles in turn, then off. The
                             program starts with the first, "Soft, 2005"
@@ -71,6 +77,9 @@ FILES CREATED NEXT TO THE PROGRAM
   terracognita.toml         settings; open with Notepad
   terracognita.log          what happened, including errors
   benchmark-results.txt     after running the benchmark
+  lava-benchmark.txt        after running "Lava benchmark.bat", which measures
+                            what lava costs to draw and to reckon on this
+                            machine (some minutes)
 
 The ground's pattern is made of squares. How many fit into the height of the
 picture is set by "squares" under [ground] in terracognita.toml: fewer gives

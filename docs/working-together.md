@@ -12,7 +12,7 @@ Rewritten on 24 December 2026. The page before it described two lines and said t
 | **Astronomical** | The sky and what comes down from it: the sun and its history, the moons (their numbers, their looks, and their ground to walk on), tides, the length of the day, what fell. The light of the world: sky, air, brightness, the soft look. The weather that is seen and felt: clouds, rain, snow, lightning | `astronomy` | `docs/astronomy.md` |
 | **Lighting** | Shadows, sunbeams, mist, the mood of the Gloaming look, bark | `lighting`, joined with main's state in `lighting-joined` | `docs/lighting-handover.md` |
 | **Ocean** | Life in the sea; the first lifeform and first act from which all life on this world descends; one framework for the surfaces of living things | `ocean` | `docs/research/sea.md`, `docs/patterns.md`; notes with the plant line in `docs/life.md` |
-| **Volcanism** (since 24 December 2026) | Step 2b of `docs/geology.md`, taken over from the planetary line while that line works on plants and the strand: arcs where a plate dives, cones in place of smooth domes, plateaus of lava, volcanoes along rifts; the two great falls as craters, before rivers | `volcanism` | `docs/geology.md`, under step 2b |
+| **Volcanism** (since 24 December 2026) | Step 2b of `docs/geology.md`, taken over from the planetary line while that line works on plants and the strand: arcs where a plate dives, cones in place of smooth domes, plateaus of lava, volcanoes along rifts; the two great falls as craters, before rivers | `volcanism`. It is the window of the astronomical line that has taken it up | `docs/geology.md`, under step 2b; `docs/research/volcanism.md` |
 
 The wind map and the weather's belts (`crates/worldgen/src/weather.rs`) were built by the planetary line and are now read and carried on by the astronomical line.
 
@@ -231,6 +231,25 @@ The owner asked the planetary line for research that was meant for you: "send th
 
 **The state of the join.** `main` is at 0.38.0 and holds the lighting and astronomical lines since 0.37.0. Your branch is not joined: a join was made and built on 25 December, then set aside at the owner's word before it was tested, because lava that flows was not there yet. When last tried it clashed only in `CHANGELOG.md` and this file. Since then `main` has changed `falling.wgsl` below the line "Lightning" and two lines of `render/src/planet.rs` (0.38.0), and `clouds.wgsl` and the lift of clouds (0.36.0); both are described above. Take `main` in before you go on.
 
+## For every line: a line for what falls from the sky (25 December 2026, on the branch `falls`)
+
+The owner gave a further window one task: meteors, asteroids, comets, and what they do to the ground. Its plan, what is built and what was not checked: `docs/falls.md`. Its research: `docs/research/what-falls.md`.
+
+| | |
+|---|---|
+| **Covers** | Every body that falls on the world or a moon; the belt's great rocks as things with numbers; their bodies; the rules of a fall; craters |
+| **Branch** | `falls`. It holds the branch `volcanism` as that stood at noon on 25 December, at the owner's word ("join it with volcanism"), and so `main` 0.40.0. Nothing was pushed to `volcanism` |
+| **Its files** | `crates/worldgen/src/`: `falls.rs` and `falls/`, `rubble.rs` and `rubble/`, `almanac.rs` |
+| **Touched in others' files** | `terrain.rs` (volcanism's): craters added to the ground, to `heat` and to `young_rock`; new `strike` and `fallen`. `gravity.rs`: two rules. `seed.rs`: `Falls = 16`. `app`: `main.rs` (two options), `planet.rs`, `window.rs`, `panel.rs` (the key M and a button). Each is listed in `docs/falls.md` |
+
+**What it offers the other lines:**
+
+- **The almanac.** `terracognita --almanac` writes every number of the sky as the engine has it: for a person (`almanac.txt`) and for a tool (`almanac.data`, `key = value`). Read your numbers from it and do not type them in.
+- **`Planet::strike(fall, sky)`**: a body falls on a world, and its crater is on the ground from then on. `Planet::fallen()` is the list.
+- **`Rubble`**: the belt's 498 great rocks, each with a number, a place at any moment, and a body when one is asked for.
+
+**Asked of the other lines:** in `docs/falls.md`, "Asked of the other lines". The three things found about this world's sky that are the astronomical line's to settle stand there first.
+
 ## For every line: gravity is one system (25 December 2026, 0.39.0)
 
 The owner: "gravity should be UNIVERSAL planetside", "it should not NEED wiring", "perfectly congruent"; and the same for a moon that is stood on, with its own pull.
@@ -271,3 +290,124 @@ Both are made, in `main` as 0.40.0 (the owner: "and yes, start on it now"): a `S
 
 One fault of the planetary line to know of: 0.39.0 passed its tests here and failed the automatic build, on a lint (needless brackets in the tests of `strand.rs`). The ocean line mended it in its join. The build runs `cargo clippy --locked --all-targets -- -D warnings`; that is now run here before every push.
 
+## A suggestion for the volcanism line, at the owner's word: the lesser vents (25 December 2026)
+
+The owner, on being told that the column leaves each volcano by one vent in its crater: "dont a lot of volcanos have smaller vents too which are less obvious?", and then: "put it in as a sugestion in the branch".
+
+Yes, most have. What follows is from general knowledge and was not looked up: to be checked before it is built.
+
+| What | What it is | Where on the mountain | What it would show |
+|---|---|---|---|
+| **Steam holes** (fumaroles) | Cracks and holes that leak steam and gas without erupting. The commonest and the least seen; a volcano may have dozens | On the crater's walls and floor, on the flanks, and beyond the cone's foot along its cracks | Thin wisps of white steam, more in cold and damp air; yellow and white crusts round them; bare, bleached ground |
+| **Side vents and small cones** | Lava or cinders breaking out part-way down the flank | On lines running down from the top, often many on one mountain | Small cinder cones and short flows on the slope, each of its own age |
+| **Cracks that erupt** (fissures) | A long crack that opens and throws a curtain of fire, then closes to a row of small cones | Down the flanks and out over the lowland | A line of spatter walls and cones; flows from along it |
+| **Hot ground** | Heat reaching the surface with no opening: boiling mud, hot springs, steaming soil | Low on the flanks and around the foot, where water meets the heat | Pools, steam off wet ground, no plants or other plants than round about |
+
+**What decides the sort.** The owner: "same for flank vents and small side-cones. there should be permutations which should play a factor in what sort it'll be. environmental, etc". So no table of kinds to pick from: each lesser vent is what its place and its volcano make it. The causes, each already a number in the engine or owed by one of its lines (from general knowledge, to be checked):
+
+| Cause | What it decides | Where the number is |
+|---|---|---|
+| **The melt** (how stiff, how gassy) | Runny and poor in gas: a low spatter wall, a small shield, a long flow. Runny and gassy: a cinder cone. Stiff: a dome or a short thick tongue on the flank, and blasts | The volcano's melt (tier 1 of the branch) |
+| **Water met on the way up** | Dry: cinders. Wet ground or a shallow lake or sea: explosions, a low wide ring of ash, or a crater blasted below the ground with a lake in it. Deep water: pillows, no cone above. Under ice: a flat-topped steep-sided hill | Ground water, lakes, sea level, ice: the planetary line's |
+| **How high the mountain stands** | The higher, the harder it is for melt to reach the top, and the more often it breaks out of the side instead; so old tall volcanoes wear many side cones and young low ones few | The cone's height against the melt's weight; the world's pull is in this (`docs/gravity.md`) |
+| **The pull of the ground** | Whether the crust is being stretched, and along what line: side vents and cracks lie in rows along it, not scattered | The plates' motion at the volcano |
+| **The slope** | On a steep flank a vent's cone is lopsided and its lava runs off as a narrow tongue; on level ground it is round and the lava spreads | The ground's slope there |
+| **How much comes out, and for how long** | A few days: a spatter wall or a small cone. Months: a cone of some hundred metres with flows. One vent seldom erupts twice | The eruption's own numbers |
+| **Wind while it builds** | Cinders fall downwind: the cone is higher on that side and its crater open to the other | The weather's wind |
+| **Rain, cold and damp** | Whether steam holes show at all (they plume in cold damp air and are unseen in warm dry air); whether there are hot springs and mud (wet) or dry bleached ground (arid); towers of ice round steam holes where it freezes | The weather and the climate |
+| **Age** | A fresh cone is black and bare; an old one is rounded, gullied, overgrown, at last a low mound | The sheet's date, and loose cover growing on it (`docs/research/fire-made-ground.md`, section 7) |
+| **The world's pull** | How far cinders are thrown: on a light world wider, lower cones round each vent | `planet.pull()` |
+
+Taken together these give the permutations without naming them: a cinder cone with a lopsided rim on a windy steep flank; a row of spatter walls along a crack in a stretching lowland; a ring of ash where a side vent opened in a marsh; a flat-topped hill where one opened under ice.
+
+How it stands in the branch, as its own notes say: one vent to a volcano is drawn; an eruption from the side or from a crack is known as a number and still shown at the top; steam holes and hot ground are not there.
+
+Why it is worth having: up close these are most of what tells that a mountain is alive, between eruptions and far more often than an eruption. They bear on other lines too: warm ground and its gases change what grows there (planetary); steam holes smoke by the weather's damp and cold (astronomical).
+
+Not for the lightning: only a vent that throws much ash fast makes any (`docs/research/volcanic-lightning.md`), so a steam hole never does, and an erupting side vent does as the main one does.
+
+### For the volcanism line: the plume is part of the sky now, and one thing owed to gravity
+
+Made on `volcanism` at the owner's word, 25 December 2026 (CHANGELOG, "A plume that is part of the sky").
+
+- **The plume's parts are told once**, in `plume_parts` in `falling.wgsl`. Whoever changes where the cap, the tongue or the trail lie changes it there, and the drawing, the shadow (`smoke_shade`) and the ash over the clouds (`ash_above`) follow. A new part needs a line in `smoke` and one in `smoke_between`.
+- **Clouds go with the wind** (`PlanetWorld::drift_clouds`, the row `drifts`). Nothing else should move cloud by a pace of its own.
+- **Owed:** `Mount::column` gives a column's height by the rule measured on Earth and does not take the world's pull. On a lighter world a column stands higher. Reckoned, not read: the height goes with the pull to the power of minus a half, if the air's layering goes with the pull as `cools` has it. It should be read up before it is built, and then ask `gravity.rs`.
+- **Not done, and named in the research page:** less rain under a plume; rain of ash by the volcano.
+
+### For every line: what falls has a ledger
+
+Made on `volcanism` at the owner's word, 25 December 2026: "nothing just 'goes' nowhere" (CHANGELOG, "What becomes of what falls"; game plan, 11.3b).
+
+- **Some cliffs have an inside** (`walls.rs`, `hewn.rs`; in the running world `app/src/cliffs.rs`). `Planet::height` still gives the plain ground there, as before; so whoever sets something down on a steep place asks `Planet::walls_near(...).holds(pos)` first and keeps off. In the running world `PlanetWorld::place` tells the floor under one's feet and whether rock bars the way (`Place::wall`). A block of rock can be worn by itself with `hewn::Block`, for lava's crusts or a ruin's walls too.
+- **Light on ground** (`planet.wgsl`, `fs_ground`): `sees` says how much sky a place sees, `BOUNCE` how much light comes back from the ground around. A mesh that is no square of ground brings its own `sees` in the parent's place (`SurfacePoint::parent_offset`), and throws its shadow by `rock_shadows`.
+- `crates/worldgen/src/steady.rs` tells whether ground holds: `cover` (soil, snow, ash on a slope), `wall`, `lip`, `standing` (a slab, a balanced stone, **a pillar or a ruin's wall too**), and `at` for a whole place. Ask it rather than writing another. Quakes go in as `shaken` of `standing`, in m/s2; whoever builds quakes gives that number. It only tells; nothing falls yet.
+- `crates/worldgen/src/lingers.rs` holds, for each kind of stuff the weather lays down, what takes it away, how fast, and where it goes. Its shares sum to one, and a test holds that. Ash is the first.
+- **Whoever makes something that falls or lies** (snow, wet, dust, soot, salt, silt) gives it a ledger there, and does not let it end by a timetable or with its cause.
+- **For the volcanism line:** `Ash::layer` is what the ground has taken in of past ash at a place. It is the first of the layers the geology is to read, and nothing reads it yet. The drawn plume still ends with the eruption, while ash goes on settling for a day: the two should agree. A blast's wave that sweeps ash and cloud outward waits on a rule for the wave, which is yours.
+
+### For every line: there is rock now
+
+Made on `volcanism` by the planetary line, 25 December 2026 (CHANGELOG, "Rock: the layers under the land").
+
+- `crates/worldgen/src/rock.rs` answers, for any point, which layer of rock is there: its kind, hardness, colour and how far apart its upright cracks are. `Planet::beds(direction).at(height)` asks it. The drawing has the same pile (`rock_layer` in planet.wgsl), and a test holds the two together: **change a number in one and the test names the other**.
+- **Whoever needs to know what the ground is made of** (soil, what a river cuts, what a slide leaves, what a plant roots in, what a fall digs up) asks there, and brings no rock of its own.
+- **For the volcanism line:** your `strata` stand-in is replaced by it, under the same name. A volcano's own rock still lies over it, as before. A ground point is now 36 bytes; `GroundPoint::climate` has 13 numbers, the last three how the rock lies.
+- **Next:** the land's height shaped by the layers' hardness (cliff over fallen slope). It changes every height in the world, and with them the checksums.
+
+### For every line: rock shapes the land now
+
+25 December 2026 (CHANGELOG, "Rock that shapes the land"). Every height in broken country and belts is new, and the checksum. Lava, rivers and plants that were looked at in one place may find a cliff there. `Planet::beds` asks for the spacing of the points that will show it. Whoever needs the ground's direction takes it from `Planet::height`'s slope as before: on steps of rock it is measured, which costs two more heights there.
+
+## For an erosion line, from the planetary line (25 December 2026)
+
+**Taken up by the astronomical line on 26 December 2026** (`volcanism`, not a
+branch of its own): rivers, lakes, creeks and falls, cut before the rock
+layers as asked below. For others: `Planet::ground_and_water` gives the
+ground and any fresh water there; `Planet::height` is with rivers cut in;
+`Planet::unwatered` is the land before them. `biome::Climate::beside_water`
+is how wet a place is beside water: use it where you ask what grows.
+In `flora.rs` it added, at the end of each list: `Stand::Cliff`,
+`Stand::Stone`, `Build::Drape`, `Build::Stone` and six rows of `KINDS`. They
+are placed by `crags.rs` and `fresh.rs`, never by `flora::stand`.
+
+**Wind and sand, by the same line, 26 December 2026** (`sands.rs`,
+`docs/research/sand.md`). `Planet::ground_water_and_sand` gives the ground,
+fresh water and how much of the ground is blown sand: 1 for all sand, -1 for
+stones that the wind has left. `Planet::height` is with the dunes on. A point
+of ground is now 52 bytes and carries that number as `blown`. **Whoever sets
+something down that lasts** (a building, a gate) asks for it and keeps out of
+deep sand, or lets the sand lie against it.
+
+**Caves, by the same line, 26 December 2026** (`caves.rs`, `hollows.rs`,
+`scratches.rs`, `docs/research/caves.md`). They use the cliffs' skin and the
+cliffs' thread: `Wall` has a field `cave`, `Hewn` has `things`, and
+`walls_near` also gives the mouths of caves (`cliffs_near` gives cliffs
+alone). `Planet::caves_near` tells whoever builds or digs what is hollow
+below. In `flora.rs`, at the ends of the lists: `Stand::Drip`, `Stand::Hang`,
+`Build::Drip` and four rows. A plant's rain now carries its darkness in whole
+eighths (`hollows::dim`). `PlanetWorld::darkness` says how dark it is round
+someone.
+
+The owner asked whether another window should take erosion up while the planetary line builds overhangs, arches and the walls they stand in. Yes: it is step 3 of the geology in `docs/game-plan.md`, and nothing else has it.
+
+**Start from `volcanism`, on a new branch `erosion`.** `main` has no rock, no cliffs and no rule for whether ground holds. Read first: `docs/geology.md`, `docs/research/landforms-and-deep-time.md`, `docs/research/ground-that-slides.md`, the head of `rock.rs`, `steady.rs` and `lingers.rs`.
+
+**What is yours: what running water, ice and time do to the land as a whole, and where the stuff goes.**
+
+1. Where water gathers and runs over the whole world, and how much: from the climate's rain and the land's fall.
+2. Valleys cut by it, deeper in soft rock than in hard (`Planet::beds`), by the world's own pull (`gravity::Pull`).
+3. What was cut out is laid down again: fans, plains, deltas, sandbanks. Nothing just goes.
+4. Then rivers and lakes as bodies of water; salt, fresh and brackish.
+
+**What stays with the planetary line: the shape of single walls.** `rock.rs` (layers, cliffs), `steady.rs` (whether it holds), overhangs, arches, pillars, loose stones; notches cut by waves at the foot of a cliff.
+
+**Where the two meet, so that neither breaks the other:**
+
+- Bring the valleys as **one file of your own** with one function that gives metres to add at a place, with its slope (`Field`), and says how much water runs there. It is called in **one line** of `Planet::worn_land`, for `lie` and `height` alike, **before** the layers of rock are asked. Then cliffs form on your valley walls by themselves, and overhangs on those, with nothing more to do.
+- Work it out once for the world on a coarse map, as the plates are, and add the fine part on the spot. Ground must keep up with a moving car.
+- Bends no sharper than the points of ground can hold: a crease within one square of the mesh shows as a row of teeth.
+- Please leave `worn` and `cut_back` in `rock.rs` as they are, and say here if they need something else.
+- Every height in the world changes with this, and the stored checksum in `crates/worldgen/tests/world.rs`. So join it into `volcanism` in one go, not piece by piece, and say so here.
+
+Useful to ask of: `steady::cover` for whether a valley's side holds; `lingers::soaked` for water in the soil; `steady::stands_in` for how it seeps away.

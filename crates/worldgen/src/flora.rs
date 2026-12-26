@@ -50,6 +50,21 @@ pub enum Stand {
     Marsh,
     /// What lives on the sea floor. See `sea/dwellers.rs`.
     Sea,
+    /// What hangs down cliffs. See `crags.rs`.
+    Cliff,
+    /// No plants: crystals, each sort on its own mineral ground.
+    Gypsum,
+    Quartz,
+    Frost,
+    Glade,
+    Glass,
+    /// No plant: loose stone, by its colour. Drawn as plants are, because
+    /// moss and snow take to both. See `fresh.rs`.
+    Stone,
+    /// No plants: what dripping water leaves in caves, on the floor and at
+    /// the roof; first of lime, then of ice. See `hollows.rs`.
+    Drip,
+    Hang,
 }
 
 /// The storey a kind belongs to. The big decide for the small.
@@ -99,6 +114,21 @@ pub enum Build {
     Log,
     /// Canes from one foot, with leaves towards their tops: bamboo.
     Cane,
+    /// Strands that hang from where it is rooted, down a wall. Its measure
+    /// is its length.
+    Drape,
+    /// A block of rock, partly in the ground.
+    Stone,
+    /// Crystals from one foot, as many as it has stems. `slender`: how many
+    /// times as high as wide each is; `bend`: how far the outer ones lean, in
+    /// radians. Its crown is: how far apart their feet are, in its own
+    /// heights; how flat each is, from 1 for six equal sides to a thin
+    /// blade; and how sharply it runs out, from 0 for a crystal's blunt
+    /// roof to 1 for a needle.
+    Crystal,
+    /// Stone that water has built up drop by drop, layer on layer. Its crown
+    /// is: how thick its foot is, in its own heights; and 1 if it hangs.
+    Drip,
 }
 
 /// The form of a fungus.
@@ -366,6 +396,20 @@ const HERB: Kind = Kind {
     reach: 0.2,
     skin: Bark::NONE,
     ..TREE
+};
+const CRYSTAL: Kind = Kind {
+    build: Build::Crystal,
+    skin: Bark::NONE,
+    ..TREE
+};
+const STONE: Kind = Kind {
+    on: Stand::Stone,
+    storey: Storey::Brush,
+    build: Build::Stone,
+    bare: true,
+    tallest: 4.0,
+    reach: 0.6,
+    ..HERB
 };
 const GRASS: Kind = Kind {
     crown: (0.7, 0.0, 1.0),
@@ -1332,6 +1376,279 @@ pub const KINDS: &[Kind] = &[
         bark: [0.10, 0.07, 0.055],
         skin: Bark::of(Skin::Fibrous, 1.30, 4.0, 0.85),
         ..TREE
+    },
+    // ---- Climbers that hang down cliffs (placed by `crags.rs`).
+    // ---- No plants: crystals that stand on mineral ground.
+    Kind {
+        name: "gypsum blades",
+        on: Stand::Gypsum,
+        bark: [0.205, 0.175, 0.125],
+        storey: Storey::Canopy,
+        common: 1.0,
+        tallest: 2.6,
+        stems: 7,
+        crown: (0.42, 0.26, 0.0),
+        slender: 4.0,
+        bend: 0.55,
+        foliage: [1.0, 1.0, 1.0],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "gypsum sheaf",
+        on: Stand::Gypsum,
+        bark: [0.205, 0.175, 0.125],
+        storey: Storey::Under,
+        common: 1.0,
+        tallest: 1.1,
+        stems: 9,
+        crown: (0.75, 0.22, 0.0),
+        slender: 3.0,
+        bend: 0.95,
+        foliage: [1.08, 1.0, 0.86],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "gypsum beams",
+        on: Stand::Gypsum,
+        bark: [0.205, 0.175, 0.125],
+        storey: Storey::Giant,
+        common: 1.0,
+        tallest: 11.0,
+        stems: 5,
+        crown: (0.30, 0.45, 0.0),
+        slender: 9.0,
+        bend: 0.62,
+        foliage: [1.05, 1.02, 0.95],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "quartz cluster",
+        on: Stand::Quartz,
+        bark: [0.120, 0.116, 0.112],
+        storey: Storey::Canopy,
+        common: 1.0,
+        tallest: 2.4,
+        stems: 8,
+        crown: (0.34, 1.0, 0.0),
+        slender: 4.5,
+        bend: 0.42,
+        foliage: [1.0, 1.0, 1.0],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "smoky quartz",
+        on: Stand::Quartz,
+        bark: [0.120, 0.116, 0.112],
+        storey: Storey::Canopy,
+        common: 0.35,
+        tallest: 1.8,
+        stems: 5,
+        crown: (0.30, 1.0, 0.0),
+        slender: 3.4,
+        bend: 0.36,
+        foliage: [0.42, 0.36, 0.33],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "amethyst",
+        on: Stand::Quartz,
+        bark: [0.120, 0.116, 0.112],
+        storey: Storey::Under,
+        common: 1.0,
+        tallest: 0.9,
+        stems: 10,
+        crown: (0.75, 1.0, 0.0),
+        slender: 2.6,
+        bend: 0.55,
+        foliage: [0.62, 0.42, 0.95],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "quartz spire",
+        on: Stand::Quartz,
+        bark: [0.120, 0.116, 0.112],
+        storey: Storey::Giant,
+        common: 1.0,
+        tallest: 14.0,
+        stems: 6,
+        crown: (0.20, 1.0, 0.0),
+        slender: 6.5,
+        bend: 0.22,
+        foliage: [0.96, 1.0, 1.04],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "ice needles",
+        on: Stand::Frost,
+        bark: [0.150, 0.160, 0.170],
+        storey: Storey::Canopy,
+        common: 1.0,
+        tallest: 1.5,
+        stems: 12,
+        crown: (0.40, 1.0, 1.0),
+        slender: 15.0,
+        bend: 0.42,
+        foliage: [1.6, 1.7, 1.75],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "ice blade",
+        on: Stand::Frost,
+        bark: [0.150, 0.160, 0.170],
+        storey: Storey::Giant,
+        common: 1.0,
+        tallest: 5.0,
+        stems: 6,
+        crown: (0.34, 0.20, 1.0),
+        slender: 5.0,
+        bend: 0.16,
+        foliage: [1.6, 1.75, 1.85],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "glade crystal",
+        on: Stand::Glade,
+        bark: [0.085, 0.092, 0.080],
+        storey: Storey::Canopy,
+        common: 1.0,
+        tallest: 2.2,
+        stems: 6,
+        crown: (0.32, 1.0, 0.0),
+        slender: 4.2,
+        bend: 0.4,
+        foliage: [1.0, 1.0, 1.0],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "great glade crystal",
+        on: Stand::Glade,
+        bark: [0.085, 0.092, 0.080],
+        storey: Storey::Canopy,
+        common: 0.18,
+        tallest: 5.5,
+        stems: 4,
+        crown: (0.20, 1.0, 0.0),
+        slender: 5.5,
+        bend: 0.25,
+        foliage: [0.8, 1.05, 1.0],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "glass shards",
+        on: Stand::Glass,
+        bark: [0.046, 0.044, 0.048],
+        storey: Storey::Canopy,
+        common: 1.0,
+        tallest: 2.2,
+        stems: 5,
+        crown: (0.36, 0.34, 1.0),
+        slender: 4.5,
+        bend: 0.6,
+        foliage: [0.75, 0.75, 0.8],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "glass fang",
+        on: Stand::Glass,
+        bark: [0.046, 0.044, 0.048],
+        storey: Storey::Giant,
+        common: 1.0,
+        tallest: 8.0,
+        stems: 3,
+        crown: (0.16, 0.42, 1.0),
+        slender: 5.0,
+        bend: 0.24,
+        foliage: [0.6, 0.62, 0.7],
+        ..CRYSTAL
+    },
+    // ---- Loose stone, by its colour (placed by `fresh.rs`).
+    Kind {
+        name: "pale stone",
+        bark: [0.235, 0.205, 0.165],
+        ..STONE
+    },
+    Kind {
+        name: "grey stone",
+        bark: [0.135, 0.135, 0.130],
+        ..STONE
+    },
+    Kind {
+        name: "dark stone",
+        bark: [0.055, 0.053, 0.052],
+        ..STONE
+    },
+    Kind {
+        name: "red stone",
+        bark: [0.190, 0.090, 0.055],
+        ..STONE
+    },
+    Kind {
+        name: "hanging ivy",
+        on: Stand::Cliff,
+        storey: Storey::Brush,
+        build: Build::Drape,
+        warmth: [2.0, 7.0, 19.0, 24.0],
+        rain: [0.42, 0.58, 998.0, 999.0],
+        common: 0.5,
+        tallest: 5.0,
+        crown: (0.30, 0.0, 0.0),
+        leaf: Picture::Vine,
+        foliage: [0.55, 0.78, 0.55],
+        climbs: true,
+        reach: 0.5,
+        ..HERB
+    },
+    Kind {
+        name: "curtain vine",
+        on: Stand::Cliff,
+        storey: Storey::Brush,
+        build: Build::Drape,
+        warmth: [15.0, 20.0, 998.0, 999.0],
+        rain: [0.45, 0.62, 998.0, 999.0],
+        common: 0.6,
+        tallest: 9.0,
+        crown: (0.20, 0.0, 0.0),
+        leaf: Picture::Hanging,
+        foliage: [0.75, 1.0, 0.55],
+        climbs: true,
+        reach: 0.6,
+        ..HERB
+    },
+    Kind {
+        name: "dripstone",
+        on: Stand::Drip,
+        build: Build::Drip,
+        tallest: 2.2,
+        crown: (0.17, 0.0, 0.0),
+        bark: [0.265, 0.215, 0.150],
+        ..STONE
+    },
+    Kind {
+        name: "standing ice",
+        on: Stand::Drip,
+        build: Build::Drip,
+        tallest: 2.0,
+        crown: (0.15, 0.0, 0.0),
+        bark: [0.42, 0.52, 0.58],
+        ..STONE
+    },
+    Kind {
+        name: "hanging dripstone",
+        on: Stand::Hang,
+        build: Build::Drip,
+        tallest: 2.4,
+        crown: (0.10, 1.0, 0.0),
+        bark: [0.290, 0.240, 0.170],
+        ..STONE
+    },
+    Kind {
+        name: "icicle",
+        on: Stand::Hang,
+        build: Build::Drip,
+        tallest: 2.0,
+        crown: (0.07, 1.0, 0.0),
+        bark: [0.46, 0.56, 0.62],
+        ..STONE
     },
 ];
 
@@ -2909,6 +3226,289 @@ fn mound(kind: &Kind, dice: &mut Dice) -> Shape {
     shape
 }
 
+/// Crystals that grew from one foot: a tall one in the middle, the others
+/// round it, the lower the further out and leaning away. Each is a column of
+/// six sides that all meet at the same angle, with a roof over it, for that
+/// is how quartz grows; pressed flat it is a blade, as gypsum's are; drawn
+/// out to nothing it is a needle or a shard.
+fn crystals(kind: &Kind, many: usize, dice: &mut Dice) -> Shape {
+    // They grew out of rock, and that rock is still there: a low rough lump
+    // from which they stand up.
+    let mut shape = if many > 3 {
+        let mut host = stone(kind, 2, dice);
+        let wide = kind.crown.0 * 0.62 + 0.10;
+        for c in &mut host.corners {
+            c.at = [
+                c.at[0] * wide * 0.62,
+                c.at[1] * 0.17 - 0.03,
+                c.at[2] * wide * 0.78,
+            ];
+        }
+        host
+    } else {
+        Shape::default()
+    };
+    let (apart, flat, sharp) = kind.crown;
+    // Some have broken off and lie about.
+    let fallen = if many > 3 { 3 } else { 0 };
+    for k in 0..many + fallen {
+        let lies = k >= many;
+        let turn = 2.4 * k as f32 + dice.between(-0.4, 0.4);
+        // From the middle outward.
+        let out = if k == 0 {
+            0.0
+        } else {
+            (k as f32 / kind.stems as f32).sqrt()
+        };
+        let high = if k == 0 {
+            1.0
+        } else if lies {
+            dice.between(0.16, 0.34)
+        } else {
+            (1.0 - 0.55 * out) * dice.between(0.55, 1.0)
+        };
+        let away = Vec3::new(turn.cos(), 0.0, turn.sin());
+        let lean = if k == 0 {
+            0.08
+        } else if lies {
+            1.45
+        } else {
+            kind.bend * (0.35 + 0.65 * out)
+        } * dice.between(0.7, 1.2);
+        let up = (Vec3::Y * lean.cos() + away * lean.sin()).normalize();
+        let side = up
+            .cross(Vec3::new(-turn.sin(), 0.0, turn.cos()).cross(up))
+            .normalize_or(Vec3::X);
+        let side = side.cross(up).normalize();
+        let front = up.cross(side);
+        let wide = 0.5 * high / kind.slender * dice.between(0.85, 1.35);
+        let foot = if lies {
+            away * (apart * dice.between(0.75, 1.15) + 0.06) + Vec3::Y * wide * 0.5
+        } else {
+            away * out * apart * 0.55 - up * (0.10 + 1.5 * wide)
+        };
+        let long = high + 0.10 + 1.5 * wide;
+        // Where the roof begins; sharp ones taper all the way.
+        let roof = long * (1.0 - sharp * 0.75) - 1.5 * wide * (1.0 - sharp);
+        // No roof has its ridge quite in the middle.
+        let tip = up * long
+            + side * wide * dice.between(-0.55, 0.55) * (1.0 - 0.6 * sharp)
+            + front * wide * flat * dice.between(-0.4, 0.4);
+        let first = shape.corners.len() as u16;
+        let part = 2.0 + 0.45 * dice.roll();
+        let mut corner = |at: Vec3| {
+            shape.corners.push(Corner {
+                at: at.to_array(),
+                part,
+                on_card: [0.0, 0.0],
+                tint: kind.foliage,
+            });
+        };
+        for level in 0..2 {
+            let taper = if level == 0 { 1.0 } else { 0.94 - 0.35 * sharp };
+            for s in 0..6 {
+                let a = std::f32::consts::TAU * s as f32 / 6.0;
+                let ring = side * a.cos() * wide * taper + front * a.sin() * wide * flat * taper;
+                // The roof's lower edge runs up and down from face to face.
+                let step = if level == 1 && s % 2 == 0 {
+                    0.5 * wide
+                } else {
+                    0.0
+                };
+                corner(foot + ring + up * if level == 0 { 0.0 } else { roof - step });
+            }
+        }
+        corner(foot + tip);
+        for s in 0..6u16 {
+            let (a, b) = (first + s, first + (s + 1) % 6);
+            shape.triangles.extend([a, a + 6, b, b, a + 6, b + 6]);
+            shape.triangles.extend([a + 6, first + 12, b + 6]);
+        }
+    }
+    shape
+}
+
+/// A stone, one unit high over the ground and a third of that beneath it.
+/// The first of a kind is a rounded boulder, as rivers make them; the second
+/// a block with flat faces, fresh from a cliff; the third a slab.
+fn stone(kind: &Kind, variant: usize, dice: &mut Dice) -> Shape {
+    let mut shape = Shape::tinted(kind.bark);
+    // An octahedron, each face cut in four and once more: 80 would be too
+    // many for something so common, 32 are enough to be no longer a gem.
+    let axes = [Vec3::X, Vec3::Z, -Vec3::X, -Vec3::Z];
+    let mut faces: Vec<[Vec3; 3]> = Vec::new();
+    for k in 0..4 {
+        let (a, b) = (axes[k], axes[(k + 1) % 4]);
+        faces.push([a, Vec3::Y, b]);
+        faces.push([b, Vec3::NEG_Y, a]);
+    }
+    let cut: Vec<[Vec3; 3]> = faces
+        .iter()
+        .flat_map(|&[a, b, c]| {
+            let m = |p: Vec3, q: Vec3| (p + q).normalize();
+            let (ab, bc, ca) = (m(a, b), m(b, c), m(c, a));
+            [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+        })
+        .collect();
+    // Planes that cut it: many shallow ones leave it round, few deep ones
+    // make a block.
+    let (planes, deep, size) = match variant {
+        0 => (5, 0.86, Vec3::new(1.05, 0.72, 0.9)),
+        1 => (7, 0.62, Vec3::new(0.95, 0.95, 0.85)),
+        _ => (6, 0.70, Vec3::new(1.5, 0.45, 1.05)),
+    };
+    let sides: Vec<(Vec3, f32)> = (0..planes)
+        .map(|_| {
+            let turn = dice.between(0.0, std::f32::consts::TAU);
+            let up = dice.between(-0.5, 0.95);
+            let flat = (1.0 - up * up).sqrt();
+            let n = Vec3::new(turn.cos() * flat, up, turn.sin() * flat);
+            (n, deep * dice.between(0.9, 1.15))
+        })
+        .collect();
+    let mut known: Vec<(Vec3, Vec3)> = Vec::new();
+    for face in cut {
+        let first = shape.corners.len() as u16;
+        for p in face {
+            let at = match known.iter().find(|k| k.0.distance(p) < 1.0e-3) {
+                Some(k) => k.1,
+                None => {
+                    let mut at = p * dice.between(0.90, 1.06);
+                    for (n, far) in &sides {
+                        at -= *n * (at.dot(*n) - far).max(0.0);
+                    }
+                    let at = at * size;
+                    known.push((p, at));
+                    at
+                }
+            };
+            shape.corners.push(Corner {
+                at: at.to_array(),
+                part: 0.0,
+                on_card: [0.0, 0.0],
+                tint: kind.bark,
+            });
+        }
+        shape.triangles.extend([first, first + 1, first + 2]);
+    }
+    // A quarter of its height stands in the ground.
+    let high = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
+    let low = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::min);
+    let ground = low + 0.25 * (high - low);
+    let scale = 1.0 / (high - ground);
+    for c in &mut shape.corners {
+        c.at = [c.at[0] * scale, (c.at[1] - ground) * scale, c.at[2] * scale];
+    }
+    shape
+}
+
+/// Stone that has grown drop by drop. What stands is blunt, for the drop
+/// bursts on it; what hangs is slim and runs out to where the drop hangs.
+/// Both swell and shrink with wet and dry years.
+fn drip(kind: &Kind, dice: &mut Dice) -> Shape {
+    let (thick, hangs, _) = kind.crown;
+    let hangs = hangs > 0.5;
+    let mut shape = Shape::tinted(kind.bark);
+    const AROUND: usize = 6;
+    let rings: &[f32] = if hangs {
+        &[-0.015, 0.06, 0.24, 0.46, 0.72, 0.97]
+    } else {
+        &[-0.08, 0.08, 0.26, 0.48, 0.70, 0.88, 0.98]
+    };
+    let lean = Vec3::new(dice.between(-0.05, 0.05), 0.0, dice.between(-0.05, 0.05));
+    let mut corners: Vec<Vec<Vec3>> = Vec::new();
+    for &h in rings {
+        let t = h.max(0.0);
+        let own = if hangs {
+            (1.0 - t).powf(1.35) + 0.02
+        } else if t > 0.95 {
+            0.12
+        } else {
+            0.34 + 0.66 * (1.0 - t).powf(1.6)
+        };
+        let wide = thick * own * dice.between(0.85, 1.18);
+        let flat = dice.between(0.85, 1.15);
+        let ring = (0..AROUND)
+            .map(|k| {
+                let turn = std::f32::consts::TAU * k as f32 / AROUND as f32 + 0.45 * h;
+                let own = wide * dice.between(0.90, 1.10);
+                let y = if hangs { -h } else { h };
+                Vec3::new(turn.cos() * own * flat, y, turn.sin() * own / flat) + lean * t
+            })
+            .collect();
+        corners.push(ring);
+    }
+    let mut face = |three: [Vec3; 3]| {
+        let first = shape.corners.len() as u16;
+        for at in three {
+            shape.corners.push(Corner {
+                at: at.to_array(),
+                part: 0.0,
+                on_card: [0.0, 0.0],
+                tint: kind.bark,
+            });
+        }
+        shape.triangles.extend([first, first + 1, first + 2]);
+    };
+    for pair in corners.windows(2) {
+        for k in 0..AROUND {
+            let n = (k + 1) % AROUND;
+            let (a, b, c, d) = (pair[0][k], pair[0][n], pair[1][n], pair[1][k]);
+            face([a, c, b]);
+            face([a, d, c]);
+        }
+    }
+    let end = &corners[corners.len() - 1];
+    let tip = end.iter().sum::<Vec3>() / AROUND as f32 + Vec3::Y * if hangs { -0.03 } else { 0.02 };
+    for k in 0..AROUND {
+        face([end[k], tip, end[(k + 1) % AROUND]]);
+    }
+    shape
+}
+
+/// Strands of leaves that hang from the origin, side by side along a wall:
+/// the wall lies along x, and z points away from it.
+fn drape(kind: &Kind, dice: &mut Dice) -> Shape {
+    let wide = kind.crown.0;
+    let mut shape = Shape::tinted(kind.foliage);
+    let strands = 6;
+    for k in 0..strands {
+        // One of them is as long as the plant is said to be.
+        let long = if k == 2 { 1.0 } else { dice.between(0.4, 0.95) };
+        let x = wide * (2.0 * (k as f32 + dice.between(0.2, 0.8)) / strands as f32 - 1.0);
+        let parts = if long > 0.65 { 3 } else { 2 };
+        let mut at = Vec3::new(x, 0.0, dice.between(-0.01, 0.02));
+        for part in 0..parts {
+            // It falls over the edge, and hangs plumb from there.
+            let out = if part == 0 {
+                0.10
+            } else {
+                dice.between(-0.05, 0.03)
+            };
+            let down = Vec3::new(dice.between(-0.05, 0.05), -1.0, out) * (long / parts as f32);
+            let down = Vec3::new(down.x, -long / parts as f32, down.z);
+            let turn = dice.between(-0.5, 0.5);
+            // Narrower towards its end.
+            let broad = wide * dice.between(0.55, 0.8) * (1.0 - 0.25 * part as f32);
+            shape.card(
+                at,
+                down * 1.08,
+                Vec3::new(turn.cos(), 0.0, turn.sin()) * broad,
+                kind.leaf,
+                3.0,
+                dice,
+            );
+            at += down;
+        }
+    }
+    // The laps between the parts reach a little past the end.
+    let low = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::min);
+    for c in &mut shape.corners {
+        c.at[1] /= -low;
+    }
+    shape
+}
+
 /// Leaves that lie on the water, and a flower that stands out of it.
 fn pad(kind: &Kind, dice: &mut Dice) -> Shape {
     let (wide, head, _) = kind.crown;
@@ -3036,6 +3636,16 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         Build::Rosette => twice(rosette(kind, &mut dice)),
         Build::Mound => twice(mound(kind, &mut dice)),
         Build::Pad => twice(pad(kind, &mut dice)),
+        Build::Drape => twice(drape(kind, &mut dice)),
+        Build::Stone => twice(stone(kind, variant, &mut dice)),
+        Build::Drip => twice(drip(kind, &mut dice)),
+        Build::Crystal => {
+            let mut again = Dice(dice.0);
+            (
+                crystals(kind, usize::from(kind.stems), &mut dice),
+                crystals(kind, 2, &mut again),
+            )
+        }
         Build::Log => twice(log(kind, &mut dice)),
         Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
         Build::Bush => {
@@ -3102,7 +3712,10 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
             (full, simple)
         }
     };
-    if kind.build != Build::Log {
+    if !matches!(
+        kind.build,
+        Build::Log | Build::Drape | Build::Stone | Build::Drip
+    ) {
         full.stand_one_unit_tall();
         simple.stand_one_unit_tall();
     }
@@ -4000,12 +4613,23 @@ impl Site<'_> {
             .map(|(k, _)| *k)
     }
 
+    /// How deep in an outcrop of crystals a place lies, from 0 outside to 1
+    /// in its heart.
+    fn outcrop(&self) -> f32 {
+        let at = (self.center + self.offset.as_dvec3()) / 26.0;
+        let near = crate::noise::gradient(at, 0x0c7a).value as f32;
+        let ragged = crate::noise::gradient(at * 3.7, 0x0c7b).value as f32;
+        let x = ((near + 0.22 * ragged - 0.10) / 0.34).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    }
+
     /// A tree or a cap, if a candidate of a storey has kept this place.
     fn tree(&self, own: &Candidate, storey: Storey) -> Option<Plant> {
         // Whatever the cover, no dry-footed tree stands in a pool.
         let pool = (0..LAYERS.len()).any(|row| self.pool(row));
         // Which cover's plant this is, if any: each takes its share of the lot.
         let mut lot = own.lots[0];
+        let mut heart = 0.0;
         for (row, layer) in LAYERS.iter().enumerate() {
             if matches!(layer.stand, Stand::Nothing | Stand::Floor) {
                 continue;
@@ -4020,6 +4644,20 @@ impl Site<'_> {
                     }
                 }
             };
+            // Crystals stand thicker than their painted figures tell, for
+            // most of them are small.
+            if matches!(
+                layer.stand,
+                Stand::Gypsum | Stand::Quartz | Stand::Frost | Stand::Glade | Stand::Glass
+            ) {
+                // They come in outcrops some tens of metres across, thick in
+                // the heart and with bare ground between.
+                heart = self.outcrop();
+                cover = (cover * 4.5 * heart).min(0.9);
+                if storey == Storey::Giant && heart < 0.7 {
+                    cover = 0.0;
+                }
+            }
             // Dry-land trees do not stand in the tide; the lower storey
             // and giants need a forest about them.
             if layer.stand != Stand::Shore && self.height < 1.0 {
@@ -4061,6 +4699,13 @@ impl Site<'_> {
             let grew = 0.55 + 0.45 * own.lots[2];
             let tall = match kind.build {
                 Build::Cap => 3.0 + 6.0 * own.lots[2] * own.lots[2],
+                // Many small ones and few large: they grow as long as they
+                // are left alone, whatever the weather.
+                Build::Crystal => {
+                    // The largest in the heart of the outcrop.
+                    let grown = own.lots[2] * own.lots[2];
+                    kind.tallest * (0.16 + 0.34 * heart * heart + 0.50 * grown * heart)
+                }
                 _ => open_height(kind, open) * site * grew,
             };
             // Climbers take to some trees where they live, in the same
@@ -4461,20 +5106,31 @@ mod tests {
                 let low = shape.corners.iter().map(|c| c.at[1]).fold(1.0, f32::min);
                 // One unit tall, standing on the ground; a lying trunk is
                 // one unit long.
-                let size = if kind.build == Build::Log {
+                let hangs = kind.build == Build::Drape || kind.on == Stand::Hang;
+                let size = if hangs {
+                    -low
+                } else if kind.build == Build::Log {
                     let ends = shape.corners.iter().map(|c| c.at[0]);
                     ends.clone().fold(0.0, f32::max) - ends.fold(0.0, f32::min)
                 } else {
                     top
                 };
                 assert!(
-                    (size - 1.0).abs() < 1.0e-3 && low > -0.25 && low < 0.02,
+                    (size - 1.0).abs() < 1.0e-3
+                        && (hangs
+                            || matches!(kind.build, Build::Stone | Build::Crystal)
+                            || low > -0.25)
+                        && low < 0.02,
                     "{}: {low} {size}",
                     kind.name
                 );
                 // Trees have wood.
                 let wood = shape.corners.iter().any(|c| c.part < 0.5);
-                assert!(wood || small, "{}", kind.name);
+                assert!(
+                    wood || small || kind.build == Build::Crystal,
+                    "{}",
+                    kind.name
+                );
                 assert!(
                     shape
                         .triangles

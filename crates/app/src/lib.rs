@@ -2,10 +2,15 @@
 
 pub mod away;
 pub mod benchmark;
+pub mod build_lab;
 pub mod camera;
+pub mod cliffs;
 pub mod config;
+pub mod ease;
 pub mod headless;
 pub mod lab;
+pub mod lava_bench;
+pub mod lava_test;
 pub mod panel;
 pub mod planet;
 pub mod platform;

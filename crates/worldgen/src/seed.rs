@@ -33,6 +33,18 @@ pub enum Subsystem {
     /// The sun. Not used yet: the sun still borrows from the moon's, and
     /// changing that changes its look, which is for the astronomical line to do.
     Sun = 14,
+    /// How the layers of rock lie.
+    Rock = 15,
+    /// What falls from the sky, and the great rocks of the belt it falls from.
+    /// (First numbered 15 on its own branch; the layers of rock took 15 on
+    /// the branch it was joined into on the same day, so it moved up.)
+    Falls = 16,
+    /// Where the world's gates stand.
+    Gates = 17,
+    /// Where rivers wind.
+    Rivers = 18,
+    /// What the wind lays down and takes.
+    Sands = 19,
 }
 
 /// The seed for one part of one world.

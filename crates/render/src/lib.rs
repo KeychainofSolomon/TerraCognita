@@ -21,8 +21,8 @@ pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{
     AirView, BodyView, Conditions, DrawPatch, GroundPoint, HomeView, MAX_LIGHTS, MoonView,
-    PatchSlot, PatchVertex, PlanetRenderer, PlantInstance, PlantShapes, RubbleView, SeaWave, Skip,
-    SmallLamp, SunView,
+    PatchGround, PatchSlot, PatchVertex, PlanetRenderer, PlantInstance, PlantShapes, RubbleView,
+    SeaWave, Skip, SmallLamp, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};
 pub use sea::{SeaShapes, UnderView};
@@ -32,4 +32,7 @@ pub use wgpu;
 
 pub use look::{LOOKS, Look, Mood, RETRO, RetroStyle};
 pub use ways::{GroundText, WAYS, Way};
-pub use weather::{Asked, FallView, MAX_STORMS, StormView, WeatherSheet, WeatherView};
+pub use weather::{
+    Asked, CLOUD_SHEETS, FallView, MAX_PAST, MAX_STORMS, PastView, StormView, VentView,
+    WeatherSheet, WeatherView,
+};

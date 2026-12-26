@@ -10,7 +10,7 @@ use glam::{DVec3, Mat4, Vec3, Vec4};
 use tc_coords::WorldPos;
 use wgpu::util::DeviceExt;
 
-/// One point of ground, packed into 32 bytes.
+/// One point of ground, packed into 52 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct PatchVertex {
@@ -22,8 +22,24 @@ pub struct PatchVertex {
     parent: [u16; 4],
     /// Warmth at sea level, rain, strangeness and crystal, each from 0 to 1 over 16 bits.
     climate: [u16; 4],
-    /// Pocket and kind, each from 0 to 1 over 8 bits.
+    /// Pocket and kind, then a volcano's rock and its freshness, each from 0
+    /// to 1 over 8 bits.
     climate_more: [u8; 4],
+    /// The silica of a volcano's rock and how hot lava is there; then how
+    /// much the old floor shows in place of layers of rock, and how much the
+    /// rock is a sea floor's (`tc_worldgen::rock::Beds`). Each from 0 to 1
+    /// over 8 bits.
+    rock: [u8; 4],
+    /// Metres to add to the height to get the place among the layers of
+    /// rock: what the folds add here.
+    beds: f32,
+    /// Metres of river water over the ground, and which way it runs in
+    /// metres a second, as 16-bit floats.
+    river: [u16; 4],
+    /// How much silt it carries, from 0 to 1.
+    mud: f32,
+    /// From 1, all blown sand, to -1, only stones left by the wind.
+    blown: f32,
 }
 
 /// A point of ground as it is handed over, in metres.
@@ -38,8 +54,20 @@ pub struct GroundPoint {
     pub parent_offset: [f32; 3],
     pub parent_normal: [f32; 3],
     pub parent_height: f32,
-    /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind.
-    pub climate: [f32; 6],
+    /// Warmth at sea level in degrees, rain, strangeness, crystal, pocket, kind;
+    /// then how much the ground is a volcano's rock, and how fresh.
+    /// and the silica of that rock.
+    /// and how hot lava is there; then how the rock lies: metres that its
+    /// folds add to the height, how much the old floor shows, how much it is
+    /// a sea floor's.
+    pub climate: [f32; 13],
+    /// Metres of river water over the ground, below nought how far the
+    /// ground stands out of it; then which way it runs, in metres a second.
+    pub river: [f32; 4],
+    /// How much silt that water carries, from 0 to 1.
+    pub mud: f32,
+    /// From 1, all blown sand, to -1, only stones left by the wind.
+    pub blown: f32,
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -59,8 +87,18 @@ impl From<GroundPoint> for PatchVertex {
                 p.climate[3],
             ]
             .map(|v| (v.clamp(0.0, 1.0) * 65535.0).round() as u16),
-            climate_more: [p.climate[4], p.climate[5], 0.0, 0.0]
+            climate_more: [p.climate[4], p.climate[5], p.climate[6], p.climate[7]]
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
+            rock: [
+                (p.climate[8].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (p.climate[9].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (p.climate[11].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (p.climate[12].clamp(0.0, 1.0) * 255.0).round() as u8,
+            ],
+            beds: p.climate[10],
+            mud: p.mud,
+            blown: p.blown,
+            river: p.river.map(|v| half::f16::from_f32(v).to_bits()),
         }
     }
 }
@@ -193,6 +231,11 @@ struct Globals {
     fall: Vec4,
     body: Vec4,
     body_more: Vec4,
+    vent: Vec4,
+    vent_wind: Vec4,
+    vent_high: Vec4,
+    drifts: [Vec4; 3],
+    vent_more: Vec4,
     home: Vec4,
     home_x: Vec4,
     home_y: Vec4,
@@ -208,6 +251,9 @@ const MAX_MOONS: usize = 4;
 const DROPS: u32 = 16000;
 /// A glow, 26 pieces of trunk and 4 twigs of 7 pieces.
 const BOLT_CORNERS: u32 = 6 * (1 + 26 + 9 * 7 + 9 * 4);
+/// Flashes at once: 108 of storms and 26 of a volcano's column. See
+/// `flash` in falling.wgsl.
+const FLASHES: u32 = 108 + 26;
 /// Bytes kept for the tables; they take about a tenth of it.
 const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
@@ -321,6 +367,8 @@ pub struct Skip {
     pub ground: bool,
     /// Trees, bushes, grass.
     pub plants: bool,
+    /// A volcano's smoke, and its shadow.
+    pub smoke: bool,
 }
 
 /// Something near by that glows and lights what is around it.
@@ -350,6 +398,8 @@ pub struct Conditions {
     pub shading: crate::Shading,
     /// The nearest things that glow; at most `MAX_LIGHTS` are used.
     pub lights: Vec<SmallLamp>,
+    /// How dark it is around the eye: 1 deep in a cave.
+    pub dark: f32,
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -363,6 +413,8 @@ pub struct Conditions {
     pub home: HomeView,
     /// Rain and snow.
     pub fall: crate::FallView,
+    /// The volcano whose smoke and fire are shown.
+    pub vent: crate::VentView,
     /// The ground's pattern is made of squares; so many fit into the height of the picture.
     pub squares: f32,
     /// Greatest first.
@@ -377,6 +429,9 @@ pub struct Conditions {
     pub look: usize,
     /// The retro look: one of `RETRO`, or none.
     pub retro: Option<usize>,
+    /// The share of that look's lines that is drawn, up to 1: fewer on a
+    /// card that cannot keep the pace.
+    pub lines: f32,
     /// For clouds that drift.
     pub clock: f32,
     /// Longest first.
@@ -404,15 +459,53 @@ struct PlantPictures {
     barks_look: wgpu::Sampler,
 }
 
+/// The ground of a patch, as it is handed over.
+pub struct PatchGround<'a> {
+    pub center: WorldPos,
+    pub vertices: &'a [PatchVertex],
+    /// Its own triangles, where the shared ones would show teeth.
+    pub triangles: Option<&'a [u16]>,
+    /// The same with squares left out where a piece of cliff stands
+    /// (`PlanetRenderer::set_open`).
+    pub open: Option<&'a [u16]>,
+}
+
 struct Patch {
     center: WorldPos,
     /// Metres from the centre to the farthest point.
     reach: f64,
     vertices: wgpu::Buffer,
+    /// Its own triangles, where the shared ones would show teeth.
+    triangles: Option<wgpu::Buffer>,
+    /// Its triangles where a piece of cliff takes the place of some of it,
+    /// and whether that piece stands.
+    open: Option<wgpu::Buffer>,
+    opened: bool,
+    /// How many corners its own list has, if it is no square of ground: then
+    /// it is always drawn whole.
+    loose: Option<u32>,
     plants: Option<Plants>,
     /// Its lowest and highest ground, in metres from the average sea.
     heights: (f64, f64),
     life: Option<crate::sea::Life>,
+}
+
+impl Patch {
+    /// How many corners that list has; `shared` is how many the shared one has.
+    fn corners(&self, shared: u32) -> u32 {
+        match &self.open {
+            Some(open) if self.opened => (open.size() / 2) as u32,
+            _ => self.loose.unwrap_or(shared),
+        }
+    }
+
+    /// The list of triangles that is drawn, if not the shared one.
+    fn list(&self) -> Option<&wgpu::Buffer> {
+        self.open
+            .as_ref()
+            .filter(|_| self.opened)
+            .or(self.triangles.as_ref())
+    }
 }
 
 /// Triangles of a patch's top, without the curtains at its edges, from every
@@ -620,6 +713,7 @@ pub struct PlanetRenderer {
     /// Draws the land from above, and plants as the light sees them.
     land_heights: wgpu::RenderPipeline,
     plant_shadows: wgpu::RenderPipeline,
+    rock_shadows: wgpu::RenderPipeline,
     mist: crate::mist::Mist,
     /// The world under the sea.
     sea: crate::sea::Sea,
@@ -768,9 +862,10 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
 }
 
 /// How the corners of the ground and of its patches lie in memory.
-const CORNERS_0: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+const CORNERS_0: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-    8 => Unorm16x4, 9 => Unorm8x4
+    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Float32, 12 => Float16x4, 13 => Float32,
+    14 => Float32
 ];
 const CORNERS_1: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];
@@ -1031,7 +1126,7 @@ impl PlanetRenderer {
         };
         let (plant_places, plant_places_bind) =
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
-        let module = shader_module(gpu, ground, Way::usual());
+        let module = shader_module(gpu, ground, Way::usual_on(gpu.info.backend));
         let (buffers, plant_buffers) = (ground_buffers(), plant_buffers());
         let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &module);
         let sea = crate::sea::Sea::new(
@@ -1094,6 +1189,13 @@ impl PlanetRenderer {
             Some(crate::shade::LAND_FORMAT),
             wgpu::CompareFunction::Greater,
         );
+        let rock_shadows = map_pipeline(
+            ("vs_rock_shade", "fs_rock_shade"),
+            &layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]),
+            &buffers,
+            None,
+            wgpu::CompareFunction::Less,
+        );
         let plant_shadows = map_pipeline(
             ("vs_plant_shade", "fs_plant_shade"),
             &layout_of(&[
@@ -1120,6 +1222,7 @@ impl PlanetRenderer {
             shade,
             land_heights,
             plant_shadows,
+            rock_shadows,
             mist,
             sea,
             plant_corners: fixed(
@@ -1167,12 +1270,17 @@ impl PlanetRenderer {
     pub fn add_patch(
         &mut self,
         gpu: &Gpu,
-        center: WorldPos,
-        vertices: &[PatchVertex],
+        ground: PatchGround,
         plants: &[(u16, PlantInstance)],
         life: &[(u16, PlantInstance)],
         plants_in_full: bool,
     ) -> PatchSlot {
+        let PatchGround {
+            center,
+            vertices,
+            triangles,
+            open,
+        } = ground;
         let bytes: &[u8] = bytemuck::cast_slice(vertices);
         let buffer = match self.spare.pop() {
             Some(b) if b.size() == bytes.len() as u64 => b,
@@ -1212,10 +1320,24 @@ impl PlanetRenderer {
                 full: plants_in_full,
             }
         });
+        let list = |t: &[u16]| {
+            gpu.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("a patch's own triangles"),
+                    contents: bytemuck::cast_slice(t),
+                    usage: wgpu::BufferUsages::INDEX,
+                })
+        };
         let patch = Some(Patch {
             center,
             reach,
             vertices: buffer,
+            loose: triangles
+                .map(|t| t.len() as u32)
+                .filter(|n| *n != self.index_count),
+            triangles: triangles.map(list),
+            open: open.map(list),
+            opened: false,
             plants,
             heights: vertices
                 .iter()
@@ -1234,6 +1356,15 @@ impl PlanetRenderer {
                 self.patches.push(patch);
                 PatchSlot(self.patches.len() - 1)
             }
+        }
+    }
+
+    /// Whether a patch is left open where a piece of cliff stands.
+    pub fn set_open(&mut self, slot: PatchSlot, open: bool) {
+        if let Some(p) = &mut self.patches[slot.0]
+            && p.opened != open
+        {
+            p.opened = open;
         }
     }
 
@@ -1279,10 +1410,12 @@ impl PlanetRenderer {
     ) {
         // The retro look draws a small picture first.
         let style = conditions.retro.and_then(|i| crate::look::RETRO.get(i));
+        let share = conditions.lines.clamp(0.25, 1.0);
         let small = style.filter(|s| s.lines < size.1).map(|s| {
+            let lines = ((s.lines as f32 * share) as u32).max(1);
             (
-                (u64::from(size.0) * u64::from(s.lines) / u64::from(size.1)).max(1) as u32,
-                s.lines,
+                (u64::from(size.0) * u64::from(lines) / u64::from(size.1)).max(1) as u32,
+                lines,
             )
         });
         if let (Some(small), Some(style)) = (small, style) {
@@ -1372,6 +1505,9 @@ impl PlanetRenderer {
             Some(s) if s.way == 3 => conditions.squares * 2.0,
             _ => conditions.squares,
         };
+        // With fewer lines the squares stay as many pixels wide: finer ones
+        // than a pixel would draw rings that are not there.
+        let squares = squares * if small.is_some() { share } else { 1.0 };
         // A sky so pale that it dazzles is for those who stand below it. From
         // orbit it would hide the lands: there it keeps its hue, not its strength.
         let from_space = (((view.pos.0.length() - radius) as f32 - 5.0e4) / 8.0e5).clamp(0.0, 1.0);
@@ -1428,7 +1564,7 @@ impl PlanetRenderer {
             ),
             spots,
             skip: Vec4::from_array(
-                [skip.clouds, skip.air, skip.ground, false].map(|s| f32::from(u8::from(s))),
+                [skip.clouds, skip.air, skip.ground, skip.smoke].map(|s| f32::from(u8::from(s))),
             ),
             air: [
                 air.clear.extend(air.height),
@@ -1452,7 +1588,12 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
-            ticks: Vec4::new(conditions.seconds, conditions.plants_end, 0.0, 0.0),
+            ticks: Vec4::new(
+                conditions.seconds,
+                conditions.plants_end,
+                conditions.fall.ash.0,
+                conditions.fall.ash.1,
+            ),
             fall: Vec4::new(
                 conditions.fall.strength,
                 f32::from(conditions.fall.asked as u8),
@@ -1467,6 +1608,19 @@ impl PlanetRenderer {
             body_more: conditions
                 .body
                 .map_or(Vec4::ZERO, |b| Vec4::new(b.air, b.water, b.ice, b.fire)),
+            vent: conditions.vent.at.extend(conditions.vent.wide),
+            vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
+            vent_high: conditions.vent.wind_high.extend(conditions.vent.crown),
+            drifts: std::array::from_fn(|k| {
+                let own = if k == 0 { conditions.dark } else { 0.0 };
+                conditions.weather.drifts[k].extend(own)
+            }),
+            vent_more: Vec4::new(
+                conditions.vent.smoke,
+                conditions.vent.glow,
+                conditions.vent.high,
+                conditions.vent.ash,
+            ),
             home: conditions
                 .home
                 .center
@@ -1509,6 +1663,8 @@ impl PlanetRenderer {
             .filter(|_| conditions.under.is_some())
             .map(|(p, _)| crate::sea::SeaPatch {
                 vertices: &p.vertices,
+                triangles: p.list().unwrap_or(&self.indices),
+                corners: p.corners(self.index_count),
                 life: p.life.as_ref(),
                 center: p.center.relative_to(view.pos).0,
                 near: near_under_water(p, view.pos).1 as f32,
@@ -1572,7 +1728,10 @@ impl PlanetRenderer {
         let lamp = crate::shade::Lamp::choose(sun, moonlight.truncate(), above);
         // A number that changes when other ground is drawn.
         let ground = patches.iter().fold(patches.len() as u64, |n, d| {
-            n.wrapping_add((d.slot.0 as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+            let open = self.patches[d.slot.0].as_ref().is_some_and(|p| p.opened);
+            n.wrapping_add(
+                (2 * d.slot.0 as u64 + 1 + u64::from(open)).wrapping_mul(0x9e37_79b9_7f4a_7c15),
+            )
         });
         let work = self.shade.prepare(
             gpu,
@@ -1581,7 +1740,8 @@ impl PlanetRenderer {
             conditions.highest,
             lamp,
             shading,
-            !planted.is_empty(),
+            // Rock with an inside is drawn on the plants' maps too.
+            !planted.is_empty() || everything.iter().any(|(p, _)| p.loose.is_some()),
             ground,
         );
         let mut started = false;
@@ -1593,14 +1753,23 @@ impl PlanetRenderer {
                 let numbers = crate::shade::Shade::map_offset(crate::shade::PLANT_MAPS + map);
                 pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
                 let (triangles, parts, cells) = &self.coarse;
-                pass.set_index_buffer(triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
                 for (i, (p, _)) in (0u32..).zip(&everything) {
                     if self.shade.land_holds(map, p.center.0, p.reach) {
                         pass.set_vertex_buffer(0, p.vertices.slice(..));
                         // Without the curtains at a patch's edges.
                         let steps = crate::shade::Shade::land_steps(map, p.reach, *cells);
-                        pass.draw_indexed(parts[steps].clone(), 0, i..i + 1);
+                        // Drawn from every point, it is cut as it is seen;
+                        // both lists begin with the same squares.
+                        // What is open, or no square, always is itself.
+                        let always = p.opened || p.loose.is_some();
+                        let own = p.list().filter(|_| steps == 0 || always);
+                        let (list, part) = match own {
+                            Some(own) => (own, p.loose.map_or(parts[0].clone(), |n| 0..n)),
+                            None => (triangles, parts[steps].clone()),
+                        };
+                        pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
+                        pass.draw_indexed(part, 0, i..i + 1);
                     }
                 }
             }
@@ -1611,10 +1780,23 @@ impl PlanetRenderer {
                 let clock = scene.timer().filter(|_| !started).map(|t| t.begin_writes());
                 started = true;
                 let mut pass = self.shade.begin_plants(encoder, map, clock);
-                pass.set_pipeline(&self.plant_shadows);
                 pass.set_bind_group(0, &self.globals.bind, &[]);
                 let numbers = crate::shade::Shade::map_offset(map);
                 pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
+                pass.set_pipeline(&self.rock_shadows);
+                pass.set_vertex_buffer(1, self.offsets.slice(..));
+                for (i, (p, _)) in (0u32..).zip(&everything) {
+                    let (Some(corners), Some(list)) = (p.loose, p.list()) else {
+                        continue;
+                    };
+                    let away = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
+                    if away < crate::shade::Shade::plant_reach(map) {
+                        pass.set_vertex_buffer(0, p.vertices.slice(..));
+                        pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
+                        pass.draw_indexed(0..corners, 0, i..i + 1);
+                    }
+                }
+                pass.set_pipeline(&self.plant_shadows);
                 pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(0, self.plant_corners.slice(..));
                 for (k, p) in planted.iter().enumerate() {
@@ -1663,13 +1845,7 @@ impl PlanetRenderer {
             if !dry {
                 // The sea binds its own places; what follows is handed
                 // back what it had.
-                self.sea.draw(
-                    &mut pass,
-                    &under,
-                    &self.offsets,
-                    &self.indices,
-                    self.index_count,
-                );
+                self.sea.draw(&mut pass, &under, &self.offsets);
                 self.plants_drawn = self.sea.drawn;
                 self.plant_calls = self.sea.calls;
                 pass.set_bind_group(2, &self.plant_places_bind, &[0]);
@@ -1677,11 +1853,13 @@ impl PlanetRenderer {
             }
             if dry && !visible.is_empty() {
                 pass.set_pipeline(&self.pipelines.ground);
-                pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
                 for (i, (p, _)) in (0u32..).zip(&visible) {
+                    let list = p.list().unwrap_or(&self.indices);
+                    pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
+                    let corners = p.corners(self.index_count);
                     pass.set_vertex_buffer(0, p.vertices.slice(..));
-                    pass.draw_indexed(0..self.index_count, 0, i..i + 1);
+                    pass.draw_indexed(0..corners, 0, i..i + 1);
                 }
             }
             // Plants are drawn twice: first where they are, then their
@@ -1727,11 +1905,18 @@ impl PlanetRenderer {
             }
             // What falls, over all the rest. Where nothing does, the card
             // finds that out corner by corner and draws nothing.
-            if dry && conditions.fall.strength > 0.0 && f64::from(globals.misc.x) < 30_000.0 {
+            let falls = (conditions.fall.strength > 0.0 || conditions.fall.ash.0 > 0.0)
+                && f64::from(globals.misc.x) < 30_000.0;
+            // A column of ash throws lightning of its own, seen from as far
+            // as the column is: 108 flashes are the storms', the rest its.
+            let column = conditions.vent.smoke > 0.0 && conditions.vent.ash > 0.05;
+            if dry && (falls || column) {
                 pass.set_pipeline(&self.pipelines.bolts);
-                pass.draw(0..BOLT_CORNERS, 0..108);
-                pass.set_pipeline(&self.pipelines.drops);
-                pass.draw(0..6, 0..DROPS);
+                pass.draw(0..BOLT_CORNERS, 0..FLASHES);
+                if falls {
+                    pass.set_pipeline(&self.pipelines.drops);
+                    pass.draw(0..6, 0..DROPS);
+                }
                 pass.set_pipeline(&self.pipelines.flash);
                 pass.draw(0..3, 0..1);
             }

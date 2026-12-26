@@ -71,6 +71,17 @@ fn fs_plant_shade(in: PlantShade) {
     }
 }
 
+// A piece of cliff with an inside. The maps of the land hold one height for
+// each place and know nothing of roofs; so it throws its shadow here, where
+// what stands is seen from the light.
+@vertex
+fn vs_rock_shade(@location(0) offset: vec3f, @location(5) patch_center: vec3f) -> @builtin(position) vec4f {
+    return drawing.view * vec4f(patch_center + offset, 1.0);
+}
+
+@fragment
+fn fs_rock_shade() {}
+
 struct LandPoint {
     @builtin(position) clip: vec4f,
     @location(0) height: f32,
@@ -103,6 +114,11 @@ fn fs_land(in: LandPoint) -> @location(0) vec4f {
 }
 
 // ---- Reading them.
+
+// 1 while the light on a piece of cliff is worked out, and how much of the
+// sun the land around leaves in sight.
+var<private> in_rock: f32 = 0.0;
+var<private> land_sun: f32 = 1.0;
 
 // Height above the sea of a place given from the camera. Exact near by,
 // where the planet's centre is too far away to count from.
@@ -205,6 +221,13 @@ fn plant_shade(rel: vec3f, n: vec3f) -> f32 {
     var share = 0.0;
     if (near > 0.0) { share += near * edge_share(rel, n, 0, min(soft, 0.6)); }
     if (near < 1.0) { share += (1.0 - near) * edge_share(rel, n, 1, soft); }
+    // What stands low over the ground is grass and herbs: blades with air
+    // between them, which let much of the light by. Their shadow is a dimming,
+    // not a black patch. A crown some metres up shades in full.
+    var low_over = 0.0;
+    if (found > 0.0) { low_over = gap / found * shades.sizes.z; }
+    // (A ledge of rock is no grass: under it the shade is whole.)
+    share = mix(1.0, share, mix(0.30, 1.0, max(smoothstep(0.35, 3.0, low_over), in_rock)));
     return mix(share, 1.0, smoothstep(0.78, 0.98, far / shades.reach.y));
 }
 
@@ -289,13 +312,21 @@ fn shaded(all: SeaLight, rel: vec3f, height: f32, n: vec3f, thin: bool, low: boo
     if (shades.lamp.w > 0.0) {
         let lamp = shades.lamp.xyz;
         var share = 1.0;
+        // The coloured rim belongs to the long shadows of the land. Under a
+        // tuft of grass the whole shadow is rim: with a red rim it looked
+        // like a stain of blood. So what plants throw has none.
+        var of_land = 1.0;
+        var of_plants = 1.0;
         if (thin || dot(n, lamp) > -0.35) {
-            share = land_shade(rel, height, lamp, select(select(20, 14, distance > 4.0e3), 7, low));
+            of_land = land_shade(rel, height, lamp, select(select(20, 14, distance > 4.0e3), 7, low));
+            share = of_land;
+            land_sun = of_land;
             if (share > 0.0) {
-                if (low) { share *= plant_shade_low(rel); } else { share *= plant_shade(rel, n); }
+                if (low) { of_plants = plant_shade_low(rel); } else { of_plants = plant_shade(rel, n); }
+                share *= of_plants;
             }
         }
-        let rim = 4.0 * share * (1.0 - share) * g.look[15].w;
+        let rim = 4.0 * of_land * (1.0 - of_land) * of_plants * g.look[15].w;
         let kept = mix(1.0, share, shades.lamp.w);
         let hue = mix(vec3f(1.0), g.look[15].rgb, rim * shades.lamp.w);
         if (shades.which.x > 0.5) { out.moon *= kept * hue; } else { out.sun *= kept * hue; }

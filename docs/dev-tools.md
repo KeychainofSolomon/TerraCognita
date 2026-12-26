@@ -1,0 +1,112 @@
+# Tools for those who build this
+
+Made on 25 December 2026 at the owner's word ("build some dev tools so you all can do things more easily without wasting too much time"). For every line. Add to it: a tool written to look at one thing is worth keeping if anyone will want to look at that kind of thing again.
+
+## Before a commit: `tools/check.sh`
+
+    tools/check.sh quick              about five minutes
+    tools/check.sh full               about twenty-five without a graphics card
+    tools/check.sh quick weather::    quick, and the tests named as well
+
+One line for each check, and of a check that fails only the lines that say why. `quick`: format; the lint exactly as the build has it (warnings fail); the tests of lava and gravity; the world's checksum; the drawing code; and that no name of a person, tool or company is in what is about to be committed. `full` adds every test and the self-test. The build runs the full set on every push to a pull request, so `quick` is enough before most commits; run `full` after taking another branch in.
+
+## The build: `tools/build.sh`
+
+    tools/build.sh            this branch
+    tools/build.sh main
+
+One line: the commit being built and where each half stands; and a second with the address of the Windows download once there is one. A build takes about 45 minutes; a branch is built only while it has a pull request open.
+
+## Finding things in a world: `dev find`
+
+    cargo run --release -p terracognita --example dev -- find eruptions 20 --runny --land
+    cargo run --release -p terracognita --example dev -- find volcanoes 20
+
+No graphics card is needed, and it answers in seconds. Eruptions are listed soonest first; **the number in the first column is the eruption's name for the other commands**, and stays the same whatever is left out by `--runny` (silica under 54) and `--land` (vent above the sea). North and east are degrees.
+
+## Lava from above: `dev map`
+
+    cargo run --release -p terracognita --example dev -- map 5 --hours 12 --out map.png
+
+Steps eruption 5 to twelve hours in and draws its lava from above, as wide as shows all of it: open lava yellow, skinned lava dark red, set stone black, a white mark at the vent. Seconds, no graphics card. Use it first: most questions about where lava went are answered here without drawing the world.
+
+## Pictures of water: `dev river` and `dev waters`
+
+`dev river --at 0.3,0.7` follows the greatest river and takes pictures at
+shares of its way; `--steep` takes one that comes down fast. `dev waters --of
+fall,shore,lake,creek` takes each of those; `--number 3` takes another one. For dry land: `dunes`,
+`crescents`, `longdunes`, `stars`, `hulls`, `stones`; with `-high` behind it
+from far above. Caves: `cave-lime`, `cave-gypsum`, `cave-tube`, `cave-quartz`,
+`cave-frost`, and behind it `-in`, `-hall` or `-wall` (one with writing).
+
+## Pictures of the world: `dev look`
+
+    cargo run --release -p terracognita --example dev -- look 5 --hours 12 --night --stand beside,above --out pictures
+
+| Word | Means | If left out |
+|---|---|---|
+| `--hours H` | How far into the eruption | 10 |
+| `--day`, `--night` | Move on from there to the next moment of day or night | The moment as it is |
+| `--stand` | From where, several with commas: `front` (15 m before the lava's far end, looking back at the vent), `beside` (14 m beside the open lava furthest out), `above` (300 m up), `vent` (120 m from it) | `front,beside` |
+| `--up M` | Metres above the ground | 3 |
+| `--size WxH` | The picture's size | 960x540 |
+| `--out` | The folder | `looks` |
+
+It prints the moment, where the sun stands, where the lava lies, and how long each picture took. Without a graphics card a picture takes half a minute to some minutes, **and some places take far longer than others**: eruption 5 (far south, bare) draws in a minute or two, eruption 6 took nine. If a place is slow, take another eruption before waiting.
+
+## In the game: going to an event
+
+In the panel, beside "Go to a volcano": **Go to an eruption: the soonest / one in a storm.** Sets the world's time to a moment while that eruption runs and stands the walker 260 m from its vent. The benchmark's last part uses the same choice.
+
+## What these do not do yet
+
+- Find storms, or say in `find eruptions` whether one has a storm over it or when the sun is up there.
+- Go to a place by its degrees.
+- Trigger other events: a blast, a column's lightning, a flood.
+- Show lava moving: every picture is a still.
+
+## Buildings
+
+A building is a few lines of text: one for each body, and under it one for each of its openings. The lab window writes and reads the same text ("As text"), so a building can be handed between the owner and any line.
+
+```
+body solid=round wide=4.4 high=15 form=flared-foot courses=3 gallery=brackets wall=stone top=flat low-wall=1 teeth=yes roof=stone
+  open kind=arch wide=1.3 high=2.5
+body solid=round wide=3.4 high=2.6 stands=on:1 top=bell pitch=70 roof=slate frame=slate finial=1.8
+```
+
+Words left out keep their usual value. What cannot be read is told with its line.
+
+| Word | Means | Values |
+|---|---|---|
+| `solid` | the body seen from above | `box`, `oval`, `stadium` (with `wide`, `deep`), `round`, `half` (`wide`), `sided` (`wide`, `sides` 3 to 12), `arc` (`wide` across its whole round, `thick`, `sweep` in degrees) |
+| `high`, `at=X,Z`, `turn` | metres high; where it stands, to the right and to the front; degrees turned | |
+| `stands` | what it stands on | `ground`, `on:N` (body N of this building), `stilts:M` (with `deck`, `rail`) |
+| `form`, `lean` | the wall's profile; how much narrower at the top | `straight`, `flared-foot`, `shouldered`, `grown`, `bellied` |
+| `courses`, `gallery`, `columns` | thin rings up it; what steps out under its top; columns in place of the wall | `gallery`: `none`, `ring`, `brackets` |
+| `top` | what closes it | `flat` (with `low-wall`, `teeth`), `ridge`, `hip`, `shed`, `vault`, or a crown: `cone`, `bell`, `dome`, `low-dome`, `ogive`, `onion`, `mansard`, `tiered`; `pitch` in degrees for ridge, hip, shed, cone and bell |
+| `plinth`, `pilasters`, `braces`, `beams`, `growth` | metres of a foot stepping out; strips up each side; struts of timber; beam ends under the top; how overgrown, 0 to 1 | |
+| `ribs`, `finial` | ribs on a crown; metres of spike on it | |
+| `wall`, `roof`, `frame` | what each is made of | `stone`, `brick`, `plaster`, `framed`, `timber`, `lattice`, `thatch`, `tile`, `slate`, `copper`, `turf` |
+| `open kind=` | an opening on the body above | `door`, `window`, `arch`, `pointed`, `tall`, `niche`; with `side` (1 the front, then round to the right), `along` (0 to 1 across the side), `wide`, `high`, `sill` |
+
+```
+cargo run --release -p terracognita --example dev -- buildings --out all.png     every ready building, two sides each
+cargo run --release -p terracognita --example dev -- building FILE.txt           one building from its text, four sides
+cargo run --release -p terracognita --example dev -- building 3 --text           ready building 3 as text, to start a file from
+cargo run --release -p terracognita --example dev -- parts --out parts           every wall profile, crown and opening on a plain body
+cargo run --release -p terracognita --example dev -- stuffs --out stuffs         every stuff close by, as a wall and as a roof
+cargo run --release -p terracognita --example dev -- sprung 16 --seed 1          sixteen buildings put together by chance
+cargo run --release -p terracognita --example dev -- styles --family northern          a row for each way of building in a family, and its set of parts
+cargo run --release -p terracognita --example dev -- styles --only belfry --stacked      one way from segments, with no, one, two and three storeys
+cargo run --release -p terracognita --example dev -- styles --family northern --ruin 0.45  the same as ruins
+cargo run --release -p terracognita --example dev -- stacked keep framed marsh           a keep's ground storey, a framed storey on it, a marsh roof
+cargo run --release -p terracognita --example dev -- fusion                          the shapes of the fusion set: ground plans, storeys, roofs
+cargo run --release -p terracognita --example dev -- builders                        the ancient builders' pieces, whole to bare; --close for the look of their stone and crystal
+cargo run --release -p terracognita --example dev -- monoliths                       the four segments of each tier, and monoliths made of them; --bared, --turn
+cargo run --release -p terracognita --example dev -- within --tiers 1,0,0,1 --wide 52 --plans 3t1m,-,5   an inside: cut open, each floor from above, each room; --above or --plan for less
+```
+
+In `--plans`, one entry a floor: a plan from 1 to 8, `t` and its quarter turns, `m` for mirrored; `-` leaves it to chance.
+
+Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.
