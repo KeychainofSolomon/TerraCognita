@@ -2,6 +2,28 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Rooms of the ancient builders (26 December 2026, on `volcanism`)
+
+**Wanted.** Rooms with a use (well, archive of crystal disks, sleeping
+quarters, dining hall, scrying pool and thirty more), cellars under some,
+raised parts, one order in what is carved, unusual shapes of rooms, a
+labyrinth below ground that is never the same. (`docs/builders-order.md`.)
+
+- Forty-seven kinds of room (`within/rooms.rs`), some forty things to stand
+  in them (`within/things.rs`), each room with its name over its doors and
+  its saying round its walls, in the builders' script.
+- Fifteen plans for a floor, the new ones bent like L, G, T, Z, a court, a
+  comb, a hook; and labyrinths of some two hundred cells under 15 in 100.
+- One chain at the foot of all walls and pillars, one line of writing, one
+  kind of pillar to a room.
+- For pictures: `dev within --role dining --below yes --only NAME`.
+- A walker of the tests goes from the door into every room. He found
+  furniture that cut a room in two; what stands in a room now asks first
+  whether all of it can still be reached.
+
+**Not done:** see the end of `docs/builders-order.md`. They are in the
+building lab, not yet in the world.
+
 ## Caves (26 December 2026, on `volcanism`)
 
 **Wanted.** Step two of the night's order: caves dissolved by water, tubes of

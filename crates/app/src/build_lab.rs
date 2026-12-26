@@ -8,10 +8,10 @@
 use egui::{ComboBox, RichText, Sense, Slider, TextureHandle};
 use glam::DVec3;
 use tc_worldgen::built::{
-    Body, Building, Crown, Family, Form, Gallery, Kind, Made, Opening, Shape, Solid, Stands, Stuff,
-    Style, Top,
+    Body, Building, Crown, Family, Form, Gallery, Kind, Made, Mark, Opening, Shape, Solid, Stands,
+    Stuff, Style, Top,
 };
-use tc_worldgen::within::{CELL, Laid, Plan, Within};
+use tc_worldgen::within::{CELL, Plan, Wishes, Within, rooms::ROLES};
 
 /// What a face is painted as.
 #[derive(Clone, Copy, PartialEq)]
@@ -30,6 +30,7 @@ struct Piece {
     grown: f32,
     /// How much of the ancient builders' skin is gone.
     bared: f32,
+    mark: Mark,
 }
 
 /// A number from 0 to 1 for a pair of whole numbers.
@@ -144,8 +145,8 @@ fn wear(s: f64, v: f64, from_edge: f64) -> Wear {
 }
 
 /// The ancient builders' stone: dark, in great plates grown together, worn
-/// pale and rusty at their edges. Some plates carry a labyrinth in relief,
-/// some upright flutes; most are plain.
+/// pale and rusty at their edges. By itself it is plain: what is carved
+/// has its place, the same in all they built (`docs/builders-order.md`).
 fn dark_stone(s: f64, v: f64, high: f64) -> ([f32; 3], f32) {
     let (rgb, stands, _) = dark_stone_cut(s, v, high, 0.0);
     (rgb, stands)
@@ -162,29 +163,9 @@ fn dark_stone_cut(s: f64, v: f64, high: f64, more: f32) -> ([f32; 3], f32, f32) 
     // Metres from the nearest edge of the plate; the edges waver.
     let waver = 0.09 * f64::from(drifting(s * 1.7, v * 1.7) - 0.5);
     let from_edge = ((0.5 - (x - 0.5).abs()) * long).min((0.5 - (y - 0.5).abs()) * tall) + waver;
-    let mut stands = ((from_edge / 0.12).clamp(0.0, 1.0) as f32).sqrt();
+    let stands = ((from_edge / 0.12).clamp(0.0, 1.0) as f32).sqrt();
     let old = wear(s, v, from_edge);
     let left = (1.0 - 0.8 * old.faded) * (1.0 - old.flaked);
-    let panel = from_edge > 0.3;
-    if panel && plate > 0.85 {
-        // A labyrinth: in each small square two quarter rounds, turned one
-        // way or the other, join up with their neighbours' into walls.
-        let size = 0.42;
-        let (i, j) = ((s / size).floor(), (v / size).floor());
-        let (mut a, b) = (s / size - i, v / size - j);
-        if chance(i as i64 * 3 + 11, j as i64 * 13 + 5) > 0.5 {
-            a = 1.0 - a;
-        }
-        let near = (a.hypot(b) - 0.5)
-            .abs()
-            .min((1.0 - a).hypot(1.0 - b) - 0.5)
-            .abs();
-        stands *= 1.0 - 0.75 * left * (1.0 - ((near - 0.13) / 0.08).clamp(0.0, 1.0) as f32);
-    } else if panel && plate < 0.10 {
-        let flute = (s / 0.62).rem_euclid(1.0) - 0.5;
-        let cut = 1.0 - ((flute.abs() - 0.1) / 0.12).clamp(0.0, 1.0) as f32;
-        stands *= 1.0 - 0.65 * left * cut;
-    }
     let grain = 0.5 * drifting(s * 1.1, v * 1.1)
         + 0.3 * drifting(s * 4.0 + 7.0, v * 4.0)
         + 0.2 * drifting(s * 17.0, v * 17.0);
@@ -219,32 +200,215 @@ fn dark_stone_cut(s: f64, v: f64, high: f64, more: f32) -> ([f32; 3], f32, f32) 
     (rgb, stands * (1.0 - 0.7 * old.crack), left)
 }
 
-/// The ancient builders' writing: signs of straight strokes cut in their
-/// stone, line under line, no two lines alike.
-fn written(s: f64, v: f64) -> ([f32; 3], f32) {
-    let (wide, tall) = (0.26, 0.23);
-    let (i, j) = ((s / wide).floor() as i64, (v / tall).floor() as i64);
-    // Each sign stands on three by three points; strokes join neighbours.
-    let x = ((s / wide).rem_euclid(1.0) - 0.16) / 0.34;
-    let y = ((v / tall).rem_euclid(1.0) - 0.16) / 0.34;
-    let mut near = f64::MAX;
-    for k in 0..12i64 {
-        if chance(i * 37 + k * 5 + 1, j * 41 + k * 3) > 0.46 {
-            continue;
-        }
-        let (a, b) = ((k % 6 / 2) as f64, (k % 2) as f64);
-        let (px, py, across) = if k < 6 { (a, b, false) } else { (b, a, true) };
-        let (dx, dy) = if across {
-            (x - x.clamp(px, px + 1.0), y - py)
-        } else {
-            (x - px, y - y.clamp(py, py + 1.0))
-        };
-        near = near.min(dx.abs().max(dy.abs()));
+/// Their ceilings: in each small square two quarter rounds, turned one way
+/// or the other, join up with their neighbours' into a labyrinth.
+fn labyrinth(s: f64, v: f64) -> f32 {
+    let size = 0.5;
+    let (i, j) = ((s / size).floor(), (v / size).floor());
+    let (mut a, b) = (s / size - i, v / size - j);
+    if chance(i as i64 * 3 + 11, j as i64 * 13 + 5) > 0.5 {
+        a = 1.0 - a;
     }
-    let cut = 1.0 - ((near - 0.17) / 0.12).clamp(0.0, 1.0) as f32;
+    let near = (a.hypot(b) - 0.5)
+        .abs()
+        .min((1.0 - a).hypot(1.0 - b) - 0.5)
+        .abs();
+    1.0 - ((near - 0.13) / 0.08).clamp(0.0, 1.0) as f32
+}
+
+/// The chain along the foot of all they built: eight-sided links, each held
+/// to the next by a lozenge, between two lines. It is as high as its stone
+/// and always ends on a whole link.
+fn chain(s: f64, over: f64, mark: Mark) -> f32 {
+    let (high, wide) = (f64::from(mark.high), f64::from(mark.wide));
+    if high <= 0.0 {
+        return 0.0;
+    }
+    let pace = 1.55 * high;
+    let (x, pace) = if wide > 0.0 {
+        let pace = wide / (wide / pace).round().max(1.0);
+        (s - f64::from(mark.mid) + 0.5 * wide, pace)
+    } else {
+        (s, pace)
+    };
+    let x = ((x / pace).rem_euclid(1.0) - 0.5) * pace / high;
+    let y = over / high - 0.5;
+    let (ax, ay) = (x.abs(), y.abs());
+    let link = ax.max(ay).max((ax + ay) * std::f64::consts::FRAC_1_SQRT_2);
+    let to = 0.5 * pace / high - ax;
+    let ring = (link - 0.27).abs() - 0.035;
+    let heart = 0.8 * (ax + ay) - 0.07;
+    let tie = 0.7 * (to + ay) - 0.085;
+    let bar = (ay - 0.025).max(0.30 - ax).max(0.13 - to);
+    let lines = (ay - 0.40).abs() - 0.022;
+    let near = ring.min(heart).min(tie).min(bar).min(lines);
+    1.0 - (near / 0.03).clamp(0.0, 1.0) as f32
+}
+
+/// How deep their writing is cut at a place of its stone. A low stone
+/// carries its saying in one line, whole, as often as it goes; a high one
+/// carries signs in rows, from its top down.
+fn writing(s: f64, over: f64, mark: Mark) -> f32 {
+    let line = tc_worldgen::within::rooms::saying(mark.says);
+    let (high, wide) = (f64::from(mark.high), f64::from(mark.wide));
+    let many = line.signs.len();
+    if many == 0 || high <= 0.0 {
+        return 0.0;
+    }
+    if high < 0.75 {
+        let size = high / 1.55;
+        let y = (over - 0.5 * (high - size)) / size;
+        if wide <= 0.0 {
+            return line.cut((s / size).rem_euclid(line.long + 1.4), y);
+        }
+        let room = (wide - 0.12) / size;
+        let times = ((room + 1.4) / (line.long + 1.4)).floor().max(1.0);
+        let long = times * (line.long + 1.4) - 1.4;
+        // A long saying on a short stone is cut smaller, not cut off.
+        let less = (room / long).min(1.0);
+        let x = ((s - f64::from(mark.mid)) / size) / less + 0.5 * long;
+        let y = (y - 0.5) / less + 0.5;
+        if !(-0.2..long + 0.2).contains(&x) {
+            return 0.0;
+        }
+        return line.cut(x.max(0.0) % (line.long + 1.4), y);
+    }
+    let wide = if wide > 0.0 { wide } else { 1.0 };
+    let size = 0.32f64.min((wide - 0.04) / 1.1);
+    let (over_x, over_y) = (1.1 * size, 1.42 * size);
+    let across = ((wide - 0.04) / over_x).floor().max(1.0);
+    let rows = ((high - 0.08) / over_y).floor().max(1.0);
+    let x = (s - f64::from(mark.mid)) / over_x + 0.5 * across;
+    let y = (0.5 * high - over) / over_y + 0.5 * rows;
+    if !(0.0..across).contains(&x) || !(0.0..rows).contains(&y) {
+        return 0.0;
+    }
+    let k = (y.floor() * across + x.floor()) as usize % many;
+    let (x, y) = (
+        (x.fract() - 0.5) * 1.1 + 0.5,
+        (0.5 - y.fract()) * 1.42 + 0.5,
+    );
+    line.signs[k].1.cut(x, y)
+}
+
+/// The ancient builders' writing, cut in their stone.
+fn written(s: f64, v: f64, mark: Mark, over: f64) -> ([f32; 3], f32) {
+    let cut = writing(s, over, mark);
     let (rgb, stands, left) = dark_stone_cut(s * 0.9 + 31.0, v * 0.9 + 1.7, 3.0, cut);
     let dark = 1.0 - 0.6 * cut * left;
     (rgb.map(|c| c * 1.08 * dark), stands)
+}
+
+/// The outside of one of their masses, by their order: the chain at its
+/// foot, writing under its edge, and plain plates between.
+fn ordered(s: f64, v: f64, high: f64, mark: Mark, over: f64) -> ([f32; 3], f32) {
+    let whole = f64::from(mark.high);
+    if whole < 3.0 || over < 0.0 {
+        return dark_stone(s, v, high);
+    }
+    let foot = (0.075 * whole).clamp(0.5, 1.5);
+    let line = (0.055 * whole).clamp(0.45, 1.05);
+    let cut = if over < foot {
+        let own = Mark {
+            high: foot as f32,
+            wide: 0.0,
+            ..mark
+        };
+        chain(s, over, own)
+    } else {
+        let low = whole - 2.3 * line;
+        if over > low && over < low + line {
+            let size = line / 1.55;
+            let saying = tc_worldgen::within::rooms::saying(0);
+            let y = (over - low - 0.5 * (line - size)) / size;
+            saying.cut((s / size).rem_euclid(saying.long + 1.4), y)
+        } else {
+            0.0
+        }
+    };
+    let (rgb, stands, left) = dark_stone_cut(s, v, high, cut);
+    (rgb.map(|c| c * (1.0 - 0.5 * cut * left)), stands)
+}
+
+/// What a scrying pool shows: a far place at dusk, the ruin the ancient
+/// builders left there, and the gate that stands over it, in it or before
+/// it. Sight bends round the gate's mouth by the rule of `gate.rs`, and
+/// through it lies yet another place, where it is day.
+fn far_sight(s: f64, v: f64, mark: Mark) -> [f32; 3] {
+    use tc_worldgen::gate::{Gate, Side, Table};
+    static BENT: std::sync::OnceLock<Table> = std::sync::OnceLock::new();
+    let r = f64::from(mark.wide).max(0.1);
+    let (x, y) = (
+        (s - f64::from(mark.mid)) / r,
+        -(v - f64::from(mark.foot)) / r,
+    );
+    // The water is never wholly still.
+    let round = x.hypot(y);
+    let stir = 0.012 * (26.0 * round).sin() * (1.2 - round).max(0.0);
+    let (x, y) = (x + stir * x, y + stir * y);
+    let mix = |a: [f32; 3], b: [f32; 3], t: f64| {
+        let t = t.clamp(0.0, 1.0) as f32;
+        [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
+    };
+    let hills = |x: f64, k: f64| 0.34 * f64::from(drifting(x * 1.6 + k, k)) - 0.36;
+    // The place itself, and the one through the gate.
+    let dusk = |x: f64, y: f64| {
+        let sky = mix([0.62, 0.34, 0.42], [0.07, 0.08, 0.24], (y + 0.25) / 0.9);
+        let star = chance((x * 60.0).floor() as i64, (y * 60.0).floor() as i64);
+        let sky = if star > 0.985 { [0.8, 0.85, 1.0] } else { sky };
+        let far = mix([0.27, 0.19, 0.33], sky, 0.35);
+        let land = if y < hills(x, 5.0) + 0.05 { far } else { sky };
+        // The ruin: a stepped mass, its top broken off, one claw standing.
+        let (u, h) = (x + 0.42, y + 0.36);
+        let steps = 0.34 - 0.085 * (h / 0.13).floor();
+        let broken = 0.52 + 0.10 * (u * 34.0).sin() * (u * 13.0).cos() - 0.5 * u.max(0.0);
+        let mass = h > 0.0 && u.abs() < steps && h < broken;
+        let claw = (u - 0.34 - 0.9 * (h - 0.2).powi(2)).abs() < 0.022 && h > 0.0 && h < 0.5;
+        let lit = (h - 0.09).abs() < 0.03 && u.abs() < 0.018;
+        let land = if mass || claw {
+            [0.055, 0.04, 0.075]
+        } else {
+            land
+        };
+        let land = if lit { [1.0, 0.6, 0.3] } else { land };
+        if y < hills(x, 1.0) - 0.12 {
+            mix([0.10, 0.09, 0.12], [0.17, 0.13, 0.17], (y + 1.0) / 0.7)
+        } else {
+            land
+        }
+    };
+    let day = |x: f64, y: f64| {
+        let sky = mix([0.98, 0.84, 0.56], [0.30, 0.66, 0.78], y + 0.3);
+        if y < 1.4 * hills(x, 9.0) + 0.1 {
+            mix([0.62, 0.36, 0.16], [0.86, 0.60, 0.30], (y + 1.0) * 0.9)
+        } else {
+            sky
+        }
+    };
+    // In the sky, in the ground, or standing before the ruin.
+    let (gx, gy, flat) =
+        [(0.34, 0.34, 1.0), (0.36, -0.52, 0.42), (0.38, -0.16, 1.0)][usize::from(mark.says % 3)];
+    let (dx, dy) = (x - gx, (y - gy) / flat);
+    let off = dx.hypot(dy);
+    // Seen from four mouths' width off.
+    let table = BENT.get_or_init(|| Table::of(Gate::new(1.6, 0.9, 1.1), 6.4));
+    let aim = off * 1.12;
+    let rgb = if aim < 1.35 && off > 1.0e-4 {
+        let seen = table.look(aim);
+        let k = seen.lands / 1.12 / off;
+        let (px, py) = (gx + dx * k, gy + dy * k * flat);
+        match seen.side {
+            Side::Near => dusk(px, py),
+            Side::Far => day(dx * k * 1.3, dy * k * 1.3),
+        }
+    } else {
+        dusk(x, y)
+    };
+    // Light gathers at its rim.
+    let rim = (-((off - 0.225) / 0.022).powi(2)).exp() + 0.35 * (-(off - 0.225).abs() / 0.07).exp();
+    let rgb = [0, 1, 2].map(|k| rgb[k] + [0.75, 0.9, 1.0][k] * rim as f32);
+    let edge = ((1.0 - round) / 0.12).clamp(0.0, 1.0) as f32;
+    rgb.map(|c| 0.9 * c * edge)
 }
 
 /// The ancient builders' frame: black crystal in long facets, each tilted
@@ -305,7 +469,14 @@ fn black_crystal(s: f64, v: f64) -> ([f32; 3], f32) {
 /// belong together; what stands back is dark; tiles are tongues that
 /// overlap, slates thin and square, bricks long with pale mortar, clay
 /// smooth with blotches and bare patches.
-fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
+fn surface(
+    paint: Paint,
+    s: f64,
+    v: f64,
+    high: f64,
+    mark: Mark,
+    over: f64,
+) -> Option<([f32; 3], f32)> {
     let part = |x: f64| x - x.floor();
     // How near the edge of a cell a place is, as a rise from 0 to 1 over
     // so wide a border.
@@ -344,13 +515,28 @@ fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
                 stands,
             )
         }
-        Paint::Of(Stuff::Script) => written(s, v),
+        Paint::Of(Stuff::Script) => written(s, v, mark, over),
         Paint::Of(Stuff::Glow) => {
             let deep = drifting(s * 7.0, v * 3.0);
             let rgb = [1.0, 0.97, 0.90].map(|c| c * (0.85 + 0.15 * deep));
             (rgb, 1.0)
         }
-        Paint::Of(Stuff::Skin) => dark_stone(s, v, high),
+        Paint::Of(Stuff::Skin) => ordered(s, v, high, mark, over),
+        Paint::Of(Stuff::Chain) => {
+            let cut = chain(s, over, mark);
+            let (rgb, stands, left) = dark_stone_cut(s, v, high, cut);
+            (rgb.map(|c| c * (1.0 - 0.45 * cut * left)), stands)
+        }
+        Paint::Of(Stuff::Maze) => {
+            let cut = labyrinth(s, v);
+            let (rgb, stands, left) = dark_stone_cut(s, v, 3.0, cut);
+            (rgb.map(|c| c * (1.0 - 0.35 * cut * left)), stands)
+        }
+        Paint::Of(Stuff::Water) => {
+            let run = drifting(s * 2.2, v * 2.2 + 3.0);
+            (tone([0.05, 0.13, 0.15], 0.7 + 0.9 * run * run), run)
+        }
+        Paint::Of(Stuff::Sight) => (far_sight(s, v, mark), 1.0),
         Paint::Of(Stuff::Diamond) => black_crystal(s, v),
         Paint::Of(Stuff::Brick) => {
             let (long, tall, joint) = (0.24, 0.075, 0.014);
@@ -383,7 +569,7 @@ fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
             let bare =
                 drifting(s * 0.45 + 31.0, v * 0.45 + 7.0) + 0.25 * drifting(s * 3.0, v * 3.0);
             if bare > 1.12 {
-                let (rgb, stands) = surface(Paint::Of(Stuff::Brick), s, v, high)?;
+                let (rgb, stands) = surface(Paint::Of(Stuff::Brick), s, v, high, mark, over)?;
                 return Some((tone(rgb, 0.9), 0.35 * stands));
             }
             let edge = ((1.12 - bare) / 0.03).clamp(0.0, 1.0);
@@ -468,7 +654,7 @@ fn surface(paint: Paint, s: f64, v: f64, high: f64) -> Option<([f32; 3], f32)> {
                     1.0,
                 )
             } else {
-                let (rgb, stands) = surface(Paint::Of(Stuff::Plaster), s, v, high)?;
+                let (rgb, stands) = surface(Paint::Of(Stuff::Plaster), s, v, high, mark, over)?;
                 (rgb, 0.45 * stands)
             }
         }
@@ -607,6 +793,7 @@ fn painted(
     normal: DVec3,
     grown: f32,
     bared: f32,
+    mark: Mark,
     lit: &dyn Fn(DVec3) -> [f32; 3],
 ) -> Option<[f32; 3]> {
     // Where the ancient builders' skin is gone one sees past it; round the
@@ -636,6 +823,8 @@ fn painted(
         }
     };
     let (s, v) = place(at);
+    // Metres up the face from where its mark begins.
+    let over = (at.y - f64::from(mark.foot)) / steep.max(0.2);
     // Where plants have taken it: ivy climbs from the ground, thinning
     // upward, in great patches with ragged edges; moss lies on what faces
     // up. Not on what one sees through.
@@ -655,7 +844,7 @@ fn painted(
     };
     let (own, stands) = match green {
         Some(moss) => grown_over(s, v, moss),
-        None => surface(paint, s, v, at.y)?,
+        None => surface(paint, s, v, at.y, mark, over)?,
     };
     let own = if wound < 0.05 {
         let fresh = (1.0 - wound / 0.016).clamp(0.0, 1.0);
@@ -679,14 +868,16 @@ fn painted(
         Paint::Of(Stuff::Plaster) => 0.02,
         Paint::Of(Stuff::Skin) => 0.05,
         Paint::Of(Stuff::Diamond) => 0.05,
-        Paint::Of(Stuff::Script) => 0.03,
+        Paint::Of(Stuff::Script | Stuff::Chain) => 0.03,
+        Paint::Of(Stuff::Maze) => 0.05,
+        Paint::Of(Stuff::Water) => 0.05,
         _ => 0.0,
     };
     let turned = if deep > 0.0 {
         let step = 0.006;
         let beside = |ds: f64, dv: f64| match green {
             Some(moss) => grown_over(s + ds, v + dv, moss).1,
-            None => surface(paint, s + ds, v + dv, at.y).map_or(0.0, |x| x.1),
+            None => surface(paint, s + ds, v + dv, at.y, mark, over + dv).map_or(0.0, |x| x.1),
         };
         let (by_s, by_v) = (
             (beside(step, 0.0) - stands) as f64 / step * deep,
@@ -734,6 +925,7 @@ fn figure(at: DVec3, tall: f64, out: &mut Vec<Piece>) {
         dark: 0.0,
         grown: 0.0,
         bared: 0.0,
+        mark: Mark::default(),
     }));
 }
 
@@ -765,6 +957,7 @@ pub fn picture(
             dark: f.dark,
             grown: f.grown,
             bared: f.bared,
+            mark: f.mark,
         })
         .collect();
     // The figure stands before the first way in, a step aside.
@@ -810,6 +1003,7 @@ pub fn picture(
                     dark: 0.0,
                     grown: 0.0,
                     bared: 0.0,
+                    mark: Mark::default(),
                 });
             }
         }
@@ -915,8 +1109,15 @@ pub fn picture(
                 }
                 let at =
                     (piece.corners[0] * a + piece.corners[1] * b + piece.corners[2] * d) * depth;
-                let Some(seen) = painted(piece.paint, at, normal, piece.grown, piece.bared, &light)
-                else {
+                let Some(seen) = painted(
+                    piece.paint,
+                    at,
+                    normal,
+                    piece.grown,
+                    piece.bared,
+                    piece.mark,
+                    &light,
+                ) else {
                     continue;
                 };
                 nearest[y * w + x] = depth as f32;
@@ -987,10 +1188,34 @@ pub fn within_picture(
         }
     }
     let mut nearest = vec![f32::MAX; w * h];
+    // The nearest first, so that little is painted only to be hidden.
+    let mut faces: Vec<_> = faces
+        .filter(|(f, _)| match cut {
+            // Looking down on one floor, what lies under it is left out.
+            Some((n, far)) if n.y > 0.5 => f.corners.iter().any(|c| c.y > far - 3.8),
+            _ => true,
+        })
+        .collect();
+    faces.sort_by_cached_key(|(f, _)| {
+        let m = (f.corners[0] + f.corners[1] + f.corners[2]) / 3.0;
+        ((m - look.eye).length() * 64.0) as i64
+    });
     let near = 0.08;
     // A floor seen from above is there to be read as a plan.
     let above = cut.is_some_and(|(n, _)| n.y > 0.5);
     for (face, own) in faces {
+        // Only the lights that reach it.
+        let near_it: Vec<&tc_worldgen::within::Light> = if own {
+            let m = (face.corners[0] + face.corners[1] + face.corners[2]) / 3.0;
+            let r = face.corners.map(|c| (c - m).length());
+            let r = r[0].max(r[1]).max(r[2]);
+            lights
+                .iter()
+                .filter(|l| (l.at - m).length() < l.reach + r)
+                .collect()
+        } else {
+            Vec::new()
+        };
         // In the eye's frame: to the right, up, and away.
         let c = face.corners.map(|p| {
             let d = p - look.eye;
@@ -1072,11 +1297,11 @@ pub fn within_picture(
                         } else if cut.is_some() {
                             0.34
                         } else {
-                            0.13
+                            0.21
                         };
                         let over = (0.75 + 0.25 * n.y) as f32;
                         let mut sum = [0.9, 0.95, 1.25].map(|c: f32| c * least * over);
-                        for l in &lights {
+                        for l in &near_it {
                             let to = l.at - at;
                             let far = to.length();
                             if far > l.reach {
@@ -1100,6 +1325,8 @@ pub fn within_picture(
                             [0.115, 0.095, 0.09]
                         };
                         stone.map(|c: f32| c * grain)
+                    } else if face.stuff == Stuff::Sight {
+                        far_sight(at.x, at.z, face.mark)
                     } else if face.stuff == Stuff::Glow {
                         // Light takes the colour of the lamp it is nearest.
                         let hue = lights
@@ -1109,9 +1336,15 @@ pub fn within_picture(
                         let most = hue.iter().copied().fold(0.05, f32::max);
                         hue.map(|c| 0.45 + 1.5 * c / most)
                     } else {
-                        let Some(seen) =
-                            painted(Paint::Of(face.stuff), at, normal, 0.0, 0.0, &light)
-                        else {
+                        let Some(seen) = painted(
+                            Paint::Of(face.stuff),
+                            at,
+                            normal,
+                            0.0,
+                            0.0,
+                            face.mark,
+                            &light,
+                        ) else {
                             continue;
                         };
                         seen
@@ -1191,7 +1424,7 @@ pub fn lifted(within: &Within, floor: usize) -> (Look, (DVec3, f64)) {
 }
 
 /// Everything a picture in the lab hangs on.
-type Drawn = (Building, f32, f32, f64, Shown, u64, Vec<Option<Laid>>);
+type Drawn = (Building, f32, f32, f64, Shown, u64, Wishes);
 
 /// What the lab shows of a building that has an inside.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1209,10 +1442,10 @@ pub struct BuildLab {
     /// arrangement chosen for each floor (none: by chance).
     showing: Shown,
     inner: u64,
-    laid: Vec<Option<Laid>>,
+    wishes: Wishes,
     within: Option<Within>,
     /// What the inside at hand was made of.
-    made_of: Option<(Building, u64, Vec<Option<Laid>>)>,
+    made_of: Option<(Building, u64, Wishes)>,
     building: Building,
     /// The body whose parts are shown for changing.
     body: usize,
@@ -1254,7 +1487,7 @@ impl Default for BuildLab {
         Self {
             showing: Shown::Outside,
             inner: 1,
-            laid: Vec::new(),
+            wishes: Wishes::default(),
             within: None,
             made_of: None,
             building: ready[asked.unwrap_or(0).min(ready.len() - 1)].1.clone(),
@@ -1316,11 +1549,11 @@ impl BuildLab {
     }
 
     fn view(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        let made_of = (self.building.clone(), self.inner, self.laid.clone());
+        let made_of = (self.building.clone(), self.inner, self.wishes.clone());
         if self.made_of.as_ref() != Some(&made_of) {
             let is = self.building.bodies.iter().any(|b| b.wall == Stuff::Skin);
             self.within = is
-                .then(|| Within::arranged(&self.building, self.inner, &self.laid))
+                .then(|| Within::wished(&self.building, self.inner, &self.wishes))
                 .flatten();
             self.made_of = Some(made_of);
         }
@@ -1331,7 +1564,7 @@ impl BuildLab {
             self.tall,
             self.showing,
             self.inner,
-            self.laid.clone(),
+            self.wishes.clone(),
         );
         if self.drawn.as_ref() != Some(&now) || self.shown.is_none() {
             let seen = self.within.as_ref().and_then(|w| {
@@ -1423,15 +1656,20 @@ impl BuildLab {
                 ui.selectable_value(&mut self.showing, Shown::Stood(k), name);
             }
         });
-        let mut chosen = None;
+        let mut asked = None;
+        let floor_name = |l: usize| match l.checked_sub(within.ground) {
+            Some(l) => format!("floor {}", l + 1),
+            None => "below".to_string(),
+        };
         for (l, level) in within.levels.iter().enumerate() {
+            // Which floor from the ground up it is; none below.
+            let up = l.checked_sub(within.ground);
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(
-                    &mut self.showing,
-                    Shown::Floor(l),
-                    format!("floor {} from above", l + 1),
-                );
-                let own = self.laid.get(l).copied().flatten();
+                ui.selectable_value(&mut self.showing, Shown::Floor(l), floor_name(l));
+                let Some(up) = up else {
+                    ui.label("a labyrinth, another with every inside");
+                    return;
+                };
                 let mut laid = level.laid;
                 let mut touched = false;
                 ComboBox::from_id_salt(("arrangement", l))
@@ -1452,23 +1690,53 @@ impl BuildLab {
                     touched = true;
                 }
                 if touched {
-                    chosen = Some((l, Some(laid)));
+                    asked = Some((l, up, Some(laid), None));
                 }
-                if own.is_some() && ui.small_button("by chance").clicked() {
-                    chosen = Some((l, None));
+            });
+            let Some(up) = up else { continue };
+            ui.horizontal_wrapped(|ui| {
+                for (k, &role) in level.roles.iter().enumerate() {
+                    let mut own = role;
+                    ComboBox::from_id_salt(("room", l, k))
+                        .selected_text(ROLES[role].name)
+                        .show_ui(ui, |ui| {
+                            for (r, other) in ROLES.iter().enumerate().skip(1) {
+                                if ui.selectable_value(&mut own, r, other.name).clicked() {
+                                    asked = Some((l, up, None, Some((k, r))));
+                                }
+                            }
+                        });
                 }
             });
         }
-        if let Some((l, laid)) = chosen {
-            if self.laid.len() <= l {
-                self.laid.resize(l + 1, None);
+        if let Some((l, up, laid, role)) = asked {
+            if laid.is_some() {
+                if self.wishes.laid.len() <= up {
+                    self.wishes.laid.resize(up + 1, None);
+                }
+                self.wishes.laid[up] = laid;
             }
-            self.laid[l] = laid;
+            if let Some((k, r)) = role {
+                self.wishes.roles.insert((up, k), r);
+            }
             self.showing = Shown::Floor(l);
         }
+        ui.horizontal_wrapped(|ui| {
+            ui.label("under the ground");
+            for (is, name) in [
+                (None, "by chance"),
+                (Some(true), "a labyrinth"),
+                (Some(false), "nothing"),
+            ] {
+                ui.selectable_value(&mut self.wishes.below, is, name);
+            }
+        });
         if ui.button("Another inside by chance").clicked() {
             self.inner += 1;
-            self.laid.clear();
+            self.wishes = Wishes {
+                below: self.wishes.below,
+                ..Wishes::default()
+            };
         }
         ui.separator();
     }

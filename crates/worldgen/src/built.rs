@@ -42,12 +42,21 @@ pub enum Stuff {
     Diamond,
     /// Their stone with their writing cut in it, line over line.
     Script,
+    /// Their stone with the chain cut in it, that runs along the foot of
+    /// all they built.
+    Chain,
+    /// Their stone with a labyrinth in relief: their ceilings.
+    Maze,
+    /// Water lying still.
+    Water,
+    /// Water that shows a far place.
+    Sight,
     /// Crystal that gives light.
     Glow,
 }
 
 impl Stuff {
-    pub const ALL: [Stuff; 15] = [
+    pub const ALL: [Stuff; 19] = [
         Stuff::Stone,
         Stuff::Brick,
         Stuff::Plaster,
@@ -62,6 +71,10 @@ impl Stuff {
         Stuff::Skin,
         Stuff::Diamond,
         Stuff::Script,
+        Stuff::Chain,
+        Stuff::Maze,
+        Stuff::Water,
+        Stuff::Sight,
         Stuff::Glow,
     ];
 
@@ -81,6 +94,10 @@ impl Stuff {
             Stuff::Skin => "skin",
             Stuff::Diamond => "diamond",
             Stuff::Script => "script",
+            Stuff::Chain => "chain",
+            Stuff::Maze => "maze",
+            Stuff::Water => "water",
+            Stuff::Sight => "sight",
             Stuff::Glow => "glow",
         }
     }
@@ -95,6 +112,10 @@ impl Stuff {
                 | Stuff::Turf
                 | Stuff::Copper
                 | Stuff::Script
+                | Stuff::Chain
+                | Stuff::Maze
+                | Stuff::Water
+                | Stuff::Sight
                 | Stuff::Glow
         )
     }
@@ -115,7 +136,15 @@ impl Stuff {
             Stuff::Thatch => Some(45.0),
             Stuff::Tile => Some(22.0),
             Stuff::Slate => Some(25.0),
-            Stuff::Lattice | Stuff::Brick | Stuff::Framed | Stuff::Script | Stuff::Glow => None,
+            Stuff::Lattice
+            | Stuff::Brick
+            | Stuff::Framed
+            | Stuff::Script
+            | Stuff::Chain
+            | Stuff::Maze
+            | Stuff::Water
+            | Stuff::Sight
+            | Stuff::Glow => None,
         }
     }
 
@@ -1077,9 +1106,26 @@ fn quarters(quarter: usize, x: f64, z: f64) -> DVec3 {
     }
 }
 
+/// What a pattern on a face must know of the whole it lies on: a line of
+/// writing where its stone begins and ends, a chain where the ground is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mark {
+    /// The height it stands on, and metres from there to its top; nought
+    /// where it tells nothing.
+    pub foot: f32,
+    pub high: f32,
+    /// Its middle, along it, and how wide it is. Of a pool, `mid` and
+    /// `foot` are the middle, right and front, and `wide` the radius.
+    pub mid: f32,
+    pub wide: f32,
+    /// Which saying is cut in it, or what a pool shows.
+    pub says: u16,
+}
+
 /// One flat piece of a building's surface.
 #[derive(Clone, Copy, Debug)]
 pub struct Face {
+    pub mark: Mark,
     pub corners: [DVec3; 3],
     /// Outward.
     pub normal: DVec3,
@@ -1122,6 +1168,8 @@ pub struct Met {
 
 #[derive(Clone, Debug, Default)]
 pub struct Shape {
+    /// The mark the next faces get.
+    pub mark: Mark,
     pub faces: Vec<Face>,
     pub holes: Vec<Hole>,
 }
@@ -1205,6 +1253,7 @@ impl Shape {
             (corners, n)
         };
         self.faces.push(Face {
+            mark: self.mark,
             corners,
             normal,
             stuff,
@@ -1215,8 +1264,35 @@ impl Shape {
     }
 
     pub(crate) fn four(&mut self, c: [DVec3; 4], out: DVec3, stuff: Stuff, dark: f32) {
+        let before = self.mark;
+        if matches!(stuff, Stuff::Script | Stuff::Chain) {
+            // As wide and as high as this one stone is.
+            let n = (c[1] - c[0]).cross(c[2] - c[0]);
+            let n = if n.dot(out) < 0.0 { -n } else { n };
+            let n = n.normalize_or_zero();
+            let across = if n.y.abs() < 0.95 {
+                DVec3::Y.cross(n).normalize()
+            } else {
+                DVec3::X
+            };
+            let ends = |f: &dyn Fn(DVec3) -> f64| {
+                let of = c.map(f);
+                let low = of.into_iter().fold(f64::MAX, f64::min);
+                (low, of.into_iter().fold(f64::MIN, f64::max) - low)
+            };
+            let (left, wide) = ends(&|p| p.dot(across));
+            let (foot, high) = ends(&|p| p.y);
+            self.mark = Mark {
+                foot: foot as f32,
+                high: high as f32,
+                mid: (left + 0.5 * wide) as f32,
+                wide: wide as f32,
+                says: before.says,
+            };
+        }
         self.three([c[0], c[1], c[2]], out, stuff, dark);
         self.three([c[0], c[2], c[3]], out, stuff, dark);
+        self.mark = before;
     }
 
     /// A block between two heights over a level outline.
@@ -1468,7 +1544,23 @@ impl Building {
             if body.broken > 0.0 {
                 broken(body, i, &mut own);
             }
+            // Every mass of theirs has the chain at its foot and writing
+            // under its edge.
+            let whole = Mark {
+                foot: foot as f32,
+                high: if skinned && body.made == Made::Walls {
+                    body.high as f32
+                } else {
+                    0.0
+                },
+                ..Mark::default()
+            };
             let faces = own.faces.iter().map(|f| Face {
+                mark: if f.stuff == Stuff::Skin {
+                    whole
+                } else {
+                    f.mark
+                },
                 corners: f.corners.map(placed),
                 normal: turned(f.normal),
                 grown: body.growth.clamp(0.0, 1.0) as f32,

@@ -279,7 +279,7 @@ fn main() {
             // open, and what one sees standing in it. `--tiers 0,1,0,2`.
             use tc_worldgen::{
                 built::Building,
-                within::{Laid, Plan, Use, Within},
+                within::{Laid, Plan, Use, Wishes, Within, rooms::ROLES},
             };
             use terracognita::build_lab::{Look, cut_open, lifted, within_picture};
             let out = after("--out").unwrap_or_else(|| "within".into());
@@ -298,7 +298,9 @@ fn main() {
                 .map(|text| {
                     text.split(',')
                         .map(|t| {
-                            let plan = *Plan::ALL.get(t.get(..1)?.parse::<usize>().ok()? - 1)?;
+                            let digits = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
+                            let plan = *Plan::ALL
+                                .get(t[..digits].parse::<usize>().ok()?.checked_sub(1)?)?;
                             let turned = t
                                 .split_once('t')
                                 .and_then(|(_, q)| q.get(..1)?.parse().ok())
@@ -312,7 +314,21 @@ fn main() {
                         .collect()
                 })
                 .unwrap_or_default();
-            let Some(w) = Within::arranged(&b, seed, &plans) else {
+            // `--role 5` or `--role dining` makes the largest room of the
+            // ground floor so; `--below yes` or `no`.
+            let mut wishes = Wishes {
+                laid: plans,
+                below: after("--below").map(|t| t == "yes"),
+                ..Wishes::default()
+            };
+            if let Some(t) = after("--role") {
+                let k = t
+                    .parse()
+                    .ok()
+                    .or(ROLES.iter().position(|r| r.name.contains(&t)));
+                wishes.roles.extend(k.map(|k| ((0, 0), k)));
+            }
+            let Some(w) = Within::wished(&b, seed, &wishes) else {
                 println!("no inside");
                 return;
             };
@@ -336,6 +352,9 @@ fn main() {
             // wells `o`, voids `v`.
             for (l, level) in w.levels.iter().enumerate() {
                 println!("  floor {} (front below)", l + 1);
+                for (k, &role) in level.roles.iter().enumerate() {
+                    println!("    {} {}", k + 1, ROLES[role].name);
+                }
                 let xs = level.cells.keys().map(|p| p.0);
                 let (x0, x1) = (xs.clone().min().unwrap_or(0), xs.max().unwrap_or(0));
                 let zs = level.cells.keys().map(|p| p.1);
@@ -356,7 +375,7 @@ fn main() {
             if std::env::args().any(|a| a == "--plan") {
                 return;
             }
-            for l in 0..w.levels.len() {
+            for l in (0..w.levels.len()).filter(|_| after("--only").is_none()) {
                 let (look, cut) = lifted(&w, l);
                 let one = within_picture(&b, &w, look, Some(cut), (640, 640), true);
                 save(&format!("{out}-above-{}.png", l + 1), (640, 640), &one);
@@ -364,9 +383,11 @@ fn main() {
             if std::env::args().any(|a| a == "--above") {
                 return;
             }
-            let (look, cut) = cut_open(&b, 62.0);
-            let one = within_picture(&b, &w, look, Some(cut), (1200, 900), true);
-            save(&format!("{out}-cut.png"), (1200, 900), &one);
+            if after("--only").is_none() {
+                let (look, cut) = cut_open(&b, 62.0);
+                let one = within_picture(&b, &w, look, Some(cut), (1200, 900), true);
+                save(&format!("{out}-cut.png"), (1200, 900), &one);
+            }
             let size = (960usize, 540usize);
             for (name, eye, at) in w.stands() {
                 let one = within_picture(
@@ -381,7 +402,10 @@ fn main() {
                     size,
                     true,
                 );
-                let name = name.replace(' ', "-");
+                if after("--only").is_some_and(|t| !name.contains(&t)) {
+                    continue;
+                }
+                let name = name.replace(": ", "-").replace(' ', "-");
                 save(
                     &format!("{out}-{name}.png"),
                     (size.0 as u32, size.1 as u32),

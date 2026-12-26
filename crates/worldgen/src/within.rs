@@ -13,10 +13,16 @@
 //! The mass between the rooms and the outside stays solid: the builders
 //! built thick.
 
+pub mod rooms;
+pub mod things;
+
 use crate::built::{Building, Chance, Face, Kind, Made, Shape, Stands, Stuff, crystal, shard};
+use crate::tongue::Stroke;
 use glam::DVec3;
+use rooms::ROLES;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::f64::consts::TAU;
+use things::{Pen, Thing};
 
 /// Metres across a cell.
 pub const CELL: f64 = 4.0;
@@ -25,6 +31,14 @@ const WALL: f64 = 0.35;
 /// A way through: half its width, how high its sides stand straight, half
 /// the width of its head, and its height.
 const WAY: (f64, f64, f64, f64) = (1.2, 2.5, 0.62, 3.3);
+/// Metres a raised part of a room lies over the rest.
+const RAISED: f64 = 0.72;
+/// The height of the chain along the foot of walls and pillars, and where
+/// the line of writing on a wall begins: the same in every room.
+const FOOT: f64 = 0.5;
+const LINE: f64 = 2.9;
+/// How often a room on the ground floor that can have a stair down has one.
+pub const BELOW: f64 = 0.15;
 /// Metres high of a step at the most: a little more than a man's.
 const STEP: f64 = 0.24;
 
@@ -152,10 +166,30 @@ pub enum Plan {
     Heart,
     /// A passage along one side and a row of three small ones off it.
     Row,
+    /// A room bent round a corner, and a square one in its elbow.
+    Ell,
+    /// One that runs round almost the whole floor and turns inward at its
+    /// end, like the letter G, and one in its hollow.
+    Gee,
+    /// One across the end and one stem down the middle, with a room on
+    /// either side.
+    Tee,
+    /// One that goes down the floor in two turns, with a room in each bend.
+    Zed,
+    /// Three arms round a court.
+    Court,
+    /// A spine with three arms, and a room between each two.
+    Comb,
+    /// A cross with short arms and a room in every corner but one, which
+    /// belongs to it.
+    Hook,
+    /// Passages that part, turn and meet again, and chambers off them. It
+    /// is only laid under the ground, and drawn by lot, not by rule.
+    Labyrinth,
 }
 
 impl Plan {
-    pub const ALL: [Plan; 8] = [
+    pub const ALL: [Plan; 15] = [
         Plan::One,
         Plan::Two,
         Plan::OneAndTwo,
@@ -164,7 +198,25 @@ impl Plan {
         Plan::Nave,
         Plan::Heart,
         Plan::Row,
+        Plan::Ell,
+        Plan::Gee,
+        Plan::Tee,
+        Plan::Zed,
+        Plan::Court,
+        Plan::Comb,
+        Plan::Hook,
     ];
+
+    /// How many rooms it has, where nothing is in its way.
+    fn meant(self) -> usize {
+        match self {
+            Plan::One | Plan::Labyrinth => 1,
+            Plan::Two | Plan::Heart | Plan::Ell | Plan::Gee | Plan::Court => 2,
+            Plan::OneAndTwo | Plan::Nave | Plan::Tee | Plan::Zed | Plan::Comb => 3,
+            Plan::Four | Plan::Row | Plan::Hook => 4,
+            Plan::Crossing => 5,
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -176,6 +228,14 @@ impl Plan {
             Plan::Nave => "a hall with side chambers",
             Plan::Heart => "a heart in a passage",
             Plan::Row => "a passage and three small",
+            Plan::Ell => "an L and its elbow",
+            Plan::Gee => "a G and its hollow",
+            Plan::Tee => "a T and two rooms",
+            Plan::Zed => "a Z and two rooms",
+            Plan::Court => "three arms round a court",
+            Plan::Comb => "a comb and two rooms",
+            Plan::Hook => "a hook and three small",
+            Plan::Labyrinth => "a labyrinth",
         }
     }
 
@@ -183,7 +243,46 @@ impl Plan {
     /// that reaches so far each way.
     fn room(self, x: f64, z: f64, reach_x: f64, reach_z: f64) -> usize {
         let left = usize::from(x < 0.25);
+        // Shares of the way from the middle to the edge.
+        let (u, v) = (x / (reach_x + 0.5), z / (reach_z + 0.5));
         match self {
+            Plan::Ell => usize::from(u > -0.25 && v > -0.25),
+            Plan::Gee => {
+                let rim = u.abs().max(v.abs()) > 0.78;
+                let gap = u > 0.78 && v > -0.6 && v < -0.1;
+                let tongue = v.abs() < 0.1 && u > -0.1;
+                usize::from(!(rim && !gap || tongue))
+            }
+            Plan::Tee => {
+                if v < -0.38 || u.abs() < 0.25 {
+                    0
+                } else {
+                    1 + left
+                }
+            }
+            Plan::Zed => {
+                if u.abs() < 0.2 || (v < -0.38 && u < 0.0) || (v > 0.38 && u > 0.0) {
+                    0
+                } else {
+                    1 + left
+                }
+            }
+            Plan::Court => usize::from(u.abs() < 0.5 && v > -0.38),
+            Plan::Comb => {
+                if u < -0.38 || v.abs() < 0.1 || v.abs() > 0.78 {
+                    0
+                } else {
+                    1 + usize::from(v < 0.0)
+                }
+            }
+            Plan::Hook => {
+                if u.abs() < 0.2 || v.abs() < 0.2 || (u < 0.0 && v < 0.0) {
+                    0
+                } else {
+                    1 + left + 2 * usize::from(v < 0.0)
+                }
+            }
+            Plan::Labyrinth => 0,
             Plan::One => 0,
             Plan::Two => usize::from(z < 0.25),
             Plan::OneAndTwo => {
@@ -295,11 +394,27 @@ impl Laid {
     }
 }
 
+/// The ways a pillar is made. All have one order: the chain round a foot, a
+/// shaft, a panel of writing at the height of the eyes, two slabs where the
+/// line of writing runs round the walls, and slabs reaching out under the
+/// ceiling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pillar {
+    /// Four-sided: where walls meet.
+    Square,
+    Eight,
+    Fluted,
+    /// Slit from top to foot, with light in it.
+    Lit,
+    /// Its stone gone from the middle, the crystal in it laid bare.
+    Bared,
+}
+
 /// A thing standing in a room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fit {
-    /// A square pier from floor to ceiling.
-    Pier,
+    /// From floor to ceiling.
+    Pillar(Pillar),
     /// A crystal that gives light, held in a black claw.
     Lamp,
     /// A strip of light on a wall.
@@ -318,6 +433,30 @@ pub enum Fit {
     Dais,
     /// Pieces that have come off the wall, lying at its foot.
     Rubble,
+    /// What a room is for.
+    Of(Thing),
+}
+
+impl Fit {
+    /// Whether nobody can walk where it stands.
+    fn fills(self) -> bool {
+        match self {
+            Fit::Basin | Fit::Altar | Fit::Dais => true,
+            Fit::Of(thing) => !matches!(
+                thing,
+                Thing::Rack
+                    | Thing::Bed
+                    | Thing::Tomb
+                    | Thing::Pod
+                    | Thing::Seat
+                    | Thing::Crates
+                    | Thing::Bars
+                    | Thing::Mirror
+                    | Thing::Eyes
+            ),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -331,6 +470,27 @@ pub struct Placed {
     pub way: usize,
 }
 
+impl Placed {
+    /// The cell it stands in.
+    fn cell(&self) -> Place {
+        (
+            (self.at[0] / CELL).round() as i32,
+            (self.at[1] / CELL).round() as i32,
+        )
+    }
+
+    /// Whether nobody can walk through its cell: what stands by a wall can
+    /// be passed, the same thing in the middle cannot.
+    fn fills(&self) -> bool {
+        let p = self.cell();
+        let (x, z) = (
+            self.at[0] - f64::from(p.0) * CELL,
+            self.at[1] - f64::from(p.1) * CELL,
+        );
+        self.fit.fills() || matches!(self.fit, Fit::Of(_)) && x.hypot(z) < 0.3
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Level {
     /// The floor's height over the ground.
@@ -340,6 +500,23 @@ pub struct Level {
     /// How it is divided into rooms.
     pub laid: Laid,
     pub cells: BTreeMap<Place, Use>,
+    /// What each room is for, by its number: which of [`ROLES`].
+    pub roles: Vec<usize>,
+    /// The cells that lie higher than the rest of their room, and the way
+    /// steps go down from them, if any do.
+    pub raised: BTreeMap<Place, Option<usize>>,
+}
+
+/// What is asked of an inside; all that is not is left to chance.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wishes {
+    /// How each floor is divided, from the ground up.
+    pub laid: Vec<Option<Laid>>,
+    /// What rooms are for: the floor, from the ground up, and the room, the
+    /// largest first, from 0; and which of [`ROLES`].
+    pub roles: BTreeMap<(usize, usize), usize>,
+    /// Whether there is a labyrinth below.
+    pub below: Option<bool>,
 }
 
 /// Where light comes from.
@@ -367,7 +544,10 @@ struct Door {
 /// The inside of a building.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Within {
+    /// Its floors, the lowest first.
     pub levels: Vec<Level>,
+    /// Which of them one comes into from outside: 1 if there is one below.
+    pub ground: usize,
     pub flights: Vec<Flight>,
     pub fits: Vec<Placed>,
     /// The cell one comes into from outside.
@@ -391,17 +571,280 @@ fn reached(from: &[Place], open: &dyn Fn(Place) -> bool) -> BTreeSet<Place> {
     seen
 }
 
+/// Draws what a room of so many cells is for.
+fn drawn(size: usize, used: &mut Vec<usize>, c: &mut Chance) -> usize {
+    let fits = |k: &usize| {
+        let (least, most) = ROLES[*k].cells;
+        (least..=most).contains(&size.max(2))
+    };
+    let all: Vec<usize> = (1..ROLES.len()).filter(fits).collect();
+    let mut left: Vec<usize> = all.iter().copied().filter(|k| !used.contains(k)).collect();
+    if left.is_empty() {
+        left = all;
+        used.clear();
+    }
+    let sum: f64 = left.iter().map(|&k| ROLES[k].share).sum();
+    let mut at = c.between(0.0, sum);
+    let role = left
+        .iter()
+        .copied()
+        .find(|&k| {
+            at -= ROLES[k].share;
+            at <= 0.0
+        })
+        .unwrap_or(left[0]);
+    used.push(role);
+    role
+}
+
+/// Every stair down that there is room for in a room of the ground floor,
+/// for a floor so far below it, and how much of the room each leaves.
+fn stairs_down(
+    ground: &Level,
+    flights: &[Flight],
+    entry: Place,
+    rise: f64,
+    room: usize,
+) -> Vec<(usize, Flight)> {
+    let mut kept: BTreeSet<Place> = BTreeSet::from([entry]);
+    if let Some(f) = flights.first() {
+        kept.extend(f.feet());
+    }
+    let floors: BTreeSet<Place> = ground
+        .cells
+        .iter()
+        .filter(|(_, u)| matches!(u, Use::Floor(_)))
+        .map(|(&p, _)| p)
+        .collect();
+    let own = |p: &Place| ground.cells.get(p) == Some(&Use::Floor(room));
+    let long = (rise / (0.8 * CELL)).ceil() as i32;
+    let mut kinds = vec![Kinds::Straight { long, wide: 1 }];
+    if rise <= 8.2 {
+        kinds.push(Kinds::Winding { right: true });
+        kinds.push(Kinds::Winding { right: false });
+    }
+    let mut all = Vec::new();
+    for &kind in &kinds {
+        for from in (-13..=13).flat_map(|x| (-13..=13).map(move |z| (x, z))) {
+            for way in 0..4 {
+                let f = Flight {
+                    kind,
+                    level: 0,
+                    from,
+                    way,
+                };
+                let (takes, heads) = (f.takes(), f.heads());
+                let free =
+                    takes.iter().all(|p| own(p) && !kept.contains(p)) && heads.iter().all(own);
+                if !free {
+                    continue;
+                }
+                let left: BTreeSet<Place> = floors
+                    .iter()
+                    .copied()
+                    .filter(|p| !takes.contains(p))
+                    .collect();
+                let whole = reached(&heads, &|p| left.contains(&p)).len() == left.len();
+                let rest = left.iter().filter(|p| own(p)).count();
+                if whole && rest >= 2 {
+                    all.push((rest, f));
+                }
+            }
+        }
+    }
+    all
+}
+
+/// The labyrinth under a building, if there is one, and the stair up from
+/// it into a room of the ground floor. It is not bound by the walls over
+/// it: it goes out under the land.
+fn dug(
+    levels: &mut [Level],
+    flights: &[Flight],
+    entry: Place,
+    asked: Option<bool>,
+    used: &mut Vec<usize>,
+    c: &mut Chance,
+) -> Option<(Level, Flight)> {
+    if asked == Some(false) {
+        return None;
+    }
+    let ground = &levels[0];
+    let floor = ground.floor.min(0.0) - 5.2;
+    let rise = ground.floor - floor;
+    let mut rooms: Vec<usize> = (0..ground.roles.len())
+        .filter(|&k| asked == Some(true) || ROLES[ground.roles[k]].deep)
+        .collect();
+    if asked == Some(true) {
+        // Those that were made for it first.
+        rooms.sort_by_key(|&k| !ROLES[ground.roles[k]].deep);
+    }
+    let mut flight = None;
+    for room in rooms {
+        let all = stairs_down(ground, flights, entry, rise, room);
+        if !all.is_empty() && (asked == Some(true) || c.yes(BELOW)) {
+            flight = Some(c.one_of(&all).1);
+            break;
+        }
+    }
+    let flight = flight?;
+
+    // Nodes stand two cells apart, so that rock is left between passages.
+    // From the foot of the stair the passages feel their way to them all.
+    let foot = flight.from;
+    let (takes, reach) = (flight.takes(), 9);
+    let taken = |p: Place| takes.contains(&p);
+    let inside = |p: Place| p.0.abs() <= reach && p.1.abs() <= reach;
+    let mut open: BTreeSet<Place> = BTreeSet::from([foot]);
+    let mut nodes: BTreeSet<Place> = BTreeSet::from([foot]);
+    let mut trail = vec![foot];
+    while let Some(&at) = trail.last() {
+        let ways: Vec<usize> = (0..4)
+            .filter(|&w| {
+                let (a, b) = (on(at, w, 1), on(at, w, 2));
+                inside(b) && !taken(a) && !taken(b) && !nodes.contains(&b)
+            })
+            .collect();
+        if ways.is_empty() {
+            trail.pop();
+            continue;
+        }
+        let w = c.one_of(&ways);
+        open.extend([on(at, w, 1), on(at, w, 2)]);
+        nodes.insert(on(at, w, 2));
+        trail.push(on(at, w, 2));
+        // Now and then it begins again elsewhere, so that ways part.
+        if c.yes(0.12) {
+            let k = (c.next() * trail.len() as f64) as usize % trail.len();
+            let p = trail.remove(k);
+            trail.push(p);
+        }
+    }
+    // Half the dead ends are led on into another passage, so that one can
+    // go round in it; the rest stay dead ends.
+    for &p in &nodes {
+        let shut: Vec<usize> = (0..4).filter(|&w| !open.contains(&on(p, w, 1))).collect();
+        let on_to: Vec<usize> = shut
+            .iter()
+            .copied()
+            .filter(|&w| nodes.contains(&on(p, w, 2)) && !taken(on(p, w, 1)))
+            .collect();
+        if shut.len() == 3 && !on_to.is_empty() && c.yes(0.5) {
+            open.insert(on(p, c.one_of(&on_to), 1));
+        }
+    }
+    let mut cells: BTreeMap<Place, Use> = open
+        .iter()
+        .map(|&p| (p, Use::Floor(rooms::PASSAGES)))
+        .collect();
+    let mut roles = vec![rooms::PASSAGES];
+    // Chambers of odd forms are cut where passages cross.
+    let forms: [&[Place]; 7] = [
+        // A square, one with a corner gone, an L, a T, a Z, a U, a cross.
+        &[
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+            (-1, 0),
+            (0, 0),
+            (1, 0),
+            (-1, 1),
+            (0, 1),
+            (1, 1),
+        ],
+        &[
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+            (-1, 0),
+            (0, 0),
+            (1, 0),
+            (-1, 1),
+            (0, 1),
+        ],
+        &[(-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (2, 1), (0, 0)],
+        &[
+            (-2, -1),
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+            (2, -1),
+            (0, 0),
+            (0, 1),
+            (0, 2),
+        ],
+        &[(-2, -1), (-1, -1), (0, -1), (0, 0), (0, 1), (1, 1), (2, 1)],
+        &[(-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1)],
+        &[
+            (0, -2),
+            (0, -1),
+            (0, 0),
+            (0, 1),
+            (0, 2),
+            (-1, 0),
+            (-2, 0),
+            (1, 0),
+            (2, 0),
+        ],
+    ];
+    let spots: Vec<Place> = nodes.iter().copied().collect();
+    let many = 5 + (c.next() * 4.0) as usize;
+    for _ in 0..400 {
+        if roles.len() > many {
+            break;
+        }
+        let (at, form, turn, flip) = (
+            c.one_of(&spots),
+            c.one_of(&forms),
+            (c.next() * 4.0) as usize % 4,
+            c.yes(0.5),
+        );
+        let room: Vec<Place> = form
+            .iter()
+            .map(|&(x, z)| {
+                let x = if flip { -x } else { x };
+                let (x, z) = [(x, z), (z, -x), (-x, -z), (-z, x)][turn];
+                (at.0 + x, at.1 + z)
+            })
+            .collect();
+        let clear = room.iter().all(|&p| {
+            let free =
+                |p: Place| p != foot && !matches!(cells.get(&p), Some(Use::Floor(k)) if *k != 0);
+            inside(p) && !taken(p) && free(p) && (0..4).all(|w| free(on(p, w, 1)))
+        });
+        if !clear {
+            continue;
+        }
+        cells.extend(room.iter().map(|&p| (p, Use::Floor(roles.len()))));
+        roles.push(drawn(room.len(), used, c));
+    }
+    cells.extend(takes.iter().map(|&p| (p, Use::Run(0))));
+    let level = Level {
+        floor,
+        clear: 4.2,
+        laid: Laid {
+            plan: Plan::Labyrinth,
+            turned: 0,
+            mirrored: false,
+        },
+        cells,
+        roles,
+        raised: BTreeMap::new(),
+    };
+    Some((level, flight))
+}
+
 impl Within {
     /// Plans the inside of a monolith of the ancient builders. None if it
     /// has no way in at its front, or no room for rooms behind it. The same
     /// building and seed, the same inside.
     pub fn of(building: &Building, seed: u64) -> Option<Within> {
-        Self::arranged(building, seed, &[])
+        Self::wished(building, seed, &Wishes::default())
     }
 
-    /// The same, with the arrangement of rooms chosen for as many floors
-    /// from the ground up as are told; where none is, chance has it.
-    pub fn arranged(building: &Building, seed: u64, chosen: &[Option<Laid>]) -> Option<Within> {
+    /// The same, with some of it asked for.
+    pub fn wished(building: &Building, seed: u64, wishes: &Wishes) -> Option<Within> {
+        let chosen = &wishes.laid;
         let mut c = Chance(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x1235);
         let bodies = &building.bodies;
         let solid = |i: usize| {
@@ -573,13 +1016,7 @@ impl Within {
                     let laid = by_chance();
                     let rooms = laid.rooms(&walked);
                     let count = rooms.values().max().map_or(0, |k| k + 1);
-                    let meant = match laid.plan {
-                        Plan::One => 1,
-                        Plan::Two | Plan::Heart => 2,
-                        Plan::OneAndTwo | Plan::Nave => 3,
-                        Plan::Four | Plan::Row => 4,
-                        Plan::Crossing => 5,
-                    };
+                    let meant = laid.plan.meant();
                     if count == meant || (count + 1 == meant && meant > 3) {
                         return laid;
                     }
@@ -597,7 +1034,54 @@ impl Within {
                 clear: (high - 0.9).min(7.5),
                 laid,
                 cells,
+                roles: Vec::new(),
+                raised: BTreeMap::new(),
             });
+        }
+        // What each room is for: none twice in a building before many have
+        // been used.
+        let mut lot = Chance(seed.wrapping_mul(0x517c_c1b7_2722_0a95) ^ 0x7007);
+        let mut used: Vec<usize> = Vec::new();
+        for (l, level) in levels.iter_mut().enumerate() {
+            let mut sizes = BTreeMap::<usize, usize>::new();
+            for u in level.cells.values() {
+                if let Use::Floor(k) = u {
+                    *sizes.entry(*k).or_default() += 1;
+                }
+            }
+            for (k, size) in sizes {
+                let role = wishes
+                    .roles
+                    .get(&(l, k))
+                    .copied()
+                    .unwrap_or_else(|| drawn(size, &mut used, &mut lot));
+                level.roles.push(role.min(ROLES.len() - 1));
+            }
+        }
+        let below = dug(
+            &mut levels,
+            &flights,
+            entry,
+            wishes.below,
+            &mut used,
+            &mut lot,
+        );
+        let ground = usize::from(below.is_some());
+        if let Some((level, flight)) = below {
+            for u in levels.iter_mut().flat_map(|l| l.cells.values_mut()) {
+                match u {
+                    Use::Run(k) | Use::Well(k) => *k += 1,
+                    _ => {}
+                }
+            }
+            for p in flight.takes() {
+                levels[0].cells.insert(p, Use::Well(0));
+            }
+            for f in &mut flights {
+                f.level += 1;
+            }
+            levels.insert(0, level);
+            flights.insert(0, flight);
         }
 
         // The outer way in.
@@ -613,19 +1097,21 @@ impl Within {
         };
         let mut within = Within {
             levels,
+            ground,
             flights,
             fits: Vec::new(),
             entry,
-            ways: BTreeSet::from([(0, entry, 0)]),
+            ways: BTreeSet::from([(ground, entry, 0)]),
             door,
         };
-        for l in 1..within.levels.len() {
+        for l in ground + 1..within.levels.len() {
             within.opened(l, &mut c);
         }
         for l in 0..within.levels.len() {
             within.joined(l);
         }
         for l in 0..within.levels.len() {
+            within.lifted(l, &mut c);
             within.furnished(l, &mut c);
         }
         Some(within)
@@ -653,9 +1139,10 @@ impl Within {
     /// in or up, and where one goes on.
     fn kept(&self, l: usize) -> BTreeSet<Place> {
         let mut kept = BTreeSet::new();
-        if l == 0 {
+        if l == self.ground {
             kept.insert(self.entry);
-        } else {
+        }
+        if l > 0 {
             kept.extend(self.flights[l - 1].heads());
         }
         if let Some(f) = self.flights.get(l) {
@@ -665,8 +1152,9 @@ impl Within {
     }
 
     /// Whether all that must be walked to on a floor still is without some
-    /// of its cells, and everything else that is left too.
-    fn stays(&self, l: usize, without: &BTreeSet<Place>) -> bool {
+    /// of its cells, and everything else that is left too. `built` tells
+    /// whether the walls stand yet and the ways through them are made.
+    fn stays(&self, l: usize, without: &BTreeSet<Place>, built: bool) -> bool {
         let kept = self.kept(l);
         if kept.iter().any(|p| without.contains(p)) {
             return false;
@@ -676,7 +1164,18 @@ impl Within {
             return true;
         };
         let all = self.levels[l].cells.keys().filter(|&&p| open(p)).count();
-        reached(&[start], &open).len() == all
+        let mut seen = BTreeSet::from([start]);
+        let mut next = vec![start];
+        while let Some(p) = next.pop() {
+            for way in 0..4 {
+                let q = on(p, way, 1);
+                let passes = !built || matches!(self.side(l, p, way), Side::Open | Side::Way);
+                if passes && open(q) && seen.insert(q) {
+                    next.push(q);
+                }
+            }
+        }
+        seen.len() == all
     }
 
     /// Opens the middle of a floor to the hall under it: all of it, with a
@@ -710,7 +1209,7 @@ impl Within {
                 .into_iter()
                 .filter(|&p| self.floor(l, p) && under(p) == Some(most) && !kept.contains(&p))
                 .collect();
-            if plan.len() >= 2 && self.stays(l, &plan) {
+            if plan.len() >= 2 && self.stays(l, &plan, false) {
                 for p in plan {
                     self.levels[l].cells.insert(p, Use::Void);
                 }
@@ -823,56 +1322,142 @@ impl Within {
         }
     }
 
-    /// Puts things into the rooms of a floor, each floor in its own way.
-    fn furnished(&mut self, l: usize, c: &mut Chance) {
-        let kept = self.kept(l);
-        let floors: Vec<Place> = self.levels[l]
-            .cells
-            .iter()
-            .filter(|(_, u)| matches!(u, Use::Floor(_)))
-            .map(|(&p, _)| p)
-            .collect();
+    /// The cells of each room of a floor.
+    fn rooms(&self, l: usize) -> BTreeMap<usize, Vec<Place>> {
         let mut rooms: BTreeMap<usize, Vec<Place>> = BTreeMap::new();
-        for &p in &floors {
-            if let Some(Use::Floor(k)) = self.is(l, p) {
+        for (&p, &u) in &self.levels[l].cells {
+            if let Use::Floor(k) = u {
                 rooms.entry(k).or_default().push(p);
             }
         }
+        rooms
+    }
+
+    /// What the room a cell belongs to is for. None for a stair.
+    pub fn role(&self, l: usize, p: Place) -> Option<usize> {
+        match self.is(l, p) {
+            Some(Use::Floor(k)) => self.levels[l].roles.get(k).copied(),
+            _ => None,
+        }
+    }
+
+    /// Which saying is cut in the stone of a cell.
+    fn says(&self, l: usize, p: Place) -> u16 {
+        self.role(l, p).map_or(0, |k| k as u16 + 1)
+    }
+
+    /// Lays one end of some rooms higher than the rest, with steps up to
+    /// it. Nobody need go up to get anywhere.
+    fn lifted(&mut self, l: usize, c: &mut Chance) {
+        for (name, cells) in self.rooms(l) {
+            let passage = self.levels[l].roles.get(name) == Some(&rooms::PASSAGES);
+            if cells.len() < 6 || passage || self.levels[l].clear < 4.15 || !c.yes(0.4) {
+                continue;
+            }
+            let kept = self.kept(l);
+            let own = |p: Place| self.is(l, p) == Some(Use::Floor(name));
+            let mut plans: Vec<BTreeMap<Place, Option<usize>>> = Vec::new();
+            for way in 0..4 {
+                let (step, across) = (on((0, 0), way, 1), on((0, 0), (way + 1) % 4, 1));
+                let along = |p: Place| p.0 * step.0 + p.1 * step.1;
+                let aside = |p: Place| p.0 * across.0 + p.1 * across.1;
+                let last = cells.iter().map(|&p| along(p)).min().unwrap_or(0);
+                for deep in 1..=2 {
+                    let up: BTreeSet<Place> = cells
+                        .iter()
+                        .copied()
+                        .filter(|&p| along(p) < last + deep)
+                        .collect();
+                    let one = reached(&[*up.iter().next().unwrap()], &|p| up.contains(&p));
+                    let good = up.len() >= 2
+                        && 2 * up.len() <= cells.len()
+                        && one.len() == up.len()
+                        && up.iter().all(|p| {
+                            !kept.contains(p)
+                                && (0..4)
+                                    .all(|w| matches!(self.side(l, *p, w), Side::Wall | Side::Open))
+                        })
+                        && self.stays(
+                            l,
+                            &up.iter()
+                                .chain(self.levels[l].raised.keys())
+                                .copied()
+                                .collect(),
+                            true,
+                        );
+                    if !good {
+                        continue;
+                    }
+                    let plan: BTreeMap<Place, Option<usize>> = up
+                        .iter()
+                        .map(|&p| {
+                            let before = on(p, way, 1);
+                            (p, (own(before) && !up.contains(&before)).then_some(way))
+                        })
+                        .collect();
+                    // One edge, or it is no stage but a heap.
+                    let wide = up.iter().map(|&p| aside(p)).collect::<BTreeSet<_>>().len();
+                    if plan.values().filter(|w| w.is_some()).count() == wide {
+                        plans.push(plan);
+                    }
+                }
+            }
+            if !plans.is_empty() {
+                let k = (c.next() * plans.len() as f64) as usize % plans.len();
+                self.levels[l].raised.extend(plans.swap_remove(k));
+            }
+        }
+    }
+
+    /// Puts into the rooms of a floor what they are for.
+    fn furnished(&mut self, l: usize, c: &mut Chance) {
+        let kept = self.kept(l);
+        let rooms = self.rooms(l);
+        let floors: Vec<Place> = rooms.values().flatten().copied().collect();
+        let raised = self.levels[l].raised.clone();
+        let lift = |p: Place| if raised.contains_key(&p) { RAISED } else { 0.0 };
         let mut taken: BTreeSet<Place> = BTreeSet::new();
+        // Cells with something along a wall: no lamp there as well.
+        let mut busy: BTreeSet<Place> = BTreeSet::new();
         let middle = |p: Place| [f64::from(p.0) * CELL, f64::from(p.1) * CELL];
-        let mut put = Vec::new();
+        let mut put: Vec<Placed> = Vec::new();
         let mut place = |fit: Fit, at: [f64; 2], up: f64, way: usize| {
+            let p = ((at[0] / CELL).round() as i32, (at[1] / CELL).round() as i32);
+            let hangs = matches!(fit, Fit::Hung | Fit::Pillar(_));
             put.push(Placed {
                 fit,
                 level: l,
                 at,
-                up,
+                up: up + if hangs { 0.0 } else { lift(p) },
                 way,
             });
         };
         // Takes a cell whole, if one can still walk everywhere else.
         let take = |p: Place, taken: &mut BTreeSet<Place>| {
-            let mut then = taken.clone();
-            then.insert(p);
             let door = (0..4).any(|w| self.side(l, p, w) == Side::Way);
-            let good = !door && !taken.contains(&p) && self.floor(l, p) && self.stays(l, &then);
+            if door || taken.contains(&p) || !self.floor(l, p) || kept.contains(&p) {
+                return false;
+            }
+            let good = match raised.get(&p) {
+                Some(steps) => steps.is_none() || raised.len() >= 3,
+                None => {
+                    let mut then: BTreeSet<Place> = raised.keys().copied().collect();
+                    then.extend(taken.iter().copied());
+                    then.insert(p);
+                    self.stays(l, &then, true)
+                }
+            };
             if good {
-                *taken = then;
+                taken.insert(p);
             }
             good
         };
-        let mut last = 9;
         for (&name, hall) in &rooms {
-            // The great room of the lowest floor is the hall of figures;
-            // elsewhere no two rooms after one another are alike.
-            let mut theme = (c.next() * 4.0) as usize % 4;
-            if theme == last {
-                theme = (theme + 1) % 4;
+            let which = self.levels[l].roles.get(name).copied().unwrap_or(0);
+            let role = &ROLES[which];
+            if which == rooms::PASSAGES {
+                continue;
             }
-            if l == 0 && name == 0 {
-                theme = 0;
-            }
-            last = theme;
             let small = hall.len() < 6;
             let count = hall.len() as f64;
             let mean =
@@ -881,8 +1466,8 @@ impl Within {
             let off = |p: &Place| (f64::from(p.0) - mx).powi(2) + (f64::from(p.1) - mz).powi(2);
             let mut inner = hall.clone();
             inner.sort_by(|a, b| off(a).total_cmp(&off(b)));
-            // An end to raise: a wall behind, floor of the same room before
-            // it, and the longest view of it.
+            // An end: a wall behind, floor of the same room before it, and
+            // the longest view of it; what is raised was raised for it.
             let own = |p: Place| self.is(l, p) == Some(Use::Floor(name));
             let view = |p: Place, way: usize| (1..).take_while(|&k| own(on(p, way, k))).count();
             let mut ends: Vec<(Place, usize)> = hall
@@ -894,87 +1479,125 @@ impl Within {
                 .collect();
             ends.sort_by_key(|&(p, way)| {
                 let across = view(p, (way + 1) % 4).abs_diff(view(p, (way + 3) % 4));
-                (std::cmp::Reverse(view(p, way)), across)
+                let stage = raised.contains_key(&p) && raised.get(&p) != Some(&None);
+                (!stage, std::cmp::Reverse(view(p, way)), across)
             });
             let along = |p: Place, way: usize, by: f64| {
                 let (at, out) = (middle(p), toward(way) * by);
                 [at[0] + out.x, at[1] + out.z]
             };
-            match theme {
-                0 | 3 => {
-                    // A raised end: a great figure on it, or a block with
-                    // crystal hung over it.
-                    let end = ends.iter().copied().find(|&(p, _)| take(p, &mut taken));
-                    if let Some((p, way)) = end {
-                        place(Fit::Dais, middle(p), 0.0, way);
-                        let top = self.top(l, p);
-                        let at = along(p, way, -0.7);
-                        if theme == 0 {
-                            place(Fit::Figure((top - 1.5).clamp(2.2, 6.5)), at, 0.9, way);
-                            let side = toward(way + 1) * 1.45;
-                            for s in [-1.0, 1.0] {
-                                place(
-                                    Fit::Lamp,
-                                    [at[0] + s * side.x, at[1] + s * side.z],
-                                    0.9,
-                                    way,
-                                );
-                            }
-                        } else {
-                            place(Fit::Altar, at, 0.9, way);
-                            if top > 5.0 {
-                                place(Fit::Hung, at, top, way);
-                            }
-                        }
-                        // Smaller figures along the walls on either side.
-                        for &q in hall {
-                            for wall in [way + 1, way + 3] {
-                                let free = self.side(l, q, wall % 4) == Side::Wall
-                                    && !kept.contains(&q)
-                                    && !taken.contains(&q);
-                                if theme == 0 && free && !(small && c.yes(0.5)) {
-                                    place(Fit::Figure(2.7), along(q, wall, 1.05), 0.0, wall + 2);
-                                }
-                            }
+            if let Some(thing) = role.end
+                && let Some((p, way)) = ends.iter().copied().find(|&(p, _)| take(p, &mut taken))
+            {
+                let top = self.top(l, p);
+                let dais = role.dais && !raised.contains_key(&p);
+                let up = if dais { 0.9 } else { 0.0 };
+                if dais {
+                    place(Fit::Dais, middle(p), 0.0, way);
+                }
+                let at = along(p, way, -0.7);
+                match thing {
+                    Thing::Statue => {
+                        let high = (top - lift(p) - up - 0.6).clamp(2.2, 6.5);
+                        place(Fit::Figure(high), at, up, way);
+                        let side = toward(way + 1) * 1.45;
+                        for s in [-1.0, 1.0] {
+                            let at = [at[0] + s * side.x, at[1] + s * side.z];
+                            place(Fit::Lamp, at, up, way);
                         }
                     }
+                    Thing::Shrine => {
+                        place(Fit::Altar, at, up, way);
+                        if top > 5.0 {
+                            place(Fit::Hung, at, top, way);
+                        }
+                    }
+                    Thing::Stela => {
+                        for s in [-1.1, 0.0, 1.1] {
+                            let side = toward(way + 1) * s;
+                            place(Fit::Stela, [at[0] + side.x, at[1] + side.z], up, way);
+                        }
+                    }
+                    _ => place(Fit::Of(thing), along(p, way, -0.8), up, way),
                 }
-                1 => {
-                    // Crystals in a basin, and a block hung over them.
-                    if let Some(&p) = inner.iter().take(3).find(|&&p| take(p, &mut taken)) {
+            }
+            if let Some(thing) = role.middle
+                && let Some(&p) = inner.iter().find(|&&p| take(p, &mut taken))
+            {
+                // It turns to where one can see it from.
+                let way = (0..4).max_by_key(|&w| view(p, w)).unwrap_or(0);
+                match thing {
+                    Thing::Root => {
                         place(Fit::Basin, middle(p), 0.0, 0);
-                        if self.top(l, p) > 4.0 && !small {
+                        if self.top(l, p) > 4.0 && !small && lift(p) == 0.0 {
                             place(Fit::Hung, middle(p), self.top(l, p), 0);
                         }
                     }
+                    Thing::Altar => place(Fit::Altar, middle(p), 0.0, way),
+                    _ => place(Fit::Of(thing), middle(p), 0.0, way),
                 }
-                _ => {
-                    // Written stones in rows, and a block before them.
-                    for &p in hall {
-                        let wall = (0..4).find(|&w| self.side(l, p, w) == Side::Wall);
-                        if let Some(way) = wall
-                            && !kept.contains(&p)
-                            && c.yes(0.8)
-                        {
-                            place(Fit::Stela, along(p, way, 1.0), 0.0, way + 2);
-                        }
-                    }
-                    if let Some(&p) = inner.iter().take(2).find(|&&p| take(p, &mut taken)) {
-                        place(Fit::Altar, middle(p), 0.0, c.next() as usize);
+            }
+            if let Some(thing) = role.rows {
+                // All one way: along the longer side of the room.
+                let wide = |f: fn(&Place) -> i32| {
+                    let all = hall.iter().map(f);
+                    all.clone().max().unwrap_or(0) - all.min().unwrap_or(0)
+                };
+                let way = usize::from(wide(|p| p.1) > wide(|p| p.0));
+                let mut left = if small { 2 } else { hall.len() / 2 };
+                for &p in hall {
+                    if left > 0 && take(p, &mut taken) {
+                        place(Fit::Of(thing), middle(p), 0.0, way);
+                        left -= 1;
                     }
                 }
             }
-            // Piers where four cells of a large room meet, in rows.
-            if hall.len() >= 9 && (theme == 0 || theme == 3) {
+            if let Some((thing, share)) = role.walls {
+                for &p in hall {
+                    if taken.contains(&p) || kept.contains(&p) || raised.get(&p) > Some(&None) {
+                        continue;
+                    }
+                    let walls: Vec<usize> = (0..4)
+                        .filter(|&w| self.side(l, p, w) == Side::Wall)
+                        .collect();
+                    if walls.is_empty() || !c.yes(share) {
+                        continue;
+                    }
+                    let way = c.one_of(&walls);
+                    let at = along(p, way, 1.05);
+                    match thing {
+                        Thing::Figure => place(Fit::Figure(2.7), at, 0.0, way + 2),
+                        Thing::Stela => place(Fit::Stela, along(p, way, 1.0), 0.0, way + 2),
+                        Thing::Vat | Thing::Orrery => {
+                            place(Fit::Of(thing), along(p, way, 0.9), 0.0, way + 2);
+                        }
+                        _ => place(Fit::Of(thing), at, 0.0, way + 2),
+                    }
+                    if thing != Thing::Figure {
+                        busy.insert(p);
+                    }
+                }
+            }
+            // Pillars where four cells of a large room meet, all of one
+            // kind in one room.
+            if hall.len() >= 8 {
+                let kind = c.one_of(&[
+                    Pillar::Eight,
+                    Pillar::Eight,
+                    Pillar::Fluted,
+                    Pillar::Fluted,
+                    Pillar::Lit,
+                    Pillar::Bared,
+                ]);
                 for &(x, z) in hall {
                     let four = [(x, z), (x + 1, z), (x, z + 1), (x + 1, z + 1)];
-                    let clear = four.iter().all(|&p| own(p) && !taken.contains(&p));
+                    let clear = four.iter().all(|&p| own(p) && !raised.contains_key(&p));
                     let level = four
                         .iter()
                         .all(|&p| (self.top(l, p) - self.top(l, (x, z))).abs() < 0.1);
                     if clear && level {
                         let at = [(f64::from(x) + 0.5) * CELL, (f64::from(z) + 0.5) * CELL];
-                        place(Fit::Pier, at, self.top(l, (x, z)), 0);
+                        place(Fit::Pillar(kind), at, self.top(l, (x, z)), 0);
                     }
                 }
             }
@@ -984,7 +1607,8 @@ impl Within {
             let wall = (0..4).find(|&w| self.side(l, p, w) == Side::Wall);
             if let Some(way) = wall
                 && !taken.contains(&p)
-                && c.yes(0.45)
+                && !matches!(raised.get(&p), Some(Some(_)))
+                && c.yes(0.4)
             {
                 let out = toward(way) * 1.2 + toward(way + 1) * c.between(-0.9, 0.9);
                 let at = middle(p);
@@ -997,6 +1621,12 @@ impl Within {
                 .filter(|&w| self.side(l, p, w) == Side::Wall)
                 .collect();
             let at = middle(p);
+            // Few lights in the passages below, and none where a wall is
+            // hidden.
+            let passage = self.role(l, p) == Some(rooms::PASSAGES);
+            if passage && !c.yes(0.22) || busy.contains(&p) && walls.len() < 2 {
+                continue;
+            }
             let corner = walls
                 .iter()
                 .copied()
@@ -1004,13 +1634,18 @@ impl Within {
             if let Some(way) = corner
                 && !taken.contains(&p)
                 && !kept.contains(&p)
+                && !busy.contains(&p)
+                && !passage
+                && !matches!(raised.get(&p), Some(Some(_)))
             {
                 let out = (toward(way) + toward(way + 1)) * 1.05;
                 place(Fit::Lamp, [at[0] + out.x, at[1] + out.z], 0.0, way);
             } else if let Some(&way) = walls.first()
-                && (p.0 + p.1).rem_euclid(2) == 0
+                && !busy.contains(&p)
+                && !taken.contains(&p)
+                && (passage || walls.len() > 1 || (p.0 + p.1).rem_euclid(2) == 0)
             {
-                place(Fit::Sconce, [at[0], at[1]], 2.0, way);
+                place(Fit::Sconce, [at[0], at[1]], 1.75, way);
             }
         }
         if let Some(f) = self.flights.get(l) {
@@ -1313,16 +1948,103 @@ fn square(middle: DVec3, half: f64) -> [DVec3; 4] {
         .map(|(x, z)| DVec3::new(middle.x + x * half, 0.0, middle.z + z * half))
 }
 
-/// A pier from a floor to a ceiling: a foot, a shaft written over in the
-/// middle, and slabs reaching out under the ceiling.
-fn pier(at: DVec3, high: f64, half: f64, shape: &mut Shape) {
+/// Two slabs with the line of writing between them, round a pillar or along
+/// a wall: how far each part reaches out, from its lowest edge up.
+const GIRDLE: [(f64, f64, f64, Stuff); 3] = [
+    (0.0, 0.14, 0.14, Stuff::Skin),
+    (0.14, 0.60, 0.04, Stuff::Script),
+    (0.60, 0.74, 0.14, Stuff::Skin),
+];
+
+/// How high the line of writing lies in a room so high.
+fn line(top: f64) -> f64 {
+    LINE.min(top - 1.2)
+}
+
+/// A pillar from a floor to a ceiling, by the one order they all have.
+fn pillar(kind: Pillar, at: DVec3, high: f64, half: f64, shape: &mut Shape) {
     let y = at.y;
-    shape.block(&square(at, half + 0.16), y, y + 0.3, Stuff::Skin);
-    shape.block(&square(at, half), y + 0.3, y + high, Stuff::Skin);
-    shape.block(&square(at, half + 0.03), y + 1.2, y + 2.5, Stuff::Script);
+    let ring = |r: f64| -> Vec<DVec3> {
+        match kind {
+            Pillar::Square => square(at, r).to_vec(),
+            _ => eight(at, r * 1.0824).to_vec(),
+        }
+    };
+    let girdle = y + line(high);
+    let mut slab = |r: f64, low: f64, high: f64, stuff: Stuff| {
+        shape.block(&ring(r), low, high, stuff);
+    };
+    slab(half + 0.13, y, y + FOOT, Stuff::Chain);
+    slab(half + 0.18, y + FOOT, y + FOOT + 0.1, Stuff::Skin);
+    for (low, up, out, stuff) in GIRDLE {
+        slab(half + 0.6 * out, girdle + low, girdle + up, stuff);
+    }
     for (k, out) in [0.08, 0.18, 0.3].into_iter().enumerate() {
         let low = y + high - 0.9 + 0.3 * k as f64;
-        shape.block(&square(at, half + out), low, low + 0.24, Stuff::Skin);
+        slab(half + out, low, low + 0.24, Stuff::Skin);
+    }
+    let foot = y + FOOT;
+    let panel = (y + 1.15, girdle - 0.3);
+    match kind {
+        Pillar::Square | Pillar::Eight | Pillar::Fluted => {
+            if kind == Pillar::Fluted {
+                // Its shaft is a star of sixteen edges.
+                let star: Vec<DVec3> = (0..32)
+                    .map(|k| {
+                        let a = -TAU * f64::from(k) / 32.0;
+                        let r = half * if k % 2 == 0 { 1.06 } else { 0.86 };
+                        DVec3::new(at.x + a.sin() * r, 0.0, at.z + a.cos() * r)
+                    })
+                    .collect();
+                shape.block(&star, foot, y + high, Stuff::Skin);
+            } else {
+                shape.block(&ring(half), foot, y + high, Stuff::Skin);
+            }
+            shape.block(&ring(half + 0.03), panel.0, panel.1, Stuff::Script);
+        }
+        Pillar::Lit => {
+            // Four quarters, and light between them.
+            let r = 0.6 * half;
+            for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                let q = at + DVec3::new(x * r, 0.0, z * r);
+                shape.block(&square(q, 0.42 * half), foot, y + high, Stuff::Skin);
+                shape.block(
+                    &square(q, 0.42 * half + 0.015),
+                    panel.0,
+                    panel.1,
+                    Stuff::Script,
+                );
+            }
+            shape.block(&square(at, 0.1 * half), foot, y + high, Stuff::Glow);
+            shape.block(&square(at, 0.18 * half), foot, panel.0, Stuff::Diamond);
+        }
+        Pillar::Bared => {
+            let low = y + 0.42 * high;
+            let top = girdle - 0.05;
+            shape.block(&ring(half), foot, low, Stuff::Skin);
+            shape.block(&ring(half), top, y + high, Stuff::Skin);
+            // What it is really made of.
+            for k in 0..7 {
+                let a = TAU * f64::from(k) / 7.0;
+                let out = DVec3::new(a.sin(), 0.0, a.cos()) * half * 0.62;
+                let (a, b) = (DVec3::Y * (low - 0.3), DVec3::Y * (top + 0.2));
+                let foot = DVec3::new(at.x, 0.0, at.z) + out;
+                shard(foot + a, foot * 1.0 - out * 0.25 + b, 0.2, shape);
+            }
+            // The broken edge of its stone.
+            for k in 0..8 {
+                let a = -TAU * f64::from(k) / 8.0;
+                let out = DVec3::new(a.sin(), 0.0, a.cos()) * half * 0.8;
+                let tall = [0.34, 0.12, 0.5, 0.2, 0.08, 0.42, 0.26, 0.15][k as usize];
+                let foot = DVec3::new(at.x, low - 0.1, at.z) + out;
+                shape.beam(
+                    foot,
+                    foot + DVec3::Y * (0.1 + tall),
+                    0.36 * half,
+                    Stuff::Skin,
+                );
+            }
+        }
     }
 }
 
@@ -1419,6 +2141,79 @@ impl Within {
         self.levels[l + 1].floor - self.levels[l].floor
     }
 
+    /// The colours of the light on a floor; below the ground it is green.
+    fn hues(&self, l: usize) -> ([f32; 3], [f32; 3]) {
+        if l < self.ground {
+            ([0.42, 0.95, 0.55], [0.95, 0.5, 0.85])
+        } else {
+            hues(l - self.ground)
+        }
+    }
+
+    /// Over a way through, in light: the name of the room it leads to.
+    fn named(&self, l: usize, p: Place, way: usize, shape: &mut Shape) {
+        let Some(role) = self.role(l, on(p, way, 1)) else {
+            return;
+        };
+        if self.top(l, p) < 4.05 {
+            return;
+        }
+        let name = rooms::sign(role);
+        let out = toward(way);
+        let f = Frame {
+            foot: self.middle(l, p) + out * (0.5 * CELL - WALL),
+            along: DVec3::Y.cross(-out),
+            into: -out,
+        };
+        let size = 0.34;
+        let half = 0.5 * name.long * size;
+        let low = WAY.3 + 0.32;
+        let plate = (low, low + 0.52);
+        f.block(
+            [-half - 0.14, plate.0, 0.0],
+            [half + 0.14, plate.1, 0.12],
+            Stuff::Diamond,
+            shape,
+        );
+        for (x, sign) in &name.signs {
+            for stroke in sign.strokes() {
+                let on = |q: [f64; 2]| {
+                    f.at(
+                        (x + q[0]) * size - half,
+                        plate.0 + 0.075 + q[1] * size,
+                        0.128,
+                    )
+                };
+                let mut line = |a: [f64; 2], b: [f64; 2], wide: [f64; 2]| {
+                    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                    let long = dx.hypot(dy).max(1.0e-6);
+                    let (nx, ny) = (-dy / long, dx / long);
+                    let c = [
+                        on([a[0] + nx * wide[0], a[1] + ny * wide[0]]),
+                        on([b[0] + nx * wide[1], b[1] + ny * wide[1]]),
+                        on([b[0] - nx * wide[1], b[1] - ny * wide[1]]),
+                        on([a[0] - nx * wide[0], a[1] - ny * wide[0]]),
+                    ];
+                    shape.four(c, f.into, Stuff::Glow, 0.0);
+                };
+                let thin = 1.15 * crate::tongue::THIN;
+                match stroke {
+                    Stroke::Line(a, b) => line(a, b, [thin; 2]),
+                    Stroke::Wedge(a, b, broad) => line(a, b, [broad, 0.01]),
+                    Stroke::Loop(m, r) => {
+                        for k in 0..10 {
+                            let at = |k: i32| {
+                                let a = TAU * f64::from(k) / 10.0;
+                                [m[0] + r * a.sin(), m[1] + r * a.cos()]
+                            };
+                            line(at(k), at(k + 1), [thin; 2]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn middle(&self, l: usize, p: Place) -> DVec3 {
         DVec3::new(
             f64::from(p.0) * CELL,
@@ -1434,6 +2229,7 @@ impl Within {
         let mut lights = Vec::new();
         for l in 0..self.levels.len() {
             for (&p, &u) in &self.levels[l].cells {
+                shape.mark.says = self.says(l, p);
                 self.cell(l, p, u, &mut shape);
             }
             self.corners(l, &mut shape);
@@ -1442,13 +2238,22 @@ impl Within {
             self.stair(f, &mut shape);
         }
         for f in &self.fits {
+            let p = (
+                (f.at[0] / CELL).round() as i32,
+                (f.at[1] / CELL).round() as i32,
+            );
+            shape.mark.says = self.says(f.level, p);
             self.fitted(f, &mut shape, &mut lights);
         }
+        shape.mark.says = 0;
         self.passage(&mut shape);
+        for &(l, p, way) in &self.ways {
+            self.named(l, p, way, &mut shape);
+        }
         // The lines of light beside each way through.
         for &(l, p, way) in &self.ways {
             let at = self.middle(l, p) + toward(way) * (0.5 * CELL - 0.8) + DVec3::Y * 1.8;
-            let (_, great) = hues(l);
+            let (_, great) = self.hues(l);
             lights.push(Light {
                 at,
                 colour: great.map(|c| 0.5 * c),
@@ -1467,7 +2272,8 @@ impl Within {
         for l in 0..self.levels.len() {
             for &p in self.levels[l].cells.keys() {
                 let m = self.middle(l, p);
-                let up = if l + 1 < self.levels.len() {
+                let shaft = self.flights.get(l).is_some_and(|f| f.takes().contains(&p));
+                let up = if l + 1 < self.levels.len() && (l >= self.ground || shaft) {
                     self.rise(l)
                 } else {
                     self.levels[l].clear
@@ -1519,17 +2325,49 @@ impl Within {
         let m = self.middle(l, p);
         let half = 0.5 * CELL;
         let top = self.top(l, p);
-        let plate = |y: f64, out: DVec3, shape: &mut Shape| {
+        let plate = |y: f64, out: DVec3, stuff: Stuff, shape: &mut Shape| {
             let c = [(-half, half), (half, half), (half, -half), (-half, -half)]
                 .map(|(x, z)| m + DVec3::new(x, y, z));
-            shape.four(c, out, Stuff::Skin, 0.0);
+            shape.four(c, out, stuff, 0.0);
         };
         let well = l > 0 && self.flights[l - 1].takes().contains(&p);
         if matches!(u, Use::Floor(_) | Use::Run(_)) && !well {
-            plate(0.0, DVec3::Y, shape);
+            plate(0.0, DVec3::Y, Stuff::Skin, shape);
         }
         if top <= level.clear + 0.01 {
-            plate(top, -DVec3::Y, shape);
+            // Passages below have plain ceilings; rooms the labyrinth.
+            let plain = self.role(l, p).is_none_or(|k| k == rooms::PASSAGES);
+            let stuff = if plain { Stuff::Skin } else { Stuff::Maze };
+            plate(top, -DVec3::Y, stuff, shape);
+        }
+        if let Some(&steps_down) = level.raised.get(&p) {
+            // A raised cell: a block, and before its edge the steps.
+            let way = steps_down.unwrap_or(0);
+            let f = Frame {
+                foot: m,
+                along: DVec3::Y.cross(toward(way)),
+                into: toward(way),
+            };
+            let edge = if steps_down.is_some() {
+                half - 0.85
+            } else {
+                half
+            };
+            f.block(
+                [-half, 0.0, -half],
+                [half, RAISED, edge],
+                Stuff::Skin,
+                shape,
+            );
+            if steps_down.is_some() {
+                steps(
+                    m + toward(way) * half,
+                    -toward(way) * 0.85,
+                    f.along * half,
+                    RAISED,
+                    shape,
+                );
+            }
         }
         for way in 0..4 {
             let out = toward(way);
@@ -1551,6 +2389,15 @@ impl Within {
                 Side::Wall => {
                     wall.face([-half, half], [0.0; 2], [top; 2], 0.0, Stuff::Skin, shape);
                     if matches!(u, Use::Floor(_)) {
+                        // A line of black crystal let into the floor.
+                        if !level.raised.contains_key(&p) {
+                            wall.block(
+                                [-half, 0.0, 0.42],
+                                [half, 0.012, 0.49],
+                                Stuff::Diamond,
+                                shape,
+                            );
+                        }
                         dressed(&wall, half, top, None, shape);
                     }
                 }
@@ -1632,7 +2479,12 @@ impl Within {
                 self.levels[l].floor,
                 (f64::from(z) + 0.5) * CELL,
             );
-            pier(middle, high, 0.46, shape);
+            shape.mark.says = four
+                .iter()
+                .map(|&p| self.says(l, p))
+                .find(|&s| s > 0)
+                .unwrap_or(0);
+            pillar(Pillar::Square, middle, high, 0.46, shape);
         }
     }
 
@@ -1739,7 +2591,7 @@ impl Within {
     /// From the recess outside to the first room.
     fn passage(&self, shape: &mut Shape) {
         let d = &self.door;
-        let y = self.levels[0].floor;
+        let y = self.levels[self.ground].floor;
         let inner = f64::from(self.entry.1) * CELL + 0.5 * CELL;
         let back = |up: f64| d.back - d.leans * up;
         let f = |z: f64| Frame {
@@ -1800,13 +2652,27 @@ impl Within {
         let at = DVec3::new(f.at[0], y, f.at[1]);
         let way = toward(f.way);
         let side = DVec3::Y.cross(way);
-        let (lamp, great) = hues(f.level);
+        let (lamp, great) = self.hues(f.level);
         let mut c = Chance(
             at.x.to_bits() ^ at.y.to_bits().rotate_left(19) ^ at.z.to_bits().rotate_left(37),
         );
         match f.fit {
-            Fit::Pier => {
-                pier(
+            Fit::Of(thing) => {
+                let mut pen = Pen {
+                    at,
+                    way,
+                    side,
+                    top: self.levels[f.level].clear - f.up,
+                    great,
+                    c,
+                    shape,
+                    lights,
+                };
+                pen.make(thing);
+            }
+            Fit::Pillar(kind) => {
+                pillar(
+                    kind,
                     DVec3::new(at.x, self.levels[f.level].floor, at.z),
                     f.up,
                     0.5,
@@ -1843,8 +2709,8 @@ impl Within {
                 g.block([-0.09, 0.12, 0.02], [0.09, 0.9, 0.13], Stuff::Glow, shape);
                 lights.push(Light {
                     at: on - way * 0.6 + DVec3::Y * 0.5,
-                    colour: lamp.map(|c| 0.7 * c),
-                    reach: 7.0,
+                    colour: lamp.map(|c| 0.85 * c),
+                    reach: 9.0,
                 });
             }
             Fit::Figure(high) => {
@@ -2094,11 +2960,11 @@ impl Within {
     /// A way to walk: from before the door through every floor and up every
     /// stair, as places on the floors, a short step apart.
     pub fn walk(&self) -> Vec<DVec3> {
-        let mut turns = vec![DVec3::new(0.0, self.levels[0].floor, self.door.z)];
+        let mut turns = vec![DVec3::new(0.0, self.levels[self.ground].floor, self.door.z)];
         let blocked: BTreeSet<(usize, Place)> = self
             .fits
             .iter()
-            .filter(|f| matches!(f.fit, Fit::Basin | Fit::Altar | Fit::Dais))
+            .filter(|f| f.fills())
             .map(|f| {
                 (
                     f.level,
@@ -2108,9 +2974,15 @@ impl Within {
                     ),
                 )
             })
+            .chain(
+                self.levels
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(l, level)| level.raised.keys().map(move |&p| (l, p))),
+            )
             .collect();
-        for l in 0..self.levels.len() {
-            let start = if l == 0 {
+        for l in self.ground..self.levels.len() {
+            let start = if l == self.ground {
                 self.entry
             } else {
                 self.flights[l - 1].heads()[0]
@@ -2203,7 +3075,7 @@ impl Within {
             let stood = |p: Place| {
                 !self.fits.iter().any(|f| {
                     f.level == l
-                        && matches!(f.fit, Fit::Basin | Fit::Altar | Fit::Dais)
+                        && f.fills()
                         && (f.at[0] / CELL).round() as i32 == p.0
                         && (f.at[1] / CELL).round() as i32 == p.1
                 })
@@ -2216,9 +3088,7 @@ impl Within {
                         (f.at[0] / CELL).round() as i32,
                         (f.at[1] / CELL).round() as i32,
                     );
-                    let is = f.level == l
-                        && hall.contains(&p)
-                        && matches!(f.fit, Fit::Basin | Fit::Dais | Fit::Altar);
+                    let is = f.level == l && hall.contains(&p) && f.fills();
                     is.then_some((p, (f.fit == Fit::Dais).then_some(f.way)))
                 });
                 let sight = |b: Place, way: usize| {
@@ -2233,7 +3103,19 @@ impl Within {
                     }
                     a
                 };
-                let far = |a: Place, b: Place| (a.0 - b.0).abs() + (a.1 - b.1).abs();
+                let far = |a: Place, b: Place| {
+                    // As far off as can be, but not with a figure or a
+                    // pillar before one's face.
+                    let eye = self.middle(l, a);
+                    let near = self.fits.iter().any(|f| {
+                        f.level == l
+                            && !matches!(f.fit, Fit::Rubble | Fit::Sconce)
+                            && (f.at[0] - eye.x).hypot(f.at[1] - eye.z) < 1.9
+                    });
+                    let steps = (a.0 - b.0).abs() + (a.1 - b.1).abs();
+                    let steps = steps.min(4);
+                    if near && steps > 1 { 1 } else { 2 * steps }
+                };
                 let from: Vec<(Place, usize)> = match great {
                     Some((p, Some(way))) => vec![(p, way)],
                     Some((p, None)) => (0..4).map(|way| (p, way)).collect(),
@@ -2251,14 +3133,22 @@ impl Within {
                     let up = DVec3::Y * 1.75;
                     let back = (a - b).normalize_or_zero() * 1.2;
                     let aside = DVec3::Y.cross(back) * 0.35;
-                    let name = format!("floor {} room {}", l + 1, k + 1);
+                    let role = ROLES[self.levels[l].roles.get(k).copied().unwrap_or(0)].name;
+                    let name = match l.checked_sub(self.ground) {
+                        Some(l) => format!("floor {} room {}: {role}", l + 1, k + 1),
+                        None => format!("below, room {}: {role}", k + 1),
+                    };
                     out.push((name, a + up + back + aside, b + up * 1.1));
                 }
             }
             if let Some(f) = self.flights.get(l) {
                 let foot = self.middle(l, f.feet()[0]) + DVec3::Y * 1.75;
                 let look = foot + toward(f.way) * 6.0 + DVec3::Y * 1.6;
-                out.push((format!("stair {}", l + 1), foot - toward(f.way) * 1.2, look));
+                let name = match l.checked_sub(self.ground) {
+                    Some(l) => format!("stair {}", l + 1),
+                    None => "stair from below".to_string(),
+                };
+                out.push((name, foot - toward(f.way) * 1.2, look));
             }
         }
         out
@@ -2282,13 +3172,12 @@ fn dressed(f: &Frame, half: f64, top: f64, free: Option<f64>, shape: &mut Shape)
             f.block([run[0], low, 0.0], [run[1], high, out], stuff, shape);
         }
     };
-    band(0.0, 0.28, 0.18, Stuff::Skin, false);
-    band(0.28, 0.45, 0.10, Stuff::Skin, false);
-    let line = 2.9_f64.min(top - 1.2);
-    let whole = false;
-    band(line, line + 0.14, 0.14, Stuff::Skin, whole);
-    band(line + 0.14, line + 0.60, 0.04, Stuff::Script, whole);
-    band(line + 0.60, line + 0.74, 0.14, Stuff::Skin, whole);
+    band(0.0, FOOT, 0.13, Stuff::Chain, false);
+    band(FOOT, FOOT + 0.1, 0.18, Stuff::Skin, false);
+    let line = line(top);
+    for (low, high, out, stuff) in GIRDLE {
+        band(line + low, line + high, out, stuff, false);
+    }
     band(top - 0.42, top - 0.24, 0.12, Stuff::Skin, true);
     band(top - 0.20, top, 0.24, Stuff::Skin, true);
     if top > 6.5 {
@@ -2384,7 +3273,7 @@ mod tests {
             assert_eq!(sizes.len(), 1, "{plan:?} {sizes:?}");
             let least = match plan {
                 Plan::One | Plan::Heart | Plan::Crossing => 1,
-                Plan::Nave => 2,
+                Plan::Nave | Plan::Zed => 2,
                 _ => 4,
             };
             assert!(
@@ -2393,6 +3282,64 @@ mod tests {
                 ways.len()
             );
         }
+    }
+
+    #[test]
+    fn one_room_in_seven_that_can_have_a_way_down_has_one_and_no_two_labyrinths_are_alike() {
+        let (mut can, mut has) = (0, 0);
+        let mut plans = Vec::new();
+        let (mut met, mut raised, mut shapes) = (BTreeSet::new(), 0, BTreeSet::new());
+        for (_, _, b) in monoliths().step_by(7) {
+            for seed in 0..60 {
+                let Some(w) = Within::of(&b, seed) else {
+                    break;
+                };
+                for level in &w.levels {
+                    met.extend(level.roles.iter().copied());
+                    raised += usize::from(!level.raised.is_empty());
+                    shapes.insert(level.laid.plan.name());
+                }
+                // The rooms that were asked, up to the first with a stair.
+                let wishes = Wishes {
+                    below: Some(false),
+                    ..Wishes::default()
+                };
+                let bare = Within::wished(&b, seed, &wishes).unwrap();
+                let level = &bare.levels[0];
+                let rise = level.floor - level.floor.min(0.0) + 5.2;
+                let into = (w.ground == 1).then(|| w.role(1, w.flights[0].heads()[0]).unwrap());
+                for (k, &role) in level.roles.iter().enumerate() {
+                    let ways = stairs_down(level, &bare.flights, bare.entry, rise, k);
+                    can += usize::from(ROLES[role].deep && !ways.is_empty());
+                    if into == Some(role) {
+                        break;
+                    }
+                }
+                if w.ground == 1 {
+                    has += 1;
+                    let below = &w.levels[0];
+                    assert!(below.cells.len() > 80, "{} cells", below.cells.len());
+                    assert!(below.roles.len() >= 4, "{} rooms", below.roles.len());
+                    let open: Vec<Place> = below.cells.keys().copied().collect();
+                    assert!(!plans.contains(&open));
+                    plans.push(open);
+                    // One can go all the way down and up again.
+                    let f = &w.flights[0];
+                    assert!(f.heads().iter().all(|p| w.floor(1, *p)));
+                    assert!(w.kept(1).contains(&f.heads()[0]));
+                }
+            }
+        }
+        let share = f64::from(has) / can as f64;
+        println!(
+            "below: {has} of {can} rooms, {} kinds of room, {raised} floors with a stage, {} plans",
+            met.len(),
+            shapes.len()
+        );
+        assert!((0.11..0.19).contains(&share), "{share}");
+        assert!(met.len() >= 45, "only {} kinds of room", met.len());
+        assert!(raised > 0);
+        assert!(shapes.len() >= 15, "{shapes:?}");
     }
 
     #[test]
