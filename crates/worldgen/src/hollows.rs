@@ -10,7 +10,7 @@
 //!
 //! All of it is drawn as plants are, and knows that no light comes there.
 
-use crate::caves::{Cause, Cave, fades};
+use crate::caves::{Cause, Cave};
 use crate::flora::{Build, KINDS, OPEN_GROUND, Plant, Stand, Storey, VARIANTS};
 use crate::ground::LAYERS;
 use crate::noise::gradient;
@@ -80,13 +80,15 @@ pub(crate) fn furnish(
             (dice >> 40) as f32 / (1u64 << 24) as f32
         };
         let first = roll();
+        // (Points of a fine skin lie closer.)
+        let first = first / (cave.cell / 0.8).powi(2) as f32;
         if first > 0.35 {
             continue;
         }
         let pos = center + Vec3::from(p.offset).as_dvec3();
         let here = cave.local(pos);
         let air = cave.air(here + DVec3::Z * 0.5 * f64::from(Vec3::from(p.normal).dot(up)));
-        if air.way < 12.0 || air.way == f64::MAX {
+        if air.way < (5.0 * cave.bore).min(12.0) || air.way == f64::MAX {
             continue;
         }
         let faces = Vec3::from(p.normal).dot(up);
@@ -101,7 +103,7 @@ pub(crate) fn furnish(
                     as u16,
                 row,
                 warmth: p.climate[0],
-                rain: dim(p.climate[1], fades(air.way)),
+                rain: dim(p.climate[1], cave.fades(air.way)),
                 tint: lot[2],
                 clad: false,
                 far: false,

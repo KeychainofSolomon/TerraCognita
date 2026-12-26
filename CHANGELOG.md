@@ -2,6 +2,41 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Wind that touches whatever it can reach (26 December 2026, on `volcanism`)
+
+**What was wrong**, in the owner's words: "wind should be able to act
+irrespective of whether it 'knows' a cave exists"; "wind should affect
+anything in its environment that it is able to touch". The wind was a number
+for a country, the same behind a wall as before it and in a cave as outside.
+
+- `solid.rs` is the one place that says **solid, or open?** Ground, cliffs
+  and caves answer there. Whoever builds something new adds it there once.
+- `airs.rs` works out, in a box of 80 m round the eye, how the weather's wind
+  goes among what is solid: still in a lee, faster over a crest and through a
+  gap, through what is open at both ends and not into what is not. It knows
+  of no cave and no wall. Tests with a wall, a gap and a tunnel hold that.
+- Plants, rain and snow ask it for the wind where they are.
+- Stones, crystals and dripstones no longer bend in the wind. They are drawn
+  as plants are, and had been taken for plants there too.
+
+**Caves take no thought of who might enter** (the owner: "dont factor in
+player size for caves"). How wide one is comes from how much there was to eat
+it, how soft its rock is and how long it lasted: from slits of a hand to
+passages of 7 m. Of forty in a test, 28 cannot be walked to their end.
+
+**A roof has weight.** A passage or hall is no wider than its roof can bear
+by `steady::lip`, the rule that the cliffs go by, under the world's own pull.
+The caves had not asked it.
+
+**Two of the six ways to draw the ground are gone**, those with a guard on
+every loop. The caves' part of the shader was enough to have the compiler of
+Direct3D 12 stand still over them again.
+
+**Not in it yet:** walls and rooms (they are not in the world), trees that
+slow the wind, warm and cold air, and the breath of great caves with the
+weather's pressure, which ours are too small for. Smoke still follows the
+weather's wind.
+
 ## Rooms of the ancient builders (26 December 2026, on `volcanism`)
 
 **Wanted.** Rooms with a use (well, archive of crystal disks, sleeping

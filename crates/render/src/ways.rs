@@ -34,10 +34,11 @@ const fn way(own_tables: bool, written_out: bool, guarded: bool) -> Way {
     }
 }
 
-pub const WAYS: [(&str, Way); 6] = [
-    ("Own tables, loops, guarded", way(true, false, true)),
+/// (There were two more, with a guard on every loop. Nothing used them but
+/// the benchmark, and the compiler of Direct3D 12 took hours over them as
+/// often as the ground's shader grew: CHANGELOG, 26 December 2026.)
+pub const WAYS: [(&str, Way); 4] = [
     ("Own tables, loops", way(true, false, false)),
-    ("Tables in memory, loops, guarded", way(false, false, true)),
     ("Tables in memory, loops", way(false, false, false)),
     ("Own tables, written out", way(true, true, false)),
     ("Tables in memory, written out", way(false, true, false)),

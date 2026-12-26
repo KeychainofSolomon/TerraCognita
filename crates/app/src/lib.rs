@@ -1,5 +1,6 @@
 //! The TerraCognita application. `main.rs` only starts what is here.
 
+pub mod airs;
 pub mod away;
 pub mod benchmark;
 pub mod build_lab;

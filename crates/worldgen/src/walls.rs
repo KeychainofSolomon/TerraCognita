@@ -13,7 +13,7 @@
 //! The weather, or the sea, works on a rib from both sides, and first where
 //! other cracks cross it. Where it is worn through, there is a hole.
 
-use crate::caves::{Cave, fades};
+use crate::caves::Cave;
 use crate::cube::PatchId;
 use crate::hewn::{Block, Stuff, Works};
 use crate::patch::SurfacePoint;
@@ -552,7 +552,7 @@ impl Planet {
             let side = x == 0 || y == 0 || x + 1 == nx || y + 1 == ny;
             // Closed at its sides, as the pieces of cliff are; but the way
             // in stays open.
-            let fills = if mouth && side && free < -1.6 {
+            let fills = if mouth && side && free < -2.0 * cell {
                 0.0
             } else {
                 let over = ((ground[y * nx + x] - p.z) / cell).min(9.0);
@@ -585,12 +585,13 @@ impl Planet {
                 let k = (y as usize).min(ny - 1) * nx + (x as usize).min(nx - 1);
                 // (The closed sides belong to the ground.)
                 let edge = x.min(y).min(nx as f64 - x).min(ny as f64 - y);
-                if edge < 2.0 && here.free < -1.0 {
+                if edge < 2.0 && here.free < -1.25 * cell {
                     point.normal = cave.ways[2].as_vec3().to_array();
                     point.parent_normal = point.normal;
                     0.0
                 } else {
-                    (((ground[k] - p.z).abs() - here.free.abs()) / 0.9 + 0.4).clamp(0.0, 1.0)
+                    (((ground[k] - p.z).abs() - here.free.abs()) / (1.1 * cell) + 0.4)
+                        .clamp(0.0, 1.0)
                 }
             } else {
                 1.0
@@ -599,9 +600,14 @@ impl Planet {
                 point.climate = rock;
             }
             let way = if here.way == f64::MAX { 99.0 } else { here.way };
-            let dark = fades(way);
+            let dark = cave.fades(way);
             let [sees, ..] = point.parent_offset;
-            let gate = 1.0 - inside * (1.0 - libm::exp(-(way - 3.0).max(0.0) / 11.0));
+            let gate = 1.0
+                - inside
+                    * (1.0
+                        - libm::exp(
+                            -(way - 1.3 * cave.bore).max(0.0) / (5.0 * cave.bore).max(0.8),
+                        ));
             // What it is made of, for the drawing: old lava, or ice on stone.
             point.mud = match cave.cause {
                 crate::caves::Cause::Lava => 0.5,
@@ -858,6 +864,19 @@ impl Hewn {
             }
         }
         sum
+    }
+
+    /// Metres from a place to its rock, below nought within it, as far as a
+    /// cell tells; nothing where it does not stand in the ground's place.
+    pub fn free(&self, pos: DVec3) -> Option<f64> {
+        let c = self.wall.cells(pos);
+        if !self.wall.holds(pos) || c[2] > self.wall.size[2] as f64 {
+            return None;
+        }
+        if c[2] < LOWEST {
+            return Some(-self.wall.cell);
+        }
+        Some((0.5 - self.full(c)) * 2.0 * self.wall.cell)
     }
 
     /// The floor under someone whose feet are at a place, given from the

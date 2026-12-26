@@ -3,6 +3,7 @@
 //! Everything here is a pure function of the seed, the settings and a
 //! location. Nothing depends on the order or the thread in which it runs.
 
+pub mod airs;
 pub mod almanac;
 pub mod atlas;
 pub mod bark;
@@ -44,6 +45,7 @@ pub mod sands;
 pub mod scratches;
 pub mod sea;
 pub mod seed;
+pub mod solid;
 pub mod steady;
 pub mod strand;
 pub mod terrain;

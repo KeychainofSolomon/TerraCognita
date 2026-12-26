@@ -379,6 +379,12 @@ of ground is now 52 bytes and carries that number as `blown`. **Whoever sets
 something down that lasts** (a building, a gate) asks for it and keeps out of
 deep sand, or lets the sand lie against it.
 
+**Solid, or open? By the same line, 26 December 2026** (`solid.rs`,
+`airs.rs`). Whoever puts something solid into the world adds it to
+`Solid::free`; from then on the wind goes round it. Whoever moves something by
+wind asks `wind_at(rel)` in a shader or `AirAround::at` in the program, and
+not `breeze`, which is the weather's wind over open country.
+
 **Caves, by the same line, 26 December 2026** (`caves.rs`, `hollows.rs`,
 `scratches.rs`, `docs/research/caves.md`). They use the cliffs' skin and the
 cliffs' thread: `Wall` has a field `cave`, `Hewn` has `things`, and

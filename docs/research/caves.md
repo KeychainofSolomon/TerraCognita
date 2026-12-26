@@ -24,8 +24,9 @@ what shape), `hollows.rs` (what stands and hangs in them), `scratches.rs`
   others, 2021).
 - **One field**, `Cave::air`: how far a place is from rock. The skin that is
   drawn, the walker's feet and the dark all ask it, so they agree.
-- **A way stays open** in every passage, wide enough for one person. A test
-  walks forty caves from the mouth to the far end.
+- **Nobody's size is thought of.** How wide a cave is comes from how much
+  there was to eat it, how soft its rock is and how long it lasted. Many
+  close to a slit; a test walks forty and expects to be stopped in some.
 - **Tiles** of 38 m, made on the thread that makes cliffs, within 130 m of
   the walker. The ground above stays whole and is open only at the mouth.
 - **The lighter the world, the wider the halls** (`Pull::reach`).

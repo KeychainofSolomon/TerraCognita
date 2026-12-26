@@ -1,5 +1,6 @@
 //! Everything that talks to the graphics card.
 
+mod airs;
 mod develop;
 mod gpu;
 mod look;
@@ -30,6 +31,7 @@ pub use shade::Shading;
 pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;
 
+pub use airs::AirsData;
 pub use look::{LOOKS, Look, Mood, RETRO, RetroStyle};
 pub use ways::{GroundText, WAYS, Way};
 pub use weather::{

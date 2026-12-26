@@ -131,7 +131,8 @@ pub struct PlantInstance {
     /// How far it is drawn, as a share of the distance that trees are.
     pub reach: f32,
     /// 1 if a climber grows up its trunk. 2 if it is a tuft of the far
-    /// layer of grass: drawn wide, and only from some way off.
+    /// layer of grass: drawn wide, and only from some way off. 3 if it is
+    /// stone, which no wind bends.
     pub clad: f32,
 }
 
@@ -243,10 +244,13 @@ struct Globals {
     lights: [Vec4; 2 * MAX_LIGHTS],
     moons: [[Vec4; 5]; MAX_MOONS],
     waves: [[Vec4; 3]; MAX_WAVES],
+    airs: [Vec4; 4],
 }
 
 const MAX_WAVES: usize = 72;
 const MAX_MOONS: usize = 4;
+/// Cells of the box of moving air.
+const AIRS: [u32; 3] = [40, 40, 24];
 /// Drops or flakes around the eye at most.
 const DROPS: u32 = 16000;
 /// A glow, 26 pieces of trunk and 4 twigs of 7 pieces.
@@ -683,6 +687,7 @@ impl Retro {
 
 pub struct PlanetRenderer {
     globals: UniformBlock,
+    airs: crate::airs::AirsBox,
     pipelines: Pipelines,
     layouts: (wgpu::PipelineLayout, wgpu::PipelineLayout),
     ground: GroundText,
@@ -975,7 +980,8 @@ impl PlanetRenderer {
         shapes: &PlantShapes,
         sea: &crate::SeaShapes,
     ) -> Self {
-        let globals = UniformBlock::new(gpu, size_of::<Globals>());
+        let mut globals = UniformBlock::new(gpu, size_of::<Globals>());
+        let airs = crate::airs::AirsBox::new(gpu, &mut globals, AIRS);
         let tables = tables(gpu, &ground.tables);
         // Besides its numbers, the planet reads the weather map.
         let weather = crate::weather::WeatherMap::new(gpu);
@@ -1216,6 +1222,7 @@ impl PlanetRenderer {
             ])
         });
         Self {
+            airs,
             pipelines,
             layouts: (layout, plant_layout),
             ground: ground.clone(),
@@ -1265,6 +1272,11 @@ impl PlanetRenderer {
     /// The warmth of another planet's sea (see `SeaShapes::warmth`).
     pub fn set_sea_warmth(&self, gpu: &Gpu, picture: &(u32, u32, Vec<u8>, [f32; 2])) {
         self.sea.set_warmth(gpu, picture);
+    }
+
+    /// The moving air round the eye, or none.
+    pub fn set_airs(&mut self, gpu: &Gpu, airs: Option<&crate::AirsData>) {
+        self.airs.set(gpu, airs);
     }
 
     pub fn add_patch(
@@ -1634,6 +1646,7 @@ impl PlanetRenderer {
             home_y: conditions.home.up.extend(conditions.home.lit),
             breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
+            airs: self.airs.told(view.pos.0),
         };
         gpu.queue
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));

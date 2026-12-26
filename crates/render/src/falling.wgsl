@@ -881,7 +881,7 @@ fn vs_drop(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) 
     p = (fract(p / box + 0.5) - 0.5) * box;
     // Wind: further along the lower it has come. Told by height and not by
     // time, so that a change of wind bends the paths and makes nothing jump.
-    let wind = g.breeze.xyz * mix(0.75, 0.9, snow);
+    let wind = wind_at(p) * mix(0.75, 0.9, snow);
     let high = dot(p, up);
     p += wind * clamp(-high / speed, -14.0, 14.0);
     if (snow > 0.5) {

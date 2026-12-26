@@ -131,6 +131,7 @@ pub struct PlanetWorld {
     lava_runs: std::sync::Arc<()>,
     /// Pieces of cliff that time has worked on.
     cliffs: crate::cliffs::Cliffs,
+    airs: crate::airs::AirAround,
     slots: HashMap<PatchId, PatchSlot>,
     plan: Plan,
     /// Whether a lamp shines under water where it is dark.
@@ -370,6 +371,12 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
         },
         clad: if plant.far {
             2.0
+        } else if matches!(
+            plant.kind().build,
+            flora::Build::Stone | flora::Build::Drip | flora::Build::Crystal
+        ) {
+            // Stone does not bend.
+            3.0
         } else {
             f32::from(u8::from(plant.clad))
         },
@@ -509,6 +516,7 @@ impl PlanetWorld {
             steady_kept: std::cell::RefCell::new(None),
             past_kept: std::cell::RefCell::new(None),
             cliffs: Default::default(),
+            airs: Default::default(),
             slots: HashMap::new(),
             plan: Plan::default(),
             lamp: true,
@@ -940,6 +948,25 @@ impl PlanetWorld {
             |up| weather.belt_wind(up),
             camera.0,
         );
+        // What is solid here stands in the wind.
+        let up = camera.0.normalize();
+        let blows = self.breeze(up);
+        let high = camera.0.length() - self.planet.radius - self.planet.height(up, 30.0).value;
+        let high = if self.moon.is_some() { f64::MAX } else { high };
+        let (planet, cliffs) = (&self.planet, &self.cliffs);
+        self.airs.update(
+            gpu,
+            &mut self.renderer,
+            camera.0,
+            high,
+            blows,
+            cliffs.count(),
+            || tc_worldgen::solid::Solid {
+                planet: planet.clone(),
+                pieces: cliffs.pieces().collect(),
+                caves: cliffs.caves().to_vec(),
+            },
+        );
     }
 
     /// Lava that is running or cooling changes the ground: what lies
@@ -1101,7 +1128,11 @@ impl PlanetWorld {
         let mut told = 1;
         loop {
             self.update_with(gpu, camera, 0.0, 64);
-            let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0);
+            let high = camera.0.length()
+                - self.planet.radius
+                - self.planet.height(camera.0.normalize(), 30.0).value;
+            let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0)
+                && (self.moon.is_some() || self.airs.settled(camera.0, high));
             let waited = began.elapsed().as_secs();
             if waited > 60 * told {
                 told += 1;

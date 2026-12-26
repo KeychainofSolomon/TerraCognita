@@ -10,7 +10,7 @@
 //! A gouge is drawn as two narrow faces that lean towards each other, dark
 //! where they meet, laid on the rock's own skin.
 
-use crate::caves::{CELL, Cause, Cave, TILE};
+use crate::caves::{Cause, Cave, TILE};
 use crate::patch::SurfacePoint;
 use crate::seed::mix;
 use crate::tongue::{Line, Stroke};
@@ -53,6 +53,10 @@ pub fn sites(cave: &Cave) -> Vec<(Site, Vec<[f64; 6]>)> {
         Cause::Frost => (0.30, 0.30),
         Cause::Water => (0.18, 0.40),
     };
+    // Whoever wrote had to get in, and beasts too.
+    if cave.bore < 0.55 {
+        return Vec::new();
+    }
     let mut out = Vec::new();
     let mut taken: Vec<DVec3> = Vec::new();
     for (chance, writing) in [(written, true), (clawed, false)] {
@@ -82,10 +86,10 @@ pub fn sites(cave: &Cave) -> Vec<(Site, Vec<[f64; 6]>)> {
 /// A wall at a hand's height, fairly flat, where no daylight comes, and
 /// wholly within one tile.
 fn find(cave: &Cave, lot: &mut Lot, taken: &[DVec3]) -> Option<Site> {
-    let long = TILE as f64 * CELL;
+    let long = TILE as f64 * cave.cell;
     (0..60).find_map(|_| {
         let k = cave.knots[(lot.next() * cave.knots.len() as f64) as usize];
-        if k.way < 24.0 {
+        if cave.fades(k.way) < 0.6 {
             return None;
         }
         let along = k.at - cave.knots[k.from].at;
@@ -98,6 +102,9 @@ fn find(cave: &Cave, lot: &mut Lot, taken: &[DVec3]) -> Option<Site> {
                 .map(|n| f64::from(n) * 0.15)
                 .find(|d| cave.air(from + into * *d).free < 0.0)
         };
+        if cave.air(from).free < 0.3 {
+            return None;
+        }
         let far = hits(from)?;
         for off in [-1.1, 1.1] {
             let beside = hits(from + along * off)?;
@@ -116,7 +123,7 @@ fn find(cave: &Cave, lot: &mut Lot, taken: &[DVec3]) -> Option<Site> {
         let clear = (0..3).all(|d| {
             let t = middle[d] / long + cave_mouth()[d];
             let off = (t - t.floor()) * long;
-            (2.2..long - 2.2).contains(&off)
+            (1.9..long - 1.9).contains(&off)
         });
         (clear && taken.iter().all(|t| t.distance(middle) > 6.0)).then_some(Site { middle, into })
     })
@@ -214,7 +221,7 @@ pub(crate) fn carve(
     points: &mut Vec<SurfacePoint>,
     triangles: &mut Vec<u16>,
 ) {
-    let long = TILE as f64 * CELL;
+    let long = TILE as f64 * cave.cell;
     for (site, gouges) in sites(cave) {
         let at: [i32; 3] =
             std::array::from_fn(|d| (site.middle[d] / long + cave_mouth()[d]).floor() as i32);

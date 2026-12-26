@@ -41,6 +41,7 @@ struct Globals {
     lights: array<vec4f, 24>, // small lamps: place from the camera and reach, then colour. sun_counts.z says how many
     moons: array<Moon, 4>,
     waves: array<Wave, 72>,
+    airs: array<vec4f, 4>, // the box of moving air: its three ways, each with its length in metres; its corner from the eye, and 1 if there is one
 };
 
 // One moon. See heavens.rs, and moons.wgsl for how it is drawn.
@@ -59,6 +60,23 @@ struct Wave {
     along: vec4f, // k along the surface; w: roughness of this and all shorter waves
 };
 @group(0) @binding(0) var<uniform> g: Globals;
+@group(0) @binding(1) var airs: texture_3d<f32>;
+@group(0) @binding(2) var airs_look: sampler;
+
+// The wind at a place, from the eye, in m/s: the weather's, as it comes round
+// and through whatever is solid there (`airs.rs` in the world generator).
+// Everything that wind can move asks here, and nothing asks what stands about.
+fn wind_at(rel: vec3f) -> vec3f {
+    if (g.airs[3].w <= 0.0) { return g.breeze.xyz; }
+    let p = rel - g.airs[3].xyz;
+    let c = vec3f(dot(p, g.airs[0].xyz) / g.airs[0].w, dot(p, g.airs[1].xyz) / g.airs[1].w, dot(p, g.airs[2].xyz) / g.airs[2].w);
+    let edge = min(c, 1.0 - c);
+    let inside = min(edge.x, min(edge.y, edge.z));
+    if (inside <= 0.0) { return g.breeze.xyz; }
+    let f = textureSampleLevel(airs, airs_look, c, 0.0).xyz * g.breeze.w;
+    return mix(g.breeze.xyz, g.airs[0].xyz * f.x + g.airs[1].xyz * f.y + g.airs[2].xyz * f.z, smoothstep(0.0, 0.10, inside));
+}
+
 // The weather map: longitude across, latitude down; red is the share of sky
 // that cloud covers, green how thick it is. See weather.wgsl.
 @group(1) @binding(0) var weather_map: texture_2d<f32>;
@@ -1519,8 +1537,12 @@ fn moss(n: vec3f, up: vec3f, above: f32, spot: vec3f, warmth: f32, rain: f32) ->
 // altogether, bushes half, the foliage of trees a little; a trunk stands,
 // and branches stir only when the wind is strong. See docs/research/grass.md.
 fn sway(foot: vec3f, up: vec3f, corner: vec4f, tall: f32, own: f32) -> vec3f {
-    let speed = g.breeze.w;
-    var along = g.breeze.xyz / max(speed, 0.01);
+    // Asked where its crown is. How strongly things bend was judged by the
+    // wind ten metres up over open ground: so by how open it stands here.
+    let at = clamp(0.7 * abs(corner.y) * tall, 0.8, 12.0);
+    let here = wind_at(foot + up * at * sign(corner.y + 0.001));
+    let speed = length(here) * mix(1.0, 5.3 / log((at + 0.05) / 0.05), step(0.5, g.airs[3].w));
+    var along = here / max(length(here), 0.01);
     if (speed < 0.01) {
         along = normalize(cross(up, vec3f(0.0, 1.0, 0.0)) + vec3f(1.0e-4, 0.0, 0.0));
     }
@@ -1585,7 +1607,7 @@ fn plant_point(corner: vec4f, place: vec4f, turn: f32, kept: vec2f) -> PlantPoin
         grown = 1.0 - smoothstep(0.8, 1.0, away / (far * mix(0.55, 1.0, lot)));
         wide = mix(1.0, 1.45, smoothstep(0.35, 0.9, away / far));
     }
-    if (kept.y > 1.5) {
+    if (kept.y > 1.5 && kept.y < 2.5) {
         // The far layer of grass: one wide tuft where near ones stood
         // sixteen to the cell. It grows in as they give up.
         wide = 3.6;
@@ -1598,7 +1620,9 @@ fn plant_point(corner: vec4f, place: vec4f, turn: f32, kept: vec2f) -> PlantPoin
     let tall = place.w * grown;
     // The foot goes a little into the ground, which is not level.
     var rel = foot - up * min(0.25, place.w * 0.08) + (x * corner.x * wide + up * corner.y + z * corner.z * wide) * tall;
-    rel += sway(foot, up, corner, place.w, turn) * grown;
+    if (kept.y < 2.5) { // (3: stone. No wind bends it.)
+        rel += sway(foot, up, corner, place.w, turn) * grown;
+    }
     return PlantPoint(rel, x, up);
 }
 

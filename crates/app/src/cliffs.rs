@@ -270,6 +270,15 @@ impl Cliffs {
         self.caves.iter().find(|cave| cave.near(pos))
     }
 
+    /// Every piece that stands, and every cave near by.
+    pub fn pieces(&self) -> impl Iterator<Item = Arc<Hewn>> + '_ {
+        self.standing.values().map(|(_, made)| made.clone())
+    }
+
+    pub fn caves(&self) -> &[Arc<Cave>] {
+        &self.caves
+    }
+
     pub fn lamps(&self) -> impl Iterator<Item = &SmallLamp> {
         self.lamps.values().flatten()
     }
