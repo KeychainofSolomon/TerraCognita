@@ -31,6 +31,11 @@ dev parts [--out NAME]                      every wall profile, crown and openin
 dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
 dev look E [--hours H] [--day|--night] [--stand front,beside,above,vent]
            [--up METRES] [--size WxH] [--out FOLDER]   pictures of eruption E
+dev waters [--of fall,shore,lake,creek] [--number N] [--size WxH] [--out FOLDER]
+                                            pictures of a waterfall, a lake and a creek; N takes another one
+dev river [--at SHARE,..] [--stand bank,over,high] [--steep] [--size WxH] [--out FOLDER]
+                                            pictures of the world's greatest river (--steep: of one where it comes down fast), at
+                                            shares of its way from 0, its spring, to 1, the sea
 E is the number in the first column of `find eruptions`.";
 
 fn main() {
@@ -787,6 +792,42 @@ fn main() {
             let out = after("--out").unwrap_or_else(|| "lava-map.png".into());
             map(&config.world(), number(1, 0), hours, &out);
         }
+        (Some("waters"), _) => {
+            let size = after("--size")
+                .and_then(|s| {
+                    let (w, h) = s.split_once('x')?;
+                    Some((w.parse().ok()?, h.parse().ok()?))
+                })
+                .unwrap_or((960, 540));
+            waters(
+                &config,
+                &after("--of").unwrap_or_else(|| "fall,shore,lake,creek".into()),
+                after("--number").and_then(|n| n.parse().ok()).unwrap_or(0),
+                size,
+                &after("--out").unwrap_or_else(|| "waters".into()),
+            );
+        }
+        (Some("river"), _) => {
+            let size = after("--size")
+                .and_then(|s| {
+                    let (w, h) = s.split_once('x')?;
+                    Some((w.parse().ok()?, h.parse().ok()?))
+                })
+                .unwrap_or((960, 540));
+            let shares: Vec<f64> = after("--at")
+                .unwrap_or_else(|| "0.02,0.3,0.7,0.97".into())
+                .split(',')
+                .filter_map(|s| s.parse().ok())
+                .collect();
+            river(
+                &config,
+                &shares,
+                &after("--stand").unwrap_or_else(|| "bank,over".into()),
+                has("--steep"),
+                size,
+                &after("--out").unwrap_or_else(|| "river".into()),
+            );
+        }
         (Some("look"), Some(_)) => {
             let hours = after("--hours")
                 .and_then(|h| h.parse().ok())
@@ -810,6 +851,284 @@ fn main() {
             look(&config, number(1, 0), hours, light, &stands, up, size, &out);
         }
         _ => println!("{USAGE}"),
+    }
+}
+
+/// A world to take pictures of, without a window.
+fn world_to_see(config: &config::Config) -> (tc_render::Gpu, planet::PlanetWorld) {
+    let choice = if cfg!(windows) {
+        BackendChoice::Dx12
+    } else {
+        BackendChoice::Vulkan
+    };
+    let gpu = headless::open(choice, true).expect("a graphics system to draw with");
+    let settings = planet::streaming_settings(&config.world(), &config.terrain);
+    let mut world = planet::PlanetWorld::new(
+        &gpu,
+        OffscreenTarget::FORMAT,
+        config.world(),
+        settings,
+        config.heavens(),
+        config.sky.size,
+        4.0,
+    );
+    world.look = RETRO[0].look;
+    world.retro = Some(0);
+    world.shading = config.shading();
+    world.asked = Asked::Clear;
+    (gpu, world)
+}
+
+/// Pictures of still, small and falling water.
+fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), out: &str) {
+    let (gpu, mut world) = world_to_see(config);
+    let radius = config.world().radius;
+    let planet = world.planet.clone();
+    let rivers = planet.rivers().expect("a world with rivers");
+    let mild = |d: DVec3| {
+        d.y.abs() < 0.8
+            && tc_worldgen::biome::climate(
+                d.as_vec3(),
+                planet.height(d, 400.0).value as f32,
+                planet.pull(),
+            )
+            .rain
+                > 0.3
+    };
+    let off = |d: DVec3, way: DVec3, by: f64| (d + way * (by / radius)).normalize();
+    std::fs::create_dir_all(out).expect("a folder for the pictures");
+    for of in of.split(',') {
+        // Where one stands, how high over the ground, and what one looks at.
+        let (from, high, to, up) = match of {
+            "fall" => {
+                let falls = rivers.falls(&planet, 60.0, |d| {
+                    mild(d) && planet.height(d, 400.0).value < 3500.0
+                });
+                println!("{} falls", falls.len());
+                let Some(&(foot, way, fall)) = falls.get(number) else {
+                    continue;
+                };
+                println!("a fall of {fall:.0} m");
+                let side = foot.cross(way).normalize();
+                (
+                    off(off(foot, way, 2.6 * fall + 90.0), side, 45.0),
+                    14.0,
+                    foot,
+                    0.45 * fall,
+                )
+            }
+            "shore" | "lake" => {
+                let mut lakes: Vec<_> = rivers
+                    .lakes()
+                    .iter()
+                    .filter(|l| (15.0..600.0).contains(&l.area) && mild(l.at) && l.level < 2500.0)
+                    .collect();
+                lakes.sort_by(|a, b| b.area.total_cmp(&a.area));
+                println!("{} lakes", lakes.len());
+                let Some(lake) = lakes.get(number + lakes.len() / 3) else {
+                    continue;
+                };
+                println!("{lake:?}");
+                // To the nearest shore.
+                let (a, b) = (lake.at.any_orthonormal_vector(), lake.at);
+                let mut shores: Vec<(f64, DVec3)> = Vec::new();
+                for turn in 0..24 {
+                    let turn = f64::from(turn) * std::f64::consts::TAU / 24.0;
+                    let way = a * turn.cos() + b.cross(a) * turn.sin();
+                    let far = (1..1500).map(|k| f64::from(k) * 20.0).find(|far| {
+                        planet
+                            .ground_and_water(off(lake.at, way, *far), 20.0)
+                            .1
+                            .is_none_or(|w| w.deep < 0.0)
+                    });
+                    if let Some(far) = far {
+                        shores.push((far, way));
+                    }
+                }
+                shores.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let Some(&(far, way)) = shores.get(shores.len() / 2) else {
+                    continue;
+                };
+                if of == "shore" {
+                    (off(lake.at, way, far + 60.0), 8.0, lake.at, 0.0)
+                } else {
+                    (off(lake.at, way, far + 1500.0), 2200.0, lake.at, 0.0)
+                }
+            }
+            "creek" => {
+                let Some((at, way)) = rivers.a_creek(&planet, mild) else {
+                    continue;
+                };
+                (off(at, way, 45.0), 14.0, off(at, way, -60.0), 0.0)
+            }
+            other => {
+                println!("no water called {other}: fall, shore, lake, creek");
+                continue;
+            }
+        };
+        let mut clock = world.clock();
+        for hour in 0..24 {
+            let then = clock + f64::from(hour) * 3600.0;
+            if world.heavens.at(then).sun.dot(from) > 0.55 {
+                clock = then;
+                break;
+            }
+        }
+        world.set_clock(clock);
+        let frame = tc_coords::LocalFrame::on_sphere(from, radius);
+        let eye = world.true_height(from) + high;
+        let towards = to - from;
+        let bearing = towards
+            .dot(frame.east)
+            .atan2(towards.dot(frame.north))
+            .to_degrees();
+        let pitch = (world.true_height(to) + up - eye)
+            .atan2(towards.length() * radius)
+            .to_degrees();
+        println!("{of}: from {eye:.0} m, looking {pitch:.0} degrees up");
+        let eye = camera::Camera::new(&frame, frame.at(0.0, 0.0, eye), bearing, pitch, 1.0);
+        let view = eye.view(world.place(eye.pos).up, 66.0);
+        world.time = 100.0;
+        let began = std::time::Instant::now();
+        let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
+        save(&format!("{out}/{of}-{number}.png"), size, &pixels);
+        println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
+    }
+}
+
+/// Pictures of a river on its way down.
+fn river(
+    config: &config::Config,
+    shares: &[f64],
+    stands: &str,
+    steep: bool,
+    size: (u32, u32),
+    out: &str,
+) {
+    let choice = if cfg!(windows) {
+        BackendChoice::Dx12
+    } else {
+        BackendChoice::Vulkan
+    };
+    let gpu = headless::open(choice, true).expect("a graphics system to draw with");
+    let radius = config.world().radius;
+    let settings = planet::streaming_settings(&config.world(), &config.terrain);
+    let mut world = planet::PlanetWorld::new(
+        &gpu,
+        OffscreenTarget::FORMAT,
+        config.world(),
+        settings,
+        config.heavens(),
+        config.sky.size,
+        4.0,
+    );
+    world.look = RETRO[0].look;
+    world.retro = Some(0);
+    world.shading = config.shading();
+    world.asked = Asked::Clear;
+    let planet = world.planet.clone();
+    let rivers = planet.rivers().expect("a world with rivers");
+    // Not under ice, and a steep one from among the lesser.
+    let mild = |d: DVec3| d.y.abs() < 0.75;
+    let (fall, course) = if steep {
+        rivers.steepest(60.0, mild)
+    } else {
+        (DVec3::Y, rivers.greatest(|d, _| mild(d)))
+    };
+    let mut way = vec![0.0];
+    for pair in course.windows(2) {
+        way.push(way[way.len() - 1] + pair[0].0.distance(pair[1].0) * radius);
+    }
+    let whole = way[way.len() - 1];
+    println!("{:.0} km from {:.0} m", whole / 1000.0, course[0].1);
+    std::fs::create_dir_all(out).expect("a folder for the pictures");
+    let fast = course.iter().position(|c| c.0 == fall);
+    let shares = match fast {
+        Some(k) => vec![way[k] / whole],
+        None => shares.to_vec(),
+    };
+    for share in shares {
+        let k = way
+            .partition_point(|w| *w < share * whole)
+            .clamp(1, course.len() - 2);
+        let (at, level, flow) = course[k];
+        let along = (course[k + 1].0 - course[k - 1].0).normalize();
+        // Noon there, or as near to it as an hour comes.
+        let mut clock = world.clock();
+        for hour in 0..24 {
+            let then = clock + f64::from(hour) * 3600.0;
+            if world.heavens.at(then).sun.dot(at) > 0.55 {
+                clock = then;
+                break;
+            }
+        }
+        world.set_clock(clock);
+        let across = at.cross(along).normalize();
+        // The very middle, found by its depth: the bends are finer than
+        // what the course tells.
+        let off = |a: f64, b: f64| (at + (across * a + along * b) / radius).normalize();
+        let deep = |d: DVec3| {
+            planet
+                .ground_and_water(d, 1.0)
+                .1
+                .map_or(f64::MIN, |w| w.deep)
+        };
+        let middle = (-700..=700)
+            .map(|k| f64::from(k) * 2.0)
+            .max_by(|a, b| deep(off(*a, 0.0)).total_cmp(&deep(off(*b, 0.0))))
+            .unwrap_or(0.0);
+        let mut bank = middle;
+        while deep(off(bank, 0.0)) > -1.2 && bank < middle + 4000.0 {
+            bank += 1.0;
+        }
+        let here = planet.ground_and_water(off(middle, 0.0), 1.0).1;
+        println!(
+            "{share}: {level:.0} m high, {flow:.0} m3/s, {:.0} m to the bank, {:?}",
+            bank - middle,
+            here.map(|w| (w.deep, w.runs.length(), w.slope))
+        );
+        let half = bank - middle;
+        for stand in stands.split(',') {
+            let (from, high, to, pitch) = match stand {
+                "bank" => (
+                    off(bank + 2.0, 0.0),
+                    2.2,
+                    off(middle, 40.0 + 3.0 * half),
+                    -9.0,
+                ),
+                "over" => (
+                    off(middle + 0.6 * half, -90.0 - 3.0 * half),
+                    45.0 + 1.2 * half,
+                    off(middle, 200.0),
+                    -24.0,
+                ),
+                "high" => (off(middle, -3500.0), 2600.0, off(middle, 0.0), -33.0),
+                other => {
+                    println!("no stand called {other}: bank, over, high");
+                    continue;
+                }
+            };
+            let frame = tc_coords::LocalFrame::on_sphere(from, radius);
+            let towards = to - from;
+            let bearing = towards
+                .dot(frame.east)
+                .atan2(towards.dot(frame.north))
+                .to_degrees();
+            let ground = world.true_height(from);
+            let eye = camera::Camera::new(
+                &frame,
+                frame.at(0.0, 0.0, ground + high),
+                bearing,
+                pitch,
+                1.0,
+            );
+            let view = eye.view(world.place(eye.pos).up, 62.0);
+            world.time = 100.0;
+            let began = std::time::Instant::now();
+            let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
+            save(&format!("{out}/{share:.2}-{stand}.png"), size, &pixels);
+            println!("  {stand} in {:.0} s", began.elapsed().as_secs_f64());
+        }
     }
 }
 

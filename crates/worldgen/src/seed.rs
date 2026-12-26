@@ -41,6 +41,8 @@ pub enum Subsystem {
     Falls = 16,
     /// Where the world's gates stand.
     Gates = 17,
+    /// Where rivers wind.
+    Rivers = 18,
 }
 
 /// The seed for one part of one world.

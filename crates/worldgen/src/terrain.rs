@@ -46,6 +46,9 @@ pub struct Planet {
     /// Where this world's gate stands; chosen when first asked for,
     /// and shared by every copy of this world.
     gate: Arc<std::sync::OnceLock<crate::gate::stand::Site>>,
+    /// The rivers of this world; laid when ground is first asked for, and
+    /// shared by every copy of this world with the same sea.
+    rivers: Arc<std::sync::OnceLock<crate::rivers::Rivers>>,
 }
 
 /// What the ground is made by.
@@ -142,6 +145,7 @@ impl Planet {
             live: Arc::default(),
             fallen: Arc::default(),
             gate: Arc::default(),
+            rivers: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
         if let Some(volcanoes) = planet.volcanoes.clone() {
@@ -151,7 +155,8 @@ impl Planet {
                 planet.pull(),
                 // The gate's place is chosen clear of lava, so lava is
                 // laid before any gate's floor.
-                |direction, spacing| planet.before_gates(direction, spacing),
+                // Lava lies on the land as it was before rivers cut it.
+                |direction, spacing| planet.unwatered(direction, spacing),
             );
             planet.flows = Some(Arc::new(flows));
         }
@@ -174,6 +179,7 @@ impl Planet {
             live: Arc::default(),
             fallen: Arc::default(),
             gate: Arc::default(),
+            rivers: Arc::default(),
         }
     }
 
@@ -363,6 +369,8 @@ impl Planet {
     pub fn with_sea(&self, sea: f64) -> Self {
         Self {
             sea,
+            // Another sea, other shores: its rivers end elsewhere.
+            rivers: Arc::default(),
             ..self.clone()
         }
     }
@@ -381,11 +389,7 @@ impl Planet {
     /// `spacing` is the distance in metres between the points being asked for.
     /// Detail finer than that is left out.
     pub fn height(&self, direction: DVec3, spacing: f64) -> Field {
-        let ground = self.ground(direction, spacing);
-        match self.live.at(direction, self.radius) {
-            Some((lies, _, _)) => ground + lies,
-            None => ground,
-        }
+        self.ground_and_water(direction, spacing).0
     }
 
     /// What the plates say about a direction, on a world that has plates.
@@ -437,12 +441,97 @@ impl Planet {
 
     /// The ground as the world's own making left it.
     fn made(&self, direction: DVec3, spacing: f64) -> Field {
+        self.made_and_water(direction, spacing).0
+    }
+
+    /// The same, and the water of a river if there is one near.
+    fn made_and_water(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+    ) -> (Field, Option<crate::rivers::Water>) {
+        self.built(direction, spacing, self.rivers())
+    }
+
+    /// The rivers of this world. A moon has none. Laying them takes some
+    /// seconds, the first time they are asked for.
+    pub fn rivers(&self) -> Option<&crate::rivers::Rivers> {
+        matches!(self.land, Land::Plates(_)).then(|| {
+            self.rivers.get_or_init(|| {
+                let drainage = crate::drainage::Drainage::new(self, 9);
+                crate::rivers::Rivers::new(self, &drainage)
+            })
+        })
+    }
+
+    /// The ground as `height` gives it, and the water of a river there, if
+    /// one is near: how deep it stands over that ground, below nought how
+    /// far the ground stands out of it, and how it runs.
+    pub fn ground_and_water(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+    ) -> (Field, Option<crate::rivers::Water>) {
+        let (made, water) = self.made_and_water(direction, spacing);
+        // Everything that `height` lays on that, and in the same order.
+        let ground = self.gate().level(
+            direction,
+            self.radius,
+            made + self.fallen.relief(direction, self.radius, self.years()),
+        );
+        let ground = match self.live.at(direction, self.radius) {
+            Some((lies, _, _)) => ground + lies,
+            None => ground,
+        };
+        // What was laid on the bed since lies in the water.
+        let water = water.map(|w| crate::rivers::Water {
+            deep: w.deep - (ground.value - made.value),
+            ..w
+        });
+        (ground, water)
+    }
+
+    /// How high the ground is with the great rivers cut into it, but not the
+    /// creeks: for these are laid on it.
+    pub(crate) fn with_rivers_only(&self, direction: DVec3, spacing: f64) -> f64 {
+        self.built(direction, spacing.max(100.0), self.rivers.get())
+            .0
+            .value
+    }
+
+    /// The land before any river ran.
+    pub fn unwatered(&self, direction: DVec3, spacing: f64) -> Field {
+        self.built(direction, spacing, None).0
+    }
+
+    /// Everything that made this ground, from the plates to the last lava,
+    /// with the rivers given cut into it.
+    fn built(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+        rivers: Option<&crate::rivers::Rivers>,
+    ) -> (Field, Option<crate::rivers::Water>) {
+        let metres = spacing;
         let spacing = spacing / self.radius;
         let atlas = match &self.land {
-            Land::Moon(land) => return land.height(direction, spacing),
+            Land::Moon(land) => return (land.height(direction, spacing), None),
             Land::Plates(atlas) => atlas,
         };
-        let (mut height, stepped) = self.worn_land(atlas, direction, spacing);
+        // Each volcano's own mountain, on top of what the plates built; and
+        // on that, the lava of their last eruptions. The one place where the
+        // sea's level enters: every height is counted from it, so shore,
+        // climate and pools follow by themselves.
+        let mut over = Field::constant(-self.sea);
+        if let Some(volcanoes) = &self.volcanoes {
+            over = over + volcanoes.relief(direction);
+        }
+        if let Some(flows) = &self.flows {
+            over = over + flows.relief(direction, metres, self.years());
+        }
+        let near = rivers.filter(|r| r.reach(direction, metres));
+        let worn = |d: DVec3, over: Field| self.worn_land(atlas, d, spacing, over, near);
+        let (mut height, stepped, water) = worn(direction, over);
         // On a step of rock how steep the ground is depends on how that
         // itself changes from place to place, which the sums above do not
         // carry. There it is measured, from two points a hair away.
@@ -453,28 +542,29 @@ impl Planet {
                 (a, direction.cross(a))
             };
             let towards = |way: DVec3| {
-                let there = self.worn_land(atlas, direction + way * hair, spacing).0;
-                (there.value - height.value) / hair
+                // What lies on it changes as it tells.
+                let there = over + over.slope.dot(way) * hair;
+                (worn(direction + way * hair, there).0.value - height.value) / hair
             };
             let outward = direction * direction.dot(height.slope);
             height.slope = a * towards(a) + b * towards(b) + outward;
         }
-        // Each volcano's own mountain, on top of what the plates built.
-        if let Some(volcanoes) = &self.volcanoes {
-            height = height + volcanoes.relief(direction);
-        }
-        // And on that, the lava of their last eruptions.
-        if let Some(flows) = &self.flows {
-            height = height + flows.relief(direction, spacing * self.radius, self.years());
-        }
-        // The one place where the sea's level enters: every height is
-        // counted from it, so shore, climate and pools follow by themselves.
-        height + -self.sea
+        (height + over, water)
     }
 
     /// What the plates built and wear has shaped, before volcanoes, and
     /// whether a layer of rock makes a step here.
-    fn worn_land(&self, atlas: &Atlas, direction: DVec3, spacing: f64) -> (Field, bool) {
+    ///
+    /// `over` is what lies on this land, sea level and all: rivers run on
+    /// the whole of it, and cut down through it into the rock.
+    fn worn_land(
+        &self,
+        atlas: &Atlas,
+        direction: DVec3,
+        spacing: f64,
+        over: Field,
+        rivers: Option<&crate::rivers::Rivers>,
+    ) -> (Field, bool, Option<crate::rivers::Water>) {
         let raw = |f: Field| f;
         let mut stepped = false;
         // Beside the ground itself runs its broad lie, without what is smaller
@@ -536,13 +626,29 @@ impl Planet {
             .volcanoes
             .as_ref()
             .map_or(Field::constant(0.0), |v| v.relief(direction));
+        // Rivers cut their valleys first, so that the rock then stands in
+        // cliffs on the valleys' sides as it does elsewhere. In the bed and
+        // on the banks the ground is the river's own.
+        let mut water = None;
+        let mut dry = Field::constant(1.0);
+        if let Some(rivers) = rivers {
+            let metres = spacing * self.radius;
+            let under = over * -1.0;
+            let ([cut, below], runs, zone) =
+                rivers.carve(self, direction, metres, [height + over, lie + over]);
+            height = cut + under;
+            lie = below + under;
+            water = runs;
+            dry = zone * -1.0 + 1.0;
+        }
         // Rock in layers wears by its hardness: hard ones stand as cliffs,
         // soft ones lie back. In broken country and where mountains are
         // built; plains are worn level and lie under their own earth, and
         // what a volcano piled up is not of these layers.
         let broken = (rough * 0.8 + belt * 2.0).smoothstep(0.35, 0.80)
             * base.smoothstep(-150.0, 0.0)
-            * (cone.smoothstep(20.0, 120.0) * -1.0 + 1.0);
+            * (cone.smoothstep(20.0, 120.0) * -1.0 + 1.0)
+            * dry;
         if broken.value > 0.0 {
             let metres = spacing * self.radius;
             let rock = self.rock_lies(direction, &plates, metres);
@@ -568,7 +674,13 @@ impl Planet {
                 height = height + (worn + bed * -1.0) * layered;
             }
         }
-        (height, stepped)
+        // A lake stands on the ground as it is at last.
+        if let Some(water) = &mut water
+            && let Some(level) = water.lake
+        {
+            water.deep = level - (height + over).value;
+        }
+        (height, stepped, water)
     }
 
     /// Mountain crests, bent so that they wander instead of forming a net.
@@ -777,8 +889,13 @@ mod tests {
                 let down = planet.height(d - axis * e, 1000.0).value;
                 let measured = (up - down) / (2.0 * e);
                 let error = (h.slope.dot(axis) - measured).abs();
+                // In a river's valley the slope that is told leaves out how
+                // the valley's own width changes along it: a metre or two
+                // in a hundred at the most.
+                let valley = planet.rivers().is_some_and(|r| r.reach(d, 1000.0));
+                let loose = if valley { 0.02 * planet.radius } else { 0.0 };
                 assert!(
-                    error < 1e-3 * h.slope.length() + 50.0,
+                    error < 1e-3 * h.slope.length() + 50.0 + loose,
                     "{d}: {} {measured}",
                     h.slope.dot(axis)
                 );

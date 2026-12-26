@@ -30,6 +30,12 @@ No graphics card is needed, and it answers in seconds. Eruptions are listed soon
 
 Steps eruption 5 to twelve hours in and draws its lava from above, as wide as shows all of it: open lava yellow, skinned lava dark red, set stone black, a white mark at the vent. Seconds, no graphics card. Use it first: most questions about where lava went are answered here without drawing the world.
 
+## Pictures of water: `dev river` and `dev waters`
+
+`dev river --at 0.3,0.7` follows the greatest river and takes pictures at
+shares of its way; `--steep` takes one that comes down fast. `dev waters --of
+fall,shore,lake,creek` takes each of those; `--number 3` takes another one.
+
 ## Pictures of the world: `dev look`
 
     cargo run --release -p terracognita --example dev -- look 5 --hours 12 --night --stand beside,above --out pictures

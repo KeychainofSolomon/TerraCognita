@@ -90,6 +90,8 @@ struct Ground {
     @location(6) climate: vec4f,       // warmth at sea level (0 to 1 for -30 to 40 degrees), rain, strangeness, crystal
     @location(7) climate_more: vec4f,  // pocket and kind; how much the ground is a volcano's rock, and how fresh
     @location(8) rock: vec4f,          // the silica of a volcano's rock (0 for 45 parts in a hundred, 1 for 75); how hot lava is there; how much the old floor shows in place of layers; how much the rock is a sea floor's
+    @location(11) mud: f32,            // how much silt that water carries, 0 to 1
+    @location(10) river: vec4f,        // metres of river water over the ground (below 0: how far it stands out of it), and which way it runs in m/s
     @location(9) beds: f32,            // the place among the layers of rock, in metres along the pile (see `rock_layer`)
 };
 
@@ -214,6 +216,8 @@ fn vs_ground(
     @location(9) climate_more: vec4f,
     @location(10) rock: vec4f,
     @location(11) beds: f32,
+    @location(12) river: vec4f,
+    @location(13) mud: f32,
 ) -> Ground {
     var out: Ground;
     let own = patch_center + offset;
@@ -232,11 +236,16 @@ fn vs_ground(
     out.rock = rock;
     // Its place among the layers: its height, and what the folds add here.
     out.beds = above + beds;
-    out.rel += up * (max(above, out.tide) - max(above, 0.0));
+    // Where a river stands higher than the sea, the mesh already holds its
+    // water. (The surface is what is highest of ground, river and sea.)
+    out.river = river;
+    out.mud = mud;
+    let stands = above + max(river.x, 0.0);
+    out.rel += up * (max(stands, out.tide) - max(stands, 0.0));
     out.height = above - out.tide;
     out.still = out.rel;
     out.crest = 0.0;
-    if (out.height < 0.0 && length(out.rel) < 30000.0) {
+    if (out.height < 0.0 && stands <= out.tide && length(out.rel) < 30000.0) {
         let moved = wave_shift(out.rel, up, -out.height) * (1.0 - sea_ice(up, out.height));
         out.rel += moved.xyz;
         out.crest = moved.w;
@@ -1017,6 +1026,62 @@ fn pool_color(kind: u32, still: vec3f, up: vec3f, to_eye: vec3f, pixel: f32, lig
     return color;
 }
 
+// Fresh water that runs: clear over its bed where it is shallow, brown-green
+// where it is deep, wrinkled along its way, white where it falls fast.
+fn river_color(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight) -> vec3f {
+    let depth = in.river.x;
+    let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
+    let runs = in.river.yzw - up * dot(in.river.yzw, up);
+    let fast = length(runs);
+    // The pattern is carried by the water. As it would be torn if carried
+    // for long, two take turns, each beginning anew while it is not seen.
+    let turn = 5.0;
+    let clock = g.ticks.x / turn;
+    let one = fract(clock);
+    let two = fract(clock + 0.5);
+    let share = abs(one * 2.0 - 1.0);
+    let slow = runs * (0.55 + 0.45 * smoothstep(0.0, 1.0, depth));
+    let a = in.still - slow * ((one - 0.5) * turn) + vec3f(17.3, 4.1, 9.7) * floor(clock);
+    let b = in.still - slow * ((two - 0.5) * turn) + vec3f(5.9, 23.7, 12.1) * floor(clock + 0.5);
+    let wrinkled = 0.35 + 0.65 * smoothstep(0.2, 1.8, fast);
+    // The wind wrinkles it as well, more where it blows against the stream.
+    let wind = g.breeze.w;
+    let against = 1.0 - 0.6 * dot(runs, g.breeze.xyz) / max(fast * wind, 0.2);
+    let blown = ripples(in.still - g.breeze.xyz * (0.05 * g.ticks.x), up, pixel, 1.0) * smoothstep(1.0, 9.0, wind) * clamp(against, 0.4, 1.6) * 0.8;
+    let wave = mix(ripples(a, up, pixel, 1.0), ripples(b, up, pixel, 1.0), share) * wrinkled + blown;
+    // Where it runs fast over a shallow bed the surface itself is uneven.
+    let rough = smoothstep(1.3, 3.2, fast) ;
+    let n = normalize(up - wave * (0.55 + 0.9 * rough));
+    let lit = light.sun * max(dot(up, g.sun.xyz), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
+    // Light goes down, meets the bed and comes back: twice the way. Fresh
+    // water carries what the land gives it, and takes the blue away first.
+    let way = depth * 2.0;
+    let mud = in.mud * in.mud;
+    let through = exp(-way * (vec3f(0.42, 0.26, 0.50) + mud * vec3f(3.0, 3.6, 5.0)));
+    let stones = ground_blotches(in.still, 2.0) * 0.5 + ground_blotches(in.still, 0.5) * 0.7;
+    let bed = mix(vec3f(0.050, 0.044, 0.030), vec3f(0.150, 0.135, 0.105), clamp(stones, 0.0, 1.0));
+    var color = lit * (mix(vec3f(0.014, 0.026, 0.019), vec3f(0.125, 0.088, 0.048), mud) * (1.0 - through) + bed * through);
+    color = mix(color, mirrored_sky(up, reflect(-to_eye, n)), mirrors(n, to_eye, 0.002 + 0.02 * rough));
+    color += light.sun * vec3f(1.0, 0.95, 0.88) * sparks(glitter(n, to_eye, g.sun.xyz, 0.005 + 0.02 * rough), in.still, pixel) * 1.6;
+    color += light.moon * sparks(glitter(n, to_eye, g.moon.xyz, 0.006), in.still, pixel) * 2.0;
+    // White water, torn along the way it runs, and a thin line at the edge.
+    let web = mix(lace(a, pixel), lace(b, pixel), share);
+    let white = smoothstep(5.0, 10.0, fast) * (0.72 + 0.28 * web) + smoothstep(2.0, 4.2, fast) * smoothstep(0.30, 0.75, web + 0.30 * smoothstep(3.0, 5.5, fast));
+    let rim = (1.0 - smoothstep(0.02, 0.10, depth)) * smoothstep(0.5, 1.6, fast) * smoothstep(0.35, 0.7, web) * (1.0 - smoothstep(0.05, 0.4, pixel));
+    // Where it falls it is torn into long threads that come down with it.
+    let steep = smoothstep(0.10, 0.45, 1.0 - dot(real, up));
+    var torn = 0.0;
+    if (steep > 0.0) {
+        let high = dot(in.still, up);
+        let thread = in.still - up * (high * 0.93 - 0.07 * 14.0 * g.ticks.x);
+        torn = 0.62 + 0.5 * ground_blotches(thread, 1.6) + 0.35 * (ground_blotches(thread, 0.5) - 0.5);
+    }
+    // Torn water throws light about in itself: it is pale in shade as well.
+    let open_sky = lamps_at(up, 1.0);
+    let all_round = lit + (open_sky.sun * max(dot(up, g.sun.xyz), 0.0) * 0.22 + open_sky.base * 0.5) * steep;
+    return mix(color, FOAM * all_round, clamp(max(max(white * 0.9, rim * 0.6), steep * torn), 0.0, 1.0));
+}
+
 struct SeaLight {
     sun: vec3f,
     moon: vec3f,
@@ -1158,7 +1223,14 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
     let lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base + small;
 
     var color: vec3f;
-    if (in.height < shore) {
+    // A river, down to where it has sunk to the level of the sea.
+    let river_over = in.height + in.river.x - shore;
+    if (in.river.x > 0.0 && river_over > 0.0) {
+        color = river_color(in, up, real, to_eye, distance, light);
+        if (river_over < 0.6 && in.height < shore) {
+            color = mix(sea_color(in, up, to_eye, distance, shore - in.height, pull, light), color, river_over / 0.6);
+        }
+    } else if (in.height < shore) {
         color = sea_color(in, up, to_eye, distance, shore - in.height, pull, light);
         let ice = sea_ice(up, min(in.height, 0.0));
         if (ice > 0.0) {
@@ -1182,6 +1254,15 @@ fn fs_ground(in: Ground) -> @location(0) vec4f {
         land = mix(land, vec3f(0.185, 0.150, 0.100), sand * (1.0 - steep) * (1.0 - smoothstep(0.80, 0.9, abs(up.y))));
         // Sand that the water reaches stays dark, and dries further up.
         land = mix(land, WET_SAND, sand * (1.0 - smoothstep(top + 0.02, top + 0.30, in.height)));
+        // Beside a river: gravel and wet silt, then grass right down to it.
+        let beside = -in.river.x;
+        if (beside < 2.5) {
+            let near = 1.0 - smoothstep(4000.0, 15000.0, distance);
+            let stones = ground_blotches(in.still, 2.0) * 0.6 + ground_blotches(in.still, 0.25) * 0.8;
+            let bar = (1.0 - smoothstep(0.15, 0.35 + 0.9 * stones, beside)) * near;
+            land = mix(land, mix(vec3f(0.115, 0.100, 0.078), vec3f(0.175, 0.165, 0.145), stones * 0.7), bar * 0.9);
+            land = mix(land, land * vec3f(0.42, 0.42, 0.40), (1.0 - smoothstep(0.02, 0.22, beside)) * near);
+        }
         // Up to the high-water mark the sand stays damp, with dark weed low down.
         let mark = g.heights.x * 0.8 - in.tide;
         let damp = sand * (1.0 - steep) * (1.0 - smoothstep(mark - 0.05, mark + 0.12, in.height));

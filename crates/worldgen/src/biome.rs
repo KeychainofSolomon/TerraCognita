@@ -107,6 +107,24 @@ impl Climate {
     pub fn growth(&self) -> f64 {
         f64::from(self.rain) * (f64::from(self.warmth) / 15.0).clamp(0.0, 1.0)
     }
+
+    /// The same place with a river or lake by it: `over` is how many metres
+    /// its water stands over this ground, below nought how far the ground
+    /// stands out of it. How high ground lies over the nearest water tells
+    /// how wet it is better than anything else (Nobre and others, 2011). So
+    /// a river through a desert has green banks, and what lies hardly over
+    /// the water is marsh.
+    pub fn beside_water(mut self, over: f32) -> Self {
+        let near = |from: f32, to: f32| {
+            let t = ((over + from) / (from - to)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let (green, marsh) = (near(11.0, 1.5), near(1.5, 0.6));
+        self.rain += (0.52 - self.rain).max(0.0) * 0.8 * green;
+        self.rain += (0.66 - self.rain).max(0.0) * marsh;
+        self.pocket += (0.72 - self.pocket).max(0.0) * marsh;
+        self
+    }
 }
 
 fn fract(v: Vec3) -> Vec3 {

@@ -855,6 +855,8 @@ impl PlanetWorld {
                         parent_normal: v.parent_normal,
                         parent_height: v.parent_height,
                         climate: v.climate,
+                        river: v.river,
+                        mud: v.mud,
                     })
                 })
                 .collect();
@@ -1815,7 +1817,9 @@ impl PlanetWorld {
                 .dot(up)
                 .clamp(0.0, 1.0);
         let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
-        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull());
+        let river = self.planet.ground_and_water(up, self.finest()).1;
+        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull())
+            .beside_water(river.map_or(-40.0, |w| w.deep as f32));
         let steep = (steep * steep * (3.0 - 2.0 * steep)) as f32;
         let liquids = tc_worldgen::ground::liquids(here, (height - self.tide(up)) as f32, steep);
         let name = biome::name(
@@ -1885,10 +1889,15 @@ impl PlanetWorld {
     /// This is the true ground, whatever detail happens to be on screen.
     pub fn place(&self, pos: WorldPos) -> Place {
         let up = pos.0.normalize();
-        let bottom = self.height(up, self.finest());
+        let (bottom, river) = self.planet.ground_and_water(up, self.finest());
+        let bottom = bottom.value;
         let mut ground = bottom;
         let tide = self.tide(up);
-        if ground < tide {
+        let river = river.map_or(f64::MIN, |w| bottom + w.deep);
+        let in_river = river > bottom && river > tide;
+        if in_river {
+            ground = river;
+        } else if ground < tide {
             // Counted from the waves; far from them, their exact height is of no use.
             let sea = up * self.planet.radius;
             let near = (pos.0.length() - self.planet.radius).abs() < 200.0;
@@ -1905,7 +1914,13 @@ impl PlanetWorld {
         Place {
             up,
             height: pos.0.length() - self.planet.radius - ground,
-            floor: above - depth,
+            // One wades in a river, and swims where it is deep; to dive in
+            // one there is no view of its inside yet.
+            floor: if in_river {
+                (above - depth).max(0.35)
+            } else {
+                above - depth
+            },
             depth,
         }
     }
@@ -2063,7 +2078,8 @@ impl PlanetWorld {
 
     /// Ground above sea level in a direction from the centre, in full detail.
     pub fn true_height(&self, direction: DVec3) -> f64 {
-        self.height(direction, self.finest()).max(0.0)
+        let (ground, river) = self.planet.ground_and_water(direction, self.finest());
+        (ground.value + river.map_or(0.0, |w| w.deep.max(0.0))).max(0.0)
     }
 
     /// A place on a beach in daylight, and the direction of the sea in degrees.

@@ -2,6 +2,43 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Rivers, lakes, creeks, falls and marsh (26 December 2026, on `volcanism`)
+
+The owner: "make river water (freshwater). starts at a high point, flows
+downhill"; "wire river erosion into the geology and wind systems"; then
+"create creeks, lakes, floodplains, marshlands", width and depth by gravity
+and by erosion, and "wouldn't it also form a waterfall?" Step 3 of the
+geology. (Written while it was built, not before: the wish grew with it.)
+
+- **Rivers** (`rivers.rs`) follow the drainage from springs to the sea. Their
+  water never rises on the way down.
+- **Size** follows from the pull, the slope, the water and what the rock
+  gives for a bed.
+- **Erosion.** Rivers cut by the hardness of the rock, before its layers are
+  laid out. A ledger holds: cut = laid down + brought to the sea.
+- **Wind** decides the rain that rivers get, heaps silt on the lee side in
+  dry country, and wrinkles the water.
+- **Lakes** (`rivers/lakes.rs`), **creeks** (`rivers/creeks.rs`), **falls**
+  with pools, **bars** that part a river, **back swamps** and old arms.
+- What lies low beside water is wetter, down to marsh.
+- `dev river` and `dev waters` take pictures of them.
+- Generator version 11.
+
+### What was checked
+
+- A river on a wall 1,500 m high, seen by the owner: it crossed a hollow at
+  the height of its rim. Now that is a lake.
+- 935,000 places on rivers: none rises. 1,184 lakes, 640,000 km2, about half
+  a hundredth of the land. Of 1,020 shores 2 are wrong: water that ends in
+  the air.
+- On steep ways 31 places of 1,335 still stand over both sides.
+- Laying the rivers takes some 30 s on two cores, once, when the world is
+  first asked for. **Too long; to be made faster or kept on disk.**
+
+### Not yet
+
+See the end of `docs/research/rivers.md`.
+
 ## The ancient builders' tongue, and their mathematics (25 December 2026, on `volcanism`)
 
 The owner asked for a script drawn from Sumerian cuneiform and Tai Dam,

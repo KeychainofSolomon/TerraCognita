@@ -359,6 +359,13 @@ Made on `volcanism` by the planetary line, 25 December 2026 (CHANGELOG, "Rock: t
 
 ## For an erosion line, from the planetary line (25 December 2026)
 
+**Taken up by the astronomical line on 26 December 2026** (`volcanism`, not a
+branch of its own): rivers, lakes, creeks and falls, cut before the rock
+layers as asked below. For others: `Planet::ground_and_water` gives the
+ground and any fresh water there; `Planet::height` is with rivers cut in;
+`Planet::unwatered` is the land before them. `biome::Climate::beside_water`
+is how wet a place is beside water: use it where you ask what grows.
+
 The owner asked whether another window should take erosion up while the planetary line builds overhangs, arches and the walls they stand in. Yes: it is step 3 of the geology in `docs/game-plan.md`, and nothing else has it.
 
 **Start from `volcanism`, on a new branch `erosion`.** `main` has no rock, no cliffs and no rule for whether ground holds. Read first: `docs/geology.md`, `docs/research/landforms-and-deep-time.md`, `docs/research/ground-that-slides.md`, the head of `rock.rs`, `steady.rs` and `lingers.rs`.

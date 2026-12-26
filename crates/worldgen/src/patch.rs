@@ -25,7 +25,16 @@ pub struct SurfacePoint {
     /// Then what the ground is made of where a volcano built it: from 0 to
     /// 1, how much it is that volcano's rock, and how fresh that rock is.
     pub climate: [f32; 13],
+    /// Metres of river water over this ground, below nought how far it
+    /// stands out of the water ([`DRY`] where no river is near); then which
+    /// way the water runs, in metres a second.
+    pub river: [f32; 4],
+    /// How much silt that water carries, from 0 to 1.
+    pub mud: f32,
 }
+
+/// What stands for "no river near".
+pub const DRY: f32 = -40.0;
 
 #[derive(Clone, Debug)]
 pub struct PatchData {
@@ -50,13 +59,22 @@ struct Ground {
     position: DVec3,
     normal: DVec3,
     height: f64,
+    river: [f32; 4],
+    mud: f32,
 }
 
 impl Ground {
     fn at(planet: &Planet, direction: DVec3, spacing: f64) -> Self {
-        let h = planet.height(direction, spacing);
+        let (h, water) = planet.ground_and_water(direction, spacing);
+        // A river's water is the surface, as the sea's is.
+        let over = water.map_or(0.0, |w| w.deep.max(0.0));
         Self {
-            position: direction * (planet.radius + h.value.max(0.0)),
+            mud: water.map_or(0.0, |w| w.mud as f32),
+            river: water.map_or([DRY, 0.0, 0.0, 0.0], |w| {
+                let runs = w.runs.as_vec3();
+                [(w.deep as f32).max(DRY), runs.x, runs.y, runs.z]
+            }),
+            position: direction * (planet.radius + (h.value + over).max(0.0)),
             normal: planet.normal(direction, h),
             height: h.value,
         }
@@ -78,6 +96,8 @@ impl Ground {
             position: (a.position + b.position) * 0.5,
             normal: a.normal + b.normal,
             height: (a.height + b.height) * 0.5,
+            river: a.river,
+            mud: a.mud,
         }
     }
 }
@@ -124,7 +144,8 @@ impl PatchData {
                 let towards = id.direction(i, j, N);
                 let own = Ground::at(planet, towards, spacing);
                 grounds.push(own);
-                let c = crate::biome::climate(towards.as_vec3(), 0.0, planet.pull());
+                let c = crate::biome::climate(towards.as_vec3(), 0.0, planet.pull())
+                    .beside_water(own.river[0]);
                 let up = if id.level == 0 { own } else { parent_at(i, j) };
                 points.push(SurfacePoint {
                     offset: (own.position - center).as_vec3().to_array(),
@@ -133,6 +154,8 @@ impl PatchData {
                     parent_offset: (up.position - own.position).as_vec3().to_array(),
                     parent_normal: crate::cube::unit(up.normal).as_vec3().to_array(),
                     parent_height: (up.height - own.height) as f32,
+                    river: own.river,
+                    mud: own.mud,
                     climate: {
                         let [rock, fresh, silica] = planet.rock(towards);
                         let beds = planet.beds(towards, spacing);
@@ -177,6 +200,16 @@ impl PatchData {
                 center,
                 &points,
             );
+            // Nothing of the land grows in a river, nor on the lip of its bank.
+            if points.iter().any(|p| p.river[0] > -0.4) {
+                plants.retain(|plant| {
+                    let at = (center + glam::Vec3::from(plant.offset).as_dvec3()).normalize();
+                    planet
+                        .ground_and_water(at, spacing)
+                        .1
+                        .is_none_or(|w| w.deep < -0.35)
+                });
+            }
             // On a lava flow only so much grows as has had time to come.
             if planet.flows().is_some() {
                 plants.retain(|plant| {

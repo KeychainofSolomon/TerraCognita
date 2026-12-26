@@ -10,7 +10,7 @@ use glam::{DVec3, Mat4, Vec3, Vec4};
 use tc_coords::WorldPos;
 use wgpu::util::DeviceExt;
 
-/// One point of ground, packed into 36 bytes.
+/// One point of ground, packed into 48 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct PatchVertex {
@@ -33,6 +33,11 @@ pub struct PatchVertex {
     /// Metres to add to the height to get the place among the layers of
     /// rock: what the folds add here.
     beds: f32,
+    /// Metres of river water over the ground, and which way it runs in
+    /// metres a second, as 16-bit floats.
+    river: [u16; 4],
+    /// How much silt it carries, from 0 to 1.
+    mud: f32,
 }
 
 /// A point of ground as it is handed over, in metres.
@@ -54,6 +59,11 @@ pub struct GroundPoint {
     /// folds add to the height, how much the old floor shows, how much it is
     /// a sea floor's.
     pub climate: [f32; 13],
+    /// Metres of river water over the ground, below nought how far the
+    /// ground stands out of it; then which way it runs, in metres a second.
+    pub river: [f32; 4],
+    /// How much silt that water carries, from 0 to 1.
+    pub mud: f32,
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -82,6 +92,8 @@ impl From<GroundPoint> for PatchVertex {
                 (p.climate[12].clamp(0.0, 1.0) * 255.0).round() as u8,
             ],
             beds: p.climate[10],
+            mud: p.mud,
+            river: p.river.map(|v| half::f16::from_f32(v).to_bits()),
         }
     }
 }
@@ -814,9 +826,9 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
 }
 
 /// How the corners of the ground and of its patches lie in memory.
-const CORNERS_0: [wgpu::VertexAttribute; 9] = wgpu::vertex_attr_array![
+const CORNERS_0: [wgpu::VertexAttribute; 11] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Float32
+    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Float32, 12 => Float16x4, 13 => Float32
 ];
 const CORNERS_1: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];
