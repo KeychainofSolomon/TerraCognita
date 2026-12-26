@@ -14,7 +14,7 @@ use glam::DVec3;
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 /// Raise it when rivers are laid otherwise, or written otherwise.
 const LAID: u64 = 1;
@@ -105,7 +105,13 @@ impl Rivers {
     /// The rivers of a world: read from disk if they are kept there, or laid
     /// now, and then kept if a folder is set.
     pub(crate) fn of(planet: &Planet) -> Self {
-        Self::from_folder(planet, FOLDER.get().map(PathBuf::as_path))
+        // The builds' tests ask for the same world dozens of times. They name
+        // a folder here; what is in it is checked as any other.
+        let asked = std::env::var_os("TC_RIVERS").map(PathBuf::from);
+        Self::from_folder(
+            planet,
+            asked.as_deref().or(FOLDER.get().map(PathBuf::as_path)),
+        )
     }
 
     pub(super) fn from_folder(planet: &Planet, folder: Option<&Path>) -> Self {
@@ -118,6 +124,10 @@ impl Rivers {
         let Some(folder) = folder else {
             return lay();
         };
+        // One at a time: whoever comes while a world's rivers are being laid
+        // had better wait and read them.
+        static LAYING: Mutex<()> = Mutex::new(());
+        let _alone = LAYING.lock().unwrap_or_else(|e| e.into_inner());
         let belongs = belongs(planet);
         let file = folder.join(format!("{belongs:016x}.rivers"));
         if let Some(rivers) = std::fs::read(&file)

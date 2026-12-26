@@ -48,6 +48,7 @@
 //! is simulated while one plays.
 
 mod creeks;
+mod handy;
 mod kept;
 mod lakes;
 
@@ -63,8 +64,9 @@ use crate::seed::{Subsystem, derive};
 use crate::terrain::Planet;
 use crate::weather::{Settings, Weather};
 use glam::DVec3;
+use handy::Handy;
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 /// The level of the cube on whose cells the drainage is worked out: on a
 /// planet as large as Earth, 20 km across.
@@ -277,10 +279,10 @@ pub struct Rivers {
     shores: HashMap<u32, lakes::Shore>,
     creeks: creeks::Creeks,
     /// The steep stretches that have been asked for so far.
-    steep: RwLock<HashMap<u32, [f64; 17]>>,
-    /// For each small cell asked for so far the stretches that pass it,
-    /// as they are seen from near (`true`) and from far.
-    passing: RwLock<HashMap<(u32, bool), Stretches>>,
+    steep: Handy<u32, [f64; 17]>,
+    /// For small cells that were looked at from near, the stretches that
+    /// pass them.
+    passing: Handy<u32, Stretches>,
 }
 
 type Stretches = Arc<Vec<Curve>>;
@@ -340,8 +342,8 @@ impl Rivers {
             lakes: Vec::new(),
             shores: HashMap::new(),
             creeks: Default::default(),
-            steep: Default::default(),
-            passing: Default::default(),
+            steep: Handy::of(60_000),
+            passing: Handy::of(3_000),
         }
     }
 
@@ -902,16 +904,12 @@ impl Rivers {
         if curve.1[0] - curve.1[2] < 25.0 {
             return Some(curve);
         }
-        let kept = self
-            .steep
-            .read()
-            .expect("no panic with it")
-            .get(&k)
-            .copied();
-        if kept.is_some() {
-            curve.4 = kept;
-            return Some(curve);
-        }
+        curve.4 = Some(self.steep.get_or(k, || self.let_down(planet, &curve)));
+        Some(curve)
+    }
+
+    /// The water's level at seventeen places along a steep stretch.
+    fn let_down(&self, planet: &Planet, curve: &Curve) -> [f64; 17] {
         let size = Size::of(curve.2, 0.02, &curve.3[0], self.pull);
         let aside = 0.5 * size.wide + 22.0;
         let mut of = [0.0; 17];
@@ -932,44 +930,37 @@ impl Rivers {
             last = last.min(own).max(curve.1[2]);
             *level = last;
         }
-        self.steep.write().expect("no panic with it").insert(k, of);
-        curve.4 = Some(of);
-        Some(curve)
+        of
     }
 
-    /// The stretches of river that may change the ground there, for ground
-    /// seen from near or from far. Each small cell remembers its own.
-    fn stretches_near(&self, planet: &Planet, direction: DVec3, close: bool) -> Arc<Vec<Curve>> {
+    /// The stretches of river that may change the ground there, as points so
+    /// many metres apart show it. Small cells looked at from near remember
+    /// their own. Not from far: there each point has a cell to itself, and to
+    /// remember them all once took gigabytes.
+    fn stretches_near(&self, planet: &Planet, direction: DVec3, spacing: f64) -> Stretches {
         let id = PatchId::containing(direction, lakes::FINE);
-        let cell = (cell_of(id), close);
-        if let Some(own) = self.passing.read().expect("no panic with it").get(&cell) {
-            return own.clone();
-        }
-        let middle = id.direction(1, 1, 2);
-        let wide = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << lakes::FINE);
-        let own: Vec<Curve> = self
-            .about(direction)
-            .iter()
-            .filter_map(|&k| {
+        let find = |middle: DVec3, wide: f64| -> Stretches {
+            let of = self.about(direction).iter().filter_map(|&k| {
                 let curve = self.curve(k)?;
                 let [a, b, c] = curve.0;
                 let whole = (a.distance(b) + b.distance(c)) * self.radius;
                 if b.distance(middle) * self.radius > whole + REACH + 500.0 + wide {
                     return None;
                 }
-                if close {
+                if spacing < 700.0 {
                     self.close_curve(planet, k)
                 } else {
                     Some(curve)
                 }
-            })
-            .collect();
-        let own = Arc::new(own);
+            });
+            Arc::new(of.collect())
+        };
+        if spacing > 60.0 {
+            return find(direction, 0.0);
+        }
+        let wide = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << lakes::FINE);
         self.passing
-            .write()
-            .expect("no panic with it")
-            .insert(cell, own.clone());
-        own
+            .get_or(cell_of(id), || find(id.direction(1, 1, 2), wide))
     }
 
     /// The knots near a direction.
@@ -1079,7 +1070,7 @@ impl Rivers {
         if spacing > 6000.0 || self.about(direction).is_empty() {
             return (land, None, none);
         }
-        let near = self.stretches_near(planet, direction, spacing < 700.0);
+        let near = self.stretches_near(planet, direction, spacing);
         if near.is_empty() {
             return (land, None, none);
         }

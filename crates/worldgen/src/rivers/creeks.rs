@@ -6,6 +6,7 @@
 //! it forks. Seen from its spring: small ones meet and make a greater one,
 //! and that runs into the river.
 
+use super::handy::Handy;
 use super::lakes::FINE;
 use super::{Country, Curve, Rivers, cell_of, lot};
 use crate::cube::PatchId;
@@ -14,8 +15,7 @@ use crate::noise::gradient;
 use crate::seed::{Subsystem, derive};
 use crate::terrain::Planet;
 use glam::DVec3;
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 /// Metres between points of ground from which creeks are not shown.
 pub(super) const SEEN: f64 = 40.0;
@@ -27,12 +27,20 @@ const STEP: f64 = 330.0;
 const WHOLE: f64 = 3400.0;
 
 /// The creeks that have been asked for so far.
-#[derive(Default)]
 pub(super) struct Creeks {
     /// By the knot that they run into.
-    laid: RwLock<HashMap<u32, Arc<Vec<Curve>>>>,
+    laid: Handy<u32, Arc<Vec<Curve>>>,
     /// By the cell that they pass.
-    near: RwLock<HashMap<u32, Arc<Vec<Curve>>>>,
+    near: Handy<u32, Arc<Vec<Curve>>>,
+}
+
+impl Default for Creeks {
+    fn default() -> Self {
+        Self {
+            laid: Handy::of(4_000),
+            near: Handy::of(3_000),
+        }
+    }
 }
 
 /// How much water a creek carries when it runs full, in cubic metres a
@@ -52,10 +60,14 @@ impl Rivers {
         }
         let id = PatchId::containing(direction, FINE);
         let cell = cell_of(id);
-        let kept = &self.creeks.near;
-        if let Some(own) = kept.read().expect("no panic with it").get(&cell) {
-            return Some(own.clone());
-        }
+        Some(
+            self.creeks
+                .near
+                .get_or(cell, || self.find_creeks(planet, id, about)),
+        )
+    }
+
+    fn find_creeks(&self, planet: &Planet, id: PatchId, about: &[u32]) -> Arc<Vec<Curve>> {
         let middle = id.direction(1, 1, 2);
         let wide = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << FINE);
         let mut own = Vec::new();
@@ -71,24 +83,14 @@ impl Rivers {
                 }
             }
         }
-        let own = Arc::new(own);
-        kept.write()
-            .expect("no panic with it")
-            .insert(cell, own.clone());
-        Some(own)
+        Arc::new(own)
     }
 
     /// The creeks that run into a river at one of its knots.
     pub(super) fn creeks_of(&self, planet: &Planet, k: u32) -> Arc<Vec<Curve>> {
-        let kept = &self.creeks.laid;
-        if let Some(own) = kept.read().expect("no panic with it").get(&k) {
-            return own.clone();
-        }
-        let own = Arc::new(self.climb(planet, k));
-        kept.write()
-            .expect("no panic with it")
-            .insert(k, own.clone());
-        own
+        self.creeks
+            .laid
+            .get_or(k, || Arc::new(self.climb(planet, k)))
     }
 
     fn climb(&self, planet: &Planet, k: u32) -> Vec<Curve> {

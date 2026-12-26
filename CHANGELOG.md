@@ -2,6 +2,23 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Rivers took gigabytes of memory (26 December 2026, on `volcanism`)
+
+**Found** because the Windows build hung for two hours in the test that looks
+at the globe; on a machine with 8 GB the same test was killed. Every square
+kilometre remembered the rivers that pass it. Ground seen from afar has points
+kilometres apart, so each point made a square of its own.
+
+- Squares remember only when looked at from near (points under 60 m apart).
+- `rivers/handy.rs`: what the rivers keep at hand has a limit everywhere.
+- Whoever waits for ground for more than a minute says for what, and after
+  half an hour gives up instead of waiting for ever.
+- Tests may share the rivers of their worlds: `TC_RIVERS` names a folder.
+
+**Checked.** The same test passes here with 5 GB at its peak, most of it the
+software graphics card's. Not yet seen on Windows. **Builds of `2319b4b` to
+`b80e169` have this fault: do not play them.**
+
 ## Crystals stand on mineral ground (26 December 2026, on `volcanism`)
 
 The owner: "let's look at rock formations like those that spawn from the

@@ -1085,9 +1085,24 @@ impl PlanetWorld {
 
     /// Waits until everything for this camera position is ready.
     pub fn settle(&mut self, gpu: &Gpu, camera: WorldPos) {
+        // Whoever waits for long says for what; and nobody waits for ever.
+        let began = std::time::Instant::now();
+        let mut told = 1;
         loop {
             self.update_with(gpu, camera, 0.0, 64);
             let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0);
+            let waited = began.elapsed().as_secs();
+            if waited > 60 * told {
+                told += 1;
+                let what = format!(
+                    "waiting for {waited} s: {} patches missing, {} late, cliffs {}",
+                    self.plan.missing,
+                    self.plan.late,
+                    if cliffs { "ready" } else { "not ready" }
+                );
+                eprintln!("{what}");
+                assert!(waited < 1800, "{what}");
+            }
             if self.plan.missing == 0 && self.plan.late == 0 && cliffs {
                 // Once more, with a later clock, so that nothing is still fading in.
                 self.update_with(gpu, camera, 1.0e6, usize::MAX);
