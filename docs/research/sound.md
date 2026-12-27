@@ -54,13 +54,47 @@ of them is in the game. What they changed:
 | Wind in a desert, soft wind | one note, some 100 Hz wide, that wanders between 340 and 930 Hz; gusts | it howls where it is bare; gusts lift loudness and height together |
 | A storm | rain far darker than ours | less hiss |
 | Kilauea | next to nothing over 300 Hz, a steady shudder. (From a film for falling asleep to: the sound may have been worked over.) | darker, steadier; the crackle of its skin is from the literature |
-| The same three, by their flicker | in thirds of an octave each swells and sinks by itself, 4 ms (high) to 32 ms (low) long: strongly in a brook, hardly at all in Niagara | **running water is made of this alone** (`Texture`): 21 thirds, how loud and how much each flickers, from brook to river by power and to a fall by height. Bubbles by their formula, one by one, twittered, and are out: the owner heard it at once, and said to take the river itself for the example |
+| The same three, by how all of it hangs together | see "Boards" | **running water is laid from boards reckoned beforehand** |
 | Wading | a swash of a third of a second about 500 Hz | slower, darker steps in water |
 | Waves on rock and pebbles | 9 to 14 s from swell to swell; rock dark, pebbles bright | not told apart yet |
 
 Since then also: water comes from as wide as it is; high falls are deeper; what
 the land hides sounds dull (Maekawa, 1968); falls are looked up by themselves
 within 2.5 km, so that none is missed (`Rivers::falls_about`).
+
+## Boards
+
+Water made sample by sample out of formulas was heard to be false three times:
+single bubbles (they twittered), bubbles in clumps, and noise in thirds of an
+octave that flickers as measured (its averages agreed within two decibels, and
+still). What the ear knows water by is how all that hangs together.
+
+So it is reckoned beforehand, by the owner's idea. Plain noise is bent some
+hundred times (L-BFGS) until it has the same numbers as a recording: at three
+sharpnesses, for each pitch its loudness, spread, skew and peaks; how like it is
+to itself up to 32 looks later and to its neighbours; and what some two hundred
+random filters over pitch and time answer together (after McDermott and
+Simoncelli, 2011, and Antognini and others, 2019). Pitches over 9.5 kHz are
+left out, or it spends itself on what nobody hears. Five to ten minutes for ten
+seconds. `tools/water-boards/`.
+
+**No sample of a recording is in a board.** Held piece by piece (a quarter of a
+second) against the recording, a river and a fall are as like it as plain noise of the
+same colour is; a stream 0.33 at most, where the noise has 0.19 and a copy 1.
+
+In the game pieces of half a second to a second are laid one over the end of the
+other, never the same twice running, each a little higher or lower. How
+loud, how far, from where, how high, what a hill takes, and how much stream,
+river and fall there is in it go by the physics as before.
+
+## Those that sing
+
+Crickets by night: three or four scrapes of 4 to 5 kHz, as many chirps as Dolbear
+found (1897) for the warmth, none under ten degrees; tree crickets trill; cicadas
+in the heat of the day. Each has its seat in the world and its own note and beat, and
+falls silent when someone comes within three and a half metres, in rain and in a
+gale. An eclipse is a night to them. Made by formula: a cricket is nearly a clean
+tone. **Birds are left for later**, by the owner's word.
 
 ## Not done
 

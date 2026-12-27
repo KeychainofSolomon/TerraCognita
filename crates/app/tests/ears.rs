@@ -3,6 +3,7 @@
 use glam::DVec3;
 use tc_coords::WorldPos;
 use tc_render::OffscreenTarget;
+use tc_worldgen::sound::Song;
 use terracognita::config::Config;
 use terracognita::planet::ears::Ears;
 use terracognita::{headless, planet};
@@ -57,4 +58,40 @@ fn a_river_is_heard_by_whoever_stands_by_it_and_not_from_afar_or_on_high() {
     assert!(high.air.thick < by.air.thick);
     // The wind at one's ears is the weather's.
     assert!(by.wind < 60.0 && by.leaves > 0.0);
+
+    // By night, and in summer, somebody is there to be heard.
+    let to = at.normalize();
+    let ear = WorldPos(to * (ground.radius + ground.height(to, 2.0).value.max(0.0) + 1.7));
+    let mut most = (0, 0.0);
+    let mut noon = (9, 0);
+    for k in 0..480 {
+        world.set_clock(f64::from(k) * 86_400.0 * 0.77);
+        world.update(&gpu, ear, f64::from(k));
+        let mut ears = Ears::default();
+        let mut last = Default::default();
+        for _ in 0..9 {
+            last = ears.listen(&world, ear, along).0;
+        }
+        let many = last.singers.iter().filter(|s| s.id != 0).count();
+        let high = to.dot(world.sun);
+        if high < -0.2 && many > most.0 {
+            most = (many, last.air.warmth);
+        }
+        if high > 0.4 {
+            let of = |song| {
+                last.singers
+                    .iter()
+                    .filter(|s| s.id != 0 && s.sings == song)
+                    .count()
+            };
+            noon = (
+                of(Song::Chirps) + of(Song::Trills),
+                noon.1 + of(Song::Buzzes),
+            );
+        }
+    }
+    println!("{} sing at {:.0} degrees; by day {noon:?}", most.0, most.1);
+    assert!(most.0 > 2);
+    // By day the crickets are still, and in the heat the cicadas begin.
+    assert_eq!(noon.0, 0);
 }

@@ -180,6 +180,29 @@ pub struct Step {
     pub side: f64,
 }
 
+/// How somebody small sings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Song {
+    /// Three or four scrapes and a rest: a cricket.
+    #[default]
+    Chirps,
+    /// On and on for many breaths: a tree cricket.
+    Trills,
+    /// The dry rattle of a cicada in the heat of the day.
+    Buzzes,
+}
+
+/// Somebody small that sings.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Singer {
+    /// Which one: nought is nobody.
+    pub id: u32,
+    pub sings: Song,
+    pub hertz: f64,
+    pub far: f64,
+    pub side: f64,
+}
+
 /// All that reaches a pair of ears.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Heard {
@@ -200,6 +223,8 @@ pub struct Heard {
     pub lava: Option<[f64; 3]>,
     /// A volcano: metres off, side, and how loud a kilometre from it.
     pub roar: Option<[f64; 3]>,
+    /// The nearest of those that sing in the grass and the trees.
+    pub singers: [Singer; 8],
     /// Drops a second that fall near by from a roof.
     pub drips: f64,
     /// The room one is in, if any: seconds that it rings, and metres from
@@ -375,107 +400,138 @@ impl Stream {
     }
 }
 
-/// Bands of a third of an octave, from a hundred hertz to ten thousand.
-const THIRDS: usize = 21;
+/// Samples a second in a board.
+const BOARD_RATE: f32 = 24_000.0;
 
-/// What water sounds like: decibels in each third, and how much each flickers
-/// (the spread of the logarithm of its loudness).
+/// The boards that running water is laid from: a stream, a river, a fall.
 ///
-/// This is what makes it water and not noise: every third swells and sinks by
-/// itself, within hundredths of a second. It is measured in recordings, a
-/// shallow river, a great one, and Niagara, and nothing else of them is here
-/// (docs/research/sound.md). Water made of single bubbles by their formula
-/// was tried, and twittered.
-struct Texture {
-    loud: [f32; THIRDS],
-    flickers: [f32; THIRDS],
+/// Nobody recorded them. Each was reckoned beforehand out of plain noise,
+/// bent some hundred times until thousands of numbers about it came out as
+/// they do in real water: how each pitch flickers, what sounds together, and
+/// what follows what (`docs/research/sound.md`). One simple formula for each
+/// moment was tried twice, and both times heard to be false.
+fn boards() -> &'static [Vec<f32>; 3] {
+    static BOARDS: std::sync::OnceLock<[Vec<f32>; 3]> = std::sync::OnceLock::new();
+    BOARDS.get_or_init(|| {
+        [
+            &include_bytes!("boards/stream.pcm")[..],
+            &include_bytes!("boards/river.pcm")[..],
+            &include_bytes!("boards/fall.pcm")[..],
+        ]
+        .map(|bytes| {
+            bytes
+                .chunks_exact(2)
+                .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 3276.8)
+                .collect()
+        })
+    })
 }
 
-const SHALLOW: Texture = Texture {
-    loud: [
-        -18.0, -14.0, -11.0, -8.0, -6.0, -4.0, -2.0, -4.0, -5.0, 0.0, 0.0, 0.0, -2.0, -1.0, -6.0,
-        -7.0, -10.0, -11.0, -15.0, -25.0, -28.0,
-    ],
-    flickers: [
-        0.10, 0.16, 0.26, 0.35, 0.35, 0.45, 0.55, 0.55, 0.50, 0.62, 0.60, 0.50, 0.42, 0.45, 0.45,
-        0.48, 0.46, 0.50, 0.40, 0.35, 0.35,
-    ],
-};
+/// A piece of a board that is being played.
+#[derive(Clone, Copy, Default)]
+struct Piece {
+    /// Where in the board, and how much of it goes by in a sample.
+    at: f32,
+    goes: f32,
+    size: f32,
+    /// Samples since it began, and that it lasts, with both its slopes.
+    age: f32,
+    long: f32,
+}
 
-const GREAT: Texture = Texture {
-    loud: [
-        -15.0, -8.0, -8.0, -8.0, -9.0, -9.0, -6.0, -3.0, 0.0, -2.0, -3.0, -5.0, -5.0, -4.0, -4.0,
-        -4.0, -4.0, -3.0, -4.0, -6.0, -9.0,
-    ],
-    flickers: [
-        0.40, 0.33, 0.33, 0.35, 0.31, 0.28, 0.30, 0.22, 0.21, 0.22, 0.20, 0.20, 0.26, 0.27, 0.30,
-        0.31, 0.37, 0.42, 0.45, 0.46, 0.50,
-    ],
-};
+/// Lays pieces of a board one over the end of the other, never the same twice
+/// running: so that it goes on without end and nobody hears it come round.
+#[derive(Clone, Copy, Default)]
+struct Shuffle {
+    pieces: [Piece; 2],
+    last: [f32; 4],
+}
 
-const FALLS: Texture = Texture {
-    loud: [
-        -2.0, -1.0, 0.0, 0.0, -1.0, -4.0, -6.0, -7.0, -6.0, -7.0, -7.0, -9.0, -9.0, -9.0, -10.0,
-        -11.0, -12.0, -13.0, -14.0, -17.0, -23.0,
-    ],
-    flickers: [0.10; THIRDS],
-};
+impl Shuffle {
+    /// Seconds in which one piece gives way to the next.
+    const SLOPE: f32 = 0.12;
+
+    fn next(&mut self, board: &[f32], high: f32, rate: f32, dice: &mut Dice) -> f32 {
+        let slope = Self::SLOPE * rate;
+        let mut sum = 0.0;
+        for k in 0..2 {
+            // The other one begins as this one starts to go.
+            let other = self.pieces[1 - k];
+            if self.pieces[k].age >= self.pieces[k].long
+                && (other.long == 0.0 || other.age >= other.long - slope)
+                && (k == 0 || other.long > 0.0)
+            {
+                self.pieces[k] = self.pick(board, high, rate, dice);
+            }
+            let p = &mut self.pieces[k];
+            if p.age < p.long {
+                let fades = (p.age.min(p.long - p.age) / slope).min(1.0);
+                // (As loud together while they cross as each is alone.)
+                let fades = (fades * std::f32::consts::FRAC_PI_2).sin();
+                sum += read(board, p.at) * p.size * fades;
+                p.at += p.goes;
+                p.age += 1.0;
+            }
+        }
+        sum
+    }
+
+    fn pick(&mut self, board: &[f32], high: f32, rate: f32, dice: &mut Dice) -> Piece {
+        let goes = BOARD_RATE / rate * high * (0.95 + 0.10 * dice.next());
+        let long = (0.45 + 0.75 * dice.next()) * rate;
+        let room = (board.len() as f32 - long * goes - 8.0).max(1.0);
+        let mut at = dice.next() * room;
+        for _ in 0..12 {
+            // Not what was heard just now.
+            if self.last.iter().all(|l| (l - at).abs() > 0.5 * BOARD_RATE) {
+                break;
+            }
+            at = dice.next() * room;
+        }
+        self.last.rotate_right(1);
+        self.last[0] = at;
+        Piece {
+            at: at + 2.0,
+            goes,
+            size: 0.92 + 0.16 * dice.next(),
+            age: 0.0,
+            long,
+        }
+    }
+}
+
+/// A board between its samples (Catmull and Rom).
+fn read(board: &[f32], at: f32) -> f32 {
+    let k = at as usize;
+    let Some(&[a, b, c, d]) = board.get(k.saturating_sub(1)..k + 3) else {
+        return 0.0;
+    };
+    let t = at - k as f32;
+    b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+}
 
 /// Running water, as it is heard from one place.
-#[derive(Clone)]
+#[derive(Clone, Copy, Default)]
 struct Flow {
     size: f32,
     to: f32,
     side: f32,
     spread: f32,
-    /// How many times as high as measured all of it lies.
-    scale: f32,
-    /// Each third's filter.
-    g: [f32; THIRDS],
-    a: [f32; THIRDS],
-    k: f32,
-    /// What passes it: from the middle, and what differs between the ears.
-    held: [[[f32; THIRDS]; 4]; 2],
-    /// How loud each is on the whole, and by how much it flickers.
-    whole: [f32; THIRDS],
-    flickers: [f32; THIRDS],
-    /// Where each is in its flicker, how loud that makes it, and what it
-    /// changes from one sample to the next.
-    strays: [f32; THIRDS],
-    now: [f32; THIRDS],
-    goes: [f32; THIRDS],
-    stays: [f32; THIRDS],
-    until: u32,
-}
-
-impl Default for Flow {
-    fn default() -> Self {
-        let none = [0.0; THIRDS];
-        Self {
-            size: 0.0,
-            to: 0.0,
-            side: 0.0,
-            spread: 0.0,
-            scale: 0.0,
-            g: none,
-            a: none,
-            k: 0.36,
-            held: [[none; 4]; 2],
-            whole: none,
-            flickers: none,
-            strays: none,
-            now: none,
-            goes: none,
-            stays: none,
-            until: 0,
-        }
-    }
+    /// How many times as high as in the boards all of it lies.
+    high: f32,
+    /// How much there is in it of a stream, a river and a fall.
+    parts: [f32; 3],
+    wants: [f32; 3],
+    /// From the middle, and what differs between the ears.
+    shuffles: [[Shuffle; 3]; 2],
+    /// What the way to the ear takes: of the deep, of the rest, and all that
+    /// is higher than it carries.
+    deep: [Dull; 2],
+    dull: [Dull; 2],
+    takes: [f32; 2],
 }
 
 impl Flow {
-    /// Samples from one look at the flicker to the next.
-    const LOOK: u32 = 16;
-
     fn tune(&mut self, w: &Water, air: Air, snowed: f64, rate: f32) {
         if w.watts <= 0.0 {
             return;
@@ -484,103 +540,165 @@ impl Flow {
         // how high it falls.
         let torrent = ((w.watts.max(1.0).log10() - 3.8) / 2.4).clamp(0.0, 1.0) as f32;
         let fall = (w.tall / (w.tall + 10.0)) as f32;
+        let runs = 1.0 - fall;
+        self.wants = [(1.0 - torrent) * runs, torrent * runs, fall].map(f32::sqrt);
         // Bubbles ring lower where less air presses on them, and higher falls
         // beat greater ones into the water.
-        let high = air.thick.max(0.02).sqrt() as f32;
-        let tall = (50.0 / w.tall.max(1.0)).powf(0.25).clamp(0.75, 2.0) as f32;
-        let scale = high * (1.0 + (tall - 1.0) * fall);
-        if (scale / self.scale - 1.0).abs() > 0.01 || self.scale == 0.0 {
-            self.scale = scale;
-            for t in 0..THIRDS {
-                let hertz = (third(t) * scale).clamp(15.0, 0.42 * rate);
-                self.g[t] = (std::f32::consts::PI * hertz / rate).tan();
-                self.a[t] = 1.0 / (1.0 + self.g[t] * (self.g[t] + self.k));
-                // About a dozen turns of its own, as measured.
-                let lasts = (12.0 / hertz).clamp(0.004, 0.035);
-                self.stays[t] = (-(Self::LOOK as f32) / (lasts * rate)).exp();
-            }
+        let tall = (50.0 / w.tall.max(1.0)).powf(0.25).clamp(0.75, 1.8) as f32;
+        self.high = air.thick.max(0.02).sqrt() as f32 * (1.0 + (tall - 1.0) * fall);
+        let carries = (reaches(w.far) * snowed) as f32;
+        for ear in 0..2 {
+            self.deep[ear].tune(500.0, rate);
+            self.dull[ear].tune(carries, rate);
         }
-        let carries = reaches(w.far) * snowed;
-        let mut power = 0.0;
-        for t in 0..THIRDS {
-            let mix = |of: fn(&Texture) -> &[f32; THIRDS]| {
-                let run = of(&SHALLOW)[t] + (of(&GREAT)[t] - of(&SHALLOW)[t]) * torrent;
-                run + (of(&FALLS)[t] - run) * fall
-            };
-            let hertz = f64::from(third(t) * scale);
-            let level = mix(|w| &w.loud);
-            power += 10.0f32.powf(level / 10.0);
-            // What the air and a hill between take, squeezed as all loudness is.
-            let lost = (3.0 * (hertz / carries).powi(2)).min(60.0)
-                + behind(w.longer, hertz, air.warmth) * 0.62;
-            let even = 1.0 / (std::f32::consts::PI / 6.0 * hertz as f32 * self.k / rate).sqrt();
-            self.whole[t] = 10.0f32.powf((level - lost as f32) / 20.0) * even * self.k;
-            // (A little more than measured: a third hears its neighbours too,
-            // and they even it out.)
-            self.flickers[t] = 1.3 * mix(|w| &w.flickers);
-        }
-        let whole = 1.0 / power.sqrt();
-        self.whole.iter_mut().for_each(|x| *x *= whole);
+        self.takes = [150.0, 1800.0].map(|hertz| {
+            let lost = behind(w.longer, hertz, air.warmth) * 0.62;
+            10.0f32.powf(-lost as f32 / 20.0)
+        });
         let fills = 2.0 / std::f64::consts::PI * (0.5 * w.wide / w.far.max(1.0)).atan();
         self.spread += ((fills * 0.75).sin() as f32 - self.spread) * 0.02;
         self.side += (w.side as f32 - self.side) * 0.02;
     }
 
-    fn sound(&mut self, both: &mut [f32; 2], dice: &mut Dice) {
-        if self.until == 0 {
-            self.until = Self::LOOK;
-            for t in 0..THIRDS {
-                // (Three throws of the dice are near enough to a bell curve.)
-                let throw = dice.noise() + dice.noise() + dice.noise();
-                let stays = self.stays[t];
-                self.strays[t] = self.strays[t] * stays + throw * (1.0 - stays * stays).sqrt();
-                let f = self.flickers[t];
-                let to = self.whole[t] * (f * self.strays[t] - f * f).exp();
-                self.goes[t] = (to - self.now[t]) / Self::LOOK as f32;
-            }
-        }
-        self.until -= 1;
-        for (now, goes) in self.now.iter_mut().zip(&self.goes) {
-            *now += goes;
+    fn sound(&mut self, both: &mut [f32; 2], rate: f32, dice: &mut Dice) {
+        for (part, wants) in self.parts.iter_mut().zip(self.wants) {
+            *part += (wants - *part) * 0.0002;
         }
         let near = (1.0 - self.spread * self.spread).sqrt();
-        let x = self.pass(0, dice.noise()) * self.size * near;
+        let x = self.pass(0, rate, dice) * self.size * near;
         lay(both, x, self.side);
         if self.spread > 0.02 {
-            let x = self.pass(1, dice.noise()) * self.size * self.spread * 0.707;
+            let x = self.pass(1, rate, dice) * self.size * self.spread * 0.707;
             both[0] += x;
             both[1] -= x;
         }
     }
 
-    fn pass(&mut self, which: usize, n: f32) -> f32 {
-        // Through each filter twice: once is not sharp enough, and what leaks
-        // from the loud thirds into the soft ones drowns their flicker.
-        let [a0, a1, b0, b1] = &mut self.held[which];
-        let mut out = [0.0f32; THIRDS];
-        for t in 0..THIRDS {
-            let (g, a, k) = (self.g[t], self.a[t], self.k);
-            let v = a * (a0[t] + g * (n - a1[t]));
-            let low = a1[t] + g * v;
-            a0[t] = 2.0 * v - a0[t];
-            a1[t] = 2.0 * low - a1[t];
-            let w = a * (b0[t] + g * (v * k - b1[t]));
-            let low = b1[t] + g * w;
-            b0[t] = 2.0 * w - b0[t];
-            b1[t] = 2.0 * low - b1[t];
-            out[t] = w * self.now[t];
+    fn pass(&mut self, which: usize, rate: f32, dice: &mut Dice) -> f32 {
+        let mut x = 0.0;
+        for (k, board) in boards().iter().enumerate() {
+            if self.parts[k] > 0.01 {
+                x += self.parts[k] * self.shuffles[which][k].next(board, self.high, rate, dice);
+            }
         }
-        // (Every other one turned over: where two of them meet they stand just
-        // against each other, and would leave a gap.)
-        out.chunks(2)
-            .map(|two| two[0] - two.get(1).unwrap_or(&0.0))
-            .sum()
+        let x = self.dull[which].pass(x);
+        let deep = self.deep[which].pass(x);
+        deep * self.takes[0] + (x - deep) * self.takes[1]
     }
 }
 
-/// Hertz in the middle of a third.
-fn third(t: usize) -> f32 {
-    100.0 * 2.0f32.powf(t as f32 / 3.0)
+/// Chirps a second of a cricket, by how warm it is (Dolbear, 1897). Under ten
+/// degrees it is too stiff to sing at all.
+pub fn chirps(warmth: f64) -> f64 {
+    if warmth < 10.0 {
+        return 0.0;
+    }
+    (7.2 * warmth.min(36.0) - 32.0) / 60.0
+}
+
+/// Somebody small that sings, and has a voice as it was the last moment.
+#[derive(Clone, Copy, Default)]
+struct Throat {
+    of: u32,
+    turn: f32,
+    /// Seconds into its verse, how long this one is, and until it goes on.
+    at: f32,
+    verse: f32,
+    rests: f32,
+    size: f32,
+    to: f32,
+    side: f32,
+    hums: Band,
+}
+
+impl Throat {
+    /// How loud it is to be, from where it sits.
+    fn hears(&mut self, s: &Singer, sings: f64, h: &Heard) {
+        self.side += (s.side as f32 - self.side) * 0.05;
+        // It falls silent when somebody comes near, and in the cold.
+        if s.far < 3.5 || (sings <= 0.0 && s.sings != Song::Buzzes) || h.under {
+            return;
+        }
+        let from = if s.sings == Song::Buzzes { 68.0 } else { 60.0 };
+        let lost = (3.0 * (s.hertz / reaches(s.far)).powi(2)).min(40.0);
+        self.to = loud(from - 20.0 * s.far.log10() - lost);
+    }
+
+    /// One sample. `quick`: how many times as fast as at twenty degrees.
+    fn sing(&mut self, s: &Singer, quick: f32, rate: f32, dice: &mut Dice) -> f32 {
+        self.size += (self.to - self.size) * (4.0 / rate);
+        if self.size < 1.0e-5 {
+            return 0.0;
+        }
+        self.at += 1.0 / rate;
+        let hertz = s.hertz as f32 * (0.90 + 0.10 * quick);
+        // How a scrape of its wings swells and dies: a sine, and still for a
+        // while before the next.
+        let scrape = |every: f32, part: f32, at: f32| {
+            let t = (at / every).fract() / part;
+            if t < 1.0 {
+                (std::f32::consts::PI * t).sin().powi(2)
+            } else {
+                0.0
+            }
+        };
+        let swells = match s.sings {
+            Song::Chirps => {
+                // (Each keeps a beat of its own.)
+                let own = 0.86 + 0.28 * ((s.id.wrapping_mul(2_654_435_761) >> 20) as f32 / 4096.0);
+                let every = own / quick / 1.87;
+                if self.at > self.verse {
+                    self.at = 0.0;
+                    // Now and then it stops to listen.
+                    let rests = if dice.next() < 0.03 { 5.0 } else { 0.0 };
+                    self.verse = every * (0.95 + 0.10 * dice.next()) + rests * dice.next();
+                    self.rests = 0.85 + 0.15 * dice.next();
+                }
+                let one = 0.036 / quick;
+                let many = 3.0 + (s.id % 2) as f32;
+                if self.at < one * many {
+                    // (The first scrape is the softest.)
+                    let grows = 0.6 + 0.4 * (self.at / one / 1.5).min(1.0);
+                    scrape(one, 0.62, self.at) * grows * self.rests
+                } else {
+                    0.0
+                }
+            }
+            Song::Trills => {
+                if self.at > self.verse + self.rests {
+                    self.at = 0.0;
+                    self.verse = 4.0 + 14.0 * dice.next();
+                    self.rests = 1.0 + 5.0 * dice.next();
+                }
+                let ends = (self.at.min(self.verse - self.at) / 0.5).clamp(0.0, 1.0);
+                0.4 * scrape(1.0 / (38.0 * quick), 0.7, self.at) * ends
+            }
+            Song::Buzzes => {
+                if self.at > self.verse + self.rests {
+                    self.at = 0.0;
+                    self.verse = 6.0 + 10.0 * dice.next();
+                    self.rests = 3.0 + 14.0 * dice.next();
+                    self.hums.tune(hertz, 3.5, rate);
+                }
+                let t = (self.at / self.verse).min(1.0);
+                // It winds itself up, holds, and lets go.
+                let ends = (t / 0.35).min(1.0).powi(2) * ((1.0 - t) / 0.15).min(1.0);
+                scrape(1.0 / 190.0, 0.8, self.at) * ends * (0.8 + 0.2 * (self.at * 40.0).sin())
+            }
+        };
+        if swells < 1.0e-4 && s.sings != Song::Buzzes {
+            return 0.0;
+        }
+        let x = if s.sings == Song::Buzzes {
+            self.hums.pass(dice.noise()) * 0.8
+        } else {
+            // (Each scrape sinks a little as the wing slows.)
+            self.turn = (self.turn + hertz * (0.985 + 0.03 * swells) / rate).fract();
+            let a = self.turn * TAU;
+            a.sin() + 0.06 * (2.0 * a).sin()
+        };
+        x * swells * self.size
+    }
 }
 
 struct Roll {
@@ -615,6 +733,7 @@ pub struct Ensemble {
     dice: Dice,
     streams: [Flow; 4],
     surf: Flow,
+    throats: [Throat; 8],
     roar: Stream,
     /// Where in a wave the surf is, and how great this wave is.
     wave: f32,
@@ -657,6 +776,7 @@ impl Ensemble {
             dice: Dice(0x9e37_79b9),
             streams: Default::default(),
             surf: Flow::default(),
+            throats: Default::default(),
             roar: Stream {
                 ..Stream::default()
             },
@@ -1000,6 +1120,39 @@ impl Ensemble {
             }
         }
 
+        // ---- Whoever sings. Each keeps its own voice, wherever in the list
+        // it comes.
+        let sings = chirps(h.air.warmth);
+        let quick = (sings / 1.87) as f32;
+        let mut singers = h.singers;
+        for t in &mut self.throats {
+            t.to = 0.0;
+            if let Some(s) = singers.iter_mut().find(|s| s.id != 0 && s.id == t.of) {
+                t.hears(s, sings, h);
+                s.id = 0;
+            }
+        }
+        for s in singers.iter().filter(|s| s.id != 0) {
+            if let Some(t) = self
+                .throats
+                .iter_mut()
+                .find(|t| t.to == 0.0 && t.size < 1.0e-4)
+            {
+                *t = Throat {
+                    of: s.id,
+                    // (Each begins somewhere in its song.)
+                    at: 0.7 * self.dice.next(),
+                    verse: 0.6,
+                    side: s.side as f32,
+                    ..Throat::default()
+                };
+                t.hears(s, sings, h);
+            }
+        }
+        let known = self
+            .throats
+            .map(|t| h.singers.iter().find(|s| s.id == t.of).copied());
+
         // ---- Lava: it grumbles, and lets go of great bubbles.
         let lavas = h.lava.map_or(0.0, |[far, _, fast]| {
             loud(74.0 + 8.0 * fast.max(0.05).log10() - 20.0 * (far.max(4.0) / 4.0).log10())
@@ -1085,7 +1238,7 @@ impl Ensemble {
             for f in self.streams.iter_mut().chain([&mut self.surf]) {
                 f.size += (f.to - f.size) * ease;
                 if f.size > 1.0e-5 {
-                    f.sound(&mut both, &mut self.dice);
+                    f.sound(&mut both, rate, &mut self.dice);
                 }
             }
             let s = &mut self.roar;
@@ -1148,6 +1301,13 @@ impl Ensemble {
                     let x = 1.35 * self.thicker[ear].pass(x);
                     let part = 1.0 + [-0.45, 0.45][ear] * side.clamp(-1.0, 1.0);
                     both[ear] += 1.15 * x * self.lavas * part;
+                }
+            }
+            for (t, s) in self.throats.iter_mut().zip(&known) {
+                let s = s.unwrap_or_default();
+                if t.size > 1.0e-5 || t.to > 0.0 {
+                    let x = t.sing(&s, quick.max(0.2), rate, &mut self.dice);
+                    lay(&mut both, x, t.side);
                 }
             }
             for p in self.pings.iter_mut().filter(|p| p.size > 1.0e-5) {
@@ -1327,6 +1487,52 @@ mod tests {
         let great = play(&brook(4.0, 5.0e7, 6.0), 3);
         assert!(size(&near) > 2.0 * size(&far));
         assert!(size(&great) > 2.0 * size(&near));
+    }
+
+    #[test]
+    fn crickets_go_by_the_warmth_and_hush_when_one_comes_near() {
+        // Dolbear: some 112 in a minute at twenty degrees.
+        assert!((chirps(20.0) * 60.0 - 112.0).abs() < 3.0);
+        assert_eq!(chirps(5.0), 0.0);
+        let hear = |warmth: f64, far: f64| {
+            let mut h = Heard::default();
+            h.air.warmth = warmth;
+            h.singers[0] = Singer {
+                id: 7,
+                sings: Song::Chirps,
+                hertz: 4500.0,
+                far,
+                side: 0.0,
+            };
+            play(&h, 8)
+        };
+        let warm = hear(20.0, 8.0);
+        assert!(size(&warm) > 1.0e-3 && size(&warm) > 1.5 * size(&hear(20.0, 40.0)));
+        assert_eq!(size(&hear(20.0, 2.0)), 0.0);
+        assert_eq!(size(&hear(4.0, 8.0)), 0.0);
+        // As many chirps as the law says.
+        let count = |all: &[[f32; 2]]| {
+            let mut loud = false;
+            let mut still = 0;
+            let mut many = 0;
+            for s in all {
+                if s[0].abs() > 0.003 {
+                    if !loud {
+                        many += 1;
+                    }
+                    (loud, still) = (true, 0);
+                } else {
+                    still += 1;
+                    if still > 4800 {
+                        loud = false;
+                    }
+                }
+            }
+            many
+        };
+        let many = count(&warm);
+        assert!((9..=17).contains(&many), "{many}");
+        assert!(count(&hear(30.0, 8.0)) > many);
     }
 
     #[test]
@@ -1518,6 +1724,35 @@ mod tests {
         hidden.waters[0].longer = 6.0;
         all.push(("waterfall-behind-a-hill", hidden));
         let base = Heard::default();
+        let mut night = Heard {
+            wind: 1.5,
+            leaves: 0.7,
+            ..base
+        };
+        for k in 0..8 {
+            night.singers[k] = Singer {
+                id: 100 + k as u32,
+                sings: if k % 4 == 3 {
+                    Song::Trills
+                } else {
+                    Song::Chirps
+                },
+                hertz: if k % 4 == 3 {
+                    2900.0
+                } else {
+                    4100.0 + 130.0 * k as f64
+                },
+                far: 5.0 + 5.0 * k as f64,
+                side: (k as f64 * 2.4).sin(),
+            };
+        }
+        all.push(("night-in-a-wood", night));
+        let mut noon = night;
+        noon.air.warmth = 29.0;
+        for s in &mut noon.singers {
+            (s.sings, s.hertz) = (Song::Buzzes, 5200.0 + 9.0 * f64::from(s.id));
+        }
+        all.push(("noon-in-a-wood", noon));
         all.push((
             "wind-wood",
             Heard {

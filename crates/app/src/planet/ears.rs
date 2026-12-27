@@ -13,7 +13,7 @@ use tc_render::Asked;
 use tc_worldgen::biome;
 use tc_worldgen::dice::random3;
 use tc_worldgen::rivers::Drop;
-use tc_worldgen::sound::{self, Clap, Heard, Step, Tread, Water};
+use tc_worldgen::sound::{self, Clap, Heard, Singer, Song, Step, Tread, Water};
 
 /// How far off is listened, in metres, and to how many sides.
 const RINGS: [f64; 6] = [3.0, 10.0, 28.0, 75.0, 190.0, 480.0];
@@ -231,6 +231,7 @@ impl Ears {
                 let near = (1.0 - (over - 25.0) / 80.0).clamp(0.0, 1.0);
                 h.leaves = grows.trees.max(0.35 * grows.plants) * near;
             }
+            self.singers(world, ear, right, &mut h, &here, over);
             let falls = world.fall(ear);
             let cold = f64::from(falls.warmth) < 0.75;
             let much = match world.asked {
@@ -489,6 +490,89 @@ fn longer(planet: &tc_worldgen::Planet, from: DVec3, to: DVec3) -> f64 {
             from.distance(top) + top.distance(to) - far
         })
         .fold(0.0, f64::max)
+}
+
+/// Metres from one place where somebody may sit and sing to the next.
+const SEATS: f64 = 9.0;
+
+impl Ears {
+    /// Who sings about here: crickets by night, cicadas in the heat of the day,
+    /// where anything grows. Each has its seat in the world, so that one can
+    /// go and look for it (and it falls silent).
+    fn singers(
+        &self,
+        world: &PlanetWorld,
+        ear: WorldPos,
+        right: DVec3,
+        h: &mut Heard,
+        here: &biome::Climate,
+        over: f64,
+    ) {
+        let grows = tc_worldgen::erosion::Here::under(f64::from(here.rain), f64::from(here.warmth));
+        // In rain and in a gale nobody sings, nor where nothing grows.
+        if over > 40.0 || grows.plants < 0.15 || self.heard.rain > 1.0 || h.wind > 11.0 {
+            return;
+        }
+        let up = ear.0.normalize();
+        // (An eclipse is a night to them.)
+        let light = ease(-0.12, 0.25, up.dot(world.sun)) * world.daylight(ear);
+        let night = 1.0 - ease(0.05, 0.35, light);
+        let heat = ease(22.0, 28.0, h.air.warmth) * ease(0.4, 0.8, light) * grows.trees;
+        let chance = (0.32 * night * grows.plants, 0.10 * heat);
+        if chance.0 + chance.1 < 0.01 {
+            return;
+        }
+        let east = DVec3::Y.cross(up).normalize_or(DVec3::X);
+        let north = up.cross(east);
+        let foot = ear.0 - up * over.max(0.0);
+        let mut all: Vec<Singer> = Vec::new();
+        for i in -5..=5 {
+            for k in -5..=5 {
+                let near = foot + (east * f64::from(i) + north * f64::from(k)) * SEATS;
+                let cell = (near / SEATS).floor().as_vec3();
+                let r = random3(cell + 41.0);
+                let sings = if f64::from(r.x) < chance.0 {
+                    if r.y < 0.22 && grows.trees > 0.3 {
+                        Song::Trills
+                    } else {
+                        Song::Chirps
+                    }
+                } else if f64::from(1.0 - r.x) < chance.1 {
+                    Song::Buzzes
+                } else {
+                    continue;
+                };
+                let id = (cell.x as i32 as u32).wrapping_mul(73_856_093)
+                    ^ (cell.y as i32 as u32).wrapping_mul(19_349_663)
+                    ^ (cell.z as i32 as u32).wrapping_mul(83_492_791);
+                if id == 0 || all.iter().any(|s| s.id == id) {
+                    continue;
+                }
+                let within = random3(cell + 97.0).as_dvec3();
+                let seat = (cell.as_dvec3() + within) * SEATS;
+                // On the ground as it is here, or up in a tree.
+                let high = if sings == Song::Chirps { 0.1 } else { 5.0 };
+                let seat = seat.normalize() * (foot.length() + high);
+                let far = seat.distance(ear.0).max(0.5);
+                let own = f64::from(r.z);
+                all.push(Singer {
+                    id,
+                    sings,
+                    hertz: match sings {
+                        Song::Chirps => 4000.0 + 1100.0 * own,
+                        Song::Trills => 2700.0 + 700.0 * own,
+                        Song::Buzzes => 4800.0 + 1800.0 * own,
+                    },
+                    far,
+                    side: (seat - ear.0).normalize_or_zero().dot(right),
+                });
+            }
+        }
+        all.sort_by(|a, b| a.far.total_cmp(&b.far));
+        for (to, s) in h.singers.iter_mut().zip(all) {
+            *to = s;
+        }
+    }
 }
 
 /// What the ground is to a foot.

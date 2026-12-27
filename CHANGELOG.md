@@ -27,7 +27,7 @@ A point of reference for every version. **A change is written here before it is 
 
 ### Sound
 
-- The world is heard, out of its physics and with nothing recorded: brooks, falls, surf, wind, leaves, rain, thunder as late as it is far, drips, lava, volcanoes, rooms that ring by their size, steps by what one treads on. Silence on the moons. Panel: "Sound"; file: `[sound]`. See [docs/research/sound.md](docs/research/sound.md). Held against thirteen recordings that the owner brought, by measuring: drips keep their note and beat, wind howls over bare land, falls are deep and rivers bright. Hills muffle what lies behind them. **Not yet played in the game under Windows.**
+- The world is heard, out of its physics and with nothing recorded: brooks, falls, surf, wind, leaves, rain, thunder as late as it is far, drips, lava, volcanoes, rooms that ring by their size, steps by what one treads on. Silence on the moons. Panel: "Sound"; file: `[sound]`. See [docs/research/sound.md](docs/research/sound.md). Running water is laid from boards reckoned beforehand out of noise until they behave as real water does; crickets sing by the warmth of the night, cicadas in the heat. Held against thirteen recordings that the owner brought, by measuring: drips keep their note and beat, wind howls over bare land, falls are deep and rivers bright. Hills muffle what lies behind them. **Not yet played in the game under Windows.**
 
 ### Speed
 
