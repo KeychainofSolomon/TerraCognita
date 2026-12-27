@@ -204,6 +204,23 @@ pub fn hungry(warmth: f64) -> f64 {
     ease(-4.0, 1.0, warmth) * libm::exp(-0.029 * (warmth.max(0.0) - 10.0))
 }
 
+/// How many times as fast rock goes that is so much harder (or, below nought,
+/// softer) than another. By this passages are wide or narrow, and by the same
+/// the beds in one wall stand out or lie back.
+pub fn yields(harder: f64) -> f64 {
+    libm::exp(-1.6 * harder)
+}
+
+/// How high a hill lies, in metres, that so many cubic metres of roof have
+/// made when they came down. Broken, rock takes two fifths more room; and it
+/// lies no steeper than at rest. `carried`: the share that running water has
+/// taken away since.
+pub fn hill_of(fallen: f64, carried: f64) -> f64 {
+    let there = 1.4 * fallen.max(0.0) * (1.0 - carried);
+    // A cone as wide as its slope of rest makes it.
+    (3.0 * there * crate::rock::REST.powi(2) / std::f64::consts::PI).cbrt()
+}
+
 /// Half as wide, in metres, as running water keeps and eats its way through
 /// rock. It has to pass at its floods, so its speed counts, and by that the
 /// slope and the pull; from there on it eats its walls back, year by year.
@@ -225,7 +242,7 @@ pub fn water_opens(
         let fast = pull.rushes(deep, slope.clamp(0.002, 1.0)).max(0.05);
         deep = (flood / fast).sqrt().clamp(0.05, 30.0);
     }
-    let soft = libm::exp(-1.6 * (hard - 0.6)).clamp(0.5, 1.7);
+    let soft = yields(hard - 0.6).clamp(0.5, 1.7);
     let eaten = EATS * hungry(warmth) * soft * (0.18 + 0.82 * lime) * years;
     // (More water brings more hunger, until the rock can give no more.)
     0.5 * deep + eaten * (flow / (flow + 0.01)).clamp(0.0, 1.0)

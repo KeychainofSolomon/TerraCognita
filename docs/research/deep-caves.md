@@ -90,13 +90,21 @@ From 70 m of rock on, the ground above is let go, as if one rose from it, and
 is asked for again on the way up. The owner: caves "start to act as a loading
 screen for that world, while loading out the world above".
 
-## 7. Not done
+## 7. Rooms
+
+What a room looks like is its history (`chamber.rs`): eaten out of beds that
+yield unequally; opened upward along cracks; let down bed by bed once no water
+bore the roof; its rubble under it, two fifths larger than it was as rock;
+cut through again by its stream. Passages do the same on a small scale.
+
+## 8. Not done
 
 - Floods are known, but the water in the caves does not rise yet.
 - No clouds or rain in halls; no breathing mouths, cold traps, heavy gas.
 - No sinking rivers, no springs as second mouths, no fallen roofs open to
   the sky.
-- Lakes can be walked through; nobody swims in them yet.
+- Lakes can be walked through; nobody swims in them yet. (The deepest are the
+  door to the world beneath: `downward.rs`.)
 
 ## Sources
 

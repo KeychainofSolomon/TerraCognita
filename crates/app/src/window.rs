@@ -337,6 +337,8 @@ struct State {
     planet: PlanetWorld,
     /// The planet, while we are on a moon.
     away: Option<crate::away::Away>,
+    /// The way into the world beneath.
+    downward: crate::downward::Downward,
     terrain: crate::config::Terrain,
     overlay: Overlay,
     panel_input: egui_winit::State,
@@ -356,6 +358,7 @@ struct State {
     fungus_lab: crate::fungus_lab::FungusLab,
     erosion: crate::erosion_monitor::Monitor,
     laws: crate::laws_monitor::LawsMonitor,
+    congruence: crate::congruence_monitor::CongruenceMonitor,
     caves: crate::cave_monitor::CaveMonitor,
     keys: HashSet<KeyCode>,
     input: Input,
@@ -480,6 +483,7 @@ impl State {
             fungus_lab: Default::default(),
             erosion: Default::default(),
             laws: Default::default(),
+            congruence: Default::default(),
             caves: Default::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
@@ -489,6 +493,7 @@ impl State {
                 benchmark_memory: false,
                 erosion_monitor: false,
                 laws_monitor: false,
+                congruence_monitor: false,
                 cave_monitor: false,
                 ring_watch: false,
                 walking: false,
@@ -511,6 +516,8 @@ impl State {
                 storm_watch: false,
                 volcano_watch: None,
                 cave_watch: None,
+                downward: None,
+                is_below: false,
                 eruption_watch: None,
                 travel: None,
                 // The soft look is the main one.
@@ -532,6 +539,7 @@ impl State {
             scene,
             planet,
             away: None,
+            downward: Default::default(),
             terrain: config.terrain.clone(),
             keys: HashSet::new(),
             input: Input::default(),
@@ -858,7 +866,24 @@ impl State {
         let pixels = (self.surface_config.width, self.surface_config.height);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         if self.world == WorldKind::Planet {
-            self.planet.time = self.started.elapsed().as_secs_f64();
+            let now = self.started.elapsed().as_secs_f64();
+            if self.benchmark.is_none() {
+                let moved = self.downward.tend(
+                    &self.gpu,
+                    self.surface_config.format,
+                    &mut self.planet,
+                    &mut self.camera,
+                    &self.terrain,
+                    now,
+                );
+                if let Some(note) = moved {
+                    self.controls.note = note.into();
+                    self.controls.walking = true;
+                    self.controls.is_below = self.downward.is_below();
+                }
+                self.controls.is_below = self.downward.is_below();
+            }
+            self.planet.time = now;
             self.planet.update(
                 &self.gpu,
                 self.camera.pos,
@@ -1038,6 +1063,29 @@ impl State {
         if self.controls.world != self.world {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);
+        }
+        // Down, or up again.
+        if let Some(down) = self.controls.downward.take() {
+            if down && self.away.is_some() {
+                self.travel(None);
+            }
+            self.downward.ask(down);
+            if down {
+                self.controls.note = "The world beneath is being made ready".into();
+            }
+        }
+        if self.downward.is_below()
+            && (self.controls.new_seed.is_some()
+                || self.controls.storm_watch
+                || self.controls.volcano_watch.is_some()
+                || self.controls.cave_watch.is_some()
+                || self.controls.eruption_watch.is_some()
+                || self.controls.ring_watch
+                || self.controls.sun_eclipse
+                || self.controls.moon_eclipse
+                || self.controls.travel.is_some())
+        {
+            self.downward.leave(&mut self.planet, &mut self.camera);
         }
         // Another world, a storm or an eclipse of the sun: all for those who
         // stand on the planet.
@@ -1352,6 +1400,8 @@ impl State {
         caves.open |= std::mem::take(&mut controls.cave_monitor);
         let laws = &mut self.laws;
         laws.open |= std::mem::take(&mut controls.laws_monitor);
+        let congruence = &mut self.congruence;
+        congruence.open |= std::mem::take(&mut controls.congruence_monitor);
         let erosion = &mut self.erosion;
         erosion.open |= std::mem::take(&mut controls.erosion_monitor);
         let (ground, walker) = (&self.planet.planet, self.camera.pos.0.normalize());
@@ -1367,6 +1417,7 @@ impl State {
                 fungus_lab.show(ctx);
                 erosion.show(ctx, ground, walker);
                 laws.show(ctx);
+                congruence.show(ctx, ground, walker);
                 caves.show(ctx, ground, walker);
                 shelf.show(ctx);
             }

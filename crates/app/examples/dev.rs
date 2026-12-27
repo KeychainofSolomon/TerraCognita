@@ -1387,8 +1387,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let mut there = planet::PlanetWorld::beneath(
                     &gpu,
                     OffscreenTarget::FORMAT,
-                    &world,
-                    &config.terrain,
+                    world.going(&config.terrain),
                 );
                 let towards = {
                     let y = 0.7 * (f64::from(number as u32) * 0.618_034 + 0.31).fract() - 0.2;

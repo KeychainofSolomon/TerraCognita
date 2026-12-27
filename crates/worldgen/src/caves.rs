@@ -124,6 +124,8 @@ pub struct Hall {
     pub way: f64,
     /// Cubic metres a second that run through it.
     pub flow: f64,
+    /// What time has made of it: see `chamber.rs`.
+    pub shape: crate::chamber::Chamber,
 }
 
 /// Rock left or grown between floor and roof.
@@ -145,7 +147,7 @@ pub struct Cave {
     /// Metres above the sea at the mouth.
     pub base: f64,
     /// What the folds add to a height here to get its bed (`rock.rs`).
-    fold: f64,
+    pub(crate) fold: f64,
     pub knots: Vec<Knot>,
     pub halls: Vec<Hall>,
     /// Metres that the water table lies above the mouth: less than nought.
@@ -219,7 +221,11 @@ impl Cave {
         let wide = if a.shaft {
             a.half.max(b.half).max(b.high) + 3.0
         } else {
-            a.half.max(b.half).max(a.high).max(b.high) + 3.0
+            // (With what the roof may have risen.)
+            a.half
+                .max(b.half)
+                .max((a.high.max(b.high) * 2.2).min(a.high.max(b.high) + 6.0))
+                + 3.0
         };
         (a.at.min(b.at) - wide, a.at.max(b.at) + wide)
     }
@@ -288,16 +294,11 @@ impl Cave {
         for hall in &self.halls {
             let off = p - hall.at;
             let aside = off.x.hypot(off.y) / hall.half;
-            if aside > 1.3 || off.z > 1.3 * hall.high || off.z < -hall.lake - 4.0 {
+            let (up, down) = hall.shape.reaches(hall);
+            if aside > 1.3 || off.z > up + 4.0 || off.z < -down - 4.0 {
                 continue;
             }
-            // A dome over a floor that rises towards its walls; under a lake
-            // a bowl.
-            let dome = (1.0 - (aside * aside + (off.z / hall.high).powi(2)).sqrt())
-                * hall.half.min(hall.high);
-            let bowl = hall.lake * (1.0 - (aside / 0.86).powi(4)).max(0.0);
-            let floor = off.z + bowl - 0.10 * hall.high * aside.powi(4);
-            let own = dome.min(floor);
+            let (own, floor) = hall.shape.free(hall, off);
             if own > best.free {
                 best = Air {
                     free: own,
@@ -357,10 +358,23 @@ impl Cave {
             );
             let off = p - floor;
             let aside = off.x.hypot(off.y);
+            // Far in, neither roof nor floor keeps its height: where a crack
+            // crosses it has gone up, and there what fell lies in a heap, if
+            // no stream has carried it off.
+            let (mut lifts, mut heap) = (0.0, 0.0);
+            if off.length() < 2.0 * half + 2.0 * high && b.way > 45.0 && floor.z < -25.0 {
+                let crack = gradient(floor / 15.0, self.seed ^ 21).value
+                    + 0.4 * gradient(floor / 6.0, self.seed ^ 22).value;
+                lifts = (1.3 * high).min(6.0) * (crack - 0.10).max(0.0) * 1.5;
+                if b.flow <= 0.0 {
+                    let lies = gradient(p.with_z(floor.z) / 4.6, self.seed ^ 23).value;
+                    heap = 0.30 * high * (0.8 * crack + 0.6 * lies).clamp(0.0, 1.0);
+                }
+            }
             // An oval whose belly lies low, cut off by the floor.
             let mid = 0.40 * high;
             let up = if off.z > mid {
-                0.60 * high
+                0.60 * high + lifts
             } else {
                 0.85 * high
             };
@@ -369,7 +383,7 @@ impl Cave {
             let bed = a.bed + (b.bed - a.bed) * t;
             let banks = (a.banks + (b.banks - a.banks) * t).max(0.05);
             let bowl = bed * (1.0 - (aside / banks).powi(2)).max(0.0);
-            let own = round.min(off.z + bowl);
+            let own = round.min(off.z + bowl - heap);
             if own > best.free {
                 best = Air {
                     free: own,
@@ -410,7 +424,9 @@ impl Cave {
         rough += fine * gradient(p / 1.9, seed ^ 2).value;
         if ledges > 0.0 {
             // Firm beds stand out, soft ones are eaten back.
-            rough -= ledges * rock::bed(self.base + p.z + self.fold).0;
+            // The wider the way, the further they have come to stand out.
+            let far = (best.half / 2.5).clamp(1.0, 2.6);
+            rough -= ledges * far * rock::bed(self.base + p.z + self.fold).0;
         }
         // (What is narrow has small bumps, but they can close it.)
         free += rough * wall * (best.half / 1.7).clamp(0.12, 1.0);
@@ -1086,15 +1102,27 @@ impl Planet {
             let wide = if k.shaft { k.half } else { k.half.max(k.high) } + 2.5;
             let (from, to) = (
                 k.at.min(knots[k.from].at) - DVec3::new(wide, wide, 2.5),
-                k.at.max(knots[k.from].at) + DVec3::new(wide, wide, k.high + 2.5),
+                k.at.max(knots[k.from].at)
+                    + DVec3::new(
+                        wide,
+                        wide,
+                        k.high
+                            + 2.5
+                            + if k.way > 45.0 && !k.shaft {
+                                (0.9 * k.high).min(4.0)
+                            } else {
+                                0.0
+                            },
+                    ),
             );
             fill(&mut tiles, from, to);
         }
         for hall in &halls_made {
+            let (up, down) = hall.shape.reaches(hall);
             let wide = DVec3::new(hall.half, hall.half, 0.0) + 3.0;
             let (from, to) = (
-                hall.at - wide - DVec3::Z * hall.lake,
-                hall.at + wide + DVec3::Z * hall.high,
+                hall.at - wide - DVec3::Z * down,
+                hall.at + wide + DVec3::Z * up,
             );
             fill(&mut tiles, from, to);
         }
@@ -1107,8 +1135,9 @@ impl Planet {
             top = top.max(k.at + wide);
         }
         for hall in &halls_made {
-            let wide = DVec3::new(hall.half, hall.half, hall.high) + 3.0;
-            low = low.min(hall.at - wide.with_z(hall.lake + 3.0));
+            let (up, down) = hall.shape.reaches(hall);
+            let wide = DVec3::new(hall.half, hall.half, up) + 3.0;
+            low = low.min(hall.at - wide.with_z(down + 3.0));
             top = top.max(hall.at + wide);
         }
         // Whoever stands over it is near it as well.

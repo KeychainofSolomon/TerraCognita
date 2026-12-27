@@ -76,6 +76,8 @@ pub struct PlanetWorld {
     hides_ground: bool,
     /// Whether this is the world beneath.
     pub below: bool,
+    /// How warm the air is there, in degrees.
+    warm_below: f64,
     /// Parts left out while the benchmark measures what each costs.
     pub skip: tc_render::Skip,
     air: tc_render::AirView,
@@ -423,6 +425,23 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
 /// (`--almanac`) makes its sky from the same.
 pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
 
+/// What is taken along from the world above to make the one beneath it.
+pub struct Going {
+    planet: Planet,
+    settings: Settings,
+    heavens: Heavens,
+    sky_size: f64,
+    radius: f64,
+    squares: f32,
+    exposure: tc_render::Exposure,
+    shading: tc_render::Shading,
+    look: usize,
+    retro: Option<usize>,
+    clock: f64,
+    warm: f64,
+    towards: DVec3,
+}
+
 /// Metres of rock over one from which on the world above is let go.
 const LEAVES: f64 = 70.0;
 
@@ -497,20 +516,20 @@ impl PlanetWorld {
 
     /// The world beneath `home`, as a world of its own, with its settings and
     /// its time. See `tc_worldgen::beneath`.
-    pub fn beneath(
-        gpu: &Gpu,
-        format: wgpu::TextureFormat,
-        home: &PlanetWorld,
-        terrain: &Terrain,
-    ) -> Self {
-        let planet = home.planet.beneath();
-        let mut settings = streaming_settings(&planet, terrain);
-        // The world above keeps some of the memory.
-        settings.max_patches /= 2;
-        let heavens = home.heavens.clone();
-        let mut world = Self::build(gpu, format, planet, settings, heavens, home.sky_size, 1.5);
+    pub fn beneath(gpu: &Gpu, format: wgpu::TextureFormat, home: Going) -> Self {
+        let (planet, settings) = (home.planet, home.settings);
+        let mut world = Self::build(
+            gpu,
+            format,
+            planet,
+            settings,
+            home.heavens,
+            home.sky_size,
+            1.5,
+        );
         world.below = true;
-        world.home_radius = home.planet.radius;
+        world.warm_below = home.warm;
+        world.home_radius = home.radius;
         world.squares = home.squares;
         world.exposure = home.exposure;
         world.shading = tc_render::Shading {
@@ -526,7 +545,58 @@ impl PlanetWorld {
             ..Default::default()
         };
         world.set_clock(home.clock);
+        world.viewpoints = vec![Viewpoint {
+            name: "The world beneath",
+            camera: world.shore_below(home.towards),
+        }];
         world
+    }
+
+    /// What the world beneath this one needs to be made, on whatever thread.
+    pub fn going(&self, terrain: &Terrain) -> Going {
+        let planet = self.planet.beneath();
+        let mut settings = streaming_settings(&planet, terrain);
+        // The world above keeps some of the memory.
+        settings.max_patches /= 2;
+        Going {
+            planet,
+            settings,
+            heavens: self.heavens.clone(),
+            sky_size: self.sky_size,
+            radius: self.planet.radius,
+            squares: self.squares,
+            exposure: self.exposure,
+            shading: self.shading,
+            look: self.look,
+            retro: self.retro,
+            clock: self.clock,
+            // By the rock's own heat at that depth, and the sea that carries
+            // most of it off: as a lake in a deep cave (`Cave::warmth`).
+            warm: {
+                let up = DVec3::Z;
+                let deep = tc_worldgen::beneath::DOWN;
+                let mean = 14.0;
+                let rock = self.planet.warmth_below(up, mean, deep);
+                let water = mean + self.planet.pull().get() * deep / 4186.0;
+                rock + (water - rock) * 0.88
+            },
+            towards: DVec3::new(0.3, 0.4, 0.866).normalize(),
+        }
+    }
+
+    /// Whether all ground for where one stands is there.
+    pub fn is_ready(&self) -> bool {
+        !self.plan.draw.is_empty() && self.plan.missing == 0
+    }
+
+    /// Whether a place lies under the water at the foot of a deep cave: there
+    /// is the door to the world beneath.
+    pub fn in_a_sump(&self, pos: WorldPos) -> bool {
+        !self.below
+            && self.cliffs.cave(pos.0).is_some_and(|cave| {
+                let p = cave.local(pos.0);
+                p.z < -300.0 && cave.under_water(p)
+            })
     }
 
     /// Whether there is neither sky nor weather here: on a moon, and in the
@@ -552,7 +622,7 @@ impl PlanetWorld {
             }
             // Water one way, for a good while, and a way out behind.
             (0..8u32).find_map(|n| {
-                let t = f64::from(n) * 0.785_398;
+                let t = f64::from(n) * std::f64::consts::FRAC_PI_4;
                 let way = a * t.cos() + b * t.sin();
                 let on = |m: f64| high((d + way * (m / radius)).normalize());
                 (on(40.0) < -0.5 && on(120.0) < -2.0 && on(300.0) < -2.0 && on(-30.0) > 1.0)
@@ -606,6 +676,7 @@ impl PlanetWorld {
             trunks: HashMap::new(),
             hides_ground: false,
             below: false,
+            warm_below: 0.0,
             skip: Default::default(),
             air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
             look: 0,
@@ -1656,7 +1727,7 @@ impl PlanetWorld {
     /// it blows just there, the ground, the depth of a cave, and lava near by.
     /// Everything that needs a temperature asks this.
     pub fn warmth(&self, pos: WorldPos) -> Option<Warmth> {
-        if self.moon.is_some() {
+        if self.no_sky() {
             return None;
         }
         let up = pos.0.normalize();
@@ -1892,7 +1963,7 @@ impl PlanetWorld {
                     .max_by(|a, b| a.half.total_cmp(&b.half))?;
                 // Where on its shore one stands the freest.
                 let on = |k: u32| {
-                    let a = f64::from(k) * 0.3927;
+                    let a = f64::from(k) * std::f64::consts::FRAC_PI_8;
                     hall.at
                         + DVec3::new(a.cos(), a.sin(), 0.0) * 0.86 * hall.half
                         + DVec3::Z * 0.07 * hall.high
@@ -1911,12 +1982,15 @@ impl PlanetWorld {
                 return self.stand_in(cave, InCave::Room(*dry.get(nth)?), up);
             }
             InCave::Room(which) => {
+                // From the highest place to stand, over all of it.
                 let hall = cave.halls.get(which)?;
-                let way = DVec3::X;
-                (
-                    hall.at + way * 0.62 * hall.half + DVec3::Z * 0.03 * hall.high,
-                    hall.at - way * 0.4 * hall.half + DVec3::Z * 0.12 * hall.high,
-                )
+                let (stand, _) = cave
+                    .stands(which)
+                    .into_iter()
+                    .max_by(|a, b| a.1.total_cmp(&b.1))
+                    .unwrap_or((hall.at, 0.0));
+                let over = hall.at - (stand - hall.at).with_z(0.0) * 0.6;
+                (stand, over + DVec3::Z * 0.22 * hall.high)
             }
             InCave::Fall => {
                 let foot = (1..cave.knots.len())
@@ -2289,7 +2363,10 @@ impl PlanetWorld {
             );
         }
         if self.below {
-            return "The world beneath. No sky, no weather; the air hardly stirs".into();
+            return format!(
+                "The world beneath: {:.0}\u{b0} and full of water, by the heat of the rock and the sea that carries it off. No sky; the air hardly stirs",
+                self.warm_below
+            );
         }
         let up = pos.0.normalize();
         let storms = self.weather.storms(self.clock);

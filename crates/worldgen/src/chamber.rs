@@ -1,0 +1,324 @@
+//! The inside of a great room under the ground: how its floor and its roof
+//! came to be as they are.
+//!
+//! The owner: "introduce greater floor and ceiling variance in caves, it's
+//! presently too flat and monotonous. consider how geological formations
+//! actually work across geological timescales, including erosion systems ...
+//! verticality etc. rock-shelves. the works."
+//!
+//! In the order in which it happened:
+//!
+//! 1. Water ate the room out of a pile of **beds**. Firm ones stayed behind
+//!    and stand out as shelves, soft ones were eaten back under them. They are
+//!    the beds of the rock all round (`rock::bed`): the same that make the
+//!    steps of cliffs outside, and that are painted on the walls. So a shelf
+//!    here goes on at its height in the next room.
+//! 2. Where cracks cross the roof it ate upward: **chimneys**.
+//! 3. The water sank. Without it to bear the roof, that came down **bed by
+//!    bed**, so it is a stair turned over; and what fell lies under it as a
+//!    **hill of rubble**, as much as is missing above (`erosion::hill_of`).
+//! 4. While it sank it stood still at times, and left **old floors** as
+//!    terraces; the stream has cut down through them since, so the way of the
+//!    water is a **canyon** in them.
+//! 5. Where there was another room below, the floor has gone too: a **pit**.
+
+use crate::caves::{Hall, smooth};
+use crate::erosion;
+use crate::noise::gradient;
+use crate::rock::{self, BED, bed};
+use crate::seed::mix;
+use glam::{DVec2, DVec3};
+
+fn unit(n: u64) -> f64 {
+    (n >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// Something round that stands in or over a floor: how far off the middle,
+/// how wide, and how high or deep.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Round {
+    at: DVec2,
+    wide: f64,
+    high: f64,
+    /// As high as it had room to become.
+    most: f64,
+}
+
+/// What a room has become.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Chamber {
+    seed: u64,
+
+    /// What to add to a height here to be in the pile of beds.
+    pile: f64,
+    /// How far its roof may rise over `high`, in metres.
+    spare: f64,
+    chimneys: [Round; 3],
+    rubble: [Round; 4],
+    pit: Round,
+    /// The share of what fell that running water has taken away.
+    carried: f64,
+}
+
+/// A height as the beds let it be: level for most of a bed, and then up all
+/// at once. Gives the bed's number as well, and how far on to the next.
+fn stair(z: f64, step: f64) -> (f64, f64, f64) {
+    let along = z / step;
+    let i = along.floor();
+    let on = smooth(0.70, 0.98, along - i);
+    ((i + on) * step, i, on)
+}
+
+impl Chamber {
+    /// `over`: metres of rock above its roof. `pile`: what to add to a height
+    /// in the cave to be in the pile of beds.
+    pub(crate) fn new(hall: &Hall, pile: f64, over: f64, seed: u64) -> Self {
+        let mut lot = mix(seed
+            ^ (hall.at.x * 16.0) as i64 as u64
+            ^ ((hall.at.y * 16.0) as i64 as u64).rotate_left(21)
+            ^ ((hall.at.z * 16.0) as i64 as u64).rotate_left(42));
+        let mut roll = || {
+            lot = mix(lot);
+            unit(lot)
+        };
+        let (half, high) = (hall.half, hall.high);
+        let round =
+            |far: f64, turn: f64| DVec2::from_angle(turn * std::f64::consts::TAU) * far * half;
+        // (Rock bears itself again after it has come down a third or so.)
+        let spare = (over - 8.0).clamp(0.0, 0.9 * high);
+
+        let wet = hall.lake > 0.0;
+        let chimneys = std::array::from_fn(|k| {
+            let there = k == 0 || roll() < 0.6;
+            Round {
+                at: round(0.15 + 0.5 * roll(), roll()),
+                wide: (0.05 + 0.07 * roll()) * half + 1.2,
+                high: if there {
+                    high * 0.7 + (0.25 + 0.75 * roll()) * spare
+                } else {
+                    0.0
+                },
+                most: f64::MAX,
+            }
+        });
+        // The first two hills lie under the first two chimneys, a little off.
+        let carried = if hall.flow > 0.0 { 0.45 } else { 0.05 };
+        let rubble = std::array::from_fn(|k| {
+            let under: Option<&Round> = chimneys.get(k).filter(|_| k < 2);
+            // As much as is missing over it: the chimney, or a part of the
+            // vault, which is wider and shallower.
+            let gone = match under {
+                Some(c) => std::f64::consts::PI * c.wide * c.wide * c.high,
+                None => (0.02 + 0.10 * roll()) * half * half * high,
+            };
+            let tall = erosion::hill_of(gone, carried).min(0.62 * high);
+            let there = roll() < 0.8;
+            Round {
+                at: match under {
+                    Some(c) => c.at * 1.12,
+                    None => round(0.35 + 0.45 * roll(), roll()),
+                },
+                // (As `rock::REST`.)
+                wide: tall / rock::REST,
+                high: if there { tall } else { 0.0 },
+                most: 0.62 * high,
+            }
+        });
+        let pit = Round {
+            at: round(0.50 + 0.12 * roll(), roll()),
+            wide: (0.13 + 0.10 * roll()) * half,
+            high: if !wet && hall.flow <= 0.0 && half > 11.0 && roll() < 0.6 {
+                (0.35 + 0.9 * roll()) * high
+            } else {
+                0.0
+            },
+            most: f64::MAX,
+        };
+        Self {
+            seed: lot,
+            pile: pile + hall.at.z,
+            spare,
+            chimneys,
+            rubble,
+            pit,
+            carried,
+        }
+    }
+
+    /// Cubic metres that have come down its chimneys, as they lie, less what
+    /// water has taken; and what lies under them. (Where a hill is gone or
+    /// had no room, neither counts.)
+    pub fn fallen_and_lying(&self) -> (f64, f64) {
+        let (mut fell, mut lies) = (0.0, 0.0);
+        for (c, r) in self.chimneys.iter().zip(&self.rubble).take(2) {
+            if r.high <= 0.0 || c.high <= 0.0 || r.high >= r.most {
+                continue;
+            }
+            let cone = std::f64::consts::PI * r.wide * r.wide * r.high / 3.0;
+            fell += 1.4 * std::f64::consts::PI * c.wide * c.wide * c.high * (1.0 - self.carried);
+            lies += cone;
+        }
+        (fell, lies)
+    }
+
+    /// Metres over its floor and under it that it reaches at most.
+    pub(crate) fn reaches(&self, hall: &Hall) -> (f64, f64) {
+        (
+            hall.high + self.spare + 2.0,
+            hall.lake.max(self.pit.high) + 3.0,
+        )
+    }
+
+    /// How far a place, from the middle of its floor, is from its rock (below
+    /// nought in it), and how high over its floor.
+    pub(crate) fn free(&self, hall: &Hall, off: DVec3) -> (f64, f64) {
+        let flat = off.truncate();
+        let far = flat.length();
+        let (half, high) = (hall.half, hall.high);
+        let noise = |p: DVec3, wide: f64, salt: u64| gradient(p / wide, self.seed ^ salt).value;
+        let plain = flat.extend(0.0);
+        // ---- The walls: in plan it bulges, and bed by bed it steps.
+        let pile = off.z + self.pile;
+        let (stepped, number, on) = stair(pile, BED);
+        // How far each bed has gone back, by the law that makes passages wide.
+        let gone = |n: f64| erosion::yields(bed((n + 0.5) * BED).0);
+        let back = gone(number) + (gone(number + 1.0) - gone(number)) * on;
+        // (And the seam of mud at its foot lets it go first.)
+        let seam = if bed(pile).1 { 0.05 } else { 0.0 };
+        let lobes = 0.88 + 0.34 * noise(plain, 0.75 * half, 1);
+        let room = lobes.clamp(0.64, 0.98) * (back + seam);
+        let aside = far / (half * room);
+        // The height by the stair, so that shelves lie level and walls stand.
+        let z = off.z + (stepped - pile) * smooth(0.0, 0.5 * BED, off.z);
+        // ---- The roof: come down here, still up there.
+        let fallen = noise(plain, 0.42 * half, 2) + 0.5 * noise(plain, 0.19 * half, 3);
+        let roof = high * (0.92 - 0.30 * (-fallen).max(0.0)) + 0.75 * self.spare * fallen.max(0.0);
+        let mut free = (1.0 - aside.hypot(z.max(0.0) / roof)) * half.min(roof);
+        for c in &self.chimneys {
+            if c.high <= 0.0 || off.z < 0.25 * high || off.z > c.high + 3.0 {
+                continue;
+            }
+            // Along a crack: longer than wide, and it winds as it goes up.
+            let sway = DVec2::new(
+                gradient(DVec3::new(off.z / 13.0, c.at.x, 1.0), self.seed ^ 4).value,
+                gradient(DVec3::new(off.z / 13.0, c.at.y, 2.0), self.seed ^ 5).value,
+            ) * c.wide;
+            let d = flat - c.at - sway;
+            let ribs = 0.25 * noise(DVec3::new(off.x, off.y, off.z * 0.12), 1.6, 6);
+            let wide = c.wide * (1.15 - 0.55 * off.z / c.high) * back;
+            free = free.max((wide - d.length() + ribs).min(c.high - off.z));
+        }
+        // ---- The floor.
+        // Ways come together in the middle, so there it is as it was.
+        let away = smooth(0.10, 0.32, far / half);
+        // Old floors, and shelves along the walls.
+        let old = 0.5 + 0.8 * noise(plain, 0.55 * half, 7);
+        let shelves = 0.42 * high * smooth(0.52, 1.02, aside) * (0.35 + 0.9 * old.clamp(0.0, 1.0));
+        let floors = if hall.lake > 0.0 {
+            0.0
+        } else {
+            0.26 * high * smooth(0.42, 0.85, old)
+        };
+        // (Their tops are tops of beds, or of half ones.)
+        let banks = shelves.max(floors);
+        let banks = if banks > 0.3 {
+            (stair(banks + self.pile, 0.5 * BED).0 - self.pile).max(0.0)
+        } else {
+            0.0
+        };
+        let mut rise = away * banks;
+        for r in &self.rubble {
+            let d = flat.distance(r.at);
+            if r.high > 0.0 && d < r.wide {
+                // Blocks as large as a bed is thick, and what broke smaller.
+                let blocks = 0.55 * noise(off, 0.45 * BED, 8) + 0.25 * noise(off, 0.9, 9);
+                let hill = (r.wide - d) * rock::REST;
+                rise = rise.max(away * hill.min(0.93 * r.high) + blocks * (hill / 2.0).min(1.0));
+            }
+        }
+        let bowl = hall.lake * (1.0 - (far / half / 0.86).powi(4)).max(0.0);
+        let mut floor = off.z + bowl - rise;
+        if self.pit.high > 0.0 {
+            let d = flat.distance(self.pit.at);
+            let ragged = 1.0 + 0.35 * noise(plain, 0.6 * self.pit.wide, 10) + 0.5 * (back - 1.0);
+            let shaft = (self.pit.wide * ragged - d).min(off.z + self.pit.high);
+            floor = floor.max(shaft);
+        }
+        let own = if off.z < 0.0 { floor } else { free.min(floor) };
+        (own, floor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hall(lake: f64) -> Hall {
+        let mut hall = Hall {
+            at: DVec3::new(30.0, -80.0, -900.0),
+            half: 45.0,
+            high: 36.0,
+            lake,
+            level: if lake > 0.0 { -900.25 } else { f64::MIN },
+            way: 900.0,
+            flow: 0.0,
+            shape: Chamber::default(),
+        };
+        hall.shape = Chamber::new(&hall, 1200.0, 300.0, 77);
+        hall
+    }
+
+    /// Floor and roof over a grid of places in the room.
+    fn walked(hall: &Hall) -> Vec<(f64, f64)> {
+        let mut all = Vec::new();
+        for i in -14..=14 {
+            for j in -14..=14 {
+                let flat = DVec2::new(f64::from(i), f64::from(j)) * 3.0;
+                if flat.length() > 0.62 * hall.half {
+                    continue;
+                }
+                let open = |z: f64| hall.shape.free(hall, flat.extend(z)).0 > 0.0;
+                let from = (-120..240).map(|k| f64::from(k) * 0.5).find(|z| open(*z));
+                if let Some(low) = from {
+                    let top = (0..400)
+                        .map(|k| low + 0.5 * f64::from(k))
+                        .find(|z| !open(*z));
+                    all.push((low, top.unwrap()));
+                }
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn neither_floor_nor_roof_is_level() {
+        for lake in [0.0, 5.0] {
+            let hall = hall(lake);
+            let all = walked(&hall);
+            assert!(all.len() > 200, "{}", all.len());
+            let spread = |v: Vec<f64>| {
+                let mut v = v;
+                v.sort_by(f64::total_cmp);
+                v[v.len() * 9 / 10] - v[v.len() / 10]
+            };
+            let floor = spread(all.iter().map(|a| a.0).collect());
+            let roof = spread(all.iter().map(|a| a.1).collect());
+            println!("floor {floor:.1} m, roof {roof:.1} m");
+            assert!(floor > 4.0 && roof > 9.0, "{floor} {roof}");
+        }
+    }
+
+    #[test]
+    fn it_stays_where_there_is_rock_for_it() {
+        let hall = hall(0.0);
+        let (up, down) = hall.shape.reaches(&hall);
+        for i in -12..=12 {
+            for j in -12..=12 {
+                let flat = DVec2::new(f64::from(i), f64::from(j)) * 4.0;
+                for z in [up + 1.0, -down - 1.0] {
+                    assert!(hall.shape.free(&hall, flat.extend(z)).0 < 0.0);
+                }
+            }
+        }
+    }
+}

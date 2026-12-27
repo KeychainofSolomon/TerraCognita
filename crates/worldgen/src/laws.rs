@@ -17,6 +17,9 @@
 //!   goes through every kind there is and every page of source, and fails
 //!   for one that neither answers nor is excepted.
 //!
+//! The rest of physics (strength, friction, pressure, floating, motion, light,
+//! sound, charge, chemistry, time) stands in `physics.rs`.
+//!
 //! The other laws (wind, heat, water) are held to the same way for what is
 //! listed here, but have no gate yet. What is known to be missing stands in
 //! [`State::Owes`], in words, and is shown in red.
@@ -34,10 +37,40 @@ pub enum Law {
     Wind,
     Heat,
     Water,
+    /// What it takes to break it.
+    Strength,
+    /// Rubbing, and how steep a thing lies.
+    Rest,
+    Pressure,
+    Floating,
+    /// How it moves, and what happens where it strikes.
+    Motion,
+    Light,
+    Sound,
+    Charge,
+    /// What dissolves, burns, rusts and rots.
+    Chemistry,
+    /// What the ages do.
+    Time,
 }
 
 impl Law {
-    pub const ALL: [Self; 4] = [Self::Gravity, Self::Wind, Self::Heat, Self::Water];
+    pub const ALL: [Self; 14] = [
+        Self::Gravity,
+        Self::Wind,
+        Self::Heat,
+        Self::Water,
+        Self::Strength,
+        Self::Rest,
+        Self::Pressure,
+        Self::Floating,
+        Self::Motion,
+        Self::Light,
+        Self::Sound,
+        Self::Charge,
+        Self::Chemistry,
+        Self::Time,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -45,6 +78,16 @@ impl Law {
             Self::Wind => "Wind",
             Self::Heat => "Temperature",
             Self::Water => "Water",
+            Self::Strength => "Strength",
+            Self::Rest => "Friction",
+            Self::Pressure => "Pressure",
+            Self::Floating => "Floating",
+            Self::Motion => "Motion",
+            Self::Light => "Light",
+            Self::Sound => "Sound",
+            Self::Charge => "Charge",
+            Self::Chemistry => "Chemistry",
+            Self::Time => "Time",
         }
     }
 
@@ -55,6 +98,16 @@ impl Law {
             Self::Wind => "a gale for a breeze",
             Self::Heat => "colder or hotter",
             Self::Water => "wetter or drier",
+            Self::Strength => "harder stuff",
+            Self::Rest => "a rougher bed, or a steeper one",
+            Self::Pressure => "more on top of it",
+            Self::Floating => "lighter or heavier",
+            Self::Motion => "faster",
+            Self::Light => "sun for shade",
+            Self::Sound => "louder",
+            Self::Charge => "a storm's charge",
+            Self::Chemistry => "other stuff",
+            Self::Time => "a hundred times as long",
         }
     }
 }
@@ -135,7 +188,7 @@ pub struct Row {
     pub thing: &'static str,
     /// What was measured of it.
     pub by: &'static str,
-    pub laws: [State; 4],
+    pub laws: Vec<State>,
 }
 
 /// Everything, measured now.
@@ -143,7 +196,16 @@ pub fn report() -> Vec<Row> {
     use State::{Except, Measured, Owes};
     let (whole, half) = (Pull::EARTH, Pull(EARTH * 0.5));
     let mut all = Vec::new();
-    let mut row = |thing, by, laws| all.push(Row { thing, by, laws });
+    let mut row = |thing, by, laws: [State; 4]| {
+        let mut laws = laws.to_vec();
+        // (The rest of physics: who is not named there owes by himself.)
+        laws.extend(
+            Law::ALL[4..]
+                .iter()
+                .map(|l| crate::physics::state(thing, *l)),
+        );
+        all.push(Row { thing, by, laws });
+    };
 
     // ---- Water.
     let river = |flow: f64, pull: Pull| crate::rivers::speed_of(flow, 0.004, pull);
@@ -516,17 +578,23 @@ mod tests {
     /// is built the number here goes down, and it must never go up.
     #[test]
     fn everything_answers_or_is_excepted() {
-        let mut owed = Vec::new();
+        let (mut owed, mut rest) = (Vec::new(), 0);
         for row in report() {
+            assert_eq!(row.laws.len(), Law::ALL.len());
             for (law, state) in Law::ALL.iter().zip(&row.laws) {
                 match state {
-                    State::Owes(what) => owed.push(format!("{}: {what}", row.thing)),
+                    State::Owes(what) if Law::ALL[..4].contains(law) => {
+                        owed.push(format!("{}: {what}", row.thing));
+                    }
+                    State::Owes(_) => rest += 1,
                     state => assert!(state.holds(), "{} and {law:?}: {state:?}", row.thing),
                 }
             }
         }
         println!("{} things owed:\n  {}", owed.len(), owed.join("\n  "));
+        println!("and {rest} of the rest of physics");
         assert!(owed.len() <= 25, "{} owed", owed.len());
+        assert!(rest <= 256, "{rest} owed of the rest");
     }
 
     /// Every kind of thing there is, one by one, goes through the gate.
@@ -614,6 +682,11 @@ mod tests {
                 "bends with the wind as it is drawn: stiffness, not weight. Owed: that limbs \
                  hang lower where more pulls",
                 &["trunks.rs"],
+            ),
+            (
+                "as wide as `caves::widest_roof` lets it be, by the pull; what fell lies at \
+                 rest, which no pull changes",
+                &["chamber.rs"],
             ),
             (
                 "a moon's ground: its craters come from `atlas.rs`, by the pull",

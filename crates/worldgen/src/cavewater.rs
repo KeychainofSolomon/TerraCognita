@@ -133,6 +133,17 @@ pub(crate) fn pour(
             );
         }
         if b.shaft {
+            // Where its way opens into a great room it comes from the roof of
+            // that, not out of the air.
+            if cave.in_hall(a.at) {
+                let lip = DVec3::X * 0.42 * a.half;
+                for _ in 0..120 {
+                    if cave.air(a.at + lip + DVec3::Z).free <= 0.0 {
+                        break;
+                    }
+                    a.at.z += 1.0;
+                }
+            }
             let falls = a.at.z - b.at.z;
             let wide = (3.2 * b.flow.powf(0.33)).clamp(0.5, 1.1 * b.half);
             // It comes over the lip on the side that it ran in from, and keeps

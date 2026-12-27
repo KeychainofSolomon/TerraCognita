@@ -15,6 +15,37 @@ A point of reference for every version. **A change is written here before it is 
 - Caves and their water stand under every law; none is excepted any more.
 - **Cave monitor** in the panel (`TC_CAVES`): a cut and a plan of the cave one is in, by water, warmth, width, depth or flood; a slider for rain; rooms where people could live, and why; buttons to go there. Examples `delve` (cuts of many caves as one picture) and `tiles` (what they cost).
 
+### Floors, roofs and shelves
+
+**Wanted:** "introduce greater floor and ceiling variance in caves, it's presently too flat and monotonous. consider how geological formations actually work across geological timescales ... verticality etc. rock-shelves. the works." And: "remember, congruence".
+
+- `chamber.rs`: a great room is made in the order in which it happened. Beds eaten back by their hardness, chimneys along cracks, a roof that came down bed by bed, hills of rubble as large as what is missing above them, old floors as terraces, pits.
+- The beds are those of the cliffs outside and those painted on the walls, and how far each goes back is the law that makes passages wide (`erosion::yields`), not a number of its own.
+- Dry passages rise and fall too, with heaps where something came down.
+- The world beneath has high land with cliffs, and a roof that hangs in steps.
+
+### All of physics, and congruence
+
+**Wanted:** "make sure to add all of physics in, it's critical".
+
+- **Laws monitor:** ten more columns (`physics.rs`): strength, friction, pressure, floating, motion, light, sound, charge, chemistry, time. What nobody has answered for is red by itself. Of 462 cells 116 are measured, 65 excepted, 281 owed.
+- **Congruence monitor** (`congruence.rs`; `TC_CONGRUENCE`): one question, two answers, about the ground, the ground water, and the nearest three deep caves. A test asks it of five.
+
+### The world beneath
+
+**Wanted:** "i want a world to exist beneath the world, and at a certain point traveling into the depths, they start to act as a loading screen for that world".
+
+- A world of its own 3.2 km down (`beneath.rs`): a sea in long arms, benches where water stood, clefts, and pillars about every 1.1 km that hold a roof some 640 m up. A third to a half of it is water. Great fungi, crystals up to some 25 m.
+- The roof is drawn, not built: rays are followed to where it hangs, so it costs no geometry.
+- **The way there** (`downward.rs`): from 260 m of rock on, it is made ready on a thread while one goes down. The lake at the foot of a deep cave is the door: who dives in it comes up below, and the same water leads back to the shore one left. A test goes both ways. Panel: "The world beneath: go down / back up".
+- Its air is at 30 degrees: rock at that depth would be near 100, and the sea carries most of that off, by the same rule as lakes in caves.
+- Pictures: `dev waters --of below-shore`, `below-wood`, `below-high`, with `--number`.
+- **Not done:** nothing swims, crawls or is built there; its sea has no view from under water; one cave's door does not yet lie under that cave's own place in more than its direction.
+
+### Checked
+
+- All tests of the generator that are not mere looks, all of the app. The one that failed since cliffs got loose rocks (a walker sank between two of them and stood in the rock) passes: who does not fit stays where he stood.
+
 ## One erosion for all, and fungi that cross (26 December 2026, on `volcanism`)
 
 ### Erosion

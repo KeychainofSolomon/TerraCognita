@@ -103,6 +103,7 @@ pub struct Controls {
     pub erosion_monitor: bool,
     /// To see what answers to which law.
     pub laws_monitor: bool,
+    pub congruence_monitor: bool,
     /// To see the deep caves cut open.
     pub cave_monitor: bool,
     /// The nearest fairy ring is asked for.
@@ -134,6 +135,10 @@ pub struct Controls {
     pub storm_watch: bool,
     /// To a volcano: 0 the nearest, 1 one by a shore, 2 one that is an island.
     pub volcano_watch: Option<u8>,
+    /// Down to the world beneath, or back up.
+    pub downward: Option<bool>,
+    /// Whether one is there.
+    pub is_below: bool,
     /// To a cave: its row in [`CAVES`].
     pub cave_watch: Option<u8>,
     /// Go to an eruption while it runs: 0 the soonest, 1 one with a storm
@@ -300,6 +305,16 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                             }
                         });
                         ui.horizontal_wrapped(|ui| {
+                            ui.label("The world beneath:");
+                            if c.is_below {
+                                if ui.button("back up").clicked() {
+                                    c.downward = Some(false);
+                                }
+                            } else if ui.button("go down").clicked() {
+                                c.downward = Some(true);
+                            }
+                        });
+                        ui.horizontal_wrapped(|ui| {
                             if ui.button("Go to the nearest fairy ring").clicked() {
                                 c.ring_watch = true;
                             }
@@ -349,8 +364,11 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             if ui.button("Run benchmark (about 4 minutes)").clicked() {
                 c.run_benchmark = true;
             }
-            if ui.button("Laws monitor: what answers to gravity, wind, heat and water").clicked() {
+            if ui.button("Laws monitor: what answers to physics, and what does not").clicked() {
                 c.laws_monitor = true;
+            }
+            if ui.button("Congruence monitor: do the systems tell one story?").clicked() {
+                c.congruence_monitor = true;
             }
             if ui.button("Cave monitor: deep caves cut open").clicked() {
                 c.cave_monitor = true;

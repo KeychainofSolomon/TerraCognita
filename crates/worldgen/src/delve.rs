@@ -620,7 +620,16 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
             0.0
         };
         let hard = net.beds.at(from.base + k.at.z).hard;
-        halls.extend(room(from, &k, wish, hard.max(0.45), lake, &mut lot, pull));
+        halls.extend(room(
+            from,
+            net.beds.fold,
+            &k,
+            wish,
+            hard.max(0.45),
+            lake,
+            &mut lot,
+            pull,
+        ));
     }
     halls
 }
@@ -786,6 +795,57 @@ impl crate::caves::Cave {
         })
     }
 
+    /// Good places to stand in a room, each with how high over the middle of
+    /// its floor it lies: on what fell, on old floors, on the shelves along
+    /// its walls. With room for one's head, and somewhat to see.
+    pub fn stands(&self, hall: usize) -> Vec<(DVec3, f64)> {
+        let h = &self.halls[hall];
+        let (up, _) = h.shape.reaches(h);
+        let mut all = Vec::new();
+        for k in 0..60u32 {
+            let turn = f64::from(k) * 2.399_963;
+            let far = h.half * (0.30 + 0.52 * f64::from(k % 12) / 11.0);
+            let flat = h.at + DVec3::new(turn.cos(), turn.sin(), 0.0) * far;
+            // From the roof down: the topmost floor with air over it.
+            let mut open = 0.0;
+            let mut z = 0.8 * up;
+            while z > -h.lake - 2.0 {
+                if self.air(flat + DVec3::Z * z).free > 0.0 {
+                    open += 0.5;
+                } else if open > 4.0 {
+                    let place = flat + DVec3::Z * (z + 0.5);
+                    // With the room before one, and not down a chimney.
+                    let eye = place + DVec3::Z * 1.7;
+                    let to = h.at + DVec3::Z * 0.35 * h.high;
+                    let open = (1..12).all(|k| {
+                        let on = eye.lerp(to, f64::from(k) / 14.0);
+                        self.air(on).free > 0.8
+                    });
+                    if open && z < 0.65 * h.high && !self.under_water(place) {
+                        all.push((place, z + 0.5));
+                    }
+                    if z < 0.65 * h.high {
+                        break;
+                    }
+                } else {
+                    open = 0.0;
+                }
+                z -= 0.5;
+            }
+        }
+        all
+    }
+
+    /// Whether a place lies in the open of a great room.
+    pub(crate) fn in_hall(&self, p: DVec3) -> bool {
+        self.halls.iter().any(|h| {
+            (p - h.at).with_z(0.0).length() < 1.1 * h.half && {
+                let (up, down) = h.shape.reaches(h);
+                (-down..up).contains(&(p.z - h.at.z)) && h.shape.free(h, p - h.at).0 > 0.0
+            }
+        })
+    }
+
     /// Whether a floor is that of a lake: a stream that comes there is over.
     pub(crate) fn in_lake(&self, floor: DVec3) -> bool {
         // (The way in may lie some metres over it: there it drips in.)
@@ -872,8 +932,10 @@ fn stream(flow: f64, lean: f64, half: f64, pull: crate::gravity::Pull) -> (f64, 
 }
 
 /// A room on a knot, as wide as its roof can be.
+#[allow(clippy::too_many_arguments)]
 fn room(
     from: &From,
+    fold: f64,
     k: &Knot,
     wish: f64,
     hard: f64,
@@ -900,7 +962,7 @@ fn room(
     } else {
         k.at
     };
-    Some(Hall {
+    let mut hall = Hall {
         at,
         half,
         high,
@@ -910,5 +972,10 @@ fn room(
         // (All that sinks into the cave comes by here on its way out, whatever
         // runs in by this one passage: so a lake is cool, however deep.)
         flow: if lake > 0.0 { k.flow.max(0.03) } else { k.flow },
-    })
+        shape: Default::default(),
+    };
+    let over = (from.ground)(at) - at.z - high;
+    hall.shape =
+        crate::chamber::Chamber::new(&hall, from.base + fold, over, (lot.next() * 1.0e15) as u64);
+    Some(hall)
 }

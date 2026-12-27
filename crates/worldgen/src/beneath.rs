@@ -100,13 +100,22 @@ impl Beneath {
         // Broad: a third is under water, in long arms.
         let broad = noise(&SWELLS, 5_200.0, 0) + 0.10;
         let mut high = 150.0 * broad + 95.0 * broad.max(0.0).powi(2);
-        // Benches, where water has stood: as steps that waver.
-        let step = 17.0;
-        let waver = 9.0 * noise(&SWELLS, 420.0, 7);
+        // High land, with cliffs round it: what is left of older floors, two of
+        // them one over the other. (A sheer edge would tear the ground's net:
+        // it climbs within some tens of metres.)
+        let old = gradient(p / 1_900.0, self.seed ^ 41).value
+            + 0.35 * gradient(p / 520.0, self.seed ^ 42).value
+            + 0.12 * gradient(p / 130.0, self.seed ^ 43).value;
+        let dry = smooth(-10.0, 25.0, high);
+        high += dry * (95.0 * smooth(0.10, 0.16, old) + 80.0 * smooth(0.30, 0.35, old));
+        // Benches, where water has stood, at the tops of its beds, three to a
+        // bench (`rock::BED`): as steps that waver.
+        let step = 3.0 * crate::rock::BED;
+        let waver = 5.0 * noise(&SWELLS, 420.0, 7);
         let t = (high + waver) / step;
         let share = smooth(0.62, 0.97, t - t.floor());
         let benches = (t.floor() + share) * step - waver;
-        let stepped = smooth(-0.15, 0.25, gradient(p / 2_300.0, self.seed ^ 5).value);
+        let stepped = smooth(-0.30, 0.10, gradient(p / 2_300.0, self.seed ^ 5).value);
         high += (benches - high) * 0.85 * stepped;
         // Clefts: narrow, winding, and where they run low, water in them.
         let cleft = gradient(p / 1_700.0, self.seed ^ 11).value
@@ -126,7 +135,8 @@ impl Beneath {
                 continue;
             }
             let rubble = 0.55 * thick * (1.0 - far / (4.0 * thick)).max(0.0).powi(3);
-            let shaft = 2.0 * ROOF * smooth(1.25 * thick, 0.72 * thick, far).max(0.0);
+            // (It widens to its foot, as whatever stands for long does.)
+            let shaft = 2.2 * ROOF * smooth(2.1 * thick, 0.55 * thick, far).powf(2.6);
             high += rubble + shaft;
         }
         high
@@ -171,8 +181,8 @@ pub(crate) fn furnish(
     // Each storey has a lattice of its own: how wide its cells are, up to
     // what patches it is laid, and how often a cell has one.
     let storeys = [
-        (Storey::Giant, 30.0, 64, 0.62),
-        (Storey::Brush, 6.0, crate::flora::FULL_WITHIN, 0.55),
+        (Storey::Giant, 27.0, 64, 0.80),
+        (Storey::Brush, 5.5, crate::flora::FULL_WITHIN, 0.70),
         (Storey::Herb, 1.9, crate::flora::HERBS_WITHIN, 0.75),
     ];
     for (n, (storey, wide, until, often)) in storeys.into_iter().enumerate() {
@@ -231,7 +241,7 @@ pub(crate) fn furnish(
                 + 0.5 * gradient(p / 61.0, planet.seed ^ 0x78).value;
             let gemmed = gradient(p / 340.0, planet.seed ^ 0x79).value;
             let is_gem = !gems.is_empty() && gemmed > 0.22 && roll() < 4.0 * (gemmed - 0.22);
-            let chance = often * smooth(-0.25, 0.35, woods);
+            let chance = often * (0.06 + 0.94 * smooth(-0.30, 0.20, woods));
             if !is_gem && roll() > chance {
                 continue;
             }

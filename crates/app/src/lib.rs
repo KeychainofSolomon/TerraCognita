@@ -8,6 +8,8 @@ pub mod camera;
 pub mod cave_monitor;
 pub mod cliffs;
 pub mod config;
+pub mod congruence_monitor;
+pub mod downward;
 pub mod ease;
 pub mod erosion_monitor;
 pub mod fungus_lab;

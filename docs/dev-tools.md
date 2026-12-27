@@ -41,7 +41,10 @@ from far above. Caves: `cave-lime`, `cave-gypsum`, `cave-tube`, `cave-quartz`,
 Deep ones: `cave-any-lake`, `cave-any-fall`, `cave-any-dry0` (the largest dry
 room far down), with `TC_CAVE=x,y,z` for which cave; the example `delve` finds
 them, draws their cuts and tells where they are; `tiles` times them. In the
-game: **Cave monitor** (`TC_CAVES=1`).
+game: **Cave monitor** (`TC_CAVES=1`). **Congruence monitor**
+(`TC_CONGRUENCE=1`, or `=x,y,z`): whether the systems tell one story. The
+**laws monitor** holds everything to 14 kinds of physics. The world beneath: `below-shore`,
+`below-wood`, `below-high`.
 
 ## Pictures of the world: `dev look`
 

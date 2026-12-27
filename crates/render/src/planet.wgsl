@@ -1418,7 +1418,13 @@ fn deep_air(at: vec3f, deep: f32) -> vec3f {
     let lift = dot(at, up) / max(length(at), 0.01);
     let band = exp(-pow((lift - 0.05) / 0.30, 2.0));
     let drift = 0.65 + 0.7 * ground_blotches(at - up * 0.6 * dot(at, up), 0.021);
-    return deep_hue(at * select(1.0, 0.12, g.drifts[2].w > 0.0)) * deep * (0.05 + 0.75 * band * drift);
+    if (g.drifts[2].w > 0.0) {
+        // In the open below it is darker, and of one hue over kilometres; the
+        // light lies along the ground and dies away upward.
+        let low = exp(-pow(max(lift, 0.0) / 0.13, 0.8));
+        return deep_hue(at * 0.05) * (0.035 + 0.42 * low * drift);
+    }
+    return deep_hue(at) * deep * (0.05 + 0.75 * band * drift);
 }
 
 // Farther off all goes into the haze.
@@ -1435,7 +1441,11 @@ fn deep_haze(color: vec3f, at: vec3f, distance: f32, deep: f32) -> vec3f {
 fn hangs(at: vec3f) -> f32 {
     let broad = ground_blotches(at, 0.00390625);
     let spikes = ground_blotches(at + 91.0, 0.03125);
-    return 190.0 * broad * broad + 110.0 * pow(spikes, 4.0) * (0.4 + broad);
+    // (It has come down in vaults, bed by bed: so it hangs in steps.)
+    let vaults = 250.0 * smoothstep(0.15, 0.85, broad);
+    let beds = 18.0;
+    let step = floor(vaults / beds) + smoothstep(0.75, 1.0, fract(vaults / beds));
+    return step * beds + 130.0 * pow(spikes, 4.0) * (0.4 + broad);
 }
 
 // The roof, in a direction. It takes no geometry: what holds it, the pillars,
@@ -1448,19 +1458,19 @@ fn under_the_roof(dir: vec3f, pixel: f32) -> vec3f {
     // To where the lowest of it can be, and on in steps.
     let eye_high = max(g.misc.x, 0.0);
     let whole = max(g.drifts[2].w - eye_high, 20.0);
-    var near = max(whole - 260.0, 5.0) / lift;
+    var near = max(whole - 380.0, 5.0) / lift;
     var far = whole / lift;
     if (near > 9000.0) { return haze; }
     var t = near;
-    for (var k = 0; k < 9; k++) {
-        t = mix(near, far, (f32(k) + 0.5) / 9.0);
+    for (var k = 0; k < 14; k++) {
+        t = mix(near, far, (f32(k) + 0.5) / 14.0);
         if (t * lift > whole - hangs(dir * t)) { break; }
     }
     // Of squares, like all else.
     let size = exp2(ceil(log2(max(t * pixel * 3.0, 0.5))));
     let at = floor((g.anchor.xyz + dir * t) / size) * size - g.anchor.xyz;
-    let low = clamp((whole - t * lift) / 260.0, 0.0, 1.0);
-    let hue = deep_hue(at * 0.12);
+    let low = clamp((whole - t * lift) / 380.0, 0.0, 1.0);
+    let hue = deep_hue(at * 0.05);
     let rough = ground_blotches(at, 0.0625) * 0.6 + ground_blotches(at, 0.25) * 0.4;
     // Lit from below, and so most where it hangs lowest.
     var color = (hue + vec3f(0.02)) * (0.03 + 0.30 * low * low) * (0.4 + 1.2 * rough);
@@ -1494,7 +1504,7 @@ fn below_ground(given: Ground, up: vec3f, to_eye: vec3f, distance: f32) -> vec4f
         color = cave_color(in, up, real, to_eye, distance, none, small, none);
         let pixel = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
         let dab = dab_at(in.still, up, real, 0.0, pixel);
-        let hue = deep_hue(dab.at * 0.12);
+        let hue = deep_hue(dab.at * 0.05);
         // Light from all round falls on what lies level.
         let level = smoothstep(0.55, 0.92, dot(real, up));
         color += vec3f(0.115, 0.10, 0.10) * hue * (0.9 + 1.6 * level);
@@ -1553,7 +1563,10 @@ fn cave_water(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
     let bed = vec3f(0.125, 0.108, 0.080) * (0.6 + 0.8 * ground_blotches(dab.at, 1.6));
     var color = around * mix(vec3f(0.010, 0.026, 0.034), bed, through);
     // It shines by itself where it is deep.
-    let pools = smoothstep(0.46, 0.72, ground_blotches(dab.at + wave * 3.0, 0.045));
+    // (Out on the sea below in long faint streaks, near its shores more.)
+    let sea = f32(g.drifts[2].w > 0.0);
+    let pools = smoothstep(0.46, 0.72, ground_blotches(dab.at + wave * 3.0, 0.045)) * (1.0 - sea)
+        + sea * (0.10 + 0.55 * smoothstep(0.50, 0.78, ground_blotches(dab.at + wave * 5.0, 0.0078125) * 0.7 + ground_blotches(dab.at + wave * 3.0, 0.0625) * 0.3)) * mix(1.0, 0.35, smoothstep(2.0, 30.0, in.river.x));
     let shine = (1.0 - through.g) * deep * (0.05 + 0.75 * pools) * (0.6 + 0.8 * ground_blotches(dab.at + wave * 2.0, 0.6));
     color += mix(hue, vec3f(0.02, 0.36, 0.46), 0.6) * shine;
     // The haze over it lies on it, and lamps glitter.
@@ -1579,7 +1592,9 @@ fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f3
     let young = clamp(in.mud * 2.0, 0.0, 1.0) * (1.0 - step(0.75, in.mud));
     let icy = step(0.75, in.mud);
     // (Taken for steep all round: no earth holds on to it.)
-    var rock = strata(vec3f(0.12, 0.10, 0.08), in.beds, in.rock.zw, in.still, plumb, 1.0, on_face, 0.0);
+    // (The beds are drawn where they stand out: here nearly ruled.)
+    let ruled = in.beds - (ground_blotches(in.still, 0.03125) - 0.5) * 6.0;
+    var rock = strata(vec3f(0.12, 0.10, 0.08), ruled, in.rock.zw, in.still, plumb, 1.0, on_face, 0.0);
     rock = mix(rock, vec3f(0.052, 0.046, 0.043), young * 0.85);
     // Damp in patches; and where it has run down, a skin of lime.
     let damp = ground_blotches(in.still, 0.25) * 0.6 + ground_blotches(in.still, 1.0) * 0.4;
