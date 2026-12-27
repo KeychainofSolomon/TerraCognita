@@ -315,6 +315,26 @@ fn ground_blotches(rel: vec3f, per_metre: f32) -> f32 {
     return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
 }
 
+// The same, drawn out: so many to the metre along each axis of the world.
+fn long_blotches(rel: vec3f, per_metre: vec3f) -> f32 {
+    let p = (g.anchor.xyz + rel) * per_metre;
+    let period = 1024.0 * per_metre;
+    let q = p - floor(p / period) * period;
+    let i = floor(q);
+    let f = q - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    // The eight corners, written out: this is asked for so often that a
+    // loop here keeps the compiler of Direct3D busy for hours (see CHANGELOG).
+    let a = (vec3f(vec3i(i * 2.0)) + 1.0) * 0.5;
+    let next = i + 1.0;
+    let b = (vec3f(vec3i((next - floor(next / period) * period) * 2.0)) + 1.0) * 0.5;
+    let x00 = mix(random3(a).x, random3(vec3f(b.x, a.yz)).x, u.x);
+    let x10 = mix(random3(vec3f(a.x, b.y, a.z)).x, random3(vec3f(b.xy, a.z)).x, u.x);
+    let x01 = mix(random3(vec3f(a.xy, b.z)).x, random3(vec3f(b.x, a.y, b.z)).x, u.x);
+    let x11 = mix(random3(vec3f(a.x, b.yz)).x, random3(b).x, u.x);
+    return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
+}
+
 // How bright ground is where stones of about one size lie side by side; or
 // `under`, where none lies.
 fn one_stone(rel: vec3f, size: f32, few: f32, under: f32) -> f32 {

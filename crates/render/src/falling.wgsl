@@ -774,13 +774,37 @@ fn wet_ground(land: vec3f, rel: vec3f, still: vec3f, up: vec3f, flat: f32) -> ve
     return ashen(wet_only(land, rel, still, up, flat), rel, still, flat);
 }
 
+// Metres of the snow that lies, more or less, by the wind: long drifts that
+// lie along it with bare ground between, and more of it wherever something
+// takes the wind off the ground.
+//
+// The drifts may not swim when the wind turns or the eye moves. So they are
+// drawn along the three axes of the world, which stay where they are, and
+// the wind says only how much of each is seen.
+fn drifts(rel: vec3f, still: vec3f) -> f32 {
+    let way = g.breeze.xyz / max(g.breeze.w, 0.01);
+    var share = way * way;
+    share = share * share;
+    share /= share.x + share.y + share.z;
+    var laid = 0.0;
+    if (share.x > 0.04) { laid += share.x * long_blotches(still, vec3f(0.0625, 0.5, 0.5)); }
+    if (share.y > 0.04) { laid += share.y * long_blotches(still, vec3f(0.5, 0.0625, 0.5)); }
+    if (share.z > 0.04) { laid += share.z * long_blotches(still, vec3f(0.5, 0.5, 0.0625)); }
+    let shelter = clamp(1.0 - length(wind_at(rel)) / g.breeze.w, 0.0, 1.0);
+    return (laid - 0.5) * 2.2 - 0.42 + 0.8 * shelter;
+}
+
 fn wet_only(land: vec3f, rel: vec3f, still: vec3f, up: vec3f, flat: f32) -> vec3f {
     let lain = lies_at(up, falls_at(up));
     if (max(lain.x, lain.y) <= 0.0) { return land; }
     // Under trees it stays drier, and little snow comes down.
     let open = overhead(rel, 4);
     let wet = smoothstep(0.02, 0.30, lain.x) * mix(0.45, 1.0, open);
-    let lies = smoothstep(0.42, 0.62, lain.y * 0.95 + ground_blotches(still, 0.5) * 0.35) * step(0.001, lain.y) * mix(0.15, 1.0, open);
+    // The wind heaps it (`lingers::heaps`).
+    var drift = 0.0;
+    let heaped = smoothstep(4.0, 13.0, g.breeze.w);
+    if (heaped > 0.0 && lain.y > 0.0) { drift = drifts(rel, still) * heaped; }
+    let lies = smoothstep(0.42, 0.62, lain.y * 0.95 + ground_blotches(still, 0.5) * 0.35 + drift) * step(0.001, lain.y) * mix(0.15, 1.0, open);
     return mix(land * (1.0 - 0.42 * wet), vec3f(0.62, 0.66, 0.70), lies * (0.25 + 0.75 * flat) * 0.92);
 }
 

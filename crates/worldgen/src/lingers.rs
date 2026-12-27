@@ -198,6 +198,14 @@ pub const DRIES: [f64; 4] = [12.0, 10.0, 4.0, 0.6];
 /// The numbers of `melts_in`: hours to melt at one degree; hours that snow
 /// lies in frost. `MELTS` in falling.wgsl.
 pub const MELTS: [f64; 2] = [48.0, 960.0];
+/// How far wind heaps snow, from 0, as it fell, to 1: swept off what stands
+/// out and laid behind it. It lifts loose snow from some five metres a second
+/// on, and in a storm none lies as it fell. `heaps` in falling.wgsl.
+pub fn heaps(wind: f64) -> f64 {
+    let t = ((wind - 4.0) / 9.0).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Hours of hard rain that wet the ground through, and hours of hard snow
 /// that cover it. `SOAKS` in falling.wgsl.
 pub const SOAKS: [f64; 2] = [0.5, 3.0];

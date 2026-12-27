@@ -300,9 +300,11 @@ impl Chamber {
         let wild = if along < -0.74 * (0.80 * half).min(27.0) {
             own
         } else {
-            (rise - banks > 0.4 && far < 0.8 * half)
-                .then_some(own.min(cut))
-                .unwrap_or(-9.0)
+            if rise - banks > 0.4 && far < 0.8 * half {
+                own.min(cut)
+            } else {
+                -9.0
+            }
         };
         if cut >= wild {
             (cut, floor_cut, true)

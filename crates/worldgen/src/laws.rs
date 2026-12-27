@@ -214,7 +214,9 @@ pub fn report() -> Vec<Row> {
         "how fast they run",
         [
             Measured(river(80.0, whole), river(80.0, half)),
-            Owes("no wind ruffles a river"),
+            Except(
+                "wrinkled by it, more where it blows against the stream: drawn, and not measured here",
+            ),
             Measured(
                 crate::frost::on_water(-2.0, 0.3),
                 crate::frost::on_water(-20.0, 0.3),
@@ -320,7 +322,7 @@ pub fn report() -> Vec<Row> {
             Measured(stone(whole, 5.0), stone(half, 5.0)),
             Measured(stone(whole, 5.0), stone(whole, 60.0)),
             Measured(splits(12.0), splits(-3.0)),
-            Owes("a flood does not carry them off"),
+            Measured(erosion::carries(0.5, 0.004), erosion::carries(3.0, 0.004)),
         ],
     );
     let roof = |pull: Pull, wet: f64| crate::caves::widest_roof(40.0, 12.0, 0.6, wet, pull);
@@ -378,15 +380,17 @@ pub fn report() -> Vec<Row> {
 
     // ---- Fire.
     let lava = Matter::lava(50.0);
+    // (With what it glows away: some 190 kilowatts from each square metre.)
+    let cooled = |wind: f64, rain: f64| 190.0e3 + crate::flowing::taken(1400.0, wind, rain);
     let runs = |pull: Pull, heat: f64| pull.runs(1.0, 0.1, lava.density, lava.stiffness(heat));
     row(
         "Lava",
         "how fast it runs",
         [
             Measured(runs(whole, 1400.0), runs(half, 1400.0)),
-            Owes("wind does not cool it"),
+            Measured(cooled(0.0, 0.0), cooled(20.0, 0.0)),
             Measured(runs(whole, 1400.0), runs(whole, 1300.0)),
-            Owes("rain does not cool it (the sea does)"),
+            Measured(cooled(0.0, 0.0), cooled(0.0, 30.0)),
         ],
     );
     let ash = crate::lingers::aloft;
@@ -430,7 +434,7 @@ pub fn report() -> Vec<Row> {
         "how fast it falls; how soon it melts",
         [
             Measured(whole.falls(1.3), half.falls(1.3)),
-            Owes("wind does not heap it into drifts"),
+            Measured(crate::lingers::heaps(5.0), crate::lingers::heaps(15.0)),
             Measured(
                 crate::lingers::melts_in(1.0),
                 crate::lingers::melts_in(12.0),
@@ -603,7 +607,7 @@ mod tests {
         }
         println!("{} things owed:\n  {}", owed.len(), owed.join("\n  "));
         println!("and {rest} of the rest of physics");
-        assert!(owed.len() <= 20, "{} owed", owed.len());
+        assert!(owed.len() <= 15, "{} owed", owed.len());
         assert!(rest <= 256, "{rest} owed of the rest");
     }
 

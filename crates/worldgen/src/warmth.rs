@@ -510,6 +510,25 @@ impl<'a> Moment<'a> {
     }
 }
 
+/// How sunny a slope lies, from -1, turned from the sun of noon, to 1: `faces`
+/// is which way the ground looks. In the middle of the world it hardly
+/// matters, far from it much.
+pub fn sunny_side(up: DVec3, faces: DVec3) -> f64 {
+    let to_middle = (up * up.y - DVec3::Y) * up.y.signum();
+    if to_middle.length_squared() < 1.0e-6 {
+        return 0.0;
+    }
+    let leans = (faces - up).dot(to_middle.normalize());
+    (leans * 2.4 * up.y.abs()).clamp(-1.0, 1.0)
+}
+
+/// What a sunny slope does to warmth, in degrees, and to how wet the ground
+/// stays, as a part of the rain: so that dry hills are green on the side
+/// turned from the sun, and cold ones on the side turned to it.
+pub fn by_the_sun(sunny: f64) -> (f64, f64) {
+    (3.5 * sunny, -0.07 * sunny)
+}
+
 /// What the air feels like: colder in wind, warmer in damp and in the sun
 /// (Steadman, 1994).
 pub fn feels(air: f64, wind: f64, damp: f64, sun: f64) -> f64 {

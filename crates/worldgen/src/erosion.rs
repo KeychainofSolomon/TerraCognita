@@ -204,6 +204,19 @@ pub fn hungry(warmth: f64) -> f64 {
     ease(-4.0, 1.0, warmth) * libm::exp(-0.029 * (warmth.max(0.0) - 10.0))
 }
 
+/// Metres high of the greatest stone that running water still moves, where it
+/// is so deep and falls so many metres in each metre of its way.
+///
+/// The push of the water along its bed has to be about a twentieth of what a
+/// stone weighs under water for each metre of its breadth (Shields, 1936).
+/// The pull is in both and falls out: a river on the moon would move stones
+/// as large.
+pub fn carries(deep: f64, slope: f64) -> f64 {
+    const HEAVIER: f64 = 1.65;
+    const SHIELDS: f64 = 0.045;
+    (deep.max(0.0) * slope.max(0.0)) / (SHIELDS * HEAVIER)
+}
+
 /// How many times as fast rock goes that is so much harder (or, below nought,
 /// softer) than another. By this passages are wide or narrow, and by the same
 /// the beds in one wall stand out or lie back.

@@ -174,6 +174,11 @@ impl Running {
         let mut body = body;
         // Heights are counted from the sea.
         body.sea = Some(0.0);
+        // The air of the country, as it is on the whole: some two metres of
+        // rain a year where it is wettest.
+        let climate = crate::biome::climate(middle.as_vec3(), 0.0, planet.pull());
+        body.wind = 5.0;
+        body.rain = 0.25 * f64::from(climate.rain);
         let vent = body.cell(SIDE / 2, SIDE / 2);
         Self {
             of: of.clone(),

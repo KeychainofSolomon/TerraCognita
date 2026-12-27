@@ -985,6 +985,13 @@ impl Planet {
             {
                 continue;
             }
+            // Nor what a flood would have carried off: it reaches some two
+            // metres over the water of most days.
+            if water.is_some_and(|d| {
+                d.deep > -2.0 && crate::erosion::carries(d.deep + 2.0, d.slope) > w.high
+            }) {
+                continue;
+            }
             let own = self.beds(at, 12.0).at(here.value);
             let (kind, colour) = if built > 0.5 {
                 (Kind::Basalt, BASALT)

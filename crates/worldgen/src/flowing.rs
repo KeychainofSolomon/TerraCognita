@@ -53,6 +53,16 @@ const BURSTS: f64 = 2.5e5;
 /// surface this many times over while a skin would form: a river.
 const TORN_UP: f64 = 30.0;
 
+/// W/m²: what the wind takes from a surface so hot, in kelvin, and the rain
+/// that falls on it, in millimetres an hour. The faster the air goes over it
+/// the more (Jürges, 1924); rain is gone as steam before it lies.
+pub fn taken(hot: f64, wind: f64, rain: f64) -> f64 {
+    /// Joules to warm a kilogram of water and make steam of it.
+    const STEAMS: f64 = 2.6e6;
+    let air = if wind > 0.0 { 5.7 + 3.8 * wind } else { 0.0 };
+    air * (hot - AIR).max(0.0) + rain / 3600.0 * STEAMS
+}
+
 /// Metres: how thick the skin of still lava is after a time, in seconds.
 pub fn skin(seconds: f64) -> f64 {
     (ROOFS * seconds).sqrt()
@@ -202,6 +212,9 @@ pub struct Body {
     /// Metres: where the sea stands, if there is one. A liquid that sets
     /// does so at once where its top is under water.
     pub sea: Option<f64>,
+    /// Metres a second of the wind over it, and millimetres of rain an hour.
+    pub wind: f64,
+    pub rain: f64,
     moved: Vec<f64>,
     carried: Vec<f64>,
     /// The cells that the last step worked on: first and last column, first
@@ -239,6 +252,8 @@ impl Body {
             speed: vec![0.0; cells],
             roofed: true,
             sea: None,
+            wind: 0.0,
+            rain: 0.0,
             moved: vec![0.0; cells],
             carried: vec![0.0; cells],
             worked: None,
@@ -451,7 +466,9 @@ impl Body {
                 deep += roof;
                 self.roof[cell] = 0.0;
             }
-            let lost = bare * sets.glow * GLOWS * (hot.powi(4) - AIR.powi(4));
+            let lost = bare
+                * (sets.glow * GLOWS * (hot.powi(4) - AIR.powi(4))
+                    + taken(hot, self.wind, self.rain));
             let cooled = hot - seconds * lost / (self.matter.density * sets.holds * deep.max(0.05));
             let grown =
                 ((1.0 - bare) * ROOFS / (2.0 * self.roof[cell].max(0.005)) * seconds).min(deep);

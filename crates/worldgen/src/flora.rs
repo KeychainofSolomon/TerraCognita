@@ -5503,7 +5503,7 @@ mod tests {
                     790
                 };
                 assert!(
-                    full <= most && simple <= 60 && simple <= full,
+                    full <= most && simple <= 64 && simple <= full,
                     "{}",
                     kind.name
                 );

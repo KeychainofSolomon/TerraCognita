@@ -96,6 +96,8 @@ pub struct PlanetWorld {
     pub rain: f32,
     /// The weather asked for around the camera.
     pub asked: Asked,
+    /// Metres a second: the wind blown by hand, to see what it does.
+    pub blown: Option<f64>,
     /// The art direction for colour and light: one of `tc_render::LOOKS`.
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
@@ -673,6 +675,7 @@ impl PlanetWorld {
             clouds: 1.0,
             rain: 1.0,
             asked: Asked::default(),
+            blown: None,
             planet: planet.clone(),
             sun,
             heavens,
@@ -1606,6 +1609,9 @@ impl PlanetWorld {
             .weather
             .wind_at(up, &self.weather.storms(self.clock), 10.0, rough);
         let wind = (even * swing.cos() + up.cross(even) * swing.sin()) * swell;
+        if let Some(fast) = self.blown {
+            return even.try_normalize().unwrap_or(DVec3::Y.cross(up)) * fast;
+        }
         // A thunderstorm that was asked for brings its own wind.
         if self.asked == Asked::Thunderstorm && wind.length() < 13.0 {
             return wind.try_normalize().unwrap_or(DVec3::Y.cross(up)) * 13.0;

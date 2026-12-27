@@ -298,7 +298,16 @@ impl PatchData {
                     climate: {
                         let _t = crate::stopwatch::watch(crate::stopwatch::Part::Makeup);
                         crate::biome::makeup_beside_water(
-                            planet.makeup_in(towards, spacing, climate_at(i, j)),
+                            planet.makeup_in(towards, spacing, {
+                                let mut c = climate_at(i, j);
+                                if planet.has_plates() && own.height > 0.0 {
+                                    let sunny = crate::warmth::sunny_side(towards, own.normal);
+                                    let (warmer, wetter) = crate::warmth::by_the_sun(sunny);
+                                    c.warmth += warmer as f32;
+                                    c.rain = (c.rain + wetter as f32).clamp(0.0, 1.0);
+                                }
+                                c
+                            }),
                             own.river[0],
                         )
                     },

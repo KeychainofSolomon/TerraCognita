@@ -975,7 +975,14 @@ fn world_to_see(config: &config::Config) -> (tc_render::Gpu, planet::PlanetWorld
     world.look = RETRO[style].look;
     world.retro = Some(style);
     world.shading = config.shading();
-    world.asked = Asked::Clear;
+    world.asked = match std::env::var("TC_WEATHER").as_deref() {
+        Ok("snow") => Asked::Snow,
+        Ok("rain") => Asked::Rain,
+        Ok("storm") => Asked::Thunderstorm,
+        Ok("ash") => Asked::Ashfall,
+        _ => Asked::Clear,
+    };
+    world.blown = std::env::var("TC_WIND").ok().and_then(|w| w.parse().ok());
     (gpu, world)
 }
 

@@ -117,6 +117,9 @@ pub(crate) fn state(thing: &str, law: Law) -> State {
         (Law::Strength, "What falls from the sky") => {
             Measured(hole(15_000.0, 1000.0), hole(15_000.0, 7800.0))
         }
+        (Law::Motion, "Loose rocks") => {
+            Measured(erosion::carries(1.0, 0.002), erosion::carries(1.0, 0.02))
+        }
         (Law::Motion, "Rain and wet ground") => Measured(pull.falls(2.0), pull.falls(9.0)),
         (Law::Motion, "Cliffs and overhangs" | "Mountains and open land" | "Caves") => {
             Except("it stands still; what comes off it is under loose rocks")
@@ -145,8 +148,24 @@ pub(crate) fn state(thing: &str, law: Law) -> State {
             crate::lingers::dries_in(12.0, 1.0, 0.0),
             crate::lingers::dries_in(12.0, 1.0, 1.0),
         ),
-        (Law::Light, "Trees" | "Conifers" | "Bushes" | "Grass and herbs") => {
-            State::Owes("grows as well in shade as in the sun")
+        (
+            Law::Light,
+            "Trees"
+            | "Conifers"
+            | "Bushes"
+            | "Grass and herbs"
+            | "Ferns and fronds"
+            | "Creepers"
+            | "Palms"
+            | "Canes"
+            | "What hangs down cliffs",
+        ) => {
+            // On a slope turned from the sun and on one turned to it.
+            let grows = |sunny: f64| {
+                let (warmer, wetter) = crate::warmth::by_the_sun(sunny);
+                erosion::Here::under(0.24 + wetter, 9.0 + warmer).plants
+            };
+            Measured(grows(-1.0), grows(1.0))
         }
         (Law::Light, "Fungi") => {
             Except("shines only where there is little light: drawn, and not measured here")
