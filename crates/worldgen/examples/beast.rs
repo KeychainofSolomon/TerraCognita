@@ -4,7 +4,7 @@
 
 use glam::{Vec2, Vec3};
 use tc_worldgen::beast::{
-    Beast, FLIES, Flier, GREAT, Kind, LAUNCHED, Moment, Skin, TAKES, Wants, Wings,
+    Beast, Course, FLIES, Flier, GREAT, Kind, LAUNCHED, Moment, Skin, TAKES, Wants, Wings,
 };
 use tc_worldgen::gravity::Pull;
 
@@ -95,6 +95,7 @@ fn main() {
     // The eye follows it as someone would who films it: a little late.
     let mut eye = Vec3::new(0.3, 1.1, 0.0) * GREAT;
     let mut path = String::new();
+    let (mut soars, mut felt) = (false, 0.0);
     let leap = (TAKES * 25.0) as usize;
     for n in 0..leap + (long * 25.0) as usize {
         let (moment, on, follows) = if n < leap {
@@ -102,29 +103,39 @@ fn main() {
             (Moment::Launches(t), Vec3::ZERO, eye)
         } else {
             let t = (n - leap) as f64 / 25.0;
-            let circles = t > 27.0;
+            let [x, z] = flier.at;
+            // It sets out for a column of warm air, some way off and aside.
+            let warm = [260.0f64, 190.0];
+            let r = (x - warm[0]).hypot(z - warm[1]);
+            let rising = 3.2 * (-(r / 95.0).powi(2)).exp();
+            soars |= rising > 1.2;
             if n > leap {
                 flier.step(
                     1.0 / 25.0,
                     &Wants {
-                        // Up a little, a glide, and then in earnest.
-                        height: if t < 17.0 { 9.0 } else { 26.0 },
-                        rising: if circles { 1.8 } else { 0.0 },
-                        leans: if circles { 0.42 } else { 0.0 },
+                        height: 13.0,
+                        rising,
+                        course: match t {
+                            _ if soars => Course::Soars,
+                            t if t < 5.0 => Course::To(0.0),
+                            _ => Course::To((warm[1] - 35.0 - z).atan2(warm[0] - x)),
+                        },
                     },
                 );
             }
-            let gone = Vec3::new(
-                LAUNCHED.x * GREAT + flier.gone as f32,
-                flier.height as f32,
-                0.0,
-            );
+            felt = rising;
+            let [x, z] = flier.at.map(|v| v as f32);
+            let gone = Vec3::new(LAUNCHED.x * GREAT + x, flier.height as f32, z);
             (Moment::Flies(Wings::of(&flier)), gone - FLIES * GREAT, gone)
         };
         shown.beast = Kind::roc_at(crunched, pull, moment);
+        let round = glam::Quat::from_rotation_y(-flier.heads as f32);
+        let hinge = FLIES * GREAT;
         if n >= leap {
-            eye.x += (follows.x - eye.x) * 0.45;
-            eye.y += (follows.y - eye.y) * 0.05;
+            for c in &mut shown.beast.corners {
+                c.at = hinge + round * (c.at - hinge);
+            }
+            eye += (follows - eye) * Vec3::new(0.45, 0.05, 0.45);
         } else if n > leap * 7 / 10 {
             let part = (n - leap * 7 / 10) as f32 / (leap * 3 / 10) as f32;
             let to = Vec3::new(LAUNCHED.x * GREAT, start - 1.4, 0.0);
@@ -134,7 +145,18 @@ fn main() {
         shown.far = 40.0;
         shown.middle = eye - on;
         picture(&shown, true, &format!("{dir}/{n:04}.ppm"));
-        path += &format!("{} {} {} {}\n", eye.x, eye.y, flier.height, flier.effort);
+        path += &format!(
+            "{} {} {} {} {} {} {} {} {} {felt}\n",
+            eye.x,
+            eye.y,
+            eye.z,
+            flier.at[0],
+            flier.height,
+            flier.at[1],
+            flier.effort,
+            flier.heads,
+            flier.leans
+        );
     }
     std::fs::write(format!("{dir}/path.txt"), path).expect("the path can be written");
 }
@@ -177,7 +199,7 @@ fn picture(shown: &Shown, moves: bool, file: &str) {
         let scale = ((bw - 60.0) / size.x).min((bh - 50.0) / size.y);
         let middle = (low + high) * 0.5;
         let (scale, middle) = if moves {
-            (bw / 16.0, Vec3::ZERO)
+            (bw / 18.0, Vec3::ZERO)
         } else {
             (scale, middle)
         };

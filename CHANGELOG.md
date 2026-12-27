@@ -12,6 +12,7 @@ A point of reference for every version. **A change is written here before it is 
 - Reckoned, not claimed: `flight.rs`, tuned on Argentavis; a test holds that it soars, gets up by its arms and not by its legs, and is in balance on the ground and on the wing. See [docs/research/great-flyers.md](docs/research/great-flyers.md), also for what is disputed.
 - It soars: a few strokes after the leap, then long glides that are never still. "birds do not continuously flap, they get by gliding for long stretches".
 - **Flight is a system for all birds** (`flight.rs`, `flier.rs`, `wings.rs`): strokes of any strength that truly win height, chosen by need; the launch is a throw with weight in it. "this is an important mechanic which will be used by all avians".
+- Fliers turn by leaning, at the cost of height, and circle in rising air by feel.
 - Its coat: jackdaw black, a white ruff, the parrot's red beneath; and a brush of their own for large feathers.
 - The limit of owed things in the laws monitor went from 8 to 11.
 

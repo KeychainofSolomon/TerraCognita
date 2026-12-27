@@ -641,6 +641,14 @@ avians". So flight is a system and not a pose:
 - **A new bird** needs `Flight::of(mass, span, area, pull, air)` or a body, a
   `Flier`, and a pose from `Wings::of`. It is told what it wants (`Wants`): how
   high, and how far to lean; and what the air does there.
+- **It turns by leaning** (`Course`). What its wings carry then points aside as
+  well as up and takes it round, in the circle that speed and pull make of it:
+  the roc 71 m to its middle, a jackdaw 13 m, at the same lean. Less is left to
+  hold it, so a turn costs height, and it must fly faster for one.
+- **It soars** (`Course::Soars`) by feel: where the lift grows it leans less and
+  goes on, where it fades it leans more and comes back, as glider pilots do. In
+  a column of warm air 100 m to its edge it finds the middle and rises 100 m in
+  two minutes without a stroke; one that flies straight on sinks.
 - **The launch** is a throw: down on bent arms, a moment's stay, then the push,
   and it leaves the ground at the speed its muscle comes to. From there it
   only flies as a thrown thing does, until the first stroke, near the top,
@@ -650,7 +658,6 @@ avians". So flight is a system and not a pose:
 **Weak points.** Nothing of this is in the game yet. The feet of the roc do not
 walk. The hands hold still in a launch while the ground under them would give.
 The solid body on the wing is made as the standing one is, but only the
-standing one is tested for people running into it. A lean does not yet cost
-lift, and turns no circle of itself. The launch is drawn for Earth's pull: on
+standing one is tested for people running into it. The launch is drawn for Earth's pull: on
 other worlds its throw is a little off. Nobody has told a flier yet where the
 air rises; the winds and warm grounds of the world know.

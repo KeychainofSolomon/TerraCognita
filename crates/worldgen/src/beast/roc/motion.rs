@@ -492,7 +492,7 @@ mod tests {
     /// hard strokes and gentle ones, a circle, a gust.
     #[test]
     fn a_flight_is_one_movement() {
-        use super::super::super::{Flier, Kind, Wants};
+        use super::super::super::{Course, Flier, Kind, Wants};
         let pull = Pull::EARTH;
         let flight = Kind::RocAloft.grown(true, pull).flight(pull, 1.2);
         assert!((thrown(HANGS) - LAUNCHED).length() < 0.01);
@@ -510,7 +510,11 @@ mod tests {
                     &Wants {
                         height: 25.0,
                         rising: if n > 1800 { 1.5 } else { 0.0 },
-                        leans: if n > 1800 { 0.4 } else { 0.0 },
+                        course: if n > 1800 {
+                            Course::Soars
+                        } else {
+                            Course::To(0.6)
+                        },
                     },
                 );
                 let h = Held::at(Moment::Flies(Wings::of(&f)), side);

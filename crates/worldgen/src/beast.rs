@@ -39,7 +39,7 @@ mod upright;
 mod wings;
 
 pub use body::{Part, Rod, Stands};
-pub use flier::{Flier, Wants};
+pub use flier::{Course, Flier, Wants};
 pub use flight::Flight;
 pub use kinds::{Kind, built_for};
 pub use paint::{Paint, Skin};
