@@ -6,6 +6,7 @@ use super::{lot, smooth};
 use crate::gravity::Pull;
 use glam::{Vec2, Vec3};
 use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
 
 /// Something to hold on to: the upper edge of a course of stone that stands
 /// out from the side of a crag.
@@ -144,6 +145,33 @@ pub struct Yard {
     pub pull: Pull,
     /// The wind over open ground, in metres a second.
     pub wind: Vec2,
+    /// Open country has this in place of an edge.
+    pub land: Option<Arc<Relief>>,
+}
+
+/// Where one cannot go in open country: a square of points, and of each how
+/// bad it is there, from 0 to 1: water, and what is too steep.
+#[derive(Clone, Debug, Default)]
+pub struct Relief {
+    pub mid: Vec2,
+    pub cell: f32,
+    pub across: usize,
+    pub bad: Vec<f32>,
+}
+
+impl Relief {
+    /// Outside it nothing is known, and so nothing is in the way.
+    pub fn bad(&self, p: Vec2) -> f32 {
+        if self.bad.is_empty() {
+            return 0.0;
+        }
+        let q = (p - self.mid) / self.cell + 0.5 * (self.across - 1) as f32;
+        let q = q.round();
+        if q.min_element() < 0.0 || q.max_element() > (self.across - 1) as f32 {
+            return 0.0;
+        }
+        self.bad[q.y as usize * self.across + q.x as usize]
+    }
 }
 
 impl Yard {
@@ -246,6 +274,7 @@ mod tests {
             reach: 12.0,
             pull: Pull::EARTH,
             wind: Vec2::new(8.0, 0.0),
+            land: None,
         };
         for hour in [8.0, 12.0, 17.0] {
             let to = sun(hour);

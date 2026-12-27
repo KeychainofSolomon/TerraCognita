@@ -22,6 +22,7 @@
 use glam::{DMat3, DVec3};
 use std::f64::consts::PI;
 
+pub mod built;
 pub mod stand;
 
 /// How tall a person is taken to be, metres.
@@ -391,6 +392,9 @@ impl Table {
             stays,
         }
     }
+
+    /// How the lines crowd towards the rim, for who reads `data`.
+    pub const CLOSES: f64 = CLOSES;
 
     /// The angle of the table's line `i` inside the rim. The lines
     /// crowd toward the rim, where the copies pile up.

@@ -37,12 +37,13 @@ use super::frame::{BONES, Frame};
 use super::heft::{Body, Tuning, Works};
 use super::motion::{Bone, Rod};
 use super::nature::{Eyes, Lives, Sight};
-use super::yard::{Crag, Yard, daylight};
+use super::yard::{Crag, Relief, Yard, daylight};
 use super::{lot, smooth};
 use crate::gravity::Pull;
 use crate::sea::senses::{Contact, DOORS, Door, Object, Senses, Water, What};
 use glam::{Mat3, Quat, Vec2, Vec3};
 use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
 
 /// Someone who comes among them.
 #[derive(Clone, Copy, Debug)]
@@ -276,6 +277,8 @@ pub struct Mind {
     look: (f32, f32),
 }
 
+/// Nobody heeds what is further off than this, in metres.
+const FAR: f32 = 60.0;
 /// Seconds in which one act goes over into the next.
 const FADES: f32 = 0.32;
 /// Seconds to leave a perch, and to come to one.
@@ -1098,11 +1101,25 @@ impl Mind {
             .iter()
             .map(|c| (c.at.distance(p) - c.edge()).max(0.0))
             .fold(f32::MAX, f32::min);
+        // In open country: no water, nothing too steep, and not for ever
+        // further from what it takes for its home.
+        if let Some(land) = &around.yard.land {
+            good -= 6.0 * land.bad(p) + 0.06 * (p.distance(self.home) - 25.0).max(0.0);
+        }
         let hides = match n.lives {
             Lives::Predator => 0.35,
             _ => 0.5 * n.skittish,
         };
         good + hides * (-wall / 2.5).exp()
+    }
+
+    /// What it stays about: the middle of a yard, or in open country its
+    /// home.
+    fn middle(&self, around: &Around) -> Vec2 {
+        match around.yard.land {
+            Some(_) => self.home,
+            None => Vec2::ZERO,
+        }
     }
 
     /// The same all along a way.
@@ -1432,7 +1449,9 @@ impl Mind {
                     far > room + half || far > stood.0.distance(mid) + 0.01
                 })
             };
-            (at.length() < around.yard.reach || at.length() < from.length())
+            let shut = |l: &Relief| l.bad(at) > 0.95 && l.bad(from) <= 0.95;
+            !around.yard.land.as_deref().is_some_and(shut)
+                && (at.length() < around.yard.reach || at.length() < from.length())
                 && around.yard.crags.iter().all(|c| free(c.at, c.edge()))
                 && (around.others.iter())
                     .all(|(o, room, mass)| self.minds_not(*mass) || free(*o, *room))
@@ -1981,7 +2000,8 @@ impl Mind {
         if self.drowsy > 0.55 && own < 0.8 {
             return self.whole(Act::Sleep, now, place, 4);
         }
-        let anywhere = |p: Vec2| -0.2 * p.length();
+        let middle = self.middle(around);
+        let anywhere = |p: Vec2| -0.2 * p.distance(middle);
         let (act, far) = match own {
             o if o < 0.34 => return self.whole(Act::Feed, now, place, 2),
             o if o < 0.44 => return self.whole(Act::Scratch, now, place, 1),
@@ -2032,12 +2052,13 @@ impl Mind {
         {
             return off;
         }
+        let middle = self.middle(around);
         match own {
             o if o < 0.44 => self.whole(Act::Hammer, now, place, 1),
             o if o < 0.62 => self.stays(Act::Stand, now, place, 2.8),
             _ => self
                 .best(Act::Walk, now, place, around, (0.8, 2.4), |p| {
-                    -0.2 * p.length()
+                    -0.2 * p.distance(middle)
                 })
                 // No room for that: then through the air.
                 .or_else(|| self.descent(now, place, around))
@@ -2196,6 +2217,9 @@ impl Mind {
     /// Across to a crag, to where there are holds enough: by its own, out of
     /// the wind, and the further from what frightens it the better.
     fn crossing(&mut self, now: f32, place: &Place, around: &Around) -> Option<Errand> {
+        if around.yard.crags.is_empty() {
+            return None;
+        }
         let mut best: Option<(f32, Errand)> = None;
         for n in 0..70 {
             let own = |salt: u64| lot(self.many * 96 + n, self.seed ^ (salt << 8));
@@ -2238,8 +2262,10 @@ impl Mind {
         let mut best: Option<(f32, Errand)> = None;
         for n in 0..16 {
             let own = |salt: u64| lot(self.many * 16 + n, self.seed ^ (salt << 8));
-            let spot =
-                Vec2::from_angle(own(11) * TAU) * (around.yard.reach * 0.75 * own(12).sqrt());
+            let open = around.yard.land.is_some();
+            let reach = if open { 26.0 } else { around.yard.reach };
+            let off = Vec2::from_angle(own(11) * TAU) * (reach * 0.75 * own(12).sqrt());
+            let spot = if open { self.home + off } else { off };
             let room = 1.9;
             let crowded = around
                 .others
@@ -2247,7 +2273,8 @@ impl Mind {
                 .any(|(o, r, _)| o.distance(spot) < r + room)
                 || (around.yard.crags.iter()).any(|c| c.at.distance(spot) < c.edge() + room);
             let d = spot - place.ground();
-            if crowded || d.length() < 3.0 {
+            let drowns = around.yard.land.as_ref().is_some_and(|l| l.bad(spot) > 0.6);
+            if crowded || drowns || d.length() < 3.0 {
                 continue;
             }
             let ahead = d.normalize();
@@ -2303,6 +2330,7 @@ impl Pen {
             reach: 17.0,
             pull: Pull::EARTH,
             wind: Vec2::new(2.4, 1.8),
+            land: None,
         };
         let frames: Vec<Frame> = Kind::ALL
             .iter()
@@ -2366,6 +2394,50 @@ impl Pen {
         }
     }
 
+    /// Open country with nobody in it yet.
+    pub fn open(pull: Pull, reach: f32) -> Self {
+        let frames: Vec<Frame> = Kind::ALL
+            .iter()
+            .map(|k| k.made(true).frame.expect("it has bones"))
+            .collect();
+        Self {
+            going: goings(&frames, pull),
+            pulled: pull,
+            yard: Yard {
+                crags: Vec::new(),
+                reach,
+                pull,
+                wind: Vec2::ZERO,
+                land: Some(Arc::new(Relief::default())),
+            },
+            minds: Vec::new(),
+            bodies: Vec::new(),
+            frames,
+            left: Vec::new(),
+            knocked: Felt::default(),
+            limp: Vec::new(),
+            tuning: Tuning::SET,
+        }
+    }
+
+    /// One more comes, who is the last of them then.
+    pub fn comes(&mut self, kind: Kind, seed: u64, at: Vec2, looks: f32, now: f32) {
+        let eyes = Eyes::of(&self.frames[kind as usize]);
+        let going = self.going[kind as usize];
+        let from = Place::on_ground(at, looks);
+        self.minds
+            .push(Mind::new(kind, eyes, going, seed, from, now));
+        self.bodies.push(Body::default());
+        self.limp.push(false);
+    }
+
+    /// One of them is gone, and the last takes its number.
+    pub fn goes(&mut self, k: usize) {
+        self.minds.swap_remove(k);
+        self.bodies.swap_remove(k);
+        self.limp.swap_remove(k);
+    }
+
     pub fn frame(&self, kind: Kind) -> &Frame {
         &self.frames[kind as usize]
     }
@@ -2418,7 +2490,7 @@ impl Pen {
             }
             let figures: Vec<Figure> = all
                 .iter()
-                .filter(|f| f.id != k + 1)
+                .filter(|f| f.id != k + 1 && f.at.distance_squared(all[k].at) < FAR * FAR)
                 .copied()
                 .chain(stranger)
                 .collect();
@@ -2428,6 +2500,7 @@ impl Pen {
                 .filter(|(n, _)| *n != k)
                 .map(|(_, m)| (m, m.comes_to().unwrap_or_else(|| m.place(now))))
                 .filter(|(_, place)| !place.on_wall())
+                .filter(|(_, place)| place.at.distance_squared(all[k].at) < FAR * FAR)
                 .flat_map(|(m, place)| {
                     let takes = m.kind.takes(&place);
                     takes.map(|(at, room)| (at, room, m.mass()))

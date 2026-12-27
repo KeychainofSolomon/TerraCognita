@@ -26,6 +26,8 @@ pub enum WorldData {
         weather: String,
         /// How firmly the ground below holds.
         ground: String,
+        /// The beasts near by; empty if there are none.
+        beasts: String,
         sky: Box<SkyData>,
     },
     Test {
@@ -116,6 +118,10 @@ pub struct Controls {
     pub moon_eclipse: bool,
     /// Bring a rock of the belt down near by.
     pub fall: bool,
+    /// Whether there are beasts.
+    pub beasts: bool,
+    /// Start over beside the gate.
+    pub gate_start: bool,
     /// Asked the way to the gate; asked again, be taken there.
     pub gate: bool,
     /// The way has been told since the watcher was last taken anywhere.
@@ -219,6 +225,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ref biome,
                     ref weather,
                     ref ground,
+                    ref beasts,
                     ref sky,
                 } => {
                     planet_controls(ui, c, seed);
@@ -258,6 +265,15 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     ui.label(weather);
                     if !ground.is_empty() {
                         ui.label(ground);
+                    }
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut c.beasts, "Beasts");
+                        if ui.button("Start by the wormhole").clicked() {
+                            c.gate_start = true;
+                        }
+                    });
+                    if !beasts.is_empty() {
+                        ui.label(beasts);
                     }
                     ui.horizontal(|ui| {
                         let name = tc_render::Asked::ALL

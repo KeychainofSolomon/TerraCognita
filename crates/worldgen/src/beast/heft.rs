@@ -742,6 +742,7 @@ mod tests {
             reach: 20.0,
             pull: Pull::EARTH,
             wind: Vec2::new(0.0, wind),
+            land: None,
         }
     }
 

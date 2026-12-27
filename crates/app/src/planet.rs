@@ -136,6 +136,14 @@ pub struct PlanetWorld {
     plan: Plan,
     /// Whether a lamp shines under water where it is dark.
     pub lamp: bool,
+    /// The beasts at large, once somebody has come near the ground.
+    pub wildlife: Option<crate::wildlife::Wildlife>,
+    /// Whether there are any.
+    pub beasts: bool,
+    /// This body's gate, and what is seen through it.
+    doorway: crate::gates::Doorway,
+    /// Where the eye was in the last picture, and when.
+    eye_was: Option<(DVec3, f64)>,
     /// What swims around a place, for as long as the eye stays near it.
     swimming: std::cell::RefCell<Option<Swimming>>,
     /// A new world has come and the drawing has not yet been told how warm
@@ -410,6 +418,7 @@ impl PlanetWorld {
     ) -> Self {
         let heavens = Heavens::new(sky, SUN_AT_START);
         let mut world = Self::build(gpu, format, planet, settings, heavens, sky_size, wind);
+        world.dress(gpu, Vec::new());
         world.find_places();
         world
     }
@@ -427,6 +436,8 @@ impl PlanetWorld {
         let (size, wind) = (home.sky_size, home.wind);
         let mut world = Self::build(gpu, format, planet, settings, heavens, size, wind);
         world.moon = Some(moon);
+        world.doorway = crate::gates::Doorway::on_moon(&world.planet, &home.planet);
+        world.dress(gpu, Vec::new());
         world.home_radius = home.planet.radius;
         world.squares = home.squares;
         world.exposure = home.exposure;
@@ -465,6 +476,7 @@ impl PlanetWorld {
         .over(under_the_weather(&planet));
         let sky = heavens.at(0.0);
         let sun = sky.sun;
+        let doorway = crate::gates::Doorway::on_world(&planet);
         Self {
             weather,
             clouds: 1.0,
@@ -520,6 +532,10 @@ impl PlanetWorld {
             slots: HashMap::new(),
             plan: Plan::default(),
             lamp: true,
+            wildlife: None,
+            beasts: true,
+            doorway,
+            eye_was: None,
             swimming: Default::default(),
             sea_warmth_due: false,
         }
@@ -837,6 +853,7 @@ impl PlanetWorld {
         self.planet = Planet::new(seed, old.radius, old.sea, old.gravity);
         self.waves = WaveField::new(seed, self.gravity);
         self.swimming.take();
+        self.wildlife = None;
         self.ash_kept.set(None);
         *self.steady_kept.borrow_mut() = None;
         self.past_kept.take();
@@ -864,6 +881,116 @@ impl PlanetWorld {
         self.lava(camera, now);
         self.drift_clouds(camera, now);
         self.update_with(gpu, camera, now, UPLOADS_PER_FRAME);
+    }
+
+    /// What the beasts are to be asked for, seen from there.
+    pub fn asks_beasts(&self, eye: WorldPos, forward: DVec3, now: f64) -> crate::wildlife::Asked {
+        let up = eye.0.normalize();
+        let going = match self.eye_was {
+            Some((was, then)) if now > then => (eye.0 - was) / (now - then),
+            _ => DVec3::ZERO,
+        };
+        crate::wildlife::Asked {
+            at: now,
+            hour: self.local_time(eye) as f32,
+            eye: eye.0,
+            forward,
+            high: self.place(eye).height,
+            going,
+            wind: self.breeze(up),
+            season: self.heavens.season_warmth(DVec3::Y, self.clock),
+        }
+    }
+
+    /// The beasts of this moment: takes over those that are ready and asks
+    /// for the next. Call once per frame; `now` is a clock in seconds.
+    pub fn beasts(&mut self, gpu: &Gpu, eye: WorldPos, forward: DVec3, now: f64) {
+        let asked = self.asks_beasts(eye, forward, now);
+        self.eye_was = Some((eye.0, now));
+        let near = asked.high < crate::wildlife::TOO_HIGH;
+        if self.moon.is_some() || !self.beasts || !near {
+            self.show(Default::default(), eye);
+            return;
+        }
+        let wildlife = self
+            .wildlife
+            .get_or_insert_with(|| crate::wildlife::Wildlife::new(&self.planet));
+        let (skins, new) = wildlife.turn(asked);
+        let herd = std::mem::take(&mut wildlife.last.herd);
+        let born = wildlife.last.known > 0;
+        if let Some(skins) = skins {
+            self.dress(gpu, skins);
+        }
+        if new || !born {
+            self.show(herd, eye);
+        } else {
+            self.look_through(eye);
+        }
+    }
+
+    /// Tells the renderer what the gate's arch and these beasts look like.
+    pub fn dress(&mut self, gpu: &Gpu, beasts: Vec<tc_render::Kind>) {
+        let mut all = vec![self.doorway.arch(self.planet.seed)];
+        all.extend(beasts);
+        self.renderer.set_beasts(gpu, &all);
+    }
+
+    /// Puts these beasts into the picture, and the gate where it stands.
+    pub fn show(&mut self, mut herd: tc_render::Herd, eye: WorldPos) {
+        if herd.bodies.is_empty() {
+            herd.from = eye.0;
+        }
+        if let Some(arch) = self.doorway.placed(herd.from, self.planet.radius) {
+            herd.many.push((crate::gates::ARCH, vec![arch]));
+        }
+        self.renderer.set_herd(herd);
+        self.look_through(eye);
+    }
+
+    /// The mouth of the gate as it is seen from there.
+    fn look_through(&mut self, eye: WorldPos) {
+        let mouth = (self.doorway).mouth(&self.planet, &self.heavens, self.clock, eye.0);
+        self.renderer.set_mouth(mouth);
+    }
+
+    /// To beasts of that kind, or of any: a camera twelve metres off, on foot.
+    pub fn beast_watch(
+        &self,
+        pos: WorldPos,
+        kind: Option<tc_worldgen::beast::acts::Kind>,
+    ) -> Option<(Camera, String)> {
+        let near = pos.0.normalize();
+        let (up, kind) = crate::wildlife::found(&self.planet, near, kind)?;
+        let camera = self.stand_before(&Some(up), 12.0)?;
+        Some((
+            camera,
+            format!("{}s live here", crate::wildlife::name(kind)),
+        ))
+    }
+
+    /// So many metres south of a place on the ground, looking at it.
+    pub fn stand_before(&self, place: &Option<DVec3>, metres: f64) -> Option<Camera> {
+        let up = (*place)?;
+        let frame = LocalFrame::on_sphere(up, self.planet.radius);
+        let stand = (up - frame.north * (metres / self.planet.radius)).normalize();
+        let frame = LocalFrame::on_sphere(stand, self.planet.radius);
+        let eye = self.true_height(stand) + EYE_HEIGHT;
+        let down = (eye - self.true_height(up) - 0.6)
+            .atan2(metres)
+            .to_degrees();
+        let at = frame.at(0.0, 0.0, eye);
+        Some(Camera::new(&frame, at, 0.0, -down, 4.0))
+    }
+
+    /// How many beasts there are, what they cost, and how the nearest is.
+    pub fn beasts_note(&self) -> String {
+        match &self.wildlife {
+            Some(w) if self.beasts && w.last.known > 0 => format!(
+                "{} beasts about, {} known. {}",
+                w.last.alive, w.last.known, w.last.note
+            ),
+            _ => String::new(),
+        }
     }
 
     /// Lets the clouds go with the wind for the time since the last frame.
@@ -980,11 +1107,10 @@ impl PlanetWorld {
     }
 
     /// The way to this body's gate from where the watcher stands; and,
-    /// if `go` is set, the watcher set down twelve metres short of it,
+    /// if `go` is set, the watcher set down some metres short of it,
     /// looking along the line through it. Every world and every moon
     /// that can be stood on has one gate; the world's and the moon's
-    /// lead to each other. Nothing of the mouth is drawn yet: the level
-    /// round floor in the ground marks the place.
+    /// lead to each other. Going through is not built yet.
     pub fn gate_watch(&self, pos: WorldPos, go: bool) -> (Option<Camera>, String) {
         let site = *self.planet.gate();
         let (far, bearing) = site.from(pos.0.normalize(), self.planet.radius);
@@ -1022,7 +1148,7 @@ impl PlanetWorld {
         // The line through runs north; stand to the south, looking north.
         let camera = Camera::new(
             &frame,
-            frame.at(0.0, -12.0, site.floor + EYE_HEIGHT),
+            frame.at(0.0, -8.5, site.floor + EYE_HEIGHT),
             0.0,
             0.0,
             5.0,
@@ -1030,10 +1156,8 @@ impl PlanetWorld {
         (
             Some(camera),
             format!(
-                "The gate's floor: level ground {:.0} m across. The mouth, {:.1} m wide, would hang {:.1} m above its middle; it is not drawn yet. It leads to {leads}",
-                tc_worldgen::gate::stand::FLOOR * 2.0,
-                site.gate.mouth * 2.0,
-                site.middle()
+                "The gate. Its mouth is {:.1} m wide and shows the far place; nobody can go through yet. It leads to {leads}",
+                site.gate.mouth * 2.0
             ),
         )
     }

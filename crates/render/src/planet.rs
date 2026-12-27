@@ -722,6 +722,9 @@ pub struct PlanetRenderer {
     mist: crate::mist::Mist,
     /// The world under the sea.
     sea: crate::sea::Sea,
+    /// Those that live near by.
+    beasts: Option<crate::beasts::Beasts>,
+    mouth: crate::gate::Mouth,
 }
 
 fn plant_places(
@@ -848,6 +851,8 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
         include_str!("mood.wgsl"),
         include_str!("shade.wgsl"),
         include_str!("mist.wgsl"),
+        include_str!("beasts.wgsl"),
+        include_str!("gate.wgsl"),
     ]
     .join("\n");
     let checks = wgpu::ShaderRuntimeChecks {
@@ -968,6 +973,67 @@ impl PlanetRenderer {
         let (layout, plants) = &self.layouts;
         let module = shader_module(gpu, &self.ground, way);
         self.pipelines = Pipelines::new(gpu, layout, plants, &module);
+        self.dress_beasts(gpu, &module);
+    }
+
+    /// Who may be drawn from now on; and by `set_herd` where they are.
+    pub fn set_beasts(&mut self, gpu: &Gpu, kinds: &[crate::Kind]) {
+        self.beasts = Some(crate::beasts::Beasts::new(gpu, kinds));
+        let module = shader_module(gpu, &self.ground, Way::usual_on(gpu.info.backend));
+        self.dress_beasts(gpu, &module);
+    }
+
+    pub fn set_herd(&mut self, herd: crate::Herd) {
+        if let Some(beasts) = &mut self.beasts {
+            beasts.herd = herd;
+        }
+    }
+
+    /// Corners of beasts in the last picture.
+    pub fn beasts_drawn(&self) -> u32 {
+        self.beasts.as_ref().map_or(0, |b| b.count())
+    }
+
+    /// The mouth of a gate, if one is near enough to be seen.
+    pub fn set_mouth(&mut self, view: Option<crate::MouthView>) {
+        self.mouth.view = view;
+    }
+
+    fn dress_beasts(&mut self, gpu: &Gpu, module: &wgpu::ShaderModule) {
+        let layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("mouth of a gate"),
+                bind_group_layouts: &[
+                    Some(&self.globals.bind_layout),
+                    Some(&self.weather.layout),
+                    Some(&self.mouth.layout),
+                    Some(&self.shade.layout),
+                ],
+                immediate_size: 0,
+            });
+        self.mouth.set_pipe(gpu, &layout, module);
+        if let Some(beasts) = &mut self.beasts {
+            let loose = gpu
+                .device
+                .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some("shadows of beasts"),
+                    bind_group_layouts: &[
+                        Some(&self.globals.bind_layout),
+                        Some(&self.shade.map_layout),
+                    ],
+                    immediate_size: 0,
+                });
+            beasts.set_shade(gpu, &loose, module);
+            beasts.set_pipe(
+                gpu,
+                &self.layouts.1,
+                module,
+                &self.plant_places_layout,
+                &self.plant_places,
+                (&self.plant_leaves.leaves, &self.plant_leaves.leaves_look),
+            );
+        }
     }
 
     /// `triangles` lists the corners of every triangle; all patches share it.
@@ -1232,6 +1298,8 @@ impl PlanetRenderer {
             rock_shadows,
             mist,
             sea,
+            beasts: None,
+            mouth: crate::gate::Mouth::new(gpu),
             plant_corners: fixed(
                 "plant corners",
                 bytemuck::cast_slice(&shapes.corners),
@@ -1733,6 +1801,10 @@ impl PlanetRenderer {
         if !places.is_empty() {
             gpu.queue.write_buffer(&self.plant_places, 0, &places);
         }
+        if let Some(beasts) = &mut self.beasts {
+            beasts.prepare(gpu, view);
+        }
+        self.mouth.prepare(gpu, view.pos);
         self.plants_drawn = 0;
         self.plant_calls = 0;
 
@@ -1754,7 +1826,9 @@ impl PlanetRenderer {
             lamp,
             shading,
             // Rock with an inside is drawn on the plants' maps too.
-            !planted.is_empty() || everything.iter().any(|(p, _)| p.loose.is_some()),
+            !planted.is_empty()
+                || everything.iter().any(|(p, _)| p.loose.is_some())
+                || self.beasts.as_ref().is_some_and(|b| b.count() > 0),
             ground,
         );
         let mut started = false;
@@ -1808,6 +1882,9 @@ impl PlanetRenderer {
                         pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
                         pass.draw_indexed(0..corners, 0, i..i + 1);
                     }
+                }
+                if let Some(beasts) = self.beasts.as_ref().filter(|_| map < 2) {
+                    beasts.draw_shade(&mut pass);
                 }
                 pass.set_pipeline(&self.plant_shadows);
                 pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
@@ -1910,6 +1987,13 @@ impl PlanetRenderer {
                         }
                     }
                 }
+            }
+            if let Some(beasts) = self.beasts.as_ref().filter(|_| dry) {
+                beasts.draw(&mut pass);
+            }
+            if dry {
+                self.mouth.draw(&mut pass);
+                pass.set_bind_group(2, &self.plant_places_bind, &[0]);
             }
             // Under water there is no sky, and nothing falls.
             if dry {

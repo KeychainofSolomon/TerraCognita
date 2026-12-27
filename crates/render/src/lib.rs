@@ -1,7 +1,9 @@
 //! Everything that talks to the graphics card.
 
 mod airs;
+mod beasts;
 mod develop;
+mod gate;
 mod gpu;
 mod look;
 mod mesh;
@@ -18,6 +20,7 @@ mod weather;
 
 pub use develop::Exposure;
 pub use egui_wgpu::ScreenDescriptor;
+pub use gate::{LINES as GATE_LINES, MouthView};
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{
@@ -32,6 +35,7 @@ pub use target::{DEPTH_FORMAT, NEAR_PLANE, SceneTarget, projection};
 pub use wgpu;
 
 pub use airs::AirsData;
+pub use beasts::{Herd, Kind, Placed, SIDE as BEAST_SIDE};
 pub use look::{LOOKS, Look, Mood, RETRO, RetroStyle};
 pub use ways::{GroundText, WAYS, Way};
 pub use weather::{

@@ -6,7 +6,9 @@ use tc_render::BackendChoice;
 use terracognita::config::Config;
 use terracognita::scene::TestScene;
 use terracognita::window::{self, Mode};
-use terracognita::{benchmark, headless, lava_bench, lava_test, planet, platform, speed_test};
+use terracognita::{
+    areas_bench, benchmark, headless, lava_bench, lava_test, planet, platform, speed_test,
+};
 
 const LOG_FILE: &str = "terracognita.log";
 const USAGE: &str = "\
@@ -22,6 +24,9 @@ TerraCognita
   --gate                     write how sight bends at a gate between two places, as gate.txt,
                              with where this world's gates stand, two pictures
                              and the stand-in frame as a shape
+  --areas-benchmark          stand in every sort of place, in caves, under the sea, on the
+                             moon, among the beasts, and save what each costs;
+                             with --only, some of them
   --lava-test                measure what lava costs on this machine's processor
   --lava-benchmark           measure what lava costs to draw, step and stand on, and save the result
   --screenshots <folder>     save pictures without opening a window
@@ -48,6 +53,7 @@ enum Action {
     Gate,
     LavaTest,
     LavaBenchmark,
+    AreasBenchmark,
     SelfTest,
     Screenshots(PathBuf),
     LightStudy(PathBuf),
@@ -85,6 +91,7 @@ fn arguments() -> Result<Arguments, String> {
             "--gate" => parsed.action = Action::Gate,
             "--lava-test" => parsed.action = Action::LavaTest,
             "--lava-benchmark" => parsed.action = Action::LavaBenchmark,
+            "--areas-benchmark" => parsed.action = Action::AreasBenchmark,
             "--self-test" => parsed.action = Action::SelfTest,
             "--benchmark-run" => parsed.action = Action::BenchmarkRun(value()?),
             "--trial" => parsed.action = Action::Trial(value()?),
@@ -427,6 +434,30 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             text += &lava_test::report();
             tracing::info!("\n{text}");
             std::fs::write(folder.join("lava-benchmark.txt"), text).map_err(|e| e.to_string())
+        }
+        Action::AreasBenchmark => {
+            let path = folder.join("areas-benchmark.txt");
+            let mut text = format!(
+                "TerraCognita {}: every sort of place\n\n",
+                env!("CARGO_PKG_VERSION")
+            );
+            match headless::open(choice, args.backend.is_some()) {
+                Ok(gpu) => {
+                    let card = gpu.adapter.get_info();
+                    text += &format!("{}, {:?}\n\n", card.name, card.backend);
+                    // Saved as it grows, so that a part that fails takes none
+                    // of what was measured before it.
+                    areas_bench::report(&gpu, &config, &args.only, |part| {
+                        text += part;
+                        let _ = std::fs::write(&path, &text);
+                    });
+                }
+                Err(why) => text += &format!("  Nothing could be drawn: {why}\n"),
+            }
+            text += "\n";
+            text += &areas_bench::alone(&config);
+            tracing::info!("\n{text}");
+            std::fs::write(&path, text).map_err(|e| e.to_string())
         }
         Action::BenchmarkRun(name) => {
             let out = folder.join(format!("benchmark-{name}.tmp"));

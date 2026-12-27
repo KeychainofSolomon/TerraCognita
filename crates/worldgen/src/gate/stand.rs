@@ -11,7 +11,7 @@
 //! The frame here is a stand-in: a plain stone archway that holds
 //! the mouth, to be replaced by the real thing.
 
-use super::{Gate, PERSON};
+use super::Gate;
 use crate::field::Field;
 use crate::rubble::body::dice;
 use crate::seed::{Subsystem, derive};
@@ -20,6 +20,8 @@ use std::f64::consts::TAU;
 
 /// Radius of the level floor a gate stands on, metres.
 pub const FLOOR: f64 = 9.0;
+/// Metres from the gate's middle within which nothing grows.
+pub const CLEAR: f64 = 10.0;
 /// Beyond the floor the ground eases back to its own shape over this
 /// many metres.
 pub const EASES: f64 = 14.0;
@@ -34,12 +36,14 @@ const GENTLE: f64 = 2.0;
 /// How many places are tried.
 const TRIES: u64 = 3_000;
 
-/// A gate's mouth as it stands: as wide as the rule allows.
-const MOUTH: f64 = PERSON;
+/// Half as wide as a gate's mouth is as it stands: one walks in with a hand's
+/// breadth over the head. The arch round it is two and a half times as wide,
+/// so that no light bends outside it.
+const MOUTH: f64 = 0.96;
 /// A short tunnel: the mouth is a window on the other place.
 const THROAT: f64 = 0.5;
 /// How far out the bending reaches.
-const BENDS: f64 = 0.25;
+pub(super) const BENDS: f64 = 0.12;
 
 /// The place of a gate on one body.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -410,6 +414,7 @@ impl Frame {
 
 #[cfg(test)]
 mod tests {
+    use super::super::PERSON;
     use super::*;
 
     /// A made-up ball: rolling ground, a third of it under the sea.

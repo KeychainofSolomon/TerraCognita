@@ -490,6 +490,7 @@ mod tests {
                 reach: 12.0,
                 pull: Pull::EARTH,
                 wind: Vec2::ZERO,
+                land: None,
             };
             for side in 0..Crag::SIDES {
                 let bare = !yard.crags[0].ledges.iter().any(|l| l.side == side);

@@ -7,6 +7,7 @@ use std::path::Path;
 use tc_render::{BackendChoice, Gpu, OffscreenTarget, Precision, Renderer, SceneTarget, View};
 use tc_streaming::Settings;
 use tc_worldgen::Planet;
+use tc_worldgen::beast::acts::Kind as Beast;
 
 pub fn open(choice: BackendChoice, strict: bool) -> Result<Gpu, String> {
     Gpu::open::<std::sync::Arc<winit::window::Window>>(choice, strict, None).map(|(g, _)| g)
@@ -286,6 +287,34 @@ pub fn light_study(
             None => tracing::warn!("no {kind} found"),
         }
     }
+    // Beasts, each kind where it lives, and the gate.
+    let mut life = None;
+    for (name, kind) in [
+        ("beast-leopard", Beast::BurrowLeopard),
+        ("beast-croc", Beast::CrocLeaper),
+        ("beast-cragwing", Beast::Cragwing),
+        ("beast-rollback", Beast::Rollback),
+        ("beast-condor", Beast::Condor),
+        ("beast-boghorse", Beast::BogHorse),
+        ("beast-silverleap", Beast::Silverleap),
+    ] {
+        if !wanted(name) && !only.contains(name) {
+            continue;
+        }
+        let near = world.viewpoints[4].camera.pos;
+        match world.beast_watch(near, Some(kind)) {
+            Some((camera, _)) => places.push((name, camera)),
+            None => tracing::warn!("no {name} found"),
+        }
+        if life.is_none() {
+            let (new, skins) = crate::wildlife::Life::new(&world.planet);
+            world.dress(gpu, skins);
+            life = Some(new);
+        }
+    }
+    if let (Some(camera), _) = world.gate_watch(world.viewpoints[4].camera.pos, true) {
+        places.push(("gate", camera));
+    }
     places.push(("slope", world.slope()));
     for (name, camera) in places {
         let up = camera.pos.0.normalize();
@@ -305,7 +334,36 @@ pub fn light_study(
                 camera =
                     crate::camera::Camera::new(&frame, camera.pos, yaw.to_degrees(), pitch, 5.0);
             }
-            let view = camera.view(up, config.camera.field_of_view);
+            let mut view = camera.view(up, config.camera.field_of_view);
+            // They live for some seconds before the picture is taken, and the
+            // watcher then steps up to the nearest and looks at it.
+            let mut herd = tc_render::Herd::default();
+            if let Some(life) = life.as_mut().filter(|_| name.starts_with("beast")) {
+                *life = crate::wildlife::Life::new(&world.planet).0;
+                for n in 0..150 {
+                    let at = f64::from(n) / 15.0;
+                    let mut asked = world.asks_beasts(view.pos, view.forward, at);
+                    asked.going = glam::DVec3::ZERO;
+                    let told = life.tells(&asked);
+                    if n == 149 {
+                        let many = told.herd.bodies.len();
+                        tracing::info!("{} alive, {many} to be seen. {}", told.alive, told.note);
+                    }
+                    herd = told.herd;
+                }
+                if let Some(seen) = world.stand_before(&life.nearest(up), 7.0) {
+                    view = seen.view(seen.pos.0.normalize(), config.camera.field_of_view);
+                    let mut asked = world.asks_beasts(view.pos, view.forward, 10.0);
+                    asked.going = glam::DVec3::ZERO;
+                    herd = life.tells(&asked).herd;
+                }
+            }
+            world.show(herd, view.pos);
+            if name == "gate" {
+                // Its far side is looked for on a thread of its own.
+                std::thread::sleep(std::time::Duration::from_secs(8));
+                world.show(Default::default(), view.pos);
+            }
             let pixels = draw_planet(gpu, &mut world, &view, (1600, 900))?;
             save_png(&folder.join(format!("{label}.png")), (1600, 900), &pixels)?;
             tracing::info!("saved {label}, {:.1} s", start.elapsed().as_secs_f32());

@@ -72,6 +72,7 @@ fn slab(goings: &[Going]) -> Yard {
         reach: 20.0,
         pull: Pull::EARTH,
         wind: Vec2::ZERO,
+        land: None,
     };
     let holds = |y: &Yard| {
         let climbs = |g: &&Going| g.holds != Holds::Pads;

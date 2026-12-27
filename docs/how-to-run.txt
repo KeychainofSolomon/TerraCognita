@@ -69,6 +69,14 @@ THE SEA
   coastal plains; -100 bares the shallow shelves around the continents.
   Shores, beaches and what grows where follow by themselves.
 
+BEASTS AND THE WORMHOLE
+  Beasts live on the land, each kind where the warmth, the rain and the
+  steepness suit it. One that is ill at ease for five minutes moves on. The
+  panel tells how the nearest one feels. The box "Beasts" lets them go.
+
+  "Start by the wormhole" in the panel sets you down before this world's gate.
+  Its mouth shows the moon. Nobody can go through yet.
+
 OTHER WORLDS
   Type a number or a word in the Seed box and press Enter, or choose
   Random world. The same seed always gives the same planet.
@@ -80,6 +88,10 @@ FILES CREATED NEXT TO THE PROGRAM
   lava-benchmark.txt        after running "Lava benchmark.bat", which measures
                             what lava costs to draw and to reckon on this
                             machine (some minutes)
+  areas-benchmark.txt       after running "Areas benchmark.bat", which stands in
+                            every sort of place (woods, caves, under the sea,
+                            by the wormhole, on the moon, among the beasts) and
+                            measures what each costs (some minutes)
 
 The ground's pattern is made of squares. How many fit into the height of the
 picture is set by "squares" under [ground] in terracognita.toml: fewer gives

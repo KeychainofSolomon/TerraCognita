@@ -478,7 +478,9 @@ impl State {
                 sun_eclipse: false,
                 moon_eclipse: false,
                 fall: false,
+                beasts: true,
                 gate: false,
+                gate_start: false,
                 gate_told: false,
                 telescope: false,
                 asked: Default::default(),
@@ -837,6 +839,14 @@ impl State {
                 self.camera.pos,
                 self.started.elapsed().as_secs_f64(),
             );
+            self.planet.beasts = self.controls.beasts;
+            let forward = self.camera.forward(self.place().up);
+            self.planet.beasts(
+                &self.gpu,
+                self.camera.pos,
+                forward,
+                self.started.elapsed().as_secs_f64(),
+            );
         }
         if self.world == WorldKind::Planet
             && let Some(away) = &mut self.away
@@ -1134,6 +1144,13 @@ impl State {
             }
             self.controls.note = note;
         }
+        if std::mem::take(&mut self.controls.gate_start)
+            && let (Some(camera), note) = self.planet.gate_watch(self.camera.pos, true)
+        {
+            self.controls.walking = true;
+            self.controls.note = note;
+            self.camera = camera;
+        }
         // Arrive twenty minutes of the world's time before the darkest moment.
         const BEFORE: f64 = 1200.0;
         let heavens = &self.planet.heavens;
@@ -1232,6 +1249,7 @@ impl State {
                     biome: self.planet.biome(self.camera.pos),
                     weather: self.planet.weather_note(self.camera.pos),
                     ground: self.planet.ground_note(self.camera.pos),
+                    beasts: self.planet.beasts_note(),
                     sky: {
                         let p = &self.planet;
                         let up = self.camera.pos.0.normalize();

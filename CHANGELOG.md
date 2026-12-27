@@ -2,6 +2,42 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The beasts are let out, and a gate one can see (27 December 2026, line of the oceans)
+
+**Asked by the owner:** "send everything we've done so far to main. release
+the beasts into the world. determine the temperatures they enjoy, and the
+conditions. allow free travel for them, but instincts which nudge them away";
+"make sure to have the bench cover all major areas that havent received a
+bench yet"; "have a button for an optional start location by a wormhole".
+
+- **Beasts.** Seven kinds live on the land where the climate suits them. One
+  that is ill at ease for five minutes looks for a better place and moves its
+  home there. What each likes, where that comes from and how it works:
+  `docs/research/beasts-at-large.md`. They run on a thread of their own, and
+  the drawing never waits for them. A box in the panel turns them off.
+- **A gate that is drawn.** The Builders' arch stands on the gate's floor on
+  the world and on the moon, written on in their own signs, and the mouth in
+  it shows the far place, bent as `gate.rs` reckons it. The mouth is now
+  1.92 m across and not 3.6, and the arch two and a half times as wide, so
+  that all the bent light lies within it (the owner: "make sure the lensing
+  doesn't escape the gate"; "the gate should be larger").
+  What is seen through it is a made view with the true sun and the true place
+  of the world in the moon's sky, not the real land there. The ring of bent
+  near light round the mouth is not drawn. Nobody can go through yet.
+- **"Start by the wormhole"** in the panel sets the watcher down before it.
+- **`--areas-benchmark`** ("Areas benchmark.bat") stands in every sort of
+  place no benchmark covered: the viewpoints, woods, five sorts of caves, under
+  the sea, volcanoes, the gate, night, all that can fall from the sky, the moon;
+  then 10, 30 and 48 beasts; then what the program does without the card.
+- Also in this join: the lines' work on fish, beasts of the land and those of
+  caves (made, tested, and not in the world yet but for the seven), and the
+  study pages in `tools/pages`.
+
+**Touched in the files of other lines:** `render/src/planet.rs` (beasts and
+mouth drawn, their shadows), `app/src/planet.rs`, `window.rs`, `panel.rs`,
+`main.rs`, `headless.rs`, `gate.rs` and `gate/stand.rs` (the size of the
+mouth), `seed.rs` (`Beasts = 40`), `build.yml` (one line).
+
 ## 0.41.0: volcanism joined into main (26 December 2026)
 
 At the owner's word ("merge it into main right now", "together with this").

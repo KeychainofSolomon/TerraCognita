@@ -45,6 +45,8 @@ pub enum Subsystem {
     Rivers = 18,
     /// What the wind lays down and takes.
     Sands = 19,
+    /// Where beasts are born. (The numbers between are left to other lines.)
+    Beasts = 40,
 }
 
 /// The seed for one part of one world.

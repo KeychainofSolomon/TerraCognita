@@ -55,6 +55,7 @@ pub mod nature;
 mod paint;
 mod parts;
 mod quilled;
+pub mod range;
 mod robe;
 mod rollback;
 mod silverleap;
@@ -67,6 +68,7 @@ mod upright;
 mod visage;
 pub mod ways;
 mod wear;
+pub mod wild;
 pub mod yard;
 
 pub use crown::Headdress;

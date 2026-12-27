@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! cargo run --release --example colony -- [--half 0.018] [--strong 30]
-//!     [--many 480] [--pull 9.81] [--shape tower --out tower.csv]
+//!     [--many 480] [--pull 4] [--shape tower --out tower.csv]
 //! ```
 //!
 //! `half` is half of how long one is, in metres; `strong`, how many times its

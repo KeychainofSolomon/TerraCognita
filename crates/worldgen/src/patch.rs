@@ -330,6 +330,17 @@ impl PatchData {
             if !walls.is_empty() {
                 plants.retain(|p| !taken(center + glam::Vec3::from(p.offset).as_dvec3()));
             }
+            // The Builders' floor stays clear before their gate.
+            let gate = planet.gate().up * planet.radius;
+            if (center / center.length() * planet.radius).distance(gate)
+                < crate::flora::widest_patch(planet.radius) + 20.0
+            {
+                plants.retain(|p| {
+                    let at = center + glam::Vec3::from(p.offset).as_dvec3();
+                    at.normalize().distance(gate / planet.radius) * planet.radius
+                        > crate::gate::stand::CLEAR
+                });
+            }
             // On a lava flow only so much grows as has had time to come.
             if planet.flows().is_some() {
                 plants.retain(|plant| {
