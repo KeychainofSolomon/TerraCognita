@@ -215,7 +215,10 @@ pub fn report() -> Vec<Row> {
         [
             Measured(river(80.0, whole), river(80.0, half)),
             Owes("no wind ruffles a river"),
-            Owes("rivers do not freeze"),
+            Measured(
+                crate::frost::on_water(-2.0, 0.3),
+                crate::frost::on_water(-20.0, 0.3),
+            ),
             Measured(river(80.0, whole), river(20.0, whole)),
         ],
     );
@@ -252,12 +255,16 @@ pub fn report() -> Vec<Row> {
         [
             Measured(under(whole, 0.4), under(half, 0.4)),
             Owes("wind over a spring or a cave lake does not draw on it"),
-            Owes("ground that never thaws does not hold it back"),
+            Measured(
+                crate::frost::lets_through(8.0),
+                crate::frost::lets_through(-8.0),
+            ),
             Measured(under(whole, 0.4), under(whole, 0.7)),
         ],
     );
 
     // ---- Rock and soil.
+    let splits = |mean: f64| crate::frost::splits(mean, 11.0, 0.5);
     let wall = |pull: Pull, wet: f64| steady::wall(60.0, 1.4, 0.5, wet, pull);
     let lip = |pull: Pull, wind: f64| {
         let lip = steady::Lip {
@@ -276,7 +283,7 @@ pub fn report() -> Vec<Row> {
         [
             Measured(wall(whole, 0.2), wall(half, 0.2)),
             Measured(lip(whole, 3.0), lip(whole, 60.0)),
-            Owes("frost does not split them"),
+            Measured(splits(12.0), splits(-3.0)),
             Measured(wall(whole, 0.0), wall(whole, 1.0)),
         ],
     );
@@ -312,7 +319,7 @@ pub fn report() -> Vec<Row> {
         [
             Measured(stone(whole, 5.0), stone(half, 5.0)),
             Measured(stone(whole, 5.0), stone(whole, 60.0)),
-            Owes("heat and frost do not split them"),
+            Measured(splits(12.0), splits(-3.0)),
             Owes("a flood does not carry them off"),
         ],
     );
@@ -361,7 +368,10 @@ pub fn report() -> Vec<Row> {
         [
             Owes("their size does not heed the pull"),
             Measured(erosion::loose_and_dry(0.05), erosion::loose_and_dry(0.3)),
-            Owes("frozen sand moves like dry sand"),
+            Measured(
+                crate::frost::frees_sand(12.0),
+                crate::frost::frees_sand(-8.0),
+            ),
             Measured(erosion::sand_flies(0.02), erosion::sand_flies(0.3)),
         ],
     );
@@ -593,7 +603,7 @@ mod tests {
         }
         println!("{} things owed:\n  {}", owed.len(), owed.join("\n  "));
         println!("and {rest} of the rest of physics");
-        assert!(owed.len() <= 25, "{} owed", owed.len());
+        assert!(owed.len() <= 20, "{} owed", owed.len());
         assert!(rest <= 256, "{rest} owed of the rest");
     }
 
@@ -646,6 +656,7 @@ mod tests {
                     "handy.rs",
                     "liquid.rs",
                     "sun.rs",
+                    "frost.rs",
                     "gate.rs",
                 ],
             ),

@@ -155,7 +155,7 @@ pub struct Cave {
     pillars: Vec<Pillar>,
     /// The tiles that hold anything of it; the mouth's is the first.
     pub tiles: Vec<[i32; 3]>,
-    seed: u64,
+    pub(crate) seed: u64,
     /// Metres to a cell of its skin: the finer the narrower it is.
     pub cell: f64,
     /// Half as wide as its passages are for the most part, in metres. What
@@ -166,6 +166,8 @@ pub struct Cave {
     top: DVec3,
     /// Which knots come near each box of so many metres ([`BOX`]).
     index: std::collections::HashMap<[i32; 3], Vec<u32>>,
+    /// What it has from the country over it.
+    pub above: crate::countries::Above,
 }
 
 /// What is to be known of a place in a cave.
@@ -180,6 +182,8 @@ pub struct Air {
     pub high: f64,
     /// Cubic metres a second that run past it.
     pub flow: f64,
+    /// Whether it was cut by hands.
+    pub hewn: bool,
 }
 
 pub(crate) struct Lot(pub(crate) u64);
@@ -198,6 +202,10 @@ pub(crate) fn smooth(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
+
+/// Metres: further into rock or air than this nobody asks how far it is; and
+/// a place that far in has nothing but the same within `SURE` less some two.
+pub(crate) const SURE: f64 = 9.0;
 
 impl Cave {
     pub fn local(&self, pos: DVec3) -> DVec3 {
@@ -274,31 +282,65 @@ impl Cave {
         all
     }
 
-    /// The air at a place, by its measures from the mouth.
-    pub fn air(&self, p: DVec3) -> Air {
-        let near = self.beside(p, p);
-        self.air_among(p, &near)
+    /// The rooms that come near a box.
+    fn halls_by(&self, low: DVec3, top: DVec3) -> Vec<u32> {
+        (0..self.halls.len() as u32)
+            .filter(|n| {
+                let h = &self.halls[*n as usize];
+                let (up, down) = h.shape.reaches(h);
+                let wide = DVec3::new(h.half, h.half, 0.0) + SURE;
+                (h.at - wide - DVec3::Z * down).cmple(top).all()
+                    && (h.at + wide + DVec3::Z * up).cmpge(low).all()
+            })
+            .collect()
     }
 
-    fn air_among(&self, p: DVec3, near: &[u32]) -> Air {
+    /// The air at a place, by its measures from the mouth.
+    pub fn air(&self, p: DVec3) -> Air {
+        self.air_among(p, &self.beside(p, p), &self.halls_by(p, p))
+    }
+
+    fn air_among(&self, p: DVec3, near: &[u32], halls: &[u32]) -> Air {
         let nothing = Air {
             free: -9.0,
             way: f64::MAX,
             half: 0.0,
             high: 0.0,
             flow: 0.0,
+            hewn: false,
         };
         let mut best = nothing;
         let mut free = f64::MIN;
         let mut over = 0.0;
-        for hall in &self.halls {
-            let off = p - hall.at;
-            let aside = off.x.hypot(off.y) / hall.half;
-            let (up, down) = hall.shape.reaches(hall);
-            if aside > 1.3 || off.z > up + 4.0 || off.z < -down - 4.0 {
+        // Walls that hands have made are walls: no other room and no passage
+        // goes through them, but by a door.
+        let mut within = None;
+        for &n in halls {
+            let hall = &self.halls[n as usize];
+            if !hall.shape.hewn {
                 continue;
             }
-            let (own, floor) = hall.shape.free(hall, off);
+            let off = p - hall.at;
+            if off.length_squared() < 40.0 * 40.0 {
+                let (aside, inside) = hall.shape.walls(hall, off);
+                if aside < 0.0 {
+                    within = Some((n, inside, off.z));
+                }
+            }
+        }
+        for &n in halls {
+            let hall = &self.halls[n as usize];
+            if within.is_some_and(|w| w.0 != n) {
+                continue;
+            }
+            let off = p - hall.at;
+            // (Left out only where it is so far that nobody asks how far: else
+            // its rock would seem thicker than it is.)
+            let (up, down) = hall.shape.reaches(hall);
+            if off.x.hypot(off.y) > hall.half + SURE || off.z > up + SURE || off.z < -down - SURE {
+                continue;
+            }
+            let (own, floor, hewn) = hall.shape.free(hall, off);
             if own > best.free {
                 best = Air {
                     free: own,
@@ -306,11 +348,17 @@ impl Cave {
                     half: hall.half,
                     high: hall.high,
                     flow: hall.flow,
+                    hewn,
                 };
                 over = floor;
             }
             free = free.max(own);
         }
+        let door = match within {
+            Some((_, true, _)) => return self.finished(p, best, free, over),
+            Some((_, false, high)) => 3.1 - high,
+            None => f64::MAX,
+        };
         for k in near {
             let mut b = self.knots[*k as usize];
             let mut a = self.knots[b.from];
@@ -335,7 +383,8 @@ impl Cave {
                 let bowl = b.bed * (1.0 - (aside / b.banks.max(0.1)).powi(2)).max(0.0);
                 let own = (half - aside)
                     .min(p.z - b.at.z + bowl)
-                    .min(a.at.z + a.high * 0.9 - p.z);
+                    .min(a.at.z + a.high * 0.9 - p.z)
+                    .min(door);
                 if own > best.free {
                     best = Air {
                         free: own,
@@ -343,6 +392,7 @@ impl Cave {
                         half,
                         high: (a.at.z - b.at.z).min(40.0),
                         flow: b.flow,
+                        hewn: false,
                     };
                     over = p.z - b.at.z;
                 }
@@ -383,7 +433,7 @@ impl Cave {
             let bed = a.bed + (b.bed - a.bed) * t;
             let banks = (a.banks + (b.banks - a.banks) * t).max(0.05);
             let bowl = bed * (1.0 - (aside / banks).powi(2)).max(0.0);
-            let own = round.min(off.z + bowl - heap);
+            let own = round.min(off.z + bowl - heap).min(door);
             if own > best.free {
                 best = Air {
                     free: own,
@@ -391,6 +441,7 @@ impl Cave {
                     half,
                     high,
                     flow: b.flow,
+                    hewn: false,
                 };
                 over = off.z;
             }
@@ -403,6 +454,11 @@ impl Cave {
                 free + (own - free) * h + ROUND * h * (1.0 - h)
             };
         }
+        self.finished(p, best, free, over)
+    }
+
+    /// The air at a place with the hand of time on its walls.
+    fn finished(&self, p: DVec3, best: Air, mut free: f64, over: f64) -> Air {
         if free < -3.0 {
             return Air {
                 free: free.max(-9.0),
@@ -417,8 +473,13 @@ impl Cave {
             Cause::Veins => (1.2, 0.55, 0.0),
             Cause::Frost => (0.8, 0.20, 1.0),
         };
-        // The floor is what has settled there: nearly even.
-        let wall = 0.22 + 0.78 * smooth(0.3, 1.8, over);
+        // The floor is what has settled there: nearly even. (And what was
+        // dressed is only chipped.)
+        let wall = if best.hewn {
+            0.10
+        } else {
+            0.22 + 0.78 * smooth(0.3, 1.8, over)
+        };
         let seed = self.seed;
         let mut rough = coarse * gradient(p / 5.3, seed ^ 1).value;
         rough += fine * gradient(p / 1.9, seed ^ 2).value;
@@ -480,11 +541,12 @@ impl Cave {
     /// above the feet it lies, as `Hewn::floor` tells it; `ground` as above.
     pub fn floor(&self, feet: DVec3, ground: f64, step: f64, tall: f64) -> Option<f64> {
         let p = self.local(feet);
-        let near = self.beside(p - DVec3::Z * 60.0, p + DVec3::Z * (step + tall));
+        let (under, over) = (p - DVec3::Z * 60.0, p + DVec3::Z * (step + tall));
+        let (near, halls) = (self.beside(under, over), self.halls_by(under, over));
         let top = ground - self.base;
         let rock = |z: f64| -> f64 {
             // Above nought in rock.
-            let air = self.air_among(DVec3::new(p.x, p.y, z), &near).free;
+            let air = self.air_among(DVec3::new(p.x, p.y, z), &near, &halls).free;
             (top - z).min(-air)
         };
         let mut at = p.z + step;
@@ -569,7 +631,8 @@ impl Cave {
     /// The air at many places of one tile: what is near is found once.
     pub fn asks(&self, low: DVec3, top: DVec3) -> impl Fn(DVec3) -> Air + '_ {
         let near = self.beside(low, top);
-        move |p| self.air_among(p, &near)
+        let halls = self.halls_by(low, top);
+        move |p| self.air_among(p, &near, &halls)
     }
 
     /// The most roomy place of it: where to go to see it.
@@ -774,6 +837,28 @@ impl Planet {
         }
     }
 
+    /// Metres down to the water that a cave would come to: that of the country,
+    /// or in open lime, where that is lower, of the valley it drains to.
+    fn stands_down(&self, up: DVec3, height: f64, cause: Cause) -> f64 {
+        let country = self.sands().and_then(|s| s.down(up)).unwrap_or(0.0);
+        let mut down = country;
+        if cause == Cause::Water {
+            let (a, b) = {
+                let a = up.any_orthonormal_vector();
+                (a, up.cross(a))
+            };
+            for far in [900.0, 2000.0, 3600.0] {
+                for k in 0..8 {
+                    let t = f64::from(k) * std::f64::consts::FRAC_PI_4 + far;
+                    let to = up + (a * libm::cos(t) + b * libm::sin(t)) * (far / self.radius);
+                    let there = self.height(crate::cube::unit(to), 60.0).value;
+                    down = down.max(height - crate::aquifer::in_open_rock(there, far));
+                }
+            }
+        }
+        down.min(height).max(0.0)
+    }
+
     /// Lays a cave from a mouth into the hill; nothing if it finds no room.
     fn dig(&self, id: PatchId, up: DVec3, cause: Cause, lot: &mut Lot) -> Option<Cave> {
         let here = self.height(up, 2.0);
@@ -834,12 +919,7 @@ impl Planet {
         let forks = if eaten < 0.4 { forks.min(1) } else { forks };
         // Where lime stands high over the water in the ground, the stream that
         // made it did not stop here: it found its way down.
-        let table = -self
-            .sands()
-            .and_then(|s| s.down(up))
-            .unwrap_or(0.0)
-            .min(here.value)
-            .max(0.0);
+        let table = -self.stands_down(up, here.value, cause);
         let deep_one = matches!(cause, Cause::Water | Cause::Below)
             && half > 1.0
             && table < -70.0
@@ -1142,7 +1222,7 @@ impl Planet {
         }
         // Whoever stands over it is near it as well.
         top.z += 60.0;
-        Some(Cave {
+        let mut cave = Cave {
             index: Cave::indexed(&knots),
             id,
             cause,
@@ -1160,7 +1240,21 @@ impl Planet {
             bore: half,
             low,
             top,
-        })
+            above: crate::countries::Above::default(),
+        };
+        cave.above = crate::countries::Above {
+            mean: f64::from(climate.warmth),
+            winter: f64::from(climate.warmth) - crate::frost::seasons(up),
+            rain: f64::from(climate.rain),
+            warms: self.warms_down(up),
+            floods: if cave.halls.is_empty() {
+                0.0
+            } else {
+                cave.floods(7.0, self.pull()).min(4.0)
+            },
+            pull: self.pull().get(),
+        };
+        Some(cave)
     }
 }
 
@@ -1295,5 +1389,57 @@ mod tests {
         // The same again.
         let again = planet.find_cave(caves[0].id).unwrap();
         assert_eq!(again, *caves[0]);
+    }
+
+    /// `Planet::hollow` takes a lump of cells for all rock or all air when its
+    /// middle is far enough from any wall. No cell of such a lump may be
+    /// anything else.
+    #[test]
+    fn a_lump_far_from_any_wall_is_all_one() {
+        let planet = earth();
+        let (caves, _) = some_caves(40);
+        let mut deep: Vec<_> = caves.iter().filter(|c| !c.halls.is_empty()).collect();
+        deep.extend(caves.iter().filter(|c| c.halls.is_empty()).take(6));
+        let _ = planet;
+        let (mut taken, mut asked) = (0, 0);
+        for cave in deep {
+            let long = TILE as f64 * cave.cell;
+            let sure = 2.0 * cave.cell * 3.0f64.sqrt() + 4.0;
+            let step = (cave.tiles.len() / 25).max(1);
+            for tile in cave.tiles.iter().step_by(step) {
+                let low = DVec3::from_array(std::array::from_fn(|d| {
+                    (f64::from(tile[d]) - MOUTH[d]) * long
+                }));
+                let air = cave.asks(low, low + long);
+                for k in 0..343u32 {
+                    let at = DVec3::new(
+                        f64::from(k % 7) + 0.5,
+                        f64::from(k / 7 % 7) + 0.5,
+                        f64::from(k / 49) + 0.5,
+                    ) * 4.0
+                        * cave.cell;
+                    asked += 1;
+                    let mid = air(low + at).free;
+                    if mid.abs() <= sure {
+                        continue;
+                    }
+                    taken += 1;
+                    for c in 0..64u32 {
+                        let off =
+                            DVec3::new(f64::from(c % 4), f64::from(c / 4 % 4), f64::from(c / 16))
+                                - 1.5;
+                        let own = air(low + at + off * cave.cell).free;
+                        assert!(
+                            own * mid > 0.0,
+                            "{}: {mid:.1} in the middle, {own:.1} beside it, at {:?}",
+                            cave.name(),
+                            low + at + off * cave.cell
+                        );
+                    }
+                }
+            }
+        }
+        println!("{taken} of {asked} lumps are all one");
+        assert!(taken * 3 > asked);
     }
 }

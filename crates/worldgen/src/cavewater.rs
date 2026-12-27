@@ -227,3 +227,50 @@ pub(crate) fn pour(
         sheet.triangles.extend([c[0], c[1], c[2], c[0], c[2], c[3]]);
     }
 }
+
+/// The water of a flood, as one level sheet about a place, `z` by the cave's
+/// own measures: its middle, its points and its triangles. The rock hides it
+/// wherever there is no way for it to be: so it fills every room and passage
+/// under its height by itself.
+pub fn flood(
+    cave: &Cave,
+    z: f64,
+    about: DVec3,
+    like: SurfacePoint,
+) -> (DVec3, Vec<SurfacePoint>, Vec<u16>) {
+    const CELLS: i32 = 44;
+    const WIDE: f64 = 7.0;
+    let mid = DVec3::new(
+        (about.x / WIDE).round() * WIDE,
+        (about.y / WIDE).round() * WIDE,
+        z,
+    );
+    let center = cave.world(mid);
+    let (mut points, mut triangles) = (Vec::new(), Vec::new());
+    let mut sheet = Sheet {
+        cave,
+        center,
+        like,
+        points: &mut points,
+        triangles: &mut triangles,
+    };
+    for i in 0..=CELLS {
+        for j in 0..=CELLS {
+            let to = DVec3::new(f64::from(i - CELLS / 2), f64::from(j - CELLS / 2), 0.0) * WIDE;
+            // (Deep, brown and going somewhere: it is a flood.)
+            sheet.corner(mid + to, DVec3::Z, 3.0, DVec3::new(0.35, 0.2, 0.0));
+        }
+    }
+    let row = CELLS as u16 + 1;
+    for i in 0..CELLS as u16 {
+        for j in 0..CELLS as u16 {
+            let a = i * row + j;
+            let (b, c, d) = (a + 1, a + row + 1, a + row);
+            triangles.extend([a, d, c, a, c, b, a, c, d, a, b, c]);
+        }
+    }
+    for p in &mut points {
+        p.parent_offset[1] = 2.99;
+    }
+    (center, points, triangles)
+}

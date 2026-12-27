@@ -76,6 +76,13 @@ pub struct PlanetWorld {
     hides_ground: bool,
     /// Whether this is the world beneath.
     pub below: bool,
+    /// How many times as much water as on most days runs through the caves, if
+    /// someone has set it by hand (`TC_FLOOD`).
+    pub flood_by_hand: Option<f64>,
+    /// How far the water stands over its usual height in the cave one is in,
+    /// as it rises and falls.
+    flood_now: f64,
+    flooded_at: f64,
     /// How warm the air is there, in degrees.
     warm_below: f64,
     /// Parts left out while the benchmark measures what each costs.
@@ -463,6 +470,8 @@ pub enum InCave {
     Room(usize),
     /// The so-and-so-largest of its dry rooms far down.
     Dry(usize),
+    /// The so-and-so-largest of its rooms that is of a country.
+    Country(tc_worldgen::countries::Country, usize),
 }
 
 impl PlanetWorld {
@@ -676,6 +685,9 @@ impl PlanetWorld {
             trunks: HashMap::new(),
             hides_ground: false,
             below: false,
+            flood_by_hand: std::env::var("TC_FLOOD").ok().and_then(|t| t.parse().ok()),
+            flood_now: 0.0,
+            flooded_at: 0.0,
             warm_below: 0.0,
             skip: Default::default(),
             air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
@@ -1168,6 +1180,7 @@ impl PlanetWorld {
             |up| weather.belt_wind(up),
             camera.0,
         );
+        self.flood_the_cave(gpu, camera, now);
         // What is solid here stands in the wind.
         let up = camera.0.normalize();
         let blows = self.breeze(up);
@@ -1494,6 +1507,7 @@ impl PlanetWorld {
             } else {
                 0.0
             },
+            drowned: self.drowned(camera),
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
@@ -1837,7 +1851,7 @@ impl PlanetWorld {
                 Asked::Rain | Asked::Thunderstorm => here.warmth.max(12.0),
                 _ => self.warmth(camera).map_or(here.warmth, |w| w.air as f32),
             },
-            season: self.heavens.season(self.clock) as f32,
+            season: self.heavens.season_warmth(DVec3::Y, self.clock) as f32,
             ash: if self.asked == Asked::Ashfall {
                 (0.8, 0.9)
             } else {
@@ -1974,6 +1988,36 @@ impl PlanetWorld {
                 })?;
                 (on(best), hall.at + DVec3::Z * 0.16 * hall.high)
             }
+            InCave::Country(which, nth) => {
+                // The rooms of that country, the widest first; else a passage.
+                let of = |p: DVec3| {
+                    let p = p + DVec3::Z * 0.6;
+                    cave.place(p, &cave.air(p)).country()
+                };
+                let mut rooms: Vec<(usize, usize)> = (0..cave.halls.len())
+                    .map(|k| {
+                        let stands = cave.stands(k);
+                        let own = stands.iter().filter(|s| of(s.0) == which).count();
+                        (if own * 2 > stands.len() { own } else { 0 }, k)
+                    })
+                    .filter(|r| r.0 > 0)
+                    .collect();
+                rooms.sort_by(|a, b| {
+                    let half = |r: &(usize, usize)| cave.halls[r.1].half;
+                    half(b).total_cmp(&half(a))
+                });
+                if let Some(room) = rooms.get(nth) {
+                    return self.stand_in(cave, InCave::Room(room.1), up);
+                }
+                let k = (1..cave.knots.len())
+                    .filter(|k| {
+                        let knot = &cave.knots[*k];
+                        !knot.shaft && knot.half > 1.6 && of(knot.at) == which
+                    })
+                    .nth(nth * 7)?;
+                let (at, from) = (cave.knots[k].at, cave.knots[cave.knots[k].from].at);
+                (at, from + DVec3::Z)
+            }
             InCave::Dry(nth) => {
                 let mut dry: Vec<usize> = (0..cave.halls.len())
                     .filter(|k| cave.halls[*k].lake <= 0.0 && cave.halls[*k].at.z < -400.0)
@@ -1984,13 +2028,17 @@ impl PlanetWorld {
             InCave::Room(which) => {
                 // From the highest place to stand, over all of it.
                 let hall = cave.halls.get(which)?;
-                let (stand, _) = cave
-                    .stands(which)
-                    .into_iter()
-                    .max_by(|a, b| a.1.total_cmp(&b.1))
-                    .unwrap_or((hall.at, 0.0));
-                let over = hall.at - (stand - hall.at).with_z(0.0) * 0.6;
-                (stand, over + DVec3::Z * 0.22 * hall.high)
+                if hall.shape.hewn {
+                    hall.shape.along(hall)
+                } else {
+                    let (stand, _) = cave
+                        .stands(which)
+                        .into_iter()
+                        .max_by(|a, b| a.1.total_cmp(&b.1))
+                        .unwrap_or((hall.at, 0.0));
+                    let over = hall.at - (stand - hall.at).with_z(0.0) * 0.6;
+                    (stand, over + DVec3::Z * 0.22 * hall.high)
+                }
             }
             InCave::Fall => {
                 let foot = (1..cave.knots.len())
@@ -2354,6 +2402,102 @@ impl PlanetWorld {
         note
     }
 
+    /// How much fell on a place at each of the past moments, from 0 to 1.
+    fn fell(&self, up: DVec3, rain: f32) -> [f64; tc_worldgen::lingers::PAST.len()] {
+        let past = self.past_weather().0;
+        std::array::from_fn(|i| match self.asked {
+            Asked::AsItComes => storm_rain(
+                past[i].storms.iter().map(|s| {
+                    (
+                        s.center.as_dvec3(),
+                        f64::from(s.radius),
+                        f64::from(s.strength),
+                    )
+                }),
+                up,
+                rain,
+            ),
+            Asked::Rain | Asked::Thunderstorm => 1.0,
+            _ => 0.0,
+        })
+    }
+
+    /// How many times as much water as on most days runs through the caves
+    /// under a place now: by the rain of the last days, frost and thaw.
+    pub fn runs_under(&self, up: DVec3) -> f64 {
+        if let Some(times) = self.flood_by_hand {
+            return times;
+        }
+        let height = self.planet.height(up, 60.0).value.max(0.0);
+        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull());
+        let season = |clock: f64| self.heavens.season_warmth(up, clock);
+        let now = season(self.clock);
+        tc_worldgen::lingers::underground(
+            &self.fell(up, here.rain),
+            f64::from(here.warmth) + now,
+            f64::from(here.warmth) - tc_worldgen::frost::seasons(up),
+            season(self.clock + 5.0 * 86_400.0) > now,
+        )
+    }
+
+    /// Lets the water in the cave one is in rise or fall to where it belongs.
+    fn flood_the_cave(&mut self, gpu: &Gpu, camera: WorldPos, now: f64) {
+        let cave = self
+            .cliffs
+            .cave(camera.0)
+            .filter(|c| !c.halls.is_empty())
+            .cloned();
+        let Some(cave) = cave else {
+            self.flood_now = 0.0;
+            self.cliffs.floods(gpu, &mut self.renderer, None, camera.0);
+            return;
+        };
+        let to = cave.floods(self.runs_under(cave.origin.normalize()), self.planet.pull());
+        // As fast as one can still watch it, when set by hand.
+        let passed = (now - self.flooded_at).max(0.0);
+        self.flooded_at = now;
+        self.flood_now += (to - self.flood_now).clamp(-1.5 * passed, 1.5 * passed);
+        let level = (self.flood_now > 0.15).then(|| (cave.clone(), cave.foot() + self.flood_now));
+        // (Only where one could see it.)
+        let level = level.filter(|(c, z)| (c.local(camera.0).z - z).abs() < 220.0);
+        self.cliffs.floods(gpu, &mut self.renderer, level, camera.0);
+    }
+
+    /// For the drawing: how deep an eye is under the water of a cave, and how
+    /// high its flood stands.
+    fn drowned(&self, eye: WorldPos) -> (f32, f32) {
+        let Some(cave) = self.cliffs.cave(eye.0) else {
+            return (0.0, -1.0e9);
+        };
+        let flood = if self.flood_now > 0.15 {
+            cave.base + cave.foot() + self.flood_now
+        } else {
+            -1.0e9
+        };
+        let high = eye.0.length() - self.planet.radius;
+        // (No water without air over it: not in the rock beside a lake.)
+        let over = self
+            .cave_water(cave, eye.0)
+            .filter(|_| cave.air(cave.local(eye.0)).free > 0.0)
+            .map_or(0.0, |level| (level - high).max(0.0));
+        (over as f32, flood as f32)
+    }
+
+    /// How high water stands at a place in a cave, over the sea: a lake's, or
+    /// a flood's.
+    fn cave_water(&self, cave: &tc_worldgen::caves::Cave, pos: DVec3) -> Option<f64> {
+        let flood = (self.flood_now > 0.15).then(|| cave.foot() + self.flood_now);
+        let p = cave.local(pos);
+        let lake = cave
+            .halls
+            .iter()
+            .filter(|h| h.lake > 0.0 && (p - h.at).with_z(0.0).length() < 0.94 * h.half)
+            .find(|h| p.z < h.at.z + h.high && p.z > h.at.z - h.lake - 6.0)
+            .map(|h| h.level);
+        let z = flood.into_iter().chain(lake).reduce(f64::max)?;
+        Some(cave.base + z)
+    }
+
     /// Wind at a place, and the nearest storm, in words.
     pub fn weather_note(&self, pos: WorldPos) -> String {
         if self.moon.is_some() {
@@ -2539,12 +2683,14 @@ impl PlanetWorld {
 
     /// Metres of rock over someone in a cave; nought in the open.
     pub fn under_the_ground(&self, pos: WorldPos) -> f64 {
-        if self.below || self.darkness(pos) < 0.99 {
+        if self.no_sky() {
             return 0.0;
         }
         // (Asked of the world and not of the ground that is loaded: that goes.)
         let up = pos.0.normalize();
         (self.planet.height(up, 60.0).value - (pos.0.length() - self.planet.radius)).max(0.0)
+        // (Whoever is that far down is in a cave, whether it stands already or
+        // not: so the ground above is not asked for first and then let go.)
     }
 
     pub fn draw_list(&self) -> Vec<DrawPatch> {
@@ -2624,6 +2770,14 @@ impl PlanetWorld {
             .min_by(|a, b| a.1.away.total_cmp(&b.1.away))
     }
 
+    /// Metres of ice on a river that runs so fast at such a height, by the
+    /// air of the season: number for number as `river_ice` in `planet.wgsl`.
+    pub fn river_ice(&self, up: DVec3, height: f64, fast: f64) -> f64 {
+        let climate = biome::climate(up.as_vec3(), height.max(0.0) as f32, self.planet.pull());
+        let air = f64::from(climate.warmth) + self.heavens.season_warmth(up, self.clock);
+        tc_worldgen::frost::on_water(air, fast)
+    }
+
     /// Which way is up at a position, and how high it is above the ground.
     ///
     /// This is the true ground, whatever detail happens to be on screen.
@@ -2698,13 +2852,35 @@ impl PlanetWorld {
         let tide = self.tide(up);
         // (No water runs through a piece of rock with an inside.)
         let river = match river {
-            Some(w) if !in_rock && !in_cave => bottom + w.deep,
+            Some(w) if !in_rock && !in_cave => {
+                // Ice that bears one is ground.
+                let ice = self.river_ice(up, bottom, w.runs.length());
+                if ice > tc_worldgen::frost::BEARS && w.deep > 0.0 {
+                    bottom += w.deep;
+                }
+                bottom
+                    + if ice > tc_worldgen::frost::BEARS {
+                        0.0
+                    } else {
+                        w.deep
+                    }
+            }
             _ => f64::MIN,
         };
+        ground = ground.max(bottom);
+        // Lakes under the ground, and floods.
+        let pool = in_cave
+            .then(|| self.cliffs.cave(pos.0))
+            .flatten()
+            .and_then(|cave| self.cave_water(cave, pos.0))
+            .filter(|level| *level > bottom);
+        if let Some(level) = pool {
+            ground = level;
+        }
         let in_river = river > bottom && river > tide;
         if in_river {
             ground = river;
-        } else if ground < tide {
+        } else if ground < tide && !in_cave {
             // Counted from the waves; far from them, their exact height is of no use.
             let sea = up * self.planet.radius;
             let near = (pos.0.length() - self.planet.radius).abs() < 200.0;
@@ -2802,7 +2978,8 @@ impl PlanetWorld {
     /// The world under the sea, if a camera is in it.
     fn under(&self, camera: WorldPos) -> Option<UnderView> {
         let here = self.place(camera);
-        if here.depth <= 0.0 || here.height >= 0.0 {
+        // (Under the water of a cave there is no sea.)
+        if here.depth <= 0.0 || here.height >= 0.0 || self.darkness(camera) > 0.5 {
             return None;
         }
         let mut kept = self.swimming.borrow_mut();

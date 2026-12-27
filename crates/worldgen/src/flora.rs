@@ -65,6 +65,10 @@ pub enum Stand {
     /// the roof; first of lime, then of ice. See `hollows.rs`.
     Drip,
     Hang,
+    /// Where sour water eats the rock, and where slime covers it: what stands
+    /// there. What hangs is of `Hang`. See `countries.rs`.
+    Sour,
+    Slime,
     /// Fungi of the dark, in caves.
     Deep,
     /// Fungi on the trunks of living trees.
@@ -1676,6 +1680,50 @@ pub const KINDS: &[Kind] = &[
         crown: (0.07, 1.0, 0.0),
         bark: [0.46, 0.56, 0.62],
         ..STONE
+    },
+    // Of living slime as sour as the acid of a battery: they drip.
+    Kind {
+        name: "snottite",
+        on: Stand::Hang,
+        build: Build::Drip,
+        tallest: 0.9,
+        crown: (0.06, 1.0, 0.0),
+        bark: [0.52, 0.50, 0.34],
+        ..STONE
+    },
+    Kind {
+        name: "slime strand",
+        on: Stand::Hang,
+        build: Build::Drip,
+        tallest: 3.4,
+        crown: (0.045, 1.0, 0.0),
+        bark: [0.075, 0.300, 0.060],
+        ..STONE
+    },
+    Kind {
+        name: "sulphur needles",
+        on: Stand::Sour,
+        bark: [0.36, 0.29, 0.05],
+        storey: Storey::Canopy,
+        common: 1.0,
+        tallest: 0.55,
+        stems: 9,
+        crown: (0.70, 0.9, 0.0),
+        slender: 7.0,
+        bend: 0.85,
+        foliage: [1.75, 1.35, 0.16],
+        ..CRYSTAL
+    },
+    Kind {
+        name: "slime bladder",
+        on: Stand::Slime,
+        storey: Storey::Brush,
+        common: 1.0,
+        tallest: 1.5,
+        strain: ("jelly", "river cushion"),
+        hues: [7, 7, 0],
+        reach: 1.0,
+        ..CAP
     },
     Kind {
         name: "date palm",

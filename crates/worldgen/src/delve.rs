@@ -620,7 +620,7 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
             0.0
         };
         let hard = net.beds.at(from.base + k.at.z).hard;
-        halls.extend(room(
+        let own = room(
             from,
             net.beds.fold,
             &k,
@@ -629,7 +629,33 @@ pub(crate) fn delve(planet: &Planet, from: &From, knots: &mut Vec<Knot>) -> Vec<
             lake,
             &mut lot,
             pull,
-        ));
+        );
+        halls.extend(own);
+    }
+    // Where the builders fled when the moon broke: dry, over every flood,
+    // neither cold nor hot, with rock enough over it for what fell; and no
+    // other room so close that the two are one.
+    let mut ruins = 0;
+    for k in 0..halls.len() {
+        let h: Hall = halls[k];
+        let fits = h.lake <= 0.0
+            && h.flow <= 0.0
+            && h.half > 13.0
+            && h.high > 8.0
+            && h.at.z > from.table + 40.0
+            && h.at.z < -50.0
+            && (5.0..30.0).contains(&(from.warmth - 0.65 * h.at.z * net.warms));
+        let alone = || {
+            halls.iter().enumerate().all(|(n, o)| {
+                n == k
+                    || (o.at.z - h.at.z).abs() > h.high.max(o.high) + 6.0
+                    || (o.at - h.at).with_z(0.0).length() > 0.7 * (h.half + o.half)
+            })
+        };
+        if ruins < 2 && fits && alone() && lot.next() < 0.45 {
+            ruins += 1;
+            halls[k].shape.hewn = true;
+        }
     }
     halls
 }
@@ -758,30 +784,29 @@ impl crate::caves::Cave {
     /// Metres that the water stands over its usual height at the foot of the
     /// cave, when so many times as much comes down as on most days.
     ///
-    /// What comes down must go out through the ways at the water's level, and
-    /// they are as wide as they are. The more it has to carry the harder the
+    /// What comes down must go out by the drowned way to the spring, and that
+    /// is as wide as it is. The more it has to carry the harder the
     /// water must be pushed, and what pushes it is its own height: so it backs
     /// up in the wells, by the square of what comes (Darcy and Weisbach). In
     /// Krubera it has stood 228 m over its lowest pool.
     ///
     /// Left out: that it takes hours to fill, and that air is shut in.
     pub fn floods(&self, times: f64, pull: crate::gravity::Pull) -> f64 {
-        // How rough a cave is to water that fills it.
+        // How rough a cave is to water that fills it, and how far it is from
+        // the last lake to the spring: ways that no one has seen the end of.
         const ROUGH: f64 = 0.06;
+        const OUT: f64 = 600.0;
+        // Water makes its way out as wide as it needs it in the high water of
+        // every year, some eight times what runs on most days, at a metre a
+        // second or so. What comes once in a lifetime has to go through that
+        // too.
+        const YEARLY: f64 = 8.0;
         let foot = self.foot();
-        let mut up = 0.0;
-        for k in &self.knots[1..] {
-            let from = self.knots[k.from];
-            let level = !k.shaft && k.at.z < foot + 45.0;
-            if !level || k.flow <= 0.0 {
-                continue;
-            }
-            let wide = 2.0 * k.half.min(0.6 * k.high).min(from.half);
-            let through = std::f64::consts::FRAC_PI_4 * wide * wide;
-            let fast = k.flow * times / through;
-            let long = k.at.distance(from.at);
-            up += ROUGH * long / wide * fast * fast / (2.0 * pull.get());
-        }
+        let flow = self.knots.iter().map(|k| k.flow).fold(0.004, f64::max);
+        let through = YEARLY * flow;
+        let wide = (through * 4.0 / std::f64::consts::PI).sqrt();
+        let fast = flow * times / through;
+        let up = ROUGH * OUT / wide * fast * fast / (2.0 * pull.get());
         up.min(0.9 * -foot)
     }
 

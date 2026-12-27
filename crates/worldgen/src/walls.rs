@@ -480,6 +480,11 @@ impl Planet {
         let works = Works {
             pull: self.pull(),
             rain: f64::from(climate.rain),
+            frost: crate::frost::splits(
+                f64::from(climate.warmth),
+                crate::frost::seasons(wall.middle().normalize()),
+                f64::from(climate.rain),
+            ),
             wind: [wind.dot(wall.ways[0]), wind.dot(wall.ways[1])],
             sea: wall
                 .shore
@@ -547,10 +552,32 @@ impl Planet {
         } else {
             vec![f64::MAX; nx * ny]
         };
+        // Most of a tile is all rock or all air. Its middle tells that for
+        // each lump of cells at once: the way to the nearest wall is known, and
+        // no cell of the lump is further from the middle than that.
+        const LUMP: usize = 4;
+        let lumps = [nx, ny, nz].map(|n| n.div_ceil(LUMP));
+        let sure = 0.5 * LUMP as f64 * cell * 3.0f64.sqrt() + 4.0;
+        let whole: Vec<f64> = (0..lumps[0] * lumps[1] * lumps[2])
+            .map(|k| {
+                let at = [
+                    k % lumps[0],
+                    k / lumps[0] % lumps[1],
+                    k / lumps[0] / lumps[1],
+                ];
+                let mid = DVec3::from_array(at.map(|i| (i as f64 + 0.5) * LUMP as f64 * cell));
+                air(low + mid).free
+            })
+            .collect();
         let block = Block::new(wall.size, cell, |at| {
             let p = low + DVec3::from_array(at);
-            let (x, y) = ((at[0] / cell) as usize, (at[1] / cell) as usize);
-            let free = air(p).free;
+            let [x, y, z] = at.map(|m| (m / cell) as usize);
+            let lump = (z / LUMP * lumps[1] + y / LUMP) * lumps[0] + x / LUMP;
+            let free = if whole[lump].abs() > sure {
+                whole[lump]
+            } else {
+                air(p).free
+            };
             let side = x == 0 || y == 0 || x + 1 == nx || y + 1 == ny;
             // Closed at its sides, as the pieces of cliff are; but the way
             // in stays open.
@@ -602,6 +629,13 @@ impl Planet {
                 point.climate = rock;
                 // How deep in the world, and so how strange (`Cave::wonder`).
                 point.climate[2] = cave.wonder(p) as f32;
+                // What it is like there: see `cave_color` for how it looks.
+                let place = cave.place(p, &here);
+                point.climate[0] = (-30.0 + 70.0 * place.flooded) as f32;
+                point.climate[1] = place.ice as f32;
+                point.climate[3] = place.slime as f32;
+                point.climate[4] = place.sour as f32;
+                point.climate[5] = place.hewn as f32;
             }
             let way = if here.way == f64::MAX { 99.0 } else { here.way };
             let dark = cave.fades(way);

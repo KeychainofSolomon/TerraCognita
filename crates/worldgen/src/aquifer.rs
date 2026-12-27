@@ -38,6 +38,15 @@ pub fn passes(kind: Kind) -> f64 {
     }
 }
 
+/// Metres over the sea at which water stands in limestone that has caves in
+/// it, `far` metres from the lowest ground near by. Open ways carry it off as
+/// a drain does: it stands hardly higher than the valley it comes out in, a
+/// few metres in a kilometre. So the deepest caves there are lie in wet
+/// mountains with deep valleys beside them, and not where water stands high.
+pub fn in_open_rock(lowest: f64, far: f64) -> f64 {
+    lowest.max(0.0) + 0.006 * far
+}
+
 /// A cell of the ground.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Ground {

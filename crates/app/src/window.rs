@@ -1206,6 +1206,9 @@ impl State {
                 None => "This world has no such cave".into(),
             };
         }
+        if self.controls.world == WorldKind::Planet && std::env::var("TC_FLOOD").is_err() {
+            self.planet.flood_by_hand = self.caves.by_hand();
+        }
         if let Some((cave, spot)) = self.caves.go.take() {
             let up = self.camera.pos.0.normalize();
             self.controls.note = match self.planet.stand_in(&cave, spot, up) {

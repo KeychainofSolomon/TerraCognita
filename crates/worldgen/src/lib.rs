@@ -13,9 +13,10 @@ pub mod biome;
 pub mod boulders;
 pub mod built;
 pub mod caves;
-mod cavewater;
+pub mod cavewater;
 pub mod chamber;
 pub mod congruence;
+pub mod countries;
 pub mod crags;
 pub mod cube;
 pub mod delve;
@@ -30,6 +31,7 @@ pub mod flora;
 pub mod flowing;
 pub mod flows;
 pub mod fresh;
+pub mod frost;
 pub mod fruit;
 pub mod gate;
 pub mod gravity;
@@ -77,4 +79,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 14;
+pub const GENERATOR_VERSION: u32 = 15;

@@ -58,6 +58,8 @@ pub struct Chamber {
     pit: Round,
     /// The share of what fell that running water has taken away.
     carried: f64,
+    /// Whether the builders dressed it, when they fled under the ground.
+    pub hewn: bool,
 }
 
 /// A height as the beds let it be: level for most of a bed, and then up all
@@ -142,6 +144,7 @@ impl Chamber {
             rubble,
             pit,
             carried,
+            hewn: false,
         }
     }
 
@@ -171,7 +174,7 @@ impl Chamber {
 
     /// How far a place, from the middle of its floor, is from its rock (below
     /// nought in it), and how high over its floor.
-    pub(crate) fn free(&self, hall: &Hall, off: DVec3) -> (f64, f64) {
+    pub(crate) fn free(&self, hall: &Hall, off: DVec3) -> (f64, f64, bool) {
         let flat = off.truncate();
         let far = flat.length();
         let (half, high) = (hall.half, hall.high);
@@ -245,7 +248,123 @@ impl Chamber {
             floor = floor.max(shaft);
         }
         let own = if off.z < 0.0 { floor } else { free.min(floor) };
-        (own, floor)
+        if !self.hewn {
+            return (own, floor, false);
+        }
+        // Of what the builders cut, the end where they broke through is a cave
+        // still; and one corner of it has come down since.
+        let (cut, floor_cut, along) = self.nave(hall, off);
+        let wild = if along < -0.74 * (0.80 * half).min(27.0) {
+            own
+        } else {
+            (rise - banks > 0.4 && far < 0.8 * half)
+                .then_some(own.min(cut))
+                .unwrap_or(-9.0)
+        };
+        if cut >= wild {
+            (cut, floor_cut, true)
+        } else {
+            (wild, floor, false)
+        }
+    }
+
+    /// How far a place is outside the walls of a hall of the builders, that are
+    /// a metre and a half thick: below nought in them or within. And whether
+    /// it is within.
+    pub(crate) fn walls(&self, hall: &Hall, off: DVec3) -> (f64, bool) {
+        let turn = unit(mix(self.seed ^ 0x4e)) * std::f64::consts::TAU;
+        let (s, c) = turn.sin_cos();
+        let (u, v) = (off.x * c + off.y * s, off.y * c - off.x * s);
+        let long = (0.80 * hall.half).min(27.0);
+        let wide = (0.44 * hall.half).clamp(6.5, 11.5);
+        let high = (0.85 * hall.high).clamp(7.0, 13.0);
+        // (Not where they broke through.)
+        let aside = (u - long)
+            .max(-0.74 * long - u)
+            .max(v.abs() - wide)
+            .max(off.z - high)
+            .max(-0.6 - off.z);
+        (aside - 1.5, aside < 0.0)
+    }
+
+    /// Where their lights stand, that have not gone out: one on the high place
+    /// at the end, and one in each aisle.
+    pub(crate) fn lights(&self, hall: &Hall) -> [DVec3; 3] {
+        let turn = unit(mix(self.seed ^ 0x4e)) * std::f64::consts::TAU;
+        let way = DVec3::new(turn.cos(), turn.sin(), 0.0);
+        let side = DVec3::new(-turn.sin(), turn.cos(), 0.0);
+        let long = (0.80 * hall.half).min(27.0);
+        let wide = (0.44 * hall.half).clamp(6.5, 11.5);
+        [
+            hall.at + way * 0.86 * long + DVec3::Z * 1.8,
+            hall.at + way * 0.20 * long + side * 0.86 * wide + DVec3::Z * 0.45,
+            hall.at - way * 0.30 * long - side * 0.86 * wide + DVec3::Z * 0.45,
+        ]
+    }
+
+    /// Where one stands in a hall of the builders to see all of it, and what
+    /// one looks at.
+    pub fn along(&self, hall: &Hall) -> (DVec3, DVec3) {
+        let turn = unit(mix(self.seed ^ 0x4e)) * std::f64::consts::TAU;
+        let way = DVec3::new(turn.cos(), turn.sin(), 0.0);
+        let long = (0.80 * hall.half).min(27.0);
+        (
+            hall.at - way * 0.70 * long,
+            hall.at + way * 0.8 * long + DVec3::Z * 3.0,
+        )
+    }
+
+    /// A place on one of the walls of a hall of the builders, at the height
+    /// of the eyes of who stands in its aisle; and which way the rock lies.
+    pub(crate) fn wall(&self, hall: &Hall, side: f64) -> (DVec3, DVec3) {
+        let turn = unit(mix(self.seed ^ 0x4e)) * std::f64::consts::TAU;
+        let (s, c) = turn.sin_cos();
+        let wide = (0.44 * hall.half).clamp(6.5, 11.5) * side;
+        let u = 0.25 * (0.80 * hall.half).min(27.0);
+        let at = DVec3::new(u * c - wide * s, u * s + wide * c, 0.45 + 1.7);
+        (hall.at + at, DVec3::new(-s, c, 0.0) * side)
+    }
+
+    /// A hall of the builders in the rock: a nave between two rows of square
+    /// pillars, aisles a step higher, and at its end a place up four steps.
+    /// How far from its walls, how high over its floor, and how far along it.
+    fn nave(&self, hall: &Hall, off: DVec3) -> (f64, f64, f64) {
+        let turn = unit(mix(self.seed ^ 0x4e)) * std::f64::consts::TAU;
+        let (s, c) = turn.sin_cos();
+        let (u, v) = (off.x * c + off.y * s, off.y * c - off.x * s);
+        let long = (0.80 * hall.half).min(27.0);
+        let wide = (0.44 * hall.half).clamp(6.5, 11.5);
+        let high = (0.85 * hall.high).clamp(7.0, 13.0);
+        // Steps of the height that legs take (`STEP` of the walker is half a
+        // metre): four to the place at the end, one to each aisle.
+        let steps = ((u - 0.55 * long) / 1.9).floor().clamp(-1.0, 3.0) + 1.0;
+        let aisle = f64::from(u8::from(v.abs() > 0.56 * wide));
+        let floor = off.z - 0.45 * steps.max(aisle);
+        // Its roof leans in on either side, course by course.
+        let lean = ((v.abs() / wide) * 4.0).floor() * 0.55;
+        let mut free = (long - u.abs())
+            .min(wide - v.abs())
+            .min(high - lean - off.z)
+            .min(floor);
+        // The pillars: each its own fate since.
+        let apart = 6.0;
+        let n = (u / apart).round();
+        if n.abs() * apart < 0.86 * long {
+            let row = if v > 0.0 { 1u64 } else { 2 };
+            let lot = unit(mix(self.seed ^ row << 32 ^ (n as i64 + 99) as u64));
+            let stands = if lot < 0.12 {
+                0.0
+            } else if lot < 0.42 {
+                (0.15 + 1.6 * (lot - 0.12)) * high
+            } else {
+                high
+            };
+            let foot = f64::from(u8::from(floor < 0.9 || off.z > high - 1.9));
+            let side = 0.95 + 0.35 * foot;
+            let aside = (u - n * apart).abs().max((v.abs() - 0.56 * wide).abs());
+            free = free.min((aside - side).max(off.z - stands));
+        }
+        (free, floor, u)
     }
 }
 

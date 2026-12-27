@@ -262,6 +262,8 @@ impl Rock {
         // it whole: they are worn on all sides.
         let works = Works {
             pull: self.pull,
+            // (These are shapes for every country.)
+            frost: 0.03,
             rain: self.rain,
             wind: [self.wind, 0.35 * self.wind],
             sea: None,
@@ -775,7 +777,14 @@ impl Planet {
         let bare = (0.10
             + 0.55 * (1.0 - ease(0.08, 0.34, rain))
             + 0.60 * ease(0.16, 0.50, rise)
-            + 0.35 * (1.0 - ease(-6.0, 4.0, f64::from(climate.warmth))))
+            // (Cold sheds the soil, and frost splits what it bares.)
+            + 0.15 * (1.0 - ease(-6.0, 4.0, f64::from(climate.warmth)))
+            + 0.35
+                * crate::frost::splits(
+                    f64::from(climate.warmth),
+                    crate::frost::seasons(middle),
+                    rain,
+                ))
         .min(1.0);
         // Rock comes to the surface in places, and there are wide ones
         // without: some hundreds of metres of each.

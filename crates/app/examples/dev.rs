@@ -979,6 +979,24 @@ fn world_to_see(config: &config::Config) -> (tc_render::Gpu, planet::PlanetWorld
     (gpu, world)
 }
 
+/// A country under the ground by a short word.
+fn country(word: &str) -> Option<tc_worldgen::countries::Country> {
+    use tc_worldgen::countries::Country;
+    Some(match word {
+        "ruin" => Country::Ruins,
+        "ice" => Country::IcePocket,
+        "scoured" => Country::FloodZone,
+        "sour" => Country::Sour,
+        "slime" => Country::Slime,
+        "hot" => Country::HotRoom,
+        "shore" => Country::LakeShore,
+        "wood" => Country::FungusWood,
+        "drip" => Country::Dripstone,
+        "bare" => Country::Bare,
+        _ => return None,
+    })
+}
+
 /// Pictures of still, small and falling water.
 fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), out: &str) {
     let (gpu, mut world) = world_to_see(config);
@@ -1070,6 +1088,39 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     continue;
                 };
                 (off(at, way, 45.0), 14.0, off(at, way, -60.0), 0.0)
+            }
+            "ice" => {
+                // A cold creek in the depth of its winter.
+                let cold = |d: DVec3| {
+                    let high = planet.height(d, 400.0).value;
+                    d.y.abs() < 0.70 && {
+                        let c =
+                            tc_worldgen::biome::climate(d.as_vec3(), high as f32, planet.pull());
+                        c.rain > 0.3 && (-9.0..-2.0).contains(&c.warmth)
+                    }
+                };
+                let Some((at, way)) = rivers.a_creek(&planet, cold) else {
+                    println!("no cold creek");
+                    continue;
+                };
+                let year = world.heavens.settings.year;
+                let clock = (0..24)
+                    .map(|k| world.clock() + year * f64::from(k) / 24.0)
+                    .min_by(|a, b| {
+                        let of = |t: f64| world.heavens.season_warmth(at, t);
+                        of(*a).total_cmp(&of(*b))
+                    })
+                    .expect("a year has days");
+                // (Days are short there: at noon.)
+                let noon = (0..48)
+                    .map(|k| clock + 1800.0 * f64::from(k))
+                    .max_by(|a, b| {
+                        let of = |t: f64| world.heavens.at(t).sun.dot(at);
+                        of(*a).total_cmp(&of(*b))
+                    })
+                    .expect("a day has hours");
+                world.set_clock(noon);
+                (off(at, way, 22.0), 7.0, off(at, way, -12.0), 0.0)
             }
             "cliff" => {
                 // Steep, damp and mild; each number is another one.
@@ -1420,6 +1471,12 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             // `cave-lime`, `cave-lime-in`, `cave-lime-hall`, and so on.
             cave if cave.starts_with("cave-") => {
                 use planet::InCave;
+                // `cave-any-lake~16`: with sixteen times the usual water.
+                let (cave, water) = match cave.split_once('~') {
+                    Some((cave, water)) => (cave, water.parse().ok()),
+                    None => (cave, None),
+                };
+                world.flood_by_hand = water;
                 let mut words = cave.split('-').skip(1);
                 let cause = tc_worldgen::caves::Cause::called(words.next().unwrap_or(""));
                 let spot = match words.next() {
@@ -1429,6 +1486,17 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     Some("grown") => InCave::Grown,
                     Some("lake") => InCave::Lake,
                     Some("fall") => InCave::Fall,
+                    // By its country: `ruin`, `sour1`, `slime2`, ...
+                    Some(word)
+                        if country(word.trim_end_matches(|c: char| c.is_ascii_digit()))
+                            .is_some() =>
+                    {
+                        let bare = word.trim_end_matches(|c: char| c.is_ascii_digit());
+                        InCave::Country(
+                            country(bare).expect("it was just asked"),
+                            word[bare.len()..].parse().unwrap_or(0),
+                        )
+                    }
                     // `dry3`: the fourth largest of its dry rooms far down.
                     Some(room) if room.starts_with("dry") => {
                         InCave::Dry(room[3..].parse().unwrap_or(0))

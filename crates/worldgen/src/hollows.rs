@@ -47,16 +47,11 @@ fn kinds_on(stand: Stand) -> Vec<(usize, u8)> {
         .collect()
 }
 
-/// How thickly fungi grow at a place in a cave, from 0 to 1.
+/// How thickly fungi stand at a place in a cave where they can live, from 0
+/// to 1: in drifts. (Whether they can, `countries.rs` knows.)
 pub fn overgrown(cave: &Cave, here: DVec3) -> f32 {
     let drift = gradient(here / 13.0, u64::from(cave.id.y) ^ 0xf9).value as f32;
-    let damp = match cave.cause {
-        Cause::Water => 1.0,
-        Cause::Below | Cause::Veins => 0.6,
-        Cause::Lava => 0.35,
-        Cause::Frost => 0.0,
-    };
-    ((drift + 0.14) * 3.4).clamp(0.0, 1.0) * damp
+    ((drift + 0.14) * 3.4).clamp(0.0, 1.0)
 }
 
 /// Puts into a tile of a cave what belongs there. `points` are its skin's.
@@ -75,6 +70,10 @@ pub(crate) fn furnish(
         Cause::Lava => (Vec::new(), Vec::new(), kinds_on(Stand::Glass)),
         Cause::Frost => (Vec::new(), kinds_on(Stand::Hang), kinds_on(Stand::Frost)),
     };
+    // In a row: lime, ice, and what hangs where it is sour and slimy.
+    let (stands_all, hangs_all) = (kinds_on(Stand::Drip), kinds_on(Stand::Hang));
+    let quartz = kinds_on(Stand::Quartz);
+    let (sours, slimes) = (kinds_on(Stand::Sour), kinds_on(Stand::Slime));
     // (Of two in a row, the first is lime and the second ice.)
     let icy = usize::from(cave.cause == Cause::Frost);
     // Gypsum grows to beams where water stood still for a million years just
@@ -134,7 +133,8 @@ pub(crate) fn furnish(
         };
         // Fungi of the dark: in drifts, each of one kind or two, where the
         // rock is damp. Not in ice, and few on young lava.
-        let grows = overgrown(cave, here);
+        let place = cave.place(here, &air);
+        let grows = overgrown(cave, here) * place.fungi() as f32;
         // (Dice of its own, so that what stood here before still does.)
         let mut own = mix(dice_at ^ 0xf09a);
         let mut lot = || {
@@ -191,19 +191,91 @@ pub(crate) fn furnish(
                 continue;
             }
         }
+        // What belongs to a country alone, before what belongs to its rock.
+        let lots = [lot(), lot(), lot(), lot(), lot()];
+        let own_kind = {
+            let (sour, slime) = (place.sour as f32, place.slime as f32);
+            let ice = if cave.cause == Cause::Frost {
+                0.0
+            } else {
+                place.ice as f32
+            };
+            let pick = |of: &[(usize, u8)], n: usize| of.get(n.min(of.len().max(1) - 1)).copied();
+            if faces > 0.80 {
+                match () {
+                    () if chance < 0.20 * sour => {
+                        pick(&sours, 0).map(|k| (k, 0.55 * (0.3 + 0.9 * lots[1]), 0.02))
+                    }
+                    () if chance < 0.10 * slime => {
+                        pick(&slimes, 0).map(|k| (k, 1.5 * (0.15 + 0.85 * lots[1].powi(3)), 0.05))
+                    }
+                    () if chance < 0.10 * ice => {
+                        pick(&stands_all, 1).map(|k| (k, 0.2 + 1.6 * lots[1].powi(3), 0.0))
+                    }
+                    () => None,
+                }
+            } else if faces < -0.55 {
+                match () {
+                    () if chance < 0.22 * sour => {
+                        pick(&hangs_all, 2).map(|k| (k, 0.12 + 0.75 * lots[1].powi(2), 0.0))
+                    }
+                    () if chance < 0.20 * slime => {
+                        pick(&hangs_all, 3).map(|k| (k, 0.3 + 3.0 * lots[1].powi(3), 0.0))
+                    }
+                    () if chance < 0.18 * ice => {
+                        pick(&hangs_all, 1).map(|k| (k, 0.2 + 1.7 * lots[1].powi(3), 0.0))
+                    }
+                    () => None,
+                }
+            } else {
+                None
+            }
+        };
+        if let Some((what, tall, sunk)) = own_kind {
+            put(
+                what,
+                tall.min(0.5 * high),
+                [lots[2], lots[3], lots[4]],
+                sunk,
+            );
+            if what.0 == slimes.first().map_or(usize::MAX, |k| k.0)
+                && let Some(one) = all.last_mut()
+            {
+                one.stone = crate::fruit::dressed(KINDS[what.0].hues, pos, 3, lots[4]);
+            }
+            continue;
+        }
+        // Dripstone and crystals grow in peace: not where floods scour, sour
+        // water eats, slime lies or hands have dressed the stone.
+        let peace = ((1.0 - place.flooded)
+            * (1.0 - 0.9 * place.sour)
+            * (1.0 - 0.9 * place.slime)
+            * (1.0 - place.hewn)
+            * if cave.cause == Cause::Frost {
+                1.0
+            } else {
+                1.0 - place.ice
+            }) as f32;
+        // And where it is hot and dry they have the place to themselves.
+        let peace = if cave.cause == Cause::Below {
+            peace * (0.40 + 0.75 * place.warmth.clamp(20.0, 50.0) as f32 / 50.0)
+        } else {
+            peace
+        };
         if faces > 0.80 {
             // ---- The floor.
             let thick = (0.30 + 1.6 * heaps).max(0.0);
-            let many = match cave.cause {
-                Cause::Water => 0.10 * thick,
-                Cause::Below => 0.16 * thick * hall,
-                Cause::Veins => 0.34 * (0.6 + heaps).clamp(0.0, 1.0),
-                Cause::Frost => 0.20 * thick,
-                Cause::Lava => 0.02 * thick,
-            };
+            let many = peace
+                * match cave.cause {
+                    Cause::Water => 0.24 * thick,
+                    Cause::Below => 0.16 * thick * hall,
+                    Cause::Veins => 0.34 * (0.6 + heaps).clamp(0.0, 1.0),
+                    Cause::Frost => 0.20 * thick,
+                    Cause::Lava => 0.02 * thick,
+                };
             if first < many {
                 if let Some(own) = stands.get(icy) {
-                    let tall = (0.25 + 1.9 * roll().powi(3) * hall.max(0.5)).min(0.6 * high);
+                    let tall = (0.25 + 3.2 * roll().powi(3) * hall.max(0.5)).min(0.6 * high);
                     put(*own, tall, [roll(), roll(), roll()], 0.0);
                 } else if !crystal.is_empty() {
                     // Beams only where there is room for them.
@@ -234,10 +306,36 @@ pub(crate) fn furnish(
         } else if faces < -0.70 && !hangs.is_empty() {
             // ---- The roof.
             let thick = (0.35 + 1.7 * heaps).max(0.0);
-            if first < 0.17 * thick {
+            if first < 0.32 * thick * peace {
                 let own = hangs[icy.min(hangs.len() - 1)];
-                let long = (0.20 + 2.2 * roll().powi(4) * hall.max(0.4)).min(0.45 * high);
+                let long = (0.20 + 4.5 * roll().powi(4) * hall.max(0.4)).min(0.45 * high);
                 put(own, long, [roll(), roll(), roll()], 0.0);
+            }
+        }
+    }
+    // The lights of the builders: crystal that shines still.
+    for hall in cave.halls.iter().filter(|h| h.shape.hewn) {
+        for (n, at) in hall.shape.lights(hall).into_iter().enumerate() {
+            let Some(&(kind, row)) = quartz.get(n % quartz.len().max(1)) else {
+                continue;
+            };
+            let there = (cave.tiles[tile], crate::caves::TILE as f64 * cave.cell);
+            let own = (0..3)
+                .all(|d| (at[d] / there.1 + crate::caves::MOUTH[d]).floor() as i32 == there.0[d]);
+            if own {
+                all.push(Plant {
+                    offset: (cave.world(at) - center).as_vec3().to_array(),
+                    height: [3.2, 1.9, 1.7][n],
+                    turn: 0.7 * n as f32,
+                    shape: (kind * VARIANTS) as u16,
+                    row,
+                    warmth: 10.0,
+                    rain: dim(0.3, 1.0),
+                    tint: 0.5,
+                    clad: false,
+                    far: false,
+                    stone: [0; 4],
+                });
             }
         }
     }

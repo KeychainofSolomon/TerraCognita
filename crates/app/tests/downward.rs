@@ -38,8 +38,8 @@ fn the_lake_at_the_foot_of_a_deep_cave_is_the_door() {
     // The first cave with a lake far down.
     let cave = (0..200_000u32)
         .find_map(|k| {
-            let y = 1.0 - 2.0 * (f64::from(k) * 0.618_034).fract();
-            let (t, r) = (f64::from(k) * 2.399_963, (1.0 - y * y).sqrt());
+            let y = 1.0 - 2.0 * (f64::from(k) * 0.754_877_666).fract();
+            let (t, r) = (f64::from(k) * 3.580_412, (1.0 - y * y).sqrt());
             let to = DVec3::new(r * t.cos(), y, r * t.sin());
             planet
                 .cave_in(tc_worldgen::terrain::Planet::cave_square(to))

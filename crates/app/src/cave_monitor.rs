@@ -88,6 +88,8 @@ pub struct CaveMonitor {
     by: By,
     /// How many times as much water as on most days.
     rain: f64,
+    /// Whether the slider holds for the caves of the world, too.
+    in_the_world: bool,
     /// Where to go, for whoever holds the camera.
     pub go: Option<(Arc<Cave>, InCave)>,
 }
@@ -103,6 +105,7 @@ impl Default for CaveMonitor {
             turn: 0.0,
             by: By::Water,
             rain: 1.0,
+            in_the_world: false,
             go: None,
         }
     }
@@ -132,8 +135,8 @@ impl CaveMonitor {
                 }
                 let to = if k >= near {
                     let k = k - near;
-                    let y = 1.0 - 2.0 * (f64::from(k) * 0.618_034).fract();
-                    let (t, r) = (f64::from(k) * 2.399_963, (1.0 - y * y).sqrt());
+                    let y = 1.0 - 2.0 * (f64::from(k) * 0.754_877_666).fract();
+                    let (t, r) = (f64::from(k) * 3.580_412, (1.0 - y * y).sqrt());
                     DVec3::new(r * t.cos(), y, r * t.sin())
                 } else {
                     let (t, r) = (f64::from(k) * 2.399_963, 1250.0 * f64::from(k).sqrt());
@@ -153,6 +156,11 @@ impl CaveMonitor {
                 }
             }
         });
+    }
+
+    /// How much water someone wants to run through the caves, if so.
+    pub fn by_hand(&self) -> Option<f64> {
+        (self.open && self.in_the_world).then_some(self.rain)
     }
 
     pub fn show(&mut self, ctx: &egui::Context, planet: &Planet, at: DVec3) {
@@ -245,6 +253,10 @@ impl CaveMonitor {
         if ui.add(slider.text("times the usual water")).changed() {
             self.by = By::Flood;
         }
+        ui.checkbox(
+            &mut self.in_the_world,
+            "Let that much run through the caves now",
+        );
         let up = cave.floods(self.rain, planet.pull());
         let flood = cave.foot() + up;
         ui.label(format!(

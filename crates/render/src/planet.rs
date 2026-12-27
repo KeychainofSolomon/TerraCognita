@@ -240,6 +240,9 @@ struct Globals {
     vent_high: Vec4,
     drifts: [Vec4; 3],
     vent_more: Vec4,
+    /// The water in a cave: how deep the eye is under it, and how high its
+    /// flood stands over the sea.
+    drowned: Vec4,
     home: Vec4,
     home_x: Vec4,
     home_y: Vec4,
@@ -411,6 +414,9 @@ pub struct Conditions {
     pub deep: f32,
     /// In the world beneath: metres from its sea to its roof. Else nought.
     pub roof: f32,
+    /// In a cave: metres of water over the eye, nought if none; and how high
+    /// over the sea its flood stands, far below all if there is none.
+    pub drowned: (f32, f32),
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -1640,6 +1646,7 @@ impl PlanetRenderer {
                 conditions.vent.high,
                 conditions.vent.ash,
             ),
+            drowned: Vec4::new(conditions.drowned.0, conditions.drowned.1, 0.0, 0.0),
             home: conditions
                 .home
                 .center

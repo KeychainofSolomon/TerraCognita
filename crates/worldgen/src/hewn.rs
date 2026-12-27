@@ -32,6 +32,8 @@ pub struct Works {
     pub pull: Pull,
     /// From 0, desert, to 1.
     pub rain: f64,
+    /// How hard frost works at its cracks, from 0 to 1 (`frost::splits`).
+    pub frost: f64,
     /// The wind that blows most, in m/s, along the block's first two ways.
     pub wind: [f64; 2],
     /// Metres above the block's floor at which the sea stands, if it does.
@@ -306,8 +308,11 @@ impl Block {
                     // A face in a flat wall sees nine of its neighbours open.
                     let open = (open / 9.0f64).min(2.0);
                     let height = z as f64 * self.cell;
-                    // Rain, where it reaches; frost and salt everywhere.
-                    let mut takes = 0.05
+                    // Rain, where it reaches; salt everywhere; and frost, by
+                    // way of the cracks.
+                    let gapes = f64::from(self.weak[i]);
+                    let mut takes = 0.03
+                        + 0.16 * works.frost * gapes * gapes
                         + if z + 1 == top {
                             crate::erosion::rain_on_rock(works.rain)
                         } else {
@@ -514,6 +519,7 @@ mod tests {
         Works {
             pull: Pull(EARTH),
             rain: 0.1,
+            frost: 0.1,
             wind: [0.0, -6.0],
             sea: None,
             loose: false,

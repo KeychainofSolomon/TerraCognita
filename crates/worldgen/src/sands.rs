@@ -203,13 +203,16 @@ impl Sands {
                         if height < 0.0 {
                             continue;
                         }
-                        let rain = f64::from(
-                            crate::biome::climate(at.as_vec3(), height as f32, planet.pull()).rain,
-                        );
-                        out.dry = crate::erosion::loose_and_dry(rain);
+                        let climate =
+                            crate::biome::climate(at.as_vec3(), height as f32, planet.pull());
+                        let rain = f64::from(climate.rain);
+                        let mean = f64::from(climate.warmth);
+                        out.dry =
+                            crate::erosion::loose_and_dry(rain) * crate::frost::frees_sand(mean);
                         out.rain = rain;
                         let rock = planet.beds(at, 400.0).at(height - 60.0);
-                        out.passes = crate::aquifer::passes(rock.kind);
+                        out.passes =
+                            crate::aquifer::passes(rock.kind) * crate::frost::lets_through(mean);
                         if out.dry > 0.0 {
                             out.hard = planet.beds(at, 400.0).at(height).hard;
                         }

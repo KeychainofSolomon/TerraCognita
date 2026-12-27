@@ -208,15 +208,16 @@ pub fn of_cave(planet: &Planet, cave: &Arc<Cave>) -> Vec<Check> {
     if let Some(down) = planet.sands().and_then(|s| s.down(up))
         && !cave.halls.is_empty()
     {
-        all.push(same(
-            "Where does the water stand?",
+        // (In open lime it may lie lower, by the valley it drains to; never
+        // higher.)
+        all.push(at_most(
+            "Does its water stand no higher than the country's?",
             ("the cave", cave.base + cave.table),
             (
                 "the country's ground water",
-                cave.base - down.clamp(0.0, cave.base.max(0.0)),
+                cave.base - down.clamp(0.0, cave.base.max(0.0)) + 0.5,
             ),
             "m",
-            0.5,
         ));
     }
     let lakes: Vec<f64> = cave
@@ -307,8 +308,8 @@ mod tests {
         let mut deep = 0;
         let mut wrong = Vec::new();
         for k in 0..60_000u32 {
-            let y = 1.0 - 2.0 * (f64::from(k) * 0.618_034).fract();
-            let (t, r) = (f64::from(k) * 2.399_963, (1.0 - y * y).sqrt());
+            let y = 1.0 - 2.0 * (f64::from(k) * 0.754_877_666).fract();
+            let (t, r) = (f64::from(k) * 3.580_412, (1.0 - y * y).sqrt());
             let to = DVec3::new(r * t.cos(), y, r * t.sin());
             let Some(cave) = planet.cave_in(Planet::cave_square(to)) else {
                 continue;

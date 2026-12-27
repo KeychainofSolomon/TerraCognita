@@ -61,6 +61,9 @@ pub struct Cliffs {
     lamps: HashMap<PatchId, Vec<SmallLamp>>,
     /// Great fungi that one can touch.
     trunks: HashMap<PatchId, Vec<tc_worldgen::trunks::Standing>>,
+    /// The water of a flood: how high it stands in its cave, and about what
+    /// place it was laid.
+    flood: Option<(PatchSlot, f64, DVec3)>,
 }
 
 /// The tiles of these caves within so many metres of a place.
@@ -108,10 +111,34 @@ fn glowing(made: &Hewn) -> Vec<SmallLamp> {
     all
 }
 
+/// Points of rock or water as the card takes them.
+fn vertices(points: &[tc_worldgen::SurfacePoint]) -> Vec<PatchVertex> {
+    points
+        .iter()
+        .map(|v| {
+            PatchVertex::from(GroundPoint {
+                offset: v.offset,
+                normal: v.normal,
+                height: v.height,
+                parent_offset: v.parent_offset,
+                parent_normal: v.parent_normal,
+                parent_height: v.parent_height,
+                climate: v.climate,
+                river: v.river,
+                mud: v.mud,
+                blown: v.blown,
+            })
+        })
+        .collect()
+}
+
 impl Cliffs {
     /// Forgets all, for another world. What was drawn is taken away.
     pub fn clear(&mut self, renderer: &mut PlanetRenderer) {
         for (_, (slot, _)) in self.standing.drain() {
+            renderer.remove_patch(slot);
+        }
+        if let Some((slot, ..)) = self.flood.take() {
             renderer.remove_patch(slot);
         }
         *self = Self::default();
@@ -271,24 +298,7 @@ impl Cliffs {
     }
 
     fn stand(&mut self, gpu: &Gpu, renderer: &mut PlanetRenderer, made: Hewn) {
-        let vertices: Vec<PatchVertex> = made
-            .points
-            .iter()
-            .map(|v| {
-                PatchVertex::from(GroundPoint {
-                    offset: v.offset,
-                    normal: v.normal,
-                    height: v.height,
-                    parent_offset: v.parent_offset,
-                    parent_normal: v.parent_normal,
-                    parent_height: v.parent_height,
-                    climate: v.climate,
-                    river: v.river,
-                    mud: v.mud,
-                    blown: v.blown,
-                })
-            })
-            .collect();
+        let vertices = vertices(&made.points);
         let slot = renderer.add_patch(
             gpu,
             PatchGround {
@@ -320,7 +330,54 @@ impl Cliffs {
 
     /// What is to be drawn.
     pub fn slots(&self) -> impl Iterator<Item = PatchSlot> + '_ {
-        self.standing.values().map(|(slot, _)| *slot)
+        let flood = self.flood.iter().map(|f| f.0);
+        self.standing.values().map(|(slot, _)| *slot).chain(flood)
+    }
+
+    /// Lays the water of a flood in the cave that one is in, so high; or
+    /// takes it away.
+    pub fn floods(
+        &mut self,
+        gpu: &Gpu,
+        renderer: &mut PlanetRenderer,
+        to: Option<(Arc<Cave>, f64)>,
+        camera: DVec3,
+    ) {
+        let near = |a: DVec3| a.distance(camera) < 21.0;
+        if let (Some((_, z, at)), Some((_, to))) = (&self.flood, &to)
+            && (z - to).abs() < 0.04
+            && near(*at)
+        {
+            return;
+        }
+        if let Some((slot, ..)) = self.flood.take() {
+            renderer.remove_patch(slot);
+        }
+        let Some((cave, z)) = to else { return };
+        // (Its rock and its climate, for the drawing.)
+        let Some(like) = self
+            .standing
+            .values()
+            .find(|(_, made)| made.wall.cave.is_some() && made.points.len() > 1)
+            .map(|(_, made)| made.points[0])
+        else {
+            return;
+        };
+        let (center, points, triangles) =
+            tc_worldgen::cavewater::flood(&cave, z, cave.local(camera), like);
+        let slot = renderer.add_patch(
+            gpu,
+            PatchGround {
+                center: WorldPos(center),
+                vertices: &vertices(&points),
+                triangles: Some(&triangles),
+                open: None,
+            },
+            &[],
+            &[],
+            true,
+        );
+        self.flood = Some((slot, z, camera));
     }
 
     pub fn count(&self) -> usize {
