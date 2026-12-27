@@ -25,6 +25,7 @@ pub mod platform;
 pub mod rock_lab;
 pub mod scene;
 pub mod sea_lab;
+pub mod speaker;
 pub mod speed_test;
 pub mod stats;
 pub mod warmth;

@@ -1,0 +1,435 @@
+//! What there is to be heard at a place in the world, gathered a little in
+//! every picture so that no picture waits for it.
+//!
+//! It asks the world the same things that everything else does (where water
+//! runs and how fast, how the wind comes round what stands there, what falls,
+//! how large the cave is) and hands them on as numbers (`tc_worldgen::sound`).
+//! Nothing here belongs to one place or one kind of thing.
+
+use super::{PlanetWorld, storm_rain};
+use glam::{DVec3, Vec3};
+use tc_coords::WorldPos;
+use tc_render::Asked;
+use tc_worldgen::biome;
+use tc_worldgen::sound::{self, Clap, Heard, Water};
+
+/// How far off is listened, in metres, and to how many sides.
+const RINGS: [f64; 6] = [3.0, 10.0, 28.0, 75.0, 190.0, 480.0];
+const SIDES: usize = 9;
+const SPOTS: usize = RINGS.len() * SIDES + 1;
+
+/// Places asked in one picture.
+const EACH: usize = 2;
+
+/// Waves come so many times a second, as they are drawn (`Conditions::surf`).
+const WAVES: f64 = 0.115;
+
+/// Metres in a cell of the storms' lightning, and seconds from one chance of
+/// a flash there to the next. The same as in `falling.wgsl`.
+const STRIKE_CELL: f64 = 8000.0;
+const STRIKE_EVERY: f64 = 6.0;
+
+/// What was found at one of the places.
+#[derive(Clone, Copy, Default)]
+struct Spot {
+    at: DVec3,
+    /// Watts that its river loses on each metre of its way, and metres deep.
+    runs: [f64; 2],
+    /// Metres of sea over the ground; less than nought on land.
+    sea: f64,
+    hot: f64,
+    known: bool,
+}
+
+/// A pair of ears in the world.
+pub struct Ears {
+    spots: [Spot; SPOTS],
+    turn: usize,
+    since: usize,
+    heard: Heard,
+    before: f64,
+}
+
+impl Default for Ears {
+    fn default() -> Self {
+        Self {
+            spots: [Spot::default(); SPOTS],
+            turn: 0,
+            since: 0,
+            heard: Heard::default(),
+            before: 0.0,
+        }
+    }
+}
+
+impl Ears {
+    /// What is to be heard now by someone there whose right hand points so,
+    /// and the lightning that struck since the last time.
+    pub fn listen(
+        &mut self,
+        world: &PlanetWorld,
+        ear: WorldPos,
+        right: DVec3,
+    ) -> (Heard, Vec<Clap>) {
+        let up = ear.0.normalize();
+        let radius = world.planet.radius;
+        let high = ear.0.length() - radius;
+        let under = world.under_the_ground(ear) > 1.0;
+        if !world.no_sky() && !under && high < 6000.0 {
+            for _ in 0..EACH {
+                self.ask(world, up);
+            }
+        } else {
+            self.spots = [Spot::default(); SPOTS];
+        }
+        // The rest changes slowly too, and the ensemble eases it over.
+        self.since += 1;
+        if self.since >= 8 {
+            self.since = 0;
+            self.heard = self.gather(world, ear, right, under);
+        }
+        let claps = if under || self.heard.air.thick <= 0.01 {
+            Vec::new()
+        } else {
+            strikes(world, ear, right, self.before)
+        };
+        self.before = world.time;
+        (self.heard, claps)
+    }
+
+    /// Asks the next of the places around.
+    fn ask(&mut self, world: &PlanetWorld, up: DVec3) {
+        let k = self.turn;
+        self.turn = (k + 1) % SPOTS;
+        let planet = &world.planet;
+        let way = if k == 0 {
+            DVec3::ZERO
+        } else {
+            let (ring, side) = ((k - 1) / SIDES, (k - 1) % SIDES);
+            // (Each ring turned against the last, so that nothing narrow
+            // lies between the spokes.)
+            let turn = std::f64::consts::TAU * ((side as f64 + 0.37 * ring as f64) / SIDES as f64);
+            let east = DVec3::Y.cross(up).normalize_or(DVec3::X);
+            (east * turn.cos() + up.cross(east) * turn.sin()) * RINGS[ring]
+        };
+        let to = (up * planet.radius + way).normalize();
+        let (ground, river) = planet.ground_and_water(to, 4.0);
+        let tide = world.tide(to);
+        let runs = river
+            .filter(|w| w.deep > 0.02 && ground.value + w.deep > tide)
+            .map_or([0.0; 2], |w| {
+                let fast = w.runs.length();
+                let ice = world.river_ice(to, ground.value, fast);
+                let flow = w.wide.max(1.0) * w.deep * fast;
+                // Ice shuts it in.
+                let open = 1.0 - 0.97 * ice.clamp(0.0, 1.0);
+                let pull = planet.pull().get();
+                [1000.0 * pull * flow * w.slope.max(0.0) * open, w.deep]
+            });
+        let high = ground.value.max(tide) + runs[1];
+        self.spots[k] = Spot {
+            at: to * (planet.radius + high),
+            runs,
+            sea: if river.is_some_and(|w| w.deep > 0.0) {
+                -1.0
+            } else {
+                tide - ground.value
+            },
+            hot: f64::from(planet.heat(to)),
+            known: true,
+        };
+    }
+
+    fn gather(&self, world: &PlanetWorld, ear: WorldPos, right: DVec3, under: bool) -> Heard {
+        let planet = &world.planet;
+        let up = ear.0.normalize();
+        let high = ear.0.length() - planet.radius;
+        let mut h = Heard {
+            every: 1.0 / WAVES,
+            ..Heard::default()
+        };
+        if world.moon.is_some() {
+            // No air, no sound.
+            h.air.thick = 0.0;
+            return h;
+        }
+        let side = |at: DVec3| (at - ear.0).normalize_or_zero().dot(right);
+        let warmth = world.warmth(ear);
+        h.air.warmth = warmth.as_ref().map_or(10.0, |w| w.air);
+        h.air.thick = (-high / planet.pull().air_thins()).exp().min(1.3);
+        let place = world.place(ear);
+        h.under = place.depth > 0.0 && place.height < 0.0;
+        let pull = planet.pull().get();
+
+        let height = planet.height(up, 60.0).value;
+        let here = biome::climate(up.as_vec3(), height.max(0.0) as f32, planet.pull());
+        let over = high - height.max(0.0);
+        if !under {
+            // ---- What the wind and the clouds bring.
+            let blows = world.breeze(up).length();
+            h.wind = world.airs.at(ear.0).map_or(blows, |a| a.length() * blows);
+            if height > 0.0 {
+                let grows =
+                    tc_worldgen::erosion::Here::under(f64::from(here.rain), f64::from(here.warmth));
+                let near = (1.0 - (over - 25.0) / 80.0).clamp(0.0, 1.0);
+                h.leaves = grows.trees.max(0.35 * grows.plants) * near;
+            }
+            let falls = world.fall(ear);
+            let cold = f64::from(falls.warmth) < 0.75;
+            let much = match world.asked {
+                Asked::Rain | Asked::Thunderstorm => 1.0,
+                Asked::AsItComes => {
+                    let storms = world.weather.storms(world.clock);
+                    let storms = storms
+                        .iter()
+                        .map(|s| (s.center, s.radius / planet.radius, s.strength));
+                    storm_rain(storms, up, here.rain)
+                }
+                _ => 0.0,
+            } * f64::from(falls.strength).clamp(0.0, 1.0);
+            // A drizzle is a millimetre an hour, a cloudburst fifty.
+            if !cold && much > 0.03 && high < 5000.0 {
+                h.rain = 50.0f64.powf(much) * much;
+            }
+            if cold || world.asked == Asked::Snow {
+                let fell = world.fell(up, here.rain);
+                let lies = tc_worldgen::lingers::left(
+                    &fell,
+                    tc_worldgen::lingers::melts_in(f64::from(falls.warmth)),
+                );
+                h.snow = 1.0 - (-lies / tc_worldgen::lingers::SOAKS[1]).exp();
+            }
+
+            // ---- Rivers: the nearest, and the loudest of the others.
+            let mut rivers: Vec<(f64, Water)> = self
+                .spots
+                .iter()
+                .filter(|s| s.known && s.runs[0] > 0.0)
+                .map(|s| {
+                    let far = s.at.distance(ear.0).max(1.0);
+                    // (As much of its way as is about as near.)
+                    let watts = s.runs[0] * (2.0 * far).max(6.0);
+                    let water = Water {
+                        far,
+                        side: side(s.at),
+                        watts,
+                        deep: s.runs[1],
+                    };
+                    (sound::at_a_distance(sound::of_falling(watts), far), water)
+                })
+                .collect();
+            rivers.sort_by(|a, b| b.0.total_cmp(&a.0));
+            if let Some(first) = rivers.first() {
+                h.waters[0] = first.1;
+                // Another one, or the same far off to the other side.
+                let other = rivers
+                    .iter()
+                    .find(|r| (r.1.side - first.1.side).abs() > 0.7 && r.0 > first.0 - 14.0);
+                if let Some(other) = other {
+                    h.waters[1] = other.1;
+                }
+            }
+
+            // ---- The sea: a shore is where it is near to land.
+            let at_sea = height < 0.0;
+            let shore = self
+                .spots
+                .iter()
+                .filter(|s| s.known && (s.sea > 0.0) != at_sea)
+                .map(|s| (s.at.distance(ear.0), s))
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            let waves = world.wave_height();
+            if let Some((far, s)) = shore {
+                h.surf = Water {
+                    far: far.max(3.0),
+                    side: side(s.at),
+                    watts: sound::surf(waves, h.every, pull) * (2.0 * far).clamp(20.0, 600.0),
+                    deep: waves.max(0.3),
+                };
+            }
+            if at_sea && over < 60.0 {
+                // Out at sea only what the wind breaks.
+                h.waters[2] = Water {
+                    far: over.max(3.0),
+                    side: 0.0,
+                    watts: 0.02 * blows.powi(3) * 40.0,
+                    deep: 0.4 * waves,
+                };
+            }
+
+            // ---- Lava.
+            h.lava = self
+                .spots
+                .iter()
+                .filter(|s| s.hot > 0.75)
+                .map(|s| (s.at.distance(ear.0), s))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(far, s)| [far, side(s.at), 4.0 * (s.hot - 0.75)]);
+            return h;
+        }
+
+        // ---- Under the ground.
+        let Some(cave) = world.cliffs.cave(ear.0) else {
+            if world.below {
+                h.room = Some([9.0, 300.0]);
+                h.drips = 0.2;
+            }
+            return h;
+        };
+        let p = cave.local(ear.0);
+        let air = cave.air(p);
+        let blows = world.breeze(up).length();
+        h.wind = world
+            .airs
+            .at(ear.0)
+            .map_or(blows * 0.3 * (1.0 - cave.fades(air.way)), |a| {
+                a.length() * blows
+            });
+        let hall = cave
+            .halls
+            .iter()
+            .find(|q| (p - q.at).with_z(0.0).length() < q.half && (p.z - q.at.z).abs() < q.high);
+        let warm = h.air.warmth;
+        h.room = Some(match hall {
+            Some(q) => {
+                let floor = std::f64::consts::PI * q.half * q.half;
+                let wall = 2.0 * floor + 4.0 * q.half * q.high;
+                [
+                    sound::rings(0.65 * floor * q.high, wall, warm),
+                    1.6 * q.half,
+                ]
+            }
+            None => {
+                // A tube loses only what goes off along it: that of thirty
+                // metres or so comes back.
+                let (half, tall) = (air.half.max(0.4), air.high.max(0.8));
+                let wall = 30.0 * (4.0 * half + 2.0 * tall);
+                [sound::rings(60.0 * half * tall, wall, warm), half + tall]
+            }
+        });
+        // Where it rains much above, much drips: more after a wet week, and
+        // none out of ice.
+        let runs = world.runs_under(up);
+        if warm > 0.0 {
+            h.drips = (0.25 + 1.6 * f64::from(here.rain)) * runs.clamp(0.3, 4.0).sqrt();
+        }
+        // Water along the passages: what falls between one bend and the next.
+        let mut streams: Vec<(f64, Water)> = cave
+            .knots
+            .iter()
+            .filter(|k| k.flow > 0.0005 && k.at.distance_squared(p) < 160.0 * 160.0)
+            .filter_map(|k| {
+                let from = cave.knots.get(k.from)?;
+                let drop = (from.at.z - k.at.z).abs().max(0.02);
+                let far = k.at.distance(p).max(1.5);
+                let watts = 1000.0 * pull * k.flow * runs.min(40.0) * drop;
+                let water = Water {
+                    far,
+                    side: side(cave.world(k.at)),
+                    watts,
+                    deep: (k.flow * runs).sqrt().clamp(0.05, 4.0),
+                };
+                Some((sound::at_a_distance(sound::of_falling(watts), far), water))
+            })
+            .collect();
+        streams.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (to, s) in h.waters.iter_mut().zip(&streams) {
+            *to = s.1;
+        }
+        h
+    }
+}
+
+/// The dice of the shaders, `random3` in planet.wgsl, number for number.
+fn random3(p: Vec3) -> Vec3 {
+    let fract = |v: Vec3| v - v.floor();
+    let mut q = fract(p * Vec3::new(0.1031, 0.1030, 0.0973));
+    q += Vec3::splat(q.dot(Vec3::new(q.y, q.x, q.z) + 33.33));
+    fract((Vec3::new(q.x, q.x, q.y) + Vec3::new(q.y, q.x, q.x)) * Vec3::new(q.z, q.y, q.x))
+}
+
+fn ease(from: f64, to: f64, x: f64) -> f64 {
+    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The flashes of storms that began since a moment: `strike` in falling.wgsl.
+/// The same cells, the same dice and the same clock, so that each flash that
+/// is seen has its thunder. How hard it rains is drawn from a map that lives
+/// on the graphics card, though, and is only near to what is taken here.
+fn strikes(world: &PlanetWorld, ear: WorldPos, right: DVec3, before: f64) -> Vec<Clap> {
+    let mut all = Vec::new();
+    let falls = world.fall(ear);
+    let warm = ease(4.0, 12.0, f64::from(falls.warmth));
+    if warm <= 0.0 || falls.strength <= 0.0 || world.no_sky() {
+        return all;
+    }
+    // A leap in time is no thunder.
+    let now = world.time;
+    if now <= before || now - before > 1.0 {
+        return all;
+    }
+    let planet = &world.planet;
+    let reach = planet.pull().reach();
+    let storms = world.weather.storms(world.clock);
+    let top = 12_000.0 * reach;
+    let base = 1700.0 * reach + world.broad_ground(ear.0.normalize());
+    let cools = planet.pull().cools();
+    for n in 0..27 {
+        let step = DVec3::new(f64::from(n % 3), f64::from((n / 3) % 3), f64::from(n / 9));
+        let cell = ((ear.0 / STRIKE_CELL).floor() + step - 1.0).as_vec3();
+        let own = random3(cell + 700.0);
+        for surge in 0..2 {
+            let surge = surge as f32;
+            let time = |t: f64| (t.rem_euclid(4096.0) / STRIKE_EVERY) as f32 + own.x + 0.5 * surge;
+            let beat = time(now).floor();
+            if beat == time(before).floor() {
+                continue;
+            }
+            let r = random3(cell + 700.0 + Vec3::new(beat * 0.71, beat * 1.37, 3.0 + 17.0 * surge));
+            let within = random3(cell + 900.0 + beat * 0.53 + 29.0 * surge);
+            let p = (cell + 0.15 + 0.7 * within).as_dvec3() * STRIKE_CELL;
+            if (p.length() - planet.radius).abs() > STRIKE_CELL * 0.5 {
+                continue;
+            }
+            let up = p.normalize();
+            let much = if world.asked == Asked::Thunderstorm {
+                1.0
+            } else if world.asked == Asked::AsItComes {
+                let here = biome::climate(up.as_vec3(), 0.0, planet.pull());
+                let storms = storms
+                    .iter()
+                    .map(|s| (s.center, s.radius / planet.radius, s.strength));
+                storm_rain(storms, up, here.rain)
+            } else {
+                0.0
+            } * f64::from(falls.strength);
+            let tall = base + 1500.0 * reach + (top - base - 1500.0 * reach) * ease(0.3, 0.9, much);
+            let freezing = f64::from(falls.warmth.max(0.0)) / cools;
+            let ice = (freezing + 40.0 / cools).min(top).min(tall) - freezing.max(base);
+            let charged = ease(0.62, 0.92, much) * ease(800.0 * reach, 4200.0 * reach, ice);
+            let crowd = if surge > 0.0 {
+                ease(0.55, 0.9, charged)
+            } else {
+                1.0
+            };
+            if f64::from(r.x) > charged * 0.75 * crowd {
+                continue;
+            }
+            let more =
+                random3(cell + 300.0 + Vec3::new(beat * 0.91, 5.0 + 3.0 * surge, beat * 0.37));
+            let strength = f64::from(((more.y + r.y + r.z - 1.5) * 1.5).exp());
+            let foot = up * planet.radius;
+            // Three in four stay in the cloud, and are heard from there.
+            let grounds = more.x < 0.25;
+            let far = foot.distance(ear.0);
+            all.push(Clap {
+                far: if grounds { far } else { far.hypot(base) },
+                high: if grounds { base + 500.0 } else { 1500.0 },
+                side: (foot - ear.0).normalize_or_zero().dot(right),
+                strength: if grounds { strength } else { 0.5 * strength },
+            });
+        }
+    }
+    all
+}

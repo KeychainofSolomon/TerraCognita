@@ -84,6 +84,10 @@ clouds = 1.0
 # How much rain and snow falls from them. 1: as nature has it. 0: none.
 rain = 1.0
 
+[sound]
+# How loud the world is, from 0 to 1. 0: no sound at all, and no work for it.
+volume = 0.6
+
 [moon]
 # The old moon, before it came apart. What is left of it are four lesser moons.
 # Metres from its centre to its ground. Earth's moon: 1737400

@@ -339,6 +339,8 @@ struct State {
     away: Option<crate::away::Away>,
     /// The way into the world beneath.
     downward: crate::downward::Downward,
+    ears: crate::planet::ears::Ears,
+    speaker: crate::speaker::Speaker,
     terrain: crate::config::Terrain,
     overlay: Overlay,
     panel_input: egui_winit::State,
@@ -497,6 +499,7 @@ impl State {
                 cave_monitor: false,
                 ring_watch: false,
                 walking: false,
+                volume: config.sound.volume.clamp(0.0, 1.0),
                 lamp: true,
                 wind: planet.wind,
                 world,
@@ -540,6 +543,8 @@ impl State {
             planet,
             away: None,
             downward: Default::default(),
+            ears: Default::default(),
+            speaker: crate::speaker::Speaker::new(),
             terrain: config.terrain.clone(),
             keys: HashSet::new(),
             input: Input::default(),
@@ -900,6 +905,21 @@ impl State {
                 self.camera.pos,
                 self.started.elapsed().as_secs_f64(),
             );
+        }
+        // What there is to hear. (Not while something is measured, and no work
+        // for it where it is turned off.)
+        let volume = if self.world == WorldKind::Planet && self.benchmark.is_none() {
+            self.controls.volume
+        } else {
+            0.0
+        };
+        if volume > 0.0 {
+            let up = self.camera.pos.0.normalize();
+            let right = self.camera.heading.cross(up).normalize_or_zero();
+            let (heard, claps) = self.ears.listen(&self.planet, self.camera.pos, right);
+            self.speaker.tell(heard, claps, volume);
+        } else {
+            self.speaker.tell(Default::default(), Vec::new(), 0.0);
         }
         let patches = self.planet.draw_list();
         let conditions = self.planet.conditions(self.planet.eye(self.camera.pos));

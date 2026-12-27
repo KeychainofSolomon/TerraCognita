@@ -13,6 +13,7 @@ use crate::erosion;
 use crate::flowing::Matter;
 use crate::gravity::{EARTH, Pull};
 use crate::laws::{Law, State};
+use crate::sound;
 use crate::steady;
 
 /// What there is to say of a thing and one of these laws.
@@ -175,11 +176,11 @@ pub(crate) fn state(thing: &str, law: Law) -> State {
         }
 
         // ---- Charge.
-        (Law::Charge, "Ash and smoke") => {
-            State::Owes("great plumes make no lightning by themselves")
-        }
+        (Law::Charge, "Ash and smoke") => Except(
+            "charges itself as it rises, by its ash and by ice: drawn, and not measured here",
+        ),
         (Law::Charge, "Air and clouds") => {
-            State::Owes("lightning is thrown by the storm's strength, not by charge")
+            Except("charged by the ice in the cloud: drawn, and not measured here")
         }
         (Law::Charge, "Whoever walks there" | "Trees" | "Conifers") => {
             State::Owes("lightning does not strike it")
@@ -188,7 +189,48 @@ pub(crate) fn state(thing: &str, law: Law) -> State {
         (Law::Charge, _) => Except("charge does nothing to it that one could see"),
 
         // ---- Sound.
-        (Law::Sound, _) => State::Owes("the world is silent as yet"),
+        (Law::Sound, "Rivers and creeks" | "Water in caves") => {
+            let brook = |watts: f64| sound::at_a_distance(sound::of_falling(watts), 10.0);
+            Measured(brook(1.0e3), brook(1.0e7))
+        }
+        (Law::Sound, "Waves of the sea") => {
+            let shore = |high: f64| {
+                let watts = sound::surf(high, 8.0, pull.get()) * 60.0;
+                sound::at_a_distance(sound::of_falling(watts), 30.0)
+            };
+            Measured(shore(0.3), shore(3.0))
+        }
+        (Law::Sound, "Rain and wet ground") => Measured(sound::of_rain(1.0), sound::of_rain(40.0)),
+        (Law::Sound, "Caves") => Measured(
+            sound::rings(60.0, 90.0, 10.0),
+            sound::rings(8500.0, 2500.0, 10.0),
+        ),
+        (
+            Law::Sound,
+            "Air and clouds"
+            | "Trees"
+            | "Conifers"
+            | "Bushes"
+            | "Grass and herbs"
+            | "Ferns and fronds"
+            | "Creepers"
+            | "Palms"
+            | "Canes"
+            | "What hangs down cliffs",
+        ) => Measured(sound::of_wind(3.0), sound::of_wind(20.0)),
+        (Law::Sound, "Snow") => {
+            Except("falls without a sound, and swallows others: heard, and not measured here")
+        }
+        (Law::Sound, "Lava") => {
+            Except("grumbles by how fast it runs: heard, and not measured here")
+        }
+        (Law::Sound, "Ash and smoke") => State::Owes("an eruption is not heard yet"),
+        (Law::Sound, "Loose rocks" | "Cliffs and overhangs") => {
+            State::Owes("what rolls or comes down is not heard yet")
+        }
+        (Law::Sound, "What falls from the sky") => State::Owes("its blow is not heard yet"),
+        (Law::Sound, "Whoever walks there") => State::Owes("steps are not heard yet"),
+        (Law::Sound, _) => Except("lies still, and has no voice of its own"),
 
         (Law::Strength, _) => State::Owes("nothing breaks it"),
         (Law::Rest, _) => State::Owes("does not slide, nor lie as steep as it can"),

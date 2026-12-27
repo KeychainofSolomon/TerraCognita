@@ -1546,6 +1546,9 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 save(&format!("{out}/{of}-{number}.png"), size, &pixels);
                 println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
                 println!("  {}", world.warmth_note(eye.pos));
+                if std::env::var("TC_SOUND").is_ok() {
+                    hear(&mut world, &eye, &format!("{out}/{of}-{number}.wav"));
+                }
                 continue;
             }
             "gypsum" | "quartz" | "frost" | "glade" | "glass" => {
@@ -1641,7 +1644,42 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         save(&format!("{out}/{of}-{number}.png"), size, &pixels);
         println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
         println!("  {}", world.warmth_note(eye.pos));
+        // What is heard there, and a file of it.
+        if std::env::var("TC_SOUND").is_ok() {
+            hear(&mut world, &eye, &format!("{out}/{of}-{number}.wav"));
+        }
     }
+}
+
+/// Listens for twelve seconds: what there is in words, and as a sound file.
+fn hear(world: &mut planet::PlanetWorld, eye: &camera::Camera, file: &str) {
+    use tc_worldgen::sound::{Ensemble, wav};
+    let rate = terracognita::speaker::RATE;
+    let mut ears = planet::ears::Ears::default();
+    let mut ensemble = Ensemble::new(rate);
+    let up = eye.pos.0.normalize();
+    let right = eye.heading.cross(up).normalize_or_zero();
+    // A look round first.
+    let began = std::time::Instant::now();
+    for _ in 0..120 {
+        world.time += 1.0 / 60.0;
+        ears.listen(world, eye.pos, right);
+    }
+    let each = began.elapsed().as_secs_f64() * 1000.0 / 120.0;
+    let mut all = vec![[0.0f32; 2]; rate as usize * 12];
+    let mut last = Default::default();
+    for part in all.chunks_mut(rate as usize / 60) {
+        world.time += 1.0 / 60.0;
+        let (heard, claps) = ears.listen(world, eye.pos, right);
+        for clap in claps {
+            println!("  thunder from {:.1} km", clap.far / 1000.0);
+            ensemble.clap(clap, heard.air);
+        }
+        ensemble.fill(part, &heard);
+        last = heard;
+    }
+    println!("  {each:.2} ms in each picture; {last:?}");
+    std::fs::write(file, wav(&all, rate)).expect("a sound file");
 }
 
 /// Pictures of a river on its way down.

@@ -109,6 +109,8 @@ pub struct Controls {
     /// The nearest fairy ring is asked for.
     pub ring_watch: bool,
     pub walking: bool,
+    /// How loud the world is played, from 0 to 1.
+    pub volume: f32,
     /// Whether a lamp shines under water where it is dark.
     pub lamp: bool,
     /// Metres per second.
@@ -257,6 +259,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         });
                     ui.checkbox(&mut c.walking, "Walk, and swim (G)");
                     ui.checkbox(&mut c.lamp, "Lamp in dark water (F)");
+                    ui.add(egui::Slider::new(&mut c.volume, 0.0..=1.0).fixed_decimals(2).text("Sound"));
                     ui.add(
                         egui::Slider::new(&mut c.wind, 0.0..=40.0)
                             .fixed_decimals(0)

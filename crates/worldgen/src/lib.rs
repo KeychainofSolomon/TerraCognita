@@ -61,6 +61,7 @@ pub mod scratches;
 pub mod sea;
 pub mod seed;
 pub mod solid;
+pub mod sound;
 pub mod steady;
 pub mod stopwatch;
 pub mod strand;

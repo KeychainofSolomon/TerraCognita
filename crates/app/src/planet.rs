@@ -1,5 +1,7 @@
 //! The planet as the application sees it: being generated, drawn and visited.
 
+pub mod ears;
+
 use crate::camera::{Camera, EYE_HEIGHT, Place, WADING};
 use crate::config::Terrain;
 use glam::DVec3;
