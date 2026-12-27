@@ -360,6 +360,7 @@ struct Stream {
     others: [Band; 3],
     parts: [f32; 3],
     purls: [Wander; 3],
+    swells: [f32; 3],
     /// From 0, all from one point, to 1.
     spread: f32,
     dull: Dull,
@@ -452,9 +453,13 @@ impl Ensemble {
             rate,
             dice: Dice(0x9e37_79b9),
             streams: Default::default(),
-            surf: Stream::default(),
+            surf: Stream {
+                swells: [1.0; 3],
+                ..Stream::default()
+            },
             roar: Stream {
                 blurs: 1.0,
+                swells: [1.0; 3],
                 ..Stream::default()
             },
             wave: 0.0,
@@ -665,9 +670,12 @@ impl Ensemble {
             // What runs over stones gurgles: each part of it swells and sinks by
             // itself, some times in a second. In a torrent that evens out.
             let own = &mut self.streams[k];
-            for (part, purl) in own.parts.iter_mut().zip(&mut own.purls) {
+            let even = ((own.blurs - 0.3) / 0.6).clamp(0.0, 1.0);
+            for (k_part, purl) in own.purls.iter_mut().enumerate() {
                 let swells = 0.25 + 1.5 * purl.step(seconds, 0.16, &mut self.dice);
-                *part *= swells + (1.0 - swells) * ((own.blurs - 0.3) / 0.6).clamp(0.0, 1.0);
+                // (Beside the part and never into it: where the water is gone
+                // the part is not set anew, and would grow without end.)
+                own.swells[k_part] = swells + (1.0 - swells) * even;
             }
             let w = h.waters[k];
             if w.watts <= 0.0 || w.far > 60.0 || w.longer > 0.5 {
@@ -898,8 +906,11 @@ impl Ensemble {
                 self.room.keeps[k] = 10.0f32
                     .powf(-3.0 * one / (rings as f32).max(0.1))
                     .min(0.985);
-                // (Uneven rock scatters high sounds until they are lost.)
-                self.room.dull[k].tune(2600.0, rate);
+                // Uneven rock and the air take high sounds first: some 25
+                // decibels in a second at four thousand hertz, however often
+                // it goes round in that second.
+                let hertz = 4000.0 / (10.0f32.powf(2.5 * one) - 1.0).sqrt();
+                self.room.dull[k].tune(hertz.clamp(600.0, 16_000.0), rate);
             }
             self.room.to = 0.42 * (rings as f32 / 1.6).min(1.0);
             // A cave that draws breath hums, as a bottle does that one blows
@@ -934,8 +945,8 @@ impl Ensemble {
                 if s.size > 1.0e-5 {
                     let n = self.dice.noise();
                     let mut x = 0.0;
-                    for (band, part) in s.bands.iter_mut().zip(s.parts) {
-                        x += band.pass(n) * part;
+                    for ((band, part), swells) in s.bands.iter_mut().zip(s.parts).zip(s.swells) {
+                        x += band.pass(n) * part * swells;
                     }
                     let size = s.size * s.blurs;
                     let near = (1.0 - s.spread * s.spread).sqrt();
@@ -943,8 +954,9 @@ impl Ensemble {
                     if s.spread > 0.02 {
                         let n = self.dice.noise();
                         let mut x = 0.0;
-                        for (band, part) in s.others.iter_mut().zip(s.parts) {
-                            x += band.pass(n) * part;
+                        for ((band, part), swells) in s.others.iter_mut().zip(s.parts).zip(s.swells)
+                        {
+                            x += band.pass(n) * part * swells;
                         }
                         let x = s.wide.pass(x) * size * s.spread * 0.707;
                         both[0] += x;
@@ -1320,6 +1332,35 @@ mod tests {
     }
 
     #[test]
+    fn whatever_stops_falls_silent_and_stays_so() {
+        let mut h = brook(2.0, 3000.0, 0.4);
+        h.waters[1] = Water {
+            watts: 1.0e7,
+            far: 20.0,
+            tall: 30.0,
+            ..h.waters[0]
+        };
+        h.surf = h.waters[1];
+        h.every = 8.0;
+        h.roar = Some([3000.0, 0.0, 100.0]);
+        h.lava = Some([5.0, 0.0, 2.0]);
+        (h.wind, h.rain, h.drips) = (18.0, 30.0, 3.0);
+        let mut e = Ensemble::new(RATE);
+        let mut all = vec![[0.0; 2]; RATE as usize * 4];
+        e.fill(&mut all, &h);
+        assert!(size(&all) > 0.05);
+        // For a minute after.
+        let nothing = Heard::default();
+        for k in 0..15 {
+            e.fill(&mut all, &nothing);
+            assert!(k == 0 || size(&all) < 1.0e-4, "{k}: {}", size(&all));
+        }
+        // And back again as it was, not louder.
+        e.fill(&mut all, &h);
+        assert!(all.iter().all(|s| s[0].abs() <= 1.0) && size(&all) < 0.9);
+    }
+
+    #[test]
     fn a_hall_goes_on_ringing_and_does_not_run_away() {
         let mut e = Ensemble::new(RATE);
         let mut h = brook(3.0, 5000.0, 0.5);
@@ -1330,8 +1371,7 @@ mod tests {
         h.waters[0].watts = 0.0;
         e.fill(&mut all, &h);
         let second = |k: usize| size(&all[RATE as usize * k..RATE as usize * (k + 1)]);
-        // (High sounds are gone within a second or two, as in a cave measured.)
-        assert!(second(1) > 0.004 * loud && second(1) < loud);
+        assert!(second(1) > 0.02 * loud && second(1) < loud);
         assert!(second(4) < 0.5 * second(1), "{} {}", second(1), second(4));
         assert!(loud < 0.7);
     }
