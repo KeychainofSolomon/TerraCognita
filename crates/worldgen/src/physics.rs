@@ -224,7 +224,9 @@ pub(crate) fn state(thing: &str, law: Law) -> State {
         (Law::Sound, "Lava") => {
             Except("grumbles by how fast it runs: heard, and not measured here")
         }
-        (Law::Sound, "Ash and smoke") => State::Owes("an eruption is not heard yet"),
+        (Law::Sound, "Ash and smoke") => {
+            Measured(sound::of_eruption(3.0, 1.0), sound::of_eruption(20.0, 1.0))
+        }
         (Law::Sound, "Loose rocks" | "Cliffs and overhangs") => {
             State::Owes("what rolls or comes down is not heard yet")
         }

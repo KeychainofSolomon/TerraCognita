@@ -294,6 +294,23 @@ impl Ears {
                 };
             }
 
+            // ---- A volcano, as far as it carries.
+            let vent = world.vent(ear);
+            let far = f64::from(vent.at.length());
+            if vent.smoke > 0.05 && far < 120_000.0 {
+                // (Without ash there is no column, and it only steams.)
+                let column = if vent.ash > 0.05 {
+                    f64::from(vent.high) / 1000.0
+                } else {
+                    0.0
+                };
+                h.roar = Some([
+                    far,
+                    side(ear.0 + vent.at.as_dvec3()),
+                    sound::of_eruption(column, f64::from(vent.smoke)),
+                ]);
+            }
+
             // ---- Lava.
             h.lava = self
                 .spots

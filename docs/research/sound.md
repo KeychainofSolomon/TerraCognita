@@ -17,6 +17,7 @@ fall, stands in the wind or walks is heard without anyone seeing to it.
 | Wind past a thing | sings at a fifth of the wind over its thickness | Strouhal, 1878 |
 | Wind in leaves | some 16 dB for each doubling of the wind | near the sixth power |
 | A room | rings by its volume over its wall and what that takes | Sabine, 1922 |
+| A volcano | with the fourth power of its column's height, as what goes up does; steam alone only hisses near by | jets, and the usual law of plumes |
 | Air between | takes high sounds first, by the square of their height | so far thunder rolls and near thunder cracks |
 
 Owed to guesswork, and marked so in the code: how much of a wall's sound a
@@ -42,7 +43,7 @@ passage loses (8%), what feet sound like on eight kinds of ground, lava's grumbl
 
 ## Not done
 
-Eruptions, rocks that roll, what falls from the sky, creatures, voices, music;
+Rocks that roll, what falls from the sky, creatures, voices, music;
 the thunder of volcanoes; echoes in the open; rock between ear and river.
 **Nobody has listened to it on a loudspeaker yet:** it was checked by numbers
 and by pictures of its pitch over time.

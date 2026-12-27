@@ -85,6 +85,18 @@ pub fn of_rain(rain: f64) -> f64 {
     35.0 + 14.0 * rain.max(0.01).log10()
 }
 
+/// Decibels a kilometre from a volcano whose column stands so many kilometres
+/// high; or, with no column, that only steams, by how much from 0 to 1. What
+/// goes up goes with the fourth power of the height, and the roar of a jet
+/// with what goes up.
+pub fn of_eruption(column: f64, steams: f64) -> f64 {
+    if column > 0.0 {
+        102.0 + 40.0 * (column.max(0.2) / 10.0).log10()
+    } else {
+        36.0 + 14.0 * steams.clamp(0.0, 1.0)
+    }
+}
+
 /// Hertz over which little is left after so many metres of air: it takes
 /// high sounds first, by the square of how high they are.
 pub fn reaches(metres: f64) -> f64 {
@@ -167,6 +179,8 @@ pub struct Heard {
     pub every: f64,
     /// Lava: metres off, side, and how many metres a second it goes.
     pub lava: Option<[f64; 3]>,
+    /// A volcano: metres off, side, and how loud a kilometre from it.
+    pub roar: Option<[f64; 3]>,
     /// Drops a second that fall near by from a roof.
     pub drips: f64,
     /// The room one is in, if any: seconds that it rings, and metres from
@@ -346,6 +360,7 @@ pub struct Ensemble {
     dice: Dice,
     streams: [Stream; 3],
     surf: Stream,
+    roar: Stream,
     /// Where in a wave the surf is, and how great this wave is.
     wave: f32,
     great: f32,
@@ -360,6 +375,7 @@ pub struct Ensemble {
     lavas: f32,
     lava_due: f32,
     grumbles: Wander,
+    throbs: Wander,
     pings: [Ping; PINGS],
     last: usize,
     crushes: [Crush; CRUSHES],
@@ -378,6 +394,10 @@ impl Ensemble {
             dice: Dice(0x9e37_79b9),
             streams: Default::default(),
             surf: Stream::default(),
+            roar: Stream {
+                blurs: 1.0,
+                ..Stream::default()
+            },
             wave: 0.0,
             great: 0.7,
             wind: Default::default(),
@@ -391,6 +411,7 @@ impl Ensemble {
             lavas: 0.0,
             lava_due: 1.0,
             grumbles: Wander::default(),
+            throbs: Wander::default(),
             pings: [Ping::default(); PINGS],
             last: 0,
             crushes: [Crush::default(); CRUSHES],
@@ -586,6 +607,18 @@ impl Ensemble {
             0.0
         };
 
+        // ---- A volcano: a jet, that throbs, and comes low over the land.
+        self.roar.to = 0.0;
+        if let Some([far, side, level]) = h.roar {
+            for (band, hertz) in self.roar.bands.iter_mut().zip([38.0, 110.0, 420.0]) {
+                band.tune(hertz, 0.6, rate);
+            }
+            self.roar.dull.tune((reaches(far) * snowed) as f32, rate);
+            self.roar.side = side as f32 * 0.7;
+            let throbs = 0.55 + 0.8 * self.throbs.step(seconds, 0.9, &mut self.dice);
+            self.roar.to = loud(level - 20.0 * (far.max(100.0) / 1000.0).log10()) * throbs;
+        }
+
         // ---- The wind: what it blusters at the ear, and what it sings in
         // whatever is thin.
         let v = h.wind.max(0.0);
@@ -712,7 +745,11 @@ impl Ensemble {
         let ease = 1.0 - (-1.0 / (0.12 * rate)).exp();
         for sample in out.iter_mut() {
             let mut both = [0.0f32; 2];
-            for s in self.streams.iter_mut().chain([&mut self.surf]) {
+            for s in self
+                .streams
+                .iter_mut()
+                .chain([&mut self.surf, &mut self.roar])
+            {
                 s.size += (s.to - s.size) * ease;
                 if s.size > 1.0e-5 {
                     let n = self.dice.noise();
@@ -1123,6 +1160,14 @@ mod tests {
                 wind: 13.0,
                 leaves: 0.7,
                 rain: 35.0,
+                ..base
+            },
+        ));
+        all.push((
+            "volcano",
+            Heard {
+                roar: Some([6000.0, 0.3, of_eruption(9.0, 1.0)]),
+                wind: 3.0,
                 ..base
             },
         ));

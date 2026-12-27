@@ -23,11 +23,11 @@ A point of reference for every version. **A change is written here before it is 
 ### Red cells of the laws monitor
 
 - Floods carry off loose rocks up to the size their depth and fall can move (Shields). Wind heaps snow into drifts, and more lies wherever something takes the wind off. Slopes to the sun are warmer and drier than those turned from it, and grow other things. Wind and rain cool running lava.
-- Of the first four laws 8 cells are owed (21 at first), of all the others 215 (281).
+- Of the first four laws 8 cells are owed (21 at first), of all the others 214 (281).
 
 ### Sound
 
-- The world is heard, out of its physics and with nothing recorded: brooks, falls, surf, wind, leaves, rain, thunder as late as it is far, drips, lava, rooms that ring by their size, steps by what one treads on. Silence on the moons. Panel: "Sound"; file: `[sound]`. See [docs/research/sound.md](docs/research/sound.md). **Not yet listened to on a loudspeaker.**
+- The world is heard, out of its physics and with nothing recorded: brooks, falls, surf, wind, leaves, rain, thunder as late as it is far, drips, lava, volcanoes, rooms that ring by their size, steps by what one treads on. Silence on the moons. Panel: "Sound"; file: `[sound]`. See [docs/research/sound.md](docs/research/sound.md). **Not yet listened to on a loudspeaker.**
 
 ### Speed
 
