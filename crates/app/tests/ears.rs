@@ -50,6 +50,8 @@ fn a_river_is_heard_by_whoever_stands_by_it_and_not_from_afar_or_on_high() {
     );
     // It lies to one side of whoever looks across.
     assert!(by.air.thick > 0.5 && by.room.is_none() && !by.under);
+    // Its own banks do not hide it from whoever stands on them.
+    assert!(by.waters[0].longer < 1.0, "{by:?}");
     let high = hear(6.0, 9000.0);
     assert_eq!(high.waters[0].watts, 0.0, "{high:?}");
     assert!(high.air.thick < by.air.thick);

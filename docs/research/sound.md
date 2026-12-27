@@ -41,9 +41,29 @@ passage loses (8%), what feet sound like on eight kinds of ground, lava's grumbl
 - Under water all from the air is dull. Snow swallows. Where there is no air,
   as on the moons, there is no sound at all.
 
+## Held against recordings (27 December 2026)
+
+The owner brought thirteen recordings. They were measured (how much there is of each
+pitch, how it swells, how alike the two ears are) and not taken over: no sample
+of them is in the game. What they changed:
+
+| Recording | It showed | So |
+|---|---|---|
+| Drops in a cave | one clear note, 1055 Hz, from the same place every 0.85 s | each place that drips has its own note and an even beat |
+| Shallow river, great river, Niagara | loudest at 1000, 500 and 60 Hz; the great river bright, Niagara dark | bubbles grow by the fall and hardly by the depth |
+| Wind in a desert, soft wind | one note, some 100 Hz wide, that wanders between 340 and 930 Hz; gusts | it howls where it is bare; gusts lift loudness and height together |
+| A storm | rain far darker than ours | less hiss |
+| Kilauea | next to nothing over 300 Hz, a steady shudder. (From a film for falling asleep to: the sound may have been worked over.) | darker, steadier; the crackle of its skin is from the literature |
+| Wading | a swash of a third of a second about 500 Hz | slower, darker steps in water |
+| Waves on rock and pebbles | 9 to 14 s from swell to swell; rock dark, pebbles bright | not told apart yet |
+
+Since then also: water comes from as wide as it is; high falls are deeper; what
+the land hides sounds dull (Maekawa, 1968); falls are looked up by themselves
+within 2.5 km, so that none is missed (`Rivers::falls_about`).
+
 ## Not done
 
 Rocks that roll, what falls from the sky, creatures, voices, music;
-the thunder of volcanoes; echoes in the open; rock between ear and river.
-**Nobody has listened to it on a loudspeaker yet:** it was checked by numbers
-and by pictures of its pitch over time.
+the thunder of volcanoes; echoes in the open; waves on rock, sand and pebbles told apart.
+It was checked by numbers and by pictures of its pitch over time, and not yet in
+the game on Windows.

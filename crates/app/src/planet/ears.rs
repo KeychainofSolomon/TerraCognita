@@ -12,12 +12,16 @@ use tc_coords::WorldPos;
 use tc_render::Asked;
 use tc_worldgen::biome;
 use tc_worldgen::dice::random3;
+use tc_worldgen::rivers::Drop;
 use tc_worldgen::sound::{self, Clap, Heard, Step, Tread, Water};
 
 /// How far off is listened, in metres, and to how many sides.
 const RINGS: [f64; 6] = [3.0, 10.0, 28.0, 75.0, 190.0, 480.0];
 const SIDES: usize = 9;
 const SPOTS: usize = RINGS.len() * SIDES + 1;
+
+/// Metres from which a waterfall is still heard.
+const HEARS_FALLS: f64 = 2500.0;
 
 /// Places asked in one picture.
 const EACH: usize = 2;
@@ -40,6 +44,7 @@ struct Spot {
     sea: f64,
     hot: f64,
     known: bool,
+    wide: f64,
 }
 
 /// A pair of ears in the world.
@@ -49,6 +54,8 @@ pub struct Ears {
     since: usize,
     heard: Heard,
     before: f64,
+    /// The falls about, and where it was that they were looked for.
+    falls: (DVec3, Vec<Drop>),
     /// Where the last foot came down, when, and whether it was the left one.
     trod: (DVec3, f64),
     left: bool,
@@ -62,6 +69,7 @@ impl Default for Ears {
             since: 0,
             heard: Heard::default(),
             before: 0.0,
+            falls: (DVec3::ZERO, Vec::new()),
             trod: (DVec3::ZERO, 0.0),
             left: false,
         }
@@ -85,8 +93,16 @@ impl Ears {
             for _ in 0..EACH {
                 self.ask(world, up);
             }
+            if self.falls.0.distance(ear.0) > 120.0 {
+                let falls = world
+                    .planet
+                    .rivers()
+                    .map_or_else(Vec::new, |r| r.falls_about(&world.planet, up, HEARS_FALLS));
+                self.falls = (ear.0, falls);
+            }
         } else {
             self.spots = [Spot::default(); SPOTS];
+            self.falls = (DVec3::ZERO, Vec::new());
         }
         // The rest changes slowly too, and the ensemble eases it over.
         self.since += 1;
@@ -160,7 +176,11 @@ impl Ears {
                 // Ice shuts it in.
                 let open = 1.0 - 0.97 * ice.clamp(0.0, 1.0);
                 let pull = planet.pull().get();
-                [1000.0 * pull * flow * w.slope.max(0.0) * open, w.deep]
+                // (Where it falls at one go it is asked for by itself.)
+                [
+                    1000.0 * pull * flow * w.slope.clamp(0.0, 0.4) * open,
+                    w.deep,
+                ]
             });
         let high = ground.value.max(tide) + runs[1];
         self.spots[k] = Spot {
@@ -173,6 +193,7 @@ impl Ears {
             },
             hot: f64::from(planet.heat(to)),
             known: true,
+            wide: river.map_or(0.0, |w| w.wide),
         };
     }
 
@@ -237,7 +258,8 @@ impl Ears {
             }
 
             // ---- Rivers: the nearest, and the loudest of the others.
-            let mut rivers: Vec<(f64, Water)> = self
+            let mut places = [ear.0; 4];
+            let mut rivers: Vec<(f64, Water, DVec3)> = self
                 .spots
                 .iter()
                 .filter(|s| s.known && s.runs[0] > 0.0)
@@ -250,20 +272,46 @@ impl Ears {
                         side: side(s.at),
                         watts,
                         deep: s.runs[1],
+                        // It runs by on both sides of whoever stands there.
+                        wide: s.wide + 0.8 * far,
+                        ..Water::default()
                     };
-                    (sound::at_a_distance(sound::of_falling(watts), far), water)
+                    let level = sound::at_a_distance(sound::of_falling(watts), far);
+                    (level, water, s.at)
                 })
                 .collect();
             rivers.sort_by(|a, b| b.0.total_cmp(&a.0));
             if let Some(first) = rivers.first() {
-                h.waters[0] = first.1;
+                (h.waters[0], places[0]) = (first.1, first.2);
                 // Another one, or the same far off to the other side.
                 let other = rivers
                     .iter()
                     .find(|r| (r.1.side - first.1.side).abs() > 0.7 && r.0 > first.0 - 14.0);
                 if let Some(other) = other {
-                    h.waters[1] = other.1;
+                    (h.waters[1], places[1]) = (other.1, other.2);
                 }
+            }
+
+            // ---- What falls: the loudest.
+            let falls = self.falls.1.iter().map(|f| {
+                let at = f.at * (planet.radius + f.foot + 0.3 * f.tall);
+                let far = at.distance(ear.0).max(4.0);
+                let ice = world.river_ice(f.at, f.foot, 3.0).clamp(0.0, 1.0);
+                let watts = 1000.0 * pull * f.flow * f.tall * (1.0 - 0.97 * ice);
+                let water = Water {
+                    far,
+                    side: side(at),
+                    watts,
+                    deep: 0.3 * f.flow.powf(0.4),
+                    tall: f.tall,
+                    wide: 4.0 * f.flow.sqrt(),
+                    longer: 0.0,
+                };
+                let level = sound::at_a_distance(sound::of_falling(watts), far);
+                (level, water, at)
+            });
+            if let Some(loudest) = falls.max_by(|a, b| a.0.total_cmp(&b.0)) {
+                (h.waters[3], places[3]) = (loudest.1, loudest.2);
             }
 
             // ---- The sea: a shore is where it is near to land.
@@ -282,6 +330,8 @@ impl Ears {
                     side: side(s.at),
                     watts: sound::surf(waves, h.every, pull) * (2.0 * far).clamp(20.0, 600.0),
                     deep: waves.max(0.3),
+                    wide: 2.2 * far,
+                    ..Water::default()
                 };
             }
             if at_sea && over < 60.0 {
@@ -291,7 +341,19 @@ impl Ears {
                     side: 0.0,
                     watts: 0.02 * blows.powi(3) * 40.0,
                     deep: 0.4 * waves,
+                    wide: 60.0,
+                    ..Water::default()
                 };
+            }
+
+            // ---- What stands between.
+            for w in 0..h.waters.len() {
+                if h.waters[w].watts > 0.0 {
+                    h.waters[w].longer = longer(planet, ear.0, places[w]);
+                }
+            }
+            if let Some((_, s)) = shore {
+                h.surf.longer = longer(planet, ear.0, s.at);
             }
 
             // ---- A volcano, as far as it carries.
@@ -368,7 +430,7 @@ impl Ears {
             h.drips = (0.25 + 1.6 * f64::from(here.rain)) * runs.clamp(0.3, 4.0).sqrt();
         }
         // Water along the passages: what falls between one bend and the next.
-        let mut streams: Vec<(f64, Water)> = cave
+        let mut streams: Vec<(f64, Water, DVec3)> = cave
             .knots
             .iter()
             .filter(|k| k.flow > 0.0005 && k.at.distance_squared(p) < 160.0 * 160.0)
@@ -382,16 +444,51 @@ impl Ears {
                     side: side(cave.world(k.at)),
                     watts,
                     deep: (k.flow * runs).sqrt().clamp(0.05, 4.0),
+                    tall: if drop > 2.0 { drop } else { 0.0 },
+                    wide: 0.3 * far,
+                    longer: 0.0,
                 };
-                Some((sound::at_a_distance(sound::of_falling(watts), far), water))
+                Some((
+                    sound::at_a_distance(sound::of_falling(watts), far),
+                    water,
+                    k.at,
+                ))
             })
             .collect();
         streams.sort_by(|a, b| b.0.total_cmp(&a.0));
         for (to, s) in h.waters.iter_mut().zip(&streams) {
             *to = s.1;
+            // Rock lies between, unless the passages lead straight there: then
+            // the sound comes by them, and by them only.
+            let way = (cave.air(s.2).way - air.way).abs();
+            if way > s.1.far {
+                to.longer = way - s.1.far;
+                to.far = way;
+            }
         }
         h
     }
+}
+
+/// Metres that the way over the land between is longer than the straight one.
+fn longer(planet: &tc_worldgen::Planet, from: DVec3, to: DVec3) -> f64 {
+    let far = from.distance(to);
+    if far < 15.0 {
+        return 0.0;
+    }
+    [0.12, 0.28, 0.45, 0.62, 0.78, 0.9]
+        .into_iter()
+        .map(|t| {
+            let p = from.lerp(to, t);
+            let up = p.normalize();
+            let over = planet.radius + planet.height(up, (0.06 * far).max(4.0)).value - p.length();
+            if over <= 0.0 {
+                return 0.0;
+            }
+            let top = p + up * over;
+            from.distance(top) + top.distance(to) - far
+        })
+        .fold(0.0, f64::max)
 }
 
 /// What the ground is to a foot.

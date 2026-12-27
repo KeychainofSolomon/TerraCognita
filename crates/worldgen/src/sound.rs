@@ -97,6 +97,17 @@ pub fn of_eruption(column: f64, steams: f64) -> f64 {
     }
 }
 
+/// Decibels that are lost at so many hertz where something stands between, by
+/// how many metres longer the way round it is than the straight one (Maekawa,
+/// 1968). A deep sound bends round a hill that stops a high one.
+pub fn behind(longer: f64, hertz: f64, warmth: f64) -> f64 {
+    if longer <= 0.0 {
+        return 0.0;
+    }
+    let turns = 2.0 * longer * hertz / speed(warmth);
+    (10.0 * (3.0 + 20.0 * turns).log10()).min(26.0)
+}
+
 /// Hertz over which little is left after so many metres of air: it takes
 /// high sounds first, by the square of how high they are.
 pub fn reaches(metres: f64) -> f64 {
@@ -125,6 +136,14 @@ pub struct Water {
     pub watts: f64,
     /// Metres of its deepest: great water holds great bubbles.
     pub deep: f64,
+    /// Metres that it falls at one go, if it falls: that too makes them great.
+    pub tall: f64,
+    /// Metres from side to side, as one stands before it: what is wide comes
+    /// from all about.
+    pub wide: f64,
+    /// Metres that the way to the ear is longer than the straight one, which
+    /// something stands in.
+    pub longer: f64,
 }
 
 /// A stroke of lightning, by its thunder.
@@ -173,7 +192,7 @@ pub struct Heard {
     pub rain: f64,
     /// How much of the ground snow covers: it swallows sound.
     pub snow: f64,
-    pub waters: [Water; 3],
+    pub waters: [Water; 4],
     /// The surf, and the seconds from one wave to the next.
     pub surf: Water,
     pub every: f64,
@@ -292,7 +311,20 @@ struct Crush {
     side: f32,
 }
 
-const CRUSHES: usize = 6;
+const CRUSHES: usize = 12;
+
+/// A place on a roof that drips.
+#[derive(Clone, Copy, Default)]
+struct Drip {
+    radius: f32,
+    every: f32,
+    side: f32,
+    size: f32,
+    left: u32,
+    due: f32,
+}
+
+const DRIPS: usize = 5;
 
 /// A noise with a slow life of its own: how loud it is wanders.
 #[derive(Clone, Copy, Default)]
@@ -319,13 +351,26 @@ impl Wander {
 #[derive(Clone, Copy, Default)]
 struct Stream {
     bands: [Band; 3],
+    /// The same again of another noise, for what differs between the ears.
+    others: [Band; 3],
+    parts: [f32; 3],
+    /// From 0, all from one point, to 1.
+    spread: f32,
     dull: Dull,
+    wide: Dull,
     size: f32,
     to: f32,
     side: f32,
     due: f32,
     /// How much of it is one roar, against single bubbles.
     blurs: f32,
+}
+
+impl Stream {
+    fn tune(&mut self, k: usize, hertz: f32, rate: f32) {
+        self.bands[k].tune(hertz, 0.6, rate);
+        self.others[k].tune(hertz, 0.6, rate);
+    }
 }
 
 struct Roll {
@@ -358,7 +403,7 @@ const BLOCK: usize = 64;
 pub struct Ensemble {
     rate: f32,
     dice: Dice,
-    streams: [Stream; 3],
+    streams: [Stream; 4],
     surf: Stream,
     roar: Stream,
     /// Where in a wave the surf is, and how great this wave is.
@@ -367,13 +412,21 @@ pub struct Ensemble {
     wind: [[Band; 3]; 2],
     winds: [f32; 3],
     sways: [[Wander; 3]; 2],
+    gusts: Wander,
+    howl: [Band; 2],
+    howls: f32,
+    hum: [Band; 2],
+    hums: f32,
     rain: [[Band; 2]; 2],
     rains: f32,
     rains_due: f32,
-    drips_due: f32,
+    drips: [Drip; DRIPS],
     lava: [Band; 2],
     lavas: f32,
     lava_due: f32,
+    thick: [Dull; 2],
+    thicker: [Dull; 2],
+    cracks_due: f32,
     grumbles: Wander,
     throbs: Wander,
     pings: [Ping; PINGS],
@@ -403,13 +456,24 @@ impl Ensemble {
             wind: Default::default(),
             winds: [0.0; 3],
             sways: Default::default(),
+            gusts: Wander::default(),
+            howl: Default::default(),
+            howls: 0.0,
+            hum: Default::default(),
+            hums: 0.0,
             rain: Default::default(),
             rains: 0.0,
             rains_due: 0.0,
-            drips_due: 1.0,
+            drips: std::array::from_fn(|k| Drip {
+                due: 0.05 + 0.23 * k as f32,
+                ..Drip::default()
+            }),
             lava: Default::default(),
             lavas: 0.0,
             lava_due: 1.0,
+            thick: Default::default(),
+            thicker: Default::default(),
+            cracks_due: 0.5,
             grumbles: Wander::default(),
             throbs: Wander::default(),
             pings: [Ping::default(); PINGS],
@@ -491,7 +555,8 @@ impl Ensemble {
             Tread::Sand => (2300.0, 0.5, 0.080, 44.0, 72.0, 42.0, 0.5),
             Tread::Snow => (1450.0, 0.9, 0.105, 49.0, 78.0, 40.0, 1.0),
             Tread::Ice => (1700.0, 1.2, 0.020, 45.0, 250.0, 43.0, 0.1),
-            Tread::Water => (850.0, 0.5, 0.130, 52.0, 88.0, 40.0, 0.2),
+            // (Wading, measured: a swash of a third of a second.)
+            Tread::Water => (640.0, 0.45, 0.150, 53.0, 88.0, 38.0, 0.2),
             Tread::Slime => (360.0, 1.1, 0.070, 49.0, 66.0, 46.0, 0.4),
         };
         let harder = 12.0 * step.force.max(0.05).log10();
@@ -505,7 +570,7 @@ impl Ensemble {
                 band,
                 size,
                 swell: 0.0,
-                swells: 1.0 / (0.004 * self.rate),
+                swells: 1.0 / (if step.on == Tread::Water { 0.06 } else { 0.004 } * self.rate),
                 fades: (-1.0 / (lasts * self.rate)).exp(),
                 grains,
                 grain: 0.0,
@@ -522,6 +587,24 @@ impl Ensemble {
                 self.ping(tone, size, 0.012, 4.0, step.side as f32);
             }
         }
+    }
+
+    /// A short dry noise.
+    fn tick(&mut self, hertz: f32, size: f32, lasts: f32, side: f32) {
+        let mut band = Band::default();
+        band.tune(hertz, 0.4, self.rate);
+        self.trod = (self.trod + 1) % CRUSHES;
+        self.crushes[self.trod] = Crush {
+            band,
+            size,
+            swell: 0.0,
+            swells: 1.0 / (0.0006 * self.rate),
+            fades: (-1.0 / (lasts * self.rate)).exp(),
+            grains: 0.0,
+            grain: 0.0,
+            wait: 0,
+            side,
+        };
     }
 
     fn ping(&mut self, hertz: f32, size: f32, lasts: f32, rises: f32, side: f32) {
@@ -557,16 +640,16 @@ impl Ensemble {
 
         // ---- Water that runs.
         for (own, w) in self.streams.iter_mut().zip(&h.waters) {
-            tune_water(own, w, pressure, snowed, rate);
+            tune_water(own, w, pressure, snowed, h.air.warmth, rate);
             own.to = if w.watts > 0.0 {
                 loud(at_a_distance(of_falling(w.watts), w.far))
             } else {
                 0.0
             };
         }
-        for k in 0..3 {
+        for k in 0..h.waters.len() {
             let w = h.waters[k];
-            if w.watts <= 0.0 || w.far > 60.0 {
+            if w.watts <= 0.0 || w.far > 60.0 || w.longer > 0.5 {
                 continue;
             }
             // Single bubbles, where one is near enough to tell them apart.
@@ -574,7 +657,7 @@ impl Ensemble {
             own.due -= seconds * (6.0 + 9.0 * (w.watts as f32).max(1.0).log10().max(0.0));
             if own.due <= 0.0 {
                 own.due += 0.2 + 1.6 * self.dice.next();
-                let great = great_bubble(w.deep);
+                let great = great_bubble(&w);
                 let radius = 0.0012 * (great / 0.0012).powf(f64::from(self.dice.next()));
                 let tone = bubble(radius, pressure, 1000.0) as f32;
                 let size = self.streams[k].size
@@ -588,7 +671,14 @@ impl Ensemble {
         }
 
         // ---- The surf: a wave rises, falls over, and runs out hissing.
-        tune_water(&mut self.surf, &h.surf, pressure, snowed, rate);
+        tune_water(
+            &mut self.surf,
+            &h.surf,
+            pressure,
+            snowed,
+            h.air.warmth,
+            rate,
+        );
         let every = h.every.max(1.0) as f32;
         self.wave += seconds / every;
         if self.wave >= 1.0 {
@@ -610,10 +700,13 @@ impl Ensemble {
         // ---- A volcano: a jet, that throbs, and comes low over the land.
         self.roar.to = 0.0;
         if let Some([far, side, level]) = h.roar {
-            for (band, hertz) in self.roar.bands.iter_mut().zip([38.0, 110.0, 420.0]) {
-                band.tune(hertz, 0.6, rate);
+            for (k, hertz) in [38.0, 110.0, 420.0].into_iter().enumerate() {
+                self.roar.tune(k, hertz, rate);
             }
+            self.roar.parts = [0.70, 0.42, 0.11];
+            self.roar.spread = 0.3;
             self.roar.dull.tune((reaches(far) * snowed) as f32, rate);
+            self.roar.wide.tune((reaches(far) * snowed) as f32, rate);
             self.roar.side = side as f32 * 0.7;
             let throbs = 0.55 + 0.8 * self.throbs.step(seconds, 0.9, &mut self.dice);
             self.roar.to = loud(level - 20.0 * (far.max(100.0) / 1000.0).log10()) * throbs;
@@ -621,7 +714,10 @@ impl Ensemble {
 
         // ---- The wind: what it blusters at the ear, and what it sings in
         // whatever is thin.
-        let v = h.wind.max(0.0);
+        // It comes in gusts, and with each the whole of it goes up, in loudness
+        // and in height.
+        let gust = 0.48 + 1.08 * f64::from(self.gusts.step(seconds, 2.6, &mut self.dice));
+        let v = h.wind.max(0.0) * gust;
         let mut sways = [[0.0f32; 3]; 2];
         for (side, sway) in sways.iter_mut().enumerate() {
             for (k, s) in sway.iter_mut().enumerate() {
@@ -642,9 +738,18 @@ impl Ensemble {
         };
         let winds = [
             gale * 0.8,
-            gale * (0.18 + 0.95 * leaves),
-            gale * (0.10 + 0.40 * leaves),
+            gale * (0.05 + 1.08 * leaves),
+            gale * (0.04 + 0.46 * leaves),
         ];
+        // Where it is bare it howls: past edges of rock and stems as thick as
+        // a pencil, one note that wanders, some hundred hertz wide. (Desert
+        // wind, measured: 340 to 560 hertz.)
+        let bare = (1.0 - 0.8 * leaves) * ((v as f32 - 3.0) / 7.0).clamp(0.0, 1.0);
+        let howls = gale * bare * 0.62;
+        for (side, band) in self.howl.iter_mut().enumerate() {
+            let bent = 0.86 + 0.09 * sways[side][1] + 0.12 * sways[0][0];
+            band.tune((sings(v, 0.0048) as f32 * bent).max(120.0), 5.5, rate);
+        }
 
         // ---- Rain: a hiss from afar, and drops near by.
         let rains = if h.rain > 0.02 {
@@ -653,8 +758,8 @@ impl Ensemble {
             0.0
         };
         for side in 0..2 {
-            self.rain[side][0].tune(1200.0, 0.45, rate);
-            self.rain[side][1].tune(6500.0, 0.5, rate);
+            self.rain[side][0].tune(520.0, 0.4, rate);
+            self.rain[side][1].tune(4200.0, 0.4, rate);
         }
         if h.rain > 0.02 && !h.under {
             self.rains_due -= seconds * (14.0 * h.rain as f32).min(170.0);
@@ -678,19 +783,33 @@ impl Ensemble {
             }
         }
 
-        // ---- Drops from a roof into a pool: each leaves one bubble.
+        // ---- Drops from a roof into a pool. Each place that drips has a note
+        // of its own, by how large its drops grow, and an even beat. (A cave,
+        // measured: 1055 hertz, again and again, every 0.85 seconds.)
         if h.drips > 0.0 {
-            self.drips_due -= seconds * h.drips as f32;
-            if self.drips_due <= 0.0 {
-                self.drips_due += 0.15 + 1.7 * self.dice.next();
-                let tone = bubble(
-                    0.0013 + 0.0022 * f64::from(self.dice.next()),
-                    pressure,
-                    1000.0,
-                );
-                let size = loud(34.0 + 16.0 * f64::from(self.dice.next()));
-                let side = self.dice.noise();
-                self.ping(tone as f32, size, 0.022, 5.0, side);
+            for k in 0..DRIPS {
+                let mut spot = self.drips[k];
+                spot.due -= seconds * h.drips as f32 / DRIPS as f32;
+                if spot.due <= 0.0 {
+                    if spot.left == 0 {
+                        spot = Drip {
+                            radius: 0.0011 * 3.0f32.powf(self.dice.next()),
+                            every: 0.5 * 4.0f32.powf(self.dice.next()),
+                            side: self.dice.noise(),
+                            size: loud(34.0 + 15.0 * f64::from(self.dice.next())),
+                            left: 20 + (self.dice.next() * 60.0) as u32,
+                            due: 0.0,
+                        };
+                    }
+                    spot.left -= 1;
+                    spot.due += spot.every * (0.97 + 0.06 * self.dice.next());
+                    let tone = bubble(f64::from(spot.radius), pressure, 1000.0) as f32;
+                    let size = spot.size * (0.7 + 0.5 * self.dice.next());
+                    self.ping(tone, size, 0.022, 0.6, spot.side);
+                    let hertz = 3400.0 + 2600.0 * self.dice.next();
+                    self.tick(hertz, size * 0.22, 0.004, spot.side);
+                }
+                self.drips[k] = spot;
             }
         }
 
@@ -698,9 +817,26 @@ impl Ensemble {
         let lavas = h.lava.map_or(0.0, |[far, _, fast]| {
             loud(74.0 + 8.0 * fast.max(0.05).log10() - 20.0 * (far.max(4.0) / 4.0).log10())
         });
-        let lavas = lavas * (0.35 + 1.1 * self.grumbles.step(seconds, 0.7, &mut self.dice));
-        self.lava[0].tune(46.0, 0.6, rate);
-        self.lava[1].tune(330.0, 0.4, rate);
+        // (It hardly swells and sinks over seconds, but shudders many times
+        // in one: Kilauea, measured.)
+        let lavas = lavas * (0.75 + 0.5 * self.grumbles.step(seconds, 0.7, &mut self.dice));
+        for (side, band) in self.lava.iter_mut().enumerate() {
+            band.tune([62.0, 66.0][side], 0.55, rate);
+            self.thick[side].tune(190.0, rate);
+            self.thicker[side].tune(260.0, rate);
+        }
+        // Its skin turns to glass where it cools, and cracks.
+        if let Some([far, side, fast]) = h.lava.filter(|l| l[0] < 40.0) {
+            self.cracks_due -= seconds * (2.5 + 2.0 * fast.min(3.0) as f32);
+            if self.cracks_due <= 0.0 {
+                self.cracks_due += 0.1 + 1.8 * self.dice.next();
+                let near = (4.0 / far.max(4.0)) as f32;
+                let size = loud(50.0) * near.sqrt() * (0.2 + 1.3 * self.dice.next().powi(2));
+                let hertz = 1800.0 + 4200.0 * self.dice.next();
+                let side = side as f32 + 0.5 * self.dice.noise();
+                self.tick(hertz, size, 0.002, side);
+            }
+        }
         if let Some([far, side, _]) = h.lava.filter(|l| l[0] < 80.0) {
             self.lava_due -= seconds * 2.2;
             if self.lava_due <= 0.0 {
@@ -715,6 +851,7 @@ impl Ensemble {
         // ---- The room.
         let warm = h.air.warmth;
         self.room.to = 0.0;
+        let mut hums = 0.0;
         if let Some([rings, wide]) = h.room {
             let trip = wide.max(1.5) / speed(warm);
             for (k, part) in [0.71, 0.93, 1.17, 1.43].iter().enumerate() {
@@ -728,9 +865,19 @@ impl Ensemble {
                 self.room.keeps[k] = 10.0f32
                     .powf(-3.0 * one / (rings as f32).max(0.1))
                     .min(0.985);
-                self.room.dull[k].tune(4200.0, rate);
+                // (Uneven rock scatters high sounds until they are lost.)
+                self.room.dull[k].tune(2600.0, rate);
             }
-            self.room.to = 0.55 * (rings as f32 / 1.6).min(1.0);
+            self.room.to = 0.42 * (rings as f32 / 1.6).min(1.0);
+            // A cave that draws breath hums, as a bottle does that one blows
+            // over: the lower the wider it is.
+            if h.wind > 0.03 {
+                hums = loud(47.0 + 20.0 * h.wind.log10().min(1.2));
+                for (band, off) in self.hum.iter_mut().zip([1.0, 1.06]) {
+                    let own = (speed(warm) / (4.0 * wide.max(1.0))).clamp(30.0, 85.0);
+                    band.tune(own as f32 * off, 1.6, rate);
+                }
+            }
         }
 
         // Under water the air is another world.
@@ -753,10 +900,23 @@ impl Ensemble {
                 s.size += (s.to - s.size) * ease;
                 if s.size > 1.0e-5 {
                     let n = self.dice.noise();
-                    let x = 0.70 * s.bands[0].pass(n)
-                        + 0.42 * s.bands[1].pass(n)
-                        + 0.11 * s.bands[2].pass(n);
-                    lay(&mut both, s.dull.pass(x) * s.size * s.blurs, s.side);
+                    let mut x = 0.0;
+                    for (band, part) in s.bands.iter_mut().zip(s.parts) {
+                        x += band.pass(n) * part;
+                    }
+                    let size = s.size * s.blurs;
+                    let near = (1.0 - s.spread * s.spread).sqrt();
+                    lay(&mut both, s.dull.pass(x) * size * near, s.side);
+                    if s.spread > 0.02 {
+                        let n = self.dice.noise();
+                        let mut x = 0.0;
+                        for (band, part) in s.others.iter_mut().zip(s.parts) {
+                            x += band.pass(n) * part;
+                        }
+                        let x = s.wide.pass(x) * size * s.spread * 0.707;
+                        both[0] += x;
+                        both[1] -= x;
+                    }
                 }
             }
             for (own, to) in self.winds.iter_mut().zip(winds) {
@@ -770,22 +930,40 @@ impl Ensemble {
                     }
                 }
             }
+            self.howls += (howls - self.howls) * ease;
+            if self.howls > 1.0e-5 {
+                for (side, band) in self.howl.iter_mut().enumerate() {
+                    let x = band.pass(self.dice.noise()) * self.howls;
+                    both[side] += 0.8 * x;
+                    both[1 - side] += 0.35 * x;
+                }
+            }
+            self.hums += (hums - self.hums) * ease;
+            if self.hums > 1.0e-5 {
+                let n = self.dice.noise();
+                for (side, band) in self.hum.iter_mut().enumerate() {
+                    both[side] += band.pass(n) * self.hums;
+                }
+            }
             self.rains += (rains - self.rains) * ease;
             if self.rains > 1.0e-5 {
                 for (side, bands) in self.rain.iter_mut().enumerate() {
                     let n = self.dice.noise();
-                    both[side] += (0.5 * bands[0].pass(n) + 0.35 * bands[1].pass(n)) * self.rains;
+                    both[side] += (0.42 * bands[0].pass(n) + 0.09 * bands[1].pass(n)) * self.rains;
                 }
             }
             self.lavas += (lavas - self.lavas) * ease;
             if self.lavas > 1.0e-5 {
-                let n = self.dice.noise();
-                let x = 0.9 * self.lava[0].pass(n) + 0.2 * self.lava[1].pass(n);
-                lay(
-                    &mut both,
-                    x * self.lavas,
-                    h.lava.map_or(0.0, |l| l[1] as f32),
-                );
+                // Thick stuff swallows what is high.
+                let side = h.lava.map_or(0.0, |l| l[1] as f32);
+                let same = self.dice.noise();
+                for ear in 0..2 {
+                    let n = 0.86 * same + 0.5 * self.dice.noise();
+                    let x = self.thick[ear].pass(self.lava[ear].pass(n));
+                    let x = 1.35 * self.thicker[ear].pass(x);
+                    let part = 1.0 + [-0.45, 0.45][ear] * side.clamp(-1.0, 1.0);
+                    both[ear] += 1.15 * x * self.lavas * part;
+                }
             }
             for p in self.pings.iter_mut().filter(|p| p.size > 1.0e-5) {
                 lay(&mut both, (p.turn * TAU).sin() * p.size, p.side);
@@ -858,22 +1036,42 @@ impl Ensemble {
     }
 }
 
-/// Metres in radius of the greatest bubbles in water so deep.
-fn great_bubble(deep: f64) -> f64 {
-    (0.012 * deep).clamp(0.0022, 0.045)
+/// Metres in radius of the greatest bubbles in such water.
+/// A river that only runs keeps them small, however deep it is: it is falling
+/// that beats great ones into it. (A shallow river sounds at a thousand
+/// hertz, measured, a great one at five hundred, and Niagara at sixty.)
+fn great_bubble(w: &Water) -> f64 {
+    (0.0038 + 0.0012 * w.deep + 0.0008 * w.tall).clamp(0.0022, 0.045)
 }
 
-fn tune_water(own: &mut Stream, w: &Water, pressure: f64, snowed: f64, rate: f32) {
+fn tune_water(own: &mut Stream, w: &Water, pressure: f64, snowed: f64, warmth: f64, rate: f32) {
     if w.watts <= 0.0 {
         return;
     }
-    let low = bubble(great_bubble(w.deep), pressure, 1000.0) as f32;
-    own.bands[0].tune(low, 0.6, rate);
-    own.bands[1].tune(low * 3.4, 0.6, rate);
-    own.bands[2].tune((low * 9.0).min(7000.0), 0.6, rate);
-    own.dull.tune((reaches(w.far) * snowed) as f32, rate);
+    let low = bubble(great_bubble(w), pressure, 1000.0) as f32;
     // In a trickle one hears each bubble; in a torrent none.
     own.blurs = (0.13 * (w.watts as f32).max(1.0).ln() - 0.55).clamp(0.3, 1.0);
+    // What runs is bright, the more so the more there is of it; what falls
+    // from high is dark.
+    let runs = [0.68f32, 0.40, 0.30 * (own.blurs - 0.2).max(0.1)];
+    let falls = [0.80f32, 0.22, 0.07];
+    let fall = (w.tall / (w.tall + 10.0)) as f32;
+    for (k, hertz) in [low, low * 3.4, (low * 9.0).min(7000.0)]
+        .into_iter()
+        .enumerate()
+    {
+        own.tune(k, hertz, rate);
+        // (Squeezed as all loudness is.)
+        own.parts[k] = (runs[k] + (falls[k] - runs[k]) * fall)
+            * 10.0f32.powf(-(behind(w.longer, f64::from(hertz), warmth) * 0.62 / 20.0) as f32);
+    }
+    let fills = 2.0 / std::f64::consts::PI * (0.5 * w.wide / w.far.max(1.0)).atan();
+    own.spread += ((fills * 0.75).sin() as f32 - own.spread) * 0.02;
+    own.dull.tune((reaches(w.far) * snowed) as f32, rate);
+    own.wide = Dull {
+        s: own.wide.s,
+        k: own.dull.k,
+    };
     own.side += (w.side as f32 - own.side) * 0.02;
 }
 
@@ -939,6 +1137,8 @@ mod tests {
             side: 0.0,
             watts,
             deep,
+            wide: 0.5 * far,
+            ..Water::default()
         };
         h
     }
@@ -975,11 +1175,42 @@ mod tests {
         assert!(size(&near) > 2.0 * size(&far));
         assert!(size(&great) > 2.0 * size(&near));
         assert!(
-            pitch(&great) < 0.5 * pitch(&near),
+            pitch(&great) < 0.85 * pitch(&near),
             "{} {}",
             pitch(&great),
             pitch(&near)
         );
+    }
+
+    #[test]
+    fn a_hill_between_takes_the_high_sounds_and_leaves_the_low_ones() {
+        assert_eq!(behind(0.0, 500.0, 15.0), 0.0);
+        assert!(behind(2.0, 4000.0, 15.0) > behind(2.0, 80.0, 15.0) + 8.0);
+        let open = brook(100.0, 5.0e6, 1.0);
+        let mut hidden = open;
+        hidden.waters[0].longer = 0.3;
+        let (open, hidden) = (play(&open, 3), play(&hidden, 3));
+        assert!(size(&hidden) < 0.75 * size(&open));
+        assert!(pitch(&hidden) < pitch(&open));
+    }
+
+    #[test]
+    fn a_high_fall_is_deeper_and_wide_water_comes_from_all_about() {
+        let mut fall = brook(30.0, 1.0e6, 0.4);
+        let low = play(&fall, 3);
+        fall.waters[0].tall = 60.0;
+        assert!(pitch(&play(&fall, 3)) < 0.6 * pitch(&low));
+        // How alike the two ears are.
+        let alike = |wide: f64| {
+            let mut h = brook(10.0, 1.0e6, 2.0);
+            h.waters[0].wide = wide;
+            let all = play(&h, 3);
+            let sum =
+                |f: &dyn Fn(&[f32; 2]) -> f32| all.iter().map(|s| f64::from(f(s))).sum::<f64>();
+            sum(&|s| s[0] * s[1]) / (sum(&|s| s[0] * s[0]) * sum(&|s| s[1] * s[1])).sqrt()
+        };
+        assert!(alike(0.0) > 0.95);
+        assert!(alike(200.0) < 0.6, "{}", alike(200.0));
     }
 
     #[test]
@@ -1077,6 +1308,8 @@ mod tests {
             side: 0.5,
             watts: 4.0e6,
             deep: 2.0,
+            wide: 40.0,
+            ..Water::default()
         };
         h.every = 8.0;
         (h.wind, h.leaves, h.rain, h.drips) = (28.0, 1.0, 60.0, 3.0);
@@ -1101,7 +1334,13 @@ mod tests {
         let out = std::env::var("TC_OUT").unwrap_or_else(|_| ".".into());
         let mut all: Vec<(&str, Heard)> = Vec::new();
         all.push(("brook", brook(4.0, 3000.0, 0.35)));
-        all.push(("waterfall", brook(25.0, 2.0e7, 4.0)));
+        all.push(("great-river", brook(30.0, 3.0e6, 3.5)));
+        let mut great = brook(60.0, 1.0e9, 3.0);
+        (great.waters[0].tall, great.waters[0].wide) = (50.0, 200.0);
+        all.push(("waterfall", great));
+        let mut hidden = great;
+        hidden.waters[0].longer = 6.0;
+        all.push(("waterfall-behind-a-hill", hidden));
         let base = Heard::default();
         all.push((
             "wind-wood",
@@ -1126,6 +1365,8 @@ mod tests {
             side: 0.2,
             watts: surf(1.2, 8.0, 9.0) * 60.0,
             deep: 1.2,
+            wide: 60.0,
+            ..Water::default()
         };
         all.push((
             "surf",

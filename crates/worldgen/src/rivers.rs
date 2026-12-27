@@ -272,6 +272,18 @@ pub struct Water {
     pub lake: Option<f64>,
 }
 
+/// Water that falls at one go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drop {
+    /// Where its foot is, and how many metres over the sea.
+    pub at: DVec3,
+    pub foot: f64,
+    /// Metres that it falls.
+    pub tall: f64,
+    /// Cubic metres a second.
+    pub flow: f64,
+}
+
 pub struct Rivers {
     radius: f64,
     seed: u64,
@@ -1483,6 +1495,72 @@ impl Rivers {
             }
         }
         all.sort_by(|a, b| b.2.total_cmp(&a.2));
+        all
+    }
+
+    /// All that rivers fall at one go near a place, from some four metres on.
+    /// For the ear: a fall is narrow, and whoever asks here and there misses it.
+    pub fn falls_about(&self, planet: &Planet, place: DVec3, within: f64) -> Vec<Drop> {
+        let mut all = Vec::new();
+        let cell = cell_of(PatchId::containing(place, GRID));
+        let Some(&(from, many)) = self.cells.get(&cell) else {
+            return all;
+        };
+        for &k in &self.near[from as usize..(from + many) as usize] {
+            let knot = &self.knots[k as usize];
+            if knot.lake || knot.here.hard < 0.2 {
+                continue;
+            }
+            let Some(curve) = self.close_curve(planet, k) else {
+                continue;
+            };
+            let long = curve.0[0].distance(curve.0[2]) * self.radius;
+            if curve.1[0] - curve.1[2] < 0.03 * long {
+                continue;
+            }
+            const STEP: f64 = 12.0;
+            let steps = (long / STEP).ceil().clamp(2.0, 3000.0) as usize;
+            let stands = |t: f64| {
+                let (level, change) = curve.level(t);
+                let run = curve.along(t).length() * self.radius;
+                stairs(
+                    level,
+                    -change / run.max(1.0),
+                    curve.3[0].mixed(curve.3[1], t).hard,
+                    9.0,
+                )
+                .0
+            };
+            let mut before: Option<f64> = None;
+            let mut tall = 0.0;
+            for s in 0..=steps {
+                let t = s as f64 / steps as f64;
+                let at = curve.at(t).normalize();
+                if at.distance(place) * self.radius > within {
+                    (before, tall) = (None, 0.0);
+                    continue;
+                }
+                let level = stands(t);
+                let drop = before.map_or(0.0, |b: f64| b - level);
+                before = Some(level);
+                // As steep as a stair, or steeper.
+                if drop > 0.45 * STEP {
+                    tall += drop;
+                    if s < steps {
+                        continue;
+                    }
+                }
+                if tall > 4.0 {
+                    all.push(Drop {
+                        at: self.unbent(at),
+                        foot: level,
+                        tall,
+                        flow: knot.flow,
+                    });
+                }
+                tall = 0.0;
+            }
+        }
         all
     }
 
