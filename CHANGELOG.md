@@ -36,6 +36,11 @@ bench yet"; "have a button for an optional start location by a wormhole".
   caves (made, tested, and not in the world yet but for the seven), and the
   study pages in `tools/pages`.
 
+- **Windows** failed three tests of the fish at the first push: they asked
+  what came of one or four seas, and there the last digit is rounded
+  otherwise, so every sea goes its own way. They now ask many seas. The same
+  seed gives the same fish on one kind of machine, not on both.
+
 **Touched in the files of other lines:** `render/src/planet.rs` (beasts and
 mouth drawn, their shadows), `app/src/planet.rs`, `window.rs`, `panel.rs`,
 `main.rs`, `headless.rs`, `gate.rs` and `gate/stand.rs` (the size of the
