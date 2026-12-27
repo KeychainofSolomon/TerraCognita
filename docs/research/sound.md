@@ -54,6 +54,7 @@ of them is in the game. What they changed:
 | Wind in a desert, soft wind | one note, some 100 Hz wide, that wanders between 340 and 930 Hz; gusts | it howls where it is bare; gusts lift loudness and height together |
 | A storm | rain far darker than ours | less hiss |
 | Kilauea | next to nothing over 300 Hz, a steady shudder. (From a film for falling asleep to: the sound may have been worked over.) | darker, steadier; the crackle of its skin is from the literature |
+| Shallow river, by single bubbles | they come in soft clumps, some ten a second stand out, and the water about them swells and sinks. Ours were single clean notes, all as loud, and twittered: the owner heard it at once | gulps of three to nine bubbles of about one size, most of them faint |
 | Wading | a swash of a third of a second about 500 Hz | slower, darker steps in water |
 | Waves on rock and pebbles | 9 to 14 s from swell to swell; rock dark, pebbles bright | not told apart yet |
 
