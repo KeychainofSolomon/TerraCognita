@@ -909,7 +909,7 @@ impl crate::caves::Cave {
     pub fn washed(&self, flow: f64) -> f64 {
         if flow > 0.0 {
             flow / (flow + 0.004)
-        } else if self.halls.is_empty() {
+        } else if !self.deep {
             0.0
         } else {
             0.35

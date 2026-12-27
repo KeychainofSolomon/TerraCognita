@@ -70,6 +70,42 @@ pub(crate) fn furnish(
         Cause::Lava => (Vec::new(), Vec::new(), kinds_on(Stand::Glass)),
         Cause::Frost => (Vec::new(), kinds_on(Stand::Hang), kinds_on(Stand::Frost)),
     };
+    let above = cave.above;
+    // What of the country outside can live under a fallen roof.
+    let green = |storeys: &[Storey], builds: &[Build], on: Stand| -> Vec<usize> {
+        let within = |s: [f32; 4], x: f64| (f64::from(s[1])..=f64::from(s[2])).contains(&x);
+        (0..KINDS.len())
+            .filter(|k| {
+                let kind = &KINDS[*k];
+                kind.on == on
+                    && storeys.contains(&kind.storey)
+                    && builds.contains(&kind.build)
+                    && within(kind.warmth, above.mean)
+                    && within(kind.rain, above.rain)
+            })
+            .collect()
+    };
+    let (woods, bushes, herbs) = if cave.halls.iter().any(|h| h.shape.open) {
+        (
+            green(
+                &[Storey::Canopy, Storey::Under],
+                &[Build::Grown, Build::Whorled],
+                Stand::Trees,
+            ),
+            green(
+                &[Storey::Brush],
+                &[Build::Bush, Build::Rosette],
+                Stand::Floor,
+            ),
+            green(
+                &[Storey::Herb],
+                &[Build::Rosette, Build::Tuft],
+                Stand::Floor,
+            ),
+        )
+    } else {
+        Default::default()
+    };
     // In a row: lime, ice, and what hangs where it is sour and slimy.
     let (stands_all, hangs_all) = (kinds_on(Stand::Drip), kinds_on(Stand::Hang));
     let quartz = kinds_on(Stand::Quartz);
@@ -188,6 +224,35 @@ pub(crate) fn furnish(
                     far: false,
                     stone: crate::fruit::dressed(KINDS[kind].hues, pos, kind as u64, lot()),
                 });
+                continue;
+            }
+        }
+        // Under a fallen roof it is day: what grows outside grows here too,
+        // sheltered and damp, ferns first and a tree or two that reach for
+        // the hole.
+        if place.lit > 0.05 {
+            if faces > 0.62 && f64::from(chance) < 0.55 * place.lit {
+                let (what, tall) = match lot() {
+                    r if r < 0.022 => (&woods, 0.35 + 0.35 * lot()),
+                    r if r < 0.12 => (&bushes, 0.4 + 0.6 * lot()),
+                    _ => (&herbs, 0.6 + 0.5 * lot()),
+                };
+                if let Some(&kind) = what.get((lot() * what.len() as f32) as usize) {
+                    all.push(Plant {
+                        offset: (Vec3::from(p.offset) - up * 0.04).to_array(),
+                        height: (KINDS[kind].tallest * tall).min(22.0),
+                        turn: lot() * std::f32::consts::TAU,
+                        shape: (kind * VARIANTS + (lot() * (VARIANTS as f32 - 0.01)) as usize)
+                            as u16,
+                        row: OPEN_GROUND,
+                        warmth: above.mean as f32,
+                        rain: dim(above.rain as f32, cave.fades(air.way)),
+                        tint: lot(),
+                        clad: false,
+                        far: false,
+                        stone: [0; 4],
+                    });
+                }
                 continue;
             }
         }

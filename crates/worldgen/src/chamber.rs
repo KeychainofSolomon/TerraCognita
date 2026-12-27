@@ -60,6 +60,8 @@ pub struct Chamber {
     carried: f64,
     /// Whether the builders dressed it, when they fled under the ground.
     pub hewn: bool,
+    /// Whether its roof has come down to the day.
+    pub open: bool,
 }
 
 /// A height as the beds let it be: level for most of a bed, and then up all
@@ -145,7 +147,39 @@ impl Chamber {
             pit,
             carried,
             hewn: false,
+            open: false,
         }
+    }
+
+    /// A room under so thin a roof that it has come down to the day: a hole
+    /// `wide` metres from its middle to its rim, through rock `thick` metres
+    /// strong that lies `deep` over the floor.
+    pub(crate) fn fallen_in(hall: &Hall, pile: f64, deep: f64, wide: f64, seed: u64) -> Self {
+        let mut own = Self::new(hall, pile, 0.0, seed);
+        let none = Round {
+            most: f64::MAX,
+            ..Round::default()
+        };
+        own.chimneys = [none; 3];
+        own.chimneys[0] = Round {
+            at: DVec2::ZERO,
+            wide,
+            high: deep + 8.0,
+            most: f64::MAX,
+        };
+        // What was roof lies under the hole.
+        let thick = deep - hall.high;
+        let tall = erosion::hill_of(std::f64::consts::PI * wide * wide * thick, 0.1);
+        own.rubble[0] = Round {
+            at: DVec2::ZERO,
+            wide: tall / rock::REST,
+            high: tall,
+            most: hall.high,
+        };
+        own.pit = none;
+        own.spare = 0.0;
+        own.open = true;
+        own
     }
 
     /// Cubic metres that have come down its chimneys, as they lie, less what
@@ -153,6 +187,9 @@ impl Chamber {
     /// had no room, neither counts.)
     pub fn fallen_and_lying(&self) -> (f64, f64) {
         let (mut fell, mut lies) = (0.0, 0.0);
+        if self.open {
+            return (0.0, 0.0);
+        }
         for (c, r) in self.chimneys.iter().zip(&self.rubble).take(2) {
             if r.high <= 0.0 || c.high <= 0.0 || r.high >= r.most {
                 continue;
@@ -166,10 +203,12 @@ impl Chamber {
 
     /// Metres over its floor and under it that it reaches at most.
     pub(crate) fn reaches(&self, hall: &Hall) -> (f64, f64) {
-        (
-            hall.high + self.spare + 2.0,
-            hall.lake.max(self.pit.high) + 3.0,
-        )
+        let up = if self.open {
+            self.chimneys[0].high + 3.0
+        } else {
+            hall.high + self.spare + 2.0
+        };
+        (up, hall.lake.max(self.pit.high) + 3.0)
     }
 
     /// How far a place, from the middle of its floor, is from its rock (below
@@ -213,7 +252,11 @@ impl Chamber {
         }
         // ---- The floor.
         // Ways come together in the middle, so there it is as it was.
-        let away = smooth(0.10, 0.32, far / half);
+        let away = if self.open {
+            1.0
+        } else {
+            smooth(0.10, 0.32, far / half)
+        };
         // Old floors, and shelves along the walls.
         let old = 0.5 + 0.8 * noise(plain, 0.55 * half, 7);
         let shelves = 0.42 * high * smooth(0.52, 1.02, aside) * (0.35 + 0.9 * old.clamp(0.0, 1.0));

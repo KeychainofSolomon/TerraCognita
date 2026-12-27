@@ -20,7 +20,13 @@ fn main() {
                 DVec3::new(r * t.cos(), y, r * t.sin())
             })
             .filter_map(|to| planet.cave_in(Planet::cave_square(to)).map(|c| (to, c)))
-            .filter(|(_, c)| !c.halls.is_empty());
+            .filter(|(_, c)| {
+                if std::env::var("SKY").is_ok() {
+                    c.halls.iter().any(|h| h.shape.open)
+                } else {
+                    c.deep
+                }
+            });
         for (to, cave) in caves.take(v.first().map_or(8, |n| *n as usize)) {
             println!("{:.6},{:.6},{:.6}", to.x, to.y, to.z);
             tell(&planet, &cave);

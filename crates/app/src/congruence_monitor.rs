@@ -59,7 +59,7 @@ impl CongruenceMonitor {
                 if !seen.insert(id) {
                     continue;
                 }
-                let Some(cave) = planet.cave_in(id).filter(|c| !c.halls.is_empty()) else {
+                let Some(cave) = planet.cave_in(id).filter(|c| c.deep) else {
                     continue;
                 };
                 let name = format!("{}, {:.0} km from here", cave.name(), r / 1000.0);

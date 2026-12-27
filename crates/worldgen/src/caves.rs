@@ -150,6 +150,8 @@ pub struct Cave {
     pub(crate) fold: f64,
     pub knots: Vec<Knot>,
     pub halls: Vec<Hall>,
+    /// Whether it goes down to the water as a net (`delve.rs`).
+    pub deep: bool,
     /// Metres that the water table lies above the mouth: less than nought.
     pub table: f64,
     pillars: Vec<Pillar>,
@@ -1109,6 +1111,47 @@ impl Planet {
             Cause::Lava => 0,
             _ => 1,
         };
+        // A roof that has come down to the day: only close under the ground,
+        // where rock over a room is thin; in wet lime, on land that lies
+        // level enough to hold a hollow.
+        let mut halls_made = halls_made;
+        {
+            let mut lot = Lot(mix(lot.0 ^ 0x5111));
+            let wide = 0.155 * long;
+            let mid = DVec3::new(0.0, 0.26 * long, 0.0);
+            let round = (0..8).map(|k| {
+                let t = f64::from(k) * std::f64::consts::FRAC_PI_4;
+                ground(mid + DVec3::new(libm::cos(t), libm::sin(t), 0.0) * 1.3 * wide)
+            });
+            let (low, top) = round.fold((f64::MAX, f64::MIN), |a, z| (a.0.min(z), a.1.max(z)));
+            if cause == Cause::Water
+                && climate.rain > 0.30
+                && cell > 0.55
+                && top - low < 0.55 * wide
+                && lot.next() < 0.30
+            {
+                let deep = lot.between(11.0, 19.0);
+                let mut hall = Hall {
+                    at: mid.with_z(low - deep),
+                    half: lot.between(10.0, 16.0),
+                    high: deep - lot.between(3.0, 4.5),
+                    lake: 0.0,
+                    level: f64::MIN,
+                    way: 0.0,
+                    flow: 0.0,
+                    shape: Default::default(),
+                };
+                let fold = self.beds(up, 4.0).fold;
+                hall.shape = crate::chamber::Chamber::fallen_in(
+                    &hall,
+                    here.value + fold,
+                    deep + top - low,
+                    wide,
+                    lot.0,
+                );
+                halls_made.push(hall);
+            }
+        }
         let mut pillars = Vec::new();
         for n in 0..halls {
             let (from, to) = match cause {
@@ -1231,6 +1274,7 @@ impl Planet {
             base: here.value,
             fold: self.beds(up, 4.0).fold,
             knots,
+            deep: deep_one,
             halls: halls_made,
             table,
             pillars,
@@ -1247,7 +1291,7 @@ impl Planet {
             winter: f64::from(climate.warmth) - crate::frost::seasons(up),
             rain: f64::from(climate.rain),
             warms: self.warms_down(up),
-            floods: if cave.halls.is_empty() {
+            floods: if !cave.deep {
                 0.0
             } else {
                 cave.floods(7.0, self.pull()).min(4.0)

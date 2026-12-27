@@ -43,12 +43,16 @@ pub struct Place {
     pub hewn: f64,
     /// Whether water drips through lime here, and leaves some of it.
     pub lime: bool,
+    /// How much of the day falls on it, by a hole in the roof.
+    pub lit: f64,
 }
 
 /// The countries, by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Country {
     Ruins,
+    /// Under a roof that has come down: day, and what grows by it.
+    Skylight,
     IcePocket,
     FloodZone,
     Sour,
@@ -64,6 +68,7 @@ impl Country {
     pub fn name(self) -> &'static str {
         match self {
             Self::Ruins => "Ruins of the builders",
+            Self::Skylight => "Fallen roof",
             Self::IcePocket => "Ice pocket",
             Self::FloodZone => "Flood zone",
             Self::Sour => "Sour cave",
@@ -91,12 +96,14 @@ impl Place {
             * (1.0 - 0.95 * self.sour)
             * (1.0 - 0.75 * self.slime)
             * (1.0 - 0.80 * self.hewn)
+            * (1.0 - self.lit)
     }
 
     /// The country it belongs to: what is most of its own first.
     pub fn country(&self) -> Country {
         match () {
             () if self.hewn > 0.5 => Country::Ruins,
+            () if self.lit > 0.35 => Country::Skylight,
             () if self.ice > 0.5 => Country::IcePocket,
             () if self.flooded > 0.5 => Country::FloodZone,
             () if self.sour > 0.5 => Country::Sour,
@@ -119,7 +126,7 @@ impl Cave {
         let water = above.mean + above.pull * deep / 4186.0;
         let warmth = rock + (water - rock) * self.washed(air.flow);
         let wide = |size: f64, salt: u64| gradient(p / size, self.seed ^ salt).value;
-        let great = !self.halls.is_empty();
+        let great = self.deep;
         // How high over its foot, for what the water does.
         let over = p.z - self.foot();
         let flooded = if great {
@@ -197,6 +204,12 @@ impl Cave {
             slime,
             hewn,
             lime: self.cause == Cause::Water,
+            lit: self
+                .halls
+                .iter()
+                .filter(|h| h.shape.open && p.z < h.at.z + h.high)
+                .map(|h| 1.0 - smooth(0.35, 0.95, (p - h.at).with_z(0.0).length() / h.half))
+                .fold(0.0, f64::max),
         }
     }
 }

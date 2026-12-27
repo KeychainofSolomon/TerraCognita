@@ -1989,6 +1989,10 @@ impl PlanetWorld {
                 (on(best), hall.at + DVec3::Z * 0.16 * hall.high)
             }
             InCave::Country(which, nth) => {
+                if which == tc_worldgen::countries::Country::Skylight {
+                    let open = cave.halls.iter().position(|h| h.shape.open)?;
+                    return self.stand_in(cave, InCave::Room(open), up);
+                }
                 // The rooms of that country, the widest first; else a passage.
                 let of = |p: DVec3| {
                     let p = p + DVec3::Z * 0.6;
@@ -2030,6 +2034,15 @@ impl PlanetWorld {
                 let hall = cave.halls.get(which)?;
                 if hall.shape.hewn {
                     hall.shape.along(hall)
+                } else if hall.shape.open {
+                    // From its edge, up to the hole.
+                    let mut stand = hall.at + DVec3::Y * 0.72 * hall.half;
+                    while cave.air(stand + DVec3::Z * 0.4).free <= 0.0
+                        && stand.z < hall.at.z + hall.high
+                    {
+                        stand.z += 0.4;
+                    }
+                    (stand, hall.at + DVec3::Z * 0.62 * hall.high)
                 } else {
                     let (stand, _) = cave
                         .stands(which)
@@ -2442,11 +2455,7 @@ impl PlanetWorld {
 
     /// Lets the water in the cave one is in rise or fall to where it belongs.
     fn flood_the_cave(&mut self, gpu: &Gpu, camera: WorldPos, now: f64) {
-        let cave = self
-            .cliffs
-            .cave(camera.0)
-            .filter(|c| !c.halls.is_empty())
-            .cloned();
+        let cave = self.cliffs.cave(camera.0).filter(|c| c.deep).cloned();
         let Some(cave) = cave else {
             self.flood_now = 0.0;
             self.cliffs.floods(gpu, &mut self.renderer, None, camera.0);

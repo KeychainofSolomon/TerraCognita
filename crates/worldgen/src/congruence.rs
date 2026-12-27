@@ -206,7 +206,7 @@ pub fn of_cave(planet: &Planet, cave: &Arc<Cave>) -> Vec<Check> {
     }
     // ---- Water.
     if let Some(down) = planet.sands().and_then(|s| s.down(up))
-        && !cave.halls.is_empty()
+        && cave.deep
     {
         // (In open lime it may lie lower, by the valley it drains to; never
         // higher.)
@@ -314,7 +314,7 @@ mod tests {
             let Some(cave) = planet.cave_in(Planet::cave_square(to)) else {
                 continue;
             };
-            if cave.halls.is_empty() {
+            if !cave.deep {
                 continue;
             }
             deep += 1;

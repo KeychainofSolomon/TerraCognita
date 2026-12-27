@@ -992,6 +992,7 @@ fn country(word: &str) -> Option<tc_worldgen::countries::Country> {
         "shore" => Country::LakeShore,
         "wood" => Country::FungusWood,
         "drip" => Country::Dripstone,
+        "sky" => Country::Skylight,
         "bare" => Country::Bare,
         _ => return None,
     })
