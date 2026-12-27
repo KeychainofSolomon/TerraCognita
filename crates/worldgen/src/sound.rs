@@ -352,15 +352,13 @@ impl Wander {
     }
 }
 
-/// Running water: its great bubbles, its small ones, and the hiss.
+/// A roar in three bands.
 #[derive(Clone, Copy, Default)]
 struct Stream {
     bands: [Band; 3],
     /// The same again of another noise, for what differs between the ears.
     others: [Band; 3],
     parts: [f32; 3],
-    purls: [Wander; 3],
-    swells: [f32; 3],
     /// From 0, all from one point, to 1.
     spread: f32,
     dull: Dull,
@@ -368,9 +366,6 @@ struct Stream {
     size: f32,
     to: f32,
     side: f32,
-    due: f32,
-    /// How much of it is one roar, against single bubbles.
-    blurs: f32,
 }
 
 impl Stream {
@@ -378,6 +373,214 @@ impl Stream {
         self.bands[k].tune(hertz, 0.6, rate);
         self.others[k].tune(hertz, 0.6, rate);
     }
+}
+
+/// Bands of a third of an octave, from a hundred hertz to ten thousand.
+const THIRDS: usize = 21;
+
+/// What water sounds like: decibels in each third, and how much each flickers
+/// (the spread of the logarithm of its loudness).
+///
+/// This is what makes it water and not noise: every third swells and sinks by
+/// itself, within hundredths of a second. It is measured in recordings, a
+/// shallow river, a great one, and Niagara, and nothing else of them is here
+/// (docs/research/sound.md). Water made of single bubbles by their formula
+/// was tried, and twittered.
+struct Texture {
+    loud: [f32; THIRDS],
+    flickers: [f32; THIRDS],
+}
+
+const SHALLOW: Texture = Texture {
+    loud: [
+        -18.0, -14.0, -11.0, -8.0, -6.0, -4.0, -2.0, -4.0, -5.0, 0.0, 0.0, 0.0, -2.0, -1.0, -6.0,
+        -7.0, -10.0, -11.0, -15.0, -25.0, -28.0,
+    ],
+    flickers: [
+        0.10, 0.16, 0.26, 0.35, 0.35, 0.45, 0.55, 0.55, 0.50, 0.62, 0.60, 0.50, 0.42, 0.45, 0.45,
+        0.48, 0.46, 0.50, 0.40, 0.35, 0.35,
+    ],
+};
+
+const GREAT: Texture = Texture {
+    loud: [
+        -15.0, -8.0, -8.0, -8.0, -9.0, -9.0, -6.0, -3.0, 0.0, -2.0, -3.0, -5.0, -5.0, -4.0, -4.0,
+        -4.0, -4.0, -3.0, -4.0, -6.0, -9.0,
+    ],
+    flickers: [
+        0.40, 0.33, 0.33, 0.35, 0.31, 0.28, 0.30, 0.22, 0.21, 0.22, 0.20, 0.20, 0.26, 0.27, 0.30,
+        0.31, 0.37, 0.42, 0.45, 0.46, 0.50,
+    ],
+};
+
+const FALLS: Texture = Texture {
+    loud: [
+        -2.0, -1.0, 0.0, 0.0, -1.0, -4.0, -6.0, -7.0, -6.0, -7.0, -7.0, -9.0, -9.0, -9.0, -10.0,
+        -11.0, -12.0, -13.0, -14.0, -17.0, -23.0,
+    ],
+    flickers: [0.10; THIRDS],
+};
+
+/// Running water, as it is heard from one place.
+#[derive(Clone)]
+struct Flow {
+    size: f32,
+    to: f32,
+    side: f32,
+    spread: f32,
+    /// How many times as high as measured all of it lies.
+    scale: f32,
+    /// Each third's filter.
+    g: [f32; THIRDS],
+    a: [f32; THIRDS],
+    k: f32,
+    /// What passes it: from the middle, and what differs between the ears.
+    held: [[[f32; THIRDS]; 4]; 2],
+    /// How loud each is on the whole, and by how much it flickers.
+    whole: [f32; THIRDS],
+    flickers: [f32; THIRDS],
+    /// Where each is in its flicker, how loud that makes it, and what it
+    /// changes from one sample to the next.
+    strays: [f32; THIRDS],
+    now: [f32; THIRDS],
+    goes: [f32; THIRDS],
+    stays: [f32; THIRDS],
+    until: u32,
+}
+
+impl Default for Flow {
+    fn default() -> Self {
+        let none = [0.0; THIRDS];
+        Self {
+            size: 0.0,
+            to: 0.0,
+            side: 0.0,
+            spread: 0.0,
+            scale: 0.0,
+            g: none,
+            a: none,
+            k: 0.36,
+            held: [[none; 4]; 2],
+            whole: none,
+            flickers: none,
+            strays: none,
+            now: none,
+            goes: none,
+            stays: none,
+            until: 0,
+        }
+    }
+}
+
+impl Flow {
+    /// Samples from one look at the flicker to the next.
+    const LOOK: u32 = 16;
+
+    fn tune(&mut self, w: &Water, air: Air, snowed: f64, rate: f32) {
+        if w.watts <= 0.0 {
+            return;
+        }
+        // From a brook to a river by the power it spends, and to a fall by
+        // how high it falls.
+        let torrent = ((w.watts.max(1.0).log10() - 3.8) / 2.4).clamp(0.0, 1.0) as f32;
+        let fall = (w.tall / (w.tall + 10.0)) as f32;
+        // Bubbles ring lower where less air presses on them, and higher falls
+        // beat greater ones into the water.
+        let high = air.thick.max(0.02).sqrt() as f32;
+        let tall = (50.0 / w.tall.max(1.0)).powf(0.25).clamp(0.75, 2.0) as f32;
+        let scale = high * (1.0 + (tall - 1.0) * fall);
+        if (scale / self.scale - 1.0).abs() > 0.01 || self.scale == 0.0 {
+            self.scale = scale;
+            for t in 0..THIRDS {
+                let hertz = (third(t) * scale).clamp(15.0, 0.42 * rate);
+                self.g[t] = (std::f32::consts::PI * hertz / rate).tan();
+                self.a[t] = 1.0 / (1.0 + self.g[t] * (self.g[t] + self.k));
+                // About a dozen turns of its own, as measured.
+                let lasts = (12.0 / hertz).clamp(0.004, 0.035);
+                self.stays[t] = (-(Self::LOOK as f32) / (lasts * rate)).exp();
+            }
+        }
+        let carries = reaches(w.far) * snowed;
+        let mut power = 0.0;
+        for t in 0..THIRDS {
+            let mix = |of: fn(&Texture) -> &[f32; THIRDS]| {
+                let run = of(&SHALLOW)[t] + (of(&GREAT)[t] - of(&SHALLOW)[t]) * torrent;
+                run + (of(&FALLS)[t] - run) * fall
+            };
+            let hertz = f64::from(third(t) * scale);
+            let level = mix(|w| &w.loud);
+            power += 10.0f32.powf(level / 10.0);
+            // What the air and a hill between take, squeezed as all loudness is.
+            let lost = (3.0 * (hertz / carries).powi(2)).min(60.0)
+                + behind(w.longer, hertz, air.warmth) * 0.62;
+            let even = 1.0 / (std::f32::consts::PI / 6.0 * hertz as f32 * self.k / rate).sqrt();
+            self.whole[t] = 10.0f32.powf((level - lost as f32) / 20.0) * even * self.k;
+            // (A little more than measured: a third hears its neighbours too,
+            // and they even it out.)
+            self.flickers[t] = 1.3 * mix(|w| &w.flickers);
+        }
+        let whole = 1.0 / power.sqrt();
+        self.whole.iter_mut().for_each(|x| *x *= whole);
+        let fills = 2.0 / std::f64::consts::PI * (0.5 * w.wide / w.far.max(1.0)).atan();
+        self.spread += ((fills * 0.75).sin() as f32 - self.spread) * 0.02;
+        self.side += (w.side as f32 - self.side) * 0.02;
+    }
+
+    fn sound(&mut self, both: &mut [f32; 2], dice: &mut Dice) {
+        if self.until == 0 {
+            self.until = Self::LOOK;
+            for t in 0..THIRDS {
+                // (Three throws of the dice are near enough to a bell curve.)
+                let throw = dice.noise() + dice.noise() + dice.noise();
+                let stays = self.stays[t];
+                self.strays[t] = self.strays[t] * stays + throw * (1.0 - stays * stays).sqrt();
+                let f = self.flickers[t];
+                let to = self.whole[t] * (f * self.strays[t] - f * f).exp();
+                self.goes[t] = (to - self.now[t]) / Self::LOOK as f32;
+            }
+        }
+        self.until -= 1;
+        for (now, goes) in self.now.iter_mut().zip(&self.goes) {
+            *now += goes;
+        }
+        let near = (1.0 - self.spread * self.spread).sqrt();
+        let x = self.pass(0, dice.noise()) * self.size * near;
+        lay(both, x, self.side);
+        if self.spread > 0.02 {
+            let x = self.pass(1, dice.noise()) * self.size * self.spread * 0.707;
+            both[0] += x;
+            both[1] -= x;
+        }
+    }
+
+    fn pass(&mut self, which: usize, n: f32) -> f32 {
+        // Through each filter twice: once is not sharp enough, and what leaks
+        // from the loud thirds into the soft ones drowns their flicker.
+        let [a0, a1, b0, b1] = &mut self.held[which];
+        let mut out = [0.0f32; THIRDS];
+        for t in 0..THIRDS {
+            let (g, a, k) = (self.g[t], self.a[t], self.k);
+            let v = a * (a0[t] + g * (n - a1[t]));
+            let low = a1[t] + g * v;
+            a0[t] = 2.0 * v - a0[t];
+            a1[t] = 2.0 * low - a1[t];
+            let w = a * (b0[t] + g * (v * k - b1[t]));
+            let low = b1[t] + g * w;
+            b0[t] = 2.0 * w - b0[t];
+            b1[t] = 2.0 * low - b1[t];
+            out[t] = w * self.now[t];
+        }
+        // (Every other one turned over: where two of them meet they stand just
+        // against each other, and would leave a gap.)
+        out.chunks(2)
+            .map(|two| two[0] - two.get(1).unwrap_or(&0.0))
+            .sum()
+    }
+}
+
+/// Hertz in the middle of a third.
+fn third(t: usize) -> f32 {
+    100.0 * 2.0f32.powf(t as f32 / 3.0)
 }
 
 struct Roll {
@@ -410,8 +613,8 @@ const BLOCK: usize = 64;
 pub struct Ensemble {
     rate: f32,
     dice: Dice,
-    streams: [Stream; 4],
-    surf: Stream,
+    streams: [Flow; 4],
+    surf: Flow,
     roar: Stream,
     /// Where in a wave the surf is, and how great this wave is.
     wave: f32,
@@ -453,13 +656,8 @@ impl Ensemble {
             rate,
             dice: Dice(0x9e37_79b9),
             streams: Default::default(),
-            surf: Stream {
-                swells: [1.0; 3],
-                ..Stream::default()
-            },
+            surf: Flow::default(),
             roar: Stream {
-                blurs: 1.0,
-                swells: [1.0; 3],
                 ..Stream::default()
             },
             wave: 0.0,
@@ -659,67 +857,15 @@ impl Ensemble {
 
         // ---- Water that runs.
         for (own, w) in self.streams.iter_mut().zip(&h.waters) {
-            tune_water(own, w, pressure, snowed, h.air.warmth, rate);
+            own.tune(w, h.air, snowed, rate);
             own.to = if w.watts > 0.0 {
                 loud(at_a_distance(of_falling(w.watts), w.far))
             } else {
                 0.0
             };
         }
-        for k in 0..h.waters.len() {
-            // What runs over stones gurgles: each part of it swells and sinks by
-            // itself, some times in a second. In a torrent that evens out.
-            let own = &mut self.streams[k];
-            let even = ((own.blurs - 0.3) / 0.6).clamp(0.0, 1.0);
-            for (k_part, purl) in own.purls.iter_mut().enumerate() {
-                let swells = 0.25 + 1.5 * purl.step(seconds, 0.16, &mut self.dice);
-                // (Beside the part and never into it: where the water is gone
-                // the part is not set anew, and would grow without end.)
-                own.swells[k_part] = swells + (1.0 - swells) * even;
-            }
-            let w = h.waters[k];
-            if w.watts <= 0.0 || w.far > 60.0 || w.longer > 0.5 {
-                continue;
-            }
-            // Single bubbles, where one is near enough to tell them apart. They
-            // come in gulps: a hollow closes over a stone, and a handful of
-            // about one size breaks out of it, most of them hardly heard. (One
-            // by one and all as loud they twitter like birds.)
-            let own = &mut self.streams[k];
-            own.due -= seconds * (5.0 + 4.0 * (w.watts as f32).max(1.0).log10());
-            if own.due > 0.0 {
-                continue;
-            }
-            own.due += 0.1 + 1.8 * self.dice.next();
-            let all = self.streams[k].size * (1.0 - w.far as f32 / 60.0);
-            let great = great_bubble(&w) * 1.3;
-            let about = 0.0014 * (great / 0.0014).powf(f64::from(self.dice.next()).sqrt());
-            let gulp = 0.35 + 1.75 * self.dice.next().powi(4);
-            let side =
-                w.side as f32 + 0.8 * w.wide.min(w.far) as f32 / w.far as f32 * self.dice.noise();
-            let many = 3 + (self.dice.next() * 7.0) as u32;
-            let mut wait = 0.0;
-            for _ in 0..many {
-                let radius = about * f64::from(0.70 + 0.65 * self.dice.next());
-                let tone = bubble(radius, pressure, 1000.0) as f32;
-                let size = all * gulp * (0.2 + 0.8 * self.dice.next());
-                let rises = 6.0 * self.dice.next();
-                let lasts = (4.0 + 3.0 * self.dice.next()) / tone;
-                self.ping(tone, size, lasts, rises, side);
-                self.pings[self.last].wait = (wait * rate) as u32;
-                wait += 0.003 + 0.016 * self.dice.next();
-            }
-        }
-
         // ---- The surf: a wave rises, falls over, and runs out hissing.
-        tune_water(
-            &mut self.surf,
-            &h.surf,
-            pressure,
-            snowed,
-            h.air.warmth,
-            rate,
-        );
+        self.surf.tune(&h.surf, h.air, snowed, rate);
         let every = h.every.max(1.0) as f32;
         self.wave += seconds / every;
         if self.wave >= 1.0 {
@@ -936,33 +1082,27 @@ impl Ensemble {
         let ease = 1.0 - (-1.0 / (0.12 * rate)).exp();
         for sample in out.iter_mut() {
             let mut both = [0.0f32; 2];
-            for s in self
-                .streams
-                .iter_mut()
-                .chain([&mut self.surf, &mut self.roar])
-            {
-                s.size += (s.to - s.size) * ease;
-                if s.size > 1.0e-5 {
+            for f in self.streams.iter_mut().chain([&mut self.surf]) {
+                f.size += (f.to - f.size) * ease;
+                if f.size > 1.0e-5 {
+                    f.sound(&mut both, &mut self.dice);
+                }
+            }
+            let s = &mut self.roar;
+            s.size += (s.to - s.size) * ease;
+            if s.size > 1.0e-5 {
+                let mut heard = [0.0f32; 2];
+                for (x, bands) in heard.iter_mut().zip([&mut s.bands, &mut s.others]) {
                     let n = self.dice.noise();
-                    let mut x = 0.0;
-                    for ((band, part), swells) in s.bands.iter_mut().zip(s.parts).zip(s.swells) {
-                        x += band.pass(n) * part * swells;
-                    }
-                    let size = s.size * s.blurs;
-                    let near = (1.0 - s.spread * s.spread).sqrt();
-                    lay(&mut both, s.dull.pass(x) * size * near, s.side);
-                    if s.spread > 0.02 {
-                        let n = self.dice.noise();
-                        let mut x = 0.0;
-                        for ((band, part), swells) in s.others.iter_mut().zip(s.parts).zip(s.swells)
-                        {
-                            x += band.pass(n) * part * swells;
-                        }
-                        let x = s.wide.pass(x) * size * s.spread * 0.707;
-                        both[0] += x;
-                        both[1] -= x;
+                    for (band, part) in bands.iter_mut().zip(s.parts) {
+                        *x += band.pass(n) * part;
                     }
                 }
+                let near = (1.0 - s.spread * s.spread).sqrt();
+                lay(&mut both, s.dull.pass(heard[0]) * s.size * near, s.side);
+                let x = s.wide.pass(heard[1]) * s.size * s.spread * 0.707;
+                both[0] += x;
+                both[1] -= x;
             }
             for (own, to) in self.winds.iter_mut().zip(winds) {
                 *own += (to - *own) * ease;
@@ -1086,48 +1226,6 @@ impl Ensemble {
             }
         }
     }
-}
-
-/// Metres in radius of the greatest bubbles in such water.
-/// A river that only runs keeps them small, however deep it is: it is falling
-/// that beats great ones into it. (A shallow river sounds at a thousand
-/// hertz, measured, a great one at five hundred, and Niagara at sixty.)
-fn great_bubble(w: &Water) -> f64 {
-    (0.0038 + 0.0012 * w.deep + 0.0008 * w.tall).clamp(0.0022, 0.045)
-}
-
-fn tune_water(own: &mut Stream, w: &Water, pressure: f64, snowed: f64, warmth: f64, rate: f32) {
-    if w.watts <= 0.0 {
-        return;
-    }
-    let low = bubble(great_bubble(w), pressure, 1000.0) as f32;
-    // In a trickle one hears each bubble; in a torrent none.
-    own.blurs = (0.13 * (w.watts as f32).max(1.0).ln() - 0.55).clamp(0.3, 1.0);
-    // What runs is bright, the more so the more there is of it; what falls
-    // from high is dark.
-    let runs = [0.68f32, 0.40, 0.30 * (own.blurs - 0.2).max(0.1)];
-    let falls = [0.80f32, 0.22, 0.07];
-    let fall = (w.tall / (w.tall + 10.0)) as f32;
-    for (k, hertz) in [low, low * 3.4, (low * 9.0).min(7000.0)]
-        .into_iter()
-        .enumerate()
-    {
-        own.tune(k, hertz, rate);
-        // (Squeezed as all loudness is.)
-        own.parts[k] = (runs[k] + (falls[k] - runs[k]) * fall)
-            * 10.0f32.powf(-(behind(w.longer, f64::from(hertz), warmth) * 0.62 / 20.0) as f32);
-    }
-    let fills = 2.0 / std::f64::consts::PI * (0.5 * w.wide / w.far.max(1.0)).atan();
-    own.spread += ((fills * 0.75).sin() as f32 - own.spread) * 0.02;
-    // (And little of a trickle is left over three thousand hertz: measured.)
-    let dull = 2400.0 + 15_000.0 * f64::from((own.blurs - 0.45).max(0.0));
-    own.dull
-        .tune((reaches(w.far).min(dull) * snowed) as f32, rate);
-    own.wide = Dull {
-        s: own.wide.s,
-        k: own.dull.k,
-    };
-    own.side += (w.side as f32 - own.side) * 0.02;
 }
 
 /// Lays a sound between the two ears.

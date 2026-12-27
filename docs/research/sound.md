@@ -12,7 +12,7 @@ fall, stands in the wind or walks is heard without anyone seeing to it.
 |---|---|---|
 | Speed in air | 331 m/s and the root of the warmth | textbook; thunder and rooms go by it |
 | A bubble's note | pressure and density over its radius; 1 mm in water rings at 3.3 kHz | Minnaert, 1933 |
-| Water that falls | a hundred-millionth of the power it loses becomes sound (1.3 in 10⁸) | set so that a great waterfall (90 dB at 50 m) and a brook (50 dB at a few steps) both come out |
+| Water that falls, how loud | a hundred-millionth of the power it loses becomes sound (1.3 in 10⁸) | set so that a great waterfall (90 dB at 50 m) and a brook (50 dB at a few steps) both come out |
 | Surf | the same, with the power of the waves by height squared and period | wave energy |
 | Wind past a thing | sings at a fifth of the wind over its thickness | Strouhal, 1878 |
 | Wind in leaves | some 16 dB for each doubling of the wind | near the sixth power |
@@ -54,7 +54,7 @@ of them is in the game. What they changed:
 | Wind in a desert, soft wind | one note, some 100 Hz wide, that wanders between 340 and 930 Hz; gusts | it howls where it is bare; gusts lift loudness and height together |
 | A storm | rain far darker than ours | less hiss |
 | Kilauea | next to nothing over 300 Hz, a steady shudder. (From a film for falling asleep to: the sound may have been worked over.) | darker, steadier; the crackle of its skin is from the literature |
-| Shallow river, by single bubbles | they come in soft clumps, some ten a second stand out, and the water about them swells and sinks. Ours were single clean notes, all as loud, and twittered: the owner heard it at once | gulps of three to nine bubbles of about one size, most of them faint |
+| The same three, by their flicker | in thirds of an octave each swells and sinks by itself, 4 ms (high) to 32 ms (low) long: strongly in a brook, hardly at all in Niagara | **running water is made of this alone** (`Texture`): 21 thirds, how loud and how much each flickers, from brook to river by power and to a fall by height. Bubbles by their formula, one by one, twittered, and are out: the owner heard it at once, and said to take the river itself for the example |
 | Wading | a swash of a third of a second about 500 Hz | slower, darker steps in water |
 | Waves on rock and pebbles | 9 to 14 s from swell to swell; rock dark, pebbles bright | not told apart yet |
 
