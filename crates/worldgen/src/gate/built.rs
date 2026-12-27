@@ -20,7 +20,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 pub const SIDE: usize = 512;
 
 /// The arch is so many times as wide as the mouth.
-pub const ROOM: f32 = 2.5;
+pub const ROOM: f32 = 2.1;
 /// Half as thick and half as deep as a stone of the arch is, metres.
 const HALF: f32 = 0.34;
 const DEEP: f32 = 0.46;
@@ -28,7 +28,7 @@ const DEEP: f32 = 0.46;
 const FLAT: f32 = 0.62;
 const STONES: usize = 12;
 /// How far round from the crown the arch goes on each side.
-const END: f32 = 1.65;
+const END: f32 = 1.72;
 /// A face is broken up into pieces of this size where stone is gone.
 const PIECE: f32 = 0.17;
 
@@ -526,13 +526,13 @@ mod tests {
     use super::*;
 
     fn gate() -> Gate {
-        Gate::new(0.96, 0.5, BENDS)
+        Gate::new(1.25, 0.5, BENDS)
     }
 
     #[test]
     fn nothing_of_it_stands_where_light_bends_or_one_walks() {
         let g = gate();
-        let middle = (g.mouth + g.bends) as f32;
+        let middle = 1.45;
         let built = Built::round(9, &g, middle);
         assert_eq!(built.corners.len(), built.on.len());
         assert_eq!(built.corners.len() % 3, 0);
@@ -557,7 +557,7 @@ mod tests {
     #[test]
     fn its_skin_holds_every_face_and_is_written_on() {
         let g = gate();
-        let built = Built::round(9, &g, 1.1);
+        let built = Built::round(9, &g, 1.45);
         for on in &built.on {
             assert!(
                 on.min_element() >= 0.0 && on.max_element() <= SIDE as f32,

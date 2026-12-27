@@ -93,7 +93,9 @@ fn fill(gpu: &Gpu, buffer: &mut Option<wgpu::Buffer>, label: &str, bytes: &[u8])
 }
 
 impl Beasts {
-    pub fn new(gpu: &Gpu, kinds: &[Kind]) -> Self {
+    /// With the ways of drawing of those `before`, if there were any.
+    pub fn new(gpu: &Gpu, kinds: &[Kind], before: Option<Self>) -> Self {
+        let (pipe, shade) = before.map_or((None, None), |b| (b.pipe, b.shade));
         let texture = gpu.device.create_texture_with_data(
             &gpu.queue,
             &wgpu::TextureDescriptor {
@@ -146,8 +148,8 @@ impl Beasts {
             look: gpu
                 .device
                 .create_sampler(&wgpu::SamplerDescriptor::default()),
-            pipe: None,
-            shade: None,
+            pipe,
+            shade,
             bind: None,
             herd: Herd::default(),
             drawn: Vec::new(),
@@ -162,9 +164,6 @@ impl Beasts {
         gpu: &Gpu,
         layout: &wgpu::PipelineLayout,
         module: &wgpu::ShaderModule,
-        group: &wgpu::BindGroupLayout,
-        places: &wgpu::Buffer,
-        leaves: (&wgpu::TextureView, &wgpu::Sampler),
     ) {
         const PLACE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![0 => Float32x3];
         const SKIN: [wgpu::VertexAttribute; 2] =
@@ -195,6 +194,25 @@ impl Beasts {
             &rows,
             Drawn::BothSides,
         ));
+    }
+
+    pub fn lacks_pipes(&self) -> bool {
+        self.pipe.is_none() || self.shade.is_none()
+    }
+
+    /// The drawing code has changed: they are to be made anew.
+    pub fn forget_pipes(&mut self) {
+        (self.pipe, self.shade) = (None, None);
+    }
+
+    /// Lays their skins ready.
+    pub fn bind(
+        &mut self,
+        gpu: &Gpu,
+        group: &wgpu::BindGroupLayout,
+        places: &wgpu::Buffer,
+        leaves: (&wgpu::TextureView, &wgpu::Sampler),
+    ) {
         let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         self.bind = Some(gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("beasts"),

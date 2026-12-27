@@ -725,6 +725,8 @@ pub struct PlanetRenderer {
     /// Those that live near by.
     beasts: Option<crate::beasts::Beasts>,
     mouth: crate::gate::Mouth,
+    /// The planet's drawing code, for all that is drawn with it.
+    module: wgpu::ShaderModule,
 }
 
 fn plant_places(
@@ -971,16 +973,20 @@ impl PlanetRenderer {
     /// Draws in another way from now on. The picture stays the same.
     pub fn set_way(&mut self, gpu: &Gpu, way: Way) {
         let (layout, plants) = &self.layouts;
-        let module = shader_module(gpu, &self.ground, way);
-        self.pipelines = Pipelines::new(gpu, layout, plants, &module);
-        self.dress_beasts(gpu, &module);
+        self.module = shader_module(gpu, &self.ground, way);
+        self.pipelines = Pipelines::new(gpu, layout, plants, &self.module);
+        if let Some(beasts) = &mut self.beasts {
+            beasts.forget_pipes();
+        }
+        self.dress_beasts(gpu);
     }
 
     /// Who may be drawn from now on; and by `set_herd` where they are.
     pub fn set_beasts(&mut self, gpu: &Gpu, kinds: &[crate::Kind]) {
-        self.beasts = Some(crate::beasts::Beasts::new(gpu, kinds));
-        let module = shader_module(gpu, &self.ground, Way::usual_on(gpu.info.backend));
-        self.dress_beasts(gpu, &module);
+        // The ways of drawing are kept: to make them stops the picture.
+        let before = self.beasts.take();
+        self.beasts = Some(crate::beasts::Beasts::new(gpu, kinds, before));
+        self.dress_beasts(gpu);
     }
 
     pub fn set_herd(&mut self, herd: crate::Herd) {
@@ -999,20 +1005,19 @@ impl PlanetRenderer {
         self.mouth.view = view;
     }
 
-    fn dress_beasts(&mut self, gpu: &Gpu, module: &wgpu::ShaderModule) {
-        let layout = gpu
-            .device
-            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("mouth of a gate"),
-                bind_group_layouts: &[
-                    Some(&self.globals.bind_layout),
-                    Some(&self.weather.layout),
-                    Some(&self.mouth.layout),
-                    Some(&self.shade.layout),
+    fn dress_beasts(&mut self, gpu: &Gpu) {
+        let module = &self.module;
+        if self.beasts.as_ref().is_none_or(|b| b.lacks_pipes()) {
+            self.mouth.set_pipes(
+                gpu,
+                module,
+                [
+                    &self.globals.bind_layout,
+                    &self.weather.layout,
+                    &self.shade.layout,
                 ],
-                immediate_size: 0,
-            });
-        self.mouth.set_pipe(gpu, &layout, module);
+            );
+        }
         if let Some(beasts) = &mut self.beasts {
             let loose = gpu
                 .device
@@ -1024,11 +1029,12 @@ impl PlanetRenderer {
                     ],
                     immediate_size: 0,
                 });
-            beasts.set_shade(gpu, &loose, module);
-            beasts.set_pipe(
+            if beasts.lacks_pipes() {
+                beasts.set_shade(gpu, &loose, module);
+                beasts.set_pipe(gpu, &self.layouts.1, module);
+            }
+            beasts.bind(
                 gpu,
-                &self.layouts.1,
-                module,
                 &self.plant_places_layout,
                 &self.plant_places,
                 (&self.plant_leaves.leaves, &self.plant_leaves.leaves_look),
@@ -1300,6 +1306,7 @@ impl PlanetRenderer {
             sea,
             beasts: None,
             mouth: crate::gate::Mouth::new(gpu),
+            module,
             plant_corners: fixed(
                 "plant corners",
                 bytemuck::cast_slice(&shapes.corners),
@@ -1804,7 +1811,6 @@ impl PlanetRenderer {
         if let Some(beasts) = &mut self.beasts {
             beasts.prepare(gpu, view);
         }
-        self.mouth.prepare(gpu, view.pos);
         self.plants_drawn = 0;
         self.plant_calls = 0;
 
@@ -1990,9 +1996,6 @@ impl PlanetRenderer {
             }
             if let Some(beasts) = self.beasts.as_ref().filter(|_| dry) {
                 beasts.draw(&mut pass);
-            }
-            if dry {
-                self.mouth.draw(&mut pass);
                 pass.set_bind_group(2, &self.plant_places_bind, &[0]);
             }
             // Under water there is no sky, and nothing falls.
@@ -2017,6 +2020,15 @@ impl PlanetRenderer {
                 pass.set_pipeline(&self.pipelines.flash);
                 pass.draw(0..3, 0..1);
             }
+        }
+        if conditions.under.is_none() {
+            let groups = [&self.globals.bind, &self.weather.bind, &self.shade.bind];
+            let picture = if layered {
+                self.mist.prepare(gpu, size)
+            } else {
+                self.develop.prepare(gpu, size)
+            };
+            self.mouth.run(gpu, encoder, view, picture, size, groups);
         }
         if layered {
             let groups = [&self.globals.bind, &self.weather.bind, &self.shade.bind];

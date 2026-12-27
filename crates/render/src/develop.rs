@@ -58,7 +58,7 @@ pub(crate) struct Develop {
     pictures: Option<Pictures>,
 }
 
-fn texture(gpu: &Gpu, label: &str, size: (u32, u32)) -> wgpu::TextureView {
+pub(crate) fn texture(gpu: &Gpu, label: &str, size: (u32, u32)) -> wgpu::TextureView {
     gpu.device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some(label),

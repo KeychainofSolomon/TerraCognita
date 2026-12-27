@@ -17,13 +17,16 @@ bench yet"; "have a button for an optional start location by a wormhole".
   the drawing never waits for them. A box in the panel turns them off.
 - **A gate that is drawn.** The Builders' arch stands on the gate's floor on
   the world and on the moon, written on in their own signs, and the mouth in
-  it shows the far place, bent as `gate.rs` reckons it. The mouth is now
-  1.92 m across and not 3.6, and the arch two and a half times as wide, so
-  that all the bent light lies within it (the owner: "make sure the lensing
-  doesn't escape the gate"; "the gate should be larger").
+  it shows the far place, bent as `gate.rs` reckons it. Round the mouth the
+  light of the near place is bent too, out to the stones of the arch and no
+  further (the owner: "make sure the lensing doesn't escape the gate"; "the
+  gate should be larger"; "is the wormhole fit to the frame in the forest
+  shot?"). The mouth is now 2.5 m across and not 3.6, and the arch a little
+  over twice as wide.
   What is seen through it is a made view with the true sun and the true place
-  of the world in the moon's sky, not the real land there. The ring of bent
-  near light round the mouth is not drawn. Nobody can go through yet.
+  of the world in the moon's sky, not the real land there. The bent near light
+  is taken from the picture itself, so what lies outside the picture is
+  guessed by turning its edge over. Nobody can go through yet.
 - **"Start by the wormhole"** in the panel sets the watcher down before it.
 - **`--areas-benchmark`** ("Areas benchmark.bat") stands in every sort of
   place no benchmark covered: the viewpoints, woods, five sorts of caves, under

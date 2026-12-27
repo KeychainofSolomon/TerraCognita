@@ -36,14 +36,13 @@ const GENTLE: f64 = 2.0;
 /// How many places are tried.
 const TRIES: u64 = 3_000;
 
-/// Half as wide as a gate's mouth is as it stands: one walks in with a hand's
-/// breadth over the head. The arch round it is two and a half times as wide,
-/// so that no light bends outside it.
-const MOUTH: f64 = 0.96;
+/// Half as wide as a gate's mouth is as it stands. The arch round it is twice
+/// as wide and somewhat more, so that no light bends outside it.
+const MOUTH: f64 = 1.25;
 /// A short tunnel: the mouth is a window on the other place.
 const THROAT: f64 = 0.5;
 /// How far out the bending reaches.
-pub(super) const BENDS: f64 = 0.12;
+pub(super) const BENDS: f64 = 0.5;
 
 /// The place of a gate on one body.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,9 +139,9 @@ impl Site {
     }
 
     /// Height of the mouth's middle above the floor, metres: the
-    /// mouth and the bent space round it just clear the floor.
+    /// mouth hangs a hand's breadth over the floor.
     pub fn middle(&self) -> f64 {
-        self.gate.mouth + self.gate.bends
+        self.gate.mouth + 0.2
     }
 
     /// How far it is from here along the ground, metres, and the
@@ -533,8 +532,8 @@ mod tests {
                 .iter()
                 .all(|&c| (c as usize) < frame.corners.len())
         );
-        let middle = DVec3::new(0.0, site.middle(), 0.0);
         let reach = site.gate.mouth + site.gate.bends;
+        let middle = DVec3::new(0.0, reach, 0.0);
         for corner in &frame.corners {
             let at = DVec3::new(corner[0] as f64, corner[1] as f64, corner[2] as f64);
             // Nothing of it is inside the mouth or its bent space.
@@ -551,9 +550,7 @@ mod tests {
         let has = |test: &dyn Fn(&[f32; 3]) -> bool| frame.corners.iter().any(test);
         assert!(has(&|c| c[0] > reach as f32 && c[1] < 1.0));
         assert!(has(&|c| c[0] < -(reach as f32) && c[1] < 1.0));
-        assert!(has(
-            &|c| c[0].abs() < 0.5 && c[1] > (site.middle() + reach) as f32
-        ));
+        assert!(has(&|c| c[0].abs() < 0.5 && c[1] > (reach * 2.0) as f32));
         assert!(frame.as_obj().starts_with("# A stand-in frame"));
     }
 }

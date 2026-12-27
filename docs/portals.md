@@ -101,7 +101,7 @@ At the owner's word: "a gate should be at most twice human size. put in a placeh
 - The floor's slope for shading is the ground's own, faded; the ramp round the floor may be lit a little wrongly.
 - A gate's place is chosen clear of every lava flow the world is made with. A rock that falls later is not kept from it: a crater dug beside a gate would leave its floor standing in the crater's wall.
 - Whether a tree or a rock of the ground's cover stands on the floor.
-- ~~The frame's stand-in is not drawn anywhere.~~ Since 27 December 2026 the Builders' arch (`gate/built.rs`) stands in the running world, with a mouth of 1.92 m that shows a made far place (G2, `render/src/gate.wgsl`). G3 to G7 are not built.
+- ~~The frame's stand-in is not drawn anywhere.~~ Since 27 December 2026 the Builders' arch (`gate/built.rs`) stands in the running world, with a mouth of 2.5 m that shows a made far place, and the near light bent round it up to the arch (G2 and G3, `render/src/gate.wgsl`). G4 to G7 are not built.
 - Anything in the running program: nothing is wired into it.
 - `gate.bat` on Windows.
 - Lines of sight that graze the rim closer than the table's last line are given that line's answer. How that looks at the engine's coarse dots has not been seen.

@@ -1,14 +1,15 @@
 //! Draws the mouth of a gate. How light bends there is the world
 //! generator's to say (`tc_worldgen::gate`); see `gate.wgsl`.
 
-use crate::Gpu;
-use crate::target::{Drawn, pipeline};
+use crate::develop::{LIGHT, texture};
+use crate::{Gpu, View};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Vec3, Vec4};
 use tc_coords::WorldPos;
 
-/// Lines of sight from the middle of the mouth to its rim.
-pub const LINES: usize = 400;
+/// Lines of sight: from the middle of the mouth to its rim, and as many from
+/// straight away to the rim.
+pub const LINES: usize = 800;
 
 /// What is to be seen of a gate from where the watcher stands.
 #[derive(Clone, Debug)]
@@ -17,6 +18,8 @@ pub struct MouthView {
     pub at: DVec3,
     /// The angle of its rim, in radians.
     pub rim: f32,
+    /// The angle out to which the light of the near place is bent.
+    pub reach: f32,
     /// East, up and north where it stands.
     pub bearings: [Vec3; 3],
     /// How far round each line swings, and how they crowd towards the rim.
@@ -47,30 +50,46 @@ struct Told {
 }
 
 pub(crate) struct Mouth {
-    pub layout: wgpu::BindGroupLayout,
+    layout: wgpu::BindGroupLayout,
     buffer: wgpu::Buffer,
-    bind: wgpu::BindGroup,
-    pipe: Option<wgpu::RenderPipeline>,
+    /// Keeps the picture; and draws the mouth and the bent light over it.
+    pipes: Option<[wgpu::RenderPipeline; 2]>,
+    /// The picture as it was, and how large it is.
+    kept: Option<(wgpu::TextureView, (u32, u32))>,
     pub view: Option<MouthView>,
 }
 
 impl Mouth {
     pub fn new(gpu: &Gpu) -> Self {
         let size = size_of::<Told>() as u64;
+        let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty,
+            count: None,
+        };
         let layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("mouth of a gate"),
-                entries: &[wgpu::BindGroupLayoutEntry {
-                    binding: 9,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(size),
-                    },
-                    count: None,
-                }],
+                entries: &[
+                    entry(
+                        9,
+                        wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: wgpu::BufferSize::new(size),
+                        },
+                    ),
+                    entry(
+                        10,
+                        wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                    ),
+                ],
             });
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("mouth of a gate"),
@@ -78,44 +97,83 @@ impl Mouth {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("mouth of a gate"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 9,
-                resource: buffer.as_entire_binding(),
-            }],
-        });
         Self {
             layout,
             buffer,
-            bind,
-            pipe: None,
+            pipes: None,
+            kept: None,
             view: None,
         }
     }
 
-    /// The way of drawing it, made from the planet's own drawing code.
-    pub fn set_pipe(
+    /// The ways of drawing it, made from the planet's own drawing code. The
+    /// layouts are those of the planet's numbers, the weather and the shade.
+    pub fn set_pipes(
         &mut self,
         gpu: &Gpu,
-        layout: &wgpu::PipelineLayout,
         module: &wgpu::ShaderModule,
+        [globals, weather, shade]: [&wgpu::BindGroupLayout; 3],
     ) {
-        self.pipe = Some(pipeline(
-            gpu,
-            crate::develop::LIGHT,
-            layout,
-            module,
-            ("vs_mouth", "fs_mouth"),
-            &[],
-            Drawn::BothSides,
-        ));
+        let layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("mouth of a gate"),
+                bind_group_layouts: &[
+                    Some(globals),
+                    Some(weather),
+                    Some(&self.layout),
+                    Some(shade),
+                ],
+                immediate_size: 0,
+            });
+        let make = |name| {
+            gpu.device
+                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(name),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module,
+                        entry_point: Some("vs_sky"),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module,
+                        entry_point: Some(name),
+                        compilation_options: Default::default(),
+                        targets: &[Some(LIGHT.into())],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+        };
+        self.pipes = Some([make("fs_keep"), make("fs_mouth")]);
     }
 
-    pub fn prepare(&self, gpu: &Gpu, eye: WorldPos) {
-        let Some(v) = &self.view else { return };
-        let at = WorldPos(v.at).relative_to(eye).0;
+    /// Whether anything of it could be in the picture.
+    fn in_sight(&self, view: &View) -> Option<&MouthView> {
+        let v = self.view.as_ref()?;
+        let to = v.at - view.pos.0;
+        // Half the picture's corner angle at the widest, and the ball's own.
+        let ahead = to.normalize_or_zero().dot(view.forward).clamp(-1.0, 1.0);
+        (ahead.acos() < f64::from(v.reach) + 1.2).then_some(v)
+    }
+
+    /// Draws it into a finished picture. Costs nothing where there is none.
+    pub fn run(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &View,
+        picture: &wgpu::TextureView,
+        size: (u32, u32),
+        groups: [&wgpu::BindGroup; 3],
+    ) {
+        let Some(v) = self.in_sight(view) else { return };
+        let at = WorldPos(v.at).relative_to(view.pos).0;
         let [east, up, north] = v.bearings;
         let mut lines = [0.0; LINES];
         for (to, from) in lines.iter_mut().zip(&v.lines) {
@@ -124,22 +182,58 @@ impl Mouth {
         let told = Told {
             at: at.extend(v.rim).to_array(),
             east: east.extend(v.closes).to_array(),
-            up: up.extend(v.lines.len().min(LINES) as f32).to_array(),
+            up: up.extend((v.lines.len().min(LINES) / 2) as f32).to_array(),
             north: north.extend(if v.on_world { 1.0 } else { 0.0 }).to_array(),
-            sun: v.sun.extend(0.0).to_array(),
+            sun: v.sun.extend(v.reach).to_array(),
             home: v.home.to_array(),
             ground: v.ground.extend(v.hangs).to_array(),
             lines,
         };
         gpu.queue
             .write_buffer(&self.buffer, 0, bytemuck::bytes_of(&told));
-    }
-
-    pub fn draw(&self, pass: &mut wgpu::RenderPass) {
-        if let (Some(pipe), Some(_)) = (&self.pipe, &self.view) {
+        if self.kept.as_ref().is_none_or(|k| k.1 != size) {
+            self.kept = Some((texture(gpu, "behind a gate", size), size));
+        }
+        let (Some([keep, mouth]), Some((kept, _))) = (&self.pipes, &self.kept) else {
+            return;
+        };
+        for (pipe, from, to, load) in [
+            (keep, picture, kept, wgpu::LoadOp::Clear(wgpu::Color::BLACK)),
+            (mouth, kept, picture, wgpu::LoadOp::Load),
+        ] {
+            let reads = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("mouth of a gate"),
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 9,
+                        resource: self.buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 10,
+                        resource: wgpu::BindingResource::TextureView(from),
+                    },
+                ],
+            });
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("mouth of a gate"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: to,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
             pass.set_pipeline(pipe);
-            pass.set_bind_group(2, &self.bind, &[]);
-            pass.draw(0..6, 0..1);
+            pass.set_bind_group(0, groups[0], &[]);
+            pass.set_bind_group(1, groups[1], &[]);
+            pass.set_bind_group(2, &reads, &[]);
+            pass.set_bind_group(3, groups[2], &[]);
+            pass.draw(0..3, 0..1);
         }
     }
 }

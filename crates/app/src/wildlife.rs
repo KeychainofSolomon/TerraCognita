@@ -24,7 +24,7 @@ pub const FIRST: usize = crate::gates::ARCH + 1;
 /// Seconds between two times that they think.
 const THINKS: f64 = 1.0 / 15.0;
 /// Metres round the gate's middle that its arch takes up.
-const ARCH: f64 = 4.2;
+const ARCH: f64 = 4.4;
 /// Metres over the ground above which nobody is on foot.
 const ON_FOOT: f64 = 4.0;
 /// Metres over the ground from which on there is nothing to see of them.

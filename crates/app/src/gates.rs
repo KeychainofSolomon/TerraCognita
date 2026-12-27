@@ -16,6 +16,8 @@ use tc_worldgen::{Planet, biome};
 
 /// The arch's place among all that is drawn as beasts are: the first.
 pub const ARCH: usize = 0;
+/// Metres from the mouth's middle out to which light is bent: up to the arch.
+const REACH: f64 = 2.5;
 /// Metres from which on nothing of it is drawn.
 const SHOWN: f64 = 2500.0;
 /// The moon whose gate the world's leads to, and that can be stood on.
@@ -183,10 +185,10 @@ impl Doorway {
         };
         Some(MouthView {
             at,
-            // As wide as it is seen with nothing bent between.
             rim: table.rim as f32,
+            reach: (REACH / distance).min(1.0).asin() as f32,
             bearings: [north.cross(up), up, north].map(|v| v.as_vec3()),
-            lines: table.data()[..tc_render::GATE_LINES].to_vec(),
+            lines: table.data(),
             closes: Table::CLOSES as f32,
             on_world,
             sun: there(sun),
