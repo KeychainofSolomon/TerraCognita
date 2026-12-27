@@ -9,7 +9,7 @@
 //! one painted skin. Its measures are written small: [`GREAT`] times that is
 //! what it is.
 
-mod motion;
+pub(super) mod motion;
 
 pub use motion::{FLIES, HANGS, LAUNCHED, LEAPS, Moment, TAKES};
 

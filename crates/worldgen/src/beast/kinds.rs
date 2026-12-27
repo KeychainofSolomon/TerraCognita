@@ -121,7 +121,7 @@ pub fn built_for(pull: Pull) -> (f32, f32) {
 
 impl Beast {
     /// The same beast, born where so much pulls.
-    fn under(mut self, pull: Pull) -> Self {
+    pub(super) fn under(mut self, pull: Pull) -> Self {
         let (size, stout) = built_for(pull);
         if (size - 1.0).abs() < 1.0e-4 {
             return self;

@@ -314,6 +314,44 @@ mod tests {
         }
     }
 
+    /// Every bird of the table by the same rules: it sinks without strokes and
+    /// climbs the more the harder they are; and it likes to fly about as fast
+    /// as those did that were timed (Pennycuick and others, 2013; they were on
+    /// their way south, and in a hurry).
+    #[test]
+    fn all_birds_fly_by_these() {
+        use crate::lives::table::Bird;
+        let timed = |b| match b {
+            Bird::Starling => Some(15.4),
+            Bird::Kestrel => Some(12.6),
+            Bird::Goshawk => Some(16.1),
+            Bird::Gull => Some(13.4),
+            Bird::Mallard => Some(19.7),
+            Bird::Heron => Some(12.7),
+            Bird::Goose => Some(19.0),
+            Bird::Eagle => Some(14.4),
+            _ => None,
+        };
+        for bird in Bird::ALL {
+            let flight = bird.flight(Pull::EARTH, 1.2);
+            let up = [0.0, 0.35, 1.0].map(|e| wins(flight, Pull::EARTH, e));
+            let cruises = flight.cruises;
+            println!(
+                "{bird:?}: {up:.1?} m/s up; cruises at {cruises:.1} m/s, timed {:?}; {:.1} strokes a second, {:.0} on for 1 down",
+                timed(bird),
+                flight.beats,
+                flight.glides
+            );
+            assert!(
+                up[0] < -0.2 && up[1] > up[0] && up[2] > up[1] && up[2] > 1.0,
+                "{bird:?}"
+            );
+            if let Some(was) = timed(bird) {
+                assert!((0.65..1.1).contains(&(cruises / was)), "{bird:?}");
+            }
+        }
+    }
+
     /// Thrown up by its arms, the roc sags, catches itself and climbs; it
     /// does not touch the ground. Then it holds its height with strokes now
     /// and then, hard ones and gentle ones; over rising air with none.

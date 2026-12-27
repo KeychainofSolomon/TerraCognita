@@ -48,7 +48,7 @@ impl Stands {
 impl Rod {
     /// The place on its middle line that is nearest to a point, and its half
     /// width there.
-    pub(super) fn nearest(&self, p: Vec3) -> (Vec3, f32) {
+    pub fn nearest(&self, p: Vec3) -> (Vec3, f32) {
         let [a, b] = self.ends;
         let way = b - a;
         let t = ((p - a).dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0);
@@ -75,6 +75,35 @@ impl Rod {
 }
 
 impl Beast {
+    /// How much room its body takes, in cubic metres: where two parts of it
+    /// overlap, that is counted once.
+    pub fn bulk(&self) -> f64 {
+        let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
+        for r in &self.solid {
+            for k in 0..2 {
+                low = low.min(r.ends[k] - r.half[k]);
+                high = high.max(r.ends[k] + r.half[k]);
+            }
+        }
+        let size = (high - low).max(Vec3::splat(1e-3));
+        // Cubes: a hundred thousand of them, whatever its shape.
+        let step = (size.x * size.y * size.z / 100_000.0).cbrt();
+        let many = (size / step).ceil().as_uvec3().max(glam::UVec3::ONE);
+        let mut full = 0usize;
+        for x in 0..many.x {
+            for y in 0..many.y {
+                for z in 0..many.z {
+                    let p = low + (glam::UVec3::new(x, y, z).as_vec3() + 0.5) * step;
+                    full += usize::from(self.solid.iter().any(|r| {
+                        let (on, own) = r.nearest(p);
+                        on.distance_squared(p) < own * own
+                    }));
+                }
+            }
+        }
+        full as f64 * f64::from(step).powi(3)
+    }
+
     /// Set down so that its lowest corner is on the ground, all of it.
     pub(super) fn grounded(mut self) -> Self {
         let low = self.corners.iter().map(|c| c.at.y).fold(f32::MAX, f32::min);

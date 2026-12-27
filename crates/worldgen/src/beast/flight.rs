@@ -17,13 +17,13 @@ use crate::gravity::Pull;
 use std::f64::consts::PI;
 
 /// What a cubic metre of it weighs, in kg. Of what is seen a good third is
-/// plumage; of what lies under that, seven tenths is air: sacs that run
+/// plumage; of what lies under that, six tenths is air: sacs that run
 /// from its lungs into the hollow bones, as in birds and pterosaurs. What is
 /// left weighs as flesh does. (Accounts of light pterosaurs ask for 60 to 90
 /// parts of air in a hundred.) A choice, and it decides much.
 const DENSE: f64 = 1060.0 * (1.0 - PLUMAGE) * (1.0 - HOLLOW);
 const PLUMAGE: f64 = 0.38;
-const HOLLOW: f64 = 0.70;
+const HOLLOW: f64 = 0.59;
 /// How much a wing can carry at the most before the air leaves it.
 pub(super) const LIFTS: f64 = 1.6;
 /// What the air takes for the skin and the body, for each square metre.
@@ -160,16 +160,7 @@ impl Beast {
     /// How it flies, with its wings as they are now, where so much pulls and
     /// a cubic metre of air weighs so much (1.2 kg here, at the sea).
     pub fn flight(&self, pull: Pull, air: f64) -> Flight {
-        let mass: f64 = self
-            .solid
-            .iter()
-            .map(|r| {
-                let long = f64::from(r.ends[0].distance(r.ends[1]));
-                let [a, b] = r.half.map(f64::from);
-                PI * long * (a * a + a * b + b * b) / 3.0
-            })
-            .sum::<f64>()
-            * DENSE;
+        let mass = self.bulk() * DENSE;
         let wide = |far: f32| {
             self.corners
                 .iter()
