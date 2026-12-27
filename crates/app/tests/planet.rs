@@ -1,5 +1,7 @@
 //! Draws a real planet and checks the picture.
 
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tc_coords::LocalFrame;
 use tc_render::{BackendChoice, OffscreenTarget};
 use tc_streaming::Settings;
@@ -8,6 +10,31 @@ use terracognita::camera::Camera;
 use terracognita::{headless, planet::PlanetWorld};
 
 const SIZE: (u32, u32) = (640, 360);
+
+/// What the test is at, and since when.
+static AT: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+
+/// Says what comes next. Nothing here may last for longer than ten minutes:
+/// whoever waited for a card that never answers would wait for ever, and
+/// nobody would learn for what.
+fn next(what: impl Into<String>) {
+    let what = what.into();
+    eprintln!("next: {what}");
+    let first = AT.lock().unwrap().replace((what, Instant::now())).is_none();
+    if first {
+        std::thread::spawn(|| {
+            loop {
+                std::thread::sleep(Duration::from_secs(5));
+                if let Some((what, since)) = &*AT.lock().unwrap()
+                    && since.elapsed() > Duration::from_secs(600)
+                {
+                    eprintln!("STUCK for ten minutes at: {what}");
+                    std::process::exit(101);
+                }
+            }
+        });
+    }
+}
 
 #[test]
 fn globe_is_closed_and_surrounded_by_space() {
@@ -51,12 +78,14 @@ fn globe_is_closed_and_surrounded_by_space() {
     let camera = world.viewpoints[0].camera.clone();
     let view = camera.view(world.place(camera.pos).up, 60.0);
 
+    next("the globe");
     let empty = headless::draw_sky(&gpu, &mut world, &view, SIZE).unwrap();
     let full = headless::draw_planet(&gpu, &mut world, &view, SIZE).unwrap();
 
     // Looking down from any height, there must be ground in every single pixel.
     let foot = world.viewpoints[4].camera.pos.0;
     for height in [3.0, 40.0, 900.0, 15.0e3, 300.0e3] {
+        next(format!("from {height} m"));
         // From very high up, a flatter view would show the planet's edge.
         let flat = if height > 1.0e5 { -62.0 } else { -45.0 };
         for pitch in [-88.0, flat] {
@@ -131,6 +160,7 @@ fn globe_is_closed_and_surrounded_by_space() {
     let clock = world.clock();
     world.clouds = 1.0;
     for day in [0.0, 40.0, 200.0] {
+        next(format!("weather of day {day}"));
         world.set_clock(day * 86_400.0 + 500.0);
         headless::draw_sky(&gpu, &mut world, &from_far, (64, 36)).unwrap();
         let map = world.renderer.weather_sheet(&gpu);
@@ -148,7 +178,29 @@ fn globe_is_closed_and_surrounded_by_space() {
     // Rain changes the picture, and can be switched off.
     let camera = world.viewpoints[4].camera.clone();
     let view = camera.view(world.place(camera.pos).up, 60.0);
-    let mut seen = |asked, rain| {
+    next("ground to stand on");
+    world.settle(&gpu, view.pos);
+    // One thing after another, so that it is known which one a card fails at.
+    let bare = tc_render::Skip {
+        ground: true,
+        plants: true,
+        ..Default::default()
+    };
+    let no_plants = tc_render::Skip {
+        plants: true,
+        ..Default::default()
+    };
+    for (what, skip) in [
+        ("bare ground", bare),
+        ("ground without plants", no_plants),
+        ("ground with plants", tc_render::Skip::default()),
+    ] {
+        next(what);
+        world.skip = skip;
+        headless::draw_planet(&gpu, &mut world, &view, (320, 180)).unwrap();
+    }
+    let mut seen = |asked: tc_render::Asked, rain: f32| {
+        next(format!("{asked:?}, rain {rain}"));
         (world.asked, world.rain) = (asked, rain);
         headless::draw_planet(&gpu, &mut world, &view, (320, 180)).unwrap()
     };
@@ -179,6 +231,7 @@ fn globe_is_closed_and_surrounded_by_space() {
             println!("{name}: left out on a software renderer");
             continue;
         }
+        next(name);
         world.renderer.set_way(&gpu, way);
         pictures.push((
             name,

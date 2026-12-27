@@ -88,6 +88,6 @@ Nothing of it is in the game yet. The page has its own drawing code; the rules
 - **On the ground of a world or moon it is therefore upright**, unless there is a stated reason for it not to be. Only the exception is told.
 - **Where nothing pulls**, it goes straight on from every side (`Join::turned` in `gate.rs`).
 - So it is one rule and not two kinds: with a down at both ends, `Join::level`, along the line through the frame; each end by its own down, so a gate on a moon and one on the world each stand upright where they are.
-- This takes the place of the choice of 25 December in `docs/portals.md` ("turned about, as in a glass ball", for every gate). That page and `gate.rs` belong to another line and are not changed here: **they are to be told.**
+- This takes the place of the choice of 25 December in `docs/portals.md` ("turned about, as in a glass ball", for every gate). That page has a line about it; `gate.rs` belongs to another line and is not changed.
 - Open: an end that hangs where nothing pulls, joined to one on the ground. Proposed: the end on the ground decides, and the other takes its up from it.
 - On the page both gates already join upright, but by a fixed rule; the asking of gravity is not built.

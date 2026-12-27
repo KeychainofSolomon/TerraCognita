@@ -1,0 +1,1658 @@
+//! Tools for those who build this: finding things in a world, and looking
+//! at them. See `docs/dev-tools.md`.
+//!
+//!   cargo run --release -p terracognita --example dev -- find eruptions
+//!   cargo run --release -p terracognita --example dev -- map 3 --hours 12
+//!   cargo run --release -p terracognita --example dev -- look 3 --night
+
+use glam::DVec3;
+use tc_render::{Asked, BackendChoice, OffscreenTarget, RETRO};
+use tc_worldgen::Planet;
+use tc_worldgen::flows::Coming;
+use terracognita::{camera, config, headless, planet};
+
+const YEAR: f64 = 31_557_600.0;
+const USAGE: &str = "\
+dev find eruptions [N] [--runny] [--land]   the eruptions to come, soonest first
+dev find volcanoes [N]                      the volcanoes, by their number
+dev buildings [--tall M] [--out FILE.png]   every ready building of the lab, from two sides
+dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
+                                            one building from its text (or ready building N), from four
+                                            sides; --text prints its text to start a file from
+dev sprung [N] [--seed S] [--out FILE.png]  N buildings put together by chance, from seed S on
+dev styles [--family NAME] [--only STYLE] [--turn DEG] [--ruin 0..1] [--stacked] [--seed S] [--out FILE.png]  the ways of building, a row each, and their sets of parts
+dev stacked GROUND [STOREY ...] ROOF [--seed S] [--out FILE.png]  one building of segments, each the name of a way
+dev fusion [--out FILE.png]  the shapes of the fusion set, a row for each tier: ground plans, storeys, roofs
+dev monoliths [--bared 0..1] [--turn DEG] [--out FILE.png]  the ancient builders' monoliths: four segments for each of four tiers, then whole ones
+dev within [--tiers A,B,C,D] [--plans 4,1t1m,-] [--plan | --above] [--wide M] [--seed S] [--out NAME]  the inside of a monolith: cut open, and from where one stands on each floor
+dev builders [--close] [--turn DEG] [--out FILE.png]  the ancient builders' own pieces: whole, partly bared, bare frame
+dev stuffs [--out NAME]                     every stuff close by, as a wall and as a roof
+dev parts [--out NAME]                      every wall profile, crown and opening, each on a plain body
+dev map  E [--hours H] [--out FILE.png]     eruption E's lava from above
+dev look E [--hours H] [--day|--night] [--stand front,beside,above,vent]
+           [--up METRES] [--size WxH] [--out FOLDER]   pictures of eruption E
+dev waters [--of fall,lip,shore,lake,creek,cliff,gypsum,quartz,frost,glade,glass] [--number N] [--size WxH] [--out FOLDER]
+                                            pictures of a waterfall, a lake and a creek; N takes another one
+dev river [--at SHARE,..] [--stand bank,over,high] [--steep] [--size WxH] [--out FOLDER]
+                                            pictures of the world's greatest river (--steep: of one where it comes down fast), at
+                                            shares of its way from 0, its spring, to 1, the sea
+E is the number in the first column of `find eruptions`.";
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+    let after = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+    let number = |at: usize, or: usize| args.get(at).and_then(|a| a.parse().ok()).unwrap_or(or);
+    let config = config::Config::default();
+    // Shared by every run, so that only the first waits for the rivers.
+    tc_worldgen::rivers::keep_in(std::env::temp_dir().join("terracognita-rivers"));
+    match (
+        args.first().map(String::as_str),
+        args.get(1).map(String::as_str),
+    ) {
+        (Some("find"), Some("eruptions")) => {
+            find_eruptions(
+                &config.world(),
+                number(2, 20),
+                has("--runny"),
+                has("--land"),
+            );
+        }
+        (Some("buildings"), _) => {
+            // Every ready building from two sides, on one sheet.
+            let ready = tc_worldgen::built::Building::ready();
+            for (row, (name, building)) in ready.iter().enumerate() {
+                println!("{}: {name}; faults {:?}", row + 1, building.faults());
+            }
+            let all: Vec<_> = ready.into_iter().map(|r| r.1).collect();
+            sheet(
+                &all,
+                &[28.0, 215.0],
+                &after("--out").unwrap_or_else(|| "buildings.png".into()),
+                tall(&after("--tall")),
+            );
+        }
+        (Some("building"), Some(file)) => {
+            // One building from its text, from four sides; `--text` prints
+            // a ready building's text to start from.
+            let ready = tc_worldgen::built::Building::ready();
+            let building = match file.parse::<usize>() {
+                Ok(n) if n >= 1 && n <= ready.len() => Ok(ready[n - 1].1.clone()),
+                _ => std::fs::read_to_string(file)
+                    .map_err(|e| vec![format!("{file}: {e}")])
+                    .and_then(|text| tc_worldgen::built::Building::read(&text)),
+            };
+            match building {
+                Err(wrong) => wrong.iter().for_each(|w| println!("{w}")),
+                Ok(building) if has("--text") => print!("{}", building.told()),
+                Ok(building) => {
+                    building
+                        .faults()
+                        .iter()
+                        .for_each(|f| println!("fault: {f}"));
+                    let out = after("--out").unwrap_or_else(|| "building.png".into());
+                    let turns: Vec<f32> = after("--turns")
+                        .map(|t| t.split(',').filter_map(|t| t.parse().ok()).collect())
+                        .unwrap_or_else(|| vec![28.0, 118.0, 208.0, 298.0]);
+                    let rows: Vec<_> = turns.chunks(2).map(|_| building.clone()).collect();
+                    sheet_of(&rows, &turns, &out, tall(&after("--tall")));
+                }
+            }
+        }
+        (Some("styles"), _) => {
+            // The ways of building, one to a row, four buildings by chance
+            // in each; `--family` keeps to the ways that go together.
+            use tc_worldgen::built::{Building, Family, Style};
+            let family = after("--family");
+            let first: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let out = after("--out").unwrap_or_else(|| "styles.png".into());
+            let styles: Vec<Style> = match &family {
+                Some(name) => Family::ALL
+                    .into_iter()
+                    .find(|f| f.name() == name)
+                    .map(|f| f.styles())
+                    .unwrap_or_default(),
+                None => Style::ALL.to_vec(),
+            };
+            // `--only` keeps to one way; `--turn` looks from another side.
+            let only = after("--only");
+            let styles: Vec<Style> = styles
+                .into_iter()
+                .filter(|s| only.as_deref().is_none_or(|o| o == s.name()))
+                .collect();
+            let turn: f32 = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(30.0);
+            let stacked = std::env::args().any(|a| a == "--stacked");
+            // `--ruin` shows each come down by so much, from 0 to 1.
+            let ruin: f64 = after("--ruin").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            if styles.is_empty() {
+                let names: Vec<_> = Family::ALL.iter().map(|f| f.name()).collect();
+                println!("no such family; there are: {}", names.join(", "));
+                return;
+            }
+            let (w, h, across) = (400usize, 340usize, 4usize);
+            let mut all = vec![255u8; across * w * styles.len() * h * 4];
+            for (row, style) in styles.iter().enumerate() {
+                let set = style.set();
+                println!("{} ({}): {}", style.name(), style.family().name(), set.what);
+                println!("    outlines {:?}; tops {:?}", set.solids, set.tops);
+                println!(
+                    "    walls {:?}; roofs {:?}; openings {:?}",
+                    set.walls, set.roofs, set.openings
+                );
+                println!("    {}", set.marks);
+                for col in 0..across {
+                    let seed = first + col as u64;
+                    // `--stacked`: the same way from segments, with no,
+                    // one, two and three storeys on its ground storey.
+                    let building = if stacked {
+                        Building::stacked(*style, &vec![*style; col], *style, first)
+                    } else {
+                        Building::sprung_in(*style, seed)
+                    }
+                    .ruined(ruin, seed);
+                    let one =
+                        terracognita::build_lab::picture(&building, turn, 14.0, 1.8, (w, h), true);
+                    for y in 0..h {
+                        let to = ((row * h + y) * across * w + col * w) * 4;
+                        all[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                    }
+                }
+            }
+            save(&out, ((across * w) as u32, (styles.len() * h) as u32), &all);
+        }
+        (Some("stacked"), _) => {
+            // One building of segments: `dev stacked GROUND [STOREY ...] ROOF`,
+            // each the name of a way of building.
+            use tc_worldgen::built::{Building, Style};
+            let names: Vec<String> = std::env::args()
+                .skip(2)
+                .take_while(|a| !a.starts_with("--"))
+                .collect();
+            let ways: Vec<Style> = names
+                .iter()
+                .filter_map(|n| Style::ALL.into_iter().find(|s| s.name() == n))
+                .collect();
+            if ways.len() < 2 || ways.len() != names.len() {
+                let all: Vec<_> = Style::ALL.iter().map(|s| s.name()).collect();
+                println!(
+                    "name a ground storey, any storeys, and a roof, of: {}",
+                    all.join(", ")
+                );
+                return;
+            }
+            let seed: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let out = after("--out").unwrap_or_else(|| "stacked.png".into());
+            let building = Building::stacked(
+                ways[0],
+                &ways[1..ways.len() - 1],
+                ways[ways.len() - 1],
+                seed,
+            );
+            print!("{}", building.told());
+            sheet_of(&[building], &[28.0, 208.0], &out, 1.8);
+        }
+        (Some("builders"), _) => {
+            // The ancient builders' own pieces, a row each: undamaged,
+            // partly bared twice, and the bare frame.
+            use tc_worldgen::built::Building;
+            let out = after("--out").unwrap_or_else(|| "builders.png".into());
+            let turn: f32 = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(30.0);
+            let (w, h) = (400usize, 340usize);
+            let mut pieces = Building::builders_pieces();
+            if std::env::args().any(|a| a == "--close") {
+                // A piece of wall close by, for the look of the stuffs.
+                use tc_worldgen::built::{Body, Solid, Stuff};
+                let wall = |wide: f64, deep: f64, high: f64| Building {
+                    bodies: vec![Body {
+                        wall: Stuff::Skin,
+                        roof: Stuff::Skin,
+                        ..Body::new(Solid::Box { wide, deep }, high)
+                    }],
+                };
+                pieces = vec![
+                    ("wall", wall(7.0, 2.0, 5.2)),
+                    ("corner", wall(4.0, 4.0, 4.4)),
+                ];
+            }
+            let mut sheet = vec![255u8; 4 * w * pieces.len() * h * 4];
+            for (row, (name, piece)) in pieces.iter().enumerate() {
+                println!("{name}");
+                for (col, by) in [0.0, 0.35, 0.7, 1.0].into_iter().enumerate() {
+                    let one = piece.clone().laid_bare(by);
+                    let one = terracognita::build_lab::picture(&one, turn, 10.0, 1.9, (w, h), true);
+                    for y in 0..h {
+                        let to = ((row * h + y) * 4 * w + col * w) * 4;
+                        sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                    }
+                }
+            }
+            save(&out, (4 * w as u32, (pieces.len() * h) as u32), &sheet);
+        }
+        (Some("monoliths"), _) => {
+            // The ancient builders' monoliths: a row for each tier with its
+            // four segments, then whole ones; `--bared` takes skin away.
+            use tc_worldgen::built::Building;
+            let out = after("--out").unwrap_or_else(|| "monoliths.png".into());
+            let turn: f32 = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(35.0);
+            let bared: f64 = after("--bared").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            let (w, h) = (400usize, 400usize);
+            let mut all = Vec::new();
+            for (tier, (name, segments)) in Building::TIERS.into_iter().enumerate() {
+                println!("{name}: {}", segments.join(", "));
+                for k in 0..4 {
+                    let mut one = [None; 4];
+                    one[tier] = Some(k);
+                    all.push(Building::monolith(one, 30.0));
+                }
+            }
+            for picks in [
+                [0, 1, 0, 0],
+                [1, 2, 1, 1],
+                [2, 0, 2, 2],
+                [3, 3, 3, 3],
+                [2, 1, 3, 1],
+                [3, 2, 0, 3],
+                [0, 3, 2, 0],
+                [1, 0, 0, 2],
+            ] {
+                all.push(Building::monolith(picks.map(Some), 34.0));
+            }
+            let rows = all.len() / 4;
+            let mut sheet = vec![255u8; 4 * w * rows * h * 4];
+            for (i, one) in all.into_iter().enumerate() {
+                let one = one.laid_bare(bared);
+                let one = terracognita::build_lab::picture(&one, turn, 9.0, 1.9, (w, h), true);
+                for y in 0..h {
+                    let to = ((i / 4 * h + y) * 4 * w + i % 4 * w) * 4;
+                    sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                }
+            }
+            save(&out, (4 * w as u32, (rows * h) as u32), &sheet);
+        }
+        (Some("within"), _) => {
+            // Insides of the ancient builders' monoliths: a building cut
+            // open, and what one sees standing in it. `--tiers 0,1,0,2`.
+            use tc_worldgen::{
+                built::Building,
+                within::{Laid, Plan, Use, Wishes, Within, rooms::ROLES},
+            };
+            use terracognita::build_lab::{Look, cut_open, lifted, within_picture};
+            let out = after("--out").unwrap_or_else(|| "within".into());
+            let wide: f64 = after("--wide").and_then(|s| s.parse().ok()).unwrap_or(44.0);
+            let seed: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let mut tiers = [Some(0), Some(0), Some(0), Some(0)];
+            if let Some(text) = after("--tiers") {
+                for (t, k) in tiers.iter_mut().zip(text.split(',')) {
+                    *t = k.parse().ok();
+                }
+            }
+            let b = Building::monolith(tiers, wide);
+            // `--plans 4,1t1m,-`: for each floor the number of a plan (1 to
+            // 8), turned so many quarters, mirrored; or left to chance.
+            let plans: Vec<Option<Laid>> = after("--plans")
+                .map(|text| {
+                    text.split(',')
+                        .map(|t| {
+                            let digits = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
+                            let plan = *Plan::ALL
+                                .get(t[..digits].parse::<usize>().ok()?.checked_sub(1)?)?;
+                            let turned = t
+                                .split_once('t')
+                                .and_then(|(_, q)| q.get(..1)?.parse().ok())
+                                .unwrap_or(0);
+                            Some(Laid {
+                                plan,
+                                turned,
+                                mirrored: t.ends_with('m'),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            // `--role 5` or `--role dining` makes the largest room of the
+            // ground floor so; `--below yes` or `no`.
+            let mut wishes = Wishes {
+                laid: plans,
+                below: after("--below").map(|t| t == "yes"),
+                ..Wishes::default()
+            };
+            if let Some(t) = after("--role") {
+                let k = t
+                    .parse()
+                    .ok()
+                    .or(ROLES.iter().position(|r| r.name.contains(&t)));
+                wishes.roles.extend(k.map(|k| ((0, 0), k)));
+            }
+            let Some(w) = Within::wished(&b, seed, &wishes) else {
+                println!("no inside");
+                return;
+            };
+            for (l, level) in w.levels.iter().enumerate() {
+                println!(
+                    "floor {}: {:.1} m up, {} cells, {}, turned {}{}, stair {:?}",
+                    l + 1,
+                    level.floor,
+                    level.cells.len(),
+                    level.laid.plan.name(),
+                    level.laid.turned,
+                    if level.laid.mirrored {
+                        ", mirrored"
+                    } else {
+                        ""
+                    },
+                    w.flights.get(l).map(|f| f.kind)
+                );
+            }
+            // Each floor from above: rooms by number, stairs `/`, their
+            // wells `o`, voids `v`.
+            for (l, level) in w.levels.iter().enumerate() {
+                println!("  floor {} (front below)", l + 1);
+                for (k, &role) in level.roles.iter().enumerate() {
+                    println!("    {} {}", k + 1, ROLES[role].name);
+                }
+                let xs = level.cells.keys().map(|p| p.0);
+                let (x0, x1) = (xs.clone().min().unwrap_or(0), xs.max().unwrap_or(0));
+                let zs = level.cells.keys().map(|p| p.1);
+                let (z0, z1) = (zs.clone().min().unwrap_or(0), zs.max().unwrap_or(0));
+                for z in z0..=z1 {
+                    let line: String = (x0..=x1)
+                        .map(|x| match level.cells.get(&(x, z)) {
+                            None => " .".to_string(),
+                            Some(Use::Floor(k)) => format!(" {}", k + 1),
+                            Some(Use::Run(_)) => " /".to_string(),
+                            Some(Use::Well(_)) => " o".to_string(),
+                            Some(Use::Void) => " v".to_string(),
+                        })
+                        .collect();
+                    println!("   {line}");
+                }
+            }
+            if std::env::args().any(|a| a == "--plan") {
+                return;
+            }
+            for l in (0..w.levels.len()).filter(|_| after("--only").is_none()) {
+                let (look, cut) = lifted(&w, l);
+                let one = within_picture(&b, &w, look, Some(cut), (640, 640), true);
+                save(&format!("{out}-above-{}.png", l + 1), (640, 640), &one);
+            }
+            if std::env::args().any(|a| a == "--above") {
+                return;
+            }
+            if after("--only").is_none() {
+                let (look, cut) = cut_open(&b, 62.0);
+                let one = within_picture(&b, &w, look, Some(cut), (1200, 900), true);
+                save(&format!("{out}-cut.png"), (1200, 900), &one);
+            }
+            let size = (960usize, 540usize);
+            for (name, eye, at) in w.stands() {
+                let one = within_picture(
+                    &b,
+                    &w,
+                    Look {
+                        eye,
+                        at,
+                        view: 68.0,
+                    },
+                    None,
+                    size,
+                    true,
+                );
+                if after("--only").is_some_and(|t| !name.contains(&t)) {
+                    continue;
+                }
+                let name = name.replace(": ", "-").replace(' ', "-");
+                save(
+                    &format!("{out}-{name}.png"),
+                    (size.0 as u32, size.1 as u32),
+                    &one,
+                );
+            }
+        }
+        (Some("fusion"), _) => {
+            // The fusion set's own shapes: ground plans, storeys and roofs,
+            // a row for each tier.
+            use tc_worldgen::built::*;
+            let out = after("--out").unwrap_or_else(|| "fusion.png".into());
+            let with = |solid, high, wall, kind| {
+                let mut b = Body {
+                    wall,
+                    ..Body::new(solid, high)
+                };
+                let sides: Vec<usize> = (0..b.sides()).filter(|&s| b.bears(s)).collect();
+                for side in sides {
+                    b.openings.push(Opening {
+                        kind,
+                        side,
+                        along: 0.5,
+                        wide: 0.9,
+                        high: 2.0,
+                        sill: 0.0,
+                    });
+                }
+                b
+            };
+            let (stone, brick, clay, frame) =
+                (Stuff::Stone, Stuff::Brick, Stuff::Plaster, Stuff::Framed);
+            let mut all = vec![
+                with(Solid::Stepped { wide: 7.0 }, 3.6, stone, Kind::Ogee),
+                with(Solid::Star { wide: 8.0 }, 3.6, clay, Kind::Foiled),
+                with(
+                    Solid::Lobed {
+                        wide: 7.5,
+                        lobes: 6,
+                    },
+                    3.6,
+                    brick,
+                    Kind::Ogee,
+                ),
+                with(
+                    Solid::Soft {
+                        wide: 7.0,
+                        deep: 6.0,
+                    },
+                    3.6,
+                    clay,
+                    Kind::Foiled,
+                ),
+                with(Solid::Broached { wide: 6.0 }, 4.4, stone, Kind::Ogee),
+                with(Solid::Broached { wide: 6.0 }, 4.4, frame, Kind::Foiled),
+                with(
+                    Solid::Lobed {
+                        wide: 6.0,
+                        lobes: 8,
+                    },
+                    3.6,
+                    stone,
+                    Kind::Foiled,
+                ),
+                with(Solid::Stepped { wide: 6.0 }, 4.4, frame, Kind::Ogee),
+            ];
+            all[7].skirt = Some(Stuff::Tile);
+            for (solid, crown, roof) in [
+                (Solid::Stepped { wide: 6.0 }, Crown::Budded, stone),
+                (
+                    Solid::Soft {
+                        wide: 6.0,
+                        deep: 6.0,
+                    },
+                    Crown::Swept,
+                    Stuff::Slate,
+                ),
+                (
+                    Solid::Box {
+                        wide: 6.0,
+                        deep: 6.0,
+                    },
+                    Crown::Capped,
+                    Stuff::Thatch,
+                ),
+                (
+                    Solid::Lobed {
+                        wide: 6.0,
+                        lobes: 8,
+                    },
+                    Crown::Swept,
+                    Stuff::Copper,
+                ),
+            ] {
+                all.push(Body {
+                    top: Top::Raised { crown, pitch: 50.0 },
+                    roof,
+                    ..Body::new(solid, 1.2)
+                });
+            }
+            let (w, h) = (400usize, 340usize);
+            let mut sheet = vec![255u8; 4 * w * 3 * h * 4];
+            for (i, body) in all.into_iter().enumerate() {
+                let one = Building { bodies: vec![body] };
+                for fault in one.faults() {
+                    println!("{fault}");
+                }
+                let one = terracognita::build_lab::picture(&one, 30.0, 24.0, 1.8, (w, h), true);
+                for y in 0..h {
+                    let to = ((i / 4 * h + y) * 4 * w + i % 4 * w) * 4;
+                    sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                }
+            }
+            save(&out, (4 * w as u32, 3 * h as u32), &sheet);
+        }
+        (Some("sprung"), _) => {
+            // Buildings put together by chance, one for each seed from
+            // `--seed` on, four to a row.
+            let first: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let count = number(1, 12).clamp(1, 48);
+            let out = after("--out").unwrap_or_else(|| "sprung.png".into());
+            let (w, h, across) = (400usize, 340usize, 4usize);
+            let rows = count.div_ceil(across);
+            let mut all = vec![255u8; across * w * rows * h * 4];
+            for i in 0..count {
+                let building = tc_worldgen::built::Building::sprung(first + i as u64);
+                let one =
+                    terracognita::build_lab::picture(&building, 30.0, 14.0, 1.8, (w, h), true);
+                let (row, col) = (i / across, i % across);
+                for y in 0..h {
+                    let to = ((row * h + y) * across * w + col * w) * 4;
+                    all[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+                }
+            }
+            println!(
+                "seeds {first} to {}, left to right, top to bottom",
+                first + count as u64 - 1
+            );
+            save(&out, ((across * w) as u32, (rows * h) as u32), &all);
+        }
+        (Some("stuffs"), _) => {
+            // Every stuff close by: as a wall where walls are made of it,
+            // as a roof where roofs are.
+            use tc_worldgen::built::{Body, Building, Solid, Stuff, Top};
+            let out = after("--out").unwrap_or_else(|| "stuffs".into());
+            let walls: Vec<Stuff> = Stuff::ALL.into_iter().filter(|s| s.walls()).collect();
+            let wall: Vec<_> = walls
+                .iter()
+                .map(|&wall| Building {
+                    bodies: vec![Body {
+                        wall,
+                        roof: Stuff::Stone,
+                        ..Body::new(
+                            Solid::Box {
+                                wide: 3.6,
+                                deep: 2.4,
+                            },
+                            2.6,
+                        )
+                    }],
+                })
+                .collect();
+            println!(
+                "walls, top to bottom: {:?}",
+                walls.iter().map(|s| s.name()).collect::<Vec<_>>()
+            );
+            sheet(&wall, &[18.0, 200.0], &format!("{out}-walls.png"), 1.8);
+            let roofs = [
+                Stuff::Tile,
+                Stuff::Slate,
+                Stuff::Copper,
+                Stuff::Thatch,
+                Stuff::Timber,
+                Stuff::Turf,
+            ];
+            let roof: Vec<_> = roofs
+                .iter()
+                .map(|&roof| Building {
+                    bodies: vec![Body {
+                        roof,
+                        wall: Stuff::Plaster,
+                        top: Top::Ridge { pitch: 48.0 },
+                        ..Body::new(
+                            Solid::Box {
+                                wide: 4.4,
+                                deep: 3.0,
+                            },
+                            1.2,
+                        )
+                    }],
+                })
+                .collect();
+            println!("roofs, top to bottom: {:?}", roofs.map(Stuff::name));
+            sheet(&roof, &[10.0, 60.0], &format!("{out}-roofs.png"), 1.8);
+        }
+        (Some("parts"), _) => {
+            // Every wall profile, every crown and every opening, each on a
+            // plain body.
+            use tc_worldgen::built::{
+                Body, Building, Crown, Form, Kind, Opening, Solid, Stuff, Top,
+            };
+            let out = after("--out").unwrap_or_else(|| "parts".into());
+            let one = |b: Body| Building { bodies: vec![b] };
+            let door = |kind| Opening {
+                kind,
+                side: 0,
+                along: 0.5,
+                wide: 1.4,
+                high: 3.0,
+                sill: 0.0,
+            };
+            let forms: Vec<_> = Form::ALL
+                .iter()
+                .map(|&form| {
+                    one(Body {
+                        form,
+                        openings: vec![door(Kind::Door)],
+                        ..Body::new(Solid::Round { wide: 5.0 }, 9.0)
+                    })
+                })
+                .collect();
+            println!(
+                "wall profiles, top to bottom: {:?}",
+                Form::ALL.map(Form::name)
+            );
+            sheet(&forms, &[25.0], &format!("{out}-walls.png"), 1.8);
+            let crowns: Vec<_> = Crown::ALL
+                .iter()
+                .flat_map(|&crown| {
+                    let top = Top::Raised { crown, pitch: 62.0 };
+                    [
+                        one(Body {
+                            top,
+                            roof: Stuff::Slate,
+                            openings: vec![door(Kind::Door)],
+                            ..Body::new(Solid::Round { wide: 5.0 }, 4.0)
+                        }),
+                        one(Body {
+                            top,
+                            roof: Stuff::Slate,
+                            openings: vec![door(Kind::Door)],
+                            ..Body::new(
+                                Solid::Box {
+                                    wide: 5.0,
+                                    deep: 5.0,
+                                },
+                                4.0,
+                            )
+                        }),
+                    ]
+                })
+                .collect();
+            println!(
+                "crowns, top to bottom, on a round body and on a box: {:?}",
+                Crown::ALL.map(Crown::name)
+            );
+            sheet_of(
+                &crowns.chunks(2).map(|c| c[0].clone()).collect::<Vec<_>>(),
+                &[25.0],
+                &format!("{out}-crowns-round.png"),
+                1.8,
+            );
+            sheet_of(
+                &crowns.chunks(2).map(|c| c[1].clone()).collect::<Vec<_>>(),
+                &[25.0],
+                &format!("{out}-crowns-box.png"),
+                1.8,
+            );
+            let kinds: Vec<_> = Kind::ALL
+                .iter()
+                .map(|&kind| {
+                    let mut o = door(kind);
+                    if kind == Kind::Window {
+                        (o.high, o.sill) = (1.4, 1.0);
+                    }
+                    one(Body {
+                        openings: vec![o],
+                        ..Body::new(
+                            Solid::Box {
+                                wide: 5.0,
+                                deep: 4.0,
+                            },
+                            4.5,
+                        )
+                    })
+                })
+                .collect();
+            let solids = [
+                (
+                    "box",
+                    Solid::Box {
+                        wide: 7.0,
+                        deep: 4.5,
+                    },
+                ),
+                ("round", Solid::Round { wide: 6.0 }),
+                (
+                    "six-sided",
+                    Solid::Sided {
+                        wide: 6.5,
+                        sides: 6,
+                    },
+                ),
+                (
+                    "oval",
+                    Solid::Oval {
+                        wide: 8.0,
+                        deep: 5.0,
+                    },
+                ),
+                (
+                    "round-ended",
+                    Solid::Stadium {
+                        wide: 9.0,
+                        deep: 4.5,
+                    },
+                ),
+                ("half round", Solid::Half { wide: 8.0 }),
+                (
+                    "bent wing",
+                    Solid::Arc {
+                        wide: 16.0,
+                        thick: 3.2,
+                        sweep: 150.0,
+                    },
+                ),
+            ];
+            let outlines: Vec<_> = solids
+                .iter()
+                .map(|&(_, solid)| {
+                    one(Body {
+                        top: Top::Flat {
+                            wall: 0.6,
+                            teeth: false,
+                        },
+                        plinth: 0.5,
+                        openings: vec![Opening {
+                            wide: 1.1,
+                            high: 2.1,
+                            ..door(Kind::Door)
+                        }],
+                        ..Body::new(solid, 3.4)
+                    })
+                })
+                .collect();
+            println!("outlines, top to bottom: {:?}", solids.map(|s| s.0));
+            sheet(
+                &outlines,
+                &[25.0, 150.0],
+                &format!("{out}-outlines.png"),
+                1.8,
+            );
+            let tops = [
+                ("ridge", Top::Ridge { pitch: 42.0 }),
+                ("hip", Top::Hip { pitch: 40.0 }),
+                ("one slope", Top::Shed { pitch: 20.0 }),
+                ("barrel", Top::Vault),
+                (
+                    "mansard",
+                    Top::Raised {
+                        crown: Crown::Mansard,
+                        pitch: 0.0,
+                    },
+                ),
+                (
+                    "tiered",
+                    Top::Raised {
+                        crown: Crown::Tiered,
+                        pitch: 0.0,
+                    },
+                ),
+            ];
+            let roofs: Vec<_> = tops
+                .iter()
+                .map(|&(_, top)| {
+                    one(Body {
+                        top,
+                        roof: if matches!(top, Top::Vault) {
+                            Stuff::Plaster
+                        } else {
+                            Stuff::Tile
+                        },
+                        wall: Stuff::Plaster,
+                        braces: true,
+                        openings: vec![Opening {
+                            wide: 1.0,
+                            high: 2.0,
+                            ..door(Kind::Door)
+                        }],
+                        ..Body::new(
+                            Solid::Box {
+                                wide: 7.0,
+                                deep: 4.6,
+                            },
+                            2.8,
+                        )
+                    })
+                })
+                .collect();
+            println!("tops of a box, top to bottom: {:?}", tops.map(|t| t.0));
+            sheet(&roofs, &[25.0, 115.0], &format!("{out}-tops.png"), 1.8);
+            println!("openings, top to bottom: {:?}", Kind::ALL.map(Kind::name));
+            sheet(&kinds, &[12.0], &format!("{out}-openings.png"), 1.8);
+        }
+        (Some("find"), Some("volcanoes")) => find_volcanoes(&config.world(), number(2, 20)),
+        (Some("map"), Some(_)) => {
+            let hours = after("--hours")
+                .and_then(|h| h.parse().ok())
+                .unwrap_or(10.0);
+            let out = after("--out").unwrap_or_else(|| "lava-map.png".into());
+            map(&config.world(), number(1, 0), hours, &out);
+        }
+        (Some("waters"), _) => {
+            let size = after("--size")
+                .and_then(|s| {
+                    let (w, h) = s.split_once('x')?;
+                    Some((w.parse().ok()?, h.parse().ok()?))
+                })
+                .unwrap_or((960, 540));
+            waters(
+                &config,
+                &after("--of").unwrap_or_else(|| "fall,shore,lake,creek".into()),
+                after("--number").and_then(|n| n.parse().ok()).unwrap_or(0),
+                size,
+                &after("--out").unwrap_or_else(|| "waters".into()),
+            );
+        }
+        (Some("river"), _) => {
+            let size = after("--size")
+                .and_then(|s| {
+                    let (w, h) = s.split_once('x')?;
+                    Some((w.parse().ok()?, h.parse().ok()?))
+                })
+                .unwrap_or((960, 540));
+            let shares: Vec<f64> = after("--at")
+                .unwrap_or_else(|| "0.02,0.3,0.7,0.97".into())
+                .split(',')
+                .filter_map(|s| s.parse().ok())
+                .collect();
+            river(
+                &config,
+                &shares,
+                &after("--stand").unwrap_or_else(|| "bank,over".into()),
+                has("--steep"),
+                size,
+                &after("--out").unwrap_or_else(|| "river".into()),
+            );
+        }
+        (Some("look"), Some(_)) => {
+            let hours = after("--hours")
+                .and_then(|h| h.parse().ok())
+                .unwrap_or(10.0);
+            let light = if has("--night") {
+                Some(false)
+            } else if has("--day") {
+                Some(true)
+            } else {
+                None
+            };
+            let stands = after("--stand").unwrap_or_else(|| "front,beside".into());
+            let up = after("--up").and_then(|u| u.parse().ok()).unwrap_or(3.0);
+            let size = after("--size")
+                .and_then(|s| {
+                    let (w, h) = s.split_once('x')?;
+                    Some((w.parse().ok()?, h.parse().ok()?))
+                })
+                .unwrap_or((960, 540));
+            let out = after("--out").unwrap_or_else(|| "looks".into());
+            look(&config, number(1, 0), hours, light, &stands, up, size, &out);
+        }
+        _ => println!("{USAGE}"),
+    }
+}
+
+/// A world to take pictures of, without a window.
+fn world_to_see(config: &config::Config) -> (tc_render::Gpu, planet::PlanetWorld) {
+    let choice = if cfg!(windows) {
+        BackendChoice::Dx12
+    } else {
+        BackendChoice::Vulkan
+    };
+    let gpu = headless::open(choice, true).expect("a graphics system to draw with");
+    let settings = planet::streaming_settings(&config.world(), &config.terrain);
+    let mut world = planet::PlanetWorld::new(
+        &gpu,
+        OffscreenTarget::FORMAT,
+        config.world(),
+        settings,
+        config.heavens(),
+        config.sky.size,
+        4.0,
+    );
+    world.look = RETRO[0].look;
+    world.retro = Some(0);
+    world.shading = config.shading();
+    world.asked = Asked::Clear;
+    (gpu, world)
+}
+
+/// Pictures of still, small and falling water.
+fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), out: &str) {
+    let (gpu, mut world) = world_to_see(config);
+    let radius = config.world().radius;
+    let planet = world.planet.clone();
+    let rivers = planet.rivers().expect("a world with rivers");
+    let mild = |d: DVec3| {
+        d.y.abs() < 0.8
+            && tc_worldgen::biome::climate(
+                d.as_vec3(),
+                planet.height(d, 400.0).value as f32,
+                planet.pull(),
+            )
+            .rain
+                > 0.3
+    };
+    let off = |d: DVec3, way: DVec3, by: f64| (d + way * (by / radius)).normalize();
+    std::fs::create_dir_all(out).expect("a folder for the pictures");
+    for of in of.split(',') {
+        // Where one stands, how high over the ground, and what one looks at.
+        let (from, high, to, up) = match of {
+            "fall" => {
+                let falls = rivers.falls(&planet, 60.0, |d| {
+                    mild(d) && planet.height(d, 400.0).value < 3500.0
+                });
+                println!("{} falls", falls.len());
+                let Some(&(foot, way, fall)) = falls.get(number) else {
+                    continue;
+                };
+                println!("a fall of {fall:.0} m");
+                let side = foot.cross(way).normalize();
+                (
+                    off(off(foot, way, 2.6 * fall + 90.0), side, 45.0),
+                    14.0,
+                    foot,
+                    0.45 * fall,
+                )
+            }
+            "lip" => {
+                // From the river above a fall, over its edge.
+                let falls = rivers.falls(&planet, 60.0, |d| {
+                    mild(d) && planet.height(d, 400.0).value < 3500.0
+                });
+                let Some(&(foot, way, _)) = falls.get(number) else {
+                    continue;
+                };
+                (off(foot, way, -95.0), 9.0, off(foot, way, -45.0), 0.0)
+            }
+            "shore" | "lake" => {
+                let mut lakes: Vec<_> = rivers
+                    .lakes()
+                    .iter()
+                    .filter(|l| (15.0..600.0).contains(&l.area) && mild(l.at) && l.level < 2500.0)
+                    .collect();
+                lakes.sort_by(|a, b| b.area.total_cmp(&a.area));
+                println!("{} lakes", lakes.len());
+                let Some(lake) = lakes.get(number + lakes.len() / 3) else {
+                    continue;
+                };
+                println!("{lake:?}");
+                // To the nearest shore.
+                let (a, b) = (lake.at.any_orthonormal_vector(), lake.at);
+                let mut shores: Vec<(f64, DVec3)> = Vec::new();
+                for turn in 0..24 {
+                    let turn = f64::from(turn) * std::f64::consts::TAU / 24.0;
+                    let way = a * turn.cos() + b.cross(a) * turn.sin();
+                    let far = (1..1500).map(|k| f64::from(k) * 20.0).find(|far| {
+                        planet
+                            .ground_and_water(off(lake.at, way, *far), 20.0)
+                            .1
+                            .is_none_or(|w| w.deep < 0.0)
+                    });
+                    if let Some(far) = far {
+                        shores.push((far, way));
+                    }
+                }
+                shores.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let Some(&(far, way)) = shores.get(shores.len() / 2) else {
+                    continue;
+                };
+                if of == "shore" {
+                    (off(lake.at, way, far + 60.0), 8.0, lake.at, 0.0)
+                } else {
+                    (off(lake.at, way, far + 1500.0), 2200.0, lake.at, 0.0)
+                }
+            }
+            "creek" => {
+                let Some((at, way)) = rivers.a_creek(&planet, mild) else {
+                    continue;
+                };
+                (off(at, way, 45.0), 14.0, off(at, way, -60.0), 0.0)
+            }
+            "cliff" => {
+                // Steep, damp and mild; each number is another one.
+                let found = (0..400_000u32)
+                    .map(|k| {
+                        let y = 0.75 - 1.5 * f64::from(k) / 400_000.0;
+                        let a = 2.399_963 * f64::from(k);
+                        let r = (1.0 - y * y).sqrt();
+                        DVec3::new(r * a.sin(), y, r * a.cos())
+                    })
+                    .filter(|d| {
+                        let h = planet.height(*d, 6.0);
+                        h.value > 30.0 && h.slope.length() / radius > 1.7 && {
+                            let c = tc_worldgen::biome::climate(
+                                d.as_vec3(),
+                                h.value as f32,
+                                planet.pull(),
+                            );
+                            c.rain > 0.6 && c.warmth > 9.0
+                        }
+                    })
+                    .nth(number);
+                let Some(at) = found else {
+                    continue;
+                };
+                let slope = planet.height(at, 6.0).slope;
+                let out = -(slope - at * at.dot(slope)).normalize();
+                (off(at, out, 38.0), 3.0, at, 3.0)
+            }
+            "dunes" | "crescents" | "longdunes" | "stars" | "hulls" | "stones" | "dunes-high"
+            | "crescents-high" | "longdunes-high" | "stars-high" | "hulls-high" => {
+                let sands = planet.sands().expect("a world with wind");
+                let (form, high) = match of.strip_suffix("-high") {
+                    Some(form) => (form, true),
+                    None => (of, false),
+                };
+                let form = match form {
+                    "dunes" => "across",
+                    "longdunes" => "along",
+                    form => form,
+                };
+                let all = sands.places(form);
+                println!("{} places with {form}", all.len());
+                let Some(&(at, metres)) = all.get(all.len() / 5 + number * 7) else {
+                    continue;
+                };
+                println!("{metres:.1} m of sand");
+                // From the highest place about.
+                let (a, b) = (at.any_orthonormal_vector(), at);
+                let mut best = (f64::MIN, at);
+                for k in 0..900 {
+                    let turn = 2.4 * f64::from(k);
+                    let way = a * turn.cos() + b.cross(a) * turn.sin();
+                    let d = off(at, way, 40.0 * f64::from(k).sqrt());
+                    let h = planet.height(d, 4.0).value;
+                    if h > best.0 {
+                        best = (h, d);
+                    }
+                }
+                let to = off(best.1, a, if high { 1500.0 } else { 400.0 });
+                (best.1, if high { 420.0 } else { 3.0 }, to, 0.0)
+            }
+            // `cave-lime`, `cave-lime-in`, `cave-lime-hall`, and so on.
+            cave if cave.starts_with("cave-") => {
+                use planet::InCave;
+                let mut words = cave.split('-').skip(1);
+                let cause = tc_worldgen::caves::Cause::called(words.next().unwrap_or(""));
+                let spot = match words.next() {
+                    Some("in") => InCave::Passage,
+                    Some("hall") => InCave::Hall,
+                    Some("wall") => InCave::Writing,
+                    _ => InCave::Mouth,
+                };
+                let began = std::time::Instant::now();
+                let from = world.viewpoints[4].camera.pos;
+                let Some((eye, note)) = world.cave_watch(from, cause, number, spot) else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("{note}; found in {:.1} s", began.elapsed().as_secs_f64());
+                let up = eye.pos.0.normalize();
+                let mut clock = world.clock();
+                for hour in 0..24 {
+                    let then = clock + f64::from(hour) * 3600.0;
+                    if world.heavens.at(then).sun.dot(up) > 0.55 {
+                        clock = then;
+                        break;
+                    }
+                }
+                world.set_clock(clock);
+                world.time = 100.0;
+                let view = eye.view(up, 70.0);
+                let pixels =
+                    headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
+                println!("  darkness {:.2}", world.darkness(eye.pos));
+                save(&format!("{out}/{of}-{number}.png"), size, &pixels);
+                println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
+                continue;
+            }
+            "gypsum" | "quartz" | "frost" | "glade" | "glass" => {
+                let row = tc_worldgen::ground::LAYERS
+                    .iter()
+                    .position(|l| {
+                        l.name.starts_with(match of {
+                            "gypsum" => "gypsum",
+                            "quartz" => "quartz spires, on heights",
+                            "frost" => "frost needles",
+                            "glade" => "crystal glade",
+                            _ => "glass",
+                        })
+                    })
+                    .expect("a mineral ground");
+                let most = tc_worldgen::ground::LAYERS[row].most;
+                let found = (0..600_000u32)
+                    .map(|k| {
+                        let y = 0.93 - 1.86 * f64::from(k) / 600_000.0;
+                        let a = 2.399_963 * f64::from(k);
+                        let r = (1.0 - y * y).sqrt();
+                        DVec3::new(r * a.sin(), y, r * a.cos())
+                    })
+                    .filter(|d| {
+                        let h = planet.height(*d, 200.0);
+                        let slope = h.slope.length() / radius;
+                        if h.value < 5.0 || slope > 0.2 {
+                            return false;
+                        }
+                        let c =
+                            tc_worldgen::biome::climate(d.as_vec3(), h.value as f32, planet.pull());
+                        let all = tc_worldgen::ground::amounts(c, h.value as f32, 0.0);
+                        // Where it leads.
+                        all[row] > 0.85 * most
+                            && (row + 1..all.len()).all(|o| {
+                                tc_worldgen::ground::LAYERS[o].cover.is_none() || all[o] < 0.2
+                            })
+                    })
+                    .nth(number);
+                let Some(at) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                let way = at.any_orthonormal_vector();
+                (at, 3.2, off(at, way, 60.0), 1.0)
+            }
+            other => {
+                println!(
+                    "no water called {other}: fall, lip, shore, lake, creek, cliff, gypsum, quartz, frost, glade, glass"
+                );
+                continue;
+            }
+        };
+        let mut clock = world.clock();
+        for hour in 0..24 {
+            let then = clock + f64::from(hour) * 3600.0;
+            if world.heavens.at(then).sun.dot(from) > 0.55 {
+                clock = then;
+                break;
+            }
+        }
+        world.set_clock(clock);
+        let frame = tc_coords::LocalFrame::on_sphere(from, radius);
+        let eye = world.true_height(from) + high;
+        let towards = to - from;
+        let bearing = towards
+            .dot(frame.east)
+            .atan2(towards.dot(frame.north))
+            .to_degrees();
+        let pitch = (world.true_height(to) + up - eye)
+            .atan2(towards.length() * radius)
+            .to_degrees();
+        println!("{of}: from {eye:.0} m, looking {pitch:.0} degrees up");
+        let eye = camera::Camera::new(&frame, frame.at(0.0, 0.0, eye), bearing, pitch, 1.0);
+        let view = eye.view(world.place(eye.pos).up, 66.0);
+        world.time = 100.0;
+        let began = std::time::Instant::now();
+        let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
+        save(&format!("{out}/{of}-{number}.png"), size, &pixels);
+        println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
+    }
+}
+
+/// Pictures of a river on its way down.
+fn river(
+    config: &config::Config,
+    shares: &[f64],
+    stands: &str,
+    steep: bool,
+    size: (u32, u32),
+    out: &str,
+) {
+    let choice = if cfg!(windows) {
+        BackendChoice::Dx12
+    } else {
+        BackendChoice::Vulkan
+    };
+    let gpu = headless::open(choice, true).expect("a graphics system to draw with");
+    let radius = config.world().radius;
+    let settings = planet::streaming_settings(&config.world(), &config.terrain);
+    let mut world = planet::PlanetWorld::new(
+        &gpu,
+        OffscreenTarget::FORMAT,
+        config.world(),
+        settings,
+        config.heavens(),
+        config.sky.size,
+        4.0,
+    );
+    world.look = RETRO[0].look;
+    world.retro = Some(0);
+    world.shading = config.shading();
+    world.asked = Asked::Clear;
+    let planet = world.planet.clone();
+    let rivers = planet.rivers().expect("a world with rivers");
+    // Not under ice, and a steep one from among the lesser.
+    let mild = |d: DVec3| d.y.abs() < 0.75;
+    let (fall, course) = if steep {
+        rivers.steepest(60.0, mild)
+    } else {
+        (DVec3::Y, rivers.greatest(|d, _| mild(d)))
+    };
+    let mut way = vec![0.0];
+    for pair in course.windows(2) {
+        way.push(way[way.len() - 1] + pair[0].0.distance(pair[1].0) * radius);
+    }
+    let whole = way[way.len() - 1];
+    println!("{:.0} km from {:.0} m", whole / 1000.0, course[0].1);
+    std::fs::create_dir_all(out).expect("a folder for the pictures");
+    let fast = course.iter().position(|c| c.0 == fall);
+    let shares = match fast {
+        Some(k) => vec![way[k] / whole],
+        None => shares.to_vec(),
+    };
+    for share in shares {
+        let k = way
+            .partition_point(|w| *w < share * whole)
+            .clamp(1, course.len() - 2);
+        let (at, level, flow) = course[k];
+        let along = (course[k + 1].0 - course[k - 1].0).normalize();
+        // Noon there, or as near to it as an hour comes.
+        let mut clock = world.clock();
+        for hour in 0..24 {
+            let then = clock + f64::from(hour) * 3600.0;
+            if world.heavens.at(then).sun.dot(at) > 0.55 {
+                clock = then;
+                break;
+            }
+        }
+        world.set_clock(clock);
+        let across = at.cross(along).normalize();
+        // The very middle, found by its depth: the bends are finer than
+        // what the course tells.
+        let off = |a: f64, b: f64| (at + (across * a + along * b) / radius).normalize();
+        let deep = |d: DVec3| {
+            planet
+                .ground_and_water(d, 1.0)
+                .1
+                .map_or(f64::MIN, |w| w.deep)
+        };
+        let middle = (-700..=700)
+            .map(|k| f64::from(k) * 2.0)
+            .max_by(|a, b| deep(off(*a, 0.0)).total_cmp(&deep(off(*b, 0.0))))
+            .unwrap_or(0.0);
+        let mut bank = middle;
+        while deep(off(bank, 0.0)) > -1.2 && bank < middle + 4000.0 {
+            bank += 1.0;
+        }
+        let here = planet.ground_and_water(off(middle, 0.0), 1.0).1;
+        println!(
+            "{share}: {level:.0} m high, {flow:.0} m3/s, {:.0} m to the bank, {:?}",
+            bank - middle,
+            here.map(|w| (w.deep, w.runs.length(), w.slope))
+        );
+        let half = bank - middle;
+        for stand in stands.split(',') {
+            let (from, high, to, pitch) = match stand {
+                "bank" => (
+                    off(bank + 2.0, 0.0),
+                    2.2,
+                    off(middle, 40.0 + 3.0 * half),
+                    -9.0,
+                ),
+                "over" => (
+                    off(middle + 0.6 * half, -90.0 - 3.0 * half),
+                    45.0 + 1.2 * half,
+                    off(middle, 200.0),
+                    -24.0,
+                ),
+                "high" => (off(middle, -3500.0), 2600.0, off(middle, 0.0), -33.0),
+                other => {
+                    println!("no stand called {other}: bank, over, high");
+                    continue;
+                }
+            };
+            let frame = tc_coords::LocalFrame::on_sphere(from, radius);
+            let towards = to - from;
+            let bearing = towards
+                .dot(frame.east)
+                .atan2(towards.dot(frame.north))
+                .to_degrees();
+            let ground = world.true_height(from);
+            let eye = camera::Camera::new(
+                &frame,
+                frame.at(0.0, 0.0, ground + high),
+                bearing,
+                pitch,
+                1.0,
+            );
+            let view = eye.view(world.place(eye.pos).up, 62.0);
+            world.time = 100.0;
+            let began = std::time::Instant::now();
+            let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
+            save(&format!("{out}/{share:.2}-{stand}.png"), size, &pixels);
+            println!("  {stand} in {:.0} s", began.elapsed().as_secs_f64());
+        }
+    }
+}
+
+/// The eruptions to come, soonest first. An eruption's number is its place
+/// in this list, whatever is left out of what is printed.
+fn eruptions(planet: &Planet) -> Vec<Coming> {
+    let mut all = planet.flows().map(|f| f.coming.clone()).unwrap_or_default();
+    all.sort_by(|a, b| a.when.total_cmp(&b.when));
+    all
+}
+
+/// Degrees north and east of a direction.
+fn place(d: DVec3) -> (f64, f64) {
+    (d.y.asin().to_degrees(), d.x.atan2(d.z).to_degrees())
+}
+
+fn find_eruptions(planet: &Planet, most: usize, runny: bool, land: bool) {
+    println!("   #   in days   north    east   ground m   m3/s  silica  lasts days");
+    let mut shown = 0;
+    for (i, e) in eruptions(planet).iter().enumerate() {
+        let ground = planet.ground(e.vent, 200.0).value;
+        if (runny && e.silica >= 54.0) || (land && ground <= 0.0) {
+            continue;
+        }
+        let (north, east) = place(e.vent);
+        println!(
+            "{i:4} {:9.1} {north:7.2} {east:7.2} {ground:10.0} {:6.1} {:7.1} {:11.1}",
+            e.when * 365.25,
+            e.rate,
+            e.silica,
+            e.lasts / 86_400.0
+        );
+        shown += 1;
+        if shown == most {
+            break;
+        }
+    }
+}
+
+fn find_volcanoes(planet: &Planet, most: usize) {
+    let Some(volcanoes) = planet.volcanoes() else {
+        println!("This world has no volcanoes.");
+        return;
+    };
+    println!("   #   north    east   rises m  hole m  silica  source     next eruption in years");
+    let mut shown = 0;
+    for (i, m) in volcanoes.mounts.iter().enumerate() {
+        let Some(shape) = volcanoes.shape(i) else {
+            continue;
+        };
+        if shown == most {
+            break;
+        }
+        shown += 1;
+        let (north, east) = place(m.at);
+        let next = m
+            .eruption(m.before(0.0))
+            .map_or("-".to_string(), |e| format!("{:.2}", e.when));
+        println!(
+            "{i:4} {north:7.2} {east:7.2} {:9.0} {:7.0} {:7.1}  {:<10} {next}",
+            shape.rise,
+            shape.hole.0,
+            m.silica(),
+            format!("{:?}", m.source)
+        );
+    }
+}
+
+/// Steps an eruption's lava to so many hours in and says where it lies:
+/// the cell furthest from the vent, the open cell furthest from it, how
+/// many cells, how thick at most.
+struct Lies {
+    front: (f64, f64),
+    hot: (f64, f64),
+    far: f64,
+    cells: usize,
+    thick: f64,
+}
+
+fn step_to(planet: &Planet, e: &Coming, clock: f64) -> Lies {
+    planet.live().watch(e.vent);
+    planet.set_years(clock / YEAR);
+    let began = std::time::Instant::now();
+    while planet.live().advance(planet, 5000) > 0 {}
+    let (east, north) = axes(e.vent);
+    let at = |x: f64, y: f64| (e.vent + (east * x + north * y) / planet.radius).normalize();
+    let mut lies = Lies {
+        front: (0.0, 0.0),
+        hot: (0.0, 0.0),
+        far: 0.0,
+        cells: 0,
+        thick: 0.0,
+    };
+    let mut hot_far = 0.0;
+    for j in -125..125 {
+        for i in -125..125 {
+            let (x, y) = (f64::from(i) * 40.0, f64::from(j) * 40.0);
+            let Some((lay, state, _)) = planet.live().at(at(x, y), planet.radius) else {
+                continue;
+            };
+            if lay.value > 0.1 {
+                lies.cells += 1;
+                lies.thick = lies.thick.max(lay.value);
+                let d = x.hypot(y);
+                if d > lies.far {
+                    (lies.far, lies.front) = (d, (x, y));
+                }
+                if state > 0.8 && d >= hot_far {
+                    (hot_far, lies.hot) = (d, (x, y));
+                }
+            }
+        }
+    }
+    println!(
+        "lava: {} cells of 40 m, to {:.0} m from the vent, at most {:.1} m thick, open lava to {hot_far:.0} m; stepped in {:.1} s",
+        lies.cells,
+        lies.far,
+        lies.thick,
+        began.elapsed().as_secs_f64()
+    );
+    lies
+}
+
+fn axes(vent: DVec3) -> (DVec3, DVec3) {
+    let east = DVec3::Y.cross(vent).normalize();
+    (east, vent.cross(east))
+}
+
+fn chosen(planet: &Planet, which: usize) -> Option<Coming> {
+    let e = eruptions(planet).get(which).cloned();
+    match &e {
+        Some(e) => println!(
+            "eruption {which}: in {:.1} days, {:.1} m3/s for {:.1} days, silica {:.1}, vent at {:.0} m",
+            e.when * 365.25,
+            e.rate,
+            e.lasts / 86_400.0,
+            e.silica,
+            planet.ground(e.vent, 200.0).value
+        ),
+        None => println!("No eruption has that number."),
+    }
+    e
+}
+
+fn tall(asked: &Option<String>) -> f64 {
+    asked.as_ref().and_then(|t| t.parse().ok()).unwrap_or(1.8)
+}
+
+/// Buildings one under the other, each from the same sides, as one picture.
+fn sheet(buildings: &[tc_worldgen::built::Building], turns: &[f32], out: &str, tall: f64) {
+    sheet_of(buildings, turns, out, tall);
+}
+
+fn sheet_of(rows: &[tc_worldgen::built::Building], turns: &[f32], out: &str, tall: f64) {
+    let (w, h) = (480usize, 400usize);
+    // One building on several rows shows two of its sides on each.
+    let same = rows.len() > 1 && rows.windows(2).all(|p| p[0] == p[1]);
+    let across = if same { 2 } else { turns.len().max(1) };
+    let mut sheet = vec![0u8; across * w * rows.len() * h * 4];
+    for (row, building) in rows.iter().enumerate() {
+        for col in 0..across {
+            let turn = if same {
+                turns.get(row * 2 + col)
+            } else {
+                turns.get(col)
+            };
+            let Some(&turn) = turn else { continue };
+            let one = terracognita::build_lab::picture(building, turn, 14.0, tall, (w, h), true);
+            for y in 0..h {
+                let to = ((row * h + y) * across * w + col * w) * 4;
+                sheet[to..to + w * 4].copy_from_slice(&one[y * w * 4..(y + 1) * w * 4]);
+            }
+        }
+    }
+    save(out, ((across * w) as u32, (rows.len() * h) as u32), &sheet);
+}
+
+fn save(path: &str, size: (u32, u32), pixels: &[u8]) {
+    let file = std::fs::File::create(path).expect("a file to write the picture to");
+    let mut encoder = png::Encoder::new(file, size.0, size.1);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut w| w.write_image_data(pixels))
+        .expect("the picture written");
+    println!("saved {path}");
+}
+
+/// The lava from above, north up, as wide as shows all of it. Open lava yellow to
+/// orange, skinned lava dark red, set stone black, on grey ground shaded
+/// by its height.
+fn map(planet: &Planet, which: usize, hours: f64, out: &str) {
+    let Some(e) = chosen(planet, which) else {
+        return;
+    };
+    let lies = step_to(planet, &e, e.when * YEAR + hours * 3600.0);
+    let (east, north) = axes(e.vent);
+    let side = 500u32;
+    // As wide as shows all the lava with room round it.
+    let across = (2.6 * lies.far).max(1000.0);
+    let step = across / f64::from(side);
+    println!("the picture is {across:.0} m across, north up, a white mark at the vent");
+    let mut pixels = Vec::with_capacity((side * side * 4) as usize);
+    let high = planet.ground(e.vent, 40.0).value;
+    for py in 0..side {
+        for px in 0..side {
+            let x = (f64::from(px) - 250.0) * step;
+            let y = (250.0 - f64::from(py)) * step;
+            let d = (e.vent + (east * x + north * y) / planet.radius).normalize();
+            let shade =
+                (0.62 + (planet.ground(d, 40.0).value - high) / (0.2 * across)).clamp(0.4, 0.9);
+            let mut rgb = [shade, shade * 0.97, shade * 0.9];
+            if let Some((lay, state, _)) = planet.live().at(d, planet.radius)
+                && lay.value > 0.05
+            {
+                let state = f64::from(state);
+                rgb = if state > 0.8 {
+                    [1.0, 0.45 + 2.0 * (state - 0.8), 0.1]
+                } else if state > 0.45 {
+                    [0.25 + 1.3 * (state - 0.45), 0.06, 0.03]
+                } else {
+                    [0.0, 0.0, 0.0]
+                };
+            }
+            if (px.abs_diff(250) < 2 && py.abs_diff(250) < 7)
+                || (py.abs_diff(250) < 2 && px.abs_diff(250) < 7)
+            {
+                rgb = [1.0, 1.0, 1.0];
+            }
+            pixels.extend(rgb.map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8));
+            pixels.push(255);
+        }
+    }
+    save(out, (side, side), &pixels);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn look(
+    config: &config::Config,
+    which: usize,
+    hours: f64,
+    light: Option<bool>,
+    stands: &str,
+    up: f64,
+    size: (u32, u32),
+    out: &str,
+) {
+    let choice = if cfg!(windows) {
+        BackendChoice::Dx12
+    } else {
+        BackendChoice::Vulkan
+    };
+    let gpu = headless::open(choice, true).expect("a graphics system to draw with");
+    let radius = config.world().radius;
+    let settings = planet::streaming_settings(&config.world(), &config.terrain);
+    let mut world = planet::PlanetWorld::new(
+        &gpu,
+        OffscreenTarget::FORMAT,
+        config.world(),
+        settings,
+        config.heavens(),
+        config.sky.size,
+        9.0,
+    );
+    world.look = RETRO[0].look;
+    world.retro = Some(0);
+    // For trying the fewer lines of a slower card (see `ease.rs`).
+    world.lines = std::env::var("TC_LINES")
+        .ok()
+        .and_then(|l| l.parse().ok())
+        .unwrap_or(1.0);
+    world.shading = config.shading();
+    world.asked = Asked::Clear;
+    let planet = world.planet.clone();
+    let Some(e) = chosen(&planet, which) else {
+        return;
+    };
+    // The moment: so many hours in, moved on to day or to night if asked.
+    let mut clock = e.when * YEAR + hours * 3600.0;
+    if let Some(day) = light {
+        while clock < e.when * YEAR + e.lasts {
+            let sun = world.heavens.at(clock).sun.dot(e.vent);
+            if (day && sun > 0.3) || (!day && sun < -0.25) {
+                break;
+            }
+            clock += 600.0;
+        }
+    }
+    println!(
+        "{:.1} hours in, sun {:+.2} (above 0 is day)",
+        (clock - e.when * YEAR) / 3600.0,
+        world.heavens.at(clock).sun.dot(e.vent)
+    );
+    world.set_clock(clock);
+    let lies = step_to(&planet, &e, clock);
+    let (east, north) = axes(e.vent);
+    let at = |p: (f64, f64)| (e.vent + (east * p.0 + north * p.1) / radius).normalize();
+    let out_by = |p: (f64, f64), by: f64| {
+        let d = p.0.hypot(p.1).max(1.0);
+        (p.0 + p.0 / d * by, p.1 + p.1 / d * by)
+    };
+    let d = lies.hot.0.hypot(lies.hot.1).max(1.0);
+    let aside = (
+        lies.hot.0 - lies.hot.1 / d * 14.0,
+        lies.hot.1 + lies.hot.0 / d * 14.0,
+    );
+    std::fs::create_dir_all(out).expect("a folder for the pictures");
+    for stand in stands.split(',') {
+        // Where from, how high, towards what, how steeply.
+        let (from, high, to, pitch) = match stand {
+            "front" => (at(out_by(lies.front, 15.0)), up, e.vent, 0.0),
+            "beside" => (at(aside), up, at(lies.hot), -15.0),
+            "above" => (
+                at(out_by(lies.front, 400.0)),
+                300.0,
+                at((0.5 * lies.front.0, 0.5 * lies.front.1)),
+                -35.0,
+            ),
+            "vent" => (at(out_by((1.0, 0.0), 120.0)), up, e.vent, 0.0),
+            other => {
+                println!("no stand called {other}: front, beside, above, vent");
+                continue;
+            }
+        };
+        let frame = tc_coords::LocalFrame::on_sphere(from, radius);
+        let towards = to - from;
+        let bearing = towards
+            .dot(frame.east)
+            .atan2(towards.dot(frame.north))
+            .to_degrees();
+        let ground = world.true_height(from);
+        let eye = camera::Camera::new(
+            &frame,
+            frame.at(0.0, 0.0, ground.max(0.0) + high),
+            bearing,
+            pitch,
+            1.0,
+        );
+        let view = eye.view(world.place(eye.pos).up, 62.0);
+        world.time = 100.0;
+        let began = std::time::Instant::now();
+        let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
+        save(&format!("{out}/{stand}.png"), size, &pixels);
+        println!("  drawn in {:.0} s", began.elapsed().as_secs_f64());
+    }
+}

@@ -113,6 +113,11 @@ pub struct Place {
     pub motion: DVec3,
 }
 
+/// How many of a world's hot spots are of the strong kind that rises from
+/// the greatest depth. The Earth is held to have seven to ten such, among
+/// forty to fifty in all.
+const DEEP: u64 = 8;
+
 pub struct HotSpot {
     /// Fixed deep below; plates slide over it.
     pub at: DVec3,
@@ -259,7 +264,13 @@ impl Plates {
                 let h = mix(seed ^ 0xabcd ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
                 HotSpot {
                     at: on_sphere(unit(mix(h ^ 1)), unit(mix(h ^ 2))),
-                    strength: 0.5 + 0.5 * unit(mix(h ^ 3)),
+                    // The first few rise from the greatest depth; the rest
+                    // are lesser ones, as most of the Earth's are.
+                    strength: if i < DEEP {
+                        0.5 + 0.5 * unit(mix(h ^ 3))
+                    } else {
+                        0.2 + 0.3 * unit(mix(h ^ 3))
+                    },
                 }
             })
             .collect();

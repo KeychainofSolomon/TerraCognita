@@ -40,8 +40,8 @@ fn world_matches_stored_checksum() {
         .into_iter()
         .map(|id| checksum(&PatchData::generate(&EARTH, id)))
         .fold(0u64, |a, b| a.rotate_left(7) ^ b);
-    assert_eq!(tc_worldgen::GENERATOR_VERSION, 6);
-    assert_eq!(total, 0x1c08_23e5_3cdc_ae90, "checksum is now {total:#x}");
+    assert_eq!(tc_worldgen::GENERATOR_VERSION, 12);
+    assert_eq!(total, 0xee56_e60f_9fb5_dedb, "checksum is now {total:#x}");
 }
 
 #[test]
@@ -115,9 +115,9 @@ fn patches_meet_without_cracks() {
 
 #[test]
 fn triangles_face_away_from_the_planet() {
-    let triangles = PatchData::triangles();
     for id in PatchId::all(1) {
         let p = PatchData::generate(&EARTH, id);
+        let triangles = p.triangles.clone().unwrap_or_else(PatchData::triangles);
         let surface = (PATCH_CELLS * PATCH_CELLS * 6) as usize;
         for t in triangles[..surface].chunks(3).step_by(97) {
             let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(p.points[usize::from(i)].offset));
@@ -127,6 +127,58 @@ fn triangles_face_away_from_the_planet() {
         for t in triangles[surface..].chunks(3) {
             let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(p.points[usize::from(i)].offset));
             assert!((b - a).cross(c - a).dot(a + b + c) > 0.0, "{id:?} {t:?}");
+        }
+    }
+}
+
+/// Where a cliff's rim crosses the mesh, squares are cut along it: a patch
+/// has its own triangles there, that cover the same squares and face the same
+/// way. And a finer patch that takes its parent's shape bends where the
+/// parent is cut, not where a plain patch would be.
+#[test]
+fn squares_are_cut_along_rims() {
+    let n = PATCH_CELLS;
+    let plain = PatchData::triangles();
+    // The steepest of many places on land.
+    let steep = (0..60_000u32)
+        .map(|i| {
+            let y = 1.0 - 2.0 * (f64::from(i) + 0.5) / 60_000.0;
+            let turn = f64::from(i) * 2.399_963_229_728_653;
+            let ring = (1.0 - y * y).sqrt();
+            DVec3::new(ring * libm::cos(turn), y, ring * libm::sin(turn))
+        })
+        .filter(|d| EARTH.height(*d, 30.0).value > 50.0)
+        .max_by(|a, b| EARTH.shape(*a).lean.total_cmp(&EARTH.shape(*b).lean))
+        .unwrap();
+    let coarse = PatchData::generate(&EARTH, PatchId::containing(steep, 16));
+    let own = coarse.triangles.as_ref().expect("a cliff has its own cuts");
+    assert_eq!(own.len(), plain.len());
+    let surface = (n * n * 6) as usize;
+    assert_eq!(own[surface..], plain[surface..]);
+    let at = |i: u16| Vec3::from(coarse.points[usize::from(i)].offset);
+    let mut cut = 0;
+    for (a, b) in own[..surface].chunks(6).zip(plain[..surface].chunks(6)) {
+        cut += i32::from(a != b);
+        let corners = |t: &[u16]| t.iter().copied().collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(corners(a), corners(b));
+        for t in a.chunks(3) {
+            let [a, b, c] = [at(t[0]), at(t[1]), at(t[2])];
+            assert!((b - a).cross(c - a).dot(coarse.center.as_vec3()) > 0.0);
+        }
+    }
+    assert!(cut > 20, "{cut}");
+    let fine = PatchData::generate(&EARTH, coarse.id.children()[0]);
+    for j in (1..n).step_by(2) {
+        for i in (1..n).step_by(2) {
+            let square = ((j / 2 * n + i / 2) * 6) as usize;
+            // The two corners that both triangles share are the cut's ends.
+            let (one, two) = (&own[square..square + 3], &own[square + 3..square + 6]);
+            let ends: Vec<_> = one.iter().filter(|c| two.contains(c)).collect();
+            let half = (at(*ends[0]) + at(*ends[1])) * 0.5;
+            let p = fine.points[(j * (n + 1) + i) as usize];
+            let morphed = fine.center - coarse.center
+                + (Vec3::from(p.offset) + Vec3::from(p.parent_offset)).as_dvec3();
+            assert!(morphed.distance(half.as_dvec3()) < 0.01, "{i} {j}");
         }
     }
 }

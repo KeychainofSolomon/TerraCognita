@@ -26,6 +26,25 @@ pub struct StormView {
     pub wind: f32,
 }
 
+/// The weather at one past moment, for the map of what has fallen.
+#[derive(Clone, Debug)]
+pub struct PastView {
+    /// Seconds since the world began.
+    pub clock: f64,
+    /// How much this moment counts in each of the map's four answers
+    /// (`tc_worldgen::lingers::past_share`).
+    pub share: [f32; 4],
+    pub storms: Vec<StormView>,
+}
+
+/// How many past moments the map of what has fallen can be drawn from.
+pub const MAX_PAST: usize = 16;
+/// The map of what has fallen: a quarter as wide and high as the weather
+/// map, since it is a sum over hours and days and has no fine edges.
+const PAST_SIZE: (u32, u32) = (SIZE.0 / 4, SIZE.1 / 4);
+/// It is drawn again when the world's time has gone on by so much.
+const PAST_KEEP: f64 = 900.0;
+
 /// What the weather is, for drawing. From `tc_worldgen::weather`.
 #[derive(Clone, Debug)]
 pub struct WeatherView {
@@ -41,8 +60,21 @@ pub struct WeatherView {
     /// Metres above the sea of the land under the camera, broadly taken: a
     /// plateau counts, a peak does not. Clouds ride up by it.
     pub lift: f32,
+    /// Metres that the wind has carried each sheet of cloud, lowest first,
+    /// in the planet's own directions. See `PlanetWorld::drift_clouds`.
+    pub drifts: [glam::Vec3; 3],
     pub storms: Vec<StormView>,
+    /// The storms as they stood at past moments, for the map of what has
+    /// fallen, and the moment these were worked out for. Empty: nothing
+    /// has fallen.
+    pub past: std::sync::Arc<Vec<PastView>>,
+    pub past_clock: f64,
 }
+
+/// Metres above the sea at which the three sheets of cloud lie on a world
+/// with Earth's pull and level ground, lowest first: as `SHEETS` in
+/// clouds.wgsl has them (a test holds the two together).
+pub const CLOUD_SHEETS: [f32; 3] = [1700.0, 3900.0, 8800.0];
 
 /// The weather around the camera: as the world has it, or one asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,16 +85,43 @@ pub enum Asked {
     Rain,
     Thunderstorm,
     Snow,
+    /// Ash from a volcano, without one: to look at.
+    Ashfall,
 }
 
 impl Asked {
-    pub const ALL: [(Self, &str); 5] = [
+    pub const ALL: [(Self, &str); 6] = [
         (Self::AsItComes, "As it comes"),
         (Self::Clear, "Clear"),
         (Self::Rain, "Rain"),
         (Self::Thunderstorm, "Thunderstorm"),
         (Self::Snow, "Snow"),
+        (Self::Ashfall, "Ashfall"),
     ];
+}
+
+/// The volcano that is shown smoking and glowing. See `falling.wgsl`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct VentView {
+    /// The floor of its crater, from the camera, in metres.
+    pub at: glam::Vec3,
+    /// Metres from the middle of that floor to its edge.
+    pub wide: f32,
+    /// From 0 to 1 each.
+    pub smoke: f32,
+    pub glow: f32,
+    /// Metres that its plume stands.
+    pub high: f32,
+    /// From 0, white steam, to 1, dark ash.
+    pub ash: f32,
+    /// The weather's wind at the volcano's foot, in m/s, and at the height
+    /// that its plume reaches.
+    pub wind: glam::Vec3,
+    pub wind_high: glam::Vec3,
+    /// Metres from the middle to the edge of the flat cloud at its top.
+    pub crown: f32,
+    /// Metres that the wind has carried its smoke away from it.
+    pub trail: f32,
 }
 
 /// What falls from the clouds. See `falling.wgsl`.
@@ -75,6 +134,9 @@ pub struct FallView {
     pub warmth: f32,
     /// How far the northern year has come, 0 to 1 from the start of spring.
     pub season: f32,
+    /// Ash from a volcano around the camera, each from 0 to 1: how thickly
+    /// it falls, and how much lies.
+    pub ash: (f32, f32),
 }
 
 #[repr(C)]
@@ -82,6 +144,7 @@ pub struct FallView {
 struct Numbers {
     about: Vec4,
     more: Vec4,
+    share: Vec4,
     storms: [[Vec4; 2]; MAX_STORMS],
 }
 
@@ -131,6 +194,12 @@ pub(crate) struct WeatherMap {
     pub bind: wgpu::BindGroup,
     /// Clock, seed and cloudiness of the map as it is now.
     drawn: Option<(f64, u64, f32)>,
+    /// The map of what has fallen, what draws it, and the numbers of each
+    /// past moment it is drawn from.
+    past_pipeline: wgpu::RenderPipeline,
+    past_view: wgpu::TextureView,
+    past_numbers: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
+    past_drawn: Option<(f64, u64, f32)>,
 }
 
 impl WeatherMap {
@@ -140,6 +209,7 @@ impl WeatherMap {
         map: &wgpu::TextureView,
         sampler: &wgpu::Sampler,
         portrait: &wgpu::TextureView,
+        past: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
         let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -149,13 +219,21 @@ impl WeatherMap {
                 entry(0, wgpu::BindingResource::TextureView(map)),
                 entry(1, wgpu::BindingResource::Sampler(sampler)),
                 entry(3, wgpu::BindingResource::TextureView(portrait)),
+                entry(4, wgpu::BindingResource::TextureView(past)),
             ],
         })
     }
 
     /// Hangs a portrait of the planet into the sky.
     pub fn set_portrait(&mut self, gpu: &Gpu, portrait: &wgpu::TextureView) {
-        self.bind = Self::bind(gpu, &self.layout, &self.view, &self.sampler, portrait);
+        self.bind = Self::bind(
+            gpu,
+            &self.layout,
+            &self.view,
+            &self.sampler,
+            portrait,
+            &self.past_view,
+        );
     }
 
     pub fn new(gpu: &Gpu) -> Self {
@@ -262,8 +340,92 @@ impl WeatherMap {
                     },
                     count: None,
                 },
+                // What has fallen.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
+        // The map of what has fallen: each past moment is added to it.
+        let past_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("what has fallen"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_weather"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_past"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState {
+                        color: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        alpha: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                    }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let past_view = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("what has fallen"),
+                size: wgpu::Extent3d {
+                    width: PAST_SIZE.0,
+                    height: PAST_SIZE.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let past_numbers = (0..MAX_PAST)
+            .map(|_| {
+                let numbers = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("past weather numbers"),
+                    size: size_of::<Numbers>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("past weather numbers"),
+                    layout: &own_layout,
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: numbers.as_entire_binding(),
+                    }],
+                });
+                (numbers, bind)
+            })
+            .collect();
         // The map joins up around the planet; at the poles it ends.
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -272,7 +434,7 @@ impl WeatherMap {
             ..Default::default()
         });
         // Until there is a portrait, the map itself takes its place, unread.
-        let bind = Self::bind(gpu, &layout, &view, &sampler, &view);
+        let bind = Self::bind(gpu, &layout, &view, &sampler, &view, &past_view);
         Self {
             pipeline,
             numbers,
@@ -283,6 +445,10 @@ impl WeatherMap {
             sampler,
             bind,
             drawn: None,
+            past_pipeline,
+            past_view,
+            past_numbers,
+            past_drawn: None,
         }
     }
 
@@ -324,33 +490,30 @@ impl WeatherMap {
         WeatherSheet { points }
     }
 
-    /// Draws the map again if the weather has moved on.
-    pub fn update(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, weather: &WeatherView) {
-        let fresh = self.drawn.is_some_and(|(clock, seed, cloudiness)| {
-            (weather.clock - clock).abs() < KEEP
-                && seed == weather.seed
-                && cloudiness == weather.cloudiness
-        });
-        if fresh {
-            return;
-        }
-        self.drawn = Some((weather.clock, weather.seed, weather.cloudiness));
+    /// The numbers the map is drawn from, for one moment and its storms.
+    fn numbers(
+        weather: &WeatherView,
+        clock: f64,
+        storms: &[StormView],
+        share: [f32; 4],
+    ) -> Numbers {
         let mut numbers = Numbers {
             about: Vec4::new(
                 weather.cells,
-                (weather.clock / CYCLE).rem_euclid(1.0) as f32,
+                (clock / CYCLE).rem_euclid(1.0) as f32,
                 weather.cloudiness,
-                weather.storms.len().min(MAX_STORMS) as f32,
+                storms.len().min(MAX_STORMS) as f32,
             ),
             more: Vec4::new(
                 weather.belt_pace * CYCLE as f32,
                 (weather.seed % 4096) as f32,
-                (weather.clock / (6.0 * 86_400.0)).rem_euclid(4096.0) as f32,
+                (clock / (6.0 * 86_400.0)).rem_euclid(4096.0) as f32,
                 0.0,
             ),
+            share: Vec4::from_array(share),
             storms: [[Vec4::ZERO; 2]; MAX_STORMS],
         };
-        for (to, s) in numbers.storms.iter_mut().zip(&weather.storms) {
+        for (to, s) in numbers.storms.iter_mut().zip(storms) {
             *to = [
                 s.center.extend(s.radius),
                 Vec4::new(
@@ -361,6 +524,65 @@ impl WeatherMap {
                 ),
             ];
         }
+        numbers
+    }
+
+    /// Draws the map of what has fallen again, if the world's time has gone
+    /// on: each past moment's weather, added in for what it counts.
+    fn update_past(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        weather: &WeatherView,
+    ) {
+        let fresh = self.past_drawn.is_some_and(|(clock, seed, cloudiness)| {
+            (weather.past_clock - clock).abs() < PAST_KEEP
+                && seed == weather.seed
+                && cloudiness == weather.cloudiness
+        });
+        if fresh {
+            return;
+        }
+        self.past_drawn = Some((weather.past_clock, weather.seed, weather.cloudiness));
+        for (moment, (buffer, _)) in weather.past.iter().zip(&self.past_numbers) {
+            let numbers = Self::numbers(weather, moment.clock, &moment.storms, moment.share);
+            gpu.queue
+                .write_buffer(buffer, 0, bytemuck::bytes_of(&numbers));
+        }
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("what has fallen"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &self.past_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.past_pipeline);
+        for (_, bind) in self.past_numbers.iter().take(weather.past.len()) {
+            pass.set_bind_group(0, bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
+
+    /// Draws the map again if the weather has moved on.
+    pub fn update(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, weather: &WeatherView) {
+        self.update_past(gpu, encoder, weather);
+        let fresh = self.drawn.is_some_and(|(clock, seed, cloudiness)| {
+            (weather.clock - clock).abs() < KEEP
+                && seed == weather.seed
+                && cloudiness == weather.cloudiness
+        });
+        if fresh {
+            return;
+        }
+        self.drawn = Some((weather.clock, weather.seed, weather.cloudiness));
+        let numbers = Self::numbers(weather, weather.clock, &weather.storms, [0.0; 4]);
         gpu.queue
             .write_buffer(&self.numbers, 0, bytemuck::bytes_of(&numbers));
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -380,5 +602,20 @@ impl WeatherMap {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.own, &[]);
         pass.draw(0..3, 0..1);
+    }
+}
+
+#[cfg(test)]
+mod sheet_tests {
+    /// The heights told here are those the drawing code draws at.
+    #[test]
+    fn the_sheets_of_cloud_are_told_once() {
+        let drawn = include_str!("clouds.wgsl");
+        for high in super::CLOUD_SHEETS {
+            assert!(
+                drawn.contains(&format!("Sheet({high:.1},")),
+                "no sheet at {high} m"
+            );
+        }
     }
 }

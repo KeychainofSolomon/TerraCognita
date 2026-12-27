@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       TC_TEST_BACKEND: vulkan
+      # The tests share the rivers of their worlds.
+      TC_RIVERS: /tmp/rivers
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install $RUST_VERSION --profile minimal -c clippy -c rustfmt && rustup default $RUST_VERSION
@@ -31,6 +33,7 @@ jobs:
     runs-on: windows-2025
     env:
       TC_TEST_BACKEND: dx12
+      TC_RIVERS: C:/rivers
     defaults:
       run:
         shell: bash
@@ -44,7 +47,7 @@ jobs:
           ./target/release/terracognita.exe --backend dx12 --screenshots pictures || { cat target/release/terracognita.log; exit 1; }
           cat target/release/terracognita.log
       - name: Open a real window and put it through its paces
-        timeout-minutes: 6
+        timeout-minutes: 15
         run: |
           cd target/release
           printf '[window]\nwidth = 640\nheight = 480\n' > terracognita.toml
@@ -57,6 +60,7 @@ jobs:
           mkdir TerraCognita
           cp target/release/terracognita.exe TerraCognita/
           cp docs/how-to-run.txt "TerraCognita/How to run.txt"
+          cp docs/lava-benchmark.bat "TerraCognita/Lava benchmark.bat"
       - uses: actions/upload-artifact@v4
         with:
           name: TerraCognita-windows

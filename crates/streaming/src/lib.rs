@@ -8,7 +8,7 @@
 mod workers;
 
 use glam::DVec3;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tc_coords::WorldPos;
 use tc_worldgen::{Face, PatchData, PatchId, Planet};
 use workers::{Request, Workers};
@@ -70,6 +70,9 @@ pub struct Streamer {
     /// `settings.quality`, lowered while memory is short.
     quality: f64,
     known: HashMap<PatchId, Known>,
+    /// Known ground that is to be made anew because the world under it
+    /// has changed. It is drawn as it is until the new has come.
+    stale: HashSet<PatchId>,
     workers: Workers,
     frame: u64,
 }
@@ -82,7 +85,21 @@ impl Streamer {
             settings,
             quality: settings.quality,
             known: HashMap::new(),
+            stale: HashSet::new(),
             frame: 1,
+        }
+    }
+
+    /// Asks for all known ground within an angle of a direction to be made
+    /// anew, because the world there has changed (lava has run, say). What
+    /// is drawn stays until its new form has come; ground that is not in
+    /// use is made anew when it is next used.
+    pub fn refresh(&mut self, middle: DVec3, reach: f64) {
+        let radius = self.planet.radius;
+        for (id, k) in &self.known {
+            if k.center.angle_between(middle) < reach + k.reach / radius {
+                self.stale.insert(*id);
+            }
         }
     }
 
@@ -95,6 +112,7 @@ impl Streamer {
     pub fn take_finished(&mut self, limit: usize) -> Vec<PatchData> {
         let done = self.workers.finished(limit);
         for p in &done {
+            self.stale.remove(&p.id);
             let far = |q: &[f32; 3]| glam::Vec3::from(*q).length();
             let reach = p.points.iter().map(|v| far(&v.offset)).fold(0.0, f32::max);
             self.known.insert(
@@ -140,10 +158,27 @@ impl Streamer {
             }
         }
         let Walk {
-            requests, mut plan, ..
+            mut requests,
+            mut plan,
+            ..
         } = walk;
+        // Ground that has changed and is in use is asked for again, after
+        // what is missing altogether.
+        for id in &self.stale {
+            if self
+                .known
+                .get(id)
+                .is_some_and(|k| k.last_used == self.frame)
+            {
+                requests.push(Request {
+                    urgency: 1.0,
+                    id: *id,
+                });
+            }
+        }
         plan.missing = self.workers.replace_requests(requests);
         self.forget_old(&mut plan);
+        self.stale.retain(|id| self.known.contains_key(id));
         plan
     }
 

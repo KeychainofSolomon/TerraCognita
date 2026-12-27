@@ -15,6 +15,26 @@ Changed on the day it was written, after the owner asked: "wouldn't it perhaps m
 
 Research behind steps 2b to 6, and the order of the world's history from a molten ball: `docs/research/landforms-and-deep-time.md`.
 
+## Step 2b: volcanism (taken up on 24 December 2026)
+
+By the window of the astronomical line, on the branch `volcanism`. Nothing built yet.
+
+**Research and proposal:** `docs/research/volcanism.md`. It widens this step. The owner asked for more than shapes: what a volcano is inside, a system of pressure that builds and lets go and serves both the world's history and an afternoon's play, eruptions that change the land while playing, lava, ash, gases that move the climate, cooling over the ages, and the rock all this leaves. So 2b becomes eight small steps, V1 to V8 there, of which V2 is 2b as it was written here.
+
+**The order holds:** volcanoes before rivers. **Changed:** eruptions come from a list worked out by formula for each volcano, and the same list writes history and plays. The list is also what the labs of life asked for as "what befalls the land".
+
+**Rock that overhangs, towers, layers:** asked by the owner with fifteen pictures, since "there's no 'curvature' possible in the landscape". A proposal is in `docs/research/stone-that-curls.md`: rock in layers as the one cause, and the ground turned upright where a height map cannot hold the shape, with no models set on top. It reaches into step 5 and is for the owner and the planetary line to place.
+
+**Ground that slides:** asked by the owner, "supported by the map rather than tacked-on". A proposal is in `docs/research/ground-that-slides.md`: slides as the fast end of erosion, resting on two things the map lacks and lava needs as well, the depth of loose cover and a dated list of changes to the ground.
+
+**A wish for step 6 (plates through time):** the owner on 24 December 2026: "it would be cool to be able to see the continents moving during the generation phase". Once the world can be asked for any date, that is a coarse globe drawn at a row of dates while the world is being made. It is not possible before, since today the making reckons the finished world directly and has no earlier states to show.
+
+**Fire meets water:** asked by the owner, who wants it in the game and true to the science. `docs/research/fire-meets-water.md`: how lava builds land into the sea and islands from below, how the ground tears in quakes and over rising melt, when water on melt is quiet and when it bursts, what to leave room for in a later water system, and how biomes follow. It adds no machinery of its own; it slots into the steps of the other three pages.
+
+**Wind:** a volcano's plume showed that the weather's wind knows no height, no ground under it and no gusts. `docs/research/wind.md`: wind by height and roughness, over and around mountains, the breezes of day and night, and whirls from dust devils to storms of fire, as one question that plume, rain, snow, clouds and waves could all ask. It belongs to the weather, which is the astronomical line's.
+
+**Found on the way, about step 2a:** a check of the continents as they stand, section 11 of that page. Six flaws; the panes that show on the sea floor at plate edges lie in `plates.rs` and would be mended with this step.
+
 ## Step 1: where water goes
 
 `crates/worldgen/src/drainage.rs`. Nothing drawn changes; nothing else uses it yet.
