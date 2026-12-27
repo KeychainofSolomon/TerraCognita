@@ -347,9 +347,9 @@ impl Ears {
             }
 
             // ---- What stands between.
-            for w in 0..h.waters.len() {
-                if h.waters[w].watts > 0.0 {
-                    h.waters[w].longer = longer(planet, ear.0, places[w]);
+            for (water, at) in h.waters.iter_mut().zip(places) {
+                if water.watts > 0.0 {
+                    water.longer = longer(planet, ear.0, at);
                 }
             }
             if let Some((_, s)) = shore {
