@@ -1712,7 +1712,12 @@ fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f3
         // its rim, with bubbles in it.
         let thick = smoothstep(0.0, 0.22, body - (0.62 - 0.36 * slime));
         let bubble = smoothstep(0.80, 0.86, ground_blotches(runs, 4.0));
-        let gel = mix(vec3f(0.150, 0.190, 0.040), vec3f(0.022, 0.085, 0.020), thick) * (0.75 + 0.5 * dab.tone) + bubble * vec3f(0.06, 0.12, 0.03);
+        // Every run is many that went one over another: folds of light and
+        // dark that hang down, in strokes as all else is painted.
+        let hangs = in.still - up * dot(in.still, up) * 0.90;
+        let folds = ground_blotches(hangs + 17.0, 2.0) * 0.6 + ground_blotches(hangs, 8.0) * 0.4;
+        var gel = mix(vec3f(0.150, 0.190, 0.040), vec3f(0.022, 0.085, 0.020), thick) * mix(0.35, 1.75, smoothstep(0.28, 0.72, folds)) + bubble * vec3f(0.06, 0.12, 0.03);
+        gel = painted(gel, dab, 0.1, 0.85);
         rock = mix(rock, gel, film * 0.90);
     }
     // What was cut into it stands dark in its own shade.
@@ -1735,7 +1740,7 @@ fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f3
     if (film > 0.0) {
         // Wet, clear, and it gives off a little light that wanders in it.
         let beat = 0.6 + 0.4 * sin(g.ticks.x * 0.7 + 9.0 * ground_blotches(given.still, 0.125));
-        color += film * vec3f(0.004, 0.017, 0.003) * beat;
+        color += film * vec3f(0.004, 0.017, 0.003) * beat * (0.4 + 1.2 * dab.tone);
         let ruffled = normalize(real + (ripples(given.still, up, pixel, 1.0)) * 0.7);
         color += film * small * (pow(max(dot(ruffled, to_eye), 0.0), 60.0) * 0.55 + 0.05);
     }
