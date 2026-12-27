@@ -2,6 +2,7 @@
 
 mod airs;
 mod develop;
+mod figures;
 mod gpu;
 mod look;
 mod mesh;
@@ -18,6 +19,7 @@ mod weather;
 
 pub use develop::Exposure;
 pub use egui_wgpu::ScreenDescriptor;
+pub use figures::{Figure, FigureCorner};
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{

@@ -287,6 +287,9 @@ pub fn light_study(
         }
     }
     places.push(("slope", world.slope()));
+    if only.contains("hands") {
+        hands_study(gpu, &mut world, &places, config, folder, &wanted)?;
+    }
     for (name, camera) in places {
         let up = camera.pos.0.normalize();
         for (hour, height, rising) in HOURS {
@@ -311,6 +314,127 @@ pub fn light_study(
             tracing::info!("saved {label}, {:.1} s", start.elapsed().as_secs_f32());
         }
     }
+    Ok(())
+}
+
+/// The hands of the one who looks, with every weapon, in the valley and where
+/// else the light is another.
+fn hands_study(
+    gpu: &Gpu,
+    world: &mut PlanetWorld,
+    places: &[(&str, crate::camera::Camera)],
+    config: &Config,
+    folder: &Path,
+    wanted: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    use tc_worldgen::beast::Kind;
+    use tc_worldgen::lives::{arms::Arm, fight::Way, table::Creature};
+    let (human, lizard) = (Creature::Human, Creature::Beast(Kind::Upright));
+    let shown = [
+        ("bare", "valley", 0.33, human, Arm::Bare, Way::Left, 0.0),
+        ("knife", "sunward", 0.33, human, Arm::Knife, Way::Left, 0.0),
+        ("club", "beach", 0.80, human, Arm::Club, Way::Right, 1.0),
+        ("axe", "valley", 0.17, human, Arm::Axe, Way::Over, 0.0),
+        (
+            "axe-falls",
+            "valley",
+            0.17,
+            human,
+            Arm::Axe,
+            Way::Over,
+            1.75,
+        ),
+        ("spear", "beach", 0.33, lizard, Arm::Spear, Way::Thrust, 0.0),
+        (
+            "spear-lands",
+            "beach",
+            0.33,
+            lizard,
+            Arm::Spear,
+            Way::Thrust,
+            1.8,
+        ),
+        (
+            "javelin",
+            "mountains",
+            0.33,
+            human,
+            Arm::Javelin,
+            Way::Over,
+            1.0,
+        ),
+        ("sling", "beach", 0.035, lizard, Arm::Sling, Way::Over, 0.0),
+        ("bow", "valley", 0.33, human, Arm::Bow, Way::Over, 1.0),
+        ("night", "valley", -0.35, human, Arm::Axe, Way::Over, 0.0),
+    ];
+    for (name, place, height, who, arm, way, far) in shown {
+        let label = format!("hands-{name}");
+        if !wanted(&label) {
+            continue;
+        }
+        let Some((_, camera)) = places.iter().find(|p| p.0 == place) else {
+            continue;
+        };
+        let up = camera.pos.0.normalize();
+        world.set_clock(world.clock_when(up, height, false));
+        // On one's feet there.
+        let spot = world.place(camera.pos);
+        let pos = camera.pos.offset(up * (spot.floor - spot.height));
+        let frame = tc_coords::LocalFrame::on_sphere(up, world.planet.radius);
+        let east = camera.forward(up).dot(frame.east);
+        let yaw = east.atan2(camera.forward(up).dot(frame.north)).to_degrees();
+        let camera = crate::camera::Camera::new(&frame, pos, yaw, -6.0, 5.0);
+        let mut walker = crate::walker::Walker::default();
+        walker.poses(who, arm, way, far);
+        walker.show(gpu, world, &camera, true);
+        let view = camera.view(up, config.camera.field_of_view);
+        let pixels = draw_planet(gpu, world, &view, (1600, 900))?;
+        save_png(&folder.join(format!("{label}.png")), (1600, 900), &pixels)?;
+        tracing::info!("saved {label}");
+    }
+    // Thrown as one throws in the game, and looked at where it stuck.
+    if wanted("hands-thrown")
+        && let Some((_, camera)) = places.iter().find(|p| p.0 == "valley")
+    {
+        let up = camera.pos.0.normalize();
+        world.set_clock(world.clock_when(up, 0.33, false));
+        let spot = world.place(camera.pos);
+        let eye = camera.pos.offset(up * (spot.floor - spot.height));
+        let frame = tc_coords::LocalFrame::on_sphere(up, world.planet.radius);
+        for (arm, yaw) in [(Arm::Javelin, 60.0), (Arm::Bow, 60.0), (Arm::Sling, 75.0)] {
+            let camera = crate::camera::Camera::new(&frame, eye, yaw, 4.0, 5.0);
+            let mut walker = crate::walker::Walker::default();
+            walker.poses(human, arm, Way::Over, 0.0);
+            for k in 0..360 {
+                let asks = crate::walker::Asks {
+                    strikes: k < 90,
+                    ..Default::default()
+                };
+                walker.step(world, &camera, asks, 1.0 / 60.0);
+            }
+            let Some((at, rests)) = walker.thrown() else {
+                return Err(format!("{arm:?}: nothing left the hand"));
+            };
+            tracing::info!(
+                "{arm:?} thrown {:.1} m far, at rest: {rests}, {:.1} m below the eye",
+                at.distance(eye.0),
+                (eye.0 - at).dot(up)
+            );
+            if arm == Arm::Javelin {
+                let away = (at - eye.0).normalize();
+                let (east, north) = (away.dot(frame.east), away.dot(frame.north));
+                let near = tc_coords::WorldPos(at - away * 2.6 + up * 0.8);
+                let yaw = east.atan2(north).to_degrees();
+                let camera = crate::camera::Camera::new(&frame, near, yaw, -17.0, 5.0);
+                world.settle(gpu, near);
+                walker.show(gpu, world, &camera, false);
+                let view = camera.view(up, config.camera.field_of_view);
+                let pixels = draw_planet(gpu, world, &view, (1600, 900))?;
+                save_png(&folder.join("hands-thrown.png"), (1600, 900), &pixels)?;
+            }
+        }
+    }
+    world.renderer.set_figures(gpu, &[]);
     Ok(())
 }
 

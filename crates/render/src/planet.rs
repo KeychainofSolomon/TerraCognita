@@ -702,7 +702,9 @@ pub struct PlanetRenderer {
     globals: UniformBlock,
     airs: crate::airs::AirsBox,
     pipelines: Pipelines,
-    layouts: (wgpu::PipelineLayout, wgpu::PipelineLayout),
+    /// Of the ground, of plants, and of figures.
+    layouts: [wgpu::PipelineLayout; 3],
+    figures: crate::figures::Figures,
     ground: GroundText,
     indices: wgpu::Buffer,
     index_count: u32,
@@ -844,6 +846,7 @@ struct Pipelines {
     drops: wgpu::RenderPipeline,
     bolts: wgpu::RenderPipeline,
     flash: wgpu::RenderPipeline,
+    figures: wgpu::RenderPipeline,
 }
 
 /// The drawing code of the planet in one way of drawing.
@@ -861,6 +864,7 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
         include_str!("mood.wgsl"),
         include_str!("shade.wgsl"),
         include_str!("mist.wgsl"),
+        include_str!("figures.wgsl"),
     ]
     .join("\n");
     let checks = wgpu::ShaderRuntimeChecks {
@@ -928,6 +932,7 @@ impl Pipelines {
         gpu: &Gpu,
         layout: &wgpu::PipelineLayout,
         plant_layout: &wgpu::PipelineLayout,
+        figure_layout: &wgpu::PipelineLayout,
         module: &wgpu::ShaderModule,
     ) -> Self {
         let light = crate::develop::LIGHT;
@@ -943,6 +948,19 @@ impl Pipelines {
             drops: falling(("vs_drop", "fs_drop"), Drawn::Veil),
             bolts: falling(("vs_bolt", "fs_bolt"), Drawn::Light),
             flash: falling(("vs_flash", "fs_flash"), Drawn::Flash),
+            figures: pipeline(
+                gpu,
+                light,
+                figure_layout,
+                module,
+                ("vs_figure", "fs_figure"),
+                &[Some(wgpu::VertexBufferLayout {
+                    array_stride: size_of::<crate::FigureCorner>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &crate::figures::CORNERS,
+                })],
+                Drawn::BothSides,
+            ),
             plant_outlines: pipeline(
                 gpu,
                 light,
@@ -977,10 +995,24 @@ impl PlanetRenderer {
     }
 
     /// Draws in another way from now on. The picture stays the same.
+    /// The skins of creatures, people and hands, each in a place of its own.
+    pub fn set_skin(&mut self, gpu: &Gpu, slot: usize, side: u32, dots: &[[f32; 3]]) {
+        self.figures.set_skin(gpu, slot, side, dots);
+    }
+
+    pub fn has_skin(&self, slot: usize) -> bool {
+        self.figures.has_skin(slot)
+    }
+
+    /// The bodies to draw from now on.
+    pub fn set_figures(&mut self, gpu: &Gpu, figures: &[crate::Figure]) {
+        self.figures.prepare(gpu, figures);
+    }
+
     pub fn set_way(&mut self, gpu: &Gpu, way: Way) {
-        let (layout, plants) = &self.layouts;
+        let [layout, plants, figures] = &self.layouts;
         let module = shader_module(gpu, &self.ground, way);
-        self.pipelines = Pipelines::new(gpu, layout, plants, &module);
+        self.pipelines = Pipelines::new(gpu, layout, plants, figures, &module);
     }
 
     /// `triangles` lists the corners of every triangle; all patches share it.
@@ -1071,6 +1103,13 @@ impl PlanetRenderer {
             Some(&shade.layout),
         ]);
         let layout = plant_layout.clone();
+        let figures = crate::figures::Figures::new(gpu);
+        let figure_layout = layout_of(&[
+            Some(&globals.bind_layout),
+            Some(&weather.layout),
+            Some(&figures.layout),
+            Some(&shade.layout),
+        ]);
         // The leaf texture, with its smaller copies. Pixels stay hard-edged
         // up close, as the look asks; between copies it blends.
         let picture = |label, side: u32, all: &[&Vec<Vec<u8>>]| {
@@ -1147,7 +1186,7 @@ impl PlanetRenderer {
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
         let module = shader_module(gpu, ground, Way::usual_on(gpu.info.backend));
         let (buffers, plant_buffers) = (ground_buffers(), plant_buffers());
-        let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &module);
+        let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &figure_layout, &module);
         let sea = crate::sea::Sea::new(
             gpu,
             &globals.bind_layout,
@@ -1237,7 +1276,8 @@ impl PlanetRenderer {
         Self {
             airs,
             pipelines,
-            layouts: (layout, plant_layout),
+            layouts: [layout, plant_layout, figure_layout],
+            figures,
             ground: ground.clone(),
             shade,
             land_heights,
@@ -1924,6 +1964,11 @@ impl PlanetRenderer {
                         }
                     }
                 }
+            }
+            if dry && self.figures.any() {
+                pass.set_pipeline(&self.pipelines.figures);
+                self.figures.draw(&mut pass);
+                pass.set_bind_group(2, &self.plant_places_bind, &[0]);
             }
             // Under water there is no sky, and nothing falls.
             if dry {

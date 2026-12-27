@@ -1621,7 +1621,7 @@ impl PlanetWorld {
         storms
     }
 
-    fn breeze(&self, up: DVec3) -> DVec3 {
+    pub fn breeze(&self, up: DVec3) -> DVec3 {
         // The wind of this ground at the height where it is felt, with its
         // gusts: slack in a wood, hard on a shore, never even.
         let rough = self.rough(up);

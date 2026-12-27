@@ -379,7 +379,7 @@ fn thrown(t: f32) -> Vec3 {
 
 /// Two bones from a place to a place: where the joint between them is, if
 /// it bends that way. If it is too far, they lie straight.
-fn bends(a: Vec3, b: Vec3, first: f32, second: f32, way: Vec3) -> Vec3 {
+pub fn bends(a: Vec3, b: Vec3, first: f32, second: f32, way: Vec3) -> Vec3 {
     let line = b - a;
     let far = line
         .length()

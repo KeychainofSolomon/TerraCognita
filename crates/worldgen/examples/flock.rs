@@ -6,8 +6,8 @@ use tc_worldgen::beast::{Beast, Perch, Skin, Wings};
 use tc_worldgen::gravity::Pull;
 use tc_worldgen::lives::table::Bird;
 
-const CELL: usize = 330;
-const COLUMNS: usize = 6;
+const CELL: usize = 460;
+const COLUMNS: usize = 4;
 
 fn draw(
     all: &mut [Vec3],
@@ -78,9 +78,9 @@ fn main() {
         let skin = Beast::fowl_skin(of, true, Pull::EARTH);
         let at = ((n % (COLUMNS / 2)) * 2 * CELL, n / (COLUMNS / 2) * CELL);
         let stands = Beast::fowl(of, true, Pull::EARTH, Perch::Stands);
-        draw(&mut all, wide, at, &stands, &skin, 0.5);
+        draw(&mut all, wide, at, &stands, &skin, 0.62);
         let glides = Wings {
-            banks: 0.25,
+            banks: 0.85,
             ..Wings::STILL
         };
         let flies = Beast::fowl(of, true, Pull::EARTH, Perch::Flies(glides));

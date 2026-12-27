@@ -103,6 +103,7 @@ impl Kind {
         let beast = spread.as_ref().unwrap_or(beast);
         let marks = (self == Self::Horned).then(|| Beast::horned_marks(1));
         beast.painted(Paint {
+            clean: 0.0,
             side,
             plates,
             marks: marks

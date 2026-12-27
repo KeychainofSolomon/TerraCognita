@@ -724,6 +724,11 @@ mod tests {
                 ],
             ),
             (
+                "how a creature gets its food, and what a weapon weighs and how long it is: \
+                 what the pull makes of them is in `lives/needs.rs` and `lives/fight.rs`",
+                &["lives.rs", "guild.rs", "arms.rs"],
+            ),
+            (
                 AFLOAT,
                 &[
                     "body.rs",

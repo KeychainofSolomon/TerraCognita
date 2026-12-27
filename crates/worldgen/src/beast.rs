@@ -28,6 +28,7 @@ mod bog;
 mod flier;
 mod flight;
 mod fowl;
+mod hands;
 mod horned;
 mod kinds;
 mod paint;
@@ -43,6 +44,7 @@ pub use body::{Part, Rod, Stands};
 pub use flier::{Course, Flier, Wants};
 pub use flight::Flight;
 pub use fowl::Perch;
+pub use hands::EYES;
 pub use kinds::{Kind, built_for};
 pub use paint::{Paint, Skin};
 pub use roc::{FLIES, GREAT, LAUNCHED, LEAPS, Moment, TAKES};
@@ -74,6 +76,8 @@ pub enum Hide {
     Eye = 9,
     /// The blade of one large feather, its shaft in the middle.
     Quill = 10,
+    /// A person's: pores, creases, veins and what does not wash off.
+    Skin = 11,
 }
 
 impl Hide {
@@ -85,7 +89,13 @@ impl Hide {
             Hide::Cracks => 1.30,
             Hide::Horn => 0.50,
             Hide::Bands => 0.60,
-            Hide::Bare | Hide::Feathers | Hide::Fur | Hide::Wet | Hide::Eye | Hide::Quill => 1.0,
+            Hide::Bare
+            | Hide::Feathers
+            | Hide::Fur
+            | Hide::Wet
+            | Hide::Eye
+            | Hide::Quill
+            | Hide::Skin => 1.0,
         }
     }
 }
@@ -111,6 +121,7 @@ pub struct Beast {
     pub solid: Vec<Rod>,
     /// Spots laid in the skin by hand.
     dabs: Vec<parts::Dab>,
+    strokes: Vec<parts::Stroke>,
     /// Made of few, large faces.
     crunched: bool,
 }
@@ -405,7 +416,18 @@ impl Beast {
     fn rib(spine: &[Rib], k: usize) -> (Vec3, Vec3, Vec3, Vec3) {
         let at = |k: usize| Vec3::new(spine[k].0, spine[k].1, spine[k].2);
         let along = (at((k + 1).min(spine.len() - 1)) - at(k.saturating_sub(1))).normalize();
-        let aside = along.cross(Vec3::Y).normalize();
+        // A neck may stand straight up or lean back on its way: its sides
+        // stay on their sides.
+        let whole = (at(spine.len() - 1) - at(0)).cross(Vec3::Y);
+        let aside = along.cross(Vec3::Y);
+        let aside = if aside.length_squared() < 1.0e-6 {
+            whole.normalize()
+        } else if k == 0 {
+            // (The first has none before it.)
+            aside.normalize()
+        } else {
+            aside.normalize() * whole.dot(aside).signum()
+        };
         (at(k), along, aside, aside.cross(along))
     }
 

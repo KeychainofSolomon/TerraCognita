@@ -602,11 +602,7 @@ pub fn step(land: &mut Land, all: &mut [Living], hour: f64, hours: f64) {
                 Act::Cools | Act::Bathes => -6.0,
                 _ => 9.0 * light,
             };
-            let slow = 0.35 * it.needs.mass.powf(0.36);
-            it.warmth += (air + sun - it.warmth) * (hours / slow).min(1.0);
-            // The very large hold the warmth that they make.
-            let own = (it.needs.mass / 5000.0).min(1.0) * 9.0;
-            it.warmth = it.warmth.max(air + own * 0.6);
+            it.warmth = Needs::warms(it.warmth, it.needs.mass, air, sun, hours);
         }
         it.act = act;
         it.spent[stands(act)] += hours;

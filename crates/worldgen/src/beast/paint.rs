@@ -31,10 +31,14 @@ pub struct Paint<'a> {
     pub plates: f32,
     /// Marks under the dirt, laid out as `marks` does, and their dye.
     pub marks: Option<(&'a [f32], Vec3)>,
+    /// How clean it keeps itself: at 1 no dirt runs down it, and stains and
+    /// the warm and cool of old paint hardly show.
+    pub clean: f32,
 }
 
 /// A skin, and where on it the corners of every face of its beast lie, in
 /// dots.
+#[derive(Clone)]
 pub struct Skin {
     pub side: usize,
     pub dots: Vec<Vec3>,
@@ -387,7 +391,7 @@ impl Beast {
                     let tint = if runs {
                         tint
                     } else {
-                        tint.lerp(other, 0.92 * smooth(0.0, 0.62, share))
+                        tint.lerp(other, 0.92 * smooth(0.0, 0.62, share) * (1.0 - paint.clean))
                     };
                     // Spots that were laid by hand, with rims that wander.
                     let tint = self.dabs.iter().fold(tint, |tint, d| {
@@ -397,6 +401,17 @@ impl Beast {
                         }
                         let far = far + 0.7 * (cloud(p, d.half * 0.7, 41) - 0.5);
                         tint.lerp(d.ink, 0.94 * smooth(1.08, 0.86, far))
+                    });
+                    let tint = self.strokes.iter().fold(tint, |tint, l| {
+                        let way = l.ends[1] - l.ends[0];
+                        let on = (p - l.ends[0]).dot(way) / way.length_squared().max(1e-9);
+                        let near = l.ends[0] + way * on.clamp(0.0, 1.0);
+                        let far = p.distance(near) / l.half;
+                        if far > 1.6 {
+                            return tint;
+                        }
+                        let far = far + 0.5 * (cloud(p, l.half * 1.6, 43) - 0.5);
+                        tint.lerp(l.ink, 0.94 * smooth(1.12, 0.82, far))
                     });
                     let marks = paint.marks.map(|(marks, dye)| {
                         let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
@@ -413,7 +428,17 @@ impl Beast {
                     } else if hide == Hide::Eye {
                         eye_of(p, n, tint)
                     } else {
-                        spot_of(p, n, tint, hide, (across, along), deep, plates, marks)
+                        spot_of(
+                            p,
+                            n,
+                            tint,
+                            hide,
+                            (across, along),
+                            deep,
+                            plates,
+                            marks,
+                            1.0 - paint.clean,
+                        )
                     };
                 }
             }
@@ -454,6 +479,7 @@ fn spot_of(
     deep: f32,
     plates: f32,
     marks: Option<(f32, Vec3)>,
+    dirty: f32,
 ) -> Vec3 {
     // What is as wide as a hand on a small beast is wider on a large one.
     let by = plates / 0.050;
@@ -465,7 +491,7 @@ fn spot_of(
     );
     let mut tint = tint;
     let mut tone = match hide {
-        Hide::Feathers | Hide::Quill | Hide::Fur | Hide::Wet => {
+        Hide::Feathers | Hide::Quill | Hide::Fur | Hide::Wet | Hide::Skin => {
             // Noise on the hide itself, so many plates from bump to bump
             // across it and along it.
             let on = |wide: f32, long: f32, salt: u64| {
@@ -503,10 +529,12 @@ fn spot_of(
     };
     // What a brush and a poor scan leave: middling lumps, no fine dust.
     tone += 0.26 * (cloud(p, 0.024, 5) - 0.5) + 0.18 * (cloud(p, 0.055, 6) - 0.5);
+    // What preens itself is more of one piece.
+    tone += (0.56 - tone) * 0.45 * (1.0 - dirty);
     // Dirt that has run down.
     let run = cloud(Vec3::new(p.x, p.y * 0.12, p.z), 0.022, 7);
     let runs = smooth(0.62, 0.86, run) * smooth(0.4, 0.7, cloud(p, 0.22 * by, 8));
-    tone -= 0.26 * runs;
+    tone -= 0.26 * runs * dirty;
     // The body itself: lit from above, dark in its hollows.
     tone += 0.17 * n.y;
     let tone = tone.clamp(0.0, 1.0);
@@ -516,8 +544,9 @@ fn spot_of(
     // Warm into cool and cool into warm, over all of it.
     let flow = smooth(0.30, 0.70, cloud(p, 0.26 * by, 9));
     let flow = Vec3::new(0.93, 0.99, 0.99).lerp(Vec3::new(1.17, 0.98, 0.80), flow);
+    let flow = Vec3::ONE.lerp(flow, 0.35 + 0.65 * dirty);
     // Stains without a rim.
-    let stain = 1.0 - 0.42 * smooth(0.56, 0.76, cloud(p, 0.13 * by, 10));
+    let stain = 1.0 - 0.42 * (0.25 + 0.75 * dirty) * smooth(0.56, 0.76, cloud(p, 0.13 * by, 10));
     let shade = Vec3::ONE.lerp(Vec3::new(0.20, 0.15, 0.16), deep);
     // The marks lie in the hide, under all of this: worn off in places.
     let tint = marks.map_or(tint, |(much, dye)| {

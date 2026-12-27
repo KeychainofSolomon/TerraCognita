@@ -2,6 +2,18 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Habits, birds, weapons, and one's own hands (27 December 2026, on `beasts`)
+
+**Wanted**, in the owner's words: "bring the other birds up to speed so they play by the same rules"; "make sure no creature is presently incomplete in terms of habits"; "group them as predators, prey, opportunists, etc"; "give humans and lizardfolk rudimentary weapon types which help them hunt, in addition to bare-hand hunting. use a mortal online 2 combat style for them. this is also where we first introduce 1st person where the hands show"; then, of the birds: "second-pass them, look up reference images for each", "this is not the quality i enjoy. the Roc is peak tho, do not alter the roc".
+
+- Guilds, needs and a day lived by them for all nineteen creatures.
+- Eleven birds by measured weight and wing, flying by the roc's rules; then all eleven built anew from photographs.
+- Eight weapons, blows in four directions, guards and answers, throwing.
+- The hands of the one who walks, in the game: X, C, N, left and right mouse button. One drawing step for hands and, later, creatures.
+- See [docs/habits.md](docs/habits.md), also for what is weak.
+
+**Result:** of 430 tests of the world's rules two failed at first, both over the gravity register; repaired, and all tests of beasts, lives, laws and gravity run again and pass. Lint check of the whole engine clean. The game's self-test ran through in a window without a graphics card and took up every weapon. Javelin, arrow and stone were thrown in the real world and stuck 12, 41 and 25 m off. Every other creature, the roc among them, is dot for dot what it was. **Not checked:** the globe test needs more memory than the test machine has, before these changes as well as after; nobody has played with the hands on a graphics card yet.
+
 ## The roc, and beasts that heed gravity (27 December 2026, on `beasts`, with `volcanism` joined in)
 
 **Wanted**, in the owner's words: "give the above-ground creatures another morrowind pass, some feel like they still dont belong alongside others"; "that salamander horse looks too goofy"; "make it so that big bird can fly. make it more like a Roc. A rare beast"; "copy quetzalcoatlus forelimb launching for the roc"; "ultra-light pneumatized framing"; "its legs feel wrong. rework it towards a new anatomical equilibrium".

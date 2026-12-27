@@ -12,6 +12,15 @@ pub(super) struct Dab {
     pub ink: Vec3,
 }
 
+/// A line of colour laid in the skin by hand, from one place to another: a
+/// bar, a streak, the edge of a mask.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Stroke {
+    pub ends: [Vec3; 2],
+    pub half: f32,
+    pub ink: Vec3,
+}
+
 /// Soft noise and how it is spread belong to the painter; these are what it
 /// asks for the new hides. `across` and `along` are metres on the hide.
 /// Returns how light a spot is, and its dye.
@@ -44,6 +53,22 @@ pub(super) fn worn(
             let worn = dye * 2.6 + Vec3::new(0.0050, 0.0056, 0.0070);
             let pale = dye.lerp(worn, rim * drawn);
             (tone, pale)
+        }
+        Hide::Skin => {
+            // Lumps of light and dark, redder and browner by turns; fine
+            // creases across; and dirt that has settled where it folds.
+            let lump = cloud(1.5, 1.7, 13);
+            let red = cloud(2.6, 3.4, 14);
+            let crease = smooth(0.10, 0.0, (cloud(1.9, 0.42, 15) - 0.5).abs());
+            let grime = smooth(0.52, 0.78, cloud(3.2, 2.3, 16));
+            let tone = 0.46 + 0.30 * (lump - 0.5) - 0.15 * crease - 0.20 * grime;
+            let warm = dye * Vec3::new(1.18, 0.86, 0.80);
+            let sallow = dye * Vec3::new(0.86, 0.94, 0.84);
+            let skin = sallow.lerp(warm, smooth(0.35, 0.68, red));
+            (
+                tone,
+                skin.lerp(Vec3::new(0.030, 0.021, 0.014), 0.55 * grime),
+            )
         }
         Hide::Quill => {
             // A pale shaft, barbs that slant away from it towards the end,
@@ -86,6 +111,69 @@ pub(super) fn worn(
 }
 
 impl Beast {
+    /// A body of cuts, each a flat round: where it is, across it which way
+    /// and how far, and how thick.
+    pub(super) fn slab(
+        &mut self,
+        cuts: &[(Vec3, Vec3, Vec3, f32, f32)],
+        hide: Hide,
+        ink: (Vec3, Vec3),
+    ) {
+        const SIDES: usize = 8;
+        let mut far = 0.0;
+        let mut last: Option<[u32; SIDES + 1]> = None;
+        for (k, (at, wide, up, w, t)) in cuts.iter().enumerate() {
+            if k > 0 {
+                far += at.distance(cuts[k - 1].0);
+            }
+            let tint = ink.0.lerp(ink.1, k as f32 / (cuts.len() - 1) as f32);
+            let ring = std::array::from_fn(|n| {
+                let (s, c) = (n as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                // Squarer than round.
+                let (s, c) = (
+                    s.signum() * s.abs().powf(0.7),
+                    c.signum() * c.abs().powf(0.7),
+                );
+                self.point(Corner {
+                    at: *at + *wide * c * *w + *up * s * *t,
+                    tint,
+                    hide,
+                    on_hide: [n as f32 / SIDES as f32 * 3.0 * (w + t), far],
+                    on_marks: [0.0; 3],
+                })
+            });
+            if let Some(l) = last {
+                for n in 0..SIDES {
+                    self.triangles.extend([l[n], l[n + 1], ring[n + 1]]);
+                    self.triangles.extend([l[n], ring[n + 1], ring[n]]);
+                }
+            }
+            last = Some(ring);
+        }
+        // Shut at both ends.
+        for (cut, turn) in [(0, true), (cuts.len() - 1, false)] {
+            let (at, wide, up, w, t) = cuts[cut];
+            let tint = if turn { ink.0 } else { ink.1 };
+            let ring: [u32; SIDES] = std::array::from_fn(|n| {
+                let (s, c) = (n as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                let (s, c) = (
+                    s.signum() * s.abs().powf(0.7),
+                    c.signum() * c.abs().powf(0.7),
+                );
+                self.point(Corner {
+                    at: at + wide * c * w + up * s * t,
+                    tint,
+                    hide,
+                    on_hide: [c * w, s * t],
+                    on_marks: [0.0; 3],
+                })
+            });
+            for n in 1..SIDES - 1 {
+                self.triangles.extend([ring[0], ring[n], ring[n + 1]]);
+            }
+        }
+    }
+
     /// A place on the skin over a spine: at a cut (and between two), and at a
     /// turn about it, a half being the back. And which way the skin faces.
     pub(super) fn on_skin(spine: &[Rib], k: f32, turn: f32) -> (Vec3, Vec3) {
@@ -462,6 +550,10 @@ impl Beast {
             d.at *= by;
             d.half *= by;
         }
+        for l in &mut self.strokes {
+            l.ends = l.ends.map(|p| p * by);
+            l.half *= by;
+        }
         for r in &mut self.solid {
             r.ends = r.ends.map(|p| p * by);
             r.half = r.half.map(|h| h * by);
@@ -483,6 +575,9 @@ impl Beast {
         };
         for d in &mut self.dabs {
             d.ink = aged(d.ink);
+        }
+        for l in &mut self.strokes {
+            l.ink = aged(l.ink);
         }
         for c in &mut self.corners {
             if matches!(c.hide, Hide::Bare | Hide::Eye) {

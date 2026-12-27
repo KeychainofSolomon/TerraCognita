@@ -102,6 +102,8 @@ pub struct Fighter {
     pub answers: f64,
     /// How lively it is: less than 1 for cold blood in the cold.
     pub lively: f64,
+    /// Where its last blow was stopped, if something stopped it.
+    stopped: Option<(Vec3, Vec3)>,
 }
 
 /// What comes of a blow that is met by someone.
@@ -127,6 +129,7 @@ impl Fighter {
             phase: Phase::Ready,
             answers: 0.0,
             lively: 1.0,
+            stopped: None,
         }
     }
 
@@ -302,6 +305,7 @@ impl Fighter {
                         0.35 + 0.35 * self.draws()
                     };
                     self.breath -= 0.035 + 0.035 * force * hard.min(3.0);
+                    self.stopped = None;
                     self.phase = Phase::Recovers { way, left: of, of };
                 } else if let Phase::Swings { at, .. } = &mut self.phase {
                     *at = new;
@@ -325,27 +329,27 @@ impl Fighter {
     pub fn holds(&self) -> (Vec3, Vec3) {
         let arm = self.reach() as f32;
         let ready = if self.arm == Arm::Spear || self.arm == Arm::Javelin {
-            (Vec3::new(0.46, -0.34, 0.24), Vec3::new(0.97, 0.16, -0.14))
+            (Vec3::new(0.50, -0.06, 0.26), Vec3::new(0.97, 0.12, -0.16))
         } else {
-            (Vec3::new(0.56, -0.26, 0.30), Vec3::new(0.42, 0.86, -0.26))
+            (Vec3::new(0.60, 0.00, 0.30), Vec3::new(0.40, 0.88, -0.24))
         };
         let back = |way: Way| match way {
-            Way::Left => (Vec3::new(0.22, 0.06, -0.42), Vec3::new(-0.40, 0.55, -0.73)),
-            Way::Right => (Vec3::new(0.10, 0.08, 0.66), Vec3::new(-0.42, 0.55, 0.72)),
-            Way::Over => (Vec3::new(0.12, 0.62, 0.22), Vec3::new(-0.55, 0.83, 0.0)),
-            Way::Thrust => (Vec3::new(0.12, -0.16, 0.34), Vec3::new(0.99, 0.05, -0.12)),
+            Way::Left => (Vec3::new(0.40, 0.12, -0.26), Vec3::new(-0.20, 0.62, -0.76)),
+            Way::Right => (Vec3::new(0.50, 0.08, 0.42), Vec3::new(-0.05, 0.80, 0.52)),
+            Way::Over => (Vec3::new(0.40, 0.46, 0.22), Vec3::new(-0.50, 0.86, 0.05)),
+            Way::Thrust => (Vec3::new(0.26, 0.00, 0.30), Vec3::new(0.985, 0.03, -0.15)),
         };
         let through = |way: Way| match way {
-            Way::Left => (Vec3::new(0.80, -0.12, 0.10), Vec3::new(1.0, 0.02, 0.10)),
-            Way::Right => (Vec3::new(0.80, -0.12, 0.06), Vec3::new(1.0, 0.02, -0.10)),
+            Way::Left => (Vec3::new(0.80, 0.00, 0.10), Vec3::new(1.0, 0.02, 0.10)),
+            Way::Right => (Vec3::new(0.80, 0.00, 0.06), Vec3::new(1.0, 0.02, -0.10)),
             Way::Over => (Vec3::new(0.84, 0.02, 0.10), Vec3::new(1.0, 0.10, -0.02)),
-            Way::Thrust => (Vec3::new(0.98, -0.06, 0.08), Vec3::new(1.0, 0.03, -0.02)),
+            Way::Thrust => (Vec3::new(0.98, 0.02, 0.08), Vec3::new(1.0, 0.03, -0.02)),
         };
         let after = |way: Way| match way {
-            Way::Left => (Vec3::new(0.42, -0.30, 0.62), Vec3::new(0.35, -0.30, 0.89)),
-            Way::Right => (Vec3::new(0.42, -0.30, -0.36), Vec3::new(0.35, -0.30, -0.89)),
+            Way::Left => (Vec3::new(0.46, -0.18, 0.58), Vec3::new(0.35, -0.30, 0.89)),
+            Way::Right => (Vec3::new(0.46, -0.18, -0.32), Vec3::new(0.35, -0.30, -0.89)),
             Way::Over => (Vec3::new(0.56, -0.56, 0.10), Vec3::new(0.62, -0.78, 0.0)),
-            Way::Thrust => (Vec3::new(1.00, -0.08, 0.08), Vec3::new(1.0, 0.0, -0.02)),
+            Way::Thrust => (Vec3::new(1.00, 0.01, 0.08), Vec3::new(1.0, 0.0, -0.02)),
         };
         let guards = |way: Way| match way {
             Way::Left => (Vec3::new(0.52, -0.02, -0.30), Vec3::new(0.18, 0.98, 0.05)),
@@ -373,9 +377,7 @@ impl Fighter {
             }
             Phase::Swings { way, at, force, .. } => {
                 let from = blend(ready, back(way), ease(force));
-                // It gathers speed: slow out of the shoulder, fastest where
-                // it is to land, then carried on.
-                let t = at * at * (1.0 + 0.4 * (1.0 - at));
+                let t = Self::gone(at);
                 if t < LANDS {
                     blend(from, through(way), (t / LANDS) as f32)
                 } else {
@@ -386,15 +388,61 @@ impl Fighter {
                     )
                 }
             }
-            Phase::Recovers { way, left, of } => blend(after(way), ready, ease(1.0 - left / of)),
+            Phase::Recovers { way, left, of } => {
+                let from = self.stopped.unwrap_or_else(|| after(way));
+                blend(from, ready, ease(1.0 - left / of))
+            }
         };
-        (hand * arm / 0.62 * 0.80, points)
+        (hand * arm * HELD_IN, points)
+    }
+
+    /// Its blow meets something that does not give way, a trunk or a rock:
+    /// it goes no further. Tells how hard it struck, in joules.
+    pub fn stops(&mut self) -> Option<f64> {
+        let Phase::Swings {
+            way,
+            at,
+            force,
+            done: false,
+        } = self.phase
+        else {
+            return None;
+        };
+        let (hand, points) = self.holds();
+        self.stopped = Some((hand / (self.reach() as f32 * HELD_IN), points));
+        let of = 0.25 + 0.25 * self.draws();
+        self.phase = Phase::Recovers { way, left: of, of };
+        self.breath = (self.breath - 0.05 * force).max(0.0);
+        Some(self.deals(way).0 * force * Self::ripe(at))
+    }
+
+    /// Whether what it throws has left its hand, and no other is taken up
+    /// yet. An arrow leaves at once, a javelin and a stone where the arm is
+    /// out. A javelin is thrown from above; else it is thrust.
+    pub fn loosed(&self) -> bool {
+        let thrown = |way: Way| match self.arm {
+            Arm::Javelin => way == Way::Over,
+            arm => arm.make().throws.is_some(),
+        };
+        match self.phase {
+            Phase::Swings { way, at, .. } => {
+                thrown(way) && (self.arm == Arm::Bow || Self::gone(at) >= LANDS)
+            }
+            Phase::Recovers { way, .. } => thrown(way) && self.stopped.is_none(),
+            _ => false,
+        }
+    }
+
+    /// How far round a blow has come at a moment of its swing: slow out of
+    /// the shoulder, fastest where it is to land, then carried on.
+    fn gone(at: f64) -> f64 {
+        at * at * (1.0 + 0.4 * (1.0 - at))
     }
 
     /// How much of its force a blow has at a moment of its swing: most where
     /// the arm is out before it.
     fn ripe(at: f64) -> f64 {
-        let t = at * at * (1.0 + 0.4 * (1.0 - at));
+        let t = Self::gone(at);
         (1.0 - ((t - LANDS) / 0.55).powi(2)).clamp(0.15, 1.0)
     }
 
@@ -485,6 +533,8 @@ impl Fighter {
 
 /// How far along its swing a blow is to land.
 const LANDS: f64 = 0.62;
+/// Hands are held a little nearer than the stances are written.
+const HELD_IN: f32 = 0.80 / 0.62;
 
 /// How much of its life a blow takes from a creature. An edge and a point go
 /// far where nothing stops them and are turned by a hide; a blunt weight does
@@ -874,5 +924,39 @@ mod tests {
             takes_along(MAN, Creature::Beast(Kind::Horned), Pull::EARTH).0,
             Arm::Spear
         );
+    }
+
+    /// What is thrown leaves the hand once in a throw; and a blow that meets
+    /// a trunk ends there, without a jump of the hand.
+    #[test]
+    fn what_is_thrown_leaves_and_what_is_stopped_stays() {
+        for arm in Arm::ALL {
+            let mut f = Fighter::new(Creature::Human, arm, Pull::EARTH);
+            f.draw(Way::Over);
+            f.step(f.draws() + 0.01);
+            assert!(!f.loosed());
+            f.release();
+            let (mut before, mut left) = (f.loosed(), usize::from(f.loosed()));
+            for _ in 0..600 {
+                f.step(1.0 / 120.0);
+                left += usize::from(f.loosed() && !before);
+                before = f.loosed();
+            }
+            assert_eq!(
+                left,
+                usize::from(f.throws(Vec3::ZERO, Vec3::X, 1.0).is_some())
+            );
+            assert_eq!(f.phase, Phase::Ready);
+        }
+        let mut f = Fighter::new(Creature::Human, Arm::Axe, Pull::EARTH);
+        f.draw(Way::Right);
+        f.step(f.draws() + 0.01);
+        f.release();
+        f.step(f.deals(Way::Right).2 * 0.75);
+        let before = f.holds();
+        let force = f.stops().expect("it was on its way");
+        assert!(force > 20.0, "{force} J");
+        assert!(f.holds().0.distance(before.0) < 0.01);
+        assert!(f.stops().is_none());
     }
 }

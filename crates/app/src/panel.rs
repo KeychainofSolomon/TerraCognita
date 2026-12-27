@@ -155,6 +155,8 @@ pub struct Controls {
 
     /// Degrees from top to bottom through the telescope.
     pub telescope_view: f64,
+    /// What the walker holds, and how he stands, in words.
+    pub fight: String,
     /// What the last jump in time found.
     pub note: String,
 }
@@ -396,6 +398,12 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                     "H: one hour later",
                     "G: walk and swim, or fly",
                     "F: lamp in dark water",
+                    "X (walking): take up your weapon, or put it away",
+                    "  C: next weapon;  N: human or lizardfolk",
+                    "  Mouse: look around",
+                    "  Hold left button: draw back; let go: strike or throw",
+                    "  Moving the mouse as you press picks the side",
+                    "  Hold right button: guard on the side you move to",
                     "Space: jump (walking) or rise (flying, swimming); Q: sink",
                     "T: planet or test scene",
                     "F1: hide this panel",
@@ -468,6 +476,9 @@ fn sky_controls(ui: &mut egui::Ui, c: &mut Controls, sky: &SkyData) {
             c.gate = true;
         }
     });
+    if !c.fight.is_empty() {
+        ui.label(&c.fight);
+    }
     if !c.note.is_empty() {
         ui.colored_label(Color32::from_rgb(200, 190, 140), &c.note);
     }

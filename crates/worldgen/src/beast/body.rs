@@ -110,6 +110,9 @@ impl Beast {
         let down = |p: &mut Vec3| p.y -= low;
         self.corners.iter_mut().for_each(|c| down(&mut c.at));
         self.dabs.iter_mut().for_each(|d| down(&mut d.at));
+        self.strokes
+            .iter_mut()
+            .for_each(|l| l.ends.iter_mut().for_each(down));
         self.solid
             .iter_mut()
             .for_each(|r| r.ends.iter_mut().for_each(down));

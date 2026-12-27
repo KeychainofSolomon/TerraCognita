@@ -120,6 +120,16 @@ impl Needs {
         }
     }
 
+    /// The warmth of a body with cold blood some hours later, in air of a
+    /// warmth and with so many degrees from the sun: the larger, the slower.
+    pub fn warms(body: f64, mass: f64, air: f64, sun: f64, hours: f64) -> f64 {
+        let slow = 0.35 * mass.powf(0.36);
+        let body = body + (air + sun - body) * (hours / slow).min(1.0);
+        // The very large hold the warmth that they make.
+        let own = (mass / 5000.0).min(1.0) * 9.0;
+        body.max(air + own * 0.6)
+    }
+
     /// Whether this is an hour of its day.
     pub fn awake(hours: Hours, hour: f64) -> bool {
         match hours {
