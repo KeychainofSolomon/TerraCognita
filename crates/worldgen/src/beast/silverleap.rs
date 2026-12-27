@@ -3,14 +3,17 @@
 //! ready; its tail lies on the ground as a fifth leg. The coat is painted;
 //! only on its forearms, its crest and its shoulders does it hang.
 
+use super::parts::Dab;
 use super::{Beast, Hide, Part, Rib, lot, smooth};
 use glam::Vec3;
 
-const COAL: Vec3 = Vec3::new(0.026, 0.025, 0.027);
-const SILVER: Vec3 = Vec3::new(0.165, 0.163, 0.158);
-const RUST: Vec3 = Vec3::new(0.078, 0.029, 0.014);
-const PALE: Vec3 = Vec3::new(0.110, 0.102, 0.090);
+const COAL: Vec3 = Vec3::new(0.030, 0.029, 0.029);
+const SILVER: Vec3 = Vec3::new(0.098, 0.096, 0.090);
+const RUST: Vec3 = Vec3::new(0.052, 0.027, 0.016);
+const PALE: Vec3 = Vec3::new(0.078, 0.070, 0.058);
 const SKIN: Vec3 = Vec3::new(0.019, 0.017, 0.018);
+
+const SCAB: Vec3 = Vec3::new(0.060, 0.024, 0.018);
 
 /// From the tip of the tail, on the ground, to the muzzle.
 const SPINE: [Rib; 25] = [
@@ -44,7 +47,7 @@ const FACE: f32 = 18.0;
 
 impl Beast {
     /// The silverleap, in metres, on its knuckles, its head towards x.
-    pub fn silverleap(crunched: bool) -> Self {
+    pub(super) fn silverleap(crunched: bool) -> Self {
         let mut b = Self {
             crunched,
             ..Self::default()
@@ -168,6 +171,28 @@ impl Beast {
                 Vec3::new(0.030, 0.050, 0.020 * (own - 0.5)),
                 0.13 + 0.07 * own,
                 (tint * 0.6, tint * 1.25),
+            );
+        }
+        // Old fights and mange: bare scabbed skin, and scars across it.
+        for n in 0..26 {
+            let (k, turn) = (5.0 + 10.5 * lot(n, 125), 0.5 + 0.9 * (lot(n, 126) - 0.5));
+            let ink = [SKIN * 1.6, RUST * 0.7, PALE * 0.9, SCAB][n % 4];
+            b.dabs.push(Dab {
+                at: Self::on_skin(&SPINE, k, turn).0,
+                half: 0.030 + 0.060 * lot(n, 127),
+                ink,
+            });
+        }
+        for n in 0..30 {
+            let (k, turn) = (7.0 + 7.0 * lot(n, 128), 0.5 + 0.5 * (lot(n, 129) - 0.5));
+            let (p, out) = Self::on_skin(&SPINE, k, turn);
+            let half = 0.014 + 0.016 * lot(n, 130);
+            b.wart(
+                p,
+                out,
+                half,
+                half * 0.6,
+                if n % 3 == 0 { SCAB } else { SKIN * 1.8 },
             );
         }
         b.grounded().weathered(0.3).trimmed()

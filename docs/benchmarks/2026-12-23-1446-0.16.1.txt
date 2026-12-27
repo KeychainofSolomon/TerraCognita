@@ -1,0 +1,44 @@
+TerraCognita 0.16.1 benchmark
+
+Direct3D 12
+  AMD Radeon RX 9060 XT
+  32.0.32031.5009 
+  1600 x 900, memory: 1467 MB graphics, 257 MB program
+  Landing from 3000 km
+    Whole frame     average  13.468 ms   slowest 1%  25.950 ms   longest  68.461 ms at 0.1 s   (74 frames per second)
+    Graphics card   average  13.073 ms   slowest 1%  25.522 ms
+    Ground detail   late in 0 of 1187 frames
+  Car, 130 km/h
+    Whole frame     average  22.335 ms   slowest 1%  24.296 ms   longest  24.516 ms at 4.2 s   (45 frames per second)
+    Graphics card   average  21.874 ms   slowest 1%  23.684 ms
+    Ground detail   late in 0 of 537 frames
+  Low jet, 1000 km/h
+    Whole frame     average  25.222 ms   slowest 1%  26.534 ms   longest  26.591 ms at 11.5 s   (40 frames per second)
+    Graphics card   average  24.845 ms   slowest 1%  26.074 ms
+    Ground detail   late in 5 of 477 frames
+  Stormy sea, wind 20 m/s
+    Whole frame     average   5.936 ms   slowest 1%   6.524 ms   longest   6.800 ms at 0.3 s   (168 frames per second)
+    Graphics card   average   5.521 ms   slowest 1%   5.701 ms
+    Ground detail   late in 0 of 1686 frames
+
+Vulkan
+  AMD Radeon RX 9060 XT
+  AMD proprietary driver 26.12.1 (LLPC)
+  1600 x 900, memory: 1130 MB graphics, 284 MB program
+  Landing from 3000 km
+    Whole frame     average  12.499 ms   slowest 1%  27.730 ms   longest  40.278 ms at 9.5 s   (80 frames per second)
+    Graphics card   average  11.224 ms   slowest 1%  20.229 ms
+    Ground detail   late in 0 of 1279 frames
+  Car, 130 km/h
+    Whole frame     average  17.368 ms   slowest 1%  19.529 ms   longest  22.924 ms at 8.7 s   (58 frames per second)
+    Graphics card   average  16.806 ms   slowest 1%  18.204 ms
+    Ground detail   late in 0 of 691 frames
+  Low jet, 1000 km/h
+    Whole frame     average  19.625 ms   slowest 1%  21.538 ms   longest  24.105 ms at 2.3 s   (51 frames per second)
+    Graphics card   average  19.350 ms   slowest 1%  20.343 ms
+    Ground detail   late in 5 of 613 frames
+  Stormy sea, wind 20 m/s
+    Whole frame     average   5.941 ms   slowest 1%  10.452 ms   longest  11.030 ms at 2.2 s   (168 frames per second)
+    Graphics card   average   5.498 ms   slowest 1%   5.668 ms
+    Ground detail   late in 0 of 1684 frames
+

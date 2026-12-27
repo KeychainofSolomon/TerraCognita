@@ -465,7 +465,7 @@ fn spot_of(
     );
     let mut tint = tint;
     let mut tone = match hide {
-        Hide::Feathers | Hide::Fur | Hide::Wet => {
+        Hide::Feathers | Hide::Quill | Hide::Fur | Hide::Wet => {
             // Noise on the hide itself, so many plates from bump to bump
             // across it and along it.
             let on = |wide: f32, long: f32, salt: u64| {
@@ -527,7 +527,12 @@ fn spot_of(
     let ink = tint * light * hue * flow * stain * shade;
     // Nothing is black, and nothing leaves the darker half.
     let bright = ink.dot(Vec3::new(0.3, 0.59, 0.11)).max(1e-4);
-    let held = 0.0066 + bright / (1.0 + bright / 0.42);
+    // Black plumage may go deeper than hide.
+    let least = match hide {
+        Hide::Feathers | Hide::Quill => 0.0024,
+        _ => 0.0066,
+    };
+    let held = least + bright / (1.0 + bright / 0.42);
     // A little grey in everything.
     (ink / bright).lerp(Vec3::ONE, 0.14) * held
 }

@@ -1,5 +1,7 @@
 //! The planet as the application sees it: being generated, drawn and visited.
 
+pub mod ears;
+
 use crate::camera::{Camera, EYE_HEIGHT, Place, WADING};
 use crate::config::Terrain;
 use glam::DVec3;
@@ -12,6 +14,7 @@ use tc_render::{
 };
 use tc_streaming::{Plan, Settings, Streamer};
 use tc_worldgen::biome::{self, Cover};
+use tc_worldgen::caves::Cause;
 use tc_worldgen::flora;
 use tc_worldgen::heavens::air::Air;
 use tc_worldgen::heavens::sun::{Sun, SunSettings};
@@ -20,6 +23,8 @@ use tc_worldgen::sea::{
     self,
     dwellers::{Size, kinds},
 };
+use tc_worldgen::trunks::{self, Standing, Touch};
+use tc_worldgen::warmth::{Moment, Spot, Stuff, Under, Warmth};
 use tc_worldgen::waves::{WaveField, weight};
 use tc_worldgen::weather::{self, StormKind, Weather};
 use tc_worldgen::{PATCH_CELLS, PatchData, PatchId, Planet};
@@ -46,6 +51,9 @@ pub enum Wood {
     Fungal,
 }
 
+/// Metres that a walker steps up without climbing.
+const STEP: f64 = 0.7;
+
 pub struct PlanetWorld {
     pub planet: Planet,
     /// Direction to the sun, now.
@@ -63,6 +71,22 @@ pub struct PlanetWorld {
     pub shading: tc_render::Shading,
     /// What glows on each patch, and lights what is around it.
     lamps: HashMap<PatchId, Vec<SmallLamp>>,
+    /// What of each patch has bark to touch, with its middle and how far it
+    /// all reaches.
+    trunks: HashMap<PatchId, (DVec3, f64, Vec<Standing>)>,
+    /// Whether the eye is so deep that no ground is drawn.
+    hides_ground: bool,
+    /// Whether this is the world beneath.
+    pub below: bool,
+    /// How many times as much water as on most days runs through the caves, if
+    /// someone has set it by hand (`TC_FLOOD`).
+    pub flood_by_hand: Option<f64>,
+    /// How far the water stands over its usual height in the cave one is in,
+    /// as it rises and falls.
+    flood_now: f64,
+    flooded_at: f64,
+    /// How warm the air is there, in degrees.
+    warm_below: f64,
     /// Parts left out while the benchmark measures what each costs.
     pub skip: tc_render::Skip,
     air: tc_render::AirView,
@@ -74,10 +98,14 @@ pub struct PlanetWorld {
     pub rain: f32,
     /// The weather asked for around the camera.
     pub asked: Asked,
+    /// Metres a second: the wind blown by hand, to see what it does.
+    pub blown: Option<f64>,
     /// The art direction for colour and light: one of `tc_render::LOOKS`.
     pub look: usize,
     /// The retro look: one of `tc_render::RETRO`, or none.
     pub retro: Option<usize>,
+    /// The share of that look's lines that is drawn (see `ease.rs`).
+    pub lines: f32,
 
     /// Metres per second.
     pub wind: f64,
@@ -104,6 +132,34 @@ pub struct PlanetWorld {
     pub beach: (DVec3, f64),
     settings: Settings,
     streamer: Streamer,
+    /// The clock at which ground near running lava was last asked anew.
+    lava_asked: f64,
+    /// How many rocks have been brought down in play: each is another.
+    fallen: u64,
+    /// Metres that the wind has carried each sheet of cloud, lowest first,
+    /// and the moment up to which that is summed.
+    drifts: [DVec3; 3],
+    drifted: f64,
+    /// The ash last worked out, with the place and the moment it was for:
+    /// it changes slowly, and going back through past eruptions costs.
+    ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
+    /// How the ground holds: where and when it was last asked, and the answer.
+    /// The storms of this moment. A picture asks for them a dozen times over,
+    /// and each has the way behind it to be looked at.
+    vent_kept: std::cell::RefCell<Option<(f64, DVec3, DVec3, tc_render::VentView)>>,
+    storms_kept: std::cell::RefCell<Option<(f64, std::sync::Arc<[weather::Storm]>)>>,
+    steady_kept: std::cell::RefCell<Option<(DVec3, f64, Asked, String)>>,
+    /// The past weather last worked out, and the moment it was for.
+    #[allow(clippy::type_complexity)]
+    past_kept: std::cell::RefCell<Option<(f64, std::sync::Arc<Vec<tc_render::PastView>>)>>,
+    /// Held for as long as this world is: the thread that steps the lava
+    /// ends when it is let go.
+    lava_runs: std::sync::Arc<()>,
+    /// Pieces of cliff that time has worked on.
+    cliffs: crate::cliffs::Cliffs,
+    airs: crate::airs::AirAround,
+    /// What gives shade and glow round the camera.
+    around: crate::warmth::Surroundings,
     slots: HashMap<PatchId, PatchSlot>,
     plan: Plan,
     /// Whether a lamp shines under water where it is dark.
@@ -173,10 +229,39 @@ fn plant_shapes() -> PlantShapes {
     shapes
 }
 
+/// How hard it rains or snows at a place, from 0 to 1, from the reach of the
+/// storms (the middle of each, how far it reaches as an angle, and its
+/// strength): the weather map as it is drawn is not asked. `rain` is the
+/// climate's: in deserts little of what falls reaches the ground.
+fn storm_rain(storms: impl Iterator<Item = (DVec3, f64, f64)>, up: DVec3, rain: f32) -> f64 {
+    let falls = storms
+        .map(|(center, reach, strength)| {
+            let within = 1.0 - up.angle_between(center) / reach;
+            strength * (within / 0.5).clamp(0.0, 1.0)
+        })
+        .fold(0.0, f64::max);
+    falls * f64::from(rain / 0.22).clamp(0.0, 1.0)
+}
+
 /// How warm the sea of a planet is at its surface, as a picture for drawing.
 fn sea_warmth(planet: &Planet) -> (u32, u32, Vec<u8>, [f32; 2]) {
     let (wide, high, all) = sea::heat::Table::of(planet).picture();
     (wide, high, all, [sea::heat::LOWEST, sea::heat::HIGHEST])
+}
+
+/// What lies under the weather of a planet, as its storms feel it: land or
+/// sea, the sea's warmth, the land's height. Storms live and die by it.
+fn under_the_weather(planet: &Planet) -> weather::Under {
+    let warmth = sea::heat::Table::of(planet);
+    weather::Under::new(96, 48, &|up| {
+        // Broadly: a storm does not feel a single peak.
+        let height = planet.height(up, 20_000.0).value;
+        weather::Feels {
+            land: height > 0.0,
+            warmth: warmth.at(up),
+            height: height.max(0.0) as f32,
+        }
+    })
 }
 
 /// What lives in the sea and the ground it lives on, for drawing.
@@ -237,6 +322,7 @@ fn sea_instance(p: &flora::Plant) -> (u16, PlantInstance) {
         row_and_tint: p.tint * 0.99,
         reach,
         clad: 0.0,
+        stone: [0; 4],
     };
     (p.shape, instance)
 }
@@ -252,8 +338,11 @@ pub fn streaming_settings(planet: &Planet, terrain: &Terrain) -> Settings {
         max_level,
         quality: terrain.quality,
         max_patches: (terrain.memory_mb as usize) * 1024 * 1024 / patch_bytes,
-        // One core stays free, so that the window remains responsive.
-        workers: (cores - 1).max(1),
+        // Two stay free, one for the window and one for the graphics system,
+        // and the rest give way to them: with one, and all as urgent, the
+        // card stood waiting for a third of every picture.
+        workers: (cores - 2).max(1),
+        settle_in: crate::platform::give_way,
     }
 }
 
@@ -273,6 +362,22 @@ fn air_view(air: &Air) -> tc_render::AirView {
     }
 }
 
+/// What a fungus lights about it: the larger ones, each in its own colour.
+pub(crate) fn fungus_lamp(plant: &flora::Plant, center: glam::DVec3) -> Option<SmallLamp> {
+    if plant.kind().build != flora::Build::Cap || plant.height < 1.1 {
+        return None;
+    }
+    let foot = center + glam::Vec3::from(plant.offset).as_dvec3();
+    let color = glam::Vec3::from(tc_worldgen::fruit::light_of(plant.stone));
+    let tall = plant.height.min(14.0);
+    Some(SmallLamp {
+        // Under the cap.
+        at: WorldPos(foot + foot.normalize() * f64::from(plant.height * 0.62)),
+        reach: 5.0 + 2.4 * tall,
+        color: color * 0.40 * (2.0 + 1.9 * tall),
+    })
+}
+
 /// The plants of a patch whose cover glows, as small lamps.
 fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
     let up = patch.center.normalize();
@@ -280,6 +385,9 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .plants
         .iter()
         .filter_map(|plant| {
+            if plant.stone[3] > 0 && plant.kind().build == flora::Build::Cap {
+                return fungus_lamp(plant, patch.center);
+            }
             // Plants of open ground have no row.
             let (color, share) = tc_worldgen::ground::LAYERS
                 .get(usize::from(plant.row))?
@@ -298,6 +406,82 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .collect()
 }
 
+/// A plant, or what is drawn as one, as the card has it.
+pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
+    let instance = PlantInstance {
+        offset: plant.offset,
+        height: plant.height,
+        turn: plant.turn,
+        warmth: plant.warmth,
+        rain: plant.rain,
+        row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
+        reach: if plant.far {
+            flora::FAR_REACH
+        } else {
+            plant.kind().reach
+        },
+        clad: if plant.far {
+            2.0
+        } else if matches!(
+            plant.kind().build,
+            flora::Build::Stone | flora::Build::Drip | flora::Build::Crystal
+        ) {
+            // Stone does not bend.
+            3.0
+        } else {
+            f32::from(u8::from(plant.clad))
+        },
+        stone: plant.stone,
+    };
+    (plant.shape, instance)
+}
+
+/// Where the sun stands when the world's clock reads zero. The almanac
+/// (`--almanac`) makes its sky from the same.
+pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
+
+/// What is taken along from the world above to make the one beneath it.
+pub struct Going {
+    planet: Planet,
+    settings: Settings,
+    heavens: Heavens,
+    sky_size: f64,
+    radius: f64,
+    squares: f32,
+    exposure: tc_render::Exposure,
+    shading: tc_render::Shading,
+    look: usize,
+    retro: Option<usize>,
+    clock: f64,
+    warm: f64,
+    towards: DVec3,
+}
+
+/// Metres of rock over one from which on the world above is let go.
+const LEAVES: f64 = 70.0;
+
+/// Where in a cave to go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InCave {
+    Mouth,
+    Passage,
+    Hall,
+    /// Before a wall that is written on.
+    Writing,
+    /// In a hall where fungi grow.
+    Grown,
+    /// On the shore of its greatest lake.
+    Lake,
+    /// At the foot of its highest fall.
+    Fall,
+    /// In a certain hall of it.
+    Room(usize),
+    /// The so-and-so-largest of its dry rooms far down.
+    Dry(usize),
+    /// The so-and-so-largest of its rooms that is of a country.
+    Country(tc_worldgen::countries::Country, usize),
+}
+
 impl PlanetWorld {
     pub fn new(
         gpu: &Gpu,
@@ -308,7 +492,7 @@ impl PlanetWorld {
         sky_size: f64,
         wind: f64,
     ) -> Self {
-        let heavens = Heavens::new(sky, DVec3::new(0.62, 0.24, 0.75));
+        let heavens = Heavens::new(sky, SUN_AT_START);
         let mut world = Self::build(gpu, format, planet, settings, heavens, sky_size, wind);
         world.find_places();
         world
@@ -347,6 +531,133 @@ impl PlanetWorld {
         world
     }
 
+    /// The world beneath `home`, as a world of its own, with its settings and
+    /// its time. See `tc_worldgen::beneath`.
+    pub fn beneath(gpu: &Gpu, format: wgpu::TextureFormat, home: Going) -> Self {
+        let (planet, settings) = (home.planet, home.settings);
+        let mut world = Self::build(
+            gpu,
+            format,
+            planet,
+            settings,
+            home.heavens,
+            home.sky_size,
+            1.5,
+        );
+        world.below = true;
+        world.warm_below = home.warm;
+        world.home_radius = home.radius;
+        world.squares = home.squares;
+        world.exposure = home.exposure;
+        world.shading = tc_render::Shading {
+            mist: 0.0,
+            shadows: 0.0,
+            ..home.shading
+        };
+        (world.look, world.retro) = (home.look, home.retro);
+        (world.clouds, world.rain) = (0.0, 0.0);
+        world.skip = tc_render::Skip {
+            air: true,
+            clouds: true,
+            ..Default::default()
+        };
+        world.set_clock(home.clock);
+        world.viewpoints = vec![Viewpoint {
+            name: "The world beneath",
+            camera: world.shore_below(home.towards),
+        }];
+        world
+    }
+
+    /// What the world beneath this one needs to be made, on whatever thread.
+    pub fn going(&self, terrain: &Terrain) -> Going {
+        let planet = self.planet.beneath();
+        let mut settings = streaming_settings(&planet, terrain);
+        // The world above keeps some of the memory.
+        settings.max_patches /= 2;
+        Going {
+            planet,
+            settings,
+            heavens: self.heavens.clone(),
+            sky_size: self.sky_size,
+            radius: self.planet.radius,
+            squares: self.squares,
+            exposure: self.exposure,
+            shading: self.shading,
+            look: self.look,
+            retro: self.retro,
+            clock: self.clock,
+            // By the rock's own heat at that depth, and the sea that carries
+            // most of it off: as a lake in a deep cave (`Cave::warmth`).
+            warm: {
+                let up = DVec3::Z;
+                let deep = tc_worldgen::beneath::DOWN;
+                let mean = 14.0;
+                let rock = self.planet.warmth_below(up, mean, deep);
+                let water = mean + self.planet.pull().get() * deep / 4186.0;
+                rock + (water - rock) * 0.88
+            },
+            towards: DVec3::new(0.3, 0.4, 0.866).normalize(),
+        }
+    }
+
+    /// Whether all ground for where one stands is there.
+    pub fn is_ready(&self) -> bool {
+        !self.plan.draw.is_empty() && self.plan.missing == 0
+    }
+
+    /// Whether a place lies under the water at the foot of a deep cave: there
+    /// is the door to the world beneath.
+    pub fn in_a_sump(&self, pos: WorldPos) -> bool {
+        !self.below
+            && self.cliffs.cave(pos.0).is_some_and(|cave| {
+                let p = cave.local(pos.0);
+                p.z < -300.0 && cave.under_water(p)
+            })
+    }
+
+    /// Whether there is neither sky nor weather here: on a moon, and in the
+    /// world beneath.
+    fn no_sky(&self) -> bool {
+        self.moon.is_some() || self.below
+    }
+
+    /// A shore below, near a direction, to arrive at: looking over the water.
+    pub fn shore_below(&self, towards: DVec3) -> Camera {
+        let radius = self.planet.radius;
+        let (a, b) = {
+            let a = towards.any_orthonormal_vector();
+            (a, towards.cross(a))
+        };
+        let high = |d: DVec3| self.planet.height(d, 8.0).value;
+        let found = (0..40_000u32).find_map(|k| {
+            let (r, t) = (22.0 * f64::from(k).sqrt(), f64::from(k) * 2.399_963);
+            let d = (towards + (a * t.cos() + b * t.sin()) * (r / radius)).normalize();
+            let here = high(d);
+            if !(1.5..7.0).contains(&here) {
+                return None;
+            }
+            // Water one way, for a good while, and a way out behind.
+            (0..8u32).find_map(|n| {
+                let t = f64::from(n) * std::f64::consts::FRAC_PI_4;
+                let way = a * t.cos() + b * t.sin();
+                let on = |m: f64| high((d + way * (m / radius)).normalize());
+                (on(40.0) < -0.5 && on(120.0) < -2.0 && on(300.0) < -2.0 && on(-30.0) > 1.0)
+                    .then_some((d, way))
+            })
+        });
+        let (d, way) = found.unwrap_or((towards, a));
+        let frame = LocalFrame::on_sphere(d, radius);
+        let yaw = way.dot(frame.east).atan2(way.dot(frame.north)).to_degrees();
+        Camera::new(
+            &frame,
+            frame.at(0.0, 0.0, self.true_height(d) + EYE_HEIGHT),
+            yaw,
+            4.0,
+            5.0,
+        )
+    }
+
     fn build(
         gpu: &Gpu,
         format: wgpu::TextureFormat,
@@ -361,7 +672,8 @@ impl PlanetWorld {
             seed: planet.seed,
             day: heavens.settings.day,
             radius: planet.radius,
-        });
+        })
+        .over(under_the_weather(&planet));
         let sky = heavens.at(0.0);
         let sun = sky.sun;
         Self {
@@ -369,6 +681,7 @@ impl PlanetWorld {
             clouds: 1.0,
             rain: 1.0,
             asked: Asked::default(),
+            blown: None,
             planet: planet.clone(),
             sun,
             heavens,
@@ -378,10 +691,18 @@ impl PlanetWorld {
             exposure: Default::default(),
             shading: Default::default(),
             lamps: HashMap::new(),
+            trunks: HashMap::new(),
+            hides_ground: false,
+            below: false,
+            flood_by_hand: std::env::var("TC_FLOOD").ok().and_then(|t| t.parse().ok()),
+            flood_now: 0.0,
+            flooded_at: 0.0,
+            warm_below: 0.0,
             skip: Default::default(),
             air: air_view(&planet.pull().air(Air::like_earth(planet.radius))),
             look: 0,
             retro: None,
+            lines: 1.0,
 
             wind,
             time: 0.0,
@@ -404,7 +725,20 @@ impl PlanetWorld {
             valley: (DVec3::Z, 0.0),
             beach: (DVec3::Z, 0.0),
             settings,
+            lava_runs: run_lava(&planet),
             streamer: Streamer::new(planet, settings),
+            lava_asked: f64::NEG_INFINITY,
+            fallen: 0,
+            drifts: [DVec3::ZERO; 3],
+            drifted: f64::NAN,
+            ash_kept: std::cell::Cell::new(None),
+            vent_kept: std::cell::RefCell::new(None),
+            storms_kept: std::cell::RefCell::new(None),
+            steady_kept: std::cell::RefCell::new(None),
+            past_kept: std::cell::RefCell::new(None),
+            cliffs: Default::default(),
+            airs: Default::default(),
+            around: Default::default(),
             slots: HashMap::new(),
             plan: Plan::default(),
             lamp: true,
@@ -437,7 +771,15 @@ impl PlanetWorld {
 
     /// Sets the world's time, in seconds since its first morning.
     pub fn set_clock(&mut self, clock: f64) {
+        // A leap in time: the ground near lava is asked for anew at once.
+        // Time merely passing does not do that, or it would be asked for
+        // with every picture.
+        if (clock - self.clock).abs() > 600.0 {
+            self.lava_asked = f64::NEG_INFINITY;
+        }
         self.clock = clock;
+        // Lava lies as far as it has run by now, for all who make ground.
+        self.planet.set_years(clock / 31_557_600.0);
         self.sky = match self.moon {
             Some(moon) => {
                 let (sky, home) = self.heavens.from_moon(moon, clock);
@@ -717,12 +1059,25 @@ impl PlanetWorld {
         self.planet = Planet::new(seed, old.radius, old.sea, old.gravity);
         self.waves = WaveField::new(seed, self.gravity);
         self.swimming.take();
+        self.ash_kept.set(None);
+        *self.vent_kept.borrow_mut() = None;
+        *self.storms_kept.borrow_mut() = None;
+        *self.steady_kept.borrow_mut() = None;
+        self.past_kept.take();
+        // The weather is this planet's: its seed, and what lies under it.
+        self.weather = Weather::new(weather::Settings {
+            seed,
+            ..self.weather.settings
+        })
+        .over(under_the_weather(&self.planet));
         self.sea_warmth_due = true;
         self.streamer = Streamer::new(self.planet.clone(), self.settings);
         for (_, slot) in self.slots.drain() {
             self.renderer.remove_patch(slot);
         }
         self.lamps.clear();
+        self.trunks.clear();
+        self.cliffs.clear(&mut self.renderer);
         self.renderer.forget_shade();
         self.plan = Plan::default();
         self.find_places();
@@ -731,7 +1086,30 @@ impl PlanetWorld {
     /// Collects finished ground, drops forgotten ground and decides what to
     /// draw. Call once per frame. `now` is a clock in seconds.
     pub fn update(&mut self, gpu: &Gpu, camera: WorldPos, now: f64) {
+        self.lava(camera, now);
+        self.drift_clouds(camera, now);
         self.update_with(gpu, camera, now, UPLOADS_PER_FRAME);
+    }
+
+    /// Lets the clouds go with the wind for the time since the last frame.
+    /// Each sheet goes with the weather's wind at its own height, where the
+    /// camera stands: the same wind that bends a volcano's plume and drives
+    /// the sea. The way is summed, so that a change of wind turns the clouds
+    /// and does not throw them across the sky.
+    fn drift_clouds(&mut self, camera: WorldPos, now: f64) {
+        let passed = (now - self.drifted).clamp(0.0, 0.25);
+        self.drifted = now;
+        if passed.is_nan() || passed <= 0.0 || self.no_sky() {
+            return;
+        }
+        let up = camera.0.normalize();
+        let storms = self.storms();
+        let rough = self.rough(up);
+        let (reach, lift) = (self.planet.pull().reach(), self.broad_ground(up));
+        for (way, high) in self.drifts.iter_mut().zip(tc_render::CLOUD_SHEETS) {
+            let high = f64::from(high) * reach + lift;
+            *way += self.weather.wind_at(up, &storms, high, rough) * passed;
+        }
     }
 
     fn update_with(&mut self, gpu: &Gpu, camera: WorldPos, now: f64, uploads: usize) {
@@ -751,60 +1129,274 @@ impl PlanetWorld {
                         parent_normal: v.parent_normal,
                         parent_height: v.parent_height,
                         climate: v.climate,
+                        river: v.river,
+                        mud: v.mud,
+                        blown: v.blown,
                     })
                 })
                 .collect();
-            let plants: Vec<(u16, PlantInstance)> = p
-                .plants
-                .iter()
-                .map(|plant| {
-                    let instance = PlantInstance {
-                        offset: plant.offset,
-                        height: plant.height,
-                        turn: plant.turn,
-                        warmth: plant.warmth,
-                        rain: plant.rain,
-                        row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
-                        reach: if plant.far {
-                            flora::FAR_REACH
-                        } else {
-                            plant.kind().reach
-                        },
-                        clad: if plant.far {
-                            2.0
-                        } else {
-                            f32::from(u8::from(plant.clad))
-                        },
-                    };
-                    (plant.shape, instance)
-                })
-                .collect();
+            let plants: Vec<(u16, PlantInstance)> = p.plants.iter().map(instance).collect();
             let full = flora::cells_across(self.planet.radius, p.id)
                 .is_some_and(|cells| cells <= flora::FULL_WITHIN);
             let life: Vec<(u16, PlantInstance)> = p.life.iter().map(sea_instance).collect();
-            let slot =
-                self.renderer
-                    .add_patch(gpu, WorldPos(p.center), &vertices, &plants, &life, full);
-            self.slots.insert(p.id, slot);
+            let ground = tc_render::PatchGround {
+                center: WorldPos(p.center),
+                vertices: &vertices,
+                triangles: p.triangles.as_deref(),
+                open: p.open.as_ref().map(|o| o.1.as_slice()),
+            };
+            let slot = self.renderer.add_patch(gpu, ground, &plants, &life, full);
+            self.cliffs
+                .ground_came(p.id, slot, p.open.as_ref().map(|o| &o.0));
+            // Ground made anew takes the place of what stood there.
+            if let Some(old) = self.slots.insert(p.id, slot) {
+                self.renderer.remove_patch(old);
+            }
+            // (The finest ground only: nobody touches a tree from afar.)
+            let near = flora::cells_across(self.planet.radius, p.id)
+                .is_some_and(|c| c <= flora::HERBS_WITHIN);
+            let trunks: Vec<Standing> = if near {
+                let all = p.plants.iter();
+                all.filter_map(|q| Standing::of(q, p.center)).collect()
+            } else {
+                Vec::new()
+            };
+            if trunks.is_empty() {
+                self.trunks.remove(&p.id);
+            } else {
+                let far = trunks
+                    .iter()
+                    .map(|t| t.foot.distance(p.center) + f64::from(t.reach.max(t.tall)) * 1.15);
+                let reach = far.fold(0.0, f64::max) + 2.0;
+                self.trunks.insert(p.id, (p.center, reach, trunks));
+            }
             let lamps = lamps_of(&p);
             if !lamps.is_empty() {
                 self.lamps.insert(p.id, lamps);
             }
         }
+        self.hides_ground = self.under_the_ground(camera) > LEAVES;
         self.plan = self.streamer.plan(self.over_the_floor(camera), now);
         for id in &self.plan.forget {
             self.lamps.remove(id);
+            self.trunks.remove(id);
+            self.cliffs.ground_went(*id);
             if let Some(slot) = self.slots.remove(id) {
                 self.renderer.remove_patch(slot);
             }
+        }
+        let weather = &self.weather;
+        self.cliffs.update(
+            gpu,
+            &mut self.renderer,
+            &self.planet,
+            |up| weather.belt_wind(up),
+            camera.0,
+        );
+        self.flood_the_cave(gpu, camera, now);
+        // What is solid here stands in the wind.
+        let up = camera.0.normalize();
+        let blows = self.breeze(up);
+        let high = camera.0.length() - self.planet.radius - self.planet.height(up, 30.0).value;
+        let high = if self.no_sky() { f64::MAX } else { high };
+        let (planet, cliffs) = (&self.planet, &self.cliffs);
+        let solid = || tc_worldgen::solid::Solid {
+            planet: planet.clone(),
+            pieces: cliffs.pieces().collect(),
+            caves: cliffs.caves().to_vec(),
+            rocks: planet.rocks_near(up, 75.0),
+        };
+        self.airs.update(
+            gpu,
+            &mut self.renderer,
+            camera.0,
+            high,
+            blows,
+            cliffs.count(),
+            solid,
+        );
+        if high < 400.0 {
+            self.around.update(camera.0, solid);
+        }
+    }
+
+    /// Lava that is running or cooling changes the ground: what lies
+    /// within sight of the camera is asked anew, every few seconds while
+    /// it runs and seldom while it only cools. `now` is a clock in seconds.
+    /// Whether the lava that runs is as it should be at this moment: gives
+    /// how many steps it is still behind.
+    pub fn lava_owed(&self) -> usize {
+        let _ = &self.lava_runs;
+        self.planet.live().advance(&self.planet, 0)
+    }
+
+    /// The way to this body's gate from where the watcher stands; and,
+    /// if `go` is set, the watcher set down twelve metres short of it,
+    /// looking along the line through it. Every world and every moon
+    /// that can be stood on has one gate; the world's and the moon's
+    /// lead to each other. Nothing of the mouth is drawn yet: the level
+    /// round floor in the ground marks the place.
+    pub fn gate_watch(&self, pos: WorldPos, go: bool) -> (Option<Camera>, String) {
+        let site = *self.planet.gate();
+        let (far, bearing) = site.from(pos.0.normalize(), self.planet.radius);
+        let leads = match self.moon {
+            None => "the gate on the moon".to_string(),
+            Some(_) => "the gate on the world".to_string(),
+        };
+        if !go && far > 30.0 {
+            const WINDS: [&str; 8] = [
+                "north",
+                "north-east",
+                "east",
+                "south-east",
+                "south",
+                "south-west",
+                "west",
+                "north-west",
+            ];
+            let wind = WINDS[((bearing + 22.5) / 45.0) as usize % 8];
+            let how_far = if far >= 10_000.0 {
+                format!("{:.0} km", far / 1000.0)
+            } else if far >= 1000.0 {
+                format!("{:.1} km", far / 1000.0)
+            } else {
+                format!("{far:.0} m")
+            };
+            return (
+                None,
+                format!(
+                    "The gate lies {how_far} to the {wind} ({bearing:.0} degrees). It leads to {leads}. Press B again to be taken there"
+                ),
+            );
+        }
+        let frame = LocalFrame::on_sphere(site.up, self.planet.radius);
+        // The line through runs north; stand to the south, looking north.
+        let camera = Camera::new(
+            &frame,
+            frame.at(0.0, -12.0, site.floor + EYE_HEIGHT),
+            0.0,
+            0.0,
+            5.0,
+        );
+        (
+            Some(camera),
+            format!(
+                "The gate's floor: level ground {:.0} m across. The mouth, {:.1} m wide, would hang {:.1} m above its middle; it is not drawn yet. It leads to {leads}",
+                tc_worldgen::gate::stand::FLOOR * 2.0,
+                site.gate.mouth * 2.0,
+                site.middle()
+            ),
+        )
+    }
+
+    /// Something in play brings a rock of the belt down: one of its
+    /// unlisted rocks, 300 m across, to strike 40 km east of where the
+    /// watcher stands, as slowly and at as shallow a slant as the belt
+    /// sends them. Gives what to tell the watcher. The ground changes when
+    /// it strikes; nothing of its flight is drawn yet.
+    pub fn bring_down(&mut self, up: DVec3) -> String {
+        use tc_worldgen::falls::{Fall, Fate, Sky};
+        use tc_worldgen::rubble::Rubble;
+        let rubble = Rubble::of(&self.heavens);
+        self.fallen += 1;
+        let make = rubble.loose(&self.heavens, 300.0, self.fallen);
+        let pull = self.planet.pull();
+        let sky = Sky::of(pull);
+        let east = DVec3::Y.cross(up).normalize_or(DVec3::X);
+        let target = (up + east * (40_000.0 / self.planet.radius)).normalize();
+        let fall = Fall::onto(
+            make,
+            None,
+            Rubble::lands_at(&self.heavens),
+            self.years(),
+            target,
+            std::f64::consts::FRAC_PI_2,
+            20f64.to_radians(),
+            pull,
+            sky,
+            self.planet.radius,
+        );
+        let seconds = fall.flight(pull, sky).lasts();
+        let story = self.planet.strike(&fall, sky);
+        let what = make.origin.name();
+        match (story.fate, story.crater) {
+            (Fate::Strikes { .. }, Some(c)) => format!(
+                "A rock falls: {what}, 300 m. In {seconds:.0} s it strikes 40 km east of here and digs a crater {:.1} km wide and {:.0} m deep",
+                c.width / 1000.0,
+                c.depth
+            ),
+            (Fate::Bursts { at, .. }, _) => format!(
+                "A rock falls: {what}, 300 m. In {seconds:.0} s it bursts {:.0} km up, east of here, and digs nothing",
+                at / 1000.0
+            ),
+            _ => format!("A rock falls: {what}, 300 m"),
+        }
+    }
+
+    fn lava(&mut self, camera: WorldPos, now: f64) {
+        let years = self.years();
+        self.planet.set_years(years);
+        // Ground that a fall from the sky has dug is made anew, as ground
+        // that lava has run over is.
+        for (middle, reach) in self.planet.fallen().take_changed(years) {
+            self.streamer.refresh(middle, reach);
+        }
+        self.planet.live().watch(camera.0.normalize());
+        let Some(flows) = self.planet.flows() else {
+            return;
+        };
+        let since = now - self.lava_asked;
+        if (0.0..3.0).contains(&since) {
+            return;
+        }
+        let up = camera.0.normalize();
+        let within = 200_000.0 / self.planet.radius;
+        let mut asked = false;
+        // Lava that runs as a liquid: the ground under it was stepped on.
+        for (middle, reach) in self.planet.live().take_changed() {
+            if middle.angle_between(up) < reach + within {
+                self.streamer.refresh(middle, reach);
+                asked = true;
+            }
+        }
+        for (middle, reach, running) in flows.changing(years) {
+            if middle.angle_between(up) < reach + within
+                && (running || !(0.0..30.0).contains(&since))
+            {
+                self.streamer.refresh(middle, reach);
+                asked = true;
+            }
+        }
+        if asked || since < 0.0 {
+            self.lava_asked = now;
         }
     }
 
     /// Waits until everything for this camera position is ready.
     pub fn settle(&mut self, gpu: &Gpu, camera: WorldPos) {
+        // Whoever waits for long says for what; and nobody waits for ever.
+        let began = std::time::Instant::now();
+        let mut told = 1;
         loop {
             self.update_with(gpu, camera, 0.0, 64);
-            if self.plan.missing == 0 && self.plan.late == 0 {
+            let high = camera.0.length()
+                - self.planet.radius
+                - self.planet.height(camera.0.normalize(), 30.0).value;
+            let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0)
+                && (self.no_sky() || self.airs.settled(camera.0, high));
+            let waited = began.elapsed().as_secs();
+            if waited > 60 * told {
+                told += 1;
+                let what = format!(
+                    "waiting for {waited} s: {} patches missing, {} late, cliffs {}",
+                    self.plan.missing,
+                    self.plan.late,
+                    if cliffs { "ready" } else { "not ready" }
+                );
+                eprintln!("{what}");
+                assert!(waited < 1800, "{what}");
+            }
+            if self.plan.missing == 0 && self.plan.late == 0 && cliffs {
                 // Once more, with a later clock, so that nothing is still fading in.
                 self.update_with(gpu, camera, 1.0e6, usize::MAX);
                 return;
@@ -821,25 +1413,50 @@ impl PlanetWorld {
     /// The nearest things that glow, on the patches being drawn.
     fn lights(&self, camera: WorldPos) -> Vec<SmallLamp> {
         const FARTHEST: f64 = 160.0;
+        // What lives under the sky shines only when there is little light, as
+        // its own flesh does (`fs_plant`): by the same rule.
+        let high = self.sun.dot(camera.0.normalize());
+        let day = ((high + 0.05) / 0.31).clamp(0.0, 1.0);
+        let dusk = (1.0 - day * day * (3.0 - 2.0 * day)) as f32;
         let mut near: Vec<(f64, SmallLamp)> = self
             .plan
             .draw
             .iter()
             .filter_map(|s| self.lamps.get(&s.id))
             .flatten()
-            .map(|l| (l.at.0.distance(camera.0), *l))
+            .filter(|_| dusk > 0.02)
+            .map(|l| SmallLamp {
+                color: l.color * dusk,
+                ..*l
+            })
+            .chain(self.cliffs.lamps().copied())
+            .map(|l| (l.at.0.distance(camera.0), l))
             .filter(|(away, _)| *away < FARTHEST)
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.truncate(tc_render::MAX_LIGHTS);
+        near.truncate(tc_render::MAX_LIGHTS - 1);
         // The last few fade, so that none goes out at once.
         let end = near.last().map_or(FARTHEST, |l| l.0.min(FARTHEST));
-        near.into_iter()
+        let mut all: Vec<SmallLamp> = near
+            .into_iter()
             .map(|(away, mut l)| {
                 l.color *= ((end - away) / (0.25 * end)).clamp(0.02, 1.0) as f32;
                 l
             })
-            .collect()
+            .collect();
+        // Whoever walks where no light comes carries one.
+        let dark = self.darkness(camera) as f32;
+        if dark > 0.02 {
+            let up = camera.0.normalize();
+            let side = up.any_orthonormal_vector();
+            all.push(SmallLamp {
+                // (Held out to one side, so that what is cut shows its shade.)
+                at: camera.offset(up * 0.30 + side * 0.65),
+                reach: 44.0,
+                color: glam::Vec3::new(1.0, 0.74, 0.46) * 17.0 * dark,
+            });
+        }
+        all
     }
 
     /// Lights and water around a camera, now.
@@ -896,12 +1513,21 @@ impl PlanetWorld {
             exposure: self.exposure,
             shading: self.shading,
             lights: self.lights(camera),
+            dark: self.darkness(camera) as f32,
+            deep: self.wonder(camera) as f32,
+            roof: if self.below {
+                tc_worldgen::beneath::ROOF as f32
+            } else {
+                0.0
+            },
+            drowned: self.drowned(camera),
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
             weather: self.weather_view(self.broad_ground(up) as f32),
             pull: self.planet.pull().get() as f32,
             fall: self.fall(camera),
+            vent: self.vent(camera),
             moons,
             rubble: RubbleView {
                 axis: self.sky.orbit_axis.as_vec3(),
@@ -911,6 +1537,7 @@ impl PlanetWorld {
             turn: self.sky.turn,
             look: self.look,
             retro: self.retro,
+            lines: self.lines,
 
             body: self.moon.map(|i| {
                 let m = &self.heavens.moons[i];
@@ -983,13 +1610,270 @@ impl PlanetWorld {
     }
 
     /// The wind along the ground at a place, in m/s.
+    fn storms(&self) -> std::sync::Arc<[weather::Storm]> {
+        if let Some((clock, storms)) = &*self.storms_kept.borrow()
+            && *clock == self.clock
+        {
+            return storms.clone();
+        }
+        let storms: std::sync::Arc<[weather::Storm]> = self.weather.storms(self.clock).into();
+        *self.storms_kept.borrow_mut() = Some((self.clock, storms.clone()));
+        storms
+    }
+
     fn breeze(&self, up: DVec3) -> DVec3 {
-        let wind = self.weather.wind(up, &self.weather.storms(self.clock));
+        // The wind of this ground at the height where it is felt, with its
+        // gusts: slack in a wood, hard on a shore, never even.
+        let rough = self.rough(up);
+        let (swell, swing) = self.weather.gust(up, self.clock, rough);
+        let even = self.weather.wind_at(up, &self.storms(), 10.0, rough);
+        let wind = (even * swing.cos() + up.cross(even) * swing.sin()) * swell;
+        if let Some(fast) = self.blown {
+            return even.try_normalize().unwrap_or(DVec3::Y.cross(up)) * fast;
+        }
         // A thunderstorm that was asked for brings its own wind.
         if self.asked == Asked::Thunderstorm && wind.length() < 13.0 {
             return wind.try_normalize().unwrap_or(DVec3::Y.cross(up)) * 13.0;
         }
         wind
+    }
+
+    /// How rough the ground at a place is to the wind, as a length in metres.
+    fn rough(&self, up: DVec3) -> f64 {
+        let height = self.planet.height(up, 500.0).value;
+        let here =
+            tc_worldgen::biome::climate(up.as_vec3(), height.max(0.0) as f32, self.planet.pull());
+        tc_worldgen::weather::roughness(height, f64::from(here.rain))
+    }
+
+    /// The world's own time in years, as its volcanoes count it.
+    fn years(&self) -> f64 {
+        self.clock / 31_557_600.0
+    }
+
+    /// The ash of volcanoes over a place: what falls, what lies, and what
+    /// has become a layer in the ground. Each eruption's ash lies where the
+    /// wind of its own days put it, and stays for as long as this place
+    /// lets it (see `lingers`).
+    fn ash(&self, up: DVec3) -> tc_worldgen::volcano::Ash {
+        let Some(volcanoes) = self.planet.volcanoes() else {
+            return Default::default();
+        };
+        // The same within thirty metres and a second of the world's time.
+        if let Some((at, when, ash)) = self.ash_kept.get()
+            && (self.clock - when).abs() < 1.0
+            && at.distance(up) * self.planet.radius < 30.0
+        {
+            return ash;
+        }
+        let height = self.true_height(up);
+        let here =
+            tc_worldgen::biome::climate(up.as_vec3(), height.max(0.0) as f32, self.planet.pull());
+        let slope = 1.0
+            - self
+                .planet
+                .normal(up, self.planet.height(up, 30.0))
+                .dot(up)
+                .clamp(0.0, 1.0);
+        let storms = self.storms();
+        let reach = |s: &tc_worldgen::weather::Storm| s.radius / self.planet.radius;
+        let raining = storm_rain(
+            storms.iter().map(|s| (s.center, reach(s), s.strength)),
+            up,
+            here.rain,
+        );
+        let site = tc_worldgen::lingers::Site {
+            rain: f64::from(here.rain),
+            raining,
+            steep: ((slope - 0.05) / 0.15).clamp(0.0, 1.0),
+            growth: here.growth(),
+            wind: self
+                .weather
+                .wind_at(up, &storms, 10.0, self.rough(up))
+                .length(),
+        };
+        // The weather can be asked for any moment, a past one too.
+        let wind_at = |place: DVec3, years: f64| {
+            let clock = years * 31_557_600.0;
+            self.weather
+                .wind_at(place, &self.weather.storms(clock), 10.0, self.rough(place))
+        };
+        let ash = volcanoes.ash_with(up, self.planet.radius, self.years(), &wind_at, &site);
+        self.ash_kept.set(Some((up, self.clock, ash)));
+        ash
+    }
+
+    /// The nearest living volcano, as it is to be shown: where the floor of
+    /// its crater is, and how much it smokes and glows.
+    fn vent(&self, camera: WorldPos) -> tc_render::VentView {
+        // Which one it is and how it does is the same for a second of the
+        // world's time and some way about; where it lies from here is not.
+        if let Some((when, about, at, view)) = &*self.vent_kept.borrow()
+            && (self.clock - when).abs() < 1.0
+            && about.distance(camera.0) < 200.0
+        {
+            return tc_render::VentView {
+                at: (*at - camera.0).as_vec3(),
+                ..*view
+            };
+        }
+        let (at, view) = self.vent_afresh(camera);
+        *self.vent_kept.borrow_mut() = Some((self.clock, camera.0, at, view));
+        view
+    }
+
+    fn vent_afresh(&self, camera: WorldPos) -> (DVec3, tc_render::VentView) {
+        let up = camera.0.normalize();
+        let when = self.years();
+        let Some((volcanoes, (which, away))) = self
+            .planet
+            .volcanoes()
+            .and_then(|v| Some((v, v.in_sight(up, when)?)))
+        else {
+            return Default::default();
+        };
+        let m = &volcanoes.mounts[which];
+        let mood = m.mood(when);
+        // Beyond this its plume is below the horizon or a speck.
+        if away > 600_000.0 + 1000.0 * mood.crown {
+            return Default::default();
+        }
+        let high = if mood.column > 0.0 {
+            (mood.column * 1000.0) as f32
+        } else {
+            (250.0 + 1800.0 * mood.smoke) as f32
+        };
+        // The wind at its foot and at the height its plume reaches.
+        let storms = self.storms();
+        let rough = self.rough(m.at);
+        let wind = self.weather.wind_at(m.at, &storms, 10.0, rough);
+        // Where its vent opens: the pit or the mound in its crater.
+        let at = volcanoes.vent(which);
+        let floor = self.planet.height(at, 30.0).value;
+        use tc_worldgen::volcano::Within;
+        let wide = volcanoes.shape(which).map_or(0.0, |s| match s.inner.kind {
+            Within::Lake => 0.6 * s.inner.wide,
+            Within::Pit => 0.5 * s.inner.wide,
+            // Below 0 tells the drawing that it is a mound.
+            Within::Dome => -s.inner.wide,
+        });
+        let at = at * (self.planet.radius + floor);
+        let view = tc_render::VentView {
+            at: (at - camera.0).as_vec3(),
+            wide: wide as f32,
+            smoke: mood.smoke as f32,
+            glow: mood.glow as f32,
+            high,
+            ash: mood.ash as f32,
+            crown: (mood.crown * 1000.0) as f32,
+            wind: wind.as_vec3(),
+            wind_high: self
+                .weather
+                .wind_at(m.at, &storms, f64::from(high), rough)
+                .as_vec3(),
+            // An eruption's cloud goes with the wind for as long as it has
+            // lasted; steam is gone within a quarter of an hour.
+            trail: (wind.length()
+                * m.erupting(when)
+                    .map_or(900.0 * mood.smoke, |e| (when - e.when) * 31_557_600.0))
+            .min(250_000.0) as f32,
+        };
+        (at, view)
+    }
+
+    /// How warm it is at a place, now: by the sun and the shade, the wind as
+    /// it blows just there, the ground, the depth of a cave, and lava near by.
+    /// Everything that needs a temperature asks this.
+    pub fn warmth(&self, pos: WorldPos) -> Option<Warmth> {
+        if self.no_sky() {
+            return None;
+        }
+        let up = pos.0.normalize();
+        let over_sea = pos.0.length() - self.planet.radius;
+        let (ground, river, blown) = self.planet.ground_water_and_sand(up, self.finest());
+        let now = Moment::new(
+            &self.planet,
+            &self.heavens,
+            self.clock,
+            up,
+            over_sea.max(0.0),
+            self.overhead(up),
+        );
+        let (open, glow) = self.around.at(pos.0);
+        let falls = ground.slope.length() / self.planet.radius;
+        let blows = self.breeze(up).length();
+        let under = self.cliffs.cave(pos.0).and_then(|cave| {
+            let p = cave.local(pos.0);
+            let air = cave.air(p);
+            let roof = ground.value - over_sea;
+            (air.free > -2.5 && roof > 0.0).then(|| Under {
+                roof,
+                shut: cave.fades(air.way),
+                over_mouth: p.z,
+                // (Where none runs, some of the cool still comes over.)
+                washed: cave.washed(air.flow),
+            })
+        });
+        let spot = Spot {
+            faces: self.planet.normal(up, ground),
+            stuff: Stuff::of_ground(
+                blown,
+                now.rain,
+                falls,
+                now.year_here(),
+                river.map_or(99.0, |w| -w.deep),
+            ),
+            open,
+            wind: self.airs.at(pos.0).map_or(blows, |a| a.length() * blows),
+            high: over_sea - ground.value.max(0.0),
+            under,
+            glow,
+        };
+        let mut own = now.at(&spot);
+        let lava = f64::from(self.planet.heat(up));
+        if lava > 0.0 && under.is_none() {
+            own.ground = tc_worldgen::warmth::of_lava(lava, own.ground);
+        }
+        Some(own)
+    }
+
+    /// The share of the sky under cloud at a place.
+    fn overhead(&self, up: DVec3) -> f64 {
+        if matches!(
+            self.asked,
+            Asked::Rain | Asked::Thunderstorm | Asked::Snow | Asked::Ashfall
+        ) {
+            return 1.0;
+        }
+        let storm = self
+            .storms()
+            .iter()
+            .map(|s| {
+                s.strength * (1.0 - s.center.angle_between(up) * self.planet.radius / s.radius)
+            })
+            .fold(0.0, f64::max);
+        let rain =
+            f64::from(tc_worldgen::biome::climate(up.as_vec3(), 0.0, self.planet.pull()).rain);
+        ((0.05 + 0.6 * rain).max(storm.min(1.0)) * f64::from(self.clouds)).clamp(0.0, 1.0)
+    }
+
+    /// How warm it is at a place, in words.
+    pub fn warmth_note(&self, pos: WorldPos) -> String {
+        let Some(w) = self.warmth(pos) else {
+            return String::new();
+        };
+        if pos.0.length() - self.planet.radius > 12.0 * self.planet.pull().air_thins() {
+            return "No air up here".into();
+        }
+        let sun = match w.sun {
+            s if s > 350.0 => "in the sun",
+            s if s > 25.0 => "in shade or low light",
+            _ => "in the dark",
+        };
+        format!(
+            "Air {:.0}\u{b0}, ground {:.0}\u{b0}, feels like {:.0}\u{b0}, {sun}",
+            w.air, w.ground, w.feels
+        )
     }
 
     /// What falls around a camera, and as what.
@@ -1001,15 +1885,368 @@ impl PlanetWorld {
         let dry = (here.rain / 0.22).clamp(0.0, 1.0);
         let asked = self.asked != Asked::AsItComes;
         tc_render::FallView {
-            strength: self.rain * if asked { 1.0 } else { dry },
+            strength: self.rain
+                * if asked { 1.0 } else { dry }
+                * (1.0 - self.darkness(camera) as f32),
             asked: self.asked,
             warmth: match self.asked {
                 Asked::Snow => here.warmth.min(-4.0),
                 Asked::Rain | Asked::Thunderstorm => here.warmth.max(12.0),
-                _ => here.warmth + self.heavens.season_warmth(up, self.clock) as f32,
+                _ => self.warmth(camera).map_or(here.warmth, |w| w.air as f32),
             },
-            season: self.heavens.season(self.clock) as f32,
+            season: self.heavens.season_warmth(DVec3::Y, self.clock) as f32,
+            ash: if self.asked == Asked::Ashfall {
+                (0.8, 0.9)
+            } else {
+                let ash = self.ash(up);
+                (ash.falls as f32, ash.lies as f32)
+            },
         }
+    }
+
+    /// The nearest cave to `pos`, or the nearest that a certain cause made;
+    /// passing over so many. Whoever goes there stands before its mouth, in
+    /// a passage, or at the edge of its largest hall. With what it is.
+    pub fn cave_watch(
+        &self,
+        pos: WorldPos,
+        cause: Option<Cause>,
+        over: usize,
+        spot: InCave,
+    ) -> Option<(Camera, String)> {
+        let up = pos.0.normalize();
+        let radius = self.planet.radius;
+        let (a, b) = {
+            let a = up.any_orthonormal_vector();
+            (a, up.cross(a))
+        };
+        // Outwards, like seeds in a sunflower, one to a square or so.
+        let mut seen = std::collections::HashSet::new();
+        // Lava is asked where it lies; the others are looked for.
+        let mut flows: Vec<DVec3> = match (cause, self.planet.flows()) {
+            (Some(Cause::Lava), Some(flows)) => flows.tubes(up, f64::MAX, self.planet.years()),
+            _ => Vec::new(),
+        };
+        flows.sort_by(|a, b| a.distance(up).total_cmp(&b.distance(up)));
+        let mut squares = flows
+            .into_iter()
+            .chain((0..60_000u32).map(|k| {
+                let (turn, out) = (f64::from(k) * 2.39996, 1250.0 * f64::from(k).sqrt());
+                (up + (a * turn.cos() + b * turn.sin()) * (out / radius)).normalize()
+            }))
+            // Not in this country: then anywhere, the nearer side first.
+            .chain((0..200_000u32).map(|k| {
+                let high = 1.0 - 2.0 * (f64::from(k) + 0.5) / 200_000.0;
+                let (turn, flat) = (f64::from(k) * 2.39996, (1.0 - high * high).sqrt());
+                up * high + (a * turn.cos() + b * turn.sin()) * flat
+            }))
+            .map(Planet::cave_square)
+            .filter(|id| seen.insert(*id));
+        // Many at a time, for whoever asks waits for the answer.
+        let planet = &self.planet;
+        let hands = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let mut found: Vec<std::sync::Arc<tc_worldgen::caves::Cave>> = Vec::new();
+        while found.len() <= over {
+            let some: Vec<_> = squares.by_ref().take(hands * 24).collect();
+            if some.is_empty() {
+                break;
+            }
+            let parts: Vec<Vec<_>> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = some
+                    .chunks(24)
+                    .map(|part| {
+                        scope.spawn(|| {
+                            part.iter()
+                                .filter_map(|id| planet.cave_in(*id))
+                                .filter(|c| cause.is_none_or(|own| own == c.cause))
+                                .filter(|c| {
+                                    spot != InCave::Writing
+                                        || !tc_worldgen::scratches::sites(c).is_empty()
+                                })
+                                .filter(|c| {
+                                    !matches!(spot, InCave::Lake | InCave::Fall)
+                                        || c.halls.iter().any(|h| h.lake > 0.0)
+                                })
+                                .filter(|c| {
+                                    let hall = c.heart();
+                                    spot != InCave::Grown
+                                        || hall.high > 5.0
+                                            && hall.half > 5.0
+                                            && tc_worldgen::hollows::overgrown(c, hall.at) > 0.7
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+                jobs.into_iter()
+                    .map(|job| job.join().unwrap_or_default())
+                    .collect()
+            });
+            found.extend(parts.into_iter().flatten());
+        }
+        let cave = found.get(over)?.clone();
+        self.stand_in(&cave, spot, up)
+    }
+
+    /// Someone who stands in a cave, at a sort of place.
+    pub fn stand_in(
+        &self,
+        cave: &std::sync::Arc<tc_worldgen::caves::Cave>,
+        spot: InCave,
+        up: DVec3,
+    ) -> Option<(Camera, String)> {
+        let radius = self.planet.radius;
+        let (stand, to) = match spot {
+            InCave::Mouth => {
+                let mut stand = DVec3::new(2.0, -13.0, 0.0);
+                let to = cave.world(stand).normalize();
+                stand.z = self.planet.height(to, self.finest()).value - cave.base;
+                (stand, DVec3::new(0.0, 6.0, 0.0))
+            }
+            InCave::Grown => {
+                // From where the way comes in, a little inside.
+                let hall = cave.heart();
+                let from = cave.knots[hall.from];
+                let way = (from.at - hall.at).with_z(0.0).normalize_or(DVec3::X);
+                let mut stand = hall.at + way * 0.72 * hall.half;
+                stand.z = hall.at.z;
+                (stand, hall.at - way * 0.5 * hall.half)
+            }
+            InCave::Lake => {
+                let hall = cave
+                    .halls
+                    .iter()
+                    .filter(|h| h.lake > 0.0)
+                    .max_by(|a, b| a.half.total_cmp(&b.half))?;
+                // Where on its shore one stands the freest.
+                let on = |k: u32| {
+                    let a = f64::from(k) * std::f64::consts::FRAC_PI_8;
+                    hall.at
+                        + DVec3::new(a.cos(), a.sin(), 0.0) * 0.86 * hall.half
+                        + DVec3::Z * 0.07 * hall.high
+                };
+                let best = (0..16u32).max_by(|a, b| {
+                    let free = |k: u32| cave.air(on(k) + DVec3::Z * 2.0).free;
+                    free(*a).total_cmp(&free(*b))
+                })?;
+                (on(best), hall.at + DVec3::Z * 0.16 * hall.high)
+            }
+            InCave::Country(which, nth) => {
+                if which == tc_worldgen::countries::Country::Skylight {
+                    let open = cave.halls.iter().position(|h| h.shape.open)?;
+                    return self.stand_in(cave, InCave::Room(open), up);
+                }
+                // The rooms of that country, the widest first; else a passage.
+                let of = |p: DVec3| {
+                    let p = p + DVec3::Z * 0.6;
+                    cave.place(p, &cave.air(p)).country()
+                };
+                let mut rooms: Vec<(usize, usize)> = (0..cave.halls.len())
+                    .map(|k| {
+                        let stands = cave.stands(k);
+                        let own = stands.iter().filter(|s| of(s.0) == which).count();
+                        (if own * 2 > stands.len() { own } else { 0 }, k)
+                    })
+                    .filter(|r| r.0 > 0)
+                    .collect();
+                rooms.sort_by(|a, b| {
+                    let half = |r: &(usize, usize)| cave.halls[r.1].half;
+                    half(b).total_cmp(&half(a))
+                });
+                if let Some(room) = rooms.get(nth) {
+                    return self.stand_in(cave, InCave::Room(room.1), up);
+                }
+                let k = (1..cave.knots.len())
+                    .filter(|k| {
+                        let knot = &cave.knots[*k];
+                        !knot.shaft && knot.half > 1.6 && of(knot.at) == which
+                    })
+                    .nth(nth * 7)?;
+                let (at, from) = (cave.knots[k].at, cave.knots[cave.knots[k].from].at);
+                (at, from + DVec3::Z)
+            }
+            InCave::Dry(nth) => {
+                let mut dry: Vec<usize> = (0..cave.halls.len())
+                    .filter(|k| cave.halls[*k].lake <= 0.0 && cave.halls[*k].at.z < -400.0)
+                    .collect();
+                dry.sort_by(|a, b| cave.halls[*b].half.total_cmp(&cave.halls[*a].half));
+                return self.stand_in(cave, InCave::Room(*dry.get(nth)?), up);
+            }
+            InCave::Room(which) => {
+                // From the highest place to stand, over all of it.
+                let hall = cave.halls.get(which)?;
+                if hall.shape.hewn {
+                    hall.shape.along(hall)
+                } else if hall.shape.open {
+                    // From its edge, up to the hole.
+                    let mut stand = hall.at + DVec3::Y * 0.72 * hall.half;
+                    while cave.air(stand + DVec3::Z * 0.4).free <= 0.0
+                        && stand.z < hall.at.z + hall.high
+                    {
+                        stand.z += 0.4;
+                    }
+                    (stand, hall.at + DVec3::Z * 0.62 * hall.high)
+                } else {
+                    let (stand, _) = cave
+                        .stands(which)
+                        .into_iter()
+                        .max_by(|a, b| a.1.total_cmp(&b.1))
+                        .unwrap_or((hall.at, 0.0));
+                    let over = hall.at - (stand - hall.at).with_z(0.0) * 0.6;
+                    (stand, over + DVec3::Z * 0.22 * hall.high)
+                }
+            }
+            InCave::Fall => {
+                let foot = (1..cave.knots.len())
+                    .filter(|k| cave.knots[*k].shaft && cave.knots[*k].flow > 0.0)
+                    .filter(|k| cave.knots[*k].bed > 0.0 && cave.knots[*k].half > 2.5)
+                    .max_by(|a, b| {
+                        let high =
+                            |k: usize| cave.knots[cave.knots[k].from].at.z - cave.knots[k].at.z;
+                        high(*a).total_cmp(&high(*b))
+                    })?;
+                let k = cave.knots[foot];
+                (
+                    k.at - DVec3::X * 0.72 * k.half + DVec3::Z * 0.4,
+                    k.at + DVec3::X * 0.3 * k.half + DVec3::Z * 0.7 * k.half,
+                )
+            }
+            InCave::Passage | InCave::Hall => {
+                let end = match spot {
+                    InCave::Passage => cave
+                        .knots
+                        .iter()
+                        .position(|k| k.way > 62.0)
+                        .unwrap_or(cave.knots.len() - 1),
+                    _ => {
+                        let heart = cave.heart();
+                        cave.knots.iter().position(|k| k == heart)?
+                    }
+                };
+                let to = cave.knots[end];
+                let mut from = cave.knots[to.from];
+                if spot == InCave::Passage {
+                    from = cave.knots[cave.knots[from.from].from];
+                }
+                (from.at, to.at + DVec3::Z * 0.12 * to.high)
+            }
+            InCave::Writing => {
+                let sites = tc_worldgen::scratches::sites(cave);
+                let site = sites.first()?.0;
+                let mut stand = site.middle - site.into * 2.0;
+                stand.z -= 1.45;
+                (stand, site.middle - DVec3::Z * 1.0)
+            }
+        };
+        let feet = cave.world(stand);
+        // (Where the roof is low, one ducks.)
+        let low = cave.air(stand + DVec3::Z * 0.4).high * 0.6;
+        let high = if spot == InCave::Mouth {
+            EYE_HEIGHT
+        } else {
+            EYE_HEIGHT.min(low.max(0.3))
+        };
+        let pos = WorldPos(feet + feet.normalize() * high);
+        let frame = LocalFrame::on_sphere(feet.normalize(), radius);
+        let towards = cave.world(to + DVec3::Z * 1.0) - pos.0;
+        let level = towards.dot(frame.east).hypot(towards.dot(frame.north));
+        let camera = Camera::new(
+            &frame,
+            pos,
+            towards
+                .dot(frame.east)
+                .atan2(towards.dot(frame.north))
+                .to_degrees(),
+            towards.dot(frame.up).atan2(level).to_degrees(),
+            4.0,
+        );
+        let note = format!(
+            "{}: {:.0} m of passages, {:.0} km from where you were",
+            cave.name(),
+            cave.length(),
+            cave.origin.normalize().angle_between(up) * radius / 1000.0
+        );
+        Some((camera, note))
+    }
+
+    /// A place to stand and look at a volcano, the nearest to `pos` of a
+    /// sort: any (0), one with the sea on some sides and land on others
+    /// (1), or one with the sea all round (2). With what it is, in words.
+    pub fn volcano_watch(&self, pos: WorldPos, which: u8) -> Option<(Camera, String)> {
+        let up = pos.0.normalize();
+        let when = self.years();
+        let volcanoes = self.planet.volcanoes()?;
+        let radius = self.planet.radius;
+        // The ground on a ring just outside its foot, by compass bearing.
+        let ring = |m: &tc_worldgen::volcano::Mount, reach: f64| -> [f64; 16] {
+            let frame = LocalFrame::on_sphere(m.at, radius);
+            std::array::from_fn(|k| {
+                let t = k as f64 * std::f64::consts::TAU / 16.0;
+                let d = (m.at
+                    + (frame.east * t.sin() + frame.north * t.cos()) * (1.2 * reach / radius))
+                    .normalize();
+                self.planet.height(d, 500.0).value
+            })
+        };
+        let mut sorted: Vec<(usize, f64)> = volcanoes
+            .mounts
+            .iter()
+            .enumerate()
+            .filter(|(i, m)| m.born < when && when < m.dies && volcanoes.shape(*i).is_some())
+            .map(|(i, m)| (i, m.at.angle_between(up)))
+            .collect();
+        sorted.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let (i, heights) = sorted.iter().find_map(|&(i, _)| {
+            let m = &volcanoes.mounts[i];
+            let shape = volcanoes.shape(i)?;
+            let top = self.planet.height(m.at, 500.0).value;
+            let heights = ring(m, shape.reach);
+            let wet = heights.iter().filter(|h| **h < 0.0).count();
+            let fits = match which {
+                0 => top > 100.0 && wet < 16,
+                1 => top > 400.0 && (4..=11).contains(&wet),
+                _ => top > 100.0 && wet == 16,
+            };
+            fits.then_some((i, heights))
+        })?;
+        let m = &volcanoes.mounts[i];
+        let shape = volcanoes.shape(i)?;
+        // From where the land outside it stands highest, walking in until
+        // there is ground to stand on.
+        let best = (0..16).max_by(|a, b| heights[*a].total_cmp(&heights[*b]))?;
+        let bearing = best as f64 * std::f64::consts::TAU / 16.0;
+        let frame = LocalFrame::on_sphere(m.at, radius);
+        let towards = frame.east * bearing.sin() + frame.north * bearing.cos();
+        let spot = (0..40)
+            .map(|k| {
+                (m.at + towards * ((1.4 - 0.03 * f64::from(k)) * shape.reach / radius)).normalize()
+            })
+            .find(|d| self.true_height(*d) > 3.0)?;
+        let here = LocalFrame::on_sphere(spot, radius);
+        let camera = Camera::new(
+            &here,
+            here.at(0.0, 0.0, self.true_height(spot) + EYE_HEIGHT),
+            bearing.to_degrees() + 180.0,
+            6.0,
+            5.0,
+        );
+        let rock = match m.silica() {
+            s if s < 53.0 => "runny dark melt",
+            s if s < 63.0 => "grey middling melt",
+            _ => "stiff pale melt",
+        };
+        let wakes = match m.next(when) {
+            Some(e) if e.when - when < 1.0 => "erupts within the year".to_string(),
+            Some(e) => format!("next erupts in {:.0} years", e.when - when),
+            None => "will not erupt again".to_string(),
+        };
+        Some((
+            camera,
+            format!(
+                "A volcano of {rock}, {:.0} m above its foot; {wakes}",
+                shape.rise
+            ),
+        ))
     }
 
     /// A place on land where it rains or snows hard, inside the nearest storm
@@ -1017,7 +2254,7 @@ impl PlanetWorld {
     pub fn storm_watch(&self, gpu: &Gpu, pos: WorldPos) -> Option<Camera> {
         let up = pos.0.normalize();
         let map = self.renderer.weather_sheet(gpu);
-        let mut storms = self.weather.storms(self.clock);
+        let mut storms = self.storms().to_vec();
         storms.retain(|s| s.strength > 0.4);
         storms.sort_by(|a, b| {
             a.center
@@ -1060,6 +2297,7 @@ impl PlanetWorld {
     /// The weather now, for drawing.
     fn weather_view(&self, lift: f32) -> tc_render::WeatherView {
         let r = self.planet.radius;
+        let (past, past_clock) = self.past_weather();
         tc_render::WeatherView {
             clock: self.clock,
             seed: self.planet.seed,
@@ -1067,22 +2305,253 @@ impl PlanetWorld {
             belt_pace: (weather::BELT_WIND / r) as f32,
             cloudiness: self.clouds,
             lift,
-            storms: self
-                .weather
-                .storms(self.clock)
-                .iter()
-                .take(tc_render::MAX_STORMS)
-                .map(|s| tc_render::StormView {
-                    center: s.center.as_vec3(),
-                    radius: (s.radius / r) as f32,
-                    strength: s.strength as f32,
-                    turn: s.turn as f32,
-                    age_days: (s.age / 86_400.0) as f32,
-                    eye: s.kind == StormKind::Tropical,
-                    wind: s.wind as f32,
-                })
-                .collect(),
+            drifts: self.drifts.map(|d| d.as_vec3()),
+            storms: self.storm_views(self.clock),
+            past,
+            past_clock,
         }
+    }
+
+    /// The storms of a moment, for drawing.
+    fn storm_views(&self, clock: f64) -> Vec<tc_render::StormView> {
+        let r = self.planet.radius;
+        let storms = if clock == self.clock {
+            self.storms()
+        } else {
+            self.weather.storms(clock).into()
+        };
+        storms
+            .iter()
+            .take(tc_render::MAX_STORMS)
+            .map(|s| tc_render::StormView {
+                center: s.center.as_vec3(),
+                radius: (s.radius / r) as f32,
+                strength: s.strength as f32,
+                turn: s.turn as f32,
+                age_days: (s.age / 86_400.0) as f32,
+                eye: s.kind == StormKind::Tropical,
+                wind: s.wind as f32,
+            })
+            .collect()
+    }
+
+    /// The storms as they stood at the past moments from which the map of
+    /// what has fallen is drawn (`lingers::PAST`), and the moment they were
+    /// worked out for. They are kept for a quarter hour of the world's time:
+    /// what fell over hours and days does not change sooner.
+    fn past_weather(&self) -> (std::sync::Arc<Vec<tc_render::PastView>>, f64) {
+        if let Some((clock, past)) = &*self.past_kept.borrow()
+            && (self.clock - clock).abs() < 900.0
+        {
+            return (past.clone(), *clock);
+        }
+        use tc_worldgen::lingers::{PAST, past_share};
+        let past = std::sync::Arc::new(
+            PAST.iter()
+                .map(|&(ago, stands_for)| {
+                    let clock = self.clock - ago * 3600.0;
+                    tc_render::PastView {
+                        clock,
+                        share: past_share(ago, stands_for).map(|s| s as f32),
+                        storms: self.storm_views(clock),
+                    }
+                })
+                .collect::<Vec<_>>(),
+        );
+        *self.past_kept.borrow_mut() = Some((self.clock, past.clone()));
+        (past, self.clock)
+    }
+
+    /// How firmly the ground at a place holds, and what weakens it: its
+    /// shape and stone, what grows on it, what has fallen on it in the last
+    /// weeks and what blows. Worked out afresh when one has moved a metre or
+    /// ten minutes of the world's time have passed.
+    pub fn ground_note(&self, pos: WorldPos) -> String {
+        use tc_worldgen::{lingers, steady};
+        let up = pos.0.normalize();
+        if let Some((at, when, asked, note)) = &*self.steady_kept.borrow()
+            && *asked == self.asked
+            && (self.clock - when).abs() < 600.0
+            && at.distance(up) * self.planet.radius < 1.0
+        {
+            return note.clone();
+        }
+        let height = self.true_height(up);
+        if height < self.tide(up) {
+            return String::new();
+        }
+        let shape = self.planet.shape(up);
+        let mut place = steady::Place {
+            lean: shape.lean,
+            hard: shape.hard,
+            face: shape.face,
+            growth: 0.0,
+            wet: 0.0,
+            snow: 0.0,
+            ash: 0.0,
+            wind: 0.0,
+        };
+        // The moons' weather is not known here, only their pull.
+        if !self.no_sky() {
+            let here = tc_worldgen::biome::climate(
+                up.as_vec3(),
+                height.max(0.0) as f32,
+                self.planet.pull(),
+            );
+            // The warmth that the picture goes by, and what falls if it was
+            // asked for. A weather that was asked for has been so for as
+            // long as anyone remembers, as on the map of what has fallen.
+            let view = self.fall(pos);
+            let warmth = f64::from(view.warmth);
+            let asked = match self.asked {
+                Asked::AsItComes => None,
+                Asked::Rain | Asked::Thunderstorm | Asked::Snow => Some(1.0),
+                _ => Some(0.0),
+            };
+            let past = self.past_weather().0;
+            let fell = std::array::from_fn(|i| {
+                asked.unwrap_or_else(|| {
+                    let storms = past[i].storms.iter();
+                    let storms = storms.map(|s| {
+                        (
+                            s.center.as_dvec3(),
+                            f64::from(s.radius),
+                            f64::from(s.strength),
+                        )
+                    });
+                    storm_rain(storms, up, here.rain)
+                })
+            });
+            // One kind falls: snow about freezing and below, else rain. What
+            // fell when it was colder or warmer than now is not told apart.
+            if warmth < 0.75 {
+                let lies = lingers::left(&fell, lingers::melts_in(warmth));
+                place.snow = 1.0 - (-lies / lingers::SOAKS[1]).exp();
+            } else {
+                place.wet = lingers::soaked(&fell);
+            }
+            place.ash = f64::from(view.ash.1);
+            let storms = self.storms();
+            place.wind = self
+                .weather
+                .wind_at(up, &storms, 10.0, self.rough(up))
+                .length();
+        }
+        let mut note = steady::note(&place, self.planet.pull());
+        // Whoever stands on a ledge with nothing under it weighs on it.
+        if let Some((juts, thick, hard)) = self
+            .cliffs
+            .at(pos.0)
+            .and_then(|rock| rock.lip(pos.0 - up * EYE_HEIGHT))
+        {
+            let lip = steady::Lip {
+                juts,
+                thick,
+                hard,
+                wet: place.wet,
+                // Eighty kilograms, borne by half a metre of its width.
+                bears: 160.0,
+                wind: place.wind,
+            };
+            note += &format!(
+                "\nUnder you is an overhang: it juts {juts:.0} m, is {thick:.0} m thick, and holds {:.1} times over with you on it",
+                steady::lip(&lip, self.planet.pull())
+            );
+        }
+        *self.steady_kept.borrow_mut() = Some((up, self.clock, self.asked, note.clone()));
+        note
+    }
+
+    /// How much fell on a place at each of the past moments, from 0 to 1.
+    fn fell(&self, up: DVec3, rain: f32) -> [f64; tc_worldgen::lingers::PAST.len()] {
+        let past = self.past_weather().0;
+        std::array::from_fn(|i| match self.asked {
+            Asked::AsItComes => storm_rain(
+                past[i].storms.iter().map(|s| {
+                    (
+                        s.center.as_dvec3(),
+                        f64::from(s.radius),
+                        f64::from(s.strength),
+                    )
+                }),
+                up,
+                rain,
+            ),
+            Asked::Rain | Asked::Thunderstorm => 1.0,
+            _ => 0.0,
+        })
+    }
+
+    /// How many times as much water as on most days runs through the caves
+    /// under a place now: by the rain of the last days, frost and thaw.
+    pub fn runs_under(&self, up: DVec3) -> f64 {
+        if let Some(times) = self.flood_by_hand {
+            return times;
+        }
+        let height = self.planet.height(up, 60.0).value.max(0.0);
+        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull());
+        let season = |clock: f64| self.heavens.season_warmth(up, clock);
+        let now = season(self.clock);
+        tc_worldgen::lingers::underground(
+            &self.fell(up, here.rain),
+            f64::from(here.warmth) + now,
+            f64::from(here.warmth) - tc_worldgen::frost::seasons(up),
+            season(self.clock + 5.0 * 86_400.0) > now,
+        )
+    }
+
+    /// Lets the water in the cave one is in rise or fall to where it belongs.
+    fn flood_the_cave(&mut self, gpu: &Gpu, camera: WorldPos, now: f64) {
+        let cave = self.cliffs.cave(camera.0).filter(|c| c.deep).cloned();
+        let Some(cave) = cave else {
+            self.flood_now = 0.0;
+            self.cliffs.floods(gpu, &mut self.renderer, None, camera.0);
+            return;
+        };
+        let to = cave.floods(self.runs_under(cave.origin.normalize()), self.planet.pull());
+        // As fast as one can still watch it, when set by hand.
+        let passed = (now - self.flooded_at).max(0.0);
+        self.flooded_at = now;
+        self.flood_now += (to - self.flood_now).clamp(-1.5 * passed, 1.5 * passed);
+        let level = (self.flood_now > 0.15).then(|| (cave.clone(), cave.foot() + self.flood_now));
+        // (Only where one could see it.)
+        let level = level.filter(|(c, z)| (c.local(camera.0).z - z).abs() < 220.0);
+        self.cliffs.floods(gpu, &mut self.renderer, level, camera.0);
+    }
+
+    /// For the drawing: how deep an eye is under the water of a cave, and how
+    /// high its flood stands.
+    fn drowned(&self, eye: WorldPos) -> (f32, f32) {
+        let Some(cave) = self.cliffs.cave(eye.0) else {
+            return (0.0, -1.0e9);
+        };
+        let flood = if self.flood_now > 0.15 {
+            cave.base + cave.foot() + self.flood_now
+        } else {
+            -1.0e9
+        };
+        let high = eye.0.length() - self.planet.radius;
+        // (No water without air over it: not in the rock beside a lake.)
+        let over = self
+            .cave_water(cave, eye.0)
+            .filter(|_| cave.air(cave.local(eye.0)).free > 0.0)
+            .map_or(0.0, |level| (level - high).max(0.0));
+        (over as f32, flood as f32)
+    }
+
+    /// How high water stands at a place in a cave, over the sea: a lake's, or
+    /// a flood's.
+    fn cave_water(&self, cave: &tc_worldgen::caves::Cave, pos: DVec3) -> Option<f64> {
+        let flood = (self.flood_now > 0.15).then(|| cave.foot() + self.flood_now);
+        let p = cave.local(pos);
+        let lake = cave
+            .halls
+            .iter()
+            .filter(|h| h.lake > 0.0 && (p - h.at).with_z(0.0).length() < 0.94 * h.half)
+            .find(|h| p.z < h.at.z + h.high && p.z > h.at.z - h.lake - 6.0)
+            .map(|h| h.level);
+        let z = flood.into_iter().chain(lake).reduce(f64::max)?;
+        Some(cave.base + z)
     }
 
     /// Wind at a place, and the nearest storm, in words.
@@ -1093,8 +2562,14 @@ impl PlanetWorld {
                 100.0 * self.planet.gravity / self.heavens.settings.gravity
             );
         }
+        if self.below {
+            return format!(
+                "The world beneath: {:.0}\u{b0} and full of water, by the heat of the rock and the sea that carries it off. No sky; the air hardly stirs",
+                self.warm_below
+            );
+        }
         let up = pos.0.normalize();
-        let storms = self.weather.storms(self.clock);
+        let storms = self.storms();
         let wind = self.weather.wind(up, &storms);
         let east = DVec3::Y.cross(up).normalize_or_zero();
         let north = up.cross(east);
@@ -1115,7 +2590,8 @@ impl PlanetWorld {
             .rem_euclid(360.0);
         let from = NAMES[((bearing + 22.5) / 45.0) as usize % 8];
         let mut note = format!(
-            "Wind of the weather: {:.0} m/s from the {from}",
+            "{}\nWind of the weather: {:.0} m/s from the {from}",
+            self.warmth_note(pos),
             wind.length()
         );
         let nearest = storms
@@ -1133,6 +2609,56 @@ impl PlanetWorld {
                 away / 1000.0,
                 2.0 * s.radius / 1000.0
             );
+        }
+        // The nearest volcano that is fed today, and how near it is to going off.
+        let when = self.years();
+        if let Some((away, m)) = self.planet.volcanoes().and_then(|v| {
+            v.mounts
+                .iter()
+                .filter(|m| m.born < when && when < m.dies)
+                .map(|m| (m.at.angle_between(up) * self.planet.radius, m))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+        }) {
+            note += &format!("\nNearest volcano: {:.0} km away, ", away / 1000.0);
+            note += &match (m.erupting(when), m.next(when)) {
+                (Some(e), _) => format!("erupting, its column {:.0} km high", m.column(&e)),
+                (None, Some(next)) => {
+                    use tc_worldgen::volcano::Unrest;
+                    let signs = m.signs(when);
+                    let state = match signs.unrest {
+                        Unrest::Quiet => "quiet".to_string(),
+                        Unrest::Stirring => {
+                            format!(
+                                "stirring: {:.0} slow quakes a day far down",
+                                signs.deep_quakes
+                            )
+                        }
+                        Unrest::Swelling => {
+                            format!("swelling: the ground has risen {:.2} m", signs.risen)
+                        }
+                        Unrest::Restless | Unrest::Imminent => format!(
+                            "{}: {:.0} small quakes a day, the ground risen {:.2} m, sharp gas",
+                            if signs.unrest == Unrest::Imminent {
+                                "about to erupt"
+                            } else {
+                                "restless"
+                            },
+                            signs.quakes,
+                            signs.risen
+                        ),
+                        Unrest::Dead | Unrest::Erupting => String::new(),
+                    };
+                    format!(
+                        "{state}\n  ({:.0}% full, erupts in {})",
+                        100.0 * m.fill(when),
+                        match next.when - when {
+                            y if y >= 2.0 => format!("{y:.0} years"),
+                            y => format!("{:.0} days", y * 365.25),
+                        }
+                    )
+                }
+                (None, None) => "at rest for good".into(),
+            };
         }
         note
     }
@@ -1152,6 +2678,16 @@ impl PlanetWorld {
             };
             return format!("{ground}{}", if inside { ", inside a crater" } else { "" });
         }
+        if self.below {
+            let high = self.planet.height(up, 4.0).value;
+            return match () {
+                () if high < 0.0 => "Sea of the world beneath",
+                () if high < 4.0 => "Its shore",
+                () if high > tc_worldgen::beneath::ROOF => "A pillar that holds the roof",
+                () => "Floor of the world beneath",
+            }
+            .into();
+        }
         let height = self.height(up, self.finest());
         if height < self.tide(up) {
             let floor = self.sea_floor(up);
@@ -1168,7 +2704,20 @@ impl PlanetWorld {
                 .dot(up)
                 .clamp(0.0, 1.0);
         let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
-        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull());
+        let (_, river, blown) = self.planet.ground_water_and_sand(up, self.finest());
+        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull())
+            .beside_water(river.map_or(-40.0, |w| w.deep as f32));
+        // So is what the wind has made.
+        if let Some(name) = self.planet.sands().and_then(|s| s.name(up, blown)) {
+            return name.into();
+        }
+        // Fresh water is a country of its own.
+        let falls = self.planet.height(up, self.finest()).slope.length() / self.planet.radius;
+        if let Some(name) = river
+            .and_then(|w| tc_worldgen::fresh::name(&w, falls, biome::zone(here.warmth), here.rain))
+        {
+            return name;
+        }
         let steep = (steep * steep * (3.0 - 2.0 * steep)) as f32;
         let liquids = tc_worldgen::ground::liquids(here, (height - self.tide(up)) as f32, steep);
         let name = biome::name(
@@ -1188,10 +2737,25 @@ impl PlanetWorld {
         self.waves.typical_height(self.wind)
     }
 
+    /// Metres of rock over someone in a cave; nought in the open.
+    pub fn under_the_ground(&self, pos: WorldPos) -> f64 {
+        if self.no_sky() {
+            return 0.0;
+        }
+        // (Asked of the world and not of the ground that is loaded: that goes.)
+        let up = pos.0.normalize();
+        (self.planet.height(up, 60.0).value - (pos.0.length() - self.planet.radius)).max(0.0)
+        // (Whoever is that far down is in a cave, whether it stands already or
+        // not: so the ground above is not asked for first and then let go.)
+    }
+
     pub fn draw_list(&self) -> Vec<DrawPatch> {
+        // (Nobody sees the ground from deep under it.)
+        let hidden = self.hides_ground;
         self.plan
             .draw
             .iter()
+            .filter(move |_| !hidden)
             .filter_map(|s| {
                 let slot = *self.slots.get(&s.id)?;
                 // Whole faces have no parent to blend into.
@@ -1207,6 +2771,11 @@ impl PlanetWorld {
                     fade: s.fade as f32,
                 })
             })
+            .chain(self.cliffs.slots().map(|slot| DrawPatch {
+                slot,
+                morph: [1.0e30, 2.0e30],
+                fade: 0.0,
+            }))
             .collect()
     }
 
@@ -1233,21 +2802,158 @@ impl PlanetWorld {
         PatchId::spacing(self.settings.max_level, PATCH_CELLS) * self.planet.radius
     }
 
+    /// The bark nearest to a place within so many metres, of all that stands
+    /// about, bent as the wind bends it now; and whose it is. For whoever
+    /// leans, perches or climbs: see `tc_worldgen::trunks`.
+    pub fn bark_near(&self, at: DVec3, within: f32) -> Option<(Standing, Touch)> {
+        let breeze = self.breeze(at.normalize());
+        let wind = |at: DVec3| match self.airs.at(at) {
+            Some(share) => ((share * breeze.length()).as_vec3(), true),
+            None => (breeze.as_vec3(), false),
+        };
+        let air = trunks::Air {
+            wind: &wind,
+            seconds: self.time.rem_euclid(4096.0) as f32,
+        };
+        self.trunks
+            .values()
+            .filter(|(middle, reach, _)| {
+                middle.distance_squared(at) < (reach + f64::from(within)).powi(2)
+            })
+            .flat_map(|(_, _, all)| all)
+            .chain(self.cliffs.trunks())
+            .filter_map(|t| Some((*t, t.touch(at, within, &air)?)))
+            .min_by(|a, b| a.1.away.total_cmp(&b.1.away))
+    }
+
+    /// Metres of ice on a river that runs so fast at such a height, by the
+    /// air of the season: number for number as `river_ice` in `planet.wgsl`.
+    pub fn river_ice(&self, up: DVec3, height: f64, fast: f64) -> f64 {
+        let climate = biome::climate(up.as_vec3(), height.max(0.0) as f32, self.planet.pull());
+        let air = f64::from(climate.warmth) + self.heavens.season_warmth(up, self.clock);
+        tc_worldgen::frost::on_water(air, fast)
+    }
+
+    /// How much of the sea is ice at a place, over a floor so high: as drawn.
+    pub fn sea_ice(&self, up: DVec3, height: f64) -> f64 {
+        let season = self.heavens.season_warmth(DVec3::Y, self.clock);
+        tc_worldgen::frost::on_sea(up, height, season)
+    }
+
     /// Which way is up at a position, and how high it is above the ground.
     ///
     /// This is the true ground, whatever detail happens to be on screen.
     pub fn place(&self, pos: WorldPos) -> Place {
         let up = pos.0.normalize();
-        let bottom = self.height(up, self.finest());
+        // Among rock with an inside it matters how high one is: the floor is
+        // the one under one's feet, not the top of the roof above.
+        let mut wall = false;
+        let (plain, river) = self.planet.ground_and_water(up, self.finest());
+        let rock = self.cliffs.at(pos.0);
+        let in_rock = rock.is_some();
+        let bottom = match rock {
+            Some(rock) => {
+                let feet = pos.0 - up * EYE_HEIGHT;
+                match rock.floor(feet, STEP, EYE_HEIGHT) {
+                    // Where the hillside falls below the piece, it goes on.
+                    Some(above) => (feet.length() - self.planet.radius + above)
+                        .max(plain.value.min(rock.wall.lowest(self.planet.radius))),
+                    None => {
+                        wall = true;
+                        feet.length() - self.planet.radius
+                    }
+                }
+            }
+            None => plain.value,
+        };
+        // In a cave, and at its mouth, the floor is the cave's.
+        let (bottom, in_cave) = match self.cliffs.cave(pos.0) {
+            Some(cave) if !in_rock => {
+                let feet = pos.0 - up * EYE_HEIGHT;
+                let high = feet.length() - self.planet.radius;
+                match cave.floor(feet, plain.value, STEP, EYE_HEIGHT) {
+                    Some(above) => (high + above, high + above < plain.value - 0.3),
+                    None => {
+                        wall = true;
+                        (high, high < plain.value)
+                    }
+                }
+            }
+            _ => (bottom, false),
+        };
+        // Loose rocks: one stands on them, or they are in the way.
+        let mut bottom = bottom;
+        if !in_cave && !self.no_sky() {
+            let feet = pos.0 - up * EYE_HEIGHT;
+            let high = feet.length() - self.planet.radius;
+            if high < bottom + 12.0 {
+                for rock in self.planet.rocks_near(up, 16.0) {
+                    match rock.floor(feet, STEP, EYE_HEIGHT) {
+                        Some(over) => bottom = bottom.max(high + over),
+                        None => wall = true,
+                    }
+                }
+            }
+        }
+        let mut push = DVec3::ZERO;
+        // Bark, and the flesh of great fungi: as they are drawn, bent as the
+        // wind bends them. Felt from the knee up: one steps over roots.
+        if self.moon.is_none() && pos.0.length() - self.planet.radius < bottom + 60.0 {
+            let feet = pos.0 - up * EYE_HEIGHT;
+            const ROUND: f64 = 0.24;
+            for high in [0.45, 1.0, EYE_HEIGHT] {
+                if let Some((_, bark)) = self.bark_near(feet + up * high, ROUND as f32) {
+                    let by = (ROUND - f64::from(bark.away)).min(0.5);
+                    if by > push.length() {
+                        push = bark.faces.as_dvec3() * by;
+                    }
+                }
+            }
+        }
         let mut ground = bottom;
         let tide = self.tide(up);
-        if ground < tide {
+        // (No water runs through a piece of rock with an inside.)
+        let river = match river {
+            Some(w) if !in_rock && !in_cave => {
+                // Ice that bears one is ground.
+                let ice = self.river_ice(up, bottom, w.runs.length());
+                if ice > tc_worldgen::frost::BEARS && w.deep > 0.0 {
+                    bottom += w.deep;
+                }
+                bottom
+                    + if ice > tc_worldgen::frost::BEARS {
+                        0.0
+                    } else {
+                        w.deep
+                    }
+            }
+            _ => f64::MIN,
+        };
+        ground = ground.max(bottom);
+        // Lakes under the ground, and floods.
+        let pool = in_cave
+            .then(|| self.cliffs.cave(pos.0))
+            .flatten()
+            .and_then(|cave| self.cave_water(cave, pos.0))
+            .filter(|level| *level > bottom);
+        if let Some(level) = pool {
+            ground = level;
+        }
+        let in_river = river > bottom && river > tide;
+        if in_river {
+            ground = river;
+        } else if ground < tide && !in_cave {
             // Counted from the waves; far from them, their exact height is of no use.
             let sea = up * self.planet.radius;
             let near = (pos.0.length() - self.planet.radius).abs() < 200.0;
+            // Ice that bears one is ground, and lets no wave through.
+            let ice = self.sea_ice(up, ground - tide);
+            if ice > 0.5 {
+                bottom = tide;
+            }
             ground = tide
-                + if near {
-                    self.waves.height(sea, self.time, self.wind, tide - ground)
+                + if near && ice <= 0.5 {
+                    (1.0 - ice) * self.waves.height(sea, self.time, self.wind, tide - ground)
                 } else {
                     0.0
                 };
@@ -1258,9 +2964,40 @@ impl PlanetWorld {
         Place {
             up,
             height: pos.0.length() - self.planet.radius - ground,
-            floor: above - depth,
+            // One wades in a river, and swims where it is deep; to dive in
+            // one there is no view of its inside yet.
+            floor: if in_river {
+                (above - depth).max(0.35)
+            } else {
+                above - depth
+            },
             depth,
+            wall,
+            push,
         }
+    }
+
+    /// How far someone is under the spell of the deep: from 0 to 1.
+    pub fn wonder(&self, pos: WorldPos) -> f64 {
+        if self.below {
+            return 1.0;
+        }
+        self.cliffs
+            .cave(pos.0)
+            .filter(|_| self.darkness(pos) > 0.0)
+            .map_or(0.0, |cave| cave.wonder(cave.local(pos.0)))
+    }
+
+    /// How dark it is around someone: 1 deep in a cave, 0 under the sky.
+    pub fn darkness(&self, pos: WorldPos) -> f64 {
+        if self.below {
+            return 1.0;
+        }
+        let Some(cave) = self.cliffs.cave(pos.0) else {
+            return 0.0;
+        };
+        let up = pos.0.normalize();
+        cave.dark(pos.0, self.height(up, self.finest()))
     }
 
     /// Where to look from. The same as `pos`, except while only coarse ground
@@ -1268,6 +3005,8 @@ impl PlanetWorld {
     pub fn eye(&self, pos: WorldPos) -> WorldPos {
         let up = pos.0.normalize();
         match self.spacing_below(pos) {
+            // (Under a roof there is no ground to come out of.)
+            _ if self.darkness(pos) > 0.0 => pos,
             Some(shown) if shown > self.finest() * 1.5 => {
                 let mut ground = self.height(up, shown);
                 if self.place(pos).height >= 0.0 {
@@ -1283,7 +3022,18 @@ impl PlanetWorld {
     /// For choosing how fine the ground must be: under water one is as near
     /// to the floor as one would be to land, though the patches count from
     /// the surface.
+    ///
+    /// And whoever goes down into a deep cave leaves the world above: the
+    /// further down, the less of it is asked for, as if one rose from it. The
+    /// owner: the caves "start to act as a loading screen for that world,
+    /// while loading out the world above". On the way up it comes back by the
+    /// same measure, before one is there.
     fn over_the_floor(&self, pos: WorldPos) -> WorldPos {
+        let under = self.under_the_ground(pos);
+        if under > LEAVES {
+            let share = ((under - LEAVES) / 300.0).min(1.0);
+            return pos.offset(pos.0.normalize() * (under + 60_000.0 * share * share));
+        }
         let here = self.place(pos);
         if here.height >= 0.0 {
             return pos;
@@ -1295,7 +3045,8 @@ impl PlanetWorld {
     /// The world under the sea, if a camera is in it.
     fn under(&self, camera: WorldPos) -> Option<UnderView> {
         let here = self.place(camera);
-        if here.depth <= 0.0 || here.height >= 0.0 {
+        // (Under the water of a cave there is no sea.)
+        if here.depth <= 0.0 || here.height >= 0.0 || self.darkness(camera) > 0.5 {
             return None;
         }
         let mut kept = self.swimming.borrow_mut();
@@ -1416,7 +3167,8 @@ impl PlanetWorld {
 
     /// Ground above sea level in a direction from the centre, in full detail.
     pub fn true_height(&self, direction: DVec3) -> f64 {
-        self.height(direction, self.finest()).max(0.0)
+        let (ground, river) = self.planet.ground_and_water(direction, self.finest());
+        (ground.value + river.map_or(0.0, |w| w.deep.max(0.0))).max(0.0)
     }
 
     /// A place on a beach in daylight, and the direction of the sea in degrees.
@@ -1630,5 +3382,47 @@ impl PlanetWorld {
             }
         }
         (best.1, best.2)
+    }
+}
+
+/// Starts the thread that steps the lava of a world's eruptions up to the
+/// world's time, and gives what keeps it going: it ends when that is let
+/// go.
+fn run_lava(planet: &Planet) -> std::sync::Arc<()> {
+    let held = std::sync::Arc::new(());
+    let seen = std::sync::Arc::downgrade(&held);
+    let planet = planet.clone();
+    let _ = std::thread::Builder::new()
+        .name("lava".into())
+        .spawn(move || {
+            while seen.strong_count() > 0 {
+                if planet.live().advance(&planet, 200) == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+            }
+        });
+    held
+}
+
+#[cfg(test)]
+mod tests {
+    /// Whoever climbs a tree holds on to where `trunks::sway` says the bark
+    /// is; the card draws it where `sway` in the drawing code does. When one
+    /// is changed, so must the other be: this tells of it.
+    #[test]
+    fn both_sways_are_the_same() {
+        let drawn = include_str!("../../render/src/planet.wgsl");
+        let from = drawn.find("fn sway(").expect("the drawing code sways");
+        let drawn = &drawn[from..from + drawn[from..].find("\n}").unwrap()];
+        let felt = include_str!("../../worldgen/src/trunks.rs");
+        let from = felt.find("pub fn sway(").expect("bark sways");
+        let felt = &felt[from..from + felt[from..].find("\n}").unwrap()];
+        for number in [
+            "391.0", "1103.0", "1630.0", "2609.0", "0.35", "0.15", "0.37", "97.0", "0.025", "0.40",
+            "5.3", "1.2", "20.0", "18.0",
+        ] {
+            assert!(drawn.contains(number), "{number} is no longer drawn");
+            assert!(felt.contains(number), "{number} is not felt");
+        }
     }
 }

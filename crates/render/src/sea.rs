@@ -94,6 +94,9 @@ struct SeaView {
 /// A patch as the sea needs it.
 pub(crate) struct SeaPatch<'a> {
     pub vertices: &'a wgpu::Buffer,
+    pub triangles: &'a wgpu::Buffer,
+    /// How many corners they have.
+    pub corners: u32,
     pub life: Option<&'a Life>,
     /// Its centre from the eye.
     pub center: Vec3,
@@ -133,7 +136,7 @@ fn exchange(text: &str, from: &str, to: &str) -> String {
 }
 
 /// `planet.wgsl` as it paints the sea floor.
-fn shader_text(ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
+fn shader_text(way: Way, ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
     let mut text = include_str!("planet.wgsl").to_string();
     for (from, to) in [
         // The warmth is the water's own, from the sea's table and not from
@@ -167,7 +170,7 @@ fn shader_text(ground: &GroundText, [coldest, warmest]: [f32; 2]) -> String {
         degrees.as_str(),
         ground.tables.as_str(),
         include_str!("tables.wgsl"),
-        &Way::usual().shader(&text, ground),
+        &way.shader(&text, ground),
         include_str!("gravity.wgsl"),
         include_str!("air.wgsl"),
         include_str!("clouds.wgsl"),
@@ -436,17 +439,18 @@ impl Sea {
             ],
             immediate_size: 0,
         });
+        let way = Way::usual_on(gpu.info.backend);
         // Safety: every loop of these shaders counts up to a fixed end.
         let module = unsafe {
             device.create_shader_module_trusted(
                 wgpu::ShaderModuleDescriptor {
                     label: Some("sea"),
                     source: wgpu::ShaderSource::Wgsl(
-                        shader_text(&shapes.ground, shapes.warmth.3).into(),
+                        shader_text(way, &shapes.ground, shapes.warmth.3).into(),
                     ),
                 },
                 wgpu::ShaderRuntimeChecks {
-                    force_loop_bounding: Way::usual().guarded,
+                    force_loop_bounding: way.guarded,
                     ..Default::default()
                 },
             )
@@ -542,8 +546,6 @@ impl Sea {
         pass: &mut wgpu::RenderPass,
         patches: &[SeaPatch],
         offsets: &wgpu::Buffer,
-        indices: &wgpu::Buffer,
-        index_count: u32,
     ) {
         self.drawn = 0;
         self.calls = 0;
@@ -551,11 +553,11 @@ impl Sea {
         if !patches.is_empty() {
             for pipe in [&self.floor, &self.ceiling] {
                 pass.set_pipeline(pipe);
-                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint16);
                 pass.set_vertex_buffer(1, offsets.slice(..));
                 for (i, p) in (0u32..).zip(patches) {
+                    pass.set_index_buffer(p.triangles.slice(..), wgpu::IndexFormat::Uint16);
                     pass.set_vertex_buffer(0, p.vertices.slice(..));
-                    pass.draw_indexed(0..index_count, 0, i..i + 1);
+                    pass.draw_indexed(0..p.corners, 0, i..i + 1);
                 }
             }
         }
@@ -598,7 +600,7 @@ mod tests {
             amounts: String::new(),
             seats: String::new(),
         };
-        let text = shader_text(&ground, [-2.0, 32.0]);
+        let text = shader_text(Way::usual_on(wgpu::Backend::Vulkan), &ground, [-2.0, 32.0]);
         assert!(text.contains("let soil = silt(height, warmth);"));
         assert!(!text.contains("let soil = earth(warmth, rain);"));
     }

@@ -13,6 +13,7 @@
 
 use crate::cube::{Edge, Face, PatchId};
 use crate::terrain::Planet;
+use crate::weather::{Settings, Weather};
 use glam::DVec3;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -38,6 +39,21 @@ pub struct Drainage {
     /// Rain that fell on land, and rain that reached the sea, in the same measure.
     pub fallen: f64,
     pub arrived: f64,
+}
+
+/// How much of the rain that a place would have it gets, by what the wind
+/// passed on its way there: `before` is how high the ground stands upwind,
+/// the nearest first, and `strong`, from 0 to 1, how steadily it blows.
+///
+/// Air that is driven up a slope cools and rains out; each 1,200 m of climb
+/// doubles the rain. Behind a range 1,500 m higher a third is left. Both are
+/// stand-ins of the right size, not measured for this world.
+pub fn windward(height: f32, before: &[f32], strong: f32) -> f32 {
+    let climbs = (height - before.first().copied().unwrap_or(height)).max(0.0);
+    let range = before.iter().copied().fold(0.0, f32::max);
+    let shadow = (-(range - height).max(0.0) / 1400.0).exp();
+    let all = (1.0 + climbs / 1200.0).min(2.5) * shadow;
+    1.0 + (all - 1.0) * strong
 }
 
 impl Drainage {
@@ -72,7 +88,7 @@ impl Drainage {
                 scope.spawn(move || {
                     for (k, cell) in cells.iter_mut().enumerate() {
                         let d = middle(part * share + k);
-                        let height = planet.height(d, spacing).value as f32;
+                        let height = planet.unwatered(d, spacing).value as f32;
                         *cell = (
                             height,
                             crate::biome::climate(d.as_vec3(), height, planet.pull()).rain,
@@ -82,6 +98,32 @@ impl Drainage {
             }
         });
         let height: Vec<f32> = ground.iter().map(|g| g.0).collect();
+
+        // The wind carries the rain in: where it climbs a range it lets it
+        // fall, and behind the range it has little left. (The belts of a
+        // world that turns in a day as Earth's; a planet does not know its
+        // own day yet. What grows does not know of this rain either: that
+        // moves the biomes, and is a step of its own.)
+        let weather = Weather::new(Settings {
+            seed: planet.seed,
+            day: 86_400.0,
+            radius: planet.radius,
+        });
+        for cell in 0..count {
+            if height[cell] < 0.0 {
+                continue;
+            }
+            let here = middle(cell);
+            let wind = weather.belt_wind(here);
+            let strong = (wind.length() / crate::weather::BELT_WIND).min(1.0);
+            let from = -wind.normalize_or_zero();
+            let upwind = |far: f64| {
+                let there = (here + from * (far / planet.radius)).normalize();
+                height[cell_of(PatchId::containing(there, level)) as usize].max(0.0)
+            };
+            let before = [60.0e3, 110.0e3, 180.0e3, 280.0e3, 400.0e3].map(upwind);
+            ground[cell].1 *= windward(height[cell], &before, strong as f32);
+        }
 
         // The eight cells around each. Across an edge of the cube the four
         // that share a side are found by the cube's own rule; the four at
@@ -277,6 +319,16 @@ mod tests {
         // Water gathers: some cell carries the rain of thousands.
         let greatest = d.flow.iter().fold(0.0f32, |a, b| a.max(*b));
         assert!(f64::from(greatest) > d.fallen / 200.0, "{greatest}");
+    }
+
+    #[test]
+    fn rain_falls_before_a_range_and_not_behind_it() {
+        let level = windward(300.0, &[300.0, 300.0], 1.0);
+        let front = windward(1500.0, &[300.0, 100.0], 1.0);
+        let behind = windward(300.0, &[900.0, 2500.0, 200.0], 1.0);
+        assert!((level - 1.0).abs() < 1.0e-6);
+        assert!(front > 1.8 && behind < 0.3, "{front} {behind}");
+        assert_eq!(windward(300.0, &[900.0, 2500.0], 0.0), 1.0, "no wind");
     }
 
     #[test]

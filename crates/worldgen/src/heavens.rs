@@ -458,6 +458,24 @@ impl Heavens {
         (self.settings.sun_radius / self.settings.sun_distance).atan()
     }
 
+    /// Where the sun stands from the planet's centre, as `at` tells it, for
+    /// those who need nothing else.
+    pub fn sun_at(&self, clock: f64) -> DVec3 {
+        let turn = self.turn_at_start + TAU * clock / self.settings.day;
+        turn_y(self.sun_among_stars(clock), -turn)
+    }
+
+    /// Seconds from noon to noon: a little longer than one turn, as the
+    /// planet goes on round its sun meanwhile.
+    pub fn day(&self) -> f64 {
+        1.0 / (1.0 / self.settings.day - 1.0 / self.settings.year)
+    }
+
+    /// Seconds that it takes to go round its sun.
+    pub fn year(&self) -> f64 {
+        self.settings.year
+    }
+
     /// The sky `clock` seconds after the start.
     pub fn at(&self, clock: f64) -> Sky {
         let turn = self.turn_at_start + TAU * clock / self.settings.day;
@@ -694,10 +712,10 @@ impl Heavens {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn like_ours() -> Settings {
+    pub(crate) fn like_ours() -> Settings {
         Settings {
             seed: 1,
             day: 86_164.1,

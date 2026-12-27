@@ -70,6 +70,32 @@ pub fn gradient(p: DVec3, seed: u64) -> Field {
     }
 }
 
+/// The value of [`gradient`] alone, to the last bit, in half the time: for
+/// whoever does not ask which way it slopes.
+pub fn value(p: DVec3, seed: u64) -> f64 {
+    let cell = DVec3::new(p.x.floor(), p.y.floor(), p.z.floor());
+    let f = p - cell;
+    let base = seed::lattice(seed, cell.x as i64, cell.y as i64, cell.z as i64);
+    let g = |corner: usize| {
+        GRADIENTS[(seed::mix(base.wrapping_add(seed::CORNERS[corner])) >> 60) as usize]
+    };
+    let fade = |t: f64| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    let u = DVec3::new(fade(f.x), fade(f.y), fade(f.z));
+    // One edge along x: its two corners differ in x alone.
+    let edge = |low: usize, y: f64, z: f64| {
+        let (a, b) = (g(low), g(low + 1));
+        let a = a.x * f.x + a.y * y + a.z * z;
+        let b = b.x * (f.x - 1.0) + b.y * y + b.z * z;
+        a + (b - a) * u.x
+    };
+    let side = |low: usize, z: f64| {
+        let (a, b) = (edge(low, f.y, z), edge(low + 2, f.y - 1.0, z));
+        a + (b - a) * u.y
+    };
+    let (a, b) = (side(0, f.z), side(4, f.z - 1.0));
+    a + (b - a) * u.z
+}
+
 /// Several layers of noise, each finer and weaker than the last.
 #[derive(Clone, Copy, Debug)]
 pub struct Layers {
@@ -121,10 +147,52 @@ impl Layers {
         total
     }
 
+    /// `sum`, and beside it what it would be for points `broad` radii apart:
+    /// the lie of the land without its small unevenness. Worked out
+    /// together, since they share their coarse layers. The broad one first;
+    /// it has a shape of its own, so that its slope need never jump.
+    pub fn sums(
+        &self,
+        world_seed: u64,
+        p: DVec3,
+        spacing: f64,
+        broad: f64,
+        shape: impl Fn(Field) -> Field,
+        wide_shape: impl Fn(Field) -> Field,
+    ) -> (Field, Field) {
+        let (mut wide, mut total) = (Field::default(), Field::default());
+        let mut strength = 1.0;
+        for layer in 0..self.count {
+            let Some((n, keep)) = self.layer(world_seed, p, spacing, layer) else {
+                break;
+            };
+            total = total + shape(n) * (strength * keep);
+            let kept = self.keeps(spacing.max(broad), layer);
+            if kept > 0.0 {
+                wide = wide + wide_shape(n) * (strength * kept);
+            }
+            strength *= self.gain;
+        }
+        (wide, total)
+    }
+
+    /// How much of a layer is kept for points `spacing` radii apart.
+    fn keeps(&self, spacing: f64, layer: u32) -> f64 {
+        visible(1.0 / (self.frequency * f64::from(1u32 << layer) * spacing))
+    }
+
     /// Sharp crests that are rough near the top and smooth in the valleys:
-    /// fine layers only grow where the coarser ones stand high.
-    pub fn crests(&self, world_seed: u64, p: DVec3, spacing: f64) -> Field {
+    /// fine layers only grow where the coarser ones stand high. As with
+    /// `sums`: the crests for points `broad` radii apart, then for `spacing`.
+    pub fn crests(&self, world_seed: u64, p: DVec3, spacing: f64, broad: f64) -> (Field, Field) {
         let mut total = Field::default();
+        // The broad view runs beside it, and is closed with averages at the
+        // first layer that it no longer keeps.
+        // Its crests are rounded, so that its slope never jumps.
+        let mut wide = Field::default();
+        let mut wide_open = true;
+        let mut wide_ground = Field::constant(1.0);
+        let broad = spacing.max(broad);
         let mut strength = 1.0;
         let mut ground = Field::constant(1.0);
         for layer in 0..self.count {
@@ -132,20 +200,46 @@ impl Layers {
                 // Layers too fine to show are still there. Seen from far they
                 // add their average height: without it, mountains would sink
                 // as the view draws back, and lose their snow.
-                for _ in layer..self.count {
-                    total = total + ground * (strength * MEAN_CREST);
-                    // On average, finer crests find this much ground to stand on.
-                    ground = Field::constant(0.64);
-                    strength *= self.gain;
+                total = total + self.unseen(layer, ground, strength);
+                if wide_open {
+                    wide = wide + self.unseen(layer, wide_ground, strength);
                 }
                 break;
             };
             let crest = n.ridge(1.6) * ground;
+            if wide_open {
+                let kept = self.keeps(broad, layer);
+                if kept <= 0.0 {
+                    wide = wide + self.unseen(layer, wide_ground, strength);
+                    wide_open = false;
+                } else {
+                    let round = n.round_ridge(1.6) * wide_ground;
+                    wide = wide
+                        + round * (strength * kept)
+                        + wide_ground * (strength * (1.0 - kept) * MEAN_CREST);
+                    // As `ground` below, without the corner where it levels off.
+                    let found = round * 1.9 + 0.08;
+                    wide_ground = found * (found * (-1.0 / 3.96) + 1.0);
+                }
+            }
             // A layer that is fading leaves its average behind.
             total =
                 total + crest * (strength * keep) + ground * (strength * (1.0 - keep) * MEAN_CREST);
             // Measured before fading, so that every level of detail agrees on it.
             ground = (crest * 1.9 + 0.08).at_most(1.0);
+            strength *= self.gain;
+        }
+        (wide, total)
+    }
+
+    /// The average height of all crests from a layer on, standing on `ground`.
+    fn unseen(&self, from: u32, ground: Field, mut strength: f64) -> Field {
+        let mut total = Field::default();
+        let mut ground = ground;
+        for _ in from..self.count {
+            total = total + ground * (strength * MEAN_CREST);
+            // On average, finer crests find this much ground to stand on.
+            ground = Field::constant(0.64);
             strength *= self.gain;
         }
         total
@@ -166,6 +260,37 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "measures"]
+    fn how_long_noise_takes() {
+        let time = |what: &str, of: &dyn Fn(DVec3, u64) -> f64| {
+            let began = std::time::Instant::now();
+            let mut sum = 0.0;
+            for k in 0..20_000_000u64 {
+                let t = k as f64;
+                sum += of(DVec3::new(t * 0.137, t * -0.071, t * 0.0193), k & 7);
+            }
+            let each = began.elapsed().as_secs_f64() / 2.0e7 * 1.0e9;
+            println!("{what}: {each:.1} ns ({sum:.3})");
+        };
+        for _ in 0..2 {
+            time("value and slope", &|p, s| {
+                let f = gradient(p, s);
+                f.value + f.slope.x + f.slope.y + f.slope.z
+            });
+            time("value alone", &value);
+        }
+    }
+
+    #[test]
+    fn the_value_alone_is_the_same_to_the_last_bit() {
+        for k in 0..20_000u64 {
+            let r = |salt| crate::seed::mix(k * 7 + salt) as f64 / u64::MAX as f64 - 0.5;
+            let p = DVec3::new(r(1), r(2), r(3)) * 900.0;
+            assert_eq!(value(p, k), gradient(p, k).value);
+        }
+    }
+
+    #[test]
     fn far_views_keep_the_average_height_of_crests() {
         let layers = Layers {
             subsystem: crate::seed::Subsystem::Mountains,
@@ -180,9 +305,12 @@ mod tests {
             let (s, c) = (f64::from(i) * 2.399_963_229_728_653).sin_cos();
             let r = (1.0 - y * y).sqrt();
             let p = DVec3::new(r * c, y, r * s);
-            near += layers.crests(7, p, 1.0e-6).value;
-            far += layers.crests(7, p, 1.0).value;
-            first += Layers { count: 1, ..layers }.crests(7, p, 1.0e-6).value;
+            near += layers.crests(7, p, 1.0e-6, 0.0).1.value;
+            far += layers.crests(7, p, 1.0, 0.0).1.value;
+            first += Layers { count: 1, ..layers }
+                .crests(7, p, 1.0e-6, 0.0)
+                .1
+                .value;
         }
         let (near, far, first) = (
             near / f64::from(n),
@@ -226,6 +354,34 @@ mod tests {
                     (gradient(p + axis * e, 3).value - gradient(p - axis * e, 3).value) / (2.0 * e);
                 assert!((n.slope.dot(axis) - measured).abs() < 1e-6, "{p}");
             }
+        }
+    }
+
+    /// The two told together are the two told apart.
+    #[test]
+    fn the_broad_lie_beside_the_ground() {
+        let layers = Layers {
+            subsystem: Subsystem::Ranges,
+            frequency: 160.0,
+            count: 15,
+            gain: 0.49,
+        };
+        let (fine, broad) = (1.0e-7, 2.0e-5);
+        for i in 0..200 {
+            let p = DVec3::new(0.3 + f64::from(i) * 0.00317, 0.5, 0.7).normalize();
+            let same = |a: Field, b: Field| {
+                assert!((a.value - b.value).abs() < 1.0e-9, "{a:?} {b:?}");
+                assert!((a.slope - b.slope).length() < 1.0e-6 * (1.0 + b.slope.length()));
+            };
+            let (wide, near) = layers.crests(7, p, fine, broad);
+            // The broad one is the same whoever asks, however finely.
+            same(wide, layers.crests(7, p, broad, broad).0);
+            same(near, layers.crests(7, p, fine, 0.0).1);
+            assert!((wide.value - near.value).abs() < 0.35, "{wide:?} {near:?}");
+            let shape = |n: Field| n.ridge(1.7);
+            let (wide, near) = layers.sums(7, p, fine, broad, shape, shape);
+            same(wide, layers.sum(7, p, broad, shape));
+            same(near, layers.sum(7, p, fine, shape));
         }
     }
 }

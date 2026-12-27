@@ -34,19 +34,30 @@ const fn way(own_tables: bool, written_out: bool, guarded: bool) -> Way {
     }
 }
 
-pub const WAYS: [(&str, Way); 6] = [
-    ("Own tables, loops, guarded", way(true, false, true)),
+/// (There were two more, with a guard on every loop. Nothing used them but
+/// the benchmark, and the compiler of Direct3D 12 took hours over them as
+/// often as the ground's shader grew: CHANGELOG, 26 December 2026.)
+pub const WAYS: [(&str, Way); 4] = [
     ("Own tables, loops", way(true, false, false)),
-    ("Tables in memory, loops, guarded", way(false, false, true)),
     ("Tables in memory, loops", way(false, false, false)),
     ("Own tables, written out", way(true, true, false)),
     ("Tables in memory, written out", way(false, true, false)),
 ];
 
 impl Way {
-    /// How the program draws.
-    pub const fn usual() -> Self {
-        WAYS[0].1
+    /// How the program draws on a given graphics system: the fastest way
+    /// that the benchmark has found there. None is guarded, since every loop
+    /// of these shaders counts up to a fixed end.
+    ///
+    /// Measured on a Radeon RX 9060 XT (CHANGELOG, 25 December 2026): on
+    /// Direct3D 12 the written-out sums draw the ground in 6.7 ms where the
+    /// guarded loops take 15.5; on Vulkan the loops without a guard take 6.3
+    /// against 7.5. One card only: to be measured on others.
+    pub const fn usual_on(system: wgpu::Backend) -> Self {
+        match system {
+            wgpu::Backend::Dx12 => way(true, true, false),
+            _ => way(true, false, false),
+        }
     }
 
     /// `planet.wgsl` in this way of drawing.

@@ -47,7 +47,7 @@ const SKULL: usize = 16;
 impl Beast {
     /// The cliff squatter, in metres, its belly on the rock, its head
     /// towards x.
-    pub fn cliff_squatter(crunched: bool) -> Self {
+    pub(super) fn cliff_squatter(crunched: bool) -> Self {
         let mut b = Self {
             crunched,
             ..Self::default()
@@ -92,10 +92,10 @@ impl Beast {
                 (at(0.608, 0.226, 0.004), 0.008),
                 (at(0.590, 0.229, 0.168), 0.010),
                 (at(0.558, 0.234, 0.227), 0.011),
-                (at(0.510, 0.234, 0.264), 0.011),
-                (at(0.452, 0.226, 0.287), 0.011),
-                (at(0.392, 0.204, 0.296), 0.011),
-                (at(0.330, 0.162, 0.292), 0.004),
+                (at(0.510, 0.234, 0.257), 0.011),
+                (at(0.452, 0.226, 0.277), 0.011),
+                (at(0.396, 0.206, 0.281), 0.011),
+                (at(0.352, 0.176, 0.276), 0.004),
             ]);
             // The eye stands out over the skull, copper, under a brow that
             // scowls: lowest towards the snout.

@@ -212,7 +212,7 @@ impl Beast {
 
     /// The upright monitor, in metres, standing on the ground, its head
     /// towards x.
-    pub fn upright_monitor(crunched: bool) -> Self {
+    pub(super) fn upright_monitor(crunched: bool) -> Self {
         let mut b = Self {
             crunched,
             ..Self::default()

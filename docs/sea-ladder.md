@@ -528,12 +528,12 @@ skin, few large faces.
 |---|---|---|---|---|---|
 | Cliff squatter | day gecko, tokay gecko, toad | `squatter.rs` | 1.6 m long | 256 | 2,540 |
 | Rollback, walking and rolled up | three-banded armadillo, trilobite | `rollback.rs` | 1.5 m long | 256 | 2,856 and 1,638 |
-| Condor | jackdaw, Pesquet's parrot | `condor.rs` | 1.25 m tall | 256 | 2,525 |
+| Condor (the roc now, section 19) | jackdaw, Pesquet's parrot | `roc.rs` | 1.25 m tall | 256 | 2,525 |
 | Bog horse | feathered cob, spotted salamander | `bog.rs` | 1.6 m at the withers | 512 | 3,226 |
 | Silverleap | red-necked wallaby, gorilla | `silverleap.rs` | 1.9 m to the crown | 512 | 2,506 |
 
 Each is drawn with `--example beast -- out.ppm NAME`, NAME being
-`squatter`, `rollback`, `rolled`, `condor`, `bog` or `silverleap`.
+`squatter`, `rollback`, `rolled`, `roc`, `aloft`, `bog` or `silverleap`.
 
 **What is shared** (`parts.rs`): warts, ragged strips of hair, long
 feathers, sheets from a function, two kinds of eye (one with lids, one flat
@@ -574,3 +574,83 @@ gets its body from `trunk(spine)` and `bone(part, places)`.
 body is tested, but no walker in the game asks it anything. Hair, feathers
 and spines are not solid. The rolled rollback is one ball, without its
 spines.
+
+## 19. One gate, a second pass, and the roc
+
+**One gate** (`kinds.rs`). Every beast is asked for by its `Kind` and grown for
+the pull of its world: where less pulls it is larger and its limbs thinner.
+Nobody can make one that does not heed gravity. The laws monitor has a row for
+the beasts; three things are owed there (wind, warmth, water), and its limit
+went from 8 to 11 for them.
+
+**Second painted pass**, on the owner's word that some "still dont belong
+alongside others"; the squatter and the monitors were the measure and keep
+their paint. The bog horse was "too goofy": low hanging head, sagging mouth,
+small sunken eyes, ribs, a wet rag of a mane. The rollback is closed behind and
+grown over with lichen; the silverleap is mangy and duller.
+
+**The condor became the roc**: "make it so that big bird can fly. make it more
+like a Roc. A rare beast", "copy quetzalcoatlus forelimb launching". It walks
+on its folded wings, throws itself into the air with them, and soars. Whether
+it can is reckoned: [research/great-flyers.md](research/great-flyers.md).
+
+- `roc/motion.rs` says where every joint is at a `Moment`: standing, at any
+  point of the launch, at any point of a wingbeat. `roc.rs` lays body and
+  feathers along those joints. The faces are the same ones throughout, so one
+  skin serves and it can be moved in the game.
+- **In balance**, on the owner's word that "its legs feel wrong. rework it
+  towards a new anatomical equilibrium". The first hind legs were a small
+  bird's, bent double and bearing nothing. Now 56 parts in a hundred of its
+  weight are on the arms and the rest on legs that stand nearly straight; in
+  the air they trail behind it. The test found that the wings lifted in front
+  of its weight; they are swept further back.
+
+- **Its coat.** First washed out, then in patches of its parents' colours
+  ("selectively applied"). Now, as the owner has it: "its puffy scarf of
+  plumage should be white and striking, the rest dark and reddish". The first
+  answer was red all over ("where's the black of the jackdaw"): a trace of red
+  in so dark a colour takes it over. So the black is pure and cold, and the red
+  shows on the belly, beneath the wings and at the roots of the feathers.
+- **A brush for feathers** (`Hide::Quill`): a pale shaft, slanting barbs, slits
+  where they came apart. Large feathers had been painted as matted fur, bald
+  spots and all, which made the blotches.
+
+Pictures of it moving: `beast -- x roc film=DIR for=30`.
+
+### Flight, for everything with wings
+
+The owner: "have the wing flaps be variable in intensity and have a tangible
+effect on elevation. this is an important mechanic which will be used by all
+avians". So flight is a system and not a pose:
+
+| Page | Says |
+|---|---|
+| `flight.rs` | what a body can do in the air: from weight, span, wing, pull and air |
+| `flier.rs` | what happens: a weight on wings, moment by moment, and how hard it chooses to beat |
+| `wings.rs` | what is seen of that: swing, bend, lean, steering, the level head |
+| `roc/motion.rs` | where the roc's own joints are for it, and its launch |
+
+- **Strokes lift.** A stroke throws it up and on while the wing goes down; it
+  falls a little while the wing comes up. Metres a second won by effort
+  0, 0.3, 0.6 and 1: roc -1.2, 0.6, 2.1, 4.1; condor -0.8, 0.8, 2.3, 4.3;
+  jackdaw -0.5, 1.1, 2.6, 4.5. The same rules; nothing is set by kind.
+- **It chooses** at the top of each stroke: all it has when it is slow or far
+  too low, otherwise in spells, one of a few heavy strokes, another of many
+  light ones, with glides between. Hard strokes tire it. In still air the roc
+  beats for a third of the time, over rising air not at all.
+- **A new bird** needs `Flight::of(mass, span, area, pull, air)` or a body, a
+  `Flier`, and a pose from `Wings::of`. It is told what it wants (`Wants`): how
+  high, and how far to lean; and what the air does there.
+- **The launch** is a throw: down on bent arms, a moment's stay, then the push,
+  and it leaves the ground at the speed its muscle comes to. From there it
+  only flies as a thrown thing does, until the first stroke, near the top,
+  catches it. It then hangs some six metres up for four seconds while it wins
+  speed.
+
+**Weak points.** Nothing of this is in the game yet. The feet of the roc do not
+walk. The hands hold still in a launch while the ground under them would give.
+The solid body on the wing is made as the standing one is, but only the
+standing one is tested for people running into it. A lean does not yet cost
+lift, and turns no circle of itself. The launch is drawn for Earth's pull: on
+other worlds its throw is a little off. Nobody has told a flier yet where the
+air rises; the winds and warm grounds of the world know.

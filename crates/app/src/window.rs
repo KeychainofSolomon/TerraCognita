@@ -118,7 +118,10 @@ impl App {
                 note("reopen");
                 self.state = None;
                 match State::new(event_loop, &self.config, self.backend, &self.mode) {
-                    Ok(s) => self.state = Some(s),
+                    Ok(mut s) => {
+                        s.shelf = crate::ledger::Shelf::new(&self.data);
+                        self.state = Some(s);
+                    }
                     Err(e) => self.stop(event_loop, Some(e)),
                 }
             }
@@ -149,7 +152,10 @@ impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.state.is_none() {
             match State::new(event_loop, &self.config, self.backend, &self.mode) {
-                Ok(s) => self.state = Some(s),
+                Ok(mut s) => {
+                    s.shelf = crate::ledger::Shelf::new(&self.data);
+                    self.state = Some(s);
+                }
                 Err(e) => self.stop(event_loop, Some(e)),
             }
         }
@@ -260,6 +266,8 @@ impl ApplicationHandler for App {
                     state.window.set_title("TerraCognita");
                     state.last_frame = Instant::now();
                     state.benchmark_report = Some(text);
+                    state.shelf.read_again();
+                    state.shelf.open = true;
                 }
                 (Err(e), _) => self.stop(event_loop, Some(e)),
                 _ => {}
@@ -289,6 +297,10 @@ struct BenchmarkProgress {
     now: Option<usize>,
     restarts: u32,
     at_sea: bool,
+    /// Round an eruption: where its vent is, and since when it is waited
+    /// for to be ready.
+    at_fire: Option<glam::DVec3>,
+    fire_asked: Option<Instant>,
     /// Frames in a row in which nothing in view was missing or late.
     ready: u32,
 }
@@ -303,6 +315,8 @@ impl BenchmarkProgress {
             now: None,
             restarts,
             at_sea: false,
+            at_fire: None,
+            fire_asked: None,
             ready: 0,
         }
     }
@@ -323,6 +337,10 @@ struct State {
     planet: PlanetWorld,
     /// The planet, while we are on a moon.
     away: Option<crate::away::Away>,
+    /// The way into the world beneath.
+    downward: crate::downward::Downward,
+    ears: crate::planet::ears::Ears,
+    speaker: crate::speaker::Speaker,
     terrain: crate::config::Terrain,
     overlay: Overlay,
     panel_input: egui_winit::State,
@@ -336,6 +354,14 @@ struct State {
     lab: crate::lab::Lab,
     /// The same for the sea.
     sea_lab: crate::sea_lab::SeaLab,
+    /// The same for buildings.
+    build_lab: crate::build_lab::BuildLab,
+    rock_lab: crate::rock_lab::RockLab,
+    fungus_lab: crate::fungus_lab::FungusLab,
+    erosion: crate::erosion_monitor::Monitor,
+    laws: crate::laws_monitor::LawsMonitor,
+    congruence: crate::congruence_monitor::CongruenceMonitor,
+    caves: crate::cave_monitor::CaveMonitor,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -343,9 +369,11 @@ struct State {
     last_frame: Instant,
     frame_times: History,
     gpu_times: History,
+    ease: crate::ease::Ease,
     memory: (Instant, Option<u64>, Option<u64>),
     benchmark: Option<BenchmarkProgress>,
     benchmark_report: Option<String>,
+    shelf: crate::ledger::Shelf,
 }
 
 impl State {
@@ -356,6 +384,8 @@ impl State {
         mode: &Mode,
     ) -> Result<Self, String> {
         let measuring = matches!(mode, Mode::Benchmark(_));
+        // (The report tells which part of the ground takes how long.)
+        tc_worldgen::stopwatch::run(measuring);
         let mut attributes = Window::default_attributes().with_title("TerraCognita");
         attributes = if measuring {
             // The same number of pixels on every computer, whatever its display scaling.
@@ -410,6 +440,14 @@ impl State {
         let scene = TestScene::new(config.planet.radius, config.scene.blocks);
         let planet = config.world();
         let settings = streaming_settings(&planet, &config.terrain);
+        // The first time a world is seen its rivers are laid, which may take
+        // half a minute. Say so where it can be read meanwhile.
+        let title = window.title();
+        window.set_title("TerraCognita: making the world (the first time takes longest)");
+        let began = Instant::now();
+        planet.rivers();
+        tracing::info!("rivers ready in {:.1} s", began.elapsed().as_secs_f64());
+        window.set_title(&title);
         let mut planet = PlanetWorld::new(
             &gpu,
             surface_config.format,
@@ -442,12 +480,26 @@ impl State {
             world,
             lab: crate::lab::Lab::under(pull),
             sea_lab: crate::sea_lab::SeaLab::default(),
+            build_lab: Default::default(),
+            rock_lab: Default::default(),
+            fungus_lab: Default::default(),
+            erosion: Default::default(),
+            laws: Default::default(),
+            congruence: Default::default(),
+            caves: Default::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
                 viewpoint: None,
                 run_benchmark: false,
+                benchmark_memory: false,
+                erosion_monitor: false,
+                laws_monitor: false,
+                congruence_monitor: false,
+                cave_monitor: false,
+                ring_watch: false,
                 walking: false,
+                volume: config.sound.volume.clamp(0.0, 1.0),
                 lamp: true,
                 wind: planet.wind,
                 world,
@@ -459,9 +511,17 @@ impl State {
                 first_morning: false,
                 sun_eclipse: false,
                 moon_eclipse: false,
+                fall: false,
+                gate: false,
+                gate_told: false,
                 telescope: false,
                 asked: Default::default(),
                 storm_watch: false,
+                volcano_watch: None,
+                cave_watch: None,
+                downward: None,
+                is_below: false,
+                eruption_watch: None,
                 travel: None,
                 // The soft look is the main one.
                 look: tc_render::RETRO[0].look,
@@ -482,6 +542,9 @@ impl State {
             scene,
             planet,
             away: None,
+            downward: Default::default(),
+            ears: Default::default(),
+            speaker: crate::speaker::Speaker::new(),
             terrain: config.terrain.clone(),
             keys: HashSet::new(),
             input: Input::default(),
@@ -490,8 +553,10 @@ impl State {
             last_frame: now,
             frame_times: History::new(240),
             gpu_times: History::new(120),
+            ease: Default::default(),
             memory: (now, platform::process_memory(), None),
             benchmark_report: None,
+            shelf: Default::default(),
         })
     }
 
@@ -605,6 +670,8 @@ impl State {
             }
             KeyCode::KeyL => self.controls.look = (self.controls.look + 1) % tc_render::LOOKS.len(),
             KeyCode::KeyH => self.controls.skip += 3600.0,
+            KeyCode::KeyM => self.controls.fall = true,
+            KeyCode::KeyB => self.controls.gate = true,
             KeyCode::Digit8 => self.controls.viewpoint = Some(7),
             KeyCode::Digit9 => self.controls.viewpoint = Some(8),
             KeyCode::Digit0 => self.controls.viewpoint = Some(9),
@@ -673,14 +740,26 @@ impl State {
             let seconds = config.benchmark.seconds;
             let passed = b.started.map_or(0.0, |s| s.elapsed().as_secs_f64()) - WARM_UP_SECONDS;
             let t = (passed / seconds).clamp(0.0, 1.0);
-            self.camera = if b.at_sea {
+            // Round the eruption time runs, and fast: what is measured
+            // there is the lava being stepped and the ground under it
+            // being made anew, not a still picture of it.
+            if b.at_fire.is_some() && b.started.is_some() {
+                let clock = self.planet.clock() + dt.as_secs_f64().min(0.1) * benchmark::FIRE_SPEED;
+                self.planet.set_clock(clock);
+            }
+            self.camera = if let Some(vent) = b.at_fire {
+                benchmark::round_the_fire(&self.planet, vent, passed.max(0.0))
+            } else if b.at_sea {
                 benchmark::over_the_sea(&self.planet, passed)
             } else {
                 benchmark::journey(&self.planet, t, seconds)
             };
-            let cost = benchmark::cost(passed - seconds).filter(|_| !b.at_sea && passed >= seconds);
+            let cost = benchmark::cost(passed - seconds)
+                .filter(|_| !b.at_sea && b.at_fire.is_none() && passed >= seconds);
             b.now = if passed <= 0.0 {
                 None
+            } else if b.at_fire.is_some() {
+                Some(benchmark::FIRE)
             } else if b.at_sea {
                 Some(benchmark::SEA)
             } else if let Some((i, settled)) = cost {
@@ -703,21 +782,51 @@ impl State {
             }
             // The plan of one frame ago may still belong to another place, so a
             // single good frame is not enough.
+            // Round an eruption the lava must have been worked through to
+            // its moment as well.
             let ready = self.planet.patches_kept() > 0
                 && self.planet.patches_missing() == 0
-                && self.planet.late() == 0;
+                && self.planet.late() == 0
+                && (b.at_fire.is_none()
+                    || self.planet.lava_owed() == 0
+                    // Other eruptions near by may take long to work
+                    // through; three minutes is waited for them, no more.
+                    || b.fire_asked.is_some_and(|a| a.elapsed().as_secs() > 180));
             b.ready = if ready { b.ready + 1 } else { 0 };
             if b.started.is_none() && b.ready >= 4 {
                 b.started = Some(now);
             }
-            if passed >= seconds && cost.is_none() && !b.at_sea {
+            if passed >= seconds && cost.is_none() && !b.at_sea && b.at_fire.is_none() {
                 // Move to the coast, and wait until it is ready.
                 b.at_sea = true;
                 b.started = None;
                 b.ready = 0;
                 self.controls.wind = benchmark::SEA_WIND;
+            } else if b.at_sea && passed >= seconds * benchmark::SEA_SHARE {
+                // Move to an eruption, at a moment while it runs, and wait
+                // until the ground and the lava are ready.
+                match benchmark::eruption(&self.planet, true) {
+                    Some((vent, clock, stormy)) => {
+                        tracing::info!(
+                            "benchmark: round an eruption, {}",
+                            if stormy {
+                                "with a storm over it"
+                            } else {
+                                "no storm found over one"
+                            }
+                        );
+                        b.at_sea = false;
+                        b.at_fire = Some(vent);
+                        b.fire_asked = Some(now);
+                        b.started = None;
+                        b.ready = 0;
+                        self.planet.planet.live().watch(vent);
+                        self.planet.set_clock(clock);
+                    }
+                    None => finished = true,
+                }
             } else {
-                finished = b.at_sea && passed >= seconds * benchmark::SEA_SHARE;
+                finished = b.at_fire.is_some() && passed >= seconds * benchmark::FIRE_SHARE;
             }
         } else {
             let clock = self.planet.clock() + dt.as_secs_f64().min(0.1) * self.controls.time_speed;
@@ -762,7 +871,24 @@ impl State {
         let pixels = (self.surface_config.width, self.surface_config.height);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         if self.world == WorldKind::Planet {
-            self.planet.time = self.started.elapsed().as_secs_f64();
+            let now = self.started.elapsed().as_secs_f64();
+            if self.benchmark.is_none() {
+                let moved = self.downward.tend(
+                    &self.gpu,
+                    self.surface_config.format,
+                    &mut self.planet,
+                    &mut self.camera,
+                    &self.terrain,
+                    now,
+                );
+                if let Some(note) = moved {
+                    self.controls.note = note.into();
+                    self.controls.walking = true;
+                    self.controls.is_below = self.downward.is_below();
+                }
+                self.controls.is_below = self.downward.is_below();
+            }
+            self.planet.time = now;
             self.planet.update(
                 &self.gpu,
                 self.camera.pos,
@@ -779,6 +905,26 @@ impl State {
                 self.camera.pos,
                 self.started.elapsed().as_secs_f64(),
             );
+        }
+        // What there is to hear. (Not while something is measured, and no work
+        // for it where it is turned off.)
+        let volume = if self.world == WorldKind::Planet && self.benchmark.is_none() {
+            self.controls.volume
+        } else {
+            0.0
+        };
+        if volume > 0.0 {
+            let up = self.camera.pos.0.normalize();
+            let right = self.camera.heading.cross(up).normalize_or_zero();
+            let (heard, claps) = self.ears.listen(&self.planet, self.camera.pos, right);
+            self.speaker.tell(heard, claps, volume);
+            if self.controls.walking
+                && let Some(step) = self.ears.step(&self.planet, self.camera.pos)
+            {
+                self.speaker.tread(step);
+            }
+        } else {
+            self.speaker.tell(Default::default(), Vec::new(), 0.0);
         }
         let patches = self.planet.draw_list();
         let conditions = self.planet.conditions(self.planet.eye(self.camera.pos));
@@ -845,6 +991,30 @@ impl State {
                 && let Some(i) = b.now
             {
                 b.parts[i].gpu_ms.push(ms);
+            }
+            // A slower card gives up ornaments to keep the pace. Not while
+            // measuring: a benchmark must time everything.
+            let play = matches!(mode, Mode::Interactive) && self.benchmark.is_none();
+            let changed = if play && config.graphics.ease {
+                self.ease.told(ms, dt.as_secs_f32())
+            } else {
+                self.ease.rest()
+            };
+            if changed {
+                let step = self.ease.step();
+                tracing::info!("the card took {ms:.1} ms: now drawing {}", step.name);
+                let usual = config.shading();
+                self.planet.shading = tc_render::Shading {
+                    shadows: usual.shadows * step.shadows,
+                    hollows: usual.hollows * step.hollows,
+                    mist: usual.mist * step.mist,
+                };
+                self.planet.lines = step.lines;
+                self.controls.note = if step == crate::ease::STEPS[0] {
+                    String::new()
+                } else {
+                    format!("To keep the pace: {}", step.name)
+                };
             }
         }
 
@@ -919,11 +1089,38 @@ impl State {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);
         }
+        // Down, or up again.
+        if let Some(down) = self.controls.downward.take() {
+            if down && self.away.is_some() {
+                self.travel(None);
+            }
+            self.downward.ask(down);
+            if down {
+                self.controls.note = "The world beneath is being made ready".into();
+            }
+        }
+        if self.downward.is_below()
+            && (self.controls.new_seed.is_some()
+                || self.controls.storm_watch
+                || self.controls.volcano_watch.is_some()
+                || self.controls.cave_watch.is_some()
+                || self.controls.eruption_watch.is_some()
+                || self.controls.ring_watch
+                || self.controls.sun_eclipse
+                || self.controls.moon_eclipse
+                || self.controls.travel.is_some())
+        {
+            self.downward.leave(&mut self.planet, &mut self.camera);
+        }
         // Another world, a storm or an eclipse of the sun: all for those who
         // stand on the planet.
         if self.away.is_some()
             && (self.controls.new_seed.is_some()
                 || self.controls.storm_watch
+                || self.controls.volcano_watch.is_some()
+                || self.controls.cave_watch.is_some()
+                || self.controls.eruption_watch.is_some()
+                || self.controls.ring_watch
                 || self.controls.sun_eclipse
                 || self.controls.moon_eclipse)
         {
@@ -972,6 +1169,92 @@ impl State {
                 None => "No storm rains on land just now. Try a day later".into(),
             };
         }
+        if let Some(which) = self.controls.eruption_watch.take() {
+            self.controls.note = match benchmark::eruption(&self.planet, which == 1) {
+                Some((vent, clock, stormy)) => {
+                    // A leap in time to a moment while it runs.
+                    self.planet.planet.live().watch(vent);
+                    self.planet.set_clock(clock);
+                    self.controls.walking = true;
+                    self.camera = benchmark::round_the_fire(&self.planet, vent, 0.0);
+                    if stormy {
+                        "An eruption with a storm over it. Its lava is being worked through".into()
+                    } else {
+                        "An eruption. Its lava is being worked through".into()
+                    }
+                }
+                None => "This world has no eruption to come on land".into(),
+            };
+        }
+        if std::mem::take(&mut self.controls.ring_watch) {
+            let from = self.camera.pos.0.normalize();
+            let radius = self.planet.planet.radius;
+            // Wider and wider about.
+            let near = [3_000.0, 9_000.0, 27_000.0].into_iter().find_map(|reach| {
+                let rings = self.planet.planet.fairy_rings(from, reach);
+                rings.into_iter().min_by(|a, b| {
+                    let far = |r: &tc_worldgen::fairy::Ring| r.middle.normalize().distance(from);
+                    far(a).total_cmp(&far(b))
+                })
+            });
+            self.controls.note = match near {
+                Some(ring) => {
+                    let foot = ring.middle.normalize();
+                    let side = foot.any_orthonormal_vector();
+                    let stand = (foot + side * ((ring.radius + 1.8) / radius)).normalize();
+                    let frame = tc_coords::LocalFrame::on_sphere(stand, radius);
+                    let to = foot - stand;
+                    let yaw = to.dot(frame.east).atan2(to.dot(frame.north)).to_degrees();
+                    let high = self.planet.true_height(stand) + crate::camera::EYE_HEIGHT;
+                    self.controls.walking = true;
+                    self.camera = Camera::new(&frame, frame.at(0.0, 0.0, high), yaw, -20.0, 4.0);
+                    format!(
+                        "A fairy ring, {:.0} m across and {:.0} years old",
+                        2.0 * ring.radius,
+                        ring.age
+                    )
+                }
+                None => "No fairy ring within 27 km: they are rare".into(),
+            };
+        }
+        if let Some(which) = self.controls.cave_watch.take() {
+            let cause = crate::panel::CAVES[usize::from(which)].1;
+            let found =
+                self.planet
+                    .cave_watch(self.camera.pos, cause, 0, crate::planet::InCave::Mouth);
+            self.controls.note = match found {
+                Some((camera, note)) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    note
+                }
+                None => "This world has no such cave".into(),
+            };
+        }
+        if self.controls.world == WorldKind::Planet && std::env::var("TC_FLOOD").is_err() {
+            self.planet.flood_by_hand = self.caves.by_hand();
+        }
+        if let Some((cave, spot)) = self.caves.go.take() {
+            let up = self.camera.pos.0.normalize();
+            self.controls.note = match self.planet.stand_in(&cave, spot, up) {
+                Some((camera, note)) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    note
+                }
+                None => "This cave has none".into(),
+            };
+        }
+        if let Some(which) = self.controls.volcano_watch.take() {
+            self.controls.note = match self.planet.volcano_watch(self.camera.pos, which) {
+                Some((camera, note)) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    note
+                }
+                None => "This world has no such volcano".into(),
+            };
+        }
         let skip = std::mem::take(&mut self.controls.skip);
         if skip != 0.0 {
             self.planet.set_clock(self.planet.clock() + skip);
@@ -980,6 +1263,22 @@ impl State {
         if std::mem::take(&mut self.controls.first_morning) {
             self.planet.set_clock(0.0);
             self.controls.note.clear();
+        }
+        if std::mem::take(&mut self.controls.fall) {
+            self.controls.note = self.planet.bring_down(self.camera.pos.0.normalize());
+        }
+        if std::mem::take(&mut self.controls.gate) {
+            // Asked once, the way is told; asked again, we are taken there.
+            let go = std::mem::take(&mut self.controls.gate_told);
+            let (camera, note) = self.planet.gate_watch(self.camera.pos, go);
+            match camera {
+                Some(camera) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                }
+                None => self.controls.gate_told = true,
+            }
+            self.controls.note = note;
         }
         // Arrive twenty minutes of the world's time before the darkest moment.
         const BEFORE: f64 = 1200.0;
@@ -1078,6 +1377,7 @@ impl State {
                     waves: self.planet.wave_height(),
                     biome: self.planet.biome(self.camera.pos),
                     weather: self.planet.weather_note(self.camera.pos),
+                    ground: self.planet.ground_note(self.camera.pos),
                     sky: {
                         let p = &self.planet;
                         let up = self.camera.pos.0.normalize();
@@ -1121,11 +1421,33 @@ impl State {
         let visible = self.panel_visible;
         let lab = &mut self.lab;
         let sea_lab = &mut self.sea_lab;
+        let build_lab = &mut self.build_lab;
+        let rock_lab = &mut self.rock_lab;
+        let fungus_lab = &mut self.fungus_lab;
+        let caves = &mut self.caves;
+        caves.open |= std::mem::take(&mut controls.cave_monitor);
+        let laws = &mut self.laws;
+        laws.open |= std::mem::take(&mut controls.laws_monitor);
+        let congruence = &mut self.congruence;
+        congruence.open |= std::mem::take(&mut controls.congruence_monitor);
+        let erosion = &mut self.erosion;
+        erosion.open |= std::mem::take(&mut controls.erosion_monitor);
+        let (ground, walker) = (&self.planet.planet, self.camera.pos.0.normalize());
+        let shelf = &mut self.shelf;
+        shelf.open |= std::mem::take(&mut controls.benchmark_memory);
         let output = ctx.run_pass(raw, |ctx| {
             if visible {
                 panel::show(ctx, &data, controls);
                 lab.show(ctx);
                 sea_lab.show(ctx);
+                build_lab.show(ctx);
+                rock_lab.show(ctx);
+                fungus_lab.show(ctx);
+                erosion.show(ctx, ground, walker);
+                laws.show(ctx);
+                congruence.show(ctx, ground, walker);
+                caves.show(ctx, ground, walker);
+                shelf.show(ctx);
             }
             if let Some(text) = report {
                 let mut open = true;

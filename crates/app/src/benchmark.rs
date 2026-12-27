@@ -18,14 +18,95 @@ pub const SIZE: (u32, u32) = (1600, 900);
 pub const MAX_RESTARTS: u32 = 5;
 pub const WARM_UP_SECONDS: f64 = 2.0;
 pub const RESULT_FILE: &str = "benchmark-results.txt";
+/// How a result begins, before the report itself.
+const COMPARED: &str = "How this run stands against the last";
 
 /// Name, and the share of the journey at which each part ends.
-pub const PARTS: [(&str, f64); 4] = [
+pub const PARTS: [(&str, f64); 5] = [
     ("Landing from 3000 km", 0.4),
     ("Car, 130 km/h", 0.7),
     ("Low jet, 1000 km/h", 1.0),
     ("Stormy sea, wind 20 m/s", f64::MAX),
+    ("Round an eruption: lava, ash, weather", f64::MAX),
 ];
+
+/// The part round an eruption. Like the sea's it starts somewhere else,
+/// after a pause to load; and at another time, when a volcano is erupting
+/// and, if the world has such a moment, a storm stands over it.
+pub const FIRE: usize = 4;
+/// Length of that part compared to the journey.
+pub const FIRE_SHARE: f64 = 0.35;
+/// How many times as fast as in truth the world's time runs round the
+/// eruption: at its true pace, as someone playing would stand there.
+pub const FIRE_SPEED: f64 = 1.0;
+
+/// An eruption to measure by: where its vent is, and the world's time, in
+/// seconds, at a moment while it runs. Of the eruptions to come on land
+/// the soonest that has a storm over it at some moment; failing that, the
+/// soonest, ten hours in. Nothing is made to happen that the world would
+/// not do by itself: the moment is chosen, not the weather.
+pub fn eruption(world: &PlanetWorld, in_a_storm: bool) -> Option<(glam::DVec3, f64, bool)> {
+    const YEAR: f64 = 31_557_600.0;
+    let planet = &world.planet;
+    let mut coming: Vec<_> = planet
+        .flows()?
+        .coming
+        .iter()
+        .filter(|e| e.rate > 8.0 && e.lasts > 86_400.0)
+        .filter(|e| planet.ground(e.vent, 200.0).value > 100.0)
+        .collect();
+    coming.sort_by(|a, b| a.when.total_cmp(&b.when));
+    let stormy = coming
+        .iter()
+        .take(if in_a_storm { 120 } else { 0 })
+        .find_map(|e| {
+            (1..=6).find_map(|k| {
+                let clock = e.when * YEAR + e.lasts * f64::from(k) / 7.0;
+                world
+                    .weather
+                    .storms(clock)
+                    .iter()
+                    .any(|s| {
+                        s.strength > 0.4
+                            && s.center.angle_between(e.vent) * planet.radius < 0.6 * s.radius
+                    })
+                    .then_some((e.vent, clock, true))
+            })
+        });
+    stormy.or_else(|| {
+        coming.first().map(|e| {
+            (
+                e.vent,
+                e.when * YEAR + 36_000.0_f64.min(0.5 * e.lasts),
+                false,
+            )
+        })
+    })
+}
+
+/// Round the vent of an eruption at walking height, looking at it, `t`
+/// seconds after the start: 260 m out, at 20 m/s.
+pub fn round_the_fire(world: &PlanetWorld, vent: glam::DVec3, t: f64) -> Camera {
+    let radius = world.planet.radius;
+    let there = LocalFrame::on_sphere(vent, radius);
+    let turn = 20.0 * t / 260.0;
+    let spot = (vent + (there.east * turn.cos() + there.north * turn.sin()) * (260.0 / radius))
+        .normalize();
+    let frame = LocalFrame::on_sphere(spot, radius);
+    let towards = vent - spot;
+    let yaw = towards
+        .dot(frame.east)
+        .atan2(towards.dot(frame.north))
+        .to_degrees();
+    let ground = world.true_height(spot);
+    Camera::new(
+        &frame,
+        frame.at(0.0, 0.0, ground.max(0.0) + 3.0),
+        yaw,
+        4.0,
+        0.0,
+    )
+}
 
 /// The part over the sea. It starts somewhere else, after a pause to load.
 pub const SEA: usize = 3;
@@ -73,6 +154,7 @@ pub fn leave_out(
         air: i == Some(2),
         ground: i == Some(3),
         plants: i == Some(9),
+        smoke: false,
     };
     world.asked = match i {
         Some(10) => tc_render::Asked::Thunderstorm,
@@ -225,6 +307,10 @@ impl Run {
                 p.plants.1 / frames.max(1)
             );
         }
+        text += "  Where the time goes that the ground takes to make\n";
+        for line in tc_worldgen::stopwatch::told().lines() {
+            text += &format!("    {line}\n");
+        }
         text += "  What costs what, standing still at the end of the flight\n";
         let times: Vec<_> = costs.into_iter().map(|p| Summary::of(p.gpu_ms)).collect();
         let all = times.first().and_then(|s| s.as_ref()).map(|s| s.mean);
@@ -300,7 +386,13 @@ pub fn trial(gpu: &Gpu, config: &Config) -> String {
 /// Starts one run per backend and collects the results into one file.
 pub fn run_all(folder: &Path) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut text = format!("TerraCognita {} benchmark\n\n", env!("CARGO_PKG_VERSION"));
+    // (Made by the builder, it is known of which commit.)
+    let build = option_env!("GITHUB_SHA").map_or("by hand", |b| b.get(..7).unwrap_or(b));
+    let now = crate::ledger::stamp(std::time::SystemTime::now());
+    let mut text = format!(
+        "TerraCognita {} benchmark\nBuild {build}, {now}\n\n",
+        env!("CARGO_PKG_VERSION")
+    );
     let backends: &[&str] = if cfg!(windows) {
         &["dx12", "vulkan"]
     } else {
@@ -329,7 +421,26 @@ pub fn run_all(folder: &Path) -> Result<String, String> {
         let _ = std::fs::remove_file(&part);
     }
 
-    std::fs::write(folder.join(RESULT_FILE), &text).map_err(|e| e.to_string())?;
+    // What the last build measured in this folder must not be lost: from
+    // before reports were kept.
+    let shelf = crate::ledger::folder(folder);
+    let last = folder.join(RESULT_FILE);
+    if let (Ok(old), Ok(at)) = (
+        std::fs::read_to_string(&last),
+        std::fs::metadata(&last).and_then(|m| m.modified()),
+    ) && !old.contains(COMPARED)
+    {
+        let name = format!("{}-before.txt", crate::ledger::stamp(at));
+        let _ = std::fs::create_dir_all(&shelf);
+        let _ = std::fs::write(shelf.join(name), old);
+    }
+    let compared = match crate::ledger::keep(&shelf, &text) {
+        Ok(name) => crate::ledger::Ledger::open(&shelf).told(&name),
+        Err(e) => format!("This run could not be kept in {}: {e}\n\n", shelf.display()),
+    };
+    // First what matters most.
+    let text = format!("{COMPARED}\n\n{compared}{text}");
+    std::fs::write(last, &text).map_err(|e| e.to_string())?;
     Ok(text)
 }
 

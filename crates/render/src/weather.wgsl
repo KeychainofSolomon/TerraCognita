@@ -14,6 +14,7 @@ struct Storm {
 struct Weather {
     about: vec4f, // belts per hemisphere, part of the drift's cycle gone, cloudiness, number of storms
     more: vec4f,  // the belts' wind as an angle per cycle, seed, slow change
+    share: vec4f, // for the map of what has fallen: how much this moment counts in each of its four answers
     storms: array<Storm, 32>,
 };
 @group(0) @binding(0) var<uniform> w: Weather;
@@ -78,8 +79,21 @@ fn turned(p: vec3f, axis: vec3f, angle: f32) -> vec3f {
 
 @fragment
 fn fs_weather(in: Out) -> @location(0) vec4f {
-    let longitude = in.uv.x * 6.2831853;
-    let latitude = (0.5 - in.uv.y) * 3.1415927;
+    return weather_of(in.uv);
+}
+
+// The map of what has fallen (see falling.wgsl): how hard it fell at one
+// past moment, counted for what would be left of it now. The moments are
+// summed by the card.
+@fragment
+fn fs_past(in: Out) -> @location(0) vec4f {
+    return w.share * weather_of(in.uv).w;
+}
+
+// The weather over a point of the map, at the moment told.
+fn weather_of(uv: vec2f) -> vec4f {
+    let longitude = uv.x * 6.2831853;
+    let latitude = (0.5 - uv.y) * 3.1415927;
     let p = vec3f(cos(latitude) * cos(longitude), sin(latitude), -cos(latitude) * sin(longitude));
 
     // Air circles a storm faster near its middle than at its rim, so

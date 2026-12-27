@@ -22,6 +22,11 @@ pub struct Place {
     /// Metres of water over the ground here; 0 on land. Height is then
     /// counted from the water, and below it less than 0.
     pub depth: f64,
+    /// Whether there is only rock here: one cannot be where one asks about.
+    pub wall: bool,
+    /// Metres and which way bark pushes one off that one leans into, or that
+    /// the wind has swung against one.
+    pub push: DVec3,
 }
 
 /// Metres of water in which one still walks. In deeper water one swims.
@@ -37,6 +42,8 @@ impl Place {
             height: ground.local(pos).z,
             floor: EYE_HEIGHT,
             depth: 0.0,
+            wall: false,
+            push: DVec3::ZERO,
         }
     }
 }
@@ -59,7 +66,7 @@ pub struct Input {
 pub struct Camera {
     pub pos: WorldPos,
     /// Level direction the camera faces. Always perpendicular to up.
-    heading: DVec3,
+    pub heading: DVec3,
     pitch: f64,
     velocity: DVec3,
     /// Metres per second.
@@ -119,7 +126,7 @@ impl Camera {
         let keep = (-dt / SMOOTHING).exp();
         let travelled = wish * dt + (self.velocity - wish) * SMOOTHING * (1.0 - keep);
         self.velocity = wish + (self.velocity - wish) * keep;
-        self.pos = self.pos.offset(travelled);
+        self.slide(travelled, up, &place);
 
         let Place {
             up, height, floor, ..
@@ -129,6 +136,21 @@ impl Camera {
             self.velocity -= up * self.velocity.dot(up).min(0.0);
         }
         self.level(up);
+    }
+
+    /// Moves by a step; along a wall if one is in the way.
+    fn slide(&mut self, step: DVec3, up: DVec3, place: &impl Fn(WorldPos) -> Place) {
+        // Whoever is in rock already may leave it as he likes.
+        let stuck = place(self.pos).wall;
+        for turn in [0.0f64, 0.6, -0.6, 1.2, -1.2] {
+            let turned = glam::DQuat::from_axis_angle(up, turn) * step * turn.cos();
+            let to = self.pos.offset(turned);
+            if stuck || !place(to).wall {
+                self.pos = to;
+                return;
+            }
+        }
+        self.velocity = DVec3::ZERO;
     }
 
     /// Walks over the ground, falling when there is none. `gravity` is in m/s².
@@ -147,6 +169,7 @@ impl Camera {
         self.pitch = (self.pitch + input.pitch).clamp(-MAX_PITCH, MAX_PITCH);
         self.walk_speed = (self.walk_speed * 1.25f64.powf(input.speed_steps)).clamp(0.5, 150.0);
 
+        let before = self.pos;
         let here = place(self.pos);
         if here.depth > WADING && here.height < 0.25 {
             self.swim(input, dt, right, place);
@@ -161,7 +184,11 @@ impl Camera {
         let level = self.velocity - up * self.velocity.dot(up);
         self.velocity = wish + (level - wish) * keep;
         let step = self.velocity * dt;
-        self.pos = self.pos.offset(step);
+        self.slide(step, up, &place);
+        let push = place(self.pos).push;
+        if push != DVec3::ZERO {
+            self.slide(push - up * push.dot(up), up, &place);
+        }
 
         if self.grounded && input.up > 0.0 {
             // The same legs everywhere: 1.2 m high on Earth, and the higher the
@@ -176,6 +203,7 @@ impl Camera {
             height,
             floor,
             depth,
+            ..
         } = place(self.pos);
         // Follow the ground downhill instead of hopping from bump to bump.
         let sticks = self.grounded && height - floor < 0.3 + step.length();
@@ -192,6 +220,14 @@ impl Camera {
             self.grounded = true;
         } else {
             self.grounded = false;
+        }
+        // The way down can be narrower than the way there: whoever would sink
+        // in between rocks where he does not fit stays where he stood.
+        if !here.wall && place(self.pos).wall {
+            self.pos = before;
+            self.velocity = DVec3::ZERO;
+            self.vertical = 0.0;
+            self.grounded = true;
         }
         self.level(up);
     }
@@ -338,6 +374,8 @@ mod tests {
             height: p.0.length() - radius,
             floor: 10.0,
             depth: 0.0,
+            wall: false,
+            push: DVec3::ZERO,
         };
         let start = LocalFrame::on_sphere(DVec3::new(0.02, 0.0, 1.0), radius);
         let mut c = Camera::new(&start, start.at(0.0, 0.0, 5000.0), 0.0, 0.0, 2.0e4);
@@ -372,6 +410,8 @@ mod tests {
             height: p.0.length() - radius - ground(p),
             floor: EYE_HEIGHT,
             depth: 0.0,
+            wall: false,
+            push: DVec3::ZERO,
         };
         let f = LocalFrame::on_sphere(DVec3::new(0.0, 0.2, 1.0), radius);
         let mut c = Camera::new(&f, f.at(0.0, 0.0, 100.0), 90.0, 0.0, 1.0);
@@ -407,6 +447,8 @@ mod tests {
             height: at.z - water,
             floor: EYE_HEIGHT + bottom - water,
             depth: water - bottom,
+            wall: false,
+            push: DVec3::ZERO,
         }
     }
 

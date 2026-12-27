@@ -48,7 +48,7 @@ impl Stands {
 impl Rod {
     /// The place on its middle line that is nearest to a point, and its half
     /// width there.
-    fn nearest(&self, p: Vec3) -> (Vec3, f32) {
+    pub(super) fn nearest(&self, p: Vec3) -> (Vec3, f32) {
         let [a, b] = self.ends;
         let way = b - a;
         let t = ((p - a).dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0);
@@ -248,21 +248,22 @@ impl Beast {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Hide;
+    use super::super::{Hide, Kind};
     use super::*;
+    use crate::gravity::Pull;
 
     /// Every beast there is, by name.
-    fn all() -> [(&'static str, Beast); 8] {
-        [
-            ("horned", Beast::horned_monitor(true)),
-            ("upright", Beast::upright_monitor(true)),
-            ("squatter", Beast::cliff_squatter(true)),
-            ("rollback", Beast::rollback(true, false)),
-            ("rolled", Beast::rollback(true, true)),
-            ("condor", Beast::condor(true)),
-            ("bog horse", Beast::bog_horse(true)),
-            ("silverleap", Beast::silverleap(true)),
-        ]
+    fn all() -> impl Iterator<Item = (&'static str, Beast)> {
+        Kind::ALL
+            .into_iter()
+            .map(|k| (k.name(), k.grown(true, Pull::EARTH)))
+    }
+
+    fn standing() -> impl Iterator<Item = (&'static str, Beast)> {
+        Kind::ALL
+            .into_iter()
+            .filter(|k| k.stands())
+            .map(|k| (k.name(), k.grown(true, Pull::EARTH)))
     }
 
     fn box_of(places: impl Iterator<Item = (Vec3, f32)>) -> (Vec3, Vec3) {
@@ -287,7 +288,7 @@ mod tests {
             let mut off: Vec<f32> = b
                 .corners
                 .iter()
-                .filter(|c| !matches!(c.hide, Hide::Horn | Hide::Fur))
+                .filter(|c| !matches!(c.hide, Hide::Horn | Hide::Fur | Hide::Quill))
                 .map(|c| {
                     b.solid
                         .iter()
@@ -315,7 +316,7 @@ mod tests {
     /// It would not fall over, and no limb of it passes through the rest.
     #[test]
     fn it_can_stand_so() {
-        for (name, b) in all() {
+        for (name, b) in standing() {
             let (weight, feet) = b.balance();
             let (low, high) = box_of(feet.iter().map(|p| (*p, 0.02)));
             let deep = b.crosses_itself();
@@ -335,7 +336,7 @@ mod tests {
             at: Vec3::new(40.0, 3.0, -7.0),
             turn: Quat::from_rotation_y(0.9),
         };
-        for (name, b) in all() {
+        for (name, b) in standing() {
             let middle = stands.place(b.balance().0);
             for n in 0..16 {
                 let turn = n as f32 * std::f32::consts::TAU / 16.0;

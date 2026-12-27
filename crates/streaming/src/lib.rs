@@ -8,7 +8,7 @@
 mod workers;
 
 use glam::DVec3;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tc_coords::WorldPos;
 use tc_worldgen::{Face, PatchData, PatchId, Planet};
 use workers::{Request, Workers};
@@ -19,6 +19,11 @@ pub const MORPH_END: f64 = 0.95;
 pub const MORPH_START: f64 = 0.75;
 /// Work starts this much before a patch could be shown.
 const HEAD_START: f64 = 1.15;
+/// Seconds ahead of whoever moves that ground is asked for.
+const AHEAD: f64 = 0.9;
+/// Ground that is crossed in less time than this, in seconds, is not made
+/// finer: nobody could look at it, and coarser ground further on is wanted.
+const GLANCE: f64 = 0.7;
 /// Seconds in which late detail grows into place instead of popping up.
 const FADE_SECONDS: f64 = 0.4;
 
@@ -31,6 +36,9 @@ pub struct Settings {
     /// Patches to keep before the oldest unused ones are forgotten.
     pub max_patches: usize,
     pub workers: usize,
+    /// What each worker does first: it may tell the system that it is less
+    /// urgent than the drawing.
+    pub settle_in: fn(),
 }
 
 /// A patch to draw this frame.
@@ -70,19 +78,41 @@ pub struct Streamer {
     /// `settings.quality`, lowered while memory is short.
     quality: f64,
     known: HashMap<PatchId, Known>,
+    /// Known ground that is to be made anew because the world under it
+    /// has changed. It is drawn as it is until the new has come.
+    stale: HashSet<PatchId>,
     workers: Workers,
     frame: u64,
+    /// Where the camera was and when, and how it moves, in metres a second.
+    was: Option<(DVec3, f64)>,
+    moves: DVec3,
 }
 
 impl Streamer {
     pub fn new(planet: Planet, settings: Settings) -> Self {
         Self {
-            workers: Workers::start(planet.clone(), settings.workers),
+            workers: Workers::start(planet.clone(), settings.workers, settings.settle_in),
             planet,
             settings,
             quality: settings.quality,
             known: HashMap::new(),
+            stale: HashSet::new(),
             frame: 1,
+            was: None,
+            moves: DVec3::ZERO,
+        }
+    }
+
+    /// Asks for all known ground within an angle of a direction to be made
+    /// anew, because the world there has changed (lava has run, say). What
+    /// is drawn stays until its new form has come; ground that is not in
+    /// use is made anew when it is next used.
+    pub fn refresh(&mut self, middle: DVec3, reach: f64) {
+        let radius = self.planet.radius;
+        for (id, k) in &self.known {
+            if k.center.angle_between(middle) < reach + k.reach / radius {
+                self.stale.insert(*id);
+            }
         }
     }
 
@@ -95,6 +125,7 @@ impl Streamer {
     pub fn take_finished(&mut self, limit: usize) -> Vec<PatchData> {
         let done = self.workers.finished(limit);
         for p in &done {
+            self.stale.remove(&p.id);
             let far = |q: &[f32; 3]| glam::Vec3::from(*q).length();
             let reach = p.points.iter().map(|v| far(&v.offset)).fold(0.0, f32::max);
             self.known.insert(
@@ -115,8 +146,11 @@ impl Streamer {
     /// `now` is any clock in seconds that only moves forward.
     pub fn plan(&mut self, camera: WorldPos, now: f64) -> Plan {
         self.frame += 1;
+        self.follow(camera.0, now);
         let mut walk = Walk {
             camera: camera.0,
+            ahead: camera.0 + self.moves * AHEAD,
+            speed: self.moves.length(),
             radius: self.planet.radius,
             highest: self.planet.highest_ground(),
             quality: self.quality,
@@ -140,11 +174,47 @@ impl Streamer {
             }
         }
         let Walk {
-            requests, mut plan, ..
+            mut requests,
+            mut plan,
+            ..
         } = walk;
+        // Ground that has changed and is in use is asked for again, after
+        // what is missing altogether.
+        for id in &self.stale {
+            if self
+                .known
+                .get(id)
+                .is_some_and(|k| k.last_used == self.frame)
+            {
+                requests.push(Request {
+                    urgency: 1.0,
+                    id: *id,
+                });
+            }
+        }
         plan.missing = self.workers.replace_requests(requests);
         self.forget_old(&mut plan);
+        self.stale.retain(|id| self.known.contains_key(id));
         plan
+    }
+
+    /// How the camera moves, over the last few frames. A leap is no movement.
+    fn follow(&mut self, camera: DVec3, now: f64) {
+        if let Some((was, then)) = self.was {
+            let past = now - then;
+            if past <= 1.0e-4 {
+                return;
+            }
+            let moves = (camera - was) / past;
+            let height = (camera.length() - self.planet.radius).abs().max(50.0);
+            // (Nobody flies on past their own height ten times in a second.)
+            self.moves = if past > 0.5 || moves.length() > 10.0 * height {
+                DVec3::ZERO
+            } else {
+                self.moves.lerp(moves, (past / 0.15).min(1.0))
+            };
+        }
+        self.was = Some((camera, now));
     }
 
     /// Drops the longest unused patches once there are too many.
@@ -194,6 +264,9 @@ impl Streamer {
 
 struct Walk<'a> {
     camera: DVec3,
+    /// Where it will be in a moment, and how fast it goes.
+    ahead: DVec3,
+    speed: f64,
     radius: f64,
     /// Highest mountains to allow for when deciding what is behind the horizon.
     highest: f64,
@@ -224,8 +297,10 @@ impl Walk<'_> {
             return;
         }
         let distance = (k.center - self.camera).length() - k.reach;
+        let soon = distance.min((k.center - self.ahead).length() - k.reach);
         let split = self.split_distance(id.level);
-        if id.level < self.max_level && distance < split * HEAD_START {
+        let glimpsed = split < self.speed * GLANCE;
+        if id.level < self.max_level && !glimpsed && soon < split * HEAD_START {
             let children = id.children();
             let mut ready = true;
             for c in children {
@@ -234,7 +309,8 @@ impl Walk<'_> {
                     None => {
                         ready = false;
                         self.requests.push(Request {
-                            urgency: distance / split,
+                            // What is needed now comes before what will be.
+                            urgency: distance.min(soon + 0.25 * split) / split,
                             id: c,
                         });
                     }
@@ -299,6 +375,7 @@ mod tests {
             quality: 3.5,
             max_patches: 4000,
             workers: 2,
+            settle_in: || {},
         }
     }
 

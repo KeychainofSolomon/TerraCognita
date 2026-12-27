@@ -31,6 +31,7 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
         quality: 3.5,
         max_patches: 6000,
         workers: 2,
+        settle_in: || {},
     };
     let config = terracognita::config::Config::default();
     let mut world = PlanetWorld::new(

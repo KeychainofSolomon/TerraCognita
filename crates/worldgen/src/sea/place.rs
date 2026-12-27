@@ -221,6 +221,7 @@ pub fn stand(planet: &Planet, id: PatchId, center: DVec3, points: &[SurfacePoint
                     tint: roll(),
                     clad: false,
                     far: false,
+                    stone: [0; 4],
                 });
             }
         }
@@ -332,6 +333,7 @@ pub fn swimmers(planet: &Planet, eye: DVec3, reach: f64) -> Vec<Plant> {
             tint: roll(),
             clad: false,
             far: false,
+            stone: [0; 4],
         });
     }
     out.sort_by_key(|p| p.shape);

@@ -1,9 +1,12 @@
 //! Draws a beast of `beast.rs` from four sides, and its skin, for judging
-//! it: `cargo run --release --example beast -- beast.ppm [horned|upright|squatter|rollback|rolled|condor|bog|silverleap]
-//! [fine]`. Without `fine` it is made of few, large faces.
+//! it: `cargo run --release --example beast -- beast.ppm [horned|upright|squatter|rollback|rolled|roc|aloft|bog|silverleap]
+//! [fine] [round] [pull=1.6] [film=DIR for=30]`. Without `fine` it is made of few, large faces.
 
 use glam::{Vec2, Vec3};
-use tc_worldgen::beast::{Beast, Paint, Skin};
+use tc_worldgen::beast::{
+    Beast, FLIES, Flier, GREAT, Kind, LAUNCHED, Moment, Skin, TAKES, Wants, Wings,
+};
+use tc_worldgen::gravity::Pull;
 
 const W: usize = 1600;
 const H: usize = 1500;
@@ -22,65 +25,42 @@ struct Shown {
     views: [(f32, f32, [usize; 4], f32); 4],
 }
 
-fn horned(crunched: bool) -> Shown {
-    let beast = Beast::horned_monitor(crunched);
-    let marks = Beast::horned_marks(1);
+/// A beast seen from before and aside, its head, its side, and from behind;
+/// or, with `round`, from before, behind, above and below.
+fn shown(kind: Kind, crunched: bool, pull: Pull, round: bool) -> Shown {
+    // How far off, how high it stands, and from where up its head begins.
+    let (far, high, head, middle) = match kind {
+        Kind::Horned => (11.0, 1.6, 0.35, -0.9),
+        Kind::Upright => (6.0, 2.0, 1.62, -0.2),
+        Kind::Squatter => (4.0, 0.25, 0.18, 0.0),
+        Kind::Rollback => (4.5, 0.6, 0.06, 0.0),
+        Kind::Rolled => (3.5, 0.8, -1.0, 0.0),
+        Kind::Roc => (12.0, 3.6, 2.9, 0.0),
+        Kind::RocAloft => (22.0, 4.2, -1.0, 0.0),
+        Kind::BogHorse => (8.0, 1.6, 0.95, 0.0),
+        Kind::Silverleap => (7.0, 2.0, 1.30, 0.0),
+    };
+    let beast = kind.grown(crunched, pull);
     Shown {
-        skin: beast.painted(Paint {
-            side: 512,
-            plates: 0.120,
-            marks: Some((&marks, Vec3::new(0.012, 0.009, 0.007))),
-        }),
-        beast,
-        far: 11.0,
-        middle: Vec3::new(-0.9, 0.5, 0.0),
-        views: [
-            (0.72, 0.16, [0, 0, 1600, 760], -1.0),
-            (0.0, 0.08, [0, 760, 800, 330], -1.0),
-            (-1.35, 0.12, [800, 760, 400, 330], -1.0),
-            (1.35, 0.10, [1200, 760, 400, 330], -1.0),
-        ],
-    }
-}
-
-fn upright(crunched: bool) -> Shown {
-    let beast = Beast::upright_monitor(crunched);
-    Shown {
-        skin: beast.painted(Paint {
-            side: 256,
-            plates: 0.050,
-            marks: None,
-        }),
-        beast,
-        far: 6.0,
-        middle: Vec3::new(-0.2, 1.0, 0.0),
-        views: [
-            (0.78, -0.10, [0, 0, 940, 1100], -1.0),
-            (0.55, -0.02, [940, 0, 660, 560], 1.62),
-            (0.0, 0.04, [940, 600, 660, 500], -1.0),
-            (-2.2, 0.12, [940, 1110, 660, 380], -1.0),
-        ],
-    }
-}
-
-/// A beast in one small painted skin, seen from before and aside, its head,
-/// its side, and from behind.
-fn standing(beast: Beast, side: usize, plates: f32, far: f32, head: (f32, f32)) -> Shown {
-    Shown {
-        skin: beast.painted(Paint {
-            side,
-            plates,
-            marks: None,
-        }),
+        skin: kind.painted(&beast),
         beast,
         far,
-        middle: Vec3::new(0.0, head.0 * 0.5, 0.0),
-        views: [
-            (0.72, 0.20, [0, 0, 940, 1100], -1.0),
-            (1.15, 0.12, [940, 0, 660, 560], head.1),
-            (0.0, 0.10, [940, 600, 660, 500], -1.0),
-            (-2.3, 0.45, [940, 1110, 660, 380], -1.0),
-        ],
+        middle: Vec3::new(middle, high * 0.5, 0.0),
+        views: if round {
+            [
+                (1.571, 0.06, [0, 0, 800, 740], -1.0),
+                (-1.571, 0.10, [800, 0, 800, 740], -1.0),
+                (0.6, 1.25, [0, 750, 800, 740], -1.0),
+                (0.7, -0.75, [800, 750, 800, 740], -1.0),
+            ]
+        } else {
+            [
+                (0.72, 0.20, [0, 0, 940, 1100], -1.0),
+                (1.15, 0.12, [940, 0, 660, 560], head),
+                (0.0, 0.10, [940, 600, 660, 500], -1.0),
+                (-2.3, 0.45, [940, 1110, 660, 380], -1.0),
+            ]
+        },
     }
 }
 
@@ -90,41 +70,78 @@ fn main() {
         .unwrap_or_else(|| "beast.ppm".into());
     let asked = |what: &str| std::env::args().skip(2).any(|a| a == what);
     let crunched = !asked("fine");
-    let shown = if asked("upright") {
-        upright(crunched)
-    } else if asked("squatter") {
-        standing(
-            Beast::cliff_squatter(crunched),
-            256,
-            0.048,
-            4.0,
-            (0.25, 0.18),
-        )
-    } else if asked("rolled") {
-        standing(
-            Beast::rollback(crunched, true),
-            256,
-            0.042,
-            3.5,
-            (0.8, -1.0),
-        )
-    } else if asked("rollback") {
-        standing(
-            Beast::rollback(crunched, false),
-            256,
-            0.042,
-            4.5,
-            (0.6, 0.06),
-        )
-    } else if asked("condor") {
-        standing(Beast::condor(crunched), 256, 0.050, 5.0, (1.5, 1.0))
-    } else if asked("bog") {
-        standing(Beast::bog_horse(crunched), 512, 0.070, 8.0, (1.7, 1.25))
-    } else if asked("silverleap") {
-        standing(Beast::silverleap(crunched), 512, 0.060, 7.0, (2.0, 1.30))
-    } else {
-        horned(crunched)
+    let kind = Kind::ALL
+        .into_iter()
+        .find(|k| asked(k.name()))
+        .unwrap_or(Kind::Horned);
+    // `pull=1.6` for one born where so much pulls.
+    let pull = std::env::args()
+        .find_map(|a| a.strip_prefix("pull=")?.parse().ok())
+        .map_or(Pull::EARTH, Pull);
+    let mut shown = shown(kind, crunched, pull, asked("round"));
+    // The roc in motion: `film=DIR for=30` draws its launch and so many
+    // seconds of flight, 25 pictures for each, as DIR/0000.ppm and on, and
+    // writes DIR/path.txt: where the eye is and where the roc, in metres.
+    let Some(dir) = std::env::args().find_map(|a| Some(a.strip_prefix("film=")?.to_owned())) else {
+        picture(&shown, false, &file);
+        return;
     };
+    let long: f32 = std::env::args()
+        .find_map(|a| a.strip_prefix("for=")?.parse().ok())
+        .unwrap_or(30.0);
+    let flight = Kind::RocAloft.grown(true, pull).flight(pull, 1.2);
+    let mut flier = Flier::launched(flight, pull, 1.2);
+    let start = flier.height as f32;
+    // The eye follows it as someone would who films it: a little late.
+    let mut eye = Vec3::new(0.3, 1.1, 0.0) * GREAT;
+    let mut path = String::new();
+    let leap = (TAKES * 25.0) as usize;
+    for n in 0..leap + (long * 25.0) as usize {
+        let (moment, on, follows) = if n < leap {
+            let t = n as f32 / leap as f32;
+            (Moment::Launches(t), Vec3::ZERO, eye)
+        } else {
+            let t = (n - leap) as f64 / 25.0;
+            let circles = t > 27.0;
+            if n > leap {
+                flier.step(
+                    1.0 / 25.0,
+                    &Wants {
+                        // Up a little, a glide, and then in earnest.
+                        height: if t < 17.0 { 9.0 } else { 26.0 },
+                        rising: if circles { 1.8 } else { 0.0 },
+                        leans: if circles { 0.42 } else { 0.0 },
+                    },
+                );
+            }
+            let gone = Vec3::new(
+                LAUNCHED.x * GREAT + flier.gone as f32,
+                flier.height as f32,
+                0.0,
+            );
+            (Moment::Flies(Wings::of(&flier)), gone - FLIES * GREAT, gone)
+        };
+        shown.beast = Kind::roc_at(crunched, pull, moment);
+        if n >= leap {
+            eye.x += (follows.x - eye.x) * 0.45;
+            eye.y += (follows.y - eye.y) * 0.05;
+        } else if n > leap * 7 / 10 {
+            let part = (n - leap * 7 / 10) as f32 / (leap * 3 / 10) as f32;
+            let to = Vec3::new(LAUNCHED.x * GREAT, start - 1.4, 0.0);
+            eye += (to - eye) * 0.25 * part;
+        }
+        shown.views = [(0.85, 0.05, [0, 0, 1600, 1100], -1.0); 4];
+        shown.far = 40.0;
+        shown.middle = eye - on;
+        picture(&shown, true, &format!("{dir}/{n:04}.ppm"));
+        path += &format!("{} {} {} {}\n", eye.x, eye.y, flier.height, flier.effort);
+    }
+    std::fs::write(format!("{dir}/path.txt"), path).expect("the path can be written");
+}
+
+/// Draws it, and writes that down. What moves is always seen from the same
+/// distance.
+fn picture(shown: &Shown, moves: bool, file: &str) {
     let (beast, skin) = (&shown.beast, &shown.skin);
     let (w, h) = (W * FINE, H * FINE);
     let mut all = vec![GROUND; w * h];
@@ -159,6 +176,11 @@ fn main() {
         let size = (high - low).truncate();
         let scale = ((bw - 60.0) / size.x).min((bh - 50.0) / size.y);
         let middle = (low + high) * 0.5;
+        let (scale, middle) = if moves {
+            (bw / 16.0, Vec3::ZERO)
+        } else {
+            (scale, middle)
+        };
         for (face, t) in beast.triangles.chunks_exact(3).enumerate() {
             let k = [0, 1, 2].map(|i| beast.corners[t[i] as usize]);
             let p = [0, 1, 2].map(|i| {
@@ -226,6 +248,6 @@ fn main() {
             out.extend(v.to_array().map(|v| (v.powf(1.0 / 2.2) * 255.0) as u8));
         }
     }
-    std::fs::write(&file, out).expect("the picture can be written");
+    std::fs::write(file, out).expect("the picture can be written");
     println!("{} triangles in {file}", beast.triangles.len() / 3);
 }

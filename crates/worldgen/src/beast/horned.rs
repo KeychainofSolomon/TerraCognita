@@ -65,7 +65,7 @@ const SKULL: usize = 29;
 
 impl Beast {
     /// The marks on the hide of the horned beast: see `marks`.
-    pub fn horned_marks(seed: u64) -> Vec<f32> {
+    pub(super) fn horned_marks(seed: u64) -> Vec<f32> {
         marks(&SPINE, seed)
     }
 
@@ -216,7 +216,7 @@ impl Beast {
 
     /// The horned beast, in metres, standing on the ground in mid-stride,
     /// its head towards x.
-    pub fn horned_monitor(crunched: bool) -> Self {
+    pub(super) fn horned_monitor(crunched: bool) -> Self {
         let mut b = Self {
             crunched,
             ..Self::default()
