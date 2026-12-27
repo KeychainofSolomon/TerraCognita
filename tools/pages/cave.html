@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The beast cave</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#13110f;--panel:#1d1a17;--line:#4a4038;--ink:#ece4d8;--soft:#b3a698;--go:#f0a94e;--cold:#5fd0e0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Grenze Gotisch","Alegreya Sans",serif;margin:0;line-height:1.05;font-weight:700}
+h1{font-size:40px}h2{font-size:25px;font-weight:500}
+p{margin:0}
+button,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;min-height:44px;padding:0 13px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--go)}
+button:disabled{opacity:.45;cursor:default}
+select{width:100%;padding:0 10px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+[aria-pressed=true]{background:var(--go);border-color:var(--go);color:#241503}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 350px;height:100%}
+#stage{position:relative;overflow:hidden;background:#000}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;image-rendering:pixelated}
+canvas:active{cursor:grabbing}
+#stage header{position:absolute;left:22px;top:16px;right:22px;pointer-events:none;text-shadow:0 1px 6px #000}
+#stage header p{max-width:44ch}
+#wait{position:absolute;inset:46% 0 auto;text-align:center}
+#panel{background:var(--panel);overflow-y:auto;padding:18px 20px 26px;display:grid;gap:22px;align-content:start}
+section{display:grid;gap:10px}
+[hidden]{display:none!important}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px}.tabs button{padding:0 4px}
+label{display:grid;gap:2px}
+label>span{display:flex;justify-content:space-between;gap:8px}
+output{color:var(--go);font-variant-numeric:tabular-nums}
+.soft{color:var(--soft);font-size:16px}
+.one{display:grid;gap:1px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 4px}
+.one[aria-pressed=true]{background:var(--bg);color:inherit;box-shadow:inset 3px 0 var(--go);padding-left:12px}
+.one b{font:500 22px/1.1 "Grenze Gotisch","Alegreya Sans",serif}
+.one i{float:right;font:400 16px/1.4 "Alegreya Sans",sans-serif;color:var(--soft)}
+dl{margin:0;display:grid;gap:8px}dt{color:var(--go);font-weight:500}dd{margin:0}
+.shapes{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.shapes button{display:grid;padding:6px 10px;text-align:left;line-height:1.2}
+.shapes small{font-size:15px;color:var(--soft)}.shapes [aria-pressed=true] small{color:inherit}
+@media(max-width:820px){html,body{height:auto}main{display:block;height:auto}#stage{height:62vh;min-height:390px}#panel{overflow:visible}h1{font-size:31px}#stage header{left:16px;top:10px}#stage header p{font-size:15px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="stage">
+  <canvas id="gl" tabindex="0" aria-label="The cave. Drag to look round, scroll or pinch to come closer, tap a creature to follow it, tap the rock to knock on it."></canvas>
+  <header><h1>The beast cave</h1><p id="lead"></p></header>
+  <p id="wait">Lighting the lantern…</p>
+</div>
+<div id="panel">
+  <div class="tabs"><button data-tab="cave">The cave</button><button data-tab="one">Up close</button><button data-tab="bench">Colony bench</button></div>
+  <section id="cave">
+    <label>Kind of cave<select id="land"></select></label>
+    <p class="soft" id="land-said"></p>
+    <div class="row"><button id="whole">Whole cave</button><button id="torch">Torch</button><button id="lantern">Lantern</button><button id="gate">Wormhole</button><button id="line" hidden>Line up an animal</button><button id="crawl">Crawl into the wall</button></div>
+    <div class="soft" id="hives"></div>
+    <button id="hive" hidden>Look at the hive</button>
+    <button id="invade">Let a rival hive march in</button>
+    <label><span>Net of light off the water <output id="o-net"></output></span><input type="range" id="net" min="0" max="2" step="0.05"></label>
+    <div class="row" id="lights"><button data-sw="shadows">Lamp shadows</button><button data-sw="steps">Light in steps</button><button data-sw="stand">Grounded</button><button data-sw="mist">Mist and dew</button></div>
+    <label id="hours" hidden><span>Hour outside <output id="o-hour"></output></span><input type="range" id="hour" min="0" max="24" step="0.5"></label>
+    <div id="light" hidden style="display:grid;gap:10px"><button id="sun">Let the sun in</button><div id="sunny" style="display:grid;gap:10px"><label><span>Sun above the water <output id="o-high"></output></span><input type="range" id="high" min="6" max="75" step="1"></label><label><span>Water <output id="o-stir"></output></span><input type="range" id="stir" min="0" max="1" step="0.01"></label><p class="soft" id="net-said"></p></div></div>
+    <div id="who"></div>
+    <div id="card" hidden></div>
+  </section>
+  <section id="one" hidden>
+    <label>Creature<select id="kind"></select></label>
+    <div id="about"></div>
+    <label><span>Speed <output id="o-hard"></output></span><input type="range" id="hard" min="0" max="1" step="0.02"></label>
+    <label><span>Turn <output id="o-curve"></output></span><input type="range" id="curve" min="-1.2" max="1.2" step="0.1"></label>
+    <button id="act"></button>
+  </section>
+  <section id="bench" hidden>
+    <p class="soft">A tool for any creature made of many. Say what one member is, and see what they can be together.</p>
+    <label><span>Members <output id="o-many"></output></span><input type="range" id="many" min="0" max="1" step="0.004"></label>
+    <label><span>Length of one <output id="o-half"></output></span><input type="range" id="half" min="0" max="1" step="0.01"></label>
+    <label><span>Strength <output id="o-strong"></output></span><input type="range" id="strong" min="5" max="120" step="1"></label>
+    <p id="b-said"></p>
+    <div class="shapes" id="shapes"></div>
+    <label><span>Speed <output id="o-bhard"></output></span><input type="range" id="bhard" min="0" max="1" step="0.02"></label>
+  </section>
+  <section>
+    <label><span>Gravity <span id="o-world"></span><output id="o-pull"></output></span><input type="range" id="pull" min="0" max="1" step="0.005"></label>
+    <div class="row"><button id="pause">Pause</button></div>
+  </section>
+</div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const NAMES=['Lathlimb','Hollowmere','Oarwraith','Vesperhang','Quintpit','Tallowback','Weftwarden','Brimplume','Trivet','Kilnback','Hoarhusk','Skylurk','Knellwing','Concord','Lintelback','Gloamhart','Hushwing'];
+const CONCORD=13,GRAZER=15,SORTS=['deep hood','deep goblet','deep cushion','deep warts','deep embers','deep candles','deep steps'],MOST=1200,BASE=.018;
+/* of each: the rule it takes from what is thought of life elsewhere, the animals here that show it, what the cave made of it */
+const CARDS=[
+['Feelers instead of eyes. Where there is no light, whatever touches furthest knows most.','Whip spiders walk on six legs and feel with a front pair several times as long as they are.','It taps the rock left and right and strikes at what a whip finds. It walks on floor, wall and ceiling.'],
+['Never growing up. A body that needs less can skip what costs most.','The olm keeps its red outer gills for life, is blind, and can go for years without food.','It hardly moves for hours. In the water it feels the faint current that every working muscle gives off.'],
+['One part, copied many times: the cheapest way to get longer.','Remipedes, blind and venomous, row through flooded caves on their backs.','Glass clear, for nobody can see it. It smells its prey and rows after it with sixteen pairs of oars.'],
+['A light in the dark is always a hook.','New Zealand glowworms hang beaded, sticky threads. They glide to and fro in a tube of slime and never leave it. In caves they brighten and dim together over the day.','Hundreds make a false night sky over the lake. Midges fly up to it, stick, and are hauled in hand over hand, very slowly. It can go hungry for months.'],
+['What the first seas tried and gave up may have won elsewhere.','Opabinia had five eyes and a trunk with a claw, half a billion years ago.','Its five eyes have shrunk to pits. It picks slime off the rock with its trunk.'],
+['Grazing without plants. Life that eats rock is food as well.','Sea hares and snails scrape films off stone with a tongue like a rasp.','As large as the slime allows. It leaves a trail of its own that others graze.'],
+['Plenty makes peace: with enough food, loners share.','In one sulphur cave on the border of Greece and Albania, over a hundred thousand spiders share one web.','Whatever hangs in the web is felt by all of them, and all of them come.'],
+['Fed from inside, by what lives in it.','Giant tube worms at deep vents have no mouth. Bacteria in them turn sulphur into food.','The bad air feeds it and the good air lets it breathe, so it walks to and fro between them on three legs.'],
+['No front at all. Two sides are only one way to be even.','Starfish are even round five. Before most animals had two sides, some were even round three.','In the dark food can come from anywhere, so any leg can lead.'],
+['Six legs under a backbone. That ours have four is an old accident.','Desert ants stand on long legs above ground that would cook them.','It overheats when it walks, stops, and gives the heat off through its sail.'],
+['Slow is warm enough.','Ice crawlers live near freezing and die in a warm hand. Musk oxen stand close together.','They crowd together in the ice and part again to graze.'],
+['Where there is light there are eyes. They were invented dozens of times.','Frogs and mantises sit still and strike once.','The only one here that sees, so the only one that minds your lantern. It waits by the shaft of daylight and leaps.'],
+['Flight pays wherever there is air. Here it was found four times over.','Bats hear where the walls are by calling.','Its droppings feed the floor below: fungi, grazers, and those that eat them. It hunts the Hushwing by ear.'],
+['Every great step in life was many becoming one.','Fire ants stack themselves into towers, army ants into bridges.','A colony that is never one shape for long. It turns to stone, takes on the colour of the rock, and lights a few lamps to see who comes.'],
+['Somebody else\'s work makes a good house.','Hermit crabs live in what snails leave behind.','It wears a piece of a ruin with the lamp still burning. Frighten it and it is only a piece of a ruin.'],
+['Two that need each other become one way of life.','Leafcutter ants farm the fungus they eat. Some weevils of New Guinea carry gardens of moss, lichen and fungi on their backs.','Half deer, half beetle. It hears instead of seeing. What it eats takes root on the flat of its shell and drops spores where it walks. A poisonous kind keeps hunters away.'],
+['Every weapon breeds its answer.','Some tiger moths click back at a hunting bat, so fast that it no longer hears where they are.','It clicks when the Knellwing closes in, and four times out of five the hunter flies past.']];
+const LANDS=['Ruins','Skylight','Ice pocket','Flood zone','Sour cave','Slime cave','Hot room','Lake shore','Fungus wood','Dripstone hall','Bare rock'];
+const LAND_SAID=['Halls that somebody hewed, long empty.','The ceiling has fallen in, and daylight reaches the floor.','Cold air sank in here and never left.','It fills up when it rains above.','Sulphur in the air and the water. No light, and still full of life.','Films of slime that live on minerals.','Hot rock not far below, and crystals of salt.','A lake under a ceiling of false stars.','Droppings, and all that grows on them.','Limestone that water built up drop by drop.','Dry stone and hardly anything to eat.'];
+const MOODS=['walks about','rests','grazes','hunts','flees','eats','hides','leaps','hangs from the ceiling','lies in wait with its lights out for show','is in the holes of its wall','has been eaten; another will come','lies on a rock of its own, out of the water'];
+const FORMS=['Strider','Serpent','Wheel','Tower','Bridge','Carpet','Ball','Ring','Apart','Stone'];
+const FORM_SAID=['walks as a Strider','winds along as a Serpent','rolls as a Wheel','stands up as a Tower','spans a Bridge','grazes as a Carpet','has shut into a Ball','has closed round its catch','has fallen apart','poses as a Stone'];
+const STAYS=[3,4,6,7,9],MEASURE=['high','long','high','high','wide','wide','wide','wide','','high'];
+const ROLES=['Top hunter of its caves','Hunter, and hunted','Opportunist: takes what comes, dead or alive','Grazer'];
+const ACTS={0:'Strike',1:'Open its mouth',3:'Reel in',5:'Open its mouth',6:'Strike',9:'Raise its sail',11:'Open its mouth',12:'Fold its wings',14:'Strike',15:'Reach out',16:'Fold its wings'};
+const ROOF={3:1},WET={1:1,2:1},FLIES={12:1,16:1};
+/* where one stands at first in each cave, and looks to */
+const VIEWS={7:{to:[-6.5,2.2,0],turn:.35,tilt:-.16,dist:9.5},1:{to:[4,1.3,0],turn:2.2,tilt:.06,dist:8},4:{to:[8.6,1.5,-3.8],turn:2.6,tilt:.05,dist:7},8:{to:[4,1.0,1.5],turn:3.9,tilt:.10,dist:8.5}};
+
+const start=async old=>{
+const s=Object.assign({tab:'cave',land:7,cam:-1,kind:13,hard:.35,curve:0,act:false,form:9,many:480,half:.018,strong:30,bhard:.4,pull:9.81,turn:.35,tilt:-.1,far:1,lantern:true,sun:false,high:28,stir:1,hour:2,shadows:true,steps:true,stand:true,mist:true,net:1,fire:true,hole_:0,line:-1},old);
+s.paused=matchMedia('(prefers-reduced-motion:reduce)').matches;s.crawl=-1;s.cam=-1;
+const c=$('gl'),gl=c.getContext('webgl2',{antialias:false,alpha:false});
+if(!gl){$('wait').textContent='This page needs WebGL 2, which this browser does not offer.';return}
+const un=b=>Uint8Array.from(atob(b),x=>x.charCodeAt(0));
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a,b,t=1)=>[a[0]+b[0]*t,a[1]+b[1]*t,a[2]+b[2]*t],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)},lerp=(a,b,t)=>a+(b-a)*t,mix3=(a,b,t)=>a.map((v,k)=>lerp(v,b[k],t)),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let seed=7;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+const look=(eye,to,wide,flip)=>{const f=unit(sub(to,eye)),r=unit(cross(f,[0,1,0])),u=cross(r,f),n=.03,q=70,z=1/Math.tan(.46);
+ let v=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-dot(r,eye),-dot(u,eye),dot(f,eye),1];
+ /* the same seen in still water at that height */
+ if(flip!==undefined){v=v.slice();for(let k=0;k<4;k++){v[12+k]+=2*flip*v[4+k];v[4+k]*=-1}}
+ const p=[z/wide,0,0,0,0,z,0,0,0,0,(q+n)/(n-q),-1,0,0,2*q*n/(n-q),0],m=[];for(let a=0;a<4;a++)for(let b=0;b<4;b++){let t=0;for(let k=0;k<4;k++)t+=p[k*4+b]*v[a*4+k];m[a*4+b]=t}return{m,f,r,u,z,wide,eye}};
+
+/* the ripples' net: the skin of the water is drawn where it throws its light, and each piece of it is as much brighter as it became smaller */
+const SIDE=512,GRID=110,DEEPS=[.5,1,1.8,3,5,8,13,21];let nets=null,netG=null;
+/* the only light is what somebody brought or makes: a lantern, lamps, and a shaft of day */
+const LIGHT=`
+#define THROWS 2.6
+precision highp sampler3D;precision highp sampler2DArray;precision highp samplerCubeShadow;precision highp sampler2DShadow;precision highp samplerCube;
+#define SEEN 1536
+uniform samplerCube far6;uniform sampler2DShadow dayDark;uniform mat4 dayWay;uniform vec4 hole;uniform sampler2D dayFar;
+uniform vec3 eye,lantern;uniform vec4 torch,shaft;uniform float time,level,dim;uniform vec4 lampAt[12];uniform vec3 lampInk[12];uniform sampler2DArray net;uniform sampler2D wet,balls;uniform sampler3D field;uniform samplerCubeShadow dark;uniform float tile,netted;uniform vec4 beam,spot;uniform vec3 starry;
+/* x: lamps throw shadows, y: light in steps, z: bodies stand on the ground, w: 1 in the cave */
+uniform vec4 on;uniform ivec2 solid;
+float flesh=0.,seen_=1.,open_=1.;
+/* how far the rock is */
+float rock(vec3 p){return texture(field,((p-vec3(-21.,-3.5,-15.))*2.+.5).zyx/vec3(60.,30.,84.)).r;}
+/* how open it is there: what lies in a nook gets little of what comes from all round */
+float nook(vec3 p,vec3 n){if(on.w<.5)return 1.;const vec2 e=vec2(.34,-.34);vec3 q=p+n*.12,g=e.xyy*rock(q+e.xyy)+e.yyx*rock(q+e.yyx)+e.yxy*rock(q+e.yxy)+e.xxx*rock(q+e.xxx);float l=length(g);vec3 m=normalize(mix(n,l>1e-4?g/l:n,.85));
+ /* on level rock it is as far off as one has gone from it; in a corner nearer. How much nearer, over five ways, each a longer one */
+ float shut=0.,sum=0.;float h=.30;for(int k=0;k<5;k++){float w=1./(1.+h*.55);shut+=w*clamp(1.-(rock(p+m*h)+.10)/(h*.92),0.,1.);sum+=w;h*=1.62;}float o=1.-shut/sum;return max(.03,o*o*(1.6-.6*o));}
+/* how much of a light comes past the rock: the closest the way to it comes, against how far it has gone */
+float past(vec3 p,vec3 d,float far,int steps,float soft){if(on.w<.5)return 1.;float t=.16,o=1.;for(int k=0;k<steps;k++){if(t>far-.15)break;float h=rock(p+d*t);o=min(o,.5+h/(soft*t+.03));if(o<=0.)return 0.;t+=clamp(h*.85,.09,1.6);}o=clamp(o,0.,1.);return o*o*(3.-2.*o);}
+/* and past bodies: each is a handful of balls here, with one round them all to ask first; whoever is lit is not in its own way */
+float by(vec3 p,vec3 d,float far){float o=1.;for(int m=0;m<solid.x;m++){if(m==solid.y)continue;vec4 a=texelFetch(balls,ivec2(m,1),0);vec3 c=a.xyz-p;float t=dot(c,d);if(t<-a.w||t>far+a.w||dot(c,c)-t*t>a.w*a.w)continue;ivec2 g=ivec2(texelFetch(balls,ivec2(m,2),0).xy);
+ for(int k=g.x;k<g.y;k++){vec4 b=texelFetch(balls,ivec2(k,0),0);if(b.w<.075)continue;c=b.xyz-p;t=dot(c,d);if(t<b.w*.3||t>far)continue;o*=smoothstep(b.w*.86,b.w*1.02+t*.02,length(c-d*t));}if(o<.01)return 0.;}return o;}
+/* what little light comes from all round does not get in between a foot and the ground */
+float ground(vec3 p,vec3 n){float o=1.;for(int m=0;m<solid.x;m++){if(m==solid.y)continue;vec4 a=texelFetch(balls,ivec2(m,1),0);if(length(a.xyz-p)>a.w*1.9+.25)continue;ivec2 g=ivec2(texelFetch(balls,ivec2(m,2),0).xy);
+ for(int k=g.x;k<g.y;k++){vec4 b=texelFetch(balls,ivec2(k,0),0);vec3 c=b.xyz-p;float r=length(c);if(r>b.w*6.)continue;float w=b.w<.075?2.4:1.;w*=smoothstep(6.,3.5,r/b.w);o*=1.-clamp(w*(.25+.75*max(dot(n,c/max(r,1e-3)),0.))*b.w*b.w/(r*r+b.w*b.w*.25),0.,.80);}}return max(o,.16);}
+/* Water. What it swallows of red, green and blue on each metre; and how light that crosses its top is bent. a over it and h under it, D apart: how far from the upper one it crosses */
+const vec3 SOAKS=vec3(.46,.145,.115);
+float crosses(float a,float h,float D){float x=D*a/(a+h*.75);for(int k=0;k<4;k++){float e=x*x+a*a,s=x/sqrt(e)*.75,c=sqrt(1.-s*s);x-=(x+h*s/c-D)/(1.+h*.75*a*a/(e*sqrt(e))/(c*c*c));}return clamp(x,0.,D);}
+/* where a thing on the other side of the top crosses it on its way to that eye */
+vec3 crossing(vec3 from,vec3 p){vec2 d=p.xz-from.xz;float D=max(length(d),1e-4),a=from.y-level,b=p.y-level,x=a>0.?crosses(a,-b,D):D-crosses(b,-a,D);return vec3(from.x+d.x/D*x,level,from.z+d.y/D*x);}
+/* and where it seems to be from there */
+vec3 seems(vec3 from,vec3 p){if((from.y-level)*(p.y-level)>=0.)return p;vec3 c=crossing(from,p),d=c-from;float l=length(d);return from+d/max(l,1e-4)*(l+distance(c,p));}
+/* the lantern's shadows. The rock itself and every body is drawn as seen from the flame, and what the flame does not see lies in shadow. A flame has a width: so an edge is sharp where a thing stands on what its shadow falls on, and loosens with the way in between */
+float deep_(float z){return ((30.05-3./z)/29.95)*.5+.5;}
+float held(vec3 p,vec3 n){if(on.x<.5)return 1.;float murk=p.y<level?.010*min(distance(p,lantern),4.):0.;p=seems(lantern,p+n*.004);vec3 d=lantern-p;float r=length(d),l=max(dot(n,d)/r,0.),step_=2.*r/float(SEEN);d=p+n*step_*(1.2+2.6*(1.-l))+n*.002-lantern;vec3 a=abs(d);float z=max(a.x,max(a.y,a.z));vec3 u=normalize(cross(d,vec3(.31,.93,.19))),v=normalize(cross(d,u));
+ float wide=.012+.010*r,zb=0.,many=0.;for(int k=0;k<8;k++){float c=float(k)*2.4;vec2 q=vec2(cos(c),sin(c))*sqrt((float(k)+.3)/8.)*wide;float e=3./(30.05-(texture(far6,d+u*q.x+v*q.y).r*2.-1.)*29.95);if(e<z-.004-.002*z){zb+=e;many+=1.;}}
+ if(many<.5)return 1.;zb/=many;float pen=clamp((z-zb)/zb*.020+murk*min((z-zb)*2.,1.),step_*.55,.16),o=0.,ref=deep_(z)-.00003-.00010/z;for(int k=0;k<12;k++){float c=float(k)*2.4;vec2 q=vec2(cos(c),sin(c))*sqrt((float(k)+.5)/12.)*pen;o+=texture(dark,vec4(d+u*q.x+v*q.y,ref));}return o/12.;}
+/* and those of the day. The first number is how sharp an edge is at its best, the second how wide the light looks from here: a shadow grows as soft as that, times how far it falls */
+float shone(vec3 p,vec3 n,float least,float wide){if(on.x<.5)return 1.;vec4 q=dayWay*vec4(p+n*.02,1.);vec3 c=q.xyz*.5+.5;if(any(lessThan(c,vec3(0.02)))||any(greaterThan(c,vec3(.98))))return 1.;float zb=0.,many=0.,reach=.004+.10*wide;for(int k=0;k<10;k++){float a=float(k)*2.4,z=texture(dayFar,c.xy+vec2(cos(a),sin(a))*sqrt((float(k)+.3)/10.)*reach).r;if(z<c.z-.0015){zb+=z;many+=1.;}}if(many<.5)return 1.;
+ float fall=(c.z-zb/many)*18.,pen=clamp(fall*wide*.1,least,.13),o=0.;for(int k=0;k<20;k++){float a=float(k)*2.4;o+=texture(dayDark,vec3(c.xy+vec2(cos(a),sin(a))*sqrt((float(k)+.5)/20.)*pen,c.z-.0012-pen*.05));}return o/20.;}
+/* how a face takes a light that comes at it by f: rock as it is; a body in few tones, and between lit and unlit in a colour of its own */
+vec3 takes(float f,vec3 ink,float shadow){if(flesh<.5||on.y<.5)return ink*f*shadow;float a=smoothstep(.10,.15,f),b=smoothstep(.36,.42,f),c=smoothstep(.70,.76,f),m=max(ink.r,max(ink.g,ink.b));
+ vec3 rim=ink.r>=ink.b?vec3(1.05,.20,.09):vec3(.16,.14,.95);float edge=smoothstep(.015,.07,f)*(1.-smoothstep(.19,.27,f));return(ink*(.05+.27*a+.34*b+.40*c)+rim*m*edge*.62)*shadow;}
+/* the net a stirred water makes of light, so many metres behind where the light is gathered. It is another at every distance: fine and faint near the water, sharp where it is gathered, wide and soft beyond */
+float mesh_(vec2 q,float o){float k=o<1.?max(o*2.-1.,0.):log2(o)/.73+.95;k=clamp(o<.5?0.:k,0.,7.);float a=floor(k),f=k-a;float v=mix(texture(net,vec3(q/tile,a)).r,texture(net,vec3(q/tile,min(a+1.,7.))).r,f)*5.1;
+ v=mix(1.,v,smoothstep(0.,.5,o));return mix(v,1.,.55*smoothstep(12.,40.,o));}
+/* whether light finds water there, on its way to a place that far off. Waves throw it aside, and more the further it goes: so the edge of a lake is soft in its light, sharp near it and wide beyond */
+float lake(vec2 q,float far){vec2 z=(q-vec2(-21,-15))/vec2(42,30);float w=.18+.20*far;vec2 e=w/vec2(42,30);float s=texture(wet,z).r*2.;s+=texture(wet,z+e*vec2(1.,.35)).r+texture(wet,z+e*vec2(-.35,1.)).r+texture(wet,z+e*vec2(-1.,-.35)).r+texture(wet,z+e*vec2(.35,-1.)).r;s+=texture(wet,z+e*vec2(-.6,.6)*1.7).r+texture(wet,z+e*vec2(.6,-.6)*1.7).r+texture(wet,z+e*vec2(.6,.6)*1.7).r+texture(wet,z+e*vec2(-.6,-.6)*1.7).r;s/=10.;return s*s*(3.-2.*s);}
+/* An eye sees a pattern the worse the less light there is, by the root of it; there is no least light at which a net begins, it only sinks into the dark */
+float eyes(float net_,float light){return mix(1.,net_,netted*clamp(sqrt(light/.055),0.,1.));}
+float throwsBack(float c){float s=sqrt(1.-(1.-c*c)/1.777),f=(c-1.333*s)/(c+1.333*s),g=(s-1.333*c)/(s+1.333*c);return .5*(f*f+g*g);}
+/* what is left of light that comes from there to here, and which way it comes at last. Through the top the waves gather it as they do the sun's; and from below, too flat, it does not get out at all */
+vec3 through(vec3 from,vec3 p,inout vec3 d){float a=from.y-level,b=p.y-level;if(a>=0.&&b>=0.)return vec3(1.);if(a<=0.&&b<=0.)return exp(-SOAKS*distance(from,p));vec3 q=crossing(from,p);d=normalize(q-p);vec3 e=normalize(q-from);float c=abs(b>0.?d.y:e.y),h=abs(min(a,b)),o=abs(a*b)/(abs(a)+abs(b))*1.4,l=distance(q,a<0.?from:p);
+ return exp(-SOAKS*l)*mesh_(q.xz,o)*(1.-throwsBack(max(c,.02)))*smoothstep(.0,.12,c);}
+/* what of the light that comes up from the water a face takes: it was so much to a level metre, and lies spread out on whatever is turned from it */
+float falls(vec3 n,vec3 to,float c){float f=dot(n,to);return min(max(mix(f,f*.8+.2,flesh),0.)/max(c,.22),3.);}
+/* the sun, whose light is even and comes all one way: beam.xy is how far aside it goes for each metre down */
+vec3 sunned(vec3 p,vec3 n){if(beam.w<=0.)return vec3(0.);float b=p.y-level;vec3 day=vec3(1.30,1.12,.82)*beam.w;
+ if(b<0.){vec2 q=p.xz+beam.xy*b*.62;float e=length((q-spot.xy)/spot.zw);vec3 d=normalize(vec3(beam.x*.62,1.,beam.y*.62));float k=pow(max(1.-e*e*.62,0.),2.);if(k<=0.)return vec3(0.);return day*k*mesh_(q,-b*1.4)*(.15+.85*max(dot(n,d),0.))*.9*by(p,d,-b/d.y)*exp(SOAKS*b/d.y);}
+ vec2 q=p.xz-beam.xy*b;float e=length((q-spot.xy)/spot.zw),k=pow(max(1.-e*e*.30,0.),3.);if(k<=0.)return vec3(0.);float w=lake(q,b);if(w<=0.)return vec3(0.);
+ /* from here down to the water, the way it came */
+ vec3 d=-normalize(vec3(beam.x,1.,beam.y));float c=-d.y,far=b/c,take=falls(n,d,c);if(take<=0.)return vec3(0.);
+ float open=past(p+n*.06,d,far,18,.05)*by(p+n*.02,d,far);if(open<=0.)return vec3(0.);
+ return takes(clamp(take,0.,1.),day,1.)*max(take,1.)*w*eyes(mesh_(q,far*.8/max(c,.35)),k*throwsBack(c)*beam.w*2.)*throwsBack(c)*k*open*5.*mix(1.,netted,.5);}
+/* the same of a light that stands somewhere: as if it came from as far below the water as it is over it */
+float bright=1.;
+float thrown(vec3 from,vec3 p,vec3 n,bool sees,out float r,out float take){float a=from.y-level,b=p.y-level;r=1e3;take=0.;if(a<.02||b<.02)return 0.;vec2 q=mix(p.xz,from.xz,b/(a+b));
+ float w=lake(q,b)*smoothstep(.0,.12,b);if(w<=0.)return 0.;vec3 d=vec3(from.x-p.x,-a-b,from.z-p.z);r=length(d);d/=r;float c=-d.y;take=falls(n,d,c);if(take<=0.)return 0.;
+ float far=b/max(c,1e-3),o=1.;if(sees){o=past(p+n*.06,d,far,12,.06)*by(p+n*.02,d,far);if(o<=0.)return 0.;}
+ return w*o*eyes(mesh_(q,a*b/(a+b)/max(c*c,.2)),bright/(1.+r*r*.12)*throwsBack(c))*throwsBack(c)*mix(1.,netted,.5);}
+vec3 shade(vec3 ink,vec3 p,vec3 n,float thin,float gloss){vec3 v=normalize(p-eye);n=faceforward(n,p-eye,n);
+ open_=nook(p,n);float low=(on.z>.5?ground(p,n):1.)*open_;vec3 l=vec3(.030,.036,.050)*dim*(.7+.3*n.y)*low*(p.y<level?exp((p.y-level)*SOAKS):vec3(1.));
+ if(torch.a>0.){vec3 d=lantern-p;float r=length(d);d/=r;vec3 left=through(lantern,p,d);float o=1.;if(on.x>.5){o=held(p,n);}seen_=o;
+  vec3 glare=torch.rgb*torch.a/(1.1+r*r*.10)*exp(-r*.04)*left;float f=max(dot(n,d),0.);l+=takes(f*.92+.3*thin,glare,o)+glare*.09*low*mix(.05,1.,o);float g=pow(max(dot(reflect(v,n),d),0.),16.);l+=glare*g*gloss*.7*o;}
+ for(int k=0;k<12;k++){if(lampInk[k]==vec3(0.))break;vec3 d=lampAt[k].xyz-p;float r=length(d),q=r/max(lampAt[k].w,1e-3),w=pow(clamp(1.-pow(q/9.,4.),0.,1.),2.)/(1.+q*q*4.);if(w<.0006)continue;d/=max(r,1e-3);vec3 mine=lampInk[k]*through(lampAt[k].xyz,p,d);float o=on.x>.5&&k<7&&w>.002?past(p+n*.10,d,r,11,.05)*by(p+n*.03,d,r-.35):1.;l+=(takes(.78*max(dot(n,d),0.)+.4*thin,mine,o)+mine*.22*low)*w;}
+ {bright=torch.a;float r,t,k=thrown(lantern,p,n,true,r,t);if(torch.a>0.&&k>0.)l+=takes(min(t,1.),torch.rgb,1.)*max(t,1.)*torch.a*k/(1.1+r*r*.10)*exp(-r*.04)*THROWS*mix(1.,2.2,flesh);}
+ for(int j=0;j<12;j++){if(lampInk[j]==vec3(0.))break;float r,t,q=distance(lampAt[j].xyz,p)/max(lampAt[j].w,1e-3);bright=max(max(lampInk[j].r,lampInk[j].g),lampInk[j].b)*lampAt[j].w*4.;if(bright<.0002*(1.+q*q))continue;float k=thrown(lampAt[j].xyz,p,n,false,r,t);q=r/max(lampAt[j].w,1e-3);if(k>0.)l+=lampInk[j]*k*t/(1.+q*q*1.2)*THROWS;}
+ if(shaft.w>0.){vec3 sun=vec3(shaft.x+3.4,shaft.y+9.,shaft.z+2.2);bright=2.;float r,t,k=thrown(sun,p,n,true,r,t);vec2 q=mix(p.xz,sun.xz,(p.y-level)/(sun.y+p.y-2.*level));l+=takes(min(t,1.),vec3(1.25,1.25,1.05),1.)*max(t,1.)*k*(1.-smoothstep(1.4,3.6,length(q-shaft.xz)))*3.2*THROWS;
+  /* the sun: one way only, and sharp */
+  float r2=length(p.xz-shaft.xz),day=smoothstep(3.1,1.3,r2+.12*(p.y-shaft.y));if(day>0.)l+=takes(max(dot(n,normalize(vec3(3.4,9.,2.2))),0.),vec3(1.30,1.22,1.00)*.95*day,shone(p,n,.0012,.03));
+  /* the sky: as wide as the hole. The nearer one stands under it, the more ways it comes from, and the less a shadow holds against it */
+  vec3 d=hole.xyz-p;float far=length(d);d/=far;float wide_=hole.w*hole.w,see=wide_/(wide_+far*far)*clamp(d.y*1.6,0.,1.);if(see>.0005){float o=past(p+n*.10,d,far-.6,14,.16);if(o>0.){o*=mix(1.,shone(p,n,.0012,hole.w/far),smoothstep(5.,4.,r2));float f=max(dot(n,d),0.),e=clamp(.5+.5*dot(n,d)/max(1.-see*.8,.2),0.,1.);l+=takes(mix(f,e,min(see*2.2,.8)),vec3(.62,.80,1.02)*see*4.2,o)*mix(1.,low,.5);}}
+  /* the ground it falls on is a light too, green as that is, from below */
+  vec3 g=shaft.xyz+vec3(0.,.15,0.)-p;float b=length(g);g/=b;l+=vec3(.50,.86,.30)*.85*max(dot(n,g)*.8+.2,0.)*2.6/(2.6+b*b)*smoothstep(-.1,.5,p.y-shaft.y+.25*b)*open_;}
+ if(starry.g>0.&&p.y>level){float b=p.y-level,w=lake(p.xz,b);if(w>0.){float up=.22+.78*max(-n.y,0.),k=w*up*open_*1.0/(1.+b*.30);vec2 q=p.xz;float m=mesh_(q+vec2(.9,.3)*b*.2,b*1.1)*.6+mesh_(q+vec2(-.7,.8)*b*.2,b*1.3)*.25+mesh_(q+vec2(.1,-1.)*b*.2,b*.9)*.15;l+=starry*k*mix(1.,m,min(netted*1.15,1.6));}}
+ l+=sunned(p,n)*mix(1.,2.6,flesh);return ink*l;}
+vec3 unshow(vec3 c){vec3 x=pow(c,vec3(2.2))/1.25,y=.42*x/max(1.-x,.02);return .5*(y+sqrt(y*y+y*.0072));}
+vec4 show(vec3 o){o=o*o/(o+.0018);return vec4(pow(o/(o+.42)*1.25,vec3(.4545)),1);}`;
+const prog=(v,f)=>{const p=gl.createProgram();for(const[t,x]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,'#version 300 es\nprecision highp float;precision highp int;'+x);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}
+ gl.linkProgram(p);const u={};for(let k=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);k--;){const n=gl.getActiveUniform(p,k).name;u[n.replace('[0]','')]=gl.getUniformLocation(p,n)}return{p,u}};
+const SKIN=`in vec3 w;in vec2 t;in vec3 e;flat in float own;uniform sampler2D skin;uniform vec3 glow;uniform vec4 beat,cloak;uniform float gloss,lure,cut;uniform vec4 stars;uniform vec3 starInk;out vec4 o;${LIGHT}
+ float h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+ void main(){if(cut>0.&&w.y<level-.05||cut<0.&&w.y>level+.05)discard;vec3 i=pow(texture(skin,t).rgb,vec3(2.2))*.52,n=normalize(cross(dFdx(w),dFdy(w)));
+ /* it takes on the rock: its colour, its stains, and its own shading stays */
+ float g=.55+.45*h3(floor(w*38.))+.35*h3(floor(w*9.)),li=dot(i,vec3(.3,.6,.1));i=mix(i,cloak.rgb*g*(.45+li*9.),cloak.a);
+ n=faceforward(n,w-eye,n);flesh=1.;vec3 c=shade(i,w,n,e.z*.8,gloss)+i*starInk*open_*(.22*stars.x+.78*max(dot(n,stars.yzw),0.));float s=pow(.5+.5*sin(beat.x-e.y*beat.z*6.2832+own*40.),2.),k=e.x*(1.-beat.y+beat.y*s)*beat.w;vec3 q=glow;
+ if(own>=0.){k*=step(own,.15);if(lure>0.){float a=fract(own*91.7);k=e.x*step(own,.05)*lure*pow(max(0.,sin(time*.55+a*6.2832)),2.)*2.2;q=mix(glow,vec3(.10,.80,1.),lure);}}
+ o=show(c+q*k*(1.3+1.5*k));}`;
+const bodyP=prog(`layout(location=0)in vec3 a;layout(location=1)in vec2 q;layout(location=2)in vec3 g;uniform mat4 m;uniform vec3 shift;out vec3 w;out vec2 t;out vec3 e;flat out float own;void main(){w=a+shift;t=q;e=g;own=-1.;gl_Position=m*vec4(w,1);}`,SKIN);
+/* one body, as often as there are members */
+const manyP=prog(`layout(location=0)in vec3 a;layout(location=1)in vec2 q;layout(location=2)in vec3 g;layout(location=3)in vec4 i0;layout(location=4)in vec4 i1;uniform mat4 m;uniform vec3 shift;uniform float by;out vec3 w;out vec2 t;out vec3 e;flat out float own;
+ void main(){vec4 r=normalize(vec4(i0.w,i1.xyz));own=i1.w;vec3 p=a*by;p.y+=sin(p.x*300.)*0.;p+=2.*cross(r.xyz,cross(r.xyz,p)+r.w*p);w=i0.xyz+p+shift;t=q;e=g;gl_Position=m*vec4(w,1);}`,SKIN);
+const rockP=prog(`layout(location=0)in vec3 a;layout(location=1)in vec4 q;uniform mat4 m;out vec3 w;out vec4 k;void main(){w=a;k=q;gl_Position=m*vec4(a,1);}`,
+ `in vec3 w;in vec4 k;uniform float cut,still,dew,amber;uniform vec3 star;out vec4 o;${LIGHT}
+ float h(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+ float grain(vec3 p){return h(floor(p*96.))*.20+h(floor(p*30.))*.24+h(floor(p*9.))*.30+h(floor(p*2.6))*.36;}
+ void main(){if(cut>0.&&w.y<level-.6||cut<0.&&w.y>level+.3)discard;vec3 n=normalize(cross(dFdx(w),dFdy(w)));float wet=smoothstep(level+.5,level+.02,w.y);
+ 
+ /* where the air leaves its water: more on what hangs over than on what lies, in patches; and in the cold as frost */
+ float lies=0.,near=0.;vec3 m=faceforward(n,w-eye,n);if(dew!=0.&&w.y>level&&k.a==0.){lies=abs(dew)*smoothstep(.30,.62,h(floor(w*2.))*.25+h(floor(w*5.))*.25+.36-.22*m.y);near=smoothstep(7.5,2.5,length(w-eye));}
+ vec3 c=shade(k.rgb*(still>0.?1.25:.42+.95*grain(w+.013))*(dew>0.?1.-.34*lies:1.),w,n,0.,.10+.5*wet+(dew>0.?.55*lies:0.));
+ if(lies>0.&&near>0.){float big=dew>0.?24.:52.;vec3 g=w*big,id=floor(g),a=fract(g)-.5;float e=h(id+.5),x=h(id.zxy+7.);if(e<lies*(dew>0.?.55:.30)){a-=(vec3(x,fract(x*17.),fract(x*91.))-.5)*.45;float l=length(a),z=.13+.20*fract(e*37.);if(l<z){vec3 v=normalize(w-eye),b=normalize(m*.55+a/z),d=lantern-w;float q=length(d);d/=q;float t=torch.a/(1.1+q*q*.10)*exp(-q*.04),s=pow(max(dot(reflect(v,b),d),0.),dew>0.?48.:14.);
+  if(dew>0.)c*=mix(1.,.62+.5*max(dot(b,-d),0.),near);c+=torch.rgb*t*s*seen_*near*(dew>0.?1.5:.8);
+  for(int j=0;j<5;j++){if(lampInk[j]==vec3(0.))break;vec3 y=lampAt[j].xyz-w;float r=length(y);c+=lampInk[j]*pow(max(dot(reflect(v,b),y/r),0.),20.)*near*.9/(1.+r*r/max(lampAt[j].w*lampAt[j].w,1e-3));}}}}
+ 
+ if(amber>.5){/* old resin: grimy in dots, dull where it is crusted, and gold only where a light comes through it. All in few tones, as all else here is */
+  vec3 v=normalize(w-eye),d=lantern-w,z=floor(w*62.)/62.;float q=length(d);d/=q;float t=torch.a/(1.1+q*q*.10)*exp(-q*.04),dirt=grain(z),clear=smoothstep(.055,.20,k.r-k.b*1.5);
+  float run=floor((.5+.5*sin(z.y*30.+5.*h(floor(w*7.))+6.*sin(z.x*9.+z.z*6.)))*3.99)/3.;vec3 honey=k.rgb*vec3(1.5,.82,.34)*(.45+.55*run)*(.45+.95*dirt);
+  float back=pow(max(dot(v,d),0.),2.5),edge=pow(1.-abs(dot(v,n)),2.);back=floor(back*4.99)/4.;edge=floor(edge*3.99)/3.;
+  c=c*(.62+.62*dirt)*(.80+.25*run)+honey*torch.rgb*t*clear*(.10*seen_+1.0*back+.30*edge*(.3+.7*seen_));
+  float s=pow(max(dot(reflect(v,m),d),0.),26.);c+=torch.rgb*vec3(1.,.72,.40)*t*seen_*clear*step(.42,s*(.55+.9*dirt))*.16;
+  for(int j=0;j<8;j++){if(lampInk[j]==vec3(0.))break;float r=distance(lampAt[j].xyz,w)/max(lampAt[j].w,1e-3);c+=honey*lampInk[j]*1.8*clear/(1.+r*r*1.4);}}
+ if(k.a<0.)c+=k.rgb*star*-k.a*open_*open_;else c+=k.rgb*k.a*5.;o=show(c);}`);
+/* the top of the water, from both sides. Its slopes are those of the waves that make the net. From above one sees into it, bent, and it throws back the more the flatter one looks. From below all that is over it is drawn together into one round window; past its rim nothing comes through and it is a mirror of the ground */
+const lakeP=prog(`layout(location=0)in vec3 a;uniform mat4 m;out vec3 w;void main(){w=a;gl_Position=m*vec4(a,1);}`,`in vec3 w;uniform sampler2D mirror,seen,deep;uniform samplerCube over;uniform vec3 overAt,fore,star;uniform mat4 view;uniform vec2 size;uniform vec4 wave[14];uniform float beat[14];uniform vec3 rings[8];uniform vec4 blaze;uniform float foot;out vec4 o;${LIGHT}
+ vec3 burns(vec3 w,vec3 d,float wall,vec3 behind){if(blaze.w==0.)return behind;vec3 b=blaze.xyz-w;if(blaze.w<0.){float k=dot(b,d);if(k<0.||k>wall)return behind;float f=length(b-d*k);return f<.05?vec3(5.,4.4,3.4):behind+vec3(1.18,.90,.62)*(.5*exp(-f*f*60.)+.08*exp(-f*f*4.));}
+  float a=dot(d.xz,d.xz),u=dot(b.xz,d.xz)/max(a,1e-4);vec2 m=w.xz+d.xz*u-blaze.xz;float y=w.y+d.y*u-blaze.y;if(u>0.&&u<wall&&y<-.07&&y>foot-blaze.y&&length(m)<(y>-.24?.045:.022))behind=y>-.24?vec3(.030,.016,.008):vec3(.022,.011,.005);
+  vec3 S=vec3(1./.085,1./(.23*(.7+.4*blaze.w)),1./.085),c=(b+vec3(0.,.07,0.))*S,e=d*S;float t=dot(c,e)/dot(e,e);vec3 g=e*t-c;float hi=floor(clamp(g.y*.5+.5,0.,1.)*9.)/9.,k=dot(b,d);g.xz+=.55*hi*vec2(sin(time*9.-hi*7.),sin(time*7.3-hi*6.+2.));float l=length(vec3(g.x,g.y,g.z)*vec3(.72+1.5*hi*hi,1.,.72+1.5*hi*hi));if(k<0.||k>wall)return behind;
+  l+=.16*sin(time*17.+hi*23.)*sin(time*11.+hi*41.);float off=length(b-d*k);
+  behind+=vec3(1.42,.50,.12)*blaze.w*(.55*exp(-off*off*26.)+.10*exp(-off*off*3.2));
+  if(l<1.)behind=(l<.46?vec3(6.5,4.6,1.7):l<.76?vec3(4.6,1.7,.22):vec3(2.2,.34,.03))*(.5+.7*blaze.w);return behind;}
+ float zAt(vec2 q){return 4.2/(70.03-(texture(deep,q).r*2.-1.)*69.97);}
+ float meets(vec3 p,vec3 d){float t=.05;for(int k=0;k<26;k++){float h=rock(p+d*t);if(h<.03||t>24.)break;t+=max(h*.92,.04);}return t;}
+ void main(){vec2 s=vec2(0.);for(int k=0;k<14;k++)s-=wave[k].xy*wave[k].z*sin(dot(wave[k].xy,w.xz)-beat[k]*time+wave[k].w);
+  for(int k=0;k<8;k++){float a=time-rings[k].z;if(a<0.||a>3.2)continue;vec2 d=w.xz-rings[k].xy;float l=length(d),e=l-.30*a;s+=.35*d/max(l,.02)*sin(e*46.)*exp(-e*e*190./(1.+a))*exp(-a*1.3);}
+  vec3 to=w-eye,v=normalize(to),n=normalize(vec3(-s.x,1.,-s.y));float far=length(to);vec2 q=gl_FragCoord.xy/size;n=normalize(mix(n,vec3(0,1,0),smoothstep(6.,30.,far)*.6));if(eye.y<level)n=normalize(vec3(n.x*2.4,n.y,n.z*2.4));
+  vec3 dusk=vec3(.0010,.0012,.0016)+star*.8+(torch.a>0.?torch.rgb*torch.a*.30/(1.1+dot(lantern-w,lantern-w)*.10):vec3(0.));
+  if(eye.y>level){float c=max(dot(-v,n),.03),F=throwsBack(c);vec3 d=refract(v,n,.75);float zw=dot(to,fore),z=zAt(q),z2=z;vec2 u=q;vec3 g_=normalize(mix(v,d,.27));for(int k=0;k<2;k++){float h=max((z2/zw-1.)*-to.y,0.);vec4 g=view*vec4(w+g_*(h/max(-g_.y,.12)),1.);vec2 y=g.xy/g.w*.5+.5;y=mix(q,y,smoothstep(0.,.14,min(min(y.x,1.-y.x),min(y.y,1.-y.y))));float a=zAt(y);if(a<zw)break;u=y;z2=a;}
+   float L=max(z2/zw-1.,0.)*-to.y/max(-d.y,.25);vec3 in_=unshow(texture(seen,u).rgb)*exp(-SOAKS*L)+dusk*vec3(.03,.10,.11)*(1.-exp(-.30*L));
+   vec3 back=unshow(texture(mirror,clamp(q+vec2(n.x,n.z)*vec2(.20,.32)/(1.+far*.10),.002,.998)).rgb);vec3 e=reflect(v,n);
+   vec3 e3=reflect(v,normalize(vec3(n.x*1.8,n.y,n.z*1.8)));e3.y=max(e3.y,.01);if(blaze.w!=0.)back=burns(w,normalize(e3),meets(w+vec3(0,.05,0),normalize(e3)),back);else if(torch.a>0.){vec3 b=lantern-w;float r=length(b),g=pow(max(dot(e3,b/r),0.),900.);back+=torch.rgb*torch.a*(g*7.+.55*pow(max(dot(e3,b/r),0.),90.))/(1.+r*r*.05);}
+   for(int k=0;k<6;k++){if(lampInk[k]==vec3(0.))break;vec3 b=lampAt[k].xyz-w;float r=length(b);if(b.y>0.)back+=lampInk[k]*pow(max(dot(e,b/r),0.),300.)*5./(1.+r*r*.2);}
+   o=show(mix(in_,back,F));return;}
+  /* from below */
+  float c=max(dot(v,n),.001),k=1.-1.777*(1.-c*c),F=1.;if(k>0.){float t=sqrt(k),a=(1.333*c-t)/(1.333*c+t),b=(1.333*t-c)/(1.333*t+c);F=.5*(a*a+b*b);}
+  /* A still top would be a whole mirror past the rim. Ones smaller than these waves tilt it, here to the one side and there to the other, so that some of what is over it comes through, less and less */
+  float past_=smoothstep(.0,-.62,k);F=min(F,mix(.58,.90,past_));
+  vec3 e=reflect(v,-n);if(e.y>-.02)e.y=-.02;e=normalize(e);float L=meets(w-vec3(0,.05,0),e);
+  vec3 back=unshow(texture(mirror,clamp(q+vec2(n.x,-n.z)*vec2(.22,.34)/(1.+far*.12),.002,.998)).rgb)*exp(-SOAKS*L)+dusk*vec3(.03,.10,.11)*(1.-exp(-.30*L)),win=vec3(0.);
+  if(F<.999){vec3 d=k>0.?normalize(refract(v,-n,1.333)):normalize(vec3(v.x+n.x*.8,.05+.22*past_,v.z+n.z*.8));if(d.y<.03){d.y=.03;d=normalize(d);}float wall=meets(w+vec3(0,.05,0),d);vec3 H=w+d*wall;vec3 g=normalize(H-overAt);vec4 z=vec4(0.);float sum=0.;for(int j=0;j<5;j++){vec3 q_=g+vec3(j==1?.012:j==2?-.012:0.,j==3?.02:j==4?.045:0.,j==1?-.012:j==2?.012:0.);vec4 y=texture(over,q_);float u=(j==0?2.:1.)*step(.5,y.a);z+=y*u;sum+=u;}win=burns(w,d,wall,sum>.5?unshow(z.rgb/sum)*1.25:back*.85);}
+  o=show(mix(win,back,F));}`);
+/* mist: what is in the air between here and there. low is how many grams of drops there are to a cubic metre as the air mixes with what lies on the water, other the same with what comes in from elsewhere; how: which of those comes in, how high it lies, whether the water has mist, and how much dust the light shows */
+const WHOLE=`out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;gl_Position=vec4(q*2.-1.,0,1);}`,PUFFS=28;
+/* A wormhole's mouth. Space round it is that of Ellis (1973): ds2 = -dt2 + dl2 + (a2 + l2)(sphere), a the throat's half width, l the way to the throat, below 0 on the other side.
+   Light goes the straightest way there is. A ray that would pass the middle at h sweeps, in all, the angle: sum of h dl / sqrt((l2+a2)(l2+a2-h2)). Under a it falls through; over a it comes out again on this side, bent.
+   Put l = k cosh u or k sinh u, k2 = |h2-a2|, and the sum has no edge in it: twelve steps are good to one part in two thousand */
+/* The ancient builders' gate. Its shape is their great ring (built.rs), its order theirs (builders-order.md): a chain along the foot, the name of where it leads over it, a saying along the ring, all else plain; under the dark stone a frame of black crystal, seen where the stone is gone */
+const builtP_=()=>prog(`layout(location=0)in vec3 a;layout(location=1)in vec4 q;uniform mat4 m;out vec3 w;out vec4 k;void main(){w=a;k=q;gl_Position=m*vec4(a,1);}`,`in vec3 w;in vec4 k;uniform float cut,base;uniform sampler2D signs;uniform vec3 star;out vec4 o;${LIGHT}
+ float h(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+ float grain(vec3 p){return h(floor(p*96.))*.22+h(floor(p*30.))*.26+h(floor(p*9.))*.28+h(floor(p*2.6))*.24;}
+ float carved(vec2 u){return texture(signs,vec2(u.x,(floor(k.z+.5)-1.+clamp(u.y,.02,.98))*.25)).r;}
+ void main(){if(cut>0.&&w.y<level-.6||cut<0.&&w.y>level+.3)discard;vec3 X=dFdx(w),Y=dFdy(w),n=normalize(cross(X,Y)),v=normalize(w-eye);
+  if(k.z<-.5){/* black diamond: each face tilted its own way, a few of them throw back sea-green, violet or rose */
+   float a=h(vec3(k.xy*91.,3.)),b=h(vec3(k.yx*57.,9.));vec3 tint=a<.3?vec3(.10,.55,.52):a<.6?vec3(.20,.24,.66):a<.85?vec3(.42,.16,.58):vec3(.62,.27,.40);
+   vec3 c=shade(vec3(.012,.012,.015)+tint*.004*step(.8,b),w,n,0.,.12),m=faceforward(n,v,n),d=lantern-w,e=reflect(v,m);float q=length(d);d/=q;float t=torch.a/(1.1+q*q*.10)*exp(-q*.04);
+   float g=pow(max(dot(e,d),0.),7.);g=floor(g*4.99+.3*b)/4.;c+=torch.rgb*mix(vec3(1.),tint*2.2,b>.72?.7:.15)*t*seen_*g*(b>.72?.055:.012);float rim=pow(1.-abs(dot(v,m)),3.);c+=tint*(star*.4+torch.rgb*t*.014)*rim;
+   for(int j=0;j<6;j++){if(lampInk[j]==vec3(0.))break;vec3 y=lampAt[j].xyz-w;float r=length(y);c+=lampInk[j]*pow(max(dot(e,y/r),0.),9.)*.8/(1.+r*r/max(lampAt[j].w*lampAt[j].w,1e-3));}o=show(c);return;}
+  float g=grain(w+.011),big=h(floor(w*1.7+.3)),deep=0.;vec3 c=mix(vec3(.016,.0155,.0155),vec3(.052,.047,.043),clamp(g*1.15-.1,0.,1.));
+  c=mix(c,vec3(.080,.036,.018),.36*smoothstep(.55,.85,h(floor(w*5.))*.45+h(floor(w*13.))*.25+big*.35));c=mix(c,c*vec3(.45,.50,.42),smoothstep(.9,.0,w.y-base)*.55);
+  c*=k.a;if(k.a>1.05)c=mix(c,vec3(.115,.102,.088),.40*h(floor(w*22.)));
+  if(k.z>.5){vec2 a=dFdx(k.xy),b=dFdy(k.xy);float left=1.-.65*smoothstep(.62,.9,h(floor(w*7.))*.6+h(floor(w*19.))*.4);deep=carved(k.xy)*left;float x=carved(k.xy+a)*left-deep,y=carved(k.xy+b)*left-deep,D=dot(X,cross(Y,n));vec3 t=-(x*cross(Y,n)+y*cross(n,X))*.022*sign(D);n=normalize(abs(D)*n-t*-1.);c*=1.-.72*deep;}
+  o=show(shade(c,w,n,0.,.13));}`);
+/* their signs (tongue.rs): a stem with one loop tells which of eight families, the wedges at its foot which of the family: an upright one is one, a slanting one four */
+const ROOTS='water river rain deep cold wash drink still stone crystal metal dust mountain root heavy skin light sun moon star fire wind air dark person body seed beast food blood child hand word memory dream name see count song unknown thing make hold give join break turn tool place door under over within far gate world be time sleep wake live die wait return'.split(' ');
+const STEMS=[[[[.26,.62,.34,.76,.46,.76,.56,.5,.7,.46,.84,.62,.84,.92]],.17,.55,.1],[[[.24,.53,.24,.9,.72,.9,.72,.34],[.56,.34,.9,.34]],.24,.42,.1],[[[.12,.34,.12,.68,.3,.9,.7,.9,.88,.68,.88,.34]],.5,.55,.12],[[[.26,.71,.26,.48,.4,.34,.62,.34,.78,.48,.78,.92]],.26,.82,.1],[[[.58,.6,.62,.74,.48,.84,.28,.76,.22,.54,.36,.36,.62,.34,.84,.5,.86,.92]],.5,.58,.08],[[[.25,.5,.62,.9,.8,.9,.8,.34]],.18,.42,.1],[[[.16,.34,.16,.92],[.84,.34,.84,.92],[.16,.63,.39,.63],[.61,.63,.84,.63]],.5,.63,.11],[[[.66,.46,.76,.34,.92,.34]],.46,.64,.27]];
+/* a word's roots are joined by one bar: a thing hangs from it, a deed (told with a !) stands on it. Half a sign lies between two words */
+const longOf=text=>text.split(' ').reduce((a,w)=>a+w.split('-').length+.45,-.45);
+const carve=(g,text,x,y,S)=>{const X=a=>x+a*S,Y=a=>y-a*S,line=(...q)=>{g.beginPath();for(let i=0;i<q.length;i+=2)g[i?'lineTo':'moveTo'](X(q[i]),Y(q[i+1]));g.stroke()},loop=(a,b,q)=>{g.beginPath();g.arc(X(a),Y(b),q*S,0,7);g.stroke()},wedge=(a,b,c,d,q)=>{const t=Math.atan2(d-b,c-a),i=-Math.sin(t)*q,j=Math.cos(t)*q;g.beginPath();g.moveTo(X(a+i),Y(b+j));g.lineTo(X(c),Y(d));g.lineTo(X(a-i),Y(b-j));g.arc(X(a),Y(b),q*S,0,7);g.fill()};g.lineWidth=.070*S;g.lineCap=g.lineJoin='round';let at=0;
+ for(const w of text.split(' ')){const deed=w.endsWith('!'),roots=w.replace('!','').split('-');roots.forEach((name,k)=>{const n=ROOTS.indexOf(name);if(n<0)throw Error('no such root: '+name);const o=at,[lines,a,b,q]=STEMS[n>>3],c=n&7,many=(c>>2)+(c&3);for(const l of lines)line(...l.map((v,i)=>i&1?v:v+o));loop(a+o,b,q);let z=o+.5-.095*(many-1);for(let i=0;i<many;i++,z+=.19)if(i<c>>2)wedge(z-.07,.22,z+.09,.02,.07);else wedge(z,.22,z,.02,.046);const y=deed?-.09:1.03;line(o+(k?-.01:.06),y,o+(k<roots.length-1?1.01:.94),y);at++});at+=.45}};
+/* what is told is true: what the place behind it is, that light turns within, that another gate is far off */
+const NAMES=['place-break stone-within','light stone-within','water-stone stone-within','river-break stone-within','stone-within','stone-within','fire stone-within','water-still stone-within','seed-dark seed-join','stone-within','stone-within'],SAYING='within light turn! far gate be!';
+let builtP=null,signT=null,signOf=-1,frames=null,without=-1;
+const signing=()=>{if(signOf===s.land)return;signOf=s.land;const c=document.createElement('canvas');c.width=2048;c.height=512;const g=c.getContext('2d'),S=128/1.55;g.fillStyle='#000';g.fillRect(0,0,2048,512);g.fillStyle=g.strokeStyle='#fff';
+ /* the chain, ten links: eight-sided, a lozenge in each and between each two, held by bars between two lines */
+ const H=128,P=204.8;for(let k=0;k<10;k++){const x=(k+.5)*P,y=64,oct=q=>{g.beginPath();for(let i=0;i<8;i++){const a=.3927+i*.7854;g[i?'lineTo':'moveTo'](x+Math.cos(a)*q,y+Math.sin(a)*q)}g.closePath()},loz=(x,q)=>{g.beginPath();g.moveTo(x-q,y);g.lineTo(x,y-q);g.lineTo(x+q,y);g.lineTo(x,y+q);g.fill()};g.lineWidth=9;oct(.29*H);g.stroke();loz(x,.10*H);loz(x-P/2,.13*H);loz(x+P/2,.13*H);g.lineWidth=7;for(const e of[-1,1]){g.beginPath();g.moveTo(x+e*.30*H,y);g.lineTo(x+e*(P/2-.12*H),y);g.stroke()}}g.fillRect(0,64-.4*H-3,2048,6);g.fillRect(0,64+.4*H-3,2048,6);
+ const row=(k,text,times)=>{const L=longOf(text)+1.4;for(let i=0;i<times;i++){g.save();g.translate(2048*i/times,0);g.scale(2048/times/(L*S),1);carve(g,text,.7*S,k*H+H-.275*S,S);g.restore()}};row(1,SAYING,2);
+ {const text=NAMES[s.land]||'stone-within';carve(g,text,.61*S,2*H+H-.275*S,S)}
+ signT??=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,signT);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ /* each row stands on its foot */const f=document.createElement('canvas');f.width=2048;f.height=512;const e=f.getContext('2d');for(let k=0;k<4;k++){e.save();e.translate(0,k*H+H);e.scale(1,-1);e.drawImage(c,0,k*H,2048,H,0,0,2048,H);e.restore()}
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,f);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.bindTexture(gl.TEXTURE_2D,null)};
+const frameOf=(g,axis,own)=>{const l=[],c=g.at,F=axis,R=unit(cross([0,1,0],F)),put4=(p,u,kind,k)=>{for(const i of[0,1,2,0,2,3]){const[x,y,z]=p[i];l.push(c[0]+(R[0]*x+F[0]*z)*G,c[1]+y*G,c[2]+(R[2]*x+F[2]*z)*G,u[i][0],u[i][1],kind,k)}};let sd=own*977+13;const rnd_=()=>{const x=Math.sin(++sd*127.1)*43758.5453;return x-Math.floor(x)};
+ const hash=(x,y,z)=>{const v=Math.sin(x*127.1+y*311.7+z*74.7+own*19.3)*43758.5453;return v-Math.floor(v)},noise=(x,y,z)=>{const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z),f=x-i,h=y-j,q=z-k,e=t=>t*t*(3-2*t);let r=0;for(const[a,b,d]of[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]])r+=hash(i+a,j+b,k+d)*(a?e(f):1-e(f))*(b?e(h):1-e(h))*(d?e(q):1-e(q));return r},
+ gone=p=>.68*noise(p[0]*1.5+4,p[1]*1.5,p[2]*1.2)+.22*noise(p[0]*5,p[1]*5,p[2]*5)+.10*noise(p[0]*13,p[1]*13,p[2]*13)>.635;
+ const mid=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+ /* a face of stone, cut small so that it can be broken; its rim goes inward a little where it is */
+ const skin=(p,u,kind,k,keep)=>{const n=Math.max(1,Math.ceil(Math.hypot(...sub(p[1],p[0]))/.10)),m=Math.max(1,Math.ceil(Math.hypot(...sub(p[3],p[0]))/.10));if(keep||n*m>400){put4(p,u,kind,k);return}const at=(q,a,b)=>mid(mid(q[0],q[1],a),mid(q[3],q[2],a),b),shift=(i,j)=>{if(i<1||j<1||i>=n||j>=m)return[i/n,j/m];return[(i+(hash(i,j,p[0][0]*9)-.5)*.8)/n,(j+(hash(j,i,p[0][1]*9)-.5)*.8)/m]};let whole=true;const kept=[];for(let i=0;i<n;i++)for(let j=0;j<m;j++){const c=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]].map(([a,b])=>shift(a,b)).map(([a,b])=>[at(p,a,b),at(u,a,b)]);for(const o of(i+j)&1?[[0,1,2],[0,2,3]]:[[0,1,3],[1,2,3]]){const q=o.map(k=>c[k]),mm=[0,1,2].map(k=>(q[0][0][k]+q[1][0][k]+q[2][0][k])/3);if(gone(mm))whole=false;else kept.push(q)}}if(whole)put4(p,u,kind,k);else for(const q of kept)put4([q[0][0],q[1][0],q[2][0],q[2][0]],[q[0][1],q[1][1],q[2][1],q[2][1]],kind,k)};
+ const uv=(a,b)=>[[a,0],[b,0],[b,1],[a,1]];
+ /* a block with its edges worn off; one row of carving may run round it */
+ const block=(x,z,w,d,y0,y1,o={})=>{const e=o.edge??.022,X=w/2,Z=d/2,ring=(q,y)=>[[-X+q,y,Z-q],[X-q,y,Z-q],[X-q,y,-Z+q],[-X+q,y,-Z+q]].map(v=>[v[0]+x,v[1],v[2]+z]),a=ring(e,y0),b=ring(0,y0+e),t=ring(0,y1-e),v=ring(e,y1),K=o.k??1;for(let i=0;i<4;i++){const j=(i+1)%4,kind=o.kind&&(o.kind<3||i%2===0)?o.kind:0,U=o.u||(()=>uv(0,.1));put4([a[i],a[j],b[j],b[i]],uv(0,1),0,.8*K);skin([b[i],b[j],t[j],t[i]],U(i),kind,K,o.keep);put4([t[i],t[j],v[j],v[i]],uv(0,1),0,1.45*K)}skin(v,uv(0,1),0,1.12*K,o.keep)};
+ const crystal=(at,up,long,q)=>{const a=unit(cross(up,Math.abs(up[1])>.9?[1,0,0]:[0,1,0])),b=cross(up,a),seed=rnd_(),N=6,ring=(t,q)=>[...Array(N)].map((_,i)=>{const v=i*6.2832/N+seed*6;return add(add(add(at,up,t),a,Math.cos(v)*q),b,Math.sin(v)*q)}),lo=ring(0,q*.8),hi=ring(long*.78,q),tip=add(add(at,up,long),a,q*.35);for(let i=0;i<N;i++){const j=(i+1)%N,f=[seed+i*.13,rnd_()];put4([lo[i],lo[j],hi[j],hi[i]],[f,f,f,f],-1,1);const e=[seed+i*.37,rnd_()];put4([hi[i],hi[j],tip,tip],[e,e,e,e],-1,1)}};
+ const G=GRAND,half=.23,deepH=.31,rr=.5*WIDE+half,END=2.42,n=46,cutb=.62,P=(a,x,z)=>{const q=rr+x;return[Math.sin(a)*q,Math.cos(a)*q,z]},L=(longOf(SAYING)+1.4)*2*(2*half*cutb)/1.55;
+ /* the ring: fourteen stones, eight-sided, those that are odd standing a little prouder */
+ const stones=16;for(let i=0;i<stones;i++){const gap=.007,a0=-END+2*END*i/stones+gap,a1=-END+2*END*(i+1)/stones-gap,by=i%2?1.05:1,H=half*by,D=deepH*by,C=[[1,cutb],[cutb,1],[-cutb,1],[-1,cutb],[-1,-cutb],[-cutb,-1],[cutb,-1],[1,-cutb]];for(let t=0;t<3;t++){const b0=a0+(a1-a0)*t/3,b1=a0+(a1-a0)*(t+1)/3;for(let k=0;k<8;k++){const[x,z]=C[k],[y,w]=C[(k+1)%8],front=k===1,back=k===5,q=[P(b0,x*H,z*D),P(b1,x*H,z*D),P(b1,y*H,w*D),P(b0,y*H,w*D)],u0=b0*rr/L+.5,u1=b1*rr/L+.5;if(front)skin(q,[[u0,1],[u1,1],[u1,0],[u0,0]],2,1);else if(back)skin(q,[[-u0,0],[-u1,0],[-u1,1],[-u0,1]],2,1);else skin(q,uv(0,1),0,k%2===0?1.35:1)}}
+  for(const a of[a0,a1])for(let k=0;k<8;k++){const[x,z]=C[k],[y,w]=C[(k+1)%8];put4([P(a,x*H,z*D),P(a,y*H,w*D),P(a,0,0),P(a,0,0)],uv(0,1),0,.6)}}
+ /* its frame: long crystals head to foot along it, two abreast, and small ones where the stone is gone */
+ for(let i=0;i<n;i++)for(const z of[-.11,.11]){const a=-END+2*END*(i+.15*rnd_())/n,A=P(a,(rnd_()-.5)*.10,z+(rnd_()-.5)*.05),B=P(a+2*END/n*1.75,(rnd_()-.5)*.10,z),d=sub(B,A);crystal(A,unit(d),Math.hypot(...d),.085+.03*rnd_())}
+ for(let i=0;i<200;i++){const a=(rnd_()*2-1)*END,t=rnd_()*6.2832,x=Math.cos(t)*half,z=Math.sin(t)*deepH,p=P(a,x,z);if(!gone(p)||x<-.1)continue;const o=unit(sub(P(a,x*2,z*1.6),P(a,0,0)));crystal(P(a,x*.45,z*.45),unit([o[0]+(rnd_()-.5)*.5,o[1]+(rnd_()-.5)*.5,o[2]+(rnd_()-.5)*.5]),.13+.16*rnd_(),.022+.026*rnd_())}
+ /* its feet: a stone with the chain, and slabs on it, each reaching further out than the last */
+ const base=(g.base-c[1])/G,floor_=(g.floor-c[1])/G,fx=Math.sin(END)*rr*1.22,W=.80,Dp=.96;for(const e of[-1,1]){const x=e*fx;if(floor_<base-.02)block(x,0,W+.16,Dp+.16,floor_-.35,base+.01,{edge:.03,keep:true});else block(x,0,W+.06,Dp+.06,base-.4,base+.02,{keep:true});block(x,0,W,Dp,base,base+.5,{kind:1,keep:true,u:()=>uv(0,.1)});block(x,0,W+.08,Dp+.08,base+.515,base+.625,{keep:true});block(x,0,W+.18,Dp+.18,base+.64,base+.80,{keep:e<0});for(let k=0;k<4;k++)crystal([x+(rnd_()-.5)*.4,base+.45,(rnd_()-.5)*.6],unit([e*.4*rnd_(),1,(rnd_()-.5)*.5]),.42+.2*rnd_(),.05+.03*rnd_())}
+ /* the sill */block(0,0,fx*2-W-.04,.80,(floor_<base-.02?base-.22:base-.4),base+.13,{edge:.03});
+ /* over it the name, and the slabs it carries */
+ const text=NAMES[s.land]||'stone-within',high=.46,wide=(longOf(text)+1.22)*high/1.55,top=rr+half-.05;block(0,0,Math.max(wide,.7),.78,top,top+high,{kind:3,keep:true,u:i=>{const e=wide/high*128/2048,a=(Math.max(wide,.7)/wide-1)/2*e;return i%2?uv(0,0):uv(-a,e+a)}});const cw=Math.max(wide,.7);block(0,0,cw*.80,.66,top-.13,top+.01,{keep:true,k:.9});block(0,0,cw*.58,.60,top-.26,top-.12,{keep:true,k:.85});block(0,0,cw+.10,.90,top+high+.012,top+high+.10,{keep:true});block(0,0,cw+.26,1.06,top+high+.115,top+high+.25);
+ for(let k=0;k<7;k++){const a=k*.9,q=k?.10+.12*rnd_():0;crystal([Math.cos(a)*q*1.6,top+high+.18,Math.sin(a)*q],unit([Math.cos(a)*.35*!!k,1,Math.sin(a)*.3*!!k]),k?.20+.2*rnd_():.52,k?.03+.025*rnd_():.065)}
+ return mesh(new Float32Array(l),[3,4])};
+const framed=()=>{if(!gates){if(frames){frames.forEach(drop);frames=null}return}if(frames&&frames.of===gates)return;if(frames)frames.forEach(drop);builtP??=builtP_();signing();const a=sub(gates[1].at,gates[0].at),x=unit([a[0],0,a[2]+1e-6]);frames=gates.map((g,k)=>frameOf(g,x,k));frames.of=gates};
+let later=false,cutWas=0;const builtUp=(v,cut,one=-1)=>{if(!frames)return;if(one<0){cutWas=cut;if(later){if(!lakeM)return;cut=-1}}common(builtP,v);gl.uniform1f(builtP.u.cut,cut);gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,signT);gl.uniform1i(builtP.u.signs,15);frames.forEach((f,k)=>{if(k===without||one>=0&&k!==one)return;gl.uniform1f(builtP.u.base,gates[k].base);gl.bindVertexArray(f.v);gl.drawArrays(gl.TRIANGLES,0,f.n)});gl.activeTexture(gl.TEXTURE0)};
+let gateP=null;const gateP_=()=>prog(`uniform mat4 m;uniform vec3 mouth,from;uniform float wide;out vec3 w;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vec3 f=normalize(mouth-from),r=normalize(cross(f,abs(f.y)>.95?vec3(1,0,0):vec3(0,1,0))),u=cross(r,f);w=mouth+(r*q.x+u*q.y)*wide;gl_Position=m*vec4(w,1);}`,`in vec3 w;uniform vec3 mouth,from,fore;uniform float throat,screen,only;uniform samplerCube here,there;uniform vec3 mouth2,star,axis;uniform float haslake;uniform vec4 wave[14];uniform float beat[14];uniform sampler2D seen,deep;uniform mat4 view;out vec4 o;${LIGHT}
+ float meets(vec3 p,vec3 d){float t=.05;for(int k=0;k<30;k++){float h=rock(p+d*t);if(h<.03||t>30.)break;t+=max(h*.92,.04);}return t;}
+ float part(float h,float m2,float L){float a2=throat*throat,k=sqrt(max(abs(m2),1e-7)),x=L/k,U=m2>0.?log(max(x,1.)+sqrt(max(x*x-1.,0.))):log(x+sqrt(x*x+1.)),t=0.;for(int i=0;i<=12;i++){float u=U*float(i)/12.,e=exp(u),c=k*.5*(m2>0.?e+1./e:e-1./e);t+=(i==0||i==12?.5:1.)*h/sqrt(c*c+a2);}return t*U/12.;}
+ float zAt(vec2 q){return 4.2/(70.03-(texture(deep,q).r*2.-1.)*69.97);}
+ /* where a ray ends: on rock, or on the water before it */
+ bool ends(vec3 q,vec3 d,out vec3 H){float t=meets(q,d),T=haslake>.5&&d.y<-1e-3&&q.y>level?(q.y-level)/-d.y:1e9;H=q+d*min(t,T);return T<t;}
+ vec3 of(bool thru,vec3 d,float blur){return unshow((thru?textureLod(there,d,blur):textureLod(here,d,blur)).rgb);}
+ /* what lies there, out of the cube that was taken at M. On water it is what water does everywhere: part thrown back, part let in, bent and soaked up on its way */
+ vec3 lies(bool c,vec3 M,vec3 H,vec3 d,bool wet_,float blur){if(!wet_)return of(c,H-M,blur);
+  vec2 s=vec2(0.);for(int k=0;k<14;k++)s-=wave[k].xy*wave[k].z*sin(dot(wave[k].xy,H.xz)-beat[k]*time+wave[k].w);vec3 n=normalize(vec3(-s.x,1.,-s.y));float F=throwsBack(max(dot(-d,n),.03));
+  vec3 e=reflect(d,n),g=refract(d,n,.75);e.y=max(e.y,.02);e=normalize(e);vec3 up=H+e*meets(H+vec3(0,.05,0),e);float L=meets(H-vec3(0,.05,0),g);vec3 bed=H+g*L;
+  vec3 dusk=vec3(.0010,.0012,.0016)+star*.8+(torch.a>0.?torch.rgb*torch.a*.30/(1.1+dot(lantern-H,lantern-H)*.10):vec3(0.));
+  return mix(of(c,bed-M,blur)*exp(-SOAKS*L)+dusk*vec3(.03,.10,.11)*(1.-exp(-.30*L)),of(c,up-M,blur),F);}
+ void main(){vec3 v=normalize(w-from),b=from-mouth;float D=length(b);vec3 n=b/D;float c=dot(v,n),h=D*sqrt(max(1.-c*c,0.)),R=throat*2.44;
+  float far=40.*throat,l=sqrt(max(D*D-throat*throat,0.)),m2=h*h-throat*throat,swept=part(h,m2,l)+part(h,m2,far)+h/far;
+  /* A dot of the picture is not one ray but a narrow beam, and near the throat's edge a beam fans out over the whole cave. All that it covers is one colour */
+  float fan=min(length(vec2(dFdx(swept),dFdy(swept))),6.3);int N=fan>.02?5:1;float blur=clamp(log2(max(fan*326./float(N),1.))-.6,0.,7.);
+  if(c>=0.)discard;/* what is bent is seen through the opening and nowhere else, from whatever side */{float a=dot(v,axis),t=dot(mouth-from,axis)/(abs(a)<1e-4?1e-4:a);if(t<0.||distance(from+v*t,mouth)>throat*2.52)discard;}if(only>.5){if(h>throat)discard;o=vec4(0.);return;}if(h>R)discard;vec3 side=normalize(v-n*c+vec3(1e-6,0.,0.)),H;
+  bool thru=m2<0.;float sure=0.,g=swept;vec3 near_=vec3(0.),q;bool wet_;if(!thru){
+  float bare=acos(clamp(c,-1.,1.)),bend=(swept-bare)*(1.-smoothstep(R*.62,R,h))*smoothstep(0.,.4,-c);g=bare+bend;vec3 d=n*cos(g)+side*sin(g);q=(n*sin(g)-side*cos(g))*h;q+=mouth;wet_=ends(q,d,H);
+  if(screen>.5&&bend<2.6){vec4 e=view*vec4(H,1.);if(e.w>0.){vec2 u=e.xy/e.w*.5+.5,m=min(u,1.-u);float z=zAt(clamp(u,.002,.998)),plane=dot(mouth-from,fore),zH=dot(H-from,fore);
+   if(z>plane){near_=texture(seen,clamp(u,.002,.998)).rgb;sure=smoothstep(.0,.05,min(m.x,m.y))*(1.-smoothstep(.3+.05*z,.9+.12*z,abs(z-zH)))*(1.-smoothstep(.10,.30,fan));sure=max(sure,1.-smoothstep(.02,.16,bend));}}}
+  /* a body in the ray's way, before the rock: looked for along the bent ray in the picture as it stands, so it moves as smoothly as all else */
+  if(screen>.5&&bend>.02&&bend<2.2&&fan<.2){float all=distance(q,H),was=0.,plane=dot(mouth-from,fore);for(int k=1;k<=20;k++){float a=all*pow(float(k)/21.,1.3);vec4 e=view*vec4(q+d*a,1.);if(e.w<=.1)break;vec2 u=e.xy/e.w*.5+.5;if(any(lessThan(u,vec2(.003)))||any(greaterThan(u,vec2(.997))))break;float z=zAt(u),y=dot(q+d*a-from,fore);
+    if(z>plane&&y>z){float lo=was,hi=a;for(int i=0;i<5;i++){float m=.5*(lo+hi);e=view*vec4(q+d*m,1.);u=e.xy/e.w*.5+.5;if(dot(q+d*m-from,fore)>zAt(u))hi=m;else lo=m;}e=view*vec4(q+d*hi,1.);u=e.xy/e.w*.5+.5;if(abs(dot(q+d*hi-from,fore)-zAt(u))<.12){near_=texture(seen,u).rgb;sure=1.;}break;}was=a;}}
+  }
+  if(sure>.999){o=vec4(near_,1.);return;}
+  /* the two sides are sewn turned over along the line from mouth to mouth: up stays up, left stays left, and along that line one goes straight on */
+  vec3 sum=vec3(0.),M=thru?mouth2:mouth;for(int k=0;k<N;k++){float a=g+fan*((float(k)+.5)/float(N)-.5);vec3 d=n*cos(a)+side*sin(a);vec3 at_=(n*sin(a)-side*cos(a))*h;if(thru){d-=2.*dot(d,axis)*axis;at_-=2.*dot(at_,axis)*axis;}wet_=ends(M+at_,d,H);sum+=lies(thru,M,H,d,wet_,blur);}
+  o=vec4(mix(show(sum/float(N)).rgb,near_,sure),1.);}`);
+const mistP=prog(WHOLE,`precision highp sampler3D;in vec2 q;uniform sampler2D deep;uniform sampler3D curls;uniform vec3 fore,aside,above;uniform float low[9],other[9];uniform vec4 how;uniform vec4 puffAt[${PUFFS}];uniform float puffMuch[${PUFFS}];uniform int puffMany;uniform vec3 star;out vec4 o;${LIGHT}
+ float curl(vec3 p){return texture(curls,p).r;}
+ float of(float a[9],float f){f=clamp(f,0.,1.)*8.;int k=int(min(f,7.));return mix(a[k],a[k+1],f-float(k));}
+ float single(vec3 p){if(on.x<.5)return 1.;vec3 d=p-lantern,a=abs(d);float z=max(a.x,max(a.y,a.z)),f=30.,e=.05,g=(f+e)/(f-e)-2.*f*e/(f-e)/max(z,e);return texture(dark,vec4(d,g*.5+.5-.0006));}
+ float drops(vec3 p){float d=0.;vec3 w=vec3(time*.035,-time*.012,time*.018);float a=curl(p*vec3(.13,.21,.13)+w*.13),b=curl(p*vec3(.47,.95,.47)+w*.6+a*.35),c=curl(p*vec3(1.5,2.2,1.5)+w*1.7+b*.3),x=a*.5+b*.33+c*.17;
+  if(how.z>0.&&p.y>level){float h=p.y-level,t=texture(wet,(p.xz-vec2(-21,-15))/vec2(42,30)).r;if(t>0.&&h<2.6)d+=of(low,exp(-h/(.10+.95*a*a))*(.25+1.1*b))*smoothstep(.1,.9,t)*smoothstep(.36,.66,x+.10*exp(-h*3.));}
+  if(how.x==1.){float h=p.y-how.y+1.6*(a-.5)+.5*(b-.5);d+=of(other,clamp(.5+h*.42,0.,1.))*smoothstep(.34,.62,x);}
+  if(how.x==2.){float l=length(p.xz-shaft.xz)+1.2*(a-.5);d+=of(other,exp(-l*l*.16)*(.35+.9*b))*smoothstep(.36,.62,x);}
+  for(int k=0;k<puffMany;k++){vec3 v=p-puffAt[k].xyz;float l=dot(v,v)/(puffAt[k].w*puffAt[k].w);if(l<1.){vec3 s=v/puffAt[k].w*.16+puffAt[k].xyz*.21+float(k)*.137;float n=curl(s+vec3(0,-time*.05,0))*.62+curl(s*2.7)*.38;d+=puffMuch[k]*smoothstep(.0,.42,(1.-l)*1.05-(1.-n)*.85);}}
+  return d;}
+ vec3 lights(vec3 p,vec3 v){vec3 l=vec3(.0006,.0007,.0010)+star*.55*clamp(rock(p)*.8,0.,1.);
+  if(torch.a>0.){vec3 d=lantern-p;float r=length(d),c=dot(v,d/r);l+=torch.rgb*torch.a/(1.1+r*r*.10)*exp(-r*.04)*(.24+.42*pow(.5+.5*c,4.))*single(p);}
+  for(int k=0;k<8;k++){if(lampInk[k]==vec3(0.))break;float u=distance(lampAt[k].xyz,p)/max(lampAt[k].w,1e-3),w=pow(clamp(1.-pow(u/9.,4.),0.,1.),2.)/(1.+u*u*4.);l+=lampInk[k]*w*.55;}
+  if(beam.w>0.&&p.y>level){float b=p.y-level;vec2 a=p.xz+beam.xy*b,c=p.xz-beam.xy*b;float e=length((a-spot.xy)/spot.zw),g=length((c-spot.xy)/spot.zw),m=normalize(vec3(beam.x,1.,beam.y)).y;vec3 day=vec3(1.30,1.12,.82)*beam.w;
+   if(e<1.3)l+=day*pow(max(1.-e*e*.62,0.),2.)*.55;if(g<1.6)l+=day*pow(max(1.-g*g*.39,0.),2.)*mesh_(c,b/m*.8/m)*throwsBack(m)*2.2;}
+  if(shaft.w>0.){float x=length(p.xz-shaft.xz)+.12*p.y;if(x<3.1)l+=vec3(1.25,1.32,1.20)*smoothstep(3.1,1.,x)*shone(p,vec3(0.),.002,.10)*.85;}
+  return l;}
+ /* light on its way through the water: the sun in curtains, as the waves let it in */
+ vec3 sunk(vec3 p,vec3 v){float b=p.y-level;vec3 l=(vec3(.0010,.0012,.0016)+star*.45)*exp(b*SOAKS)*vec3(.35,1.,1.);
+  if(beam.w>0.){vec2 a=p.xz+beam.xy*b*.62;float e=length((a-spot.xy)/spot.zw),k=pow(max(1.-e*e*.62,0.),2.);if(k>0.){vec3 d=normalize(vec3(beam.x*.62,1.,beam.y*.62));l+=vec3(1.30,1.12,.82)*beam.w*k*pow(mesh_(a,max(-b*1.4,.7)),1.35)*exp(SOAKS*b/d.y)*(.35+.65*pow(max(dot(v,d),0.),3.))*by(p,d,-b/d.y)*.85;}}
+  if(torch.a>0.){vec3 d=lantern-p;float r=length(d);vec3 u=through(lantern,p,d);l+=torch.rgb*torch.a/(1.1+r*r*.10)*(.10+.34*pow(.5+.5*dot(v,d/max(length(d),1e-3)),5.))*u*single(seems(lantern,p));}
+  for(int k=0;k<8;k++){if(lampInk[k]==vec3(0.))break;vec3 d=lampAt[k].xyz-p;float r=length(d),u=r/max(lampAt[k].w,1e-3),w=pow(clamp(1.-pow(u/9.,4.),0.,1.),2.)/(1.+u*u*4.);l+=lampInk[k]*w*.55*through(lampAt[k].xyz,p,d);}
+  return l;}
+ void main(){vec2 c=q*2.-1.;float z=texture(deep,q).r*2.-1.;z=4.2/(70.03-z*69.97);vec3 v=fore+aside*c.x+above*c.y;float per=length(v),far=min(z*per,46.);v/=per;
+  float j=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))),T=1.,was=0.;vec3 S=vec3(0.);const int N=38;
+  for(int k=0;k<N;k++){float t=far*pow((float(k)+j)/float(N),1.6),to=far*pow(float(k+1)/float(N),1.6),dt=to-was;was=to;vec3 p=eye+v*t;if(eye.y<level){if(p.y>level)break;float d=.030+.065*smoothstep(.35,.75,curl(p*.35+vec3(time*.012,time*-.006,0.)));float a=1.-exp(-d*dt);S+=T*a*sunk(p,v)*exp(-SOAKS*t);T*=1.-a;continue;}
+   if(p.y<level)break;float d=drops(p)*.30*smoothstep(.12,1.5,t)+how.w;if(d<1e-5)continue;float a=1.-exp(-d*dt);S+=T*a*lights(p,v);T*=1.-a;if(T<.02)break;}
+  o=vec4(S,T);}`);
+/* the mist over the picture: both are light, so both go through the same eye. Each place asks only neighbours as far off as itself */
+const overP=prog(WHOLE,`in vec2 q;uniform sampler2D seen,deep,mist;uniform float some,under,time;uniform vec2 ray;out vec4 o;float far(vec2 p){float z=texture(deep,p).r*2.-1.;return 4.2/(70.03-z*69.97);}
+ void main(){vec2 q=q;if(under>.5)q=clamp(q+vec2(sin(q.y*17.+time*1.3)+.6*sin(q.y*31.-time*1.9+q.x*5.),.7*sin(q.x*15.-time*1.1)+.5*sin(q.x*27.+time*1.6+q.y*6.))*.0026,.001,.999);vec4 c=texture(seen,q);if(some<.5&&under<.5){o=vec4(c.rgb,1);return;}vec2 e=1./vec2(textureSize(mist,0));float z=far(q),W=0.;vec4 m=vec4(0);vec2 b=(floor(q/e)+.5)*e;
+  for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){vec2 p=b+vec2(i,j)*e,k=(p-q)/e;float w=exp(-dot(k,k)*.42)*(exp(-abs(far(p)-z)/z*24.)+1e-4);m+=texture(mist,p)*w;W+=w;}m/=W;
+  vec3 x=pow(c.rgb,vec3(2.2))/1.25,l=.42*x/max(1.-x,.02);l=.5*(l+sqrt(l*l+l*.0072));if(under>.5)l*=exp(-vec3(.46,.145,.115)*min(z*length(vec3(1.,(q*2.-1.)*ray)),30.));if(under>.5||m.a<.9995||m.r>1e-5){l=l*m.a+m.rgb;l=l*l/(l+.0018);c.rgb=pow(l/(l+.42)*1.25,vec3(.4545));}o=vec4(c.rgb,1);}`);
+/* what comes out of a chimney before it swells: a thin jet */
+const puffP=prog(`uniform mat4 m;uniform vec3 at,r,u;uniform float s;out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;gl_Position=m*vec4(at+(r*q.x+u*q.y)*s,1);}`,
+ `in vec2 q;uniform vec3 ink;uniform float own,much;out vec4 o;void main(){float a=atan(q.y,q.x),l=length(q)*(1.+.12*sin(a*3.+own*40.)+.08*sin(a*5.-own*70.)),d=smoothstep(1.,.1,l);o=vec4(ink,d*d*much);}`);
+const steam=()=>{puffs=puffs.filter(p=>now-p.t<.8&&now>=p.t-.1);if(!puffs.length)return;gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.useProgram(puffP.p);gl.uniformMatrix4fv(puffP.u.m,false,cam.m);gl.uniform3fv(puffP.u.r,cam.r);gl.uniform3fv(puffP.u.u,cam.u);gl.bindVertexArray(loose.v);
+ const far=p=>Math.hypot(...sub(p.at,cam.eye));for(const p of puffs.filter(p=>{if(!band)return true;const z=dot(sub(p.at,cam.eye),cam.f);return z>=band[0]&&z<band[1]}).sort((a,b)=>far(b)-far(a))){const t=Math.max(0,now-p.t),l=t/.8,a=p.own*6.28,up=.34*(1-Math.exp(-t*3))+.16*t,near=s.lantern||s.tab!=='cave'?1/(1+far(p)**2*.03):.01;gl.uniform3f(puffP.u.at,p.at[0]+Math.cos(a)*.10*t,p.at[1]+up,p.at[2]+Math.sin(a)*.10*t);gl.uniform1f(puffP.u.s,.010+.06*l**.7);gl.uniform1f(puffP.u.own,p.own);gl.uniform1f(puffP.u.much,.34*(1-l)**1.5*Math.min(1,l*6));gl.uniform3f(puffP.u.ink,.60*near,.54*near,.48*near);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}done()};
+const dotP=prog(`uniform vec4 slab;uniform vec2 band;uniform mat4 m;uniform vec3 at,r,u;uniform float s;out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;gl_Position=m*vec4(at+(r*q.x+u*q.y)*s,1);if(band.y>band.x){float z=dot(slab,vec4(at,1));if(z<band.x||z>=band.y)gl_Position=vec4(2.,2.,2.,1.);}}`,
+ `in vec2 q;uniform vec3 ink;out vec4 o;void main(){float l=length(floor(q*13.+.5)/13.),d=pow(max(1.-l,0.),3.);o=vec4(ink*d,0.);}`);
+/* the far lights of a ceiling, each with its threads */
+const starP=prog(`layout(location=0)in vec4 a;uniform mat4 m;uniform vec3 r,u;uniform float time,tall,bright;out vec2 q;out float k;void main(){int c=gl_VertexID;q=vec2(c&1,c>>1)*2.-1.;k=a.w*bright*(.92+.08*sin(time*.4+a.x*9.+a.z*7.));gl_Position=m*vec4(a.xyz+(r*q.x+u*q.y)*(.05+.13*a.w)*tall,1);}`,
+ `in vec2 q;in float k;out vec4 o;void main(){float l=length(floor(q*9.+.5)/9.);float g=pow(max(1.-l,0.),2.5),c=smoothstep(.24,.08,l);o=vec4((vec3(.05,.55,.75)*g*.9+vec3(.75,1.,1.)*c)*(.12+1.3*k),0.);}`);
+const hairP=prog(`layout(location=0)in vec4 a;uniform mat4 m;uniform float time,bright;out float k;out float b;void main(){b=bright;vec3 p=a.xyz;float h=fract(a.w);p.x+=sin(time*.7+p.z*3.)*.03*h;k=a.w;gl_Position=m*vec4(p,1);}`,
+ `in float k;in float b;out vec4 o;void main(){float h=fract(k),v=.35+.65*step(.55,fract(h*11.));o=vec4(vec3(.05,.34,.44)*v*b*(1.05-h)*floor(k)*.10,0.);}`);
+const netP=prog(`layout(location=0)in vec2 a;uniform float tile,time,over;uniform vec4 wave[14];uniform float beat[14];out vec2 was,is;void main(){vec2 p=a*(tile+2.4)-1.2,s=vec2(0);for(int k=0;k<14;k++)s-=wave[k].xy*wave[k].z*sin(dot(wave[k].xy,p)-beat[k]*time+wave[k].w);was=p;is=p-2.*over*s;gl_Position=vec4(is/tile*2.-1.,0,1);}`,
+ `in vec2 was,is;out vec4 o;void main(){float a=length(dFdx(was))*length(dFdy(was)),b=length(dFdx(is))*length(dFdy(is));vec2 x=dFdx(was),y=dFdy(was),X=dFdx(is),Y=dFdy(is);float g=abs(x.x*y.y-x.y*y.x)/max(abs(X.x*Y.y-X.y*Y.x),1e-9);o=vec4(vec3(min(g,24.)/5.1),1);}`);
+const BEND=`
+/* Water. What it swallows of red, green and blue on each metre; and how light that crosses its top is bent. a over it and h under it, D apart: how far from the upper one it crosses */
+const vec3 SOAKS=vec3(.46,.145,.115);
+float crosses(float a,float h,float D){float x=D*a/(a+h*.75);for(int k=0;k<4;k++){float e=x*x+a*a,s=x/sqrt(e)*.75,c=sqrt(1.-s*s);x-=(x+h*s/c-D)/(1.+h*.75*a*a/(e*sqrt(e))/(c*c*c));}return clamp(x,0.,D);}
+/* where a thing on the other side of the top crosses it on its way to that eye */
+vec3 crossing(vec3 from,vec3 p){vec2 d=p.xz-from.xz;float D=max(length(d),1e-4),a=from.y-level,b=p.y-level,x=a>0.?crosses(a,-b,D):D-crosses(b,-a,D);return vec3(from.x+d.x/D*x,level,from.z+d.y/D*x);}
+/* and where it seems to be from there */
+vec3 seems(vec3 from,vec3 p){if((from.y-level)*(p.y-level)>=0.)return p;vec3 c=crossing(from,p),d=c-from;float l=length(d);return from+d/max(l,1e-4)*(l+distance(c,p));}
+`;
+/* the lantern looks round in six directions, and sees what is not rock */
+const farP=prog(`layout(location=0)in vec3 a;uniform mat4 m;uniform vec3 shift,from;uniform float level;${BEND}void main(){gl_Position=m*vec4(seems(from,a+shift),1);}`,`out vec4 o;void main(){o=vec4(1);}`);
+const farManyP=prog(`layout(location=0)in vec3 a;layout(location=3)in vec4 i0;layout(location=4)in vec4 i1;uniform mat4 m;uniform vec3 shift,from;uniform float by,level;${BEND}void main(){vec4 r=normalize(vec4(i0.w,i1.xyz));vec3 p=a*by;p+=2.*cross(r.xyz,cross(r.xyz,p)+r.w*p);gl_Position=m*vec4(seems(from,i0.xyz+p+shift),1);}`,`out vec4 o;void main(){o=vec4(1);}`);
+const FACES=[[[1,0,0],[0,-1,0]],[[-1,0,0],[0,-1,0]],[[0,1,0],[0,0,1]],[[0,-1,0],[0,0,-1]],[[0,0,1],[0,-1,0]],[[0,0,-1],[0,-1,0]]],DARK=1536;let darkT=null,seen6=null,lanternAt=[0,0,0],ballT=null,ballN=0,ballOf=new Map,fieldT=null;
+const sees=(at,[f,up])=>{const r=cross(f,up),n=.05,q=30,v=[r[0],up[0],-f[0],0,r[1],up[1],-f[1],0,r[2],up[2],-f[2],0,-dot(r,at),-dot(up,at),dot(f,at),1],p=[1,0,0,0,0,1,0,0,0,0,(q+n)/(n-q),-1,0,0,2*q*n/(n-q),0],m=[];for(let a=0;a<4;a++)for(let b=0;b<4;b++){let t=0;for(let k=0;k<4;k++)t+=p[k*4+b]*v[a*4+k];m[a*4+b]=t}return m};
+const attr=(loc,n,type,norm,stride,off,div)=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,type,norm,stride,off);if(div)gl.vertexAttribDivisor(loc,div)};
+const mesh=(data,layout,use)=>{const v=gl.createVertexArray(),b=gl.createBuffer(),all=layout.reduce((a,n)=>a+n,0);gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,use||gl.STATIC_DRAW);let o=0;layout.forEach((n,k)=>{attr(k,n,gl.FLOAT,false,all*4,o*4);o+=n});return{v,b,n:(data.length??0)/all}};
+const ripple=()=>{if(!nets){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.R8,SIDE,SIDE,DEEPS.length);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D_ARRAY,p,gl.LINEAR);
+  nets={t,f:DEEPS.map((_,k)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,t,0,k);return f})};
+  const l=[];for(let i=0;i<GRID;i++)for(let n=0;n<GRID;n++)for(const[a,b]of[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])l.push((i+a)/GRID,(n+b)/GRID);netG=mesh(new Float32Array(l),[2])}
+ gl.viewport(0,0,SIDE,SIDE);gl.disable(gl.DEPTH_TEST);gl.clearColor(0,0,0,1);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(netP.p);gl.uniform1f(netP.u.tile,waves.tile);gl.uniform1f(netP.u.time,now);gl.uniform4fv(netP.u.wave,waves.w);gl.uniform1fv(netP.u.beat,waves.b);gl.bindVertexArray(netG.v);
+ DEEPS.forEach((o,k)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,nets.f[k]);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(netP.u.over,o);gl.drawArrays(gl.TRIANGLES,0,netG.n)});gl.disable(gl.BLEND);gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
+/* where the sun falls on the water, and which way it comes */
+let wide=null;const sunWay=.35;let waves={},wetT=null;const lapse=()=>{const w=[],b=[];for(let n=0;n<14;n++){w.push(E.wave(n,0),E.wave(n,1),E.wave(n,2)*s.stir,E.wave(n,3));b.push(E.wave(n,4))}waves={w:new Float32Array(w),b:new Float32Array(b),tile:E.wave(0,5)};
+ const X=126,Z=90,d=new Uint8Array(X*Z);for(let z=0;z<Z;z++)for(let x=0;x<X;x++)d[z*X+x]=clamp(E.off(-21+42*(x+.5)/X,level-.03,-15+30*(z+.5)/Z)*600,0,255);
+ {let n=0,x=0,z=0;for(let j=0;j<Z;j++)for(let i=0;i<X;i++)if(d[j*X+i]>120){n++;x+=i;z+=j}wide=n>500?[-21+42*x/n/X,-15+30*z/n/Z,4.2,5.2]:null}
+ wetT??=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,wetT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,X,Z,0,gl.RED,gl.UNSIGNED_BYTE,d);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE)};
+/* who is in the way of light: near ones first */
+const solids=()=>{ballT??=(()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,160,3);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);return t})();
+ const d=new Float32Array(1920);ballN=0;ballOf=new Map;if(s.tab==='cave'){const near=crowd.filter(f=>f.k!==CONCORD&&f.k!==3&&E.body(f.n,4)!==11).map(f=>[f,Math.hypot(...sub([1,2,3].map(p=>E.body(f.n,p)),camAt))]).sort((a,b)=>a[1]-b[1]).slice(0,14);
+  for(const[f]of near){const many=E.solids(f.n);if(ballN+many>160)break;d.set(mem(E.carried(),many*4,Float32Array),ballN*4);if(!many)continue;const at=ballN*4,m=ballOf.size,c=[0,1,2].map(i=>{let l=1e9,h=-1e9;for(let k=0;k<many;k++){l=Math.min(l,d[at+k*4+i]);h=Math.max(h,d[at+k*4+i])}return(l+h)/2});let w=0;for(let k=0;k<many;k++)w=Math.max(w,d[at+k*4+3]*1.3+Math.hypot(...[0,1,2].map(i=>d[at+k*4+i]-c[i])));
+   d.set([...c,w],(160+m)*4);d.set([ballN,ballN+many],(320+m)*4);ballOf.set(f.n,m);ballN+=many}}
+ gl.bindTexture(gl.TEXTURE_2D,ballT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,160,3,gl.RGBA,gl.FLOAT,d)};
+const drop=m=>{if(m){gl.deleteVertexArray(m.v);gl.deleteBuffer(m.b)}};
+
+const get=n=>fetch('data/'+n+'.json').then(r=>{if(!r.ok)throw Error(n);return r.json()});
+const[engine,skins]=await Promise.all([get('engine'),get('skins')]);
+const E=(await WebAssembly.instantiate(un(engine.wasm))).instance.exports,mem=(p,n,T)=>new T(E.memory.buffer,p,n);
+const kinds=[];
+const dress=(k,img,on)=>{const faces=E.faces(k),tri=mem(E.triangles(k),faces*3,Uint32Array).slice(),many=E.corners(k),g=mem(E.glows(k),many*3,Float32Array).slice(),ge=new Float32Array(faces*9);
+ for(let i=0;i<tri.length;i++)for(let j=0;j<3;j++)ge[i*3+j]=g[tri[i]*3+j];
+ const q=gl.createBuffer(),e=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,q);gl.bufferData(gl.ARRAY_BUFFER,on,gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,e);gl.bufferData(gl.ARRAY_BUFFER,ge,gl.STATIC_DRAW);
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+ for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
+ const v=gl.createVertexArray(),b=gl.createBuffer();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,faces*36,gl.STREAM_DRAW);attr(0,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,q);attr(1,2,gl.UNSIGNED_SHORT,true,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,e);attr(2,3,gl.FLOAT,false,0,0);
+ const f=p=>E.kind(k,p),lamps=[];for(let n=0;n<f(13);n++)lamps.push(E.lamps(k,n));const vents=[];for(let n=0,v;(v=E.vents(k,n))>=0;n++)vents.push(v);
+ const K=kinds[k]={vents,t,v,b,faces,tri,many,pos:new Float32Array(faces*9),long:f(0),mass:f(1),cruise:f(2),burst:f(3),ink:[f(7),f(8),f(9)],beat:f(10),wide:f(12),lamps,lit:f(7)+f(8)>0};
+ if(k===CONCORD){const p=mem(E.alone(k,0,0,0,0,0,0,1),many*3,Float32Array);for(let i=0,j=0;i<tri.length;i++)for(let n=0;n<3;n++)K.pos[j++]=p[tri[i]*3+n];gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,K.pos,gl.STATIC_DRAW);
+  K.i=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,K.i);gl.bufferData(gl.ARRAY_BUFFER,MOST*32,gl.STREAM_DRAW);attr(3,4,gl.FLOAT,false,32,0,1);attr(4,4,gl.FLOAT,false,32,16,1)}};
+await Promise.all(skins.map(async(k,n)=>{const img=new Image;img.src='data:image/png;base64,'+k.skin;await img.decode();dress(n,img,new Uint16Array(un(k.on).buffer))}));
+
+/* the hall */
+let hallM=null,starM=null,hairM=null,lakeM=null,crowd=[],level=0,shaft=null,porous=[],way=[];
+const enter=()=>{gates=null;E.begin(1+Math.floor(Math.random()*1e6),s.land);level=E.level();shaft=E.shaft(3)?[0,1,2].map(E.shaft):null;hole=null;if(shaft){let y=0,m=0;for(let k=0;k<8;k++){const a=k*.785;if(E.hit(shaft[0]+Math.cos(a)*3,shaft[1]+1.6,shaft[2]+Math.sin(a)*3,0,1,0)){y+=E.found(1);m++}}hole=[shaft[0],(m?y/m:5)+.2,shaft[2],2.2]}
+ const h=mem(E.hall(),E.hall_long(),Float32Array).slice(),stars=[...Array(E.stars()).keys()].map(n=>[0,1,2,3].map(p=>E.star(n,p)));
+ drop(hallM);hallM=mesh(h,[3,4]);hallM.rock=E.hall_rock();{fieldT??=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,fieldT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.texImage3D(gl.TEXTURE_3D,0,gl.R16F,60,30,84,0,gl.RED,gl.FLOAT,mem(E.field(),60*30*84,Float32Array).slice());for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,p,gl.LINEAR);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,p,gl.CLAMP_TO_EDGE)}drop(starM);drop(hairM);starM=hairM=null;
+ if(stars.length){starM=mesh(new Float32Array(stars.flat()),[4]);gl.bindVertexArray(starM.v);gl.vertexAttribDivisor(0,1);
+  const l=[];seed=5;for(const[x,y,z,k]of stars)for(let n=0;n<3+k*7;n++){const a=rnd()*6.28,r=.03+.13*rnd(),L=(.18+.75*rnd())*(.5+k),X=x+Math.cos(a)*r,Z=z+Math.sin(a)*r;for(let j=0;j<6;j++)for(const t of[j/6,(j+1)/6])l.push(X,y-L*t,Z,Math.round(1+k*8)+Math.min(t,.999))}hairM=mesh(new Float32Array(l),[4])}
+ drop(lakeM);lakeM=null;if(E.off(-14,level-.1,0)>-.6||level>-1.75){const l=[];for(let x=-21;x<21;x+=3)for(let z=-15;z<15;z+=3)for(const[a,b]of[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])l.push(x+a*3,level,z+b*3);lakeM=mesh(new Float32Array(l),[3])}
+ porous=[...Array(E.pores()).keys()].map(n=>[0,1,2,3,4,5,6].map(p=>E.pore(n,p)));way=[];for(let n=0;!isNaN(E.crawl(n,0));n++)way.push([0,1,2].map(p=>E.crawl(n,p)));
+ clouds=[];drips=[];rings=[];motes=[];airs=null;hung=null;seat=0;fresh=true;s.cam=-1;s.crawl=-1;lapse();view();gather()};
+const view=()=>{const v=VIEWS[s.land]||{to:[2,.9,0],turn:3.6,tilt:.12,dist:9};home=[...v.to];if(s.land!==7&&E.hit(v.to[0],3.2,v.to[2],0,-1,0))home[1]=E.found(1)+.75;s.turn=v.turn;s.tilt=v.tilt;want0=v.dist;s.far=1};
+let shining=[];const shines=()=>{const n=E.shining(),d=mem(E.carried(),n,Float32Array);shining=[];for(let k=0;k<n;k+=7)shining.push({at:[d[k],d[k+1],d[k+2]],r:d[k+3],ink:[d[k+4],d[k+5],d[k+6]],s:0})};
+const gather=()=>{shines();combed();crowd=[...Array(E.many()).keys()].map(n=>({n,k:E.body(n,0),own:n*1.7%6.28}))};
+
+let home=[0,1,0],want0=9,now=0,last=0,W=0,H=0,cam=null,camAt=[0,1,0],dist=9,told=0,mirror=null,lights=[],halos=[],walk=0;
+let lean=1,slow=0;const paces=ms=>{if(ms>250)return;slow=slow*.98+ms*.02;if(slow>30&&lean<1.8){lean+=.2;slow=22}};
+const size=()=>{const w=c.clientWidth,h=c.clientHeight;if(!w||!h)return false;const by=Math.max(1,Math.round(h/540*10)/10)*lean,x=Math.round(w/by),y=Math.round(h/by);if(c.width!==x||c.height!==y){c.width=x;c.height=y;mirror=null}W=x;H=y;
+ if(!mirror){const t=gl.createTexture(),f=gl.createFramebuffer(),d=gl.createRenderbuffer(),w=Math.max(1,W>>1),h=Math.max(1,H>>1);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);gl.bindFramebuffer(gl.FRAMEBUFFER,null);mirror={t,f,w,h}}return true};
+/* in caves they brighten and dim together, most while it is day outside */
+const glows=()=>.60+.40*Math.cos((s.hour-12)/24*6.2832);
+const GLASS=[1.18,.90,.62],FIRE=[1.42,.56,.155];
+/* a flame never stands still: it breathes, trembles, and now and then ducks. Its light is redder when it is low; and as the flame moves, so do all shadows, a little */
+const stirs=(t,k)=>{const i=Math.floor(t),f=t-i,h=n=>{const x=Math.sin(n*127.1+k*311.7)*43758.5453;return x-Math.floor(x)};return h(i)+(h(i+1)-h(i))*f*f*(3-2*f)};
+const flame=()=>{const duck=Math.max(0,stirs(now*.9,5)-.72)*2.2;return clamp(.80+.26*(stirs(now*5.5,1)-.5)+.20*(stirs(now*12,2)-.5)+.12*(stirs(now*23,3)-.5)-duck*.55*stirs(now*9,4),.28,1.1)};
+const burning=()=>{const f=flame();return FIRE.map((v,i)=>v*(i?Math.pow(f,i===1?.55:1.1):1))};
+let seenBy=null,cutAt=0;const common=(P,view=seenBy||cam)=>{gl.useProgram(P.p);const u=P.u,cave=s.tab==='cave';if(u.net||u.field){gl.uniform1i(u.net,1);gl.uniform1i(u.wet,2);gl.uniform1i(u.balls,3);gl.uniform1i(u.field,4);gl.uniform1i(u.dark,5);if(!plain){plain=gl.createSampler();for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.samplerParameteri(plain,p,gl.NEAREST);gl.samplerParameteri(plain,gl.TEXTURE_COMPARE_MODE,gl.NONE);gl.bindSampler(8,plain)}if(u.far6){gl.uniform1i(u.far6,8);gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_CUBE_MAP,darkT)}if(u.hole)gl.uniform4f(u.hole,...(hole||[0,-99,0,1]));if(u.dayFar){if(!dayT)daylight();if(plain)gl.bindSampler(13,plain);gl.uniform1i(u.dayFar,13);gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,dayT)}if(u.dayDark){if(!dayT)daylight();gl.uniform1i(u.dayDark,9);gl.uniformMatrix4fv(u.dayWay,false,dayM);gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,dayT)}gl.uniform4f(u.on,s.shadows?1:0,s.steps?1:0,s.stand&&cave?1:0,cave?1:0);gl.uniform2i(u.solid,cave?ballOf.size:0,-1);gl.uniform1f(u.tile,waves.tile);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,ballT);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_3D,fieldT);gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_CUBE_MAP,darkT);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,nets?.t);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,wetT);gl.activeTexture(gl.TEXTURE0)}if(u.m)gl.uniformMatrix4fv(u.m,false,view.m);if(u.eye)gl.uniform3fv(u.eye,cam.eye);if(u.time)gl.uniform1f(u.time,now);if(u.cut)gl.uniform1f(u.cut,cutAt);
+ if(u.lantern){const at=cave?lanternAt:add(add(add(camAt,cam.r,-1.6*dist),cam.u,1.1*dist),cam.f,-1.1*dist),r=cave?1:dist*2.1;gl.uniform3fv(u.lantern,at);gl.uniform4f(u.torch,...(cave?(s.fire?burning():GLASS):[1.15,1.02,.88]),cave?(s.lantern?2.7*(s.crawl>=0?.62:1)*(s.fire?1.30*flame():1+.015*Math.sin(now*9)):0):1.1+.17*r*r)}
+ if(u.beam){const a=s.high*Math.PI/180,k=cave&&s.sun&&wide?1/Math.tan(a):0,T=E.warmth?1:1;gl.uniform4f(u.beam,k*Math.cos(sunWay),k*Math.sin(sunWay),0,cave&&s.sun&&wide?2.4*T:0);gl.uniform4f(u.spot,...(wide||[0,0,1,1]))}if(u.shaft)gl.uniform4f(u.shaft,...(cave&&shaft?[...shaft,1]:[0,0,0,0]));if(u.starry){const g=cave&&starM?glows():0;gl.uniform3f(u.starry,.020*g*3,.150*g*3,.195*g*3)}if(u.netted)gl.uniform1f(u.netted,s.net);if(u.level)gl.uniform1f(u.level,cave?level:-99);if(u.dim)gl.uniform1f(u.dim,cave?.018:2.2);if(u.dew){const d=cave&&s.mist?E.dew(s.land):0;gl.uniform1f(u.dew,d<=0?0:Math.min(1,.45+d*.4)*(E.warmth(s.land)<0?-1:1))}if(u.star)gl.uniform3f(u.star,.020*glows(),.150*glows(),.195*glows());
+ if(u.lampAt){const a=new Float32Array(48),i=new Float32Array(36);lights.slice(0,12).forEach((l,k)=>{a.set([...l.at,l.r],k*4);i.set(l.ink,k*3)});gl.uniform4fv(u.lampAt,a);gl.uniform3fv(u.lampInk,i)}};
+const ZERO=[0,0,0];
+const wear=(P,K,o)=>{gl.bindVertexArray(K.v);gl.bindTexture(gl.TEXTURE_2D,K.t);gl.uniform3fv(P.u.shift,o.shift||ZERO);gl.uniform3fv(P.u.glow,K.lit?K.ink:ZERO);gl.uniform4f(P.u.beat,now*K.beat*6.2832+(o.own||0),o.hangs?.12:.45,0,K.lit?(o.hangs?1.25*glows():1):0);gl.uniform1f(P.u.gloss,o.gloss??.35);gl.uniform4f(P.u.cloak,...(o.cloak||[0,0,0,0]));gl.uniform1f(P.u.lure,o.lure||0);{const b=ballOf.get(o.n);gl.uniform2i(P.u.solid,s.tab==='cave'?ballOf.size:0,b??-1)}gl.uniform3f(P.u.starInk,.020*glows(),.150*glows(),.195*glows());gl.uniform4f(P.u.stars,...(o.at?[0,1,2,3].map(p=>E.starlit(...o.at,p)):[0,0,0,0]))};
+/* one with a body of its own */
+/* clouds of breath and steam. Each swells as it slows, and has as many drops as air of that make has once so much of the other is mixed in: so it goes when it is thin enough, soon in dry air and late in damp */
+let clouds=[],airs=null;const breathes=(what,at,way,r)=>{if(clouds.length>90)clouds.shift();clouds.push({what,at,way,r,t:now,own:Math.random()})};
+const cloudy=()=>{const land=s.tab==='cave'?s.land:6;clouds=clouds.filter(c=>now>=c.t&&now-c.t<7);const l=[];for(const c of clouds){const t=now-c.t,go=c.what===2?.22*(1-Math.exp(-t*3)):.42*(1-Math.exp(-t*2.6)),up=(c.what===2?.20:.07)*t,r=c.r*(1+.4*c.own)+.34*go+.075*t,much=E.drops(land,c.what,Math.min(1,(c.r/r)**2.2));c.dead=t>.4&&much<=0;if(much>0)l.push({at:[c.at[0]+c.way[0]*go+.035*t,c.at[1]+c.way[1]*go+up,c.at[2]+c.way[2]*go+.02*t],r:r*1.6,much:(c.what===2?Math.min(much,30)*.42:much)*(1-t/7)*Math.min(1,t*5)})}
+ clouds=clouds.filter(c=>!c.dead);const far=p=>Math.hypot(...sub(p.at,cam.eye));return l.filter(p=>dot(sub(p.at,cam.eye),cam.f)>-p.r).sort((a,b)=>far(a)/a.much-far(b)/b.much).slice(0,PUFFS)};
+/* whoever makes its own heat breathes out: when it is time for its weight, and sooner when it runs */
+const breathing=()=>{for(const f of crowd){const often=E.breath(f.n,6);if(!often)continue;const much=E.breath(f.n,7);if(much<.05)continue;f.next??=now+Math.random()/often;if(now<f.next)continue;f.next=now+(.9+.2*Math.random())/(often*(1+E.body(f.n,6)*1.2));const r=Math.cbrt(much*.001*3/4/Math.PI)*1.25;for(let k=0;k<2;k++)breathes(1,[0,1,2].map(p=>E.breath(f.n,p)+E.breath(f.n,3+p)*.07*k),[0,1,2].map(p=>E.breath(f.n,3+p)*(1+.5*k)-(p===1?.12:0)),r)}};
+/* water that the air leaves on the ceiling runs together and falls */
+let drips=[],rings=[],nextDrip=0;const dripping=()=>{const G=s.tab==='cave'?9.81:0,dew=Math.min(1,E.dew(s.land));drips=drips.filter(d=>{const t=now-d.t-.5;if(now<d.t)return false;if(t<0||d.y-t*t*G/2>d.to)return true;if(d.wet)rings.push([d.x,d.z,now]);return false});rings=rings.filter(r=>now-r[2]<3.2&&now>=r[2]).slice(-8);
+ if(!s.mist||dew<.2||E.warmth(s.land)<0||now<nextDrip)return;if(nextDrip<now-2)nextDrip=now;nextDrip+=(.15+.7*Math.random())/dew;const a=Math.random()*6.28,q=1+Math.sqrt(Math.random())*7,x=camAt[0]+Math.cos(a)*q,z=camAt[2]+Math.sin(a)*q,y0=Math.max(camAt[1],level+.4);if(E.off(x,y0,z)<.2||!E.hit(x,y0,z,0,1,0))return;const y=E.found(1);if(!E.hit(x,y-.1,z,0,-1,0))return;const low=E.found(1);drips.push({x,z,y,to:Math.max(low,lakeM?level:-99),wet:lakeM&&low<level,t:now})};
+/* wicklings: what they do is in the engine (wickling.rs), here one only sees it */
+let motes=[],combM=null;const combed=()=>{drop(combM);combM=null;const n=E.combs();if(n)combM=mesh(mem(E.carried(),n,Float32Array).slice(),[3,4])};
+const drifting=()=>{const many=E.midges(),l=[];for(let n=0;n<many;n++){const q=[0,1,2,3,4,5,6,7,8,9,10,11,12].map(p=>E.bug(n,p)),at=q.slice(0,3),o=motes[n],same=o&&Math.hypot(...sub(at,o.at))<.6;let last=at;l.push({at,light:q[3],ink:q.slice(4,7),kind:q[7],act:q[8],hive:q[9],way:q.slice(10,13),tail:same?o.tail.map(t=>last=mix3(t,last,.22)):[at,at,at]})}motes=l;
+ /* the brightest of those near are lamps, for as long as they shine */
+ motes.filter(m=>m.light>.12).map(m=>[m.light*(m.kind?3:1)/(1+Math.hypot(...sub(m.at,camAt))**2*.1),m]).sort((a,b)=>b[0]-a[0]).slice(0,7).forEach(([,m])=>halos.push({at:m.at,ink:m.ink.map(v=>v*m.light*(m.kind?.55:.34)),r:m.kind?.34:.20,s:0}))};
+const fireP=prog(`uniform vec4 slab;uniform vec2 band;uniform mat4 m;uniform vec3 at,r;uniform vec2 size;out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*vec2(2.,1.)-vec2(1.,0.);gl_Position=m*vec4(at+r*q.x*size.x+vec3(0,1,0)*q.y*size.y,1);if(band.y>band.x){float z=dot(slab,vec4(at,1));if(z<band.x||z>=band.y)gl_Position=vec4(2.,2.,2.,1.);}}`,
+ `in vec2 q;uniform float time,much;out vec4 o;float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+ void main(){vec2 p=floor(q*vec2(9.,20.)+.5)/vec2(9.,20.);float y=p.y,t=time*2.6,w=n(vec2(p.x*2.2,y*3.-t))-.5+.5*(n(vec2(p.x*5.,y*7.-t*1.9))-.5);float x=p.x+w*1.15*y,wide=.62*pow(max(1.-y,0.),.72)*smoothstep(-.02,.16,y)*(.75+.5*much),f=1.-abs(x)/max(wide,.01)-.25*max(y-.55*much,0.)*2.;if(f<=0.)discard;
+  vec3 c=f>.62&&y<.55?vec3(1.,.90,.52):f>.30?vec3(1.,.55,.10):vec3(.92,.20,.02);o=vec4(c*(.55+.75*much)*(1.-.45*y),0.);}`);
+/* sparks that rise from it, and die */
+let sparks=[];const torch_=()=>{if(s.tab!=='cave'||!s.lantern||s.crawl>=0||!steady)return;if(!s.fire){gl.useProgram(dotP.p);for(const[z,k]of[[.5,.10],[.16,.45],[.07,1.6]]){gl.uniform3fv(dotP.u.at,steady);gl.uniform1f(dotP.u.s,z);gl.uniform3f(dotP.u.ink,1.18*k,.95*k,.70*k);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}return}const f=flame(),at=steady;gl.useProgram(fireP.p);gl.uniformMatrix4fv(fireP.u.m,false,cam.m);gl.uniform3fv(fireP.u.at,add(at,[0,1,0],-.10));gl.uniform1f(fireP.u.time,now);gl.uniform1f(fireP.u.much,f);const side=unit([cam.r[0],0,cam.r[2]]);gl.uniform3fv(fireP.u.r,side);gl.uniform2f(fireP.u.size,.088,.34*(.7+.4*f));gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ gl.useProgram(dotP.p);const dot_=(p,z,k)=>{gl.uniform3fv(dotP.u.at,p);gl.uniform1f(dotP.u.s,z);gl.uniform3f(dotP.u.ink,1*k,.40*k,.09*k);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};dot_(at,.62,.16*f);dot_(at,.24,.30*f);
+ if(sparks.length<14&&Math.random()<.07)sparks.push({at:[...at],t:now,a:Math.random()*6.28,v:.35+.4*Math.random()});sparks=sparks.filter(q=>now-q.t<1.7&&now>=q.t);for(const q of sparks){const t=now-q.t,x=.16*t*Math.cos(q.a+t*2.2),z=.16*t*Math.sin(q.a+t*2.2);dot_(add(q.at,[x,q.v*t+.1,z],1),.016,1.6*(1-t/1.7))}};
+const stick=l=>{if(!s.lantern||!s.fire||s.crawl>=0||!steady||!foot||Math.hypot(...sub(steady,hung))>.3)return;const at=steady,T=(a,b,c,k)=>{put(l,a,k,0);put(l,b,k,0);put(l,c,k,0)},lean=[.035,0,.02],P=(y,r,k)=>{const a=k*1.2566,u=(at[1]-y)/1.2;return[at[0]+lean[0]*u*2+Math.cos(a)*r,y,at[2]+lean[2]*u*2+Math.sin(a)*r]},rows=[[foot.y-.12,.026],[at[1]-.24,.021],[at[1]-.235,.040],[at[1]-.12,.046],[at[1]-.075,.024]];
+ for(let i=0;i<4;i++)for(let k=0;k<5;k++){const[y,r]=rows[i],[Y,R]=rows[i+1],ink=i<1?[.085,.050,.028].map(v=>v*(.8+.12*k)):[.050,.036,.026].map(v=>v*(.7+.2*(k%2)));T(P(y,r,k),P(y,r,k+1),P(Y,R,k+1),ink);T(P(y,r,k),P(Y,R,k+1),P(Y,R,k),ink)}
+ if(foot.wet)for(let k=-2;k<3;k++){const w=.055,h=.30-.04*Math.abs(k),x=at[0]+lean[0]*2+k*.115,z=at[2]+lean[2]*2,y=level+.022+.012*Math.sin(now*1.3+k),a=[x-w,y,z-h],b=[x+w,y,z-h],c=[x+w,y,z+h],d=[x-w,y,z+h],low=p=>[p[0],y-.075,p[2]],ink=[.095,.058,.032].map(v=>v*(.75+.12*((k+7)%3)));T(a,b,c,ink);T(a,c,d,ink);for(const[p,q]of[[a,b],[b,c],[c,d],[d,a]]){T(p,q,low(q),ink.map(v=>v*.7));T(p,low(q),low(p),ink.map(v=>v*.7))}}};
+const glowing=()=>{const near=motes.map(m=>[Math.hypot(...sub(m.at,cam.eye)),m]).filter(v=>v[0]<30&&dot(sub(v[1].at,cam.eye),cam.f)>0).sort((a,b)=>a[0]-b[0]).slice(0,110),dot_=(at,z,ink,k)=>{gl.uniform3fv(dotP.u.at,at);gl.uniform1f(dotP.u.s,z);gl.uniform3f(dotP.u.ink,ink[0]*k,ink[1]*k,ink[2]*k);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
+ for(const[d,m]of near){const k=m.light;if(k<.004)continue;const z=m.kind?2.6:1,pale=m.ink.map(v=>v*.45+.62);dot_(m.at,.30*z,m.ink,.19*k);dot_(m.at,.10*z,m.ink,.55*k);dot_(m.at,(.030+.0022*d)*Math.sqrt(z),pale,1.9*k);m.tail.forEach((q,i)=>dot_(q,.044-.010*i,m.ink,.5*k/(i+1)))}};
+/* their bodies: a small dark one with two pairs of wings; a queen three times as long, her hind body in two fat parts; a duke's in one */
+const buggy=(l,m,n)=>{const z=m.kind?3:1,v=Math.hypot(m.way[0],m.way[2]),still=m.act===4||m.act===7||m.act===11,b=still?.9:Math.sin(now*(m.kind?19:34)+n*2.4),a=v>.05?Math.atan2(m.way[2],m.way[0]):n*2.4,g=[Math.cos(a),0,Math.sin(a)],d=[-g[2],0,g[0]],up=[0,1,0],T=(x,y,q,k,e)=>{put(l,x,k,e);put(l,y,k,e);put(l,q,k,e)},P=(f,h,w)=>add(add(add(m.at,g,f*z),up,h*z),d,w*z),glow=m.light*.9;
+ const blob=(f,len,r,ink,e)=>{const o=[P(f+len,0,0),P(f-len,-r*.2,0)],ring=[0,1,2,3,4].map(k=>{const t=k*1.2566;return P(f,Math.sin(t)*r,Math.cos(t)*r)});for(let k=0;k<5;k++){T(ring[k],ring[(k+1)%5],o[0],ink.map(v=>v*(.8+.1*k)),e);T(ring[k],ring[(k+1)%5],o[1],ink.map(v=>v*(.7+.1*k)),e)}},dark=[.030,.022,.016],lit=m.ink.map(v=>v*.12+.02);
+ blob(.0085,.0050,.0032,dark,0);blob(.0025,.0050,.0036,dark,0);if(m.kind===1){blob(-.0065,.0075,.0078,lit,glow);blob(-.0165,.0085,.0088,lit,glow)}else if(m.kind===2)blob(-.0095,.0110,.0110,lit,glow);else blob(-.0060,.0065,.0036,lit,glow);
+ for(const w of[-1,1])for(const[big,back]of[[1,-.001],[.68,-.005]]){const e=still?.25:1;T(P(back,.003,0),P(back+.005*big*e-(still?.012:0),.003+(.016*b*e+.006)*big,w*.025*big*e+w*.004),P(back-.014*big,.003+(.011*b*e+.002)*big,w*.020*big*e+w*.003),[.060,.052,.040],glow*.05)}};
+const falling=()=>{if(s.tab!=='cave')return;torch_();gl.useProgram(dotP.p);glowing();for(const d of drips){const t=Math.max(0,now-d.t-.5),v=t*9.81,y=d.y-.02-t*v/2,far=Math.hypot(d.x-cam.eye[0],y-cam.eye[1],d.z-cam.eye[2]),lit=(s.lantern?.5/(1+far*far*.08):0)+.004;for(let k=0;k<(t?4:1);k++){gl.uniform3f(dotP.u.at,d.x,y+k*v*.006,d.z);gl.uniform1f(dotP.u.s,.028);gl.uniform3f(dotP.u.ink,.9*lit,.95*lit,lit);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}}};
+let stage=null,curlT=null;const staged=()=>{if(!stage||stage.w!==W||stage.h!==H){if(stage){for(const t of[stage.seen,stage.deep,stage.mist,stage.copy,stage.copyDeep])gl.deleteTexture(t);gl.deleteFramebuffer(stage.f);gl.deleteFramebuffer(stage.g);gl.deleteFramebuffer(stage.b)}gl.getExtension('EXT_color_buffer_float');gl.getExtension('EXT_color_buffer_half_float');
+  const tex=(form,w,h)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,form,w,h);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);return t},f=gl.createFramebuffer(),g=gl.createFramebuffer(),mw=Math.max(1,W>>1),mh=Math.max(1,H>>1);
+  stage={w:W,h:H,mw,mh,seen:tex(gl.RGBA8,W,H),deep:tex(gl.DEPTH_COMPONENT24,W,H),mist:tex(gl.RGBA16F,mw,mh),copy:tex(gl.RGBA8,W,H),copyDeep:tex(gl.DEPTH_COMPONENT24,W,H),f,g,b:gl.createFramebuffer()};gl.bindFramebuffer(gl.FRAMEBUFFER,stage.b);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,stage.copy,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,stage.copyDeep,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,stage.seen,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,stage.deep,0);gl.bindFramebuffer(gl.FRAMEBUFFER,g);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,stage.mist,0);stage.can=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindTexture(gl.TEXTURE_2D,null)}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,stage.f);gl.viewport(0,0,W,H)};
+/* unevenness, the same at both ends so that it can be laid side by side */
+const curling=()=>{const n=32,d=new Uint8Array(n**3),at=(m,k)=>{const l=[];seed=k;for(let i=0;i<m**3;i++)l.push(rnd());return(x,y,z)=>{const f=[x,y,z].map(v=>v/n*m),i=f.map(Math.floor),u=f.map((v,j)=>{const t=v-i[j];return t*t*(3-2*t)});let o=0;for(let c=0;c<8;c++){const b=[c&1,c>>1&1,c>>2];o+=l[((i[0]+b[0])%m*m+(i[1]+b[1])%m)*m+(i[2]+b[2])%m]*b.reduce((a,v,j)=>a*(v?u[j]:1-u[j]),1)}return o}},A=at(5,11),B=at(11,12);let k=0;for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++)d[k++]=clamp((A(x,y,z)*.68+B(x,y,z)*.32-.5)*1.7+.5,0,1)*255;
+ curlT=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,curlT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,n,n,n,0,gl.RED,gl.UNSIGNED_BYTE,d);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,p,gl.LINEAR);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,p,gl.REPEAT)};
+const misty=()=>{const cave=s.tab==='cave',some=(s.mist||cave&&lakeM&&cam.eye[1]<level)&&stage.can;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);const tie=(P,n,k,t,how=gl.TEXTURE_2D)=>{gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(how,t);gl.uniform1i(P.u[k],n)};
+ if(some){if(!curlT)curling();if(!airs||airs.land!==s.land)airs={land:s.land,low:[...Array(9)].map((_,k)=>E.drops(s.land,0,k/8)),other:[...Array(9)].map((_,k)=>E.drops(s.land,3,k/8))};
+  const l=cloudy(),at=new Float32Array(PUFFS*4),much=new Float32Array(PUFFS);l.forEach((p,k)=>{at.set([...p.at,p.r],k*4);much[k]=p.much});
+  gl.bindFramebuffer(gl.FRAMEBUFFER,stage.g);gl.viewport(0,0,stage.mw,stage.mh);const P=mistP,u=P.u;common(P);tie(P,6,'deep',stage.deep);tie(P,7,'curls',curlT,gl.TEXTURE_3D);gl.activeTexture(gl.TEXTURE0);gl.uniform3fv(u.fore,cam.f);gl.uniform3fv(u.aside,cam.r.map(v=>v*cam.wide/cam.z));gl.uniform3fv(u.above,cam.u.map(v=>v/cam.z));
+  gl.uniform1fv(u.low,airs.low);gl.uniform1fv(u.other,airs.other);gl.uniform4f(u.how,cave?({1:2,2:1}[s.land]||0):0,home[1]-.3,cave&&lakeM&&Math.max(...airs.low)>0?1:0,cave?.0006*Math.min(1,E.damp(s.land)**6*1.2):0);gl.uniform4fv(u.puffAt,at);gl.uniform1fv(u.puffMuch,much);gl.uniform1i(u.puffMany,l.length);gl.bindVertexArray(loose.v);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(overP.p);tie(overP,6,'deep',stage.deep);tie(overP,7,'mist',stage.mist);tie(overP,0,'seen',stage.seen);gl.uniform1f(overP.u.some,some?1:0);gl.uniform1f(overP.u.under,cave&&lakeM&&cam.eye[1]<level?1:0);gl.uniform1f(overP.u.time,now);gl.uniform2f(overP.u.ray,cam.wide/cam.z,1/cam.z);gl.bindVertexArray(loose.v);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ for(const k of[6,7]){gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindTexture(gl.TEXTURE_3D,null)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);gl.depthMask(true)};
+/* steam: it shoots out of a chimney, slows, swells and thins out */
+let puffs=[],band=null;const layer=b=>{band=b;for(const P of[dotP,fireP]){gl.useProgram(P.p);gl.uniform4f(P.u.slab,...cam.f,-dot(cam.f,cam.eye));gl.uniform2f(P.u.band,...(b||[0,0]))}};const lay=(K,p)=>{const q=K.pos,t=K.tri;for(let i=0,j=0;i<t.length;i++){const a=t[i]*3;q[j++]=p[a];q[j++]=p[a+1];q[j++]=p[a+2]}};
+const drawBody=(k,ptr,o={})=>{const K=kinds[k],p=mem(ptr,K.many*3,Float32Array),q=K.pos;lay(K,p);
+ const at=K.lamps.map(i=>[p[i*3]+(o.shift?o.shift[0]:0),p[i*3+1]+(o.shift?o.shift[1]:0),p[i*3+2]+(o.shift?o.shift[2]:0)]);common(bodyP);wear(bodyP,K,o);gl.bindBuffer(gl.ARRAY_BUFFER,K.b);gl.bufferData(gl.ARRAY_BUFFER,q,gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLES,0,K.faces*3);
+ if(seenBy)return;if(o.steam>.05&&K.vents.length){if(!K.next||K.next>now+1)K.next=now;while(K.next<now){K.next+=.012/o.steam;const v=K.vents[Math.random()*K.vents.length|0]*3;if(Math.random()<.14)breathes(2,add([p[v],p[v+1],p[v+2]],o.shift||ZERO),[0,1,0],.085);if(puffs.length<200)puffs.push({at:[p[v]+(o.shift?.[0]||0),p[v+1]+(o.shift?.[1]||0),p[v+2]+(o.shift?.[2]||0)],t:now,own:Math.random()})}}
+ if(K.lit)for(const l of at)halos.push({at:l,ink:o.hangs?K.ink.map(v=>v*glows()):K.ink,r:k===14?.9:k===3?.55:.42,s:k===14?.34:k===3?.20:.09})};
+/* and one that is many: told once, drawn as often as they are */
+const drawMany=(ptr,many,by,o={})=>{const K=kinds[CONCORD],d=mem(ptr,many*8,Float32Array);common(manyP);wear(manyP,K,o);gl.uniform1f(manyP.u.by,by);gl.bindBuffer(gl.ARRAY_BUFFER,K.i);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STREAM_DRAW);gl.drawArraysInstanced(gl.TRIANGLES,0,K.faces*3,many);
+ let mid=[0,0,0],n=0;for(let i=0;i<many;i++)if(d[i*8+7]<.05){for(let j=0;j<3;j++)mid[j]+=d[i*8+j];n++}return n?mid.map((v,j)=>v/n+(o.shift?o.shift[j]:0)):null};
+const loose=mesh(new Float32Array(7*9000),[3,4],gl.DYNAMIC_DRAW);
+const put=(l,p,k,a)=>l.push(p[0],p[1],p[2],k[0],k[1],k[2],a);
+const INK=[[.085,.105,.030],[.150,.120,.080],[.200,.085,.045],[.160,.030,.026]];
+/* what lies on the rock, and the small things that fly */
+const litter=()=>{const l=[];for(let n=E.spots();n--;){const f=[0,1,2,3,4,5,6,7].map(p=>E.spot(n,p)),at=f.slice(0,3),up=f.slice(3,6),a=unit(cross(up,[.3,.2,1])),b=cross(up,a),w=f[6],z=f[7],K=INK[w];
+  if(w!==2){const r=(w===0?.30:w===1?.16:.20)*Math.sqrt(z);for(let k=0;k<6;k++){const P=(t,q)=>{const u=.7+.6*((n*7+(t%6)*13)%11)/10;return add(add(add(at,a,Math.cos(t*1.0472)*q*u),b,Math.sin(t*1.0472)*q*u),up,.012)};put(l,add(at,up,w===0?.02:.05*Math.sqrt(z)),K.map(v=>v*1.4),0);put(l,P(k,r),K,0);put(l,P(k+1,r),K,0)}}}
+ stick(l);motes.forEach((m,n)=>{if(Math.hypot(...sub(m.at,cam.eye))<(m.kind?14:6))buggy(l,m,n)});
+ if(l.length){const n=Math.min(9000,Math.floor(l.length/21)*3);common(rockP);gl.uniform1f(rockP.u.cut,0);gl.bindVertexArray(loose.v);gl.bindBuffer(gl.ARRAY_BUFFER,loose.b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(l.slice(0,n*7)),gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLES,0,n)}};
+/* mushrooms: those on a back, and the young ones on the floor */
+const plants=many=>{if(!many)return;common(rockP);gl.uniform1f(rockP.u.still,1);gl.bindVertexArray(loose.v);gl.bindBuffer(gl.ARRAY_BUFFER,loose.b);const n=Math.floor(many/21)*3;gl.bufferData(gl.ARRAY_BUFFER,mem(E.carried(),n*7,Float32Array),gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLES,0,n);gl.uniform1f(rockP.u.still,0)};
+const sky=()=>{gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false)},done=()=>{gl.depthMask(true);gl.disable(gl.BLEND)};
+const ceiling=(v,tall)=>{if(!starM)return;sky();gl.useProgram(hairP.p);gl.uniformMatrix4fv(hairP.u.m,false,v.m);gl.uniform1f(hairP.u.time,now);gl.uniform1f(hairP.u.bright,glows());gl.bindVertexArray(hairM.v);gl.drawArrays(gl.LINES,0,hairM.n);
+ gl.useProgram(starP.p);gl.uniformMatrix4fv(starP.u.m,false,v.m);gl.uniform3fv(starP.u.r,cam.r);gl.uniform3fv(starP.u.u,cam.u);gl.uniform1f(starP.u.time,now);gl.uniform1f(starP.u.tall,tall);gl.uniform1f(starP.u.bright,glows());gl.bindVertexArray(starM.v);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,starM.n);done()};
+const rock=(v,cut)=>{builtUp(v,cut);if(combM){common(rockP,v);gl.uniform1f(rockP.u.cut,cut);gl.uniform1f(rockP.u.still,1);gl.uniform1f(rockP.u.amber,1);gl.bindVertexArray(combM.v);gl.drawArrays(gl.TRIANGLES,0,combM.n);gl.uniform1f(rockP.u.still,0);gl.uniform1f(rockP.u.amber,0)}common(rockP,v);gl.uniform1f(rockP.u.cut,cut);gl.bindVertexArray(hallM.v);gl.drawArrays(gl.TRIANGLES,0,hallM.n)};
+/* where one crawls: along the way into the hollow behind the wall */
+const crawling=()=>{const t=clamp(s.crawl,0,way.length-1.001),k=Math.floor(t),u=t-k;return mix3(way[k],way[k+1],u)};
+/* everything that is no rock, for a mirror: all that is near, whole and in the same light */
+const others=(v,cut,sees_)=>{seenBy=v;cutAt=cut;for(const f of crowd){const b=p=>E.body(f.n,p);if(b(4)===11)continue;const p=[b(1),b(2),b(3)],r=f.k===CONCORD?3:kinds[f.k].wide*.7+.2;if(cut>0?p[1]+r<level:p[1]-r>level)continue;if(!sees_(p,r))continue;if(f.k===CONCORD)drawMany(E.members(f.n),b(11),1,{cloak:[b(13),b(14),b(15),b(12)],own:f.own,gloss:.25,at:p});else drawBody(f.k,E.shape(f.n),{n:f.n,at:p,hangs:f.k===3,own:f.own,gloss:[1,2,5,11].includes(f.k)?1.1:.35});if(f.k===GRAZER)plants(E.bears(f.n))}plants(E.sprouts());seenBy=null;cutAt=0};
+/* all that is over the water, seen from its top: only for an eye below it */
+let overT=null,overF=null,overAt=[0,0,0];const OVER=384;const small=v=>{const was=cam;cam=v;sky();gl.useProgram(dotP.p);gl.uniformMatrix4fv(dotP.u.m,false,v.m);gl.uniform3fv(dotP.u.r,v.r);gl.uniform3fv(dotP.u.u,v.u);gl.bindVertexArray(loose.v);glowing();done();cam=was};
+const overhead=eye=>{if(!overT){overT=gl.createTexture();gl.bindTexture(gl.TEXTURE_CUBE_MAP,overT);gl.texStorage2D(gl.TEXTURE_CUBE_MAP,1,gl.RGBA8,OVER,OVER);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_CUBE_MAP,p,gl.LINEAR);const d=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,OVER,OVER);
+  overF=FACES.map((_,k)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+k,overT,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);return f});gl.bindTexture(gl.TEXTURE_CUBE_MAP,null)}
+ overAt=[eye[0],level+.06,eye[2]];for(let k=0;k<6;k++){if(k===3)continue;const[f,up]=FACES[k],v={m:sees(overAt,FACES[k]),f,r:cross(f,up),u:up,z:1,wide:1,eye:overAt};gl.bindFramebuffer(gl.FRAMEBUFFER,overF[k]);gl.viewport(0,0,OVER,OVER);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);rock(v,1);
+  others(v,1,(p,r)=>{const d=sub(p,overAt),z=dot(d,f);return z>-r&&Math.max(...[0,1,2].map(i=>f[i]?0:Math.abs(d[i])))<z+r*1.5});seenBy=v;ceiling(v,1);seenBy=null;small(v);mouths(v.m,overAt,false)}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
+/* two mouths in one cave, each the other's back door. What each sees round it is kept in a cube, two sides of twelve anew each frame */
+const WIDE=2.5,ROUND=512;let THROAT=.5,GRAND=1,gates=null,gateF=null,gateD=null,turnOf=0;
+const opening=()=>{for(const g of[1.15,1,.86,.72,.6,.5]){GRAND=g;THROAT=.5*g;const w=openings(g);if(w)return w}return null};
+const openings=G=>{const at=[],UP=1.92*G,down=(x,y,z)=>E.hit(x,y,z,0,-1,0)?E.found(1):null;for(let k=0;k<900;k++){const a=k*2.39996,q=.44*Math.sqrt(k),x=home[0]+Math.cos(a)*q,z=home[2]+Math.sin(a)*q;let y=(lakeM?Math.max(level+.3,home[1]):home[1])+.5;if(E.clear(x,y,z,-1)<.15)continue;const f=down(x,y,z);if(f===null)continue;const wet=lakeM&&f<level-.05,base=wet?level+.07:f+.02,p=[x,base+UP,z],c=Math.min(E.clear(...p,-1),2*G),t=E.clear(x,base+UP+1.95*G,z,-1);if(c<1.42*G||t<.42*G)continue;let bad=0;for(let i=0;i<6;i++){const u=i*1.0472,X=x+Math.cos(u)*1.35*G,Z=z+Math.sin(u)*1.35*G,g=down(X,base+1.3*G,Z);if(E.clear(X,base+1.3*G,Z,-1)<.12||g===null){bad=9;break}if(!wet)bad=Math.max(bad,Math.abs(g-f)*1.6);else if(g>level+.25)bad=9}if(bad>1.2)continue;at.push({p,q:c+.5*Math.min(t,1)-bad,floor:wet?f:f,base})}
+ const gap=(a,b)=>Math.hypot(...sub(a.p,b.p)),to=a=>Math.hypot(...sub(a.p,home)),free=a=>{const d=sub(a.p,home),D=Math.hypot(...d);return!E.hit(...home,...d.map(v=>v/D))||Math.hypot(...sub([0,1,2].map(i=>E.found(i)),home))>D};if(at.length<2)return null;
+ if(s.hole_===2&&!at.some(a=>at.some(b=>gap(a,b)>2.4*G&&gap(a,b)<4.4*G))||s.hole_===1&&!at.some(b=>gap(at[0],b)>4.5))return null;const near=at.filter(a=>to(a)>1&&to(a)<6);let A=near.sort((a,b)=>b.q-a.q)[0]||at[0],B;if(s.hole_===2){/* two that face each other */let best=1e9;for(const a of(near.length?near:at).slice(0,60))for(const b of at){const d=Math.abs(gap(a,b)-3.2*G)+2*Math.abs(a.p[1]-b.p[1])-.4*(a.q+b.q);if(gap(a,b)>2.4*G&&d<best){best=d;A=a;B=b}}}
+ B??=at.filter(b=>gap(A,b)>4.5&&free(b)).sort((a,b)=>gap(b,A)+2*b.q-gap(a,A)-2*a.q)[0]||[...at].sort((a,b)=>gap(b,A)-gap(a,A))[0];return[A,B].map(a=>({at:a.p,floor:a.floor,base:a.base,fresh:true}))};
+/* whole mouths anew each frame, one or both, so that all sides show one moment; only a slow machine takes it in pieces */
+let sides=6,paceAt=0,took=17,heldFor=0;const pace=()=>{const t=performance.now(),d=Math.min(t-paceAt,100);paceAt=t;took+=(d-took)*.08;if(++heldFor>20){if(took>24&&sides>2){sides=sides>6?6:2;turnOf=sides>2?turnOf<6?5:11:turnOf;heldFor=0}else if(took<18.4&&sides<12&&heldFor>45&&turnOf%6===5){sides=sides<6?6:12;heldFor=0}}return sides};
+const rounds=()=>{gateP??=gateP_();if(!gateF){gateD=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,gateD);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,ROUND,ROUND);gateF=[0,1].map(()=>{const two=[0,1].map(()=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_CUBE_MAP,t);gl.texStorage2D(gl.TEXTURE_CUBE_MAP,10,gl.RGBA8,ROUND,ROUND);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_CUBE_MAP,p,p===gl.TEXTURE_MIN_FILTER?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);const f=FACES.map((_,k)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+k,t,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,gateD);return f});gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);return{t,f}});return{two,k:0}})}
+ const todo=[];if(gates[0].fresh){turnOf=-1;for(let n=0;n<2;n++)for(let k=0;k<12;k++)todo.push(k);gates.forEach(g=>g.fresh=false)}else for(let k=pace();k--;)todo.push(turnOf=(turnOf+1)%12);const was=cam,cut=0;
+ for(const j of todo){const at=gates[j>5?1:0].at,k=j%6,[f,up]=FACES[k],v={m:sees(at,FACES[k]),f,r:cross(f,up),u:up,z:1,wide:1,eye:at};gl.bindFramebuffer(gl.FRAMEBUFFER,(e=>e.two[1-e.k].f[k])(gateF[j>5?1:0]));gl.viewport(0,0,ROUND,ROUND);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);cam=v;without=j>5?1:0;rock(v,cut);litter();others(v,cut,(p,r)=>{const d=sub(p,at),z=dot(d,f);return z>-r&&Math.max(...[0,1,2].map(i=>f[i]?0:Math.abs(d[i])))<z+r*1.5});seenBy=v;ceiling(v,1);seenBy=null;
+  sky();gl.useProgram(dotP.p);gl.uniformMatrix4fv(dotP.u.m,false,v.m);gl.uniform3fv(dotP.u.r,v.r);gl.uniform3fv(dotP.u.u,v.u);gl.bindVertexArray(loose.v);torch_();gl.useProgram(dotP.p);glowing();done();mouths(v.m,at,false);without=-1;
+  if(k===5){const e=gateF[j>5?1:0];e.k=1-e.k;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_CUBE_MAP,e.two[e.k].t);gl.generateMipmap(gl.TEXTURE_CUBE_MAP);gl.bindTexture(gl.TEXTURE_CUBE_MAP,null)}}
+ cam=was;gl.bindFramebuffer(gl.FRAMEBUFFER,null);};
+/* m the way it is drawn, from where the rays start; with a screen it may ask what is already drawn there */
+const mouths=(m,from,screen)=>{if(!gates||!gateF)return;const far_=k=>Math.hypot(...sub(gates[k].at,from));for(const k of[0,1].sort((a,b)=>far_(b)-far_(a))){mouth(k,m,from,screen);builtUp({m},cutWas,k)}};
+const mouth=(k,m,from,screen)=>{{const g=gates[k],D=Math.hypot(...sub(g.at,from));if(D<THROAT*1.02)return;
+  if(screen){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,stage.f);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,stage.b);gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);gl.bindFramebuffer(gl.FRAMEBUFFER,stage.f)}
+  common(gateP);const u=gateP.u,on=(n,name,t,how)=>{gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(how,t);gl.uniform1i(u[name],n)};const shown=n=>gateF[n].two[gateF[n].k].t;on(10,'here',shown(k),gl.TEXTURE_CUBE_MAP);on(11,'there',shown(1-k),gl.TEXTURE_CUBE_MAP);on(12,'seen',screen?stage.copy:null,gl.TEXTURE_2D);on(14,'deep',screen?stage.copyDeep:null,gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
+  const R=THROAT*WIDE;gl.uniformMatrix4fv(u.m,false,m);gl.uniformMatrix4fv(u.view,false,cam.m);gl.uniform3fv(u.fore,cam.f);gl.uniform3fv(u.mouth,g.at);gl.uniform3fv(u.mouth2,gates[1-k].at);{const a=sub(gates[1].at,gates[0].at);gl.uniform3fv(u.axis,unit([a[0],0,a[2]+1e-6]))}gl.uniform1f(u.haslake,lakeM?1:0);if(waves?.w){gl.uniform4fv(u.wave,waves.w);gl.uniform1fv(u.beat,waves.b)}gl.uniform3fv(u.from,from);gl.uniform1f(u.throat,THROAT);gl.uniform1f(u.screen,screen?1:0);gl.uniform1f(u.wide,D>R*1.05?Math.min(R*D/Math.sqrt(D*D-R*R),60):60);gl.bindVertexArray(loose.v);
+  gl.disable(gl.CULL_FACE);gl.depthMask(false);gl.uniform1f(u.only,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.depthMask(true);gl.colorMask(false,false,false,false);gl.uniform1f(u.only,1);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.colorMask(true,true,true,true);
+  for(const n of[10,11,12,14]){gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindTexture(gl.TEXTURE_CUBE_MAP,null)}gl.activeTexture(gl.TEXTURE0)}};
+/* the lamp's light falls through too: what meets one mouth's disc, pi a2, comes out of the other, and thins from there by the same law */
+const leaks=()=>{if(!s.lantern)return;const T=s.fire?burning():GLASS,by=s.fire?1.3*flame():1;gates.forEach((g,k)=>{const d=sub(g.at,lanternAt),D=Math.hypot(...d);if(D<THROAT)return;if(E.hit(...lanternAt,...d.map(v=>v/D))&&Math.hypot(...sub([0,1,2].map(i=>E.found(i)),lanternAt))<D-.05)return;halos.push({at:gates[1-k].at,ink:T.map(v=>v*by/(1.1+D*D*.10)/1.5),r:THROAT/2.4,s:0})})};
+const behind=()=>{const G=gates&&gates[0].at;if(!G)return null;let best=null;for(const f of crowd){const b=k=>E.body(f.n,k);if(b(4)===11||f.k===CONCORD)continue;const C=[b(1),b(2),b(3)],d=sub(G,C),r=Math.hypot(...d),u=d.map(v=>v/r);if(r<1||r>9||Math.abs(u[1])>.85)continue;if(E.hit(...G,...u.map(v=>-v))&&Math.hypot(E.found(0)-G[0],E.found(1)-G[1],E.found(2)-G[2])<r-.3)continue;const room=E.hit(...G,...u)?Math.hypot(E.found(0)-G[0],E.found(1)-G[1],E.found(2)-G[2]):9;if(room<2)continue;const l=sub(C,lanternAt),far=Math.hypot(...l),dark=!s.lantern||far>9||E.hit(...lanternAt,...l.map(v=>v/far))&&Math.hypot(E.found(0)-lanternAt[0],E.found(1)-lanternAt[1],E.found(2)-lanternAt[2])<far-.3;const q=r+(room<3.4?3:0)+(dark?9:0);if(!best||q<best.q)best={q,n:f.n}}return best};
+const follows=()=>{if(s.line<0)return;const G=gates&&gates[0].at,f=crowd.find(f=>f.n===s.line);if(!G||!f||s.cam>=0||drag.size||E.body(f.n,4)===11){s.line=-1;show();return}const d=sub(G,[1,2,3].map(k=>E.body(f.n,k))),r=Math.hypot(...d);let a=Math.atan2(d[2],d[0])-s.turn;a=Math.atan2(Math.sin(a),Math.cos(a));s.turn+=a*.15;s.tilt+=(Math.asin(clamp(d[1]/r,-.95,.95))-s.tilt)*.15};
+const draw=dt=>{follows();
+ if(!size())return;const cave=s.tab==='cave';let to,want,eye;halos=[];
+ if(cave&&s.crawl>=0){const mid=Math.floor(way.length/2);s.crawl=Math.min(mid,s.crawl+dt*.42);const at=crawling();walk+=dt*(s.crawl<mid?1:0);
+  eye=[at[0],at[1]-.12+.04*Math.abs(Math.sin(walk*4)),at[2]];const f=[Math.cos(s.turn+Math.PI)*Math.cos(s.tilt),-Math.sin(s.tilt),Math.sin(s.turn+Math.PI)*Math.cos(s.tilt)];if(s.crawl<mid&&!drag.size){const n=way[Math.min(way.length-1,Math.floor(s.crawl)+1)],g=sub(n,at),a=Math.atan2(-g[2],-g[0]);let d=(a-s.turn)%6.2832;if(d>3.1416)d-=6.2832;if(d<-3.1416)d+=6.2832;s.turn+=d*Math.min(1,dt*2.5);s.tilt*=1-Math.min(1,dt*2)}
+  camAt=add(eye,f);dist=1}
+ else{if(cave){const f=crowd[s.cam];if(f&&E.body(f.n,4)!==11){to=[1,2,3].map(p=>E.body(f.n,p));if(ROOF[f.k])to[1]-=.5;if(f.k===CONCORD){const q=E.reach(E.body(f.n,9),E.body(f.n,11),0,0);want=(.55+Math.min(1.5,q)*1.25)*s.far}else want=(kinds[f.k].wide*.95+(ROOF[f.k]?1.1:.45))*s.far}else{to=home;want=want0*s.far}}
+  else if(s.tab==='one'){const K=kinds[s.kind];to=[0,ROOF[s.kind]?-.65:s.kind===CONCORD?.30:WET[s.kind]||FLIES[s.kind]?0:K.long*(K.long<.4?.5:.35),0];to[1]+=FLIES[s.kind]||WET[s.kind]||ROOF[s.kind]?E.kind(s.kind,0)*0+standing(s.kind):0;want=(s.kind===CONCORD?Math.max(.5,E.reach(s.form,480,0,0)*1.5+.2):K.wide*1.25+.25)*s.far*Math.max(1,1.15/(W/H))}
+  else{/* the same distance for all shapes of so many, or they would seem to grow and shrink */const r=Math.max(...[0,2,3,4,5,6,9].map(f=>E.reach(f,s.many,s.half,s.strong)||0),s.half*3),tall=[0,2,3,9].includes(s.form);own=E.reach(s.form,s.many,s.half,s.strong)||.3;to=[0,Math.min(r,s.form===4?own*.2:tall?own*.5:Math.min(own,r)*.18),0];want=(r*1.30+s.half*9)*s.far*Math.max(1,1.1/(W/H))}
+  const soft=dt?1-Math.exp(-dt*(cave?(s.cam<0?3:6):20)):0;camAt=mix3(camAt,to,soft);dist=lerp(dist,want,dt?1-Math.exp(-dt*5):1);
+  const d=[Math.cos(s.turn)*Math.cos(s.tilt),Math.sin(s.tilt),Math.sin(s.turn)*Math.cos(s.tilt)];const f_=crowd[s.cam];let L=dist;
+  let from=camAt;if(cave&&f_){let up=0;while(up<.7&&E.clear(camAt[0],camAt[1]+up,camAt[2],crowd[s.cam].n)<.34)up+=.07;from=add(camAt,[0,1,0],up)}if(s.cam>=0)seat=0;if(cave){L=Math.max(.1,seat);for(let k=0;k<60&&L<dist;k++){const o=E.clear(...add(from,d,L),s.cam<0?-1:crowd[s.cam].n);if(o<.16)break;L=Math.min(dist,L+Math.max(.06,o*.7-.08))}}
+  eye=add(from,d,L);if(cave&&lakeM&&Math.abs(eye[1]-level)<.06)eye[1]=level+(eye[1]<level?-.06:.06)}
+ cam=look(eye,camAt,W/H);if(cave)E.lamp(s.lantern?1:0,...lanternAt);
+ const back=cave?(shaft?[.42,.47,.47]:[0,0,0]):[.020,.018,.017];
+ if(cave){holds();solids();breathing();dripping();drifting();ripple();darken();if(s.hole_){if(!gates)gates=opening();framed();if(gates)rounds()}else{gates=null;framed()}
+  if(lakeM){const below=eye[1]<level,v=look(eye,camAt,W/H,level);if(below)overhead(eye);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,mirror.f);gl.viewport(0,0,mirror.w,mirror.h);gl.clearColor(...back,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);rock(v,below?-1:1);
+   const seen=[eye[0],2*level-eye[1],eye[2]];others(v,below?-1:1,(p,r)=>dot(sub(p,seen),[cam.f[0],-cam.f[1],cam.f[2]])>-r);if(!below){ceiling(v,1.7);small(v);if(gates){gl.bindFramebuffer(gl.FRAMEBUFFER,mirror.f);mouths(v.m,seen,false)}}gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+  staged();gl.clearColor(...back,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);later=!!(gates&&gateF);rock(cam,0);later=false;litter();
+  for(const f of crowd){const b=p=>E.body(f.n,p),m=b(4);if(m===11)continue;const p=[b(1),b(2),b(3)],d=sub(p,cam.eye),z=dot(d,cam.f),r=f.k===CONCORD?6:kinds[f.k].wide*.7+.3;f.at=p;const all=f.k===CONCORD&&s.crawl>=0;if(!all&&z<-r)continue;const w=z/cam.z+r*1.2;if(!all&&(Math.abs(dot(d,cam.r))>w*cam.wide||Math.abs(dot(d,cam.u))>w))continue;
+   if(f.k===CONCORD){const lure=m===9?clamp((b(12)-.7)*4,0,1):0,at=drawMany(E.members(f.n),b(11),1,{cloak:[b(13),b(14),b(15),b(12)],lure,own:f.own,gloss:.25,at:p});if(at)halos.push({at,ink:lure>.5?[.06,.5,.62]:kinds[CONCORD].ink.map(v=>v*.5*(1-b(12)*.6)),r:.8,s:0})}
+   else drawBody(f.k,E.shape(f.n),{n:f.n,at:p,hangs:f.k===3,own:f.own,steam:b(18),gloss:[1,2,5,11].includes(f.k)?1.1:.35});if(f.k===GRAZER)plants(E.bears(f.n))}
+  plants(E.sprouts())
+  ceiling(cam,1);
+  if(lakeM){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,stage.f);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,stage.b);gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);gl.bindFramebuffer(gl.FRAMEBUFFER,stage.f);const u=lakeP.u,on=(n,k,t,how=gl.TEXTURE_2D)=>{gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(how,t);gl.uniform1i(u[k],n)};if(!overT)overhead(eye),gl.bindFramebuffer(gl.FRAMEBUFFER,stage.f),gl.viewport(0,0,W,H);common(lakeP);
+   on(10,'over',overT,gl.TEXTURE_CUBE_MAP);on(11,'seen',stage.copy);on(12,'deep',stage.copyDeep);on(0,'mirror',mirror.t);gl.activeTexture(gl.TEXTURE0);gl.uniform3fv(u.overAt,overAt);gl.uniform3fv(u.fore,cam.f);gl.uniformMatrix4fv(u.view,false,cam.m);gl.uniform2f(u.size,W,H);{const lit=s.lantern&&s.crawl<0&&steady;gl.uniform4f(u.blaze,...(lit?steady:[0,0,0]),lit?(s.fire?flame():-1):0);gl.uniform1f(u.foot,lit&&s.fire&&foot?foot.y:1e3)}gl.uniform4fv(u.wave,waves.w);gl.uniform1fv(u.beat,waves.b);{const d=new Float32Array(24).fill(-99);rings.forEach((r,k)=>d.set(r,k*3));gl.uniform3fv(lakeP.u.rings,d)}gl.bindVertexArray(lakeM.v);gl.drawArrays(gl.TRIANGLES,0,lakeM.n);for(const k of[10,11,12]){gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindTexture(gl.TEXTURE_CUBE_MAP,null)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null)}
+  if(gates)leaks()
+  /* what bats call and moths answer is heard by them alone: it works in the engine and is not drawn */
+  /* who is at home shows by its lights */
+  for(const f of crowd)if(f.k===CONCORD&&E.body(f.n,4)===10){const near=f.at&&porous.length&&Math.hypot(...sub(f.at,porous[0]))<9?1:0;if(near)porous.forEach((p,n)=>{if((n*37+f.n)%9<2){const v=Math.max(0,Math.sin(now*.8+n*2.1))**2;halos.push({at:add(p.slice(0,3),p.slice(3,6),.03),ink:kinds[CONCORD].ink.map(c=>c*v*.8),s:p[6]*3.2+.03})}})}
+ }else{if(!nets)ripple();darken();if(!ballT)solids();staged();gl.clearColor(...back,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);const step=s.paused?0:dt;
+  floorOf(s.tab==='one'&&(FLIES[s.kind]||WET[s.kind]||ROOF[s.kind])?null:Math.max(.5,dist*1.4));
+  if(s.tab==='bench'){E.bench(s.form,s.many,s.half,s.strong,now,step,s.bhard);const at=drawMany(E.members(-1),s.many,s.half/BASE,{own:0,gloss:.3,lure:0});if(at)halos.push({at,ink:[.3,.16,.05],r:.3,s:0})}
+  else if(s.kind===CONCORD){E.alone(CONCORD,now,step,s.hard,s.curve,0,s.form,480);drawMany(E.members(-1),480,1,{gloss:.3})}
+  else drawBody(s.kind,E.alone(s.kind,now,step,s.hard,s.curve,s.act?1:0,0,0),{gloss:.5,steam:s.kind===9?.7:0});if(s.kind===GRAZER)plants(E.bears(-1))}
+ if(cave)halos.push(...shining);
+ lights=halos.filter(h=>h.r).sort((a,b)=>Math.hypot(...sub(a.at,camAt))-Math.hypot(...sub(b.at,camAt)));{/* the last of them fade, so that none goes out at once */const all=lights,end=all.length>12?Math.hypot(...sub(all[12].at,camAt)):1e9;lights=all.slice(0,12).map(h=>{const f=clamp((end-Math.hypot(...sub(h.at,camAt)))/(.3*end),0,1);return{at:h.at,ink:h.ink.map(v=>v*1.5*f+1e-6),r:h.r*2.4}})}
+ const lamps_=()=>{steam();sky();gl.useProgram(dotP.p);gl.uniformMatrix4fv(dotP.u.m,false,cam.m);gl.uniform3fv(dotP.u.r,cam.r);gl.uniform3fv(dotP.u.u,cam.u);gl.bindVertexArray(loose.v);for(const h of halos.slice(0,220)){if(!h.s)continue;gl.uniform3fv(dotP.u.at,h.at);gl.uniform1f(dotP.u.s,h.s);gl.uniform3fv(dotP.u.ink,h.ink);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}falling();done()};if(cave&&gates&&gateF){const z=k=>dot(sub(gates[k].at,cam.eye),cam.f);let top=1e9;for(const k of[0,1].sort((a,b)=>z(b)-z(a))){layer([z(k),top]);lamps_();mouth(k,cam.m,cam.eye,true);builtUp(cam,0,k);top=z(k)}layer([-1e9,top]);lamps_();layer(null)}else lamps_();misty()};
+/* the lantern hangs somewhere near what one looks at, and stays there while one looks round it: so its shadows and its net lie still on the rock. Only when that goes too far off, or a wall comes between, somebody carries it after */
+let steady=null,burnt=null,foot=null,seat=0,hung=null,fresh=true,since=0,goal=[0,0,0];const holds=()=>{const carried=s.crawl>=0,_=0;if(carried){lanternAt=add(add(cam.eye,cam.r,.3),cam.u,.05);steady=lanternAt;foot=null;hung=null;return}if(burnt!==s.fire){burnt=s.fire;hung=null;fresh=true}if(steady)lanternAt=steady;
+ /* where from: over whatever lies there, so that the ground under it is no wall */
+ const own=crowd[s.cam]?.n??-1;let up=0;while(up<.9&&E.clear(camAt[0],camAt[1]+up,camAt[2],own)<.40)up+=.08;const from=add(camAt,[0,1,0],up+.1),free=(to)=>{const d=sub(to,from),L=Math.hypot(...d)||1,u=d.map(v=>v/L);let t=.1+seat;while(t<L){const o=E.off(...add(from,u,t));if(o<.14)return t;t+=Math.max(.06,o*.8)}return L};
+ const far=hung?Math.hypot(...sub(hung,camAt)):99,bad=far>7.5||hung&&free(hung)<Math.hypot(...sub(hung,from))-.3;since=bad?since+1:0;
+ if(!hung||since>45){/* of eight ways round, that with the most room; the camera has no say in it */since=0;let best=-1;for(let k=0;k<8;k++){const a=k*.7854+.4,to=add(from,[Math.cos(a)*2.3,1.35,Math.sin(a)*2.3],1);if(lakeM){if(camAt[1]>level||s.fire)to[1]=Math.max(to[1],level+(s.fire?.98:.5));else if(camAt[1]<level-.1)to[1]=Math.min(to[1],level-.2)}const d=sub(to,from),L=Math.hypot(...d),t=Math.min(free(to),L)-.2,score=t+(gates?.9*Math.abs(dot(unit([d[0],0,d[2]]),unit([gates[1].at[0]-gates[0].at[0],0,gates[1].at[2]-gates[0].at[2]+1e-6]))):0)+(hung?-.12*Math.hypot(...sub(add(from,d,t/L),hung)):0);if(score>best){best=score;goal=add(from,d,Math.max(.3,t)/L)}}hung=goal;foot=null;if(s.fire){/* a torch is stuck in the ground, or stands on a float */const y=E.hit(...hung,0,-1,0)?E.found(1):-99,wet=lakeM&&y<level-.12,base=wet?level:y;const top=Math.min(hung[1],Math.max(base+(wet?.95:1.02),Math.min(hung[1],base+1.25)));hung=[hung[0],top,hung[2]];foot={y:base,wet}}}
+ lanternAt=fresh||Math.hypot(...sub(lanternAt,hung))>9?[...hung]:mix3(lanternAt,hung,.07);fresh=false;steady=lanternAt;if(s.fire&&!carried)lanternAt=add(lanternAt,[(stirs(now*4.1,11)-.5)*.035,(stirs(now*5.3,12)-.5)*.05,(stirs(now*4.6,13)-.5)*.035],1)};
+/* where the day comes in, all that stands in it is seen from the sun */
+let hole=null,dayT=null,dayF=null,dayM=new Float32Array(16),plain=null;const daylight=()=>{if(!dayT){dayT=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,dayT);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,1024,1024);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);dayF=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,dayF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,dayT,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE)}
+ if(!shaft||!s.shadows)return;for(const k of[9,13]){gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,null)}gl.activeTexture(gl.TEXTURE0);const f=unit([-3.4,-9,-2.2]),r=unit(cross(f,[1,0,0])),u=cross(r,f),at=[shaft[0],1,shaft[2]],w=1/5,z=1/9;dayM=new Float32Array([r[0]*w,u[0]*w,f[0]*z,0,r[1]*w,u[1]*w,f[1]*z,0,r[2]*w,u[2]*w,f[2]*z,0,-dot(r,at)*w,-dot(u,at)*w,-dot(f,at)*z,1]);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,dayF);gl.viewport(0,0,1024,1024);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(farP.p);gl.uniform3fv(farP.u.shift,ZERO);gl.uniformMatrix4fv(farP.u.m,false,dayM);gl.uniform1f(farP.u.level,-99);gl.uniform3fv(farP.u.from,ZERO);if(hallM.n>hallM.rock){gl.bindVertexArray(hallM.v);gl.drawArrays(gl.TRIANGLES,hallM.rock,hallM.n-hallM.rock)}
+ for(const c of crowd){if(c.k===3||c.k===CONCORD||E.body(c.n,4)===11)continue;const p=[1,2,3].map(i=>E.body(c.n,i));if(Math.hypot(p[0]-shaft[0],p[2]-shaft[2])>5)continue;const K=kinds[c.k];lay(K,mem(E.shape(c.n),K.many*3,Float32Array));gl.bindVertexArray(K.v);gl.bindBuffer(gl.ARRAY_BUFFER,K.b);gl.bufferData(gl.ARRAY_BUFFER,K.pos,gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLES,0,K.faces*3)}gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
+const darken=()=>{if(!darkT){darkT=gl.createTexture();gl.bindTexture(gl.TEXTURE_CUBE_MAP,darkT);gl.texStorage2D(gl.TEXTURE_CUBE_MAP,1,gl.DEPTH_COMPONENT24,DARK,DARK);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_CUBE_MAP,p,gl.LINEAR);gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
+  seen6=FACES.map((_,k)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_CUBE_MAP_POSITIVE_X+k,darkT,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);return f})}
+ const alone=s.tab!=='cave',cave_=!alone&&shaft;if(cave_&&s.shadows)daylight();if(!s.shadows||!s.lantern&&!alone)return;for(const k of[5,8,9]){gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_CUBE_MAP,null)}gl.activeTexture(gl.TEXTURE0);const at=alone?add(add(add(camAt,cam.r,-1.6*dist),cam.u,1.1*dist),cam.f,-1.1*dist):lanternAt,m=FACES.map(f=>sees(at,f));gl.viewport(0,0,DARK,DARK);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
+ const each=(P,mid,r,go)=>{const d=sub(mid,at);gl.useProgram(P.p);if(P.u.shift)gl.uniform3fv(P.u.shift,ZERO);gl.uniform3fv(P.u.from,at);gl.uniform1f(P.u.level,alone?-99:level);FACES.forEach(([f],k)=>{const z=dot(d,f),x=Math.max(...[0,1,2].map(i=>f[i]?0:Math.abs(d[i])));if(z<-r||x>z+r*1.5)return;gl.bindFramebuffer(gl.FRAMEBUFFER,seen6[k]);gl.uniformMatrix4fv(P.u.m,false,m[k]);go()})};
+ for(const f of seen6){gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.clear(gl.DEPTH_BUFFER_BIT)}
+ if(alone){if(s.tab==='one'&&s.kind!==CONCORD){const K=kinds[s.kind];lay(K,mem(E.alone(s.kind,now,0,s.hard,s.curve,s.act?1:0,0,0),K.many*3,Float32Array));gl.bindVertexArray(K.v);gl.bindBuffer(gl.ARRAY_BUFFER,K.b);gl.bufferData(gl.ARRAY_BUFFER,K.pos,gl.STREAM_DRAW);each(farP,camAt,99,()=>gl.drawArrays(gl.TRIANGLES,0,K.faces*3))}gl.bindFramebuffer(gl.FRAMEBUFFER,null);return}
+ gl.bindVertexArray(hallM.v);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,2);each(farP,at,99,()=>gl.drawArrays(gl.TRIANGLES,0,hallM.n));if(combM){gl.bindVertexArray(combM.v);each(farP,at,99,()=>gl.drawArrays(gl.TRIANGLES,0,combM.n))}if(frames)for(const f of frames){gl.bindVertexArray(f.v);each(farP,at,99,()=>gl.drawArrays(gl.TRIANGLES,0,f.n))}gl.disable(gl.POLYGON_OFFSET_FILL);{const n=Math.floor(E.sprouts()/21)*3;if(n){gl.bindVertexArray(loose.v);gl.bindBuffer(gl.ARRAY_BUFFER,loose.b);gl.bufferData(gl.ARRAY_BUFFER,mem(E.carried(),n*7,Float32Array),gl.STREAM_DRAW);each(farP,at,99,()=>gl.drawArrays(gl.TRIANGLES,0,n))}}
+ const near=crowd.filter(f=>f.k!==3&&E.body(f.n,4)!==11).map(f=>{const p=[1,2,3].map(i=>E.body(f.n,i));return[f,p,Math.hypot(...sub(p,at))]}).filter(v=>v[2]<11).sort((a,b)=>a[2]-b[2]).slice(0,12);
+ for(const[f,p]of near){const K=kinds[f.k];gl.bindVertexArray(K.v);if(f.k===CONCORD){const many=E.body(f.n,11);gl.bindBuffer(gl.ARRAY_BUFFER,K.i);gl.bufferData(gl.ARRAY_BUFFER,mem(E.members(f.n),many*8,Float32Array),gl.STREAM_DRAW);gl.useProgram(farManyP.p);gl.uniform1f(farManyP.u.by,1);each(farManyP,p,2.5,()=>gl.drawArraysInstanced(gl.TRIANGLES,0,K.faces*3,many));continue}
+  lay(K,mem(E.shape(f.n),K.many*3,Float32Array));gl.bindBuffer(gl.ARRAY_BUFFER,K.b);gl.bufferData(gl.ARRAY_BUFFER,K.pos,gl.STREAM_DRAW);each(farP,p,K.wide*.7+.2,()=>gl.drawArrays(gl.TRIANGLES,0,K.faces*3));
+  if(f.k===GRAZER){const n=Math.floor(E.bears(f.n)/21)*3;gl.bindVertexArray(loose.v);gl.bindBuffer(gl.ARRAY_BUFFER,loose.b);gl.bufferData(gl.ARRAY_BUFFER,mem(E.carried(),n*7,Float32Array),gl.STREAM_DRAW);each(farP,p,2,()=>gl.drawArrays(gl.TRIANGLES,0,n))}}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
+const standing=k=>{const K=kinds[k];return ROOF[k]?0:0};
+let discM=null;const floorOf=r=>{if(!r)return;if(!discM){const l=[];seed=3;for(let i=0;i<9;i++)for(let n=0;n<30;n++){const P=(i,n)=>{const a=(n+(i%2)*.5)/30*6.2832,q=i/9;return[Math.cos(a)*q,0,Math.sin(a)*q]},o=i%2,a=P(i,n),b=P(i,n+1),d=P(i+1,n+o),e=P(i+1,n+1+o);for(const t of[[a,d,o?b:e],[o?d:a,e,b]]){const k=(.055+.05*rnd())*(1-i/10);for(const p of t)put(l,p,[k*1.1,k,k*.86],0)}}discM=mesh(new Float32Array(l),[3,4])}
+ const m=cam.m;cam.m=[...m];for(const k of[0,1,2,3]){cam.m[k]*=r;cam.m[8+k]*=r}common(rockP);gl.uniform1f(rockP.u.cut,0);cam.m=m;gl.bindVertexArray(discM.v);gl.drawArrays(gl.TRIANGLES,0,discM.n)};
+
+/* words */
+const num=(v,d=1)=>v>=100?Math.round(v).toLocaleString('en'):v>=10?v.toFixed(0):v.toFixed(d),len=v=>v<1?(v<.1?(v*100).toFixed(1):Math.round(v*100))+' cm':num(v)+' m',kg=v=>v<1?Math.max(1,Math.round(v*1000))+' g':num(v)+' kg',up1=t=>t[0].toUpperCase()+t.slice(1),list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
+const who=(k,c,eaten)=>{const b=E.eats(k,c,eaten);return NAMES.filter((n,i)=>b>>i&1)};
+const card=(k,many,n=-1)=>{const K=kinds[k],[a,b,d]=CARDS[k],homes=LANDS.map((n,i)=>[E.home(k,i),n]).filter(h=>h[0]).sort((a,b)=>b[0]-a[0]).map(h=>h[1].toLowerCase()),prey=new Set,foes=new Set;LANDS.forEach((n,i)=>{if(E.home(k,i)){who(k,i,0).forEach(n=>prey.add(n));who(k,i,1).forEach(n=>foes.add(n))}});
+ const large=k===CONCORD?`${many} members of ${len(BASE*2)}, ${kg(E.weighs(0)*many)} together.`:`${up1(len(K.long))} long, ${kg(K.mass)}.`;
+ const food=(E.takes(k,many||0)>0?`Can manage prey up to ${kg(E.takes(k,many||0))}. `:'')+(prey.size?`Here it takes the ${list([...prey])}. `:'')+(foes.size?`The ${list([...foes])} would take it.`:k===CONCORD?'Nobody takes it whole; the Lathlimb and others pick off members that stray.':'');
+ const bears=n>=0&&k===GRAZER?SORTS.map((m,i)=>[E.bears_of(n,i),m,E.poisons(i)]).filter(v=>v[0]).map(([c,m,p])=>c+' '+m+(p?' (poisonous)':'')).join(', '):'';
+ return`<dl><div><dt>The idea</dt><dd>${a}</dd></div><div><dt>On Earth</dt><dd>${b}</dd></div><div><dt>In the cave</dt><dd>${d}</dd></div><div><dt>${k===GRAZER?'Deep grazer':ROLES[E.role(k)]}</dt><dd>${food||'It hunts only what flies into its reach.'}</dd></div>${bears?`<div><dt>On its shell</dt><dd>${bears}.${E.wards(n)?' Hunters leave it alone.':''}</dd></div>`:''}</dl><p class="soft" style="margin-top:8px">${large} Lives in: ${list(homes)}.</p>`};
+const doing=f=>{const m=E.body(f.n,4);if(f.k===CONCORD&&m!==11){const many=E.body(f.n,11),t=m===10?MOODS[10]:FORM_SAID[E.body(f.n,9)],two=E.body(f.n,10),sc=E.body(f.n,17);return up1(t)+(two>=0?`, and a second band ${FORM_SAID[two]}`:'')+`. ${many} members`+(sc?`, ${sc} out scouting`:'')}
+ const w=E.body(f.n,5);return up1((m===3||m===4)&&w>=0&&crowd[w]?(m===3?'hunts the ':'flees from the ')+NAMES[crowd[w].k]:f.k===12&&m===0||f.k===16&&m===0?'flies about':f.k===3&&m<2?'hangs its threads':WET[f.k]&&m===0?'swims about':MOODS[m])};
+const INKS=[['gold',[1,.62,.16]],['amber',[1,.46,.12]],['pale',[1,.84,.40]],['ember',[1,.40,.24]]],inkOf=k=>INKS.map(([n,c])=>[Math.hypot(...c.map((v,i)=>v-E.camp(k,6+i))),n]).sort((a,b)=>a[0]-b[0])[0][1];
+const defends=k=>{for(let j=0;E.camp(j,0);j++)if(j!==k&&E.camp(j,13))return true;return false};
+const hives=()=>{const out=[];for(let k=0;E.camp(k,0);k++){const n=E.camp(k,4),r=E.camp(k,1),name=inkOf(k),lord=E.camp(k,2);if(!n&&!E.camp(k,3))continue;out.push(`<b>Wicklings of the ${name} hive</b> × ${n}. ${r===0?'Ruled by a queen':r===1?'Ruled by a duke, who passes on what the queen of another hive wants':lord?'Taken by another hive; one of them is growing into a duke':'Without a ruler'}${E.camp(k,3)?', and the hive hangs in this hall':''}${E.camp(k,13)?'. They burn blood orange: they come to take this hive':defends(k)?'. They burn green: they hold their hive':''}.`)}
+ const w=E.news(0),k=E.news(1),t=E.news(2);if(w>=0&&t<(w?60:9)){const h=w>1?inkOf(k):'';out.push(`<i>${['One saw a hunter and flashed a warning. They scatter and go dark.','A queen leads her swarm in, to take the hive.',`The queen of the ${h} hive has fallen.`,`The ${h} hive is taken. Whoever is left there joins the victors.`,`The ${h} hive has a duke now.`,`The ${h} swarm is beaten back and flees home.`,`The ${h} hive has raised a new queen.`][w]}</i>`)}return out.join('<br>')};
+const tell=()=>{if(s.tab!=='cave')return;const by=new Map;for(const f of crowd){if(!by.has(f.k))by.set(f.k,[]);by.get(f.k).push(f)}
+ $('hives').innerHTML=hives();$('hive').hidden=!E.camp(0,3);$('who').innerHTML=[...by].map(([k,all])=>{const mine=crowd[s.cam]&&crowd[s.cam].k===k,f=mine?crowd[s.cam]:all.find(f=>[3,4,5,7,9].includes(E.body(f.n,4)))||all[0];return`<button class="one" data-n="${f.n}" aria-pressed="${!!mine}"><b>${NAMES[k]}${all.length>1?' × '+all.length:''}</b><span>${(all.length>1&&k!==CONCORD?'One ':'')+(all.length>1&&k!==CONCORD?doing(f).toLowerCase().replace(/(the )([a-z])/,(m,a,b)=>a+b.toUpperCase()):doing(f))}</span></button>`}).join('');
+ const f=crowd[s.cam];$('card').hidden=!f;if(f&&told2!==f.n+'/'+(f.k===CONCORD?Math.round(E.body(f.n,11)/20):0)){told2=f.n+'/'+(f.k===CONCORD?Math.round(E.body(f.n,11)/20):0);$('card').innerHTML=card(f.k,f.k===CONCORD?E.body(f.n,11):0,f.n)}};
+let told2='';
+const press=(b,on)=>$(b).setAttribute('aria-pressed',on);
+const WORLDS=[['the Moon',1.62],['Mars',3.71],['Earth',9.81],['four times Earth',39.24]],onPull=v=>.98*Math.exp(v*Math.log(60)),ofPull=p=>Math.log(p/.98)/Math.log(60),onMany=v=>Math.max(1,Math.round(Math.exp(v*Math.log(MOST)))),ofMany=n=>Math.log(n)/Math.log(MOST),onHalf=v=>.0015*Math.exp(v*Math.log(100)),ofHalf=h=>Math.log(h/.0015)/Math.log(100);
+const shapes=()=>{const one=s.tab==='one',h=one?0:s.half,g=one?0:s.strong,many=one?480:s.many;return FORMS.map((n,i)=>{const l=E.least(i,h,g),ok=l&&l<=many;return`<button data-form="${i}" aria-pressed="${s.form===i}" ${ok?'':'disabled'}><span>${n}</span><small>${!l?'too heavy here':ok?(i===8?'from 1 on':len(E.reach(i,many,h,g))+' '+MEASURE[i]+', from '+l+' on'):'needs '+l}</small></button>`}).join('')};
+const fix=()=>{const one=s.tab==='one',h=one?0:s.half,g=one?0:s.strong,many=one?480:s.many,l=E.least(s.form,h,g);if(s.tab!=='cave'&&(s.tab==='bench'||s.kind===CONCORD)&&(!l||l>many))s.form=[1,8].find(i=>{const l=E.least(i,h,g);return l&&l<=many})};
+const keep=()=>{const{paused,crawl,cam,...k}=s;try{localStorage.setItem('beast-cave',JSON.stringify(k))}catch{}};
+const show=()=>{fix();for(const t of['cave','one','bench'])$(t).hidden=s.tab!==t;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===s.tab));
+ $('land').value=s.land;$('land-said').textContent=`${LAND_SAID[s.land]} ${Math.round(E.warmth(s.land))} °C.`;press('lantern',s.lantern&&!s.fire);press('torch',s.lantern&&s.fire);press('gate',s.hole_>0);$('line').hidden=!s.hole_;press('line',s.line>=0);$('line').textContent=s.line>=0?'Let the animal go':'Line up an animal';$('gate').textContent=['Wormhole','Wormhole: apart','Wormhole: face to face'][s.hole_];$('whole').disabled=s.cam<0&&s.crawl<0;$('crawl').hidden=!way.length;press('crawl',s.crawl>=0);$('crawl').textContent=s.crawl>=0?'Crawl back out':'Crawl into the wall';
+ $('net').value=s.net;$('o-net').textContent=Math.round(s.net*100)+' %';document.querySelectorAll('[data-sw]').forEach(b=>b.setAttribute('aria-pressed',!!s[b.dataset.sw]));$('hours').hidden=!starM;$('hour').value=s.hour;$('o-hour').textContent=String(Math.floor(s.hour)%24).padStart(2,'0')+(s.hour%1?':30':':00')+(glows()>.85?', at their brightest':glows()<.35?', at their dimmest':'');$('light').hidden=!wide;$('light').style.display=wide?'grid':'none';press('sun',s.sun);$('sunny').style.display=s.sun?'grid':'none';$('high').value=s.high;$('o-high').textContent=s.high+'°';$('stir').value=Math.cbrt(s.stir/8);$('o-stir').textContent=s.stir<.03?'dead still':s.stir<.5?'nearly still':s.stir<1.8?'small ripples':s.stir<4?'stirred':'choppy';
+ if(wide&&s.sun){const c=Math.sin(s.high*Math.PI/180),t=Math.sqrt(1-(1-c*c)/1.777),f=(c-1.333*t)/(c+1.333*t),g=(t-1.333*c)/(t+1.333*c);$('net-said').textContent=`The water throws ${((f*f+g*g)*50).toFixed(0)}% of the sun back up. `+(s.stir<.03?'It is a flat mirror now, so there is no net.':s.stir>3?'So many nets lie over each other that they blur.':'Its ripples gather it into a net about '+num(E.focus()/Math.max(s.stir,.01))+' m up.')}
+ $('kind').value=s.kind;const con=s.kind===CONCORD;$('about').innerHTML=(s.tab==='one'?card(s.kind,con?480:0):'')+(con?'<div class="shapes" style="margin-top:12px">'+shapes()+'</div>':'');$('act').hidden=!ACTS[s.kind];$('act').textContent=ACTS[s.kind]||'';press('act',s.act);
+ $('hard').value=s.hard;$('o-hard').textContent=s.hard<.02?'stands':Math.round(s.hard*100)+'% of its best';$('curve').value=s.curve;$('o-curve').textContent=Math.abs(s.curve)<.05?'straight on':s.curve>0?'right':'left';
+ $('many').value=ofMany(s.many);$('o-many').textContent=s.many.toLocaleString('en');$('half').value=ofHalf(s.half);$('o-half').textContent=len(s.half*2);$('strong').value=s.strong;$('o-strong').textContent=s.strong===30?'like a beetle':num(s.strong/30)+' × a beetle';$('bhard').value=s.bhard;$('o-bhard').textContent=Math.round(s.bhard*100)+'%';
+ $('b-said').textContent=`One weighs ${kg(E.weighs(s.half))} and can bear ${num(E.holds(s.half,s.strong))} times that here. All of them weigh ${kg(E.weighs(s.half)*s.many)}.`;if(s.tab==='bench')$('shapes').innerHTML=shapes();
+ const w=WORLDS.find(w=>Math.abs(w[1]-s.pull)<.03*w[1]);$('pull').value=ofPull(s.pull);$('o-world').textContent=w?(w[0][0]==='f'?w[0]:'as on '+w[0]):'';$('o-pull').textContent=num(s.pull)+' m/s²';press('pause',s.paused);
+ $('lead').textContent=s.tab==='cave'?(s.crawl>=0?'Look round. Something lives here.':'Tap the rock to knock on it, tap a creature to follow it. Drag to look round.'):s.tab==='one'?'Drag to look round it, scroll or pinch to come closer.':'Pick a shape and watch them climb into it.';told2='';tell();keep()};
+$('land').innerHTML=LANDS.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('kind').innerHTML=NAMES.map((n,i)=>`<option value="${i}">${n}</option>`).join('');
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{puffs=[];clouds=[];s.tab=b.dataset.tab;s.far=1;s.crawl=-1;s.cam=-1;if(s.tab==='cave')view();else{s.turn=1.0;s.tilt=.28;camAt=[0,.2,0]}show()});
+$('land').onchange=e=>{s.land=+e.target.value;enter();camAt=home;dist=want0;show()};
+$('line').onclick=()=>{if(s.line>=0){s.line=-1;show();return}const b=behind();if(!b){$('line').textContent='None in reach now, try again';return}s.line=b.n;s.cam=-1;s.crawl=-1;home=[...gates[0].at];want0=3;s.far=1;show()};$('gate').onclick=()=>{s.line=-1;s.hole_=(s.hole_+1)%3;gates=null;s.cam=-1;s.crawl=-1;hung=null;view();if(s.hole_){gates=opening();if(gates){const[A,B]=gates.map(g=>g.at);home=[...A];s.far=1;s.tilt=.04;s.turn=Math.atan2(B[2]-A[2],B[0]-A[0])+(s.hole_===2?.62:.25);want0=(s.hole_===2?3.6:5.6)*GRAND}}show()};$('whole').onclick=()=>{s.cam=-1;s.crawl=-1;view();show()};document.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{s[b.dataset.sw]=!s[b.dataset.sw];show()});$('hive').onclick=()=>{s.cam=-1;s.crawl=-1;home=[9,10,11].map(p=>E.camp(0,p));home[1]-=.12;want0=2.0;s.far=1;s.tilt=.02;hung=null;show();seat=E.camp(0,12)*1.2+.18;/* from where there is the most room to look */let best=-1;for(let k=0;k<24;k++){const a=k*.2618,d=[Math.cos(a),.02,Math.sin(a)];let t=seat;while(t<3.4){const o=E.off(...add(home,d,t));if(o<.2)break;t+=Math.max(.08,o*.7)}const side=E.off(...add(home,[-d[2],0,d[0]],seat+.3))>.1?.2:0;if(t+side>best){best=t+side;s.turn=a}}};$('invade').onclick=()=>{E.invades(24);tell()};$('net').oninput=e=>{s.net=+e.target.value;show()};$('hour').oninput=e=>{s.hour=+e.target.value;show()};$('sun').onclick=()=>{s.sun=!s.sun;if(s.sun&&s.cam<0){home=[wide[0]+1,level+2.4,wide[1]];s.turn=3.45;s.tilt=-.2;want0=8;s.lantern=false}show()};$('high').oninput=e=>{s.high=+e.target.value;show()};$('stir').oninput=e=>{s.stir=8*e.target.value**3;lapse();show()};$('lantern').onclick=()=>{const was=s.lantern&&!s.fire;s.fire=false;s.lantern=!was;show()};$('torch').onclick=()=>{const was=s.lantern&&s.fire;s.fire=true;s.lantern=!was;show()};
+$('crawl').onclick=()=>{if(s.crawl>=0){s.crawl=-1;view()}else{s.cam=-1;s.crawl=0;walk=0;s.tilt=0}show()};
+$('who').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;s.cam=+b.dataset.n;s.crawl=-1;s.far=1;s.tilt=ROOF[crowd[s.cam].k]?-.75:.3;show()};
+$('who').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-n]');if(b){s.cam=+b.dataset.n;s.crawl=-1;s.far=1;s.tilt=ROOF[crowd[s.cam].k]?-.75:.3}});
+$('kind').onchange=e=>{puffs=[];clouds=[];s.kind=+e.target.value;s.act=false;s.far=1;show()};for(const i of['hard','curve','bhard','strong'])$(i).oninput=e=>{s[i]=+e.target.value;show()};
+$('many').oninput=e=>{s.many=onMany(+e.target.value);show()};$('half').oninput=e=>{s.half=onHalf(+e.target.value);show()};
+const pick=e=>{const b=e.target.closest('[data-form]');if(b&&!b.disabled){s.form=+b.dataset.form;s.far=1;show()}};$('shapes').onclick=pick;$('about').onclick=pick;
+$('act').onclick=()=>{s.act=!s.act;show()};$('pause').onclick=()=>{s.paused=!s.paused;show()};
+$('pull').oninput=e=>{const p=onPull(+e.target.value),w=WORLDS.find(w=>Math.abs(w[1]-p)<.05*w[1]);s.pull=w?w[1]:p;E.pull(s.pull);lapse();show()};
+const drag=new Map;let gap=0,moved=0;
+c.onpointerdown=e=>{moved=drag.size?99:0;drag.set(e.pointerId,[e.clientX,e.clientY]);try{c.setPointerCapture(e.pointerId)}catch{}};
+c.onpointermove=e=>{const w=drag.get(e.pointerId);if(!w)return;const dx=e.clientX-w[0],dy=e.clientY-w[1];moved+=Math.abs(dx)+Math.abs(dy);drag.set(e.pointerId,[e.clientX,e.clientY]);if(drag.size===1){s.turn+=dx*.006*(s.crawl>=0?-1:1);s.tilt=clamp(s.tilt+dy*.005*(s.crawl>=0?-1:1),-1.3,1.35)}else{const[a,b]=[...drag.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)s.far=clamp(s.far*gap/d,.3,2.5);gap=d}};
+c.onpointerup=e=>{if(moved<7&&s.tab==='cave'&&cam){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2,d=unit([0,1,2].map(k=>cam.f[k]+cam.r[k]*x*cam.wide/cam.z+cam.u[k]*y/cam.z));let hit=null,near=E.hit(...cam.eye,...d)?Math.hypot(...sub([0,1,2].map(E.found),cam.eye)):99;const spot=near<99?[0,1,2].map(E.found):null;
+  for(const f of crowd){if(!f.at||E.body(f.n,4)===11)continue;const w=sub(f.at,cam.eye),t=dot(w,d),off=Math.hypot(...sub(w,d.map(v=>v*t)));if(t>0&&t<near+.4&&off<kinds[f.k].long*.45+.05+t*.012&&(!hit||t<hit.t))hit={t,f}}
+  if(hit){s.cam=hit.f.n;s.far=1;s.crawl=-1;show()}else if(spot)E.knock(...spot)}
+ drag.delete(e.pointerId);gap=0};c.onpointercancel=e=>{drag.delete(e.pointerId);gap=0};
+c.onwheel=e=>{e.preventDefault();s.far=clamp(s.far*Math.exp(e.deltaY*.001),.3,2.5)};
+c.onkeydown=e=>{const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.08],ArrowDown:[0,-.08]}[e.key];if(k){e.preventDefault();s.turn+=k[0];s.tilt=clamp(s.tilt+k[1],-1.3,1.35)}};
+E.pull(s.pull);enter();camAt=home;dist=want0;show();$('wait').hidden=true;
+const step=dt=>{now+=dt;if(s.tab==='cave')E.live(dt)};
+const loop=t=>{const dt=Math.min(.05,(t-last)/1000||0);if(!document.hidden&&now>3)paces(t-last);last=t;if(!document.hidden){if(!s.paused)step(dt);draw(dt);if(now>told+.6||s.paused&&t%600<17){told=now;tell()}}loop.id=requestAnimationFrame(loop)};loop.id=requestAnimationFrame(loop);
+window.cave={mouths_:()=>gates,put_:g=>gates=g,aim_:(at,d)=>{home=[...at];want0=d;camAt=[...at];dist=d;seat=d;s.far=1;s.cam=-1},seen_:()=>[cam.eye,cam.f,cam.r,cam.u,cam.z,cam.wide],hung:()=>[...lanternAt],s,E,step,draw,show,enter,crowd:()=>crowd,stop:()=>cancelAnimationFrame(loop.id),doing,set:(o)=>Object.assign(s,o),view};
+};
+let old=null;try{old=JSON.parse(localStorage.getItem('beast-cave'))}catch{}
+start(old).catch(e=>{$('wait').textContent='The cave could not be loaded: '+e.message;console.error(e)});
+}
+</script>
+</body>
+</html>

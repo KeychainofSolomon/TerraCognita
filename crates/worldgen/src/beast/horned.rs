@@ -4,7 +4,8 @@
 //! tail and the feet are a lizard's. The skull is a rhinoceros's, heavy and
 //! hung low, with a lizard's long shut lips and small eyes.
 
-use super::{BONE, Beast, DARK, Hide, MUD, Rib, marks, smooth};
+use super::body::Part;
+use super::{BONE, Beast, DARK, Hide, Look, MUD, Rib, marks, smooth};
 use glam::Vec3;
 use std::f32::consts::TAU;
 
@@ -66,7 +67,7 @@ const SKULL: usize = 29;
 impl Beast {
     /// The marks on the hide of the horned beast: see `marks`.
     pub fn horned_marks(seed: u64) -> Vec<f32> {
-        marks(&SPINE, seed)
+        marks(&SPINE, 1.0, seed)
     }
 
     /// A leg: out from the body as a lizard's, and as thick as a
@@ -96,6 +97,8 @@ impl Beast {
             let mid = (places[k - 1].0 + places[k + 1].0) * 0.5;
             places[k].0 = places[k].0.lerp(mid, 0.45);
         }
+        let limb = 2 * u8::from(joints[0].x < 0.0) + u8::from(joints[0].z > 0.0);
+        self.bone(Part::Limb(limb), &places);
         // The legs wear the rings of the tail: they are as thin.
         let marked = Some((0.18, 0.34));
         // Few sides, but every row: its muscle is in the rows.
@@ -122,12 +125,9 @@ impl Beast {
             let long = 0.25 - 0.10 * f.abs();
             let knuckle = root + out * long * 0.6 + Vec3::Y * 0.025;
             let end = root + out * long - Vec3::Y * 0.015;
-            self.tube(
-                &[(root, 0.078), (knuckle, 0.080), (end, 0.054)],
-                6,
-                Hide::Beads,
-                (BACK * 0.95, BACK * 0.8),
-            );
+            let toe = [(root, 0.078), (knuckle, 0.080), (end, 0.054)];
+            self.tube(&toe, 6, Hide::Beads, (BACK * 0.95, BACK * 0.8));
+            self.bone(Part::Limb(limb), &toe);
             self.tube(
                 &[
                     (end - out * 0.02, 0.046),
@@ -144,10 +144,10 @@ impl Beast {
     fn skull(&mut self) {
         // The lower jaw: deep, and heavy at its hinge.
         let rows = [
-            (1.86, 0.650, 0.350, 0.300),
-            (1.98, 0.640, 0.385, 0.313),
-            (2.10, 0.612, 0.364, 0.257),
-            (2.24, 0.576, 0.310, 0.199),
+            (1.86, 0.690, 0.350, 0.340),
+            (1.98, 0.678, 0.381, 0.351),
+            (2.10, 0.640, 0.360, 0.285),
+            (2.24, 0.588, 0.308, 0.211),
             (2.40, 0.531, 0.248, 0.155),
             (2.56, 0.496, 0.229, 0.140),
             (2.72, 0.460, 0.234, 0.132),
@@ -177,8 +177,13 @@ impl Beast {
             ] {
                 self.fang(at(x, y, z), long);
             }
-            let amber = Vec3::new(0.300, 0.120, 0.014);
-            self.sunk_eye(at(2.262, 0.694, 0.254), 0.056, s, amber, BACK * 1.1);
+            let look = Look {
+                iris: Vec3::new(0.260, 0.095, 0.012),
+                wide: 0.56,
+                sallow: 0.0,
+                lids: BACK * 1.1,
+            };
+            self.sunk_eye(at(2.262, 0.694, 0.254), 0.056, s, 0.0, look);
             // Over it a roll of thick hide, which is all its brow.
             self.tube(
                 &[
@@ -250,6 +255,7 @@ impl Beast {
             let tint = tint.lerp(THROAT, 0.65 * throat);
             (Hide::Bands, tint * fold(k), 0.15)
         });
+        b.trunk(&SPINE);
         b.skull();
         b.keel(&SPINE, 2..NECK + 4, 0.075, BACK * 1.3);
         for s in [-1.0f32, 1.0] {

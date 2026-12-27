@@ -9,12 +9,17 @@
 //!   shields over shoulder and hip.
 //! - **Cracks.** Thick hide that cannot stretch, and splits into fields; the
 //!   fine lines run across the way it is bent. A rhinoceros's.
+//! - **Fur.** Hair that lies back and down in locks, each dark where it
+//!   comes out from under the one before it.
+//! - **Eyes.** Threads that run in to the pupil, a dark rim, veins in the
+//!   white and the shadow of the lid over all of it.
 //! - **Horn.** Fibres side by side along it, and a ring for every stop in
 //!   its growth.
 //! - **Marks.** Two stuffs in the skin, one that feeds the other, spreading
 //!   at two speeds. It runs over the whole hide at once. Where the body is
 //!   wide it settles into spots and loops, and where it is thin there is
-//!   room only for bands: which is why tails are ringed.
+//!   room only for bands: which is why tails are ringed. A body marked while
+//!   it was still thin all over is striped all over.
 //!
 //! All of it is painted into one small skin for the whole beast, as games of
 //! twenty years ago had them, with light and dirt in the paint: see
@@ -22,11 +27,58 @@
 //!
 //! Nothing in the world uses this yet.
 
+pub mod acts;
+mod anatomy;
+pub mod body;
+mod bog;
+pub mod brawn;
+pub mod bump;
+mod clay;
+pub mod cling;
+mod condor;
+mod cragwing;
+mod crown;
+pub mod delver;
+mod features;
+mod figure;
+pub mod fish;
+pub mod fit;
+pub mod flesh;
+pub mod frame;
+mod hair;
+pub mod heft;
 mod horned;
+mod human;
+mod leaper;
+pub mod motion;
+pub mod nature;
 mod paint;
+mod parts;
+mod quilled;
+mod robe;
+mod rollback;
+mod silverleap;
+mod skeletons;
+pub mod soft;
+mod spotted;
+mod squatter;
+mod under;
 mod upright;
+mod visage;
+pub mod ways;
+mod wear;
+pub mod yard;
 
+pub use crown::Headdress;
+pub use features::{FaceType, Features};
+pub use fit::Fit;
+pub use flesh::{Figures, Flesh, Layer, Site};
+pub use hair::{Beard, Style};
+pub use human::Human;
+pub use motion::Move;
 pub use paint::{Paint, Skin};
+pub use robe::Garb;
+pub use upright::{Fin, Race, Upright};
 
 use crate::seed::mix;
 use glam::{Quat, Vec3};
@@ -44,6 +96,37 @@ pub enum Hide {
     Cracks = 3,
     Horn = 4,
     Bands = 5,
+    Fur = 6,
+    /// An eye, whose tint is that of its iris, and the lids over it.
+    Eye = 7,
+    Lid = 8,
+    /// Skin spread between rays: a fin, a frill.
+    Web = 9,
+    /// What is woven and worn, and no hide at all.
+    Cloth = 10,
+    /// Metal, glass, beads and plumes: what is worn and is not cloth.
+    Metal = 11,
+    /// What lies under the hide, laid bare.
+    Meat = 12,
+    Fat = 13,
+    Skeletal = 14,
+    /// Of people: skin without scales, and hair in strands.
+    Skin = 15,
+    Hair = 16,
+    /// The head of a person: its place there is told in the marks.
+    Face = 17,
+    /// Feathers, laid over each other.
+    Plume = 18,
+    /// Rows of feathers with pale rims.
+    Feathers = 19,
+    /// Hair, in strokes the way it lies.
+    Coat = 20,
+    /// Bare skin that is never dry.
+    Wet = 21,
+    /// A ball of an eye: painted like the rest, but with its own few colours.
+    Globe = 22,
+    /// The skin of a fin between its rays, which water keeps clean.
+    Ray = 23,
 }
 
 impl Hide {
@@ -55,7 +138,11 @@ impl Hide {
             Hide::Cracks => 1.30,
             Hide::Horn => 0.50,
             Hide::Bands => 0.60,
-            Hide::Bare => 1.0,
+            Hide::Fur | Hide::Web | Hide::Cloth | Hide::Metal => 1.00,
+            Hide::Skin | Hide::Hair | Hide::Face | Hide::Plume => 1.0,
+            Hide::Meat | Hide::Fat | Hide::Skeletal => 1.0,
+            Hide::Bare | Hide::Eye | Hide::Lid => 1.0,
+            Hide::Feathers | Hide::Coat | Hide::Wet | Hide::Globe | Hide::Ray => 1.0,
         }
     }
 }
@@ -69,7 +156,11 @@ pub struct Corner {
     /// before it is painted (`paint.rs`).
     pub on_hide: [f32; 2],
     /// Where in the marks, around and along, from 0 to 1; and how much they
-    /// show there.
+    /// show there. What has none keeps something of its own
+    /// there: an eye how wide its iris is and how yellow its white, a web where in
+    /// its figure it lies (`figure.rs`), and whether that is mirrored; a
+    /// cloth how far into its border it lies, and how far along and up; and
+    /// metal where on it, and what it is (`wear.rs`).
     pub on_marks: [f32; 3],
 }
 
@@ -77,11 +168,42 @@ pub struct Corner {
 pub struct Beast {
     pub corners: Vec<Corner>,
     pub triangles: Vec<u32>,
+    /// What one bumps into: see `body.rs`.
+    pub solid: Vec<body::Rod>,
+    /// Spots laid in the skin by hand.
+    dabs: Vec<parts::Dab>,
     /// Made of few, large faces.
     crunched: bool,
+    /// What is drawn on its webs: whose own figure, and in what.
+    webs: Option<Webs>,
+    /// And on its face, if it is a person's.
+    visage: Option<visage::Visage>,
+    anatomy: Option<anatomy::Anatomy>,
+    /// From which triangle on what part it is.
+    parts: Vec<(usize, Part)>,
+    /// From which corner on what limb it is of; and the bones, if it can move.
+    limbs: Vec<(usize, motion::Limb)>,
+    pub rig: Option<motion::Rig>,
+    /// The bones of one that is no person, and which corners are its wing
+    /// skins.
+    pub frame: Option<frame::Frame>,
+    skins: Vec<std::ops::Range<usize>>,
+    /// How far its eyes are shut beyond how it was made to look.
+    shuts: f32,
+    /// How far down it was set when it was put on the ground.
+    low: f32,
+    /// Small legs that go in step with a large one: which corners, with
+    /// which limb, and how high their root is.
+    oars: Vec<(std::ops::Range<usize>, usize, f32)>,
+    /// What its clothes are of.
+    weave: Option<robe::Weave>,
 }
 
 const BONE: Vec3 = Vec3::new(0.300, 0.235, 0.130);
+/// Corners of one keeled scute: four faces, each with its own.
+const SCUTE: usize = 12;
+/// How far an eye is tilted.
+const SLANT: f32 = 0.42;
 const DARK: Vec3 = Vec3::new(0.022, 0.018, 0.014);
 const MUD: Vec3 = Vec3::new(0.062, 0.040, 0.020);
 
@@ -89,6 +211,41 @@ const MUD: Vec3 = Vec3::new(0.062, 0.040, 0.020);
 /// middle lies, half its width, how far it reaches to the back and to the
 /// belly, and how angular it is.
 type Rib = (f32, f32, f32, f32, f32, f32, f32);
+
+/// What a triangle belongs to: the body, or one of the things worn over it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Part {
+    Body,
+    /// Fin and frill.
+    Webs,
+    Trunk,
+    Skirt,
+    Sash,
+    Mantle,
+    Sleeves,
+    Breast,
+    Hood,
+    Veil,
+    Crown,
+}
+
+/// The figure on the webs of one beast, and the colour of its spots.
+#[derive(Clone, Copy, Debug)]
+struct Webs {
+    own: u64,
+    spots: Vec3,
+}
+
+/// The colours of an eye: what is round the pupil, and its lids.
+struct Look {
+    iris: Vec3,
+    /// How wide that is, against half the eye: the less white shows, the
+    /// harder it stares.
+    wide: f32,
+    /// How yellow its white is, from 0 to 1.
+    sallow: f32,
+    lids: Vec3,
+}
 
 /// How far along a spine each of its cuts lies, in metres.
 fn lengths(spine: &[Rib]) -> Vec<f32> {
@@ -112,6 +269,27 @@ impl Beast {
     fn point(&mut self, c: Corner) -> u32 {
         self.corners.push(c);
         (self.corners.len() - 1) as u32
+    }
+
+    /// What follows is of another part.
+    fn begin(&mut self, part: Part) {
+        self.parts.push((self.triangles.len(), part));
+        self.limb_is(motion::Limb::Worn(part));
+    }
+
+    /// What follows is of another limb.
+    fn limb_is(&mut self, limb: motion::Limb) {
+        self.limbs.push((self.corners.len(), limb));
+    }
+
+    /// Of what part a triangle is.
+    pub fn part(&self, triangle: usize) -> Part {
+        let from = |p: &&(usize, Part)| p.0 <= triangle * 3;
+        self.parts
+            .iter()
+            .rev()
+            .find(from)
+            .map_or(Part::Body, |p| p.1)
     }
 
     fn bare(&mut self, at: Vec3, tint: Vec3) -> u32 {
@@ -326,19 +504,23 @@ impl Beast {
     /// pupil even when it is awake: an eye that shows its whole round looks
     /// startled, or stuck on. The lower lid comes up to meet it, further
     /// than the upper comes down, as in lizards.
-    fn eye(&mut self, mid: Vec3, half: f32, side: f32, shut: f32, iris: Vec3, lids: Vec3) {
+    fn eye(&mut self, mid: Vec3, half: f32, side: f32, shut: f32, look: Look) {
+        let Look {
+            iris,
+            wide,
+            sallow,
+            lids,
+        } = look;
         let ball = (mid, half, side);
-        self.peel(ball, (0.21, 0.0), 2, Hide::Bare, (DARK, iris));
-        self.peel(ball, (0.0, -0.21), 2, Hide::Bare, (iris, DARK));
-        // The pupil: a slit, on the ball.
-        let on = |x: f32, turn: f32| {
-            let (up, out) = (turn * TAU).sin_cos();
-            mid + slanted(x, up * 0.96, out * side) * half * 1.07
-        };
-        let p = [(0.12, 0.13), (0.34, 0.0), (0.12, -0.13), (-0.10, 0.0)]
-            .map(|(x, turn)| self.bare(on(x, turn), DARK * 0.25));
-        // Parted across its middle, where the ball stands out furthest.
-        self.triangles.extend([p[0], p[1], p[3], p[1], p[2], p[3]]);
+        let from = self.corners.len();
+        self.peel(ball, (0.21, -0.21), 4, Hide::Eye, (iris, iris));
+        // Its places are told as one looks at it, in halves of its width.
+        let (tilt, level) = SLANT.sin_cos();
+        for c in &mut self.corners[from..] {
+            let to = (c.at - mid) / half;
+            c.on_marks = [wide, sallow, 0.0];
+            c.on_hide = [to.x * level - to.y * tilt, to.x * tilt + to.y * level];
+        }
         // The lids lie on the ball, thicker than it by their own skin; their
         // rims are dark and wet.
         let meet = -0.035;
@@ -347,7 +529,7 @@ impl Beast {
         let lower = lower + (meet - lower) * shut;
         for (from, to, thick) in [(0.30, upper, 1.17), (-0.30, lower, 1.12)] {
             let lid = (mid, half * thick, side);
-            self.peel(lid, (from, to), 3, Hide::Beads, (lids, lids * 0.8));
+            self.peel(lid, (from, to), 3, Hide::Lid, (lids, lids));
             // From the rim of the lid in to the ball.
             let edge = (to * TAU).sin_cos();
             let along = if self.crunched { 5 } else { 8 };
@@ -417,6 +599,14 @@ impl Beast {
     /// how far forward each cut is, how high its rim, half its width, and
     /// how deep it is.
     fn shut_jaw(&mut self, rows: &[(f32, f32, f32, f32)], hide: Hide, ink: (Vec3, Vec3)) {
+        let solid: Vec<(Vec3, f32)> = rows
+            .iter()
+            .map(|(x, y, wide, deep)| {
+                let half = (deep * 0.6).min(*wide);
+                (Vec3::new(*x, y - deep + half, 0.0), half)
+            })
+            .collect();
+        self.bone(body::Part::Trunk, &solid);
         let sides = if self.crunched { 6 } else { 10 };
         let mut last: Vec<u32> = Vec::new();
         for (x, y, wide, deep) in rows {
@@ -449,12 +639,12 @@ impl Beast {
         self.crunched = crunched;
     }
 
-    /// A tooth that no lip covers.
+    /// A tooth that no lip covers. It hangs; one of a negative length stands.
     fn fang(&mut self, root: Vec3, long: f32) {
         self.tube(
             &[
-                (root, long * 0.28),
-                (root + Vec3::new(-long * 0.25, -long, 0.0), 0.0),
+                (root, long.abs() * 0.28),
+                (root + Vec3::new(-long.abs() * 0.25, -long, 0.0), 0.0),
             ],
             4,
             Hide::Bare,
@@ -462,11 +652,143 @@ impl Beast {
         );
     }
 
-    /// An eye sunk in the side of a skull and turned a little ahead.
-    fn sunk_eye(&mut self, mid: Vec3, half: f32, side: f32, iris: Vec3, lids: Vec3) {
+    /// A limb through its places. It has few sides but keeps every place: its
+    /// muscle is in the places.
+    fn limb(
+        &mut self,
+        places: &[(Vec3, f32)],
+        sides: usize,
+        hide: Hide,
+        ink: (Vec3, Vec3),
+        marked: Option<(f32, f32)>,
+    ) {
+        let crunched = std::mem::take(&mut self.crunched);
+        let sides = if crunched { sides * 2 / 3 } else { sides };
+        self.marked_tube(places, sides, hide, ink, marked);
+        self.crunched = crunched;
+    }
+
+    /// A quill, or a tuft of hair that sticks together: three faces to a
+    /// point, bent the way it lies.
+    fn quill(
+        &mut self,
+        root: Vec3,
+        way: Vec3,
+        long: f32,
+        half: f32,
+        hide: Hide,
+        ink: (Vec3, Vec3),
+    ) {
+        let aside = way.cross(Vec3::Y).normalize_or(Vec3::Z);
+        let up = aside.cross(way);
+        let tip = root + way * long - Vec3::Y * long * 0.10;
+        let foot = [aside, up, -aside].map(|d| root + d * half);
+        for k in 0..3 {
+            let mut hair = |at: Vec3, tint: Vec3, on_hide: [f32; 2]| {
+                self.point(Corner {
+                    at,
+                    tint,
+                    hide,
+                    on_hide,
+                    on_marks: [0.0; 3],
+                })
+            };
+            let p = [
+                hair(foot[(k + 1) % 3], ink.0, [0.0, 0.0]),
+                hair(foot[k], ink.0, [half * 2.0, 0.0]),
+                hair(tip, ink.1, [half, long]),
+            ];
+            self.triangles.extend(p);
+        }
+    }
+
+    /// A place on the skin over a spine: how far along it, in cuts, and which
+    /// way out from its middle, aside and up. And the way along, and out.
+    fn on(spine: &[Rib], cut: f32, (aside, up): (f32, f32)) -> (Vec3, Vec3, Vec3) {
+        let k = (cut.max(0.0) as usize).min(spine.len() - 2);
+        let t = cut - k as f32;
+        let (a, b) = (Self::rib(spine, k), Self::rib(spine, k + 1));
+        let mix = |a: f32, b: f32| a + (b - a) * t;
+        let along = a.1.lerp(b.1, t).normalize();
+        let (side, top) = (a.2.lerp(b.2, t), a.3.lerp(b.3, t));
+        let (r, q) = (&spine[k], &spine[k + 1]);
+        let reach = if up > 0.0 {
+            mix(r.4, q.4)
+        } else {
+            mix(r.5, q.5)
+        };
+        let from = side * aside * mix(r.3, q.3) + top * up * reach;
+        let out = (side * aside + top * up).normalize_or(top);
+        (a.0.lerp(b.0, t) + from, along, out)
+    }
+
+    /// Skin spread between rays, each from its root to its tip. Between two
+    /// rays its edge hangs back by a share of their length, and it hangs
+    /// aside by `slack`. It is one sheet: whoever draws it draws both faces.
+    fn web(
+        &mut self,
+        rays: &[(Vec3, Vec3)],
+        sag: f32,
+        slack: Vec3,
+        ink: (Vec3, Vec3),
+        mirrored: bool,
+    ) {
         let from = self.corners.len();
-        self.eye(mid, half, side, 0.0, iris, lids);
-        let turn = Quat::from_rotation_y(side * 0.28);
+        const ROWS: usize = 2;
+        let (root, edge) = ink;
+        let mut far = 0.0;
+        let mut last: Vec<u32> = Vec::new();
+        for n in 0..2 * rays.len() - 1 {
+            let (a, b) = (rays[n / 2], rays[n.div_ceil(2)]);
+            let between = n % 2 == 1;
+            let foot = (a.0 + b.0) * 0.5;
+            let tip = (a.1 + b.1) * 0.5;
+            let tip = if between {
+                tip.lerp(foot, sag) + slack
+            } else {
+                tip
+            };
+            // The rays are bone under skin, and darker.
+            let dark = if between { 1.0 } else { 0.55 };
+            let row: Vec<u32> = (0..=ROWS)
+                .map(|k| {
+                    let t = k as f32 / ROWS as f32;
+                    self.point(Corner {
+                        at: foot.lerp(tip, t),
+                        tint: root.lerp(edge, t) * dark,
+                        hide: Hide::Web,
+                        on_hide: [far, t * foot.distance(tip)],
+                        on_marks: [far, t, f32::from(u8::from(mirrored))],
+                    })
+                })
+                .collect();
+            if !last.is_empty() {
+                self.join(&last, &row);
+            }
+            last = row;
+            if n + 1 < 2 * rays.len() - 1 {
+                let next = (rays[n.div_ceil(2)], rays[(n + 1).div_ceil(2)]);
+                far += tip.distance((next.0.1 + next.1.1) * 0.5) * 0.8;
+            }
+        }
+        // Its figure is told from its middle.
+        for c in &mut self.corners[from..] {
+            c.on_marks[0] -= far * 0.5;
+        }
+    }
+
+    /// An eye sunk in the side of a skull and turned a little ahead.
+    fn sunk_eye(&mut self, mid: Vec3, half: f32, side: f32, shut: f32, look: Look) {
+        self.turned_eye(mid, half, side, (shut, 0.28), look);
+    }
+
+    /// And one turned so far ahead, `shut` and `ahead`: what hunts looks
+    /// before it, and what is hunted about it.
+    fn turned_eye(&mut self, mid: Vec3, half: f32, side: f32, how: (f32, f32), look: Look) {
+        let (shut, ahead) = how;
+        let from = self.corners.len();
+        self.eye(mid, half, side, shut, look);
+        let turn = Quat::from_rotation_y(side * ahead);
         for c in &mut self.corners[from..] {
             c.at = mid + turn * (c.at - mid);
         }
@@ -540,13 +862,19 @@ impl Beast {
     /// them.
     fn trimmed(mut self) -> Self {
         let at = |k: u32| self.corners[k as usize].at;
-        self.triangles = self
-            .triangles
-            .chunks_exact(3)
-            .filter(|t| (at(t[1]) - at(t[0])).cross(at(t[2]) - at(t[0])).length() > 1e-7)
-            .flatten()
-            .copied()
-            .collect();
+        let whole = |t: &[u32]| (at(t[1]) - at(t[0])).cross(at(t[2]) - at(t[0])).length() > 1e-7;
+        let mut parts: Vec<(usize, Part)> = Vec::new();
+        let mut kept: Vec<u32> = Vec::with_capacity(self.triangles.len());
+        for (n, t) in self.triangles.chunks_exact(3).enumerate() {
+            if whole(t) {
+                let part = self.part(n);
+                if parts.last().is_none_or(|p| p.1 != part) {
+                    parts.push((kept.len(), part));
+                }
+                kept.extend(t);
+            }
+        }
+        (self.parts, self.triangles) = (parts, kept);
         self
     }
 }
@@ -554,7 +882,7 @@ impl Beast {
 /// A place on an eye: its front corner lies lower than its hind one, which
 /// is the slant of a thing that hunts.
 fn slanted(x: f32, y: f32, z: f32) -> Vec3 {
-    let (s, c) = 0.42f32.sin_cos();
+    let (s, c) = SLANT.sin_cos();
     Vec3::new(x * c + y * s, y * c - x * s, z)
 }
 
@@ -575,8 +903,15 @@ fn angular(up: f32) -> f32 {
     a.1 + (b.1 - a.1) * ((up - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
 }
 
+/// What a table gives between its rows.
+fn table(rows: &[(f32, f32)], at: f32) -> f32 {
+    let k = rows.partition_point(|r| r.0 <= at).clamp(1, rows.len() - 1);
+    let (a, b) = (rows[k - 1], rows[k]);
+    a.1 + (b.1 - a.1) * ((at - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
+}
+
 /// Soft steps from 0 to 1.
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -605,6 +940,9 @@ fn bumps(u: f32, v: f32, across: i32, along: i32, salt: u64) -> f32 {
 /// each colour moves to the middle of the spots that took it, until they
 /// rest. No dots are mixed in between.
 fn few(picture: &mut [Vec3], many: usize) {
+    if picture.is_empty() {
+        return;
+    }
     let mut by_light: Vec<Vec3> = picture.to_vec();
     by_light.sort_by(|a, b| a.element_sum().total_cmp(&b.element_sum()));
     let mut inks: Vec<Vec3> = (0..many)
@@ -654,8 +992,10 @@ fn girth_at(spine: &[Rib], v: f32) -> f32 {
 /// tip of the tail to the snout. Gray and Scott's two stuffs: one is fed in,
 /// the other lives on it, makes more of itself and fades. On a thin part of
 /// the body the way around is short, so what spreads around it soon meets
-/// itself.
-fn marks(spine: &[Rib], seed: u64) -> Vec<f32> {
+/// itself. `young` is how thin the body was, against what it has come to,
+/// when its marks were laid down: marked while it is thin all over, it is
+/// striped all over.
+fn marks(spine: &[Rib], young: f32, seed: u64) -> Vec<f32> {
     const FEED: f32 = 0.037;
     const FADE: f32 = 0.060;
     const SPREAD: (f32, f32) = (0.130, 0.065);
@@ -676,14 +1016,14 @@ fn marks(spine: &[Rib], seed: u64) -> Vec<f32> {
     }
     let round: Vec<f32> = (0..ALONG)
         .map(|y| {
-            girth_at(spine, (y as f32 + 0.5) / ALONG as f32)
+            (girth_at(spine, (y as f32 + 0.5) / ALONG as f32) * young)
                 .max(0.02)
                 .powi(-2)
         })
         .collect();
     // What is thin starts from rings: a spot there is a ring at once.
     for y in (4..ALONG).step_by(14) {
-        if girth_at(spine, (y as f32 + 0.5) / ALONG as f32) < 0.62 {
+        if girth_at(spine, (y as f32 + 0.5) / ALONG as f32) * young < 0.62 {
             for k in y * AROUND..(y + 5).min(ALONG) * AROUND {
                 (a[k], b[k]) = (0.5, 0.35);
             }
@@ -749,8 +1089,31 @@ mod tests {
         for (crunched, most, make) in [
             (false, 6500, Beast::horned_monitor as fn(bool) -> Beast),
             (true, 3300, Beast::horned_monitor),
-            (false, 6500, Beast::upright_monitor),
-            (true, 3200, Beast::upright_monitor),
+            (false, 6500, |c| {
+                Beast::upright(&Upright::new(Race::Umber, false), c)
+            }),
+            (true, 3700, |c| {
+                Beast::upright(&Upright::new(Race::Umber, false), c)
+            }),
+            (false, 6500, Beast::quilled_hound),
+            (true, 3200, Beast::quilled_hound),
+            (false, 6500, Beast::burrow_leopard),
+            (true, 3400, Beast::burrow_leopard),
+            (false, 6500, Beast::croc_leaper),
+            (true, 3400, Beast::croc_leaper),
+            (false, 6500, Beast::cragwing),
+            (true, 3400, Beast::cragwing),
+            (false, 6500, Beast::cliff_squatter),
+            (true, 3300, Beast::cliff_squatter),
+            (false, 6500, |crunched| Beast::rollback(crunched, false)),
+            (true, 3300, |crunched| Beast::rollback(crunched, false)),
+            (true, 3300, |crunched| Beast::rollback(crunched, true)),
+            (false, 6500, Beast::condor),
+            (true, 3300, Beast::condor),
+            (false, 6500, Beast::bog_horse),
+            (true, 3300, Beast::bog_horse),
+            (false, 6500, Beast::silverleap),
+            (true, 3300, Beast::silverleap),
         ] {
             let b = make(crunched);
             assert!(
@@ -770,34 +1133,48 @@ mod tests {
     /// to the darker half.
     #[test]
     fn a_skin_covers_it() {
-        let b = Beast::upright_monitor(true);
-        let paint = Paint {
-            side: 256,
-            plates: 0.050,
-            marks: None,
-        };
-        let skin = b.painted(paint);
-        assert_eq!(skin.dots, b.painted(paint).dots);
-        assert_eq!(skin.at.len(), b.triangles.len() / 3);
-        let side = skin.side as f32;
-        assert!(
-            skin.at
+        for (side, plates, b) in [
+            (
+                256,
+                0.050,
+                Beast::upright(&Upright::new(Race::Slate, false), true),
+            ),
+            (384, 0.044, Beast::burrow_leopard(true)),
+            (256, 0.048, Beast::cliff_squatter(true)),
+            (256, 0.042, Beast::rollback(true, false)),
+            (256, 0.050, Beast::condor(true)),
+            (512, 0.070, Beast::bog_horse(true)),
+            (512, 0.060, Beast::silverleap(true)),
+        ] {
+            let paint = Paint {
+                side,
+                plates,
+                face: 1.0,
+                marks: None,
+            };
+            let skin = b.painted(paint);
+            assert_eq!(skin.dots, b.painted(paint).dots);
+            assert_eq!(skin.at.len(), b.triangles.len() / 3);
+            let wide = skin.side as f32;
+            assert!(
+                skin.at
+                    .iter()
+                    .flatten()
+                    .all(|p| p.min_element() >= 0.0 && p.max_element() <= wide)
+            );
+            let used: Vec<f32> = skin
+                .dots
                 .iter()
-                .flatten()
-                .all(|p| p.min_element() >= 0.0 && p.max_element() <= side)
-        );
-        let used: Vec<f32> = skin
-            .dots
-            .iter()
-            .filter(|c| **c != Vec3::ZERO)
-            .map(|c| c.dot(Vec3::new(0.3, 0.59, 0.11)))
-            .collect();
-        let mean = used.iter().sum::<f32>() / used.len() as f32;
-        println!(
-            "{:.0}% of the skin is used, mean light {mean:.3}",
-            100.0 * used.len() as f32 / skin.dots.len() as f32
-        );
-        assert!(used.len() * 2 > skin.dots.len() && (0.01..0.25).contains(&mean));
+                .filter(|c| **c != Vec3::ZERO)
+                .map(|c| c.dot(Vec3::new(0.3, 0.59, 0.11)))
+                .collect();
+            let mean = used.iter().sum::<f32>() / used.len() as f32;
+            println!(
+                "{:.0}% of the skin is used, mean light {mean:.3}",
+                100.0 * used.len() as f32 / skin.dots.len() as f32
+            );
+            assert!(used.len() * 2 > skin.dots.len() && (0.01..0.25).contains(&mean));
+        }
     }
 
     /// The marks settle: neither all bare nor all dark; the same each time;
@@ -826,5 +1203,70 @@ mod tests {
         );
         println!("change around against along: tail {tail:.2}, trunk {trunk:.2}");
         assert!(tail < 0.3 * trunk);
+    }
+
+    /// Whatever the dice give, an upright one is whole and stands, is no
+    /// dearer than the others, and is the same again from the same seed.
+    #[test]
+    fn no_two_are_alike() {
+        let made = |race, seed| Beast::upright(&Upright::born(race, seed), true);
+        for race in [Race::Umber, Race::Slate] {
+            let mut seen = std::collections::BTreeSet::new();
+            for seed in 0..60 {
+                let b = made(race, seed);
+                assert!(b.corners.iter().all(|c| c.at.is_finite()));
+                let low = b.corners.iter().map(|c| c.at.y).fold(f32::MAX, f32::min);
+                assert!(low.abs() < 0.06, "{race:?} {seed} stands at {low}");
+                let faces = b.triangles.len() / 3;
+                assert!(faces < 5800, "{race:?} {seed} has {faces} faces");
+                let high = b.corners.iter().map(|c| c.at.y).fold(0.0, f32::max);
+                seen.insert((high * 1e5) as u32);
+            }
+            assert!(seen.len() > 50, "only {} heights", seen.len());
+        }
+        let (a, b) = (made(Race::Slate, 9), made(Race::Slate, 9));
+        assert!(a.corners.iter().zip(&b.corners).all(|(a, b)| a.at == b.at));
+    }
+
+    /// Full-grown fangs reach below the lower jaw, and small ones do not.
+    #[test]
+    fn fangs_pass_the_jaw() {
+        for (fangs, past) in [(0.0, false), (1.0, true)] {
+            let kind = Upright {
+                fangs,
+                ..Upright::new(Race::Umber, true)
+            };
+            let b = Beast::upright(&kind, true);
+            // Before the chin's end there are but the jaw and the fangs.
+            let front = || b.corners.iter().filter(|c| (1.09..1.17).contains(&c.at.x));
+            let low = |bare: bool| {
+                front()
+                    .filter(|c| c.at.y > 1.0 && (c.hide == Hide::Bare) == bare)
+                    .map(|c| c.at.y)
+                    .fold(f32::MAX, f32::min)
+            };
+            assert_eq!(low(true) < low(false) - 0.03, past, "fangs of {fangs}");
+        }
+    }
+
+    /// Every garb is cut so that hardly any skin comes out through it, on the
+    /// leanest as on the heaviest: no more than a hand's breadth or two.
+    #[test]
+    fn clothes_fit() {
+        for (n, garb) in Garb::ALL.into_iter().enumerate() {
+            for (build, bent) in [(0.0, 0.0), (-1.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                for female in [false, true] {
+                    let kind = Upright {
+                        garb: Some(garb),
+                        build,
+                        bent,
+                        ..Upright::new([Race::Umber, Race::Slate][n % 2], female)
+                    };
+                    let pokes = Beast::upright(&kind, true).pokes();
+                    let skin: f32 = pokes.iter().map(|p| p.skin).sum();
+                    assert!(skin < 0.030, "{garb:?} at {build} {bent}: {skin} of skin");
+                }
+            }
+        }
     }
 }

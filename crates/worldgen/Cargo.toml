@@ -13,3 +13,18 @@ libm = { version = "=0.2.16", default-features = false }
 [dev-dependencies]
 # For the pictures that `examples/plant_lab.rs` writes.
 png = "0.18"
+
+[[example]]
+# For a page: the beasts of `beast/ways.rs`, alive in a browser.
+name = "pen"
+crate-type = ["cdylib"]
+
+[[example]]
+# And the fish of `beast/fish`.
+name = "sea"
+crate-type = ["cdylib"]
+
+[[example]]
+# And those of `beast/delver`, that live in caves.
+name = "cave"
+crate-type = ["cdylib"]

@@ -1,8 +1,8 @@
 //! One painted skin for a whole beast, as creatures had in the games this is
 //! after: a single small picture that lies over all of it, once.
 //!
-//! What was looked up (Morrowind's makers of new content; King's Field;
-//! Queen's Domain), and what follows from it here:
+//! What was looked up (sources in `docs/sea-ladder.md`), and what follows from
+//! it here:
 //!
 //! - **It is not a pattern repeated.** Every spot is painted for the place it
 //!   lies on, so the paint can follow the body.
@@ -15,6 +15,12 @@
 //! - **It is muddy.** All values lie in the darker half, warm runs into cool
 //!   and cool into warm, and nothing is clean.
 
+use super::cragwing::plume_of;
+use super::figure::Figure;
+use super::hair::hair_of;
+use super::human::skin_of;
+use super::under::{bone_of, fat_of, meat_of};
+use super::wear::{Work, cloth_of, worked};
 use super::{ALONG, AROUND, Beast, Hide, few, smooth};
 use crate::seed::mix;
 use glam::{Vec2, Vec3};
@@ -29,12 +35,16 @@ pub struct Paint<'a> {
     /// How wide its scales are, in metres. What else is painted, stains and
     /// shadows, is in keeping with them.
     pub plates: f32,
+    /// How much finer the skin round its eyes is than the rest. Coarse, a
+    /// face is harder.
+    pub face: f32,
     /// Marks under the dirt, laid out as `marks` does, and their dye.
     pub marks: Option<(&'a [f32], Vec3)>,
 }
 
 /// A skin, and where on it the corners of every face of its beast lie, in
 /// dots.
+#[derive(Clone)]
 pub struct Skin {
     pub side: usize,
     pub dots: Vec<Vec3>,
@@ -42,16 +52,43 @@ pub struct Skin {
 }
 
 /// A piece of the skin that hangs together.
-struct Piece {
+pub(super) struct Piece {
     /// Its faces: which each is, and its corners.
-    triangles: Vec<(usize, [usize; 3])>,
+    pub(super) triangles: Vec<(usize, [usize; 3])>,
     corners: Vec<usize>,
     /// Which part of the body it is of: a part may lie in several pieces.
-    part: usize,
+    pub(super) part: usize,
     /// Where it begins, laid flat: a long piece is cut in lengths.
     low: Vec2,
     /// Its size in metres, laid flat.
     size: Vec2,
+    /// It is an eye or a lid: see `EYE`.
+    eye: bool,
+    /// How many dots it has across, whatever its size, if not 0.
+    dots: f32,
+    /// How much finer than the rest it is painted.
+    finer: f32,
+}
+
+/// How much finer a web is than the hide: one is known by what is drawn there.
+const WEB: f32 = 1.5;
+/// And bands, rays and beads, which are small.
+const METAL: f32 = 2.2;
+/// Dots across an eye. A face is looked at in the eyes, so they have more
+/// than their share, as they had in those games.
+const EYE: f32 = 38.0;
+
+impl Piece {
+    /// Dots to the metre on this piece, where the hide has `dense`.
+    fn dense(&self, dense: f32) -> f32 {
+        if self.dots > 0.0 {
+            self.dots / self.size.max_element().max(1e-6)
+        } else if self.eye {
+            EYE / self.size.max_element().max(1e-6)
+        } else {
+            dense * self.finer
+        }
+    }
 }
 
 fn lot(p: [i32; 3], salt: u64) -> f32 {
@@ -60,7 +97,7 @@ fn lot(p: [i32; 3], salt: u64) -> f32 {
 }
 
 /// Soft noise in space from 0 to 1, `size` metres from bump to bump.
-fn cloud(p: Vec3, size: f32, salt: u64) -> f32 {
+pub(super) fn cloud(p: Vec3, size: f32, salt: u64) -> f32 {
     let q = p / size;
     let f = q.floor();
     let t = q - f;
@@ -106,7 +143,7 @@ fn scale(p: Vec3, size: f32) -> (f32, f32, f32) {
 impl Beast {
     /// What hangs together, laid flat in metres. The places its makers gave
     /// it on its hide are stretched until they measure what the body does.
-    fn pieces(&self) -> (Vec<Piece>, Vec<Vec2>) {
+    pub(super) fn pieces(&self) -> (Vec<Piece>, Vec<Vec2>) {
         let mut root: Vec<usize> = (0..self.corners.len()).collect();
         fn find(root: &mut [usize], mut k: usize) -> usize {
             while root[k] != k {
@@ -133,6 +170,9 @@ impl Beast {
                     corners: Vec::new(),
                     low: Vec2::ZERO,
                     size: Vec2::ZERO,
+                    eye: matches!(self.corners[t[0] as usize].hide, Hide::Eye | Hide::Lid),
+                    dots: 0.0,
+                    finer: 1.0,
                 });
                 pieces.len() - 1
             });
@@ -203,6 +243,9 @@ impl Beast {
                     corners: piece.corners.clone(),
                     low,
                     size: high - low,
+                    eye: piece.eye,
+                    dots: 0.0,
+                    finer: 1.0,
                 });
             }
         }
@@ -215,7 +258,9 @@ impl Beast {
     fn laid_out(pieces: &[Piece], dense: f32, side: usize) -> Option<Vec<[usize; 4]>> {
         let boxes: Vec<[usize; 2]> = pieces
             .iter()
-            .map(|p| [p.size.x, p.size.y].map(|m| ((m * dense).ceil() as usize + 1).max(2)))
+            .map(|p| {
+                [p.size.x, p.size.y].map(|m| ((m * p.dense(dense)).ceil() as usize + 1).max(2))
+            })
             .collect();
         let mut order: Vec<usize> = (0..pieces.len()).collect();
         order.sort_by_key(|k| std::cmp::Reverse((boxes[*k][1], *k)));
@@ -239,10 +284,46 @@ impl Beast {
         Some(out)
     }
 
+    /// Where its eyes are, and half their width.
+    fn eyes(&self, pieces: &[Piece]) -> Vec<(Vec3, f32)> {
+        let at = |k: &usize| self.corners[*k].at;
+        pieces
+            .iter()
+            .filter(|p| self.corners[p.corners[0]].hide == Hide::Eye)
+            .map(|p| {
+                let mid = p.corners.iter().map(at).sum::<Vec3>() / p.corners.len() as f32;
+                let half = p.corners.iter().map(|k| at(k).distance(mid));
+                (mid, half.fold(0.0, f32::max))
+            })
+            .collect()
+    }
+
     /// Paints it.
     pub fn painted(&self, paint: Paint) -> Skin {
         let (side, plates) = (paint.side, paint.plates);
-        let (pieces, flat) = self.pieces();
+        let (mut pieces, flat) = self.pieces();
+        let eyes = self.eyes(&pieces);
+        let webs = self.webs.map(|w| (Figure::new(w.own), w.spots));
+        for piece in &mut pieces {
+            // The skin of the face, not its teeth and horns.
+            let hide = self.corners[piece.triangles[0].1[0]].hide;
+            let on = || piece.triangles.iter().flat_map(|(_, t)| *t);
+            let face = !matches!(hide, Hide::Bare | Hide::Horn | Hide::Hair)
+                && eyes.iter().any(|(mid, half)| {
+                    on().any(|k| self.corners[k].at.distance(*mid) < 3.0 * half)
+                });
+            if hide == Hide::Metal {
+                let work = Work::of(self.corners[piece.triangles[0].1[0]].on_marks[2]);
+                match work.dots() {
+                    Some(dots) => piece.dots = dots,
+                    None => piece.finer = METAL,
+                }
+            } else if hide == Hide::Web || hide == Hide::Cloth {
+                piece.finer = WEB;
+            } else if face {
+                piece.finer = paint.face;
+            }
+        }
         let mut dense = 400.0f32;
         let boxes = loop {
             if let Some(b) = Self::laid_out(&pieces, dense, side) {
@@ -292,7 +373,17 @@ impl Beast {
                 let on = |v: [Vec3; 3]| v[0] + (v[1] - v[0]) * a + (v[2] - v[0]) * b;
                 let ink = [0, 1, 2].map(|k| self.corners[t[k] as usize].tint);
                 // Horn, teeth and eyes do not run into the skin.
-                let skin = !matches!(self.corners[t[0] as usize].hide, Hide::Horn | Hide::Bare);
+                let skin = !matches!(
+                    self.corners[t[0] as usize].hide,
+                    Hide::Horn
+                        | Hide::Bare
+                        | Hide::Eye
+                        | Hide::Lid
+                        | Hide::Cloth
+                        | Hide::Metal
+                        | Hide::Hair
+                        | Hide::Globe
+                );
                 strewn.push((on(c), on(ink), if skin { part[n] } else { usize::MAX }));
             }
         }
@@ -340,6 +431,7 @@ impl Beast {
         let mut at = vec![[Vec2::ZERO; 3]; self.triangles.len() / 3];
         let mut inked = vec![false; side * side];
         for (piece, [x0, y0, w, h]) in pieces.iter().zip(boxes) {
+            let dense = piece.dense(dense);
             let base = Vec2::new(x0 as f32 + 0.5, y0 as f32 + 0.5);
             for (face, t) in &piece.triangles {
                 at[*face] = t.map(|k| base + (flat[k] - piece.low) * dense);
@@ -378,13 +470,36 @@ impl Beast {
                     // runs over into the other: there is no edge.
                     let (deep, other, share) = hollow(p, n, piece.part);
                     // But what is small, as an eyelid, keeps its own.
-                    let runs = matches!(self.corners[t[0]].hide, Hide::Horn | Hide::Bare)
-                        || piece.size.max_element() < 3.5 * plates;
+                    let runs = matches!(
+                        self.corners[t[0]].hide,
+                        Hide::Horn
+                            | Hide::Bare
+                            | Hide::Cloth
+                            | Hide::Metal
+                            | Hide::Meat
+                            | Hide::Fat
+                            | Hide::Skeletal
+                            | Hide::Hair
+                            | Hide::Globe
+                    ) || piece.size.max_element() < 3.5 * plates;
                     let tint = if runs {
                         tint
                     } else {
+                        // The darker wins: a dark part darkens a pale one,
+                        // but is not bleached by it.
+                        let bright = |c: Vec3| c.element_sum().max(1e-4);
+                        let other = other * (bright(tint) / bright(other)).min(1.0);
                         tint.lerp(other, 0.92 * smooth(0.0, 0.62, share))
                     };
+                    // Spots that were laid by hand, with rims that wander.
+                    let tint = self.dabs.iter().fold(tint, |tint, d| {
+                        let far = p.distance(d.at) / d.half;
+                        if far > 1.6 {
+                            return tint;
+                        }
+                        let far = far + 0.7 * (cloud(p, d.half * 0.7, 41) - 0.5);
+                        tint.lerp(d.ink, 0.94 * smooth(1.08, 0.86, far))
+                    });
                     let marks = paint.marks.map(|(marks, dye)| {
                         let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
                         let i = (on.x * AROUND as f32) as usize % AROUND;
@@ -393,11 +508,97 @@ impl Beast {
                     });
                     let hide = self.corners[t[0]].hide;
                     let along = piece.low.y + (y - y0) as f32 / dense;
-                    inked[y * side + x] = hide != Hide::Bare;
-                    dots[y * side + x] = if hide == Hide::Bare {
-                        tint
-                    } else {
-                        spot_of(p, n, tint, hide, along, deep, plates, marks)
+                    let across = piece.low.x + (x - x0) as f32 / dense;
+                    inked[y * side + x] =
+                        !matches!(hide, Hide::Bare | Hide::Metal | Hide::Globe) && !piece.eye;
+                    let on_eye = || {
+                        mixed(t.map(|k| Vec2::from(self.corners[k].on_hide).extend(0.0))).truncate()
+                    };
+                    dots[y * side + x] = match hide {
+                        Hide::Bare => tint,
+                        Hide::Globe => globe_of(p, n, tint),
+                        Hide::Ray => rayed(p, tint, (across, along)),
+                        Hide::Eye => eye_of(on_eye(), tint, self.corners[t[0]].on_marks),
+                        Hide::Lid => {
+                            // Its root is the skin of the face.
+                            let t = on_eye().y / 0.18;
+                            let tint = other.lerp(tint, smooth(0.0, 0.6, t));
+                            let ink = spot_of(
+                                p,
+                                n,
+                                tint,
+                                hide,
+                                (across, along),
+                                0.5,
+                                plates * 0.22,
+                                None,
+                            );
+                            ink * folded(on_eye().x / 0.25, t)
+                        }
+                        Hide::Cloth => {
+                            let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
+                            cloth_of(p, n, tint, on, deep, self.weave.as_ref())
+                        }
+                        Hide::Metal => {
+                            let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
+                            worked(p, n, tint, on, deep)
+                        }
+                        Hide::Skin => {
+                            let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
+                            let (light, red) = self.anatomy.map_or((0.0, 0.0), |a| a.of(on));
+                            let blood = Vec3::ONE.lerp(Vec3::new(1.12, 0.76, 0.70), red);
+                            let shade = Vec3::ONE
+                                .lerp(Vec3::new(1.0, 0.86, 0.82), (-2.5 * light).clamp(0.0, 1.0));
+                            let ink = skin_of(p, n, tint * blood, deep) * (1.0 + light) * shade;
+                            worn(ink, p, n, 0.60)
+                        }
+                        Hide::Face => {
+                            let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
+                            let ink = self.visage.map_or(tint, |v| v.ink(p, n, on, deep));
+                            worn(ink, p, n, 0.60)
+                        }
+                        Hide::Hair => {
+                            let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
+                            worn(hair_of(p, n, tint, on, deep), p, n, 0.55)
+                        }
+                        Hide::Plume => {
+                            let on =
+                                mixed(t.map(|k| Vec2::from(self.corners[k].on_hide).extend(0.0)));
+                            let ink = plume_of(tint, (on.x, on.y), plates * 1.15);
+                            worn(
+                                ink * Vec3::ONE.lerp(Vec3::new(0.30, 0.26, 0.30), deep),
+                                p,
+                                n,
+                                0.80,
+                            ) * socket(p, &eyes)
+                        }
+                        Hide::Meat => {
+                            let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
+                            meat_of(p, n, tint, on, deep)
+                        }
+                        Hide::Fat => fat_of(p, n, tint, deep),
+                        Hide::Skeletal => bone_of(p, n, tint, deep),
+                        Hide::Web => {
+                            let ink =
+                                spot_of(p, n, tint, hide, (across, along), deep, plates, None);
+                            let on = mixed(t.map(|k| Vec3::from(self.corners[k].on_marks)));
+                            match &webs {
+                                None => ink,
+                                Some((figure, spots)) => {
+                                    let much = figure.at(on.x, on.y, on.z > 0.5);
+                                    // As dark as the skin it is on, where
+                                    // that lies in shadow.
+                                    let lit = (0.30 + 7.5 * ink.element_sum() / 3.0).min(1.15);
+                                    let ink = ink.lerp(*spots * lit, 0.88 * much.x);
+                                    ink.lerp(ink * 0.10 + 0.003, 0.85 * much.y)
+                                }
+                            }
+                        }
+                        _ => {
+                            let ink =
+                                spot_of(p, n, tint, hide, (across, along), deep, plates, marks);
+                            ink * socket(p, &eyes)
+                        }
                     };
                 }
             }
@@ -413,6 +614,141 @@ impl Beast {
     }
 }
 
+/// An eye, at a place in halves of its width. It is all one painting: no
+/// part of it has an edge that was not painted, and nothing in it is clean.
+/// `round` is 0 for the slit of a lizard, and 1 for people.
+fn eye_of(at: Vec2, tint: Vec3, [wide, sallow, round]: [f32; 3]) -> Vec3 {
+    let p = at.extend(0.0);
+    // The white is grey and brown, red in its corners, with veins that come
+    // from there.
+    let corner = smooth(0.40, 1.10, at.x.abs());
+    let wind = cloud(p * Vec3::new(1.0, 3.2, 1.0), 0.34, 51);
+    let vein = 1.0 - smooth(0.02, 0.16, (wind - 0.5).abs());
+    let vein = vein * smooth(0.25, 0.80, at.x.abs());
+    let grime = 0.45 + 0.50 * cloud(p, 0.15, 52) + 0.45 * cloud(p, 0.42, 57);
+    let white = Vec3::new(0.128, 0.098, 0.062) * grime;
+    let white = white * Vec3::ONE.lerp(Vec3::new(1.45, 1.10, 0.22), sallow);
+    let white = white * Vec3::ONE.lerp(Vec3::new(0.72, 0.34, 0.26), 0.85 * corner);
+    let white = white.lerp(Vec3::new(0.070, 0.013, 0.010), 0.65 * vein);
+
+    // The iris looks a little ahead and down, and fills most of the gap.
+    let ahead = Vec2::new(0.12, -0.11).lerp(Vec2::new(0.0, 0.02), round);
+    let on = (at - ahead) / wide;
+    let ragged = 0.10 * (cloud(p, 0.13, 58) - 0.5);
+    let far = on.length() + ragged;
+    let turn = on.y.atan2(on.x) / std::f32::consts::TAU + 0.5;
+    let thread = |many: f32, salt: u64| lot([(turn * many) as i32, 0, 0], salt) - 0.5;
+    let threads = 0.92 + 0.75 * thread(26.0, 54) + 0.60 * thread(11.0, 55);
+    let blots = 0.35 + 0.90 * cloud(p, 0.20, 56);
+    // Drained of some of its colour, and rusty towards the pupil.
+    let grey = Vec3::splat(tint.dot(Vec3::new(0.3, 0.59, 0.11)));
+    let tint = tint.lerp(grey, 0.10) * 0.62;
+    let near = 1.0 - smooth(0.15, 0.65, far);
+    let iris = tint.lerp(tint * Vec3::new(1.25, 0.72, 0.60), near) * threads * blots;
+    let iris = iris * (0.75 + 0.75 * smooth(0.25, -0.70, on.y));
+    let iris = iris * (1.0 - 0.85 * smooth(0.52, 0.90, far));
+    // A slit without a sharp edge.
+    let slit =
+        (on.x.abs() * wide / 0.16).powf(1.3) + (on.y.abs() * wide / 0.50).powi(2) + 3.0 * ragged;
+    let slit = slit + (on.length() / 0.36 + 2.0 * ragged - slit) * round;
+    let iris = iris.lerp(Vec3::splat(0.0030), 1.0 - smooth(0.60, 1.35, slit));
+    let ink = iris.lerp(white, smooth(0.88, 1.10, far));
+
+    // The lids lie over all of it with their shadow, the upper the more.
+    let above = 1.0 - 0.80 * smooth(-0.22, 0.24, at.y);
+    let below = 1.0 - 0.88 * smooth(-0.26, -0.55, at.y);
+    let ends = 1.0 - 0.80 * smooth(0.62, 1.15, at.x.abs());
+    // It is wet: a smear, not a star.
+    let wet = 1.0 - smooth(0.02, 0.13, (at - Vec2::new(0.27, 0.05)).length());
+    ink * above * below * ends + Vec3::new(0.070, 0.066, 0.056) * wet
+}
+
+/// The folds of a lid, by how far along it is from 0 to 1, and how far down
+/// from its root to its rim.
+fn folded(along: f32, down: f32) -> f32 {
+    let bent = 0.16 * (cloud(Vec3::new(along * 3.0, 0.0, 0.0), 0.5, 61) - 0.5);
+    // They lie apart in the middle and run together in the corners.
+    let arch = 0.22 * (2.0 * along - 1.0).powi(2);
+    let y = down + bent;
+    let line = |at: f32, wide: f32| 1.0 - smooth(0.0, wide, (y - at).abs());
+    let folds = 0.45 * line(0.42 + arch, 0.11);
+    // Between them the skin swells and takes the light; its rim is wet.
+    let swell = 0.25 * line(0.62 + arch * 0.5, 0.12);
+    let rim = 0.70 * smooth(0.80, 0.97, down);
+    0.50 * (1.0 - folds + swell).max(0.25) * (1.0 - rim)
+}
+
+/// How much light the skin round an eye keeps: it lies in a hollow, and is
+/// lightly wrinkled round it, above it the most: bags below it look tired.
+fn socket(p: Vec3, eyes: &[(Vec3, f32)]) -> f32 {
+    let mut out = 1.0f32;
+    for (mid, half) in eyes {
+        let from = (p - *mid) / *half;
+        // Longer than it is high.
+        let far = Vec3::new(from.x * 0.72, from.y, from.z).length();
+        if far > 3.2 {
+            continue;
+        }
+        let deep = 0.42 * smooth(1.55, 0.75, far);
+        let bent = 0.55 * (cloud(p / *half, 0.8, 62) - 0.5);
+        let row = (far + bent) / 0.42;
+        let row = (row - row.floor() - 0.5).abs() * 2.0;
+        let there = smooth(1.9, 1.1, far) * (0.55 - 0.25 * smooth(0.3, -0.4, from.y));
+        let wrinkle = 0.38 * smooth(0.55, 0.95, row) - 0.15 * smooth(0.40, 0.0, row);
+        out *= (1.0 - deep) * (1.0 - wrinkle * there);
+    }
+    out
+}
+
+/// Scales on a web, against those elsewhere.
+const WEBBED: f32 = 0.62;
+
+/// How wide the scales at a place are: some patches wide, some narrow.
+fn wide_at(p: Vec3, size: f32, by: f32) -> f32 {
+    size * (0.72 + 0.7 * cloud(p, 0.30 * by, 4))
+}
+
+/// What a brush, a poor scan and a hard life leave on whatever has no scales:
+/// lumps of tone, warm running into cool, stains, dirt that ran down, and the
+/// light from above baked in. `much` is how much of it.
+pub(super) fn worn(ink: Vec3, p: Vec3, n: Vec3, much: f32) -> Vec3 {
+    let mut tone = 0.56 + 0.30 * (cloud(p, 0.018, 131) - 0.5) + 0.22 * (cloud(p, 0.050, 132) - 0.5);
+    let run = cloud(Vec3::new(p.x, p.y * 0.12, p.z), 0.020, 133);
+    tone -= 0.24 * smooth(0.62, 0.86, run) * smooth(0.42, 0.70, cloud(p, 0.16, 134));
+    tone += 0.09 * n.y;
+    let tone = tone.clamp(0.0, 1.0);
+    let light = (0.34 + 1.22 * tone * tone + 0.28 * tone) / 0.94;
+    let hue = Vec3::new(0.95, 0.86, 0.90).lerp(Vec3::new(1.03, 1.02, 0.94), tone);
+    let flow = smooth(0.30, 0.70, cloud(p, 0.19, 135));
+    let flow = Vec3::new(0.94, 1.01, 0.99).lerp(Vec3::new(1.08, 0.98, 0.90), flow);
+    let stain = 1.0 - 0.34 * smooth(0.58, 0.78, cloud(p, 0.10, 136));
+    ink * Vec3::ONE.lerp(hue * flow * light * stain, much)
+}
+
+/// The paint of a spot on an eye: a few dots, none of them clean. It is
+/// clouded, dark under the upper lid, with a wet, brown rim below; it is
+/// never the brightest thing on the beast.
+fn globe_of(p: Vec3, n: Vec3, tint: Vec3) -> Vec3 {
+    let mottled = 0.62 * cloud(p, 0.008, 61) + 0.38 * cloud(p, 0.019, 62);
+    let shade = 1.0 - 0.62 * smooth(-0.05, 0.75, n.y);
+    let ink = tint * (0.48 + 0.80 * mottled) * shade;
+    let rim = smooth(0.05, -0.65, n.y) * 0.45;
+    let ink = ink.lerp(Vec3::new(0.030, 0.012, 0.008), rim);
+    let bright = ink.dot(Vec3::new(0.3, 0.59, 0.11)).max(1e-4);
+    let held = 0.0040 + bright / (1.0 + bright / 0.16);
+    (ink / bright).lerp(Vec3::ONE, 0.10) * held
+}
+
+/// The skin of a fin: fine rays the way it grows, and little else on it.
+fn rayed(p: Vec3, tint: Vec3, (across, along): (f32, f32)) -> Vec3 {
+    let on = Vec3::new(across / 0.011, along / 0.16, 0.0);
+    let ray = cloud(on, 1.0, 71);
+    let patch = cloud(p, 0.07, 72);
+    let ink = tint * (0.62 + 0.55 * ray + 0.34 * patch);
+    let bright = ink.dot(Vec3::new(0.3, 0.59, 0.11)).max(1e-4);
+    (ink / bright).lerp(Vec3::ONE, 0.05) * (0.0040 + bright / (1.0 + bright / 0.60))
+}
+
 /// The paint of one spot.
 #[allow(clippy::too_many_arguments)]
 fn spot_of(
@@ -420,7 +756,7 @@ fn spot_of(
     n: Vec3,
     tint: Vec3,
     hide: Hide,
-    along: f32,
+    (across, along): (f32, f32),
     deep: f32,
     plates: f32,
     marks: Option<(f32, Vec3)>,
@@ -433,7 +769,19 @@ fn spot_of(
         0.58,
         cloud(p, 0.17 * by, 1) * 0.75 + 0.25 * cloud(p, 0.06 * by, 2),
     );
+    let mut tint = tint;
     let mut tone = match hide {
+        Hide::Feathers | Hide::Coat | Hide::Wet => {
+            // Noise on the hide itself, so many plates from bump to bump
+            // across it and along it.
+            let on = |wide: f32, long: f32, salt: u64| {
+                let q = Vec3::new(across / wide, along / long, 0.37 * p.z / plates) / plates;
+                cloud(Vec3::new(q.x, q.y, q.z * plates), 1.0, salt + 50)
+            };
+            let (tone, dyed) = super::parts::strewn(hide, (across, along), plates, kept, tint, on);
+            tint = dyed;
+            tone
+        }
         Hide::Horn => {
             let ring = lot([(along / 0.017).floor() as i32, 0, 0], 31) - 0.5;
             0.52 + 0.30 * ring
@@ -445,15 +793,27 @@ fn spot_of(
             let edge = 1.0 - smooth(0.0, 0.24, y);
             0.54 + 0.12 * own + (0.24 * (y - 0.5) - 0.42 * edge) * (0.25 + 0.75 * kept)
         }
+        Hide::Fur => {
+            // It lies back and down, and in locks: each is dark where it
+            // comes out from under the one before it, and pale at its end.
+            let lie = Vec3::new(-0.72, -0.69, 0.0);
+            let down = p.dot(lie);
+            let hair = p - lie * down * 0.88;
+            let lock = plates * 1.9;
+            let row = down / lock + 1.8 * cloud(hair, plates * 0.42, 41);
+            let end = row - row.floor();
+            let end = end - 1.3 * smooth(0.86, 1.0, end);
+            let fine = cloud(hair, plates * 0.16, 42) - 0.5;
+            0.52 + (0.34 * (end - 0.42) + 0.34 * fine) * (0.35 + 0.65 * kept)
+        }
         _ => {
-            // Some wide and some narrow.
             let kind = match hide {
                 Hide::Beads => 0.62,
                 Hide::Bosses => 1.30,
+                Hide::Web => WEBBED,
                 _ => 1.0,
             };
-            let size = plates * kind * (0.72 + 0.7 * cloud(p, 0.30 * by, 4));
-            let (seam, up, own) = scale(p, size);
+            let (seam, up, own) = scale(p, wide_at(p, plates * kind, by));
             let line = 1.0 - smooth(0.05, 0.27, seam);
             let rim = 0.46 * up;
             0.55 + (0.34 * (own - 0.5) + rim - 0.56 * line) * (0.14 + 0.86 * kept)

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The fitting room</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=Noto+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1c1530;--panel:#2a2046;--line:#4a3b73;--ink:#f3ead6;--soft:#b9aacb;--go:#8fd6ea;--bad:#ff4fd8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Reem Kufi","Noto Sans",sans-serif;margin:0;line-height:1.1}
+h1{font-size:32px;font-weight:700}
+h2{font-size:19px;font-weight:500}
+button,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+select{width:100%}
+button:hover,select:hover{border-color:var(--go)}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+[aria-pressed=true]{background:var(--go);border-color:var(--go);color:#14202a}
+.weave{height:14px;background:linear-gradient(#d99a1f 0 3px,#14101f 3px 5px,#c23a68 5px 8px,#efe3c8 8px 9px,#2f55b8 9px 12px,#79bdd6 12px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 372px;height:calc(100% - 14px)}
+#stage{position:relative;background:radial-gradient(ellipse at 50% 38%,#3a2c60,#1c1530 72%);overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#stage header{position:absolute;left:20px;top:18px;right:20px;pointer-events:none}
+#stage header p{margin:4px 0 0;color:var(--soft);max-width:34ch}
+#views{position:absolute;left:20px;bottom:18px;display:flex;gap:8px;flex-wrap:wrap}
+#verdict{position:absolute;right:18px;bottom:18px;text-align:right;pointer-events:none}
+#verdict b{display:block;font:700 44px/1 "Reem Kufi","Noto Sans",sans-serif}
+#verdict.bad b{color:var(--bad)}
+#wait{position:absolute;inset:auto 0 45% 0;text-align:center;font-size:18px}
+#panel{background:var(--panel);overflow-y:auto;padding:18px 20px 28px;display:grid;gap:22px;align-content:start}
+section{display:grid;gap:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+label{display:grid;gap:4px;font-size:15px}
+label span{display:flex;justify-content:space-between;gap:8px}
+output{color:var(--go);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
+.row button{padding:0 11px;font-size:15px}
+#where{display:grid;gap:6px;font-size:15px}
+#where div{display:grid;grid-template-columns:84px 1fr 70px;gap:10px;align-items:center}
+#where i{height:12px;background:var(--bad);border-radius:2px;min-width:2px}
+#where em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+#girths{display:grid;gap:4px}
+.girth{display:grid;grid-template-columns:62px 1fr 66px 58px;gap:8px;align-items:center;font-size:15px}
+.girth output{text-align:right}
+.girth button{min-height:36px;padding:0 6px;font-size:14px}
+#scale{margin:0;font-size:15px;color:var(--soft)}
+#scale b{color:var(--ink);font:700 24px/1.1 "Reem Kufi","Noto Sans",sans-serif;margin-right:4px}
+#stuff{display:flex;height:16px;border-radius:3px;overflow:hidden;gap:2px}
+#stuff i{display:block}
+.key{display:flex;gap:14px;font-size:14px;color:var(--soft);flex-wrap:wrap}
+.key span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;background:var(--c)}
+#said{min-height:24px;color:var(--soft);font-size:15px;margin:0}
+textarea{width:100%;height:104px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px;font:14px/1.45 ui-monospace,monospace;resize:vertical}
+@media(max-width:860px){html,body{height:auto}main{display:block;height:auto}#stage{height:66vh;min-height:420px}#panel{overflow:visible}#stage header p{display:none}h1{font-size:26px}#verdict{bottom:auto;top:14px;max-width:46%}#verdict b{font-size:34px}}
+</style>
+<div class="weave"></div>
+<main>
+<div id="stage">
+  <canvas id="gl" aria-label="The dressed figure. Drag to turn, scroll or pinch to come closer."></canvas>
+  <header><h1>The fitting room</h1><p>Drag to turn the figure, scroll or pinch to come closer. Pink dots show where skin comes through the cloth while the figure stands.</p></header>
+  <div id="wait">Fetching the clothes…</div>
+  <div id="views"></div>
+  <div id="verdict"><b id="much">–</b><span id="word">measuring</span></div>
+</div>
+<div id="panel">
+  <section>
+    <h2>Who and what</h2>
+    <div class="two"><label>Breed<select id="race"></select></label><label>Sex<select id="sex"></select></label></div>
+    <label>Style<select id="garb"></select></label>
+    <label><span>Headdress<small id="hooded" hidden>hidden: this robe has a hood</small></span><select id="crown"></select></label>
+  </section>
+  <section>
+    <h2>Movement</h2>
+    <div class="row" id="moves"></div>
+    <div id="playing">
+      <label><span>Moment<output id="when"></output></span><input type="range" id="moment" min="0" max="1" step="0.001" value="0"></label>
+      <label><span>Speed<output id="fast"></output></span><input type="range" id="speed" min="0.1" max="1.5" step="0.05" value="1"></label>
+      <div class="row"><button id="play" aria-pressed="true">Playing</button><button id="sway" aria-pressed="true">Flesh sways</button><button id="rods" aria-pressed="false">Collision shapes</button></div>
+    </div>
+  </section>
+  <section>
+    <h2>The body</h2>
+    <div class="row" id="peel" role="group" aria-label="How deep to look"></div>
+    <div class="row" id="bodies"></div>
+    <div id="bodysliders" class="two"></div>
+    <div class="two"><label><span>Muscle<output id="omuscle"></output></span><input type="range" id="muscle" min="-1" max="1" step="0.02"></label><label><span>Fat<output id="ofat"></output></span><input type="range" id="fat" min="-1" max="1" step="0.02"></label></div>
+    <p id="scale" aria-live="off"></p>
+    <div id="stuff" aria-hidden="true"></div>
+    <div class="key" id="key"></div>
+    <div id="girths"></div>
+  </section>
+  <section>
+    <h2>The cut</h2>
+    <div id="cutsliders"></div>
+    <div class="row"><button id="auto">Let it out until it fits</button><button id="reset">Undo all changes</button></div>
+    <p id="said" aria-live="polite"></p>
+  </section>
+  <section>
+    <h2>Where it pokes through</h2>
+    <div id="where"></div>
+    <div class="row"><button id="dots" aria-pressed="true">Show the spots</button></div>
+  </section>
+  <section>
+    <h2>Layers</h2>
+    <div class="row" id="layers"></div>
+  </section>
+  <section>
+    <h2>Send me the measures</h2>
+    <textarea id="note" readonly aria-label="The measures as text"></textarea>
+    <div class="row"><button id="copy">Copy</button></div>
+  </section>
+</div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const RACES=[['umber','Brown (Umber)'],['slate','Grey-blue (Slate)']];
+const GARBS=[['striped','Striped'],['pieced','Patchwork'],['stitched','Stitched'],['tasselled','Tasselled'],['mirrored','Mirror cloth'],['tiered','Ring-dyed']];
+const SEXES=[['him','Male'],['her','Female']];
+const HOODED=['pieced','stitched','tasselled'];
+const CROWNS=['rays','moon','sun','plumes','horns','serpent','laurel','net','shell','tower','coral','turban','fangs','lotus'];
+const PARTS=['Body','Fin and frill','Undershirt','Skirt','Sash','Mantle','Sleeves','Beads','Hood','Veil','Headdress'];
+// The measures in the order of the shape files; how much a whole step is.
+const MEASURES=[['build','Build',v=>v<-.05?'leaner':v>.05?'heavier':'common'],['bent','Stoop',v=>v<-.05?'straighter':v>.05?'more bent':'common'],['slack','Looseness all over',v=>cm(v*5)],['hem','Hem',v=>v>.02?'shorter '+cm(v*20):v<-.02?'longer '+cm(-v*20):'as made'],['sleeve','Sleeve width',v=>cm(v*5)],['hood','Hood and veil width',v=>cm(v*5)]];
+const BODIES=[['Common',0,0],['Leanest',-1,0],['Heaviest',1,0],['Most bent',0,1],['Straightest',0,-1]];
+// Bodies to pick: muscle and fat.
+const MADE=[['Common',0,0],['Starved',-1,-1],['Wiry',.4,-1],['Brawny',1,-.4],['Well fed',0,1],['Huge',1,.9]];
+const SITES=['Neck','Chest','Waist','Hips','Tail root','Upper arm','Thigh'];
+const PEEL=[['skin','Skin'],['fat','Fat'],['muscle','Muscle'],['bone','Bones']];
+const STUFF=[['Bones and entrails','#e6d9b8'],['Muscle','#d2453c'],['Fat','#f0b93a']];
+const MOVES=[['stand','Stand'],['walk','Walk'],['attack','Attack'],['sit','Sit'],['sleep','Sleep'],['meditate','Half lotus']];
+const VIEWS=[['Front',1.571],['Three-quarter',.9],['Side',0],['Back',-1.571]];
+const cm=v=>(v>0?'+':'')+v.toFixed(1)+' cm';
+
+const start=(kept)=>{
+const s=Object.assign({race:'umber',sex:'him',garb:'stitched',crown:'moon',move:matchMedia('(prefers-reduced-motion:reduce)').matches?'stand':'walk',pace:1,rods:false,sway:true,peel:'skin',flesh:[0,0],more:[0,0,0,0,0,0,0],lock:[0,0,0,0,0,0,0],m:[0,0,0,0,0,0],off:[],dots:true,turn:.9,tilt:.06,near:1},kept);
+const g=$('gl').getContext('webgl',{antialias:true});
+if(!g){$('wait').textContent='This browser cannot draw 3D (WebGL is off).';return}
+
+/* drawing */
+const shader=(type,src)=>{const x=g.createShader(type);g.shaderSource(x,src);g.compileShader(x);return x};
+const program=(v,f)=>{const p=g.createProgram();g.attachShader(p,shader(g.VERTEX_SHADER,v));g.attachShader(p,shader(g.FRAGMENT_SHADER,f));g.linkProgram(p);return p};
+const VIEW=`uniform vec4 turn;uniform vec4 lens;vec3 see(vec3 p){p-=vec3(-.15,lens.w,0.);p=vec3(p.x*turn.x-p.z*turn.y,p.y,p.x*turn.y+p.z*turn.x);return vec3(p.x,p.y*turn.z-p.z*turn.w,p.y*turn.w+p.z*turn.z);}
+vec4 lens4(vec3 q){float w=5.6-q.z;return vec4(q.x*lens.x,q.y*lens.y,(w-3.8)*.4*w,w);}`;
+const skinned=program(`attribute vec3 at;attribute vec3 n;attribute vec2 uv;varying vec2 u;varying vec3 m;varying vec3 e;${VIEW}
+void main(){vec3 q=see(at);u=uv;m=n;e=vec3(0.,0.,5.6)-q;gl_Position=lens4(q);}`,
+`precision highp float;uniform sampler2D skin;uniform vec4 turn;varying vec2 u;varying vec3 m;varying vec3 e;
+void main(){vec3 n=normalize(m);vec3 r=vec3(n.x*turn.x-n.z*turn.y,n.y,n.x*turn.y+n.z*turn.x);r=vec3(r.x,r.y*turn.z-r.z*turn.w,r.y*turn.w+r.z*turn.z);if(dot(r,e)<0.)n=-n;
+vec3 c=pow(texture2D(skin,u).rgb,vec3(2.2));float lit=.5+.14*n.y+.72*max(dot(n,normalize(vec3(-.35,.8,.5))),0.);gl_FragColor=vec4(pow(c*lit,vec3(.4545)),1.);}`);
+const dotted=program(`attribute vec3 at;uniform float size;${VIEW}void main(){gl_Position=lens4(see(at));gl_Position.z-=.08*gl_Position.w;gl_PointSize=size;}`,
+`precision mediump float;void main(){vec2 p=gl_PointCoord-.5;if(dot(p,p)>.25)discard;gl_FragColor=vec4(1.,.31,.85,1.);}`);
+const scale={};
+  const lay=p=>{g.useProgram(p);g.uniform4f(g.getUniformLocation(p,'turn'),Math.cos(s.turn),Math.sin(s.turn),Math.cos(s.tilt),Math.sin(s.tilt));g.uniform4f(g.getUniformLocation(p,'lens'),scale.x,scale.y,0,scale.eye)};
+  const feed=(p,name,b,size,type,norm)=>{const l=g.getAttribLocation(p,name);g.bindBuffer(g.ARRAY_BUFFER,b);g.enableVertexAttribArray(l);g.vertexAttribPointer(l,size,type,norm,0,0)};
+const lined=program(`attribute vec3 at;${VIEW}void main(){gl_Position=lens4(see(at));}`,`precision mediump float;uniform vec4 ink;void main(){gl_FragColor=ink;}`);
+g.enable(g.DEPTH_TEST);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
+const lineBuffer=g.createBuffer();let way=0,rodLines=[];
+const lines=(list,ink,over)=>{if(!list.length)return;lay(lined);g.uniform4f(g.getUniformLocation(lined,'ink'),...ink);g.enable(g.BLEND);if(over)g.disable(g.DEPTH_TEST);g.bindBuffer(g.ARRAY_BUFFER,lineBuffer);g.bufferData(g.ARRAY_BUFFER,new Float32Array(list),g.DYNAMIC_DRAW);feed(lined,'at',lineBuffer,3,g.FLOAT,false);g.drawArrays(g.LINES,0,list.length/3);g.disable(g.BLEND);g.enable(g.DEPTH_TEST)};
+const dotBuffer=g.createBuffer();
+
+/* shapes: every triangle has corners of its own */
+// How many places a corner has in a file: the common one, and what 19
+// measures add to it.
+const WAYS=20;
+const cache={};
+const files={};
+const file=name=>files[name]??=fetch('data/'+name+'.json').then(r=>{if(!r.ok)throw Error(name);return r.json()}).catch(e=>{delete files[name];throw e});
+// The headdresses of a breed lie together in one file.
+const load=(name,crown)=>cache[name+crown]??=file(name).then(d=>crown?d[crown]:d).then(d=>new Promise((yes,no)=>{const i=new Image;i.onload=()=>yes([d,i]);i.onerror=no;i.src='data:image/png;base64,'+d.skin})
+).then(async([d,image])=>{
+  const packed=Uint8Array.from(atob(d.shape),c=>c.charCodeAt(0)),faces=d.faces,n=faces*9;
+  const raw=await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const all=new Int16Array(raw,0,n*WAYS),uv=new Uint16Array(raw,n*2*WAYS,faces*6),tag=new Uint8Array(raw,n*2*WAYS+faces*12,faces),hang=new Uint8Array(raw,n*2*WAYS+faces*13,faces*27);
+  const tex=g.createTexture();g.bindTexture(g.TEXTURE_2D,tex);
+  g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,image);
+  for(const [k,v] of [[g.TEXTURE_MIN_FILTER,g.NEAREST],[g.TEXTURE_MAG_FILTER,g.NEAREST],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,k,v);
+  return{faces,all,uv,tag,tex,hang,rest:new Float32Array(n),at:new Float32Array(n),soft:null,n:new Float32Array(n),bAt:g.createBuffer(),bN:g.createBuffer(),bUv:g.createBuffer()};
+}).catch(e=>{delete cache[name+crown];throw e});
+// Every measure as a share of a whole step.
+const ways=(m,flare=0,shut=0)=>{const[u,f]=s.flesh;return[...m,flare,shut,Math.max(u,0),Math.max(-u,0),Math.max(f,0),Math.max(-f,0),...s.more]};
+// What a tape and a scale would say: girths in cm, then kilos, then height.
+const figures=()=>{const by=ways(s.m),out=[...moves.figures];moves.more.forEach((row,k)=>{if(by[k])row.forEach((v,i)=>out[i]+=v*by[k])});return out};
+// Makes places thicker or thinner until they have the girths that are held.
+const hold=()=>{if(!moves)return;for(let n=0;n<6;n++)for(let k=0;k<7;k++)if(s.lock[k])s.more[k]=Math.max(-3,Math.min(4,s.more[k]+(s.lock[k]-figures()[k])/moves.more[12+k][k]))};
+const bend=(shape,m,flare=0,shut=0)=>{
+  const n=shape.faces*9,{all,rest}=shape,by=ways(m,flare,shut);
+  for(let i=0;i<n;i++)rest[i]=all[i];
+  for(let k=0;k<WAYS-1;k++)if(by[k])for(let i=0,o=n*(k+1);i<n;i++)rest[i]+=all[o+i]*by[k];
+  for(let i=0;i<n;i++)rest[i]*=1e-4;
+  shape.at.set(rest);shape.soft=null
+};
+
+/* moving: bones for a moment, and every corner on up to four of them */
+const EACH=31*7+2;
+const bones=(d,clip,t)=>{
+  // Once in it, it goes round.
+  const{long,many,first,frames}=clip,rate=many/long,from=first/rate;
+  if(t>=long)t=from+(t-from)%(long-from);
+  const x=t*rate,a=Math.floor(x)%many,b=a+1>=many?first:a+1,u=x-Math.floor(x),out=new Float32Array(EACH);
+  for(let i=0;i<EACH;i++)out[i]=frames[a*EACH+i];
+  for(let k=0;k<31;k++){const o=k*7,p=a*EACH+o,q=b*EACH+o;let dot=0;for(let i=3;i<7;i++)dot+=frames[p+i]*frames[q+i];const s=dot<0?-1:1;let l=0;
+    for(let i=0;i<3;i++)out[o+i]+=(frames[q+i]-frames[p+i])*u;
+    for(let i=3;i<7;i++){out[o+i]=frames[p+i]*(1-u)+frames[q+i]*u*s;l+=out[o+i]**2}
+    l=1/Math.sqrt(l);for(let i=3;i<7;i++)out[o+i]*=l}
+  for(let i=EACH-2;i<EACH;i++)out[i]=out[i]*(1-u)+frames[b*EACH+i]*u;
+  return out};
+const matrices=(d,b)=>{const m=new Float32Array(31*12);
+  for(let k=0;k<31;k++){const o=k*7,[x,y,z,w]=b.subarray(o+3,o+7),r=[1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y),2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x),2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)],f=d.from,j=k*3;
+    for(let i=0;i<3;i++){m[k*12+i*4]=r[i*3];m[k*12+i*4+1]=r[i*3+1];m[k*12+i*4+2]=r[i*3+2];m[k*12+i*4+3]=b[o+i]-(r[i*3]*f[j]+r[i*3+1]*f[j+1]+r[i*3+2]*f[j+2])}}
+  return m};
+// Of which girth a bone's flesh is.
+const siteOf=k=>k===7||k===8?4:k<7?[3,2,1,1,0][k]??-1:k===14||k===18?6:k===22||k===23||k===26||k===27?5:-1;
+const rodsOf=(d,m,list)=>{const now=figures();return list.map(([k,a,b])=>{const g=siteOf(k),by=g<0?1:now[g]/d.figures[g];a*=by;b*=by;const at=p=>[0,1,2].map(i=>m[k*12+i*4]*p[k*3]+m[k*12+i*4+1]*p[k*3+1]+m[k*12+i*4+2]*p[k*3+2]+m[k*12+i*4+3]);const p=at(d.from),q=at(d.to);return[...p,q[0]-p[0],q[1]-p[1],q[2]-p[2],a,b]})};
+const soft=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+// How much each corner goes with each soft place: the two that hold it most.
+const softened=(shape,d)=>{const{faces,all,hang}=shape,out=new Float32Array(faces*3*4);
+  for(let v=0;v<faces*3;v++){const got=[];d.softs.forEach((q,n)=>{const r=Math.hypot(all[v*3]*1e-4-q[3],all[v*3+1]*1e-4-q[4],all[v*3+2]*1e-4-q[5])/q[6];if(r>=1)return;
+      let on=0;for(let k=0;k<4;k++)if(q.indexOf(hang[v*9+k])>=0&&q.indexOf(hang[v*9+k])<3)on+=hang[v*9+4+k]/255;const w=(1-r*r)**2*on;if(w>.004)got.push([w,n])});
+    got.sort((a,b)=>b[0]-a[0]);got.slice(0,2).forEach(([w,n],i)=>{out[v*4+i*2]=n;out[v*4+i*2+1]=w})}
+  return out};
+const swayed=(clip,t)=>{if(!s.sway||s.peel==='bone')return null;
+  const{long,many,first,sways}=clip,rate=many/long,from=first/rate;if(t>=long)t=from+(t-from)%(long-from);
+  const x=t*rate,a=Math.floor(x)%many,b=a+1>=many?first:a+1,u=x-Math.floor(x),f=Math.max(-1,Math.min(1,s.flesh[1]+s.m[0]*.15)),to=sways[f<0?0:2],w=Math.abs(f);
+  return Float32Array.from({length:21},(_,i)=>{const at=q=>q[a*21+i]*(1-u)+q[b*21+i]*u;return at(sways[1])*(1-w)+at(to)*w})};
+const pose=(shape,d,b,dt,off)=>{
+  if(off&&shape.softOf!==d){shape.softs=softened(shape,d);shape.softOf=d}
+  const w=shape.softs;
+  const{rest,at,hang,faces}=shape,m=matrices(d,b),flesh=rodsOf(d,m,d.flesh),hx=b[0],sunk=1-soft(.34,.7,b[1]/d.from[1]);
+  const last=shape.soft;shape.soft??=new Float32Array(faces*9);const kept=shape.soft;
+  for(let v=0,i=0,h=0;v<faces*3;v++,i+=3,h+=9){
+    const x=rest[i],y=rest[i+1],z=rest[i+2];let px=0,py=0,pz=0;
+    for(let k=0;k<4;k++){const w=hang[h+4+k];if(!w)continue;const o=hang[h+k]*12,s=w/255;
+      px+=(m[o]*x+m[o+1]*y+m[o+2]*z+m[o+3])*s;py+=(m[o+4]*x+m[o+5]*y+m[o+6]*z+m[o+7])*s;pz+=(m[o+8]*x+m[o+9]*y+m[o+10]*z+m[o+11])*s}
+    if(off)for(let k=v*4;k<v*4+4;k+=2){const q=w[k+1];if(!q)break;const o=w[k]*3;px+=off[o]*q;py+=off[o+1]*q;pz+=off[o+2]*q}
+    const f=hang[h+8]/255;
+    if(f){
+      if(py<.012){const l=Math.hypot(px-hx,pz)||1,g=Math.min(-py,.6)*.45*f;px+=(px-hx)/l*g;pz+=pz/l*g;py=.012}
+      if(sunk*f>0){let under=.012;
+        for(const r of flesh){const ox=px-r[0],oz=pz-r[2],t=Math.max(0,Math.min(1,(ox*r[3]+oz*r[5])/Math.max(1e-6,r[3]*r[3]+r[5]*r[5]))),c=r[6]+(r[7]-r[6])*t+.018,a=Math.hypot(ox-r[3]*t,oz-r[5]*t);if(a<c)under=Math.max(under,r[1]+r[4]*t+Math.sqrt(c*c-a*a))}
+        py+=(Math.min(under,Math.max(py,.012))-py)*.88*sunk*f}
+      for(let n=0;n<2;n++)for(const r of flesh){const ox=px-r[0],oy=py-r[1],oz=pz-r[2],t=Math.max(0,Math.min(1,(ox*r[3]+oy*r[4]+oz*r[5])/(r[3]*r[3]+r[4]*r[4]+r[5]*r[5]))),c=r[6]+(r[7]-r[6])*t+.018,ax=ox-r[3]*t,ay=oy-r[4]*t,az=oz-r[5]*t;
+        if(ax*ax+ay*ay+az*az<c*c){const uy=ay+.25*c,l=c/(Math.hypot(ax,uy,az)||1);px+=(r[0]+r[3]*t+ax*l-px)*f;py+=(r[1]+r[4]*t+uy*l-py)*f;pz+=(r[2]+r[5]*t+az*l-pz)*f}}
+      // Cloth comes after what draws it.
+      if(last&&dt){const k=1-Math.exp(-dt/(.012+.05*f));px=kept[i]+(px-kept[i])*k;py=kept[i+1]+(py-kept[i+1])*k;pz=kept[i+2]+(pz-kept[i+2])*k}
+      kept[i]=px;kept[i+1]=py;kept[i+2]=pz}
+    at[i]=px;at[i+1]=Math.max(.004,py);at[i+2]=pz}
+  return m};
+const upload=shape=>{
+  const{at,n,faces,tag,uv}=shape,keepUv=new Uint16Array(faces*6),a=new Float32Array(faces*9);let w=0;
+  for(let f=0;f<faces;f++){
+    const part=tag[f]&63;
+    if((s.peel==='skin'&&s.off.includes(part))||(shape.hide===part))continue;
+    const i=f*9,ax=at[i+3]-at[i],ay=at[i+4]-at[i+1],az=at[i+5]-at[i+2],bx=at[i+6]-at[i],by=at[i+7]-at[i+1],bz=at[i+8]-at[i+2];
+    const x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx,l=Math.hypot(x,y,z)||1;
+    for(let c=0;c<3;c++){a.set(at.subarray(i+c*3,i+c*3+3),w*9+c*3);n[w*9+c*3]=x/l;n[w*9+c*3+1]=y/l;n[w*9+c*3+2]=z/l}
+    keepUv.set(uv.subarray(f*6,f*6+6),w*6);w++;
+  }
+  shape.count=w*3;
+  for(const[b,d]of[[shape.bAt,a],[shape.bN,n],[shape.bUv,keepUv]]){g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,d,g.DYNAMIC_DRAW)}
+};
+let shapes=[],spots=new Float32Array(0),asked=false;
+const draw=()=>{asked=false;
+  const c=$('gl'),r=Math.min(devicePixelRatio||1,2),w=Math.round(c.clientWidth*r),h=Math.round(c.clientHeight*r);
+  if(!w||!h)return;
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  g.viewport(0,0,w,h);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+  // Wide enough for him and his tail, high enough for his crown.
+  const low=['sit','sleep','meditate'].includes(s.move),fit=Math.min(h/(low?2.2:2.75),w/(s.move==='attack'?3.9:low?2.6:2.9))*s.near,sx=fit*2/w*5.6,sy=fit*2/h*5.6;
+  const eye=(low?.72:1.12)+(low?.3:.55)*Math.max(0,Math.min(1,(s.near-1)/1.6));
+  [scale.x,scale.y,scale.eye]=[sx,sy,eye];
+  const floor=[];for(let k=-6;k<=6;k++){const x=((k*.5-way)%6+9)%6-3,e=Math.sqrt(Math.max(0,9-x*x));floor.push(x,0,-e,x,0,e);const z=k*.5,f=Math.sqrt(Math.max(0,9-z*z));floor.push(-f,0,z,f,0,z)}
+  lines(floor,[.55,.45,.8,.28]);
+  lay(skinned);
+  for(const x of shapes){g.bindTexture(g.TEXTURE_2D,x.tex);feed(skinned,'at',x.bAt,3,g.FLOAT,false);feed(skinned,'n',x.bN,3,g.FLOAT,false);feed(skinned,'uv',x.bUv,2,g.UNSIGNED_SHORT,true);g.drawArrays(g.TRIANGLES,0,x.count)}
+  if(s.rods)lines(rodLines,[.56,.84,.92,.9],true);
+  if(s.dots&&s.peel==='skin'&&s.move==='stand'&&spots.length){lay(dotted);g.uniform1f(g.getUniformLocation(dotted,'size'),Math.max(5,7*r*Math.sqrt(s.near)));feed(dotted,'at',dotBuffer,3,g.FLOAT,false);g.drawArrays(g.POINTS,0,spots.length/3)}
+};
+const redraw=()=>{if(!asked){asked=true;requestAnimationFrame(draw)}};
+
+/* the measuring: from the skin a line goes in, and if it meets cloth before
+   it has left the body, the body pokes through there */
+const measure=(shape)=>{
+  const{tag,faces}=shape,at=shape.rest,cloth=[],body=[];
+  for(let f=0;f<faces;f++){const p=tag[f]&63;
+    if(p&&(tag[f]&64||p===1||s.off.includes(p)))continue;
+    const i=f*9,x=(at[i]+at[i+3]+at[i+6])/3,y=(at[i+1]+at[i+4]+at[i+7])/3,z=(at[i+2]+at[i+5]+at[i+8])/3;
+    let r=0;for(let c=0;c<9;c+=3)r=Math.max(r,Math.hypot(at[i+c]-x,at[i+c+1]-y,at[i+c+2]-z));
+    (p?cloth:body).push({i,x,y,z,r,p,f})}
+  const met=(o,px,py,pz,dx,dy,dz)=>{const i=o.i,ax=at[i],ay=at[i+1],az=at[i+2],ex=at[i+3]-ax,ey=at[i+4]-ay,ez=at[i+5]-az,fx=at[i+6]-ax,fy=at[i+7]-ay,fz=at[i+8]-az;
+    const hx=dy*fz-dz*fy,hy=dz*fx-dx*fz,hz=dx*fy-dy*fx,det=ex*hx+ey*hy+ez*hz;if(Math.abs(det)<1e-10)return 9;
+    const tx=px-ax,ty=py-ay,tz=pz-az,u=(tx*hx+ty*hy+tz*hz)/det;if(u<0||u>1)return 9;
+    const qx=ty*ez-tz*ey,qy=tz*ex-tx*ez,qz=tx*ey-ty*ex,v=(dx*qx+dy*qy+dz*qz)/det;if(v<0||u+v>1)return 9;
+    const t=(fx*qx+fy*qy+fz*qz)/det;return t>1e-4?t:9};
+  const DEEP=.09,HIDDEN=.45,found=[],sum={};let total=0;
+  for(const b of body){
+    const i=b.i,ax=at[i+3]-at[i],ay=at[i+4]-at[i+1],az=at[i+5]-at[i+2],bx=at[i+6]-at[i],by=at[i+7]-at[i+1],bz=at[i+8]-at[i+2];
+    let x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;const l=Math.hypot(x,y,z);if(!l)continue;
+    const o=(tag[b.f]&128?-1:1)/l;x*=o;y*=o;z*=o;
+    const close=cloth.filter(c=>Math.hypot(c.x-b.x,c.y-b.y,c.z-b.z)<c.r+b.r+DEEP);if(!close.length)continue;
+    for(let c=-1;c<3;c++){
+      const k=c<0?0:.6,j=i+Math.max(c,0)*3,px=b.x+(at[j]-b.x)*k,py=b.y+(at[j+1]-b.y)*k,pz=b.z+(at[j+2]-b.z)*k;
+      let deep=DEEP,through=-1;
+      for(const q of close){const t=met(q,px,py,pz,-x,-y,-z);if(t<deep){deep=t;through=q.p}}
+      if(through<0||cloth.some(q=>met(q,px,py,pz,x,y,z)<HIDDEN)||body.some(q=>q!==b&&met(q,px,py,pz,-x,-y,-z)<deep))continue;
+      const skin=l*.5*.25*1e4;total+=skin;sum[through]=(sum[through]||0)+skin;found.push(px+x*.004,py+y*.004,pz+z*.004)}
+  }
+  return{total,sum,found};
+};
+// About two hands' breadth, most of it at the collar and in the elbows.
+const FITS=200;
+const word=v=>v<60?'cm² showing: a good fit':v<FITS?'cm² showing: fits, small spots':'cm² showing: does not fit';
+const tell=()=>{
+  const was=[...s.m].map((v,k)=>MEASURES[k][1]+': '+MEASURES[k][2](v));
+  $('note').value=GARBS.find(x=>x[0]===s.garb)[1]+', '+SEXES.find(x=>x[0]===s.sex)[1].toLowerCase()+', '+RACES.find(x=>x[0]===s.race)[1]+'\n'+was.join('\n')+(moves?'\n'+SITES.map((n,k)=>n+' '+Math.round(figures()[k])+' cm'+(s.lock[k]?' (locked)':'')).join(', ')+'\nWeight '+Math.round(figures().slice(7,10).reduce((a,b)=>a+b))+' kg':'')+'\n['+s.sex+' '+s.garb+' '+s.m.map(v=>v.toFixed(2)).join(' ')+']';
+  
+  try{localStorage.setItem('fitting-room',JSON.stringify(s))}catch{}
+};
+let due=0;
+const judge=()=>{clearTimeout(due);$('verdict').hidden=s.peel!=='skin';if(s.peel!=='skin')return;due=setTimeout(()=>{if(!shapes[0])return;
+  const r=measure(shapes[0]);spots=new Float32Array(r.found);
+  g.bindBuffer(g.ARRAY_BUFFER,dotBuffer);g.bufferData(g.ARRAY_BUFFER,spots,g.DYNAMIC_DRAW);
+  $('much').textContent=Math.round(r.total);$('word').textContent=word(r.total);$('verdict').className=r.total<FITS?'':'bad';
+  const rows=Object.entries(r.sum).filter(x=>x[1]>=1).sort((a,b)=>b[1]-a[1]),top=Math.max(FITS*.5,...rows.map(x=>x[1]));
+  $('where').innerHTML=rows.map(([k,v])=>`<div><span>${PARTS[k]}</span><i style="width:${v/top*100}%"></i><em>${Math.round(v)} cm²</em></div>`).join('')||'Nothing comes through.';
+  redraw()},120)};
+const ring=(m,o,r,out)=>{for(let k=0;k<8;k++)for(const e of[k,k+1]){const a=e/8*6.2832;out.push(o[0]+(m[0]*Math.cos(a)+m[3]*Math.sin(a))*r,o[1]+(m[1]*Math.cos(a)+m[4]*Math.sin(a))*r,o[2]+(m[2]*Math.cos(a)+m[5]*Math.sin(a))*r)}};
+const outline=rods=>{const out=[];for(const r of rods){const l=Math.hypot(r[3],r[4],r[5])||1,d=[r[3]/l,r[4]/l,r[5]/l],u=Math.abs(d[1])<.9?[d[2],0,-d[0]]:[0,d[2],-d[1]],n=1/Math.hypot(...u),a=u.map(v=>v*n),b=[d[1]*a[2]-d[2]*a[1],d[2]*a[0]-d[0]*a[2],d[0]*a[1]-d[1]*a[0]],m=[...a,...b];
+  const p=[r[0],r[1],r[2]],q=[r[0]+r[3],r[1]+r[4],r[2]+r[5]];ring(m,p,r[6],out);ring(m,q,r[7],out);
+  for(const[x,y]of[[1,0],[-1,0],[0,1],[0,-1]])for(const[o,w]of[[p,r[6]],[q,r[7]]])out.push(...[0,1,2].map(i=>o[i]+(a[i]*x+b[i]*y)*w))}return out};
+let moves=null,time=0,seen=0,flared=-1,lids=-1;
+const clip=()=>s.move!=='stand'&&moves?.moves[s.move];
+const still=()=>{const b=new Float32Array(EACH);for(let k=0;k<31;k++){b.set(moves.from.slice(k*3,k*3+3),k*7);b[k*7+6]=1}return b};
+const step=dt=>{const c=clip();
+  if(!c){rodLines=moves&&s.rods?outline(rodsOf(moves,matrices(moves,still()),moves.rods)):[];return}
+  const b=bones(moves,c,time),f=b[EACH-2],e=b[EACH-1],off=swayed(c,time);
+  for(const x of shapes){if(Math.abs(f-flared)>.01||Math.abs(e-lids)>.02||!x.ready){const keep=x.soft;bend(x,s.m,f,e);x.soft=keep;x.ready=true}
+    const m=pose(x,moves,b,dt,off);if(s.rods&&x===shapes[0])rodLines=outline(rodsOf(moves,m,moves.rods));upload(x)}
+  flared=f;lids=e};
+const shape=()=>{hold();weigh();for(const x of shapes){bend(x,s.m);x.ready=false;if(!clip())upload(x)}flared=lids=-1;step(0);redraw();judge();tell();run()};
+/* the clock */
+let running=0;
+const spell=()=>{const c=clip();$('playing').hidden=false;$('moment').disabled=$('speed').disabled=$('play').disabled=!c;$('fast').textContent=Math.round(s.pace*100)+'%';
+  if(c){const t=time<c.long?time:c.first/c.many*c.long+(time-c.first/c.many*c.long)%(c.long-c.first/c.many*c.long);$('moment').value=t/c.long;$('when').textContent=t.toFixed(2)+' of '+c.long.toFixed(1)+' s'}else $('when').textContent='standing';
+  $('verdict').style.opacity=c?.45:1};
+const tick=now=>{running=0;if(!clip()||s.paused){spell();return}
+  const dt=Math.min(.05,(now-seen)/1000||.016)*s.pace;seen=now;time+=dt;
+  // Over the ground as fast as the feet that bear go back under him.
+  if(s.move==='walk')way+=dt*(s.sex==='her'?.6/(.67*1.56):.68/(.6*1.16));
+  step(dt);spell();draw();running=requestAnimationFrame(tick)};
+const run=()=>{spell();if(!running&&clip()&&!s.paused){seen=performance.now();running=requestAnimationFrame(tick)}};
+let turnOf=0;
+const dress=async()=>{const mine=++turnOf,her=s.sex==='her',hood=her||HOODED.includes(s.garb);
+  $('wait').hidden=false;$('wait').textContent='Fetching the clothes…';$('hooded').hidden=!hood;$('hooded').textContent=her?'only the men wear one':'hidden: this robe has a hood';for(const k of [4,5])document.querySelector('[data-k="'+k+'"]').disabled=her;$('crown').disabled=hood;
+  try{const under=s.peel!=='skin';const got=await Promise.all(under?[file(s.race+'-'+s.sex+'-moves'),load(s.race+'-'+s.sex+'-'+s.peel)]:[file(s.race+'-'+s.sex+'-moves'),load(s.race+'-'+s.garb+(her?'-her':'')),...(hood?[]:[load(s.race+'-crowns',s.crown)])]);
+    if(mine!==turnOf)return;const[mv,...sh]=got;sh[0].hide=her||under?-1:10;moves=mv;shapes=sh;$('wait').hidden=true;shape()}
+  catch{if(mine===turnOf)$('wait').textContent='The clothes did not arrive. Check the connection and pick the robe again.'}};
+
+/* the controls */
+const fill=(id,all,key)=>{$(id).innerHTML=all.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');$(id).value=s[key];$(id).onchange=e=>{s[key]=e.target.value;dress()}};
+fill('race',RACES,'race');fill('sex',SEXES,'sex');fill('garb',GARBS,'garb');
+fill('crown',CROWNS.map(c=>[c,c[0].toUpperCase()+c.slice(1)]),'crown');
+const slider=k=>`<label><span>${MEASURES[k][1]}<output id="o${k}"></output></span><input type="range" id="m-${MEASURES[k][0]}" data-k="${k}" min="-1" max="1" step="0.02"></label>`;
+$('bodysliders').innerHTML=[0,1].map(slider).join('');$('cutsliders').innerHTML=[2,3,4,5].map(slider).join('');
+const cmOf=v=>Math.round(v)+' cm';
+$('girths').innerHTML=SITES.map((n,k)=>`<div class="girth"><label for="g${k}">${n}</label><input type="range" id="g${k}" data-g="${k}" step="1"><output id="og${k}"></output><button data-l="${k}" aria-pressed="false" aria-label="Lock ${n}">Lock</button></div>`).join('');
+$('key').innerHTML=STUFF.map(([n,c])=>`<span style="--c:${c}">${n}</span>`).join('');
+const weigh=()=>{if(!moves)return;const f=figures(),all=f[7]+f[8]+f[9];
+  $('scale').innerHTML=`<b>${Math.round(all)} kg</b> and ${(f[10]/100).toFixed(2)} m to the crown`;
+  $('stuff').innerHTML=STUFF.map(([,c],k)=>`<i style="background:${c};width:${f[7+k]/all*100}%"></i>`).join('');
+  for(let k=0;k<7;k++){const i=$('g'+k),common=moves.figures[k];i.min=Math.round(common*.55);i.max=Math.round(common*1.75);i.value=f[k];i.disabled=!!s.lock[k];$('og'+k).textContent=cmOf(f[k]);document.querySelector('[data-l="'+k+'"]').setAttribute('aria-pressed',!!s.lock[k])}};
+const thick=(v,a,b)=>v<-.05?a:v>.05?b:'common';
+const fleshed=()=>{$('muscle').value=s.flesh[0];$('fat').value=s.flesh[1];$('omuscle').textContent=thick(s.flesh[0],'weaker','stronger');$('ofat').textContent=thick(s.flesh[1],'thinner','fatter');[...$('bodies').children].forEach((b,n)=>b.setAttribute('aria-pressed',s.flesh[0]===MADE[n][1]&&s.flesh[1]===MADE[n][2]&&!s.more.some(v=>Math.abs(v)>.01)))};
+for(const[k,id]of['muscle','fat'].entries())$(id).oninput=e=>{s.flesh[k]=+e.target.value;fleshed();shape()};
+$('girths').oninput=e=>{const k=e.target.dataset.g;if(k===undefined||!moves)return;s.more[k]=Math.max(-3,Math.min(4,s.more[k]+(e.target.value-figures()[k])/moves.more[12+ +k][k]));fleshed();shape()};
+$('girths').onclick=e=>{const k=e.target.dataset.l;if(k===undefined||!moves)return;s.lock[k]=s.lock[k]?0:figures()[k];weigh();tell()};
+$('peel').innerHTML=PEEL.map(([v,t])=>`<button data-p="${v}" aria-pressed="${s.peel===v}">${t}</button>`).join('');
+$('peel').onclick=e=>{const v=e.target.dataset.p;if(!v)return;s.peel=v;for(const b of $('peel').children)b.setAttribute('aria-pressed',b===e.target);dress()};
+$('sway').setAttribute('aria-pressed',s.sway);$('sway').onclick=()=>{s.sway=!s.sway;$('sway').setAttribute('aria-pressed',s.sway);step(0);redraw();tell()};
+const show=()=>{fleshed();for(const i of document.querySelectorAll('[data-k]')){const k=+i.dataset.k;i.value=s.m[k];$('o'+k).textContent=MEASURES[k][2](s.m[k])}};
+document.addEventListener('input',e=>{const k=e.target.dataset?.k;if(k===undefined)return;s.m[k]=Math.round(e.target.value*50)/50;$('said').textContent='';show();shape()});
+$('bodies').innerHTML=MADE.map(b=>`<button>${b[0]}</button>`).join('');
+[...$('bodies').children].forEach((b,n)=>b.onclick=()=>{s.flesh=[MADE[n][1],MADE[n][2]];s.more=[0,0,0,0,0,0,0];show();shape()});
+$('views').innerHTML=VIEWS.map(v=>`<button>${v[0]}</button>`).join('');
+[...$('views').children].forEach((b,n)=>b.onclick=()=>{s.turn=VIEWS[n][1];s.tilt=.06;redraw();tell()});
+$('layers').innerHTML=PARTS.map((p,k)=>`<button aria-pressed="${!s.off.includes(k)}">${p}</button>`).join('');
+[...$('layers').children].forEach((b,k)=>b.onclick=()=>{s.off=s.off.includes(k)?s.off.filter(x=>x!==k):[...s.off,k];b.setAttribute('aria-pressed',!s.off.includes(k));shape()});
+$('moves').innerHTML=MOVES.map(m=>`<button data-m="${m[0]}" aria-pressed="${s.move===m[0]}">${m[1]}</button>`).join('');
+$('moves').onclick=e=>{const m=e.target.dataset.m;if(!m)return;s.move=m;time=0;s.paused=false;$('play').textContent='Playing';$('play').setAttribute('aria-pressed',true);for(const b of $('moves').children)b.setAttribute('aria-pressed',b===e.target);shape()};
+$('moment').oninput=e=>{const c=clip();if(!c)return;time=e.target.value*c.long*.9999;s.paused=true;$('play').textContent='Paused';$('play').setAttribute('aria-pressed',false);step(0);spell();redraw()};
+$('speed').value=s.pace;$('speed').oninput=e=>{s.pace=+e.target.value;spell()};
+$('play').onclick=()=>{s.paused=!s.paused;$('play').textContent=s.paused?'Paused':'Playing';$('play').setAttribute('aria-pressed',!s.paused);run()};
+$('rods').setAttribute('aria-pressed',s.rods);$('rods').onclick=()=>{s.rods=!s.rods;$('rods').setAttribute('aria-pressed',s.rods);step(0);redraw();tell()};
+$('dots').setAttribute('aria-pressed',s.dots);
+$('dots').onclick=()=>{s.dots=!s.dots;$('dots').setAttribute('aria-pressed',s.dots);redraw();tell()};
+$('reset').onclick=()=>{s.m=[0,0,0,0,0,0];s.flesh=[0,0];s.more=[0,0,0,0,0,0,0];s.lock=[0,0,0,0,0,0,0];$('said').textContent='Back to how it was made.';show();shape()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('note').value);$('copy').textContent='Copied'}catch{$('note').select();$('copy').textContent='Select and copy the text'}setTimeout(()=>$('copy').textContent='Copy',2000)};
+// Tries looser and looser on all five bodies, and keeps the first that fits
+// them all, or else the best.
+$('auto').onclick=async()=>{if(!shapes[0])return;
+  const x=shapes[0],keep=[...s.m];let best=null;$('auto').disabled=true;
+  for(let k=0;k<=10;k++){
+    const m=[...keep];m[2]=Math.min(1,k*.1);m[4]=Math.max(keep[4],k*.06);m[5]=Math.max(keep[5],k*.06);
+    let worst=0;
+    for(const b of BODIES){m[0]=b[1];m[1]=b[2];bend(x,m);worst=Math.max(worst,measure(x).total)}
+    if(!best||worst<best.worst)best={worst,m:[keep[0],keep[1],m[2],m[3],m[4],m[5]]};
+    $('said').textContent='Trying '+cm(m[2]*5)+' looser: worst body shows '+Math.round(worst)+' cm²';
+    await new Promise(r=>setTimeout(r));
+    if(worst<FITS*.6)break}
+  s.m=best.m.map(v=>Math.round(v*50)/50);$('auto').disabled=false;show();shape();
+  $('said').textContent=cm(s.m[2]*5)+' looser. The worst of the five bodies then shows '+Math.round(best.worst)+' cm².'};
+
+/* turning him */
+const c=$('gl'),down=new Map;let gap=0;
+c.onpointerdown=e=>{down.set(e.pointerId,[e.clientX,e.clientY]);try{c.setPointerCapture(e.pointerId)}catch{}};
+c.onpointermove=e=>{const was=down.get(e.pointerId);if(!was)return;const dx=e.clientX-was[0],dy=e.clientY-was[1];down.set(e.pointerId,[e.clientX,e.clientY]);
+  if(down.size===1){s.turn-=dx*.008;s.tilt=Math.max(-.6,Math.min(1.2,s.tilt+dy*.006))}
+  else{const[a,b]=[...down.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)s.near=Math.max(.7,Math.min(5,s.near*d/gap));gap=d}
+  redraw()};
+c.onpointerup=c.onpointercancel=e=>{down.delete(e.pointerId);gap=0;tell()};
+c.addEventListener('wheel',e=>{e.preventDefault();s.near=Math.max(.7,Math.min(5,s.near*Math.exp(-e.deltaY*.0012)));redraw()},{passive:false});
+c.tabIndex=0;c.onkeydown=e=>{const k={ArrowLeft:.15,ArrowRight:-.15}[e.key];if(k){s.turn+=k;redraw();e.preventDefault()}if(e.key==='+'||e.key==='=')s.near=Math.min(5,s.near*1.15),redraw();if(e.key==='-')s.near=Math.max(.7,s.near/1.15),redraw()};
+const size=new ResizeObserver(redraw);size.observe(c);
+show();dress();
+};
+let old={};try{old=JSON.parse(localStorage.getItem('fitting-room'))||{}}catch{}
+start(old);
+}
+</script>
+</body>
+</html>

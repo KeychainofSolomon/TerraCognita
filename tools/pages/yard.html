@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The beast yard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1d1a16;--panel:#2b261f;--line:#544a3b;--ink:#efe6d2;--soft:#b9ab92;--go:#c9d36b;--hot:#ff7a4d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Grenze Gotisch","Alegreya Sans",serif;margin:0;line-height:1.05;font-weight:700}
+h1{font-size:40px}h2{font-size:24px;font-weight:500}
+p{margin:0}
+button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:5px;min-height:44px;padding:0 13px;cursor:pointer}
+button:hover{border-color:var(--go)}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+[aria-pressed=true]{background:var(--go);border-color:var(--go);color:#20210c}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%}
+#stage{position:relative;overflow:hidden;background:#2a2a28}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;image-rendering:pixelated}
+canvas:active{cursor:grabbing}
+#stage header{position:absolute;left:22px;top:16px;right:22px;pointer-events:none;text-shadow:0 1px 6px #000a}
+#stage header p{max-width:42ch}
+#wait{position:absolute;inset:auto 0 46% 0;text-align:center}
+#cams{position:absolute;left:0;right:0;bottom:0;padding:0 22px 16px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin}#cams button{flex:none}#who{max-height:46vh;overflow-y:auto}summary{cursor:pointer;min-height:44px;display:flex;align-items:center}summary::before{content:'+';margin-right:8px;color:var(--go);font-weight:700}[open]>summary::before{content:'\2212'}
+#panel{background:var(--panel);overflow-y:auto;padding:18px 20px 26px;display:grid;gap:22px;align-content:start}
+section{display:grid;gap:10px}
+[hidden]{display:none!important}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{display:grid;gap:2px}
+label span{display:flex;justify-content:space-between;gap:8px}
+output{color:var(--go);font-variant-numeric:tabular-nums}
+.soft{color:var(--soft);font-size:16px}
+</style>
+<main>
+<div id="stage">
+  <canvas id="gl" tabindex="0" aria-label="The yard. Drag to look round, scroll or pinch to come closer, tap the ground to send the stranger there."></canvas>
+  <header><h1>The beast yard</h1><p id="lead">Tap the ground to send the stranger there, or a beast to push it. Drag to look round.</p></header>
+  <p id="wait">Waking them…</p>
+  <div id="cams"></div>
+</div>
+<div id="panel">
+  <div class="tabs"><button id="t-yard" aria-pressed="true">In the yard</button><button id="t-one" aria-pressed="false">One by one</button></div>
+<style>
+.beast{display:grid;gap:1px;padding:10px 0;border-top:1px solid var(--line)}
+.beast b{font:500 22px/1.1 "Grenze Gotisch","Alegreya Sans",serif}
+.beast i{font-style:normal}
+.beast.m1 i{color:var(--go)}.beast.m2 i{color:var(--hot)}
+</style>
+  <section id="yard">
+    <div id="who"></div>
+    <h2>The stranger</h2>
+    <div class="row" id="gaits"></div>
+    <p class="soft">The leopard stalks what comes slowly. Run at any of them and it feels hunted. Run into one, and the heavier and stronger stays on its feet.</p>
+    <label><span>Hour of the day <output id="o-hour"></output></span><input type="range" id="hour" min="0" max="24" step="0.25"></label>
+    <div class="row"><button id="runs" aria-pressed="false">Let the hours pass</button><button id="sees" aria-pressed="false">Show what they see</button></div>
+    <p class="soft" id="key" hidden>Bright is what both eyes see, dim is what one does. Outside of it they are blind, and a crag blocks it.</p>
+  </section>
+  <section id="one" hidden>
+    <div class="row" id="kinds"></div>
+    <h2>What it does</h2>
+    <div class="row" id="acts"></div>
+    <p id="about" class="soft"></p>
+    <label><span>Speed <output id="o-speed"></output></span><input type="range" id="speed" min="0.1" max="1.5" step="0.05"></label>
+    <div class="row"><button id="limp" aria-pressed="false">Go limp</button><button id="push">Push it</button></div>
+    <label id="l-curve"><span>Curve <output id="o-curve"></output></span><input type="range" id="curve" min="-0.6" max="0.6" step="0.05"></label>
+  </section>
+  <section><h2>Gravity</h2>
+    <label><span><span id="o-world"></span> <output id="o-pull"></output></span><input type="range" id="pull" min="0" max="1" step="0.005" aria-label="Gravity"></label>
+    <div class="row" id="worlds"></div>
+    <p class="soft">One number, and it only pulls. What each body can still do follows from its own bone, muscle and fat.</p>
+    <details><summary>What it makes of each of them</summary><dl id="made"></dl></details>
+  </section>
+  <section><label><span>Wind <output id="o-wind"></output></span><input type="range" id="wind" min="0" max="20" step="0.5"></label></section>
+  <section><h2>Tuning</h2>
+    <p class="soft">For every creature with bones at once. 100% is the first version; the mark is what the engine uses now.</p>
+    <div id="tunes"></div>
+    <div class="row"><button id="t-back">Back to the engine's</button><button id="t-copy">Copy my settings</button></div>
+    <p class="soft" id="t-said" role="status"></p>
+  </section>
+  <div class="row"><button id="pause" aria-pressed="false">Pause</button><button id="bones" aria-pressed="false">Show the bones</button></div>
+</div>
+</main>
+<style>#tunes{display:grid;gap:14px}#tunes small{display:block;line-height:1.3}#made{margin:0;display:grid;gap:9px}#made dt{font-weight:700}#made dd{margin:0}@media(max-width:820px){html,body{height:auto}main{display:block;height:auto}#stage{height:64vh;min-height:400px}#panel{overflow:visible}h1{font-size:31px}#stage header{left:16px;top:10px}#stage header p{font-size:15px}#cams{left:0;right:0;bottom:0;padding:0 16px 12px;flex-wrap:nowrap;overflow-x:auto}#cams button{flex:none}}</style>
+<script>
+{
+const $=i=>document.getElementById(i);
+const NAMES=['Burrow leopard','Croc leaper','Cragwing','Cliff squatter','Rollback','Condor','Bog horse','Silverleap','Lizard man','Lizard woman','Man','Woman'],FILES=NAMES.map(n=>n.toLowerCase().replace(' ',''));
+// Half as high as each stands, for the eye.
+const HIGH=[.55,.95,.6,.25,.3,.6,1,.8,.95,.95,.9,.85];
+// For each act of each beast: its button, how it reads in the yard, and what it is.
+const DOZE=['Nod off','nods off','Its eyes fall shut where it stands, its head sinks, and it starts up again.'];
+const ACTS=[[
+ ['Stand','stands and looks about','It breathes, turns its ears, and the end of its tail is never still.'],
+ ['Walk','ambles about','A wombat\'s walk: rolling, with the rump swinging behind the shoulders.'],
+ ['Stalk','stalks','A leopard\'s: belly low, head still, each paw felt with before it is trusted.'],
+ ['Run','runs for its hole','A gallop. The back folds as the hind feet come under it.'],
+ ['Pounce','leaps','Gathered, the rump treading, then all of it at once, as far as the pull lets it, and a shake.'],
+ ['Dig','digs','One forepaw after the other, and a hind foot clears the heap away.'],
+ ['Shut the hole','shuts its hole with its rump','A wombat\'s defence. It sinks, slams its back up against the roof twice, and kicks.'],
+ ['Sleep','sleeps','Curled up, breathing. Now and then a paw twitches.'],DOZE],[
+ ['Stand','stands up and listens','On feet and tail, each ear hearing somewhere else.'],
+ ['Walk','walks upright','One foot after the other, the tail held out against the weight of the head. Its arms are too weak to walk on.'],
+ ['Feed','feeds','A crocodile cannot chew. The head goes back and lets it fall.'],
+ ['Leap','leaps away','Both feet at once, the tail beating against them.'],
+ ['Kick','kicks','All its weight on the tail, and both feet into the other.'],
+ ['Bite','bites','Drawn back in a bend, shut before it is seen, and a wrench.'],
+ ['Scratch','scratches itself','One hand on its own breast.'],
+ ['Bask','basks with open jaws','Flat on its belly, mouth open to cool, as crocodiles lie.'],
+ ['Sleep','sleeps','Flat, with the tail round. One ear stays up.'],DOZE],[
+ ['Stand','looks about','In jerks: a look, a stop, another look.'],
+ ['Hop','hops','A hop and a stop. The head stays level.'],
+ ['Climb down','climbs about the crag','Belly to the stone like a bat. Each foot and thumb looks for a ledge of its own and hooks on.'],
+ ['Hammer','hammers','The neck is stiff. The whole body swings from the hips.'],
+ ['Show itself','spreads its wings at you','Wings wide, bill up, swaying: larger than it is.'],
+ ['Take off','takes off','Down on its legs with the wings up, then both at once.'],
+ ['Fly','flies','Down with the skin stretched, up with the hand folded.'],
+ ['Glide','glides','A pteranodon\'s: long, on stretched skin.'],
+ ['Land','lands','It stands up in the air and reaches with its feet.'],
+ ['Sleep','sleeps','The bill laid back along the spine.'],DOZE],[
+ ['Sit still','sits on the rock','Flat, waiting. Its throat goes in and out.'],
+ ['Walk','walks','Two feet at a time, crosswise, the back swinging.'],
+ ['Climb','creeps over the rock','On pads that hold where there is no ledge.'],
+ ['Run','hurries','Its legs are too short for more.'],
+ ['Snap','snaps','Drawn back, there, and shut.'],
+ ['Gape','gapes at you','Up on its toes with its mouth open.'],DOZE,
+ ['Sleep','sleeps','On its belly, which was on the ground already.']],[
+ ['Stand','stands','Behind its shell on ten small legs and two arms.'],
+ ['Walk','trundles about','The small legs step by turns, the arms pull.'],
+ ['Root','roots in the earth','Snout down, as far as the neck goes.'],
+ ['Run','hurries','All legs at once.'],
+ ['Shut','shuts itself','The head shield comes down over the tail.'],
+ ['Roll','rolls off','As a ball. What it hits is hit by all of it.'],DOZE,
+ ['Sleep','sleeps shut','Rolled up, lying on whatever of it is lowest.']],[
+ ['Stand','stands and looks about','A bird that no longer flies.'],
+ ['Walk','stalks about','High legs, the head going with each step.'],
+ ['Feed','feeds','It tips over its hips until the bill is on the ground.'],
+ ['Run','runs off','In long bounds.'],
+ ['Threaten','opens its bill at you','A long neck, a wide bill.'],DOZE,
+ ['Sleep','sleeps','Let down on its legs, the bill laid on its back.']],[
+ ['Stand','stands','Nearly a ton, on straight legs. Whatever is heavy stands on straight legs.'],
+ ['Walk','walks','Four beats, the head nodding.'],
+ ['Graze','grazes','Neck down, and the forelegs give a little.'],
+ ['Gallop','gallops','Three beats. It leads with the feet on the side it turns to.'],
+ ['Stamp','stamps at you','Up on its toes, a forefoot down hard, twice.'],
+ ['Kick','kicks','All on the forefeet, both hind feet out.'],DOZE,
+ ['Sleep','sleeps','Legs folded, the head laid against its own side.']],[
+ ['Stand','sits on its heels','Its weight on its fists.'],
+ ['Walk','walks on its fists','The arms do most of it.'],
+ ['Feed','feeds','Down on its elbows.'],
+ ['Run','bounds','Both fists, then both feet.'],
+ ['Drum','drums on its breast at you','Up on its hind legs, one fist after the other.'],DOZE,
+ ['Sleep','sleeps','Down on its belly, its forehead on the ground.']],[
+ ['Stand','stands and looks about','Weight on both feet, breathing.'],
+ ['Walk','walks','Over a stiff leg, hips against shoulders, arms against legs.'],
+ ['Run','runs','Off both feet between the steps.'],
+ ['Climb','climbs the crag','A foot goes high, the leg pushes, and only then the other side\'s hand reaches.'],
+ ['Threaten','spreads its arms and jaws at you','Jaws open, frill out, claws up.'],
+ ['Sit','sits on the ground','Down on the heels first, then off them.'],DOZE,
+ ['Sleep','sleeps','On its side, knees drawn up, the tail along the ground.']],[
+ ['Stand','stands and looks about','Weight on both feet, breathing.'],
+ ['Walk','walks','Over a stiff leg, hips against shoulders, arms against legs.'],
+ ['Run','runs','Off both feet between the steps.'],
+ ['Climb','climbs the crag','A foot goes high, the leg pushes, and only then the other side\'s hand reaches.'],
+ ['Threaten','spreads her arms and jaws at you','Jaws open, claws up.'],
+ ['Sit','sits on the ground','Down on the heels first, then off them.'],DOZE,
+ ['Sleep','sleeps','On her side, knees drawn up, the tail along the ground.']],[
+ ['Stand','stands and looks about','Weight on both feet, breathing.'],
+ ['Walk','walks','Over a stiff leg, hips against shoulders, arms against legs.'],
+ ['Run','runs','Off both feet between the steps.'],
+ ['Climb','climbs the crag','A foot goes high, the leg pushes, and only then the other side\'s hand reaches.'],
+ ['Threaten','throws up his arms at you','As large as he can be.'],
+ ['Sit','sits on the ground','Down on the heels first, then off them.'],DOZE,
+ ['Sleep','sleeps','On his side, an arm under his head.']],[
+ ['Stand','stands and looks about','Weight on both feet, breathing.'],
+ ['Walk','walks','Over a stiff leg, hips against shoulders, arms against legs.'],
+ ['Run','runs','Off both feet between the steps.'],
+ ['Climb','climbs the crag','A foot goes high, the leg pushes, and only then the other side\'s hand reaches.'],
+ ['Threaten','throws up her arms at you','As large as she can be.'],
+ ['Sit','sits on the ground','Down on the heels first, then off them.'],DOZE,
+ ['Sleep','sleeps','On her side, an arm under her head.']]];
+const LIKE=['By night: hunts alone','At dusk and dawn: takes what it finds','By day: keeps to its flock','By night: waits on the wall','At dusk and dawn: digs','By day: takes what is left','Day and night, with naps: grazes','By day: stands its ground','At dusk and dawn: goes about','At dusk and dawn: goes about','By day: goes about','By day: goes about'];
+const SLEEP=ACTS.map(a=>a.findIndex(x=>x[0]==='Sleep'));
+const climbs=(k,a)=>(k===2||k===3)&&a===2||k>7&&a===3;
+const DOORS=['by eye','by ear','by scent','by taste','by touch','still in mind'];
+const GAITS=[['Gone',0],['Walks',1.3],['Runs',4.4]];
+
+const start=old=>{
+const s=Object.assign({pull:9.81,one:false,wind:4,sees:false,limp:false,hour:19,runs:false,gait:1,kind:0,act:1,speed:1,curve:0,bones:false,cam:0,turn:.7,tilt:.33,far:20},old);
+s.kind=Math.min(s.kind,NAMES.length-1);s.act=Math.min(s.act,ACTS[s.kind].length-1);s.paused=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const c=$('gl'),gl=c.getContext('webgl2',{antialias:false,stencil:true,alpha:false});
+if(!gl){$('wait').textContent='This page needs WebGL 2, which this browser does not offer.';return}
+const un=b=>Uint8Array.from(atob(b),x=>x.charCodeAt(0));
+
+/* small maths */
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+ dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)},
+ lerp=(a,b,t)=>a+(b-a)*t,mix3=(a,b,t)=>a.map((v,k)=>lerp(v,b[k],t)),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let seed=7;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+const look=(eye,to,wide)=>{const f=unit(sub(to,eye)),r=unit(cross(f,[0,1,0])),u=cross(r,f),n=.08,q=90,z=1/Math.tan(.42);
+ const v=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-dot(r,eye),-dot(u,eye),dot(f,eye),1],
+ p=[z/wide,0,0,0,0,z,0,0,0,0,(q+n)/(n-q),-1,0,0,2*q*n/(n-q),0],m=[];
+ for(let a=0;a<4;a++)for(let b=0;b<4;b++){let t=0;for(let k=0;k<4;k++)t+=p[k*4+b]*v[a*4+k];m[a*4+b]=t}
+ return{m,f,r,u,z,wide,eye}};
+
+/* drawing */
+const LIT=`uniform vec3 sun,sunc,sky,fogc,lamp;uniform vec2 lampy;uniform vec3 eye;
+vec3 shade(vec3 ink,vec3 p,vec3 n){n=faceforward(n,p-eye,n);
+ vec3 l=sky*(.62+.38*n.y)+sunc*max(dot(n,sun),0.);
+ vec3 d=lamp-p;float r=length(d);l+=vec3(1.,.56,.22)*lampy.x*max(dot(n,d/r)*.7+.3,0.)/(1.+r*r*.32);
+ float fog=1.-exp(-pow(distance(p,eye)*.024,1.7));
+ vec3 o=mix(ink*l,fogc,fog);return pow(o/(o+.85)*1.30,vec3(.4545));}`;
+const prog=(v,f)=>{const p=gl.createProgram();for(const[t,x]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,'#version 300 es\nprecision highp float;'+x);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}
+ gl.linkProgram(p);const u={};for(let k=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);k--;){const n=gl.getActiveUniform(p,k).name;u[n]=gl.getUniformLocation(p,n)}return{p,u}};
+const beastP=prog(`layout(location=0)in vec3 a;layout(location=1)in vec2 q;uniform mat4 m;uniform vec4 flat_;out vec3 w;out vec2 t;
+ void main(){w=a;t=q;if(flat_.w>0.)w=vec3(a.xz-flat_.xz/flat_.y*max(a.y,0.),.012).xzy;gl_Position=m*vec4(w,1);}`,
+ `in vec3 w;in vec2 t;uniform sampler2D skin;uniform vec4 flat_;out vec4 o;${LIT}
+ void main(){if(flat_.w>0.){o=vec4(0,0,0,flat_.w);return;}vec3 i=texture(skin,t).rgb;o=vec4(shade(pow(i,vec3(2.2)),w,normalize(cross(dFdx(w),dFdy(w)))),1);}`);
+// The land: a colour for each corner, and a grain in square dots that goes by under one that walks on the spot.
+const landP=prog(`layout(location=0)in vec3 a;layout(location=1)in vec4 q;uniform mat4 m;uniform vec3 blow;out vec3 w;out vec4 k;void main(){w=a;k=q;if(q.a>.55&&q.a<.65){float g=dot(a.xz,normalize(blow.xy+1e-4)),l=length(blow.xy);w.xz+=blow.xy*(.012+.010*sin(g*.9-blow.z*(1.5+l*.28))+.004*sin(g*4.-blow.z*9.));}gl_Position=m*vec4(w,1);}`,
+ `in vec3 w;in vec4 k;uniform vec4 by;uniform float up;out vec4 o;${LIT}
+ float h(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+ float grain(vec3 p){return h(floor(p*22.))*.5+h(floor(p*7.))*.32+h(floor(p*2.2))*.34;}
+ void main(){vec3 n=normalize(cross(dFdx(w),dFdy(w)));if(k.a<.01){o=vec4(pow(k.rgb,vec3(.4545)),1);return;}
+ vec3 p=vec3(w.x*by.x-w.z*by.y+by.z,w.y+up,w.x*by.y+w.z*by.x+by.w);
+ if(k.a>.8)p.y*=2.6;float g=grain(p+.013);o=vec4(shade(k.rgb*(.42+.95*g),w,n),1);}`);
+const lineP=prog(`layout(location=0)in vec3 a;uniform mat4 m;void main(){gl_Position=m*vec4(a,1);gl_PointSize=5.;}`,`uniform vec4 ink;out vec4 o;void main(){o=ink;}`);
+const glowP=prog(`uniform mat4 m;uniform vec3 at,r,u;uniform float s;out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;gl_Position=m*vec4(at+(r*q.x+u*q.y)*s,1);}`,
+ `in vec2 q;uniform vec4 ink;out vec4 o;void main(){float d=1.-length(floor(q*9.+.5)/9.);o=vec4(ink.rgb*max(d*d,0.)*ink.a,1);}`);
+const mesh=(data,n,use)=>{const v=gl.createVertexArray(),b=gl.createBuffer();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,use||gl.STATIC_DRAW);gl.enableVertexAttribArray(0);if(n===7){gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12)}else gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);return{v,b,n:data.length/n}};
+
+const go=async()=>{
+const get=n=>fetch('data/'+n+'.json').then(r=>{if(!r.ok)throw Error(n);return r.json()});
+const[engine,...coats]=await Promise.all([get('engine'),...FILES.map(get)]);
+const E=(await WebAssembly.instantiate(un(engine.wasm))).instance.exports,mem=(p,n,T)=>new T(E.memory.buffer,p,n);
+E.begin(1+Math.floor(Math.random()*1e6));
+const kinds=await Promise.all(coats.map(async(k,n)=>{
+ const faces=E.faces(n),tri=mem(E.triangles(n),faces*3,Uint32Array).slice(),on=new Uint16Array(un(k.on).buffer),q=gl.createBuffer();
+ gl.bindBuffer(gl.ARRAY_BUFFER,q);gl.bufferData(gl.ARRAY_BUFFER,on,gl.STATIC_DRAW);
+ const img=new Image;img.src='data:image/png;base64,'+k.skin;await img.decode();
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+ for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);
+ for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
+ return{t,q,tri,faces,corners:E.corners(n),both:E.eyes_of(n,0),either:E.eyes_of(n,1),mass:E.going_of(n,0)}}));
+const one=k=>{const K=kinds[k],v=gl.createVertexArray(),b=gl.createBuffer(),pos=new Float32Array(K.faces*9);
+ gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,pos.byteLength,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+ gl.bindBuffer(gl.ARRAY_BUFFER,K.q);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.UNSIGNED_SHORT,true,0,0);
+ return{...K,k,v,b,pos,bones:null}};
+// Those of the yard, and after them one of each kind that is by itself.
+const N=E.many(),beasts=[...Array(N).keys()].map(n=>one(E.kind_of(n))).concat(NAMES.map((_,k)=>one(k)));s.cam=Math.min(s.cam,N+1);
+const names=beasts.slice(0,N).map((b,n)=>{const all=beasts.slice(0,N).filter(o=>o.k===b.k),i=beasts.slice(0,n).filter(o=>o.k===b.k).length;return all.length<2?NAMES[b.k]:NAMES[b.k]+' '+(i+1)});
+
+/* the land */
+const crag3=[],crags=[];for(let k=0;E.crag(k,2)>0;k++)crags.push([0,1,2,3].map(p=>E.crag(k,p)));
+const hole=[E.home(0,0),E.home(0,1)];
+const EARTH=[.125,.098,.066],MOSS=[.098,.112,.050],ROCK=[.205,.190,.172],STRAW=[.235,.195,.095],BARK=[.085,.070,.058];
+const land=[],put=(l,p,k,a)=>l.push(...p,...k,a),face=(l,a,b,d,k,g)=>{const t=.86+.28*rnd(),q=k.map(v=>v*t);put(l,a,q,g);put(l,b,q,g);put(l,d,q,g)};
+const hill=(x,z)=>{const r=Math.hypot(x,z);return r<18.2?0:Math.pow((r-18.2)*.13,1.5)*(1.4+Math.sin(Math.atan2(z,x)*5+1)+.7*Math.sin(Math.atan2(z,x)*11))};
+const ringAt=[0,2,4,6,8.2,10.4,12.6,14.6,16.6,18.6,20.6,23.4,28,35,44];
+for(let i=0;i<ringAt.length-1;i++)for(let n=0;n<40;n++){
+ const at=(i,n)=>{const r=ringAt[i]*(1+(i>9?.05*Math.sin(n*2.4+i*3):0)),a=(n+(i%2)*.5)/40*6.2832,x=Math.cos(a)*r,z=Math.sin(a)*r;return[x,hill(x,z),z]};
+ const o=i%2,a=at(i,n),b=at(i,n+1),d=at(i+1,n+o),e=at(i+1,n+1+o),k=mix3(EARTH,MOSS,clamp(.5+.8*Math.sin(a[0]*.6)*Math.cos(a[2]*.5+1),0,1)),q=i>10?mix3(k,ROCK,.35):k;
+ face(land,o?a:a,d,o?b:e,q,.5);face(land,o?d:a,e,b,q,.5)}
+// A crag as it is told: flat sides, and on some of them courses of stone that stand out.
+const crag=(l,id,[x,z,half,high])=>{
+ const edge=half/Math.cos(Math.PI/6),at=(k,r,y)=>{const a=(k+.5)/6*6.2832;return[x+Math.cos(a)*r,y,z+Math.sin(a)*r]},L=[];
+ for(let n=0;E.ledge(id,n,1)>0;n++)L.push([0,1,2,3,4].map(p=>E.ledge(id,n,p)));
+ for(let k=0;k<6;k++){const own=L.filter(q=>q[0]===k),c=own.length?ROCK:ROCK.map(v=>v*.74),rows=5;
+  for(let j=0;j<rows;j++){const y0=high*j/rows,y1=high*(j+1)/rows;face(l,at(k-1,edge,y0),at(k,edge,y0),at(k,edge,y1),c,.9);face(l,at(k-1,edge,y0),at(k,edge,y1),at(k-1,edge,y1),c,.9)}
+  const a=k/6*6.2832,o=[Math.cos(a),Math.sin(a)],P=(u,y,d)=>[x+o[0]*(half+d)-o[1]*u,y,z+o[1]*(half+d)+o[0]*u],pale=ROCK.map(v=>v*1.32);
+  for(const[,y,mid,h,d]of own){const n=Math.max(1,Math.round(h/.22)),low=.10+d*.6;for(let i=0;i<n;i++){const u0=mid-h+2*h*i/n,u1=mid-h+2*h*(i+1)/n,j=()=>d*(.92+.08*rnd()),d0=j(),d1=j();
+    const A=P(u0,y,0),B=P(u1,y,0),C=P(u1,y,d1),D=P(u0,y,d0),G=P(u1,y-low*.55,d1*.95),H=P(u0,y-low*.55,d0*.95),I=P(u1,y-low,0),J=P(u0,y-low,0);
+    face(l,A,B,C,pale,.9);face(l,A,C,D,pale,.9);face(l,D,C,G,ROCK,.9);face(l,D,G,H,ROCK,.9);face(l,H,G,I,ROCK,.9);face(l,H,I,J,ROCK,.9);if(!i){face(l,A,D,H,ROCK,.9);face(l,A,H,J,ROCK,.9)}if(i===n-1){face(l,B,C,G,ROCK,.9);face(l,B,G,I,ROCK,.9)}}}
+  const peak=[x+.3*half,high+.9+.5*rnd(),z-.2*half],r=.72+.2*rnd(),lift=.35+.6*rnd();const e=at(k-1,edge,high),b=at(k,edge,high),d=at(k-.5,edge*r,high+lift);
+  face(l,e,b,d,ROCK,.9);face(l,e,d,peak,ROCK,.9);face(l,d,b,peak,ROCK,.9)}
+ for(let n=0;n<11;n++){const a=n/11*6.28+rnd()*.4,r=edge+.05+.25*rnd(),q=.13+.24*rnd();stone(x+Math.cos(a)*r,0,z+Math.sin(a)*r,q)}};
+crags.forEach((k,n)=>crag(crag3,n,k));
+function stone(x,y,z,s,k=ROCK){const p=[];for(let n=0;n<5;n++){const a=n/5*6.28+rnd();p.push([x+Math.cos(a)*s*(.8+.4*rnd()),y-.03,z+Math.sin(a)*s*(.8+.4*rnd())])}const t=[x+s*.2*rnd(),y+s*(.6+.6*rnd()),z];for(let n=0;n<5;n++)face(land,p[n],p[(n+1)%5],t,k,.9)}
+// The hole: dark, with thrown-out earth and stones on the side it backs into.
+{const[x,z]=hole,N=14,d=unit([x,0,z]),hx=x+d[0]*1.9,hz=z+d[2]*1.9,back=Math.atan2(d[2],d[0]);
+ for(let n=0;n<N;n++){const at=(n,r,y)=>{const a=n/N*6.2832;return[hx+Math.cos(a)*r,y,hz+Math.sin(a)*r]};
+  put(land,[hx,.02,hz],[.004,.003,.003],0);put(land,at(n,.62,.02),[.010,.008,.006],0);put(land,at(n+1,.62,.02),[.010,.008,.006],0);
+  const lip=n=>.10+.62*Math.max(0,Math.cos(n/N*6.2832-back));
+  face(land,at(n,.62,.02),at(n+1,.62,.02),at(n,.86,lip(n)),EARTH,.5);face(land,at(n+1,.62,.02),at(n+1,.86,lip(n+1)),at(n,.86,lip(n)),EARTH,.5);
+  face(land,at(n,.86,lip(n)),at(n+1,.86,lip(n+1)),at(n,1.75,-.02),EARTH,.5);face(land,at(n+1,.86,lip(n+1)),at(n+1,1.75,-.02),at(n,1.75,-.02),EARTH,.5)}}
+const open=(x,z,r)=>crags.every(k=>Math.hypot(x-k[0],z-k[1])>k[2]*1.2+r)&&Math.hypot(x-hole[0],z-hole[1])>2.6+r;
+for(let n=0;n<760;n++){const a=rnd()*6.28,r=Math.sqrt(rnd())*28,x=Math.cos(a)*r,z=Math.sin(a)*r;if(!open(x,z,.2)||Math.sin(x*.7+2)*Math.cos(z*.8)<-.25)continue;const y=hill(x,z);
+ for(let k=0;k<3;k++){const w=rnd()*6.28,h=.12+.24*rnd(),l=.05+.14*rnd();put(land,[x+Math.cos(w)*.035,y,z+Math.sin(w)*.035],MOSS,.5);put(land,[x-Math.cos(w)*.035,y,z-Math.sin(w)*.035],MOSS,.5);put(land,[x+Math.sin(w)*l,y+h,z+Math.cos(w)*l],STRAW,.6)}}
+for(let n=0;n<26;n++){const a=rnd()*6.28,r=16+5*rnd(),x=Math.cos(a)*r,z=Math.sin(a)*r;if(r>17.6&&open(x,z,.8))stone(x,hill(x,z),z,.15+.4*rnd())}
+const limb=(a,d,l,w,deep)=>{const b=a.map((v,k)=>v+d[k]*l),s=unit(cross(d,[.3,.2,1])),u=cross(d,s),p=(o,r,k)=>{const t=k/3*6.28;return o.map((v,i)=>v+(s[i]*Math.cos(t)+u[i]*Math.sin(t))*r)};
+ for(let k=0;k<3;k++){face(land,p(a,w,k),p(a,w,k+1),p(b,w*.6,k),BARK,.7);face(land,p(a,w,k+1),p(b,w*.6,k+1),p(b,w*.6,k),BARK,.7)}
+ if(deep)for(let k=0;k<(deep>2?2:3);k++)limb(b,unit([d[0]+1.5*(rnd()-.5),d[1]*.8+.5*rnd()-.1,d[2]+1.5*(rnd()-.5)]),l*(.55+.25*rnd()),w*.55,deep-1)};
+for(let n=0;n<13;n++){const a=n/13*6.28+rnd()*.3,r=19.2+6*rnd(),x=Math.cos(a)*r,z=Math.sin(a)*r;limb([x,hill(x,z)-.2,z],unit([.3*(rnd()-.5),1,.3*(rnd()-.5)]),1.3+1.1*rnd(),.17,3)}
+const landM=mesh(new Float32Array(land),7),cragM=mesh(new Float32Array(crag3),7),bare=[];
+for(let i=0;i<8;i++)for(let n=0;n<30;n++){const at=(i,n)=>{const a=n/30*6.2832,r=i*i*.6;return[Math.cos(a)*r,0,Math.sin(a)*r]};const q=EARTH.map((v,k)=>(v+MOSS[k])*.5);for(const p of[at(i,n),at(i+1,n),at(i+1,n+1),at(i,n),at(i+1,n+1),at(i,n+1)])put(bare,p,q,.5)}
+const bareM=mesh(new Float32Array(bare),7);
+const slab=[];crag(slab,9,[0,1,2,3].map(p=>E.crag(9,p)));const slabM=mesh(new Float32Array(slab),7);
+const loose=mesh(new Float32Array(7*4800),7,gl.DYNAMIC_DRAW),lines=mesh(new Float32Array(3*400),3,gl.DYNAMIC_DRAW);
+const motes=[...Array(130)].map(()=>[rnd()*30-15,rnd()*5,rnd()*30-15,rnd()*6]);
+
+/* the stranger, and what flies up */
+const you={x:9.5,z:-9.5,tx:7.8,tz:-9,look:1.5,vx:0,vz:0,kx:0,kz:0,down:0,walk:0,here:true};let bits=[];
+const stepYou=dt=>{const pace=GAITS[s.gait][1];you.here=pace>0;if(!you.here){you.vx=you.vz=0;return}
+ const dx=you.tx-you.x,dz=you.tz-you.z,far=Math.hypot(dx,dz),v=you.down>0?0:Math.min(pace,far*4),was=[you.x,you.z];
+ // Whoever is struck goes where that sends them, until the ground stops them.
+ const kx=E.knocked(0),kz=E.knocked(1);if(E.knocked(2))you.down=1.6;if(kx||kz){you.kx=kx;you.kz=kz}
+ const k0=Math.hypot(you.kx,you.kz);if(k0>.01){const k1=Math.max(0,k0-7*dt)/k0;you.x+=you.kx*dt;you.z+=you.kz*dt;you.kx*=k1;you.kz*=k1}you.down=Math.max(0,you.down-dt);
+ you.x+=E.crowds(you.x,you.z,now,0);you.z+=E.crowds(you.x,you.z,now,1);
+ if(far>.05){you.x+=dx/far*v*dt;you.z+=dz/far*v*dt;const to=Math.atan2(dz,dx);let d=to-you.look;d=Math.atan2(Math.sin(d),Math.cos(d));you.look+=d*Math.min(1,dt*8)}
+ for(const k of crags){const x=you.x-k[0],z=you.z-k[1],r=Math.hypot(x,z),l=k[2]*1.155+.45;if(r<l){you.x=k[0]+x/r*l-z/r*dt*pace*.6;you.z=k[1]+z/r*l+x/r*dt*pace*.6}}
+ const r=Math.hypot(you.x,you.z);if(r>17.6){you.x*=17.6/r;you.z*=17.6/r}
+ if(dt>0){you.vx=lerp(you.vx,(you.x-was[0])/dt,.3);you.vz=lerp(you.vz,(you.z-was[1])/dt,.3)}you.walk+=Math.hypot(you.vx,you.vz)*dt};
+let lampAt=[0,1,0];
+const figure=(l)=>{if(!you.here||s.one)return;const S=Math.sin(you.look),C=Math.cos(you.look),bob=.03*Math.abs(Math.sin(you.walk*2.6)),sway=.05*Math.sin(you.walk*2.6),lies=1.45*Math.min(1,you.down*4,Math.max(0,1.7-you.down)*8),LS=Math.sin(lies),LC=Math.cos(lies),P=(x0,y0,z)=>{const x=x0*LC-y0*LS,y=y0*LC+x0*LS+.22*LS;return[you.x+C*x-S*z,y+bob,you.z+S*x+C*z]};
+ const CLOAK=[.058,.046,.052],HOOD=[.075,.058,.062],N=8,rows=[[0,.36],[.45,.28],[1.0,.22],[1.32,.23],[1.44,.10]];
+ const hem=(j,n)=>{const a=n/N*6.2832,[y,r]=rows[j],q=j?1:1+.10*Math.sin(n*2.4);return P(Math.cos(a)*r*q*.85+(j<2?sway*(2-j):0),y+(j?0:.03*(n%2)),Math.sin(a)*r*q)};
+ for(let j=0;j<4;j++)for(let n=0;n<N;n++){const a=hem(j,n),b=hem(j,n+1),d=hem(j+1,n+1),e=hem(j+1,n);const k=n%2?CLOAK:HOOD;for(const p of[a,b,d,a,d,e])put(l,p,k,.5)}
+ const head=(n,y,r,o)=>{const a=n/6*6.2832;return P(Math.cos(a)*r+o,y,Math.sin(a)*r)};
+ for(let n=0;n<6;n++){for(const p of[head(n,1.42,.12,0),head(n+1,1.42,.12,0),head(n+1,1.58,.155,.03),head(n,1.42,.12,0),head(n+1,1.58,.155,.03),head(n,1.58,.155,.03)])put(l,p,HOOD,.5);for(const p of[head(n,1.58,.155,.03),head(n+1,1.58,.155,.03),P(-.05,1.80,0)])put(l,p,HOOD,.5)}
+ for(const p of[P(.17,1.46,-.07),P(.17,1.46,.07),P(.20,1.62,0)])put(l,p,[.004,.003,.003],0);
+ for(const p of[P(.05,1.30,.2),P(.05,1.18,.2),P(.46,1.22,.28),P(.05,1.30,.2),P(.46,1.22,.28),P(.46,1.27,.28)])put(l,p,CLOAK,.5);
+ lampAt=P(.50,1.02+sway*.3,.28);const L=(x,y,z)=>lampAt.map((v,k)=>v+[x,y,z][k]);
+ for(let n=0;n<4;n++){const a=n*1.5708,b=a+1.5708,r=.055,p=[L(Math.cos(a)*r,-.08,Math.sin(a)*r),L(Math.cos(b)*r,-.08,Math.sin(b)*r),L(Math.cos(b)*r,.08,Math.sin(b)*r),L(Math.cos(a)*r,.08,Math.sin(a)*r)];for(const k of[0,1,2,0,2,3])put(l,p[k],[2.2,1.15,.40],0);for(const q of[p[3],p[2],L(0,.17,0)])put(l,q,BARK,.7)}};
+const throwBits=(at,d,many,k,g)=>{for(let n=0;n<many;n++)bits.push({p:at.map(v=>v+.12*(Math.random()-.5)),v:d.map(v=>v*(.6+.7*Math.random())+.9*(Math.random()-.5)),k,g,t:0,s:.018+.035*Math.random()})};
+const flyBits=dt=>{for(const b of bits){b.t+=dt;b.v[1]-=9.8*dt;for(let k=0;k<3;k++)b.p[k]+=b.v[k]*dt;if(b.p[1]<.01){b.p[1]=.01;b.v=[0,0,0]}}bits=bits.filter(b=>b.t<2.2).slice(-220)};
+
+/* one frame */
+let now=0,last=0,time=0,W=0,H=0,camAt=[0,.8,0],crowd=[],told=0;
+const size=()=>{const w=c.clientWidth,h=c.clientHeight;if(!w||!h)return false;const by=Math.max(1,Math.round(h/480*10)/10),x=Math.round(w/by),y=Math.round(h/by);if(c.width!==x||c.height!==y){c.width=x;c.height=y}W=x;H=y;return true};
+const WAY=[.8,.6];
+const take=(n,ptr)=>{const b=beasts[n],p=mem(ptr,b.corners*3+31*6,Float32Array),o=b.pos,t=b.tri;for(let k=0;k<t.length;k++){const a=t[k]*3;o[k*3]=p[a];o[k*3+1]=p[a+1];o[k*3+2]=p[a+2]}b.bones=p.slice(b.corners*3)};
+const light=()=>{const d=E.light(s.hour),noon=Math.max(0,Math.sin((s.hour-5.5)/14.5*Math.PI)),low=clamp(1-Math.abs(noon-.22)/.3,0,1)*d;
+ const sun=[0,1,2].map(p=>E.sun_at(s.hour,p));
+ const sunc=d>.03?mix3(mix3([1.55,1.42,1.2],[1.30,.50,.20],low),[0,0,0],1-d):[0,0,0],moon=[.13,.16,.23].map(v=>v*(1-d));
+ const sky=mix3([.085,.10,.15],mix3([.40,.44,.46],[.22,.20,.25],low),d),fogc=mix3([.012,.016,.026],mix3([.17,.185,.175],[.150,.080,.062],low),d);
+ return{sun,sunc:sunc.map((v,k)=>v+moon[k]),sky,fogc,d}};
+const common=(P,L,cam,lamp)=>{gl.useProgram(P.p);gl.uniformMatrix4fv(P.u.m,false,cam.m);if(P.u.sun){gl.uniform3fv(P.u.sun,L.sun);gl.uniform3fv(P.u.sunc,L.sunc);gl.uniform3fv(P.u.sky,L.sky);gl.uniform3fv(P.u.fogc,L.fogc);gl.uniform3fv(P.u.eye,cam.eye)}if(P.u.lamp){gl.uniform3fv(P.u.lamp,lampAt);gl.uniform2f(P.u.lampy,lamp,0)}};
+let cam=null;
+const draw=dt=>{
+ if(!size())return;
+ const walls=s.one&&climbs(s.kind,s.act),L=light(),lamp=you.here&&!s.one?1.9*(1-.45*L.d)*(1+.06*Math.sin(now*17)+.05*Math.sin(now*29)):0;
+ let by=[1,0,0,0],up=0;
+ const wall0=walls;
+ if(s.one){const n=N+s.kind,T=E.act_long(s.kind,s.act),k=s.kind,far=E.act_gone(k,s.act,time),a=far*s.curve,air=k===2&&s.act>4&&s.act<9?(s.act===5?Math.max(0,time%T-.5)*3:s.act===8?Math.max(0,.62-time%T)*2.6:1.5):0;crowd=[n];
+  take(n,E.alone(k,s.act,time,s.curve,s.wind,s.limp?0:1,air));
+  if(!walls)by=Math.abs(s.curve)<.01?[1,0,far+(k===2&&s.act>5&&s.act<8?time*6:0),0]:[Math.cos(a),Math.sin(a),Math.sin(a)/s.curve,(1-Math.cos(a))/s.curve]
+ }else{crowd=[...Array(N).keys()];for(const n of crowd)take(n,E.shape(n,now))}
+ // The eye goes after what it follows, and not under the ground.
+ const n=s.one?s.kind:s.cam-1,to=s.one?[0,walls?n>7?1.4+E.act_gone(n,3,time)%3.6:6.2-E.act_gone(n,2,time)%3.6:n===2&&s.act>5&&s.act<8?1.9:HIGH[n],0]:s.cam===0?[0,.9,1.2]:s.cam===N+1?[you.x,1,you.z]:[E.place_of(n,now,0),E.place_of(n,now,1)+.7,E.place_of(n,now,2)];
+ const soft=s.one?1:1-Math.exp(-dt*5);camAt=dt?mix3(camAt,to,soft):camAt;
+ const far=s.one?Math.min(s.far,9)*(s.kind>5&&s.kind<8?.85:s.kind===3||s.kind===4?.45:.62):s.cam?s.far*.55:s.far,ct=Math.cos(s.tilt),eye=[camAt[0]+Math.cos(s.turn)*ct*far,Math.max(.25,camAt[1]+Math.sin(s.tilt)*far),camAt[2]+Math.sin(s.turn)*ct*far];
+ if(walls){eye[0]=Math.max(.9,Math.abs(eye[0]));eye[1]=Math.max(.3,eye[1])}
+ cam=look(eye,camAt,W/H);
+ gl.viewport(0,0,W,H);const f=L.fogc.map(v=>Math.pow(v/(v+.85)*1.30,.4545));gl.clearColor(f[0],f[1],f[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+ common(landP,L,cam,lamp);gl.uniform4fv(landP.u.by,by);gl.uniform1f(landP.u.up,up);const wx=WAY[0]*s.wind,wz=WAY[1]*s.wind;gl.uniform3f(landP.u.blow,wx,wz,s.one?time:now);
+ const M=s.one?(walls?slabM:bareM):landM;gl.bindVertexArray(M.v);gl.drawArrays(gl.TRIANGLES,0,M.n);if(!s.one){gl.bindVertexArray(cragM.v);gl.drawArrays(gl.TRIANGLES,0,cragM.n)}
+ const l=[];figure(l);if(s.wind>.4)for(const b of motes){const y=b[1],q=.012+.012*(b[3]%1);for(const[x,z]of[[1,0],[-.4,.9],[-.4,-.9]])put(l,[camAt[0]+b[0]+x*q*1.6,y+z*q,camAt[2]+b[2]+z*q],STRAW,.5)}for(const b of bits){const a=b.t*9,q=b.s;for(const[x,y]of[[1,0],[-.5,.9],[-.5,-.9]])put(l,[b.p[0]+Math.cos(a)*x*q,b.p[1]+y*q+q,b.p[2]+Math.sin(a)*x*q],b.k,b.g)}
+ if(l.length){gl.bindVertexArray(loose.v);gl.bindBuffer(gl.ARRAY_BUFFER,loose.b);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(l).subarray(0,7*4800));gl.drawArrays(gl.TRIANGLES,0,Math.min(4800,l.length/7))}
+ common(beastP,L,cam,lamp);gl.uniform4f(beastP.u.flat_,0,1,0,0);
+ for(const n of crowd){const b=beasts[n];gl.bindVertexArray(b.v);gl.bindBuffer(gl.ARRAY_BUFFER,b.b);gl.bufferSubData(gl.ARRAY_BUFFER,0,b.pos);gl.bindTexture(gl.TEXTURE_2D,b.t);gl.drawArrays(gl.TRIANGLES,0,b.faces*3)}
+ // Their shadows, laid on the ground once wherever they fall.
+ if(!walls){gl.enable(gl.STENCIL_TEST);gl.stencilFunc(gl.EQUAL,0,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+  const y=L.sun[1];gl.uniform4f(beastP.u.flat_,L.sun[0],y,L.sun[2],lerp(.30,.48,L.d));
+  if(!s.one){gl.bindVertexArray(cragM.v);gl.drawArrays(gl.TRIANGLES,0,cragM.n)}
+  for(const n of crowd){if(!s.one&&E.place_of(n,now,1)>.3&&!(beasts[n].k===2&&E.act_of(n)===6))continue;gl.bindVertexArray(beasts[n].v);gl.drawArrays(gl.TRIANGLES,0,beasts[n].faces*3)}
+  gl.disable(gl.STENCIL_TEST);gl.depthMask(true);gl.disable(gl.BLEND)}
+ if(lamp>0){gl.useProgram(glowP.p);gl.uniformMatrix4fv(glowP.u.m,false,cam.m);gl.uniform3fv(glowP.u.at,lampAt);gl.uniform3fv(glowP.u.r,cam.r);gl.uniform3fv(glowP.u.u,cam.u);gl.uniform1f(glowP.u.s,.62);gl.uniform4f(glowP.u.ink,1,.52,.20,.30*lamp);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.depthMask(true);gl.disable(gl.BLEND)}
+ if(s.sees&&!s.one){gl.useProgram(lineP.p);gl.uniformMatrix4fv(lineP.u.m,false,cam.m);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.bindVertexArray(lines.v);gl.bindBuffer(gl.ARRAY_BUFFER,lines.b);
+  for(const n of crowd){if(s.cam>0&&s.cam<=N&&n!==s.cam-1||E.act_of(n)===SLEEP[beasts[n].k])continue;const b=beasts[n],o=b.bones,x=o[33],z=o[35],to=E.looks_of(n,now),fan=(from,till,ink)=>{const f=[],m=Math.max(6,Math.ceil((till-from)/.09)),R=s.cam?9:5.5,at=k=>{const a=to+from+(till-from)*k/m,c=Math.cos(a),q=Math.sin(a);let r=R;while(r>1&&E.hides(x,z,x+c*r,z+q*r))r-=.5;return[x+c*r,.05,z+q*r]};let p=at(0);for(let k=1;k<=m;k++){const q=at(k);f.push(x,.05,z,...p,...q);p=q}gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(f).subarray(0,1200));gl.uniform4f(lineP.u.ink,...ink);gl.drawArrays(gl.TRIANGLES,0,Math.min(400,f.length/3))};
+   const c=[0,.33,.67].map(o=>.60+.34*Math.cos(6.2832*(b.k/12+o)));fan(b.both,b.either,[...c,.13]);fan(-b.either,-b.both,[...c,.13]);if(b.both>.01)fan(-b.both,b.both,[...c,.38])}
+  gl.depthMask(true);gl.disable(gl.BLEND)}
+ if(s.bones){gl.useProgram(lineP.p);gl.uniformMatrix4fv(lineP.u.m,false,cam.m);gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(lines.v);gl.bindBuffer(gl.ARRAY_BUFFER,lines.b);for(const n of crowd){gl.bufferSubData(gl.ARRAY_BUFFER,0,beasts[n].bones);gl.uniform4f(lineP.u.ink,.94,.90,.78,1);gl.drawArrays(gl.LINES,0,62);gl.uniform4f(lineP.u.ink,1,.48,.30,1);gl.drawArrays(gl.POINTS,0,62)}}
+};
+/* time goes by */
+let digs=0;
+const step=dt=>{
+ for(const b of motes){const g=1+.35*Math.sin(b[3]+now*1.3);b[0]+=WAY[0]*s.wind*g*dt;b[2]+=WAY[1]*s.wind*g*dt;b[1]+=(.35*Math.sin(b[3]*3+now*2+time*2)-.05)*dt*Math.min(3,s.wind*.4);for(const k of[0,2])b[k]=(b[k]+45)%30-15;b[1]=(b[1]+5)%5}
+ if(s.one){now+=dt*.001;time+=dt*s.speed;return}
+ // A page that was away does not make up for it.
+ now+=dt;if(s.runs){s.hour=(s.hour+dt*.12)%24;hours()}
+ stepYou(dt);E.live(now,s.hour,you.here?1:0,you.x,you.z,you.vx,you.vz,you.look);
+ digs-=dt;if(digs<0){digs=.09;for(let n=0;n<N;n++){const b=beasts[n].bones,k=beasts[n].k,A=E.act_of(n);if(!b)continue;
+  if(k===0&&A===5){const hand=(15+8+3)*6+(Math.random()<.5?0:24),h=[E.place_of(n,now,0),E.place_of(n,now,2)],p=[b[hand],.05,b[hand+2]];throwBits(p,[(h[0]-p[0])*2.2,1.5,(h[1]-p[2])*2.2],4,EARTH.map(v=>v*1.3),.5)}
+  if(k===2&&A===3&&Math.random()<.35){const p=[b[33],b[34],b[35]];if(p[1]<.2||E.place_of(n,now,1)>.5)throwBits(p,[0,1,0],2,ROCK,.9)}}}
+ flyBits(dt)};
+const up1=t=>t[0].toUpperCase()+t.slice(1);
+const tell=()=>{if(s.one)return;$('who').innerHTML=names.map((n,i)=>{const k=beasts[i].k,f=E.focus_of(i),m=f===99?0:E.mood_of(i),d=E.door_of(i),whom=f===0?'you':f<99?'the '+NAMES[beasts[f-1].k].toLowerCase():'',A=E.act_of(i),up=(k===2||k===3||k>7)&&E.place_of(i,now,1)>.6&&!(k===2&&A===6),lies=E.down_of(i)>now,sleepy=!m&&!lies&&A!==SLEEP[k]&&E.drowsy_of(i)>.3;
+ const say=m?(k===0&&f>0?'Is after '+whom:m===1?'Has noticed '+whom:'Feels pressed by '+whom)+(d<6?', '+DOORS[d]:''):sleepy?'Drowsy':LIKE[k];
+ return`<div class="beast m${m}"><b>${n}</b><span>${up1(lies?'has been knocked down':E.going_of(k,2)>=1&&!up?'is too heavy to get up':A===1&&k!==2&&E.going_of(k,3)?(k===1?'hops about':'lopes about'):A===1&&k===2&&!E.going_of(k,3)?'waddles':ACTS[k][A][1])}${up&&k!==3?', holding on by '+E.holds_of(i):''}</span><i>${say}</i></div>`}).join('')};
+const loop=t=>{const dt=Math.min(.05,(t-last)/1000||0);last=t;if(!s.paused)step(dt);draw(dt);if(t-told>250){told=t;tell()}requestAnimationFrame(loop)};
+
+/* the panel */
+const keep=()=>{const{paused,...k}=s;try{localStorage.setItem('beast-yard',JSON.stringify(k))}catch{}};
+const TUNES=[['Muscles','How firmly each part is held in its place',.3,2.5],['Legs','How firmly the legs carry the body along',.3,2.5],['Spine','How far neck and back may bend by themselves',.2,2],['Looseness','How much tails, ears and heads sag and swing',0,4]];
+const tunes=()=>{s.tune??=[0,1,2,3].map(k=>null);const v=k=>s.tune[k]??E.tuned(k);
+ if(!$('tunes').children.length)$('tunes').innerHTML=TUNES.map((t,k)=>`<label title="${t[1]}"><span>${t[0]} <output></output></span><input type="range" data-t="${k}" min="${t[2]}" max="${t[3]}" step="0.01" list="tl${k}" aria-describedby="td${k}"><datalist id="tl${k}"><option value="${E.tuned(k)}"></option></datalist><small id="td${k}" class="soft">${t[1]}</small></label>`).join('');
+ TUNES.forEach((t,k)=>{E.tune(k,v(k));const i=$('tunes').querySelector(`[data-t="${k}"]`);i.value=v(k);i.parentNode.querySelector('output').textContent=Math.round(v(k)*100)+'%'})};
+const WORLDS=[['Moon',1.62],['Mars',3.71],['Earth',9.81],['Twice Earth',19.6],['Four times',39.2]];
+const onPull=v=>Math.exp(Math.log(1)+v*Math.log(100)),ofPull=p=>Math.log(p)/Math.log(100);
+// What the pull makes of a kind, in words.
+const fares=k=>{const g=n=>E.going_of(k,n),r=(v,d=1)=>v.toFixed(d);
+ if(g(2)>=1)return 'Too heavy for its legs. It lies where it lies.';
+ const goes=g(4)<.2?'drags itself along':(g(3)>1?'lopes':g(3)?'goes in bounds':k===2?'waddles':'walks')+' at '+r(g(4))+' m/s';
+ const flees=g(6)<=g(4)*1.05?'':(k===4?', rolls off at ':g(5)>1?', runs at ':g(5)?', flees in leaps at ':', hurries at ')+r(g(6))+' m/s';
+ const more=k===2?(g(9)>1?'. It flies':g(9)>.72?'. It flies only off a wall':'. Its wings no longer lift it'):k===0?(g(7)>.8?'. Pounces '+r(g(7))+' m':'. Can no longer pounce'):'';
+ return goes[0].toUpperCase()+goes.slice(1)+flees+more+'. Standing takes '+Math.max(1,Math.round(g(2)*100))+'% of its strength.'};
+const called=(k,a)=>{const b=E.going_of(k,3);return a!==1?null:k===0&&b?['Lope','In low bounds, for that costs it less here than walking.']:k===1&&b?['Hop','Both feet at once, even when it has time: here that is the cheaper way.']:k===2&&!b?['Waddle','One foot after the other, rolling. It is too heavy to hop about for nothing.']:k>2&&b?['Lope','Off the ground at every step: where it is this light, that costs it less than walking.']:null};
+const press=(b,on)=>b.setAttribute('aria-pressed',on);
+const hours=()=>{const h=Math.floor(s.hour)%24,m=Math.floor(s.hour%1*60);$('o-hour').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');$('hour').value=s.hour};
+const show=()=>{
+ E.pull(s.pull);tunes();
+ $('yard').hidden=s.one;$('one').hidden=!s.one;press($('t-yard'),!s.one);press($('t-one'),s.one);$('cams').hidden=s.one;
+ $('lead').textContent=s.one?'Drag to look round it, scroll or pinch to come closer.':'Tap the ground to send the stranger there, or a beast to push it. Drag to look round.';
+ $('gaits').innerHTML=GAITS.map((g,k)=>`<button data-g="${k}" aria-pressed="${s.gait===k}">${g[0]}</button>`).join('');
+ $('cams').innerHTML=['The whole yard',...names,'The stranger'].map((n,k)=>`<button data-c="${k}" aria-pressed="${s.cam===k}">${n}</button>`).join('');
+ $('kinds').innerHTML=NAMES.map((n,k)=>`<button data-k="${k}" aria-pressed="${s.kind===k}">${n}</button>`).join('');
+ $('acts').innerHTML=ACTS[s.kind].map((a,k)=>`<button data-a="${k}" aria-pressed="${s.act===k}">${called(s.kind,k)?.[0]??a[0]}</button>`).join('');
+ $('about').textContent=called(s.kind,s.act)?.[1]??ACTS[s.kind][s.act][2];
+ $('speed').value=s.speed;$('o-speed').textContent=Math.round(s.speed*100)+'%';$('curve').value=s.curve;$('o-curve').textContent=Math.abs(s.curve)<.01?'straight on':Math.round(1/Math.abs(s.curve)*10)/10+' m circle';
+ const world=WORLDS.find(w=>Math.abs(w[1]-s.pull)<.02*w[1]);$('pull').value=ofPull(s.pull);$('o-world').textContent=world?world[0]:Math.round(s.pull/9.81*100)/100+' times Earth';$('o-pull').textContent=(s.pull<10?s.pull.toFixed(1):Math.round(s.pull))+' m/s²';
+ $('worlds').innerHTML=WORLDS.map((w,k)=>`<button data-w="${k}" aria-pressed="${w===world}">${w[0]}</button>`).join('');
+ $('made').innerHTML=NAMES.map((n,k)=>`<dt>${n}, ${Math.round(E.going_of(k,0))} kg</dt><dd>${fares(k)}</dd>`).join('');
+ $('wind').value=s.wind;$('o-wind').textContent=s.wind<.5?'still':s.wind+' m/s'+(s.wind>16?', gale':s.wind>10?', strong':'');E.wind(WAY[0]*s.wind,WAY[1]*s.wind);press($('sees'),s.sees);$('key').hidden=!s.sees;press($('limp'),s.limp);
+ $('l-curve').hidden=!(E.act_gone(s.kind,s.act,2)>0&&!(s.kind===0&&s.act===4)&&!climbs(s.kind,s.act));
+ press($('pause'),s.paused);press($('bones'),s.bones);press($('runs'),s.runs);hours();tell();keep()};
+$('t-yard').onclick=()=>{s.one=false;show()};$('t-one').onclick=()=>{s.one=true;time=0;show()};
+$('gaits').onclick=e=>{const g=e.target.dataset.g;if(g===undefined)return;s.gait=+g;show()};
+$('cams').onclick=e=>{const k=e.target.dataset.c;if(k===undefined)return;s.cam=+k;show()};
+$('kinds').onclick=e=>{const k=e.target.dataset.k;if(k===undefined)return;s.kind=+k;s.act=k==2?2:1;s.curve=0;time=0;show()};
+$('acts').onclick=e=>{const k=e.target.dataset.a;if(k===undefined)return;s.act=+k;if(climbs(s.kind,s.act)||s.kind===0&&s.act===4)s.curve=0;time=0;show()};
+$('speed').oninput=e=>{s.speed=+e.target.value;show()};$('curve').oninput=e=>{s.curve=+e.target.value;time=0;show()};
+$('tunes').oninput=e=>{const k=e.target.dataset.t;if(k===undefined)return;const x=+e.target.value;s.tune[k]=Math.abs(x-E.tuned(+k))<.012?null:x;$('t-said').textContent='';show()};$('t-back').onclick=()=>{s.tune=null;$('t-said').textContent='';show()};
+$('t-copy').onclick=async()=>{const t='Beast tuning: '+TUNES.map((t,k)=>t[0].toLowerCase()+' '+Math.round((s.tune[k]??E.tuned(k))*100)+'%').join(', ');try{await navigator.clipboard.writeText(t);$('t-said').textContent='Copied. Paste it in the chat and it goes into the engine.'}catch{$('t-said').textContent=t}};
+$('pull').oninput=e=>{let p=onPull(+e.target.value);const w=WORLDS.find(w=>Math.abs(w[1]-p)<.035*w[1]);s.pull=w?w[1]:p;show()};$('worlds').onclick=e=>{const k=e.target.dataset.w;if(k===undefined)return;s.pull=WORLDS[k][1];show()};
+$('wind').oninput=e=>{s.wind=+e.target.value;show()};$('sees').onclick=()=>{s.sees=!s.sees;show()};$('limp').onclick=()=>{s.limp=!s.limp;show()};
+$('push').onclick=()=>{const f=kinds[s.kind].mass*1.5+45,a=Math.random()<.5?-1:1;E.shove_alone(s.kind,0,f*.15,f*a)};
+$('hour').oninput=e=>{s.hour=+e.target.value%24;s.runs=false;show()};
+$('runs').onclick=()=>{s.runs=!s.runs;show()};$('pause').onclick=()=>{s.paused=!s.paused;show()};$('bones').onclick=()=>{s.bones=!s.bones;show()};
+const down=new Map;let gap=0,moved=0;
+c.onpointerdown=e=>{if(!down.size)moved=0;else moved=99;down.set(e.pointerId,[e.clientX,e.clientY]);try{c.setPointerCapture(e.pointerId)}catch{}};
+c.onpointermove=e=>{const w=down.get(e.pointerId);if(!w)return;const dx=e.clientX-w[0],dy=e.clientY-w[1];moved+=Math.abs(dx)+Math.abs(dy);down.set(e.pointerId,[e.clientX,e.clientY]);
+ if(down.size===1){s.turn+=dx*.007;s.tilt=clamp(s.tilt+dy*.005,-.05,1.35)}else{const[a,b]=[...down.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)s.far=clamp(s.far*gap/d,4,32);gap=d}};
+c.onpointerup=e=>{if(moved<7&&!s.one&&cam){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2,d=unit([0,1,2].map(k=>cam.f[k]+cam.r[k]*x*cam.wide/cam.z+cam.u[k]*y/cam.z));
+  // A beast that is tapped is pushed.
+  let hit=null;for(const n of crowd){const o=beasts[n].bones;for(let k=0;k<6;k++){const p=[o[k*6],o[k*6+1],o[k*6+2]],w=sub(p,cam.eye),t=dot(w,d),off=Math.hypot(...sub(w,d.map(v=>v*t)));if(off<.38&&(!hit||t<hit.t))hit={n,p,t}}}
+  if(hit){const f=30+1.1*kinds[E.kind_of(hit.n)].mass,q=unit([d[0],.12,d[2]]);E.shove(hit.n,...hit.p,...q.map(v=>v*f),now)}
+  else if(d[1]<-.01){const t=-cam.eye[1]/d[1];let gx=cam.eye[0]+d[0]*t,gz=cam.eye[2]+d[2]*t;const q=Math.hypot(gx,gz);if(q>17){gx*=17/q;gz*=17/q}you.tx=gx;you.tz=gz;if(!s.gait){s.gait=1;show()}}}
+ down.delete(e.pointerId);gap=0;keep()};
+c.onpointercancel=e=>{down.delete(e.pointerId);gap=0};
+c.addEventListener('wheel',e=>{e.preventDefault();s.far=clamp(s.far*Math.exp(e.deltaY*.0011),4,32)},{passive:false});
+c.onkeydown=e=>{const k={ArrowLeft:['turn',-.12],ArrowRight:['turn',.12],ArrowUp:['tilt',.08],ArrowDown:['tilt',-.08],'+':['far',-1.2],'=':['far',-1.2],'-':['far',1.2]}[e.key];if(!k)return;e.preventDefault();s[k[0]]+=k[1];s.tilt=clamp(s.tilt,-.05,1.35);s.far=clamp(s.far,4,32)};
+$('wait').hidden=true;E.live(0,s.hour,0,0,0,0,0,0);show();requestAnimationFrame(loop);
+window.yard={s,you,E,step,draw,show,get now(){return now},set time(t){time=t}};
+};
+go().catch(e=>{$('wait').hidden=false;$('wait').textContent='The beasts could not be loaded: '+e.message});
+};
+let old={};try{old=JSON.parse(localStorage.getItem('beast-yard'))||{}}catch{}
+start(old);
+}
+</script>
+</body>
+</html>

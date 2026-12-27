@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The beast sea</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e191d;--panel:#16262b;--line:#37545a;--ink:#e6efe6;--soft:#9db8b6;--go:#7fe0c4;--hot:#ff8d5c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Grenze Gotisch","Alegreya Sans",serif;margin:0;line-height:1.05;font-weight:700}
+h1{font-size:40px}h2{font-size:24px;font-weight:500}
+p{margin:0}
+button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:5px;min-height:44px;padding:0 13px;cursor:pointer}
+button:hover{border-color:var(--go)}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+[aria-pressed=true]{background:var(--go);border-color:var(--go);color:#06231d}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100%}
+#stage{position:relative;overflow:hidden;background:#0b2a30}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;image-rendering:pixelated}
+canvas:active{cursor:grabbing}
+#stage header{position:absolute;left:22px;top:16px;right:22px;pointer-events:none;text-shadow:0 1px 6px #000a}
+#stage header p{max-width:42ch}
+#wait{position:absolute;inset:auto 0 46% 0;text-align:center}
+#tags{position:absolute;inset:0;pointer-events:none}
+#tags button{position:absolute;pointer-events:auto;transform:translate(-50%,0)}
+#panel{background:var(--panel);overflow-y:auto;padding:18px 20px 26px;display:grid;gap:22px;align-content:start}
+section{display:grid;gap:10px}
+[hidden]{display:none!important}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tabs button{padding:0 6px}
+label{display:grid;gap:2px}
+label span{display:flex;justify-content:space-between;gap:8px}
+output{color:var(--go);font-variant-numeric:tabular-nums}
+select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:5px;min-height:44px;padding:0 10px;width:100%}
+.soft{color:var(--soft);font-size:16px}
+#who{max-height:44vh;overflow-y:auto}
+.one{display:grid;gap:1px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 4px}
+.one[aria-pressed=true]{background:var(--bg);color:inherit;box-shadow:inset 3px 0 var(--go);padding-left:12px}
+.one b{font:500 22px/1.1 "Grenze Gotisch","Alegreya Sans",serif}
+.one i{float:right;font:400 16px/1.4 'Alegreya Sans',sans-serif;color:var(--soft)}
+.one.hot span{color:var(--hot)}
+#shares{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 14px}#shares dt{color:var(--soft)}#shares dd{margin:0}
+@media(max-width:820px){html,body{height:auto}main{display:block;height:auto}#stage{height:64vh;min-height:400px}#panel{overflow:visible}h1{font-size:31px}#stage header{left:16px;top:10px}#stage header p{font-size:15px}}
+</style>
+<main>
+<div id="stage">
+  <canvas id="gl" tabindex="0" aria-label="The sea. Drag to look round, scroll or pinch to come closer, tap a creature to poke it, tap the water to feed them."></canvas>
+  <header><h1>The beast sea</h1><p id="lead"></p></header>
+  <p id="wait">Filling the sea…</p>
+  <div id="tags"></div>
+</div>
+<div id="panel">
+  <div class="tabs"><button id="t-sea">The sea</button><button id="t-one">Up close</button><button id="t-breed">Breed</button></div>
+  <section id="sea">
+    <div class="row" id="zones"></div>
+    <p class="soft" id="zone-said"></p>
+    <div class="row"><button data-pool="0">First twelve</button><button data-pool="1">Dead seas</button><button data-pool="2">Living sea</button><button data-pool="3">Rivers</button><button data-pool="5">Regional kin</button><button data-pool="4">Hybrids</button><button data-pool="6">Children of hybrids</button></div>
+    <p class="soft" id="pool-said"></p>
+    <div class="row"><button id="all">Whole sea</button><button id="chase">Follow the hunt</button></div>
+    <div id="who"></div>
+    <h2>Watch a hunt</h2>
+    <label>Hunter<select id="ha"></select></label>
+    <label>Prey<select id="hb"></select></label>
+    <button id="hunt">Set it on them</button>
+    <p class="soft" id="h-said" role="status">Each kills with what its body has.</p>
+  </section>
+  <section id="one" hidden>
+    <label>Creature<select id="kind"></select></label>
+    <p id="about"></p><p id="made" class="soft"></p>
+    <label><span>Speed <output id="o-hard"></output></span><input type="range" id="hard" min="0" max="1" step="0.02"></label>
+    <label><span>Turn <output id="o-curve"></output></span><input type="range" id="curve" min="-1.4" max="1.4" step="0.1"></label>
+    <div class="row"><button id="open"></button><button id="puff">Blow it up</button><button id="die"></button></div>
+  </section>
+  <section id="breed" hidden>
+    <label>First parent<select id="pa"></select></label>
+    <label>Second parent<select id="pb"></select></label>
+    <label><span>Changed by chance <output id="o-much"></output></span><input type="range" id="much" min="0" max="1" step="0.05"></label>
+    <div class="row"><button id="make">Make four young</button><button id="any">Any two parents</button></div>
+    <p class="soft" id="said" role="status">Each part comes whole from one parent or is mixed of both. Pick a young one to see whose it has.</p>
+    <div id="picked" hidden><h2 id="p-name"></h2><p id="p-is" class="soft"></p><dl id="shares"></dl>
+    <div class="row" style="margin-top:12px"><button id="free">Let it into the sea</button><button id="to-a">Use as first parent</button><button id="to-b">Use as second parent</button></div></div>
+  </section>
+  <section>
+    <label id="l-deep"><span>How deep you look <output id="o-deep"></output></span><input type="range" id="deep" min="1" max="58" step="0.5"></label>
+    <div class="row"><button id="lamp">Your lamp</button></div>
+    <label><span>Hour of the day <output id="o-hour"></output></span><input type="range" id="hour" min="0" max="24" step="0.25"></label>
+    <div class="row"><button id="runs">Let the hours pass</button><button id="pause">Pause</button></div>
+    <label><span>Gravity, <span id="o-world"></span> <output id="o-pull"></output></span><input type="range" id="pull" min="0" max="1" step="0.005"></label>
+    <p class="soft">Water carries them, so under it gravity hardly matters. It decides how far they leap and fly.</p>
+  </section>
+</div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const NAMES=['Dunkleosteus','Flying fish','Opah','Fighting fish','Cod','King salmon','Tarpon','Sardine','Porcupine puffer','Frilled shark','Monkfish','Giant squid','Helicoprion','Stethacanthus','Xiphactinus','Tylosaurus','Ophthalmosaurus','Elasmosaurus','Endoceras','Anomalocaris','Cephalaspis','Tiktaalik','Bluefin tuna','Swordfish','Great white shark','Hammerhead','Manta','Moray','Lionfish','Ocean sunfish','Halibut','Clownfish','Moorish idol','Beluga sturgeon','Barracuda','Longhorn cowfish','Oarfish','Parrotfish','Pike','Wels catfish','Koi','Red-bellied piranha','Greenland shark','Arctic char','Polar cod','Crocodile icefish','Colossal squid','Spotted wolffish','Porbeagle','Golden redfish','Herring','Lumpsucker','Muskellunge','Garibaldi','Leopard shark','Wolf eel','Humboldt squid','Mahi-mahi','Sheepshead','Blue marlin','Peacock flounder','Ribbon eel','Emperor angelfish','Yellowfin tuna','White-spotted puffer','Mandarin dragonet','Redtail catfish','Glimmerling','Candlewing','Thimblemaw','Silkpod','Mournveil','Thornlamp','Moonray','Bristlecod','Falsefin','Helmkraken','Drowned saint','Ribbonmaw','Gravebell','Emberlobe','Fanlit','Hornbox','Whorlpike','Veilmanta','Shieldcat','Oarlure','Lacewalker','Gallowneck','Hammerjaw','Thornlance','Palanquin','Rimewarden','Floeveil','Brinefox','Kelpwraith','Saddleray','Cinderkraken','Gildlance','Convictmaw','Mazequid','Ringserpent','Rime lacewalker','Kelp whorlpike','Reef hammerjaw','Choirling','Blightbell','Hearthshield','Novaveil','Sunderling','Bellringer','Hoarmaw','Almsfin','Steeplejaw','Gantlet'];
+const MADE=115,POOLS=['First twelve','Dead seas','Living sea','Rivers and lakes','','Of the climates','Children of hybrids'];
+const ABOUT=['All head: a box of bone whose own edges are its teeth. It opens its mouth with its skull as much as with its jaw.',
+ 'Skims with the tip of its tail in the water until its four wings carry it.',
+ 'A disc that flies through the water on its breast fins.',
+ 'As small as a thumb, and most of that is fins. It lives in rain pools, so it is not in the sea.',
+ 'Feels the ground with the barbel under its chin.',
+ 'A leaper with a hooked jaw.',
+ 'Silver plate all over, its jaw turned up to what swims over it.',
+ 'One of very many. It is safe only among the others.',
+ 'Slow, and does not have to be fast.',
+ 'Winds like an eel. Its throat has six frills and its mouth three hundred small forks.',
+ 'Lies still, flicks its lure, and is mostly mouth.',
+ 'Comes tail first. For prey it turns round and shoots out two tentacles.',
+ 'A spiral of teeth in the middle of its lower jaw, and no others. It went through soft prey like a round saw.',
+ 'A small shark with a brush of teeth on its back and another on its brow. Nobody knows what for.',
+ 'A bony fish of four metres with the underjaw of a bulldog. One was found with a fish of two metres inside it.',
+ 'A lizard that went back into the sea. It swims with its tail and eats what there is.',
+ 'Among the largest eyes for its size of any animal, for hunting where it is dark. A lizard-kin in the shape of a tuna.',
+ 'Mostly neck, and that hardly bent. Four wings carry the rest.',
+ 'A squid\'s old cousin in a shell like a lance. It swims hind end first.',
+ 'The terror of the first seas, and shorter than your forearm. It rows with eleven pairs of lobes and rolls its prey in with two spined limbs.',
+ 'No jaws, but a shield like a hoof, with its eyes on top. It sifts the mud.',
+ 'A fish with a neck, and with wrists in its fins.',
+ 'All muscle, and warm. It never stands still.',
+ 'It slashes with its sword, and warms its eyes to see in the cold below.',
+ 'Dark from above, white from below.',
+ 'Its whole brow feels for what lies hidden in the sand.',
+ 'It flies, and sifts the water for what is hardly there.',
+ 'It keeps its mouth open to breathe, not to threaten.',
+ 'It drives small fish into a corner with its fans. The spines are poisoned.',
+ 'It looks like a head that swims. It has no true tail, and sculls with two tall fins.',
+ 'It is born upright. Then one eye wanders over to the other, and it lies down on its side for good.',
+ 'As long as a finger. Here it has no anemone to hide in.',
+ 'A disc with a snout, trailing a white thread longer than itself.',
+ 'Armoured in five rows, older than most, and nearly gone.',
+ 'It hangs still, and then it is there.',
+ 'A box of bone with a fish in it. Only its fins, mouth and eyes can move.',
+ 'The longest of all bony fish. Those who saw one at the top told of serpents.',
+ 'Its teeth have grown together to a beak that bites off coral.',
+ 'Its driving fins are all at the back, so it goes off like an arrow.',
+ 'As heavy as a man, with hardly any eyes. It feels its way with its whiskers.',
+ 'A carp that people have painted by choosing.',
+ 'Its teeth fit like the blades of shears. Mostly it is afraid.',
+ 'The slowest shark there is, and it may live for centuries. Fins hardly worth the name on a body like a log.',
+ 'A salmon of the ice in its autumn red, with white edges to its fins.',
+ 'The small cod that all the north lives on. It hides under the ice.',
+ 'There is no red in its blood, and so it is like dirty glass. It sits on its fins and waits.',
+ 'Heavier than the giant squid, with shorter arms and turning hooks on them. It hangs in the dark round the Antarctic.',
+ 'A head like a dog\'s, a body like an eel\'s, and teeth to crack mussels.',
+ 'The great white\'s stout cousin of cold water, with a pale patch at its back fin. It is said to play.',
+ 'The lionfish\'s cold, dark relative: no fans, one colour, and eyes that fill its head.',
+ 'What the sardine is in colder water.',
+ 'A ball with knobs on. The male guards the eggs.',
+ 'The pike\'s cousin from North America: larger, and barred like a tiger.',
+ 'The clownfish\'s cousin of the kelp, without a stripe. It guards its patch against anybody.',
+ 'Built like the hammerhead without the hammer. Dark saddles, and spots between them.',
+ 'It looks like a moray and is a wolffish. An old pair shares a hole for life.',
+ 'It hunts in packs and flashes from red to white and back.',
+ 'Gold and green while it lives. It gathers under whatever floats.',
+ 'A sheep\'s teeth and a convict\'s stripes.',
+ 'The swordfish\'s bright cousin of warm blue water.',
+ 'The halibut\'s kin of warm sand, as large as a plate, with blue rings.',
+ 'A moray as thin as a ribbon. Young ones are black.',
+ 'The Moorish idol\'s neighbour, with stripes along it and a mask.',
+ 'The bluefin of warm seas, with two yellow sickles.',
+ 'Stars on dark skin. The male draws rings in the sand.',
+ 'As long as a finger, in orange mazes on blue. It tastes foul.',
+ 'The wels of the Amazon: black above, white along its side, and a tail like fire.',
+ 'Sardine in a fighting fish\'s dress, with a lanternfish\'s lights. By night the shoal is a cloud of sparks.',
+ 'A flying fish with lit wings and a lamp under its chin.',
+ 'Puffer, monkfish and frilled shark in the size of a fist.',
+ 'A squid in a skirt that flashes blue.',
+ 'A frilled shark in black veils. Light runs along its belly.',
+ 'A monkfish with a puffer\'s spines and a lamp.',
+ 'An opah with a flying fish\'s wings, the moon seen through water.',
+ 'A cod that grew a helmet.',
+ 'A squid with fins on its back and head, and a false eye at its hind end. Swimming tail first, it passes for a fish, and prey lets it come much closer.',
+ 'The head of the Dunkleosteus, with arms where its jaws were.',
+ 'A tarpon all in bone white, with a frilled throat and a lamp.',
+ 'Four metres of throat, with red light under its eyes.',
+ 'A bell that hangs in the deep, spines and arms and slow waves of light.',
+ 'Anomalocaris in a clownfish\'s bands, with embers in its lobes.',
+ 'A Moorish idol with a lionfish\'s fans and rows of lanterns.',
+ 'A cowfish with longer horns and a brush of teeth on its back.',
+ 'A pike with a spiral saw in its chin.',
+ 'A manta with wings of silk. Light runs along their edges.',
+ 'A catfish in the shield of a fish that had no jaws.',
+ 'A ribbon with a lamp before its mouth.',
+ 'Tiktaalik, walking on the spined fans of a lionfish.',
+ 'Seven metres of neck and body, and at the end of it a frilled shark\'s jaw.',
+ 'The blades of the Dunkleosteus under a hammerhead\'s brow.',
+ 'A sword, five rows of thorns and four paddles.',
+ 'A sunfish that a squid\'s arms carry about.',
+ 'A log of dirty ice with light under it. It hangs below the floes as if it were frozen to them.',
+ 'A char in veils with white edges, and light runs along it.',
+ 'A small quick shark with a redfish\'s eyes and spines.',
+ 'It hangs among the kelp like a torn leaf, until it opens its mouth.',
+ 'A manta in a leopard shark\'s saddles.',
+ 'A squid as orange as a garibaldi, with scorch marks. It flashes.',
+ 'A marlin of gold and green.',
+ 'A barracuda in convict\'s stripes with blue rings on them.',
+ 'As long as a hand, in orange mazes. Whoever bites it lets go.',
+ 'Two metres of striped ribbon with a crest like a flame.',
+ 'The Lacewalker\'s kin where there is ice: glass, grey bars and white lace.',
+ 'The Whorlpike\'s kin of the kelp, in gold and brown bars.',
+ 'The Hammerjaw\'s kin of the reef, dressed to be seen.',
+ 'The Glimmerling keeps in step and the Falsefin passes for something else. Together, dozens of these pass for one large fish, and hunters flee from it.',
+ 'The Cinderkraken makes ink and the Thornlamp is poisonous. So this one\'s ink is poison: whoever follows it into the cloud is stunned.',
+ 'The Shieldcat has a roof of bone and the Emberlobe guards a home. This one is a home that swims: small ones flee under it and are not seen there.',
+ 'The Silkpod flashes and the Veilmanta has cloth to light up. When something is about to bite, it lets go all of it at once and blinds the hunter.',
+ 'The Ringserpent is all tail and the Kelpwraith is ragged. Caught, it leaves its bright hind end thrashing and is gone. That grows back.',
+ 'The Thornlance and the Moonray both gulp air. This one spends it: it circles below a shoal, shuts it in with bubbles, and comes up through the ring.',
+ 'The Rimewarden\'s ice in the Thimblemaw\'s ball. It is too slow to catch anything, so what comes near goes numb. Those that live in ice do not mind.',
+ 'The Fanlit picks things clean and the Floeveil stays calm. This one goes to whoever is hurt and closes the wound, and nobody hunts it.',
+ 'The Oarlure stands upright with a lamp and the Gallowneck is mostly neck. This one stands on the ground as weed. Small ones hide by it.',
+ 'The Brinefox runs in threes and the Convictmaw waits. Four of these do both: one drives, and the others wait on the far side.'];
+const FROM={67:[7,3],68:[1,4],69:[8,10,9],70:[11,3],71:[9,3],72:[10,8],73:[2,1,6],74:[4,5,0],75:[11,6],76:[0,11],77:[6,9,10],78:[9,0,1],79:[2,11,8],80:[19,31],81:[32,28],82:[35,13],83:[38,12],84:[26,3],85:[20,39],86:[36,10,9],87:[21,28],88:[17,9],89:[0,25],90:[33,23,15],91:[29,11],92:[42,45],93:[43,3],94:[48,49],95:[55,51,28],96:[26,54],97:[56,53],98:[59,57],99:[34,58,60],100:[11,65],101:[61,62,65],102:[21,28,45],103:[38,12,52],104:[0,25],105:[67,75],106:[97,72],107:[85,80],108:[84,70],109:[101,95],110:[90,73],111:[69,92],112:[81,93],113:[88,86],114:[94,99]};
+const KIN={42:24,43:5,44:4,45:38,46:11,47:27,48:24,49:28,50:7,51:8,52:38,53:31,54:25,55:27,56:11,57:34,58:37,59:23,60:30,61:27,62:32,63:22,64:8,65:31,66:39};
+/* the climates, from the pole: how the water looks, how far one sees, how much light the ice lets through; and what grows */
+const ZONES=[{name:'Polar',hue:[.72,.94,1.22],far:.80,light:.62,says:'Ice above, and water just above freezing.'},{name:'Cold',hue:[.98,.94,.62],far:1.35,light:.85,says:'Dark, rich water with kelp.'},{name:'Mild',hue:[1,1,1],far:1,light:1,says:'Tall kelp, and seasons.'},{name:'Warm',hue:[.58,1.08,1.24],far:.80,light:1.08,says:'Clear water over grass.'},{name:'Tropical',hue:[.38,1.20,1.48],far:.66,light:1.18,says:'Coral, white sand, and the clearest water.'},{name:'All climates',hue:[1,1,1],far:1,light:1,says:'Everybody at once, whether it suits them or not.'}];
+const PLACES=['in open water','at the ice','over open ground','in kelp','in seagrass','on reefs','in the deep','in rivers and lakes'];
+const HOURS=['by night','by day','at dusk and dawn','day and night'];
+
+const start=old=>{
+const s=Object.assign({tab:'sea',pools:127,zone:4,cam:-1,hour:19.5,runs:false,pull:9.81,kind:12,hard:.35,curve:0,open:false,puff:false,a:12,b:28,ha:11,hb:4,much:.35,turn:1.25,tilt:.10,far:1,deep:4,lamp:true},old);
+s.paused=matchMedia('(prefers-reduced-motion:reduce)').matches;if(!old||old.v!==4)Object.assign(s,{kind:113,a:45,b:28,ha:11,hb:4,pools:127,zone:4});s.v=4;if(s.kind>=MADE)s.kind=12;if(s.a>=MADE)s.a=12;if(s.b>=MADE)s.b=28;if(s.ha>=MADE)s.ha=11;if(s.hb>=MADE)s.hb=4;s.chase=s.duel=false;s.cam=-1;
+const c=$('gl'),gl=c.getContext('webgl2',{antialias:false,alpha:false});
+if(!gl){$('wait').textContent='This page needs WebGL 2, which this browser does not offer.';return}
+const un=b=>Uint8Array.from(atob(b),x=>x.charCodeAt(0));
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)},
+ lerp=(a,b,t)=>a+(b-a)*t,mix3=(a,b,t)=>a.map((v,k)=>lerp(v,b[k],t)),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let seed=7;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+const look=(eye,to,wide)=>{const f=unit(sub(to,eye)),r=unit(cross(f,[0,1,0])),u=cross(r,f),n=.04,q=90,z=1/Math.tan(.42);
+ const v=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-dot(r,eye),-dot(u,eye),dot(f,eye),1],p=[z/wide,0,0,0,0,z,0,0,0,0,(q+n)/(n-q),-1,0,0,2*q*n/(n-q),0],m=[];
+ for(let a=0;a<4;a++)for(let b=0;b<4;b++){let t=0;for(let k=0;k<4;k++)t+=p[k*4+b]*v[a*4+k];m[a*4+b]=t}return{m,f,r,u,z,wide,eye}};
+
+/* light under water: from above, less of it and less red the deeper; and what is far is lost in the colour of the water */
+const SEA=`uniform vec3 eye,hue;uniform vec2 sky;uniform float day,time,torch;uniform vec4 lampAt[4];uniform vec3 lampInk[4];
+vec3 water(vec3 d,float y){float up=smoothstep(-.7,.9,d.y),dim=exp(min(y,0.)*.080);
+ vec3 lit=mix(vec3(.004,.030,.042),vec3(.030,.165,.165),up)*dim+vec3(.10,.22,.18)*pow(max(d.y,0.),5.)*dim;
+ vec3 dark=mix(vec3(.0012,.0045,.0085),vec3(.0035,.016,.027),up)*dim;
+ if(y>0.)lit=mix(vec3(.17,.25,.27),vec3(.24,.34,.40),up),dark=vec3(.006,.010,.020);return mix(dark,lit,day)*(y>0.?vec3(1.):hue*sky.y);}
+float ripple(vec2 p){vec2 q=p*1.25;float a=sin(q.x*1.7+time*1.1+1.6*sin(q.y*1.3+time*.7)),b=sin(q.y*2.1-time*.9+1.7*sin(q.x*1.1-time*.6));return pow(1.-abs(a+b)*.5,5.);}
+vec3 shade(vec3 ink,vec3 p,vec3 n,float thin,float gloss){vec3 v=normalize(p-eye);n=faceforward(n,p-eye,n);float deep=min(p.y,0.);
+ vec3 left=exp(deep*vec3(.150,.066,.056));vec3 down=mix(vec3(.13,.17,.25),vec3(1.75,1.85,1.65),day)*left*(p.y<0.?sky.y:1.);
+ float top=max(n.y,0.);vec3 l=mix(vec3(.075,.100,.140),vec3(.34,.46,.46),day)*left*(.75+.25*n.y)+down*(.55*top+.18+.35*thin);
+ l+=down*ripple(p.xz+p.y*.35)*(.25+.75*top)*1.1*step(p.y,0.)*exp(deep*.09);
+ vec3 o=ink*l;
+ vec3 h=normalize(vec3(.25,1.,.15)-v);float s=pow(max(dot(n,h),0.),14.)+.35*pow(1.-abs(dot(n,v)),3.);o+=(ink*.65+.05)*down*s*gloss*1.5;
+ {float r=length(p-eye);o+=ink*torch*vec3(1.35,1.28,1.08)*exp(-r*vec3(.10,.05,.055))*(.25+.75*abs(dot(n,v)))*min(1.,.25+r*.14)/(1.+r*r*.022);}
+ for(int k=0;k<4;k++){vec3 d=lampAt[k].xyz-p;float r=length(d)/max(lampAt[k].w,1e-3);o+=ink*lampInk[k]*(.35+.65*max(dot(n,normalize(d)),0.))/(1.+r*r*5.);}
+ return o;}
+vec3 far(vec3 o,vec3 p,float give){vec3 d=p-eye;float r=length(d);r*=eye.y>0.?1.:sky.x;vec3 lost=exp(-r*vec3(.115,.062,.058)*(eye.y>0.?.25:1.));float f=1.-exp(-pow(r*(eye.y>0.?.012:.050),1.6));
+ return mix(o*mix(vec3(1.),lost,.75),water(normalize(d),eye.y),f*(1.-give));}
+vec4 show(vec3 o){return vec4(pow(o/(o+.55)*1.20,vec3(.4545)),1);}`;
+const prog=(v,f)=>{const p=gl.createProgram();for(const[t,x]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,'#version 300 es\nprecision highp float;'+x);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}
+ gl.linkProgram(p);const u={};for(let k=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);k--;){const n=gl.getActiveUniform(p,k).name;u[n.replace('[0]','')]=gl.getUniformLocation(p,n)}return{p,u}};
+const fishP=prog(`layout(location=0)in vec3 a;layout(location=1)in vec2 q;layout(location=2)in vec3 g;uniform mat4 m;uniform vec3 shift;out vec3 w;out vec2 t;out vec3 e;void main(){w=a+shift;t=q;e=g;gl_Position=m*vec4(w,1);}`,
+ `in vec3 w;in vec2 t;in vec3 e;uniform sampler2D skin;uniform vec3 glow;uniform vec4 beat;uniform float gloss,pale;uniform vec4 wound;out vec4 o;${SEA}
+ void main(){vec3 i=pow(texture(skin,t).rgb,vec3(2.2)),n=normalize(cross(dFdx(w),dFdy(w)));
+ i=mix(i,vec3(dot(i,vec3(.3,.59,.11)))*vec3(1.5,1.55,1.5)+.05,pale);
+ float cut=wound.w>0.?1.-smoothstep(.55,1.05,length(w-wound.xyz)/wound.w):0.;i=mix(i,mix(vec3(.20,.012,.012),vec3(.34,.16,.12),step(.86,cut)),cut*.92);
+ vec3 c=shade(i,w,n,e.z,gloss*(1.-e.z*.6));
+ float swell=pow(.5+.5*sin(beat.x-e.y*beat.z*6.2832),2.);float g=e.x*(1.-beat.y+beat.y*swell)*beat.w*(1.-pale);
+ c+=glow*g*(1.2+1.6*g);c=far(c,w,clamp(g*.75,0.,.8));o=show(c);}`);
+const landP=prog(`layout(location=0)in vec3 a;layout(location=1)in vec4 q;uniform mat4 m;uniform float time;out vec3 w;out vec4 k;void main(){w=a;k=q;if(q.a>1.){float h=q.a-1.;w.x+=sin(time*.8+a.x*2.+h*2.6)*.22*h*h;w.z+=cos(time*.63+a.z*2.+h*2.2)*.20*h*h;}gl_Position=m*vec4(w,1);}`,
+ `in vec3 w;in vec4 k;uniform float clear;out vec4 o;${SEA}
+ float h(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+ float grain(vec3 p){return h(floor(p*20.))*.45+h(floor(p*6.5))*.32+h(floor(p*2.1))*.34;}
+ void main(){if(k.a>1.&&length(w-eye)<clear)discard;vec3 n=normalize(cross(dFdx(w),dFdy(w)));float g=k.a>1.?.6:grain(w+.013);o=show(far(shade(k.rgb*(.42+.95*g),w,n,k.a>1.?.6:0.,.0),w,0.));}`);
+const backP=prog(`out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(q,1,1);}`,`in vec2 q;uniform vec3 f,r,u;uniform vec2 z;out vec4 o;${SEA}
+ void main(){vec3 d=normalize(f+r*q.x*z.x+u*q.y*z.y);vec3 c=water(d,eye.y);
+ if(eye.y<0.&&d.y>.04){float t=-eye.y/d.y;vec2 p=eye.xz+d.xz*t;float s=ripple(p*.8),win=smoothstep(.52,.72,d.y);c=mix(c,c*(1.+1.6*s)+mix(vec3(.004,.008,.014),vec3(.10,.19,.17),day)*(win*1.6+s*.8),exp(-t*.045));}
+ if(eye.y>0.&&d.y<-.01){float t=-eye.y/d.y;vec2 p=eye.xz+d.xz*t;c=mix(c,mix(vec3(.004,.012,.018),vec3(.035,.13,.14),day)*(.7+.8*ripple(p*.8)),exp(-t*.02));}
+ o=show(c);}`);
+const glowP=prog(`uniform mat4 m;uniform vec3 at,r,u;uniform float s;out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;gl_Position=m*vec4(at+(r*q.x+u*q.y)*s,1);}`,
+ `in vec2 q;uniform vec3 ink;out vec4 o;uniform float veil;void main(){float d=max(1.-length(floor(q*11.+.5)/11.),0.);o=vec4(ink*d*d*d,veil*d*sqrt(d));}`);
+const buffer=(loc,n,type,norm)=>{gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,type,norm,0,0)};
+const mesh=(data,use)=>{const v=gl.createVertexArray(),b=gl.createBuffer();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,use||gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);return{v,b,n:data.length/7}};
+
+const go=async()=>{
+const get=n=>fetch('data/'+n+'.json').then(r=>{if(!r.ok)throw Error(n);return r.json()});
+const[engine,skins]=await Promise.all([get('engine'),get('skins')]);
+const E=(await WebAssembly.instantiate(un(engine.wasm))).instance.exports,mem=(p,n,T)=>new T(E.memory.buffer,p,n);
+const names=[...NAMES];
+/* a kind: its skin, and where that lies on its faces */
+const kinds=[];
+const dress=(k,img,on)=>{const faces=E.faces(k),tri=mem(E.triangles(k),faces*3,Uint32Array).slice(),many=E.corners(k),g=mem(E.glows(k),many*3,Float32Array).slice(),ge=new Float32Array(faces*9);
+ let best=0,lamps=[];for(let i=0;i<tri.length;i++)for(let j=0;j<3;j++)ge[i*3+j]=g[tri[i]*3+j];for(let i=0;i<many;i++)if(g[i*3]>=.999)lamps.push(i);
+ const q=gl.createBuffer(),e=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,q);gl.bufferData(gl.ARRAY_BUFFER,on,gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,e);gl.bufferData(gl.ARRAY_BUFFER,ge,gl.STATIC_DRAW);
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);if(img.side)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,img.side,img.side,0,gl.RGB,gl.UNSIGNED_BYTE,img.dots);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+ for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
+ const v=gl.createVertexArray(),b=gl.createBuffer();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,faces*36,gl.DYNAMIC_DRAW);buffer(0,3,gl.FLOAT,false);gl.bindBuffer(gl.ARRAY_BUFFER,q);buffer(1,2,gl.UNSIGNED_SHORT,true);gl.bindBuffer(gl.ARRAY_BUFFER,e);buffer(2,3,gl.FLOAT,false);
+ const f=p=>E.kind(k,p),lamp=f(13);
+ // Which corners stand for its lamps: of each bulb the first.
+ const at=lamp>0?lamps.filter((c,i)=>!i||c!==lamps[i-1]+1).slice(0,3):[];
+ kinds[k]={t,v,b,faces,tri,many,pos:new Float32Array(faces*9),all:f(0),mass:f(1),day:f(2),burst:f(3),leaps:f(4),ink:[f(7),f(8),f(9)],beat:f(10),ebbs:f(11),runs:f(12),lamp,gloss:f(14),long:f(16),hours:f(18),at,spout:f(21),lit:f(7)+f(8)+f(9)>0}};
+await Promise.all(skins.map(async(k,n)=>{const img=new Image;img.src='data:image/png;base64,'+k.skin;await img.decode();dress(n,img,new Uint16Array(un(k.on).buffer))}));
+const paint=(k,side)=>{const p=E.paint(k,side),dots=mem(p,side*side*3,Uint8Array).slice(),on=mem(E.marks(),E.faces(k)*6,Uint16Array).slice();dress(k,{side,dots},on)};
+
+/* the ground of it */
+let landM,rocks=[];
+const SAND=[.200,.185,.135],SILT=[.105,.110,.088],STONE=[.115,.120,.118],MOSS=[.052,.085,.050],KELP=[.060,.075,.022],PALE=[[.26,.24,.20],[.20,.17,.19],[.24,.13,.10]],CORAL=[[.24,.050,.045],[.22,.105,.040],[.13,.050,.13],[.05,.13,.12]];
+const REEF=[[.42,.10,.12],[.44,.22,.05],[.34,.10,.36],[.08,.30,.30],[.40,.36,.10],[.12,.16,.42],[.36,.28,.24]];
+const put=(l,p,k,a)=>l.push(...p,...k,a),face=(l,a,b,d,k,g=.5)=>{const t=.86+.28*rnd(),q=k.map(v=>v*t);put(l,a,q,g);put(l,b,q,g);put(l,d,q,g)};
+const land=()=>{seed=11;const l=[],zone=s.zone,ice=zone===0,reef=zone===4,warm=zone===3,GROUND=reef?[.30,.28,.22]:ice?[.150,.155,.150]:SAND;rocks=[];for(let k=0;E.rock(k,3)>0;k++)rocks.push([0,1,2,3].map(p=>E.rock(k,p)));
+ const REACH=E.reach(),SIDE=80,wide=REACH*2.3,put1=(i,n)=>{const j=(i*37+n*61)%7/7-.5,x=(i/SIDE-.5)*wide+j*.3,z=((n+(i%2)*.5)/SIDE-.5)*wide;return[x,E.ground(x,z)+Math.max(0,Math.hypot(x,z)-REACH)*.6,z]};
+ for(let i=0;i<SIDE;i++)for(let n=0;n<SIDE;n++){const o=i%2,a=put1(i,n),b=put1(i,n+1),d=put1(i+1,n+o),e=put1(i+1,n+1+o),steep=(p,q,r)=>{const u=unit(cross(sub(q,p),sub(r,p)));return Math.abs(u[1])},of=(p,q,r)=>{const k=mix3(GROUND,SILT,clamp(.35+.5*Math.sin(p[0]*.5)*Math.cos(p[2]*.45+1)-p[1]*.018,0,1));return mix3(STONE,k,clamp((steep(p,q,r)-.30)/.45,0,1))};
+  for(const[p,q,r]of[[a,d,o?b:e],[o?d:a,e,b]])if(Math.hypot(p[0],p[2])<REACH*1.15)face(l,p,q,r,of(p,q,r))}
+ for(const[x,y,z,r]of rocks){const N=9,M=6,at=(i,n)=>{const v=i/M*Math.PI,a=(n%N+(i%2)*.5)/N*6.2832,j=.90+.16*Math.sin(n%N*7.3+i*4.1+x);return[x+Math.sin(v)*Math.cos(a)*r*j,y+Math.cos(v)*r*j,z+Math.sin(v)*Math.sin(a)*r*j]};
+  for(let i=0;i<M;i++)for(let n=0;n<N;n++){const o=i%2,a=at(i,n),b=at(i,n+1),d=at(i+1,n+o),e=at(i+1,n+1+o),k=i<2&&y>-14?(ice?[.105,.100,.090]:reef?[.120,.085,.075]:MOSS):STONE;face(l,a,d,o?b:e,k);face(l,o?d:a,e,b,k)}
+  // What grows on it.
+  for(let n=0;n<(reef&&y>-14?46:warm&&y>-14?22:14);n++){const a=rnd()*6.28,v=.15+rnd()*1.0,p=[x+Math.sin(v)*Math.cos(a)*r*.93,y+Math.cos(v)*r*.93,z+Math.sin(v)*Math.sin(a)*r*.93],q=y>-14&&!ice?(reef?REEF[Math.floor(rnd()*7)]:CORAL[Math.floor(rnd()*4)]):PALE[Math.floor(rnd()*3)],h=(.12+.30*rnd())*(reef?1.5:1),w=(.05+.07*rnd())*(reef?1.6:1),d=unit(sub(p,[x,y-r*.3,z]));for(let k=0;k<4;k++){const b=k/4*6.28,o=(t,s)=>[p[0]+d[0]*h*t+Math.cos(t+b)*w*s,p[1]+d[1]*h*t,p[2]+d[2]*h*t+Math.sin(t+b)*w*s],b1=b+1.57,o1=(t,s)=>[p[0]+d[0]*h*t+Math.cos(t+b1)*w*s,p[1]+d[1]*h*t,p[2]+d[2]*h*t+Math.sin(t+b1)*w*s];face(l,o(0,.5),o1(0,.5),o1(1,1),q);face(l,o(0,.5),o1(1,1),o(1,1),q);face(l,o(1,1),o1(1,1),o(.75,0),q.map(v=>v*.4))}}}
+ // Weeds: kelp where it is cold or mild, grass where it is warm, and none under the ice.
+ const blade=(x,y,z,h,w,ink,S)=>{const a=rnd()*6.28,q=ink.map(v=>v*(.7+.8*rnd())),p=(t,s)=>{const c=a+t*1.6;return[x+Math.cos(c)*w*s,y+h*t,z+Math.sin(c)*w*s]};for(let k=0;k<S;k++){const t=k/S,u=(k+1)/S,W=t=>1+1.6*Math.sin(t*3.1),T=(t,s)=>put(l,p(t,s*W(t)*(1-t*t*.8)),q.map(v=>v*(1+t*.7)),1.001+t*Math.min(1,h*.5));T(t,-1);T(t,1);T(u,1);T(t,-1);T(u,1);T(u,-1)}};
+ if(!ice)for(let g=0;E.grove(g,3)>0;g++){const[X,Y,Z,R]=[0,1,2,3].map(p=>E.grove(g,p)),grass=warm||reef,N=reef?26:warm?110:zone===1?20:17;for(let n=0;n<N;n++){const a=rnd()*6.28,r=R*Math.sqrt(rnd()),x=X+Math.cos(a)*r,z=Z+Math.sin(a)*r,y=E.ground(x,z)-.1;if(y>-1.2)continue;
+  if(grass)blade(x,y,z,.45+.55*rnd(),.022+.02*rnd(),[.050,.115,.030],3);else blade(x,y,z,-y*(zone===1?.20+.40*rnd():.30+.62*rnd()),.05+.05*rnd(),zone===1?[.052,.042,.016]:KELP,7)}}
+ // Floes: a roof with cracks in it.
+ if(ice){const D=5.6;for(let i=-8;i<=8;i++)for(let n=-8;n<=8;n++){const X=(i+(n%2)*.5)*D+(rnd()-.5)*1.4,Z=n*D*.87+(rnd()-.5)*1.4,q=rnd(),R=D*(.44+.10*rnd());if(q<.16||Math.hypot(X,Z)>43)continue;const M=8,th=.18+.40*rnd(),pt=(k,f,y)=>{const a=k/M*6.283+q*6;return[X+Math.cos(a)*R*f*(.86+.22*Math.sin(k%M*4.3+q*40)),y,Z+Math.sin(a)*R*f*(.86+.22*Math.sin(k%M*4.3+q*40))]},B=[.36,.47,.53],C=[.62,.70,.74];
+  for(let k=0;k<M;k++){const e=(a,b,d,c)=>{const t=.88+.24*rnd();for(const v of[a,b,d])put(l,v,c.map(x=>x*t),1.0005)};e([X,-th*1.2,Z],pt(k,.6,-th*(1+.5*Math.sin(k*2.1+q*9))),pt(k+1,.6,-th*(1+.5*Math.sin((k+1)%M*2.1+q*9))),B);const a=pt(k,.6,-th*(1+.5*Math.sin(k*2.1+q*9))),b=pt(k+1,.6,-th*(1+.5*Math.sin((k+1)%M*2.1+q*9))),c=pt(k,1,-.02),d=pt(k+1,1,-.02);e(a,c,b,B);e(b,c,d,B);const f=pt(k,.94,.16),g=pt(k+1,.94,.16);e(c,f,d,C);e(d,f,g,C);e([X,.20,Z],f,g,C)}}}
+ for(let n=0;n<420;n++){const a=rnd()*6.28,r=Math.sqrt(rnd())*38,x=Math.cos(a)*r,z=Math.sin(a)*r,y=E.ground(x,z),w=.05+.16*rnd()*rnd(),t=[x,y+w*.8,z];for(let k=0;k<4;k++){const b=k*1.57,e=b+1.57;face(l,[x+Math.cos(b)*w,y-.02,z+Math.sin(b)*w],[x+Math.cos(e)*w,y-.02,z+Math.sin(e)*w],t,STONE)}}
+ landM=mesh(new Float32Array(l))};
+const loose=mesh(new Float32Array(7*3000),gl.DYNAMIC_DRAW),motes=[...Array(260)].map(()=>[rnd()*20,rnd()*12,rnd()*20,rnd()*6.28]);
+let crowd=[],freed=[];
+const fill=()=>{s.duel=false;E.begin(1+Math.floor(Math.random()*1e6),s.pools,s.zone,s.hour);land();s.cam=-1;for(const k of freed)E.release(k);gather()};
+const HOW=['Swallows whole what fits into its mouth.','Lies still, and opens so fast that the water takes them in.','Blades of bone. What they can close on is cut in two; from anything larger they take a piece.','Holds on with hooked teeth, shakes, and works it down head first.','Two tentacles shoot out, eight arms fold about it, and the beak bites off small pieces. With one that is larger it holds on while that drags it along and snaps at its arms.','Takes bites with a beak.'];
+const HUNT_AT=[23,12,19,12];
+const duel=()=>{s.hour=HUNT_AT[kinds[s.ha].hours];const ok=E.duel(1+Math.floor(Math.random()*1e6),s.ha,s.hb,s.hour);puffs_=[];land();s.duel=true;s.chase=false;s.runs=false;gather();s.cam=0;s.far=1;s.tab='sea';$('h-said').textContent=ok?HOW[E.kind(s.ha,23)]:'It cannot: '+(kinds[s.hb].mass>1.3*kinds[s.ha].mass?'they are too heavy for it.':'they do not fit into its mouth, or it does not hunt.');show()};
+const gather=()=>{near=null;crowd=[...Array(E.many()).keys()].map(n=>({n,k:E.fish_of(n,0),own:n*1.7%6.28}))};
+
+/* one frame */
+let now=0,last=0,W=0,H=0,camAt=[0,-6,0],cam=null,shut=0,ball=0,told=0,brood=[],chosen=-1,dist=12;
+const size=()=>{const w=c.clientWidth,h=c.clientHeight;if(!w||!h)return false;const by=Math.max(1,Math.round(h/520*10)/10),x=Math.round(w/by),y=Math.round(h/by);if(c.width!==x||c.height!==y){c.width=x;c.height=y}W=x;H=y;return true};
+const lights=[];
+let spout=null;
+const take=(k,ptr,off,by=1)=>{const K=kinds[k],p=mem(ptr,K.many*3,Float32Array),o=K.pos,t=K.tri;spout=K.spout<0?null:[0,1,2].map(i=>p[K.spout*3+i]*by+(off?off[i]:0));if(off)for(let i=0,j=0;i<t.length;i++){const a=t[i]*3;o[j++]=p[a]*by+off[0];o[j++]=p[a+1]*by+off[1];o[j++]=p[a+2]*by+off[2]}else for(let i=0,j=0;i<t.length;i++){const a=t[i]*3;o[j++]=p[a];o[j++]=p[a+1];o[j++]=p[a+2]}
+ return K.at.map(i=>[p[i*3]*by+(off?off[0]:0),p[i*3+1]*by+(off?off[1]:0),p[i*3+2]*by+(off?off[2]:0)])};
+const common=(P,day)=>{gl.useProgram(P.p);if(P.u.m)gl.uniformMatrix4fv(P.u.m,false,cam.m);if(P.u.eye)gl.uniform3fv(P.u.eye,cam.eye);if(P.u.day)gl.uniform1f(P.u.day,day);if(P.u.torch)gl.uniform1f(P.u.torch,s.lamp&&cam.eye[1]<0?.9*(1-day*Math.exp(cam.eye[1]*.09)):0);if(P.u.time)gl.uniform1f(P.u.time,now);{const Z=ZONES[s.tab==='sea'?s.zone:5];if(P.u.hue)gl.uniform3fv(P.u.hue,Z.hue);if(P.u.sky)gl.uniform2f(P.u.sky,Z.far,Z.light)}
+ if(P.u.lampAt){const a=new Float32Array(16),i=new Float32Array(12);lights.slice(0,4).forEach((l,k)=>{a.set([...l.at,l.r],k*4);i.set(l.ink,k*3)});gl.uniform4fv(P.u.lampAt,a);gl.uniform3fv(P.u.lampInk,i)}};
+const NONE=[1,1,1],ZERO=[0,0,0];
+const drawFish=(k,ptr,own,flash,day,off,by,pale=0,old=null,shift=ZERO)=>{const K=kinds[k],at=old?old.at.map(p=>p.map((v,i)=>v+shift[i])):take(k,ptr,off,by),dim=lerp(1,.45,day)*(1+1.6*flash);
+ gl.bindVertexArray(K.v);gl.bindBuffer(gl.ARRAY_BUFFER,K.b);/* fresh memory each time: some drivers mix two that are written into the same */gl.bufferData(gl.ARRAY_BUFFER,old?old.pos:K.pos,gl.STREAM_DRAW);gl.uniform3fv(fishP.u.shift,shift);gl.bindTexture(gl.TEXTURE_2D,K.t);
+ gl.uniform3fv(fishP.u.glow,K.lit?K.ink:NONE);const phase=now*K.beat*6.2832*(1+flash)+own;gl.uniform4f(fishP.u.beat,phase,K.ebbs,K.runs,K.lit?dim:0);gl.uniform1f(fishP.u.gloss,K.gloss);gl.uniform1f(fishP.u.pale,pale);gl.uniform4f(fishP.u.wound,E.wound(0),E.wound(1),E.wound(2),E.wound(3));gl.drawArrays(gl.TRIANGLES,0,K.faces*3);
+ if(at.length){const swell=(1-K.ebbs+K.ebbs*Math.pow(.5+.5*Math.sin(phase),2))*dim,L=by?by:K.long;for(const p of at)halos.push({at:p,ink:K.ink.map(v=>v*swell),r:K.lamp*L})}return at};
+const rowed=()=>clamp(1.25*H/W,1.05,1.9);
+const name=()=>{if(s.tab!=='breed'||!cam)return;const b=$('tags').children;brood.forEach((y,i)=>{if(!b[i]||!y.at)return;const d=sub([y.at[0],y.at[1]-.38*rowed(),y.at[2]],cam.eye),z=dot(d,cam.f)/cam.z;b[i].style.left=clamp(50+50*dot(d,cam.r)/z/cam.wide,12,88)+'%';b[i].style.top=clamp(50-50*dot(d,cam.u)/z,8,90)+'%'})};
+let halos=[],dying=-1;
+/* the water a squid blows: seen by what it stirs up and by its bubbles */
+let puffs_=[],flow=0;
+const blow=(much,to,long,dt)=>{if(!spout||much<.06||!dt)return;const n=much*70*dt,many=Math.floor(n)+(Math.random()<n%1?1:0),v=long*(1.1+2.4*much);for(let k=0;k<many;k++){const j=()=>(Math.random()-.5);puffs_.push({at:spout.map((p,i)=>p+to[i]*long*.05*Math.random()),v:to.map(t=>v*(t*(.7+.6*Math.random())+j()*.28)),age:0,long,b:Math.random()<.45})}if(puffs_.length>260)puffs_.splice(0,puffs_.length-260)};
+const drift=dt=>{for(const p of puffs_){p.age+=dt/(.7+.5*Math.sqrt(p.long));const k=Math.exp(-dt*2.6);for(let i=0;i<3;i++){p.v[i]*=k;p.at[i]+=p.v[i]*dt}if(p.b)p.at[1]+=dt*.12*Math.sqrt(p.long)}puffs_=puffs_.filter(p=>p.age<1&&p.at[1]<-.02)};
+/* where to look at so many metres down: at whoever is about there, and in the open */
+let near=null,since=0;const spot=d=>{const R=E.reach(),at=f=>[1,2,3].map(p=>E.fish_of(f.n,p)),off=f=>Math.abs(at(f)[1]+d);
+ if(!near||now>since+20||E.fish_of(near.n,4)>8||off(near)>4){let best=1e9;near=null;for(const f of crowd){const m=E.fish_of(f.n,4);if(m>8)continue;const p=at(f),v=Math.max(0,off(f)-1.2)*4+Math.hypot(p[0]-camAt[0],p[2]-camAt[2])*.12-kinds[f.k].long*2;if(v<best){best=v;near=f}}since=now}
+ const p=near?at(near):[0,0,0];let x=p[0],z=p[2];for(let k=0;k<60&&-E.ground(x,z)<d+1.5&&x<R*.8;k++)x+=.4;return[x,Math.max(near?-d*.25+p[1]*.75:-d,E.ground(x,z)+.6),z]};
+const PUFFS=[{ink:[.115,.105,.075],veil:.55},{ink:[.16,.21,.20],veil:0},{ink:[.006,.005,.010],veil:.96},{ink:[.10,.14,.05],veil:.35},{ink:[.075,.085,.004],veil:.90},{ink:[.20,.27,.27],veil:0},{ink:[.030,.050,.062],veil:.05}];
+/* an anemone wherever a kind has a home that it guards */
+let nests=null,nested='';const nest=()=>{const at=new Map;for(const f of crowd)if(E.home(f.n,6)&&!at.has(f.k))at.set(f.k,[0,1,2,3,4,5].map(i=>E.home(f.n,i)).concat(kinds[f.k].long));const key=[...at.values()].join();if(key===nested)return;nested=key;const l=[];
+ for(const[x,y,z,a,b,c,L]of at.values()){const up=unit([a,b+.6,c]),sx=unit(cross(up,[.3,.1,1])),sy=cross(up,sx),R=3.0*L;for(let n=0;n<64;n++){const t=n*2.4,r=R*Math.sqrt((n+.5)/64),h=L*(2.0-1.0*r/R)*(.8+.4*(n*.618%1)),w=.17*L,p=(u,k)=>[0,1,2].map(i=>[x,y,z][i]+(sx[i]*Math.cos(t)+sy[i]*Math.sin(t))*(r*(1+.45*u)+w*k*(1-.5*u))+(sx[i]*-Math.sin(t)+sy[i]*Math.cos(t))*w*k+up[i]*h*u-up[i]*.03),q=n%3?[.42,.30,.16]:[.36,.22,.20],T=(u,k)=>put(l,p(u,k),q.map(v=>v*(.45+.75*u)),1+u*.55);for(let k=0;k<3;k++){const u=k/3,v=(k+1)/3;T(u,-1);T(u,1);T(v,1);T(u,-1);T(v,1);T(v,-1)}}}
+ nests=l.length?mesh(new Float32Array(l)):null};
+const draw=dt=>{
+ if(!size())return;const day=Math.max(E.day(s.hour),s.duel?.5:0),breed=s.tab==='breed',one=s.tab==='one';
+ let to,want;
+ if(s.tab==='sea'){const f=crowd[s.cam];if(f&&E.fish_of(f.n,4)!==10){to=[1,2,3].map(p=>E.fish_of(f.n,p));
+  // With one it is about to have, or has, the two of them are looked at.
+  const o=E.fish_of(f.n,4)===2?crowd[E.fish_of(f.n,5)]:crowd.find(o=>E.fish_of(o.n,4)===7&&E.fish_of(o.n,5)===f.n),q=o&&[1,2,3].map(p=>E.fish_of(o.n,p));if(q){const r=Math.hypot(...sub(q,to)),L=kinds[f.k].all;to=mix3(to,q,.5*clamp((2.2*L-r)/L,0,1))}
+  want=(kinds[f.k].all*1.15+.25)*s.far}else{to=spot(s.deep);want=8.5*s.far}}
+ else{to=[0,-5,0];want=(breed?3.3*Math.max(1,1.15/(W/H)):2.0*Math.max(1,1.25/(W/H)))*s.far}
+ const soft=dt?1-Math.exp(-dt*(s.tab!=='sea'?30:s.cam<0?2.5:6)):0;camAt=mix3(camAt,to,soft);dist=lerp(dist,want,dt?1-Math.exp(-dt*4):0);
+ const ct=Math.cos(s.tilt),eye=[camAt[0]+Math.cos(s.turn)*ct*dist,camAt[1]+Math.sin(s.tilt)*dist,camAt[2]+Math.sin(s.turn)*ct*dist];
+ if(s.tab==='sea'){const r=Math.hypot(eye[0],eye[2]);const R=E.reach();if(r>R){eye[0]*=R/r;eye[2]*=R/r}for(const k of rocks){const d=sub(eye,k),l=Math.hypot(...d);if(l<k[3]*1.1+.2){const g=(k[3]*1.1+.2)/(l||1);for(let i=0;i<3;i++)eye[i]=k[i]+d[i]*g}}
+  eye[1]=Math.max(eye[1],E.ground(eye[0],eye[2])+.25);if(camAt[1]<-.05)eye[1]=Math.min(eye[1],-.12);else eye[1]=Math.max(eye[1],.25)}
+ cam=look(eye,camAt,W/H);gl.viewport(0,0,W,H);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);
+ common(backP,day);gl.uniform3fv(backP.u.f,cam.f);gl.uniform3fv(backP.u.r,cam.r);gl.uniform3fv(backP.u.u,cam.u);gl.uniform2f(backP.u.z,cam.wide/cam.z,1/cam.z);gl.bindVertexArray(loose.v);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
+ const l=[];if(!s.paused)drift(dt);
+ // By itself one swims on the spot, and the water goes by.
+ if(one&&!s.paused){const K=kinds[s.kind];flow+=(K.spout>=0&&!s.open?1:-1)*s.hard*1.5*dt}
+ for(const p of puffs_)if(p.b){const q=.011*Math.min(1.6,p.long)*(1-p.age*.6);for(const[x,y]of[[0,1],[-1,0],[1,0],[0,-1],[1,0],[-1,0]])put(l,[0,1,2].map(i=>p.at[i]+(cam.r[i]*x+cam.u[i]*y)*q),[.42,.50,.48],.5)}
+ if(s.tab==='sea'){common(landP,day);gl.uniform1f(landP.u.clear,s.cam<0?1.2:dist*1.05);gl.bindVertexArray(landM.v);gl.drawArrays(gl.TRIANGLES,0,landM.n);nest();if(nests){gl.bindVertexArray(nests.v);gl.drawArrays(gl.TRIANGLES,0,nests.n)}
+  for(let k=E.crumbs();k--;){const p=[0,1,2].map(i=>E.crumb(k,i)),q=.035;for(const v of[[q,0,0],[-q*.6,0,q],[-q*.6,0,-q],[q,0,0],[-q*.6,0,q],[0,q*1.4,0]])put(l,[p[0]+v[0],p[1]+v[1],p[2]+v[2]],[.32,.20,.09],.5)}}
+ for(const b of motes){const p=[0,1,2].map(i=>{const w=i===1?12:20,v=b[i]+(i===1?-now*.03:Math.sin(now*.2+b[3])*.3)+(i===0?flow:0);return((v-eye[i])%w+w*1.5)%w-w/2+eye[i]});if(p[1]>-.05)continue;const q=.006+.006*(b[3]%1);for(const[x,y]of[[1,0],[-.5,.9],[-.5,-.9]])put(l,[0,1,2].map(i=>p[i]+(cam.r[i]*x+cam.u[i]*y)*q),[.30,.34,.30],.5)}
+ if(l.length){common(landP,day);gl.bindVertexArray(loose.v);gl.bindBuffer(gl.ARRAY_BUFFER,loose.b);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(l).subarray(0,21000));gl.drawArrays(gl.TRIANGLES,0,Math.min(3000,l.length/7))}
+ halos=[];common(fishP,day);
+ if(s.tab==='sea'){let seen=0;for(const f of crowd){if(E.fish_of(f.n,4)===10)continue;const K=kinds[f.k],p=[1,2,3].map(i=>E.fish_of(f.n,i)),d=sub(p,cam.eye),z=dot(d,cam.f),r=K.all*1.1;if(z<-r||Math.hypot(...d)>34)continue;
+   const w=z/cam.z+r*1.2;if(Math.abs(dot(d,cam.r))>w*cam.wide||Math.abs(dot(d,cam.u))>w)continue;seen++;f.at=p;const m=E.fish_of(f.n,4);{const burst=E.fish_of(f.n,14),flash=(m===3||m===6?.6:0)+burst*5,pale=E.fish_of(f.n,8);
+    // The small and far ones take their new shape every third frame, and are only moved between.
+    if(K.all<.045*z&&m<7&&f.old&&f.old.age<2){f.old.age++;drawFish(f.k,0,f.own,flash,day,0,0,pale,f.old,sub(p,f.old.from))}
+    else{const at=drawFish(f.k,E.shape(f.n),f.own,flash,day,0,0,pale);if(K.all<.045*z){f.old??={pos:new Float32Array(K.pos.length)};f.old.pos.set(K.pos);f.old.at=at;f.old.from=p;f.old.age=0}else f.old=null}};if(K.spout>=0&&!s.paused)blow(E.jet(f.n,0),[1,2,3].map(i=>E.jet(f.n,i)),K.long,dt)}draw.seen=seen;for(const f of crowd){const b=E.fish_of(f.n,14);if(b>.02)halos.push({at:[1,2,3].map(i=>E.fish_of(f.n,i)),ink:kinds[f.k].ink.map(v=>v*b*.9),s:kinds[f.k].all*(1.2+2.2*(1-b)),veil:0})}for(let n=E.bits();n--;)drawFish(E.bit(n,0),E.half(n),0,0,day,0,0,.35)}
+ else{const step=s.paused?0:dt;shut+=((s.open?1:0)-shut)*Math.min(1,step*7);ball+=((s.puff?1:0)-ball)*Math.min(1,step*4);
+  const place=(k,off)=>{const K=kinds[k],by=1.35/(K.all/K.long)*(breed?.72:1),mid=K.all/K.long;const arms=Math.max(0,E.kind(k,0)/K.long-1);drawFish(k,E.alone(k,now,step*(breed?.25:1),breed?.3:s.hard,breed?0:s.curve,breed?0:shut,breed?0:ball),0,0,day,[to[0]+off[0]-by*centre(k),to[1]+off[1],to[2]+off[2]],by,one&&dying>=0?clamp(dying/5.5,0,1)*(K.spout>=0?.85:.42):0);if(dying<0&&kinds[k].spout>=0)blow(E.blows(),[one&&s.open?-1:1,-.12,0],by,step)};
+  if(one){if(dying>=0){dying=dying>14?0:dying+step}E.dying(dying);const K=kinds[s.kind],up=dying<1.5?0:(E.kind(s.kind,22)>.003?-1:1)*Math.min(.35,(dying-1.5)*.05);place(s.kind,[0,up,0])}else brood.forEach((y,i)=>{if(kinds[y.k]){const x=(i%2-.5)*1.35,u=(.5-Math.floor(i/2))*rowed();y.at=[to[0]+cam.r[0]*x,to[1]+u,to[2]+cam.r[2]*x];place(y.k,[cam.r[0]*x,u,cam.r[2]*x])}})}
+ // Lamps light what is near them, from the next frame on, and shine.
+ lights.length=0;halos.sort((a,b)=>Math.hypot(...sub(a.at,cam.eye))-Math.hypot(...sub(b.at,cam.eye)));for(const h of halos.filter(h=>!h.s).slice(0,4))lights.push({at:h.at,ink:h.ink.map(v=>v*1.5*lerp(1,.35,day)),r:h.r*22});
+ for(const p of puffs_)if(!p.b)halos.push({at:p.at,ink:[.045,.085,.080].map(v=>v*(1-p.age)*lerp(.35,1,day)),s:p.long*(.05+.16*p.age)});
+ if(s.tab==='sea')for(let n=E.bloods();n--;){const m=E.blood(n,3),a=E.blood(n,4),v=Math.min(1,a*14)*(1-a);halos.push({at:[0,1,2].map(i=>E.blood(n,i)),ink:[.46,.022,.018].map(c=>c*v*Math.min(1,.4+m)*lerp(.25,1,day)),s:(.10+.55*Math.sqrt(a))*(.45+.75*m),veil:.62*v*Math.min(1,.35+m)})}
+ if(s.tab==='sea'){for(let n=E.puffs();n--;){const[x,y,z,what,r,t]=[0,1,2,3,4,5].map(i=>E.puff(n,i)),v=Math.min(1,t*12)*(1-t)*(what===2?1:.8),q=PUFFS[what];if(what===1||what===5)for(let i=0;i<3;i++)halos.push({at:[x+Math.sin(i*2.4+n)*r*.6,y+t*.2*i,z+Math.cos(i*2.4+n)*r*.6],ink:q.ink.map(c=>c*v*lerp(.35,1,day)),s:.35*r,veil:0});else halos.push({at:[x,y,z],ink:q.ink.map(c=>c*v*lerp(.25,1,day)*Math.exp(y*.06)),s:r*1.5,veil:q.veil*v})}
+  for(const f of crowd)if(E.fish_of(f.n,13)===12&&f.at){const K=kinds[f.k],h=E.fish_of(f.n,12);halos.push({at:f.at,ink:[.10,.13,.13].map(v=>v*h*lerp(.5,1,day)),s:K.all*.62,veil:.10*h})}}
+ if(halos.length){gl.useProgram(glowP.p);gl.uniformMatrix4fv(glowP.u.m,false,cam.m);gl.uniform3fv(glowP.u.r,cam.r);gl.uniform3fv(glowP.u.u,cam.u);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);for(const h of halos.slice(0,200)){const r=Math.hypot(...sub(h.at,cam.eye)),k=Math.exp(-r*.05)*(h.s?1:lerp(.55,.20,day));gl.uniform3fv(glowP.u.at,h.at);gl.uniform1f(glowP.u.s,h.s||h.r*7);gl.uniform3fv(glowP.u.ink,h.ink.map(v=>v*k));gl.uniform1f(glowP.u.veil,h.veil||0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}gl.depthMask(true);gl.disable(gl.BLEND)}
+};
+const mids={};const centre=k=>mids[k]??=(()=>{const p=mem(E.alone(k,0,0,.3,0,0,0),kinds[k].many*3,Float32Array);let a=9,b=-9;for(let i=0;i<p.length;i+=3){a=Math.min(a,p[i]);b=Math.max(b,p[i])}return(a+b)/2})();
+/* the one that matters most now: whoever holds, strikes or stalks; and it is kept for a while */
+let kept=0;const chase=()=>{if(!s.chase||now<kept)return;let best=-1,much=0;for(const f of crowd){const m=E.fish_of(f.n,4),st=E.fish_of(f.n,10),o=E.fish_of(f.n,5);let v=m===7?9:m===8?7:m===11?6:m===2?(st===1?5:st===0?3:2):0;if(v&&f.n===crowd[s.cam]?.n)v+=1.5;v*=.8+Math.min(.5,kinds[f.k].long*.2);if(v>much){much=v;best=m===7&&o>=0?o:f.n}}
+ if(best>=0&&best!==s.cam){s.cam=best;kept=now+(much>6?5:2.5)}else if(best>=0)kept=now+.7};
+const step=dt=>{now+=dt;chase();if(s.runs){s.hour=(s.hour+dt*.12)%24;hours()}if(s.tab==='sea'){if(cam)E.looks(...cam.eye);E.live(dt,s.hour)}};
+
+/* words */
+const up1=t=>t[0].toUpperCase()+t.slice(1),low=n=>n[0].toLowerCase()+n.slice(1),num=(v,d=1)=>v>=100?Math.round(v).toLocaleString('en'):v>=10?v.toFixed(0):v.toFixed(d);
+const len=v=>v<1?Math.round(v*100)+' cm':num(v)+' m',kg=v=>v<1?Math.max(1,Math.round(v*1000))+' g':num(v)+' kg';
+const metres=d=>Math.max(0,Math.round(d*E.depths()/(d*E.depths()<100?5:10))*(d*E.depths()<100?5:10))+' m',zone=d=>{const m=d*E.depths();return m<200?'sunlit':m<650?'twilight':'almost no light'};
+/* what each habit is called when one is at it, and when one is told of it */
+const ACTS=['basks on its side in the sun','goes up for air','goes down into the deep','hangs upright','stands still in the water','roots in the ground','looks out of its hole','lies under the sand','guards its home','loops over backwards, sifting','spreads itself before a rival','bites at what grows on the rock','sleeps in a cocoon of slime','props itself up on its fins','comes to look at you','circles a rock with its own','begs at the top','','darts about','lets itself be cleaned',...Array(12).fill(''),'drives a hunter off',...Array(4).fill(''),'cleans a wound','stands on the ground like weed',''];
+const TOLD=['basks on its side at the top','comes up for air','dives far down and comes back','hangs upright in the water','stands still for a while','roots in the ground for food','lives in a hole in the rock','buries itself in the sand','guards an anemone','loops over backwards while it sifts','spreads its fins at rivals','bites at what grows on rocks','sleeps in a cocoon of slime','props itself up on its fins','comes to look at you','circles a rock by day','begs at the surface','keeps opening and shutting its mouth','darts about','visits rocks to be cleaned','slashes with its sword','corners prey with its fans and blows water at it','strikes straight up, out of the water','sneaks up, showing little but its head','bends like a spring before it strikes','would rather have squid than anything','takes prey that is too large for it, and is slow after','goes mad at the smell of blood','leaves a cloud of ink','is poisonous: whoever bites it lets go','keeps the shape of one large fish with its shoal','has poison in its ink','drives hunters off the small, who hide under it','blinds a hunter with a flash','leaves its tail behind when it is caught','shuts shoals in with bubbles','numbs whoever comes near','cleans the wounds of others','stands on the ground like weed, and snaps','drives prey to its own kind'];
+const habits=k=>{const h=TOLD.map((t,i)=>[t,E.habit(k,i)]).filter(h=>h[1]).sort((a,b)=>b[1]-a[1]).slice(0,5).map(h=>h[0]);return h.length?' Habits: '+h.join('; ')+'.':''};
+const SHAPES=['Spread out, loosely','Stream along together','Go round in a ring','Drawn into a tight ball','Keep the shape of one large fish'];
+const an=t=>(/^[aeiou]/.test(t)?'an ':'a ')+t;
+const doing=n=>{const m=E.fish_of(n,4),st=E.fish_of(n,10),w=E.fish_of(n,5),whom=w>=0&&crowd[w]?an(low(names[crowd[w].k])):'you';return m===0?null:m===1?'drowsy':m===2?(st===1?'strikes at ':st===2?'gets its breath back, after ':st===3?'circles, after ':'stalks ')+whom:m===3?'flees from '+whom:m===4?'comes to feed':m===5?'lies in wait':m===6?'knocked senseless':m===7?'caught by '+whom:m===8?'dying':m===9?'dead, and food for whoever finds it':m===11?'fights '+whom+' over food':'eaten; another will come'};
+const hurt=n=>{const h=E.fish_of(n,9),m=E.fish_of(n,4);return m>7&&m!==11||h<.08?'':h<.3?', wounded':h<.6?', badly wounded':', close to death'};
+const tell=()=>{if(s.tab!=='sea')return;deeps();const by=new Map;for(const f of crowd){if(!by.has(f.k))by.set(f.k,[]);by.get(f.k).push(f)}
+ $('who').innerHTML=[...by].map(([k,all])=>{const f=all.find(f=>crowd[s.cam]===f)||all.find(f=>[7,8,11,2,6].includes(E.fish_of(f.n,4)))||all.find(f=>E.fish_of(f.n,4)===3)||all.find(f=>E.fish_of(f.n,13)>=0)||all[0],m=E.fish_of(f.n,4),left=all.filter(f=>E.fish_of(f.n,4)!==10).length;let t=doing(f.n);
+ const act=m===0||m===1?ACTS[E.fish_of(f.n,13)]:'';if(act)t=act;return`<button class="one ${[2,3,6,7,8,11].includes(m)?'hot':''}" data-n="${f.n}" aria-pressed="${!!crowd[s.cam]&&crowd[s.cam].k===k}"><b>${names[k]}${all.length>1?' × '+left:''}<i>${metres(-E.fish_of(f.n,2))}</i></b><span>${t?up1((all.length>1&&m!==1&&m!==4?'one ':'')+t)+hurt(f.n):all.length>1?SHAPES[E.fish_of(f.n,11)]:'Goes about'+hurt(f.n)}</span></button>`}).join('')};
+const press=(b,on)=>$(b).setAttribute('aria-pressed',on);
+const onPull=v=>Math.exp(v*Math.log(100)),ofPull=p=>Math.log(p)/Math.log(100),WORLDS=[['Moon',1.62],['Mars',3.71],['Earth',9.81],['four times Earth',39.2]];
+const hours=()=>{const h=Math.floor(s.hour)%24,m=Math.floor(s.hour%1*60);$('o-hour').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');$('hour').value=s.hour};
+const deeps=()=>{const d=s.cam<0||!cam?s.deep:-camAt[1];$('o-deep').textContent=metres(d)+', '+zone(d);if(!$('deep').matches(':active'))$('deep').value=d};
+const list=sel=>{const o=(k)=>`<option value="${k}">${names[k]}</option>`,r=(a,b)=>[...Array(b-a).keys()].map(k=>o(k+a)).join('');const G=(t,l)=>`<optgroup label="${t}">${l.map(o).join('')}</optgroup>`,all=[...Array(MADE).keys()],of=n=>all.filter(k=>E.pool(k)===n),big=(a,b)=>of(4).filter(k=>kinds[k].long>=a&&kinds[k].long<b);return POOLS.map((t,n)=>t?G(t,of(n)):'').join('')+G('Hybrids, small',big(0,.4))+G('Hybrids, medium',big(.4,1.5))+G('Hybrids, large',big(1.5,99))+(kinds.length>MADE?`<optgroup label="Your young">${r(MADE,kinds.length)}</optgroup>`:'')};
+const deg=v=>Math.round(v)+' °C';
+const home=k=>{const z=ZONES.slice(0,5).map((z,i)=>E.lives_in(k,i)>.35?z.name.toLowerCase():0).filter(Boolean),t=z.length>4?'every climate':z.length>1?z.slice(0,-1).join(', ')+' and '+z.at(-1)+' seas':z.length?z[0]+' seas only':'no climate as it is';return` At home ${PLACES[E.kind(k,33)]}, in water of ${Math.round(E.kind(k,31))} to ${Math.round(E.kind(k,32))} °C: ${t}.`};
+const newtons=v=>(v<10?v.toFixed(1):v<1000?Math.round(v/5)*5:(Math.round(v/100)*100).toLocaleString('en'))+' N';
+const lives=k=>{const[a,b,c,d]=[24,25,26,27].map(p=>Math.round(E.kind(k,p)/5)*5),by=(a,b)=>a<5?`down to ${b} m`:`${a} to ${b} m down`;return a===c&&b===d?`Lives ${by(a,b)}.`:`By day ${by(a,b)}, by night ${by(c,d)}.`};
+const facts=k=>{const K=kinds[k];return`${up1(len(K.all))} from tip to tip, ${kg(K.mass)}. Swims at ${num(K.day)} m/s, ${num(K.burst)} in a burst${K.leaps>.15?', enough to leap '+len(K.leaps):''}. Bites with ${newtons(E.kind(k,29))}${E.kind(k,30)>1?', holds with '+newtons(E.kind(k,30)):''}. Awake ${HOURS[K.hours]}. ${lives(k)}${home(k)}${K.lit?' It makes its own light.':''}${habits(k)}`};
+const keep=()=>{const{paused,...k}=s;try{localStorage.setItem('beast-sea',JSON.stringify(k))}catch{}};
+const show=()=>{E.pull(s.pull);for(const K of ['sea','one','breed']){$(K).hidden=s.tab!==K;press('t-'+K,s.tab===K)}
+ document.querySelectorAll('[data-zone]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.zone===s.zone));{const Z=ZONES[s.zone];$('zone-said').textContent=Z.says+(s.zone<5?' '+deg(E.warmth(0))+' at the top, '+deg(E.warmth(-20))+' at 300 m.':'')}
+ document.querySelectorAll('[data-pool]').forEach(b=>b.setAttribute('aria-pressed',!s.duel&&!!(s.pools>>b.dataset.pool&1)));$('pool-said').textContent=s.duel?'Only these two are in the water. Pick a pool to fill it again.':crowd.length+' in the water. Each pool can be let in or left out.';$('all').disabled=s.cam<0&&!s.duel&&!s.chase;press('all',s.cam<0&&!s.chase);press('chase',!!s.chase);press('die',dying>=0);$('die').textContent=dying<0?'Let it die':'Bring it back';
+ for(const[i,v]of[['kind',s.kind],['pa',s.a],['pb',s.b],['ha',s.ha],['hb',s.hb]]){$(i).innerHTML=list();$(i).value=v}
+ $('about').textContent=s.kind<MADE?ABOUT[s.kind]:'Bred by you.';$('made').textContent=facts(s.kind)+(KIN[s.kind]!==undefined?' Relative or lookalike of the '+low(NAMES[KIN[s.kind]])+'.':'')+(FROM[s.kind]?' Parts of: '+FROM[s.kind].map(k=>low(NAMES[k])).join(', ')+'.':'');
+ $('hard').value=s.hard;$('o-hard').textContent=s.hard<.02?'hovers':Math.round(s.hard*100)+'% of its best';$('curve').value=s.curve;$('o-curve').textContent=Math.abs(s.curve)<.05?'straight on':s.curve>0?'to its right':'to its left';
+ const arms=E.kind(s.kind,20)>.3;$('open').textContent=arms?'Shoot its tentacles':'Open its mouth';press('open',s.open);press('puff',s.puff);$('puff').hidden=!puffs(s.kind);
+ $('much').value=s.much;$('o-much').textContent=s.much<.03?'not at all':s.much<.4?'a little':s.much<.75?'much':'wildly';
+ const w=WORLDS.find(w=>Math.abs(w[1]-s.pull)<.03*w[1]);$('pull').value=ofPull(s.pull);$('o-world').textContent=w?'as on '+w[0]:'';$('o-pull').textContent=num(s.pull)+' m/s²';if(w&&w[0][0]==='f')$('o-world').textContent=w[0];
+ $('l-deep').hidden=s.tab!=='sea';press('lamp',s.lamp);deeps();
+ press('runs',s.runs);press('pause',s.paused);hours();
+ $('lead').textContent=s.tab==='sea'?'Tap the water to feed them, tap a creature to poke it. Drag to look round.':s.tab==='one'?'Drag to look round it, scroll or pinch to come closer.':brood.length?'Tap a young one to see whose parts it has.':'Choose two parents and make four young.';
+ $('picked').hidden=chosen<0;if(chosen>=0){const y=brood[chosen];$('p-name').textContent=names[y.k];$('p-is').textContent=facts(y.k);$('shares').innerHTML=y.of.map(([n,t])=>`<dt>${up1(n)}</dt><dd>${t<=.02?names[y.a]:t>=.98?names[y.b]:'both, '+Math.round((1-t)*100)+'% '+low(names[y.a])}</dd>`).join('')}
+ tell();keep()};
+const puffs=k=>{const n=kinds[k].many*3,a=mem(E.alone(k,0,0,0,0,0,0),n,Float32Array).slice(),b=mem(E.alone(k,0,0,0,0,0,1),n,Float32Array);let d=0;for(let i=1;i<n;i+=3)d=Math.max(d,Math.abs(a[i]-b[i]));return d>.05};
+const A=['Vel','Mor','Gla','Thu','Sil','Ner','Ush','Kel','Bri','Ond','Lur','Pha','Dro','Wis','Ash','Cor'],B=['maw','fin','veil','spine','lamp','ray','drift','gill','tail','horn','skate','eel','wake','moth','crest','bell'];
+const make=async()=>{$('make').disabled=true;chosen=-1;brood=[];tags();for(let i=0;i<4;i++){$('said').textContent=`Painting ${i+1} of 4…`;await new Promise(r=>setTimeout(r,30));const n=Math.floor(Math.random()*4e9),k=E.young(s.a,s.b,s.much,n),of=[];for(let p=0;E.share(p)>=0;p++){let t='';for(let j=0,q;q=E.share_name(p,j);j++)t+=String.fromCharCode(q);of.push([t,E.share(p)])}
+  names[k]=A[n%16]+B[(n>>>5)%16];while(names.indexOf(names[k])<k)names[k]+=' II';paint(k,192);brood.push({k,a:s.a,b:s.b,of});show()}
+ $('said').textContent='Four young. Tap one in the water, or its name.';$('make').disabled=false;tags();show()};
+const tags=()=>{$('tags').innerHTML=s.tab==='breed'?brood.map((y,i)=>`<button data-i="${i}" aria-pressed="${i===chosen}">${names[y.k]}</button>`).join(''):''};
+$('tags').onclick=e=>{const i=e.target.dataset.i;if(i===undefined)return;chosen=+i;tags();show()};
+for(const t of['sea','one','breed'])$('t-'+t).onclick=()=>{s.tab=t;s.far=1;if(t!=='sea'){camAt=[0,-5,0];dist=2;s.tilt=.08;s.turn=1.35}puffs_=[];tags();show()};
+document.querySelectorAll('[data-pool]').forEach(b=>b.onclick=()=>{const bit=1<<b.dataset.pool;s.pools=s.duel?bit:s.pools^bit||bit;fill();show()});
+$('zones').innerHTML=ZONES.map((z,i)=>`<button data-zone="${i}">${z.name}</button>`).join('');document.querySelectorAll('[data-zone]').forEach(b=>b.onclick=()=>{s.zone=+b.dataset.zone;fill();show()});
+$('any').onclick=()=>{const any=n=>Math.floor(Math.random()*n);s.a=any(MADE);do s.b=any(MADE);while(E.pool(s.b)===E.pool(s.a));make()};$('ha').onchange=e=>{s.ha=+e.target.value;show()};$('hb').onchange=e=>{s.hb=+e.target.value;show()};$('hunt').onclick=duel;
+$('chase').onclick=()=>{s.chase=!s.chase;if(!s.chase)s.cam=-1;s.far=1;show()};$('die').onclick=()=>{dying=dying<0?0:-1;show()};
+$('all').onclick=()=>{s.chase=false;s.cam=-1;if(s.duel)fill();s.far=1;show()};
+$('who').onpointerdown=e=>{const b=e.target.closest('[data-n]');if(!b)return;$('who').pick=b.dataset.n};
+$('who').onclick=e=>{const b=e.target.closest('[data-n]'),n=b?.dataset.n??$('who').pick;if(n===undefined)return;s.chase=false;s.cam=+n;s.far=1;show()};
+$('kind').onchange=e=>{dying=-1;s.kind=+e.target.value;s.puff=s.open=false;show()};$('pa').onchange=e=>{s.a=+e.target.value;show()};$('pb').onchange=e=>{s.b=+e.target.value;show()};
+$('hard').oninput=e=>{s.hard=+e.target.value;show()};$('curve').oninput=e=>{s.curve=+e.target.value;show()};$('much').oninput=e=>{s.much=+e.target.value;show()};
+$('open').onclick=()=>{s.open=!s.open;show()};$('puff').onclick=()=>{s.puff=!s.puff;show()};$('make').onclick=make;
+$('free').onclick=()=>{const k=brood[chosen].k;freed.push(k);const n=E.release(k);gather();s.tab='sea';s.cam=n;s.far=1;tags();show()};$('to-a').onclick=()=>{s.a=brood[chosen].k;show()};$('to-b').onclick=()=>{s.b=brood[chosen].k;show()};
+$('hour').oninput=e=>{s.hour=+e.target.value%24;s.runs=false;show()};$('deep').oninput=e=>{s.deep=+e.target.value;near=null;if(s.cam>=0||s.chase){s.cam=-1;s.chase=false;s.far=1}show()};$('lamp').onclick=()=>{s.lamp=!s.lamp;show()};$('runs').onclick=()=>{s.runs=!s.runs;show()};$('pause').onclick=()=>{s.paused=!s.paused;show()};
+$('pull').oninput=e=>{const p=onPull(+e.target.value),w=WORLDS.find(w=>Math.abs(w[1]-p)<.04*w[1]);s.pull=w?w[1]:p;show()};
+const down=new Map;let gap=0,moved=0;
+c.onpointerdown=e=>{if(!down.size)moved=0;else moved=99;down.set(e.pointerId,[e.clientX,e.clientY]);try{c.setPointerCapture(e.pointerId)}catch{}};
+c.onpointermove=e=>{const w=down.get(e.pointerId);if(!w)return;const dx=e.clientX-w[0],dy=e.clientY-w[1];moved+=Math.abs(dx)+Math.abs(dy);down.set(e.pointerId,[e.clientX,e.clientY]);
+ if(down.size===1){s.turn+=dx*.007;s.tilt=clamp(s.tilt+dy*.005,-1.2,1.3)}else{const[a,b]=[...down.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap)s.far=clamp(s.far*gap/d,.3,3);gap=d}};
+c.onpointerup=e=>{if(moved<7&&s.tab==='breed'&&cam){const r=c.getBoundingClientRect(),i=(e.clientX-r.left>r.width/2?1:0)+(e.clientY-r.top>r.height/2?2:0);if(brood[i]){chosen=i;tags();show()}}
+ if(moved<7&&s.tab==='sea'&&cam){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2,d=unit([0,1,2].map(k=>cam.f[k]+cam.r[k]*x*cam.wide/cam.z+cam.u[k]*y/cam.z));let hit=null;
+  for(const f of crowd){if(!f.at||E.fish_of(f.n,4)>6)continue;const w=sub(f.at,cam.eye),t=dot(w,d),off=Math.hypot(...sub(w,d.map(v=>v*t)));if(t>0&&off<.22*kinds[f.k].long+.02*t&&(!hit||t<hit.t))hit={f,t}}
+  if(hit)E.poke(hit.f.n,...d);else{const t=Math.min(5,Math.max(1.2,dist*.8)),p=cam.eye.map((v,k)=>v+d[k]*t);p[1]=Math.min(p[1],-.2);E.feed(...p)}}down.delete(e.pointerId);gap=0;keep()};
+c.onpointercancel=e=>{down.delete(e.pointerId);gap=0};
+c.addEventListener('wheel',e=>{e.preventDefault();s.far=clamp(s.far*Math.exp(e.deltaY*.0011),.3,3)},{passive:false});
+c.onkeydown=e=>{const k={ArrowLeft:['turn',-.12],ArrowRight:['turn',.12],ArrowUp:['tilt',.08],ArrowDown:['tilt',-.08],'+':['far',-.1],'=':['far',-.1],'-':['far',.1]}[e.key];if(!k)return;e.preventDefault();s[k[0]]+=k[1];s.tilt=clamp(s.tilt,-1.2,1.3);s.far=clamp(s.far,.3,3)};
+const loop=t=>{const dt=Math.min(.05,(t-last)/1000||0);last=t;if(!s.paused)step(dt);draw(dt);name();if(t-told>400){told=t;if(!$('who').matches(':active'))tell()}requestAnimationFrame(loop)};
+$('wait').hidden=true;fill();show();requestAnimationFrame(loop);
+window.sea={s,E,step,draw:d=>{draw(d);name()},show,make,duel,crowd:()=>crowd,kinds,names,get brood(){return brood},follow(k){s.cam=crowd.findIndex(f=>f.k===k);s.far=1;show()}};
+};
+go().catch(e=>{$('wait').hidden=false;$('wait').textContent='The sea could not be loaded: '+e.message});
+};
+let old={};try{old=JSON.parse(localStorage.getItem('beast-sea'))||{}}catch{}
+start(old);
+}
+</script>
+</body>
+</html>
