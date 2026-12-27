@@ -4897,8 +4897,8 @@ impl Site<'_> {
     /// in its heart.
     fn outcrop(&self) -> f32 {
         let at = (self.center + self.offset.as_dvec3()) / 26.0;
-        let near = crate::noise::gradient(at, 0x0c7a).value as f32;
-        let ragged = crate::noise::gradient(at * 3.7, 0x0c7b).value as f32;
+        let near = crate::noise::value(at, 0x0c7a) as f32;
+        let ragged = crate::noise::value(at * 3.7, 0x0c7b) as f32;
         let x = ((near + 0.22 * ragged - 0.10) / 0.34).clamp(0.0, 1.0);
         x * x * (3.0 - 2.0 * x)
     }

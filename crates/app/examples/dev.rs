@@ -1546,6 +1546,9 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 save(&format!("{out}/{of}-{number}.png"), size, &pixels);
                 println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
                 println!("  {}", world.warmth_note(eye.pos));
+                if std::env::var("TC_TIMES").is_ok() {
+                    times(&gpu, &mut world, &eye);
+                }
                 if std::env::var("TC_SOUND").is_ok() {
                     hear(&mut world, &eye, &format!("{out}/{of}-{number}.wav"));
                 }
@@ -1644,11 +1647,62 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         save(&format!("{out}/{of}-{number}.png"), size, &pixels);
         println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
         println!("  {}", world.warmth_note(eye.pos));
+        if std::env::var("TC_TIMES").is_ok() {
+            times(&gpu, &mut world, &eye);
+        }
         // What is heard there, and a file of it.
         if std::env::var("TC_SOUND").is_ok() {
             hear(&mut world, &eye, &format!("{out}/{of}-{number}.wav"));
         }
     }
+}
+
+/// What each picture asks of the processor there, once all is loaded: this is
+/// what may not grow, since every picture waits for it.
+fn times(gpu: &tc_render::Gpu, world: &mut planet::PlanetWorld, eye: &camera::Camera) {
+    fn time(what: &str, mut of: impl FnMut()) {
+        let mut each: Vec<f64> = (0..200)
+            .map(|_| {
+                let began = std::time::Instant::now();
+                of();
+                began.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        each.sort_by(f64::total_cmp);
+        println!(
+            "    {what:<28} {:>7.3} ms, 99th {:>7.3}, worst {:>7.3}",
+            each[100], each[197], each[199]
+        );
+    }
+    let pos = eye.pos;
+    let right = eye.heading.cross(pos.0.normalize());
+    let mut now = world.time;
+    let mut clock = world.clock();
+    time("bringing the world on", || {
+        now += 1.0 / 60.0;
+        clock += 1.0 / 60.0;
+        world.set_clock(clock);
+        world.time = now;
+        world.update(gpu, pos, now);
+    });
+    time("what the shaders are told", || {
+        std::hint::black_box(world.conditions(pos));
+    });
+    time("which ground is drawn", || {
+        std::hint::black_box(world.draw_list());
+    });
+    time("where one stands", || {
+        std::hint::black_box(world.place(pos));
+    });
+    time("how warm it is", || {
+        std::hint::black_box(world.warmth(pos));
+    });
+    let mut ears = planet::ears::Ears::default();
+    time("what is heard", || {
+        now += 1.0 / 60.0;
+        world.time = now;
+        std::hint::black_box(ears.listen(world, pos, right));
+    });
 }
 
 /// Listens for twelve seconds: what there is in words, and as a sound file.

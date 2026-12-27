@@ -31,7 +31,6 @@
 
 use crate::cube::unit as cube_unit;
 use crate::field::Field;
-use crate::noise::gradient;
 use crate::seed::{Subsystem, derive, mix};
 use glam::DVec3;
 use std::f64::consts::PI;
@@ -311,9 +310,9 @@ impl Plates {
     fn nearest(&self, p: DVec3) -> (usize, usize, f64) {
         let warp = |scale: f64, salt: u64| {
             DVec3::new(
-                gradient(p * scale, self.seed ^ salt).value,
-                gradient(p * scale + 31.7, self.seed ^ salt).value,
-                gradient(p * scale + 71.3, self.seed ^ salt).value,
+                crate::noise::value(p * scale, self.seed ^ salt),
+                crate::noise::value(p * scale + 31.7, self.seed ^ salt),
+                crate::noise::value(p * scale + 71.3, self.seed ^ salt),
             )
         };
         let q = cube_unit(p + warp(2.2, 1) * 0.16 + warp(9.0, 2) * 0.035);
@@ -335,9 +334,9 @@ impl Plates {
     fn pieces(&self, p: DVec3) -> (&Terrane, &Terrane, f64) {
         let warp = |scale: f64, salt: u64| {
             DVec3::new(
-                gradient(p * scale, self.seed ^ salt).value,
-                gradient(p * scale + 31.7, self.seed ^ salt).value,
-                gradient(p * scale + 71.3, self.seed ^ salt).value,
+                crate::noise::value(p * scale, self.seed ^ salt),
+                crate::noise::value(p * scale + 31.7, self.seed ^ salt),
+                crate::noise::value(p * scale + 71.3, self.seed ^ salt),
             )
         };
         let q = cube_unit(p + warp(3.5, 31) * 0.10 + warp(12.0, 32) * 0.03);
@@ -361,9 +360,9 @@ impl Plates {
     /// The crust noise: high where the crust is continent. It leans with the
     /// plate, so that some plates are mostly ocean and some mostly land.
     fn crust(&self, p: DVec3, lean: f64) -> f64 {
-        let broad = gradient(p * 1.6, self.seed ^ 11).value;
-        let detail = gradient(p * 4.5, self.seed ^ 12).value * 0.45
-            + gradient(p * 11.0, self.seed ^ 13).value * 0.18;
+        let broad = crate::noise::value(p * 1.6, self.seed ^ 11);
+        let detail = crate::noise::value(p * 4.5, self.seed ^ 12) * 0.45
+            + crate::noise::value(p * 11.0, self.seed ^ 13) * 0.18;
         broad + detail + 0.35 * lean
     }
 
@@ -487,7 +486,7 @@ impl Plates {
                 } else {
                     // A chain of volcanic islands: the arc stands high in
                     // some stretches and stays under water between them.
-                    let stretch = smooth(-0.5, 0.4, gradient(p * 40.0, self.seed ^ 21).value);
+                    let stretch = smooth(-0.5, 0.4, crate::noise::value(p * 40.0, self.seed ^ 21));
                     height +=
                         4600.0 * pace.min(1.1) * bump(km, 200.0, 110.0) * (0.45 + 0.55 * stretch);
                     belt = 0.5 * bump(km, 200.0, 110.0);
@@ -537,7 +536,7 @@ impl Plates {
             let stands = level(own) * share + level(next) * (1.0 - share);
             // A seam is as young as the younger of the two it joins.
             let youth = 1.0 - own.age.min(next.age);
-            let stretch = smooth(-0.6, 0.5, gradient(p * 28.0, self.seed ^ 33).value);
+            let stretch = smooth(-0.6, 0.5, crate::noise::value(p * 28.0, self.seed ^ 33));
             let stump = libm::pow(youth, 1.5) * bump(seam, 0.0, 130.0) * (0.3 + 0.7 * stretch);
             height += inland * (stands + STUMP * stump);
             belt = belt.max(inland * 0.3 * stump);

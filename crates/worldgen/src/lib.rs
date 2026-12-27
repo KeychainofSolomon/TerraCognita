@@ -21,6 +21,7 @@ pub mod crags;
 pub mod cube;
 pub mod delve;
 pub mod descent;
+pub mod dice;
 pub mod drainage;
 pub mod erosion;
 pub mod fairy;

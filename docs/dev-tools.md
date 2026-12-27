@@ -180,3 +180,12 @@ cargo run --release -p terracognita --example dev -- waters --of cave-lime-grown
 ```
 
 **Laws monitor** (panel, or `TC_LAWS=1`). Things down the side, laws along the top. Green was measured a moment ago with the law changed; grey is excepted, with the reason under the mouse; red is owed. `crates/worldgen/src/laws.rs`, `crates/app/src/laws_monitor.rs`.
+
+## Caves, countries, floods, frost, sound (27 December 2026)
+
+- Views for `dev waters --of`: `cave-any-<hall|lake|fall|ruin|ice|scoured|sour|slime|hot|shore|wood|drip|sky|bare>`, each with a digit for another one, and `~N` behind it for N times the water (`cave-any-lake~40`). `ice` is a creek in deep winter. Several with commas between share one start.
+- With them: `TC_CAVE=x,y,z` for which cave, `TC_WEATHER=rain|snow|storm|ash`, `TC_WIND=15` in metres a second, `TC_TIMES=1` for what a picture costs the processor there, `TC_SOUND=1` for a sound file of what is heard there and what it is made of.
+- `cargo run --release -p tc-worldgen --example countries -- 5`: which countries five caves have, how high floods stand; or `-- X Y Z` for one. `PLAN=1` draws ruins from above, `SKY=1` only caves with a fallen roof.
+- `cargo test --release -p tc-worldgen --lib to_listen_to -- --ignored` with `TC_OUT=folder`: twelve sound files (brook, surf, storm, steps ...).
+- In the game: Cave monitor, "Let that much run through the caves now" (`TC_FLOOD=40` at the start). `TC_CONGRUENCE` as it stands above.
+- Why each of the fast ways is fast, and what did not help: [research/making-it-fast.md](research/making-it-fast.md).

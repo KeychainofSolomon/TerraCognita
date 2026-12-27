@@ -450,11 +450,10 @@ impl Planet {
             // Beds within a layer are not equally firm.
             let (firm, parting) = rock::bed(height + beds.fold);
             // And no bed is even along itself.
-            let own = crate::noise::gradient(
+            let own = crate::noise::value(
                 DVec3::from_array(at) / DVec3::new(9.0, 9.0, 3.5),
                 derive(self.seed, Subsystem::Rock, 77),
-            )
-            .value;
+            );
             let beds_here = matches!(layer.kind, Kind::Sandstone | Kind::Limestone);
             let hard = if beds_here && parting {
                 0.2
@@ -757,14 +756,26 @@ impl Planet {
         let mut makings: HashMap<(usize, usize), [f32; 13]> = HashMap::new();
         for z in 0..nz - 1 {
             for y in 0..ny - 1 {
+                // Most cells lie all in rock or all in air. That is told from
+                // the four corners of each side, and one side is the next
+                // cell's other.
+                let row = block.index([0, y, z]);
+                let side = |x: usize| -> u8 {
+                    let i = row + x;
+                    u8::from(block.left[i] > 0.5)
+                        + u8::from(block.left[i + nx] > 0.5)
+                        + u8::from(block.left[i + nx * ny] > 0.5)
+                        + u8::from(block.left[i + nx * ny + nx] > 0.5)
+                };
+                let mut next = side(0);
                 for x in 0..nx - 1 {
+                    let before = std::mem::replace(&mut next, side(x + 1));
+                    if matches!(before + next, 0 | 8) {
+                        continue;
+                    }
                     let v: [f64; 8] = std::array::from_fn(|k| {
                         full(x + (k & 1), y + (k >> 1 & 1), z + (k >> 2 & 1)) - 0.5
                     });
-                    let solid = v.iter().filter(|v| **v > 0.0).count();
-                    if solid == 0 || solid == 8 {
-                        continue;
-                    }
                     let (mut sum, mut n) = ([0.0; 3], 0.0);
                     for a in 0..8usize {
                         for axis in 0..3 {

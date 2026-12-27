@@ -12,7 +12,6 @@
 use crate::biome::Zone;
 use crate::cube::PatchId;
 use crate::flora::{Build, Feet, KINDS, OPEN_GROUND, Plant, Stand, VARIANTS, share};
-use crate::noise::gradient;
 use crate::patch::{PATCH_CELLS, SurfacePoint};
 use crate::rivers::Water;
 use crate::seed::{Subsystem, derive, mix};
@@ -86,7 +85,7 @@ pub(crate) fn strew(
         let swept = ((-p.blown - 0.3) / 0.5).clamp(0.0, 1.0);
         // They lie thick here and thin there.
         let spot = (center + Vec3::from(p.offset).as_dvec3()) / 31.0;
-        let heaps = (0.5 + 1.8 * gradient(spot, planet.seed ^ 91).value as f32).max(0.05);
+        let heaps = (0.5 + 1.8 * crate::noise::value(spot, planet.seed ^ 91) as f32).max(0.05);
         if roll() < (0.045 * swept * heaps * area).min(1.0) {
             let foot = place(k % n, k / n) + ways[0] * roll() + ways[1] * roll();
             plants.push(Plant {
@@ -181,7 +180,8 @@ pub(crate) fn fill(
         }
         let area = cell * cell;
         let spot = (center + place(p).as_dvec3()) / 23.0;
-        let heaps = (0.45 + 1.6 * gradient(spot, seed >> 63 ^ planet.seed).value as f32).max(0.0);
+        let heaps =
+            (0.45 + 1.6 * crate::noise::value(spot, seed >> 63 ^ planet.seed) as f32).max(0.0);
         // ---- Stones: how many to a square metre, and how high.
         let swift = ((fast - 0.8) / 2.6).clamp(0.0, 1.0);
         let (many, high) = if lip > 0.0 {
@@ -240,7 +240,7 @@ pub(crate) fn fill(
             continue;
         }
         let warmth = p.climate[0] - p.height.max(0.0) * planet.pull().cools() as f32;
-        let beds = gradient(spot * 1.7, planet.seed ^ 77).value as f32;
+        let beds = crate::noise::value(spot * 1.7, planet.seed ^ 77) as f32;
         for (row, kind) in KINDS.iter().enumerate() {
             if kind.on != Stand::Marsh || !matches!(kind.build, Build::Tuft | Build::Pad) {
                 continue;

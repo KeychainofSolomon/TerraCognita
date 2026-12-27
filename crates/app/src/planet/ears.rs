@@ -11,7 +11,8 @@ use glam::{DVec3, Vec3};
 use tc_coords::WorldPos;
 use tc_render::Asked;
 use tc_worldgen::biome;
-use tc_worldgen::sound::{self, Clap, Heard, Water};
+use tc_worldgen::dice::random3;
+use tc_worldgen::sound::{self, Clap, Heard, Step, Tread, Water};
 
 /// How far off is listened, in metres, and to how many sides.
 const RINGS: [f64; 6] = [3.0, 10.0, 28.0, 75.0, 190.0, 480.0];
@@ -48,6 +49,9 @@ pub struct Ears {
     since: usize,
     heard: Heard,
     before: f64,
+    /// Where the last foot came down, when, and whether it was the left one.
+    trod: (DVec3, f64),
+    left: bool,
 }
 
 impl Default for Ears {
@@ -58,6 +62,8 @@ impl Default for Ears {
             since: 0,
             heard: Heard::default(),
             before: 0.0,
+            trod: (DVec3::ZERO, 0.0),
+            left: false,
         }
     }
 }
@@ -95,6 +101,36 @@ impl Ears {
         };
         self.before = world.time;
         (self.heard, claps)
+    }
+
+    /// The foot that comes down now, if one does, of someone who walks there.
+    pub fn step(&mut self, world: &PlanetWorld, eye: WorldPos) -> Option<Step> {
+        let (from, when) = self.trod;
+        let went = eye.0.distance(from);
+        // (One was carried there, or stood long.)
+        if went > 8.0 {
+            self.trod = (eye.0, world.time);
+            return None;
+        }
+        let took = (world.time - when).max(0.05);
+        // The faster, the longer one's strides.
+        let stride = (0.45 + 0.24 * went / took).clamp(0.62, 2.4);
+        if went < stride {
+            return None;
+        }
+        self.trod = (eye.0, world.time);
+        self.left = !self.left;
+        let place = world.place(eye);
+        // In the air, or swimming, nobody treads on anything.
+        if place.height > place.floor.max(0.0) + 0.25 || place.depth > 1.3 {
+            return None;
+        }
+        let heavy = world.pull_at(eye) / tc_worldgen::gravity::EARTH;
+        Some(Step {
+            on: tread(world, eye, place.depth, self.heard.snow),
+            force: heavy * (0.6 + 0.28 * went / took).clamp(0.5, 2.2),
+            side: if self.left { -0.2 } else { 0.2 },
+        })
     }
 
     /// Asks the next of the places around.
@@ -179,7 +215,7 @@ impl Ears {
             let much = match world.asked {
                 Asked::Rain | Asked::Thunderstorm => 1.0,
                 Asked::AsItComes => {
-                    let storms = world.weather.storms(world.clock);
+                    let storms = world.storms();
                     let storms = storms
                         .iter()
                         .map(|s| (s.center, s.radius / planet.radius, s.strength));
@@ -238,7 +274,8 @@ impl Ears {
                 .filter(|s| s.known && (s.sea > 0.0) != at_sea)
                 .map(|s| (s.at.distance(ear.0), s))
                 .min_by(|a, b| a.0.total_cmp(&b.0));
-            let waves = world.wave_height();
+            // (Ice lets none through.)
+            let waves = world.wave_height() * (1.0 - world.sea_ice(up, -100.0));
             if let Some((far, s)) = shore {
                 h.surf = Water {
                     far: far.max(3.0),
@@ -340,12 +377,58 @@ impl Ears {
     }
 }
 
-/// The dice of the shaders, `random3` in planet.wgsl, number for number.
-fn random3(p: Vec3) -> Vec3 {
-    let fract = |v: Vec3| v - v.floor();
-    let mut q = fract(p * Vec3::new(0.1031, 0.1030, 0.0973));
-    q += Vec3::splat(q.dot(Vec3::new(q.y, q.x, q.z) + 33.33));
-    fract((Vec3::new(q.x, q.x, q.y) + Vec3::new(q.y, q.x, q.x)) * Vec3::new(q.z, q.y, q.x))
+/// What the ground is to a foot.
+fn tread(world: &PlanetWorld, eye: WorldPos, depth: f64, snow: f64) -> Tread {
+    if depth > 0.03 {
+        return Tread::Water;
+    }
+    let planet = &world.planet;
+    let up = eye.0.normalize();
+    if world.moon.is_some() {
+        return Tread::Sand;
+    }
+    if world.below {
+        return Tread::Earth;
+    }
+    if world.under_the_ground(eye) > 1.0 {
+        let Some(cave) = world.cliffs.cave(eye.0) else {
+            return Tread::Stone;
+        };
+        let p = cave.local(eye.0);
+        let here = cave.place(p, &cave.air(p));
+        return if here.ice > 0.4 {
+            Tread::Ice
+        } else if here.slime > 0.4 {
+            Tread::Slime
+        } else if here.lit > 0.2 && here.hewn < 0.5 {
+            Tread::Earth
+        } else {
+            Tread::Stone
+        };
+    }
+    let (ground, river, blown) = planet.ground_water_and_sand(up, 2.0);
+    let on_ice = ground.value < world.tide(up) || river.is_some_and(|w| w.deep > 0.05);
+    if on_ice {
+        return Tread::Ice;
+    }
+    if snow > 0.45 {
+        return Tread::Snow;
+    }
+    let steep = ground.slope.length() / planet.radius;
+    if world.cliffs.at(eye.0).is_some() || steep > 0.8 || blown < -0.4 {
+        return Tread::Stone;
+    }
+    if blown > 0.3 || ground.value - world.tide(up) < 2.5 {
+        return Tread::Sand;
+    }
+    let here = biome::climate(up.as_vec3(), ground.value as f32, planet.pull());
+    let grows =
+        tc_worldgen::erosion::Here::under(f64::from(here.rain), f64::from(here.warmth)).plants;
+    if grows > 0.35 {
+        Tread::Growth
+    } else {
+        Tread::Earth
+    }
 }
 
 fn ease(from: f64, to: f64, x: f64) -> f64 {
@@ -371,7 +454,7 @@ fn strikes(world: &PlanetWorld, ear: WorldPos, right: DVec3, before: f64) -> Vec
     }
     let planet = &world.planet;
     let reach = planet.pull().reach();
-    let storms = world.weather.storms(world.clock);
+    let storms = world.storms();
     let top = 12_000.0 * reach;
     let base = 1700.0 * reach + world.broad_ground(ear.0.normalize());
     let cools = planet.pull().cools();

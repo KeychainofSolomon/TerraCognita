@@ -413,7 +413,7 @@ impl Weather {
         // Gusts are some hundred metres across and pass with the wind.
         let place = up * (self.settings.radius / 400.0);
         let at = |every: f64, salt: u64| {
-            crate::noise::gradient(place + DVec3::splat(clock / every), seed ^ salt).value
+            crate::noise::value(place + DVec3::splat(clock / every), seed ^ salt)
         };
         let swell = 0.55 * at(47.0, 1) + 0.30 * at(11.0, 2) + 0.15 * at(3.0, 3);
         let swing = 0.6 * at(61.0, 4) + 0.4 * at(13.0, 5);

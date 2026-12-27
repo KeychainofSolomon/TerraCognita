@@ -144,6 +144,10 @@ pub struct PlanetWorld {
     /// it changes slowly, and going back through past eruptions costs.
     ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
     /// How the ground holds: where and when it was last asked, and the answer.
+    /// The storms of this moment. A picture asks for them a dozen times over,
+    /// and each has the way behind it to be looked at.
+    vent_kept: std::cell::RefCell<Option<(f64, DVec3, DVec3, tc_render::VentView)>>,
+    storms_kept: std::cell::RefCell<Option<(f64, std::sync::Arc<[weather::Storm]>)>>,
     steady_kept: std::cell::RefCell<Option<(DVec3, f64, Asked, String)>>,
     /// The past weather last worked out, and the moment it was for.
     #[allow(clippy::type_complexity)]
@@ -728,6 +732,8 @@ impl PlanetWorld {
             drifts: [DVec3::ZERO; 3],
             drifted: f64::NAN,
             ash_kept: std::cell::Cell::new(None),
+            vent_kept: std::cell::RefCell::new(None),
+            storms_kept: std::cell::RefCell::new(None),
             steady_kept: std::cell::RefCell::new(None),
             past_kept: std::cell::RefCell::new(None),
             cliffs: Default::default(),
@@ -1054,6 +1060,8 @@ impl PlanetWorld {
         self.waves = WaveField::new(seed, self.gravity);
         self.swimming.take();
         self.ash_kept.set(None);
+        *self.vent_kept.borrow_mut() = None;
+        *self.storms_kept.borrow_mut() = None;
         *self.steady_kept.borrow_mut() = None;
         self.past_kept.take();
         // The weather is this planet's: its seed, and what lies under it.
@@ -1095,7 +1103,7 @@ impl PlanetWorld {
             return;
         }
         let up = camera.0.normalize();
-        let storms = self.weather.storms(self.clock);
+        let storms = self.storms();
         let rough = self.rough(up);
         let (reach, lift) = (self.planet.pull().reach(), self.broad_ground(up));
         for (way, high) in self.drifts.iter_mut().zip(tc_render::CLOUD_SHEETS) {
@@ -1602,14 +1610,23 @@ impl PlanetWorld {
     }
 
     /// The wind along the ground at a place, in m/s.
+    fn storms(&self) -> std::sync::Arc<[weather::Storm]> {
+        if let Some((clock, storms)) = &*self.storms_kept.borrow()
+            && *clock == self.clock
+        {
+            return storms.clone();
+        }
+        let storms: std::sync::Arc<[weather::Storm]> = self.weather.storms(self.clock).into();
+        *self.storms_kept.borrow_mut() = Some((self.clock, storms.clone()));
+        storms
+    }
+
     fn breeze(&self, up: DVec3) -> DVec3 {
         // The wind of this ground at the height where it is felt, with its
         // gusts: slack in a wood, hard on a shore, never even.
         let rough = self.rough(up);
         let (swell, swing) = self.weather.gust(up, self.clock, rough);
-        let even = self
-            .weather
-            .wind_at(up, &self.weather.storms(self.clock), 10.0, rough);
+        let even = self.weather.wind_at(up, &self.storms(), 10.0, rough);
         let wind = (even * swing.cos() + up.cross(even) * swing.sin()) * swell;
         if let Some(fast) = self.blown {
             return even.try_normalize().unwrap_or(DVec3::Y.cross(up)) * fast;
@@ -1658,7 +1675,7 @@ impl PlanetWorld {
                 .normal(up, self.planet.height(up, 30.0))
                 .dot(up)
                 .clamp(0.0, 1.0);
-        let storms = self.weather.storms(self.clock);
+        let storms = self.storms();
         let reach = |s: &tc_worldgen::weather::Storm| s.radius / self.planet.radius;
         let raining = storm_rain(
             storms.iter().map(|s| (s.center, reach(s), s.strength)),
@@ -1689,6 +1706,23 @@ impl PlanetWorld {
     /// The nearest living volcano, as it is to be shown: where the floor of
     /// its crater is, and how much it smokes and glows.
     fn vent(&self, camera: WorldPos) -> tc_render::VentView {
+        // Which one it is and how it does is the same for a second of the
+        // world's time and some way about; where it lies from here is not.
+        if let Some((when, about, at, view)) = &*self.vent_kept.borrow()
+            && (self.clock - when).abs() < 1.0
+            && about.distance(camera.0) < 200.0
+        {
+            return tc_render::VentView {
+                at: (*at - camera.0).as_vec3(),
+                ..*view
+            };
+        }
+        let (at, view) = self.vent_afresh(camera);
+        *self.vent_kept.borrow_mut() = Some((self.clock, camera.0, at, view));
+        view
+    }
+
+    fn vent_afresh(&self, camera: WorldPos) -> (DVec3, tc_render::VentView) {
         let up = camera.0.normalize();
         let when = self.years();
         let Some((volcanoes, (which, away))) = self
@@ -1710,7 +1744,7 @@ impl PlanetWorld {
             (250.0 + 1800.0 * mood.smoke) as f32
         };
         // The wind at its foot and at the height its plume reaches.
-        let storms = self.weather.storms(self.clock);
+        let storms = self.storms();
         let rough = self.rough(m.at);
         let wind = self.weather.wind_at(m.at, &storms, 10.0, rough);
         // Where its vent opens: the pit or the mound in its crater.
@@ -1723,8 +1757,9 @@ impl PlanetWorld {
             // Below 0 tells the drawing that it is a mound.
             Within::Dome => -s.inner.wide,
         });
-        tc_render::VentView {
-            at: (at * (self.planet.radius + floor) - camera.0).as_vec3(),
+        let at = at * (self.planet.radius + floor);
+        let view = tc_render::VentView {
+            at: (at - camera.0).as_vec3(),
             wide: wide as f32,
             smoke: mood.smoke as f32,
             glow: mood.glow as f32,
@@ -1742,7 +1777,8 @@ impl PlanetWorld {
                 * m.erupting(when)
                     .map_or(900.0 * mood.smoke, |e| (when - e.when) * 31_557_600.0))
             .min(250_000.0) as f32,
-        }
+        };
+        (at, view)
     }
 
     /// How warm it is at a place, now: by the sun and the shade, the wind as
@@ -1810,8 +1846,7 @@ impl PlanetWorld {
             return 1.0;
         }
         let storm = self
-            .weather
-            .storms(self.clock)
+            .storms()
             .iter()
             .map(|s| {
                 s.strength * (1.0 - s.center.angle_between(up) * self.planet.radius / s.radius)
@@ -2219,7 +2254,7 @@ impl PlanetWorld {
     pub fn storm_watch(&self, gpu: &Gpu, pos: WorldPos) -> Option<Camera> {
         let up = pos.0.normalize();
         let map = self.renderer.weather_sheet(gpu);
-        let mut storms = self.weather.storms(self.clock);
+        let mut storms = self.storms().to_vec();
         storms.retain(|s| s.strength > 0.4);
         storms.sort_by(|a, b| {
             a.center
@@ -2280,8 +2315,12 @@ impl PlanetWorld {
     /// The storms of a moment, for drawing.
     fn storm_views(&self, clock: f64) -> Vec<tc_render::StormView> {
         let r = self.planet.radius;
-        self.weather
-            .storms(clock)
+        let storms = if clock == self.clock {
+            self.storms()
+        } else {
+            self.weather.storms(clock).into()
+        };
+        storms
             .iter()
             .take(tc_render::MAX_STORMS)
             .map(|s| tc_render::StormView {
@@ -2392,7 +2431,7 @@ impl PlanetWorld {
                 place.wet = lingers::soaked(&fell);
             }
             place.ash = f64::from(view.ash.1);
-            let storms = self.weather.storms(self.clock);
+            let storms = self.storms();
             place.wind = self
                 .weather
                 .wind_at(up, &storms, 10.0, self.rough(up))
@@ -2530,7 +2569,7 @@ impl PlanetWorld {
             );
         }
         let up = pos.0.normalize();
-        let storms = self.weather.storms(self.clock);
+        let storms = self.storms();
         let wind = self.weather.wind(up, &storms);
         let east = DVec3::Y.cross(up).normalize_or_zero();
         let north = up.cross(east);
@@ -2795,6 +2834,12 @@ impl PlanetWorld {
         tc_worldgen::frost::on_water(air, fast)
     }
 
+    /// How much of the sea is ice at a place, over a floor so high: as drawn.
+    pub fn sea_ice(&self, up: DVec3, height: f64) -> f64 {
+        let season = self.heavens.season_warmth(DVec3::Y, self.clock);
+        tc_worldgen::frost::on_sea(up, height, season)
+    }
+
     /// Which way is up at a position, and how high it is above the ground.
     ///
     /// This is the true ground, whatever detail happens to be on screen.
@@ -2901,9 +2946,14 @@ impl PlanetWorld {
             // Counted from the waves; far from them, their exact height is of no use.
             let sea = up * self.planet.radius;
             let near = (pos.0.length() - self.planet.radius).abs() < 200.0;
+            // Ice that bears one is ground, and lets no wave through.
+            let ice = self.sea_ice(up, ground - tide);
+            if ice > 0.5 {
+                bottom = tide;
+            }
             ground = tide
-                + if near {
-                    self.waves.height(sea, self.time, self.wind, tide - ground)
+                + if near && ice <= 0.5 {
+                    (1.0 - ice) * self.waves.height(sea, self.time, self.wind, tide - ground)
                 } else {
                     0.0
                 };

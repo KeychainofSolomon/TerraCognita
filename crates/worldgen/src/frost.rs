@@ -4,6 +4,8 @@
 //! rocks, and whoever walks on the ice. `planet.wgsl` has the first law too
 //! (`river_ice`), number for number.
 
+use glam::DVec3;
+
 /// Metres of ice on fresh water, where the air has been so cold for a season,
 /// over water that runs so fast.
 ///
@@ -21,6 +23,28 @@ pub fn on_water(air: f64, fast: f64) -> f64 {
 
 /// Metres of ice that bear someone.
 pub const BEARS: f64 = 0.10;
+
+/// Ice on the sea at a place, from 0 to 1, over a floor so many metres high
+/// (less than nought). `season` in degrees, as it is off the mean at the
+/// north pole. It reaches further where the water is shallow, and comes and
+/// goes with the seasons: from some 71 degrees of latitude in winter to 82 in
+/// late summer. `sea_ice` in planet.wgsl, number for number.
+pub fn on_sea(up: DVec3, height: f64, season: f64) -> f64 {
+    let (up, height, season) = (up.as_vec3(), height as f32, season as f32);
+    let pole = up.y.abs();
+    if pole < 0.80 {
+        return 0.0;
+    }
+    let (mut rough, mut size, mut strength) = (0.0, 7.0, 0.5);
+    for _ in 0..6 {
+        rough += (crate::dice::blotches(up * size) - 0.5) * strength;
+        size *= 2.7;
+        strength *= 0.62;
+    }
+    let warmer = 0.0014 * season * up.y.signum();
+    let edge = 0.968 + warmer - 0.055 * (height / 350.0).exp() + rough * 0.16;
+    smooth(f64::from(edge), f64::from(edge + 0.004), f64::from(pole))
+}
 
 /// How much of the ground never thaws, from 0 to 1, by the year's mean. In
 /// patches from a degree or two of frost on; everywhere under some six.
@@ -80,6 +104,26 @@ mod tests {
         // Rapids stay open.
         assert!(on_water(-15.0, 3.0) < BEARS && on_water(-3.0, 1.2) < BEARS);
         assert!(on_water(-1.0, 0.2) > 0.0);
+    }
+
+    #[test]
+    fn the_sea_freezes_at_the_poles_and_further_out_in_winter() {
+        let much = |high: f64, season: f64| {
+            (0..400)
+                .map(|k| {
+                    let turn = f64::from(k) * 0.0157;
+                    let flat = (1.0 - high * high).sqrt();
+                    let up = DVec3::new(flat * turn.cos(), high, flat * turn.sin());
+                    on_sea(up, -2000.0, season)
+                })
+                .sum::<f64>()
+                / 400.0
+        };
+        assert_eq!(much(0.6, -16.0), 0.0);
+        assert!(much(0.998, -16.0) > 0.95);
+        assert!(much(0.96, -16.0) > much(0.96, 16.0) + 0.2);
+        // Winter in the north is summer in the south.
+        assert!(much(-0.96, -16.0) < much(0.96, -16.0));
     }
 
     #[test]

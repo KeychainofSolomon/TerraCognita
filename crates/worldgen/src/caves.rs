@@ -23,7 +23,6 @@
 //! and is left open only at the mouth.
 
 use crate::cube::PatchId;
-use crate::noise::gradient;
 use crate::rock::{self, Kind};
 use crate::seed::{Subsystem, derive, mix};
 use crate::terrain::Planet;
@@ -339,14 +338,17 @@ impl Cave {
             // (Left out only where it is so far that nobody asks how far: else
             // its rock would seem thicker than it is.)
             let (up, down) = hall.shape.reaches(hall);
-            if off.x.hypot(off.y) > hall.half + SURE || off.z > up + SURE || off.z < -down - SURE {
+            if off.truncate().length() > hall.half + SURE
+                || off.z > up + SURE
+                || off.z < -down - SURE
+            {
                 continue;
             }
             let (own, floor, hewn) = hall.shape.free(hall, off);
             if own > best.free {
                 best = Air {
                     free: own,
-                    way: hall.way + off.x.hypot(off.y) * 0.3,
+                    way: hall.way + off.truncate().length() * 0.3,
                     half: hall.half,
                     high: hall.high,
                     flow: hall.flow,
@@ -381,7 +383,7 @@ impl Cave {
                 let t = ((a.at.z - p.z) / (a.at.z - b.at.z).max(0.1)).clamp(0.0, 1.0);
                 let axis = a.at + along * t;
                 let half = a.half.min(b.half) + (b.half - a.half.min(b.half)) * t.powi(3);
-                let aside = (p.x - axis.x).hypot(p.y - axis.y);
+                let aside = (p - axis).truncate().length();
                 let bowl = b.bed * (1.0 - (aside / b.banks.max(0.1)).powi(2)).max(0.0);
                 let own = (half - aside)
                     .min(p.z - b.at.z + bowl)
@@ -409,17 +411,17 @@ impl Cave {
                 a.high + (b.high - a.high) * s,
             );
             let off = p - floor;
-            let aside = off.x.hypot(off.y);
+            let aside = off.truncate().length();
             // Far in, neither roof nor floor keeps its height: where a crack
             // crosses it has gone up, and there what fell lies in a heap, if
             // no stream has carried it off.
             let (mut lifts, mut heap) = (0.0, 0.0);
             if off.length() < 2.0 * half + 2.0 * high && b.way > 45.0 && floor.z < -25.0 {
-                let crack = gradient(floor / 15.0, self.seed ^ 21).value
-                    + 0.4 * gradient(floor / 6.0, self.seed ^ 22).value;
+                let crack = crate::noise::value(floor / 15.0, self.seed ^ 21)
+                    + 0.4 * crate::noise::value(floor / 6.0, self.seed ^ 22);
                 lifts = (1.3 * high).min(6.0) * (crack - 0.10).max(0.0) * 1.5;
                 if b.flow <= 0.0 {
-                    let lies = gradient(p.with_z(floor.z) / 4.6, self.seed ^ 23).value;
+                    let lies = crate::noise::value(p.with_z(floor.z) / 4.6, self.seed ^ 23);
                     heap = 0.30 * high * (0.8 * crack + 0.6 * lies).clamp(0.0, 1.0);
                 }
             }
@@ -430,7 +432,8 @@ impl Cave {
             } else {
                 0.85 * high
             };
-            let round = (1.0 - (aside / half).hypot((off.z - mid) / up)) * half.min(0.6 * high);
+            let round = (1.0 - glam::DVec2::new(aside / half, (off.z - mid) / up).length())
+                * half.min(0.6 * high);
             // The stream has its own bed in the floor.
             let bed = a.bed + (b.bed - a.bed) * t;
             let banks = (a.banks + (b.banks - a.banks) * t).max(0.05);
@@ -483,8 +486,8 @@ impl Cave {
             0.22 + 0.78 * smooth(0.3, 1.8, over)
         };
         let seed = self.seed;
-        let mut rough = coarse * gradient(p / 5.3, seed ^ 1).value;
-        rough += fine * gradient(p / 1.9, seed ^ 2).value;
+        let mut rough = coarse * crate::noise::value(p / 5.3, seed ^ 1);
+        rough += fine * crate::noise::value(p / 1.9, seed ^ 2);
         if ledges > 0.0 {
             // Firm beds stand out, soft ones are eaten back.
             // The wider the way, the further they have come to stand out.
@@ -495,14 +498,14 @@ impl Cave {
         free += rough * wall * (best.half / 1.7).clamp(0.12, 1.0);
         for pillar in &self.pillars {
             let off = p - pillar.at;
-            let far = off.x.hypot(off.y);
+            let far = off.truncate().length();
             if far > pillar.thick * 3.0 {
                 continue;
             }
             // Slim in the middle, broad where it meets floor and roof.
             let t = (2.0 * off.z / pillar.high - 1.0).abs().min(1.4);
             let ribs =
-                0.12 * gradient(DVec3::new(off.x, off.y, off.z * 0.15) / 0.7, seed ^ 3).value;
+                0.12 * crate::noise::value(DVec3::new(off.x, off.y, off.z * 0.15) / 0.7, seed ^ 3);
             let thick = pillar.thick * (0.62 + 0.75 * t.powi(4)) + ribs;
             free = free.min(far - thick);
         }
@@ -979,10 +982,10 @@ impl Planet {
                         };
                 // Along a passage it is now wide, now narrow; and here and
                 // there water has cut down through the floor: a high cleft.
-                let swell = 1.0 + 0.45 * gradient(k.at / 23.0, lot.0 & 0xffff).value;
+                let swell = 1.0 + 0.45 * crate::noise::value(k.at / 23.0, lot.0 & 0xffff);
                 let cleft = cause == Cause::Water
                     && !entering
-                    && gradient(k.at / 41.0, id.x.into()).value > 0.22;
+                    && crate::noise::value(k.at / 41.0, id.x.into()) > 0.22;
                 let (own_half, own_high) = if cleft {
                     (half * 0.62, high * 1.9)
                 } else {
@@ -1014,7 +1017,7 @@ impl Planet {
                             ((top - own_high - 6.0 - k.at.z) / STEP).clamp(-0.28, 0.28)
                         } else {
                             let deep = top - own_high - k.at.z;
-                            let way = 0.5 * gradient(k.at / 17.0, id.y.into()).value;
+                            let way = 0.5 * crate::noise::value(k.at / 17.0, id.y.into());
                             if deep > 32.0 {
                                 way.max(0.0) + 0.2
                             } else if deep < 6.0 {

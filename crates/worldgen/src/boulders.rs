@@ -15,7 +15,6 @@ use crate::cube::PatchId;
 use crate::flora::{Build, KINDS, OPEN_GROUND, Plant, VARIANTS};
 use crate::gravity::{EARTH, Pull};
 use crate::hewn::{Block, Stuff, Works};
-use crate::noise::gradient;
 use crate::patch::SurfacePoint;
 use crate::rock::{BASALT, Kind};
 use crate::seed::{Subsystem, derive, mix};
@@ -149,7 +148,8 @@ impl Rock {
         let size = [w, d, self.high].map(|m| (m / cell).ceil() as usize + 5);
         let mid = [0.5 * size[0] as f64 * cell, 0.5 * size[1] as f64 * cell];
         let lot = |k: u64| unit(mix(self.seed ^ k.wrapping_mul(0xa24b_aed4_963e_e407)));
-        let noise = |p: DVec3, wide: f64, k: u64| gradient(p / wide, self.seed ^ (k << 40)).value;
+        let noise =
+            |p: DVec3, wide: f64, k: u64| crate::noise::value(p / wide, self.seed ^ (k << 40));
         let turn = lot(20) * std::f64::consts::PI;
         let (s, c) = turn.sin_cos();
         let shift = [lot(21) * 9.0, lot(22) * 9.0];
@@ -788,17 +788,14 @@ impl Planet {
         .min(1.0);
         // Rock comes to the surface in places, and there are wide ones
         // without: some hundreds of metres of each.
-        let shows = gradient(
+        let shows = crate::noise::value(
             middle * (self.radius / 420.0),
             derive(self.seed, Subsystem::Rock, 0xb01e),
-        )
-        .value
-            + 0.35
-                * gradient(
-                    middle * (self.radius / 130.0),
-                    derive(self.seed, Subsystem::Rock, 0xb01f),
-                )
-                .value;
+        ) + 0.35
+            * crate::noise::value(
+                middle * (self.radius / 130.0),
+                derive(self.seed, Subsystem::Rock, 0xb01f),
+            );
         let shows = ease(-0.05, 0.42, shows);
         // The foot of a wall: what has come down from it lies there. Looked
         // for uphill.
@@ -843,11 +840,10 @@ impl Planet {
         // The country's cracks run two ways, the same for miles: what stands
         // where it was made stands along them.
         let along = std::f64::consts::PI
-            * gradient(
+            * crate::noise::value(
                 middle * (self.radius / 9000.0),
                 derive(self.seed, Subsystem::Rock, 0xb020),
-            )
-            .value;
+            );
         let down = {
             let d = [-uphill.dot(east), -uphill.dot(north)];
             let l = d[0].hypot(d[1]).max(1.0e-9);

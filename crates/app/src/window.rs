@@ -918,6 +918,11 @@ impl State {
             let right = self.camera.heading.cross(up).normalize_or_zero();
             let (heard, claps) = self.ears.listen(&self.planet, self.camera.pos, right);
             self.speaker.tell(heard, claps, volume);
+            if self.controls.walking
+                && let Some(step) = self.ears.step(&self.planet, self.camera.pos)
+            {
+                self.speaker.tread(step);
+            }
         } else {
             self.speaker.tell(Default::default(), Vec::new(), 0.0);
         }

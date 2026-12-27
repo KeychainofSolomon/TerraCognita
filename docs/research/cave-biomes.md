@@ -23,6 +23,22 @@
 | Slime | wet, dark, much to eat | slime |
 | Ruins | where the builders fled when the moon broke | what they left |
 
+## Built (`countries.rs`)
+
+All eleven: the eight above, and fungus woods, halls of dripstone and bare rock
+as what is left. Which one a place belongs to follows from warmth, damp, food,
+floods, ice, sour water and slime there (`Place`); nothing is drawn by lot.
+
+- **Ruins** are cut halls with pillars, two aisles and a dais, writing on their
+  walls, and lights that still burn. The ancient builders of the surface are taken to be that
+  forgotten race: they went under when the moon broke.
+- **Fungi** come by `Place::fungi`. None in ruins that are dry, in ice, in hot
+  rooms, or where floods scour.
+- **Fallen roofs** come only where a great room lies close enough under the
+  ground that no roof of that width holds. Sun, rain and leaves fall in, and
+  what grows outside grows there.
+- **Hot rooms** are rare, as rock must be near 55 degrees and dry.
+
 ## The cave that is not what it seems
 
 The owner: "a biome that masquerades as a simple cavern, but it's

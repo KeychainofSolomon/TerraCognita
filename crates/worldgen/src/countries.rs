@@ -8,7 +8,6 @@
 //! See docs/research/cave-biomes.md.
 
 use crate::caves::{Air, Cause, Cave, smooth};
-use crate::noise::gradient;
 use glam::DVec3;
 
 /// What a cave has from the country over it: the year's mean in degrees, the
@@ -125,7 +124,7 @@ impl Cave {
         let rock = above.mean + above.warms * deep;
         let water = above.mean + above.pull * deep / 4186.0;
         let warmth = rock + (water - rock) * self.washed(air.flow);
-        let wide = |size: f64, salt: u64| gradient(p / size, self.seed ^ salt).value;
+        let wide = |size: f64, salt: u64| crate::noise::value(p / size, self.seed ^ salt);
         let great = self.deep;
         // How high over its foot, for what the water does.
         let over = p.z - self.foot();

@@ -99,12 +99,13 @@ cut through again by its stream. Passages do the same on a small scale.
 
 ## 8. Not done
 
-- Floods are known, but the water in the caves does not rise yet.
 - No clouds or rain in halls; no breathing mouths, cold traps, heavy gas.
-- No sinking rivers, no springs as second mouths, no fallen roofs open to
-  the sky.
-- Lakes can be walked through; nobody swims in them yet. (The deepest are the
-  door to the world beneath: `downward.rs`.)
+- No sinking rivers, no springs as second mouths.
+- A flood stands as one sheet; it does not rush.
+
+Done since: floods rise and fall by the rain of the last days, frost and thaw
+(`lingers::underground`, `Cave::floods`); one swims in lakes and floods; roofs
+have fallen in near the surface.
 
 ## Sources
 

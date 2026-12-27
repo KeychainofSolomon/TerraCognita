@@ -38,7 +38,6 @@
 
 use crate::caves::{Hall, Knot, Lot, widest_roof};
 use crate::erosion::water_opens;
-use crate::noise::gradient;
 use crate::rock::{self, Kind};
 use crate::seed::mix;
 use crate::terrain::Planet;
@@ -154,7 +153,7 @@ impl<'a> Net<'a> {
         let known = &self.known[Self::place(c)];
         let (at, dear) = known.get().unwrap_or_else(|| {
             let at = self.at(c);
-            let country = gradient(at / 105.0, self.seed ^ 0xc0).value;
+            let country = crate::noise::value(at / 105.0, self.seed ^ 0xc0);
             let told = (at.as_vec3(), libm::exp(1.9 * country) as f32);
             known.set(Some(told));
             told
@@ -685,7 +684,7 @@ fn dig(
     let warmth = net.from.warmth - a.at.z.min(0.0) * net.warms;
     let opens = |slope: f64| {
         water_opens(s.ever, slope, warmth, rock.hard, lime, s.years, pull)
-            * libm::exp(0.55 * gradient(a.at / 60.0, net.seed ^ 0x51).value)
+            * libm::exp(0.55 * crate::noise::value(a.at / 60.0, net.seed ^ 0x51))
     };
     let falls = -off.z;
     let well = falls > 7.0 && falls > 0.55 * level;
@@ -720,15 +719,16 @@ fn dig(
             let held = (std::f64::consts::PI * t).sin();
             let bow = held
                 * bows
-                * (gradient(p / 26.0, seed).value * 1.5 + 0.7 * gradient(p / 11.0, seed ^ 7).value);
+                * (crate::noise::value(p / 26.0, seed) * 1.5
+                    + 0.7 * crate::noise::value(p / 11.0, seed ^ 7));
             let dips = if dry {
                 0.0
             } else {
-                held * 0.10 * level * gradient(p / 19.0, seed ^ 3).value
+                held * 0.10 * level * crate::noise::value(p / 19.0, seed ^ 3)
             };
             let at = p + side * bow + DVec3::Z * dips;
             let k = knots[last];
-            let swell = libm::exp(0.55 * gradient(at / 17.0, seed ^ 9).value);
+            let swell = libm::exp(0.55 * crate::noise::value(at / 17.0, seed ^ 9));
             let mut own = Knot::new(
                 at,
                 half * swell,

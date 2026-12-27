@@ -3,7 +3,7 @@
 //! made for files alone (`dev -- sound`).
 
 use std::sync::{Arc, Mutex};
-use tc_worldgen::sound::{Clap, Heard};
+use tc_worldgen::sound::{Clap, Heard, Step};
 
 pub const RATE: u32 = 48_000;
 
@@ -12,6 +12,7 @@ pub const RATE: u32 = 48_000;
 struct Told {
     heard: Heard,
     claps: Vec<Clap>,
+    steps: Vec<Step>,
     volume: f32,
     ends: bool,
 }
@@ -37,6 +38,15 @@ impl Speaker {
             }
         }
         Self { told }
+    }
+
+    /// Someone's foot came down.
+    pub fn tread(&self, step: Step) {
+        if let Ok(mut told) = self.told.lock()
+            && told.steps.len() < 8
+        {
+            told.steps.push(step);
+        }
     }
 
     /// `volume` from 0 to 1.
@@ -133,12 +143,20 @@ fn play(told: &Mutex<Told>) -> Result<(), String> {
             if flags & WHDR_DONE == 0 {
                 continue;
             }
-            let (heard, claps, to) = match told.lock() {
-                Ok(mut t) if !t.ends => (t.heard, std::mem::take(&mut t.claps), t.volume),
+            let (heard, claps, steps, to) = match told.lock() {
+                Ok(mut t) if !t.ends => (
+                    t.heard,
+                    std::mem::take(&mut t.claps),
+                    std::mem::take(&mut t.steps),
+                    t.volume,
+                ),
                 _ => break 'play,
             };
             for clap in claps {
                 ensemble.clap(clap, heard.air);
+            }
+            for step in steps {
+                ensemble.step(step, heard.air);
             }
             if to > 0.0 || volume > 1.0e-3 {
                 ensemble.fill(&mut made, &heard);

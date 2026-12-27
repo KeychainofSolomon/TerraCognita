@@ -24,7 +24,6 @@
 
 use crate::caves::{Hall, smooth};
 use crate::erosion;
-use crate::noise::gradient;
 use crate::rock::{self, BED, bed};
 use crate::seed::mix;
 use glam::{DVec2, DVec3};
@@ -217,7 +216,8 @@ impl Chamber {
         let flat = off.truncate();
         let far = flat.length();
         let (half, high) = (hall.half, hall.high);
-        let noise = |p: DVec3, wide: f64, salt: u64| gradient(p / wide, self.seed ^ salt).value;
+        let noise =
+            |p: DVec3, wide: f64, salt: u64| crate::noise::value(p / wide, self.seed ^ salt);
         let plain = flat.extend(0.0);
         // ---- The walls: in plan it bulges, and bed by bed it steps.
         let pile = off.z + self.pile;
@@ -235,15 +235,15 @@ impl Chamber {
         // ---- The roof: come down here, still up there.
         let fallen = noise(plain, 0.42 * half, 2) + 0.5 * noise(plain, 0.19 * half, 3);
         let roof = high * (0.92 - 0.30 * (-fallen).max(0.0)) + 0.75 * self.spare * fallen.max(0.0);
-        let mut free = (1.0 - aside.hypot(z.max(0.0) / roof)) * half.min(roof);
+        let mut free = (1.0 - glam::DVec2::new(aside, z.max(0.0) / roof).length()) * half.min(roof);
         for c in &self.chimneys {
             if c.high <= 0.0 || off.z < 0.25 * high || off.z > c.high + 3.0 {
                 continue;
             }
             // Along a crack: longer than wide, and it winds as it goes up.
             let sway = DVec2::new(
-                gradient(DVec3::new(off.z / 13.0, c.at.x, 1.0), self.seed ^ 4).value,
-                gradient(DVec3::new(off.z / 13.0, c.at.y, 2.0), self.seed ^ 5).value,
+                crate::noise::value(DVec3::new(off.z / 13.0, c.at.x, 1.0), self.seed ^ 4),
+                crate::noise::value(DVec3::new(off.z / 13.0, c.at.y, 2.0), self.seed ^ 5),
             ) * c.wide;
             let d = flat - c.at - sway;
             let ribs = 0.25 * noise(DVec3::new(off.x, off.y, off.z * 0.12), 1.6, 6);

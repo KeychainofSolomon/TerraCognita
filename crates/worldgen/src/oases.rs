@@ -6,7 +6,6 @@
 
 use crate::cube::PatchId;
 use crate::flora::{KINDS, OPEN_GROUND, Plant, Stand, VARIANTS};
-use crate::noise::gradient;
 use crate::patch::{PATCH_CELLS, SurfacePoint};
 use crate::seed::{Subsystem, derive, mix};
 use crate::terrain::Planet;
@@ -75,7 +74,7 @@ pub(crate) fn plant(
             continue;
         }
         let spot = center + Vec3::from(p.offset).as_dvec3();
-        let grove = gradient(spot / 34.0, planet.seed ^ 0x9a1).value as f32;
+        let grove = crate::noise::value(spot / 34.0, planet.seed ^ 0x9a1) as f32;
         let mut put = |kind: usize, tall: f32, lot: [f32; 5]| {
             let foot = place(k % n, k / n) + ways[0] * lot[0] + ways[1] * lot[1];
             plants.push(Plant {

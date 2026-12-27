@@ -13,7 +13,6 @@
 use crate::caves::{Cause, Cave};
 use crate::flora::{Build, KINDS, OPEN_GROUND, Plant, Stand, Storey, VARIANTS};
 use crate::ground::LAYERS;
-use crate::noise::gradient;
 use crate::patch::SurfacePoint;
 use crate::seed::mix;
 use crate::terrain::Planet;
@@ -50,7 +49,7 @@ fn kinds_on(stand: Stand) -> Vec<(usize, u8)> {
 /// How thickly fungi stand at a place in a cave where they can live, from 0
 /// to 1: in drifts. (Whether they can, `countries.rs` knows.)
 pub fn overgrown(cave: &Cave, here: DVec3) -> f32 {
-    let drift = gradient(here / 13.0, u64::from(cave.id.y) ^ 0xf9).value as f32;
+    let drift = crate::noise::value(here / 13.0, u64::from(cave.id.y) ^ 0xf9) as f32;
     ((drift + 0.14) * 3.4).clamp(0.0, 1.0)
 }
 
@@ -149,7 +148,7 @@ pub(crate) fn furnish(
             continue;
         }
         let faces = Vec3::from(p.normal).dot(up);
-        let heaps = gradient(here / 9.0, u64::from(cave.id.x) ^ 5).value as f32;
+        let heaps = crate::noise::value(here / 9.0, u64::from(cave.id.x) ^ 5) as f32;
         let (hall, high) = ((air.half / 5.0).min(1.5) as f32, air.high as f32);
         let mut put = |(kind, row): (usize, u8), height: f32, lot: [f32; 3], sunk: f32| {
             all.push(Plant {
@@ -195,7 +194,7 @@ pub(crate) fn furnish(
                 .map(|(k, _)| k)
                 .collect();
             // Which kind, follows the drift.
-            let which = gradient(here / 21.0, u64::from(cave.id.x) ^ 0xf7).value as f32;
+            let which = crate::noise::value(here / 21.0, u64::from(cave.id.x) ^ 0xf7) as f32;
             let which = ((0.5 + 0.9 * which + 0.25 * (lot() - 0.5)).clamp(0.0, 0.999)
                 * fits.len() as f32) as usize;
             if let Some(&kind) = fits.get(which) {
@@ -230,31 +229,28 @@ pub(crate) fn furnish(
         // Under a fallen roof it is day: what grows outside grows here too,
         // sheltered and damp, ferns first and a tree or two that reach for
         // the hole.
-        if place.lit > 0.05 {
-            if faces > 0.62 && f64::from(chance) < 0.55 * place.lit {
-                let (what, tall) = match lot() {
-                    r if r < 0.022 => (&woods, 0.35 + 0.35 * lot()),
-                    r if r < 0.12 => (&bushes, 0.4 + 0.6 * lot()),
-                    _ => (&herbs, 0.6 + 0.5 * lot()),
-                };
-                if let Some(&kind) = what.get((lot() * what.len() as f32) as usize) {
-                    all.push(Plant {
-                        offset: (Vec3::from(p.offset) - up * 0.04).to_array(),
-                        height: (KINDS[kind].tallest * tall).min(22.0),
-                        turn: lot() * std::f32::consts::TAU,
-                        shape: (kind * VARIANTS + (lot() * (VARIANTS as f32 - 0.01)) as usize)
-                            as u16,
-                        row: OPEN_GROUND,
-                        warmth: above.mean as f32,
-                        rain: dim(above.rain as f32, cave.fades(air.way)),
-                        tint: lot(),
-                        clad: false,
-                        far: false,
-                        stone: [0; 4],
-                    });
-                }
-                continue;
+        if place.lit > 0.05 && faces > 0.62 && f64::from(chance) < 0.55 * place.lit {
+            let (what, tall) = match lot() {
+                r if r < 0.022 => (&woods, 0.35 + 0.35 * lot()),
+                r if r < 0.12 => (&bushes, 0.4 + 0.6 * lot()),
+                _ => (&herbs, 0.6 + 0.5 * lot()),
+            };
+            if let Some(&kind) = what.get((lot() * what.len() as f32) as usize) {
+                all.push(Plant {
+                    offset: (Vec3::from(p.offset) - up * 0.04).to_array(),
+                    height: (KINDS[kind].tallest * tall).min(22.0),
+                    turn: lot() * std::f32::consts::TAU,
+                    shape: (kind * VARIANTS + (lot() * (VARIANTS as f32 - 0.01)) as usize) as u16,
+                    row: OPEN_GROUND,
+                    warmth: above.mean as f32,
+                    rain: dim(above.rain as f32, cave.fades(air.way)),
+                    tint: lot(),
+                    clad: false,
+                    far: false,
+                    stone: [0; 4],
+                });
             }
+            continue;
         }
         // What belongs to a country alone, before what belongs to its rock.
         let lots = [lot(), lot(), lot(), lot(), lot()];

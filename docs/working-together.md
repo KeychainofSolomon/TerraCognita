@@ -430,3 +430,11 @@ Useful to ask of: `steady::cover` for whether a valley's side holds; `lingers::s
 - `trunks.rs`, for whoever makes creatures: `Standing::touch` gives the nearest bark with the way it faces, `Touch::hold` stays on the branch as it sways, `Standing::held` tells where it is later; in the app `PlanetWorld::bark_near`. `trunks::sway` and `sway` in `planet.wgsl` must stay alike.
 - Fungi: `flora.rs` kinds with `Build::Cap` have their bodies from `fruit.rs` now. `descent/fungi.rs` allows them 860 triangles.
 - All that wears the ground takes its laws from `erosion.rs` and notes there what it did.
+
+## Frost, sound and speed (27 December 2026)
+
+- Added to `flora.rs` at the end of its groups: `Stand::Sour`, `Stand::Slime`, and four kinds (snottite, slime strand, sulphur needles, slime bladder).
+- **Whoever makes something that sounds** tells `Heard` in `sound.rs` what happens, not which sound to play. Creatures: steps go through `Ensemble::step`.
+- Noise: `noise::value` where the slope is not wanted, a third faster and the same to the last bit.
+- What freezing does stands in `frost.rs`; sea ice is `frost::on_sea`, alike in `planet.wgsl`.
+- On a slope turned to the sun it is warmer and drier for what grows (`warmth::by_the_sun`).

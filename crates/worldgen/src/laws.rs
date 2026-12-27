@@ -232,7 +232,15 @@ pub fn report() -> Vec<Row> {
         [
             Measured(waves(whole, 8.0), waves(half, 8.0)),
             Measured(waves(whole, 4.0), waves(whole, 16.0)),
-            Owes("sea ice does not calm them"),
+            {
+                // Off a frozen shore, at the end of summer and of winter.
+                let up = glam::DVec3::new(0.28, 0.96, 0.0).normalize();
+                let calm = |season: f64| 1.0 - crate::frost::on_sea(up, -40.0, season);
+                Measured(
+                    calm(30.0) * waves(whole, 8.0),
+                    calm(-30.0) * waves(whole, 8.0),
+                )
+            },
             Except("they are water"),
         ],
     );
@@ -256,7 +264,9 @@ pub fn report() -> Vec<Row> {
         "how high it stands inland",
         [
             Measured(under(whole, 0.4), under(half, 0.4)),
-            Owes("wind over a spring or a cave lake does not draw on it"),
+            Except(
+                "the air over it is as wet as it; and what wind takes of a spring is a thousandth",
+            ),
             Measured(
                 crate::frost::lets_through(8.0),
                 crate::frost::lets_through(-8.0),
@@ -368,7 +378,9 @@ pub fn report() -> Vec<Row> {
         "Dunes",
         "how much sand the wind has to move",
         [
-            Owes("their size does not heed the pull"),
+            Except(
+                "how long and steep they are goes by the grain and the air, and not by the pull",
+            ),
             Measured(erosion::loose_and_dry(0.05), erosion::loose_and_dry(0.3)),
             Measured(
                 crate::frost::frees_sand(12.0),
@@ -411,8 +423,10 @@ pub fn report() -> Vec<Row> {
         "how wide a hole it digs",
         [
             Measured(hole(whole, false), hole(half, false)),
-            Owes("wind does not turn small ones aside"),
-            Owes("frozen ground is not dug less deep"),
+            Except("at kilometres a second the wind has no time to turn it"),
+            Except(
+                "at such a blow it is the weight of the ground that counts, not whether it holds",
+            ),
             Measured(hole(whole, false), hole(whole, true)),
         ],
     );
@@ -439,7 +453,9 @@ pub fn report() -> Vec<Row> {
                 crate::lingers::melts_in(1.0),
                 crate::lingers::melts_in(12.0),
             ),
-            Owes("rain does not melt it"),
+            Except(
+                "ten millimetres of rain at ten degrees melt one: the warm air does it, that comes with it",
+            ),
         ],
     );
     row(
@@ -491,7 +507,9 @@ pub fn report() -> Vec<Row> {
                 },
                 match build {
                     _ if !alive => Except(no),
-                    Build::Log => Owes("the wind does not roll what lies"),
+                    Build::Log => {
+                        Except("a trunk that lies rolls only from some forty metres a second on")
+                    }
                     _ => Measured(wind(2.0), wind(20.0)),
                 },
                 match build {
@@ -607,7 +625,7 @@ mod tests {
         }
         println!("{} things owed:\n  {}", owed.len(), owed.join("\n  "));
         println!("and {rest} of the rest of physics");
-        assert!(owed.len() <= 15, "{} owed", owed.len());
+        assert!(owed.len() <= 8, "{} owed", owed.len());
         assert!(rest <= 256, "{rest} owed of the rest");
     }
 
@@ -658,6 +676,7 @@ mod tests {
                     "bark.rs",
                     "noise.rs",
                     "handy.rs",
+                    "dice.rs",
                     "liquid.rs",
                     "sun.rs",
                     "frost.rs",

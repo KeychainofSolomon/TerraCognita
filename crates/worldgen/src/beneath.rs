@@ -17,7 +17,7 @@
 use crate::cube::PatchId;
 use crate::field::Field;
 use crate::flora::{KINDS, OPEN_GROUND, Plant, Stand, Storey, VARIANTS};
-use crate::noise::{Layers, gradient};
+use crate::noise::Layers;
 use crate::patch::SurfacePoint;
 use crate::seed::{Subsystem, lattice, mix};
 use crate::terrain::Planet;
@@ -103,9 +103,9 @@ impl Beneath {
         // High land, with cliffs round it: what is left of older floors, two of
         // them one over the other. (A sheer edge would tear the ground's net:
         // it climbs within some tens of metres.)
-        let old = gradient(p / 1_900.0, self.seed ^ 41).value
-            + 0.35 * gradient(p / 520.0, self.seed ^ 42).value
-            + 0.12 * gradient(p / 130.0, self.seed ^ 43).value;
+        let old = crate::noise::value(p / 1_900.0, self.seed ^ 41)
+            + 0.35 * crate::noise::value(p / 520.0, self.seed ^ 42)
+            + 0.12 * crate::noise::value(p / 130.0, self.seed ^ 43);
         let dry = smooth(-10.0, 25.0, high);
         high += dry * (95.0 * smooth(0.10, 0.16, old) + 80.0 * smooth(0.30, 0.35, old));
         // Benches, where water has stood, at the tops of its beds, three to a
@@ -115,11 +115,11 @@ impl Beneath {
         let t = (high + waver) / step;
         let share = smooth(0.62, 0.97, t - t.floor());
         let benches = (t.floor() + share) * step - waver;
-        let stepped = smooth(-0.30, 0.10, gradient(p / 2_300.0, self.seed ^ 5).value);
+        let stepped = smooth(-0.30, 0.10, crate::noise::value(p / 2_300.0, self.seed ^ 5));
         high += (benches - high) * 0.85 * stepped;
         // Clefts: narrow, winding, and where they run low, water in them.
-        let cleft = gradient(p / 1_700.0, self.seed ^ 11).value
-            + 0.25 * gradient(p / 390.0, self.seed ^ 12).value;
+        let cleft = crate::noise::value(p / 1_700.0, self.seed ^ 11)
+            + 0.25 * crate::noise::value(p / 390.0, self.seed ^ 12);
         let near = 1.0 - (cleft.abs() / 0.045).min(1.0);
         high -= 75.0 * near * near * (3.0 - 2.0 * near) * smooth(2.0, 40.0, high);
         // Unevenness underfoot.
@@ -127,8 +127,8 @@ impl Beneath {
         // Pillars, as the only thing that reaches the roof: a foot of rubble,
         // a waist, and on up.
         let bulge = 1.0
-            + 0.35 * gradient(p / 70.0, self.seed ^ 31).value
-            + 0.15 * gradient(p / 19.0, self.seed ^ 32).value;
+            + 0.35 * crate::noise::value(p / 70.0, self.seed ^ 31)
+            + 0.15 * crate::noise::value(p / 19.0, self.seed ^ 32);
         for (far, thick) in self.pillars(p) {
             let far = far * bulge;
             if far > 4.0 * thick {
@@ -237,9 +237,9 @@ pub(crate) fn furnish(
             let up = id.direction(i, j, side * 1024);
             let p = up * planet.radius;
             // They stand in woods, with open ground between.
-            let woods = gradient(p / 260.0, planet.seed ^ 0x77).value
-                + 0.5 * gradient(p / 61.0, planet.seed ^ 0x78).value;
-            let gemmed = gradient(p / 340.0, planet.seed ^ 0x79).value;
+            let woods = crate::noise::value(p / 260.0, planet.seed ^ 0x77)
+                + 0.5 * crate::noise::value(p / 61.0, planet.seed ^ 0x78);
+            let gemmed = crate::noise::value(p / 340.0, planet.seed ^ 0x79);
             let is_gem = !gems.is_empty() && gemmed > 0.22 && roll() < 4.0 * (gemmed - 0.22);
             let chance = often * (0.06 + 0.94 * smooth(-0.30, 0.20, woods));
             if !is_gem && roll() > chance {
@@ -251,7 +251,7 @@ pub(crate) fn furnish(
                 continue;
             }
             let from = if is_gem { &gems } else { &fungi };
-            let which = gradient(p / 47.0, planet.seed ^ 0x7a ^ n as u64).value;
+            let which = crate::noise::value(p / 47.0, planet.seed ^ 0x7a ^ n as u64);
             let which = (0.5 + 0.8 * which + 0.35 * (roll() - 0.5)).clamp(0.0, 0.9999);
             let Some(&kind) = from.get((which * from.len() as f64) as usize) else {
                 continue;

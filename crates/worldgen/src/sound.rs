@@ -126,6 +126,29 @@ pub struct Clap {
     pub strength: f64,
 }
 
+/// What a foot comes down on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tread {
+    Stone,
+    Earth,
+    Growth,
+    Sand,
+    Snow,
+    Ice,
+    Water,
+    Slime,
+}
+
+/// A foot that comes down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Step {
+    pub on: Tread,
+    /// 1 for a grown person who walks, at home. More where one runs, less
+    /// where one weighs less.
+    pub force: f64,
+    pub side: f64,
+}
+
 /// All that reaches a pair of ears.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Heard {
@@ -239,6 +262,24 @@ struct Ping {
 
 const PINGS: usize = 96;
 
+/// A burst of noise that swells and dies: ground that gives under a foot.
+#[derive(Clone, Copy, Default)]
+struct Crush {
+    band: Band,
+    size: f32,
+    /// From 0 to 1, and how fast it gets there.
+    swell: f32,
+    swells: f32,
+    fades: f32,
+    /// How much it is made of single grains that break.
+    grains: f32,
+    grain: f32,
+    wait: u32,
+    side: f32,
+}
+
+const CRUSHES: usize = 6;
+
 /// A noise with a slow life of its own: how loud it is wanders.
 #[derive(Clone, Copy, Default)]
 struct Wander {
@@ -321,6 +362,8 @@ pub struct Ensemble {
     grumbles: Wander,
     pings: [Ping; PINGS],
     last: usize,
+    crushes: [Crush; CRUSHES],
+    trod: usize,
     rolls: Vec<Roll>,
     room: Room,
     muffled: [Dull; 2],
@@ -350,6 +393,8 @@ impl Ensemble {
             grumbles: Wander::default(),
             pings: [Ping::default(); PINGS],
             last: 0,
+            crushes: [Crush::default(); CRUSHES],
+            trod: 0,
             rolls: Vec::new(),
             room: Room {
                 lines: std::array::from_fn(|_| vec![0.0; rate as usize]),
@@ -410,6 +455,52 @@ impl Ensemble {
             side: clap.side as f32,
             until,
         });
+    }
+
+    /// A foot comes down: its heel, and then the ball of it.
+    pub fn step(&mut self, step: Step, air: Air) {
+        // How high the ground sounds that gives, how sharply, for how long
+        // and how loud; the thud of the weight on it; and how much it is
+        // grains. By ear and by kind: hard things ring high and short, soft
+        // ones low, loose ones long.
+        let (hertz, sharp, lasts, gives, thud, falls, grains) = match step.on {
+            Tread::Stone => (2300.0, 0.7, 0.014, 45.0, 185.0, 46.0, 0.2),
+            Tread::Earth => (620.0, 0.6, 0.040, 42.0, 92.0, 49.0, 0.3),
+            Tread::Growth => (3400.0, 0.5, 0.075, 41.0, 84.0, 45.0, 0.6),
+            Tread::Sand => (2300.0, 0.5, 0.080, 44.0, 72.0, 42.0, 0.5),
+            Tread::Snow => (1450.0, 0.9, 0.105, 49.0, 78.0, 40.0, 1.0),
+            Tread::Ice => (1700.0, 1.2, 0.020, 45.0, 250.0, 43.0, 0.1),
+            Tread::Water => (850.0, 0.5, 0.130, 52.0, 88.0, 40.0, 0.2),
+            Tread::Slime => (360.0, 1.1, 0.070, 49.0, 66.0, 46.0, 0.4),
+        };
+        let harder = 12.0 * step.force.max(0.05).log10();
+        for (part, wait) in [(1.0, 0.0), (0.55, 0.115 / step.force.max(0.4))] {
+            let size = loud(gives + harder) * part as f32 * (0.75 + 0.5 * self.dice.next());
+            let mut band = Band::default();
+            let own = hertz * (0.88 + 0.24 * self.dice.next());
+            band.tune(own, sharp, self.rate);
+            self.trod = (self.trod + 1) % CRUSHES;
+            self.crushes[self.trod] = Crush {
+                band,
+                size,
+                swell: 0.0,
+                swells: 1.0 / (0.004 * self.rate),
+                fades: (-1.0 / (lasts * self.rate)).exp(),
+                grains,
+                grain: 0.0,
+                wait: (wait * f64::from(self.rate)) as u32,
+                side: step.side as f32,
+            };
+        }
+        self.ping(thud, loud(falls + harder), 0.022, -6.0, step.side as f32);
+        if matches!(step.on, Tread::Water | Tread::Slime) {
+            for _ in 0..7 {
+                let radius = 0.001 + 0.005 * f64::from(self.dice.next());
+                let tone = bubble(radius, PRESSES * air.thick.max(0.02), 1000.0) as f32;
+                let size = loud(gives - 4.0) * self.dice.next();
+                self.ping(tone, size, 0.012, 4.0, step.side as f32);
+            }
+        }
     }
 
     fn ping(&mut self, hertz: f32, size: f32, lasts: f32, rises: f32, side: f32) {
@@ -631,15 +722,14 @@ impl Ensemble {
                     lay(&mut both, s.dull.pass(x) * s.size * s.blurs, s.side);
                 }
             }
-            for k in 0..3 {
-                self.winds[k] += (winds[k] - self.winds[k]) * ease;
+            for (own, to) in self.winds.iter_mut().zip(winds) {
+                *own += (to - *own) * ease;
             }
             if self.winds[0] > 1.0e-5 {
-                for side in 0..2 {
+                for (side, bands) in self.wind.iter_mut().enumerate() {
                     let n = self.dice.noise();
-                    for k in 0..3 {
-                        both[side] +=
-                            self.wind[side][k].pass(n) * self.winds[k] * sways[side][k] * 0.6;
+                    for ((band, size), sway) in bands.iter_mut().zip(self.winds).zip(sways[side]) {
+                        both[side] += band.pass(n) * size * sway * 0.6;
                     }
                 }
             }
@@ -665,6 +755,24 @@ impl Ensemble {
                 p.turn = (p.turn + p.step).fract();
                 p.step *= p.rises;
                 p.size *= p.fades;
+            }
+            for c in self.crushes.iter_mut().filter(|c| c.size > 1.0e-5) {
+                if c.wait > 0 {
+                    c.wait -= 1;
+                    continue;
+                }
+                c.swell = (c.swell + c.swells).min(1.0);
+                // A grain breaks, and is still again within a millisecond.
+                c.grain *= 1.0 - 900.0 / rate;
+                if self.dice.next() < 420.0 / rate {
+                    c.grain = 0.4 + 2.2 * self.dice.next();
+                }
+                let rough = 1.0 - c.grains + c.grains * c.grain;
+                let x = c.band.pass(self.dice.noise()) * c.size * c.swell * rough;
+                lay(&mut both, x, c.side);
+                if c.swell >= 1.0 {
+                    c.size *= c.fades;
+                }
             }
             for r in &mut self.rolls {
                 r.at += 1;
@@ -880,6 +988,33 @@ mod tests {
     }
 
     #[test]
+    fn steps_sound_by_what_one_walks_on_and_are_soon_over() {
+        let tread = |on: Tread, force: f64| {
+            let mut e = Ensemble::new(RATE);
+            let step = Step {
+                on,
+                force,
+                side: 0.0,
+            };
+            e.step(step, Air::default());
+            let mut all = vec![[0.0; 2]; RATE as usize];
+            e.fill(&mut all, &Heard::default());
+            all
+        };
+        let half = RATE as usize / 2;
+        for on in [Tread::Stone, Tread::Snow, Tread::Water, Tread::Slime] {
+            let all = tread(on, 1.0);
+            let most = all.iter().map(|s| s[0].abs()).fold(0.0, f32::max);
+            assert!((0.03..0.6).contains(&most), "{on:?}: {most}");
+            assert!(size(&all[half..]) < 0.05 * size(&all[..half / 2]), "{on:?}");
+        }
+        let (stone, slime) = (tread(Tread::Stone, 1.0), tread(Tread::Slime, 1.0));
+        assert!(pitch(&stone[..2400]) > pitch(&slime[..2400]));
+        // On a small moon with air one would tread softly.
+        assert!(size(&tread(Tread::Sand, 0.2)) < 0.7 * size(&tread(Tread::Sand, 1.0)));
+    }
+
+    #[test]
     fn a_hall_goes_on_ringing_and_does_not_run_away() {
         let mut e = Ensemble::new(RATE);
         let mut h = brook(3.0, 5000.0, 0.5);
@@ -991,6 +1126,14 @@ mod tests {
                 ..base
             },
         ));
+        all.push(("steps", base));
+        all.push((
+            "steps-in-a-hall",
+            Heard {
+                room: Some([5.0, 22.0]),
+                ..base
+            },
+        ));
         for (name, heard) in all {
             let mut e = Ensemble::new(RATE);
             let mut s = vec![[0.0; 2]; RATE as usize * 12];
@@ -1007,7 +1150,29 @@ mod tests {
                     );
                 }
             }
-            e.fill(&mut s, &heard);
+            if name.starts_with("steps") {
+                use Tread::{Earth, Growth, Ice, Sand, Slime, Snow, Stone, Water};
+                let on = [Stone, Earth, Growth, Sand, Snow, Ice, Water, Slime];
+                for (k, part) in s.chunks_mut(RATE as usize / 2).enumerate() {
+                    let on = if heard.room.is_some() {
+                        Stone
+                    } else {
+                        on[k / 3]
+                    };
+                    let side = if k % 2 == 0 { -0.2 } else { 0.2 };
+                    e.step(
+                        Step {
+                            on,
+                            force: 1.0,
+                            side,
+                        },
+                        heard.air,
+                    );
+                    e.fill(part, &heard);
+                }
+            } else {
+                e.fill(&mut s, &heard);
+            }
             println!("{name}: {:.3} loud, {:.0} hertz", size(&s), pitch(&s));
             std::fs::write(format!("{out}/{name}.wav"), wav(&s, RATE)).unwrap();
         }

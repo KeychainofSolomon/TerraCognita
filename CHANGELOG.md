@@ -2,6 +2,38 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Frost, floods, countries under the ground, and sound (27 December 2026, on `volcanism`)
+
+**Wanted**, in the owner's words: "freezing and thawing, then cave floods"; "make it so fungi only grow where it makes sense for them to in caves"; "cave slime biome", "ancient ruin biome (a forgotten race's remnants, from before the moon shattered)", collapsed roofs "exclusively close to the surface"; "continue working on all of the systems and ideas we talked about in relation to the checklist"; and then "a second quality pass both to sniff out problems and also optimise its function in the engine".
+
+### Freezing and thawing
+
+- `frost.rs`: rivers and creeks freeze by the season, slow ones first, and bear who walks on them. Frozen ground lets less water through and holds its sand. Rock splits where winters lie between three and eight degrees of frost.
+- **The sea freezes** further out in winter than in summer; ice calms the waves and bears. It was a cap that never changed.
+
+### Cave floods
+
+- The water in deep caves rises after rain, hours late, stays low in frost and comes with the thaw. At twenty times the common water it stands some 24 m high, at seventy times nearly 300. One can dive in it, and swim in cave lakes.
+
+### Eleven countries under the ground
+
+- Ruins, fallen roofs, ice pockets, scoured flood zones, sour caves, slime, hot rooms, lake shores, fungus woods, dripstone, bare rock: each by what the place is like ([docs/research/cave-biomes.md](docs/research/cave-biomes.md)). Fungi grow only where they can live.
+- **Pinned** until there are dungeons: the cave whose ways do not add up. Every sign in the game will be true.
+
+### Red cells of the laws monitor
+
+- Floods carry off loose rocks up to the size their depth and fall can move (Shields). Wind heaps snow into drifts, and more lies wherever something takes the wind off. Slopes to the sun are warmer and drier than those turned from it, and grow other things. Wind and rain cool running lava.
+- Of the first four laws 8 cells are owed (21 at first), of all the others 215 (281).
+
+### Sound
+
+- The world is heard, out of its physics and with nothing recorded: brooks, falls, surf, wind, leaves, rain, thunder as late as it is far, drips, lava, rooms that ring by their size, steps by what one treads on. Silence on the moons. Panel: "Sound"; file: `[sound]`. See [docs/research/sound.md](docs/research/sound.md). **Not yet listened to on a loudspeaker.**
+
+### Speed
+
+- Cave tiles in a third of the time, and what the processor does for each picture in a third of it: [docs/research/making-it-fast.md](docs/research/making-it-fast.md). A graphics card has not measured the new caves, snow and ice yet.
+- Generator version 15.
+
 ## The deep (26 December 2026, on `volcanism`)
 
 **Wanted**, in the owner's words: "the deeper into the earth you go the more magical it gets, though other worldly laws like physics and erosion continue to apply naturally"; "these too linear. look into the math behind formation of caves"; "there'll be subterranean lakes"; caves that "start to act as a loading screen for that world, while loading out the world above"; "build tools for this part too".

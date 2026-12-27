@@ -626,7 +626,7 @@ pub const HUES: [(&str, [f32; 3]); 9] = [
 /// Those of a kind that stand together are of one colour, over some hundred
 /// metres; here and there one is not. `place` is where it stands, in metres.
 pub fn dressed(hues: [u8; 3], place: glam::DVec3, kind: u64, lot: f32) -> [u8; 4] {
-    let n = crate::noise::gradient(place / 190.0, kind ^ 0xf1e5).value as f32;
+    let n = crate::noise::value(place / 190.0, kind ^ 0xf1e5) as f32;
     let stray = lot > 0.90;
     let which = match () {
         () if stray => (lot * 997.0) as usize % 3,
@@ -654,8 +654,8 @@ pub fn plain(lot: f32) -> [u8; 4] {
 /// outward, and fruits near its edge, where the food is fresh. So the caps
 /// stand in arcs and troops, and between the webs there are none.
 pub fn troops(at: glam::DVec3, kind: u64) -> f32 {
-    let web = crate::noise::gradient(at / 17.0, kind ^ 0x3b1d).value as f32
-        + 0.30 * crate::noise::gradient(at / 4.3, kind ^ 0x3b1e).value as f32;
+    let web = crate::noise::value(at / 17.0, kind ^ 0x3b1d) as f32
+        + 0.30 * crate::noise::value(at / 4.3, kind ^ 0x3b1e) as f32;
     let edge = 1.0 - ((web - 0.20).abs() / 0.075).min(1.0);
     // (Within, few and scattered.)
     8.0 * edge * edge + if web > 0.20 { 0.35 } else { 0.0 }

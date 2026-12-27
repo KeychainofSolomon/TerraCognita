@@ -355,11 +355,11 @@ fn lace(rel: vec3f, pixel: f32) -> f32 {
     return mix(smoothstep(0.30, 0.75, web), 0.45, smoothstep(0.15, 0.8, pixel));
 }
 
-// Sea ice from 0 to 1. It reaches further where the water is shallow.
-// A stand-in until there is a climate.
+// Sea ice from 0 to 1. It reaches further where the water is shallow, and
+// comes and goes with the seasons: `frost::on_sea`, number for number.
 fn sea_ice(up: vec3f, height: f32) -> f32 {
     let pole = abs(up.y);
-    if (pole < 0.84) { return 0.0; }
+    if (pole < 0.80) { return 0.0; }
     var rough = 0.0;
     var size = 7.0;
     var strength = 0.5;
@@ -368,7 +368,7 @@ fn sea_ice(up: vec3f, height: f32) -> f32 {
         size *= 2.7;
         strength *= 0.62;
     }
-    let edge = 0.968 - 0.055 * exp(height / 350.0) + rough * 0.16;
+    let edge = 0.968 + 0.0014 * g.fall.w * sign(up.y) - 0.055 * exp(height / 350.0) + rough * 0.16;
     return smoothstep(edge, edge + 0.004, pole);
 }
 

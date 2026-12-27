@@ -30,7 +30,6 @@
 
 use crate::cube::{Edge, Face, PatchId};
 use crate::field::Field;
-use crate::noise::gradient;
 use crate::rivers::{Handy, Rivers};
 use crate::seed::{Subsystem, derive};
 use crate::terrain::Planet;
@@ -454,8 +453,8 @@ impl Sands {
         (sand, worn, hard) = (sand / sum, worn / sum, hard / sum);
         // Sand lies in patches with bare ground between, the more so the
         // less there is. None on steep ground.
-        let patch = gradient(direction * (self.radius / 11_000.0), self.seed).value
-            + 0.5 * gradient(direction * (self.radius / 3_700.0), self.seed ^ 1).value;
+        let patch = crate::noise::value(direction * (self.radius / 11_000.0), self.seed)
+            + 0.5 * crate::noise::value(direction * (self.radius / 3_700.0), self.seed ^ 1);
         // In the midst of a sand sea it is thinner here and thicker there, but
         // no longer bare.
         let uneven = 1.5 - 1.0 * smooth(6.0, 30.0, sand);
@@ -623,11 +622,10 @@ impl Sands {
     }
 
     fn noise(&self, node: &Node, x: f64, y: f64, which: u64) -> f64 {
-        gradient(
+        crate::noise::value(
             DVec3::new(x, y, 0.37 + which as f64 * 7.0),
             self.seed ^ (node.which << 8) ^ which,
         )
-        .value
     }
 
     /// Metres that the dunes of a cell stand over the ground, at a place so

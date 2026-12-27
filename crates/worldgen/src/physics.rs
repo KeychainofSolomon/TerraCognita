@@ -229,7 +229,9 @@ pub(crate) fn state(thing: &str, law: Law) -> State {
             State::Owes("what rolls or comes down is not heard yet")
         }
         (Law::Sound, "What falls from the sky") => State::Owes("its blow is not heard yet"),
-        (Law::Sound, "Whoever walks there") => State::Owes("steps are not heard yet"),
+        (Law::Sound, "Whoever walks there") => {
+            Except("treads by its weight on what lies there: heard, and not measured here")
+        }
         (Law::Sound, _) => Except("lies still, and has no voice of its own"),
 
         (Law::Strength, _) => State::Owes("nothing breaks it"),
