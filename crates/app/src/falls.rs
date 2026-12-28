@@ -62,7 +62,7 @@ pub fn corners(sheet: &Sheet) -> Fall {
                 }
             };
             // (Nor does it close at once below a stone that has parted it.)
-            let most = 3.0 * (b[0].across - a[0].across).abs() + 0.6;
+            let most = 4.0 * (b[0].across - a[0].across).abs() + 4.0;
             for r in 1..ROWS {
                 if a[r].at.distance(b[r].at) > most {
                     continue;

@@ -295,12 +295,14 @@ impl Planet {
                     p.y = bed;
                     // Along the rock it keeps what speed it has that way.
                     let along = DVec2::new(1.0, slope).normalize();
-                    let keeps = v.dot(along).max(0.4);
+                    // (What comes down hard on a ledge shoots out over it:
+                    // a third of its speed is turned, and it falls again.)
+                    let keeps = v.dot(along).max(0.35 * v.length()).max(0.4);
                     torn += 0.06 * (v.length() - keeps).max(0.0);
                     v = along * (keeps * 0.96);
                 }
-                // Down in the pool, or on a ledge as broad as one.
-                let down = p.y <= pool || struck && slope > -0.30 && from - p.y > 0.6 * drop.tall;
+                // Down in the pool. (From a ledge it runs on and falls again.)
+                let down = p.y <= pool;
                 track.push((p, since, way, torn, s_off));
                 if down || p.x > far - 2.0 {
                     break;
@@ -313,11 +315,15 @@ impl Planet {
                 continue;
             }
             any = true;
-            // Rows lie at even shares of its fall, so that those of one strip
-            // lie beside those of the next: none aslant, none folded over.
+            // Rows lie at even shares of the way from its edge to the pool,
+            // so that those of one strip lie beside those of the next: none
+            // aslant, none folded over, and no gap where one came down sooner.
+            // What a strand does not reach it has no water for.
+            let bottom = pool.max(from - 1.3 * drop.tall).min(from - 1.0);
             let mut k = 0;
             let strip = (0..ROWS).map(|r| {
-                let high = from - (from - low) * r as f64 / (ROWS - 1) as f64;
+                let high = from - (from - bottom) * r as f64 / (ROWS - 1) as f64;
+                let reached = high >= low - 0.5;
                 while k + 2 < track.len() && track[k + 1].0.y > high {
                     k += 1;
                 }
@@ -329,7 +335,7 @@ impl Planet {
                     since: (a.1 + (b.1 - a.1) * t) as f32,
                     way: (a.2 + (b.2 - a.2) * t) as f32,
                     white: (1.0 - libm::exp(-(a.3 + (b.3 - a.3) * t))) as f32,
-                    much: much as f32,
+                    much: if reached { much as f32 } else { 0.0 },
                 }
             });
             spots.extend(strip);
