@@ -130,11 +130,10 @@ fn thrown(sheet: &Sheet, spray: &Spray, up: Vec3) -> Vec<Piece> {
             continue;
         }
         let edge = (next[0].at - strip(s.saturating_sub(1))[0].at) * 0.5;
-        let apart = edge.length().clamp(0.4, 3.0);
         // How the ground pulls there is told by the fall itself: so far in so
         // many seconds.
         let pull = 2.0 * fallen / last.since.max(0.2).powi(2);
-        for k in 0..(1.0 + 3.0 * first.much) as usize {
+        for k in 0..(2.0 + 6.0 * first.much) as usize {
             let n = (s * 64 + k) as u64;
             // The more water and the further it fell, the higher; never
             // higher than its spray.
@@ -147,6 +146,11 @@ fn thrown(sheet: &Sheet, spray: &Spray, up: Vec3) -> Vec<Piece> {
             let from = last.at - spray.line[0] + edge * (unit(n * 7 + 4) - 0.5);
             let top = from + 0.5 * far + up * (2.0 * high);
             let to = from + far;
+            // Drops for the most part, drawn out long as they fly, and thin
+            // ropes: the kit's fifth shape and its seventh. (Broad faces
+            // are not thrown up: they would be seen as shards.)
+            let shape = if unit(n * 7) < 0.3 { 4.0 } else { 6.0 };
+            let shape = (shape + 0.05 + 0.9 * unit(n * 7 + 8)) / 7.0;
             out.push(Piece {
                 way: [
                     from.extend(seconds).to_array(),
@@ -154,13 +158,10 @@ fn thrown(sheet: &Sheet, spray: &Spray, up: Vec3) -> Vec<Piece> {
                         .extend(unit(n * 7 + 5))
                         .to_array(),
                     (to + (top - to) * (2.0 / 3.0)).extend(0.0).to_array(),
-                    to.extend(apart * (0.12 + 0.28 * unit(n * 7 + 6)))
-                        .to_array(),
+                    to.extend(0.3 + 0.6 * unit(n * 7 + 6)).to_array(),
                 ],
                 edge: edge.normalize_or_zero().extend(2.0).to_array(),
-                // (Ropes, lumps and drops: the kit's later shapes. A sheet
-                // is not thrown up whole.)
-                look: [1.0, first.much, 0.62 + 0.38 * unit(n * 7), 0.0],
+                look: [1.0, first.much, shape, 0.0],
             });
         }
     }

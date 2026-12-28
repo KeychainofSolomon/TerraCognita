@@ -310,10 +310,20 @@ impl Falls {
                 continue;
             };
             pass.set_vertex_buffer(1, torn.slice(..));
-            let (shapes, many) = (begins.len() as u32 - 1, fall.pieces.len() as u32);
+            // Which shape a piece has is told by its own number: they lie
+            // in its order, so each shape has a stretch of them.
+            let shapes = begins.len() - 1;
+            let upto = |shape: usize| {
+                let bound = shape as f32 / shapes as f32;
+                fall.pieces.partition_point(|piece| piece.look[2] < bound) as u32
+            };
             for shape in 0..shapes {
-                let corners = begins[shape as usize]..begins[shape as usize + 1];
-                pass.draw(corners, shape * many / shapes..(shape + 1) * many / shapes);
+                let last = if shape + 1 == shapes {
+                    fall.pieces.len() as u32
+                } else {
+                    upto(shape + 1)
+                };
+                pass.draw(begins[shape]..begins[shape + 1], upto(shape)..last);
             }
         }
     }
