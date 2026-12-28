@@ -201,9 +201,9 @@ impl Planet {
         let (mut any, mut last) = (false, false);
         // Where the pool lies: there it ends.
         let pool = drop.foot + 0.25;
-        for s in 0..strips {
+        for (s, own_edge) in edge.iter().enumerate() {
             let across = s as f64 * step - half;
-            if let Some((own, _)) = edge[s] {
+            if let Some((own, _)) = *own_edge {
                 along_edge += before.map_or(step, |b: DVec2| b.distance(own).max(0.5 * step));
                 before = Some(own);
             } else {
@@ -217,7 +217,8 @@ impl Planet {
                 + 0.7 * noise(across / 2.6, 2)
                 - 0.25 / (0.3 + over_each);
             let much = (bank * tongues).clamp(0.0, 2.2);
-            let (Some((lip, from)), Some(out), true) = (edge[s], leaves_by(s), much > 0.05) else {
+            let (Some((lip, from)), Some(out), true) = (*own_edge, leaves_by(s), much > 0.05)
+            else {
                 last = false;
                 none(&mut spots, along_edge);
                 continue;
