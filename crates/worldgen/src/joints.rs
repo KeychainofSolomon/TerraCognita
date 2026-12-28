@@ -22,11 +22,13 @@ use crate::seed::{Subsystem, derive, mix};
 use crate::terrain::Planet;
 use glam::DVec3;
 
-/// Metres between the great cracks, which part towers, the middling ones,
-/// which part buttresses, and those that make flutes.
-const APART: [f64; 3] = [150.0, 48.0, 16.0];
-/// How much of that a block may have fallen back behind its neighbour.
-const BACK: f64 = 0.34;
+/// Metres between the greatest cracks, which part whole shoulders of a
+/// mountain and are seen from kilometres up, those that part towers, those
+/// that part buttresses, and those that make flutes.
+const APART: [f64; 4] = [460.0, 150.0, 48.0, 16.0];
+/// How much of that a block may have fallen back behind its neighbour, for
+/// each: flutes are shallow.
+const BACK: [f64; 4] = [0.16, 0.28, 0.30, 0.17];
 
 fn ease(from: f64, to: f64, x: f64) -> f64 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
@@ -46,7 +48,7 @@ fn unit(bits: u64) -> f64 {
 fn across(x: f64, steps: f64, least: f64, gully: f64, seed: u64) -> [f64; 4] {
     let lot = |k: i64, salt: u64| unit(mix(seed ^ mix(k as u64 ^ salt)));
     // (Never evenly apart.)
-    let line = |k: i64| k as f64 + 0.5 * (lot(k, 1) - 0.5);
+    let line = |k: i64| k as f64 + 0.75 * (lot(k, 1) - 0.5);
     let mut k = x.floor() as i64;
     if x < line(k) {
         k -= 1;
@@ -96,7 +98,7 @@ impl Planet {
     ) -> Field {
         let mut out = Field::constant(0.0);
         let steep = ease(0.36, 0.80, climbs);
-        if steep <= 0.0 || APART[0] < 5.0 * spacing {
+        if steep <= 0.0 || APART[0] < 3.0 * spacing {
             return out;
         }
         let pull: Pull = self.pull();
@@ -111,7 +113,7 @@ impl Planet {
         let mut bends = crate::noise::gradient(direction * often, seed) * 420.0;
         bends.slope *= often;
         for (i, apart) in APART.into_iter().enumerate() {
-            let keep = ((apart / spacing - 5.0) / 5.0).clamp(0.0, 1.0);
+            let keep = ((apart / spacing - 3.0) / 3.0).clamp(0.0, 1.0);
             if keep <= 0.0 {
                 break;
             }
@@ -129,17 +131,17 @@ impl Planet {
                 let changes = (way * self.radius + bends.slope * turned) / apart;
                 let [back, turns, deep, falls] = across(
                     at,
-                    1.5 * BACK * climbs / (stands - climbs).max(0.4),
+                    1.5 * BACK[i] * climbs / (stands - climbs).max(0.4),
                     (0.05f64).max(2.6 * spacing / apart),
                     (0.05 + 0.20 * opens).max(2.6 * spacing / apart),
                     mix(seed ^ (i * 3 + d) as u64),
                 );
                 let high = apart * climbs * steep * keep * holds;
-                let gully = 0.32 * opens;
+                let gully = [0.15, 0.26, 0.30, 0.18][i] * opens;
                 out = out
                     + Field {
-                        value: high * (BACK * back - gully * deep),
-                        slope: changes * (high * (BACK * turns - gully * falls)),
+                        value: high * (BACK[i] * back - gully * deep),
+                        slope: changes * (high * (BACK[i] * turns - gully * falls)),
                     };
             }
         }
@@ -191,7 +193,48 @@ mod tests {
         assert_eq!(tall(earth, 0.2), 0.0);
         let own = tall(earth, 1.8);
         println!("up to {own:.0} m");
-        assert!((15.0..130.0).contains(&own));
+        assert!((15.0..190.0).contains(&own));
         assert!(tall(0.3 * earth, 2.6) > tall(earth, 2.6));
+    }
+
+    /// What the cracks add to the time that a point of steep ground takes.
+    #[test]
+    fn steep_ground_costs_little_more() {
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        let _ = planet.rivers();
+        let mut steep = Vec::new();
+        for k in 0..60_000u32 {
+            let y = 0.7 - 1.4 * f64::from(k) / 60_000.0;
+            let a = 2.399_963 * f64::from(k);
+            let r = (1.0 - y * y).sqrt();
+            let d = DVec3::new(r * a.sin(), y, r * a.cos());
+            if planet.height(d, 200.0).slope.length() / planet.radius > 0.6 {
+                steep.push(d);
+            }
+        }
+        let time = |f: &dyn Fn(DVec3) -> f64| {
+            let began = std::time::Instant::now();
+            let mut sum = 0.0;
+            for d in &steep {
+                let east = d.any_orthonormal_vector();
+                for k in 0..200 {
+                    sum += f((*d + east * (f64::from(k) / planet.radius)).normalize());
+                }
+            }
+            assert!(sum.is_finite());
+            1.0e6 * began.elapsed().as_secs_f64() / (200 * steep.len()) as f64
+        };
+        let all = time(&|d| planet.height(d, 1.0).value);
+        let own = time(&|d| {
+            let here = planet.erosion_here(d, 900.0);
+            let frost = crate::frost::splits(here.warmth, crate::frost::seasons(d), here.rain);
+            let opens = crate::erosion::opens(here.rain, frost, here.hard);
+            planet.cracked(d, 1.0, 1.2, opens, 2.0).value
+        });
+        println!(
+            "{} places: {all:.1} us a point, of it the cracks {own:.1}",
+            steep.len()
+        );
+        assert!(own < 0.35 * all);
     }
 }

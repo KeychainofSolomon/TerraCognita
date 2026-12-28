@@ -4747,6 +4747,9 @@ struct Region {
     floods: f32,
     steep: f32,
     climate: crate::biome::Climate,
+    soil: crate::soil::Soil,
+    /// Of what age the trees are.
+    stand: crate::soil::Stand,
     /// How much of each row of the ground table there is here.
     amounts: Vec<f32>,
     bands: Vec<(f32, f32)>,
@@ -4793,6 +4796,9 @@ impl Region {
             return list.clone();
         }
         let shade = self.cover().0;
+        // (What the ground makes of the rain. Where that is another country's,
+        // some of what the climate would have still stands.)
+        let wet = 0.25 * self.climate.rain + 0.75 * self.soil.wet as f32;
         let list: Suited = KINDS
             .iter()
             .enumerate()
@@ -4800,7 +4806,7 @@ impl Region {
             .filter_map(|(k, kind)| {
                 let fit = kind.common
                     * share(kind.warmth, self.climate.warmth)
-                    * share(kind.rain, self.climate.rain)
+                    * share(kind.rain, wet)
                     * share(kind.shade, shade);
                 (fit > 0.0).then(|| {
                     let grove = self.grove(k);
@@ -4973,7 +4979,14 @@ impl Site<'_> {
             } else {
                 (best * 4.0).min(1.0)
             };
-            let stands = cover * fit;
+            let grown = matches!(on, Stand::Trees) && !matches!(storey, Storey::Giant);
+            // Soil and age decide how close they stand.
+            let close = if grown {
+                (self.soil.holds * self.stand.share) as f32
+            } else {
+                1.0
+            };
+            let stands = cover * fit * close;
             if lot >= stands || fits.is_empty() {
                 lot -= stands.min(lot);
                 continue;
@@ -4987,9 +5000,14 @@ impl Site<'_> {
             let variant = if open { 0 } else { 1 + any % (VARIANTS - 1) };
             // No tree grows taller than its kind can, and that only where
             // it is warm and wet enough. Most are not full-grown.
-            let site = (0.6 + 0.4 * ((self.climate.rain - 0.4) / 0.5).clamp(0.0, 1.0))
+            let site = self.soil.grows.min(1.0) as f32
                 * ((self.climate.warmth + 6.0) / 16.0).clamp(0.5, 1.0);
-            let grew = 0.55 + 0.45 * own.lots[2];
+            let (from, to) = (self.stand.from as f32, self.stand.to as f32);
+            let grew = if grown {
+                from + (to - from) * own.lots[2]
+            } else {
+                0.55 + 0.45 * own.lots[2]
+            };
             let tall = match kind.build {
                 Build::Cap => kind.tallest * (0.34 + 0.66 * own.lots[2] * own.lots[2]),
                 // Many small ones and few large: they grow as long as they
@@ -5210,6 +5228,7 @@ fn shelves(tree: &Plant, center: DVec3) -> Vec<Plant> {
 
 /// The plants that stand on a patch, given its ground. `points` are the
 /// patch's rows of `PATCH_CELLS + 1` points.
+#[allow(clippy::too_many_arguments)]
 pub fn stand(
     seed: u64,
     radius: f64,
@@ -5218,6 +5237,9 @@ pub fn stand(
     id: PatchId,
     center: DVec3,
     points: &[SurfacePoint],
+    // Of a direction: how high the country lies at large there, and on what
+    // rock.
+    under: &dyn Fn(DVec3) -> (f64, crate::rock::Kind),
 ) -> Vec<Plant> {
     let Some(cells) = cells_across(radius, id) else {
         return Vec::new();
@@ -5229,6 +5251,25 @@ pub fn stand(
     let (wide, n) = (i64::from(cells), PATCH_CELLS as usize);
     let cell = (std::f64::consts::FRAC_PI_2 * radius / (1u64 << cell_level(radius)) as f64) as f32;
 
+    // The country at large, every eight cells: the same places on a patch
+    // and on those that it splits into, as far as those are wide enough.
+    let coarse = (cells / 8).max(1) as usize;
+    let country: Vec<std::cell::OnceCell<(f64, crate::rock::Kind)>> = (0..(coarse + 1).pow(2))
+        .map(|_| std::cell::OnceCell::new())
+        .collect();
+    let country = |x: f64, y: f64| {
+        let at = |i: usize, j: usize| {
+            *country[j * (coarse + 1) + i]
+                .get_or_init(|| under(id.direction(i as u32, j as u32, coarse as u32)))
+        };
+        let (x, y) = (x * coarse as f64, y * coarse as f64);
+        let (i, j) = ((x as usize).min(coarse - 1), (y as usize).min(coarse - 1));
+        let (fx, fy) = (x - i as f64, y - j as f64);
+        let row = |j: usize| at(i, j).0 * (1.0 - fx) + at(i + 1, j).0 * fx;
+        let high = row(j) * (1.0 - fy) + row(j + 1) * fy;
+        let near = |f: f64| usize::from(f > 0.5);
+        (high, at(i + near(fx), j + near(fy)).1)
+    };
     // Regions: every two cells each way, at points of the patch's ground.
     let stride = (n * 2 / cells as usize).clamp(1, n);
     let across = n / stride + 1;
@@ -5252,7 +5293,21 @@ pub fn stand(
                 kind: p.climate[5],
             };
             let amounts = ground::amounts(climate, p.height, steep);
+            let share = |k: usize| (k * stride) as f64 / n as f64;
+            let (high, rock) = country(share(i), share(j));
+            let below = crate::soil::Under {
+                rain: f64::from(climate.rain),
+                warmth: f64::from(climate.warmth),
+                lean: libm::acos(f64::from(facing.normalize_or(up).dot(up).clamp(0.0, 1.0))),
+                hollow: high - f64::from(p.height),
+                over_water: f64::from(-p.river[0]),
+                rock,
+            };
+            let soil = crate::soil::Soil::of(&below);
+            let tears = crate::soil::tears(&below, soil.deep);
             Region {
+                soil,
+                stand: crate::soil::Stand::at(center + offset.as_dvec3(), tears, seed),
                 floods,
                 steep,
                 climate,
@@ -5729,6 +5784,7 @@ mod tests {
                 id,
                 patch.center,
                 &patch.points,
+                &|to| planet.under_soil(to),
             );
             if id == near {
                 println!(
@@ -5924,6 +5980,7 @@ mod tests {
             id,
             patch.center,
             &patch.points,
+            &|to| planet.under_soil(to),
         );
         let plants = began.elapsed().as_secs_f64() * 1000.0;
         // (Loose rocks take the place of what stood where they lie.)

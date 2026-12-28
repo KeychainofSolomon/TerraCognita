@@ -978,7 +978,7 @@ impl Planet {
             // The upright cracks first: blocks of the wall that have fallen
             // back, and gullies between them. The beds then go round them.
             let steep = lie.slope.length() / self.radius;
-            if steep > 0.36 && metres < 30.0 {
+            if steep > 0.36 && metres < 150.0 {
                 let here = self.erosion_here(direction, lie.value);
                 let seasons = crate::frost::seasons(direction);
                 let frost = crate::frost::splits(here.warmth, seasons, here.rain);

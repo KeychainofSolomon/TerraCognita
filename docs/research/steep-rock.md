@@ -44,8 +44,10 @@ All of it is laid into the rock before wear and weight are reckoned; what cannot
 - The hollow behind a fall, to walk through. The ground under a river is a mesh without an inside; it needs a piece of cliff there (`walls.rs` keeps clear of water today).
 - Trees and ivy on ledges; fresh orange breaks beside old grey rock.
 - In caves: round scooped passages, shafts with falls.
-- Sheer walls of welded ash with a flat top.
+- Welded ash as a rock of its own. (Upright pillars in the ground there are now: `joints.rs`.)
 - Moss as far as spray reaches.
+
+The shapes themselves are read in `walls-read.md`.
 
 ## Sources
 

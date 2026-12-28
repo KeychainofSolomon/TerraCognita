@@ -1483,6 +1483,28 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     (from, 3.0, middle, 0.35 * wall.high)
                 }
             }
+            // Over mountains, five kilometres up.
+            "high" => {
+                let mut left = number;
+                let found = (0..60_000u32).find_map(|k| {
+                    let y = 0.7 - 1.4 * f64::from(k) / 60_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    let here = planet.height(d, 1500.0);
+                    if here.value < 900.0 || here.slope.length() / radius < 0.25 {
+                        return None;
+                    }
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    Some(d)
+                });
+                let Some(at) = found else { continue };
+                let way = at.any_orthonormal_vector();
+                (at, 5000.0, off(at, way, 9000.0), 0.0)
+            }
             // A steep hillside with what stands out of it.
             "hill" => {
                 let mut left = number;
@@ -1854,7 +1876,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         // (A wall is looked at with the sun on it.)
         if matches!(
             of,
-            "ledge" | "ledge-on" | "climb" | "climb-on" | "nose" | "hill"
+            "ledge" | "ledge-on" | "climb" | "climb-on" | "nose" | "hill" | "high"
         ) {
             let out = (from - to).reject_from(from).normalize_or_zero();
             let out = if of.ends_with("-on") {
@@ -1899,7 +1921,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         // see how what moves does move.)
         let frames = std::env::var("TC_FRAMES").ok().and_then(|n| n.parse().ok());
         for k in 1..=frames.unwrap_or(0u32) {
-            world.time = 100.0 + k as f32 / 12.0;
+            world.time = 100.0 + f64::from(k) / 12.0;
             let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
             save(&format!("{out}/{of}-{number}-{k:03}.png"), size, &pixels);
         }

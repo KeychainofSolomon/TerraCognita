@@ -68,6 +68,7 @@ pub mod sands;
 pub mod scratches;
 pub mod sea;
 pub mod seed;
+pub mod soil;
 pub mod solid;
 pub mod sound;
 pub mod steady;

@@ -186,10 +186,34 @@ fn turned(q: vec4f, v: vec3f) -> vec3f {
     return v + q.w * t + cross(q.xyz, t);
 }
 
+// How the triangle that is drawn lies, worked out by `true_face` first of all
+// in whatever draws ground or water.
+var<private> drawn_face: vec3f = vec3f(0.0);
+
+// Which way the triangle itself looks, not its corners' smoothed directions.
+// Squares of paint are laid by this alone: where a wall is one square of the
+// mesh wide its corners lean half way to the level ground above and below,
+// and paint laid by those would be drawn out down the wall into stripes. So
+// `dab_at` takes no direction from anyone, and a test holds that whoever asks
+// it has called this (`paint_is_laid_by_the_true_face`). Laid so, no square
+// is ever longer than 1.8 times its breadth.
+fn true_face(rel: vec3f, up: vec3f) -> vec3f {
+    let face = cross(dpdx(rel), dpdy(rel));
+    let long = length(face);
+    drawn_face = select(up, face / max(long, 1.0e-20), long > 0.0);
+    drawn_face *= select(1.0, -1.0, dot(drawn_face, rel) > 0.0);
+    return drawn_face;
+}
+
+// Metres to a pixel on that face.
+fn face_grain(distance: f32, to_eye: vec3f) -> f32 {
+    return grain(distance, abs(dot(drawn_face, to_eye)));
+}
+
 // The square of the world that a place lies in. They lie level on level
-// ground and stand upright on walls, everywhere. `facing`: which way the
-// face looks.
-fn dab_at(still: vec3f, facing: vec3f, footprint: f32) -> Dab {
+// ground and stand upright on walls, everywhere.
+fn dab_at(still: vec3f, footprint: f32) -> Dab {
+    let facing = drawn_face;
     let back = vec4f(-g.plumb.xyz, g.plumb.w);
     var dab = dab_on(g.plumb_at.xyz + turned(g.plumb, still), turned(g.plumb, facing), footprint, DAB);
     dab.at = turned(back, dab.at - g.plumb_at.xyz);
@@ -1288,8 +1312,7 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     let depth = in.river.x;
     let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
     // (Falling water is painted on the wall that it falls over.)
-    let face = select(up, real, dot(real, up) < 0.8);
-    let dab = dab_at(in.still, face, grain(distance, dot(face, to_eye)));
+    let dab = dab_at(in.still, face_grain(distance, to_eye));
     in.still = dab.at;
     let runs = in.river.yzw - up * dot(in.river.yzw, up);
     let fast = length(runs);
@@ -1349,8 +1372,9 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     let all_round = lit + (open_sky.sun * max(dot(up, g.sun.xyz), 0.0) * 0.22 + open_sky.base * 0.5) * steep;
     // The brush goes with the stream: long strokes that are carried along.
     let strokes = mix(water_strokes(a, runs, fast), water_strokes(b, runs, fast), share);
-    color *= mix(vec3f(0.62, 0.80, 0.90), vec3f(1.42, 1.34, 1.12), strokes);
-    color = mix(color, FOAM * all_round, clamp(max(max(white * (0.06 + 0.32 * strokes), rim * 0.6), steep * torn), 0.0, 1.0));
+    // (Not where it falls: there they would lie across the wall.)
+    color *= mix(mix(vec3f(0.62, 0.80, 0.90), vec3f(1.42, 1.34, 1.12), strokes), vec3f(1.0), steep);
+    color = mix(color, FOAM * all_round, clamp(max(max(white * (0.06 + 0.32 * strokes), rim * 0.6) * (1.0 - steep), steep * torn), 0.0, 1.0));
     // Ice: from the banks and the still places outward, clear and dark while
     // it is thin, then white; with cracks, and snow blown over it in drifts.
     let grown = river_ice(in.climate.x, up, in.height + in.tide, fast);
@@ -1403,7 +1427,7 @@ fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32,
     // Size of a pixel on the water; it stretches towards the horizon.
     let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
     // Each square of it leans one way, as a whole.
-    if (distance < 3.0e4) { in.still = dab_at(in.still, up, grain(distance, dot(up, to_eye))).at; }
+    if (distance < 3.0e4) { in.still = dab_at(in.still, face_grain(distance, to_eye)).at; }
     var slope = vec3f(0.0);
     var unseen = 0.0035 + 0.0005 * wind; // ripples too small to be waves of their own
     var steep = 0.0;
@@ -1616,7 +1640,7 @@ fn below_ground(given: Ground, up: vec3f, to_eye: vec3f, distance: f32) -> vec4f
         color = cave_water(in, up, up, to_eye, distance, small, none);
     } else {
         color = cave_color(in, up, real, to_eye, distance, none, small, none);
-        let dab = dab_at(in.still, real, grain(distance, dot(real, to_eye)));
+        let dab = dab_at(in.still, face_grain(distance, to_eye));
         let hue = deep_hue(dab.at * 0.05);
         // Light from all round falls on what lies level.
         let level = smoothstep(0.55, 0.92, dot(real, up));
@@ -1663,7 +1687,7 @@ fn cave_water(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
         let light = min(FOAM * around * 0.9, vec3f(0.42, 0.50, 0.58)) + mix(hue, vec3f(0.16, 0.34, 0.50), 0.5) * deep * 1.1;
         return light * mix(0.45, 1.25, smoothstep(0.4, 0.75, body));
     }
-    let dab = dab_at(in.still, up, grain(distance, dot(up, to_eye)));
+    let dab = dab_at(in.still, face_grain(distance, to_eye));
     let turn = 5.0;
     let clock = g.ticks.x / turn;
     let one = fract(clock);
@@ -1699,7 +1723,7 @@ fn cave_water(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
 fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight, small: vec3f, sky: SeaLight) -> vec3f {
     var in = given;
     let pixel = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
-    let dab = dab_at(in.still, real, grain(distance, dot(real, to_eye)));
+    let dab = dab_at(in.still, face_grain(distance, to_eye));
     in.still = dab.at;
     let dark = clamp(in.sees.y - 2.0, 0.0, 1.0);
     let plumb = in.still - up * (in.height + in.tide);
@@ -1812,8 +1836,9 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
     let up = normalize(in.rel - g.center.xyz);
     let distance = length(in.rel);
     let to_eye = -in.rel / max(distance, 1e-3);
+    true_face(in.rel, up);
     if (g.body.x > 0.0) {
-        let dust = dab_at(in.still, up, grain(distance, dot(up, to_eye)));
+        let dust = dab_at(in.still, face_grain(distance, to_eye));
         in.still = dust.at;
         return vec4f(painted(moon_land(in, up, to_eye, distance), dust, 0.0, 0.6 * nearby(distance)), keep_far(distance));
     } // see moons.wgsl
@@ -1842,6 +1867,7 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
     // far away, as on a printed map.
     let relief = mix(1.0, 14.0, smoothstep(1.0e5, 4.0e6, distance));
     let real = normalize(in.normal);
+    let lies = drawn_face;
     let n = normalize(up + (real - up) * relief);
     in_rock = min(in.sees.y, 1.0);
     let open = lamps_at(up, clear);
@@ -1866,7 +1892,7 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
         color = deep_haze(color, in.still, distance, in.climate.z);
         return vec4f(mix(through_air(color, up, to_eye, distance, in.height), color, dark), keep_far(distance));
     } else if (in.river.x > 0.0 && river_over > 0.0) {
-        color = river_color(in, up, real, to_eye, distance, light);
+        color = river_color(in, up, lies, to_eye, distance, light);
         if (river_over < 0.6 && in.height < shore) {
             color = mix(sea_color(in, up, to_eye, distance, shore - in.height, pull, light), color, river_over / 0.6);
         }
@@ -1879,16 +1905,16 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
             color = mix(color, vec3f(0.42, 0.47, 0.47) * floes * flat, ice);
         }
     } else {
-        let slope = 1.0 - clamp(dot(real, up), 0.0, 1.0);
+        let slope = 1.0 - clamp(min(dot(real, up), abs(dot(lies, up))), 0.0, 1.0);
         let steep = max(smoothstep(0.05, 0.20, slope), 0.5 * (1.0 - clamp(dot(n, up), 0.0, 1.0)));
-        let footprint = grain(distance, dot(real, to_eye));
+        let footprint = face_grain(distance, to_eye);
         // For the biome, only the slope of the ground counts, as in biome.rs.
         ground_glow = vec3f(0.0);
         // From here on everything is asked for the middle of a square.
         let smooth_at = in.still;
-        let dab = dab_at(in.still, real, grain(distance, dot(real, to_eye)));
+        let dab = dab_at(in.still, footprint);
         in.still = dab.at;
-        var land = land_color(in.height, up, real, smoothstep(0.05, 0.20, slope), dab, footprint, in.climate, in.climate_more.xy);
+        var land = land_color(in.height, up, lies, smoothstep(0.05, 0.20, slope), dab, footprint, in.climate, in.climate_more.xy);
         land = volcanic_ground(land, in.climate_more.zw, in.rock.x, in.still, smoothstep(0.03, 0.15, slope), in.climate.y);
         // A wall is looked at from the front, not from above.
         let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));

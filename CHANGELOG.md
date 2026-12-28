@@ -2,6 +2,41 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Falling water, steep rock and woods by their soil (28 December 2026, branch `boulders`, line of the oceans)
+
+**At the owner's word:** "run a check on freefalling water ... does it look good
+enough?" (it did not); "plants should NOT be sticking out of waterfalls"; "why
+doesn't it have a higher water lvl?"; "have volumetric waterfall effect near
+the base"; "moving water should feel moving"; "account for occasional rocks at
+the base and tops of waterfalls"; "some formations that should be able to form
+in steep areas"; "account for gravity and erosion systems going into them";
+"forest density and variance could use a second pass in conjunction with climate
+and soil"; "terrain variance should be able to be seen from ... 5 km".
+
+- **Rivers** no longer climb out of a pit below a fall: water stands at least
+  as high as wherever it has to go next. Great falls have a horseshoe edge.
+- **Falling water** (`falling_water.rs`, `falls.rs`, `falls.wgsl`) is followed
+  strip by strip: thrown over the edge, falling by the world's pull, parted by
+  stones. Its spray is a body of mist (`mist.wgsl`). Nothing grows in it.
+- **Blocks** at the foot of falls, on their edge, seldom in the wall
+  (`outcrops/by_falls.rs`). Rivers run round the stones that stand in them.
+- **Shoulders, prows and tongues of rock** on steep hillsides, up to some 20 m
+  high (`outcrops/tall.rs`); **ledges, ways up and noses** on cliffs
+  (`walls/ledges.rs`). How far rock reaches out: `steady::reaches`.
+- **Upright cracks in the ground itself** (`joints.rs`), opened by rain and
+  frost (`erosion::opens`), steep as rock and pull allow; and steps of hard and
+  soft beds on steep ground as well (`rock::worn`).
+- **Soil** (`soil.rs`): how deep, how wet; woods dense or thin, tall or
+  stunted, and mixed by it; thickets, old stands and gaps.
+- **Painted squares can no longer be drawn out into stripes:** `dab_at` takes
+  the drawn triangle's own lie and no other; two tests hold that.
+- Read and measured: `docs/research/steep-rock.md`, `walls-read.md`; not built
+  yet: `air-that-falls.md`.
+- **Touched of others:** `rivers.rs`, `rock.rs`, `terrain.rs`, `erosion.rs` (one
+  law), `frost.rs` (asks libm), `flora.rs`, `fresh.rs`, `patch.rs`, `steady.rs`
+  (one rule), `walls.rs`, `mist.wgsl`, `planet.wgsl`, `sea.wgsl`.
+- **Whoever joins it:** worlds look different at the same seed, mountains most.
+
 ## Rock that stands out of the ground (28 December 2026, branch `boulders`, line of the oceans)
 
 **At the owner's word:** "increase them up to 5m meters high, and maybe 20

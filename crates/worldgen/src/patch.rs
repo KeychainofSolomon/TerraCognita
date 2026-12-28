@@ -419,6 +419,7 @@ impl PatchData {
                 id,
                 center,
                 &points,
+                &|to| planet.under_soil(to),
             );
             drop(standing);
             // Hardly anything holds on to a cliff; but some things hang there.

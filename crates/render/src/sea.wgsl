@@ -219,9 +219,10 @@ fn fs_floor(in: Floor) -> @location(0) vec4f {
     let n = normalize(in.normal);
     let slope = 1.0 - clamp(dot(n, up), 0.0, 1.0);
     let steep = smoothstep(0.05, 0.20, slope);
-    let footprint = grain(far, dot(n, to_eye));
+    true_face(in.rel, up);
+    let footprint = face_grain(far, to_eye);
     ground_glow = vec3f(0.0);
-    let dab = dab_at(in.level, n, footprint);
+    let dab = dab_at(in.level, footprint);
     var floor_color = land_color(min(in.above, -0.1), up, n, steep, dab, footprint, in.climate, in.climate_more);
     floor_color = painted(floor_color, dab, 0.6, 0.8) * pooled(in.level, 0.5);
     let day = day_under(up);
