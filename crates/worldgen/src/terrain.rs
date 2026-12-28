@@ -1178,6 +1178,45 @@ mod tests {
         })
     }
 
+    /// The owner, before a field of spikes a metre high: "completely fucked up
+    /// geology by this cave". Bumps in the ground had got into the broad lie
+    /// of the land, and with it into where its cliffs stand.
+    #[test]
+    fn no_field_is_full_of_teeth() {
+        let planet = earth();
+        for at in [
+            DVec3::new(-0.58895, -0.50045, -0.63458),
+            DVec3::new(0.13757, -0.69168, 0.70898),
+            DVec3::new(-0.58893, -0.50049, -0.63456),
+            DVec3::new(-0.83258, -0.21654, -0.50983),
+            DVec3::new(-0.96517, -0.21663, 0.14670),
+        ] {
+            let at = at.normalize();
+            let aside = at.any_orthonormal_vector();
+            let along = at.cross(aside);
+            let height = |x: f64, y: f64| {
+                let d = (at + (aside * x + along * y) / planet.radius).normalize();
+                planet.unwatered(d, 0.6).value
+            };
+            // From point to point, as far apart as those of the finest ground.
+            let mut bends: Vec<f64> = (0..400)
+                .map(|k| {
+                    (
+                        f64::from(k % 20) * 4.0 - 40.0,
+                        f64::from(k / 20) * 4.0 - 40.0,
+                    )
+                })
+                .map(|(x, y)| (height(x - 0.6, y) + height(x + 0.6, y) - 2.0 * height(x, y)).abs())
+                .collect();
+            bends.sort_by(f64::total_cmp);
+            let tenth = bends[bends.len() * 9 / 10];
+            assert!(
+                tenth < 0.20,
+                "{at}: one point in ten stands off by {tenth:.2} m"
+            );
+        }
+    }
+
     #[test]
     fn worlds_have_land_sea_and_mountains() {
         let mut shares = Vec::new();

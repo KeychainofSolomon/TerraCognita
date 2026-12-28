@@ -22,6 +22,7 @@ pub mod lava_test;
 pub mod laws_monitor;
 pub mod ledger;
 pub mod panel;
+pub mod passage;
 pub mod planet;
 pub mod platform;
 pub mod rock_lab;

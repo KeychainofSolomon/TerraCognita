@@ -94,6 +94,18 @@ impl Camera {
         }
     }
 
+    /// This camera set down elsewhere, heading and moving as `turn` says.
+    pub fn carried(&self, pos: WorldPos, up: DVec3, turn: impl Fn(DVec3) -> DVec3) -> Self {
+        let mut own = Self {
+            pos,
+            heading: turn(self.heading),
+            velocity: turn(self.velocity),
+            ..self.clone()
+        };
+        own.level(up);
+        own
+    }
+
     pub fn forward(&self, up: DVec3) -> DVec3 {
         self.heading * self.pitch.cos() + up * self.pitch.sin()
     }

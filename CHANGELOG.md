@@ -2,6 +2,47 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.44.0: fields of spikes, the way through the gate, patterns that stay put (28 December 2026)
+
+**Asked by the owner,** with pictures: "completely fucked up geology by this
+cave", "weird cutout in mushrooms", "a black square to appear on my screen at
+times", "the texture of the water and the ground seems to move with you", and of
+the wormhole that it "causes lag and doesn't even transport you".
+
+- **Spikes a metre high in open country.** Cliffs are read off the broad lie of
+  the land, without its bumps. How deep rain may cut was reckoned from the exact
+  height, though, and through that the bumps came back in: the slope of the lie
+  jittered by a hundredth, and a cliff makes twenty of one. Whole fields stood in
+  teeth. The broad lie now asks the broad lie (`erosion.rs`). **This changes the
+  land: generator 17.** Same places before and after, how far one point in ten
+  stands off its neighbours at 60 cm: 0.95, 0.84, 0.67 and 0.43 m; now all under
+  0.18 m, as rough ground is. Tried first and useless: letting the crumples of
+  the beds set the pace of the steps.
+- **A slice out of a mushroom's cap.** Caps that do not go all round ended in two
+  straight cuts. On a stalk of its own such a cap now draws in to it, as a shell.
+- **The black square.** One dot of light that is no number was spread over a
+  block by the glow. Such a dot now stays by itself and dark (`develop.wgsl`).
+  Where it comes from has not been found.
+- **Patterns that slid along with the eye.** Those of ground and water repeat
+  every 1024 m, and some of their squares did not fit into that; strokes on water
+  were stretched from the camera on; and foam ran hundreds of metres up a flat
+  shore. All are now laid out from the ground, and foam goes by how steep the
+  beach is.
+- **The wormhole's lag.** How light bends there was worked out anew at every
+  step, on the thread that draws: 80 to 1200 ms each time on the machine here. All
+  distances are made beforehand on other threads (`gate::Shelf`), and reading one
+  takes 0.009 ms.
+- **The wormhole leads somewhere.** Within 90 m the far side is made ready on a
+  thread and its ground laid. Then the mouth shows that place itself, painted
+  from its own gate, a side at a time (`passage.rs`), in place of the made-up
+  picture. Who steps in stands there in the next frame, on his feet and heading
+  on; the gate there leads back.
+- **For those who build:** `--example mouths` (land round open caves, with and
+  without plants), `rough` and `across` (how rough ground is, and whose doing),
+  `slides`, `passage`, `gate_pace`.
+
+RESULTS
+
 ## 0.43.0: beasts joined into main (28 December 2026)
 
 **At the owner's word:** "try merge it into main, read up first tho". Both lines

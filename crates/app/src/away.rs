@@ -7,7 +7,7 @@
 
 use crate::camera::{Camera, EYE_HEIGHT};
 use crate::config::Terrain;
-use crate::planet::{PlanetWorld, Viewpoint, streaming_settings};
+use crate::planet::{Going, PlanetWorld, Viewpoint};
 use glam::DVec3;
 use tc_coords::{LocalFrame, WorldPos};
 use tc_render::{Gpu, SceneTarget, View, wgpu};
@@ -36,64 +36,82 @@ pub struct Away {
     painted: Option<(f64, bool)>,
     /// How the planet was shaded when we left it.
     shading: tc_render::Shading,
+    /// While one is near the moon's gate: where on the planet he would come
+    /// out. Its ground is kept ready there, and the last portrait stays.
+    pub waits: Option<WorldPos>,
 }
 
-/// Leaves the planet for a moon: afterwards `world` is the moon's, and what
-/// is given back holds the planet's.
-pub fn leave(
-    gpu: &Gpu,
-    format: wgpu::TextureFormat,
-    world: &mut PlanetWorld,
+/// A moon made ready as a world of its own.
+pub struct Made {
+    pub there: PlanetWorld,
     moon: usize,
-    terrain: &Terrain,
-) -> Away {
-    let home = &*world;
+}
+
+impl Made {
+    /// Takes a second or more, and may be done on a thread.
+    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, going: Going, moon: usize) -> Self {
+        let mut there = PlanetWorld::on_moon(gpu, format, going, moon);
+        there.viewpoints = viewpoints(&there);
+        Self { there, moon }
+    }
+}
+
+/// What a moon's world needs to know of the planet's.
+pub fn going(home: &PlanetWorld, moon: usize, terrain: &Terrain) -> Going {
     let m = &home.heavens.moons[moon];
     let land = MoonLand {
         salt: home.moon_salt(moon),
         radius: m.radius,
     };
-    let planet = Planet::moon(home.planet.seed, land, home.heavens.moon_gravity(moon));
-    let mut settings = streaming_settings(&planet, terrain);
-    // The planet keeps some of the memory.
-    settings.max_patches /= 2;
-    let mut there = PlanetWorld::on_moon(gpu, format, home, planet, settings, moon);
-    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("portrait of the planet"),
-        size: wgpu::Extent3d {
-            width: PORTRAIT,
-            height: PORTRAIT,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    });
-    let view = texture.create_view(&Default::default());
-    there.renderer.set_portrait(gpu, &view);
-    there.viewpoints = viewpoints(&there);
-    let mut home = std::mem::replace(world, there);
-    let shading = home.shading;
-    // From this far no shadow of a tree or a hill is seen.
-    home.shading = tc_render::Shading {
-        shadows: 0.0,
-        hollows: 0.0,
-        mist: 0.0,
-    };
-    home.left_for = Some(moon);
-    Away {
-        home,
-        view,
-        scene: SceneTarget::new(gpu, format),
-        painted: None,
-        shading,
-    }
+    home.going_to(
+        Planet::moon(home.planet.seed, land, home.heavens.moon_gravity(moon)),
+        terrain,
+    )
 }
 
 impl Away {
+    /// Leaves the planet for a moon that has been made ready: afterwards
+    /// `world` is the moon's, and what is given back holds the planet's.
+    pub fn to(gpu: &Gpu, format: wgpu::TextureFormat, world: &mut PlanetWorld, made: Made) -> Self {
+        let Made { mut there, moon } = made;
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("portrait of the planet"),
+            size: wgpu::Extent3d {
+                width: PORTRAIT,
+                height: PORTRAIT,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        there.renderer.set_portrait(gpu, &view);
+        there.set_clock(world.clock());
+        there.exposure = world.exposure;
+        (there.look, there.retro) = (world.look, world.retro);
+        let mut home = std::mem::replace(world, there);
+        let shading = home.shading;
+        // From this far no shadow of a tree or a hill is seen.
+        home.shading = tc_render::Shading {
+            shadows: 0.0,
+            hollows: 0.0,
+            mist: 0.0,
+        };
+        home.left_for = Some(moon);
+        Self {
+            home,
+            view,
+            scene: SceneTarget::new(gpu, format),
+            painted: None,
+            shading,
+            waits: None,
+        }
+    }
+
     /// Paints the planet as it is seen from `here`, if the last portrait has
     /// grown old. Call before the moon itself is drawn.
     pub fn paint(
@@ -108,6 +126,11 @@ impl Away {
         let clock = here.clock();
         self.home.set_clock(clock);
         self.home.time = here.time;
+        if let Some(at) = self.waits {
+            self.home.update(gpu, at, now);
+            self.painted = None;
+            return;
+        }
         // Out here the planet's frame differs from the moon's.
         let from = WorldPos(sight.turn * (camera.0 - sight.center));
         self.home.update(gpu, from, now);

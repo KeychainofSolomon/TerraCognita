@@ -49,11 +49,68 @@ struct Told {
     lines: [f32; LINES],
 }
 
+/// The place behind a gate, as it is seen from the middle of its mouth: the
+/// undeveloped light of six square pictures, one for each side.
+pub struct Behind {
+    light: wgpu::Texture,
+    all: wgpu::TextureView,
+    side: u32,
+}
+
+impl Behind {
+    /// Of so many dots along each side.
+    pub fn new(gpu: &Gpu, side: u32) -> Self {
+        let light = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("behind the gate"),
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 6,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: LIGHT,
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let all = light.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        Self { light, all, side }
+    }
+
+    pub(crate) fn light(&self) -> &wgpu::Texture {
+        &self.light
+    }
+
+    pub fn side(&self) -> u32 {
+        self.side
+    }
+
+    /// Where one looks for each of the six, and what is up in it, in the
+    /// place's own bearings: east, up, north. `far_seen` in gate.wgsl reads
+    /// them in the same order.
+    pub const WAYS: [[Vec3; 2]; 6] = [
+        [Vec3::X, Vec3::Y],
+        [Vec3::NEG_X, Vec3::Y],
+        [Vec3::Y, Vec3::Z],
+        [Vec3::NEG_Y, Vec3::Z],
+        [Vec3::Z, Vec3::Y],
+        [Vec3::NEG_Z, Vec3::Y],
+    ];
+}
+
 pub(crate) struct Mouth {
     layout: wgpu::BindGroupLayout,
     buffer: wgpu::Buffer,
     /// Keeps the picture; and draws the mouth and the bent light over it.
     pipes: Option<[wgpu::RenderPipeline; 2]>,
+    /// The far place as it is, six pictures round the middle of its mouth; or
+    /// a dark speck.
+    far: Option<wgpu::TextureView>,
+    speck: wgpu::TextureView,
     /// The picture as it was, and how large it is.
     kept: Option<(wgpu::TextureView, (u32, u32))>,
     pub view: Option<MouthView>,
@@ -89,6 +146,14 @@ impl Mouth {
                             multisampled: false,
                         },
                     ),
+                    entry(
+                        11,
+                        wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2Array,
+                            multisampled: false,
+                        },
+                    ),
                 ],
             });
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -101,9 +166,16 @@ impl Mouth {
             layout,
             buffer,
             pipes: None,
+            far: None,
+            speck: Behind::new(gpu, 1).all,
             kept: None,
             view: None,
         }
+    }
+
+    /// Shows the far place as it is from now on, or a made-up one again.
+    pub fn open(&mut self, behind: Option<&Behind>) {
+        self.far = behind.map(|b| b.all.clone());
     }
 
     /// The ways of drawing it, made from the planet's own drawing code. The
@@ -183,7 +255,13 @@ impl Mouth {
             at: at.extend(v.rim).to_array(),
             east: east.extend(v.closes).to_array(),
             up: up.extend((v.lines.len().min(LINES) / 2) as f32).to_array(),
-            north: north.extend(if v.on_world { 1.0 } else { 0.0 }).to_array(),
+            north: north
+                .extend(match (&self.far, v.on_world) {
+                    (Some(_), _) => 2.0,
+                    (None, true) => 1.0,
+                    (None, false) => 0.0,
+                })
+                .to_array(),
             sun: v.sun.extend(v.reach).to_array(),
             home: v.home.to_array(),
             ground: v.ground.extend(v.hangs).to_array(),
@@ -212,6 +290,12 @@ impl Mouth {
                     wgpu::BindGroupEntry {
                         binding: 10,
                         resource: wgpu::BindingResource::TextureView(from),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 11,
+                        resource: wgpu::BindingResource::TextureView(
+                            self.far.as_ref().unwrap_or(&self.speck),
+                        ),
                     },
                 ],
             });

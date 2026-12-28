@@ -541,7 +541,7 @@ pub fn screenshots(gpu: &Gpu, scene: &TestScene, fov: f32, folder: &Path) -> Res
     Ok(())
 }
 
-fn save_png(path: &Path, size: (u32, u32), pixels: &[u8]) -> Result<(), String> {
+pub fn save_png(path: &Path, size: (u32, u32), pixels: &[u8]) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
     let mut e = png::Encoder::new(std::io::BufWriter::new(file), size.0, size.1);
     e.set_color(png::ColorType::Rgba);

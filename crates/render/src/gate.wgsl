@@ -1,15 +1,17 @@
 // The mouth of a gate: a ball in which the far place is seen, its light bent
 // as `gate.rs` in the world generator works it out. The table of how far a
 // line of sight swings round comes with every picture; here it is looked up.
-// The far place is a made one, not the real land there: its true sun and the
-// true place of what stands in its sky, over plain ground.
+// The far place is the real one, painted from its own gate (`passage.rs`), as
+// soon as that is ready. From far off, and until then, it is a made one: its
+// true sun and the true place of what stands in its sky, over plain ground.
 // Read together with planet.wgsl.
 
 struct Mouth {
     at: vec4f,     // its middle from the camera; w: the angle of its rim
     east: vec4f,   // the near place's bearings; w of the first: how the lines
     up: vec4f,     // of the table crowd; of the second: how many there are;
-    north: vec4f,  // of the third: above 0 if the far place is the world
+    north: vec4f,  // of the third: 0 for a made-up moon, 1 for a made-up world,
+                   // 2 if the far place itself has been painted
     sun: vec4f,    // where the far place's sun stands, in its own bearings;
                    // w: the angle out to which light is bent
     home: vec4f,   // on a moon, where the world hangs; w: its angle
@@ -20,6 +22,33 @@ struct Mouth {
 @group(2) @binding(9) var<uniform> mouth: Mouth;
 
 @group(2) @binding(10) var behind: texture_2d<f32>;
+@group(2) @binding(11) var beyond: texture_2d_array<f32>;
+
+// The far place as it is: which of its six pictures, and where in it. `x` is
+// east there, `y` up and `z` north. The order is that of `Behind::WAYS`.
+fn far_seen(dir: vec3f) -> vec3f {
+    let lie = abs(dir);
+    var side = 0;
+    var forward = lie.x;
+    // What lies to the right of the picture's middle, and what over it.
+    var at = vec2f(0.0);
+    if (lie.x >= lie.y && lie.x >= lie.z) {
+        side = select(1, 0, dir.x > 0.0);
+        at = vec2f(select(1.0, -1.0, dir.x > 0.0) * dir.z, dir.y);
+    } else if (lie.y >= lie.z) {
+        forward = lie.y;
+        side = select(3, 2, dir.y > 0.0);
+        at = vec2f(select(1.0, -1.0, dir.y > 0.0) * dir.x, dir.z);
+    } else {
+        forward = lie.z;
+        side = select(5, 4, dir.z > 0.0);
+        at = vec2f(select(-1.0, 1.0, dir.z > 0.0) * dir.x, dir.y);
+    }
+    // (Never past the middle of its last dots, or two sides would mix.)
+    let inset = 0.5 / f32(textureDimensions(beyond).x);
+    let uv = clamp(at / forward * vec2f(0.5, -0.5) + 0.5, vec2f(inset), vec2f(1.0 - inset));
+    return textureSampleLevel(beyond, weather_look, uv, side, 0.0).rgb;
+}
 
 // The picture as it stands, kept to be looked at while it is drawn over.
 @fragment
@@ -120,6 +149,7 @@ fn far_world(dir: vec3f) -> vec3f {
 }
 
 fn far_place(dir: vec3f) -> vec3f {
+    if (mouth.north.w > 1.5) { return far_seen(dir); }
     if (mouth.north.w > 0.0) { return far_world(dir); }
     return far_moon(dir);
 }

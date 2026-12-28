@@ -71,7 +71,9 @@ pub(crate) fn texture(gpu: &Gpu, label: &str, size: (u32, u32)) -> wgpu::Texture
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: LIGHT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         })
         .create_view(&Default::default())
@@ -229,6 +231,28 @@ impl Develop {
             });
         }
         &self.pictures.as_ref().expect("made above").light
+    }
+
+    /// Copies the light of the last picture, not yet developed, to a layer of
+    /// a texture of the same kind and size.
+    pub fn keep(&self, encoder: &mut wgpu::CommandEncoder, to: &wgpu::Texture, layer: u32) {
+        let Some(p) = &self.pictures else { return };
+        encoder.copy_texture_to_texture(
+            p.light.texture().as_image_copy(),
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d {
+                    x: 0,
+                    y: 0,
+                    z: layer,
+                },
+                ..to.as_image_copy()
+            },
+            wgpu::Extent3d {
+                width: p.size.0,
+                height: p.size.1,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 
     /// Develops the light into `target`. `seconds` is the viewer's clock.

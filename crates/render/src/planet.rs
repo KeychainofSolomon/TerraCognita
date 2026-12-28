@@ -217,6 +217,9 @@ struct Globals {
     sea: Vec4,
     /// Camera position, repeating every 1024 m: anchors small patterns to the ground.
     anchor: Vec4,
+    /// How many times 1024 m lie between it and the planet's middle.
+    turns: Vec4,
+    skims: Vec4,
     /// x: seconds for what moves on water.
     ticks: Vec4,
     /// The wind along the ground at the camera, in m/s; w: its speed.
@@ -459,6 +462,8 @@ pub struct Conditions {
     pub seconds: f32,
     /// The weather's wind along the ground at the camera, in m/s.
     pub breeze: glam::Vec3,
+    /// Metres that the wind has carried the skin of the water, modulo 1024.
+    pub skims: glam::Vec3,
     /// Metres from the camera within which plants stand as objects. Beyond,
     /// they are the figures painted on the ground.
     pub plants_end: f32,
@@ -1046,6 +1051,23 @@ impl PlanetRenderer {
     }
 
     /// The mouth of a gate, if one is near enough to be seen.
+    /// Shows this in the mouth of the gate from now on, or, without it, a
+    /// place made up to be like it.
+    pub fn set_behind(&mut self, behind: Option<&crate::Behind>) {
+        self.mouth.open(behind);
+    }
+
+    /// Keeps the light of the picture drawn last as one side of what lies
+    /// behind another world's gate.
+    pub fn keep_light(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        behind: &crate::Behind,
+        side: u32,
+    ) {
+        self.develop.keep(encoder, behind.light(), side);
+    }
+
     pub fn set_mouth(&mut self, view: Option<crate::MouthView>) {
         self.mouth.view = view;
     }
@@ -1728,6 +1750,8 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
+            turns: (view.pos.0 / 1024.0).floor().as_vec3().extend(0.0),
+            skims: conditions.skims.extend(0.0),
             ticks: Vec4::new(
                 conditions.seconds,
                 conditions.plants_end,

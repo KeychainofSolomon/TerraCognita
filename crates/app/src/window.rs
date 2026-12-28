@@ -376,6 +376,7 @@ struct State {
     away: Option<crate::away::Away>,
     /// The way into the world beneath.
     downward: crate::downward::Downward,
+    passage: crate::passage::Passage,
     ears: crate::planet::ears::Ears,
     walker: crate::walker::Walker,
     /// The left and the right button, while the hands are up.
@@ -586,6 +587,7 @@ impl State {
             planet,
             away: None,
             downward: Default::default(),
+            passage: Default::default(),
             ears: Default::default(),
             walker: Default::default(),
             buttons: (false, false),
@@ -980,6 +982,22 @@ impl State {
                 self.started.elapsed().as_secs_f64(),
             );
         }
+        if self.world == WorldKind::Planet && self.benchmark.is_none() {
+            let gone = self.passage.tend(
+                &self.gpu,
+                self.surface_config.format,
+                &mut encoder,
+                &mut self.planet,
+                &mut self.away,
+                &mut self.camera,
+                &self.terrain,
+                self.started.elapsed().as_secs_f64(),
+            );
+            if let Some(note) = gone {
+                self.controls.note = note.into();
+                self.controls.asked = Default::default();
+            }
+        }
         if self.world == WorldKind::Planet
             && let Some(away) = &mut self.away
         {
@@ -1145,6 +1163,7 @@ impl State {
         if to == self.planet.moon {
             return;
         }
+        self.passage.shut();
         // From moon to moon the way leads over the planet.
         if let Some(away) = self.away.take() {
             let clock = self.planet.clock();
@@ -1154,12 +1173,14 @@ impl State {
             self.controls.note.clear();
         }
         let Some(moon) = to else { return };
-        self.away = Some(crate::away::leave(
+        let format = self.surface_config.format;
+        let going = crate::away::going(&self.planet, moon, &self.terrain);
+        let made = crate::away::Made::new(&self.gpu, format, going, moon);
+        self.away = Some(crate::away::Away::to(
             &self.gpu,
-            self.surface_config.format,
+            format,
             &mut self.planet,
-            moon,
-            &self.terrain,
+            made,
         ));
         self.controls.asked = Default::default();
         // The rim of a crater, on foot.
@@ -1228,6 +1249,7 @@ impl State {
             if panel::seed_from(&self.controls.seed_text) != seed {
                 self.controls.seed_text = seed.to_string();
             }
+            self.passage.shut();
             self.planet.regenerate(seed);
         }
         let there = match self.world {

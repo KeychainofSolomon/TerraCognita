@@ -659,7 +659,8 @@ fn lava_fire(heat: f32) -> vec3f {
 // plates (y), and the backs and troughs of its ropes (z). `runs` is how
 // far along that direction it runs, with its sign; `state` as below.
 fn lava_drawn(still: vec3f, axis: vec3f, runs: f32, lean: f32, state: f32) -> vec3f {
-    let along = dot(still, axis);
+    // (From the ground's own marks, and not from the camera, with which it would slide.)
+    let along = dot(g.anchor.xyz + still, axis);
     // Drawn out four times along the flow.
     let drawn = still - axis * along * 0.75 * lean;
     // Bent into swirls: a slow waviness moves every spot aside.
@@ -820,7 +821,7 @@ fn puddles(color: vec3f, rel: vec3f, still: vec3f, up: vec3f, to_eye: vec3f, fla
     // Rings where drops strike: one cell of ground, one ring at a time.
     let place = (g.anchor.xyz + still) * 4.0;
     let cell = floor(place);
-    let r = random3(cell + 40.0);
+    let r = random3(ground_cell(still, 0.25) + 40.0);
     let age = fract(g.ticks.x * (1.2 + r.x) + r.y);
     let away = length(place - cell - 0.5);
     // Only while it rains.

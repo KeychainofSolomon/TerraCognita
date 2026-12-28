@@ -22,7 +22,7 @@ mod weather;
 pub use develop::Exposure;
 pub use egui_wgpu::ScreenDescriptor;
 pub use figures::{Figure, FigureCorner};
-pub use gate::MouthView;
+pub use gate::{Behind, MouthView};
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{

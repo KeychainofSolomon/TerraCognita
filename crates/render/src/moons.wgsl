@@ -340,7 +340,7 @@ fn moon_land(in: Ground, up: vec3f, to_eye: vec3f, distance: f32) -> vec3f {
         if (near <= 0.0) { continue; }
         let place = (g.anchor.xyz + in.still) * per_metre;
         let cell = floor(place);
-        let r = random3(cell + 31.0 + f32(i) * 57.0);
+        let r = random3(ground_cell(in.still, 1.0 / per_metre) + 31.0 + f32(i) * 57.0);
         let off = place - cell - 0.5;
         let wide = 0.18 + 0.30 * r.y;
         if (r.x > select(0.955, 0.985, i == 1) && length(off) < wide) {

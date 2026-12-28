@@ -1221,11 +1221,24 @@ impl Body {
                 over(q) - 0.10 * wide * (1.0 - q) - cushion * 0.5
             }
         };
+        let heart = (neck / wide).clamp(0.05, 0.7);
+        // A cap that does not go all round, on a stalk of its own, draws in to
+        // it at both ends as a shell does. Ending straight it would be a cake
+        // with a slice cut out. (What grows on a wall or stands on its edge
+        // has something there to end at.)
+        let shell = sweep < 0.99 && f.stalk >= 0.1;
+        let draws_in = move |q: f32, a: f32| {
+            if !shell {
+                return q;
+            }
+            let out = (a / (0.5 * TAU * sweep)).abs().min(1.0);
+            let full = (1.0 - out.powi(4)).max(0.0).sqrt();
+            q.min(heart) + (q - heart).max(0.0) * full
+        };
         let far = move |q: f32, a: f32| {
-            wide * q
+            wide * draws_in(q, a)
                 * (1.0 + uneven * q * ((2.0 * a + other).sin() + 0.6 * (3.0 * a + phase).sin()))
         };
-        let heart = (neck / wide).clamp(0.05, 0.7);
         // It sits on its stalk where that ends.
         let sits = if f.stalk < 0.12 && f.sweep > 0.99 {
             -under(0.9).min(0.0)

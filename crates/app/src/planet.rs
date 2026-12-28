@@ -140,6 +140,8 @@ pub struct PlanetWorld {
     /// and the moment up to which that is summed.
     drifts: [DVec3; 3],
     drifted: f64,
+    /// Metres that the wind has carried the skin of the water.
+    skims: DVec3,
     /// The ash last worked out, with the place and the moment it was for:
     /// it changes slowly, and going back through past eruptions costs.
     ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
@@ -448,13 +450,17 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
 /// (`--almanac`) makes its sky from the same.
 pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
 
-/// What is taken along from the world above to make the one beneath it.
+/// What is taken along from one world to make another: a moon, or the one
+/// beneath it.
 pub struct Going {
     planet: Planet,
     settings: Settings,
+    /// The world one leaves, and its radius.
+    from: Planet,
+    radius: f64,
     heavens: Heavens,
     sky_size: f64,
-    radius: f64,
+    wind: f64,
     squares: f32,
     exposure: tc_render::Exposure,
     shading: tc_render::Shading,
@@ -508,22 +514,22 @@ impl PlanetWorld {
         world
     }
 
-    /// A moon as a world of its own, with the settings and the time of `home`.
-    pub fn on_moon(
-        gpu: &Gpu,
-        format: wgpu::TextureFormat,
-        home: &PlanetWorld,
-        planet: Planet,
-        settings: Settings,
-        moon: usize,
-    ) -> Self {
-        let heavens = home.heavens.clone();
-        let (size, wind) = (home.sky_size, home.wind);
-        let mut world = Self::build(gpu, format, planet, settings, heavens, size, wind);
+    /// A moon as a world of its own, with the settings and the time of the
+    /// planet it goes round.
+    pub fn on_moon(gpu: &Gpu, format: wgpu::TextureFormat, home: Going, moon: usize) -> Self {
+        let mut world = Self::build(
+            gpu,
+            format,
+            home.planet,
+            home.settings,
+            home.heavens,
+            home.sky_size,
+            home.wind,
+        );
         world.moon = Some(moon);
-        world.doorway = crate::gates::Doorway::on_moon(&world.planet, &home.planet);
+        world.doorway = crate::gates::Doorway::on_moon(&world.planet, &home.from);
         world.dress(gpu, Vec::new());
-        world.home_radius = home.planet.radius;
+        world.home_radius = home.radius;
         world.squares = home.squares;
         world.exposure = home.exposure;
         // Shadows of the land as at home, but no mist without air.
@@ -583,16 +589,22 @@ impl PlanetWorld {
 
     /// What the world beneath this one needs to be made, on whatever thread.
     pub fn going(&self, terrain: &Terrain) -> Going {
-        let planet = self.planet.beneath();
+        self.going_to(self.planet.beneath(), terrain)
+    }
+
+    /// What another world needs to know of this one.
+    pub fn going_to(&self, planet: Planet, terrain: &Terrain) -> Going {
         let mut settings = streaming_settings(&planet, terrain);
-        // The world above keeps some of the memory.
+        // The world one leaves keeps some of the memory.
         settings.max_patches /= 2;
         Going {
             planet,
             settings,
+            from: self.planet.clone(),
+            radius: self.planet.radius,
             heavens: self.heavens.clone(),
             sky_size: self.sky_size,
-            radius: self.planet.radius,
+            wind: self.wind,
             squares: self.squares,
             exposure: self.exposure,
             shading: self.shading,
@@ -744,6 +756,7 @@ impl PlanetWorld {
             fallen: 0,
             drifts: [DVec3::ZERO; 3],
             drifted: f64::NAN,
+            skims: DVec3::ZERO,
             ash_kept: std::cell::Cell::new(None),
             vent_kept: std::cell::RefCell::new(None),
             storms_kept: std::cell::RefCell::new(None),
@@ -1187,6 +1200,30 @@ impl PlanetWorld {
         self.look_through(eye);
     }
 
+    /// The middle of the gate's mouth, how wide that is to its rim, and east,
+    /// up and north where it stands.
+    pub fn gate(&self) -> (DVec3, f64, [DVec3; 3]) {
+        let gate = &self.doorway;
+        (
+            gate.middle(self.planet.radius),
+            gate.mouth_radius(),
+            gate.bearings(),
+        )
+    }
+
+    /// Where someone comes out, and how he then heads and moves, who goes into
+    /// this world's gate at `from`, counted from the middle of its mouth.
+    pub fn beyond_gate(&self, there: &PlanetWorld, from: DVec3, camera: &Camera) -> Camera {
+        let (middle, mouth, _) = there.gate();
+        let turn = |v: DVec3| self.doorway.through(&there.doorway, from, v);
+        let at = middle + turn(from).0.normalize_or_zero() * mouth * 1.02;
+        let up = at.normalize();
+        // On his feet, not in the floor.
+        let floor = there.planet.radius + there.true_height(up) + crate::camera::EYE_HEIGHT;
+        let at = up * at.length().max(floor);
+        camera.carried(WorldPos(at), up, |v| turn(v).1)
+    }
+
     /// The mouth of the gate as it is seen from there.
     fn look_through(&mut self, eye: WorldPos) {
         let mouth = if self.below {
@@ -1256,6 +1293,9 @@ impl PlanetWorld {
             let high = f64::from(high) * reach + lift;
             *way += self.weather.wind_at(up, &storms, high, rough) * passed;
         }
+        // A twentieth of the wind above it.
+        self.skims =
+            (self.skims + self.breeze(up) * (0.05 * passed)).rem_euclid(DVec3::splat(1024.0));
     }
 
     fn update_with(&mut self, gpu: &Gpu, camera: WorldPos, now: f64, uploads: usize) {
@@ -1426,7 +1466,7 @@ impl PlanetWorld {
         (
             Some(camera),
             format!(
-                "The gate. Its mouth is {:.1} m wide and shows the far place; nobody can go through yet. It leads to {leads}",
+                "The gate. Its mouth is {:.1} m wide and shows the far place. Walk into it to go there. It leads to {leads}",
                 site.gate.mouth * 2.0
             ),
         )
@@ -1705,6 +1745,7 @@ impl PlanetWorld {
             wind: self.wind as f32,
             seconds: self.time.rem_euclid(4096.0) as f32,
             breeze: self.breeze(up).as_vec3(),
+            skims: self.skims.as_vec3(),
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
             under: self.under(camera),
