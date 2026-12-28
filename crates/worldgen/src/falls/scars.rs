@@ -181,6 +181,10 @@ impl Fallen {
         }
     }
 
+    pub(crate) fn scars_so_far(&self) -> usize {
+        self.count.load(Ordering::Acquire)
+    }
+
     /// Every crater there is, whenever dug.
     pub fn scars(&self) -> Vec<Scar> {
         self.scars.read().map(|s| s.clone()).unwrap_or_default()

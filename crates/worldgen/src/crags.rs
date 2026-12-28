@@ -211,7 +211,7 @@ impl Steep {
                 let suits = share(kind.warmth, warmth) * share(kind.rain, rain) * kind.common;
                 // They come in curtains, with bare rock between.
                 let spot = (center + foot.as_dvec3()) / 38.0;
-                let grove = crate::noise::gradient(spot, seed ^ row as u64).value as f32;
+                let grove = crate::noise::value(spot, seed ^ row as u64) as f32;
                 let thick = ((grove + 0.12) / 0.3).clamp(0.0, 1.0);
                 let many = suits * rim * thick * (self.cell / 1.6).min(3.0);
                 let count = many as usize + usize::from(roll() < many.fract());
@@ -241,6 +241,7 @@ impl Steep {
                         tint: roll(),
                         clad: false,
                         far: false,
+                        stone: [0; 4],
                     });
                 }
             }

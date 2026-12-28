@@ -939,6 +939,7 @@ pub struct Volcanoes {
     /// volcanoes whose mountains reach into it.
     cells: Vec<Vec<u16>>,
     radius: f64,
+    pull: crate::gravity::Pull,
 }
 
 /// By how much of its reach a mountain's outline wanders in and out.
@@ -1110,6 +1111,7 @@ impl Volcanoes {
             mounts,
             shapes,
             cells,
+            pull,
             radius,
         }
     }
@@ -1346,7 +1348,7 @@ impl Volcanoes {
                 if fell <= 0.0 {
                     continue;
                 }
-                let settles = fell * lingers::aloft(years * 365.25, site.raining);
+                let settles = fell * lingers::aloft(years * 365.25, site.raining, self.pull);
                 if settles > out.falls {
                     (out.falls, out.column, out.away) = (settles, column, away);
                 }

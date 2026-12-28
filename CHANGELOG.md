@@ -2,6 +2,26 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Volcanism joined into main (28 December 2026)
+
+**Asked by the owner:** "join volcanism in already if its not in". Everything
+of the branch up to `7129643` is in: the deep and the world beneath it, frost
+and floods, countries under the ground, sound, loose rock, painted squares,
+oases, one warmth, one erosion, benchmark memory, faster ground and caves.
+Generator version 15, so the ground of a seed is not that of 0.41.0.
+
+What had to be brought into line with it:
+
+- The beasts ask `warmth.rs` how warm it is, and have no curve of their own.
+- No beasts and no gate are drawn in the world beneath, and no beasts are
+  reckoned for one who is more than sixty metres under the ground.
+- `--areas-benchmark` stands in eight of the new countries under the ground
+  and on a shore of the world beneath too.
+- The ground of the world as seen through the moon's gate was always that of a
+  desert: rain was read in millimetres, and it is told from 0 to 1.
+- **Not yet in line:** the gate's stones and the beasts' coats are not laid on
+  in painted squares (`docs/working-together.md`); sound knows nothing of beasts.
+
 ## The beasts are let out, and a gate one can see (27 December 2026, line of the oceans)
 
 **Asked by the owner:** "send everything we've done so far to main. release
@@ -45,6 +65,192 @@ bench yet"; "have a button for an optional start location by a wormhole".
 mouth drawn, their shadows), `app/src/planet.rs`, `window.rs`, `panel.rs`,
 `main.rs`, `headless.rs`, `gate.rs` and `gate/stand.rs` (the size of the
 mouth), `seed.rs` (`Beasts = 40`), `build.yml` (one line).
+
+## Frost, floods, countries under the ground, and sound (27 December 2026, on `volcanism`)
+
+**Wanted**, in the owner's words: "freezing and thawing, then cave floods"; "make it so fungi only grow where it makes sense for them to in caves"; "cave slime biome", "ancient ruin biome (a forgotten race's remnants, from before the moon shattered)", collapsed roofs "exclusively close to the surface"; "continue working on all of the systems and ideas we talked about in relation to the checklist"; and then "a second quality pass both to sniff out problems and also optimise its function in the engine".
+
+### Freezing and thawing
+
+- `frost.rs`: rivers and creeks freeze by the season, slow ones first, and bear who walks on them. Frozen ground lets less water through and holds its sand. Rock splits where winters lie between three and eight degrees of frost.
+- **The sea freezes** further out in winter than in summer; ice calms the waves and bears. It was a cap that never changed.
+
+### Cave floods
+
+- The water in deep caves rises after rain, hours late, stays low in frost and comes with the thaw. At twenty times the common water it stands some 24 m high, at seventy times nearly 300. One can dive in it, and swim in cave lakes.
+
+### Eleven countries under the ground
+
+- Ruins, fallen roofs, ice pockets, scoured flood zones, sour caves, slime, hot rooms, lake shores, fungus woods, dripstone, bare rock: each by what the place is like ([docs/research/cave-biomes.md](docs/research/cave-biomes.md)). Fungi grow only where they can live.
+- **Pinned** until there are dungeons: the cave whose ways do not add up. Every sign in the game will be true.
+
+### Red cells of the laws monitor
+
+- Floods carry off loose rocks up to the size their depth and fall can move (Shields). Wind heaps snow into drifts, and more lies wherever something takes the wind off. Slopes to the sun are warmer and drier than those turned from it, and grow other things. Wind and rain cool running lava.
+- Of the first four laws 8 cells are owed (21 at first), of all the others 214 (281).
+
+### Sound
+
+- The world is heard, out of its physics and with nothing recorded: brooks, falls, surf, wind, leaves, rain, thunder as late as it is far, drips, lava, volcanoes, rooms that ring by their size, steps by what one treads on. Silence on the moons. Panel: "Sound"; file: `[sound]`. See [docs/research/sound.md](docs/research/sound.md). Running water is laid from boards reckoned beforehand out of noise until they behave as real water does; crickets sing by the warmth of the night, cicadas in the heat. Held against thirteen recordings that the owner brought, by measuring: drips keep their note and beat, wind howls over bare land, falls are deep and rivers bright. Hills muffle what lies behind them. **Not yet played in the game under Windows.**
+
+### Speed
+
+- Cave tiles in a third of the time, and what the processor does for each picture in a third of it: [docs/research/making-it-fast.md](docs/research/making-it-fast.md). A graphics card has not measured the new caves, snow and ice yet.
+- Generator version 15.
+
+## The deep (26 December 2026, on `volcanism`)
+
+**Wanted**, in the owner's words: "the deeper into the earth you go the more magical it gets, though other worldly laws like physics and erosion continue to apply naturally"; "these too linear. look into the math behind formation of caves"; "there'll be subterranean lakes"; caves that "start to act as a loading screen for that world, while loading out the world above"; "build tools for this part too".
+
+- **Some caves go deep**, to more than 2 km, as nets that water finds for itself: wells above the water table, long galleries in it, dry old storeys over wet young ones. See [docs/research/deep-caves.md](docs/research/deep-caves.md).
+- **Water in them**: streams in their beds, falls down the wells, lakes that all stand at one level.
+- **Warmth by depth**, everywhere and for everything: rock warms with depth, by a volcano steeply; running water carries it off.
+- **Light of the deep**: a haze lit from far behind, teal to blue to violet, by measures taken from the owner's pictures. The sky is no longer seen where the rock is not loaded yet.
+- **Gypsum beams** grow great only where rock is near 55 degrees, as in Naica, and are clear stone now, not brown.
+- **The world above is let go** from 70 m down and comes back on the way up.
+- Caves and their water stand under every law; none is excepted any more.
+- **Cave monitor** in the panel (`TC_CAVES`): a cut and a plan of the cave one is in, by water, warmth, width, depth or flood; a slider for rain; rooms where people could live, and why; buttons to go there. Examples `delve` (cuts of many caves as one picture) and `tiles` (what they cost).
+
+### Floors, roofs and shelves
+
+**Wanted:** "introduce greater floor and ceiling variance in caves, it's presently too flat and monotonous. consider how geological formations actually work across geological timescales ... verticality etc. rock-shelves. the works." And: "remember, congruence".
+
+- `chamber.rs`: a great room is made in the order in which it happened. Beds eaten back by their hardness, chimneys along cracks, a roof that came down bed by bed, hills of rubble as large as what is missing above them, old floors as terraces, pits.
+- The beds are those of the cliffs outside and those painted on the walls, and how far each goes back is the law that makes passages wide (`erosion::yields`), not a number of its own.
+- Dry passages rise and fall too, with heaps where something came down.
+- The world beneath has high land with cliffs, and a roof that hangs in steps.
+
+### All of physics, and congruence
+
+**Wanted:** "make sure to add all of physics in, it's critical".
+
+- **Laws monitor:** ten more columns (`physics.rs`): strength, friction, pressure, floating, motion, light, sound, charge, chemistry, time. What nobody has answered for is red by itself. Of 462 cells 116 are measured, 65 excepted, 281 owed.
+- **Congruence monitor** (`congruence.rs`; `TC_CONGRUENCE`): one question, two answers, about the ground, the ground water, and the nearest three deep caves. A test asks it of five.
+
+### The world beneath
+
+**Wanted:** "i want a world to exist beneath the world, and at a certain point traveling into the depths, they start to act as a loading screen for that world".
+
+- A world of its own 3.2 km down (`beneath.rs`): a sea in long arms, benches where water stood, clefts, and pillars about every 1.1 km that hold a roof some 640 m up. A third to a half of it is water. Great fungi, crystals up to some 25 m.
+- The roof is drawn, not built: rays are followed to where it hangs, so it costs no geometry.
+- **The way there** (`downward.rs`): from 260 m of rock on, it is made ready on a thread while one goes down. The lake at the foot of a deep cave is the door: who dives in it comes up below, and the same water leads back to the shore one left. A test goes both ways. Panel: "The world beneath: go down / back up".
+- Its air is at 30 degrees: rock at that depth would be near 100, and the sea carries most of that off, by the same rule as lakes in caves.
+- Pictures: `dev waters --of below-shore`, `below-wood`, `below-high`, with `--number`.
+- **Not done:** nothing swims, crawls or is built there; its sea has no view from under water; one cave's door does not yet lie under that cave's own place in more than its direction.
+
+### Checked
+
+- All tests of the generator that are not mere looks, all of the app. The one that failed since cliffs got loose rocks (a walker sank between two of them and stood in the rock) passes: who does not fit stays where he stood.
+
+## One erosion for all, and fungi that cross (26 December 2026, on `volcanism`)
+
+### Erosion
+
+**What was wrong**, in the owner's words: the forest "feels like it's got way too much evenness of the terrain. practically a flatland". Nothing wore the land between the rivers. Then: "do not make a separate erosion system. all erosion answers to 1 system", and "make a devtool engine-side to monitor this perfectly".
+
+- `erosion.rs` holds the laws of all that wears the ground; rivers, sands and cliffs ask it now instead of each having its own.
+- New at work: rain between the rivers (dales and gullies, by rain, rock and plants), creep, pits and mounds of fallen trees (only where trees grow), dunes behind beaches, dust on cold dry plains, gullies on young cones.
+- Measured at 160 places where woods can stand: the rise within 150 m from 4.2 to 10.1 m in the middle case; off a straight line of 12 m from 3 to 31 cm, of 120 m from 0.27 to 1.4 m.
+- **Erosion monitor** in the panel, and `dev erosion`: who took and laid how much, at every point, from an account that must add up to the ground.
+- Generator version 14. See [docs/research/erosion.md](docs/research/erosion.md), also for what is left out.
+
+### Fungi
+
+- One body of some forty numbers in place of thirteen forms; any two of 27 parents can be crossed; seven marks for their surfaces. The black ring under the old caps is gone with them.
+- Under the sky all are small now and stand in arcs and troops; shelves grow on trunks. The great ones live in caves. The fungal forest is a wood with a carpet of them.
+- They shine only where there is little light.
+- **Fairy rings**: rare, of a sort by their place, each with a number of its own for later use as doors. Panel: "Go to the nearest fairy ring".
+- **Fungus lab** in the panel. See [docs/research/fungi.md](docs/research/fungi.md), section 10.
+
+### Also
+
+- **Gravity comes by itself.** The owner: "anything added in should automatically answer to gravity ... the only thing that requires specification is an exception". Whatever stands, hangs or lies in the world goes through one gate (`laws::settle`) and is as tall as the pull lets it be: trees, fungi, grass, all kinds, also those not yet thought of. Exceptions stand in one list with their reasons. Tests go through every kind and every page of source. Water under the ground and ash in the air now heed the pull as well.
+- **The laws monitor** (panel; `TC_LAWS`): what answers to gravity, wind, temperature and water. It changes a law and measures; it claims nothing. 21 things are owed and shown in red.
+- **No gully cuts below its river.** What rain has dug lower than the water it runs to is given back.
+- **Bark can be touched** (`trunks.rs`): trunks, limbs, roots and the flesh of great fungi are in the way of who walks, by the very mesh that is drawn, leaning in the wind by the same numbers. Made for creatures that climb: `Standing::touch`, and a hold on the bark that goes with the branch (`Standing::held`; in the app `PlanetWorld::bark_near`).
+- Odd soils (red weed, seep heath) were painted ground with nothing on it; what would grow there otherwise grows there now, in the soil's colour.
+
+## Benchmark memory (26 December 2026, on `volcanism`)
+
+**Wanted**, in the owner's words: "benchmark memory is paramount". Until now each run wrote over the last, and what had become slower was found by laying two files side by side.
+
+- Every report is kept, on Windows in `%LOCALAPPDATA%\TerraCognita\benchmarks`, where a new version unpacked into a new folder finds it. The four that the owner sent before are built in (`docs/benchmarks/`), so the next run already has something to stand against.
+- A result begins with how it stands against the last run on the same card, at the same size, under the same graphics system: what was, what is, by how much, and the best there ever was, so that many small losses do not go unseen. It says too if ground comes later, and if the driver is another.
+- Panel, **"Benchmark memory: all runs so far"**: a line to a run, red where slower than the one before, green where faster.
+- **What is chance is not called a change.** Two runs of 0.21.1 on the owner's card differed by up to 13% under DX12 and by up to a third under Vulkan. So a change must be greater than runs of one build have differed by on that card.
+- Each report tells its build and its moment.
+- Any report laid into the folder by hand counts too.
+- Put right on the way: the panel's row of places to go to no longer pulls it across the whole screen; and in space it says that there is no air, where it told of -29998 degrees.
+
+## Ground that comes sooner (26 December 2026, on `volcanism`)
+
+**What was wrong:** the owner's measurement of 0.41.0 showed twice the pictures a second under DX12, but ground that came late: in 73 frames of a hundred while landing, in 1400 of 1470 in the jet. Wanted: "do an optimisation pass, research it", and "make dev tools to better identify".
+
+**Tools first:**
+
+- `stopwatch.rs`: every part of the work on a patch of ground has a watch. The panel shows it ("Where the ground's time goes"), and so does the benchmark's report. Each thread counts for itself.
+- `pace` (an example of the generator): the same without a window, part by part and point by point; `--threads N` shows whether threads wait for each other.
+
+**Then what they showed:**
+
+- Slopes at steps of rock were asked for three times over. Once is enough: what faces where changes by 0.2 degrees in the middle case, by 4 in two of a hundred.
+- Finer ground worked the points of the coarser under it out again, a sixth of the work. The last 96 patches are remembered.
+- The climate was asked for at every point, though it hardly changes in metres. Under 100 m between points every eighth is asked, the rest lie between.
+- Ground is asked for where the eye will be 0.9 s from now, and not refined where it is passed in under 0.7 s.
+- Two cores are left to the game and the card's driver, and the threads that make ground give way to it (on Windows).
+- What threads look up all the time (rivers, creeks, sand, stones), each keeps a copy of. **Unproven:** with the two cores here it makes no difference that can be told from chance; it is meant for ten and more.
+- DX12 is what the program starts with now: in the owner's measurement it was the faster in every part.
+
+**Measured here** (two cores, no card): a patch at level 13 from 40 to 26 ms, at level 17 from 58 to 32. `--speed-test`, frames in which ground was late, before and after: race car 475 of 595, now 378 of 596; low jet 574 of 596, now 578 of 595 - **no better**, with 40 patches a second in place of 35. The others were in time before and are now.
+
+**Not measured:** the owner's card, with the painted squares and the boulders in.
+
+- In dry country the ground was built three times over for the sand to lie on, also where none lay. Now only where some does: some 3% over all land, more in deserts.
+- Far from rivers their bends and banks are no longer worked out.
+
+**What is left**, by share of the time: noise for mountains and hills (three tenths), rivers (a sixth), crests (a tenth).
+
+## Loose rock is rock (26 December 2026, on `volcanism`)
+
+**What was wrong**, in the owner's words: nothing stood between pebble and cliff, and "loose rocks should work the same way as these cliff pieces do". Wanted: boulders up to 7 m high and twice as wide, with the qualities of the geology under them, and a rock lab.
+
+- `boulders.rs` cuts loose rocks out of their own rock along its cracks and beds, and the code that wears the cliffs wears them. Granite piles up in rounded blocks, sandstone is undercut and hollowed, basalt stands in columns, mudstone lies low and flaky. 45 shapes, made once in some seconds when the program starts.
+- Seen from far, some hung in the air by a tenth of their height: their foot now reaches the ground.
+- They lie where rock is bare, in groups, and at the foot of walls, in the colour of the layer under them. The small stones of rivers and deserts are of the same make now.
+- One stands on them and cannot walk through them; wind and shade know them.
+- **Rock lab** in the panel; `dev rocks` for all of them on one sheet.
+- See [docs/research/loose-rock.md](docs/research/loose-rock.md).
+
+## Painted squares, oases, and one temperature (26 December 2026, on `volcanism`)
+
+### Everything is painted by one hand
+
+**What was wrong**, in the owner's words: "it it just me or does the terrain texture feel off. does it match our overall vibe?" Wanted: a hybrid of Queen's Domain and Final Fantasy IX; and "when i say everything i MEAN everything". Read and measured in [docs/research/painted-squares.md](docs/research/painted-squares.md).
+
+- Ground, cave walls, loose stones, bark, leaves, rivers, the sea, its floor and what lives there, the moons' ground, the sky and its clouds are laid on in hard squares of a true size, in strokes, lumps and cracks, from a cool dark to a warm light (`dab_on`, `painted`, `sky_dab` in `planet.wgsl`).
+- Measured on the same grassland: how much brightness varies from spot to spot went from 3.0 to 6.5 (the owner's pictures: 5 to 7), the spread of colours from 5.8 to 12.3.
+- Thrown away: a first try that blurred the squares.
+- Not painted yet: the building lab, which draws without a card; rain and snow in the air.
+- **Not measured: what it costs on a card.** Every painted spot asks for some twenty more random numbers.
+
+### Deserts
+
+- **Water under the ground** (`aquifer.rs`): rain sinks in, creeps through what lets it, and stands near the surface far from where it fell.
+- **Oases** (`oases.rs`) where the wind has dug down to it: a lake, damp ground, date palms and scrub; thorn trees out on the plain wherever their roots still reach. 47 on this world.
+- **Dunes** in three sizes, the lesser askew upon the greater, with rounded and sharp crests; sand goes up against rock as a ramp. Ridges along the wind no longer have teeth like a comb's.
+- Generator version 13.
+
+### One temperature
+
+"is temperature also universal? make sure of it." It was not: one number for a year. Now `warmth.rs` is the one place that answers how warm it is, for any place and moment, from the sun and the shade, the way a slope faces, cloud, wind, what the ground is of, depth in rock, caves, the sea and lava near by. Nothing is stepped.
+
+- In a desert the sand goes from -2 before dawn to 45 soon after noon, rock from 1 to 35 and later, the air from 8 to 25; a wind of 12 m/s takes a third off the sand's swing. A metre down the day is gone, twenty metres down the year. A cave deep in stays at 3.6 where outside goes from -10 to 22.
+- Read by: the panel, and whether rain or snow falls. **Not yet by:** lying snow, plants, the shade of trees.
+
+### Tools
+
+- `quick` (an example of the app): any land in some twenty seconds without a graphics card, from above or from a stand; `--ask` tells what is known of a place with its warmth through a day; `--warm HOUR` draws how hot the ground is.
+- `TC_LOOK=Crunch` before `dev` takes its pictures through that look.
 
 ## 0.41.0: volcanism joined into main (26 December 2026)
 

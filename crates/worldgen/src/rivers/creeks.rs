@@ -29,9 +29,9 @@ const WHOLE: f64 = 3400.0;
 /// The creeks that have been asked for so far.
 pub(super) struct Creeks {
     /// By the knot that they run into.
-    laid: Handy<u32, Arc<Vec<Curve>>>,
+    laid: Handy<u32, Vec<Curve>>,
     /// By the cell that they pass.
-    near: Handy<u32, Arc<Vec<Curve>>>,
+    near: Handy<u32, Vec<Curve>>,
 }
 
 impl Default for Creeks {
@@ -67,7 +67,7 @@ impl Rivers {
         )
     }
 
-    fn find_creeks(&self, planet: &Planet, id: PatchId, about: &[u32]) -> Arc<Vec<Curve>> {
+    fn find_creeks(&self, planet: &Planet, id: PatchId, about: &[u32]) -> Vec<Curve> {
         let middle = id.direction(1, 1, 2);
         let wide = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << FINE);
         let mut own = Vec::new();
@@ -83,14 +83,12 @@ impl Rivers {
                 }
             }
         }
-        Arc::new(own)
+        own
     }
 
     /// The creeks that run into a river at one of its knots.
     pub(super) fn creeks_of(&self, planet: &Planet, k: u32) -> Arc<Vec<Curve>> {
-        self.creeks
-            .laid
-            .get_or(k, || Arc::new(self.climb(planet, k)))
+        self.creeks.laid.get_or(k, || self.climb(planet, k))
     }
 
     fn climb(&self, planet: &Planet, k: u32) -> Vec<Curve> {

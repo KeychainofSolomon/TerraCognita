@@ -15,6 +15,7 @@
 //! spot; keeping the stone other than by stepping the eruption through
 //! again.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use glam::DVec3;
@@ -173,6 +174,11 @@ impl Running {
         let mut body = body;
         // Heights are counted from the sea.
         body.sea = Some(0.0);
+        // The air of the country, as it is on the whole: some two metres of
+        // rain a year where it is wettest.
+        let climate = crate::biome::climate(middle.as_vec3(), 0.0, planet.pull());
+        body.wind = 5.0;
+        body.rain = 0.25 * f64::from(climate.rain);
         let vent = body.cell(SIDE / 2, SIDE / 2);
         Self {
             of: of.clone(),
@@ -290,6 +296,9 @@ impl Underfoot {
 /// The lava that is running in a world, shared by every copy of it.
 #[derive(Default)]
 pub struct Live {
+    /// Whether any runs. Every point of ground asks, and nearly always none
+    /// does: so that is told without a lock.
+    runs: AtomicBool,
     shown: RwLock<Vec<Arc<Shown>>>,
     work: Mutex<Vec<Running>>,
     /// Where the ground has changed since it was last asked.
@@ -301,6 +310,9 @@ pub struct Live {
 impl Live {
     /// The lava at a direction, from whichever body lies there.
     pub fn at(&self, direction: DVec3, radius: f64) -> Option<(Field, f32, f64)> {
+        if !self.any() {
+            return None;
+        }
         let shown = self.shown.read().ok()?;
         shown.iter().find_map(|s| {
             s.at(direction, radius)
@@ -354,6 +366,9 @@ impl Live {
     /// How surely nothing grows at a direction for the heat of lava that
     /// runs there or near, from 0 to 1.
     pub fn scorched(&self, direction: DVec3, radius: f64) -> f64 {
+        if !self.any() {
+            return 0.0;
+        }
         let Ok(shown) = self.shown.read() else {
             return 0.0;
         };
@@ -375,7 +390,7 @@ impl Live {
 
     /// Whether any lava is running.
     pub fn any(&self) -> bool {
-        self.shown.read().is_ok_and(|s| !s.is_empty())
+        self.runs.load(Ordering::Acquire)
     }
 
     /// Brings every eruption that has begun up to the world's time, by no
@@ -436,6 +451,7 @@ impl Live {
                 changed.extend(shown.iter().map(|s| (s.middle, s.reach)));
             }
             if let Ok(mut place) = self.shown.write() {
+                self.runs.store(!shown.is_empty(), Ordering::Release);
                 *place = shown;
             }
         }

@@ -3,6 +3,8 @@
 use crate::cube::PatchId;
 use crate::terrain::Planet;
 use glam::DVec3;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 
 /// Squares along one side of a patch.
 pub const PATCH_CELLS: u32 = 64;
@@ -82,13 +84,43 @@ pub struct PatchData {
 
 /// Ground worked out in full precision, before it is stored.
 #[derive(Clone, Copy)]
-struct Ground {
+pub(crate) struct Ground {
     position: DVec3,
     normal: DVec3,
     height: f64,
     river: [f32; 4],
     mud: f32,
     blown: f32,
+}
+
+/// The points of the patches made last. Finer ground is made soon after the
+/// coarser under it, and needs its points; making them anew was a sixth of
+/// the work.
+#[derive(Default)]
+pub(crate) struct Lately(Mutex<VecDeque<Points>>);
+
+/// Whose points, in what state of the ground, and the points.
+type Points = (PatchId, u64, Arc<Vec<Ground>>);
+
+impl Lately {
+    /// How many are kept: some half a megabyte each.
+    const MOST: usize = 96;
+
+    fn of(&self, id: PatchId, state: u64) -> Option<Arc<Vec<Ground>>> {
+        let kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        kept.iter()
+            .find(|k| k.0 == id && k.1 == state)
+            .map(|k| k.2.clone())
+    }
+
+    fn keep(&self, id: PatchId, state: u64, points: Arc<Vec<Ground>>) {
+        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        kept.retain(|k| k.0 != id);
+        if kept.len() >= Self::MOST {
+            kept.pop_front();
+        }
+        kept.push_back((id, state, points));
+    }
 }
 
 impl Ground {
@@ -147,12 +179,27 @@ impl Ground {
 impl PatchData {
     pub fn generate(planet: &Planet, id: PatchId) -> Self {
         const N: u32 = PATCH_CELLS;
+        let _t = crate::stopwatch::watch(crate::stopwatch::Part::Patch);
         let spacing = PatchId::spacing(id.level, N) * planet.radius;
         let center = Ground::at(planet, id.direction(1, 1, 2), spacing).position;
 
         // The parent has every second point of this patch.
         let half = N / 2 + 1;
-        let parent: Vec<Ground> = if id.level == 0 {
+        let coarse = crate::stopwatch::watch(crate::stopwatch::Part::Coarse);
+        // (Lava that runs, and what falls, change the ground: points from
+        // before that are of no use.)
+        let state = planet.ground_state();
+        let known = id
+            .parent()
+            .zip(state)
+            .and_then(|(above, state)| planet.lately.of(above, state));
+        let parent: Vec<Ground> = if let Some(above) = known {
+            let from = |v: u32| v % 2 * (N / 2);
+            let (x, y) = (from(id.x), from(id.y));
+            (0..half * half)
+                .map(|k| above[((y + k / half) * (N + 1) + x + k % half) as usize])
+                .collect()
+        } else if id.level == 0 {
             Vec::new()
         } else {
             (0..half * half)
@@ -160,6 +207,7 @@ impl PatchData {
                 .map(|direction| Ground::at(planet, direction, spacing * 2.0))
                 .collect()
         };
+        drop(coarse);
         // Between its points the parent is flat, its squares cut as it cuts them itself.
         let parent_at = |i: u32, j: u32| {
             let at = |i: u32, j: u32| parent[(j / 2 * half + i / 2) as usize];
@@ -182,16 +230,52 @@ impl PatchData {
         // Pieces of cliff that stand on it.
         let walls = if id.level >= crate::walls::OPEN_FROM {
             let reach = 0.75 * f64::from(N) * spacing;
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Cliffs);
             planet.walls_near(id.direction(1, 1, 2), reach)
         } else {
             Vec::new()
+        };
+        // The climate changes over kilometres: where points lie closer than
+        // a hundred metres every eighth is asked, and between them it runs
+        // straight. (On an edge from what lies on that edge alone, so that
+        // neighbours agree.)
+        const EVERY: u32 = 8;
+        let across_climate = N / EVERY + 1;
+        let climates: Vec<crate::biome::Climate> = if spacing < 100.0 {
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Makeup);
+            (0..across_climate * across_climate)
+                .map(|k| {
+                    let at =
+                        id.direction(k % across_climate * EVERY, k / across_climate * EVERY, N);
+                    crate::biome::climate(at.as_vec3(), 0.0, planet.pull())
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let climate_at = |i: u32, j: u32| {
+            if climates.is_empty() {
+                return crate::biome::climate(id.direction(i, j, N).as_vec3(), 0.0, planet.pull());
+            }
+            let (a, b) = (
+                (i / EVERY).min(N / EVERY - 1),
+                (j / EVERY).min(N / EVERY - 1),
+            );
+            let part = |v: u32, low: u32| (v - low * EVERY) as f32 / EVERY as f32;
+            let at = |x: u32, y: u32| climates[(y * across_climate + x) as usize];
+            let low = at(a, b).towards(at(a + 1, b), part(i, a));
+            let top = at(a, b + 1).towards(at(a + 1, b + 1), part(i, a));
+            low.towards(top, part(j, b))
         };
         let mut points = Vec::with_capacity(((N + 1) * (N + 1)) as usize);
         let mut grounds = Vec::with_capacity(points.capacity());
         for j in 0..=N {
             for i in 0..=N {
                 let towards = id.direction(i, j, N);
-                let own = Ground::at(planet, towards, spacing);
+                let own = {
+                    let _t = crate::stopwatch::watch(crate::stopwatch::Part::Points);
+                    Ground::at(planet, towards, spacing)
+                };
                 grounds.push(own);
                 let mut up = if id.level == 0 { own } else { parent_at(i, j) };
                 let still = walls
@@ -211,12 +295,28 @@ impl PatchData {
                     river: own.river,
                     mud: own.mud,
                     blown: own.blown,
-                    climate: crate::biome::makeup_beside_water(
-                        planet.makeup(towards, spacing),
-                        own.river[0],
-                    ),
+                    climate: {
+                        let _t = crate::stopwatch::watch(crate::stopwatch::Part::Makeup);
+                        crate::biome::makeup_beside_water(
+                            planet.makeup_in(towards, spacing, {
+                                let mut c = climate_at(i, j);
+                                if planet.has_plates() && own.height > 0.0 {
+                                    let sunny = crate::warmth::sunny_side(towards, own.normal);
+                                    let (warmer, wetter) = crate::warmth::by_the_sun(sunny);
+                                    c.warmth += warmer as f32;
+                                    c.rain = (c.rain + wetter as f32).clamp(0.0, 1.0);
+                                }
+                                c
+                            }),
+                            own.river[0],
+                        )
+                    },
                 });
             }
+        }
+        let grounds = Arc::new(grounds);
+        if let Some(state) = state {
+            planet.lately.keep(id, state, grounds.clone());
         }
         let across = |i: u32, j: u32| {
             let at = |i: u32, j: u32| grounds[(j * (N + 1) + i) as usize];
@@ -227,6 +327,7 @@ impl PatchData {
             .then(|| Self::cut(across));
         let taken = |p: DVec3| walls.iter().any(|w| w.takes(p));
         let open = {
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Cliffs);
             let mut list = triangles.clone().unwrap_or_else(Self::triangles);
             // What is ground's and what the piece's is asked of the ground as
             // the piece knows it, however coarse this patch is: were each to
@@ -299,10 +400,17 @@ impl PatchData {
         // Nothing grows without air, and this airless ground has no sea.
         // (It asks "is this a moon's ground?" where it means "is there air and
         // water here?": the green moon will need a better question.)
-        let on_a_moon = planet.moon_land().is_some();
-        let plants = if on_a_moon {
+        let on_a_moon = !planet.has_plates();
+        let growing = crate::stopwatch::watch(crate::stopwatch::Part::Plants);
+        let plants = if planet.deep_land().is_some() {
+            let mut plants = Vec::new();
+            crate::beneath::furnish(planet, id, spacing, &points, center, &mut plants);
+            crate::laws::settle(&mut plants, planet.pull());
+            plants
+        } else if on_a_moon {
             Vec::new()
         } else {
+            let standing = crate::stopwatch::watch(crate::stopwatch::Part::Stand);
             let mut plants = crate::flora::stand(
                 planet.seed,
                 planet.radius,
@@ -311,6 +419,7 @@ impl PatchData {
                 center,
                 &points,
             );
+            drop(standing);
             // Hardly anything holds on to a cliff; but some things hang there.
             crate::crags::clear(planet, id, spacing, center, &points, &mut plants);
             // Nothing of the land grows in a river, nor on the lip of its bank.
@@ -326,6 +435,12 @@ impl PatchData {
             // What belongs to fresh water: stones, reeds and lilies.
             crate::fresh::fill(planet, id, spacing, center, &points, &mut plants);
             crate::fresh::strew(planet, id, spacing, center, &points, &mut plants);
+            crate::oases::plant(planet, id, spacing, center, &points, &mut plants);
+            {
+                let _t = crate::stopwatch::watch(crate::stopwatch::Part::Loose);
+                crate::boulders::lay(planet, id, center, &points, &mut plants);
+                crate::fairy::lay(planet, id, center, &points, &mut plants);
+            }
             // What grew where a wall has worn is gone with the ground.
             if !walls.is_empty() {
                 plants.retain(|p| !taken(center + glam::Vec3::from(p.offset).as_dvec3()));
@@ -375,13 +490,18 @@ impl PatchData {
                     f64::from(lot) / f64::from(1u32 << 24) < grows
                 });
             }
+            // Last of all: whatever came to stand here answers to the pull.
+            crate::laws::settle(&mut plants, planet.pull());
             plants
         };
+        drop(growing);
+        let living = crate::stopwatch::watch(crate::stopwatch::Part::Life);
         let life = if on_a_moon {
             Default::default()
         } else {
             crate::sea::place::stand(planet, id, center, &points)
         };
+        drop(living);
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {
             for k in 0..=N {

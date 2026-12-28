@@ -118,7 +118,10 @@ impl App {
                 note("reopen");
                 self.state = None;
                 match State::new(event_loop, &self.config, self.backend, &self.mode) {
-                    Ok(s) => self.state = Some(s),
+                    Ok(mut s) => {
+                        s.shelf = crate::ledger::Shelf::new(&self.data);
+                        self.state = Some(s);
+                    }
                     Err(e) => self.stop(event_loop, Some(e)),
                 }
             }
@@ -149,7 +152,10 @@ impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.state.is_none() {
             match State::new(event_loop, &self.config, self.backend, &self.mode) {
-                Ok(s) => self.state = Some(s),
+                Ok(mut s) => {
+                    s.shelf = crate::ledger::Shelf::new(&self.data);
+                    self.state = Some(s);
+                }
                 Err(e) => self.stop(event_loop, Some(e)),
             }
         }
@@ -260,6 +266,8 @@ impl ApplicationHandler for App {
                     state.window.set_title("TerraCognita");
                     state.last_frame = Instant::now();
                     state.benchmark_report = Some(text);
+                    state.shelf.read_again();
+                    state.shelf.open = true;
                 }
                 (Err(e), _) => self.stop(event_loop, Some(e)),
                 _ => {}
@@ -329,6 +337,10 @@ struct State {
     planet: PlanetWorld,
     /// The planet, while we are on a moon.
     away: Option<crate::away::Away>,
+    /// The way into the world beneath.
+    downward: crate::downward::Downward,
+    ears: crate::planet::ears::Ears,
+    speaker: crate::speaker::Speaker,
     terrain: crate::config::Terrain,
     overlay: Overlay,
     panel_input: egui_winit::State,
@@ -344,6 +356,12 @@ struct State {
     sea_lab: crate::sea_lab::SeaLab,
     /// The same for buildings.
     build_lab: crate::build_lab::BuildLab,
+    rock_lab: crate::rock_lab::RockLab,
+    fungus_lab: crate::fungus_lab::FungusLab,
+    erosion: crate::erosion_monitor::Monitor,
+    laws: crate::laws_monitor::LawsMonitor,
+    congruence: crate::congruence_monitor::CongruenceMonitor,
+    caves: crate::cave_monitor::CaveMonitor,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -355,6 +373,7 @@ struct State {
     memory: (Instant, Option<u64>, Option<u64>),
     benchmark: Option<BenchmarkProgress>,
     benchmark_report: Option<String>,
+    shelf: crate::ledger::Shelf,
 }
 
 impl State {
@@ -365,6 +384,8 @@ impl State {
         mode: &Mode,
     ) -> Result<Self, String> {
         let measuring = matches!(mode, Mode::Benchmark(_));
+        // (The report tells which part of the ground takes how long.)
+        tc_worldgen::stopwatch::run(measuring);
         let mut attributes = Window::default_attributes().with_title("TerraCognita");
         attributes = if measuring {
             // The same number of pixels on every computer, whatever its display scaling.
@@ -460,12 +481,25 @@ impl State {
             lab: crate::lab::Lab::under(pull),
             sea_lab: crate::sea_lab::SeaLab::default(),
             build_lab: Default::default(),
+            rock_lab: Default::default(),
+            fungus_lab: Default::default(),
+            erosion: Default::default(),
+            laws: Default::default(),
+            congruence: Default::default(),
+            caves: Default::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
                 viewpoint: None,
                 run_benchmark: false,
+                benchmark_memory: false,
+                erosion_monitor: false,
+                laws_monitor: false,
+                congruence_monitor: false,
+                cave_monitor: false,
+                ring_watch: false,
                 walking: false,
+                volume: config.sound.volume.clamp(0.0, 1.0),
                 lamp: true,
                 wind: planet.wind,
                 world,
@@ -487,6 +521,8 @@ impl State {
                 storm_watch: false,
                 volcano_watch: None,
                 cave_watch: None,
+                downward: None,
+                is_below: false,
                 eruption_watch: None,
                 travel: None,
                 // The soft look is the main one.
@@ -508,6 +544,9 @@ impl State {
             scene,
             planet,
             away: None,
+            downward: Default::default(),
+            ears: Default::default(),
+            speaker: crate::speaker::Speaker::new(),
             terrain: config.terrain.clone(),
             keys: HashSet::new(),
             input: Input::default(),
@@ -519,6 +558,7 @@ impl State {
             ease: Default::default(),
             memory: (now, platform::process_memory(), None),
             benchmark_report: None,
+            shelf: Default::default(),
         })
     }
 
@@ -833,7 +873,24 @@ impl State {
         let pixels = (self.surface_config.width, self.surface_config.height);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         if self.world == WorldKind::Planet {
-            self.planet.time = self.started.elapsed().as_secs_f64();
+            let now = self.started.elapsed().as_secs_f64();
+            if self.benchmark.is_none() {
+                let moved = self.downward.tend(
+                    &self.gpu,
+                    self.surface_config.format,
+                    &mut self.planet,
+                    &mut self.camera,
+                    &self.terrain,
+                    now,
+                );
+                if let Some(note) = moved {
+                    self.controls.note = note.into();
+                    self.controls.walking = true;
+                    self.controls.is_below = self.downward.is_below();
+                }
+                self.controls.is_below = self.downward.is_below();
+            }
+            self.planet.time = now;
             self.planet.update(
                 &self.gpu,
                 self.camera.pos,
@@ -858,6 +915,26 @@ impl State {
                 self.camera.pos,
                 self.started.elapsed().as_secs_f64(),
             );
+        }
+        // What there is to hear. (Not while something is measured, and no work
+        // for it where it is turned off.)
+        let volume = if self.world == WorldKind::Planet && self.benchmark.is_none() {
+            self.controls.volume
+        } else {
+            0.0
+        };
+        if volume > 0.0 {
+            let up = self.camera.pos.0.normalize();
+            let right = self.camera.heading.cross(up).normalize_or_zero();
+            let (heard, claps) = self.ears.listen(&self.planet, self.camera.pos, right);
+            self.speaker.tell(heard, claps, volume);
+            if self.controls.walking
+                && let Some(step) = self.ears.step(&self.planet, self.camera.pos)
+            {
+                self.speaker.tread(step);
+            }
+        } else {
+            self.speaker.tell(Default::default(), Vec::new(), 0.0);
         }
         let patches = self.planet.draw_list();
         let conditions = self.planet.conditions(self.planet.eye(self.camera.pos));
@@ -1022,6 +1099,29 @@ impl State {
             self.world = self.controls.world;
             self.controls.viewpoint.get_or_insert(0);
         }
+        // Down, or up again.
+        if let Some(down) = self.controls.downward.take() {
+            if down && self.away.is_some() {
+                self.travel(None);
+            }
+            self.downward.ask(down);
+            if down {
+                self.controls.note = "The world beneath is being made ready".into();
+            }
+        }
+        if self.downward.is_below()
+            && (self.controls.new_seed.is_some()
+                || self.controls.storm_watch
+                || self.controls.volcano_watch.is_some()
+                || self.controls.cave_watch.is_some()
+                || self.controls.eruption_watch.is_some()
+                || self.controls.ring_watch
+                || self.controls.sun_eclipse
+                || self.controls.moon_eclipse
+                || self.controls.travel.is_some())
+        {
+            self.downward.leave(&mut self.planet, &mut self.camera);
+        }
         // Another world, a storm or an eclipse of the sun: all for those who
         // stand on the planet.
         if self.away.is_some()
@@ -1030,6 +1130,7 @@ impl State {
                 || self.controls.volcano_watch.is_some()
                 || self.controls.cave_watch.is_some()
                 || self.controls.eruption_watch.is_some()
+                || self.controls.ring_watch
                 || self.controls.sun_eclipse
                 || self.controls.moon_eclipse)
         {
@@ -1095,6 +1196,37 @@ impl State {
                 None => "This world has no eruption to come on land".into(),
             };
         }
+        if std::mem::take(&mut self.controls.ring_watch) {
+            let from = self.camera.pos.0.normalize();
+            let radius = self.planet.planet.radius;
+            // Wider and wider about.
+            let near = [3_000.0, 9_000.0, 27_000.0].into_iter().find_map(|reach| {
+                let rings = self.planet.planet.fairy_rings(from, reach);
+                rings.into_iter().min_by(|a, b| {
+                    let far = |r: &tc_worldgen::fairy::Ring| r.middle.normalize().distance(from);
+                    far(a).total_cmp(&far(b))
+                })
+            });
+            self.controls.note = match near {
+                Some(ring) => {
+                    let foot = ring.middle.normalize();
+                    let side = foot.any_orthonormal_vector();
+                    let stand = (foot + side * ((ring.radius + 1.8) / radius)).normalize();
+                    let frame = tc_coords::LocalFrame::on_sphere(stand, radius);
+                    let to = foot - stand;
+                    let yaw = to.dot(frame.east).atan2(to.dot(frame.north)).to_degrees();
+                    let high = self.planet.true_height(stand) + crate::camera::EYE_HEIGHT;
+                    self.controls.walking = true;
+                    self.camera = Camera::new(&frame, frame.at(0.0, 0.0, high), yaw, -20.0, 4.0);
+                    format!(
+                        "A fairy ring, {:.0} m across and {:.0} years old",
+                        2.0 * ring.radius,
+                        ring.age
+                    )
+                }
+                None => "No fairy ring within 27 km: they are rare".into(),
+            };
+        }
         if let Some(which) = self.controls.cave_watch.take() {
             let cause = crate::panel::CAVES[usize::from(which)].1;
             let found =
@@ -1107,6 +1239,20 @@ impl State {
                     note
                 }
                 None => "This world has no such cave".into(),
+            };
+        }
+        if self.controls.world == WorldKind::Planet && std::env::var("TC_FLOOD").is_err() {
+            self.planet.flood_by_hand = self.caves.by_hand();
+        }
+        if let Some((cave, spot)) = self.caves.go.take() {
+            let up = self.camera.pos.0.normalize();
+            self.controls.note = match self.planet.stand_in(&cave, spot, up) {
+                Some((camera, note)) => {
+                    self.controls.walking = true;
+                    self.camera = camera;
+                    note
+                }
+                None => "This cave has none".into(),
             };
         }
         if let Some(which) = self.controls.volcano_watch.take() {
@@ -1294,12 +1440,32 @@ impl State {
         let lab = &mut self.lab;
         let sea_lab = &mut self.sea_lab;
         let build_lab = &mut self.build_lab;
+        let rock_lab = &mut self.rock_lab;
+        let fungus_lab = &mut self.fungus_lab;
+        let caves = &mut self.caves;
+        caves.open |= std::mem::take(&mut controls.cave_monitor);
+        let laws = &mut self.laws;
+        laws.open |= std::mem::take(&mut controls.laws_monitor);
+        let congruence = &mut self.congruence;
+        congruence.open |= std::mem::take(&mut controls.congruence_monitor);
+        let erosion = &mut self.erosion;
+        erosion.open |= std::mem::take(&mut controls.erosion_monitor);
+        let (ground, walker) = (&self.planet.planet, self.camera.pos.0.normalize());
+        let shelf = &mut self.shelf;
+        shelf.open |= std::mem::take(&mut controls.benchmark_memory);
         let output = ctx.run_pass(raw, |ctx| {
             if visible {
                 panel::show(ctx, &data, controls);
                 lab.show(ctx);
                 sea_lab.show(ctx);
                 build_lab.show(ctx);
+                rock_lab.show(ctx);
+                fungus_lab.show(ctx);
+                erosion.show(ctx, ground, walker);
+                laws.show(ctx);
+                congruence.show(ctx, ground, walker);
+                caves.show(ctx, ground, walker);
+                shelf.show(ctx);
             }
             if let Some(text) = report {
                 let mut open = true;

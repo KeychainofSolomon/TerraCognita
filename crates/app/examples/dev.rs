@@ -20,6 +20,7 @@ dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
                                             one building from its text (or ready building N), from four
                                             sides; --text prints its text to start a file from
 dev sprung [N] [--seed S] [--out FILE.png]  N buildings put together by chance, from seed S on
+dev rocks [--turn DEG] [--out FILE.png]     every loose rock of the world: a row for each kind of rock, its boulders and then its stones
 dev styles [--family NAME] [--only STYLE] [--turn DEG] [--ruin 0..1] [--stacked] [--seed S] [--out FILE.png]  the ways of building, a row each, and their sets of parts
 dev stacked GROUND [STOREY ...] ROOF [--seed S] [--out FILE.png]  one building of segments, each the name of a way
 dev fusion [--out FILE.png]  the shapes of the fusion set, a row for each tier: ground plans, storeys, roofs
@@ -103,6 +104,76 @@ fn main() {
                     sheet_of(&rows, &turns, &out, tall(&after("--tall")));
                 }
             }
+        }
+        (Some("fungi"), _) => {
+            // The parents; or, with `--crossed`, children of any two.
+            use tc_worldgen::fruit::{Dice, HUES, PARENTS};
+            let seed: u64 = after("--seed").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let crossed = args.iter().any(|a| a == "--crossed");
+            let many = if crossed { 35 } else { PARENTS.len() };
+            let mut dice = Dice(seed);
+            let all: Vec<_> = (0..many)
+                .map(|k| {
+                    let any = |dice: &mut Dice, n: usize| (dice.roll() * n as f32) as usize;
+                    let own = seed ^ (k as u64) << 8;
+                    let hue = HUES[any(&mut dice, HUES.len())].1;
+                    if !crossed {
+                        return (PARENTS[k].1.settled(), hue, own);
+                    }
+                    let (a, b) = (any(&mut dice, PARENTS.len()), any(&mut dice, PARENTS.len()));
+                    let child = PARENTS[a].1.cross(&PARENTS[b].1, 0.5, &mut Dice(own));
+                    println!("{k}: {} x {}", PARENTS[a].0, PARENTS[b].0);
+                    (child, hue, own)
+                })
+                .collect();
+            let across = if crossed { 7 } else { 5 };
+            let (pixels, size) = terracognita::fungus_lab::sheet(&all, across, 260);
+            save(
+                &after("--out").unwrap_or_else(|| "fungi.png".into()),
+                (size.0 as u32, size.1 as u32),
+                &pixels,
+            );
+        }
+        (Some("erosion"), _) => {
+            // The monitor's map of a place, in several ways side by side.
+            use terracognita::erosion_monitor::{By, Map, SIDE};
+            let number =
+                |name: &str, or: f64| after(name).and_then(|s| s.parse().ok()).unwrap_or(or);
+            let planet = terracognita::config::Config::default().world();
+            let (north, east) = (number("--north", 40.0), number("--east", 10.0));
+            let (sn, cn) = f64::to_radians(north).sin_cos();
+            let (se, ce) = f64::to_radians(east).sin_cos();
+            let at = glam::DVec3::new(cn * se, sn, cn * ce);
+            let map = Map::of(&planet, at, number("--across", 3000.0));
+            let ways = [By::Most, By::All, By::Hard];
+            let wide = SIDE * ways.len();
+            let mut pixels = vec![255u8; wide * SIDE * 4];
+            for (n, by) in ways.into_iter().enumerate() {
+                for (k, c) in map.picture(by).into_iter().enumerate() {
+                    let at = (k / SIDE * wide + n * SIDE + k % SIDE) * 4;
+                    pixels[at..at + 3].copy_from_slice(&c);
+                }
+            }
+            println!("{:?}", map.points[SIDE * SIDE / 2 + SIDE / 2]);
+            for agent in tc_worldgen::erosion::Agent::ALL {
+                let (taken, laid) = map.sums(agent);
+                println!("  {:24} {taken:9.2} m {laid:+9.2} m", agent.name());
+            }
+            println!("  unaccounted {:.6} m", map.unaccounted());
+            save(
+                &after("--out").unwrap_or_else(|| "erosion.png".into()),
+                (wide as u32, SIDE as u32),
+                &pixels,
+            );
+        }
+        (Some("rocks"), _) => {
+            let turn = after("--turn").and_then(|s| s.parse().ok()).unwrap_or(25.0);
+            let (pixels, size) = terracognita::rock_lab::sheet(turn);
+            save(
+                &after("--out").unwrap_or_else(|| "rocks.png".into()),
+                (size.0 as u32, size.1 as u32),
+                &pixels,
+            );
         }
         (Some("styles"), _) => {
             // The ways of building, one to a row, four buildings by chance
@@ -898,11 +969,40 @@ fn world_to_see(config: &config::Config) -> (tc_render::Gpu, planet::PlanetWorld
         config.sky.size,
         4.0,
     );
-    world.look = RETRO[0].look;
-    world.retro = Some(0);
+    // Through the look the program starts with, or another that is named.
+    let style = std::env::var("TC_LOOK").unwrap_or_default();
+    let style = RETRO.iter().position(|r| r.name == style).unwrap_or(0);
+    world.look = RETRO[style].look;
+    world.retro = Some(style);
     world.shading = config.shading();
-    world.asked = Asked::Clear;
+    world.asked = match std::env::var("TC_WEATHER").as_deref() {
+        Ok("snow") => Asked::Snow,
+        Ok("rain") => Asked::Rain,
+        Ok("storm") => Asked::Thunderstorm,
+        Ok("ash") => Asked::Ashfall,
+        _ => Asked::Clear,
+    };
+    world.blown = std::env::var("TC_WIND").ok().and_then(|w| w.parse().ok());
     (gpu, world)
+}
+
+/// A country under the ground by a short word.
+fn country(word: &str) -> Option<tc_worldgen::countries::Country> {
+    use tc_worldgen::countries::Country;
+    Some(match word {
+        "ruin" => Country::Ruins,
+        "ice" => Country::IcePocket,
+        "scoured" => Country::FloodZone,
+        "sour" => Country::Sour,
+        "slime" => Country::Slime,
+        "hot" => Country::HotRoom,
+        "shore" => Country::LakeShore,
+        "wood" => Country::FungusWood,
+        "drip" => Country::Dripstone,
+        "sky" => Country::Skylight,
+        "bare" => Country::Bare,
+        _ => return None,
+    })
 }
 
 /// Pictures of still, small and falling water.
@@ -997,6 +1097,39 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 };
                 (off(at, way, 45.0), 14.0, off(at, way, -60.0), 0.0)
             }
+            "ice" => {
+                // A cold creek in the depth of its winter.
+                let cold = |d: DVec3| {
+                    let high = planet.height(d, 400.0).value;
+                    d.y.abs() < 0.70 && {
+                        let c =
+                            tc_worldgen::biome::climate(d.as_vec3(), high as f32, planet.pull());
+                        c.rain > 0.3 && (-9.0..-2.0).contains(&c.warmth)
+                    }
+                };
+                let Some((at, way)) = rivers.a_creek(&planet, cold) else {
+                    println!("no cold creek");
+                    continue;
+                };
+                let year = world.heavens.settings.year;
+                let clock = (0..24)
+                    .map(|k| world.clock() + year * f64::from(k) / 24.0)
+                    .min_by(|a, b| {
+                        let of = |t: f64| world.heavens.season_warmth(at, t);
+                        of(*a).total_cmp(&of(*b))
+                    })
+                    .expect("a year has days");
+                // (Days are short there: at noon.)
+                let noon = (0..48)
+                    .map(|k| clock + 1800.0 * f64::from(k))
+                    .max_by(|a, b| {
+                        let of = |t: f64| world.heavens.at(t).sun.dot(at);
+                        of(*a).total_cmp(&of(*b))
+                    })
+                    .expect("a day has hours");
+                world.set_clock(noon);
+                (off(at, way, 22.0), 7.0, off(at, way, -12.0), 0.0)
+            }
             "cliff" => {
                 // Steep, damp and mild; each number is another one.
                 let found = (0..400_000u32)
@@ -1058,19 +1191,338 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let to = off(best.1, a, if high { 1500.0 } else { 400.0 });
                 (best.1, if high { 420.0 } else { 3.0 }, to, 0.0)
             }
+            "oasis" | "oasis-high" => {
+                let sands = planet.sands().expect("a world with wind");
+                let mut all = sands.oases(4000);
+                println!("{} hollows found", all.len());
+                // The larger ones that hold water.
+                all.sort_by(|a, b| (b.deep).total_cmp(&a.deep));
+                let mut wet = all.iter().filter(|o| {
+                    planet
+                        .ground_and_water(o.at, 4.0)
+                        .1
+                        .is_some_and(|w| w.deep > 0.5)
+                });
+                let Some(own) = wet.nth(number * 9) else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("water {:.0} m down, {:.1} m deep", own.down, own.deep);
+                let way = own.at.any_orthonormal_vector();
+                let far = if of == "oasis" { 0.0 } else { 520.0 };
+                let mut from = off(own.at, way, far);
+                if of == "oasis" {
+                    // To its shore.
+                    for k in 1..200 {
+                        from = off(own.at, way, 6.0 * f64::from(k));
+                        let water = planet.ground_and_water(from, 2.0).1;
+                        if water.is_none_or(|w| w.deep < -1.2) {
+                            break;
+                        }
+                    }
+                }
+                (from, if of == "oasis" { 1.7 } else { 110.0 }, own.at, 0.0)
+            }
+            // `forest`, from within; `edge`, from open ground beside one.
+            "fairy" => {
+                // From some metres off, over the ring.
+                let sort = number % 5;
+                let found = (0..400_000u32).find_map(|k| {
+                    let y = 0.93 - 1.86 * f64::from(k * 31 % 400_000) / 400_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 400_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    planet
+                        .fairy_rings(d, 400.0)
+                        .into_iter()
+                        .find(|r| r.sort == tc_worldgen::fairy::Sort::ALL[sort] && r.radius > 1.6)
+                });
+                let Some(ring) = found else {
+                    println!("no ring");
+                    continue;
+                };
+                println!("{ring:?}");
+                let foot = ring.middle.normalize();
+                let side = foot.any_orthonormal_vector();
+                let away = ring.radius + 1.6;
+                let from = (foot + side * (away / radius)).normalize();
+                (from, 1.5, foot, 0.0)
+            }
+            "forest" | "edge" | "fungal" => {
+                let fungal = of == "fungal";
+                let tall = |d: DVec3| -> (usize, usize, Vec<DVec3>) {
+                    let id = tc_worldgen::PatchId::containing(d, 17);
+                    let patch = tc_worldgen::PatchData::generate(&planet, id);
+                    let feet: Vec<DVec3> = patch
+                        .plants
+                        .iter()
+                        .filter(|p| p.height > 0.7)
+                        .map(|p| patch.center + glam::Vec3::from(p.offset).as_dvec3())
+                        .collect();
+                    // Trees; or, where these are asked for, great fungi.
+                    let trees = patch
+                        .plants
+                        .iter()
+                        .filter(|p| {
+                            if fungal {
+                                p.kind().build == tc_worldgen::flora::Build::Cap
+                            } else {
+                                p.height > 6.0
+                            }
+                        })
+                        .count();
+                    let rocks = planet.rocks_near(d, 40.0);
+                    (trees, rocks.iter().filter(|r| r.high > 1.4).count(), feet)
+                };
+                // One of each climate in turn, from cold to hot.
+                const WARM: [(f32, f32); 5] = [
+                    (-3.0, 5.0),
+                    (5.0, 11.0),
+                    (11.0, 17.0),
+                    (17.0, 23.0),
+                    (23.0, 32.0),
+                ];
+                let (low, high) = WARM[number % 5];
+                let mut over = number / 5;
+                let found = (0..90_000u32).find_map(|k| {
+                    let y = 0.93 - 1.86 * f64::from(k * 31 % 90_000) / 90_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 90_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    let h = planet.height(d, 200.0);
+                    if h.value < 8.0 || h.slope.length() / radius > 0.45 {
+                        return None;
+                    }
+                    let c = tc_worldgen::biome::climate(d.as_vec3(), h.value as f32, planet.pull());
+                    if c.rain < 0.42 || !(low..high).contains(&c.warmth) {
+                        return None;
+                    }
+                    let (trees, rocks, feet) = tall(d);
+                    if trees < if fungal { 220 } else { 14 } {
+                        return None;
+                    }
+                    let east = d.any_orthonormal_vector();
+                    let north = d.cross(east);
+                    let to =
+                        |far: f64, turn: f64| off(d, east * turn.cos() + north * turn.sin(), far);
+                    // The spot, of many, that is freest of leaves and stems.
+                    let free = |at: DVec3, feet: &[DVec3]| {
+                        let p = at * (radius + planet.height(at, 2.0).value);
+                        feet.iter().map(|f| f.distance(p)).fold(9.0, f64::min)
+                    };
+                    let freest = |mid: DVec3, feet: &[DVec3]| {
+                        (0..90)
+                            .map(|i| {
+                                let turn = 2.4 * f64::from(i);
+                                let far = 2.6 * f64::from(i).sqrt();
+                                off(mid, east * turn.cos() + north * turn.sin(), far)
+                            })
+                            .max_by(|a, b| free(*a, feet).total_cmp(&free(*b, feet)))
+                            .unwrap_or(mid)
+                    };
+                    let (from, look) = if of == "fungal" {
+                        (freest(d, &feet), off(d, east, 30.0))
+                    } else if of == "forest" {
+                        if rocks == 0 {
+                            return None;
+                        }
+                        let from = freest(d, &feet);
+                        let rock = planet
+                            .rocks_near(d, 40.0)
+                            .into_iter()
+                            .max_by(|a, b| a.high.total_cmp(&b.high))?;
+                        (from, rock.foot.normalize())
+                    } else {
+                        // Out of the wood: where hardly a tree is left.
+                        let open = (0..12).find_map(|i| {
+                            let turn = f64::from(i) * std::f64::consts::FRAC_PI_6;
+                            let at = to(95.0, turn);
+                            let there = tall(at);
+                            let dry = planet
+                                .ground_and_water(at, 4.0)
+                                .1
+                                .is_none_or(|w| w.deep < -0.5);
+                            (there.0 <= 2 && dry && planet.height(at, 30.0).value > 3.0)
+                                .then_some((at, there.2))
+                        })?;
+                        (freest(open.0, &open.1), off(d, east, 30.0))
+                    };
+                    if over > 0 {
+                        over -= 1;
+                        return None;
+                    }
+                    println!(
+                        "{trees} trees, {rocks} rocks, {:.0} degrees, rain {:.2}",
+                        c.warmth, c.rain
+                    );
+                    Some((from, look))
+                });
+                let Some((from, look)) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                // What grows close by, by kind.
+                let level = (0..tc_worldgen::PatchId::MAX_LEVEL)
+                    .find(|l| {
+                        let id = tc_worldgen::PatchId::containing(from, *l);
+                        tc_worldgen::flora::cells_across(radius, id)
+                            .is_some_and(|c| c <= tc_worldgen::flora::FULL_WITHIN / 2)
+                    })
+                    .unwrap_or(18);
+                let id = tc_worldgen::PatchId::containing(from, level);
+                let patch = tc_worldgen::PatchData::generate(&planet, id);
+                let mut kinds = std::collections::BTreeMap::new();
+                for p in &patch.plants {
+                    *kinds.entry(p.kind().name).or_insert(0) += 1;
+                }
+                println!("on the patch there (level {level}): {kinds:?}");
+                {
+                    let p = &patch.points[2112];
+                    let steep = 0.0;
+                    let climate = tc_worldgen::biome::Climate {
+                        warmth: p.climate[0],
+                        rain: p.climate[1],
+                        strange: p.climate[2],
+                        crystal: p.climate[3],
+                        pocket: p.climate[4],
+                        kind: p.climate[5],
+                    };
+                    let rows = tc_worldgen::ground::amounts(climate, p.height, steep);
+                    for (l, a) in tc_worldgen::ground::LAYERS.iter().zip(rows) {
+                        if a > 0.01 {
+                            println!("  {} {a:.2}", l.name);
+                        }
+                    }
+                }
+                (from, 1.7, look, 1.2)
+            }
+            // `rocks-granite`, `rocks-sandstone` and so on.
+            rock if rock.starts_with("rocks-") => {
+                use tc_worldgen::boulders::{BOULDERS, STONES, shapes};
+                let kind = rock.trim_start_matches("rocks-");
+                let mut left = number;
+                let mut looked = (0usize, 0usize, 0usize);
+                let found = (0..60_000u32).find_map(|k| {
+                    let y = 0.85 - 1.7 * f64::from(k) / 60_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    if planet.height(d, 400.0).value < 30.0 {
+                        return None;
+                    }
+                    let near = planet.rocks_near(d, 45.0);
+                    looked.0 += 1;
+                    looked.1 += near.len();
+                    looked.2 += usize::from(!near.is_empty());
+                    let own = near.iter().max_by(|a, b| a.high.total_cmp(&b.high))?;
+                    let is = terracognita::rock_lab::name(shapes()[own.shape].rock.kind) == kind;
+                    if !is || own.high < 3.4 || own.shape % (BOULDERS + STONES) >= BOULDERS {
+                        return None;
+                    }
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    Some((*own, near.len()))
+                });
+                println!(
+                    "{} places on land: rocks at {}, {:.1} to a place",
+                    looked.0,
+                    looked.2,
+                    looked.1 as f64 / looked.0.max(1) as f64
+                );
+                let Some((own, others)) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("{:.1} m high, {others} round it", own.high);
+                let at = own.foot.normalize();
+                let way = at.any_orthonormal_vector();
+                (off(at, way, 2.6 * own.high + 4.0), 1.7, at, 0.35 * own.high)
+            }
+            // The world beneath: `below-shore`, `below-wood`, `below-high`.
+            below if below.starts_with("below") => {
+                let began = std::time::Instant::now();
+                let mut there = planet::PlanetWorld::beneath(
+                    &gpu,
+                    OffscreenTarget::FORMAT,
+                    world.going(&config.terrain),
+                );
+                let towards = {
+                    let y = 0.7 * (f64::from(number as u32) * 0.618_034 + 0.31).fract() - 0.2;
+                    let t = f64::from(number as u32) * 2.399_963 + 1.0;
+                    let r = (1.0 - y * y).sqrt();
+                    DVec3::new(r * t.sin(), y, r * t.cos())
+                };
+                let mut eye = there.shore_below(towards);
+                let up = eye.pos.0.normalize();
+                if below.ends_with("wood") {
+                    eye.heading = -eye.heading;
+                    let to = (eye.pos.0 + eye.heading * 160.0).normalize();
+                    let high = there.true_height(to);
+                    eye.pos = tc_coords::WorldPos(to * (there.planet.radius + high + 1.7));
+                } else if below.ends_with("high") {
+                    eye.pos = eye.pos.offset(up * 130.0);
+                }
+                there.time = 100.0;
+                let view = eye.view(up, 70.0);
+                let pixels =
+                    headless::draw_planet(&gpu, &mut there, &view, size).expect("a picture");
+                save(&format!("{out}/{of}-{number}.png"), size, &pixels);
+                println!(
+                    "  {of} in {:.0} s: {}",
+                    began.elapsed().as_secs_f64(),
+                    there.biome(eye.pos)
+                );
+                continue;
+            }
             // `cave-lime`, `cave-lime-in`, `cave-lime-hall`, and so on.
             cave if cave.starts_with("cave-") => {
                 use planet::InCave;
+                // `cave-any-lake~16`: with sixteen times the usual water.
+                let (cave, water) = match cave.split_once('~') {
+                    Some((cave, water)) => (cave, water.parse().ok()),
+                    None => (cave, None),
+                };
+                world.flood_by_hand = water;
                 let mut words = cave.split('-').skip(1);
                 let cause = tc_worldgen::caves::Cause::called(words.next().unwrap_or(""));
                 let spot = match words.next() {
                     Some("in") => InCave::Passage,
                     Some("hall") => InCave::Hall,
                     Some("wall") => InCave::Writing,
+                    Some("grown") => InCave::Grown,
+                    Some("lake") => InCave::Lake,
+                    Some("fall") => InCave::Fall,
+                    // By its country: `ruin`, `sour1`, `slime2`, ...
+                    Some(word)
+                        if country(word.trim_end_matches(|c: char| c.is_ascii_digit()))
+                            .is_some() =>
+                    {
+                        let bare = word.trim_end_matches(|c: char| c.is_ascii_digit());
+                        InCave::Country(
+                            country(bare).expect("it was just asked"),
+                            word[bare.len()..].parse().unwrap_or(0),
+                        )
+                    }
+                    // `dry3`: the fourth largest of its dry rooms far down.
+                    Some(room) if room.starts_with("dry") => {
+                        InCave::Dry(room[3..].parse().unwrap_or(0))
+                    }
                     _ => InCave::Mouth,
                 };
                 let began = std::time::Instant::now();
-                let from = world.viewpoints[4].camera.pos;
+                // (`TC_CAVE=x,y,z` looks from there: the example `delve` tells
+                // where the deep ones are.)
+                let from = std::env::var("TC_CAVE")
+                    .ok()
+                    .and_then(|t| {
+                        let v: Vec<f64> = t.split(',').filter_map(|x| x.parse().ok()).collect();
+                        (v.len() == 3).then(|| glam::DVec3::new(v[0], v[1], v[2]).normalize())
+                    })
+                    .map_or(world.viewpoints[4].camera.pos, |d| {
+                        tc_coords::WorldPos(d * world.planet.radius)
+                    });
                 let Some((eye, note)) = world.cave_watch(from, cause, number, spot) else {
                     println!("no {of}");
                     continue;
@@ -1093,6 +1545,13 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 println!("  darkness {:.2}", world.darkness(eye.pos));
                 save(&format!("{out}/{of}-{number}.png"), size, &pixels);
                 println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
+                println!("  {}", world.warmth_note(eye.pos));
+                if std::env::var("TC_TIMES").is_ok() {
+                    times(&gpu, &mut world, &eye);
+                }
+                if std::env::var("TC_SOUND").is_ok() {
+                    hear(&mut world, &eye, &format!("{out}/{of}-{number}.wav"));
+                }
                 continue;
             }
             "gypsum" | "quartz" | "frost" | "glade" | "glass" => {
@@ -1147,9 +1606,23 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             }
         };
         let mut clock = world.clock();
-        for hour in 0..24 {
-            let then = clock + f64::from(hour) * 3600.0;
-            if world.heavens.at(then).sun.dot(from) > 0.55 {
+        // (Woods by a lower sun, that comes in between the stems.)
+        let high_sun = if of == "fungal" {
+            // Most of them by night or at dusk, when they shine.
+            [0.02, 0.45, -0.16, 0.10, -0.16][number % 5]
+        } else if matches!(of, "forest" | "edge") {
+            [0.24, 0.34, 0.45, 0.38, 0.55][number % 5]
+        } else {
+            0.55
+        };
+        for hour in 0..96 {
+            let then = clock + f64::from(hour) * 900.0;
+            let sun = world.heavens.at(then).sun.dot(from);
+            if if of == "fungal" {
+                (sun - high_sun).abs() < 0.05
+            } else {
+                sun > high_sun
+            } {
                 clock = then;
                 break;
             }
@@ -1173,7 +1646,94 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
         save(&format!("{out}/{of}-{number}.png"), size, &pixels);
         println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
+        println!("  {}", world.warmth_note(eye.pos));
+        if std::env::var("TC_TIMES").is_ok() {
+            times(&gpu, &mut world, &eye);
+        }
+        // What is heard there, and a file of it.
+        if std::env::var("TC_SOUND").is_ok() {
+            hear(&mut world, &eye, &format!("{out}/{of}-{number}.wav"));
+        }
     }
+}
+
+/// What each picture asks of the processor there, once all is loaded: this is
+/// what may not grow, since every picture waits for it.
+fn times(gpu: &tc_render::Gpu, world: &mut planet::PlanetWorld, eye: &camera::Camera) {
+    fn time(what: &str, mut of: impl FnMut()) {
+        let mut each: Vec<f64> = (0..200)
+            .map(|_| {
+                let began = std::time::Instant::now();
+                of();
+                began.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        each.sort_by(f64::total_cmp);
+        println!(
+            "    {what:<28} {:>7.3} ms, 99th {:>7.3}, worst {:>7.3}",
+            each[100], each[197], each[199]
+        );
+    }
+    let pos = eye.pos;
+    let right = eye.heading.cross(pos.0.normalize());
+    let mut now = world.time;
+    let mut clock = world.clock();
+    time("bringing the world on", || {
+        now += 1.0 / 60.0;
+        clock += 1.0 / 60.0;
+        world.set_clock(clock);
+        world.time = now;
+        world.update(gpu, pos, now);
+    });
+    time("what the shaders are told", || {
+        std::hint::black_box(world.conditions(pos));
+    });
+    time("which ground is drawn", || {
+        std::hint::black_box(world.draw_list());
+    });
+    time("where one stands", || {
+        std::hint::black_box(world.place(pos));
+    });
+    time("how warm it is", || {
+        std::hint::black_box(world.warmth(pos));
+    });
+    let mut ears = planet::ears::Ears::default();
+    time("what is heard", || {
+        now += 1.0 / 60.0;
+        world.time = now;
+        std::hint::black_box(ears.listen(world, pos, right));
+    });
+}
+
+/// Listens for twelve seconds: what there is in words, and as a sound file.
+fn hear(world: &mut planet::PlanetWorld, eye: &camera::Camera, file: &str) {
+    use tc_worldgen::sound::{Ensemble, wav};
+    let rate = terracognita::speaker::RATE;
+    let mut ears = planet::ears::Ears::default();
+    let mut ensemble = Ensemble::new(rate);
+    let up = eye.pos.0.normalize();
+    let right = eye.heading.cross(up).normalize_or_zero();
+    // A look round first.
+    let began = std::time::Instant::now();
+    for _ in 0..120 {
+        world.time += 1.0 / 60.0;
+        ears.listen(world, eye.pos, right);
+    }
+    let each = began.elapsed().as_secs_f64() * 1000.0 / 120.0;
+    let mut all = vec![[0.0f32; 2]; rate as usize * 12];
+    let mut last = Default::default();
+    for part in all.chunks_mut(rate as usize / 60) {
+        world.time += 1.0 / 60.0;
+        let (heard, claps) = ears.listen(world, eye.pos, right);
+        for clap in claps {
+            println!("  thunder from {:.1} km", clap.far / 1000.0);
+            ensemble.clap(clap, heard.air);
+        }
+        ensemble.fill(part, &heard);
+        last = heard;
+    }
+    println!("  {each:.2} ms in each picture; {last:?}");
+    std::fs::write(file, wav(&all, rate)).expect("a sound file");
 }
 
 /// Pictures of a river on its way down.

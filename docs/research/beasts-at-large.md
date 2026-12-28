@@ -68,6 +68,7 @@ degrees for a beast that does not exist.
 - They see no trees, no rocks and no caves, and may walk through a trunk.
 - Where one has gone is forgotten when the program ends.
 - Those of two bands meet and hunt each other; nobody is eaten or born.
-- The hour's warmth is a plain curve (`by_the_hour`). The branch `volcanism` has
-  one warmth for the whole world; when it is joined, that is to take its place.
-- Those of the caves need rooms with countries, which are on that branch too.
+- How warm it is just now is asked of `warmth.rs`, as all else asks it (since
+  28 December 2026), for open level ground where the watcher stands; shade and
+  a slope's own warmth are not told apart for each beast.
+- Those of the caves can be let into the rooms with countries now; not done.

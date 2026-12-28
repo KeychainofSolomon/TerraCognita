@@ -222,7 +222,7 @@ impl Planet {
 
     /// The pieces of cliff alone.
     pub fn cliffs_near(&self, direction: DVec3, reach: f64) -> Vec<Arc<Wall>> {
-        if self.moon_land().is_some() {
+        if !self.has_plates() {
             return Vec::new();
         }
         let east = direction.any_orthonormal_vector();
@@ -450,11 +450,10 @@ impl Planet {
             // Beds within a layer are not equally firm.
             let (firm, parting) = rock::bed(height + beds.fold);
             // And no bed is even along itself.
-            let own = crate::noise::gradient(
+            let own = crate::noise::value(
                 DVec3::from_array(at) / DVec3::new(9.0, 9.0, 3.5),
                 derive(self.seed, Subsystem::Rock, 77),
-            )
-            .value;
+            );
             let beds_here = matches!(layer.kind, Kind::Sandstone | Kind::Limestone);
             let hard = if beds_here && parting {
                 0.2
@@ -480,10 +479,17 @@ impl Planet {
         let works = Works {
             pull: self.pull(),
             rain: f64::from(climate.rain),
+            frost: crate::frost::splits(
+                f64::from(climate.warmth),
+                crate::frost::seasons(wall.middle().normalize()),
+                f64::from(climate.rain),
+            ),
             wind: [wind.dot(wall.ways[0]), wind.dot(wall.ways[1])],
             sea: wall
                 .shore
                 .then(|| -round([0.5 * nx as f64, 0.5 * ny as f64, 0.0])),
+            loose: false,
+            rolled: 0.0,
         };
         if wall.rib.is_some() {
             // How far a rib has got is its own lot, not how many years it
@@ -545,10 +551,32 @@ impl Planet {
         } else {
             vec![f64::MAX; nx * ny]
         };
+        // Most of a tile is all rock or all air. Its middle tells that for
+        // each lump of cells at once: the way to the nearest wall is known, and
+        // no cell of the lump is further from the middle than that.
+        const LUMP: usize = 4;
+        let lumps = [nx, ny, nz].map(|n| n.div_ceil(LUMP));
+        let sure = 0.5 * LUMP as f64 * cell * 3.0f64.sqrt() + 4.0;
+        let whole: Vec<f64> = (0..lumps[0] * lumps[1] * lumps[2])
+            .map(|k| {
+                let at = [
+                    k % lumps[0],
+                    k / lumps[0] % lumps[1],
+                    k / lumps[0] / lumps[1],
+                ];
+                let mid = DVec3::from_array(at.map(|i| (i as f64 + 0.5) * LUMP as f64 * cell));
+                air(low + mid).free
+            })
+            .collect();
         let block = Block::new(wall.size, cell, |at| {
             let p = low + DVec3::from_array(at);
-            let (x, y) = ((at[0] / cell) as usize, (at[1] / cell) as usize);
-            let free = air(p).free;
+            let [x, y, z] = at.map(|m| (m / cell) as usize);
+            let lump = (z / LUMP * lumps[1] + y / LUMP) * lumps[0] + x / LUMP;
+            let free = if whole[lump].abs() > sure {
+                whole[lump]
+            } else {
+                air(p).free
+            };
             let side = x == 0 || y == 0 || x + 1 == nx || y + 1 == ny;
             // Closed at its sides, as the pieces of cliff are; but the way
             // in stays open.
@@ -598,6 +626,15 @@ impl Planet {
             };
             if inside > 0.5 {
                 point.climate = rock;
+                // How deep in the world, and so how strange (`Cave::wonder`).
+                point.climate[2] = cave.wonder(p) as f32;
+                // What it is like there: see `cave_color` for how it looks.
+                let place = cave.place(p, &here);
+                point.climate[0] = (-30.0 + 70.0 * place.flooded) as f32;
+                point.climate[1] = place.ice as f32;
+                point.climate[3] = place.slime as f32;
+                point.climate[4] = place.sour as f32;
+                point.climate[5] = place.hewn as f32;
             }
             let way = if here.way == f64::MAX { 99.0 } else { here.way };
             let dark = cave.fades(way);
@@ -623,7 +660,22 @@ impl Planet {
             ];
         }
         crate::scratches::carve(cave, tile, center, &mut points, &mut triangles);
-        let things = crate::hollows::furnish(self, cave, center, &points, tile);
+        let mut things = crate::hollows::furnish(self, cave, center, &points, tile);
+        crate::laws::settle(&mut things, self.pull());
+        if let Some(like) = points.first().copied() {
+            crate::cavewater::pour(
+                cave,
+                tile,
+                self.pull(),
+                center,
+                SurfacePoint {
+                    climate: rock,
+                    ..like
+                },
+                &mut points,
+                &mut triangles,
+            );
+        }
         Hewn {
             wall: wall.clone(),
             block,
@@ -704,14 +756,26 @@ impl Planet {
         let mut makings: HashMap<(usize, usize), [f32; 13]> = HashMap::new();
         for z in 0..nz - 1 {
             for y in 0..ny - 1 {
+                // Most cells lie all in rock or all in air. That is told from
+                // the four corners of each side, and one side is the next
+                // cell's other.
+                let row = block.index([0, y, z]);
+                let side = |x: usize| -> u8 {
+                    let i = row + x;
+                    u8::from(block.left[i] > 0.5)
+                        + u8::from(block.left[i + nx] > 0.5)
+                        + u8::from(block.left[i + nx * ny] > 0.5)
+                        + u8::from(block.left[i + nx * ny + nx] > 0.5)
+                };
+                let mut next = side(0);
                 for x in 0..nx - 1 {
+                    let before = std::mem::replace(&mut next, side(x + 1));
+                    if matches!(before + next, 0 | 8) {
+                        continue;
+                    }
                     let v: [f64; 8] = std::array::from_fn(|k| {
                         full(x + (k & 1), y + (k >> 1 & 1), z + (k >> 2 & 1)) - 0.5
                     });
-                    let solid = v.iter().filter(|v| **v > 0.0).count();
-                    if solid == 0 || solid == 8 {
-                        continue;
-                    }
                     let (mut sum, mut n) = ([0.0; 3], 0.0);
                     for a in 0..8usize {
                         for axis in 0..3 {
@@ -840,30 +904,8 @@ impl Hewn {
         &self.block
     }
 
-    /// How much of a point is rock, from 0 to 1, read between the cells;
-    /// above the piece none, below it all.
     fn full(&self, cells: [f64; 3]) -> f64 {
-        let q = cells.map(|c| c - 0.5);
-        let mut sum = 0.0;
-        for k in 0..8usize {
-            let mut share = 1.0;
-            let mut i = [0usize; 3];
-            for d in 0..3 {
-                let low = q[d].floor();
-                let o = (k >> d & 1) as f64;
-                let u = q[d] - low;
-                share *= if o > 0.0 { u } else { 1.0 - u };
-                let at = low + o;
-                if d == 2 && at >= self.block.size[2] as f64 {
-                    share = 0.0;
-                }
-                i[d] = at.clamp(0.0, self.block.size[d] as f64 - 1.0) as usize;
-            }
-            if share > 0.0 {
-                sum += share * f64::from(self.block.left[self.block.index(i)]);
-            }
-        }
-        sum
+        self.block.full(cells)
     }
 
     /// Metres from a place to its rock, below nought within it, as far as a

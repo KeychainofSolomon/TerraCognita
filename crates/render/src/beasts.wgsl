@@ -15,14 +15,14 @@ struct Beast {
     @location(5) @interpolate(flat) more: vec4f,
 }
 
-fn turned(q: vec4f, v: vec3f) -> vec3f {
+fn faced_by(q: vec4f, v: vec3f) -> vec3f {
     return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
 }
 
 @vertex
 fn vs_beast(@location(0) corner: vec3f, @location(1) on_skin: vec2f, @location(2) glows: vec3f, @location(3) at: vec4f, @location(4) turn: vec4f, @location(5) cloak: vec4f, @location(6) light: vec4f, @location(7) more: vec4f) -> Beast {
     var out: Beast;
-    out.rel = at.xyz + turned(turn, corner * at.w);
+    out.rel = at.xyz + faced_by(turn, corner * at.w);
     out.on_skin = on_skin;
     out.glows = glows;
     out.cloak = cloak;
@@ -82,5 +82,5 @@ fn fs_beast(in: Beast) -> @location(0) vec4f {
 // And the shadow it throws, on the same maps as those of plants.
 @vertex
 fn vs_beast_shade(@location(0) corner: vec3f, @location(3) at: vec4f, @location(4) turn: vec4f) -> @builtin(position) vec4f {
-    return drawing.view * vec4f(at.xyz + turned(turn, corner * at.w), 1.0);
+    return drawing.view * vec4f(at.xyz + faced_by(turn, corner * at.w), 1.0);
 }

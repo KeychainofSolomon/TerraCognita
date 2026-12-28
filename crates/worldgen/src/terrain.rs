@@ -51,6 +51,16 @@ pub struct Planet {
     rivers: Arc<std::sync::OnceLock<crate::rivers::Rivers>>,
     /// What the wind has done on dry land; worked out after the rivers.
     sands: Arc<std::sync::OnceLock<crate::sands::Sands>>,
+    /// How high the water stands in the oases that were asked for so far.
+    oases: Arc<crate::rivers::Handy<(u64, i64, i64), f64>>,
+    /// The ground of the patches that were made last, for their children: a
+    /// child stands on every point of the quarter that it covers.
+    pub(crate) lately: Arc<crate::patch::Lately>,
+    /// The loose rocks of the squares that were asked for so far.
+    pub(crate) loose: Arc<crate::rivers::Handy<(u8, u32, u32), Vec<crate::boulders::Loose>>>,
+    /// The fairy rings, by square.
+    #[allow(clippy::type_complexity)]
+    pub(crate) rings: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::fairy::Ring>>>,
     /// The pieces of cliff that time has worked on, as far as they were
     /// asked for; shared by every copy of this world.
     walls: Arc<crate::walls::Walls>,
@@ -63,6 +73,8 @@ enum Land {
     Plates(Arc<Atlas>),
     /// A moon's: craters and old lava.
     Moon(MoonLand),
+    /// The floor of the world beneath: see `beneath.rs`.
+    Beneath(crate::beneath::Beneath),
 }
 
 impl PartialEq for Planet {
@@ -126,7 +138,26 @@ const ROLLING: Layers = Layers {
 /// the ground crosses the layers of rock: nothing under some 250 m is in it.
 const BROAD: f64 = 120.0;
 
+/// How much of the old hard floor shows, and of the sea floor's basalt.
+fn floor_of(plates: &crate::atlas::Sample) -> (Field, Field) {
+    let land = plates
+        .crust
+        .smoothstep(-crate::plates::COAST, crate::plates::COAST);
+    (
+        plates.core.smoothstep(0.45, 0.70),
+        (land * -1.0 + 1.0).smoothstep(0.5, 0.8),
+    )
+}
+
 impl Planet {
+    /// The same at a place; none on a moon.
+    pub(crate) fn old_floor(&self, direction: DVec3) -> Option<(Field, Field)> {
+        match &self.land {
+            Land::Plates(atlas) => Some(floor_of(&atlas.at(direction))),
+            Land::Moon(_) | Land::Beneath(_) => None,
+        }
+    }
+
     /// Works out the plates and the atlas. This takes a few seconds.
     pub fn new(seed: u64, radius: f64, sea: f64, gravity: f64) -> Self {
         let plates = Plates::new(plates::Settings {
@@ -152,6 +183,10 @@ impl Planet {
             gate: Arc::default(),
             rivers: Arc::default(),
             sands: Arc::default(),
+            oases: Arc::new(crate::rivers::Handy::of(4000)),
+            lately: Arc::default(),
+            loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
         };
@@ -174,12 +209,26 @@ impl Planet {
     /// A moon as a world of its own. `radius` is that of its average ground;
     /// `Planet::radius` lies `moonland::DEEP` below that.
     pub fn moon(seed: u64, land: MoonLand, gravity: f64) -> Self {
+        Self::bare(
+            seed,
+            land.radius - moonland::DEEP,
+            Land::Moon(land),
+            gravity,
+        )
+    }
+
+    /// See `Planet::beneath`.
+    pub(crate) fn of_the_deep(seed: u64, land: crate::beneath::Beneath, gravity: f64) -> Self {
+        Self::bare(seed, land.radius, Land::Beneath(land), gravity)
+    }
+
+    fn bare(seed: u64, radius: f64, land: Land, gravity: f64) -> Self {
         Self {
             seed,
-            radius: land.radius - moonland::DEEP,
+            radius,
             sea: 0.0,
             gravity,
-            land: Land::Moon(land),
+            land,
             volcanoes: None,
             flows: None,
             years: Arc::default(),
@@ -188,6 +237,10 @@ impl Planet {
             gate: Arc::default(),
             rivers: Arc::default(),
             sands: Arc::default(),
+            oases: Arc::new(crate::rivers::Handy::of(4000)),
+            lately: Arc::default(),
+            loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
         }
     }
@@ -203,6 +256,14 @@ impl Planet {
     /// The time for lava, in years from today.
     pub fn years(&self) -> f64 {
         f64::from_bits(self.years.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// A number that changes when the ground does, by lava or by what falls:
+    /// ground kept from another time is of no use. None while lava runs.
+    pub(crate) fn ground_state(&self) -> Option<u64> {
+        let days = (self.years() * 365.25).floor() as i64 as u64;
+        (!self.live.any())
+            .then(|| crate::seed::mix(days ^ (self.fallen.scars_so_far() as u64) << 48))
     }
 
     /// The lava that is running now.
@@ -370,8 +431,22 @@ impl Planet {
     pub fn moon_land(&self) -> Option<&MoonLand> {
         match &self.land {
             Land::Moon(land) => Some(land),
-            Land::Plates(_) => None,
+            Land::Plates(_) | Land::Beneath(_) => None,
         }
+    }
+
+    /// The floor of the world beneath, if this is it.
+    pub fn deep_land(&self) -> Option<&crate::beneath::Beneath> {
+        match &self.land {
+            Land::Beneath(land) => Some(land),
+            _ => None,
+        }
+    }
+
+    /// Whether plates, sun and weather have made this ground. Else it has no
+    /// caves, cliffs, loose rocks or rivers: a moon, and the world beneath.
+    pub fn has_plates(&self) -> bool {
+        matches!(self.land, Land::Plates(_))
     }
 
     /// The same world with the sea at another level.
@@ -381,6 +456,10 @@ impl Planet {
             // Another sea, other shores: its rivers end elsewhere.
             rivers: Arc::default(),
             sands: Arc::default(),
+            oases: Arc::new(crate::rivers::Handy::of(4000)),
+            lately: Arc::default(),
+            loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            rings: Arc::new(crate::rivers::Handy::of(4_000)),
             ..self.clone()
         }
     }
@@ -389,6 +468,7 @@ impl Planet {
     pub fn highest_ground(&self) -> f64 {
         match self.land {
             Land::Moon(_) => moonland::DEEP + 9_000.0,
+            Land::Beneath(_) => 3.0 * crate::beneath::ROOF,
             Land::Plates(_) => plates::tallest(self.gravity).max(10_000.0) + 2_000.0,
         }
     }
@@ -406,7 +486,7 @@ impl Planet {
     pub fn place(&self, direction: DVec3) -> Option<crate::atlas::Sample> {
         match &self.land {
             Land::Plates(atlas) => Some(atlas.at(direction)),
-            Land::Moon(_) => None,
+            Land::Moon(_) | Land::Beneath(_) => None,
         }
     }
 
@@ -424,7 +504,8 @@ impl Planet {
 
     /// The ground with its craters, before any gate's floor is laid.
     fn before_gates(&self, direction: DVec3, spacing: f64) -> Field {
-        self.made(direction, spacing) + self.fallen.relief(direction, self.radius, self.years())
+        let fallen = self.fallen.relief(direction, self.radius, self.years());
+        self.made(direction, spacing) + fallen
     }
 
     /// Where this world's gate stands. The place is chosen by the one
@@ -471,7 +552,21 @@ impl Planet {
         direction: DVec3,
         spacing: f64,
     ) -> (Field, Option<crate::rivers::Water>, f64) {
+        let mut under = f64::NAN;
+        let all = self.sanded(direction, spacing, &mut under);
+        crate::erosion::also(crate::erosion::Agent::Wind, all.0.value - under);
+        all
+    }
+
+    /// The work of that. `under` becomes the ground beneath the sand.
+    fn sanded(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+        under: &mut f64,
+    ) -> (Field, Option<crate::rivers::Water>, f64) {
         let (made, water) = self.built(direction, spacing, self.rivers(), self.years());
+        *under = made.value;
         let Some(sands) = self.sands() else {
             return (made, water, 0.0);
         };
@@ -481,16 +576,19 @@ impl Planet {
         if !sands.near(direction) {
             return (made, water, 0.0);
         }
+        let _t = crate::stopwatch::watch(crate::stopwatch::Part::Sand);
         // Sand lies on the country at large, and goes over its small steps:
         // so it is laid on the ground without what is less than a kilometre
         // or so, as far as it is deep enough to fill it.
         const COUNTRY: f64 = 1300.0;
-        let broad = if spacing < COUNTRY {
-            self.built(direction, COUNTRY, self.rivers(), 0.0).0
-        } else {
-            made
-        };
-        let steep = broad.slope.length() / self.radius;
+        let broad = std::cell::LazyCell::new(|| {
+            if spacing < COUNTRY {
+                self.built(direction, COUNTRY, self.rivers(), 0.0).0
+            } else {
+                made
+            }
+        });
+        let steep = || broad.slope.length() / self.radius;
         let (lies, blown, deep) = sands.at(direction, spacing, steep);
         if blown == 0.0 {
             return (made, water, 0.0);
@@ -502,8 +600,24 @@ impl Planet {
         };
         let over = water.map_or(f64::MAX, |w| -w.deep);
         let kept = open(1.5, 9.0, over) * open(1.0, 6.0, made.value);
-        let foot = if broad.value > made.value + 1.1 * deep {
-            made + 1.1 * deep
+        // It levels what is lower than it is deep. Where rock rises higher
+        // than that the sand goes up against it, as a ramp some hundred
+        // metres long, and the rock stands out above.
+        let fills = open(0.15, 1.2, deep);
+        let broad = *broad;
+        let ramp = if fills == 0.0 {
+            // (Sand too thin to level anything.)
+            broad
+        } else if spacing < 130.0 {
+            self.built(direction, 130.0, self.rivers(), 0.0).0
+        } else {
+            made
+        };
+        let evens = broad.value - ramp.value;
+        let foot = if evens > 0.9 * deep {
+            ramp + 0.9 * deep
+        } else if evens < -0.6 * deep {
+            ramp + -0.6 * deep
         } else {
             broad
         };
@@ -516,7 +630,6 @@ impl Planet {
         let share = over.smoothstep(-1.5, 2.5);
         let on = over * share;
         let share = share.value;
-        let fills = open(0.15, 1.2, deep);
         let laid = lies + (on + lies * -1.0) * fills;
         let ground = made + laid * kept;
         // (The rock is swept bare.)
@@ -530,7 +643,78 @@ impl Planet {
             },
             ..w
         });
+        // Where the wind has dug down to the water under the ground.
+        if water.is_none_or(|w| w.deep < -9.0)
+            && let Some(oasis) = sands.oasis(direction)
+        {
+            let level = *self.oases.get_or(oasis.key, || {
+                let there = self.built(oasis.at, COUNTRY, self.rivers(), 0.0).0;
+                // Not on a hillside, where it would run out.
+                let level = there.value - oasis.down;
+                let flat = there.slope.length() / self.radius < 0.05;
+                if flat && level > 2.0 { level } else { f64::MIN }
+            });
+            if level > f64::MIN {
+                return self.dug(&oasis, level, spacing, ground, water, blown);
+            }
+        }
         (ground, water, blown)
+    }
+
+    /// The ground in and about an oasis, with its water.
+    fn dug(
+        &self,
+        oasis: &crate::sands::Oasis,
+        level: f64,
+        spacing: f64,
+        ground: Field,
+        water: Option<crate::rivers::Water>,
+        blown: f64,
+    ) -> (Field, Option<crate::rivers::Water>, f64) {
+        if spacing > 200.0 {
+            return (ground, water, blown);
+        }
+        let beyond = oasis.beyond;
+        // The bed: a flat shore, then up, at last as steep as sand lies.
+        let (rises, steep) = if beyond < 0.0 {
+            let t = (1.0 - oasis.out * oasis.out).clamp(0.0, 1.0);
+            (-oasis.deep * t, 0.04)
+        } else {
+            let far = beyond.min(60.0);
+            let flat = 0.035 * far + 0.0022 * far * far;
+            (
+                flat + 0.30 * (beyond - 60.0).max(0.0),
+                (0.035 + 0.0044 * far).min(0.30),
+            )
+        };
+        let bed = Field {
+            value: level + rises,
+            slope: oasis.way * (steep * self.radius),
+        };
+        let cut = bed.value < ground.value;
+        // And what lay lower than the water is filled up over it.
+        let own = if cut {
+            bed
+        } else {
+            let t = ((beyond - 40.0) / 60.0).clamp(0.0, 1.0);
+            bed + (ground + bed * -1.0) * (t * t * (3.0 - 2.0 * t))
+        };
+        let over = own.value - level;
+        if over > 14.0 || beyond > 200.0 {
+            return (own, water, blown);
+        }
+        // Close to the water the ground is damp, and held by roots.
+        let damp = ((3.0 - over) / 2.2).clamp(0.0, 1.0);
+        let lake = crate::rivers::Water {
+            deep: -over,
+            runs: DVec3::ZERO,
+            slope: 0.0,
+            mud: 0.10,
+            wide: 0.0,
+            lake: Some(level),
+        };
+        let sandy = blown.max(0.85 * f64::from(u8::from(cut)));
+        (own, Some(lake), sandy * (1.0 - damp))
     }
 
     /// What the wind has done on this world. A moon has none.
@@ -574,6 +758,7 @@ impl Planet {
             self.radius,
             made + self.fallen.relief(direction, self.radius, self.years()),
         );
+        crate::erosion::also(crate::erosion::Agent::Falls, ground.value - made.value);
         let ground = match self.live.at(direction, self.radius) {
             Some((lies, _, _)) => ground + lies,
             None => ground,
@@ -602,23 +787,26 @@ impl Planet {
 
     /// Everything that made this ground, from the plates to the last lava,
     /// with the rivers given cut into it, at a time in years from today.
-    fn built(
+    pub(crate) fn built(
         &self,
         direction: DVec3,
         spacing: f64,
         rivers: Option<&crate::rivers::Rivers>,
         years: f64,
     ) -> (Field, Option<crate::rivers::Water>) {
+        let _making = crate::erosion::making();
         let metres = spacing;
         let spacing = spacing / self.radius;
         let atlas = match &self.land {
             Land::Moon(land) => return (land.height(direction, spacing), None),
+            Land::Beneath(land) => return (land.height(direction, spacing), None),
             Land::Plates(atlas) => atlas,
         };
         // Each volcano's own mountain, on top of what the plates built; and
         // on that, the lava of their last eruptions. The one place where the
         // sea's level enters: every height is counted from it, so shore,
         // climate and pools follow by themselves.
+        let lava = crate::stopwatch::watch(crate::stopwatch::Part::Volcanoes);
         let mut over = Field::constant(-self.sea);
         if let Some(volcanoes) = &self.volcanoes {
             over = over + volcanoes.relief(direction);
@@ -626,31 +814,20 @@ impl Planet {
         if let Some(flows) = &self.flows {
             over = over + flows.relief(direction, metres, years);
         }
+        drop(lava);
+        let _t = crate::stopwatch::watch(crate::stopwatch::Part::Land);
         let near = rivers.filter(|r| r.reach(direction, metres));
-        let worn = |d: DVec3, over: Field| self.worn_land(atlas, d, spacing, over, near);
-        let (mut height, stepped, water) = worn(direction, over);
-        // On a step of rock how steep the ground is depends on how that
-        // itself changes from place to place, which the sums above do not
-        // carry. There it is measured, from two points a hair away.
-        if stepped {
-            let hair = 0.02 / self.radius;
-            let (a, b) = {
-                let a = direction.any_orthonormal_vector();
-                (a, direction.cross(a))
-            };
-            let towards = |way: DVec3| {
-                // What lies on it changes as it tells.
-                let there = over + over.slope.dot(way) * hair;
-                (worn(direction + way * hair, there).0.value - height.value) / hair
-            };
-            let outward = direction * direction.dot(height.slope);
-            height.slope = a * towards(a) + b * towards(b) + outward;
-        }
+        let (height, water) = self.worn_land(atlas, direction, spacing, over, near);
+        // (On a step of rock how steep the ground is hangs a little on how
+        // that itself changes from place to place, which these sums do not
+        // carry. It used to be measured there from two points more, which
+        // made all such ground three times as dear. Measured on 17,000
+        // places: without it the ground faces 0.2 degrees off at a middling
+        // one, 1.5 at one in ten, 4 at one in fifty.)
         (height + over, water)
     }
 
-    /// What the plates built and wear has shaped, before volcanoes, and
-    /// whether a layer of rock makes a step here.
+    /// What the plates built and wear has shaped, before volcanoes.
     ///
     /// `over` is what lies on this land, sea level and all: rivers run on
     /// the whole of it, and cut down through it into the rock.
@@ -661,13 +838,16 @@ impl Planet {
         spacing: f64,
         over: Field,
         rivers: Option<&crate::rivers::Rivers>,
-    ) -> (Field, bool, Option<crate::rivers::Water>) {
+    ) -> (Field, Option<crate::rivers::Water>) {
         let raw = |f: Field| f;
-        let mut stepped = false;
         // Beside the ground itself runs its broad lie, without what is smaller
         // than some hundreds of metres: the layers of rock are read by that one.
         let broad = BROAD / self.radius;
-        let plates = atlas.at(direction);
+        let plates = {
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Plates);
+            atlas.at(direction)
+        };
+        let shapes = crate::stopwatch::watch(crate::stopwatch::Part::Shapes);
 
         // Coasts wander at every size below what the plates decide.
         let land = plates.crust + COAST.sum(self.seed, direction, spacing, raw) * 0.10;
@@ -713,8 +893,10 @@ impl Planet {
         let mut height = base + peaks.1 * peak + hills.1 * hill + rolling.1 * roll;
         // Crests are the costliest part of the ground. They are left out
         // where the belt has all but faded, and grow in from nothing.
+        drop(shapes);
         let crested = (belt + -0.04).at_least(0.0);
         if crested.value > 0.0 {
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Crests);
             let crests = self.ranges(direction, spacing, broad);
             lie = lie + crests.0 * crested * 3950.0;
             height = height + crests.1 * crested * 3950.0;
@@ -723,6 +905,29 @@ impl Planet {
             .volcanoes
             .as_ref()
             .map_or(Field::constant(0.0), |v| v.relief(direction));
+        // Then all that wears what stands between the rivers.
+        let rained;
+        {
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Wash);
+            let (crystalline, basalt) = floor_of(&plates);
+            let (wide, worn, taken) = self.worn_between_rivers(
+                direction,
+                spacing,
+                broad,
+                &crate::erosion::Land {
+                    over: height + over,
+                    rough,
+                    belt,
+                    crystalline,
+                    basalt,
+                    cone,
+                },
+            );
+            crate::erosion::note_before((height + over).value);
+            lie = lie + wide;
+            height = height + worn;
+            rained = taken;
+        }
         // Rivers cut their valleys first, so that the rock then stands in
         // cliffs on the valleys' sides as it does elsewhere. In the bed and
         // on the banks the ground is the river's own.
@@ -731,8 +936,13 @@ impl Planet {
         if let Some(rivers) = rivers {
             let metres = spacing * self.radius;
             let under = over * -1.0;
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Rivers);
             let ([cut, below], runs, zone) =
-                rivers.carve(self, direction, metres, [height + over, lie + over]);
+                rivers.carve(self, direction, metres, [height + over, lie + over], rained);
+            crate::erosion::note(
+                crate::erosion::Agent::Rivers,
+                (cut + under).value - height.value,
+            );
             height = cut + under;
             lie = below + under;
             water = runs;
@@ -748,6 +958,7 @@ impl Planet {
             * dry;
         if broken.value > 0.0 {
             let metres = spacing * self.radius;
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Rock);
             let rock = self.rock_lies(direction, &plates, metres);
             let layered = broken * (rock.crystalline * -1.0 + 1.0) * (rock.basalt * -1.0 + 1.0);
             if layered.value > 0.0 {
@@ -767,8 +978,9 @@ impl Planet {
                     .value;
                 let share = (0.25 + 0.75 * free) * (0.35 + 0.65 * (climbs / 0.05).min(1.0));
                 let worn = crate::rock::worn(met, climbs, metres, share, self.pull());
-                stepped = worn != met;
-                height = height + (worn + bed * -1.0) * layered;
+                let steps = (worn + bed * -1.0) * layered;
+                crate::erosion::note(crate::erosion::Agent::Layers, steps.value);
+                height = height + steps;
             }
         }
         // A lake stands on the ground as it is at last.
@@ -777,7 +989,7 @@ impl Planet {
         {
             water.deep = level - (height + over).value;
         }
-        (height, stepped, water)
+        (height, water)
     }
 
     /// Mountain crests, bent so that they wander instead of forming a net.
@@ -809,7 +1021,17 @@ impl Planet {
     /// What the ground is made of and what grows by, at a place: the numbers
     /// that every point of a mesh carries (`patch::SurfacePoint::climate`).
     pub fn makeup(&self, towards: DVec3, spacing: f64) -> [f32; 13] {
-        let c = crate::biome::climate(towards.as_vec3(), 0.0, self.pull());
+        let climate = crate::biome::climate(towards.as_vec3(), 0.0, self.pull());
+        self.makeup_in(towards, spacing, climate)
+    }
+
+    /// The same, for one who knows the climate there already.
+    pub(crate) fn makeup_in(
+        &self,
+        towards: DVec3,
+        spacing: f64,
+        c: crate::biome::Climate,
+    ) -> [f32; 13] {
         let [rock, fresh, silica] = self.rock(towards);
         let beds = self.beds(towards, spacing);
         [
@@ -996,13 +1218,16 @@ mod tests {
         // Every height is counted from the sea as it stands.
         let d = DVec3::new(0.3, 0.8, 0.5).normalize();
         let at = |sea: f64| made.with_sea(sea).height(d, 100.0);
-        assert_eq!(at(150.0).value, at(0.0).value - 150.0);
-        assert_eq!(at(150.0).slope, at(0.0).slope);
+        // (But for a little: higher over the sea is cooler, and rain and frost
+        // wear cool land otherwise.)
+        let off = at(150.0).value - (at(0.0).value - 150.0);
+        assert!(off.abs() < 6.0, "{off}");
     }
 
     #[test]
     fn slope_matches_measured_change() {
         let planet = earth();
+        let mut stepped = 0;
         for d in directions(300) {
             let h = planet.height(d, 1000.0);
             // Along the ground, which is all that anyone asks.
@@ -1025,13 +1250,19 @@ mod tests {
                     () if sandy => 0.002 * planet.radius,
                     () => 0.0,
                 };
+                // Where layers of rock step, how the steps' own height changes
+                // along them is left out: few places, and little there.
+                let long = h.slope.length();
+                stepped += usize::from(error >= 1e-3 * long + 50.0 + loose);
                 assert!(
-                    error < 1e-3 * h.slope.length() + 50.0 + loose,
+                    error < 0.08 * long + 0.006 * planet.radius + loose,
                     "{d}: {} {measured}",
                     h.slope.dot(axis)
                 );
             }
         }
+        // (Nor how rain's gullies grow and fade across a country.)
+        assert!(stepped <= 45, "{stepped} of 600");
     }
 
     #[test]

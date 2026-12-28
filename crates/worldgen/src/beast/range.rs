@@ -84,14 +84,6 @@ impl Minds {
 /// From here on it is not at ease.
 pub const UNEASY: f32 = 0.5;
 
-/// Degrees by which the hour makes it warmer or colder than the day's mean:
-/// most in the middle of the afternoon, and the more the drier the air is,
-/// for water in the air keeps the night warm.
-pub fn by_the_hour(hour: f32, rain: f32) -> f32 {
-    let swing = 8.5 - 5.5 * rain.clamp(0.0, 1.0);
-    swing * ((hour - 9.0) / 24.0 * std::f32::consts::TAU).sin()
-}
-
 impl Kind {
     /// Those that live wild. People do not, and the cliff squatter waits for
     /// cliffs that can be climbed.
@@ -293,11 +285,5 @@ mod tests {
         let mut wall = at(12.0, 0.8);
         wall.steep = 60.0;
         assert_eq!(horse.minds(&wall).1, Minds::Steepness);
-    }
-
-    #[test]
-    fn afternoons_are_warm_and_deserts_swing_most() {
-        assert!(by_the_hour(15.0, 0.5) > 4.0 && by_the_hour(3.0, 0.5) < -4.0);
-        assert!(by_the_hour(15.0, 0.0) > by_the_hour(15.0, 1.0));
     }
 }

@@ -70,6 +70,32 @@ pub fn gradient(p: DVec3, seed: u64) -> Field {
     }
 }
 
+/// The value of [`gradient`] alone, to the last bit, in half the time: for
+/// whoever does not ask which way it slopes.
+pub fn value(p: DVec3, seed: u64) -> f64 {
+    let cell = DVec3::new(p.x.floor(), p.y.floor(), p.z.floor());
+    let f = p - cell;
+    let base = seed::lattice(seed, cell.x as i64, cell.y as i64, cell.z as i64);
+    let g = |corner: usize| {
+        GRADIENTS[(seed::mix(base.wrapping_add(seed::CORNERS[corner])) >> 60) as usize]
+    };
+    let fade = |t: f64| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    let u = DVec3::new(fade(f.x), fade(f.y), fade(f.z));
+    // One edge along x: its two corners differ in x alone.
+    let edge = |low: usize, y: f64, z: f64| {
+        let (a, b) = (g(low), g(low + 1));
+        let a = a.x * f.x + a.y * y + a.z * z;
+        let b = b.x * (f.x - 1.0) + b.y * y + b.z * z;
+        a + (b - a) * u.x
+    };
+    let side = |low: usize, z: f64| {
+        let (a, b) = (edge(low, f.y, z), edge(low + 2, f.y - 1.0, z));
+        a + (b - a) * u.y
+    };
+    let (a, b) = (side(0, f.z), side(4, f.z - 1.0));
+    a + (b - a) * u.z
+}
+
 /// Several layers of noise, each finer and weaker than the last.
 #[derive(Clone, Copy, Debug)]
 pub struct Layers {
@@ -232,6 +258,37 @@ fn visible(samples: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "measures"]
+    fn how_long_noise_takes() {
+        let time = |what: &str, of: &dyn Fn(DVec3, u64) -> f64| {
+            let began = std::time::Instant::now();
+            let mut sum = 0.0;
+            for k in 0..20_000_000u64 {
+                let t = k as f64;
+                sum += of(DVec3::new(t * 0.137, t * -0.071, t * 0.0193), k & 7);
+            }
+            let each = began.elapsed().as_secs_f64() / 2.0e7 * 1.0e9;
+            println!("{what}: {each:.1} ns ({sum:.3})");
+        };
+        for _ in 0..2 {
+            time("value and slope", &|p, s| {
+                let f = gradient(p, s);
+                f.value + f.slope.x + f.slope.y + f.slope.z
+            });
+            time("value alone", &value);
+        }
+    }
+
+    #[test]
+    fn the_value_alone_is_the_same_to_the_last_bit() {
+        for k in 0..20_000u64 {
+            let r = |salt| crate::seed::mix(k * 7 + salt) as f64 / u64::MAX as f64 - 0.5;
+            let p = DVec3::new(r(1), r(2), r(3)) * 900.0;
+            assert_eq!(value(p, k), gradient(p, k).value);
+        }
+    }
 
     #[test]
     fn far_views_keep_the_average_height_of_crests() {

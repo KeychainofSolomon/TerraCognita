@@ -12,7 +12,7 @@ use tc_worldgen::Planet;
 use tc_worldgen::beast::Beast;
 use tc_worldgen::beast::Paint;
 use tc_worldgen::beast::acts::Kind;
-use tc_worldgen::beast::range::{Here, UNEASY, by_the_hour};
+use tc_worldgen::beast::range::{Here, UNEASY};
 use tc_worldgen::beast::wild::{Now, PATIENCE, Wild};
 use tc_worldgen::biome;
 
@@ -45,8 +45,8 @@ pub struct Asked {
     /// Metres a second.
     pub going: DVec3,
     pub wind: DVec3,
-    /// Degrees that the season adds at the north pole.
-    pub season: f64,
+    /// Degrees by which the air is warmer now than in the mean of a year.
+    pub warmer: f32,
 }
 
 /// What they have to show for it.
@@ -97,7 +97,7 @@ pub fn found(planet: &Planet, near: DVec3, kind: Option<Kind>) -> Option<(DVec3,
         Some(k) => k.thrives(h) > 0.75,
         None => Kind::WILD.iter().any(|k| k.thrives(h) > 0.75),
     };
-    let land = |to: DVec3| here(planet, to, 12.0, 0.0);
+    let land = |to: DVec3| here(planet, to, 0.0);
     let good = all.into_iter().filter(|w| {
         let h = land(*w);
         h.high > 5.0 && h.steep < 9.0 && suits(&h)
@@ -127,7 +127,9 @@ pub fn found(planet: &Planet, near: DVec3, kind: Option<Kind>) -> Option<(DVec3,
 }
 
 /// What the land is like in a direction.
-pub fn here(planet: &Planet, way: DVec3, hour: f32, season: f64) -> Here {
+/// How much `warmer` it is just now is the same for all who live within sight
+/// of each other, and is asked once, of `warmth.rs`.
+pub fn here(planet: &Planet, way: DVec3, warmer: f32) -> Here {
     let field = planet.height(way, 12.0);
     let high = field.value as f32;
     let steep = planet.normal(way, field).dot(way).clamp(-1.0, 1.0).acos();
@@ -139,10 +141,9 @@ pub fn here(planet: &Planet, way: DVec3, hour: f32, season: f64) -> Here {
         steep
     };
     let c = biome::climate(way.as_vec3(), high, planet.pull());
-    let now = (season * way.y) as f32 + by_the_hour(hour, c.rain);
     Here {
         mean: c.warmth,
-        warmth: c.warmth + now,
+        warmth: c.warmth + warmer,
         rain: c.rain,
         steep: steep.to_degrees() as f32,
         high,
@@ -227,7 +228,7 @@ impl Life {
                 wind: level(asked.wind),
             };
             let planet = &self.planet;
-            let land = |to: DVec3| here(planet, to, asked.hour, asked.season);
+            let land = |to: DVec3| here(planet, to, asked.warmer);
             self.wild.live(&now, &land);
         }
         let thought = began.elapsed().as_secs_f32() * 1000.0;
@@ -451,7 +452,7 @@ mod tests {
             DVec3::new(a.cos() * r, y, a.sin() * r)
         });
         let suits = |w: &DVec3| {
-            let h = here(&planet, *w, 12.0, 0.0);
+            let h = here(&planet, *w, 0.0);
             h.high > 20.0 && h.steep < 8.0 && Kind::WILD.iter().any(|k| k.thrives(&h) > 0.8)
         };
         let way = good.find(suits).expect("some land");
@@ -468,7 +469,7 @@ mod tests {
                 high: 1.7,
                 going: DVec3::ZERO,
                 wind: way.any_orthonormal_vector() * 3.0,
-                season: 0.0,
+                warmer: 0.0,
             });
             thought += told.thought;
             shaped += told.shaped;

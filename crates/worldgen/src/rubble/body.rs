@@ -23,7 +23,6 @@
 //! made of, and goes through the same filter of the look as all else).
 
 use super::matter::{Matter, Origin, SKY_IRON, Share, contents};
-use crate::noise::gradient;
 use crate::seed::mix;
 use glam::{DVec3, Vec3};
 
@@ -206,8 +205,8 @@ impl Form {
         let mut r = 1.0
             / ((way.x).powi(2) + (way.y / self.wide).powi(2) + (way.z / self.thick).powi(2)).sqrt();
         // Lumps, great and small.
-        let lump =
-            gradient(way * 1.7, self.seed).value + 0.5 * gradient(way * 3.9, self.seed ^ 1).value;
+        let lump = crate::noise::value(way * 1.7, self.seed)
+            + 0.5 * crate::noise::value(way * 3.9, self.seed ^ 1);
         r *= 1.0 + self.lumps * lump;
         // Flat breaks cut off what stands out beyond them.
         for (faces, far) in &self.breaks {
@@ -236,7 +235,7 @@ impl Form {
                 r = r * (1.0 - 0.6 * facing) + round * 0.6 * facing;
             }
             // Thumbprints: small hollows all over, deepest on the flanks.
-            let print = gradient(way * 9.0, self.seed ^ 7).value;
+            let print = crate::noise::value(way * 9.0, self.seed ^ 7);
             r -= self.prints * print.max(0.0) * (1.0 - 0.5 * facing.abs());
         }
         (r.max(0.15), deep)
@@ -314,7 +313,8 @@ impl Make {
             .map(|(i, w)| {
                 // What shows here: the body's contents lie in patches, each
                 // as large as its share.
-                let patch = 0.5 + 0.5 * gradient(*w * 2.6, self.seed ^ 0x51).value.clamp(-1.0, 1.0);
+                let patch =
+                    0.5 + 0.5 * crate::noise::value(*w * 2.6, self.seed ^ 0x51).clamp(-1.0, 1.0);
                 let mut upto = 0.0;
                 let mut of = 0;
                 for (k, h) in holds.iter().enumerate() {
@@ -332,8 +332,8 @@ impl Make {
                 if let Some(front) = form.front {
                     // A thin black crust, but for where a piece broke away
                     // late: there the inside shows.
-                    let bare =
-                        w.dot(front) < -0.55 && gradient(*w * 4.0, self.seed ^ 0x77).value > 0.1;
+                    let bare = w.dot(front) < -0.55
+                        && crate::noise::value(*w * 4.0, self.seed ^ 0x77) > 0.1;
                     if !bare {
                         let iron = matter == Matter::Sky(SKY_IRON);
                         let keep = if iron { 0.35 } else { 0.12 };

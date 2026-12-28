@@ -21,6 +21,7 @@ use tc_worldgen::beast::delver::life::Cave as Room;
 use tc_worldgen::beast::delver::{Country, Delver, Kin};
 use tc_worldgen::beast::fish::{Fish, Stock, life::Sea};
 use tc_worldgen::caves::Cause;
+use tc_worldgen::countries::Country as Under;
 use tc_worldgen::{PatchData, PatchId, biome};
 
 /// As many beasts at once as are measured.
@@ -98,6 +99,27 @@ pub fn report(gpu: &Gpu, config: &Config, only: &str, mut say: impl FnMut(&str))
             }
         }
     }
+    // The countries under the ground, each in the first of the nearest caves
+    // that has it.
+    for which in [
+        Under::Skylight,
+        Under::IcePocket,
+        Under::Slime,
+        Under::Sour,
+        Under::HotRoom,
+        Under::LakeShore,
+        Under::FungusWood,
+        Under::Dripstone,
+    ] {
+        let name = format!("Under the ground: {}", which.name());
+        if !wanted(&name) {
+            continue;
+        }
+        let there = |over| world.cave_watch(start, None, over, InCave::Country(which, 0));
+        if let Some((c, _)) = (0..8).find_map(there) {
+            places.push((name, c));
+        }
+    }
     if let (Some(c), _) = world.gate_watch(start, true) {
         places.push(("Beside the wormhole".into(), c));
     }
@@ -132,6 +154,13 @@ pub fn report(gpu: &Gpu, config: &Config, only: &str, mut say: impl FnMut(&str))
     world.asked = Default::default();
     if wanted("Beasts") {
         say(&beasts(gpu, &mut world, config));
+    }
+    if wanted("Beneath") {
+        say("\n  The world beneath\n");
+        let home = world.going(&config.terrain);
+        let mut below = PlanetWorld::beneath(gpu, OffscreenTarget::FORMAT, home);
+        let shore = below.viewpoints[0].camera.clone();
+        say(&one(gpu, &mut below, config, "On its shore", &shore, 0.75));
     }
     if wanted("Moon") {
         say(&moon(gpu, &mut world, config));

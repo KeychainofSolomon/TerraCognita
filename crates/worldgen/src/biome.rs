@@ -103,6 +103,19 @@ pub struct Climate {
 }
 
 impl Climate {
+    /// This, moved a share of the way to another.
+    pub(crate) fn towards(self, to: Self, share: f32) -> Self {
+        let by = |a: f32, b: f32| a + (b - a) * share;
+        Self {
+            warmth: by(self.warmth, to.warmth),
+            rain: by(self.rain, to.rain),
+            pocket: by(self.pocket, to.pocket),
+            strange: by(self.strange, to.strange),
+            kind: by(self.kind, to.kind),
+            crystal: by(self.crystal, to.crystal),
+        }
+    }
+
     /// How well plants grow, from 0 to 1: by rain and warmth; none in frost.
     pub fn growth(&self) -> f64 {
         f64::from(self.rain) * (f64::from(self.warmth) / 15.0).clamp(0.0, 1.0)

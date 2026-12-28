@@ -21,6 +21,8 @@ pub struct Config {
     pub light: Light,
     pub ground: Ground,
     pub weather: Weather,
+    #[serde(default)]
+    pub sound: Sound,
     pub moon: Moon,
     pub tides: Tides,
 
@@ -125,6 +127,19 @@ pub struct Light {
 #[serde(deny_unknown_fields)]
 pub struct Ground {
     pub squares: f32,
+}
+
+/// (Files from before there was any sound do not name it.)
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sound {
+    pub volume: f32,
+}
+
+impl Default for Sound {
+    fn default() -> Self {
+        Self { volume: 0.6 }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -428,7 +443,7 @@ mod tests {
         assert!(e.contains("vsink"), "{e}");
         let e = Config::parse(&DEFAULT_TEXT.replace("= 60.0", "= 500.0")).unwrap_err();
         assert!(e.contains("between 20 and 120"), "{e}");
-        let e = Config::parse(&DEFAULT_TEXT.replace("\"vulkan\"\n", "\"metal\"\n")).unwrap_err();
+        let e = Config::parse(&DEFAULT_TEXT.replace("\"dx12\"\n", "\"metal\"\n")).unwrap_err();
         assert!(e.contains("metal") && e.contains("vulkan"), "{e}");
     }
 

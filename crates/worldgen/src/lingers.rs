@@ -41,8 +41,10 @@ impl Default for Site {
 /// nothing more is sent up. Grains clump and fall together: without rain a
 /// third is left after a day. Rain washes it out: under full rain a third
 /// is left after an hour. What leaves the air comes to lie.
-pub fn aloft(days: f64, raining: f64) -> f64 {
-    let lasts = 1.0 / (1.0 + 23.0 * raining.clamp(0.0, 1.0));
+///
+/// It sinks as all does that falls through air: by the root of the pull.
+pub fn aloft(days: f64, raining: f64, pull: crate::gravity::Pull) -> f64 {
+    let lasts = 1.0 / (pull.falls(1.0) + 23.0 * raining.clamp(0.0, 1.0));
     libm::exp(-days.max(0.0) / lasts)
 }
 
@@ -158,6 +160,36 @@ pub fn soaked(fell: &[f64; PAST.len()]) -> f64 {
     1.0 - libm::exp(-left(fell, DRAINS) / FILLS)
 }
 
+/// How many times as much water as on most days runs through a cave, after
+/// the rain of the past moments: `fell` as above.
+///
+/// It takes its time to get there. In Covadura more than 150 mm in two hours
+/// came through five to six hours later. After that it goes down again over
+/// a day or so. Frozen, nothing runs; and what winter has laid up comes all
+/// at once in spring: `air` is that of the season, `winter` the coldest of
+/// the year, and `rising` tells whether the days grow warmer.
+pub fn underground(fell: &[f64; PAST.len()], air: f64, winter: f64, rising: bool) -> f64 {
+    /// Hours from the rain to the height of the flood.
+    const LATE: f64 = 5.5;
+    /// How many times as much runs in rain without end.
+    const MOST: f64 = 70.0;
+    let comes: f64 = PAST
+        .iter()
+        .zip(fell)
+        .map(|(&(ago, stands_for), fell)| {
+            stands_for * ago / (LATE * LATE) * libm::exp(-ago / LATE) * fell
+        })
+        .sum();
+    let runs = ((air + 1.0) / 2.0).clamp(0.0, 1.0);
+    let laid_up = ((-1.0 - winter) / 8.0).clamp(0.0, 1.0);
+    let thaws = if rising {
+        libm::exp(-((air - 3.5) / 2.5).powi(2))
+    } else {
+        0.0
+    };
+    0.3 + 0.7 * runs + MOST * comes * runs + 30.0 * laid_up * thaws
+}
+
 /// The numbers of `dries_in`: hours to dry at ten degrees in still air
 /// under cloud; the degrees that halve it; the wind in m/s that halves it;
 /// the share that full sun takes off. The drawing code has the same
@@ -166,6 +198,14 @@ pub const DRIES: [f64; 4] = [12.0, 10.0, 4.0, 0.6];
 /// The numbers of `melts_in`: hours to melt at one degree; hours that snow
 /// lies in frost. `MELTS` in falling.wgsl.
 pub const MELTS: [f64; 2] = [48.0, 960.0];
+/// How far wind heaps snow, from 0, as it fell, to 1: swept off what stands
+/// out and laid behind it. It lifts loose snow from some five metres a second
+/// on, and in a storm none lies as it fell. `heaps` in falling.wgsl.
+pub fn heaps(wind: f64) -> f64 {
+    let t = ((wind - 4.0) / 9.0).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Hours of hard rain that wet the ground through, and hours of hard snow
 /// that cover it. `SOAKS` in falling.wgsl.
 pub const SOAKS: [f64; 2] = [0.5, 3.0];
@@ -343,11 +383,14 @@ mod tests {
     /// Ash leaves the air in days, and in hours under rain.
     #[test]
     fn ash_leaves_the_air() {
-        assert_eq!(aloft(0.0, 0.0), 1.0);
-        assert!((0.3..0.4).contains(&aloft(1.0, 0.0)));
-        assert!(aloft(5.0, 0.0) < 0.01);
-        assert!((0.3..0.4).contains(&aloft(1.0 / 24.0, 1.0)));
-        assert!(aloft(0.5, 0.5) < aloft(0.5, 0.0));
+        assert_eq!(aloft(0.0, 0.0, crate::gravity::Pull::EARTH), 1.0);
+        assert!((0.3..0.4).contains(&aloft(1.0, 0.0, crate::gravity::Pull::EARTH)));
+        assert!(aloft(5.0, 0.0, crate::gravity::Pull::EARTH) < 0.01);
+        assert!((0.3..0.4).contains(&aloft(1.0 / 24.0, 1.0, crate::gravity::Pull::EARTH)));
+        assert!(
+            aloft(0.5, 0.5, crate::gravity::Pull::EARTH)
+                < aloft(0.5, 0.0, crate::gravity::Pull::EARTH)
+        );
     }
 
     /// Wet ground dries in hours where it is warm, windy and sunny, and in
@@ -443,5 +486,25 @@ mod tests {
             shower[0] * LASTS[0] < 0.25 && shower[2] * LASTS[2] > 0.9,
             "{shower:?}"
         );
+    }
+
+    #[test]
+    fn a_cave_floods_hours_after_the_rain_and_at_the_thaw() {
+        // Two hours of hard rain, so many hours ago.
+        let after = |hours: f64| {
+            let fell = std::array::from_fn(|k| {
+                let ago = PAST[k].0;
+                f64::from(u8::from((hours..hours + 2.0).contains(&ago)))
+            });
+            underground(&fell, 12.0, 6.0, false)
+        };
+        assert!(after(5.0) > 2.0 * after(0.0).min(after(47.0)));
+        assert!(after(40.0) < 3.0, "{}", after(40.0));
+        let dry = [0.0; PAST.len()];
+        // Winter holds it, spring lets it go, autumn has none to let go.
+        assert!(underground(&dry, -9.0, -12.0, false) < 0.5);
+        assert!(underground(&dry, 3.0, -12.0, true) > 20.0);
+        assert!(underground(&dry, 3.0, -12.0, false) < 1.1);
+        assert!(underground(&dry, 3.0, 2.0, true) < 1.1);
     }
 }

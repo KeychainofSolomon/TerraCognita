@@ -101,7 +101,18 @@ pub struct Controls {
     pub vsync: bool,
     pub viewpoint: Option<usize>,
     pub run_benchmark: bool,
+    pub benchmark_memory: bool,
+    pub erosion_monitor: bool,
+    /// To see what answers to which law.
+    pub laws_monitor: bool,
+    pub congruence_monitor: bool,
+    /// To see the deep caves cut open.
+    pub cave_monitor: bool,
+    /// The nearest fairy ring is asked for.
+    pub ring_watch: bool,
     pub walking: bool,
+    /// How loud the world is played, from 0 to 1.
+    pub volume: f32,
     /// Whether a lamp shines under water where it is dark.
     pub lamp: bool,
     /// Metres per second.
@@ -132,6 +143,10 @@ pub struct Controls {
     pub storm_watch: bool,
     /// To a volcano: 0 the nearest, 1 one by a shore, 2 one that is an island.
     pub volcano_watch: Option<u8>,
+    /// Down to the world beneath, or back up.
+    pub downward: Option<bool>,
+    /// Whether one is there.
+    pub is_below: bool,
     /// To a cave: its row in [`CAVES`].
     pub cave_watch: Option<u8>,
     /// Go to an eruption while it runs: 0 the soonest, 1 one with a storm
@@ -251,6 +266,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         });
                     ui.checkbox(&mut c.walking, "Walk, and swim (G)");
                     ui.checkbox(&mut c.lamp, "Lamp in dark water (F)");
+                    ui.add(egui::Slider::new(&mut c.volume, 0.0..=1.0).fixed_decimals(2).text("Sound"));
                     ui.add(
                         egui::Slider::new(&mut c.wind, 0.0..=40.0)
                             .fixed_decimals(0)
@@ -290,7 +306,8 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         if ui.button("Go to the nearest storm").clicked() {
                             c.storm_watch = true;
                         }
-                        ui.horizontal(|ui| {
+                    });
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Go to a volcano:");
                             for (which, name) in [(0, "nearest"), (1, "by a shore"), (2, "an island")] {
                                 if ui.button(name).clicked() {
@@ -298,7 +315,7 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                                 }
                             }
                         });
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Go to a cave:");
                             for (which, name) in CAVES.iter().enumerate() {
                                 if ui.button(name.0).clicked() {
@@ -306,7 +323,20 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                                 }
                             }
                         });
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("The world beneath:");
+                            if c.is_below {
+                                if ui.button("back up").clicked() {
+                                    c.downward = Some(false);
+                                }
+                            } else if ui.button("go down").clicked() {
+                                c.downward = Some(true);
+                            }
+                        });
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button("Go to the nearest fairy ring").clicked() {
+                                c.ring_watch = true;
+                            }
                             ui.label("Go to an eruption:");
                             for (which, name) in [(0, "the soonest"), (1, "one in a storm")] {
                                 if ui.button(name).clicked() {
@@ -314,7 +344,6 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                                 }
                             }
                         });
-                    });
                     ui.label(match spacing {
                         Some(s) => format!("Ground below: a point every {}", distance(s)),
                         None => "Ground below: being made".into(),
@@ -323,6 +352,17 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
                         "Patches: {drawn} drawn, {patches} kept, {missing} in the making\nPlants: {} drawn in {} calls",
                         plants.0, plants.1
                     ));
+                    ui.collapsing("Where the ground's time goes", |ui| {
+                        ui.horizontal(|ui| {
+                            if ui.button("Count anew").clicked() {
+                                tc_worldgen::stopwatch::run(true);
+                            }
+                            if ui.button("Stop").clicked() {
+                                tc_worldgen::stopwatch::run(false);
+                            }
+                        });
+                        ui.monospace(tc_worldgen::stopwatch::told());
+                    });
                     ui.separator();
                     sky_controls(ui, c, sky);
                 }
@@ -342,6 +382,21 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             });
             if ui.button("Run benchmark (about 4 minutes)").clicked() {
                 c.run_benchmark = true;
+            }
+            if ui.button("Laws monitor: what answers to physics, and what does not").clicked() {
+                c.laws_monitor = true;
+            }
+            if ui.button("Congruence monitor: do the systems tell one story?").clicked() {
+                c.congruence_monitor = true;
+            }
+            if ui.button("Cave monitor: deep caves cut open").clicked() {
+                c.cave_monitor = true;
+            }
+            if ui.button("Erosion monitor: what shapes the ground here").clicked() {
+                c.erosion_monitor = true;
+            }
+            if ui.button("Benchmark memory: all runs so far").clicked() {
+                c.benchmark_memory = true;
             }
             ui.collapsing("Controls", |ui| {
                 for line in [
