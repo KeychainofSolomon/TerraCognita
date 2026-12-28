@@ -15,7 +15,7 @@
 
 mod ledges;
 
-pub use ledges::{Ledge, Nose};
+pub use ledges::{Hole, Ledge, Nose};
 
 use crate::caves::Cave;
 use crate::cube::PatchId;
@@ -445,7 +445,7 @@ impl Planet {
             let on = (columns[y * nx + x].0 - lowest) / cell - 1.5;
             side.min(end).min((top - height) / cell).min(on) + 0.5
         };
-        let ledges = self.shaped(wall);
+        let ledges = self.shaped(wall, wind);
         // Metres behind the face of the wall at a height.
         let within = |x: usize, y: f64, height: f64| {
             let face = (0..ny).rev().find(|k| columns[k * nx + x].0 > height);

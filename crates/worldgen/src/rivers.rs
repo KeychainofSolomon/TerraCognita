@@ -203,6 +203,57 @@ fn braids(flow: f64, slope: f64, here: &Country) -> f64 {
     (parts.max(0.8 * here.laid) * (1.0 - hemmed)).clamp(0.0, 1.0)
 }
 
+/// Metres of a step, on the average: they are uneven, some 35 to 110 m.
+const HIGH: f64 = 64.0;
+
+/// Where on its steps a steep way is: see [`stairs`].
+#[derive(Clone, Copy, Debug)]
+struct Near {
+    /// Metres of way to the next edge, and since the last foot.
+    before: f64,
+    past: f64,
+    /// Metres that the water has come down from the edge above it, if it is
+    /// falling; and how much of a step there is, from 0 to 1.
+    fell: Option<f64>,
+    steep: f64,
+}
+
+fn near_steps(level: f64, slope: f64, hard: f64, over: f64) -> Near {
+    let steep = stepped(slope, hard);
+    let on = (level + 21.0 * (level / 47.0).sin()) / HIGH;
+    let part = on - on.floor();
+    let edge = (over * slope / HIGH).clamp(0.004, 0.5);
+    let way = HIGH / slope.max(1.0e-3);
+    Near {
+        // (Counted from the top: a way comes to a step's edge as its own part
+        // of the measure runs out.)
+        before: part * way,
+        past: (1.0 - edge - part).max(0.0) * way,
+        fell: (part >= 1.0 - edge).then(|| (1.0 - part) / edge * 0.9 * HIGH),
+        steep,
+    }
+}
+
+/// How fast water goes at a place of its way, given how it would without any
+/// step. It is one and the same water: before an edge it gathers speed until
+/// it goes over as fast as `falling_water.rs` lets it go; falling it is as fast
+/// as so much of a fall makes it; and from the foot it shoots on and is
+/// calmed over some tens of metres. So nothing that it carries jumps.
+fn with_steps(fast: f64, near: &Near, over_each: f64, pull: f64) -> f64 {
+    let leaves = crate::falling_water::leaves(over_each, pull).max(fast);
+    let own = match near.fell {
+        // (Air and rock hold it: no more than some 32 m/s.)
+        Some(fell) => (leaves * leaves + 2.0 * pull * fell).sqrt().min(32.0),
+        None => {
+            let gathers = libm::exp(-near.before / 9.0);
+            // What comes down gives most of its speed to the pool.
+            let shoots = 0.32 * (2.0 * pull * 0.9 * HIGH).sqrt() * libm::exp(-near.past / 26.0);
+            (fast + (leaves - fast) * gathers).max(fast + shoots.min(9.0))
+        }
+    };
+    fast + (own - fast) * near.steep
+}
+
 /// How much a way falls in steps, from 0 to 1: where it is steep and its rock
 /// is hard.
 fn stepped(slope: f64, hard: f64) -> f64 {
@@ -234,8 +285,6 @@ fn stairs(level: f64, slope: f64, hard: f64, over: f64) -> (f64, f64, f64) {
     if steep <= 0.0 {
         return (level, 1.0, 0.0);
     }
-    // Steps of uneven height, some 35 to 110 m.
-    const HIGH: f64 = 64.0;
     let on = level + 21.0 * (level / 47.0).sin();
     let turns = 1.0 + 21.0 / 47.0 * (level / 47.0).cos();
     let n = (on / HIGH).floor();
@@ -283,6 +332,8 @@ pub struct Water {
     pub mud: f64,
     /// Metres from bank to bank; nought for a lake.
     pub wide: f64,
+    /// How much it is falling just there, from 0 to 1.
+    pub falls: f64,
     /// Where it is a lake: metres over the sea at which it stands. (Then
     /// `deep` is only told once the ground is made.)
     pub lake: Option<f64>,
@@ -977,6 +1028,15 @@ impl Rivers {
         of
     }
 
+    /// Metres that a fall's edge lies lower for having gone back so far.
+    fn worn(&self, even: f64, here: &Country, back: f64) -> f64 {
+        if back > 0.0 {
+            back * even.clamp(0.0, 0.20) * stepped(even, here.hard)
+        } else {
+            0.0
+        }
+    }
+
     /// How a stretch's water stands at a place on its way. `over`: metres of
     /// its way in which it takes a step (see [`stairs`]). `back`: metres by
     /// which a fall has eaten its way upstream there, more than at the banks.
@@ -985,11 +1045,7 @@ impl Rivers {
         let run = curve.along(t).length() * self.radius;
         let even = -change / run.max(1.0);
         let here = curve.3[0].mixed(curve.3[1], t);
-        let worn = if back > 0.0 {
-            back * even.clamp(0.0, 0.20) * stepped(even, here.hard)
-        } else {
-            0.0
-        };
+        let worn = self.worn(even, &here, back);
         let (level, mut times, mut pool) = stairs(level - worn, even, here.hard, over);
         let held = curve.5.as_ref().map_or(f64::MIN, |of| {
             // (Where its edge has gone back, by what lies below the old one.)
@@ -1161,6 +1217,7 @@ impl Rivers {
             slope: 0.0,
             mud: own.map_or(0.12, |w| 0.5 * w.mud),
             wide: 0.0,
+            falls: 0.0,
             lake: Some(lake.level),
         };
         (land, Some(still), zone)
@@ -1238,8 +1295,17 @@ impl Rivers {
             let slope = (even * times.min(1.0)).max(FALLS);
             let falls = ((times - 1.5) / 3.0).clamp(0.0, 1.0) * f64::from(even > 0.03);
             let mut size = Size::of(curve.2, slope.min(0.08), &here, self.pull);
-            // Water that falls gains speed as all things do.
-            size.fast += falls * (2.0 * self.pull.get() * 20.0).sqrt();
+            if even > 0.03 && times != 1.0 {
+                let on = curve.level(t).0
+                    - self.worn(even, &here, eaten_back(curve.2, half, far / half));
+                let near = near_steps(on, even, here.hard, 9.0 + 0.16 * far);
+                size.fast = with_steps(
+                    size.fast,
+                    &near,
+                    curve.2 / size.wide.max(1.0),
+                    self.pull.get(),
+                );
+            }
             // Too narrow to be shown by these points it is drawn as wide as
             // they can hold, until it is not worth showing.
             let shown = (0.5 * size.wide).max((0.8 * spacing).min(4.0 * size.wide));
@@ -1334,6 +1400,7 @@ impl Rivers {
                 slope,
                 mud: here.mud,
                 wide: size.wide,
+                falls,
                 lake: None,
             };
             if seen > 0.0 && best.as_ref().is_none_or(|b| deep > b.0.deep) {
@@ -1456,6 +1523,7 @@ impl Rivers {
                     slope,
                     mud: 0.0,
                     wide: size.wide,
+                    falls: 0.0,
                     lake: None,
                 });
             }
@@ -2093,6 +2161,52 @@ mod tests {
             sand.wide > 1.5 * rock.wide && rock.deep > 1.2 * sand.deep,
             "{sand:?} {rock:?}"
         );
+    }
+
+    /// Down a steep way the water's speed goes over without a jump from river
+    /// to edge, to fall, to pool, to river: what is drawn on it has no seam.
+    #[test]
+    fn water_gathers_speed_falls_and_calms_without_a_jump() {
+        let (slope, hard, over, each) = (0.12, 0.8, 9.0, 4.0);
+        let at = |down: f64| {
+            let level = 900.0 - down * slope;
+            let near = near_steps(level, slope, hard, over);
+            with_steps(1.6, &near, each, 9.81)
+        };
+        let leaves = crate::falling_water::leaves(each, 9.81);
+        let (mut most, mut least, mut jump) = (0.0f64, f64::MAX, 0.0f64);
+        let mut last = at(0.0);
+        const STEP: f64 = 0.02;
+        for k in 1..200_000 {
+            let down = f64::from(k) * STEP;
+            let own = at(down);
+            most = most.max(own);
+            least = least.min(own);
+            // (At the foot it strikes the pool: that is a jump in truth, and
+            // lies in the spray.)
+            let foot = near_steps(900.0 - down * slope, slope, hard, over).past < 0.5;
+            if !foot {
+                jump = jump.max((own - last).abs() / STEP);
+            }
+            last = own;
+        }
+        println!(
+            "from {least:.1} to {most:.1} m/s, over the edge with {leaves:.1}; at most {jump:.1} m/s more in a metre"
+        );
+        assert!((1.5..1.8).contains(&least) && most > 25.0);
+        // Over the edge itself it is as fast on the one side as on the other.
+        let edge = (0..100_000)
+            .map(|k| f64::from(k) * STEP)
+            .find(|d| {
+                let near = |d: f64| {
+                    near_steps(900.0 - d * slope, slope, hard, over)
+                        .fell
+                        .is_some()
+                };
+                near(d + STEP) && !near(*d)
+            })
+            .expect("an edge");
+        assert!((at(edge) - leaves).abs() < 0.2 && (at(edge + STEP) - leaves).abs() < 1.2);
     }
 
     #[test]

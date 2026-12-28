@@ -723,6 +723,7 @@ impl Planet {
             slope: 0.0,
             mud: 0.10,
             wide: 0.0,
+            falls: 0.0,
             lake: Some(level),
         };
         let sandy = blown.max(0.85 * f64::from(u8::from(cut)));
@@ -961,6 +962,8 @@ impl Planet {
             water = runs;
             dry = zone * -1.0 + 1.0;
         }
+        // (Told at one go below: the first word of each agent counts.)
+        let mut of_rock = 0.0;
         // Rock in layers wears by its hardness: hard ones stand as cliffs,
         // soft ones lie back. In broken country and where mountains are
         // built; plains are worn level and lie under their own earth, and
@@ -985,7 +988,7 @@ impl Planet {
                 let opens = crate::erosion::opens(here.rain, frost, here.hard);
                 let fronts = crate::rock::CLIFF * (0.55 + 0.45 * here.hard);
                 let cut = self.cracked(direction, metres, steep, opens, fronts) * broken;
-                crate::erosion::note(crate::erosion::Agent::Layers, cut.value);
+                of_rock += cut.value;
                 lie = lie + cut;
                 height = height + cut;
             }
@@ -1007,9 +1010,28 @@ impl Planet {
                 let share = (0.25 + 0.75 * free) * (0.35 + 0.65 * (climbs / 0.05).min(1.0));
                 let worn = crate::rock::worn(met, climbs, metres, share, self.pull());
                 let steps = (worn + bed * -1.0) * layered;
-                crate::erosion::note(crate::erosion::Agent::Layers, steps.value);
+                of_rock += steps.value;
                 height = height + steps;
             }
+        }
+        // Where a river falls, the wall behind it is a rock face as any other:
+        // cracked, and worn back bed by bed. The water comes down before it
+        // and over it, and what stands out of it stands in its way.
+        if let Some(water) = &mut water
+            && water.lake.is_none()
+        {
+            let metres = spacing * self.radius;
+            let falls = water.falls;
+            if falls > 0.0 && metres < 12.0 {
+                let face = self.behind_a_fall(direction, metres, (height + over).value);
+                let face = face * (falls * falls * (3.0 - 2.0 * falls));
+                of_rock += face.value;
+                height = height + face;
+                water.deep -= face.value;
+            }
+        }
+        if of_rock != 0.0 {
+            crate::erosion::note(crate::erosion::Agent::Layers, of_rock);
         }
         // A lake stands on the ground as it is at last.
         if let Some(water) = &mut water
@@ -1018,6 +1040,42 @@ impl Planet {
             water.deep = level - (height + over).value;
         }
         (height, water)
+    }
+
+    /// How the rock face behind falling water stands out and lies back, as
+    /// metres up: blocks between upright cracks, gullies along them, hard
+    /// beds before soft ones, and spray that has eaten at its lower part.
+    fn behind_a_fall(&self, direction: DVec3, metres: f64, height: f64) -> Field {
+        // (How steeply the step comes down, as far as a height map holds it.)
+        const DOWN: f64 = 1.9;
+        let here = self.erosion_here(direction, height);
+        let beds = self.beds(direction, metres);
+        let hard = beds.at(height).hard;
+        // Spray wets it all year: the cracks open as in the wettest land.
+        let frost = crate::frost::splits(
+            here.warmth,
+            crate::frost::seasons(direction),
+            here.rain.max(0.5),
+        );
+        let opens = crate::erosion::opens(1.0, frost, hard);
+        let blocks = self.cracked_from(2, direction, metres, DOWN, opens, 1.4 * crate::rock::CLIFF);
+        let (firm, seam) = crate::rock::bed(height + beds.fold);
+        let stands = if seam {
+            -0.5
+        } else {
+            firm + 0.5 * (hard - 0.6)
+        };
+        let often = self.radius / 5.0;
+        let mut rough = gradient(
+            direction * often,
+            derive(self.seed, Subsystem::Rock, 0xfa11),
+        );
+        rough.slope *= often;
+        let keep = (4.0 / metres - 1.0).clamp(0.0, 1.0);
+        // (Of a wall whose foot is worn even now nothing stands out far: some
+        // metres, and the water still goes over it.)
+        let all = blocks * 0.35 + rough * (1.2 * keep) + stands * 2.2 * keep;
+        all.at_most(4.0).at_least(-6.0)
     }
 
     /// Mountain crests, bent so that they wander instead of forming a net.

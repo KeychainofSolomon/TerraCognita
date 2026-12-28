@@ -1318,7 +1318,9 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     let fast = length(runs);
     // The pattern is carried by the water. As it would be torn if carried
     // for long, two take turns, each beginning anew while it is not seen.
-    let turn = 5.0;
+    // (Not longer: what is carried fast in one place and slowly in the next
+    // is drawn out the more the longer it goes.)
+    let turn = 2.0;
     let clock = g.ticks.x / turn;
     let one = fract(clock);
     let two = fract(clock + 0.5);
@@ -1356,7 +1358,7 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     var torn = 0.0;
     if (steep > 0.0) {
         let high = dot(in.still, up);
-        let thread = in.still - up * (high * 0.93 - 0.07 * 14.0 * g.ticks.x);
+        let thread = in.still - up * (high * 0.93 - 0.07 * 5.0 * g.ticks.x);
         let ropes = ground_blotches(thread, 0.6) * 0.55 + ground_blotches(thread + 9.0, 2.2) * 0.45;
         // Close by the water hangs before the rock, as a sheet of its own
         // (falls.wgsl): here is the wet rock behind it, with threads that
@@ -1364,8 +1366,15 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
         let far = smoothstep(0.75 * SHEETS_END, SHEETS_END, distance);
         let edge = mix(0.70, 0.36, far);
         torn = (0.55 + 0.45 * floor(ropes * 5.0) / 4.0) * smoothstep(edge - 0.04, edge + 0.04, ropes);
-        let wet = lit * vec3f(0.036, 0.035, 0.032) * (0.6 + 0.9 * ground_blotches(in.still, 1.0));
-        color = mix(color, wet, steep * 0.9);
+        // The rock is the rock of the place, as on every wall near by: wet, so
+        // darker and with a gloss, and green with moss where it is not cold.
+        let on_face = distance * g.misc.y / sqrt(max(abs(dot(real, to_eye)), 0.05));
+        var stone = strata(vec3f(0.08, 0.07, 0.05), dab, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), 0.6, on_face, 1.0, 1.0);
+        let grows = smoothstep(0.50, 0.68, ground_blotches(in.still + 19.0, 0.25) * 0.6 + ground_blotches(in.still, 1.0) * 0.4) * smoothstep(-2.0, 6.0, in.climate.x);
+        stone = mix(stone, vec3f(0.030, 0.052, 0.014), grows * 0.75);
+        let on_it = light.sun * max(dot(real, g.sun.xyz), 0.0) + light.moon * max(dot(real, g.moon.xyz), 0.0) + light.base;
+        let wet = stone * 0.42 * on_it + mirrored_sky(up, reflect(-to_eye, real)) * mirrors(real, to_eye, 0.08) * 0.5;
+        color = mix(color, wet, steep * 0.95);
     }
     // Torn water throws light about in itself: it is pale in shade as well.
     let open_sky = lamps_at(up, 1.0);
@@ -1395,9 +1404,30 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
 // Strokes of the brush on running water, six tones, drawn out along its way.
 fn water_strokes(at: vec3f, runs: vec3f, fast: f32) -> f32 {
     let way = runs / max(fast, 0.01);
-    let along = dot(at, way) * smoothstep(0.02, 0.4, fast);
-    let drawn = at - way * along * 0.82;
-    let tone = ground_blotches(drawn, 3.2) * 0.62 + ground_blotches(drawn + 13.0, 1.1) * 0.38;
+    let long = 0.82 * smoothstep(0.02, 0.4, fast);
+    // Drawn out along the way from a place close by, not from the eye: where
+    // the way bends, round a stone, what is drawn out from afar would wind up
+    // into rings. Four such places lie round every point, and what is seen
+    // goes over from one to the next.
+    const CLOSE = 6.0;
+    let q = (g.anchor.xyz + at) / CLOSE;
+    let up = normalize(at - g.center.xyz);
+    let lie = abs(up);
+    let flat = select(select(q.xz, q.xy, lie.z > lie.x && lie.z > lie.y), q.zy, lie.x > lie.y && lie.x > lie.z);
+    let one = floor(flat);
+    let f = flat - one;
+    let w = f * f * (3.0 - 2.0 * f);
+    var tone = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let corner = vec2f(f32(k & 1), f32(k >> 1u));
+        let off = (flat - one - corner) * CLOSE;
+        let from_there = select(select(vec3f(off.x, 0.0, off.y), vec3f(off, 0.0), lie.z > lie.x && lie.z > lie.y), vec3f(0.0, off.y, off.x), lie.x > lie.y && lie.x > lie.z);
+        let much = mix(1.0 - w, w, corner);
+        tone += much.x * much.y * ground_blotches(at - way * dot(from_there, way) * long, 3.2);
+    }
+    // (Four laid over each other are paler than one.)
+    tone = (tone - 0.5) * 1.25 + 0.5;
+    tone = tone * 0.62 + ground_blotches(at + 13.0, 1.1) * 0.38;
     return floor(smoothstep(0.22, 0.78, tone) * 5.999) / 5.0;
 }
 
@@ -1688,7 +1718,9 @@ fn cave_water(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
         return light * mix(0.45, 1.25, smoothstep(0.4, 0.75, body));
     }
     let dab = dab_at(in.still, face_grain(distance, to_eye));
-    let turn = 5.0;
+    // (Not longer: what is carried fast in one place and slowly in the next
+    // is drawn out the more the longer it goes.)
+    let turn = 2.0;
     let clock = g.ticks.x / turn;
     let one = fract(clock);
     let two = fract(clock + 0.5);

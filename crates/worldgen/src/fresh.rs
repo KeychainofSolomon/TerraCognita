@@ -384,6 +384,7 @@ mod tests {
             slope: 0.001,
             mud: 0.0,
             wide,
+            falls: 0.0,
             lake: None,
         };
         let of = |w: Water, falls: f64| name(&w, falls, Zone::Temperate, 0.6);

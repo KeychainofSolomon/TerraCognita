@@ -1263,7 +1263,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let sort = number % 5;
                 let found = (0..400_000u32).find_map(|k| {
                     let y = 0.93 - 1.86 * f64::from(k * 31 % 400_000) / 400_000.0;
-                    let a = 2.399_963 * f64::from(k * 7919 % 400_000);
+                    let a = 2.399_963 * f64::from((u64::from(k) * 7919 % 400_000) as u32);
                     let r = (1.0 - y * y).sqrt();
                     let d = DVec3::new(r * a.sin(), y, r * a.cos());
                     planet
@@ -1433,22 +1433,38 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             // Walls with a ledge along them, with one that leads to their top,
             // and with beds that reach out: from before them; `-on`: from the
             // ledge itself.
-            "ledge" | "ledge-on" | "climb" | "climb-on" | "nose" => {
+            "ledge" | "ledge-on" | "climb" | "climb-on" | "nose" | "hole" | "swarm"
+            | "sea-holes" => {
                 let mut left = number;
-                let found = (0..60_000u32).find_map(|k| {
-                    let y = 0.8 - 1.6 * f64::from(k) / 60_000.0;
-                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                let found = (0..400_000u32).find_map(|k| {
+                    let y = 0.8 - 1.6 * f64::from(k) / 400_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 400_000);
                     let r = (1.0 - y * y).sqrt();
                     let d = DVec3::new(r * a.sin(), y, r * a.cos());
                     let here = planet.height(d, 200.0);
-                    if here.value < 5.0 || here.slope.length() / radius < 0.25 || !mild(d) {
+                    if !(5.0..1800.0).contains(&here.value)
+                        || here.slope.length() / radius < 0.25
+                        || !mild(d)
+                    {
                         return None;
                     }
                     let wall = planet.cliffs_near(d, 300.0).into_iter().find(|w| {
                         let (ledge, noses) = planet.ledges(w);
-                        w.high > 24.0
+                        w.high > if of == "sea-holes" { 14.0 } else { 24.0 }
                             && match of.trim_end_matches("-on") {
                                 "nose" => noses.iter().any(|n| n.juts > 4.0),
+                                "hole" => planet
+                                    .holes_in(w)
+                                    .iter()
+                                    .any(|h| h.deep > 7.0 && h.up > 0.25),
+                                "sea-holes" => {
+                                    let wind = world.weather.belt_wind(w.middle().normalize());
+                                    w.shore && planet.swarms(w, wind).len() > 5
+                                }
+                                "swarm" => {
+                                    let wind = world.weather.belt_wind(w.middle().normalize());
+                                    planet.swarms(w, wind).len() > 7
+                                }
                                 "climb" => ledge.is_some_and(|l| l.climbs()),
                                 _ => ledge.is_some_and(|l| !l.climbs()),
                             }
@@ -1465,7 +1481,35 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 };
                 println!("{:.0} m high, {:?}", wall.high, planet.ledges(&wall));
                 let middle = wall.middle().normalize();
-                if of.ends_with("-on") {
+                let deepest = planet
+                    .holes_in(&wall)
+                    .into_iter()
+                    .filter(|h| h.up > 0.25)
+                    .max_by(|a, b| a.deep.total_cmp(&b.deep));
+                let swarm = || {
+                    let wind = world.weather.belt_wind(middle);
+                    planet.swarms(&wall, wind).first().copied()
+                };
+                let seen = match of {
+                    "hole" => deepest,
+                    "swarm" | "sea-holes" => swarm(),
+                    _ => None,
+                };
+                if let Some(hole) = seen {
+                    println!("{hole:?}");
+                    // In the air before it, as one sees who flies there.
+                    let place = planet.place_of(&wall, &hole);
+                    let eye =
+                        place + wall.ways[1] * (14.0 + 0.45 * wall.high) + wall.ways[0] * 12.0;
+                    let over =
+                        |p: DVec3| p.length() - radius - planet.height(p.normalize(), 1.0).value;
+                    (
+                        eye.normalize(),
+                        over(eye) + 2.0,
+                        place.normalize(),
+                        over(place) + 1.0,
+                    )
+                } else if of.ends_with("-on") {
                     let way = planet.along_ledge(&wall, 40);
                     let (from, to) = (way[way.len() / 3], way[way.len() / 3 + 9]);
                     let over =
@@ -1876,7 +1920,15 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         // (A wall is looked at with the sun on it.)
         if matches!(
             of,
-            "ledge" | "ledge-on" | "climb" | "climb-on" | "nose" | "hill" | "high"
+            "ledge"
+                | "ledge-on"
+                | "climb"
+                | "climb-on"
+                | "nose"
+                | "hole"
+                | "swarm"
+                | "hill"
+                | "high"
         ) {
             let out = (from - to).reject_from(from).normalize_or_zero();
             let out = if of.ends_with("-on") {

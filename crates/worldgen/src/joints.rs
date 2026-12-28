@@ -96,6 +96,20 @@ impl Planet {
         opens: f64,
         stands: f64,
     ) -> Field {
+        self.cracked_from(0, direction, spacing, climbs, opens, stands)
+    }
+
+    /// The same with only the cracks from the so-manieth size on: for a wall
+    /// that is no larger than what the greater ones part.
+    pub(crate) fn cracked_from(
+        &self,
+        least: usize,
+        direction: DVec3,
+        spacing: f64,
+        climbs: f64,
+        opens: f64,
+        stands: f64,
+    ) -> Field {
         let mut out = Field::constant(0.0);
         let steep = ease(0.36, 0.80, climbs);
         if steep <= 0.0 || APART[0] < 3.0 * spacing {
@@ -112,7 +126,7 @@ impl Planet {
         let often = self.radius / 2600.0;
         let mut bends = crate::noise::gradient(direction * often, seed) * 420.0;
         bends.slope *= often;
-        for (i, apart) in APART.into_iter().enumerate() {
+        for (i, apart) in APART.into_iter().enumerate().skip(least) {
             let keep = ((apart / spacing - 3.0) / 3.0).clamp(0.0, 1.0);
             if keep <= 0.0 {
                 break;
