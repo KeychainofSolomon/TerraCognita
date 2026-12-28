@@ -241,7 +241,7 @@ impl Weather {
         }
         let east = east.normalize();
         let north = up.cross(east);
-        let wave = (2.0 * f64::from(self.cells) * up.y.abs().asin()).sin();
+        let wave = libm::sin(2.0 * f64::from(self.cells) * libm::asin(up.y.abs()));
         // Where the wave is positive the wind comes from the east and blows
         // towards the equator (trade winds); where negative, the reverse.
         east * (-BELT_WIND * wave) + north * (-BELT_DRIFT * wave * up.y.signum())

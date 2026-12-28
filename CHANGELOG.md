@@ -30,6 +30,19 @@ LIKE A MESS". Three faults:
   (`Planet::floods`), by latitude. So coasts have an open strand.
 - Generator version 16: ground at coasts, and what grows there, differ.
 
+**The same on Windows (28 December, after the first build).** The build on
+Windows stopped at the stored checksum: the ground came out otherwise there
+than on Linux. The cause: the new erosion asks `biome::climate` for the rain,
+the great drainage asks for what mountains keep off, and both used the
+computer's own `exp` in single precision. Those, frost, the wind of the belts
+and the sums of erosion now ask `libm`, as `docs/geology.md` had asked for.
+New: `tools/other-maths` nudges the last digit of every answer of the system's
+maths and asks the test again; it failed before and passes now, and
+`tools/check.sh` runs it. Checksum `0xaf91_b332_04cd_0fde`; the generator stays
+16, for no build with 16 has gone out. **Still the computer's own:** rivers
+and sands, seen from close by. Of 740,000 points some 9.5 m apart 2,898
+differed, by 0.4 mm at most.
+
 **Checked:** all 535 tests of the generator that are not mere looks, those of
 the renderer and the app, the lint check, and the self-test in a window without
 a graphics card. Looked at: valley, beach, woods, dry country, four of the seven

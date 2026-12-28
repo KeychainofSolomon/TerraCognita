@@ -46,7 +46,7 @@ By the window of the astronomical line, on the branch `volcanism`. Nothing built
 
 ### To be settled before step 2
 
-- **Rain must be the same on every computer.** `biome::climate` works in single precision with the machine's own `exp`. For painting that was enough. Once rain decides how deep a valley is cut, it decides heights, and heights are held to a checksum.
+- **Rain must be the same on every computer (done in 0.42.0).** `biome::climate` works in single precision with the machine's own `exp`. For painting that was enough. Once rain decides how deep a valley is cut, it decides heights, and heights are held to a checksum.
 - **How fine.** 20 km finds the great rivers and lakes. Valleys of 100 m to 10 km need the net carried finer by rule, steered by this one.
 - **Dry country.** A hollow in a desert does not fill to its brim. Evaporation will set its level, and what is left dry is a salt pan.
 

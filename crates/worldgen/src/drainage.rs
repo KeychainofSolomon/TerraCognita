@@ -47,11 +47,12 @@ pub struct Drainage {
 ///
 /// Air that is driven up a slope cools and rains out; each 1,200 m of climb
 /// doubles the rain. Behind a range 1,500 m higher a third is left. Both are
-/// stand-ins of the right size, not measured for this world.
+/// stand-ins of the right size, not measured for this world. (`libm`: the rain
+/// here decides how deep the ground is cut, on every computer alike.)
 pub fn windward(height: f32, before: &[f32], strong: f32) -> f32 {
     let climbs = (height - before.first().copied().unwrap_or(height)).max(0.0);
     let range = before.iter().copied().fold(0.0, f32::max);
-    let shadow = (-(range - height).max(0.0) / 1400.0).exp();
+    let shadow = libm::expf(-(range - height).max(0.0) / 1400.0);
     let all = (1.0 + climbs / 1200.0).min(2.5) * shadow;
     1.0 + (all - 1.0) * strong
 }

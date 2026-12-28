@@ -137,7 +137,7 @@ pub fn rain_takes(here: &Here) -> f64 {
 pub fn creeps(here: &Here) -> f64 {
     let stirred = 0.25 + 0.75 * here.plants;
     // Frost that comes and goes heaves the ground.
-    let heaved = (-((here.warmth - 0.5) / 5.0).powi(2)).exp();
+    let heaved = libm::exp(-((here.warmth - 0.5) / 5.0).powi(2));
     (stirred + 0.7 * heaved * ease(0.10, 0.35, here.rain)) * (1.25 - 0.8 * here.hard)
 }
 
@@ -175,7 +175,7 @@ pub fn side_of(hard: f64) -> f64 {
 /// How easily running water cuts a rock, against one of middling hardness:
 /// the softest some ten times as easily, the hardest a tenth.
 pub fn cuts(hard: f64) -> f64 {
-    10.0f64.powf((0.5 - hard) * 2.0)
+    libm::pow(10.0, (0.5 - hard) * 2.0)
 }
 
 /// Metres in a metre: the least that a gully falls on its way to its river.
@@ -231,7 +231,7 @@ pub fn yields(harder: f64) -> f64 {
 pub fn hill_of(fallen: f64, carried: f64) -> f64 {
     let there = 1.4 * fallen.max(0.0) * (1.0 - carried);
     // A cone as wide as its slope of rest makes it.
-    (3.0 * there * crate::rock::REST.powi(2) / std::f64::consts::PI).cbrt()
+    libm::cbrt(3.0 * there * crate::rock::REST.powi(2) / std::f64::consts::PI)
 }
 
 /// Half as wide, in metres, as running water keeps and eats its way through

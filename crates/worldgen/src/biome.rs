@@ -197,8 +197,9 @@ pub fn climate(up: Vec3, height: f32, pull: crate::gravity::Pull) -> Climate {
         + (region - 0.5) * 5.0
         + (pocket - 0.5) * 2.0;
     // Rain as on Earth: wet at the equator, dry near 30 degrees, wet near 50, dry poles.
-    let belt =
-        0.85 * (-(lat / 0.22).powi(2)).exp() + 0.62 * (-((lat - 0.74) / 0.19).powi(2)).exp() + 0.10;
+    let belt = 0.85 * libm::expf(-(lat / 0.22).powi(2))
+        + 0.62 * libm::expf(-((lat - 0.74) / 0.19).powi(2))
+        + 0.10;
     let rain = (belt * (0.35 + 1.3 * region) + (pocket - 0.5) * 0.30).clamp(0.0, 1.0);
     // Strange regions are read from a map that is bent first. Without that,
     // each would be a round hill of strangeness and its kinds of ground rings

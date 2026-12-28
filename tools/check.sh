@@ -19,6 +19,7 @@ run "format" cargo fmt --all --check
 run "lint" cargo clippy --release --locked -q --workspace --all-targets -- -D warnings
 run "tests: lava, gravity" cargo test --release -q -p tc-worldgen --lib -- flowing:: running:: pieces:: flows:: gravity:: volcano:: "$@"
 run "tests: the world" cargo test --release -q -p tc-worldgen --test world
+if command -v gcc >/dev/null; then run "tests: other maths" tools/other-maths/run.sh; fi
 run "drawing code" cargo test --release -q -p tc-render
 # No name of a person, tool or company in what is about to be committed.
 names="$(git diff HEAD | grep '^+' | grep -icE 'clau''de|anthro''pic|tollen''aar')"

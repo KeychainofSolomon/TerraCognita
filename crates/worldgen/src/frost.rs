@@ -42,7 +42,7 @@ pub fn on_sea(up: DVec3, height: f64, season: f64) -> f64 {
         strength *= 0.62;
     }
     let warmer = 0.0014 * season * up.y.signum();
-    let edge = 0.968 + warmer - 0.055 * (height / 350.0).exp() + rough * 0.16;
+    let edge = 0.968 + warmer - 0.055 * libm::expf(height / 350.0) + rough * 0.16;
     smooth(f64::from(edge), f64::from(edge + 0.004), f64::from(pole))
 }
 
