@@ -203,6 +203,8 @@ All are run as `cargo run --release -p CRATE --example NAME -- ...`.
 | `mouths FOLDER [N] [LEAST MOST]` | terracognita | Pictures of the land round open caves, with and without plants: whose fault an odd shape is |
 | `slides` | terracognita | Whether the patterns of ground and water stay put when the camera flies on |
 | `passage [FOLDER]` | terracognita | Up to the gate, through it and back, with the time of each frame beside the drawing |
+| `boot` | terracognita | How long the start takes, stage by stage. Every start writes the same into its log: "start: ..." |
+| `made_in` | tc-worldgen | What it costs to make a world, and what is kept of it |
 | `gate_pace` | tc-worldgen | What the bending of light at a gate costs, worked out and read |
 
 If the software driver llvmpipe dies of an "invalid opcode", another one may

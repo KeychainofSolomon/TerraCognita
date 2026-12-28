@@ -24,13 +24,19 @@ const MOST: usize = 4;
 
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 
+/// The folder, if there is one. What else of a world is dear to make is kept
+/// there too (`atlas.rs`).
+pub(crate) fn folder() -> Option<PathBuf> {
+    FOLDER.get().cloned()
+}
+
 /// From here on rivers are kept in this folder. Without it none are kept.
 pub fn keep_in(folder: PathBuf) {
     let _ = FOLDER.set(folder);
 }
 
 /// A number over bytes, eight at a time.
-fn sum(bytes: &[u8]) -> u64 {
+pub(crate) fn sum(bytes: &[u8]) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     let mut eights = bytes.chunks_exact(8);
     for b in &mut eights {
@@ -44,7 +50,7 @@ fn sum(bytes: &[u8]) -> u64 {
 }
 
 /// What the rivers of a world hang on, as one number.
-fn belongs(planet: &Planet) -> u64 {
+pub(crate) fn belongs(planet: &Planet) -> u64 {
     let mut all: Vec<u8> = Vec::new();
     let mut put = |v: u64| all.extend(v.to_le_bytes());
     put(LAID);
@@ -72,6 +78,80 @@ fn belongs(planet: &Planet) -> u64 {
         put(planet.beds(d, 400.0).at(height).hard.to_bits());
     }
     sum(&all)
+}
+
+/// Puts a file into the folder, and lets the oldest of its sort go when there
+/// are too many.
+pub(crate) fn put_down(folder: &Path, file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    // Written beside it and then put in its place, so that nobody ever meets
+    // half a file.
+    let beside = file.with_extension(format!("{}.part", std::process::id()));
+    let written = std::fs::File::create(&beside).and_then(|mut f| {
+        f.write_all(bytes)?;
+        f.sync_all()
+    });
+    if let Err(e) = written.and_then(|()| std::fs::rename(&beside, file)) {
+        let _ = std::fs::remove_file(&beside);
+        return Err(e);
+    }
+    let mut kept: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(folder)?
+        .flatten()
+        .filter(|e| e.path().extension() == file.extension())
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .filter(|k| k.1 != file)
+        .collect();
+    kept.sort();
+    while kept.len() >= MOST {
+        let _ = std::fs::remove_file(kept.remove(0).1);
+    }
+    Ok(())
+}
+
+/// Numbers that belong to a world and are dear to work out: read from the
+/// folder, or made now and kept there. `head` is all that they hang on. A file
+/// that is not whole, or begins otherwise, is passed over.
+pub(crate) fn numbers(
+    sort: &str,
+    head: Vec<u8>,
+    count: usize,
+    make: impl FnOnce() -> Vec<f32>,
+) -> Vec<f32> {
+    let Some(folder) = folder() else {
+        return make();
+    };
+    let file = folder.join(format!("{:016x}.{sort}", sum(&head)));
+    let read = || -> Option<Vec<f32>> {
+        let bytes = std::fs::read(&file).ok()?;
+        let (body, last) = bytes.split_last_chunk::<8>()?;
+        let own = body.strip_prefix(&head[..])?;
+        if u64::from_le_bytes(*last) != sum(body) || own.len() != count * 4 {
+            return None;
+        }
+        Some(
+            (own.as_chunks::<4>().0.iter())
+                .map(|b| f32::from_le_bytes(*b))
+                .collect(),
+        )
+    };
+    if let Some(own) = read() {
+        // Used now: so another goes first when there are too many.
+        if let Ok(f) = std::fs::File::options().append(true).open(&file) {
+            let _ = f.set_modified(std::time::SystemTime::now());
+        }
+        return own;
+    }
+    let own = make();
+    let mut bytes = head;
+    bytes.reserve(count * 4 + 8);
+    for v in &own {
+        bytes.extend(v.to_le_bytes());
+    }
+    let last = sum(&bytes);
+    bytes.extend(last.to_le_bytes());
+    // That it cannot be kept (a full disk) is no reason to stop.
+    let _ = put_down(&folder, &file, &bytes);
+    own
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -147,29 +227,7 @@ impl Rivers {
     }
 
     fn keep(&self, folder: &Path, file: &Path, belongs: u64) -> std::io::Result<()> {
-        std::fs::create_dir_all(folder)?;
-        // Written beside it and then put in its place, so that nobody ever
-        // meets half a file.
-        let beside = folder.join(format!("{belongs:016x}.{}.part", std::process::id()));
-        let written = std::fs::File::create(&beside).and_then(|mut f| {
-            f.write_all(&self.written(belongs))?;
-            f.sync_all()
-        });
-        if let Err(e) = written.and_then(|()| std::fs::rename(&beside, file)) {
-            let _ = std::fs::remove_file(&beside);
-            return Err(e);
-        }
-        let mut kept: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(folder)?
-            .flatten()
-            .filter(|e| e.path().extension().is_some_and(|x| x == "rivers"))
-            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
-            .filter(|k| k.1 != file)
-            .collect();
-        kept.sort();
-        while kept.len() >= MOST {
-            let _ = std::fs::remove_file(kept.remove(0).1);
-        }
-        Ok(())
+        put_down(folder, file, &self.written(belongs))
     }
 
     fn written(&self, belongs: u64) -> Vec<u8> {

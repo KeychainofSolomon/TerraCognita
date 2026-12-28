@@ -94,6 +94,16 @@ fn fill(gpu: &Gpu, buffer: &mut Option<wgpu::Buffer>, label: &str, bytes: &[u8])
 
 impl Beasts {
     /// With the ways of drawing of those `before`, if there were any.
+    /// Nobody yet: for the ways of drawing, which are made beforehand.
+    pub fn none(gpu: &Gpu) -> Self {
+        let blank = Kind {
+            skin: vec![0; (SIDE * SIDE * 4) as usize],
+            on: Vec::new(),
+            still: Vec::new(),
+        };
+        Self::new(gpu, &[blank], None)
+    }
+
     pub fn new(gpu: &Gpu, kinds: &[Kind], before: Option<Self>) -> Self {
         let (pipe, shade) = before.map_or((None, None), |b| (b.pipe, b.shade));
         let texture = gpu.device.create_texture_with_data(

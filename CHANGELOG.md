@@ -2,6 +2,35 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.45.0: a start that does not stand still (28 December 2026)
+
+**Asked by the owner:** "game startup should also be optimised to fuck. i want
+it to boot buttery smooth for being a 45mb game", also on "nvidia specs from 7
+years ago".
+
+- **Measured first** (`--example boot`, and in the log of every start on every
+  computer: "start: ..."). On two slow cores, without a graphics card: the world
+  10.8 s, what lies under the weather 7.2, the shapes of plants 2.6, the card's
+  programs some 21, the arch and its programs 5.7, places to stand 1.2: 49 s, one
+  after another, with a window that stood frozen.
+- **Kept, not made again.** The atlas of the continents (18 MB) and the sands
+  (6 MB) lie beside the rivers from the first start on. Each file begins with all
+  that it hangs on, some of it worked out anew each time, and ends with a sum over
+  the whole: one that is not whole, or not this world's, is passed over.
+- **On all hands.** Lava is laid by as many threads as there are. The card's
+  programs are translated side by side, and beside the making of the world, on
+  which they do not hang.
+- **The window is alive from the first moment** (`opening.rs`): it says what is
+  being done, and can be moved, resized and closed.
+
+**Measured after:** the world 13.3 to 2.3 s, the sands 5.2 to 0.01 s, all of the
+start 49 to 23 s on the same two cores, nearly all of it now the card's programs.
+**Checked:** the world's checksum is the same with what is kept and without; the
+tests of lava, sands, atlas and rivers; lint; the page of the start, looked at in
+a window. **Not checked:** a real graphics card, on Windows above all, where the
+card's programs weigh otherwise; the self-test in a window here, for the software
+driver of this machine fails. The build on GitHub runs it.
+
 ## 0.44.0: fields of spikes, the way through the gate, patterns that stay put (28 December 2026)
 
 **Asked by the owner,** with pictures: "completely fucked up geology by this

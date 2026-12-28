@@ -49,7 +49,7 @@
 
 mod creeks;
 pub(crate) mod handy;
-mod kept;
+pub(crate) mod kept;
 mod lakes;
 
 use crate::erosion::{cuts, side_of};

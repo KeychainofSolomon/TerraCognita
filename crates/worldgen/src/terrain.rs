@@ -194,7 +194,16 @@ impl Planet {
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
-            land: Land::Plates(Arc::new(Atlas::build(&plates))),
+            land: Land::Plates(Arc::new(Atlas::of(
+                &plates,
+                &[
+                    seed,
+                    radius.to_bits(),
+                    gravity.to_bits(),
+                    OCEAN.to_bits(),
+                    HOT_SPOTS as u64,
+                ],
+            ))),
         };
         if let Some(volcanoes) = planet.volcanoes.clone() {
             let flows = crate::flows::Flows::build(
@@ -728,7 +737,7 @@ impl Planet {
     pub fn sands(&self) -> Option<&crate::sands::Sands> {
         matches!(self.land, Land::Plates(_)).then(|| {
             self.sands
-                .get_or_init(|| crate::sands::Sands::new(self, self.rivers()))
+                .get_or_init(|| crate::sands::Sands::of(self, self.rivers()))
         })
     }
 

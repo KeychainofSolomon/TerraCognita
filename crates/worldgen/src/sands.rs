@@ -159,17 +159,76 @@ fn smooth(from: f64, to: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Raise it when the wind is made to do otherwise.
+const BLOWN: u64 = 1;
+
 impl Sands {
+    /// The sands of a world: read from the folder where its rivers are kept, or
+    /// worked out now and kept there.
+    pub(crate) fn of(planet: &Planet, rivers: Option<&Rivers>) -> Self {
+        let mut head: Vec<u8> = b"TCSANDS1".to_vec();
+        for v in [
+            BLOWN,
+            crate::rivers::kept::belongs(planet),
+            u64::from(rivers.is_some()),
+        ] {
+            head.extend(v.to_le_bytes());
+        }
+        let count = 6 * (1usize << LEVEL) * (1usize << LEVEL);
+        // (The three sums of what has moved come last.)
+        let numbers = crate::rivers::kept::numbers("sands", head, count * 4 + 6, || {
+            let own = Self::new(planet, rivers);
+            let mut all: Vec<f32> = (own.cells.iter())
+                .flat_map(|c| [c.sand, c.worn, c.hard, c.down])
+                .collect();
+            for v in own.moved {
+                let bits = v.to_bits();
+                all.extend([bits as u32, (bits >> 32) as u32].map(f32::from_bits));
+            }
+            all
+        });
+        let (cells, moved) = numbers.split_at(count * 4);
+        Self {
+            cells: (cells.as_chunks::<4>().0.iter())
+                .map(|[sand, worn, hard, down]| Cell {
+                    sand: *sand,
+                    worn: *worn,
+                    hard: *hard,
+                    down: *down,
+                })
+                .collect(),
+            moved: std::array::from_fn(|k| {
+                let [low, high] = [moved[2 * k], moved[2 * k + 1]].map(|v| u64::from(v.to_bits()));
+                f64::from_bits(low | high << 32)
+            }),
+            ..Self::bare(planet)
+        }
+    }
+
+    /// Without any sand.
+    fn bare(planet: &Planet) -> Self {
+        Self {
+            radius: planet.radius,
+            seed: derive(planet.seed, Subsystem::Sands, 0),
+            weather: Weather::new(Settings {
+                seed: planet.seed,
+                // (As in `drainage.rs`.)
+                day: 86_400.0,
+                radius: planet.radius,
+            }),
+            thin: 1.0,
+            cells: Vec::new(),
+            moved: [0.0; 3],
+            around: Handy::of(4_000),
+        }
+    }
+
     pub fn new(planet: &Planet, rivers: Option<&Rivers>) -> Self {
         let side = 1usize << LEVEL;
         let count = 6 * side * side;
         let radius = planet.radius;
-        let weather = Weather::new(Settings {
-            seed: planet.seed,
-            // (As in `drainage.rs`.)
-            day: 86_400.0,
-            radius,
-        });
+        let own = Self::bare(planet);
+        let weather = &own.weather;
         let wide = std::f64::consts::FRAC_PI_2 * radius / side as f64;
         let area = wide * wide;
 
@@ -192,7 +251,6 @@ impl Sands {
         let share = count.div_ceil(workers);
         std::thread::scope(|scope| {
             for (part, own) in land.chunks_mut(share).enumerate() {
-                let weather = &weather;
                 scope.spawn(move || {
                     for (k, out) in own.iter_mut().enumerate() {
                         let id = id_of(part * share + k);
@@ -340,13 +398,9 @@ impl Sands {
             }
         }
         Self {
-            radius,
-            seed: derive(planet.seed, Subsystem::Sands, 0),
-            weather,
-            thin: 1.0,
             cells,
             moved: [took, dropped, sea].map(|m| m * YEARS / 1.0e9),
-            around: Handy::of(4_000),
+            ..own
         }
     }
 

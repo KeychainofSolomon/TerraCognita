@@ -274,8 +274,9 @@ fn under_the_weather(planet: &Planet) -> weather::Under {
     })
 }
 
-/// What lives in the sea and the ground it lives on, for drawing.
-fn sea_shapes(planet: &Planet) -> SeaShapes {
+/// What lives in the sea and the ground it lives on, for drawing. How warm the
+/// sea is comes later, with its planet (`PlanetRenderer::set_sea_warmth`).
+fn sea_shapes() -> SeaShapes {
     let mut shapes = SeaShapes {
         ground: {
             let (amounts, seats) = tc_worldgen::ground::shader_sums_of(sea::BEDS);
@@ -289,7 +290,10 @@ fn sea_shapes(planet: &Planet) -> SeaShapes {
         triangles: Vec::new(),
         forms: Vec::new(),
         skins: (sea::skins::SIDE, sea::skins::textures()),
-        warmth: sea_warmth(planet),
+        warmth: {
+            let (wide, high, all) = sea::heat::Table::no_picture();
+            (wide, high, all, [sea::heat::LOWEST, sea::heat::HIGHEST])
+        },
     };
     for body in sea::body::all() {
         let forms = [&body.full, &body.simple].map(|shape| {
@@ -496,8 +500,30 @@ pub enum InCave {
     Country(tc_worldgen::countries::Country, usize),
 }
 
+/// What draws a world, perhaps still being made: this waits for it.
+pub type Drawing<'a> = Box<dyn FnOnce() -> PlanetRenderer + 'a>;
+
+/// What a helping thread has made. Should it have failed, so does the caller.
+pub fn joined<T>(by: std::thread::ScopedJoinHandle<T>) -> T {
+    by.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
 impl PlanetWorld {
     pub fn new(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        planet: Planet,
+        settings: Settings,
+        sky: heavens::Settings,
+        sky_size: f64,
+        wind: f64,
+    ) -> Self {
+        Self::with_drawing(gpu, format, planet, settings, sky, sky_size, wind, None)
+    }
+
+    /// The same, with what draws it if that is made already (`drawing`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_drawing(
         gpu: &Gpu,
         format: wgpu::TextureFormat,
         mut planet: Planet,
@@ -505,12 +531,15 @@ impl PlanetWorld {
         sky: heavens::Settings,
         sky_size: f64,
         wind: f64,
+        renderer: Option<Drawing>,
     ) -> Self {
         let heavens = Heavens::new(sky, SUN_AT_START);
         planet.floods = heavens.at(0.0).often_floods();
-        let mut world = Self::build(gpu, format, planet, settings, heavens, sky_size, wind);
-        world.dress(gpu, Vec::new());
-        world.find_places();
+        let mut world = Self::build(
+            gpu, format, planet, settings, heavens, sky_size, wind, renderer,
+        );
+        crate::boot::stage("Putting up the gate", || world.dress(gpu, Vec::new()));
+        crate::boot::stage("Finding a place to stand", || world.find_places());
         world
     }
 
@@ -525,6 +554,7 @@ impl PlanetWorld {
             home.heavens,
             home.sky_size,
             home.wind,
+            None,
         );
         world.moon = Some(moon);
         world.doorway = crate::gates::Doorway::on_moon(&world.planet, &home.from);
@@ -561,6 +591,7 @@ impl PlanetWorld {
             home.heavens,
             home.sky_size,
             1.5,
+            None,
         );
         world.below = true;
         world.warm_below = home.warm;
@@ -682,6 +713,19 @@ impl PlanetWorld {
         )
     }
 
+    /// All that draws a world, before there is one. Takes seconds the first time
+    /// on a computer, and may be done on a thread.
+    pub fn drawing(gpu: &Gpu, format: wgpu::TextureFormat) -> PlanetRenderer {
+        let (plants, sea) = std::thread::scope(|scope| {
+            let sea = scope.spawn(sea_shapes);
+            (plant_shapes(), sea.join())
+        });
+        let sea = sea.unwrap_or_else(|e| std::panic::resume_unwind(e));
+        let triangles = PatchData::triangles();
+        PlanetRenderer::new(gpu, format, &triangles, &ground_text(), &plants, &sea)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn build(
         gpu: &Gpu,
         format: wgpu::TextureFormat,
@@ -690,14 +734,30 @@ impl PlanetWorld {
         heavens: Heavens,
         sky_size: f64,
         wind: f64,
+        renderer: Option<Drawing>,
     ) -> Self {
+        // The card's programs hang on no planet, and take as long as all else
+        // together: so they are made beside it.
+        let (renderer, under, lava_runs) = std::thread::scope(|scope| {
+            // (Whoever began with it before there was a planet waits for it.)
+            let drawing: Drawing = renderer.unwrap_or_else(|| {
+                let drawing = scope.spawn(|| Self::drawing(gpu, format));
+                Box::new(|| joined(drawing))
+            });
+            let under = crate::boot::stage("Looking where storms may live", || {
+                under_the_weather(&planet)
+            });
+            let lava_runs = crate::boot::stage("Letting the lava run", || run_lava(&planet));
+            (drawing(), under, lava_runs)
+        });
+        renderer.set_sea_warmth(gpu, &sea_warmth(&planet));
         let gravity = planet.gravity;
         let weather = Weather::new(weather::Settings {
             seed: planet.seed,
             day: heavens.settings.day,
             radius: planet.radius,
         })
-        .over(under_the_weather(&planet));
+        .over(under);
         let sky = heavens.at(0.0);
         let sun = sky.sun;
         let doorway = crate::gates::Doorway::on_world(&planet);
@@ -738,19 +798,12 @@ impl PlanetWorld {
             left_for: None,
             home: None,
             home_radius: planet.radius,
-            renderer: PlanetRenderer::new(
-                gpu,
-                format,
-                &PatchData::triangles(),
-                &ground_text(),
-                &plant_shapes(),
-                &sea_shapes(&planet),
-            ),
+            renderer,
             viewpoints: Vec::new(),
             valley: (DVec3::Z, 0.0),
             beach: (DVec3::Z, 0.0),
             settings,
-            lava_runs: run_lava(&planet),
+            lava_runs,
             streamer: Streamer::new(planet, settings),
             lava_asked: f64::NEG_INFINITY,
             fallen: 0,
@@ -3586,7 +3639,7 @@ fn run_lava(planet: &Planet) -> std::sync::Arc<()> {
     let seen = std::sync::Arc::downgrade(&held);
     let planet = planet.clone();
     let _ = std::thread::Builder::new()
-        .name("lava".into())
+        .name("Letting the lava run".into())
         .spawn(move || {
             while seen.strong_count() > 0 {
                 if planet.live().advance(&planet, 200) == 0 {

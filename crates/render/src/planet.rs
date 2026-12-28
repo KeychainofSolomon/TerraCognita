@@ -954,13 +954,19 @@ impl Pipelines {
             pipeline(gpu, light, layout, module, stages, buffers, drawn)
         };
         let falling = |stages, drawn| pipeline(gpu, light, layout, module, stages, &[], drawn);
-        Self {
-            ground: make(("vs_ground", "fs_ground"), &buffers, false),
-            sky: make(("vs_sky", "fs_sky"), &[], true),
-            drops: falling(("vs_drop", "fs_drop"), Drawn::Veil),
-            bolts: falling(("vs_bolt", "fs_bolt"), Drawn::Light),
-            flash: falling(("vs_flash", "fs_flash"), Drawn::Flash),
-            figures: pipeline(
+        let planted = |stages, drawn| {
+            pipeline(
+                gpu,
+                light,
+                plant_layout,
+                module,
+                stages,
+                &plant_buffers,
+                drawn,
+            )
+        };
+        let figures = || {
+            pipeline(
                 gpu,
                 light,
                 figure_layout,
@@ -972,27 +978,38 @@ impl Pipelines {
                     attributes: &crate::figures::CORNERS,
                 })],
                 Drawn::BothSides,
-            ),
-            plant_outlines: pipeline(
-                gpu,
-                light,
-                plant_layout,
-                module,
-                ("vs_plant", "fs_plant_outline"),
-                &plant_buffers,
-                Drawn::PlantOutlines,
-            ),
-            plants: pipeline(
-                gpu,
-                light,
-                plant_layout,
-                module,
-                ("vs_plant", "fs_plant"),
-                &plant_buffers,
-                Drawn::PlantColours,
-            ),
-        }
+            )
+        };
+        // Each is a program of its own for the card, and to translate one takes
+        // up to seconds: so they are made side by side.
+        let outlines = ("vs_plant", "fs_plant_outline");
+        std::thread::scope(|scope| {
+            let ground = scope.spawn(|| make(("vs_ground", "fs_ground"), &buffers, false));
+            let sky = scope.spawn(|| make(("vs_sky", "fs_sky"), &[], true));
+            let drops = scope.spawn(|| falling(("vs_drop", "fs_drop"), Drawn::Veil));
+            let bolts = scope.spawn(|| falling(("vs_bolt", "fs_bolt"), Drawn::Light));
+            let flash = scope.spawn(|| falling(("vs_flash", "fs_flash"), Drawn::Flash));
+            let figures = scope.spawn(figures);
+            let plant_outlines = scope.spawn(|| planted(outlines, Drawn::PlantOutlines));
+            let plants = scope.spawn(|| planted(("vs_plant", "fs_plant"), Drawn::PlantColours));
+            Self {
+                ground: made(ground),
+                sky: made(sky),
+                drops: made(drops),
+                bolts: made(bolts),
+                flash: made(flash),
+                figures: made(figures),
+                plant_outlines: made(plant_outlines),
+                plants: made(plants),
+            }
+        })
     }
+}
+
+/// What a helping thread has made. Should it have failed, so does the caller,
+/// with the same words.
+fn made<T>(by: std::thread::ScopedJoinHandle<T>) -> T {
+    by.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
 }
 
 impl PlanetRenderer {
@@ -1280,16 +1297,6 @@ impl PlanetRenderer {
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
         let module = shader_module(gpu, ground, Way::usual_on(gpu.info.backend));
         let (buffers, plant_buffers) = (ground_buffers(), plant_buffers());
-        let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &figure_layout, &module);
-        let sea = crate::sea::Sea::new(
-            gpu,
-            &globals.bind_layout,
-            &shade.layout,
-            &weather.layout,
-            sea,
-            &buffers,
-            &plant_buffers,
-        );
         let fixed = |label, contents: &[u8], usage| {
             gpu.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1334,38 +1341,87 @@ impl PlanetRenderer {
                     cache: None,
                 })
         };
-        let land_heights = map_pipeline(
-            ("vs_land", "fs_land"),
-            &layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]),
-            &buffers,
-            Some(crate::shade::LAND_FORMAT),
-            wgpu::CompareFunction::Greater,
-        );
-        let rock_shadows = map_pipeline(
-            ("vs_rock_shade", "fs_rock_shade"),
-            &layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]),
-            &buffers,
-            None,
-            wgpu::CompareFunction::Less,
-        );
-        let plant_shadows = map_pipeline(
-            ("vs_plant_shade", "fs_plant_shade"),
-            &layout_of(&[
-                Some(&globals.bind_layout),
-                Some(&shade.map_layout),
-                Some(&plant_places_layout),
-            ]),
-            &plant_buffers,
-            None,
-            wgpu::CompareFunction::Less,
-        );
-        let mist = crate::mist::Mist::new(gpu, &module, |own| {
-            layout_of(&[
-                Some(&globals.bind_layout),
-                Some(&weather.layout),
-                Some(own),
-                Some(&shade.layout),
-            ])
+        let on_maps = layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]);
+        let plants_on_maps = layout_of(&[
+            Some(&globals.bind_layout),
+            Some(&shade.map_layout),
+            Some(&plant_places_layout),
+        ]);
+        let less = wgpu::CompareFunction::Less;
+        let rocks = ("vs_rock_shade", "fs_rock_shade");
+        let plants = ("vs_plant_shade", "fs_plant_shade");
+        let (
+            pipelines,
+            sea,
+            mist,
+            land_heights,
+            rock_shadows,
+            plant_shadows,
+            develop,
+            retro,
+            mouth,
+            beasts,
+        ) = std::thread::scope(|scope| {
+            let land_heights = scope.spawn(|| {
+                map_pipeline(
+                    ("vs_land", "fs_land"),
+                    &on_maps,
+                    &buffers,
+                    Some(crate::shade::LAND_FORMAT),
+                    wgpu::CompareFunction::Greater,
+                )
+            });
+            let rock_shadows = scope.spawn(|| map_pipeline(rocks, &on_maps, &buffers, None, less));
+            let plant_shadows =
+                scope.spawn(|| map_pipeline(plants, &plants_on_maps, &plant_buffers, None, less));
+            let mist = scope.spawn(|| {
+                crate::mist::Mist::new(gpu, &module, |own| {
+                    layout_of(&[
+                        Some(&globals.bind_layout),
+                        Some(&weather.layout),
+                        Some(own),
+                        Some(&shade.layout),
+                    ])
+                })
+            });
+            let sea = scope.spawn(|| {
+                crate::sea::Sea::new(
+                    gpu,
+                    &globals.bind_layout,
+                    &shade.layout,
+                    &weather.layout,
+                    sea,
+                    &buffers,
+                    &plant_buffers,
+                )
+            });
+            let develop = scope.spawn(|| crate::develop::Develop::new(gpu, format));
+            let retro = scope.spawn(|| Retro::new(gpu, format));
+            let mouth = scope.spawn(|| {
+                let mut mouth = crate::gate::Mouth::new(gpu);
+                let groups = [&globals.bind_layout, &weather.layout, &shade.layout];
+                mouth.set_pipes(gpu, &module, groups);
+                mouth
+            });
+            let beasts = scope.spawn(|| {
+                let mut beasts = crate::beasts::Beasts::none(gpu);
+                beasts.set_shade(gpu, &on_maps, &module);
+                beasts.set_pipe(gpu, &plant_layout, &module);
+                beasts
+            });
+            let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &figure_layout, &module);
+            (
+                pipelines,
+                made(sea),
+                made(mist),
+                made(land_heights),
+                made(rock_shadows),
+                made(plant_shadows),
+                made(develop),
+                made(retro),
+                made(mouth),
+                made(beasts),
+            )
         });
         Self {
             airs,
@@ -1379,8 +1435,8 @@ impl PlanetRenderer {
             rock_shadows,
             mist,
             sea,
-            beasts: None,
-            mouth: crate::gate::Mouth::new(gpu),
+            beasts: Some(beasts),
+            mouth,
             module,
             plant_corners: fixed(
                 "plant corners",
@@ -1412,8 +1468,8 @@ impl PlanetRenderer {
             spare: Vec::new(),
             offsets: offsets_buffer(gpu, 64),
             drawn: 0,
-            develop: crate::develop::Develop::new(gpu, format),
-            retro: Retro::new(gpu, format),
+            develop,
+            retro,
             weather,
             globals,
         }
