@@ -1358,7 +1358,7 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     var torn = 0.0;
     if (steep > 0.0) {
         let high = dot(in.still, up);
-        let thread = in.still - up * (high * 0.93 - 0.07 * 5.0 * g.ticks.x);
+        let thread = in.still - up * (high * 0.93 - 0.07 * 14.0 * g.ticks.x);
         let ropes = ground_blotches(thread, 0.6) * 0.55 + ground_blotches(thread + 9.0, 2.2) * 0.45;
         // Close by the water hangs before the rock, as a sheet of its own
         // (falls.wgsl): here is the wet rock behind it, with threads that

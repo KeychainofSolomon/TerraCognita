@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 /// Raise it when rivers are laid otherwise, or written otherwise.
-const LAID: u64 = 1;
+const LAID: u64 = 2;
 const HEAD: &[u8; 8] = b"TCRIVERS";
 /// So many worlds' rivers are kept; those not used for longest go.
 const MOST: usize = 4;

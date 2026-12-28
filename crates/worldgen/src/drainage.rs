@@ -39,6 +39,8 @@ pub struct Drainage {
     /// Rain that fell on land, and rain that reached the sea, in the same measure.
     pub fallen: f64,
     pub arrived: f64,
+    /// Cells in which a river has kept its bed through a range that rose.
+    pub kept: usize,
 }
 
 /// How much of the rain that a place would have it gets, by what the wind
@@ -55,6 +57,21 @@ pub fn windward(height: f32, before: &[f32], strong: f32) -> f32 {
     let shadow = libm::expf(-(range - height).max(0.0) / 1400.0);
     let all = (1.0 + climbs / 1200.0).min(2.5) * shadow;
     1.0 + (all - 1.0) * strong
+}
+
+/// Metres that ground must have been raised by mountain building to count
+/// as risen.
+const RISEN: f32 = 250.0;
+/// What a river must carry to hold its bed at all, in cells' worth of rain.
+const TRUNK: f64 = 15.0;
+
+/// Whether a river that carries so much saws through ground that rises so
+/// many metres as fast as it rises. A river cuts by how much it carries and
+/// how steeply it falls; what rises against it makes it steeper, until it
+/// holds or is dammed. Great trunk rivers hold, small ones do not.
+fn saws(carries: f64, rise: f32) -> bool {
+    let km = f64::from(rise) / 1000.0;
+    carries >= TRUNK + 25.0 * km * km
 }
 
 impl Drainage {
@@ -159,79 +176,126 @@ impl Drainage {
             all
         };
 
-        // Filling, in millimetres, so that the order is the same everywhere.
-        let mm = |h: f32| (f64::from(h) * 1000.0).round() as i64;
-        let mut filled = vec![i64::MIN; count];
-        let mut reached = vec![false; count];
-        let mut rising = BinaryHeap::new();
-        for cell in 0..count {
-            if height[cell] < 0.0 {
-                reached[cell] = true;
-                filled[cell] = 0;
+        // Filling, direction and amount, for a ground.
+        let drain = |height: &[f32]| {
+            // Filling, in millimetres, so that the order is the same everywhere.
+            let mm = |h: f32| (f64::from(h) * 1000.0).round() as i64;
+            let mut filled = vec![i64::MIN; count];
+            let mut reached = vec![false; count];
+            let mut rising = BinaryHeap::new();
+            for cell in 0..count {
+                if height[cell] < 0.0 {
+                    reached[cell] = true;
+                    filled[cell] = 0;
+                }
             }
-        }
-        for cell in 0..count {
-            if height[cell] < 0.0
-                && around(cell)
-                    .iter()
-                    .any(|n| *n != NOWHERE && height[*n as usize] >= 0.0)
-            {
-                rising.push(Reverse((0i64, cell as u32)));
+            for cell in 0..count {
+                if height[cell] < 0.0
+                    && around(cell)
+                        .iter()
+                        .any(|n| *n != NOWHERE && height[*n as usize] >= 0.0)
+                {
+                    rising.push(Reverse((0i64, cell as u32)));
+                }
             }
-        }
-        while let Some(Reverse((level, cell))) = rising.pop() {
-            for next in around(cell as usize) {
-                if next == NOWHERE || reached[next as usize] {
+            while let Some(Reverse((level, cell))) = rising.pop() {
+                for next in around(cell as usize) {
+                    if next == NOWHERE || reached[next as usize] {
+                        continue;
+                    }
+                    reached[next as usize] = true;
+                    // A hair above where the water came from: so the filled
+                    // surface falls towards the sea even across a lake.
+                    let stands = mm(height[next as usize]).max(level + 1);
+                    filled[next as usize] = stands;
+                    rising.push(Reverse((stands, next)));
+                }
+            }
+
+            // Direction: where the filled surface falls most steeply.
+            let mut to = vec![NOWHERE; count];
+            for cell in 0..count {
+                if height[cell] < 0.0 || !reached[cell] {
                     continue;
                 }
-                reached[next as usize] = true;
-                // A hair above where the water came from: so the filled
-                // surface falls towards the sea even across a lake.
-                let stands = mm(height[next as usize]).max(level + 1);
-                filled[next as usize] = stands;
-                rising.push(Reverse((stands, next)));
-            }
-        }
-
-        // Direction: where the filled surface falls most steeply.
-        let mut to = vec![NOWHERE; count];
-        for cell in 0..count {
-            if height[cell] < 0.0 || !reached[cell] {
-                continue;
-            }
-            let here = middle(cell);
-            let mut steepest = 0.0;
-            for next in around(cell) {
-                if next == NOWHERE {
-                    continue;
-                }
-                let fall = (filled[cell] - filled[next as usize]) as f64;
-                let far = here.distance(middle(next as usize));
-                if fall / far > steepest {
-                    steepest = fall / far;
-                    to[cell] = next;
+                let here = middle(cell);
+                let mut steepest = 0.0;
+                for next in around(cell) {
+                    if next == NOWHERE {
+                        continue;
+                    }
+                    let fall = (filled[cell] - filled[next as usize]) as f64;
+                    let far = here.distance(middle(next as usize));
+                    if fall / far > steepest {
+                        steepest = fall / far;
+                        to[cell] = next;
+                    }
                 }
             }
-        }
 
-        // Amount: from the highest filled ground down.
-        let mut order: Vec<u32> = (0..count as u32)
-            .filter(|c| to[*c as usize] != NOWHERE)
+            // Amount: from the highest filled ground down.
+            let mut order: Vec<u32> = (0..count as u32)
+                .filter(|c| to[*c as usize] != NOWHERE)
+                .collect();
+            order.sort_by_key(|c| Reverse((filled[*c as usize], *c)));
+            let mut flow = vec![0.0f64; count];
+            let (mut fallen, mut arrived) = (0.0, 0.0);
+            for &cell in &order {
+                let rain = f64::from(ground[cell as usize].1);
+                fallen += rain;
+                flow[cell as usize] += rain;
+                let next = to[cell as usize] as usize;
+                if height[next] < 0.0 {
+                    arrived += flow[cell as usize];
+                } else {
+                    flow[next] += flow[cell as usize];
+                }
+            }
+            (filled, to, flow, fallen, arrived)
+        };
+        // Rivers that are older than their mountains. A range rises slowly, and
+        // a great river that ran there before saws its bed down as fast: it
+        // keeps its course, in a gorge straight through the range, where water
+        // laid out today would go round. Small rivers cannot: they are dammed
+        // and turned aside. (So do the Indus, the Sutlej and the Brahmaputra
+        // through the Himalaya: `docs/research/rivers.md`.)
+        // The land before: without what the plates are building now.
+        let rise: Vec<f32> = (0..count)
+            .map(|cell| {
+                if height[cell] <= 0.0 {
+                    return 0.0;
+                }
+                let belt = planet.place(middle(cell)).map_or(0.0, |p| p.belt.value);
+                (0.85 * belt.clamp(0.0, 1.0)) as f32 * height[cell]
+            })
             .collect();
-        order.sort_by_key(|c| Reverse((filled[*c as usize], *c)));
-        let mut flow = vec![0.0f64; count];
-        let (mut fallen, mut arrived) = (0.0, 0.0);
-        for &cell in &order {
-            let rain = f64::from(ground[cell as usize].1);
-            fallen += rain;
-            flow[cell as usize] += rain;
-            let next = to[cell as usize] as usize;
-            if height[next] < 0.0 {
-                arrived += flow[cell as usize];
-            } else {
-                flow[next] += flow[cell as usize];
+        let mut height = height;
+        let mut kept = 0;
+        if rise.iter().any(|r| *r > RISEN) {
+            let before: Vec<f32> = height.iter().zip(&rise).map(|(h, r)| h - r).collect();
+            let (old, ran, carried, ..) = drain(&before);
+            let mut order: Vec<u32> = (0..count as u32)
+                .filter(|c| ran[*c as usize] != NOWHERE)
+                .collect();
+            order.sort_by_key(|c| (old[*c as usize], *c));
+            // From the sea upward: its way must be open all the way down.
+            let mut open = vec![false; count];
+            for &cell in &order {
+                let cell = cell as usize;
+                let next = ran[cell] as usize;
+                let below = height[next] < 0.0 || open[next];
+                open[cell] = below && (rise[cell] <= RISEN || saws(carried[cell], rise[cell]));
+                if open[cell] && rise[cell] > RISEN && carried[cell] >= TRUNK {
+                    // Its bed lies where it lay, and the range stands beside it.
+                    let bed = (old[cell] as f64 / 1000.0) as f32;
+                    if bed < height[cell] {
+                        height[cell] = bed;
+                        kept += 1;
+                    }
+                }
             }
         }
+        let (filled, to, flow, fallen, arrived) = drain(&height);
         Self {
             level,
             filled: filled
@@ -250,6 +314,7 @@ impl Drainage {
             flow: flow.iter().map(|f| *f as f32).collect(),
             fallen,
             arrived,
+            kept,
         }
     }
 
@@ -330,6 +395,16 @@ mod tests {
         assert!((level - 1.0).abs() < 1.0e-6);
         assert!(front > 1.8 && behind < 0.3, "{front} {behind}");
         assert_eq!(windward(300.0, &[900.0, 2500.0], 0.0), 1.0, "no wind");
+    }
+
+    /// Some great rivers are older than their mountains and go through them;
+    /// small ones never do.
+    #[test]
+    fn great_rivers_keep_their_way_through_ranges_that_rose() {
+        let (_, drainage) = earth();
+        println!("{} cells of gorge through risen ground", drainage.kept);
+        assert!((20..6000).contains(&drainage.kept));
+        assert!(saws(400.0, 3000.0) && !saws(30.0, 3000.0) && !saws(10.0, 300.0));
     }
 
     #[test]

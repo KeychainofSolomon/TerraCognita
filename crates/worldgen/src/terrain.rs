@@ -1025,6 +1025,9 @@ impl Planet {
             if falls > 0.0 && metres < 12.0 {
                 let face = self.behind_a_fall(direction, metres, (height + over).value);
                 let face = face * (falls * falls * (3.0 - 2.0 * falls));
+                // (Never out of the water by itself: it still goes over all of
+                // it. What parts it are the stones that stand in it.)
+                let face = face.at_most(0.5 * water.deep.max(0.0));
                 of_rock += face.value;
                 height = height + face;
                 water.deep -= face.value;

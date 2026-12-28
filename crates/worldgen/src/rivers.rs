@@ -1400,7 +1400,8 @@ impl Rivers {
                 slope,
                 mud: here.mud,
                 wide: size.wide,
-                falls,
+                // (Across the stream as its speed is: none of it on the banks.)
+                falls: falls * stream,
                 lake: None,
             };
             if seen > 0.0 && best.as_ref().is_none_or(|b| deep > b.0.deep) {
