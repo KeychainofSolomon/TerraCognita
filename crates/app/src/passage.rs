@@ -135,7 +135,12 @@ impl Seen {
 impl Passage {
     /// Whether the far side stands ready and is shown.
     pub fn is_open(&self) -> bool {
-        self.seen.as_ref().is_some_and(|s| s.painted >= 6)
+        self.painted() >= 6
+    }
+
+    /// Sides of it painted so far.
+    pub fn painted(&self) -> u32 {
+        self.seen.as_ref().map_or(0, |s| s.painted)
     }
 
     /// Lets go of what was made ready.

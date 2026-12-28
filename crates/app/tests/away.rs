@@ -1,5 +1,8 @@
 //! To the follower and back.
 
+mod steps;
+
+use steps::next;
 use tc_coords::WorldPos;
 use tc_render::{BackendChoice, OffscreenTarget};
 use terracognita::away::{self, Away, Made};
@@ -24,9 +27,11 @@ fn a_moon_can_be_stood_on() {
     let config = Config::default();
     let mut terrain = config.terrain.clone();
     terrain.quality = 1.2;
+    next("the world");
     let planet = config.world();
     let mut settings = terracognita::planet::streaming_settings(&planet, &terrain);
     settings.max_level = 8;
+    next("the drawing of it");
     let mut world = PlanetWorld::new(
         &gpu,
         OffscreenTarget::FORMAT,
@@ -40,6 +45,7 @@ fn a_moon_can_be_stood_on() {
     let radius = world.planet.radius;
 
     let format = OffscreenTarget::FORMAT;
+    next("the moon as a world");
     let made = Made::new(&gpu, format, away::going(&world, 2, &terrain), 2);
     let mut away = Away::to(&gpu, format, &mut world, made);
     assert_eq!(world.moon, Some(2));
@@ -53,6 +59,7 @@ fn a_moon_can_be_stood_on() {
     assert!(sight.center.normalize().dot(up) > 0.25, "the planet is up");
     let view = camera.view(up, 75.0);
     let bright = |p: &[u8]| p.chunks(4).filter(|c| c[0] > 90).count();
+    next("the moon's ground");
     let ground = headless::draw_planet(&gpu, &mut world, &view, SIZE).unwrap();
     assert!(
         bright(&ground) > 2_000,
@@ -61,10 +68,13 @@ fn a_moon_can_be_stood_on() {
     );
 
     let from = WorldPos(sight.turn * (camera.pos.0 - sight.center));
+    next("the planet's ground, from the moon");
     away.home.settle(&gpu, from);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    next("the planet's portrait");
     away.paint(&gpu, &mut encoder, &world, camera.pos, 1.0e7);
     gpu.queue.submit([encoder.finish()]);
+    next("the moon with the planet over it");
     let with = headless::draw_planet(&gpu, &mut world, &view, SIZE).unwrap();
     let changed = ground
         .iter()
@@ -73,12 +83,13 @@ fn a_moon_can_be_stood_on() {
         .count();
     assert!(changed > 1_000, "the planet hangs in the sky: {changed}");
 
+    next("back by the gate");
     // Back by the gate: some steps from it the far ground is laid, and who
     // walks in stands beside the world's own gate, looking away from it.
     let (middle, _, [_, _, north]) = world.gate();
     let mut camera = camera;
     let (mut passage, mut kept) = (Passage::default(), Some(away));
-    let mut gone = None;
+    let (mut gone, mut painted) = (None, 0);
     for k in 0..6000 {
         let off = (3.0 - 0.05 * f64::from(k)).max(1.4);
         // He waits before the mouth until the far side is there.
@@ -99,6 +110,15 @@ fn a_moon_can_be_stood_on() {
             away.paint(&gpu, &mut encoder, &world, camera.pos, 1.0e7);
         }
         gpu.queue.submit([encoder.finish()]);
+        // Not one picture after the other without waiting: a slow card would
+        // have thousands before it.
+        let _ = gpu
+            .device
+            .poll(tc_render::wgpu::PollType::wait_indefinitely());
+        if passage.painted() != painted {
+            painted = passage.painted();
+            next(format!("a side of what lies behind the gate, {painted}"));
+        }
         if gone.is_some() {
             break;
         }

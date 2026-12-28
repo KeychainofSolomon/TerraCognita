@@ -1,7 +1,8 @@
 //! Draws a real planet and checks the picture.
 
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+mod steps;
+
+use steps::next;
 use tc_coords::LocalFrame;
 use tc_render::{BackendChoice, OffscreenTarget};
 use tc_streaming::Settings;
@@ -10,31 +11,6 @@ use terracognita::camera::Camera;
 use terracognita::{headless, planet::PlanetWorld};
 
 const SIZE: (u32, u32) = (640, 360);
-
-/// What the test is at, and since when.
-static AT: Mutex<Option<(String, Instant)>> = Mutex::new(None);
-
-/// Says what comes next. Nothing here may last for longer than ten minutes:
-/// whoever waited for a card that never answers would wait for ever, and
-/// nobody would learn for what.
-fn next(what: impl Into<String>) {
-    let what = what.into();
-    eprintln!("next: {what}");
-    let first = AT.lock().unwrap().replace((what, Instant::now())).is_none();
-    if first {
-        std::thread::spawn(|| {
-            loop {
-                std::thread::sleep(Duration::from_secs(5));
-                if let Some((what, since)) = &*AT.lock().unwrap()
-                    && since.elapsed() > Duration::from_secs(600)
-                {
-                    eprintln!("STUCK for ten minutes at: {what}");
-                    std::process::exit(101);
-                }
-            }
-        });
-    }
-}
 
 #[test]
 fn globe_is_closed_and_surrounded_by_space() {

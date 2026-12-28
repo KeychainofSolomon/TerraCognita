@@ -11,7 +11,13 @@ fn main() -> Result<(), String> {
     let config = Config::default();
     tc_worldgen::rivers::keep_in(std::env::temp_dir().join("terracognita-rivers"));
     let gpu = stage("the graphics card", || {
-        headless::open(tc_render::BackendChoice::Vulkan, false)
+        headless::open(
+            match std::env::var("TC_TEST_BACKEND").as_deref() {
+                Ok("dx12") => tc_render::BackendChoice::Dx12,
+                _ => tc_render::BackendChoice::Vulkan,
+            },
+            false,
+        )
     })?;
     let format = tc_render::OffscreenTarget::FORMAT;
     let mut world = stage("all of it", || {
