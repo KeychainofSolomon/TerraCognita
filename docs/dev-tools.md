@@ -191,3 +191,20 @@ cargo run --release -p terracognita --example dev -- waters --of cave-lime-grown
 - Why each of the fast ways is fast, and what did not help: [research/making-it-fast.md](research/making-it-fast.md).
 - `cargo run --release -p tc-worldgen --example flock -- out.ppm`: every bird, standing and on the wing. `--example hands -- out.ppm [lizard]`: the hands with each weapon; `hands -- out.ppm axe over` one blow from start to end.
 - `terracognita --light-study <folder> --only hands`: the hands in the world, in several lights.
+
+## When something looks wrong in the ground (0.44.0)
+
+All are run as `cargo run --release -p CRATE --example NAME -- ...`.
+
+| Name | Crate | What it tells |
+|---|---|---|
+| `rough [N]` | tc-worldgen | The roughest of N places round caves, and which agent of wear made them so |
+| `across X Y Z [STEP] [N]` | tc-worldgen | A walk across one place, point by point: height, what each agent did, how the beds lie |
+| `mouths FOLDER [N] [LEAST MOST]` | terracognita | Pictures of the land round open caves, with and without plants: whose fault an odd shape is |
+| `slides` | terracognita | Whether the patterns of ground and water stay put when the camera flies on |
+| `passage [FOLDER]` | terracognita | Up to the gate, through it and back, with the time of each frame beside the drawing |
+| `gate_pace` | tc-worldgen | What the bending of light at a gate costs, worked out and read |
+
+If the software driver llvmpipe dies of an "invalid opcode", another one may
+stand beside a browser on the same machine: name its file in `VK_ICD_FILENAMES`
+(`vk_swiftshader_icd.json`). It is some ten times slower, but it draws.

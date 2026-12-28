@@ -1,8 +1,10 @@
 //! To the follower and back.
 
 use tc_coords::WorldPos;
-use tc_render::{BackendChoice, Exposure, OffscreenTarget};
-use terracognita::{away, config::Config, headless, planet::PlanetWorld};
+use tc_render::{BackendChoice, OffscreenTarget};
+use terracognita::away::{self, Away, Made};
+use terracognita::passage::Passage;
+use terracognita::{config::Config, headless, planet::PlanetWorld};
 
 const SIZE: (u32, u32) = (320, 180);
 
@@ -37,7 +39,9 @@ fn a_moon_can_be_stood_on() {
     world.set_clock(2.0 * 86_400.0);
     let radius = world.planet.radius;
 
-    let mut away = away::leave(&gpu, OffscreenTarget::FORMAT, &mut world, 2, &terrain);
+    let format = OffscreenTarget::FORMAT;
+    let made = Made::new(&gpu, format, away::going(&world, 2, &terrain), 2);
+    let mut away = Away::to(&gpu, format, &mut world, made);
     assert_eq!(world.moon, Some(2));
     assert!((world.planet.gravity - 0.70).abs() < 0.02);
     // Looks up from the crater's rim, with and without the planet's portrait.
@@ -69,9 +73,47 @@ fn a_moon_can_be_stood_on() {
         .count();
     assert!(changed > 1_000, "the planet hangs in the sky: {changed}");
 
-    let clock = world.clock() + 100.0;
-    let home = away.back(clock, Exposure::default());
-    assert_eq!(home.moon, None);
-    assert_eq!(home.planet.radius, radius);
-    assert_eq!(home.clock(), clock);
+    // Back by the gate: some steps from it the far ground is laid, and who
+    // walks in stands beside the world's own gate, looking away from it.
+    let (middle, _, [_, _, north]) = world.gate();
+    let mut camera = camera;
+    let (mut passage, mut kept) = (Passage::default(), Some(away));
+    let mut gone = None;
+    for k in 0..6000 {
+        let off = (3.0 - 0.05 * f64::from(k)).max(1.4);
+        // He waits before the mouth until the far side is there.
+        let off = if passage.is_open() { 1.1 } else { off };
+        camera.pos = WorldPos(middle - north * off);
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        gone = passage.tend(
+            &gpu,
+            format,
+            &mut encoder,
+            &mut world,
+            &mut kept,
+            &mut camera,
+            &terrain,
+            1.0e7,
+        );
+        if let Some(away) = &mut kept {
+            away.paint(&gpu, &mut encoder, &world, camera.pos, 1.0e7);
+        }
+        gpu.queue.submit([encoder.finish()]);
+        if gone.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(gone.is_some(), "he came through");
+    assert!(kept.is_none());
+    let (middle, mouth, _) = world.gate();
+    let from = camera.pos.0 - middle;
+    assert!(
+        (mouth..mouth + 1.0).contains(&from.length()),
+        "beside the gate"
+    );
+    let up = camera.pos.0.normalize();
+    assert!(camera.heading.dot(up).abs() < 1.0e-6, "on his feet");
+    assert_eq!(world.moon, None);
+    assert_eq!(world.planet.radius, radius);
 }

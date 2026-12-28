@@ -41,7 +41,17 @@ the wormhole that it "causes lag and doesn't even transport you".
   without plants), `rough` and `across` (how rough ground is, and whose doing),
   `slides`, `passage`, `gate_pace`.
 
-RESULTS
+**Checked:** the 68 tests of ground, rock, caves, rivers and gate, a new one
+among them that finds the fields of teeth; the new checksum
+`0xd851_b75d_ed2b_40cd`; the lint check; a walk through the gate to the moon, and
+back by it. With the camera flown on by 24 dots, over land from 150 and 1500 m
+and over sea from 60 and 250 m, the pattern moved by 24 or 25 each time. (The
+old drawing was not put through that same test.) Looked at: a pit in the tundra,
+the gate, the moon beyond it.
+**Not checked:** a real graphics card; the beach and its foam in a picture; the
+mushroom's new cap in a picture; whether the black square is gone for good; the
+owner's own cave, whose place is not known; what painting the far side costs
+there.
 
 ## 0.43.0: beasts joined into main (28 December 2026)
 
