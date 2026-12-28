@@ -117,7 +117,7 @@ pub(crate) fn fill(
     id: PatchId,
     spacing: f64,
     center: DVec3,
-    points: &[SurfacePoint],
+    points: &mut [SurfacePoint],
     plants: &mut Vec<Plant>,
 ) {
     if spacing > 6.0 || points.iter().all(|p| p.river[0] < -5.0) {
@@ -142,6 +142,8 @@ pub(crate) fn fill(
         ^ (u64::from(id.x) << 27)
         ^ u64::from(id.y);
     let mut new: Vec<Plant> = Vec::new();
+    // Where a stone stands out of running water, and how far it reaches.
+    let mut parted: Vec<(Vec3, f32)> = Vec::new();
     for k in 0..n * n {
         let (i, j) = (k % n, k / n);
         let p = at(i, j);
@@ -166,17 +168,17 @@ pub(crate) fn fill(
             top(p) - top(at(inside(x), inside(z)))
         };
         let (mut lip, mut foot) = (0.0f32, 0.0f32);
-        if fast > 0.5 {
+        if over > 0.0 && fast > 0.03 {
             // (Metres of fall within the next few metres.)
             let near = (5.0 / cell).max(1.5);
             let flat = steps(1.0, 1.0) < 0.6 * cell;
-            if flat {
-                lip = ((steps(1.0, near) - 3.0) / 5.0).clamp(0.0, 1.0);
+            // Nothing lies or grows in water that is falling.
+            if !flat {
+                continue;
             }
+            lip = ((steps(1.0, near) - 3.0) / 5.0).clamp(0.0, 1.0);
             let after = (12.0 / cell).max(1.5);
-            if flat {
-                foot = ((-steps(-1.0, after) - 5.0) / 10.0).clamp(0.0, 1.0);
-            }
+            foot = ((-steps(-1.0, after) - 5.0) / 10.0).clamp(0.0, 1.0);
         }
         let area = cell * cell;
         let spot = (center + place(p).as_dvec3()) / 23.0;
@@ -220,6 +222,9 @@ pub(crate) fn fill(
             } else {
                 1 + usize::from(roll() > 0.55)
             };
+            if over > 0.05 && high > over && 0.45 * high > 0.6 * cell {
+                parted.push((foot, 0.45 * high));
+            }
             new.push(Plant {
                 // Its foot is on the bed.
                 offset: (foot - up * over.max(0.0)).to_array(),
@@ -279,6 +284,36 @@ pub(crate) fn fill(
         plants.append(&mut new);
         plants.sort_by_key(|p| p.shape);
     }
+    for (at, reach) in parted {
+        for p in points.iter_mut().filter(|p| p.river[0] > 0.0) {
+            let runs = Vec3::new(p.river[1], p.river[2], p.river[3]);
+            let runs = goes_round(runs, Vec3::from(p.offset) - at, up, reach);
+            p.river[1..4].copy_from_slice(&runs.to_array());
+        }
+    }
+}
+
+/// How water runs at a place, given how it would without a stone that stands
+/// `from` away and reaches so far: round it as round a post, faster at its
+/// sides and hardly at all before it, and slack in its lee.
+fn goes_round(runs: Vec3, from: Vec3, up: Vec3, reach: f32) -> Vec3 {
+    let off = from - up * from.dot(up);
+    let far = off.length();
+    let fast = runs.length();
+    if far > 7.0 * reach || fast < 0.05 {
+        return runs;
+    }
+    let (way, to) = (runs / fast, off / far.max(1.0e-3));
+    let near = (reach / far.max(reach)).powi(2);
+    let bent = runs + (runs - to * (2.0 * runs.dot(to))) * near;
+    // In its lee, for some of its own breadths.
+    let (along, aside) = (off.dot(way), (off - way * off.dot(way)).length());
+    let lee = (1.0 - along / (6.5 * reach)).clamp(0.0, 1.0)
+        * (1.0 - (aside / (1.1 * reach)).powi(2)).max(0.0)
+        * (along / (0.5 * reach)).clamp(0.0, 1.0);
+    // (It fades out to the edge of what is asked.)
+    let edge = ((7.0 - far / reach) / 2.0).clamp(0.0, 1.0);
+    runs + (bent * (1.0 - 0.9 * lee) - runs) * edge
 }
 
 #[cfg(test)]
@@ -322,6 +357,23 @@ mod tests {
         );
         assert!(some * 3 > seen * 2);
         assert!(sizes.last().unwrap() > &(5.0 * sizes[0]), "all alike");
+    }
+
+    #[test]
+    fn running_water_goes_round_a_stone() {
+        let (runs, up) = (Vec3::X * 2.0, Vec3::Y);
+        let at = |x: f32, z: f32| goes_round(runs, Vec3::new(x, 0.0, z), up, 1.0);
+        assert!(at(-1.0, 0.0).length() < 0.1, "it stands before the stone");
+        assert!(at(0.0, 1.05).x > 3.4, "and runs fast by its side");
+        assert!(at(-1.2, 0.6).z > 0.3 && at(-1.2, -0.6).z < -0.3, "parted");
+        assert!(at(2.5, 0.0).x < 0.9, "slack behind");
+        assert_eq!(at(9.0, 0.0), runs);
+        // None of it goes through the stone.
+        for k in 0..24 {
+            let a = k as f32 * 0.2618;
+            let to = Vec3::new(a.cos(), 0.0, a.sin());
+            assert!(goes_round(runs, to, up, 1.0).dot(to).abs() < 0.02);
+        }
     }
 
     #[test]

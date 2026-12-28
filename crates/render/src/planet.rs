@@ -255,6 +255,8 @@ struct Globals {
     /// see [`Upright`].
     plumb: Vec4,
     plumb_at: Vec4,
+    /// See [`crate::falls::Falls::sprays`].
+    sprays: [Vec4; 5 * crate::falls::SPRAYS],
 }
 
 /// The way in which painted squares lie: level on level ground, upright on
@@ -736,6 +738,7 @@ pub struct PlanetRenderer {
     /// Of the ground, of plants, and of figures.
     layouts: [wgpu::PipelineLayout; 3],
     figures: crate::figures::Figures,
+    falls: crate::falls::Falls,
     ground: GroundText,
     indices: wgpu::Buffer,
     index_count: u32,
@@ -883,6 +886,8 @@ struct Pipelines {
     bolts: wgpu::RenderPipeline,
     flash: wgpu::RenderPipeline,
     figures: wgpu::RenderPipeline,
+    /// Water that falls.
+    sheets: wgpu::RenderPipeline,
 }
 
 /// The drawing code of the planet in one way of drawing.
@@ -903,6 +908,7 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
         include_str!("beasts.wgsl"),
         include_str!("gate.wgsl"),
         include_str!("figures.wgsl"),
+        include_str!("falls.wgsl"),
     ]
     .join("\n");
     let checks = wgpu::ShaderRuntimeChecks {
@@ -979,6 +985,19 @@ impl Pipelines {
             let drawn = if sky { Drawn::Sky } else { Drawn::Solid };
             pipeline(gpu, light, layout, module, stages, buffers, drawn)
         };
+        let water = [
+            Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<crate::FallCorner>() as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &crate::falls::CORNERS,
+            }),
+            Some(wgpu::VertexBufferLayout {
+                array_stride: 16,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &crate::falls::PLACES,
+            }),
+        ];
+        let water = |stages, drawn| pipeline(gpu, light, layout, module, stages, &water, drawn);
         let falling = |stages, drawn| pipeline(gpu, light, layout, module, stages, &[], drawn);
         Self {
             ground: make(("vs_ground", "fs_ground"), &buffers, false),
@@ -986,6 +1005,7 @@ impl Pipelines {
             drops: falling(("vs_drop", "fs_drop"), Drawn::Veil),
             bolts: falling(("vs_bolt", "fs_bolt"), Drawn::Light),
             flash: falling(("vs_flash", "fs_flash"), Drawn::Flash),
+            sheets: water(("vs_fall", "fs_fall"), Drawn::BothSides),
             figures: pipeline(
                 gpu,
                 light,
@@ -1045,6 +1065,15 @@ impl PlanetRenderer {
     /// The bodies to draw from now on.
     pub fn set_figures(&mut self, gpu: &Gpu, figures: &[crate::Figure]) {
         self.figures.prepare(gpu, figures);
+    }
+
+    /// Hangs up a waterfall under a name, or in place of what has that name.
+    pub fn add_fall(&mut self, gpu: &Gpu, name: u64, fall: &crate::Fall) {
+        self.falls.add(gpu, name, fall);
+    }
+
+    pub fn remove_fall(&mut self, name: u64) {
+        self.falls.remove(name);
     }
 
     pub fn set_way(&mut self, gpu: &Gpu, way: Way) {
@@ -1380,6 +1409,7 @@ impl PlanetRenderer {
             airs,
             pipelines,
             layouts: [layout, plant_layout, figure_layout],
+            falls: Default::default(),
             figures,
             ground: ground.clone(),
             shade,
@@ -1810,6 +1840,7 @@ impl PlanetRenderer {
             airs: self.airs.told(view.pos.0),
             plumb: Vec4::from(upright.turn.as_quat()),
             plumb_at: upright.place(view.pos.0),
+            sprays: self.falls.sprays(view.pos),
         };
         gpu.queue
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));
@@ -1896,6 +1927,7 @@ impl PlanetRenderer {
         if !places.is_empty() {
             gpu.queue.write_buffer(&self.plant_places, 0, &places);
         }
+        self.falls.prepare(gpu, view.pos);
         if let Some(beasts) = &mut self.beasts {
             beasts.prepare(gpu, view);
         }
@@ -2090,6 +2122,10 @@ impl PlanetRenderer {
             if let Some(beasts) = self.beasts.as_ref().filter(|_| dry) {
                 beasts.draw(&mut pass);
                 pass.set_bind_group(2, &self.plant_places_bind, &[0]);
+            }
+            if dry && self.falls.any() {
+                pass.set_pipeline(&self.pipelines.sheets);
+                self.falls.draw(&mut pass);
             }
             // Under water there is no sky, and nothing falls.
             if dry {

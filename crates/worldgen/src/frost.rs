@@ -73,7 +73,7 @@ pub fn frees_sand(mean: f64) -> f64 {
 pub fn splits(mean: f64, swing: f64, rain: f64) -> f64 {
     let there: f64 = (0..24)
         .map(|k| {
-            let air = mean + swing * (f64::from(k) * std::f64::consts::TAU / 24.0).sin();
+            let air = mean + swing * libm::sin(f64::from(k) * std::f64::consts::TAU / 24.0);
             smooth(-11.0, -7.0, air) * (1.0 - smooth(-4.0, -1.0, air))
         })
         .sum();

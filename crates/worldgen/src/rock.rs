@@ -258,15 +258,21 @@ pub fn worn(bed: Field, climbs: f64, spacing: f64, share: f64, pull: Pull) -> Fi
     let thick = top - foot;
     let mut step =
         (stands(layer(bed.value, 0.0, 0.0).hard) / pull.against_earth()).min(0.92) * share;
+    // (On ground steeper than what has fallen lies at, it does not lie: it
+    // has gone on down. There the step is nearly all wall.)
+    let heap = {
+        let t = ((climbs - REST) / REST).clamp(0.0, 1.0);
+        FALLEN + (0.10 - FALLEN) * (t * t * (3.0 - 2.0 * t))
+    };
     // Metres along the ground that the two parts of the step take: enough of
     // them for the points of ground to hold each part and its bends.
-    let fallen = (FALLEN * step * thick / REST).max(2.5 * spacing);
+    let fallen = (heap * step * thick / REST).max(2.5 * spacing);
     // (The bends take a quarter of the cliff's way at less than its steepness.)
-    let cliff = (1.25 * (1.0 - FALLEN) * step * thick / CLIFF).max(3.0 * spacing);
+    let cliff = (1.25 * (1.0 - heap) * step * thick / CLIFF).max(3.0 * spacing);
     let run = fallen + cliff;
     let width = run * climbs / thick;
     // Ground that is as steep already has no step to make.
-    step *= 1.0 - ((width - 0.6) / 0.6).clamp(0.0, 1.0);
+    step *= 1.0 - ((width - 0.7) / 0.6).clamp(0.0, 1.0);
     if step <= 0.0 {
         return bed;
     }
@@ -280,10 +286,10 @@ pub fn worn(bed: Field, climbs: f64, spacing: f64, share: f64, pull: Pull) -> Fi
     // its line cuts the squares' triangles one way and the other.
     let bend = (0.12 * cliff).max(spacing) / run;
     let at = fallen / run;
-    let (low, steep) = (FALLEN / at, (1.0 - FALLEN) / (1.0 - at));
+    let (low, steep) = (heap / at, (1.0 - heap) / (1.0 - at));
     let way = [
         (0.0, 0.0),
-        ((0.5 * at).min(at - bend), low),
+        ((0.5 * at).min(at - bend).max(0.0), low),
         (at - bend, low),
         (at + bend, steep),
         (1.0 - 2.0 * bend, steep),

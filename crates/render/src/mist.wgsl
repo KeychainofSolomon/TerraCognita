@@ -65,6 +65,83 @@ fn scene_point(px: vec2i, size: vec2i) -> vec3f {
     return dir * min(far_kept(textureLoad(scene, at, 0).a), 4000.0);
 }
 
+const SPRAY_STEPS = 18;
+
+// Where a place lies over the line at which a fall strikes: metres aside
+// from it, metres over it, and metres before it, the way the spray is thrown.
+fn over_the_foot(p: vec3f, k: i32, up: vec3f) -> vec3f {
+    var best = vec3f(1.0e9);
+    for (var i = 0; i < 3; i++) {
+        let a = g.sprays[k * 5 + i].xyz;
+        let b = g.sprays[k * 5 + i + 1].xyz - a;
+        let t = clamp(dot(p - a, b) / max(dot(b, b), 1.0e-3), 0.0, 1.0);
+        let q = p - a - b * t;
+        let high = dot(q, up);
+        let aside = length(q - up * high);
+        if (aside < best.x) { best = vec3f(aside, high, dot(q, g.sprays[k * 5 + 4].xyz)); }
+    }
+    return best;
+}
+
+// How thick the spray of a fall is at a place. It boils up from where the
+// water strikes, is thrown forwards, spreads, and is carried off by the wind.
+fn spray_at(p: vec3f, k: i32, up: vec3f) -> f32 {
+    let wide = g.sprays[k * 5].w;
+    let tall = g.sprays[k * 5 + 1].w;
+    let rough = max(dot(p - g.sprays[k * 5 + 1].xyz, up), 0.0);
+    let at = over_the_foot(p - g.breeze.xyz * (rough / tall) * 0.7, k, up);
+    let h = at.y / tall;
+    // (Behind the curtain there is little of it.)
+    let spread = wide * (0.40 + 0.75 * max(h, 0.0)) * select(1.0, 0.45, at.z < 0.0);
+    let aside = at.x / spread;
+    let shape = exp(-aside * aside) * exp(-max(h, 0.0) * 2.1) * smoothstep(-0.12, 0.02, h) * (1.0 - smoothstep(1.0, 1.5, h));
+    if (shape < 0.004) { return 0.0; }
+    // Billows: great ones that roll slowly, small ones that shoot up.
+    let rises = up * g.ticks.x;
+    let great = ground_blotches(p - rises * 2.0, 0.125);
+    let small = ground_blotches(p - rises * 4.0 + 31.0, 0.5);
+    let billow = smoothstep(0.30, 0.72, great * 0.62 + small * 0.38 + 0.20 * (1.0 - min(h * 2.0, 1.0)));
+    return g.sprays[k * 5 + 2].w * shape * (0.10 + 1.25 * billow);
+}
+
+// The spray of the falls near by along a line of sight: the light it adds,
+// and what it lets through.
+fn sprays_along(dir: vec3f, far: f32, turn: f32, sun: vec3f, sky: vec3f) -> vec4f {
+    var sum = vec3f(0.0);
+    var through = 1.0;
+    for (var k = 0; k < 4; k++) {
+        let thick = g.sprays[k * 5 + 2].w;
+        if (thick <= 0.0) { continue; }
+        let wide = g.sprays[k * 5].w;
+        let tall = g.sprays[k * 5 + 1].w;
+        let a = g.sprays[k * 5].xyz;
+        let b = g.sprays[k * 5 + 3].xyz;
+        let middle = (a + b + g.sprays[k * 5 + 1].xyz + g.sprays[k * 5 + 2].xyz) * 0.25;
+        let up = normalize(middle - g.center.xyz);
+        let round = length(a - b) * 0.55 + wide * 1.6 + tall * 0.6;
+        let near = dot(middle, dir);
+        let off = dot(middle, middle) - near * near;
+        if (off > round * round) { continue; }
+        let half = sqrt(round * round - off);
+        let first = max(near - half, 0.0);
+        let to = min(near + half, far);
+        if (to <= first) { continue; }
+        let step = (to - first) / f32(SPRAY_STEPS);
+        for (var i = 0; i < SPRAY_STEPS; i++) {
+            let p = dir * (first + (f32(i) + turn) * step);
+            let much = spray_at(p, k, up);
+            if (much <= 0.0) { continue; }
+            // It stands in its own shade.
+            let behind = spray_at(p + shades.lamp.xyz * wide * 0.30, k, up) * wide * 0.45;
+            let lit = 0.16 + 0.84 * exp(-behind);
+            let hides = 1.0 - exp(-much * step);
+            sum += through * hides * (sun * lit + sky);
+            through *= 1.0 - hides;
+        }
+    }
+    return vec4f(sum, through);
+}
+
 @fragment
 fn fs_mist(in: SkyOut) -> Mist {
     var out: Mist;
@@ -78,7 +155,7 @@ fn fs_mist(in: SkyOut) -> Mist {
     out.corners = vec4f(corner_at(px, size, far, turn));
     out.air = vec4f(0.0, 0.0, 0.0, 1.0);
     let much = shades.reach.z;
-    if (much <= 0.0 || g.misc.x > 6000.0) { return out; }
+    if ((much <= 0.0 && g.sprays[2].w <= 0.0) || g.misc.x > 12000.0) { return out; }
 
     let dir = normalize(in.dir);
     daylight = sun_share(vec3f(0.0));
@@ -92,6 +169,13 @@ fn fs_mist(in: SkyOut) -> Mist {
     let from_moon = light.moon * (onwards(c_moon, 0.62) * 0.9 + 0.05);
     let from_sky = told(light.base, 0.1, dir, up) * 0.42 + night_glow(0.0, up) * 0.55;
     let shafts = 1.0 + 1.6 * g.look[11].w;
+    // (Drops throw most light on forwards, and a cloud of them some all round.)
+    let one = light.sun * (0.24 + 1.3 * onwards(c_sun, 0.7)) + light.moon * 0.4;
+    let spray = sprays_along(dir, far, turn, one, light.base * 1.5);
+    if (much <= 0.0 || g.misc.x > 6000.0) {
+        out.air = spray;
+        return out;
+    }
     // Thickest where the sun is low, and at night; at noon it has burnt off.
     let thick = much * (0.0018 * hour.x + 0.0085 * hour.y + 0.0070 * hour.z) * g.look[0].w * 0.5;
     let dust = much * 0.00055 * g.look[0].w;
@@ -135,7 +219,8 @@ fn fs_mist(in: SkyOut) -> Mist {
         sum += through * (all * hides + lamp * lit * dust * step * exp(-above / 60.0 - t / 70.0) * g.look[11].w * 24.0);
         through *= 1.0 - hides * (mist / max(density, 1.0e-6));
     }
-    out.air = vec4f(min(sum + halos(dir, reach), vec3f(30.0)), through);
+    let mist_light = min(sum + halos(dir, reach), vec3f(30.0));
+    out.air = vec4f(spray.rgb + mist_light * mix(1.0, spray.a, 0.5), through * spray.a);
     return out;
 }
 

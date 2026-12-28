@@ -17,7 +17,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use tc_coords::WorldPos;
 use tc_render::{Gpu, PatchGround, PatchSlot, PlanetRenderer};
-use tc_worldgen::outcrops::{Afar, COARSE, Cutting, FINE, Outcrop, Raised};
+use tc_worldgen::outcrops::{Afar, COARSE, Cutting, FINE, Outcrop, Raised, Sort};
 use tc_worldgen::{PatchId, Planet};
 
 /// How far squares are shown in which way: up to how many metres, and in
@@ -29,6 +29,7 @@ const TALL: [(f64, f64); 4] = [
     (9000.0, 3.0),
     (30_000.0, 5.0),
 ];
+const SLOPE: [(f64, f64); 4] = [(150.0, COARSE), (700.0, 1.6), (2200.0, 3.0), (9000.0, 5.0)];
 /// The share by which a square may pass such a border before it is cut anew:
 /// or whoever walks to and fro on one would have it cut at every step.
 const LAG: f64 = 0.15;
@@ -42,8 +43,8 @@ const DOT: f64 = 0.0008;
 /// the camera is by then.
 const LOOKS: f64 = 0.4;
 
-/// A wide square of the great ones, or of the low ones.
-type Key = (PatchId, bool);
+/// A wide square, and what of it.
+type Key = (PatchId, Sort);
 
 enum Made {
     /// All that stands in a square, one by one.
@@ -82,13 +83,17 @@ pub struct Outcrops {
     shut: bool,
 }
 
-fn ways(tall: bool) -> &'static [(f64, f64); 4] {
-    if tall { &TALL } else { &LOW }
+fn ways(sort: Sort) -> &'static [(f64, f64); 4] {
+    match sort {
+        Sort::Low => &LOW,
+        Sort::Slope => &SLOPE,
+        Sort::Tall => &TALL,
+    }
 }
 
 /// In which way a square so many metres off is shown, if at all.
-fn way(tall: bool, far: f64, now: Option<usize>) -> Option<usize> {
-    let ways = ways(tall);
+fn way(sort: Sort, far: f64, now: Option<usize>) -> Option<usize> {
+    let ways = ways(sort);
     if let Some(now) = now {
         let from = if now == 0 { 0.0 } else { ways[now - 1].0 };
         if far > from * (1.0 - LAG) && far < ways[now].0 * (1.0 + LAG) {
@@ -120,24 +125,24 @@ impl Look {
     fn jobs(&self) -> Vec<Job> {
         let (planet, camera) = (&self.planet, self.camera);
         let mut jobs: Vec<(f64, Job)> = Vec::new();
-        for tall in [false, true] {
-            let reach = planet.wide_reach(tall);
-            for id in planet.wide_squares(camera.normalize(), ways(tall)[3].0 + reach, tall) {
-                let key = (id, tall);
+        for sort in Sort::ALL {
+            let reach = planet.wide_reach(sort);
+            for id in planet.wide_squares(camera.normalize(), ways(sort)[3].0 + reach, sort) {
+                let key = (id, sort);
                 let to = id.direction(1, 1, 2);
                 let ground = planet.height(to, 200.0).value.max(0.0);
                 let middle = to * (planet.radius + ground);
                 let far = (middle.distance(camera) - reach).max(0.0);
                 let now = self.known.get(&key).copied();
-                let Some(way) = way(tall, far, now).filter(|w| Some(*w) != now) else {
+                let Some(way) = way(sort, far, now).filter(|w| Some(*w) != now) else {
                     continue;
                 };
                 let job = if way == 0 {
                     Job::Near(key, middle)
                 } else {
                     let cutting = Cutting {
-                        cell: ways(tall)[way].1,
-                        least: ways(tall)[way - 1].0 * DOT,
+                        cell: ways(sort)[way].1,
+                        least: ways(sort)[way - 1].0 * DOT,
                         spacing: (far + 0.5 * reach) * self.grain,
                     };
                     Job::Afar(key, middle, way, cutting)
@@ -244,9 +249,9 @@ impl Outcrops {
                 }
             }
         }
-        for tall in [false, true] {
-            let most = ways(tall)[3].0 * (1.0 + LAG) + planet.wide_reach(tall);
-            let far = |k: &Key, s: &mut Square| k.1 == tall && s.middle.distance(camera) > most;
+        for sort in Sort::ALL {
+            let most = ways(sort)[3].0 * (1.0 + LAG) + planet.wide_reach(sort);
+            let far = |k: &Key, s: &mut Square| k.1 == sort && s.middle.distance(camera) > most;
             for (_, square) in self.squares.extract_if(far) {
                 square.clear(renderer);
             }
@@ -380,19 +385,19 @@ mod tests {
     /// and beyond the last border there is nothing.
     #[test]
     fn a_square_is_shown_by_how_far_it_is() {
-        for tall in [false, true] {
+        for sort in Sort::ALL {
             let mut last = Some(0);
             for far in 0..4000 {
                 let far = f64::from(far) * 10.0;
-                let own = way(tall, far, None);
+                let own = way(sort, far, None);
                 assert!(own.is_none() || own >= last, "coarser and never finer");
                 last = own.or(last);
                 if let Some(own) = own {
-                    assert_eq!(way(tall, far * 0.95, Some(own)), Some(own));
-                    assert_eq!(way(tall, far * 1.05, Some(own)), Some(own));
+                    assert_eq!(way(sort, far * 0.95, Some(own)), Some(own));
+                    assert_eq!(way(sort, far * 1.05, Some(own)), Some(own));
                 }
             }
-            assert_eq!(way(tall, ways(tall)[3].0 * 1.2, Some(3)), None);
+            assert_eq!(way(sort, ways(sort)[3].0 * 1.2, Some(3)), None);
         }
     }
 }

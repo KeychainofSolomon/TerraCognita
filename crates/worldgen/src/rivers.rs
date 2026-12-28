@@ -203,6 +203,22 @@ fn braids(flow: f64, slope: f64, here: &Country) -> f64 {
     (parts.max(0.8 * here.laid) * (1.0 - hemmed)).clamp(0.0, 1.0)
 }
 
+/// How much a way falls in steps, from 0 to 1: where it is steep and its rock
+/// is hard.
+fn stepped(slope: f64, hard: f64) -> f64 {
+    ((slope - 0.03) / 0.04).clamp(0.0, 1.0) * ((hard - 0.3) / 0.2).clamp(0.0, 1.0)
+}
+
+/// Metres that a great fall has eaten back in its middle, where the most water
+/// goes, before its banks: so its edge is a horseshoe. Small ones run
+/// straight across. `share`: how far aside, from 0 in the middle to 1 at the
+/// bank; `half`: metres from the middle to a bank.
+fn eaten_back(flow: f64, half: f64, share: f64) -> f64 {
+    let great = ((flow - 120.0) / 900.0).clamp(0.0, 1.0);
+    let aside = (1.0 - share * share).max(0.0);
+    0.9 * great * half * aside * aside
+}
+
 /// Where a river comes down steeply over hard rock the beds hold it up, and
 /// it wears back what lies under them: so it falls from step to step, with
 /// quiet water between. From the level at which it would stand on an even
@@ -214,7 +230,7 @@ fn braids(flow: f64, slope: f64, here: &Country) -> f64 {
 /// `over` is the metres of its way in which it falls: few in the river, more
 /// away from it, where rubble and rain have laid the cliff back.
 fn stairs(level: f64, slope: f64, hard: f64, over: f64) -> (f64, f64, f64) {
-    let steep = ((slope - 0.03) / 0.04).clamp(0.0, 1.0) * ((hard - 0.3) / 0.2).clamp(0.0, 1.0);
+    let steep = stepped(slope, hard);
     if steep <= 0.0 {
         return (level, 1.0, 0.0);
     }
@@ -301,6 +317,7 @@ pub struct Rivers {
     creeks: creeks::Creeks,
     /// The steep stretches that have been asked for so far.
     steep: Handy<u32, [f64; 17]>,
+    held: Handy<u32, [f64; HELD + 1]>,
     /// For small cells that were looked at from near, the stretches that
     /// pass them.
     passing: Handy<u32, Vec<Curve>>,
@@ -358,6 +375,7 @@ impl Rivers {
             shores: HashMap::new(),
             creeks: Default::default(),
             steep: Handy::of(60_000),
+            held: Handy::of(60_000),
             passing: Handy::of(3_000),
         }
     }
@@ -867,6 +885,7 @@ impl Rivers {
             knot.flow,
             lands,
             None,
+            None,
         ))
     }
 
@@ -920,7 +939,76 @@ impl Rivers {
             return Some(curve);
         }
         curve.4 = Some(*self.steep.get_or(k, || self.let_down(planet, &curve)));
+        curve.5 = Some(*self.held.get_or(k, || self.held_up(planet, k, &curve)));
         Some(curve)
+    }
+
+    /// For even steps along a steep stretch, how high the water stands at the
+    /// highest place that it still has to pass. A step may reach deeper than
+    /// the river goes on below it: such a pit fills until it runs over.
+    fn held_up(&self, planet: &Planet, k: u32, curve: &Curve) -> [f64; HELD + 1] {
+        // What is further down than a few stretches lies lower in any case.
+        let mut below = f64::MIN;
+        let mut on = self.knots[k as usize].down;
+        for _ in 0..3 {
+            let Some(mut next) = self.curve(on) else {
+                break;
+            };
+            if next.1[0] - next.1[2] >= 25.0 {
+                next.4 = Some(*self.steep.get_or(on, || self.let_down(planet, &next)));
+            }
+            for j in 0..=HELD / 2 {
+                let t = j as f64 / (HELD / 2) as f64;
+                below = below.max(self.stand(&next, t, 9.0, 0.0).level);
+            }
+            on = match self.knots[on as usize].down {
+                to if to == on => break,
+                to => to,
+            };
+        }
+        // (Where it joins a greater one, that one's level is the last word.)
+        below = below.min(curve.1[2]);
+        let mut of = [0.0; HELD + 1];
+        for j in (0..=HELD).rev() {
+            let own = self.stand(curve, j as f64 / HELD as f64, 9.0, 0.0).level;
+            below = below.max(own);
+            of[j] = below;
+        }
+        of
+    }
+
+    /// How a stretch's water stands at a place on its way. `over`: metres of
+    /// its way in which it takes a step (see [`stairs`]). `back`: metres by
+    /// which a fall has eaten its way upstream there, more than at the banks.
+    fn stand(&self, curve: &Curve, t: f64, over: f64, back: f64) -> Stand {
+        let (level, change) = curve.level(t);
+        let run = curve.along(t).length() * self.radius;
+        let even = -change / run.max(1.0);
+        let here = curve.3[0].mixed(curve.3[1], t);
+        let worn = if back > 0.0 {
+            back * even.clamp(0.0, 0.20) * stepped(even, here.hard)
+        } else {
+            0.0
+        };
+        let (level, mut times, mut pool) = stairs(level - worn, even, here.hard, over);
+        let held = curve.5.as_ref().map_or(f64::MIN, |of| {
+            // (Where its edge has gone back, by what lies below the old one.)
+            let on = t + back / run.max(1.0);
+            of[((on * HELD as f64).ceil().max(0.0) as usize).min(HELD)]
+        });
+        if held > level {
+            // Quiet, as on a step.
+            times = times.min(0.1);
+            pool = 0.0;
+        }
+        Stand {
+            level: level.max(held),
+            change: change * times,
+            even,
+            times,
+            pool,
+            here,
+        }
     }
 
     /// The water's level at seventeen places along a steep stretch.
@@ -1132,12 +1220,20 @@ impl Rivers {
             let run = curve.along(t);
             let long = run.length() * self.radius;
             let way = run / run.length().max(1.0e-12);
-            let (level, change) = curve.level(t);
-            let here = curve.3[0].mixed(curve.3[1], t);
-            let even = (-change / long.max(1.0)).max(0.0);
-            let even_level = level;
-            let (level, times, pool) = stairs(level, even, here.hard, 9.0 + 0.16 * far);
-            let change = change * times;
+            let half = 0.5 * Size::of(curve.2, 0.02, &curve.3[0], self.pull).wide;
+            let stand = |far: f64| {
+                let back = eaten_back(curve.2, half, far / half);
+                self.stand(curve, t, 9.0 + 0.16 * far, back)
+            };
+            let Stand {
+                level,
+                change,
+                even,
+                times,
+                pool,
+                here,
+            } = stand(far);
+            let even = even.max(0.0);
             // Between two falls it runs as on the way that is left there.
             let slope = (even * times.min(1.0)).max(FALLS);
             let falls = ((times - 1.5) / 3.0).clamp(0.0, 1.0) * f64::from(even > 0.03);
@@ -1161,7 +1257,7 @@ impl Rivers {
             let drawn = if times == 1.0 {
                 DVec3::ZERO
             } else {
-                let on = stairs(even_level, even, here.hard, 9.0 + 0.16 * (far + 0.5)).0;
+                let on = stand(far + 0.5).level;
                 off.slope * ((on - level) * 2.0)
             };
             // Fading out away from the water: a valley's side has its own ways.
@@ -1465,17 +1561,7 @@ impl Rivers {
                 continue;
             }
             let curve = self.close_curve(planet, k as u32).unwrap_or(curve);
-            let stands = |t: f64| {
-                let (level, change) = curve.level(t);
-                let run = curve.along(t).length() * self.radius;
-                stairs(
-                    level,
-                    -change / run.max(1.0),
-                    curve.3[0].mixed(curve.3[1], t).hard,
-                    9.0,
-                )
-                .0
-            };
+            let stands = |t: f64| self.stand(&curve, t, 9.0, 0.0).level;
             let step = 20.0 / long;
             let mut best = (0.0, 0.0);
             let mut t = 0.1;
@@ -1520,17 +1606,7 @@ impl Rivers {
             }
             const STEP: f64 = 12.0;
             let steps = (long / STEP).ceil().clamp(2.0, 3000.0) as usize;
-            let stands = |t: f64| {
-                let (level, change) = curve.level(t);
-                let run = curve.along(t).length() * self.radius;
-                stairs(
-                    level,
-                    -change / run.max(1.0),
-                    curve.3[0].mixed(curve.3[1], t).hard,
-                    9.0,
-                )
-                .0
-            };
+            let stands = |t: f64| self.stand(&curve, t, 9.0, 0.0).level;
             let mut before: Option<f64> = None;
             let mut tall = 0.0;
             for s in 0..=steps {
@@ -1732,9 +1808,36 @@ fn lower(a: Field, b: Field) -> Field {
 
 /// A bent stretch of river: its two ends and what it bends towards, the
 /// water's level at each, how much it carries, the country at its ends,
-/// and on a steep way the level at sixteen even steps, as the ground lets it.
+/// and on a steep way the level at sixteen even steps, as the ground lets it,
+/// and how high it is held by what lies below it.
 #[derive(Clone, Copy, Debug)]
-struct Curve([DVec3; 3], [f64; 3], f64, [Country; 2], Option<[f64; 17]>);
+struct Curve(
+    [DVec3; 3],
+    [f64; 3],
+    f64,
+    [Country; 2],
+    Option<[f64; 17]>,
+    Option<[f64; HELD + 1]>,
+);
+
+/// Even steps along a steep stretch at which it is known how high the water
+/// must stand to go on from there.
+const HELD: usize = 64;
+
+/// The water of a stretch at a place on its way, falls and all.
+#[derive(Clone, Copy, Debug)]
+struct Stand {
+    level: f64,
+    /// How its level changes with `t`.
+    change: f64,
+    /// Metres that its way falls in each metre, without the steps.
+    even: f64,
+    /// How many times faster than that it falls just there.
+    times: f64,
+    /// How much of a pool the water that came down has dug, from 0 to 1.
+    pool: f64,
+    here: Country,
+}
 
 impl Curve {
     fn at(&self, t: f64) -> DVec3 {
@@ -2020,6 +2123,45 @@ mod tests {
             (900.0, 1.0, 0.0),
             "soft rock wears even"
         );
+    }
+
+    /// Below a fall the water stands at least as high as wherever it has to
+    /// go to next: no river climbs out of a pit.
+    #[test]
+    fn water_never_climbs_below_a_fall() {
+        let planet = earth();
+        let rivers = planet.rivers().unwrap();
+        let falls = rivers.falls(planet, 60.0, |_| true);
+        let (mut most, mut seen) = (0.0f64, 0);
+        for k in falls.iter().step_by(11).flat_map(|(foot, ..)| {
+            let cell = cell_of(PatchId::containing(*foot, GRID));
+            let (from, many) = rivers.cells[&cell];
+            rivers.near[from as usize..(from + many) as usize].iter()
+        }) {
+            let Some(curve) = rivers.close_curve(planet, *k) else {
+                continue;
+            };
+            if curve.5.is_none() || rivers.knots[*k as usize].lake {
+                continue;
+            }
+            seen += 1;
+            let mut lowest = f64::MAX;
+            for s in 0..=600 {
+                let level = rivers.stand(&curve, f64::from(s) / 600.0, 9.0, 0.0).level;
+                most = most.max(level - lowest);
+                lowest = lowest.min(level);
+            }
+        }
+        println!("{seen} steep stretches; at most {most:.1} m up again");
+        assert!(seen > 50 && most < 4.0);
+    }
+
+    /// The edge of a great fall is a horseshoe; that of a small one is not.
+    #[test]
+    fn great_falls_eat_back_in_their_middle() {
+        assert_eq!(eaten_back(60.0, 10.0, 0.0), 0.0);
+        assert!(eaten_back(6000.0, 100.0, 0.0) > 60.0);
+        assert!(eaten_back(6000.0, 100.0, 1.0) < 1.0);
     }
 
     #[test]

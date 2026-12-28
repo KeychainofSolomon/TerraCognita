@@ -158,6 +158,7 @@ pub struct PlanetWorld {
     /// Pieces of cliff that time has worked on.
     cliffs: crate::cliffs::Cliffs,
     outcrops: crate::outcrops::Outcrops,
+    falls: crate::falls::Falls,
     airs: crate::airs::AirAround,
     /// What gives shade and glow round the camera.
     around: crate::warmth::Surroundings,
@@ -752,6 +753,7 @@ impl PlanetWorld {
             past_kept: std::cell::RefCell::new(None),
             cliffs: Default::default(),
             outcrops: Default::default(),
+            falls: Default::default(),
             airs: Default::default(),
             around: Default::default(),
             slots: HashMap::new(),
@@ -1099,6 +1101,7 @@ impl PlanetWorld {
         self.trunks.clear();
         self.cliffs.clear(&mut self.renderer);
         self.outcrops.clear(&mut self.renderer);
+        self.falls.clear(&mut self.renderer);
         self.renderer.forget_shade();
         self.plan = Plan::default();
         self.find_places();
@@ -1349,6 +1352,8 @@ impl PlanetWorld {
         let high = camera.0.length() - self.planet.radius - self.planet.height(up, 30.0).value;
         let high = if self.no_sky() { f64::MAX } else { high };
         let open = !self.no_sky();
+        self.falls
+            .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
         self.outcrops.update(
             gpu,
             &mut self.renderer,
@@ -1541,7 +1546,9 @@ impl PlanetWorld {
                 - self.planet.height(camera.0.normalize(), 30.0).value;
             let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0)
                 && (self.no_sky()
-                    || self.outcrops.settled(camera.0) && self.airs.settled(camera.0, high));
+                    || self.outcrops.settled(camera.0)
+                        && self.falls.settled(camera.0)
+                        && self.airs.settled(camera.0, high));
             let waited = began.elapsed().as_secs();
             if waited > 60 * told {
                 told += 1;

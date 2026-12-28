@@ -973,12 +973,27 @@ impl Planet {
             let metres = spacing * self.radius;
             let _t = crate::stopwatch::watch(crate::stopwatch::Part::Rock);
             let rock = self.rock_lies(direction, &plates, metres);
+            let broad_lie = lie.slope;
             let layered = broken * (rock.crystalline * -1.0 + 1.0) * (rock.basalt * -1.0 + 1.0);
+            // The upright cracks first: blocks of the wall that have fallen
+            // back, and gullies between them. The beds then go round them.
+            let steep = lie.slope.length() / self.radius;
+            if steep > 0.36 && metres < 30.0 {
+                let here = self.erosion_here(direction, lie.value);
+                let seasons = crate::frost::seasons(direction);
+                let frost = crate::frost::splits(here.warmth, seasons, here.rain);
+                let opens = crate::erosion::opens(here.rain, frost, here.hard);
+                let fronts = crate::rock::CLIFF * (0.55 + 0.45 * here.hard);
+                let cut = self.cracked(direction, metres, steep, opens, fronts) * broken;
+                crate::erosion::note(crate::erosion::Agent::Layers, cut.value);
+                lie = lie + cut;
+                height = height + cut;
+            }
             if layered.value > 0.0 {
                 let bed = lie + rock.fold + -self.sea;
                 // How fast the ground crosses the beds, in metres a metre.
                 // (Without the beds' crumples, at whose clefts it would jump.)
-                let climbs = ((lie.slope + rock.smooth.slope).length() / self.radius).max(1.0e-6);
+                let climbs = ((broad_lie + rock.smooth.slope).length() / self.radius).max(1.0e-6);
                 // A line of cliff that stands forward by so much is met so
                 // much sooner on the way up. (On steep ground less, or the
                 // clefts would cut it into lumps.)

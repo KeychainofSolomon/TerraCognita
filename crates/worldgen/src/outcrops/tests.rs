@@ -244,3 +244,49 @@ fn a_stack_stands_out_of_the_sea() {
     println!("{top:.1} m over the sea");
     assert!(top > 6.0);
 }
+
+/// On steep hillsides rock stands out in shoulders; none on gentle ones; and
+/// what reaches out over the hill is no longer than its rock bears.
+#[test]
+fn shoulders_stand_out_of_steep_hillsides() {
+    let planet = planet();
+    let (mut steep, mut found, mut tongues, mut asked) = (0, 0, 0, 0.0);
+    let mut high: Vec<f64> = Vec::new();
+    for k in 0..6000u32 {
+        let y = 0.85 - 1.7 * f64::from(k) / 6000.0;
+        let a = 2.399_963 * f64::from(k);
+        let r = (1.0 - y * y).sqrt();
+        let d = DVec3::new(r * a.sin(), y, r * a.cos());
+        let here = planet.height(d, 200.0);
+        if here.value < 20.0 || here.slope.length() / planet.radius < 0.45 {
+            continue;
+        }
+        let began = std::time::Instant::now();
+        let all = planet.shoulders_in(PatchId::containing(d, planet.tall_level()));
+        asked += began.elapsed().as_secs_f64();
+        steep += 1;
+        for o in all.iter().filter(|o| o.tall == Some(Tall::Shoulder)) {
+            found += 1;
+            high.push(o.high());
+            tongues += o
+                .fallen
+                .iter()
+                .filter(|f| f.half.x.max(f.half.y) > 3.0)
+                .count();
+            if found % 40 == 1 {
+                let began = std::time::Instant::now();
+                let made = planet.raise(o, COARSE, DVec3::ZERO);
+                println!("{}: {:.2} s", o.told(), began.elapsed().as_secs_f64());
+                assert!(made.triangles.len() > 100);
+            }
+        }
+    }
+    high.sort_by(f64::total_cmp);
+    println!(
+        "{steep} steep squares, {:.1} ms each to lay out: {found} shoulders, {tongues} tongues; half are over {:.0} m, one in ten over {:.0}",
+        1000.0 * asked / f64::from(steep),
+        high[high.len() / 2],
+        high[high.len() * 9 / 10]
+    );
+    assert!(found > steep / 2 && high.iter().all(|h| *h < 34.0));
+}

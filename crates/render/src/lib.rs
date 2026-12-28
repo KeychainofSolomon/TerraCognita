@@ -3,6 +3,7 @@
 mod airs;
 mod beasts;
 mod develop;
+mod falls;
 mod figures;
 mod gate;
 mod gpu;
@@ -21,6 +22,7 @@ mod weather;
 
 pub use develop::Exposure;
 pub use egui_wgpu::ScreenDescriptor;
+pub use falls::{Fall, FallCorner, Spray};
 pub use figures::{Figure, FigureCorner};
 pub use gate::MouthView;
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};

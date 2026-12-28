@@ -80,6 +80,9 @@ struct Make {
     cap: bool,
     /// Metres that it may stand over the ground.
     limit: f64,
+    /// Whether its top lies level, though it stands on a slope: it goes into
+    /// the hill behind it, and stands out from it before.
+    level: bool,
     pull: Pull,
     /// Metres above the average sea at which waves have, if they come here.
     sea: Option<f64>,
@@ -290,6 +293,7 @@ impl Make {
             turned: 0.0,
             cap: false,
             limit: HIGHEST,
+            level: false,
             pull,
             sea,
             seed,
@@ -366,7 +370,11 @@ impl Mass {
         if gone {
             return (edge.abs().max(0.12).max(out), edge.abs());
         }
-        let base = self.over(mid);
+        let base = if make.level {
+            self.ground
+        } else {
+            self.over(mid)
+        };
         let falls = 0.28 * far * far + make.broken * own(2) * (0.35 + 0.65 * far.min(1.0));
         let top = (self.high * (1.0 - falls)).max(0.35);
         // What is too slender for its height has long since come down.
@@ -381,8 +389,9 @@ impl Mass {
         let ins = make.gap + 0.10 * own(3);
         // Sand flies low, and waves work along their line.
         let near = |off: f64, wide: f64| libm::exp(-(off / wide) * (off / wide));
-        let eaten =
-            make.foot * near(z.max(0.0), 0.7) + make.sea.map_or(0.0, |s| 0.7 * near(at.z - s, 0.9));
+        let stands = if make.level { at.z - self.over(p) } else { z };
+        let eaten = make.foot * near(stands.max(0.0), 0.7)
+            + make.sea.map_or(0.0, |s| 0.7 * near(at.z - s, 0.9));
         // (From its sides: no bed is eaten thinner.)
         let ins = ins + eaten;
         let mut free = if columns {
@@ -398,7 +407,11 @@ impl Mass {
                 over.min(most).min(self.high.max(under + 0.4))
             };
             let (k, low, high) = bed(z.min(top - 1.0e-3));
-            let low = if low <= 0.3 { -9.0 } else { low };
+            let low = match low {
+                low if low > 0.3 => low,
+                _ if make.level => -60.0,
+                _ => -9.0,
+            };
             let high = high.min(top);
             let back = make.ledge * unit(mix(self.seed ^ 0x44 ^ k as u64))
                 + 0.10 * unit(mix(self.seed ^ k as u64 ^ mix(name[0] as u64 ^ 0x99)));
@@ -469,7 +482,42 @@ impl Fallen {
     }
 }
 
+/// The box round so many masses and stones, in metres from their middle.
+fn boxed_in(masses: &[Mass], fallen: &[Fallen]) -> (DVec3, DVec3) {
+    let (mut low, mut high) = (DVec3::MAX, DVec3::MIN);
+    let mut take = |p: DVec3| {
+        low = low.min(p);
+        high = high.max(p);
+    };
+    for m in masses {
+        for k in 0..4 {
+            let p = [
+                (f64::from(k % 2) * 2.0 - 1.0) * m.half[0],
+                (f64::from(k / 2) * 2.0 - 1.0) * m.half[1],
+            ];
+            let ground = m.over(p);
+            take(DVec3::new(m.at[0] + p[0], m.at[1] + p[1], ground));
+            take(DVec3::new(m.at[0], m.at[1], ground + m.high));
+        }
+    }
+    for f in fallen {
+        f.skin().for_each(&mut take);
+    }
+    (low, high)
+}
+
 impl Outcrop {
+    /// Metres from a place to its rock, below nought within it; or as good as
+    /// endless well off it.
+    pub(crate) fn off(&self, pos: DVec3) -> f64 {
+        let at = self.local(pos);
+        let near = (at - self.low).min(self.high - at).min_element();
+        if near < -2.0 {
+            return f64::MAX;
+        }
+        self.free(at).0
+    }
+
     fn free(&self, at: DVec3) -> (f64, f64) {
         let mut best = (f64::MAX, f64::MAX);
         for mass in &self.masses {
@@ -760,6 +808,10 @@ impl Planet {
         let (great, under_wall, tall) = match wanted {
             Wanted::Crags(great) => (great, false, None),
             Wanted::Rubble => (0.0, true, None),
+            // (What comes off a hillside comes off as large as a house.)
+            Wanted::Tall(Tall::Shoulder) => {
+                (4.0 + 8.0 * unit(mix(seed ^ 3)), false, Some(Tall::Shoulder))
+            }
             Wanted::Tall(tall) => (4.0, false, Some(tall)),
         };
         let lot = lots(seed);
@@ -820,6 +872,9 @@ impl Planet {
             1 + (lot(1) * (1.2 + 3.2 * (here.many / 1.5).min(1.0))) as usize
         };
         let steep = ease(0.15, 0.6, here.rise);
+        let down =
+            [ways[0], ways[1]].map(|w| here.down[0] * east.dot(w) + here.down[1] * north.dot(w));
+        let downhill = usize::from(down[1].abs() > down[0].abs());
         for i in 0..many {
             let k = 40 * (i as u64 + 1);
             let high = great * (1.0 - 0.13 * i as f64) * (0.78 + 0.22 * lot(k));
@@ -836,8 +891,17 @@ impl Planet {
                 [short, long]
             };
             let high = if let Some(tall) = tall {
-                let size = tall.size(i, here.height.min(0.0), |n| lot(k + 20 + n));
+                let ground = if tall == Tall::Shoulder {
+                    here.rise
+                } else {
+                    here.height.min(0.0)
+                };
+                let size = tall.size(i, ground, |n| lot(k + 20 + n));
                 half = size.0;
+                if tall == Tall::Shoulder && downhill == 0 {
+                    // (The second of its breadths goes down the hill.)
+                    half.swap(0, 1);
+                }
                 size.1
             } else {
                 high
@@ -865,7 +929,11 @@ impl Planet {
             // It must hold at its corners as in its middle.
             let corners = [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]]
                 .map(|w: [f64; 2]| [0, 1].map(|d| at[d] + 0.9 * w[d] * half[d]));
-            let steepest = if tall.is_some() { 1.4 } else { 0.8 };
+            let steepest = match tall {
+                Some(Tall::Shoulder) => 2.6,
+                Some(_) => 1.4,
+                None => 0.8,
+            };
             let ground = holds(at, steepest);
             let (true, Some((ground, climbs))) = (
                 room && corners.iter().all(|c| holds(*c, steepest + 0.3).is_some()),
@@ -965,6 +1033,23 @@ impl Planet {
             let stone = big;
             fallen.push(stone);
         }
+        // The uppermost bed of a shoulder may reach out over the hill, where
+        // what lay under it has come away.
+        if tall == Some(Tall::Shoulder) {
+            for (i, mass) in masses.iter().enumerate() {
+                let k = 2600 + 20 * i as u64;
+                if lot(k) < 0.45 {
+                    continue;
+                }
+                fallen.extend(tall::tongue(
+                    mass,
+                    &make,
+                    downhill,
+                    down[downhill],
+                    mix(seed ^ k),
+                ));
+            }
+        }
         // On the top of a pile the uppermost block may have worn loose from
         // those under it.
         for (i, mass) in masses.iter().enumerate() {
@@ -1016,8 +1101,6 @@ impl Planet {
         } else {
             masses.len() as f64 * (0.6 + 2.2 * lot(2)) * (1.0 + here.frost)
         } as u64;
-        let down =
-            [ways[0], ways[1]].map(|w| here.down[0] * east.dot(w) + here.down[1] * north.dot(w));
         for i in 0..many {
             let k = 3000 + 20 * i;
             let high = of_size(lot(k), LEAST, largest.max(LEAST + 0.1));
@@ -1064,26 +1147,7 @@ impl Planet {
         if masses.is_empty() && fallen.is_empty() {
             return None;
         }
-        // ---- The box round it.
-        let (mut low, mut high) = (DVec3::MAX, DVec3::MIN);
-        let mut take = |p: DVec3| {
-            low = low.min(p);
-            high = high.max(p);
-        };
-        for m in &masses {
-            for k in 0..4 {
-                let p = [
-                    (f64::from(k % 2) * 2.0 - 1.0) * m.half[0],
-                    (f64::from(k / 2) * 2.0 - 1.0) * m.half[1],
-                ];
-                let ground = m.over(p);
-                take(DVec3::new(m.at[0] + p[0], m.at[1] + p[1], ground));
-                take(DVec3::new(m.at[0], m.at[1], ground + m.high));
-            }
-        }
-        for f in &fallen {
-            f.skin().for_each(&mut take);
-        }
+        let (low, high) = boxed_in(&masses, &fallen);
         let rim = DVec3::new(1.2, 1.2, 0.0);
         Some(Outcrop {
             id,
@@ -1465,9 +1529,10 @@ fn leant(mass: &Mass, masses: &[Mass], make: &Make, seed: u64) -> Option<Fallen>
 }
 
 mod afar;
+mod by_falls;
 mod tall;
 #[cfg(test)]
 mod tests;
 
-pub use afar::{Afar, Cutting};
+pub use afar::{Afar, Cutting, Sort};
 pub use tall::Tall;

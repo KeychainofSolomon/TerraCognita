@@ -169,6 +169,7 @@ impl Rivers {
                     carries(own.above),
                     [land; 2],
                     None,
+                    None,
                 )
             })
             .collect()

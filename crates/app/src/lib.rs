@@ -13,6 +13,7 @@ pub mod congruence_monitor;
 pub mod downward;
 pub mod ease;
 pub mod erosion_monitor;
+pub mod falls;
 pub mod fungus_lab;
 pub mod gates;
 pub mod headless;

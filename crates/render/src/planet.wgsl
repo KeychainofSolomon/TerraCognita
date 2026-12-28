@@ -45,6 +45,7 @@ struct Globals {
     airs: array<vec4f, 4>, // the box of moving air: its three ways, each with its length in metres; its corner from the eye, and 1 if there is one
     plumb: vec4f,     // turns a direction so that y is up in this country (see `Upright` in planet.rs)
     plumb_at: vec4f,  // the camera's position so turned, repeating every 1024 m
+    sprays: array<vec4f, 20>, // of each of four falls: four places along the line where it strikes, from the camera, with, one to each, metres that its spray reaches aside, metres up, how thick it is, how long it has been going on; then which way it is thrown
 };
 
 // One moon. See heavens.rs, and moons.wgsl for how it is drawn.
@@ -1278,11 +1279,17 @@ fn river_ice(warm: f32, up: vec3f, height: f32, fast: f32) -> f32 {
     return still * (1.0 - smoothstep(0.7 * holds, 1.4 * holds, fast));
 }
 
+// Metres up to which falling water is drawn as sheets of its own (the
+// program's `falls.rs`).
+const SHEETS_END: f32 = 1500.0;
+
 fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight) -> vec3f {
     var in = given;
     let depth = in.river.x;
     let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
-    let dab = dab_at(in.still, up, grain(distance, dot(up, to_eye)));
+    // (Falling water is painted on the wall that it falls over.)
+    let face = select(up, real, dot(real, up) < 0.8);
+    let dab = dab_at(in.still, face, grain(distance, dot(face, to_eye)));
     in.still = dab.at;
     let runs = in.river.yzw - up * dot(in.river.yzw, up);
     let fast = length(runs);
@@ -1327,7 +1334,15 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     if (steep > 0.0) {
         let high = dot(in.still, up);
         let thread = in.still - up * (high * 0.93 - 0.07 * 14.0 * g.ticks.x);
-        torn = 0.62 + 0.5 * ground_blotches(thread, 1.6) + 0.35 * (ground_blotches(thread, 0.5) - 0.5);
+        let ropes = ground_blotches(thread, 0.6) * 0.55 + ground_blotches(thread + 9.0, 2.2) * 0.45;
+        // Close by the water hangs before the rock, as a sheet of its own
+        // (falls.wgsl): here is the wet rock behind it, with threads that
+        // run down over it. From afar both are one.
+        let far = smoothstep(0.75 * SHEETS_END, SHEETS_END, distance);
+        let edge = mix(0.70, 0.36, far);
+        torn = (0.55 + 0.45 * floor(ropes * 5.0) / 4.0) * smoothstep(edge - 0.04, edge + 0.04, ropes);
+        let wet = lit * vec3f(0.036, 0.035, 0.032) * (0.6 + 0.9 * ground_blotches(in.still, 1.0));
+        color = mix(color, wet, steep * 0.9);
     }
     // Torn water throws light about in itself: it is pale in shade as well.
     let open_sky = lamps_at(up, 1.0);
@@ -1335,7 +1350,7 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     // The brush goes with the stream: long strokes that are carried along.
     let strokes = mix(water_strokes(a, runs, fast), water_strokes(b, runs, fast), share);
     color *= mix(vec3f(0.62, 0.80, 0.90), vec3f(1.42, 1.34, 1.12), strokes);
-    color = mix(color, FOAM * all_round, clamp(max(max(white * 0.7 * smoothstep(0.35, 0.75, strokes), rim * 0.6), steep * torn), 0.0, 1.0));
+    color = mix(color, FOAM * all_round, clamp(max(max(white * (0.06 + 0.32 * strokes), rim * 0.6), steep * torn), 0.0, 1.0));
     // Ice: from the banks and the still places outward, clear and dark while
     // it is thin, then white; with cracks, and snow blown over it in drifts.
     let grown = river_ice(in.climate.x, up, in.height + in.tide, fast);
@@ -1358,7 +1373,7 @@ fn water_strokes(at: vec3f, runs: vec3f, fast: f32) -> f32 {
     let way = runs / max(fast, 0.01);
     let along = dot(at, way) * smoothstep(0.02, 0.4, fast);
     let drawn = at - way * along * 0.82;
-    let tone = ground_blotches(drawn, 2.0) * 0.6 + ground_blotches(drawn + 13.0, 0.5) * 0.4;
+    let tone = ground_blotches(drawn, 3.2) * 0.62 + ground_blotches(drawn + 13.0, 1.1) * 0.38;
     return floor(smoothstep(0.22, 0.78, tone) * 5.999) / 5.0;
 }
 

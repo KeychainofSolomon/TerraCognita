@@ -434,7 +434,7 @@ impl PatchData {
                 });
             }
             // What belongs to fresh water: stones, reeds and lilies.
-            crate::fresh::fill(planet, id, spacing, center, &points, &mut plants);
+            crate::fresh::fill(planet, id, spacing, center, &mut points, &mut plants);
             crate::fresh::strew(planet, id, spacing, center, &points, &mut plants);
             crate::oases::plant(planet, id, spacing, center, &points, &mut plants);
             {

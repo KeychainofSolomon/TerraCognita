@@ -1043,6 +1043,40 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     0.45 * fall,
                 )
             }
+            // From the bank close to its foot, and the falls with the most
+            // water in the world, from afar and from close by.
+            "foot" | "great" | "great-foot" => {
+                let least = if of == "foot" {
+                    vec![60.0]
+                } else {
+                    vec![8000.0, 3000.0, 1200.0, 500.0]
+                };
+                let falls = least.into_iter().find_map(|flow| {
+                    let all = rivers.falls(&planet, flow, mild);
+                    println!("{} falls of more than {flow} m3/s", all.len());
+                    (all.len() > number).then_some(all)
+                });
+                let Some((foot, way, fall)) = falls.map(|f| f[number]) else {
+                    continue;
+                };
+                let side = foot.cross(way).normalize();
+                let wide = planet
+                    .ground_and_water(off(foot, way, 30.0), 4.0)
+                    .1
+                    .map_or(0.0, |w| w.wide);
+                println!("a fall of {fall:.0} m, {wide:.0} m wide");
+                if of == "great" {
+                    let from = off(foot, way, 1.2 * wide + 2.0 * fall);
+                    (off(from, side, 0.4 * wide), 30.0, foot, 0.4 * fall)
+                } else {
+                    let from = off(
+                        foot,
+                        way,
+                        25.0 + if of == "foot" { 1.3 } else { 0.8 } * fall,
+                    );
+                    (off(from, side, 0.3 * wide), 5.0, foot, 0.30 * fall)
+                }
+            }
             "lip" => {
                 // From the river above a fall, over its edge.
                 let falls = rivers.falls(&planet, 60.0, |d| {
@@ -1396,6 +1430,100 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 }
                 (from, 1.7, look, 1.2)
             }
+            // Walls with a ledge along them, with one that leads to their top,
+            // and with beds that reach out: from before them; `-on`: from the
+            // ledge itself.
+            "ledge" | "ledge-on" | "climb" | "climb-on" | "nose" => {
+                let mut left = number;
+                let found = (0..60_000u32).find_map(|k| {
+                    let y = 0.8 - 1.6 * f64::from(k) / 60_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    let here = planet.height(d, 200.0);
+                    if here.value < 5.0 || here.slope.length() / radius < 0.25 || !mild(d) {
+                        return None;
+                    }
+                    let wall = planet.cliffs_near(d, 300.0).into_iter().find(|w| {
+                        let (ledge, noses) = planet.ledges(w);
+                        w.high > 24.0
+                            && match of.trim_end_matches("-on") {
+                                "nose" => noses.iter().any(|n| n.juts > 4.0),
+                                "climb" => ledge.is_some_and(|l| l.climbs()),
+                                _ => ledge.is_some_and(|l| !l.climbs()),
+                            }
+                    })?;
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    Some(wall)
+                });
+                let Some(wall) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("{:.0} m high, {:?}", wall.high, planet.ledges(&wall));
+                let middle = wall.middle().normalize();
+                if of.ends_with("-on") {
+                    let way = planet.along_ledge(&wall, 40);
+                    let (from, to) = (way[way.len() / 3], way[way.len() / 3 + 9]);
+                    let over =
+                        |p: DVec3| p.length() - radius - planet.height(p.normalize(), 1.0).value;
+                    (
+                        from.normalize(),
+                        over(from) + 1.7,
+                        to.normalize(),
+                        over(to) + 1.2,
+                    )
+                } else {
+                    let far = 0.55 * wall.reach() + 1.2 * wall.high;
+                    let from = off(middle, wall.ways[1], far);
+                    let from = off(from, wall.ways[0], 0.25 * wall.reach());
+                    (from, 3.0, middle, 0.35 * wall.high)
+                }
+            }
+            // A steep hillside with what stands out of it.
+            "hill" => {
+                let mut left = number;
+                let found = (0..60_000u32).find_map(|k| {
+                    let y = 0.8 - 1.6 * f64::from(k) / 60_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    let here = planet.height(d, 200.0);
+                    if here.value < 5.0 || here.slope.length() / radius < 0.4 || !mild(d) {
+                        return None;
+                    }
+                    let own = planet.tall_near(d, 300.0);
+                    let many = |o: &&std::sync::Arc<tc_worldgen::outcrops::Outcrop>| {
+                        format!("{:?}", o.tall) == "Some(Shoulder)"
+                    };
+                    if own.iter().filter(many).count() < 4 {
+                        return None;
+                    }
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    own.iter()
+                        .filter(many)
+                        .for_each(|o| println!("{}", o.told()));
+                    own.iter()
+                        .filter(many)
+                        .max_by(|a, b| a.reach().total_cmp(&b.reach()))
+                        .cloned()
+                });
+                let Some(own) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                let at = own.middle().normalize();
+                let down = -planet.height(at, 30.0).slope.normalize_or_zero();
+                let from = off(at, down, own.reach() + 45.0);
+                let from = off(from, at.cross(down), 30.0);
+                (from, 12.0, at, 0.5 * own.high())
+            }
             // `tall-tor`, `tall-spires`, `tall-pillars`, `tall-lone`,
             // `tall-stack`, `tall-perched`: the great ones.
             tall if tall.starts_with("tall-") => {
@@ -1723,6 +1851,30 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 break;
             }
         }
+        // (A wall is looked at with the sun on it.)
+        if matches!(
+            of,
+            "ledge" | "ledge-on" | "climb" | "climb-on" | "nose" | "hill"
+        ) {
+            let out = (from - to).reject_from(from).normalize_or_zero();
+            let out = if of.ends_with("-on") {
+                -planet.height(from, 30.0).slope.normalize_or_zero()
+            } else {
+                out
+            };
+            let start = world.clock();
+            let lit = |k: &u32| {
+                let sun = world.heavens.at(start + f64::from(*k) * 900.0).sun;
+                let up = sun.dot(from);
+                if (0.3..0.75).contains(&up) {
+                    sun.dot(out)
+                } else {
+                    -9.0
+                }
+            };
+            let best = (0..96u32).max_by(|a, b| lit(a).total_cmp(&lit(b)));
+            clock = start + f64::from(best.unwrap_or(0)) * 900.0;
+        }
         world.set_clock(clock);
         let frame = tc_coords::LocalFrame::on_sphere(from, radius);
         let eye = world.true_height(from) + high;
@@ -1743,6 +1895,14 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         save(&format!("{out}/{of}-{number}.png"), size, &pixels);
         println!("  {of} in {:.0} s", began.elapsed().as_secs_f64());
         println!("  {}", world.warmth_note(eye.pos));
+        // (`TC_FRAMES=24`: so many more, each a twelfth of a second on, to
+        // see how what moves does move.)
+        let frames = std::env::var("TC_FRAMES").ok().and_then(|n| n.parse().ok());
+        for k in 1..=frames.unwrap_or(0u32) {
+            world.time = 100.0 + k as f32 / 12.0;
+            let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
+            save(&format!("{out}/{of}-{number}-{k:03}.png"), size, &pixels);
+        }
         if std::env::var("TC_TIMES").is_ok() {
             times(&gpu, &mut world, &eye);
         }

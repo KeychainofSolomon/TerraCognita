@@ -5,10 +5,32 @@
 use super::*;
 use crate::rock::Kind;
 
-/// How many levels wider such a square is than those that outcrops are
-/// planned in: some 770 m for the low ones, some 3.4 km for the great ones.
-const WIDER: u8 = 4;
-const WIDER_TALL: u8 = 3;
+/// What is kept together, since it is seen from about as far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Sort {
+    /// Crags and what fell from a wall.
+    Low,
+    /// Shoulders of steep hillsides, and the blocks about waterfalls.
+    Slope,
+    /// The great ones that stand by themselves.
+    Tall,
+}
+
+impl Sort {
+    pub const ALL: [Self; 3] = [Self::Low, Self::Slope, Self::Tall];
+
+    /// How many levels wider a wide square is than those that outcrops are
+    /// planned in: some 770 m for the low ones, 840 m for the slopes', where
+    /// there are many, some 3.4 km for the great ones.
+    const fn wider(self) -> u8 {
+        match self {
+            Self::Low => 4,
+            Self::Slope => 1,
+            Self::Tall => 3,
+        }
+    }
+}
+
 /// Points that one body may have: its triangles count in 16 bits.
 const MOST: usize = 60_000;
 
@@ -32,38 +54,36 @@ pub struct Cutting {
 }
 
 impl Planet {
-    fn wide_level(&self, tall: bool) -> u8 {
-        if tall {
-            self.tall_level().saturating_sub(WIDER_TALL).max(1)
-        } else {
-            self.rock_level().saturating_sub(WIDER).max(1)
+    fn sort_level(&self, sort: Sort) -> u8 {
+        match sort {
+            Sort::Low => self.rock_level(),
+            Sort::Slope | Sort::Tall => self.tall_level(),
         }
+    }
+
+    fn wide_level(&self, sort: Sort) -> u8 {
+        self.sort_level(sort).saturating_sub(sort.wider()).max(1)
     }
 
     /// Metres from the middle of a wide square to its corners.
-    pub fn wide_reach(&self, tall: bool) -> f64 {
-        std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << self.wide_level(tall).min(31))
+    pub fn wide_reach(&self, sort: Sort) -> f64 {
+        std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << self.wide_level(sort).min(31))
             * std::f64::consts::FRAC_1_SQRT_2
     }
 
-    /// The wide squares within so many metres of a place, for the great ones
-    /// or the low ones.
-    pub fn wide_squares(&self, direction: DVec3, reach: f64, tall: bool) -> Vec<PatchId> {
+    /// The wide squares within so many metres of a place, for one sort.
+    pub fn wide_squares(&self, direction: DVec3, reach: f64, sort: Sort) -> Vec<PatchId> {
         if !self.has_plates() {
             return Vec::new();
         }
-        let level = self.wide_level(tall);
-        let side = self.wide_reach(tall) * std::f64::consts::SQRT_2;
+        let level = self.wide_level(sort);
+        let side = self.wide_reach(sort) * std::f64::consts::SQRT_2;
         self.squares_near(direction, reach, level, side)
     }
 
     /// All that is planned in a wide square.
-    pub fn outcrops_of(&self, wide: PatchId, tall: bool) -> Vec<Arc<Outcrop>> {
-        let level = if tall {
-            self.tall_level()
-        } else {
-            self.rock_level()
-        };
+    pub fn outcrops_of(&self, wide: PatchId, sort: Sort) -> Vec<Arc<Outcrop>> {
+        let level = self.sort_level(sort);
         let n = 1u32 << (level - wide.level);
         (0..n * n)
             .flat_map(|k| {
@@ -73,19 +93,19 @@ impl Planet {
                     y: wide.y * n + k / n,
                     ..wide
                 };
-                if tall {
-                    self.tall_in(id).to_vec()
-                } else {
-                    self.outcrops_in(id).to_vec()
+                match sort {
+                    Sort::Low => self.outcrops_in(id).to_vec(),
+                    Sort::Slope => self.shoulders_in(id).to_vec(),
+                    Sort::Tall => self.lone_in(id).to_vec(),
                 }
             })
             .collect()
     }
 
     /// Cuts all that stands in a wide square and joins it.
-    pub fn afar(&self, wide: PatchId, tall: bool, cutting: Cutting) -> Vec<Afar> {
+    pub fn afar(&self, wide: PatchId, sort: Sort, cutting: Cutting) -> Vec<Afar> {
         let mut out: Vec<Afar> = Vec::new();
-        for plan in self.outcrops_of(wide, tall) {
+        for plan in self.outcrops_of(wide, sort) {
             let high = if plan.masses.is_empty() {
                 1.7 * plan.fallen.iter().map(|f| f.half.z).fold(0.0, f64::max)
             } else {

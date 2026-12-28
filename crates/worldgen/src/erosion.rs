@@ -177,6 +177,13 @@ pub fn seeps(rain: f64) -> f64 {
     0.35 * (0.4 + rain)
 }
 
+/// How far the cracks in a wall of rock have opened, from 0 to 1: by the
+/// water that runs down them, by frost that splits them (`frost::splits`),
+/// and the sooner the softer the rock.
+pub fn opens(rain: f64, frost: f64, hard: f64) -> f64 {
+    ((0.12 + 0.55 * rain.min(1.0) + 0.55 * frost) * (1.45 - 0.9 * hard)).clamp(0.0, 1.0)
+}
+
 /// How steep a valley's sides stand in rock so hard, as rise over run: clay
 /// slumps back to some ten degrees, the hardest stands at forty.
 pub fn side_of(hard: f64) -> f64 {

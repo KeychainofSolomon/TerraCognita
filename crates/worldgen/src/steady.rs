@@ -134,6 +134,25 @@ pub fn lip(l: &Lip, pull: Pull) -> f64 {
     over(tears(l.hard, l.wet), own + load + gust)
 }
 
+/// Metres that a bed so thick and so hard can reach out over nothing for
+/// ages: wet, in a storm, with someone at its end, and half as much again to
+/// spare. Under a weaker pull it reaches further.
+pub fn reaches(thick: f64, hard: f64, pull: Pull) -> f64 {
+    let holds = |juts: f64| {
+        let l = Lip {
+            juts,
+            thick,
+            hard,
+            wet: 1.0,
+            bears: 200.0,
+            wind: 30.0,
+        };
+        lip(&l, pull) > 1.5
+    };
+    let steps = (1..400).take_while(|k| holds(0.1 * f64::from(*k)));
+    0.1 * steps.last().map_or(0.0, f64::from)
+}
+
 /// How many times over a stone that only stands on its foot, `high` metres
 /// and `deep` metres through, holds against being tipped: by the wind on
 /// its face, and by the ground shaken sideways with so many m/s². Its own

@@ -30,6 +30,9 @@ pub enum Tall {
     Stack,
     /// A boulder on three stones.
     Perched,
+    /// Rock that stands out of a hillside: a bench along it, or a prow down
+    /// it, level on top.
+    Shoulder,
 }
 
 impl Tall {
@@ -92,6 +95,16 @@ impl Tall {
                 make.sea = Some(0.6);
             }
             Self::Perched => {}
+            Self::Shoulder => {
+                make.level = true;
+                if !basalt {
+                    make.apart = span(1, 3.6, 7.5);
+                    make.bed = span(2, 1.4, 3.4);
+                }
+                make.ledge = make.ledge.max(span(3, 0.2, 0.9));
+                make.taper = span(4, 0.03, 0.12);
+                make.broken = 0.25;
+            }
         }
     }
 
@@ -104,6 +117,7 @@ impl Tall {
             Self::Stack => 1 + (2.2 * lot) as usize,
             Self::Lone => 1,
             Self::Perched => 0,
+            Self::Shoulder => 1 + (3.4 * lot * lot) as usize,
         }
     }
 
@@ -137,6 +151,20 @@ impl Tall {
                 span(0, 9.0, 24.0) * less - ground,
             ),
             Self::Perched => ([1.0; 2], 0.0),
+            Self::Shoulder => {
+                // Many small ones, and now and then one like a castle.
+                let great = libm::pow(lot(1), 1.5);
+                let far = (3.0 + 15.0 * great) * less;
+                let half = if lot(2) < 0.6 {
+                    [far * span(3, 1.0, 2.2), far * span(4, 0.5, 0.8)]
+                } else {
+                    [far * span(3, 0.4, 0.7), far * span(4, 1.0, 1.4)]
+                };
+                let half = half.map(|h| h.min(24.0));
+                // Behind it meets the hill, or stands over it by a little.
+                let high = ground.min(1.6) * half[1] * span(5, 0.45, 1.0) + span(0, 0.6, 2.6);
+                (half, high.clamp(2.0, 22.0))
+            }
         }
     }
 
@@ -144,6 +172,38 @@ impl Tall {
     pub(super) fn least(self) -> f64 {
         if self == Self::Stack { -9.0 } else { 1.2 }
     }
+}
+
+/// A bed that reaches out over the hill from a shoulder's top: as far as it
+/// bears itself and whoever stands on it, by its thickness, how hard it is
+/// and the pull (`steady::reaches`), and seldom as far as it could.
+pub(super) fn tongue(mass: &Mass, make: &Make, way: usize, down: f64, seed: u64) -> Option<Fallen> {
+    let lot = lots(seed);
+    let thick = (0.8 + 3.2 * lot(1)).min(0.6 * mass.high);
+    let most = crate::steady::reaches(thick, hardness(make.kind), make.pull);
+    let juts = most * (0.45 + 0.55 * lot(2));
+    if juts < 1.0 {
+        return None;
+    }
+    // As much of it again lies in the rock behind.
+    let long = juts + (0.9 * mass.half[way]).min(1.2 * juts + 1.0);
+    let wide = (mass.half[1 - way] * (0.25 + 0.6 * lot(3))).clamp(1.0, 7.0);
+    let side = down.signum();
+    let mut mid = [0.0; 2];
+    mid[way] = mass.at[way] + side * (mass.half[way] + juts - 0.5 * long);
+    mid[1 - way] =
+        mass.at[1 - way] + (2.0 * lot(4) - 1.0) * (mass.half[1 - way] - wide).max(0.0) * 0.8;
+    let mut half = DVec3::new(wide, wide, 0.5 * thick);
+    half[way] = 0.5 * long;
+    let top = mass.ground + 0.93 * mass.high;
+    Some(Fallen {
+        mid: DVec3::new(mid[0], mid[1], top - 0.5 * thick),
+        ways: DMat3::from_rotation_z(0.12 * (lot(5) - 0.5)),
+        half,
+        round: 0.18 * thick,
+        chips: 3,
+        seed: mix(seed ^ 9),
+    })
 }
 
 /// How steadily something lies: how far the ground may be shaken sideways
@@ -251,9 +311,10 @@ impl Planet {
         let level = self.tall_level();
         let mut all = Vec::new();
         for id in self.squares_near(direction, reach + 60.0, level, SQUARE) {
-            let own = self.tall_in(id);
+            let (lone, shoulders) = (self.lone_in(id), self.shoulders_in(id));
             all.extend(
-                own.iter()
+                lone.iter()
+                    .chain(shoulders.iter())
                     .filter(|o| {
                         o.middle().normalize().distance(direction) * self.radius < reach + o.reach()
                     })
@@ -264,12 +325,77 @@ impl Planet {
     }
 
     /// The one that a square of 420 m holds, if it does.
-    pub(super) fn tall_in(&self, id: PatchId) -> Arc<Standing> {
+    pub(super) fn lone_in(&self, id: PatchId) -> Arc<Standing> {
         // (Kept beside the others, whose squares have the same numbers.)
         let key = (id.face as u8 | 0x80, id.x, id.y);
         self.outcrops.get_or(key, || {
             self.plan_tall(id).map(Arc::new).into_iter().collect()
         })
+    }
+
+    /// The shoulders of its hillsides, and the blocks where a river falls.
+    pub(super) fn shoulders_in(&self, id: PatchId) -> Arc<Standing> {
+        let key = (id.face as u8 | 0x40, id.x, id.y);
+        self.outcrops.get_or(key, || {
+            let mut all = self.plan_shoulders(id);
+            self.plan_by_falls(id, &mut all);
+            all
+        })
+    }
+
+    /// Where a hillside is steep its soil has gone and its harder rock stands
+    /// out of it: a few times in each square.
+    fn plan_shoulders(&self, id: PatchId) -> Standing {
+        let mut all = Standing::new();
+        const TRIES: u8 = 22;
+        let seed = mix(derive(self.seed, Subsystem::Rock, 0xb041)
+            ^ (id.face as u64) << 60
+            ^ u64::from(id.x) << 29
+            ^ u64::from(id.y));
+        // (Asked first of a coarse height: most squares are gentle.)
+        if self.height(id.direction(1, 1, 2), 60.0).slope.length() / self.radius < 0.12 {
+            return all;
+        }
+        let lone = self.lone_in(id);
+        for k in 0..TRIES {
+            let lot = lots(mix(seed ^ u64::from(k)));
+            let part = |s: u64| (lot(s) * 54.0) as u32 + 5;
+            let at = id.direction(part(1), part(2), 64);
+            let mut here = self.rocky_at(id, at);
+            // Mud does not stand out; but a hill so steep is held by harder
+            // beds, and where one lies close above or below, it does.
+            if here.kind == Kind::Mudstone {
+                let beds = self.beds(at, 30.0);
+                let near = [8.0, -8.0, 18.0, -18.0, 30.0];
+                let harder = near
+                    .map(|up| beds.at(here.height + up).kind)
+                    .into_iter()
+                    .find(|kind| *kind != Kind::Mudstone);
+                let Some(harder) = harder else { continue };
+                here.kind = harder;
+            }
+            let bare = 0.35 + 0.3 * ease(0.8, 1.6, here.rise) + 0.35 * (here.many / 1.5);
+            if here.height < 3.0 || lot(3) >= 0.9 * ease(0.32, 0.65, here.rise) * bare {
+                continue;
+            }
+            here.half = 60.0;
+            let made = self.plan_one(
+                &here,
+                (id, k + 1),
+                [0.0; 2],
+                Wanted::Tall(Tall::Shoulder),
+                mix(seed ^ 0x500 ^ u64::from(k)),
+            );
+            if let Some(o) = made
+                && lone.iter().chain(&all).all(|other| {
+                    let d = o.middle().normalize().distance(other.middle().normalize());
+                    d * self.radius > 0.75 * (o.reach() + other.reach())
+                })
+            {
+                all.push(Arc::new(o));
+            }
+        }
+        all
     }
 
     fn plan_tall(&self, id: PatchId) -> Option<Outcrop> {

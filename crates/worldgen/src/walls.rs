@@ -13,6 +13,10 @@
 //! The weather, or the sea, works on a rib from both sides, and first where
 //! other cracks cross it. Where it is worn through, there is a hole.
 
+mod ledges;
+
+pub use ledges::{Ledge, Nose};
+
 use crate::caves::Cave;
 use crate::cube::PatchId;
 use crate::hewn::{Block, Stuff, Works};
@@ -441,6 +445,12 @@ impl Planet {
             let on = (columns[y * nx + x].0 - lowest) / cell - 1.5;
             side.min(end).min((top - height) / cell).min(on) + 0.5
         };
+        let ledges = self.shaped(wall);
+        // Metres behind the face of the wall at a height.
+        let within = |x: usize, y: f64, height: f64| {
+            let face = (0..ny).rev().find(|k| columns[k * nx + x].0 > height);
+            (face.map_or(-9.0, |k| k as f64 + 1.0) - y) * cell
+        };
         let mut block = Block::new(wall.size, cell, |at| {
             let c = at.map(|m| m / cell);
             let (x, y) = (c[0] as usize, c[1] as usize);
@@ -470,7 +480,20 @@ impl Planet {
             };
             let weak = 1.0 + 1.2 * crack(c[0], apart).max(crack(c[1], 0.7 * apart));
             let fills = ((ground - height) / cell + 0.5).max(rib_at(c, height));
-            Stuff { fills, hard, weak }
+            match ledges.at(c[0], height, |height| within(x, c[1], height)) {
+                Some(ledges::Shaped::Air) => Stuff {
+                    fills: 0.0,
+                    hard,
+                    weak,
+                },
+                Some(ledges::Shaped::Firm(firm)) => Stuff {
+                    fills: fills.min(1.0).max(firm.min(1.0)),
+                    // (What still stands is the hardest of it, without a crack.)
+                    hard: 1.4,
+                    weak: 0.3,
+                },
+                None => Stuff { fills, hard, weak },
+            }
         });
         let climate = {
             let to = crate::cube::unit(wall.middle());
