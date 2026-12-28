@@ -1676,6 +1676,7 @@ impl Rivers {
             const STEP: f64 = 12.0;
             let steps = (long / STEP).ceil().clamp(2.0, 3000.0) as usize;
             let stands = |t: f64| self.stand(&curve, t, 9.0, 0.0).level;
+            let even = |t: f64| self.stand(&curve, t, 9.0, 0.0).even;
             let mut before: Option<f64> = None;
             let mut tall = 0.0;
             for s in 0..=steps {
@@ -1688,8 +1689,10 @@ impl Rivers {
                 let level = stands(t);
                 let drop = before.map_or(0.0, |b: f64| b - level);
                 before = Some(level);
-                // As steep as a stair, or steeper.
-                if drop > 0.45 * STEP {
+                // As steep as a stair, or steeper; and a step, far steeper
+                // than its way is on the whole. (A torrent that only runs
+                // down a steep mountainside falls nowhere free.)
+                if drop > 0.45 * STEP && drop > 2.5 * even(t) * STEP {
                     tall += drop;
                     if s < steps {
                         continue;

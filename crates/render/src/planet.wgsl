@@ -1364,7 +1364,10 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
         // (falls.wgsl): here is the wet rock behind it, with threads that
         // run down over it. From afar both are one.
         let far = smoothstep(0.75 * SHEETS_END, SHEETS_END, distance);
-        let edge = mix(0.70, 0.36, far);
+        // Only what falls has a sheet before it. Water that runs down a
+        // steep way without falling is a torrent: white nearly all over.
+        let falling = smoothstep(6.0, 11.0, fast);
+        let edge = mix(0.30, mix(0.70, 0.36, far), falling);
         torn = (0.55 + 0.45 * floor(ropes * 5.0) / 4.0) * smoothstep(edge - 0.04, edge + 0.04, ropes);
         // The rock is the rock of the place, as on every wall near by: wet, so
         // darker and with a gloss, and green with moss where it is not cold.
@@ -1374,7 +1377,7 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
         stone = mix(stone, vec3f(0.030, 0.052, 0.014), grows * 0.75);
         let on_it = light.sun * max(dot(real, g.sun.xyz), 0.0) + light.moon * max(dot(real, g.moon.xyz), 0.0) + light.base;
         let wet = stone * 0.42 * on_it + mirrored_sky(up, reflect(-to_eye, real)) * mirrors(real, to_eye, 0.08) * 0.5;
-        color = mix(color, wet, steep * 0.95);
+        color = mix(color, wet, steep * 0.95 * mix(0.45, 1.0, falling));
     }
     // Torn water throws light about in itself: it is pale in shade as well.
     let open_sky = lamps_at(up, 1.0);

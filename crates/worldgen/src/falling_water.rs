@@ -136,35 +136,79 @@ impl Planet {
         let strips = (2.0 * half / step).ceil() as usize + 1;
         let reach = reach_of(wide, drop.tall);
         let many = (2.0 * reach / FINE) as usize;
+        let center = up * (self.radius + drop.foot + 0.5 * drop.tall);
+        // The water's face, or the ground's, at a place told along the stream
+        // and across it.
+        let face = |at: DVec2| {
+            let to = crate::cube::unit(up + (on * at.x + side * at.y) / self.radius);
+            let (ground, water) = self.ground_and_water(to, FINE);
+            let deep = water.map_or(-9.0, |w| w.deep);
+            (ground.value + deep.max(0.0), deep)
+        };
+        // ---- The edge, strip by strip: where the water's face first breaks
+        // away downwards, for as far as a man is high.
+        let edge: Vec<Option<(DVec2, f64)>> = (0..strips)
+            .map(|s| {
+                let across = s as f64 * step - half;
+                let line: Vec<(f64, f64)> = (0..many)
+                    .map(|k| face(DVec2::new(k as f64 * FINE - reach, across)))
+                    .collect();
+                let k = (1..many - 4).find(|k| {
+                    line[*k].1 > 0.0
+                        && line[*k].0 - line[*k + 1].0 > 0.9 * FINE
+                        && line[*k].0 - line[*k + 4].0 > 2.0
+                })?;
+                Some((
+                    DVec2::new(k as f64 * FINE - reach, across),
+                    line[k].0 + 0.10,
+                ))
+            })
+            .collect();
+        // Water goes over an edge square to it, not the way the river came:
+        // into a horseshoe from all its sides. So which way each strip falls
+        // is told by how the edge runs there, over some strips to each side.
+        let leaves_by = |s: usize| -> Option<DVec2> {
+            let near = |by: isize| {
+                (1..=3).find_map(|k| edge.get((s as isize + by * k) as usize).copied().flatten())
+            };
+            let own = edge[s]?.0;
+            let (a, b) = (near(-1).map_or(own, |e| e.0), near(1).map_or(own, |e| e.0));
+            let runs = b - a;
+            if runs.length_squared() < 1.0e-6 {
+                return Some(DVec2::X);
+            }
+            // (Never back upstream.)
+            let out = DVec2::new(runs.y, -runs.x).normalize();
+            Some(DVec2::new(out.x.max(0.25), out.y).normalize())
+        };
         let mut spots = Vec::with_capacity(strips * ROWS);
         let mut feet = Vec::new();
-        let center = up * (self.radius + drop.foot + 0.5 * drop.tall);
-        let (mut any, mut last): (bool, Option<Vec<Spot>>) = (false, None);
+        let none = |spots: &mut Vec<Spot>, along: f64| {
+            spots.extend(std::iter::repeat_n(
+                Spot {
+                    at: Vec3::ZERO,
+                    across: along as f32,
+                    since: 0.0,
+                    way: 0.0,
+                    white: 1.0,
+                    much: 0.0,
+                },
+                ROWS,
+            ));
+        };
+        // Metres along the edge, for what is drawn on the water.
+        let (mut along_edge, mut before): (f64, Option<DVec2>) = (0.0, None);
+        let (mut any, mut last) = (false, false);
+        // Where the pool lies: there it ends.
+        let pool = drop.foot + 0.25;
         for s in 0..strips {
             let across = s as f64 * step - half;
-            // The water's face, or the ground's, along this strip.
-            let face: Vec<(f64, f64)> = (0..many)
-                .map(|k| {
-                    let along = k as f64 * FINE - reach;
-                    let to = crate::cube::unit(up + (on * along + side * across) / self.radius);
-                    let (ground, water) = self.ground_and_water(to, FINE);
-                    let deep = water.map_or(-9.0, |w| w.deep);
-                    (ground.value + deep.max(0.0), deep)
-                })
-                .collect();
-            let at = |x: f64| {
-                let q = ((x + reach) / FINE).clamp(0.0, many as f64 - 1.001);
-                let (k, t) = (q as usize, q.fract());
-                let (a, b) = (face[k].0, face[k + 1].0);
-                (a + (b - a) * t, (b - a) / FINE)
-            };
-            // The edge: where the water's face first breaks away downwards,
-            // for as far as a man is high.
-            let edge = (1..many - 4).find(|k| {
-                face[*k].1 > 0.0
-                    && face[*k].0 - face[*k + 1].0 > 0.9 * FINE
-                    && face[*k].0 - face[*k + 4].0 > 2.0
-            });
+            if let Some((own, _)) = edge[s] {
+                along_edge += before.map_or(step, |b: DVec2| b.distance(own).max(0.5 * step));
+                before = Some(own);
+            } else {
+                along_edge += step;
+            }
             // More goes over where the edge is lower: in tongues, with bare
             // rock here and there between them; least at the banks.
             let bank = 1.0 - (2.0 * across / wide).abs().min(1.0).powi(6);
@@ -173,33 +217,36 @@ impl Planet {
                 + 0.7 * noise(across / 2.6, 2)
                 - 0.25 / (0.3 + over_each);
             let much = (bank * tongues).clamp(0.0, 2.2);
-            let Some(edge) = edge.filter(|_| much > 0.05) else {
-                last = None;
-                spots.extend(std::iter::repeat_n(
-                    Spot {
-                        at: Vec3::ZERO,
-                        across: across as f32,
-                        since: 0.0,
-                        way: 0.0,
-                        white: 1.0,
-                        much: 0.0,
-                    },
-                    ROWS,
-                ));
+            let (Some((lip, from)), Some(out), true) = (edge[s], leaves_by(s), much > 0.05) else {
+                last = false;
+                none(&mut spots, along_edge);
                 continue;
+            };
+            let aside = DVec2::new(-out.y, out.x);
+            // What lies before it, the way it falls.
+            let far = (1.1 * drop.tall + 30.0).min(reach);
+            let before_it: Vec<f64> = (0..(far / FINE) as usize + 3)
+                .map(|k| face(lip + out * ((k as f64 - 2.0) * FINE)).0)
+                .collect();
+            let at = |x: f64| {
+                let q = (x / FINE + 2.0).clamp(0.0, before_it.len() as f64 - 1.001);
+                let (k, t) = (q as usize, q.fract());
+                let (a, b) = (before_it[k], before_it[k + 1]);
+                (a + (b - a) * t, (b - a) / FINE)
             };
             let q = over_each * much;
             let whole = keeps_whole(q);
-            let mut p = DVec2::new(edge as f64 * FINE - reach, face[edge].0 + 0.10);
-            let from = p.y;
+            // Metres from the edge the way it falls, and metres over the sea.
+            let mut p = DVec2::new(0.0, from);
             let mut v = DVec2::new(leaves(q, pull) * (1.0 + 0.15 * noise(across / 1.7, 3)), 0.0);
             let (mut way, mut torn, mut since) = (0.0, 0.0f64, 0.0);
             let place = |p: DVec2, s: f64| {
-                let to = up + (on * p.x + side * (across + s)) / self.radius;
+                let flat = lip + out * p.x + aside * s;
+                let to = up + (on * flat.x + side * flat.y) / self.radius;
                 to.normalize() * (self.radius + p.y)
             };
             // Metres that it has been pushed aside, and how fast it goes that way.
-            let (mut s, mut vs) = (0.0, 0.0);
+            let (mut s_off, mut vs) = (0.0, 0.0);
             let mut track = vec![(p, 0.0, 0.0, 0.0, 0.0)];
             for _ in 0..700 {
                 v.y -= pull * TICK;
@@ -212,28 +259,32 @@ impl Planet {
                 since += TICK;
                 torn += v.length() * TICK / whole;
                 p = to;
-                s += vs * TICK;
+                s_off += vs * TICK;
                 vs *= 0.985;
                 // A stone parts it: what comes against it goes on along it.
                 let off = |p: DVec2, s: f64| {
                     let pos = place(p, s);
                     (stones.iter()).fold(f64::MAX, |off, o| off.min(o.off(pos)))
                 };
-                let clear = if stones.is_empty() { 1.0 } else { off(p, s) };
+                let clear = if stones.is_empty() {
+                    1.0
+                } else {
+                    off(p, s_off)
+                };
                 if clear < 0.18 {
                     const E: f64 = 0.12;
                     let n = DVec3::new(
-                        off(p + DVec2::X * E, s) - off(p - DVec2::X * E, s),
-                        off(p + DVec2::Y * E, s) - off(p - DVec2::Y * E, s),
-                        off(p, s + E) - off(p, s - E),
+                        off(p + DVec2::X * E, s_off) - off(p - DVec2::X * E, s_off),
+                        off(p + DVec2::Y * E, s_off) - off(p - DVec2::Y * E, s_off),
+                        off(p, s_off + E) - off(p, s_off - E),
                     )
                     .normalize_or(DVec3::X);
                     // (Dead against its top it goes the way it lay from the
                     // middle of the stream, and never stays there.)
                     let n = (n + DVec3::Z * 0.15 * across.signum()).normalize();
-                    let out = n * (0.18 - clear);
-                    p += DVec2::new(out.x, out.y);
-                    s += out.z;
+                    let push = n * (0.18 - clear);
+                    p += DVec2::new(push.x, push.y);
+                    s_off += push.z;
                     let fast = DVec3::new(v.x, v.y, vs);
                     let on = (fast - n * fast.dot(n).min(0.0)) * 0.97;
                     torn += 0.05 * (fast.length() - on.length()).max(0.0);
@@ -246,53 +297,45 @@ impl Planet {
                     let keeps = v.dot(along).max(0.4);
                     torn += 0.06 * (v.length() - keeps).max(0.0);
                     v = along * (keeps * 0.96);
-                    // Down on the pool, or on a ledge as broad as one.
-                    if slope > -0.30 && from - p.y > 0.6 * drop.tall {
-                        break;
-                    }
                 }
-                track.push((p, since, way, torn, s));
-                if p.x > reach - 2.0 {
+                // Down in the pool, or on a ledge as broad as one.
+                let down = p.y <= pool || struck && slope > -0.30 && from - p.y > 0.6 * drop.tall;
+                track.push((p, since, way, torn, s_off));
+                if down || p.x > far - 2.0 {
                     break;
                 }
             }
-            if from - p.y < 0.4 * drop.tall.min(12.0) {
-                spots.extend(std::iter::repeat_n(
-                    Spot {
-                        at: Vec3::ZERO,
-                        across: across as f32,
-                        since: 0.0,
-                        way: 0.0,
-                        white: 1.0,
-                        much: 0.0,
-                    },
-                    ROWS,
-                ));
-                last = None;
+            let low = p.y;
+            if from - low < 0.4 * drop.tall.min(12.0) {
+                none(&mut spots, along_edge);
+                last = false;
                 continue;
             }
             any = true;
-            let strip: Vec<Spot> = (0..ROWS)
-                .map(|r| {
-                    let q = r as f64 / (ROWS - 1) as f64 * (track.len() - 1) as f64;
-                    let k = (q as usize).min(track.len().saturating_sub(2));
-                    let t = q - k as f64;
-                    let (a, b) = (track[k], track[(k + 1).min(track.len() - 1)]);
-                    Spot {
-                        at: (place(a.0.lerp(b.0, t), a.4 + (b.4 - a.4) * t) - center).as_vec3(),
-                        across: across as f32,
-                        since: (a.1 + (b.1 - a.1) * t) as f32,
-                        way: (a.2 + (b.2 - a.2) * t) as f32,
-                        white: (1.0 - libm::exp(-(a.3 + (b.3 - a.3) * t))) as f32,
-                        much: much as f32,
-                    }
-                })
-                .collect();
-            if (unit(mix(seed ^ s as u64)) < 0.7 || last.is_none()) && much > 0.2 {
-                feet.push(((place(p, s) - center).as_vec3(), much as f32));
+            // Rows lie at even shares of its fall, so that those of one strip
+            // lie beside those of the next: none aslant, none folded over.
+            let mut k = 0;
+            let strip = (0..ROWS).map(|r| {
+                let high = from - (from - low) * r as f64 / (ROWS - 1) as f64;
+                while k + 2 < track.len() && track[k + 1].0.y > high {
+                    k += 1;
+                }
+                let (a, b) = (track[k], track[(k + 1).min(track.len() - 1)]);
+                let t = ((a.0.y - high) / (a.0.y - b.0.y).max(1.0e-6)).clamp(0.0, 1.0);
+                Spot {
+                    at: (place(a.0.lerp(b.0, t), a.4 + (b.4 - a.4) * t) - center).as_vec3(),
+                    across: along_edge as f32,
+                    since: (a.1 + (b.1 - a.1) * t) as f32,
+                    way: (a.2 + (b.2 - a.2) * t) as f32,
+                    white: (1.0 - libm::exp(-(a.3 + (b.3 - a.3) * t))) as f32,
+                    much: much as f32,
+                }
+            });
+            spots.extend(strip);
+            if (unit(mix(seed ^ s as u64)) < 0.7 || !last) && much > 0.2 {
+                feet.push(((place(p, s_off) - center).as_vec3(), much as f32));
             }
-            spots.extend(&strip);
-            last = Some(strip);
+            last = true;
         }
         any.then_some(Sheet {
             center,
@@ -328,6 +371,7 @@ mod tests {
         let planet = Planet::new(1, 6_371_000.0, 0.0, EARTH);
         let rivers = planet.rivers().expect("rivers");
         let (mut seen, mut clear, mut all) = (0, 0, 0);
+        let (mut folded, mut faces) = (0, 0);
         for (foot, ..) in rivers
             .falls(&planet, 60.0, |_| true)
             .into_iter()
@@ -353,6 +397,19 @@ mod tests {
             );
             assert_eq!(sheet.spots.len(), sheet.strips * ROWS);
             assert_eq!(Some(&sheet), planet.sheet(&drop).as_ref());
+            // No face of it turned over against the one above it.
+            for s in 1..sheet.strips {
+                let strip = |s: usize| &sheet.spots[s * ROWS..(s + 1) * ROWS];
+                let (a, b) = (strip(s - 1), strip(s));
+                if a[0].much <= 0.0 || b[0].much <= 0.0 {
+                    continue;
+                }
+                let looks = |r: usize| (b[r].at - a[r].at).cross(a[r + 1].at - a[r].at);
+                for r in 1..ROWS - 1 {
+                    faces += 1;
+                    folded += usize::from(looks(r).dot(looks(r - 1)) < 0.0);
+                }
+            }
             for strip in sheet.spots.chunks(ROWS).filter(|s| s[0].much > 0.0) {
                 let (a, b) = (strip[0], strip[ROWS - 1]);
                 let fell = f64::from((a.at - b.at).dot(up));
@@ -370,6 +427,8 @@ mod tests {
             }
         }
         println!("{clear} of {all} places more than a metre clear of the rock, {seen} falls");
+        println!("{folded} of {faces} faces of the sheets are folded over");
+        assert!(folded * 100 < faces);
         assert!(seen > 4 && clear * 5 > all);
     }
 }
