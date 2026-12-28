@@ -18,6 +18,45 @@ pub struct Solid {
     pub pieces: Vec<Arc<Hewn>>,
     pub caves: Vec<Arc<Cave>>,
     pub rocks: Vec<crate::boulders::Loose>,
+    pub outcrops: Vec<Arc<crate::outcrops::Raised>>,
+}
+
+/// The top of what stands on the ground, under someone whose feet are at a
+/// place: metres above the feet, or below them; `None` if it is in their
+/// way, and minus infinity if there is none of it down to `low`. `there`
+/// tells whether a place is rock.
+///
+/// Whoever stands there is not a line but some half a metre across: so none
+/// gets with the eye into a rock by walking along it.
+pub fn footing(
+    there: impl Fn(DVec3) -> bool,
+    up: DVec3,
+    feet: DVec3,
+    step: f64,
+    tall: f64,
+    low: f64,
+) -> Option<f64> {
+    const HALF: f64 = 0.28;
+    let a = up.any_orthonormal_vector();
+    let aside = [a, -a, up.cross(a), a.cross(up)].map(|a| a * HALF);
+    let mut by = step;
+    while by < tall {
+        // (At the feet it is enough that the middle is free, or no one could
+        // step up onto anything round.)
+        let at = feet + up * by;
+        if there(at) || by > step + 0.3 && aside.iter().any(|a| there(at + *a)) {
+            return None;
+        }
+        by += 0.25;
+    }
+    let mut by = step;
+    while by > low {
+        if there(feet + up * by) {
+            return Some(by);
+        }
+        by -= 0.05;
+    }
+    Some(f64::MIN)
 }
 
 impl Solid {
@@ -48,6 +87,9 @@ impl Solid {
         // Loose rocks stand on it all.
         for rock in &self.rocks {
             free = free.min(rock.free(pos));
+        }
+        for outcrop in &self.outcrops {
+            free = free.min(outcrop.free(pos));
         }
         free
     }

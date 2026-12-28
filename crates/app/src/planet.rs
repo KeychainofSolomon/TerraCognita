@@ -157,6 +157,7 @@ pub struct PlanetWorld {
     lava_runs: std::sync::Arc<()>,
     /// Pieces of cliff that time has worked on.
     cliffs: crate::cliffs::Cliffs,
+    outcrops: crate::outcrops::Outcrops,
     airs: crate::airs::AirAround,
     /// What gives shade and glow round the camera.
     around: crate::warmth::Surroundings,
@@ -750,6 +751,7 @@ impl PlanetWorld {
             steady_kept: std::cell::RefCell::new(None),
             past_kept: std::cell::RefCell::new(None),
             cliffs: Default::default(),
+            outcrops: Default::default(),
             airs: Default::default(),
             around: Default::default(),
             slots: HashMap::new(),
@@ -1096,6 +1098,7 @@ impl PlanetWorld {
         self.lamps.clear();
         self.trunks.clear();
         self.cliffs.clear(&mut self.renderer);
+        self.outcrops.clear(&mut self.renderer);
         self.renderer.forget_shade();
         self.plan = Plan::default();
         self.find_places();
@@ -1345,12 +1348,21 @@ impl PlanetWorld {
         let blows = self.breeze(up);
         let high = camera.0.length() - self.planet.radius - self.planet.height(up, 30.0).value;
         let high = if self.no_sky() { f64::MAX } else { high };
-        let (planet, cliffs) = (&self.planet, &self.cliffs);
+        self.outcrops.update(
+            gpu,
+            &mut self.renderer,
+            &self.planet,
+            |up| self.weather.belt_wind(up),
+            camera.0,
+            high,
+        );
+        let (planet, cliffs, outcrops) = (&self.planet, &self.cliffs, &self.outcrops);
         let solid = || tc_worldgen::solid::Solid {
             planet: planet.clone(),
             pieces: cliffs.pieces().collect(),
             caves: cliffs.caves().to_vec(),
             rocks: planet.rocks_near(up, 75.0),
+            outcrops: outcrops.near(camera.0, 75.0).cloned().collect(),
         };
         self.airs.update(
             gpu,
@@ -1358,7 +1370,7 @@ impl PlanetWorld {
             camera.0,
             high,
             blows,
-            cliffs.count(),
+            cliffs.count() + outcrops.near(camera.0, 40.0).count(),
             solid,
         );
         if high < 400.0 {
@@ -1526,7 +1538,8 @@ impl PlanetWorld {
                 - self.planet.radius
                 - self.planet.height(camera.0.normalize(), 30.0).value;
             let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0)
-                && (self.no_sky() || self.airs.settled(camera.0, high));
+                && (self.no_sky()
+                    || self.outcrops.settled(camera.0, high) && self.airs.settled(camera.0, high));
             let waited = began.elapsed().as_secs();
             if waited > 60 * told {
                 told += 1;
@@ -2923,11 +2936,16 @@ impl PlanetWorld {
                     fade: s.fade as f32,
                 })
             })
-            .chain(self.cliffs.slots().map(|slot| DrawPatch {
-                slot,
-                morph: [1.0e30, 2.0e30],
-                fade: 0.0,
-            }))
+            .chain(
+                self.cliffs
+                    .slots()
+                    .chain(self.outcrops.slots())
+                    .map(|slot| DrawPatch {
+                        slot,
+                        morph: [1.0e30, 2.0e30],
+                        fade: 0.0,
+                    }),
+            )
             .collect()
     }
 
@@ -3033,13 +3051,19 @@ impl PlanetWorld {
             }
             _ => (bottom, false),
         };
-        // Loose rocks: one stands on them, or they are in the way.
+        // Rocks: one stands on them, or they are in the way.
         let mut bottom = bottom;
         if !in_cave && !self.no_sky() {
             let feet = pos.0 - up * EYE_HEIGHT;
             let high = feet.length() - self.planet.radius;
             if high < bottom + 12.0 {
                 for rock in self.planet.rocks_near(up, 16.0) {
+                    match rock.floor(feet, STEP, EYE_HEIGHT) {
+                        Some(over) => bottom = bottom.max(high + over),
+                        None => wall = true,
+                    }
+                }
+                for rock in self.outcrops.near(pos.0, 2.0) {
                     match rock.floor(feet, STEP, EYE_HEIGHT) {
                         Some(over) => bottom = bottom.max(high + over),
                         None => wall = true,

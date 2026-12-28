@@ -21,6 +21,7 @@ pub mod lava_bench;
 pub mod lava_test;
 pub mod laws_monitor;
 pub mod ledger;
+pub mod outcrops;
 pub mod panel;
 pub mod planet;
 pub mod platform;

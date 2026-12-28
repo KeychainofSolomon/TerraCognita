@@ -5,6 +5,7 @@
 use super::{lot, smooth};
 use crate::gravity::Pull;
 use glam::{Vec2, Vec3};
+use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
@@ -157,6 +158,65 @@ pub struct Relief {
     pub cell: f32,
     pub across: usize,
     pub bad: Vec<f32>,
+    /// And the rock that stands about in it (`outcrops.rs`).
+    pub stones: Stones,
+}
+
+/// A piece of rock in open country, as wide as a beast needs to know it:
+/// round, and so high over the ground.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stone {
+    pub at: Vec2,
+    pub half: f32,
+    pub high: f32,
+}
+
+/// Many of them, found by where they are.
+#[derive(Clone, Debug, Default)]
+pub struct Stones {
+    kept: HashMap<(i32, i32), Vec<Stone>>,
+}
+
+impl Stones {
+    /// Metres to the side of the squares that they are kept by; none is
+    /// wider than half of that.
+    const SIDE: f32 = 4.0;
+
+    pub fn of(all: impl IntoIterator<Item = Stone>) -> Self {
+        let mut kept: HashMap<_, Vec<Stone>> = HashMap::new();
+        for stone in all {
+            let q = (stone.at / Self::SIDE).floor();
+            kept.entry((q.x as i32, q.y as i32))
+                .or_default()
+                .push(stone);
+        }
+        Self { kept }
+    }
+
+    /// Those whose rock comes within so many metres of a place.
+    pub fn near(&self, p: Vec2, reach: f32) -> impl Iterator<Item = &Stone> {
+        let far = reach + 0.5 * Self::SIDE;
+        let (a, b) = ((p - far) / Self::SIDE, (p + far) / Self::SIDE);
+        let (a, b) = (a.floor(), b.floor());
+        let none = self.kept.is_empty();
+        (a.y as i32..=b.y as i32)
+            .flat_map(move |y| (a.x as i32..=b.x as i32).map(move |x| (x, y)))
+            .take_while(move |_| !none)
+            .filter_map(|q| self.kept.get(&q))
+            .flatten()
+            .filter(move |s| s.at.distance(p) < reach + s.half)
+    }
+
+    /// Whether a line from one point to another runs into one. (Asked at
+    /// every half metre of it.)
+    fn between(&self, a: Vec3, b: Vec3) -> bool {
+        let many = (a.distance(b) / 0.5).ceil().max(1.0) as usize;
+        !self.kept.is_empty()
+            && (0..=many).any(|k| {
+                let p = a.lerp(b, k as f32 / many as f32);
+                self.near(Vec2::new(p.x, p.z), 0.0).any(|s| p.y < s.high)
+            })
+    }
 }
 
 impl Relief {
@@ -177,6 +237,9 @@ impl Relief {
 impl Yard {
     /// Whether a line from one point to another runs into a crag.
     pub fn between(&self, a: Vec3, b: Vec3) -> bool {
+        if self.land.as_ref().is_some_and(|l| l.stones.between(a, b)) {
+            return true;
+        }
         self.crags.iter().any(|c| {
             let (p, d) = (Vec2::new(a.x, a.z), Vec2::new(b.x - a.x, b.z - a.z));
             let long = d.length_squared().max(1e-6);
@@ -218,6 +281,11 @@ impl Yard {
         let lee = self.crags.iter().any(|c| {
             let (behind, beside) = ((p - c.at).dot(d), (p - c.at).perp_dot(d));
             behind > 0.0 && behind < 4.0 * c.half && beside.abs() < c.half && at.y < c.high
+        }) || self.land.as_ref().is_some_and(|l| {
+            // Some metres downwind of rock that is higher than that.
+            [1.5, 3.5]
+                .iter()
+                .any(|back| l.stones.near(p - d * *back, 0.0).any(|s| at.y < s.high))
         });
         // Near the ground it is slowed too.
         let low = 0.55 + 0.45 * smooth(0.0, 3.0, at.y);

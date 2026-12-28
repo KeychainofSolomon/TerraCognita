@@ -112,7 +112,7 @@ struct Ground {
     @location(13) blown: f32,          // 1: all blown sand; -1: only stones left by the wind
     @location(11) mud: f32,            // how much silt that water carries, 0 to 1
     @location(10) river: vec4f,        // metres of river water over the ground (below 0: how far it stands out of it), and which way it runs in m/s
-    @location(12) sees: vec2f,         // how much of the sky the place sees, and 1 if that was worked out for it: it lies in a piece of cliff. Above 2 it is a cave's wall: 2 at the mouth, 3 where no light comes
+    @location(12) sees: vec2f,         // how much of the sky the place sees, and 1 if that was worked out for it: it lies in a piece of cliff; up to 1.4, how bare the rock is (`outcrops.rs`). Above 2 it is a cave's wall: 2 at the mouth, 3 where no light comes
     @location(9) beds: f32,            // the place among the layers of rock, in metres along the pile (see `rock_layer`)
 };
 
@@ -846,7 +846,9 @@ fn rock_layer(bed: f32, kind: vec2f) -> RockLayer {
 // little lighter and darker inside it, and a faint shade at the foot of
 // each hard layer. Layers that lie level show the same bed at the same
 // height on the far side of a valley; folded ones bend over a crest.
-fn strata(land: vec3f, bed: f32, kind: vec2f, still: vec3f, plumb: vec3f, slope: f32, footprint: f32, rain: f32) -> vec3f {
+// `bare`, from 0 to 1: rock that stands out by itself has shed its earth
+// whatever its slope.
+fn strata(land: vec3f, bed: f32, kind: vec2f, still: vec3f, plumb: vec3f, slope: f32, footprint: f32, rain: f32, bare: f32) -> vec3f {
     // In dry country a gentler slope is bare already; and its level ground,
     // under sand and gravel, still takes a tinge of the rock it came from.
     let dry = 1.0 - smoothstep(0.06, 0.22, rain);
@@ -857,7 +859,7 @@ fn strata(land: vec3f, bed: f32, kind: vec2f, still: vec3f, plumb: vec3f, slope:
     // here and later there.
     let holds = (ground_blotches(still, 0.125) - 0.5) * 0.6 + (ground_blotches(still + 31.0, 0.5) - 0.5) * 0.4;
     let lean = slope * (1.0 + 0.45 * holds);
-    let steep = smoothstep(mix(0.15, 0.04, dry), mix(0.40, 0.20, dry), lean);
+    let steep = max(smoothstep(mix(0.15, 0.04, dry), mix(0.40, 0.20, dry), lean), bare);
     let shows = max(steep * 0.92, dry * 0.14);
     if (shows <= 0.0) { return land; }
     // A bed's line is never ruled.
@@ -1656,7 +1658,7 @@ fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f3
     // (Taken for steep all round: no earth holds on to it.)
     // (The beds are drawn where they stand out: here nearly ruled.)
     let ruled = in.beds - (ground_blotches(in.still, 0.03125) - 0.5) * 6.0;
-    var rock = strata(vec3f(0.12, 0.10, 0.08), ruled, in.rock.zw, in.still, plumb, 1.0, on_face, 0.0);
+    var rock = strata(vec3f(0.12, 0.10, 0.08), ruled, in.rock.zw, in.still, plumb, 1.0, on_face, 0.0, 0.0);
     rock = mix(rock, vec3f(0.052, 0.046, 0.043), young * 0.85);
     // Damp in patches; and where it has run down, a skin of lime.
     let damp = ground_blotches(in.still, 0.25) * 0.6 + ground_blotches(in.still, 1.0) * 0.4;
@@ -1840,7 +1842,7 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
         land = volcanic_ground(land, in.climate_more.zw, in.rock.x, in.still, smoothstep(0.03, 0.15, slope), in.climate.y);
         // A wall is looked at from the front, not from above.
         let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
-        land = strata(land, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), slope, on_face, in.climate.y);
+        land = strata(land, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), slope, on_face, in.climate.y, clamp((in.sees.y - 1.0) * 2.5, 0.0, 1.0));
         // What the wind has laid down, and what it has left behind.
         let lies = in.blown + (ground_blotches(in.still, 0.25) - 0.5) * 0.35 * (1.0 - smoothstep(2.0, 10.0, footprint));
         let drift = smoothstep(0.12, 0.50, lies);
@@ -1904,7 +1906,8 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
         let even_ground = 1.0 - smoothstep(0.02, 0.10, slope);
         // Sand is evener than anything else, and far ground than near.
         let hand = mix(mix(0.66, 0.92, smoothstep(0.12, 0.32, in.climate.y)), 0.38, max(drift, sand * (1.0 - steep))) * mix(1.0, 0.45, smoothstep(3.0, 40.0, dab.wide));
-        land = painted(land, dab, in.climate.y, hand);
+        // (Bare rock has its layers, grain and cracks to show.)
+        land = painted(land, dab, in.climate.y, hand * (1.0 - 0.35 * clamp((in.sees.y - 1.0) * 2.5, 0.0, 1.0)));
         land *= pooled(smooth_at, mix(0.85, 0.30, drift) * nearby(distance));
         land = wet_ground(land, in.rel, in.still, up, even_ground); // see falling.wgsl
         // What glows by itself shows when it is dark.
@@ -2330,9 +2333,10 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             let mossy = moss(n, up, in.own.y * in.tall + 1.6 * loose, in.own * in.tall + 3.0 * in.hues.w * loose, warmth, in.hues.y - 0.10 * loose) * step(in.dark, 0.01);
             c = mix(c, sward(warmth, 0.8) * vec3f(0.95, 1.18, 0.58), mossy);
             if (skin == 0 && distance < 400.0) {
-                // Stone lies in the ground's picture, and is of its squares.
+                // Of squares, finer than the ground's: a stone is a small
+                // thing, and in the ground's own it would look like cut glass.
                 let size = distance * g.misc.y / sqrt(max(dot(n, to_eye), 0.05));
-                c = painted(akin(c, floor_tone, 0.25), dab_at(in.rel, up, n, 1.0, size), in.hues.y, 0.9);
+                c = painted(akin(c, floor_tone, 0.25), dab_on(in.own * in.tall + in.hues.w * 37.0, within, size, 0.045), in.hues.y, 0.55);
             }
         }
     } else if (in.part < 1.0) {

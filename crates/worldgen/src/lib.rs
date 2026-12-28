@@ -51,6 +51,7 @@ pub mod lives;
 pub mod moonland;
 pub mod noise;
 pub(crate) mod oases;
+pub mod outcrops;
 pub mod patch;
 pub mod pattern;
 mod physics;

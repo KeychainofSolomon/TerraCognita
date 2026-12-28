@@ -215,6 +215,10 @@ impl Life {
             let planet = &self.planet;
             let land = |to: DVec3| here(planet, to, asked.warmer);
             self.wild.live(&now, &land);
+            self.wild.learns(way, &|eye, reach| {
+                let near = planet.outcrops_near(eye, reach);
+                near.iter().flat_map(|o| o.rounds()).collect()
+            });
         }
         let thought = began.elapsed().as_secs_f32() * 1000.0;
         let herd = self.herd(asked);

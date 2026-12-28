@@ -1396,6 +1396,61 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 }
                 (from, 1.7, look, 1.2)
             }
+            // `crag-granite`, `crag-basalt` and so on: rock that stands out
+            // of the ground, from beside it.
+            crag if crag.starts_with("crag-") => {
+                let from_over = crag.ends_with("-over");
+                // (`wet-`: where it is green. Otherwise where no tree hides it.)
+                let wet = crag.contains("-wet-");
+                let kind = crag
+                    .trim_start_matches("crag-")
+                    .trim_start_matches("wet-")
+                    .trim_end_matches("-over");
+                let mut left = number;
+                let found = (0..60_000u32).find_map(|k| {
+                    let y = 0.85 - 1.7 * f64::from(k) / 60_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    if planet.height(d, 400.0).value < 30.0 {
+                        return None;
+                    }
+                    let near = planet.outcrops_near(d, 45.0);
+                    let own = near
+                        .into_iter()
+                        .max_by(|a, b| a.high().total_cmp(&b.high()))?;
+                    let h = planet.height(d, 30.0).value;
+                    let rain =
+                        tc_worldgen::biome::climate(d.as_vec3(), h as f32, planet.pull()).rain;
+                    if terracognita::rock_lab::name(own.kind()) != kind
+                        || own.high() < 3.2
+                        || (rain > 0.33) != wet
+                        || own.nooks() < 3
+                    {
+                        return None;
+                    }
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    Some(own)
+                });
+                let Some(own) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("{}", own.told());
+                let at = own.middle().normalize();
+                // From the side that the sun is on, as the clock below has it.
+                let way = (0..96)
+                    .map(|k| world.heavens.at(world.clock() + f64::from(k) * 900.0).sun)
+                    .find(|sun| sun.dot(at) > 0.55)
+                    .unwrap_or(at);
+                let across = at.cross(way).normalize_or(at.any_orthonormal_vector());
+                let way = (way.reject_from(at).normalize_or(across) + 0.6 * across).normalize();
+                let (far, high) = if from_over { (14.0, 13.0) } else { (5.0, 1.7) };
+                (off(at, way, own.reach() + far), high, at, 1.5)
+            }
             // `rocks-granite`, `rocks-sandstone` and so on.
             rock if rock.starts_with("rocks-") => {
                 use tc_worldgen::boulders::{BOULDERS, STONES, shapes};
@@ -1416,7 +1471,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     looked.2 += usize::from(!near.is_empty());
                     let own = near.iter().max_by(|a, b| a.high.total_cmp(&b.high))?;
                     let is = terracognita::rock_lab::name(shapes()[own.shape].rock.kind) == kind;
-                    if !is || own.high < 3.4 || own.shape % (BOULDERS + STONES) >= BOULDERS {
+                    if !is || own.high < 0.9 || own.shape % (BOULDERS + STONES) >= BOULDERS {
                         return None;
                     }
                     if left > 0 {

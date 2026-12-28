@@ -292,7 +292,7 @@ impl Rock {
 
 /// The six-sided column that a place lies in, and how far it is from its
 /// edge, both in columns.
-fn hexes(x: f64, y: f64) -> ([f64; 2], f64) {
+pub(crate) fn hexes(x: f64, y: f64) -> ([f64; 2], f64) {
     const TALL: f64 = 1.732_050_8;
     let near = |ox: f64, oy: f64| {
         let i = (x - ox).round() + ox;
@@ -685,53 +685,69 @@ impl Loose {
     /// The top of it under someone whose feet are at a place: metres above
     /// the feet, or below them; `None` if it stands in their way, and minus
     /// infinity if there is none of it under them.
-    ///
-    /// Whoever stands there is not a line but some half a metre across: so
-    /// none gets with the eye into a rock by walking along it.
     pub fn floor(&self, feet: DVec3, step: f64, tall: f64) -> Option<f64> {
-        const HALF: f64 = 0.28;
         let up = self.foot.normalize();
         if (feet - self.foot).reject_from(up).length() > self.reach() + 0.5 {
             return Some(f64::MIN);
         }
         let block = &shapes()[self.shape].block;
-        let there = |by: f64| block.full(self.cells(feet + up * by)) > 0.5;
-        let aside = {
-            let a = up.any_orthonormal_vector();
-            [a, -a, up.cross(a), a.cross(up)].map(|a| a * HALF)
-        };
-        let mut by = step;
-        while by < tall {
-            // (At the feet it is enough that the middle is free, or no one
-            // could step up onto anything round.)
-            let wide = by > step + 0.3;
-            if there(by)
-                || wide
-                    && aside
-                        .iter()
-                        .any(|a| block.full(self.cells(feet + *a + up * by)) > 0.5)
-            {
-                return None;
-            }
-            by += 0.25;
-        }
+        let there = |at: DVec3| block.full(self.cells(at)) > 0.5;
         let low = (self.foot - feet).dot(up) - 0.3;
-        let mut by = step;
-        while by > low {
-            if there(by) {
-                return Some(by);
-            }
-            by -= 0.05;
-        }
-        Some(f64::MIN)
+        crate::solid::footing(there, up, feet, step, tall, low)
     }
 }
 
 /// Metres to the side of the squares that rocks are asked for in.
 const SIDE: f64 = 48.0;
 
+/// Metres high at most that these shared shapes stand in the world. What is
+/// greater is cut where it stands: see `outcrops.rs`.
+pub const LARGEST: f64 = 1.1;
+
+/// From 0 at `a` to 1 at `b`, evenly eased.
+pub(crate) fn ease(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Few great, many small: of what breaks there are some five times as many
+/// of half the size. `least` and `greatest` in metres, `t` from 0 to 1.
+pub(crate) fn of_size(t: f64, least: f64, greatest: f64) -> f64 {
+    const FALLS: f64 = 2.2;
+    let (a, b) = (libm::pow(least, -FALLS), libm::pow(greatest, -FALLS));
+    libm::pow(a + (b - a) * t, -1.0 / FALLS)
+}
+
+/// A square of the ground, as rock that comes to the surface there finds it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rocky {
+    pub seed: u64,
+    pub middle: DVec3,
+    /// East and north.
+    pub ways: [DVec3; 2],
+    /// Metres from its middle to its sides.
+    pub half: f64,
+    pub height: f64,
+    /// How steeply it climbs: the tangent.
+    pub rise: f64,
+    /// Which way is down, along `ways`.
+    pub down: [f64; 2],
+    pub rain: f64,
+    pub warmth: f64,
+    pub frost: f64,
+    pub kind: Kind,
+    /// Whether a volcano built it.
+    pub built: bool,
+    /// How many groups of rock to expect in it, up to 1.5.
+    pub many: f64,
+    /// How much of a wall stands over it, from 0 to 1.
+    pub wall: f64,
+    /// Which way the country's cracks run, turned from east.
+    pub along: f64,
+}
+
 impl Planet {
-    fn rock_level(&self) -> u8 {
+    pub(crate) fn rock_level(&self) -> u8 {
         (std::f64::consts::FRAC_PI_2 * self.radius / SIDE)
             .log2()
             .ceil() as u8
@@ -744,59 +760,53 @@ impl Planet {
         self.loose.get_or(key, || self.lay_rocks(id))
     }
 
-    fn lay_rocks(&self, id: PatchId) -> Vec<Loose> {
-        let mut out: Vec<Loose> = Vec::new();
-        let seed = derive(self.seed, Subsystem::Rock, 0xb01d)
-            ^ (id.face as u64) << 60
-            ^ u64::from(id.x) << 29
-            ^ u64::from(id.y);
-        let lot = |k: u64| unit(mix(mix(seed) ^ k.wrapping_mul(0x9e37_79b9_7f4a_7c15)));
+    /// What a square of the ground has to say to whatever rock comes to the
+    /// surface in it, whether it stands there (`outcrops.rs`) or lies loose.
+    /// Nothing under the sea.
+    pub(crate) fn rocky(&self, id: PatchId) -> Option<Rocky> {
         let middle = id.direction(1, 1, 2);
         let ground = self.height(middle, 12.0);
         if ground.value < 1.5 {
-            return out;
+            return None;
         }
         let rise = ground.slope.length() / self.radius;
         let climate = crate::biome::climate(middle.as_vec3(), ground.value as f32, self.pull());
         let rain = f64::from(climate.rain);
         let layer = self.beds(middle, 30.0).at(ground.value);
-        let built = f64::from(self.rock(middle)[0]);
-        let kind = if built > 0.5 {
-            Kind::Basalt
+        let built = f64::from(self.rock(middle)[0]) > 0.5;
+        let (kind, hard) = if built {
+            (Kind::Basalt, 0.8)
         } else {
-            layer.kind
+            (layer.kind, layer.hard)
         };
-        let hard = if built > 0.5 { 0.8 } else { layer.hard };
+        let frost = crate::frost::splits(
+            f64::from(climate.warmth),
+            crate::frost::seasons(middle),
+            rain,
+        );
         // How much of the rock is laid bare: by drought, by frost, by a slope
         // that sheds its soil. Elsewhere it lies under earth and green, and
         // only here and there does the hardest of it look out.
-        let ease = |a: f64, b: f64, x: f64| {
-            let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-            t * t * (3.0 - 2.0 * t)
-        };
         let bare = (0.10
             + 0.55 * (1.0 - ease(0.08, 0.34, rain))
             + 0.60 * ease(0.16, 0.50, rise)
             // (Cold sheds the soil, and frost splits what it bares.)
             + 0.15 * (1.0 - ease(-6.0, 4.0, f64::from(climate.warmth)))
-            + 0.35
-                * crate::frost::splits(
-                    f64::from(climate.warmth),
-                    crate::frost::seasons(middle),
-                    rain,
-                ))
-        .min(1.0);
+            + 0.35 * frost)
+            .min(1.0);
         // Rock comes to the surface in places, and there are wide ones
         // without: some hundreds of metres of each.
-        let shows = crate::noise::value(
-            middle * (self.radius / 420.0),
-            derive(self.seed, Subsystem::Rock, 0xb01e),
-        ) + 0.35
-            * crate::noise::value(
-                middle * (self.radius / 130.0),
-                derive(self.seed, Subsystem::Rock, 0xb01f),
-            );
-        let shows = ease(-0.05, 0.42, shows);
+        let noise = |wide: f64, k: u64| {
+            crate::noise::value(
+                middle * (self.radius / wide),
+                derive(self.seed, Subsystem::Rock, k),
+            )
+        };
+        let shows = ease(
+            -0.05,
+            0.42,
+            noise(420.0, 0xb01e) + 0.35 * noise(130.0, 0xb01f),
+        );
         // The foot of a wall: what has come down from it lies there. Looked
         // for uphill.
         let uphill = ground.slope.normalize_or_zero();
@@ -808,17 +818,54 @@ impl Planet {
                 wall = wall.max(ease(1.1, 1.9, above.slope.length() / self.radius));
             }
         }
-        // ---- How many groups, and what of.
-        let many = 1.5 * bare * shows * ease(0.2, 0.7, hard) + 0.06;
-        let half =
-            0.5 * std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << id.level.min(31));
+        // The country's cracks run two ways, the same for miles: what stands
+        // where it was made stands along them.
+        let along = std::f64::consts::PI * noise(9000.0, 0xb020);
         let east = DVec3::Y.cross(middle).normalize_or(DVec3::X);
         let north = middle.cross(east);
-        let most = match kind {
-            Kind::Mudstone => 1.4,
-            Kind::Basalt => 5.5,
-            _ => TALLEST,
+        Some(Rocky {
+            seed: derive(self.seed, Subsystem::Rock, 0xb01d)
+                ^ (id.face as u64) << 60
+                ^ u64::from(id.x) << 29
+                ^ u64::from(id.y),
+            middle,
+            ways: [east, north],
+            half: 0.5 * std::f64::consts::FRAC_PI_2 * self.radius
+                / f64::from(1u32 << id.level.min(31)),
+            height: ground.value,
+            rise,
+            down: [-uphill.dot(east), -uphill.dot(north)],
+            rain,
+            warmth: f64::from(climate.warmth),
+            frost,
+            kind,
+            built,
+            many: 1.5 * bare * shows * ease(0.2, 0.7, hard) + 0.06,
+            wall,
+            along,
+        })
+    }
+
+    /// The stones that lie loose in a square: round the feet of what stands
+    /// there, in fields of their own, and under a wall.
+    fn lay_rocks(&self, id: PatchId) -> Vec<Loose> {
+        let mut out: Vec<Loose> = Vec::new();
+        let Some(here) = self.rocky(id) else {
+            return out;
         };
+        let Rocky {
+            seed,
+            middle,
+            ways: [east, north],
+            half,
+            rise,
+            rain,
+            built,
+            many,
+            wall,
+            ..
+        } = here;
+        let lot = |k: u64| unit(mix(mix(seed) ^ k.wrapping_mul(0x9e37_79b9_7f4a_7c15)));
         // What is wanted: where, in metres from the middle, how high, how it
         // came there, and how far into others it may reach, as a share of
         // both their breadths.
@@ -830,118 +877,24 @@ impl Planet {
             lot: u64,
         }
         let mut wishes: Vec<Wish> = Vec::new();
-        // Few great, many small: of what breaks there are some five times as
-        // many of half the size. `least` and `greatest` in metres.
-        let size = |t: f64, least: f64, greatest: f64| {
-            const FALLS: f64 = 2.2;
-            let (a, b) = (least.powf(-FALLS), greatest.powf(-FALLS));
-            (a + (b - a) * t).powf(-1.0 / FALLS)
-        };
-        // The country's cracks run two ways, the same for miles: what stands
-        // where it was made stands along them.
-        let along = std::f64::consts::PI
-            * crate::noise::value(
-                middle * (self.radius / 9000.0),
-                derive(self.seed, Subsystem::Rock, 0xb020),
-            );
-        let down = {
-            let d = [-uphill.dot(east), -uphill.dot(north)];
-            let l = d[0].hypot(d[1]).max(1.0e-9);
-            [d[0] / l, d[1] / l]
-        };
-        for g in 0..2u64 {
-            if lot(1 + g) >= many * if g == 0 { 1.0 } else { 0.35 } {
-                continue;
-            }
-            let k = 1000 * (g + 1);
-            let c = [
-                (2.0 * lot(k) - 1.0) * half * 0.7,
-                (2.0 * lot(k + 1) - 1.0) * half * 0.7,
-            ];
-            // (Who leads a group is no crumb.)
-            let great = 1.5 + (most - 1.5).max(0.0) * lot(k + 2).powf(1.25);
-            let which = lot(k + 4);
-            // On a slope they lie strewn or in a trail; on level ground and
-            // on a height they stand where the ground went from round them.
-            let (tor, field) = (
-                0.42 * (1.0 - ease(0.15, 0.45, rise)),
-                0.30 + 0.35 * ease(0.1, 0.4, rise),
-            );
-            if which < tor {
-                // A tor: some great ones side by side along the cracks,
-                // touching, and the smaller the further from the heart.
-                let n = 3 + (lot(k + 5) * 4.0) as u64;
-                let mut reached = [0.0f64; 4];
-                for i in 0..n {
+        let small = |t: f64| of_size(t, 0.35, LARGEST);
+        let steep = ease(0.05, 0.35, rise);
+        // What has come off the rock that stands here: all round it on the
+        // level, below it on a slope.
+        let stand = self.outcrops_in(id);
+        for (o, outcrop) in stand.iter().enumerate() {
+            for (b, (foot, wide, high)) in outcrop.feet().enumerate() {
+                let off = (foot.normalize() - middle) * self.radius;
+                let c = [off.dot(east), off.dot(north)];
+                let k = 100_000 * (o as u64 + 1) + 1000 * b as u64;
+                for i in 0..2 + (lot(k) * (1.5 * high + wide)) as u64 {
                     let j = k + 10 + 4 * i;
-                    let high = great * (1.0 - 0.13 * i as f64) * (0.75 + 0.35 * lot(j));
-                    // Out along one of the four ways, next to the last there.
-                    let way = if i == 0 {
-                        0
-                    } else {
-                        (lot(j + 1) * 3.99) as usize
-                    };
-                    let far = if i == 0 {
-                        0.0
-                    } else {
-                        reached[way] + 0.62 * high
-                    };
-                    reached[way] = far + 0.62 * high;
-                    if i == 0 {
-                        reached = [0.62 * high; 4];
-                    }
-                    let turn = along + way as f64 * std::f64::consts::FRAC_PI_2;
-                    wishes.push(Wish {
-                        at: [
-                            c[0] + turn.cos() * far + 0.2 * high * (lot(j + 2) - 0.5),
-                            c[1] + turn.sin() * far + 0.2 * high * (lot(j + 3) - 0.5),
-                        ],
-                        high,
-                        past: Past::Weathered,
-                        leans: 0.34,
-                        lot: j,
-                    });
-                }
-            } else if which < tor + field {
-                // A field: strewn thickly in the middle and thinly outside.
-                let n = 9 + (lot(k + 5) * 20.0) as u64;
-                let wide = 7.0 + 10.0 * lot(k + 6);
-                for i in 0..n {
-                    let j = k + 10 + 4 * i;
-                    let turn = lot(j) * std::f64::consts::TAU;
-                    let far = wide * lot(j + 1);
-                    wishes.push(Wish {
-                        at: [c[0] + turn.cos() * far, c[1] + turn.sin() * far],
-                        high: size(lot(j + 2), 0.4, (0.75 * great).max(0.8)),
-                        past: if lot(j + 3) < 0.35 {
-                            Past::Weathered
-                        } else {
-                            Past::Fallen
-                        },
-                        leans: 0.12,
-                        lot: j,
-                    });
-                }
-            } else {
-                // One by itself, and what has come off it, downhill of it.
-                wishes.push(Wish {
-                    at: c,
-                    high: great,
-                    past: Past::Weathered,
-                    leans: 0.0,
-                    lot: k,
-                });
-                let n = (lot(k + 5) * 9.0) as u64;
-                for i in 0..n {
-                    let j = k + 10 + 4 * i;
-                    let steep = ease(0.05, 0.35, rise);
-                    let far = great * (0.7 + 3.4 * lot(j) * (0.5 + steep));
-                    // All round it on the level, below it on a slope.
-                    let turn = down[1].atan2(down[0])
+                    let far = wide + high * (0.1 + 1.7 * lot(j) * (0.5 + steep));
+                    let turn = here.down[1].atan2(here.down[0])
                         + (lot(j + 1) - 0.5) * std::f64::consts::TAU * (1.0 - 0.85 * steep);
                     wishes.push(Wish {
                         at: [c[0] + turn.cos() * far, c[1] + turn.sin() * far],
-                        high: size(lot(j + 2), 0.35, (0.55 * great).max(0.5)),
+                        high: small(lot(j + 2)),
                         past: Past::Fallen,
                         leans: 0.15,
                         lot: j,
@@ -949,17 +902,40 @@ impl Planet {
                 }
             }
         }
-        if wall > 0.0 {
-            for i in 0..(wall * (6.0 + 16.0 * lot(3))) as u64 {
-                let j = 5000 + 4 * i;
+        // Fields: strewn thickly in the middle and thinly outside.
+        for g in 0..2u64 {
+            if lot(1 + g) >= many * if g == 0 { 0.7 } else { 0.3 } {
+                continue;
+            }
+            let k = 1000 * (g + 1);
+            let c = [lot(k), lot(k + 1)].map(|l| (2.0 * l - 1.0) * half * 0.7);
+            let wide = 7.0 + 10.0 * lot(k + 6);
+            for i in 0..9 + (lot(k + 5) * 20.0) as u64 {
+                let j = k + 10 + 4 * i;
+                let turn = lot(j) * std::f64::consts::TAU;
+                let far = wide * lot(j + 1);
                 wishes.push(Wish {
-                    at: [(2.0 * lot(j) - 1.0) * half, (2.0 * lot(j + 1) - 1.0) * half],
-                    high: size(lot(j + 2), 0.45, 0.8 * most),
-                    past: Past::Fallen,
-                    leans: 0.22,
+                    at: [c[0] + turn.cos() * far, c[1] + turn.sin() * far],
+                    high: small(lot(j + 2)),
+                    past: if lot(j + 3) < 0.35 {
+                        Past::Weathered
+                    } else {
+                        Past::Fallen
+                    },
+                    leans: 0.12,
                     lot: j,
                 });
             }
+        }
+        for i in 0..(wall * (6.0 + 16.0 * lot(3))) as u64 {
+            let j = 5000 + 4 * i;
+            wishes.push(Wish {
+                at: [lot(j), lot(j + 1)].map(|l| (2.0 * l - 1.0) * half),
+                high: small(lot(j + 2)),
+                past: Past::Fallen,
+                leans: 0.22,
+                lot: j,
+            });
         }
         // ---- The great ones first; a lesser one only where there is room.
         // Two may lean on each other, but none stands in another.
@@ -973,11 +949,11 @@ impl Planet {
             let (here, water, blown) = self.ground_water_and_sand(at, 2.0);
             let lean = here.slope.length() / self.radius;
             // Not on a face too steep to lie on, nor in a river (those have
-            // stones of their own), and no small one looks out of deep sand.
+            // stones of their own), and none looks out of deep sand.
             if lean > if w.past == Past::Weathered { 0.9 } else { 0.75 }
                 || here.value < 1.2
                 || water.is_some_and(|d| d.deep > -1.0)
-                || (blown > 0.35 && w.high < 3.0)
+                || blown > 0.35
             {
                 continue;
             }
@@ -989,7 +965,7 @@ impl Planet {
                 continue;
             }
             let own = self.beds(at, 12.0).at(here.value);
-            let (kind, colour) = if built > 0.5 {
+            let (kind, colour) = if built {
                 (Kind::Basalt, BASALT)
             } else {
                 (own.kind, own.colour)
@@ -1002,28 +978,18 @@ impl Planet {
             } + 3 * (bits >> 60 & 1) as usize;
             let shape = order_of(kind) * (BOULDERS + STONES) + variant;
             let reach = f64::from(shapes()[shape].reach);
-            let mut high = w.high.min(TALLEST / reach.max(1.0));
-            if kind == Kind::Mudstone {
-                high = high.min(1.4);
-            }
+            let high = w.high;
             // Sand and earth lie up against it: some of it stands in them.
             let foot = at * (self.radius + here.value - (0.06 + 0.35 * lean) * high);
             let room = out.iter().all(|o| {
                 let both = o.breadth() + 0.8 * reach * high;
                 foot.distance(o.foot) > (1.0 - w.leans) * both
-            });
+            }) && stand.iter().all(|o| !o.covers(foot, 0.6 * reach * high));
             if room {
                 out.push(Loose {
                     foot,
                     high,
-                    // Those that stand where they were made are turned as
-                    // their cracks run.
-                    turn: if w.leans > 0.3 {
-                        along + (unit(mix(bits)) * 4.0).floor() * std::f64::consts::FRAC_PI_2
-                    } else {
-                        unit(mix(bits)) * std::f64::consts::TAU
-                    }
-                    .rem_euclid(std::f64::consts::TAU),
+                    turn: unit(mix(bits)) * std::f64::consts::TAU,
                     shape,
                     colour,
                 });
@@ -1033,8 +999,8 @@ impl Planet {
         out
     }
 
-    /// The loose rocks whose feet lie within so many metres of a place.
-    pub fn rocks_near(&self, direction: DVec3, reach: f64) -> Vec<Loose> {
+    /// The squares that rock is asked for in, within so many metres.
+    pub(crate) fn rock_squares(&self, direction: DVec3, reach: f64) -> Vec<PatchId> {
         if !self.has_plates() {
             return Vec::new();
         }
@@ -1042,24 +1008,31 @@ impl Planet {
         let east = direction.any_orthonormal_vector();
         let north = direction.cross(east);
         let steps = (reach / (0.45 * SIDE)).ceil().max(1.0) as i32;
-        let mut seen = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         let mut all = Vec::new();
         for i in -steps..=steps {
             for j in -steps..=steps {
                 let off = (east * f64::from(i) + north * f64::from(j)) * (reach / f64::from(steps));
                 let id =
                     PatchId::containing(crate::cube::unit(direction + off / self.radius), level);
-                if !seen.contains(&id) {
-                    seen.push(id);
-                    all.extend(
-                        self.rocks_in(id).iter().copied().filter(|r| {
-                            r.foot.normalize().distance(direction) * self.radius < reach
-                        }),
-                    );
+                if seen.insert(id) {
+                    all.push(id);
                 }
             }
         }
         all
+    }
+
+    /// The loose rocks whose feet lie within so many metres of a place.
+    pub fn rocks_near(&self, direction: DVec3, reach: f64) -> Vec<Loose> {
+        let near = |r: &Loose| r.foot.normalize().distance(direction) * self.radius < reach;
+        self.rock_squares(direction, reach)
+            .into_iter()
+            .flat_map(|id| {
+                let own = self.rocks_in(id);
+                own.iter().copied().filter(near).collect::<Vec<_>>()
+            })
+            .collect()
     }
 }
 
@@ -1079,34 +1052,38 @@ pub(crate) fn lay(
     let level = planet.rock_level();
     let rows = rows();
     let mut own: Vec<Loose> = Vec::new();
+    let mut stand = Vec::new();
+    let mut ask = |id: PatchId| {
+        own.extend(planet.rocks_in(id).iter());
+        stand.extend(planet.outcrops_in(id).iter().cloned());
+    };
     if id.level <= level {
         let n = 1u32 << (level - id.level);
-        for x in 0..n {
-            for y in 0..n {
-                own.extend(
-                    planet
-                        .rocks_in(PatchId {
-                            level,
-                            x: id.x * n + x,
-                            y: id.y * n + y,
-                            ..id
-                        })
-                        .iter(),
-                );
-            }
+        for k in 0..n * n {
+            ask(PatchId {
+                level,
+                x: id.x * n + k % n,
+                y: id.y * n + k / n,
+                ..id
+            });
         }
     } else {
         let by = id.level - level;
-        own.extend(
-            planet
-                .rocks_in(PatchId {
-                    level,
-                    x: id.x >> by,
-                    y: id.y >> by,
-                    ..id
-                })
-                .iter(),
-        );
+        ask(PatchId {
+            level,
+            x: id.x >> by,
+            y: id.y >> by,
+            ..id
+        });
+    }
+    // Nothing grows out of what stands there. (What grows on it is painted.)
+    if !stand.is_empty() {
+        plants.retain(|p| {
+            let at = center + Vec3::from(p.offset).as_dvec3();
+            !stand
+                .iter()
+                .any(|o| o.covers(at, 0.1 + 0.02 * f64::from(p.height)))
+        });
     }
     // (One may lie past the edge of the square that it was asked for in; it
     // belongs to the patch that its foot is on.)
@@ -1192,9 +1169,9 @@ mod tests {
             empty += usize::from(own.is_empty());
             for (i, r) in own.iter().enumerate() {
                 all += 1;
-                great += usize::from(r.high > 3.0);
-                small += usize::from(r.high < 1.2);
-                assert!(r.high <= TALLEST && 2.0 * r.reach() <= 2.0 * TALLEST + 0.01);
+                great += usize::from(r.high > 0.8);
+                small += usize::from(r.high < 0.5);
+                assert!(r.high <= LARGEST);
                 for o in &own[..i] {
                     let gap = r.foot.distance(o.foot) / (r.breadth() + o.breadth());
                     assert!(gap > 0.55, "one stands in another: {gap}");
@@ -1213,9 +1190,9 @@ mod tests {
             }
         }
         println!(
-            "{all} rocks: {great} over 3 m, {small} under 1.2 m; {near} close together; {empty} squares without"
+            "{all} rocks: {great} over 0.8 m, {small} under 0.5 m; {near} close together; {empty} squares without"
         );
-        assert!(all > 100 && great > all / 40 && small > 3 * great && near > all / 6);
+        assert!(all > 100 && great > all / 40 && small > 2 * great && near > all / 20);
     }
 
     #[test]

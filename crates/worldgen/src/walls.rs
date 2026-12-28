@@ -690,7 +690,7 @@ impl Planet {
     /// through, at the middle of where it crosses the cell's edges ("surface
     /// nets"), joined to its neighbours. Its points tell of the ground what
     /// a patch's do. Under the sea they lie on it, as a patch's do.
-    fn skin(&self, wall: &Wall, block: &Block) -> (DVec3, Vec<SurfacePoint>, Vec<u16>) {
+    pub(crate) fn skin(&self, wall: &Wall, block: &Block) -> (DVec3, Vec<SurfacePoint>, Vec<u16>) {
         // Closed at its sides, as a body: ground seen from afar is coarser
         // than the piece, and where the two miss each other by some metres
         // there must be rock behind, not sky. So a row of air lies around it.

@@ -37,7 +37,7 @@ use super::frame::{BONES, Frame};
 use super::heft::{Body, Tuning, Works};
 use super::motion::{Bone, Rod};
 use super::nature::{Eyes, Lives, Sight};
-use super::yard::{Crag, Relief, Yard, daylight};
+use super::yard::{Crag, Relief, Stone, Yard, daylight};
 use super::{lot, smooth};
 use crate::gravity::Pull;
 use crate::sea::senses::{Contact, DOORS, Door, Object, Senses, Water, What};
@@ -1101,6 +1101,10 @@ impl Mind {
             .iter()
             .map(|c| (c.at.distance(p) - c.edge()).max(0.0))
             .fold(f32::MAX, f32::min);
+        let stones = around.yard.land.iter().flat_map(|l| l.stones.near(p, 4.0));
+        let wall = stones
+            .map(|s| (s.at.distance(p) - s.half).max(0.0))
+            .fold(wall, f32::min);
         // In open country: no water, nothing too steep, and not for ever
         // further from what it takes for its home.
         if let Some(land) = &around.yard.land {
@@ -1218,7 +1222,14 @@ impl Mind {
                     let is = to.distance(c.at);
                     is > c.edge() + half || is >= at.distance(c.at)
                 };
-                yard.crags.iter().all(free) && to.length() < yard.reach.max(at.length() + 0.01)
+                let past = |s: &Stone| {
+                    let is = to.distance(s.at);
+                    is > s.half + half || is >= at.distance(s.at)
+                };
+                let mut stones = yard.land.iter().flat_map(|l| l.stones.near(to, *half));
+                yard.crags.iter().all(free)
+                    && stones.all(past)
+                    && to.length() < yard.reach.max(at.length() + 0.01)
             })
         };
         let steps = (1..=20).map(|k| far * k as f32 / 20.0);
@@ -1449,7 +1460,11 @@ impl Mind {
                     far > room + half || far > stood.0.distance(mid) + 0.01
                 })
             };
-            let shut = |l: &Relief| l.bad(at) > 0.95 && l.bad(from) <= 0.95;
+            let shut = |l: &Relief| {
+                l.bad(at) > 0.95 && l.bad(from) <= 0.95
+                    || (takes.iter())
+                        .any(|(at, half)| !l.stones.near(*at, *half).all(|s| free(s.at, s.half)))
+            };
             !around.yard.land.as_deref().is_some_and(shut)
                 && (at.length() < around.yard.reach || at.length() < from.length())
                 && around.yard.crags.iter().all(|c| free(c.at, c.edge()))
@@ -2271,7 +2286,8 @@ impl Mind {
                 .others
                 .iter()
                 .any(|(o, r, _)| o.distance(spot) < r + room)
-                || (around.yard.crags.iter()).any(|c| c.at.distance(spot) < c.edge() + room);
+                || (around.yard.crags.iter()).any(|c| c.at.distance(spot) < c.edge() + room)
+                || (around.yard.land.iter()).any(|l| l.stones.near(spot, room).next().is_some());
             let d = spot - place.ground();
             let drowns = around.yard.land.as_ref().is_some_and(|l| l.bad(spot) > 0.6);
             if crowded || drowns || d.length() < 3.0 {

@@ -63,6 +63,8 @@ pub struct Planet {
     pub(crate) lately: Arc<crate::patch::Lately>,
     /// The loose rocks of the squares that were asked for so far.
     pub(crate) loose: Arc<crate::rivers::Handy<(u8, u32, u32), Vec<crate::boulders::Loose>>>,
+    /// And what stands in them, before it is cut.
+    pub(crate) outcrops: Arc<crate::rivers::Handy<(u8, u32, u32), crate::outcrops::Standing>>,
     /// The fairy rings, by square.
     #[allow(clippy::type_complexity)]
     pub(crate) rings: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::fairy::Ring>>>,
@@ -192,6 +194,7 @@ impl Planet {
             oases: Arc::new(crate::rivers::Handy::of(4000)),
             lately: Arc::default(),
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            outcrops: Arc::new(crate::rivers::Handy::of(20_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),
@@ -247,6 +250,7 @@ impl Planet {
             oases: Arc::new(crate::rivers::Handy::of(4000)),
             lately: Arc::default(),
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            outcrops: Arc::new(crate::rivers::Handy::of(20_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
         }
@@ -466,6 +470,7 @@ impl Planet {
             oases: Arc::new(crate::rivers::Handy::of(4000)),
             lately: Arc::default(),
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
+            outcrops: Arc::new(crate::rivers::Handy::of(20_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             ..self.clone()
         }

@@ -16,7 +16,7 @@ use super::acts::Kind;
 use super::lot;
 use super::range::{Here, Minds, UNEASY};
 use super::ways::{Mood, Pen, Stranger};
-use super::yard::Relief;
+use super::yard::{Relief, Stone, Stones};
 use crate::cube::PatchId;
 use crate::gravity::Pull;
 use crate::seed::{Subsystem, derive, mix};
@@ -65,6 +65,10 @@ pub struct Being {
 /// What a place is like, asked by its direction.
 pub type Land<'a> = &'a dyn Fn(DVec3) -> Here;
 
+/// The rock that stands within so many metres of a place: the foot of each
+/// piece as a direction, how far it reaches aside, and how high.
+pub type Rocks<'a> = &'a dyn Fn(DVec3, f64) -> Vec<(DVec3, f32, f32)>;
+
 /// The moment, and who watches.
 pub struct Now {
     /// Seconds.
@@ -92,6 +96,8 @@ pub struct Wild {
     peopled: HashSet<PatchId>,
     /// Which being each of the living is.
     who: Vec<usize>,
+    /// About where the rock in the way was last asked for.
+    rocks_at: Option<DVec3>,
     /// Land asked for the next relief, and from where on.
     asked: Option<Relief>,
     lived: f64,
@@ -111,6 +117,7 @@ impl Wild {
             beings: Vec::new(),
             peopled: HashSet::new(),
             who: Vec::new(),
+            rocks_at: None,
             asked: None,
             lived: f64::MIN,
             turn: 0,
@@ -167,6 +174,7 @@ impl Wild {
             self.ways = Some([east, now.eye, east.cross(now.eye)]);
             self.asked = None;
             self.pen.yard.land = Some(Arc::new(Relief::default()));
+            self.rocks_at = None;
         }
         self.reads(now, land);
         self.births(now, land);
@@ -192,6 +200,55 @@ impl Wild {
         self.far_off(now, land);
     }
 
+    /// Learns what rock stands around, whenever the watcher has gone some way
+    /// on. Before anybody is alive there is nothing to learn it for.
+    pub fn learns(&mut self, eye: DVec3, rocks: Rocks) {
+        let far = self.rocks_at.map(|at| self.apart(at, eye));
+        let Some(known) = self.pen.yard.land.as_deref() else {
+            return;
+        };
+        if self.ways.is_none() || far.is_some_and(|f| f < 60.0) {
+            return;
+        }
+        self.rocks_at = Some(eye);
+        let all = rocks(eye, f64::from(WAKES));
+        let all = all.into_iter().map(|(foot, half, high)| Stone {
+            at: self.flat(foot),
+            half,
+            high,
+        });
+        let known = Relief {
+            stones: Stones::of(all),
+            ..known.clone()
+        };
+        self.pen.yard.land = Some(Arc::new(known));
+        // Whoever was born in rock while it was not known wakes anew, beside
+        // it (`wakes`).
+        for k in (0..self.who.len()).rev() {
+            let place = self.pen.minds[k].place(Self::told(self.lived));
+            if place.at.y < 0.1
+                && self
+                    .beside(place.ground())
+                    .is_some_and(|to| to.distance(place.ground()) > 1.4)
+            {
+                self.sleeps(k, self.lived);
+            }
+        }
+    }
+
+    /// The nearest place clear of rock, if this one is not.
+    fn beside(&self, at: Vec2) -> Option<Vec2> {
+        const ROOM: f32 = 1.3;
+        let stones = &self.pen.yard.land.as_ref()?.stones;
+        let free = |p: Vec2| stones.near(p, ROOM).next().is_none();
+        if free(at) {
+            return None;
+        }
+        (1..400)
+            .map(|k| at + Vec2::from_angle(2.4 * k as f32) * 0.9 * (k as f32).sqrt())
+            .find(|p| free(*p))
+    }
+
     /// Learns the land around, a part of it each time.
     fn reads(&mut self, now: &Now, land: Land) {
         const ACROSS: usize = 64;
@@ -207,6 +264,7 @@ impl Wild {
             cell: CELL,
             across: ACROSS,
             bad: Vec::with_capacity(ACROSS * ACROSS),
+            ..Default::default()
         });
         for _ in 0..128 {
             let n = asked.bad.len();
@@ -216,6 +274,9 @@ impl Wild {
             let steep = super::smooth(26.0, 42.0, here.steep);
             asked.bad.push(if here.high < 0.15 { 1.0 } else { steep });
             if asked.bad.len() == ACROSS * ACROSS {
+                if let Some(known) = self.pen.yard.land.as_deref() {
+                    asked.stones = known.stones.clone();
+                }
                 self.pen.yard.land = Some(Arc::new(asked));
                 return;
             }
@@ -327,6 +388,7 @@ impl Wild {
             let (kind, seed) = (b.kind, b.seed ^ u64::from(b.moves));
             let looks = lot(6, seed) * std::f32::consts::TAU;
             let at = self.flat(b.up);
+            let at = self.beside(at).unwrap_or(at);
             self.pen.comes(kind, seed, at, looks, Self::told(now.at));
             self.beings[n].alive = Some(self.who.len());
             self.who.push(n);
@@ -590,6 +652,50 @@ mod tests {
             at += 0.1;
         }
         wild
+    }
+
+    /// Nobody is in rock that stands about, nor walks into it; and it hides
+    /// what is behind it.
+    #[test]
+    fn they_go_round_rock() {
+        let land = even(15.0);
+        let mut wild = Wild::new(RADIUS, 5, Pull::EARTH);
+        // A stone at every eleven metres.
+        let rocks = |eye: DVec3, reach: f64| {
+            let east = DVec3::Y.cross(eye).normalize();
+            let north = eye.cross(east);
+            let n = (reach / 11.0) as i32;
+            (-n..=n)
+                .flat_map(|i| (-n..=n).map(move |j| (i, j)))
+                .map(|(i, j)| {
+                    let off = east * f64::from(i) * 11.0 + north * f64::from(j) * 11.0;
+                    ((eye + off / RADIUS).normalize(), 1.9f32, 3.0f32)
+                })
+                .collect()
+        };
+        let (mut within, mut asked, mut went) = (0, 0, 0.0);
+        let mut was: std::collections::HashMap<u64, Vec2> = Default::default();
+        for step in 0..900 {
+            let at = f64::from(step) * 0.1;
+            wild.live(&now(at), &land);
+            wild.learns(DVec3::Z, &rocks);
+            let stones = &wild.pen.yard.land.as_ref().expect("land").stones;
+            for (k, mind) in wild.pen.minds.iter().enumerate() {
+                let p = mind.place(at as f32).ground();
+                asked += 1;
+                within += usize::from(stones.near(p, 0.0).next().is_some());
+                let seed = wild.beings[wild.who[k]].seed;
+                if let Some(old) = was.insert(seed, p) {
+                    went += old.distance(p);
+                }
+            }
+        }
+        println!("{within} of {asked} times in rock; {went:.0} m gone");
+        assert!(within * 200 < asked && went > 60.0);
+        let yard = &wild.pen.yard;
+        let (a, b) = (Vec3::new(-4.0, 1.0, 0.0), Vec3::new(4.0, 1.0, 0.0));
+        assert!(yard.between(a, b), "it hides what is behind it");
+        assert!(!yard.between(a + Vec3::Y * 5.0, b + Vec3::Y * 5.0));
     }
 
     #[test]

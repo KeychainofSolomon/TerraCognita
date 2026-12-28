@@ -112,7 +112,7 @@ fn glowing(made: &Hewn) -> Vec<SmallLamp> {
 }
 
 /// Points of rock or water as the card takes them.
-fn vertices(points: &[tc_worldgen::SurfacePoint]) -> Vec<PatchVertex> {
+pub(crate) fn vertices(points: &[tc_worldgen::SurfacePoint]) -> Vec<PatchVertex> {
     points
         .iter()
         .map(|v| {
