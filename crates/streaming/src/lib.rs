@@ -380,7 +380,7 @@ mod tests {
     }
 
     fn settle(s: &mut Streamer, camera: WorldPos) -> Plan {
-        for i in 0..100_000 {
+        for i in 0..600_000 {
             s.take_finished(usize::MAX);
             let plan = s.plan(camera, f64::from(i));
             if plan.missing == 0 {

@@ -1141,8 +1141,12 @@ impl PlanetWorld {
     pub fn beasts(&mut self, gpu: &Gpu, eye: WorldPos, forward: DVec3, now: f64) {
         let asked = self.asks_beasts(eye, forward, now);
         self.eye_was = Some((eye.0, now));
-        let near = asked.high < crate::wildlife::TOO_HIGH;
-        if self.moon.is_some() || !self.beasts || !near {
+        // Nor does anyone see them from deep under the ground.
+        let up = eye.0.normalize();
+        let over_sea = eye.0.length() - self.planet.radius;
+        let buried = self.planet.height(up, 12.0).value - over_sea > 60.0;
+        let near = asked.high < crate::wildlife::TOO_HIGH && !buried;
+        if self.below || self.moon.is_some() || !self.beasts || !near {
             self.show(Default::default(), eye);
             return;
         }
@@ -1174,7 +1178,9 @@ impl PlanetWorld {
         if herd.bodies.is_empty() {
             herd.from = eye.0;
         }
-        if let Some(arch) = self.doorway.placed(herd.from, self.planet.radius) {
+        // (The world beneath has no gate.)
+        let arch = self.doorway.placed(herd.from, self.planet.radius);
+        if let Some(arch) = arch.filter(|_| !self.below) {
             herd.many.push((crate::gates::ARCH, vec![arch]));
         }
         self.renderer.set_herd(herd);
@@ -1183,7 +1189,11 @@ impl PlanetWorld {
 
     /// The mouth of the gate as it is seen from there.
     fn look_through(&mut self, eye: WorldPos) {
-        let mouth = (self.doorway).mouth(&self.planet, &self.heavens, self.clock, eye.0);
+        let mouth = if self.below {
+            None
+        } else {
+            (self.doorway).mouth(&self.planet, &self.heavens, self.clock, eye.0)
+        };
         self.renderer.set_mouth(mouth);
     }
 

@@ -2,6 +2,18 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Beasts, gate and benchmark in line with the world beneath (28 December 2026, line of the oceans)
+
+- No beasts and no gate are drawn in the world beneath, and none are reckoned
+  for one who is more than sixty metres under the ground.
+- `--areas-benchmark` stands in eight countries under the ground and on a shore
+  of the world beneath too.
+- The ground of the world as seen through the moon's gate was always that of a
+  desert: rain was read in millimetres, and it is told from 0 to 1.
+- Two tests that gave up on a slow machine wait longer.
+- A plan, nothing built: `docs/research/crags.md`, loose rock that is made where
+  it lies, and the wind between it.
+
 ## 0.42.0: volcanism joined into main, for the second time (28 December 2026)
 
 **At the owner's word:** "add volcanism into main". Everything below that says
