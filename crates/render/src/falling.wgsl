@@ -638,12 +638,6 @@ fn under_the_clouds() -> bool {
     return g.misc.x < 9000.0;
 }
 
-// The plume as it is to be laid in before the clouds are.
-fn smoke_behind_clouds(dir: vec3f, far: f32) -> vec4f {
-    if (!under_the_clouds()) { return vec4f(0.0); }
-    return smoke(dir, far);
-}
-
 // What molten rock gives off by how hot it is, from 0 to 1: nothing, then
 // dull red, orange, yellow, and far brighter the hotter.
 fn lava_fire(heat: f32) -> vec3f {
@@ -742,11 +736,10 @@ fn lava_glow(color: vec3f, state: f32, still: vec3f, up: vec3f, fall: vec3f) -> 
 
 // All that hangs in the air along a line of sight: rain and snow, and over
 // them the ash of a volcano, which is brown-grey and lets little light by.
-fn curtain(dir: vec3f, reach: f32, far: f32) -> vec4f {
-    // The smoke of a volcano stands behind the rain that is near. For an
-    // eye below the clouds it was laid in behind them already.
-    var out = vec4f(0.0);
-    if (!under_the_clouds()) { out = smoke(dir, far); }
+// `plume`: the smoke of a volcano, which stands behind the rain that is near;
+// nothing for an eye below the clouds, where it was laid in behind them already.
+fn curtain(dir: vec3f, reach: f32, plume: vec4f) -> vec4f {
+    var out = plume;
     let rain = rain_curtain(dir, reach);
     out = vec4f(out.rgb * (1.0 - rain.a) + rain.rgb, 1.0 - (1.0 - out.a) * (1.0 - rain.a));
     let ash = ash_near().x;
