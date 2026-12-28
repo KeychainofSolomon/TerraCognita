@@ -208,19 +208,25 @@ fn dab_in(place: vec3f, turns: vec3f, facing: vec3f, footprint: f32, size: f32) 
 // along a direction from the camera, or carried by the wind of the moment times
 // the clock: see `water_strokes` and `skims`.
 
-// The number of the square of so many metres (a share of 1024 or a multiple of
-// it), and how far its middle is. From the middle of the world.
+// The number of the square of so many metres (1024 halved or doubled some times
+// over), and how far its middle is. From the middle of the world.
+//
+// In plain fractions, and without a way round: told in whole numbers, with one
+// return for wide squares and one for narrow, it was never done translating in
+// the driver that Windows draws with where there is no card.
 fn square_in(flat: vec2f, turns: vec2f, wide: f32) -> vec4f {
-    if (wide > 64.0) {
-        let all = turns * 1024.0 + flat;
-        let cell = floor(all / wide);
-        return vec4f(cell, (cell + 0.5) * wide - all);
-    }
     let cell = floor(flat / wide);
-    let number = vec2i(cell) + vec2i(turns) * i32(round(1024.0 / wide));
-    // (Kept small enough for exact sums: the same again after 8 km and more.)
-    let kept = vec2f(number & vec2i(65535));
-    return vec4f(select(kept, cell, all(turns == vec2f(0.0))), (cell + 0.5) * wide - flat);
+    // How many lie in 1024 m; and the camera's own number of those, kept so
+    // small that the sums are exact: numbers begin again after 65536 squares.
+    let many = 1024.0 / wide;
+    let again = 65536.0 / many;
+    let own = cell + (turns - floor(turns / again) * again) * many;
+    let number = own - floor(own / 65536.0) * 65536.0;
+    // Wide ones need not fit into 1024 m, and are few enough to be counted all.
+    let all = turns * 1024.0 + flat;
+    let whole = floor(all / wide);
+    let far = wide > 64.0;
+    return vec4f(select(number, whole, far), select((cell + 0.5) * wide - flat, (whole + 0.5) * wide - all, far));
 }
 
 // The number of the cube of so many metres, a whole share of 1024, that a
@@ -1810,18 +1816,46 @@ fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f3
 }
 
 @fragment
-fn fs_ground(given: Ground) -> @location(0) vec4f {
+fn fs_ground(in: Ground) -> @location(0) vec4f {
+    return ground_seen(in, false);
+}
+
+// Loose pieces: cliffs with an inside, and the tiles of caves.
+@fragment
+fn fs_rock(in: Ground) -> @location(0) vec4f {
+    return ground_seen(in, true);
+}
+
+// A moon's ground. See moons.wgsl.
+@fragment
+fn fs_moon(given: Ground) -> @location(0) vec4f {
     var in = given;
     let up = normalize(in.rel - g.center.xyz);
     let distance = length(in.rel);
     let to_eye = -in.rel / max(distance, 1e-3);
-    if (g.body.x > 0.0) {
-        let wide = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
-        let dust = dab_at(in.still, up, normalize(in.normal), 0.0, wide);
-        in.still = dust.at;
-        return vec4f(painted(moon_land(in, up, to_eye, distance), dust, 0.0, 0.6 * nearby(distance)), keep_far(distance));
-    } // see moons.wgsl
-    if (g.drifts[2].w > 0.0) { return below_ground(in, up, to_eye, distance); }
+    let wide = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
+    let dust = dab_at(in.still, up, normalize(in.normal), 0.0, wide);
+    in.still = dust.at;
+    return vec4f(painted(moon_land(in, up, to_eye, distance), dust, 0.0, 0.6 * nearby(distance)), keep_far(distance));
+}
+
+// The ground of the world beneath.
+@fragment
+fn fs_deep(in: Ground) -> @location(0) vec4f {
+    let distance = length(in.rel);
+    return below_ground(in, normalize(in.rel - g.center.xyz), -in.rel / max(distance, 1e-3), distance);
+}
+
+// The ground under the sky. `caves` is told by whoever calls and never worked
+// out, so that a program holds only what its ground can be: the whole of it,
+// moons and caves and all, was 130,000 steps long. It also threw dots away,
+// as cave water does, and a card that may have to do that cannot leave out
+// early what lies hidden behind other ground.
+fn ground_seen(given: Ground, caves: bool) -> vec4f {
+    var in = given;
+    let up = normalize(in.rel - g.center.xyz);
+    let distance = length(in.rel);
+    let to_eye = -in.rel / max(distance, 1e-3);
     let sun = g.sun.xyz;
     daylight = sun_share(in.rel);
     let day = smoothstep(-0.12, 0.25, dot(up, sun));
@@ -1866,23 +1900,26 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
     var color: vec3f;
     // A river, down to where it has sunk to the level of the sea.
     let river_over = in.height + in.river.x - shore;
-    if (in.sees.y > 1.5) {
-        let dark = clamp(in.sees.y - 2.0, 0.0, 1.0);
+    var dark = 0.0; // how far from the light of the sky, in a cave
+    let river = in.river.x > 0.0 && river_over > 0.0;
+    if (caves && in.sees.y > 1.5) {
+        dark = clamp(in.sees.y - 2.0, 0.0, 1.0);
         if (in.river.x > 0.0) {
             color = cave_water(in, up, real, to_eye, distance, small, open);
         } else {
             color = cave_color(in, up, real, to_eye, distance, light, small, open);
         }
         color = deep_haze(color, in.still, distance, in.climate.z);
-        return vec4f(mix(through_air(color, up, to_eye, distance, in.height), color, dark), keep_far(distance));
-    } else if (in.river.x > 0.0 && river_over > 0.0) {
-        color = river_color(in, up, real, to_eye, distance, light);
-        if (river_over < 0.6 && in.height < shore) {
-            color = mix(sea_color(in, up, to_eye, distance, shore - in.height, pull, light), color, river_over / 0.6);
+    } else if (river || in.height < shore) {
+        let meets = in.height < shore && river_over < 0.6;
+        if (!river || meets) {
+            color = sea_color(in, up, to_eye, distance, shore - in.height, pull, light);
         }
-    } else if (in.height < shore) {
-        color = sea_color(in, up, to_eye, distance, shore - in.height, pull, light);
-        let ice = sea_ice(up, min(in.height, 0.0));
+        if (river) {
+            let fresh = river_color(in, up, real, to_eye, distance, light);
+            color = select(fresh, mix(color, fresh, river_over / 0.6), meets);
+        }
+        let ice = select(sea_ice(up, min(in.height, 0.0)), 0.0, river);
         if (ice > 0.0) {
             let floes = 0.72 + 0.28 * blotches(up * 900.0) + 0.2 * (blotches(up * 160.0) - 0.5);
             let flat = light.sun * max(dot(up, sun), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
@@ -2006,7 +2043,8 @@ fn fs_ground(given: Ground) -> @location(0) vec4f {
         }
     }
 
-    return vec4f(through_air(color, up, to_eye, distance, in.height), keep_far(distance));
+    // Deep in a cave there is none of the sky's air between.
+    return vec4f(mix(through_air(color, up, to_eye, distance, in.height), color, dark), keep_far(distance));
 }
 
 // What the air between does to the colour of something on the ground:
@@ -2032,12 +2070,16 @@ fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32
     let above = 0.6 * smoothstep(2.0e4, 6.0e5, g.misc.x) * smoothstep(0.15, 0.6, dot(up, to_eye));
     color = color * mix(veil.through, vec3f(1.0), above) + veil.light * (1.0 - above);
     // Clouds between the eye and the ground.
-    let plume = smoke_behind_clouds(-to_eye, distance);
-    color = color * (1.0 - plume.a) + plume.rgb;
+    // (The plume is worked out once, and laid in here or with the rain: a
+    // second call would be a second copy of it in the card's program.)
+    let plume = smoke(-to_eye, distance);
+    let first = under_the_clouds();
+    let behind = select(vec4f(0.0), plume, first);
+    color = color * (1.0 - behind.a) + behind.rgb;
     let cloud = clouds(-g.center.xyz, -to_eye, distance);
     // Clouds under the cap of a great column get no sun either.
     color = color * (1.0 - cloud.a) + cloud.rgb * (1.0 - 0.94 * under_the_cap());
-    let rain = curtain(-to_eye, distance, distance);
+    let rain = curtain(-to_eye, distance, select(plume, vec4f(0.0), first));
     color = color * (1.0 - rain.a) + rain.rgb;
     return min(color, vec3f(60.0));
 }
@@ -2614,8 +2656,10 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     veil.light = mix(veil.light, told(veil.light, lift, dir, here) + (night_glow(lift, here) - g.look[4].rgb) * (1.0 - 0.8 * body.a), inside);
     var color = seen * veil.through + veil.light;
     // Clouds against the sky.
-    let plume = smoke_behind_clouds(dir, 1.0e9);
-    color = color * (1.0 - plume.a) + plume.rgb;
+    let plume = smoke(dir, 1.0e9);
+    let first = under_the_clouds();
+    let behind = select(vec4f(0.0), plume, first);
+    color = color * (1.0 - behind.a) + behind.rgb;
     let cloud = clouds(-c, dir, 1.0e9);
     // Clouds under the cap of a great column get no sun either.
     color = color * (1.0 - cloud.a) + cloud.rgb * (1.0 - 0.94 * under_the_cap());
@@ -2625,7 +2669,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
         let burns = smoothstep(3.0, 12.0, weigh(color));
         color = painted(color, dome.dab, 0.0, mix(0.13, 0.42, cloud.a) * (1.0 - burns));
     }
-    let rain = curtain(dir, 6.0e4, 1.0e9); // see falling.wgsl
+    let rain = curtain(dir, 6.0e4, select(plume, vec4f(0.0), first)); // see falling.wgsl
     color = color * (1.0 - rain.a) + rain.rgb;
     return vec4f(min(color, vec3f(60.0)), 0.0);
 }

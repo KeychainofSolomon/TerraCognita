@@ -848,7 +848,12 @@ fn tables(gpu: &Gpu, ground_table: &str) -> wgpu::Buffer {
 
 /// What draws the ground, the sky and the plants.
 struct Pipelines {
+    /// The ground under the sky; loose pieces and caves; a moon's; and the
+    /// world's beneath. Each program holds only what it needs.
     ground: wgpu::RenderPipeline,
+    rock: wgpu::RenderPipeline,
+    moon: wgpu::RenderPipeline,
+    deep: wgpu::RenderPipeline,
     sky: wgpu::RenderPipeline,
     plants: wgpu::RenderPipeline,
     /// The same plants, drawn first without colour: see [`Drawn::PlantOutlines`].
@@ -985,6 +990,9 @@ impl Pipelines {
         let outlines = ("vs_plant", "fs_plant_outline");
         std::thread::scope(|scope| {
             let ground = scope.spawn(|| make(("vs_ground", "fs_ground"), &buffers, false));
+            let rock = scope.spawn(|| make(("vs_ground", "fs_rock"), &buffers, false));
+            let moon = scope.spawn(|| make(("vs_ground", "fs_moon"), &buffers, false));
+            let deep = scope.spawn(|| make(("vs_ground", "fs_deep"), &buffers, false));
             let sky = scope.spawn(|| make(("vs_sky", "fs_sky"), &[], true));
             let drops = scope.spawn(|| falling(("vs_drop", "fs_drop"), Drawn::Veil));
             let bolts = scope.spawn(|| falling(("vs_bolt", "fs_bolt"), Drawn::Light));
@@ -994,6 +1002,9 @@ impl Pipelines {
             let plants = scope.spawn(|| planted(("vs_plant", "fs_plant"), Drawn::PlantColours));
             Self {
                 ground: made(ground),
+                rock: made(rock),
+                moon: made(moon),
+                deep: made(deep),
                 sky: made(sky),
                 drops: made(drops),
                 bolts: made(bolts),
@@ -2082,9 +2093,20 @@ impl PlanetRenderer {
                 pass.set_bind_group(3, &self.shade.bind, &[]);
             }
             if dry && !visible.is_empty() {
-                pass.set_pipeline(&self.pipelines.ground);
+                let pipes = &self.pipelines;
+                let one = match () {
+                    () if conditions.body.is_some() => Some(&pipes.moon),
+                    () if conditions.roof > 0.0 => Some(&pipes.deep),
+                    () => None,
+                };
+                pass.set_pipeline(one.unwrap_or(&pipes.ground));
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
+                let mut loose = false;
                 for (i, (p, _)) in (0u32..).zip(&visible) {
+                    if one.is_none() && p.loose.is_some() != loose {
+                        loose = !loose;
+                        pass.set_pipeline(if loose { &pipes.rock } else { &pipes.ground });
+                    }
                     let list = p.list().unwrap_or(&self.indices);
                     pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
                     let corners = p.corners(self.index_count);

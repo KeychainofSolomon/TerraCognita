@@ -10,21 +10,37 @@ env:
   TC_TEST_BACKEND: dx12
   TC_RIVERS: C:/rivers
 jobs:
-  windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [none, all, strokes, develop, whole, dabs]
-    name: ${{ matrix.variant }}
+  tests:
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - run: python tools/lab/variant.py ${{ matrix.variant }}
       - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
-      - run: cargo test --locked --release -p terracognita --test away -- --nocapture
+      - run: cargo test --locked --release -p terracognita --no-fail-fast -- --nocapture
+  window:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install $RUST_VERSION --profile minimal && rustup default $RUST_VERSION
+      - run: cargo build --locked --release
+      - name: Open a real window and put it through its paces
+        timeout-minutes: 15
+        run: |
+          cd target/release
+          printf '[window]\nwidth = 640\nheight = 480\n' > terracognita.toml
+          code=0; ./terracognita.exe --backend dx12 --self-test || code=$?
+          cat terracognita.log
+          exit $code
+      - name: Draw test pictures with Direct3D 12
+        run: ./target/release/terracognita.exe --backend dx12 --screenshots pictures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab-pictures
+          path: pictures

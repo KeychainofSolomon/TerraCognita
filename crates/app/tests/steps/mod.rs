@@ -21,7 +21,7 @@ pub fn next(what: impl Into<String>) {
             loop {
                 std::thread::sleep(Duration::from_secs(5));
                 if let Some((what, since)) = &*AT.lock().unwrap()
-                    && since.elapsed() > Duration::from_secs(300)
+                    && since.elapsed() > Duration::from_secs(600)
                 {
                     eprintln!("STUCK for ten minutes at: {what}");
                     std::process::exit(101);
