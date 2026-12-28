@@ -1764,7 +1764,7 @@ impl PlanetWorld {
         storms
     }
 
-    fn breeze(&self, up: DVec3) -> DVec3 {
+    pub fn breeze(&self, up: DVec3) -> DVec3 {
         // The wind of this ground at the height where it is felt, with its
         // gusts: slack in a wood, hard on a shore, never even.
         let rough = self.rough(up);
@@ -2887,7 +2887,16 @@ impl PlanetWorld {
         }
         // (Asked of the world and not of the ground that is loaded: that goes.)
         let up = pos.0.normalize();
-        (self.planet.height(up, 60.0).value - (pos.0.length() - self.planet.radius)).max(0.0)
+        let high = pos.0.length() - self.planet.radius;
+        let over = |spacing| (self.planet.height(up, spacing).value - high).max(0.0);
+        // Told roughly, and asked again as it is by whoever might be in the
+        // open after all: in a gully, or at the foot of a bank.
+        let roughly = over(60.0);
+        if (0.5..40.0).contains(&roughly) {
+            over(2.0)
+        } else {
+            roughly
+        }
         // (Whoever is that far down is in a cave, whether it stands already or
         // not: so the ground above is not asked for first and then let go.)
     }

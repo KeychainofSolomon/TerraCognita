@@ -2,6 +2,50 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.43.0: beasts joined into main (28 December 2026)
+
+**At the owner's word:** "try merge it into main, read up first tho". Both lines
+had built creatures: `main` had taken over the first five hybrids of `beasts`
+and given them bones, acts and a life in the world, while `beasts` painted them
+anew and made the roc, the birds, flight, habits and weapons.
+
+- **What joins what.** The new paint and build lie on the bones of `main`: the
+  bog horse that the owner had asked to be less goofy, the scabbed silverleap,
+  the overgrown rollback and the squatter are now those that walk the world. The
+  bog horse's jaw and ears were fitted to its new head.
+- **One list of animals** (`acts::Kind`). The list of `beasts` became `Shape`:
+  every form one can be shown in, and the only place where it is told how a skin
+  is painted. The game, the tools and the tests all ask there.
+- **One weight.** Habits and fights take what `brawn.rs` reckons from bone and
+  muscle, and no longer a figure of their own.
+- **Nobody without habits:** rows for the burrow leopard, the croc leaper and the
+  cragwing, after what `nature.rs` says of them.
+- **The roc is the roc.** Main's paint lets the darker of two parts win where
+  they meet, which changed it. That is a setting now (`Paint::mixes`); roc and
+  rollback come out dot for dot as they were, standing and on the wing.
+- **In the game:** X takes up a weapon, C the next, N human or lizardfolk.
+
+**Owed.** The roc and the birds are not in the sky of the game, and the first
+condor still walks there. Two sets of habits and two drawing steps are to become
+one each. The hands meet no creature. All of it stands in `docs/habits.md`.
+
+**Checked:** all 555 tests of the world's rules that are not mere looks, the
+stored checksum (the ground has not changed: generator 16), those of the
+renderer, the app, the ears and the way down, the lint check, and the self-test
+in a window, with a blow of every weapon. Looked at: bog horses and silverleaps
+in the world, the bog horse in all its acts, axe, bow and spear in the hand.
+**Not checked here:** the big picture test, for want of memory; a real graphics
+card; what the hands cost there.
+
+## Whoever stands in a gully is not in a cave (28 December 2026)
+
+The build on Linux stopped at the test that hears a river. The fault was in the
+game: whether somebody is under the ground was asked of the ground told every
+60 m, so three metres down beside a creek the rock over one's head was made up,
+and wind, leaves and water fell silent. Within 40 m it is asked again of the
+ground as it is. **Checked:** the river is heard, and the lake at the foot of
+the deep cave is still the door to the world beneath.
+
 ## Beasts, gate and benchmark in line with the world beneath (28 December 2026, line of the oceans)
 
 - No beasts and no gate are drawn in the world beneath, and none are reckoned
@@ -105,6 +149,33 @@ bench yet"; "have a button for an optional start location by a wormhole".
 mouth drawn, their shadows), `app/src/planet.rs`, `window.rs`, `panel.rs`,
 `main.rs`, `headless.rs`, `gate.rs` and `gate/stand.rs` (the size of the
 mouth), `seed.rs` (`Beasts = 40`), `build.yml` (one line).
+## Habits, birds, weapons, and one's own hands (27 December 2026, on `beasts`)
+
+**Wanted**, in the owner's words: "bring the other birds up to speed so they play by the same rules"; "make sure no creature is presently incomplete in terms of habits"; "group them as predators, prey, opportunists, etc"; "give humans and lizardfolk rudimentary weapon types which help them hunt, in addition to bare-hand hunting. use a mortal online 2 combat style for them. this is also where we first introduce 1st person where the hands show"; then, of the birds: "second-pass them, look up reference images for each", "this is not the quality i enjoy. the Roc is peak tho, do not alter the roc".
+
+- Guilds, needs and a day lived by them for all nineteen creatures.
+- Eleven birds by measured weight and wing, flying by the roc's rules; then all eleven built anew from photographs.
+- Eight weapons, blows in four directions, guards and answers, throwing.
+- The hands of the one who walks, in the game: X, C, N, left and right mouse button. One drawing step for hands and, later, creatures.
+- See [docs/habits.md](docs/habits.md), also for what is weak.
+
+**Result:** of 430 tests of the world's rules two failed at first, both over the gravity register; repaired, and all tests of beasts, lives, laws and gravity run again and pass. Lint check of the whole engine clean. The game's self-test ran through in a window without a graphics card and took up every weapon. Javelin, arrow and stone were thrown in the real world and stuck 12, 41 and 25 m off. Every other creature, the roc among them, is dot for dot what it was. **Not checked:** the globe test needs more memory than the test machine has, before these changes as well as after; nobody has played with the hands on a graphics card yet.
+
+## The roc, and beasts that heed gravity (27 December 2026, on `beasts`, with `volcanism` joined in)
+
+**Wanted**, in the owner's words: "give the above-ground creatures another morrowind pass, some feel like they still dont belong alongside others"; "that salamander horse looks too goofy"; "make it so that big bird can fly. make it more like a Roc. A rare beast"; "copy quetzalcoatlus forelimb launching for the roc"; "ultra-light pneumatized framing"; "its legs feel wrong. rework it towards a new anatomical equilibrium".
+
+- One gate for all beasts, `Kind::grown`, which heeds the pull of the world.
+- The bog horse rebuilt, the rollback closed behind, the silverleap duller; frog and lizard people keep their paint.
+- The condor is the roc: 11.8 m from tip to tip, 293 kg, walks on its wings, launches by them, soars. One body for standing, launching and flying.
+- Reckoned, not claimed: `flight.rs`, tuned on Argentavis; a test holds that it soars, gets up by its arms and not by its legs, and is in balance on the ground and on the wing. See [docs/research/great-flyers.md](docs/research/great-flyers.md), also for what is disputed.
+- It soars: a few strokes after the leap, then long glides that are never still. "birds do not continuously flap, they get by gliding for long stretches".
+- **Flight is a system for all birds** (`flight.rs`, `flier.rs`, `wings.rs`): strokes of any strength that truly win height, chosen by need; the launch is a throw with weight in it. "this is an important mechanic which will be used by all avians".
+- Fliers turn by leaning, at the cost of height, and circle in rising air by feel.
+- Its coat: jackdaw black, a white ruff, the parrot's red beneath; and a brush of their own for large feathers.
+- The limit of owed things in the laws monitor went from 8 to 11.
+
+**Result:** all 413 tests of the world's rules pass, and the lint check of the whole engine. **Not checked:** the beasts are not in the game yet, so nothing was seen there.
 
 ## Frost, floods, countries under the ground, and sound (27 December 2026, on `volcanism`)
 

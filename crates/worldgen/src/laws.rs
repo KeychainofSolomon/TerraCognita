@@ -207,6 +207,19 @@ pub fn report() -> Vec<Row> {
         all.push(Row { thing, by, laws });
     };
 
+    // ---- Beasts.
+    let limb = |pull: Pull| f64::from(crate::beast::built_for(pull).1);
+    row(
+        "Beasts",
+        "how thick their limbs are for their size",
+        [
+            Measured(limb(whole), limb(half)),
+            Owes("the wind neither moves their hair nor leans on them"),
+            Owes("no fat, fur or colour by how cold it is where they live"),
+            Owes("they are never wet, and do not swim"),
+        ],
+    );
+
     // ---- Water.
     let river = |flow: f64, pull: Pull| crate::rivers::speed_of(flow, 0.004, pull);
     row(
@@ -625,7 +638,9 @@ mod tests {
         }
         println!("{} things owed:\n  {}", owed.len(), owed.join("\n  "));
         println!("and {rest} of the rest of physics");
-        assert!(owed.len() <= 8, "{} owed", owed.len());
+        // (Eight, and three of the beasts, which came on 27 December 2026 and
+        // answer to gravity only.)
+        assert!(owed.len() <= 11, "{} owed", owed.len());
         assert!(rest <= 256, "{rest} owed of the rest");
     }
 
@@ -690,6 +705,16 @@ mod tests {
             (
                 OF_THE_BUILDERS,
                 &["stand.rs", "rooms.rs", "within.rs", "things.rs"],
+            ),
+            (
+                "the roc's shape and how its wings go: what carries it is in `flight.rs` and \
+                 `flier.rs`, by the pull",
+                &["roc.rs", "motion.rs", "wings.rs"],
+            ),
+            (
+                "how a creature gets its food, and what a weapon weighs and how long it is: \
+                 what the pull makes of them is in `lives/needs.rs` and `lives/fight.rs`",
+                &["lives.rs", "guild.rs", "arms.rs"],
             ),
             (
                 AFLOAT,

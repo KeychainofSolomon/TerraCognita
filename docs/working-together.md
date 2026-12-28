@@ -111,7 +111,7 @@ Life is one tree. The ocean line gives the first lifeform and the lines that com
 | `lighting-joined` | Shadows, sunbeams, mist, mood, bark | Yes, with `astronomy`, which held it, as 0.37.0. The owner's benchmarks are still owed; if it is slow it is to be made cheaper, not switched off |
 | `volcanism` | Volcanoes, ash, smoke, cover by cause, rock and cliffs, rivers, wind and sand, caves, the builders' lab; by the window of the astronomical line and others | Yes, as 0.41.0, at the owner's word on 26 December 2026. The owner's benchmark of it is still owed |
 | `volcanism`, later work | The deep, frost and floods, sound, one erosion, one temperature, boulders | Yes, as 0.42.0, at the owner's word on 28 December 2026 |
-| `beasts` | The roc, eleven birds, flight, guilds, weapons, hands. Touches the same files as the beasts now in `main` | Not yet |
+| `beasts` | The roc, eleven birds, flight, guilds, weapons, hands, and the second pass on four creatures | Yes, as 0.43.0, at the owner's word on 28 December 2026 |
 | `plant-lab`, `geology` | Nothing: both are in `main` | Yes |
 
 ## The sky: what was decided at the start

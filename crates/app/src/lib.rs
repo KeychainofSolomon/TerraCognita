@@ -30,6 +30,7 @@ pub mod sea_lab;
 pub mod speaker;
 pub mod speed_test;
 pub mod stats;
+pub mod walker;
 pub mod warmth;
 pub mod wildlife;
 pub mod window;

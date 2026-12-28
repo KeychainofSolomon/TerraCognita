@@ -117,6 +117,8 @@ impl Delver {
 
     pub fn painted(&self, side: usize) -> Painted {
         self.beast.painted(Paint {
+            clean: 0.0,
+            mixes: false,
             side,
             plates: match self.genes.coat.skin {
                 Skin::Scales => 0.040,

@@ -12,6 +12,15 @@ pub(super) struct Dab {
     pub ink: Vec3,
 }
 
+/// A line of colour laid in the skin by hand, from one place to another: a
+/// bar, a streak, the edge of a mask.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Stroke {
+    pub ends: [Vec3; 2],
+    pub half: f32,
+    pub ink: Vec3,
+}
+
 /// Soft noise and how it is spread belong to the painter; these are what it
 /// asks for the new hides. `across` and `along` are metres on the hide.
 /// Returns how light a spot is, and its dye.
@@ -40,30 +49,131 @@ pub(super) fn strewn(
                 33,
             ) - 0.5;
             let drawn = 0.12 + 0.88 * kept;
-            let tone = 0.50 + 0.22 * own - 0.32 * under * drawn + 0.03 * rim * drawn;
-            let worn = dye * 1.3 + Vec3::new(0.030, 0.026, 0.019);
+            let tone = 0.50 + 0.30 * own - 0.40 * under * drawn + 0.10 * rim * drawn;
+            let worn = dye * 2.6 + Vec3::new(0.0050, 0.0056, 0.0070);
             let pale = dye.lerp(worn, rim * drawn);
             (tone, pale)
         }
+        Hide::Palm => {
+            // Lumps of light and dark, redder and browner by turns; fine
+            // creases across; and dirt that has settled where it folds.
+            let lump = cloud(1.5, 1.7, 13);
+            let red = cloud(2.6, 3.4, 14);
+            let crease = smooth(0.10, 0.0, (cloud(1.9, 0.42, 15) - 0.5).abs());
+            let grime = smooth(0.52, 0.78, cloud(3.2, 2.3, 16));
+            let tone = 0.46 + 0.30 * (lump - 0.5) - 0.15 * crease - 0.20 * grime;
+            let warm = dye * Vec3::new(1.18, 0.86, 0.80);
+            let sallow = dye * Vec3::new(0.86, 0.94, 0.84);
+            let skin = sallow.lerp(warm, smooth(0.35, 0.68, red));
+            (
+                tone,
+                skin.lerp(Vec3::new(0.030, 0.021, 0.014), 0.55 * grime),
+            )
+        }
+        Hide::Quill => {
+            // A pale shaft, barbs that slant away from it towards the end,
+            // and slits where they have come apart, wider to the edge.
+            let off = (across / plates).abs();
+            let slant = (along / plates - 0.9 * off) / 0.34 + 1.6 * cloud(0.9, 1.6, 12);
+            let barb = (std::f32::consts::TAU * slant).sin();
+            let own = lot(slant.floor() as i64 as usize & 0xffff, 34);
+            let slit = smooth(0.80, 0.90, own) * smooth(0.12, 0.55, off);
+            let shaft = smooth(0.13, 0.04, off);
+            let tone = 0.45 + 0.17 * barb + 0.34 * (own - 0.5) + 0.20 * shaft - 0.42 * slit;
+            (tone, dye.lerp(dye * 1.7 + Vec3::splat(0.006), 0.7 * shaft))
+        }
         Hide::Coat => {
-            // Strokes along the way it is combed, in locks.
-            let lock = cloud(0.42, 2.6, 5);
-            let hair = cloud(0.16, 1.5, 6);
-            (0.30 + 0.34 * lock + 0.22 * hair, dye)
+            // Matted: clumps with dark partings between them, dull at the
+            // root and worn pale at the end; and mange, where the skin is
+            // bare and has crusted.
+            let clump = cloud(0.55, 1.7, 5);
+            let part = 1.0 - smooth(0.0, 0.16, (clump - 0.5).abs());
+            let hair = cloud(0.20, 0.95, 6);
+            let end = cloud(0.8, 1.1, 9);
+            let bare = smooth(0.66, 0.74, cloud(3.1, 3.4, 10));
+            let crust = cloud(0.42, 0.42, 11);
+            let coat = 0.30 + 0.38 * hair + 0.22 * end - 0.34 * part;
+            let tone = coat + (0.22 + 0.62 * crust - coat) * bare;
+            let scab = Vec3::new(0.034, 0.026, 0.022).lerp(Vec3::new(0.036, 0.019, 0.015), crust);
+            (tone, dye.lerp(scab, 0.70 * bare))
         }
         Hide::Wet => {
-            // Nothing is drawn on it but how it shines, in lost streaks.
-            let shine = smooth(0.62, 0.80, cloud(0.9, 2.4, 7)) * (0.35 + 0.65 * kept);
-            (
-                0.44 + 0.20 * cloud(2.2, 2.2, 8) + 0.20 * shine,
-                dye.lerp(Vec3::new(0.075, 0.080, 0.086), 0.36 * shine),
-            )
+            // Slime over pores: lumps, dark where it has pooled, and a
+            // dull film here and there that is green at its rim.
+            let lump = cloud(0.50, 0.50, 7);
+            let pool = smooth(0.52, 0.74, cloud(1.5, 2.6, 8));
+            let film = smooth(0.62, 0.72, cloud(2.3, 2.9, 12)) * (0.3 + 0.7 * kept);
+            let dyed = dye.lerp(Vec3::new(0.040, 0.043, 0.026), 0.55 * film);
+            (0.34 + 0.42 * lump - 0.24 * pool + 0.10 * film, dyed)
         }
         _ => (0.5, dye),
     }
 }
 
 impl Beast {
+    /// A body of cuts, each a flat round: where it is, across it which way
+    /// and how far, and how thick.
+    pub(super) fn slab(
+        &mut self,
+        cuts: &[(Vec3, Vec3, Vec3, f32, f32)],
+        hide: Hide,
+        ink: (Vec3, Vec3),
+    ) {
+        const SIDES: usize = 8;
+        let mut far = 0.0;
+        let mut last: Option<[u32; SIDES + 1]> = None;
+        for (k, (at, wide, up, w, t)) in cuts.iter().enumerate() {
+            if k > 0 {
+                far += at.distance(cuts[k - 1].0);
+            }
+            let tint = ink.0.lerp(ink.1, k as f32 / (cuts.len() - 1) as f32);
+            let ring = std::array::from_fn(|n| {
+                let (s, c) = (n as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                // Squarer than round.
+                let (s, c) = (
+                    s.signum() * s.abs().powf(0.7),
+                    c.signum() * c.abs().powf(0.7),
+                );
+                self.point(Corner {
+                    at: *at + *wide * c * *w + *up * s * *t,
+                    tint,
+                    hide,
+                    on_hide: [n as f32 / SIDES as f32 * 3.0 * (w + t), far],
+                    on_marks: [0.0; 3],
+                })
+            });
+            if let Some(l) = last {
+                for n in 0..SIDES {
+                    self.triangles.extend([l[n], l[n + 1], ring[n + 1]]);
+                    self.triangles.extend([l[n], ring[n + 1], ring[n]]);
+                }
+            }
+            last = Some(ring);
+        }
+        // Shut at both ends.
+        for (cut, turn) in [(0, true), (cuts.len() - 1, false)] {
+            let (at, wide, up, w, t) = cuts[cut];
+            let tint = if turn { ink.0 } else { ink.1 };
+            let ring: [u32; SIDES] = std::array::from_fn(|n| {
+                let (s, c) = (n as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                let (s, c) = (
+                    s.signum() * s.abs().powf(0.7),
+                    c.signum() * c.abs().powf(0.7),
+                );
+                self.point(Corner {
+                    at: at + wide * c * w + up * s * t,
+                    tint,
+                    hide,
+                    on_hide: [c * w, s * t],
+                    on_marks: [0.0; 3],
+                })
+            });
+            for n in 1..SIDES - 1 {
+                self.triangles.extend([ring[0], ring[n], ring[n + 1]]);
+            }
+        }
+    }
+
     /// A place on the skin over a spine: at a cut (and between two), and at a
     /// turn about it, a half being the back. And which way the skin faces.
     pub(super) fn on_skin(spine: &[Rib], k: f32, turn: f32) -> (Vec3, Vec3) {
@@ -161,16 +271,29 @@ impl Beast {
         (long, half): (f32, f32),
         ink: (Vec3, Vec3),
     ) {
+        self.bent_feather(0.0, root, way, out, (long, half), ink);
+    }
+
+    /// The same, bent outwards: its end so many of its lengths off.
+    pub(super) fn bent_feather(
+        &mut self,
+        bend: f32,
+        root: Vec3,
+        way: Vec3,
+        out: Vec3,
+        (long, half): (f32, f32),
+        ink: (Vec3, Vec3),
+    ) {
         let aside = way.cross(out).normalize_or(Vec3::Z);
         let mut last: Option<[u32; 3]> = None;
         for (t, w) in [(0.0, 0.55), (0.45, 1.0), (0.85, 0.80), (1.0, 0.12)] {
-            let mid = root + way * long * t;
+            let mid = root + (way * t + out * bend * t * t) * long;
             let tint = ink.0.lerp(ink.1, t);
             let ring = [-1.0f32, 0.0, 1.0].map(|s| {
                 self.point(Corner {
                     at: mid + aside * s * half * w + out * half * 0.22 * (1.0 - s.abs()),
                     tint: if s == 0.0 { tint * 0.72 } else { tint },
-                    hide: Hide::Coat,
+                    hide: Hide::Quill,
                     on_hide: [s * half * w, long * t],
                     on_marks: [0.0; 3],
                 })
@@ -341,6 +464,104 @@ impl Beast {
         });
     }
 
+    /// The eye of a hunter: an opening of straight edges, low towards the
+    /// beak and high behind, with a burning iris and a pupil that its upper
+    /// edge cuts off. A ledge of bone stands out over it; a hard lid comes up
+    /// from below. `half` is half its length.
+    pub(super) fn hunting_eye(
+        &mut self,
+        (mid, out): (Vec3, Vec3),
+        half: f32,
+        iris: Vec3,
+        (bone, raw): (Vec3, Vec3),
+    ) {
+        let along = (Vec3::X - out * out.x).normalize_or(Vec3::Y);
+        let up = along.cross(out);
+        let up = up * up.y.signum();
+        let set = |x: f32, y: f32, high: f32| mid + (along * x + up * y + out * high) * half;
+        // Its corners, from the front one over the top and round below.
+        const OPEN: [(f32, f32); 6] = [
+            (1.00, -0.36),
+            (0.30, 0.02),
+            (-0.62, 0.42),
+            (-1.00, 0.44),
+            (-0.60, -0.16),
+            (0.22, -0.46),
+        ];
+        let rim = |u: f32| {
+            let k = (u * 6.0).round() as usize % 6;
+            OPEN[k]
+        };
+        // The socket round it, raw and dark, sinks to the ball.
+        self.sheet((6, 2), Hide::Globe, |u, v| {
+            let (x, y) = rim(u);
+            let n = (v * 2.0).round() as usize;
+            let wide = [1.55, 1.18, 1.0][n];
+            (
+                set(x * wide, y * wide - 0.03, [-0.20, 0.12, 0.02][n]),
+                raw * [1.0, 0.7, 0.15][n],
+            )
+        });
+        let heart = (-0.10, -0.03);
+        self.sheet((6, 1), Hide::Globe, |u, v| {
+            let (x, y) = rim(u);
+            let (x, y) = (x + (heart.0 - x) * v, y + (heart.1 - y) * v);
+            (set(x, y, 0.04 + 0.10 * v), iris * (0.35 + 0.85 * v))
+        });
+        // Round below, and cut by the brow above.
+        self.sheet((8, 1), Hide::Globe, |u, v| {
+            let (s, c) = (u * std::f32::consts::TAU).sin_cos();
+            let r = 0.27 * (1.0 - v);
+            let (x, y) = (heart.0 + c * r, heart.1 + s * r);
+            (set(x, y.min(0.17 - 0.43 * x), 0.17), DARK * 0.2)
+        });
+        self.sheet((1, 1), Hide::Globe, |u, v| {
+            (
+                set(-0.22 + 0.10 * u, 0.02 + 0.09 * v, 0.19),
+                Vec3::new(0.190, 0.165, 0.110),
+            )
+        });
+        // The ledge: three-sided, sharp, from behind the eye to the beak.
+        let ledge = [
+            (-1.75, 0.62, -0.25, 0.05),
+            (-1.00, 0.68, 0.16, 0.30),
+            (-0.10, 0.36, 0.30, 0.32),
+            (0.75, -0.02, 0.22, 0.26),
+            (1.60, -0.40, -0.10, 0.04),
+        ]
+        .map(|(x, y, high, r)| (set(x, y, high), r * half));
+        self.tube(&ledge, 4, Hide::Cracks, (bone, bone * 0.8));
+        let lid = [
+            (-1.25, 0.22, -0.10, 0.03),
+            (-0.60, -0.30, 0.10, 0.15),
+            (0.25, -0.60, 0.10, 0.15),
+            (1.15, -0.48, -0.08, 0.03),
+        ]
+        .map(|(x, y, high, r)| (set(x, y, high), r * half));
+        self.tube(&lid, 4, Hide::Cracks, (bone * 1.3, bone));
+    }
+
+    /// The same, so many times as large in every way.
+    pub(super) fn sized(mut self, by: f32) -> Self {
+        for c in &mut self.corners {
+            c.at *= by;
+            c.on_hide = c.on_hide.map(|v| v * by);
+        }
+        for d in &mut self.dabs {
+            d.at *= by;
+            d.half *= by;
+        }
+        for l in &mut self.strokes {
+            l.ends = l.ends.map(|p| p * by);
+            l.half *= by;
+        }
+        for r in &mut self.solid {
+            r.ends = r.ends.map(|p| p * by);
+            r.half = r.half.map(|h| h * by);
+        }
+        self
+    }
+
     /// What time and weather do to every beast alike: no colour stays pure,
     /// the brightest are pressed down furthest, and what goes near the
     /// ground is caked with it as far up as `mud` metres.
@@ -356,6 +577,9 @@ impl Beast {
         for d in &mut self.dabs {
             d.ink = aged(d.ink);
         }
+        for l in &mut self.strokes {
+            l.ink = aged(l.ink);
+        }
         for c in &mut self.corners {
             if matches!(c.hide, Hide::Bare | Hide::Globe) {
                 continue;
@@ -363,7 +587,9 @@ impl Beast {
             c.tint = aged(c.tint);
             // Splashed, not dipped: higher on some sides than on others.
             let high = mud * (0.75 + 0.5 * (c.at.x * 9.0 + c.at.z * 13.0).sin().abs());
-            c.tint = c.tint.lerp(MUD * 0.75, 0.62 * smooth(high, 0.0, c.at.y));
+            if mud > 0.0 {
+                c.tint = c.tint.lerp(MUD * 0.75, 0.62 * smooth(high, 0.0, c.at.y));
+            }
         }
         self
     }

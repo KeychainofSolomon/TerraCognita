@@ -9,7 +9,7 @@ use tc_worldgen::beast::delver::{Delver, Kin};
 use tc_worldgen::beast::fish::{Able, Fish, Genes, Hybrid, Motion, Stock};
 use tc_worldgen::beast::{
     Beard, Beast, FaceType, Fin, Flesh, Garb, Headdress, Hide, Human, Layer, Move, Paint, Race,
-    Skin, Style, Upright,
+    Shape, Skin, Style, Upright,
 };
 use tc_worldgen::colony::Form;
 
@@ -50,10 +50,12 @@ struct Shown {
 }
 
 fn horned(crunched: bool) -> Shown {
-    let beast = Beast::horned_monitor(crunched);
+    let beast = Shape::Horned.grown(crunched, tc_worldgen::gravity::Pull::EARTH);
     let marks = Beast::horned_marks(1);
     Shown {
         skin: beast.painted(Paint {
+            clean: 0.0,
+            mixes: false,
             side: 512,
             plates: 0.120,
             face: 2.0,
@@ -77,6 +79,8 @@ fn one(kind: Upright, crunched: bool, views: Vec<(f32, f32, [usize; 4], Fits)>) 
     let beast = Beast::upright(&kind, crunched);
     Shown {
         skin: beast.painted(Paint {
+            clean: 0.0,
+            mixes: false,
             // Cloth is a second skin, and needs room of its own.
             side: match (kind.garb, kind.female) {
                 (None, _) => 288,
@@ -243,6 +247,8 @@ fn person(kind: Human, views: Vec<(f32, f32, [usize; 4], Fits)>) -> Shown {
     println!("{:?} {:?}: {:.0} kg", kind.style, kind.flesh, kind.weight());
     Shown {
         skin: beast.painted(Paint {
+            clean: 0.0,
+            mixes: false,
             side: 512,
             plates: 0.024,
             face: 4.6,
@@ -469,6 +475,8 @@ fn layers() -> Vec<Shown> {
             if let Some(layer) = layer {
                 shown.beast = Beast::peeled(&kind, layer);
                 shown.skin = shown.beast.painted(Paint {
+                    clean: 0.0,
+                    mixes: false,
                     side: 512,
                     plates: 0.050,
                     face: 1.0,
@@ -584,6 +592,8 @@ fn upright(crunched: bool) -> Shown {
     let beast = Beast::upright(&Upright::new(Race::Umber, false), crunched);
     Shown {
         skin: beast.painted(Paint {
+            clean: 0.0,
+            mixes: false,
             side: 288,
             plates: 0.050,
             face: 1.0,
@@ -607,6 +617,8 @@ fn quilled(crunched: bool) -> Shown {
     let marks = Beast::quilled_marks(3);
     Shown {
         skin: beast.painted(Paint {
+            clean: 0.0,
+            mixes: false,
             side: 320,
             plates: 0.050,
             face: 2.0,
@@ -625,38 +637,10 @@ fn quilled(crunched: bool) -> Shown {
     }
 }
 
-/// Its skin, as it is painted for the pen.
-fn coat(kind: Kind, beast: &Beast) -> Skin {
-    let marks = Beast::rosettes(5);
-    let (side, plates, face) = match kind {
-        Kind::BurrowLeopard | Kind::CrocLeaper | Kind::Cragwing => (384, 0.044, 1.8),
-        Kind::CliffSquatter => (256, 0.048, 1.0),
-        Kind::Rollback => (256, 0.042, 1.0),
-        Kind::Condor => (256, 0.050, 1.0),
-        Kind::BogHorse => (512, 0.070, 1.0),
-        Kind::Silverleap => (512, 0.060, 1.0),
-        Kind::LizardMan | Kind::LizardWoman => (384, 0.050, 1.0),
-        Kind::Man | Kind::Woman => (512, 0.024, 4.6),
-    };
-    let common = Paint {
-        side,
-        plates,
-        face,
-        marks: None,
-    };
-    beast.painted(match kind {
-        Kind::BurrowLeopard => Paint {
-            marks: Some((&marks, Vec3::new(0.013, 0.009, 0.008))),
-            ..common
-        },
-        _ => common,
-    })
-}
-
 /// Writes the skins of the pen: what is painted, and where each face has it.
 fn write_skins(dir: &str) {
     for kind in Kind::ALL {
-        let skin = coat(kind, &kind.made(true));
+        let skin = Shape::Of(kind).painted(&kind.made(true));
         let mut out = format!("P6 {0} {0} 255\n", skin.side).into_bytes();
         for dot in &skin.dots {
             let v = (*dot * 2.36).clamp(Vec3::ZERO, Vec3::ONE);
@@ -838,7 +822,7 @@ fn delvers(which: Option<Kin>) -> Vec<Shown> {
 /// Each act of a kind in six moments, a row for each.
 fn strips(kind: Kind, from: usize) -> Vec<Shown> {
     let beast = kind.made(true);
-    let skin = coat(kind, &beast);
+    let skin = Shape::Of(kind).painted(&beast);
     let frame = beast.frame.clone().expect("bones");
     let size = beast
         .corners
@@ -879,6 +863,8 @@ fn strips(kind: Kind, from: usize) -> Vec<Shown> {
 fn leopard(crunched: bool) -> Shown {
     let marks = Beast::rosettes(5);
     let paint = Paint {
+        clean: 0.0,
+        mixes: false,
         side: 384,
         plates: 0.040,
         face: 2.0,
@@ -889,6 +875,8 @@ fn leopard(crunched: bool) -> Shown {
 
 fn leaper(crunched: bool) -> Shown {
     let paint = Paint {
+        clean: 0.0,
+        mixes: false,
         side: 384,
         plates: 0.048,
         face: 1.6,
@@ -899,6 +887,8 @@ fn leaper(crunched: bool) -> Shown {
 
 fn cragwing(crunched: bool) -> Shown {
     let paint = Paint {
+        clean: 0.0,
+        mixes: false,
         side: 384,
         plates: 0.040,
         face: 1.8,
@@ -909,8 +899,12 @@ fn cragwing(crunched: bool) -> Shown {
 
 /// One beast from all sides, and its eye.
 fn alone(beast: Beast, paint: Paint, high: f32) -> Shown {
+    worn(beast.painted(paint), beast, high)
+}
+
+fn worn(skin: Skin, beast: Beast, high: f32) -> Shown {
     Shown {
-        skin: beast.painted(paint),
+        skin,
         beast,
         far: 7.0,
         middle: Vec3::new(-0.2, high, 0.0),
@@ -924,24 +918,16 @@ fn alone(beast: Beast, paint: Paint, high: f32) -> Shown {
     }
 }
 
-/// The beasts of the other line, by the names they are drawn by: how large
-/// the skin of each is, how fine, and how high its middle.
-fn joined(crunched: bool) -> Vec<(&'static str, Beast, usize, f32, f32)> {
-    vec![
-        ("squatter", Beast::cliff_squatter(crunched), 256, 0.048, 0.2),
-        ("rolled", Beast::rollback(crunched, true), 256, 0.042, 0.3),
-        (
-            "rollback",
-            Beast::rollback(crunched, false),
-            256,
-            0.042,
-            0.25,
-        ),
-        ("condor", Beast::condor(crunched), 256, 0.050, 0.7),
-        ("bog", Beast::bog_horse(crunched), 512, 0.070, 1.0),
-        ("silverleap", Beast::silverleap(crunched), 512, 0.060, 0.9),
-    ]
-}
+/// Those that have a form of their own to be drawn by, and how high the
+/// middle of each is. (All forms: `--example forms`.)
+const JOINED: [(Shape, f32); 6] = [
+    (Shape::Of(Kind::CliffSquatter), 0.2),
+    (Shape::Rolled, 0.3),
+    (Shape::Of(Kind::Rollback), 0.25),
+    (Shape::Of(Kind::Condor), 0.7),
+    (Shape::Of(Kind::BogHorse), 1.0),
+    (Shape::Of(Kind::Silverleap), 0.9),
+];
 
 fn main() {
     let file = std::env::args()
@@ -1028,16 +1014,9 @@ fn main() {
         vec![cragwing(crunched)]
     } else if asked("quilled") {
         vec![quilled(crunched)]
-    } else if let Some((_, beast, side, plates, high)) =
-        joined(crunched).into_iter().find(|b| asked(b.0))
-    {
-        let paint = Paint {
-            side,
-            plates,
-            face: 1.0,
-            marks: None,
-        };
-        vec![alone(beast, paint, high)]
+    } else if let Some((shape, high)) = JOINED.into_iter().find(|b| asked(b.0.name())) {
+        let beast = shape.grown(crunched, tc_worldgen::gravity::Pull::EARTH);
+        vec![worn(shape.painted(&beast), beast, high)]
     } else {
         vec![horned(crunched)]
     };

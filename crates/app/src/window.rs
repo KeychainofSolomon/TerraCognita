@@ -125,6 +125,26 @@ impl App {
                     Err(e) => self.stop(event_loop, Some(e)),
                 }
             }
+            91 => s.key_pressed(KeyCode::Digit5),
+            92 => {
+                note("hands up, a blow with every weapon");
+                s.controls.walking = true;
+                s.key_pressed(KeyCode::KeyX);
+                s.buttons.0 = true;
+            }
+            93..=102 if s.walker.out => {
+                s.buttons.0 = !s.buttons.0;
+                s.key_pressed(if self.script == 98 {
+                    KeyCode::KeyN
+                } else {
+                    KeyCode::KeyC
+                });
+                tracing::info!("self-test: {}", s.walker.note.replace('\n', "; "));
+            }
+            103 => {
+                note("hands down");
+                s.hands_up(false);
+            }
             104 => {
                 note("to a moon");
                 s.controls.travel = Some(Some(2));
@@ -166,10 +186,16 @@ impl ApplicationHandler for App {
         let Some(state) = self.state.as_mut().filter(|s| s.window.id() == id) else {
             return;
         };
-        let used_by_panel = state
-            .panel_input
-            .on_window_event(&state.window, &event)
-            .consumed;
+        // While the hands are up the mouse is theirs, and not the panel's.
+        let mouse = matches!(
+            event,
+            WindowEvent::MouseInput { .. } | WindowEvent::CursorMoved { .. }
+        );
+        let used_by_panel = !(state.walker.out && mouse)
+            && state
+                .panel_input
+                .on_window_event(&state.window, &event)
+                .consumed;
         match event {
             WindowEvent::CloseRequested => {
                 let unfinished = matches!(self.mode, Mode::Benchmark(_));
@@ -181,6 +207,7 @@ impl ApplicationHandler for App {
             WindowEvent::Resized(size) => state.resize(size),
             WindowEvent::Focused(false) => {
                 state.keys.clear();
+                state.hands_up(false);
                 state.set_looking(false);
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -193,6 +220,16 @@ impl ApplicationHandler for App {
                             state.key_pressed(key);
                         }
                     }
+                }
+            }
+            WindowEvent::MouseInput {
+                button, state: s, ..
+            } if state.walker.out => {
+                let down = s == ElementState::Pressed;
+                match button {
+                    MouseButton::Left => state.buttons.0 = down,
+                    MouseButton::Right => state.buttons.1 = down,
+                    _ => {}
                 }
             }
             WindowEvent::MouseInput {
@@ -340,6 +377,9 @@ struct State {
     /// The way into the world beneath.
     downward: crate::downward::Downward,
     ears: crate::planet::ears::Ears,
+    walker: crate::walker::Walker,
+    /// The left and the right button, while the hands are up.
+    buttons: (bool, bool),
     speaker: crate::speaker::Speaker,
     terrain: crate::config::Terrain,
     overlay: Overlay,
@@ -530,6 +570,7 @@ impl State {
                 retro: Some(0),
 
                 telescope_view: 8.0,
+                fight: String::new(),
                 note: String::new(),
             },
             panel_visible: !measuring,
@@ -546,6 +587,8 @@ impl State {
             away: None,
             downward: Default::default(),
             ears: Default::default(),
+            walker: Default::default(),
+            buttons: (false, false),
             speaker: crate::speaker::Speaker::new(),
             terrain: config.terrain.clone(),
             keys: HashSet::new(),
@@ -650,8 +693,30 @@ impl State {
         self.window.set_cursor_visible(!on);
     }
 
+    /// Hands up to fight, or down again. While they are up the mouse looks
+    /// around without a button held.
+    fn hands_up(&mut self, on: bool) {
+        if on != self.walker.out {
+            self.walker.out = on;
+            self.buttons = (false, false);
+            self.set_looking(on);
+        }
+    }
+
     fn key_pressed(&mut self, key: KeyCode) {
         match key {
+            KeyCode::KeyX => {
+                if self.controls.walking && self.world == WorldKind::Planet {
+                    self.hands_up(!self.walker.out);
+                } else {
+                    self.controls.note = "Walk first (G), then take up a weapon".into();
+                }
+            }
+            KeyCode::KeyC if self.walker.out => self.walker.takes(None),
+            KeyCode::KeyN if self.walker.out => {
+                let other = self.walker.other();
+                self.walker.turns_into(other);
+            }
             KeyCode::Digit1 => self.controls.viewpoint = Some(0),
             KeyCode::Digit2 => self.controls.viewpoint = Some(1),
             KeyCode::Digit3 => self.controls.viewpoint = Some(2),
@@ -680,6 +745,7 @@ impl State {
             KeyCode::KeyG => self.controls.walking = !self.controls.walking,
             KeyCode::KeyF => self.controls.lamp = !self.controls.lamp,
             KeyCode::KeyT => {
+                self.hands_up(false);
                 self.controls.world = match self.world {
                     WorldKind::Planet => WorldKind::Test,
                     WorldKind::Test => WorldKind::Planet,
@@ -738,6 +804,7 @@ impl State {
         self.frame_times.push(ms);
 
         let mut finished = false;
+        let mut struck = None;
         if let Some(b) = &mut self.benchmark {
             let seconds = config.benchmark.seconds;
             let passed = b.started.map_or(0.0, |s| s.elapsed().as_secs_f64()) - WARM_UP_SECONDS;
@@ -847,6 +914,12 @@ impl State {
             };
             // A long pause must not throw the camera across the world.
             let dt = dt.as_secs_f64().min(0.1);
+            let asks = crate::walker::Asks {
+                strikes: self.buttons.0,
+                guards: self.buttons.1,
+                turns: (input.yaw, input.pitch),
+                aside: input.right,
+            };
             match self.world {
                 WorldKind::Test => self
                     .camera
@@ -856,7 +929,9 @@ impl State {
                         let gravity = self.planet.pull_at(self.camera.pos);
                         self.camera
                             .walk(&input, dt, gravity, |p| self.planet.place(p));
+                        struck = self.walker.step(&self.planet, &self.camera, asks, dt);
                     } else {
+                        self.hands_up(false);
                         let before = self.planet.place(self.camera.pos).height;
                         self.camera.update(&input, dt, |p| self.planet.place(p));
                         self.camera
@@ -928,6 +1003,9 @@ impl State {
             let right = self.camera.heading.cross(up).normalize_or_zero();
             let (heard, claps) = self.ears.listen(&self.planet, self.camera.pos, right);
             self.speaker.tell(heard, claps, volume);
+            if let Some(blow) = struck {
+                self.speaker.tread(blow);
+            }
             if self.controls.walking
                 && let Some(step) = self.ears.step(&self.planet, self.camera.pos)
             {
@@ -935,6 +1013,12 @@ impl State {
             }
         } else {
             self.speaker.tell(Default::default(), Vec::new(), 0.0);
+        }
+        if self.world == WorldKind::Planet && self.benchmark.is_none() {
+            let seen = self.controls.walking && !self.controls.telescope;
+            self.walker
+                .show(&self.gpu, &mut self.planet, &self.camera, seen);
+            self.controls.fight.clone_from(&self.walker.note);
         }
         let patches = self.planet.draw_list();
         let conditions = self.planet.conditions(self.planet.eye(self.camera.pos));

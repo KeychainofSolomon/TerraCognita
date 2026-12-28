@@ -18,7 +18,7 @@ nothing; "bears" is where it can just live.
 | Croc leaper | 20 to 34 | 7 to 43 | 0.05 to 0.60 | 24° | 2 to 4 | crocodile, kangaroo |
 | Cragwing | -2 to 22 | -18 to 33 | 0.20 to 0.90 | 40° | 3 to 6 | nuthatch |
 | Rollback | 15 to 32 | 2 to 41 | 0.12 to 0.70 | 26° | 1 to 3 | armadillo |
-| Condor | 3 to 28 | -12 to 38 | up to 0.80 | 34° | 2 to 5 | jackdaw |
+| Condor (the walking one) | 3 to 28 | -12 to 38 | up to 0.80 | 34° | 2 to 5 | jackdaw |
 | Bog horse | 2 to 18 | -7 to 26 | from 0.45 | 16° | 2 to 5 | salamander, cob |
 | Silverleap | 8 to 24 | -4 to 33 | from 0.38 | 28° | 2 to 5 | mountain gorilla, wallaby |
 

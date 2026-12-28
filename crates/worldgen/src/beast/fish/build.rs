@@ -199,6 +199,8 @@ impl Fish {
     pub fn painted(&self, side: usize) -> Skin {
         let scales = self.genes.coat.scales;
         self.beast.painted(Paint {
+            clean: 0.0,
+            mixes: false,
             side,
             plates: if scales > 0.0 {
                 scales * BUILT / 1.5

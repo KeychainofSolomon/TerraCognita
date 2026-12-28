@@ -225,6 +225,8 @@ fn write_shape(
             .collect();
     }
     let skin = shown.painted(Paint {
+        clean: 0.0,
+        mixes: false,
         side,
         plates: 0.050,
         face: 1.0,

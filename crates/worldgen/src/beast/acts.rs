@@ -19,7 +19,7 @@ use super::{Beast, smooth};
 use glam::Vec3;
 use std::f32::consts::{PI, TAU};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     BurrowLeopard,
     CrocLeaper,

@@ -12,10 +12,13 @@ use super::{BONE, Beast, DARK, Hide, lot, smooth};
 use glam::Vec3;
 use std::f32::consts::TAU;
 
-const DUST: Vec3 = Vec3::new(0.120, 0.098, 0.066);
-const SEAM: Vec3 = Vec3::new(0.026, 0.034, 0.014);
-const RUST: Vec3 = Vec3::new(0.105, 0.030, 0.012);
-const PINK: Vec3 = Vec3::new(0.125, 0.082, 0.060);
+const DUST: Vec3 = Vec3::new(0.088, 0.078, 0.062);
+const SEAM: Vec3 = Vec3::new(0.018, 0.022, 0.012);
+const RUST: Vec3 = Vec3::new(0.076, 0.026, 0.012);
+const PINK: Vec3 = Vec3::new(0.076, 0.056, 0.047);
+
+const LICHEN: Vec3 = Vec3::new(0.135, 0.130, 0.098);
+const MOSS: Vec3 = Vec3::new(0.030, 0.042, 0.016);
 
 /// Bands between the two shields.
 const BANDS: usize = 9;
@@ -134,6 +137,37 @@ impl Beast {
                     (RUST * 0.9, BONE * 0.42),
                 );
             }
+        }
+        // Behind, under the rim of the tail's shield, it is flesh.
+        if !rolled {
+            let mid = line(0.015, false).0;
+            b.sheet((across, 2), Hide::Bands, |u, v| {
+                let rim = shell(0.015, 2.0 * u - 1.0, 0.004, false);
+                let deep = Vec3::new(-0.018, -0.030, 0.0) * v;
+                (rim.lerp(mid, v) + deep, PINK * (0.42 + 0.35 * v))
+            });
+        }
+        // What has grown on it, and where it has been struck.
+        for n in 0..34 {
+            let (t, side) = (0.05 + 0.72 * lot(n, 86), 1.7 * (lot(n, 87) - 0.5));
+            let ink = match n % 4 {
+                0 => LICHEN,
+                1 => RUST * 0.8,
+                2 => MOSS,
+                _ => DARK * 1.4,
+            };
+            b.dabs.push(Dab {
+                at: shell(t, side, 0.015, rolled),
+                half: 0.018 + 0.036 * lot(n, 88),
+                ink,
+            });
+        }
+        for n in 0..26 {
+            let (t, side) = (0.04 + 0.76 * lot(n, 89), 1.5 * (lot(n, 90) - 0.5));
+            let (_, out, _) = line(t, rolled);
+            let half = 0.012 + 0.014 * lot(n, 94);
+            let ink = if n % 3 == 0 { LICHEN } else { DUST * 0.7 };
+            b.wart(shell(t, side, 0.020, rolled), out, half, half * 0.8, ink);
         }
         b.head_shield(rolled);
         if rolled {

@@ -189,3 +189,5 @@ cargo run --release -p terracognita --example dev -- waters --of cave-lime-grown
 - `cargo test --release -p tc-worldgen --lib to_listen_to -- --ignored` with `TC_OUT=folder`: twelve sound files (brook, surf, storm, steps ...).
 - In the game: Cave monitor, "Let that much run through the caves now" (`TC_FLOOD=40` at the start). `TC_CONGRUENCE` as it stands above.
 - Why each of the fast ways is fast, and what did not help: [research/making-it-fast.md](research/making-it-fast.md).
+- `cargo run --release -p tc-worldgen --example flock -- out.ppm`: every bird, standing and on the wing. `--example hands -- out.ppm [lizard]`: the hands with each weapon; `hands -- out.ppm axe over` one blow from start to end.
+- `terracognita --light-study <folder> --only hands`: the hands in the world, in several lights.

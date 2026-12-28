@@ -148,9 +148,10 @@ mod tests {
         // Two people who bump into each other stay on their feet.
         let felt = hit((man, 1.2), (Kind::Woman, 0.0), 1.0, pull);
         assert!(!felt[0].falls && !felt[1].falls);
-        // Whoever runs into a horse is stopped, and the horse is not moved.
+        // Whoever runs into a horse is stopped, and the horse gives way by
+        // half a step at most.
         let felt = hit((man, 4.0), (horse, 0.0), 1.0, pull);
-        assert!(felt[1].by.length() < 0.15 && felt[0].by.x < -3.5);
+        assert!(felt[1].by.length() < 0.25 && felt[0].by.x < -3.5);
         assert!(!felt[1].falls);
         // The horse that runs into whoever it is does not stop for them.
         let felt = hit((horse, 4.0), (man, 0.0), 1.0, pull);

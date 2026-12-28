@@ -25,7 +25,10 @@
 //! twenty years ago had them, with light and dirt in the paint: see
 //! `paint.rs`.
 //!
-//! Nothing in the world uses this yet.
+//! Which animals there are is told in `acts.rs`, and every form one can be
+//! shown in, with how it is painted, in `kinds.rs` ([`Shape`]). Those of
+//! `Kind::WILD` walk the world (`wild.rs`); the horned beast, the roc and the
+//! birds have no bones to do so yet.
 
 pub mod acts;
 mod anatomy;
@@ -44,11 +47,16 @@ mod figure;
 pub mod fish;
 pub mod fit;
 pub mod flesh;
+mod flier;
+mod flight;
+mod fowl;
 pub mod frame;
 mod hair;
+mod hands;
 pub mod heft;
 mod horned;
 mod human;
+mod kinds;
 mod leaper;
 pub mod motion;
 pub mod nature;
@@ -57,6 +65,7 @@ mod parts;
 mod quilled;
 pub mod range;
 mod robe;
+mod roc;
 mod rollback;
 mod silverleap;
 mod skeletons;
@@ -69,18 +78,27 @@ mod visage;
 pub mod ways;
 mod wear;
 pub mod wild;
+mod wings;
 pub mod yard;
 
+pub use body::{Rod, Stands};
 pub use crown::Headdress;
 pub use features::{FaceType, Features};
 pub use fit::Fit;
 pub use flesh::{Figures, Flesh, Layer, Site};
+pub use flier::{Course, Flier, Wants};
+pub use flight::Flight;
+pub use fowl::Perch;
 pub use hair::{Beard, Style};
+pub use hands::EYES;
 pub use human::Human;
+pub use kinds::{Shape, built_for};
 pub use motion::Move;
 pub use paint::{Paint, Skin};
 pub use robe::Garb;
+pub use roc::{FLIES, GREAT, LAUNCHED, LEAPS, Moment, TAKES};
 pub use upright::{Fin, Race, Upright};
+pub use wings::Wings;
 
 use crate::seed::mix;
 use glam::{Quat, Vec3};
@@ -129,6 +147,10 @@ pub enum Hide {
     Globe = 22,
     /// The skin of a fin between its rays, which water keeps clean.
     Ray = 23,
+    /// The blade of one large feather, its shaft in the middle.
+    Quill = 24,
+    /// A hand's: pores, creases, veins and what does not wash off.
+    Palm = 25,
 }
 
 impl Hide {
@@ -145,6 +167,7 @@ impl Hide {
             Hide::Meat | Hide::Fat | Hide::Skeletal => 1.0,
             Hide::Bare | Hide::Eye | Hide::Lid => 1.0,
             Hide::Feathers | Hide::Coat | Hide::Wet | Hide::Globe | Hide::Ray => 1.0,
+            Hide::Quill | Hide::Palm => 1.0,
         }
     }
 }
@@ -174,6 +197,7 @@ pub struct Beast {
     pub solid: Vec<body::Rod>,
     /// Spots laid in the skin by hand.
     dabs: Vec<parts::Dab>,
+    strokes: Vec<parts::Stroke>,
     /// Made of few, large faces.
     crunched: bool,
     /// What is drawn on its webs: whose own figure, and in what.
@@ -555,7 +579,18 @@ impl Beast {
     fn rib(spine: &[Rib], k: usize) -> (Vec3, Vec3, Vec3, Vec3) {
         let at = |k: usize| Vec3::new(spine[k].0, spine[k].1, spine[k].2);
         let along = (at((k + 1).min(spine.len() - 1)) - at(k.saturating_sub(1))).normalize();
-        let aside = along.cross(Vec3::Y).normalize();
+        // A neck may stand straight up or lean back on its way: its sides
+        // stay on their sides.
+        let whole = (at(spine.len() - 1) - at(0)).cross(Vec3::Y);
+        let aside = along.cross(Vec3::Y);
+        let aside = if aside.length_squared() < 1.0e-6 {
+            whole.normalize()
+        } else if k == 0 {
+            // (The first has none before it.)
+            aside.normalize()
+        } else {
+            aside.normalize() * whole.dot(aside).signum()
+        };
         (at(k), along, aside, aside.cross(along))
     }
 
@@ -1082,42 +1117,21 @@ fn marks(spine: &[Rib], young: f32, seed: u64) -> Vec<f32> {
 
 #[cfg(test)]
 mod tests {
+    use super::acts::Kind;
     use super::*;
+    use crate::gravity::Pull;
 
     /// A beast is whole numbers, stands on the ground, and is no dearer
     /// than a few creatures of the sea.
     #[test]
     fn it_stands() {
-        for (crunched, most, make) in [
-            (false, 6500, Beast::horned_monitor as fn(bool) -> Beast),
-            (true, 3300, Beast::horned_monitor),
-            (false, 6500, |c| {
-                Beast::upright(&Upright::new(Race::Umber, false), c)
-            }),
-            (true, 3700, |c| {
-                Beast::upright(&Upright::new(Race::Umber, false), c)
-            }),
-            (false, 6500, Beast::quilled_hound),
-            (true, 3200, Beast::quilled_hound),
-            (false, 6500, Beast::burrow_leopard),
-            (true, 3400, Beast::burrow_leopard),
-            (false, 6500, Beast::croc_leaper),
-            (true, 3400, Beast::croc_leaper),
-            (false, 6500, Beast::cragwing),
-            (true, 3400, Beast::cragwing),
-            (false, 6500, Beast::cliff_squatter),
-            (true, 3300, Beast::cliff_squatter),
-            (false, 6500, |crunched| Beast::rollback(crunched, false)),
-            (true, 3300, |crunched| Beast::rollback(crunched, false)),
-            (true, 3300, |crunched| Beast::rollback(crunched, true)),
-            (false, 6500, Beast::condor),
-            (true, 3300, Beast::condor),
-            (false, 6500, Beast::bog_horse),
-            (true, 3300, Beast::bog_horse),
-            (false, 6500, Beast::silverleap),
-            (true, 3300, Beast::silverleap),
-        ] {
-            let b = make(crunched);
+        for (kind, crunched) in Shape::ALL.into_iter().flat_map(|k| [(k, false), (k, true)]) {
+            let most = match (kind, crunched) {
+                (_, false) => 6500,
+                (Shape::Of(Kind::LizardMan | Kind::LizardWoman), true) => 3700,
+                _ => 3300,
+            };
+            let b = kind.grown(crunched, Pull::EARTH);
             assert!(
                 b.corners
                     .iter()
@@ -1126,8 +1140,8 @@ mod tests {
             assert!(b.triangles.iter().all(|k| (*k as usize) < b.corners.len()));
             let low = b.corners.iter().map(|c| c.at.y).fold(f32::MAX, f32::min);
             let many = b.triangles.len() / 3;
-            println!("{many} triangles, lowest at {low:.3} m");
-            assert!(low.abs() < 0.12 && many < most);
+            println!("{kind:?}: {many} triangles, lowest at {low:.3} m");
+            assert!((low.abs() < 0.12 || !kind.stands()) && many < most);
         }
     }
 
@@ -1135,27 +1149,10 @@ mod tests {
     /// to the darker half.
     #[test]
     fn a_skin_covers_it() {
-        for (side, plates, b) in [
-            (
-                256,
-                0.050,
-                Beast::upright(&Upright::new(Race::Slate, false), true),
-            ),
-            (384, 0.044, Beast::burrow_leopard(true)),
-            (256, 0.048, Beast::cliff_squatter(true)),
-            (256, 0.042, Beast::rollback(true, false)),
-            (256, 0.050, Beast::condor(true)),
-            (512, 0.070, Beast::bog_horse(true)),
-            (512, 0.060, Beast::silverleap(true)),
-        ] {
-            let paint = Paint {
-                side,
-                plates,
-                face: 1.0,
-                marks: None,
-            };
-            let skin = b.painted(paint);
-            assert_eq!(skin.dots, b.painted(paint).dots);
+        for kind in Shape::ALL {
+            let b = kind.grown(true, Pull::EARTH);
+            let skin = kind.painted(&b);
+            assert_eq!(skin.dots, kind.painted(&b).dots);
             assert_eq!(skin.at.len(), b.triangles.len() / 3);
             let wide = skin.side as f32;
             assert!(

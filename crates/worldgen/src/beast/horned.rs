@@ -222,7 +222,7 @@ impl Beast {
 
     /// The horned beast, in metres, standing on the ground in mid-stride,
     /// its head towards x.
-    pub fn horned_monitor(crunched: bool) -> Self {
+    pub(super) fn horned_monitor(crunched: bool) -> Self {
         let mut b = Self {
             crunched,
             ..Self::default()

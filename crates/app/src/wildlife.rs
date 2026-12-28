@@ -9,11 +9,10 @@ use glam::{DQuat, DVec2, DVec3, Vec2, Vec3};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use tc_render::{Herd, Kind as Dressed, Placed};
 use tc_worldgen::Planet;
-use tc_worldgen::beast::Beast;
-use tc_worldgen::beast::Paint;
 use tc_worldgen::beast::acts::Kind;
 use tc_worldgen::beast::range::{Here, UNEASY};
 use tc_worldgen::beast::wild::{Now, PATIENCE, Wild};
+use tc_worldgen::beast::{Beast, Shape};
 use tc_worldgen::biome;
 
 /// Metres: beyond that a beast is a dot or two, and not drawn.
@@ -150,23 +149,9 @@ pub fn here(planet: &Planet, way: DVec3, warmer: f64) -> Here {
     }
 }
 
-/// Its painted skin: how it is laid on is each kind's own.
+/// Its painted skin (`Shape::brush`).
 fn dressed(kind: Kind, beast: &Beast) -> Dressed {
-    let marks = Beast::rosettes(5);
-    let (side, plates, face) = match kind {
-        Kind::BurrowLeopard | Kind::CrocLeaper | Kind::Cragwing => (384, 0.044, 1.8),
-        Kind::Rollback => (256, 0.042, 1.0),
-        Kind::BogHorse => (512, 0.070, 1.0),
-        Kind::Silverleap => (512, 0.060, 1.0),
-        _ => (256, 0.050, 1.0),
-    };
-    let ink = Vec3::new(0.013, 0.009, 0.008);
-    let painted = beast.painted(Paint {
-        side,
-        plates,
-        face,
-        marks: (kind == Kind::BurrowLeopard).then_some((&marks, ink)),
-    });
+    let painted = Shape::Of(kind).painted(beast);
     // All lie on squares of one size, a small one in the corner of its own.
     let all = tc_render::BEAST_SIDE as usize;
     let mut skin = vec![0u8; all * all * 4];
