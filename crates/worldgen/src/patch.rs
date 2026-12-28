@@ -80,6 +80,8 @@ pub struct PatchData {
     pub plants: Vec<crate::flora::Plant>,
     /// What lives on it, where it lies under the sea. See `sea/place.rs`.
     pub life: Vec<crate::flora::Plant>,
+    /// The far wood on it, by step and then by sort.
+    pub wood: Vec<crate::flora::Clump>,
 }
 
 /// Ground worked out in full precision, before it is stored.
@@ -503,6 +505,28 @@ impl PatchData {
             crate::sea::place::stand(planet, id, center, &points)
         };
         drop(living);
+        // The woods as they are seen from kilometres off. (None on new rock.)
+        let wood = if on_a_moon || planet.deep_land().is_some() {
+            Vec::new()
+        } else {
+            let _t = crate::stopwatch::watch(crate::stopwatch::Part::Wood);
+            let mut wood = crate::flora::far_wood(
+                planet.seed,
+                planet.radius,
+                planet.pull(),
+                planet.floods as f32,
+                id,
+                center,
+                &points,
+            );
+            if planet.flows().is_some() {
+                wood.retain(|c| {
+                    let at = center + glam::Vec3::from(c.offset).as_dvec3();
+                    planet.young_rock(at.normalize()).is_none()
+                });
+            }
+            wood
+        };
         // A curtain below each edge hides hairline gaps beside patches that are still coarse.
         for side in 0..4 {
             for k in 0..=N {
@@ -520,6 +544,7 @@ impl PatchData {
             open,
             plants,
             life,
+            wood,
         }
     }
 

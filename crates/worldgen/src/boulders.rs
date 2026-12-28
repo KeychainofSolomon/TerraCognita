@@ -1063,7 +1063,20 @@ impl Planet {
     }
 }
 
-/// Puts on a patch the loose rocks that lie on it.
+/// How far a loose rock is seen, as a share of how far trees are: until it is
+/// about two dots high on a screen 1440 dots high. In four steps, for what is seen
+/// equally far is drawn in one go. Nought: no further than its kind.
+pub fn seen_for(high: f32) -> f32 {
+    match high {
+        h if h >= 6.0 => 9.0,
+        h if h >= 3.6 => 5.0,
+        h if h >= 1.8 => 2.5,
+        _ => 0.0,
+    }
+}
+
+/// Puts on a patch the loose rocks that lie on it: on one too wide for trees those
+/// that are still seen where it is drawn.
 pub(crate) fn lay(
     planet: &Planet,
     id: PatchId,
@@ -1071,9 +1084,15 @@ pub(crate) fn lay(
     points: &[SurfacePoint],
     plants: &mut Vec<Plant>,
 ) {
-    if crate::flora::cells_across(planet.radius, id).is_none()
-        || points.iter().all(|p| p.height < 1.0)
-    {
+    // How many times as wide as the widest with trees. Ground so wide is drawn from
+    // this distance on, as a share of how far trees are seen: see `plants_end`.
+    let wider = 1u32
+        .checked_shl(u32::from(
+            crate::flora::cell_level(planet.radius).saturating_sub(id.level),
+        ))
+        .map_or(f32::MAX, |cells| cells as f32 / crate::flora::WIDEST as f32);
+    let from = if wider > 1.0 { wider / 0.8 } else { 0.0 };
+    if from >= seen_for(f32::MAX) || points.iter().all(|p| p.height < 1.0) {
         return;
     }
     let level = planet.rock_level();
@@ -1110,7 +1129,10 @@ pub(crate) fn lay(
     }
     // (One may lie past the edge of the square that it was asked for in; it
     // belongs to the patch that its foot is on.)
-    own.retain(|r| id.level <= level || PatchId::containing(r.foot.normalize(), id.level) == id);
+    own.retain(|r| {
+        (id.level <= level || PatchId::containing(r.foot.normalize(), id.level) == id)
+            && seen_for(r.high as f32) > from
+    });
     if own.is_empty() {
         return;
     }
@@ -1135,7 +1157,10 @@ pub(crate) fn lay(
             stone: packed(r.colour),
         });
     }
-    plants.sort_by_key(|p| p.shape);
+    plants.sort_by(|a, b| {
+        let far = |p: &Plant| p.reach();
+        a.shape.cmp(&b.shape).then(far(a).total_cmp(&far(b)))
+    });
 }
 
 /// The row in [`KINDS`] of each three of [`shapes`].

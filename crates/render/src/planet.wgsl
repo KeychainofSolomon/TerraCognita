@@ -691,6 +691,34 @@ fn crowns(flat: vec2f, size: f32, density: f32, sunward: vec2f, salt: f32) -> ve
     return seen;
 }
 
+// How many times as far as single trees the far wood is seen: `FAR_STEPS` in
+// flora.rs, doubled as often.
+const WOOD_REACH = 32.0;
+// The mean tint of the leaves of trees, by the ground that they hide
+// (0.89, 1.01, 0.74), and how much more light a crown catches on all its sides
+// than level ground does.
+const WOOD_TINT = vec3f(1.12, 1.40, 0.90);
+
+// How much more ground a tree hides when seen aslant than from straight above:
+// `slant` is the tangent of the angle from the upright, and a tree stands some
+// four and a half times as high as its crown reaches out. Of far wood, drawn
+// `wider` times as wide and no higher, less.
+fn aslant(slant: f32, wider: f32) -> f32 {
+    return 1.0 + 2.0 * slant / wider;
+}
+
+fn slant_of(rel: vec3f, up: vec3f, most: f32) -> f32 {
+    let down = abs(dot(rel, up));
+    return min(length(rel - up * dot(rel, up)) / max(down, 0.001), most);
+}
+
+// The share of the ground that a wood hides, by the share that its cover takes.
+// Measured on the trees that really stand there: worldgen's example `canopy`.
+fn wood_hides(cover: f32, slant: f32) -> f32 {
+    let from_above = 0.7 * pow(cover, 1.6) + 0.45 * smoothstep(0.94, 1.0, cover);
+    return 1.0 - exp(-from_above * aslant(slant, 1.0));
+}
+
 // The cover of plants that lies over the earth: from straw to green by
 // rain, tinted by warmth. Plants lean to this colour.
 fn sward(warmth: f32, rain: f32) -> vec3f {
@@ -934,6 +962,9 @@ fn strata(land: vec3f, bed: f32, kind: vec2f, still: vec3f, plumb: vec3f, slope:
     return mix(land, layer.colour * tone * face * (1.0 - ledge), shows);
 }
 
+// The share of the ground hidden by painted wood, as `land_color` found it.
+var<private> under_wood: f32;
+
 // The ground's colour. There are no biomes here, no borders, and no rule
 // about any single kind of ground. The floor is earth with a thin cover
 // of plants over it, which is closed or broken by rain, shade and slope. Over it, every row of the
@@ -1032,6 +1063,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, dab: Dab, footp
 
     var glow = vec3f(0.0);
     pool = 0.0;
+    under_wood = 0.0;
 
     // 2. They share out the lie of the land in bands, in the order of their
     // seats: those seated low from the low end up, those seated high from the
@@ -1121,7 +1153,14 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, dab: Dab, footp
         var average = l.fill;
         var lit = 1.0;
         var shadow = 0.0;
-        if (l.pattern == 2u) {
+        // A wood is painted only where the last of its trees has ended (they
+        // stand as far wood long after single ones: `plant_point`), and there as
+        // much ground lies under it as under those.
+        let wood = l.stands == 2u && g.ticks.y > 0.0;
+        if (wood) {
+            let ends = WOOD_REACH * g.ticks.y;
+            average = wood_hides(density, slant_of(still, up, 8.0)) * smoothstep(0.8 * ends, ends, length(still));
+        } else if (l.pattern == 2u) {
             average = 0.65 * density;
         } else if (l.pattern == 3u) {
             average = 0.28;
@@ -1130,7 +1169,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, dab: Dab, footp
         } else if (l.pattern == 5u) {
             average = 0.09;
         }
-        if (shows > 0.0) {
+        if (shows > 0.0 && !wood) {
             if (l.pattern <= 1u) {
                 figure = step(even_blotches(still - apart, 1.0 / size) + (speck - 0.5) * 0.10, l.fill);
             } else if (l.pattern == 2u) {
@@ -1159,7 +1198,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, dab: Dab, footp
                 figure = step(abs(fract(across * rings + 0.5) - 0.5), 0.045) * step(0.02, across) * step(across, 0.98) * 0.35 * step(0.55, clump);
             }
         }
-        figure = mix(average, figure, shows);
+        figure = mix(average, figure, select(shows, 0.0, wood));
         if (l.pattern == 1u && l.single == 0u) {
             // A liquid gathers in the low part of its ground, with the rest
             // as its shore: one body, not a scatter of puddles.
@@ -1170,9 +1209,19 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, dab: Dab, footp
             // Under many figures, the ground lies in their shade.
             under = amount * amount * 0.85;
         }
-        c = mix(c, akin(ink(l.ground, warmth), floor_tone, l.kin), under);
+        var soil = akin(ink(l.ground, warmth), floor_tone, l.kin);
+        if (wood) {
+            // What grows on the floor of a wood stands there only near the camera:
+            // further off its green is in the floor.
+            soil = mix(soil, ink(l.figure, warmth) * 0.5, 0.65 * smoothstep(0.4, 1.0, length(still) / g.ticks.y));
+        }
+        c = mix(c, soil, under);
         c = mix(c, c * 0.45, shadow * shows * own);
         var figure_ink = ink(l.figure, warmth);
+        under_wood = mix(under_wood, figure * f32(wood), own);
+        if (wood) {
+            figure_ink *= WOOD_TINT;
+        }
         if (l.liquid >= 99u) {
             figure_ink = akin(figure_ink, floor_tone, l.kin);
         }
@@ -2006,7 +2055,8 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
         let even_ground = 1.0 - smoothstep(0.02, 0.10, slope);
         // Sand is evener than anything else, and far ground than near.
         let hand = mix(mix(0.66, 0.92, smoothstep(0.12, 0.32, in.climate.y)), 0.38, max(drift, sand * (1.0 - steep))) * mix(1.0, 0.45, smoothstep(3.0, 40.0, dab.wide));
-        land = painted(land, dab, in.climate.y, hand);
+        // (The strokes are of the ground; crowns lie over it, each lit as a body.)
+        land = painted(land, dab, in.climate.y, hand * (1.0 - 0.9 * under_wood));
         land *= pooled(smooth_at, mix(0.85, 0.30, drift) * nearby(distance));
         land = wet_ground(land, in.rel, in.still, up, even_ground); // see falling.wgsl
         // What glows by itself shows when it is dark.
@@ -2309,8 +2359,23 @@ fn plant_point(corner: vec4f, place: vec4f, turn: f32, kept: vec2f) -> PlantPoin
         wide = 3.6;
         grown *= smoothstep(0.10, 0.19, away / g.ticks.y);
     }
+    let clump = kept.y > 3.5;
+    if (clump) {
+        // Far wood: each step comes as the one before it goes.
+        grown *= smoothstep(0.4 * far, 0.5 * far, away);
+        // Told by the ground that it hides from above. Seen aslant a tree hides
+        // more, by its height, and these are not as high as they are wide: so they
+        // are wider by what is missing, and as much shows through as near by.
+        let slant = slant_of(foot, up, 0.6);
+        wide = (kept.y - 4.0) * 100.0 * sqrt(aslant(slant, 1.0) / aslant(slant, kept.x));
+    }
     // A climber's leaves are there only on a plant that carries one.
     if (corner.w >= 6.5 && kept.y < 0.5) {
+        grown = 0.0;
+    }
+    if (grown < 0.03) {
+        // All to one point, or it would be a splinter thinner than a dot, for
+        // which nothing between its corners can be told rightly.
         grown = 0.0;
     }
     let tall = place.w * grown;
@@ -2341,6 +2406,12 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     out.dark = clamp(floor(more.z + 0.005) / 8.0, 0.0, 1.0);
     out.hues = vec4f(more.y, max(more.z - floor(more.z + 0.005), 0.0), floor(more.w), fract(more.w));
     out.own = corner.xyz;
+    if (kept.y > 3.5) {
+        // Far wood: its shape is told as wide as it is high, and is drawn wider;
+        // and its colour comes with it, for one shape serves all kinds.
+        out.own *= vec3f((kept.y - 4.0) * 100.0, 1.0, (kept.y - 4.0) * 100.0);
+        out.tint = stone.rgb * stone.rgb;
+    }
     out.across = p.across;
     out.upward = p.up;
     out.tall = place.w;
@@ -2378,7 +2449,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     // direction is found within the plant, where numbers are small and
     // exact, and then turned into the world.
     let sideways = cross(in.across, in.upward);
-    let within = normalize(cross(dpdx(in.own), dpdy(in.own)));
+    let within = facet(in.own, vec3f(0.0, 1.0, 0.0));
     var n = normalize(in.across * within.x + in.upward * within.y + sideways * within.z);
     if (dot(n, to_eye) < 0.0) {
         n = -n;
@@ -2487,7 +2558,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             // Blossom keeps its own colour, a little of the ground's in it.
             c = akin(in.tint * 0.68, floor_tone, 0.15);
         }
-        c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, in.own.y);
+        c *= (0.80 + 0.40 * fract(in.part)) * (0.86 + 0.28 * in.hues.w) * mix(0.72, 1.12, clamp(in.own.y, 0.0, 1.0));
         wrap = 0.35;
         let low = in.tall < 3.0 && in.part < 6.5;
         if (low) {

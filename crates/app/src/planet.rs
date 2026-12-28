@@ -232,6 +232,20 @@ fn plant_shapes() -> PlantShapes {
         });
         shapes.forms.push(forms);
     }
+    // Last the far wood's two: one form each.
+    for shape in flora::clumps() {
+        let form = (
+            shapes.triangles.len() as u32,
+            shape.triangles.len() as u32,
+            shapes.corners.len() as i32,
+        );
+        shapes.corners.extend(shape.corners.iter().map(|c| {
+            let ([x, y, z], [u, v], [r, g, b]) = (c.at, c.on_card, c.tint);
+            [x, y, z, c.part, u, v, r, g, b]
+        }));
+        shapes.triangles.extend(&shape.triangles);
+        shapes.forms.push([form; 2]);
+    }
     // Triangle corners are stored in pairs of bytes; the list must end on four.
     if shapes.triangles.len() % 2 == 1 {
         shapes.triangles.push(0);
@@ -420,6 +434,25 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .collect()
 }
 
+/// A clump of far wood, as the card has it: see `plant_point` in planet.wgsl.
+fn clump(c: &flora::Clump) -> (u16, PlantInstance) {
+    let root = |v: f32| (v.clamp(0.0, 1.0).sqrt() * 255.0).round() as u8;
+    let [r, g, b] = c.leaves.map(root);
+    let instance = PlantInstance {
+        offset: c.offset,
+        height: c.height,
+        turn: c.turn,
+        warmth: c.warmth,
+        rain: c.rain,
+        row_and_tint: f32::from(c.row) + c.tint * 0.99,
+        reach: (1u32 << c.step) as f32,
+        clad: 4.0 + (c.reach / c.height / 100.0).min(0.9),
+        stone: [r, g, b, 0],
+    };
+    let shape = flora::KINDS.len() * flora::VARIANTS + usize::from(c.spires);
+    (shape as u16, instance)
+}
+
 /// A plant, or what is drawn as one, as the card has it.
 pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
     let instance = PlantInstance {
@@ -429,11 +462,7 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
         warmth: plant.warmth,
         rain: plant.rain,
         row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
-        reach: if plant.far {
-            flora::FAR_REACH
-        } else {
-            plant.kind().reach
-        },
+        reach: plant.reach(),
         clad: if plant.far {
             2.0
         } else if matches!(
@@ -1374,7 +1403,9 @@ impl PlanetWorld {
                     })
                 })
                 .collect();
-            let plants: Vec<(u16, PlantInstance)> = p.plants.iter().map(instance).collect();
+            let plants: Vec<(u16, PlantInstance)> = (p.plants.iter().map(instance))
+                .chain(p.wood.iter().map(clump))
+                .collect();
             let full = flora::cells_across(self.planet.radius, p.id)
                 .is_some_and(|cells| cells <= flora::FULL_WITHIN);
             let life: Vec<(u16, PlantInstance)> = p.life.iter().map(sea_instance).collect();

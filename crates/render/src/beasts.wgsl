@@ -42,7 +42,7 @@ fn fs_beast(in: Beast) -> @location(0) vec4f {
     let height = length(in.rel - g.center.xyz) - g.center.w;
     let clear = cloud_light(in.rel - g.center.xyz, up, height);
     // Flat faces, as all is cut here.
-    var n = normalize(cross(dpdx(in.rel), dpdy(in.rel)));
+    var n = facet(in.rel, to_eye);
     if (dot(n, to_eye) < 0.0) {
         n = -n;
     }

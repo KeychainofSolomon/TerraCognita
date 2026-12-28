@@ -2,6 +2,41 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.47.0: woods and boulders seen from high up (28 December 2026)
+
+**Asked by the owner:** "terrain defining objects should be able to be seen from
+much higher up than they are now", "minimal compromise on detail". The plan was
+written first: `docs/research/far-forests.md`.
+
+- **Woods stand out to fourteen kilometres,** where trees ended at 430 m. Beyond
+  the last single tree every doubling of the distance keeps a quarter of them,
+  drawn twice as wide and no higher: as much ground lies under wood as before,
+  each stands where a tree really stands, and none ever moves (`flora::far_wood`).
+  Seen aslant they are a little wider still, for a real tree then hides ground by
+  its height too.
+- **They have a body,** four crowns of flat faces, broad or pointed, in the colour
+  of their own kind's leaves. (The plan said crossed pictures. From above those
+  are two lines.)
+- **Beyond that the ground is painted with the same wood.** It was painted brown
+  with green dots, by a guess. How much a wood hides is measured now
+  (`--example canopy`): a wood that takes all of its ground hides two thirds of it
+  seen from straight above, and nearly all of it seen aslant.
+- **Boulders are seen until they are two dots high:** of two metres to 1 km, of four
+  to 2 km, of six and more to 3.9 km (`boulders::seen_for`).
+- **A cause of the black square on the screen was found, and is gone.** A face
+  seen on its edge has no direction; the sum gave "not a number", one dot went
+  black, and the glow spread it to a square. Plants, creatures and the sea now ask
+  one function for it (`facet` in air.wgsl), which has an answer for that too.
+
+**Measured:** a patch of ground takes 46 ms to make, its woods 0.2 to 4.5 of them;
+the rocks of a wide one 14, which the finer ones below it then need not do again.
+Woods hide between 0.92 and 1.00 of what the trees do that they stand for, at every
+step (`far_wood_is_the_same_wood`).
+**Seen in pictures:** a broad-leaved wood from 300 m, 1, 3 and 10 km, a mixed one
+from 1 km, and boulders from 150 m and 1.5 km. 21,000 clumps in 1,676 calls.
+**Not checked:** what it costs on a real card; flying down through all the steps
+in motion; the drawing with Direct3D 12 on a real card.
+
 ## 0.46.0: one program for each sort of ground (28 December 2026)
 
 **Why.** The Windows builds of 0.44.0 and 0.45.0 stood still for hours and were

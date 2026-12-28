@@ -3,9 +3,10 @@
 The owner: "terrain defining objects should be able to be seen from much higher
 up than they are now", "a boulder or forest should not load it only when i'm
 2000m up flying down", "obviously accounting for optimisation AND good looks",
-"minimal compromise on detail". A plan. Nothing of it is built yet.
+"minimal compromise on detail". Built in 0.47.0, but for the raised ground of point
+5: at fourteen kilometres a wood is two dots high.
 
-## How it is now
+## How it was
 
 Plants stand on patches up to 64 cells (some 150 m) wide, and are drawn out to
 0.8 times the quality times that: roughly half a kilometre. Beyond, the ground is
@@ -29,9 +30,10 @@ only coloured as wooded. In a picture near a wood, 40,000 plants took 5,900 call
    The lot is asked before the climate, so that the many left out cost nothing.
 2. **As much forest as before.** Each stands for those left out: it is drawn wider
    by the root of how many, not higher, for the skyline must stay where it is.
-3. **A simple body.** Two crossed cards for a clump, of the crown's own picture, or
-   a cone where spruces stand. Drawn in one call for all patches together: a
-   number for each tree says which patch it stands on.
+3. **A simple body.** Four crowns of flat faces for a clump, broad or pointed.
+   (Planned as two crossed pictures; from above those are two lines.) One call for
+   each sort and patch, some hundreds in all. All patches in one call: later, if the
+   benchmark asks for it.
 4. **They grow in.** A patch slides from the coarser one's shape over a stretch of
    distance (`morph`). Trees that are only on the finer one grow with the same
    number, and those on both shrink to their own width.

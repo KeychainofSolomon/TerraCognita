@@ -473,7 +473,7 @@ fn fs_ceiling(in: Ground) -> @location(0) vec4f {
     let dir = in.rel / max(far, 1.0e-3);
     let pixel = far * g.misc.y / sqrt(max(abs(dot(up, dir)), 0.02));
     // The waves' own slope, and ripples too small to be in the mesh.
-    var n = normalize(cross(dpdx(in.rel), dpdy(in.rel)));
+    var n = facet(in.rel, up);
     if (dot(n, up) < 0.0) { n = -n; }
     // The curtains that hide gaps between patches of ground hang down here.
     if (dot(n, up) < 0.35) { discard; }

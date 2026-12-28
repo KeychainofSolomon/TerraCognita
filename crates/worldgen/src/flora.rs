@@ -2359,6 +2359,19 @@ pub struct Plant {
 }
 
 impl Plant {
+    /// How far it is drawn, as a share of the distance that trees are.
+    pub fn reach(&self) -> f32 {
+        if self.far {
+            return FAR_REACH;
+        }
+        let kind = self.kind();
+        if kind.build == Build::Stone {
+            kind.reach.max(crate::boulders::seen_for(self.height))
+        } else {
+            kind.reach
+        }
+    }
+
     pub fn kind(&self) -> &'static Kind {
         &KINDS[self.shape as usize / VARIANTS]
     }
@@ -4582,7 +4595,7 @@ const CELL: f64 = 2.5;
 /// Lattices are laid out in quarters of a cell.
 const FINE: i64 = 4;
 /// A patch carries plants if it is at most so many cells wide.
-const WIDEST: u32 = 64;
+pub const WIDEST: u32 = 64;
 /// Up to this width in cells, plants are drawn in full.
 pub const FULL_WITHIN: u32 = 32;
 /// Up to this width in cells, a patch carries herbs.
@@ -4644,7 +4657,7 @@ pub const FAR_REACH: f32 = 0.6;
 const ROOM_FOR_A_GIANT: f32 = 6.5;
 
 /// The level at which a face's patches are one cell wide.
-fn cell_level(radius: f64) -> u8 {
+pub fn cell_level(radius: f64) -> u8 {
     (std::f64::consts::FRAC_PI_2 * radius / CELL).log2().ceil() as u8
 }
 
@@ -4732,6 +4745,55 @@ fn kept(
                     ((c * step - c0) as f32 + at * step as f32) / FINE as f32
                 };
                 out.push(((along(i, x0, own.at.0), along(j, y0, own.at.1)), own));
+            }
+        }
+    }
+    out
+}
+
+/// Those of a lattice that keep their place on a patch and whose own lot lies
+/// under a share, with that lot. The lot is drawn first: of a million places all
+/// but a few are passed over without looking at their neighbours.
+fn kept_few(
+    lattice: &Lattice,
+    seed: u64,
+    id: PatchId,
+    wide: i64,
+    share: f32,
+) -> Vec<((f32, f32), Candidate, f32)> {
+    let seed = seed ^ lattice.salt;
+    let face = id.face as u64;
+    let step = lattice.cell;
+    let span = wide * FINE;
+    let (x0, y0) = (i64::from(id.x) * span, i64::from(id.y) * span);
+    let reach = lattice.spacing.ceil() as i64;
+    let limit = (f64::from(share) * (1u64 << 40) as f64) as u64;
+    let mut out = Vec::new();
+    for j in y0.div_euclid(step)..=(y0 + span - 1).div_euclid(step) {
+        for i in x0.div_euclid(step)..=(x0 + span - 1).div_euclid(step) {
+            let lot = mix(seed ^ 0x10f7 ^ (face << 61) ^ ((i as u64) << 30) ^ j as u64) >> 24;
+            if lot >= limit {
+                continue;
+            }
+            let own = candidate(seed, face, i, j);
+            let beaten = (-reach..=reach)
+                .flat_map(|dj| (-reach..=reach).map(move |di| (di, dj)))
+                .filter(|d| *d != (0, 0))
+                .any(|(di, dj)| {
+                    let other = candidate(seed, face, i + di, j + dj);
+                    let (dx, dy) = (
+                        di as f32 + other.at.0 - own.at.0,
+                        dj as f32 + other.at.1 - own.at.1,
+                    );
+                    (dx * dx + dy * dy).sqrt() < lattice.spacing && other.strength > own.strength
+                });
+            let along = |c: i64, c0: i64, at: f32| {
+                ((c * step - c0) as f32 + at * step as f32) / FINE as f32
+            };
+            let place = (along(i, x0, own.at.0), along(j, y0, own.at.1));
+            let inside = |c: f32| (0.0..wide as f32).contains(&c);
+            if !beaten && inside(place.0) && inside(place.1) {
+                out.push((place, own, lot as f32 / (1u64 << 40) as f32));
             }
         }
     }
@@ -4828,6 +4890,8 @@ struct Site<'a> {
     place: Vec3,
     height: f32,
     lie: f32,
+    /// Whether a river's water stands there.
+    wet: bool,
     region: &'a Region,
 }
 
@@ -5208,6 +5272,184 @@ fn shelves(tree: &Plant, center: DVec3) -> Vec<Plant> {
         .collect()
 }
 
+/// Steps of far wood: the last is seen some thirty times as far as single trees
+/// are. See [`Clump`].
+pub const FAR_STEPS: u32 = 5;
+
+/// A clump of far wood.
+///
+/// Of the trees too far off to be drawn one by one a quarter is kept at each
+/// doubling of the distance, by a lot that is the tree's own, and drawn twice as
+/// wide: so as much ground lies under wood as before, a tree of a further step is
+/// always one of the nearer ones too, and none ever moves. It is not drawn
+/// higher, for the line of the woods against the sky must stay where it is.
+/// (After Cook, Halstead, Planck and Ryu, 2007, "Stochastic simplification of
+/// aggregate detail".)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clump {
+    /// From 1: how often the distance has doubled.
+    pub step: u32,
+    /// Whether it is of conifers.
+    pub spires: bool,
+    /// Metres from the patch centre, on the ground; how high; how far out.
+    pub offset: [f32; 3],
+    pub height: f32,
+    pub reach: f32,
+    pub turn: f32,
+    pub row: u8,
+    pub warmth: f32,
+    pub rain: f32,
+    pub tint: f32,
+    /// The tint of its kind's leaves on the colour of its ground.
+    pub leaves: [f32; 3],
+}
+
+/// The far wood on a patch: that of the two steps for which patches of its size
+/// are drawn.
+///
+/// Step k is seen between 0.4 and 0.8 times the quality times the width of a patch
+/// of 64 cells doubled k times. Ground there is of patches half and a quarter as
+/// wide as that.
+pub fn far_wood(
+    seed: u64,
+    radius: f64,
+    pull: crate::gravity::Pull,
+    floods: f32,
+    id: PatchId,
+    center: DVec3,
+    points: &[SurfacePoint],
+) -> Vec<Clump> {
+    let Some(cells) = cell_level(radius)
+        .checked_sub(id.level)
+        .and_then(|l| 1u32.checked_shl(u32::from(l)))
+        .filter(|c| (WIDEST / 2..=WIDEST << (FAR_STEPS - 1)).contains(c))
+    else {
+        return Vec::new();
+    };
+    // (Half the width of the widest patch with trees carries the first step.)
+    let nearer = (2 * cells / WIDEST).ilog2();
+    let steps = [nearer, nearer + 1].map(|k| (1..=FAR_STEPS).contains(&k).then_some(k));
+    let share = |k: u32| 0.25f32.powi(k as i32);
+    let most = steps
+        .iter()
+        .flatten()
+        .map(|k| share(*k))
+        .fold(0.0, f32::max);
+    let high = center.normalize().y.powi(2) as f32;
+    let floods = floods * (1.0 - 1.5 * high).max(0.3);
+    let seed = derive(seed, Subsystem::Flora, 0);
+    let ground = Lie {
+        pull,
+        floods,
+        center,
+        points,
+    };
+    let taller = crate::laws::stands_taller(pull);
+    let mut out = Vec::new();
+    ground.asked(cells, |site| {
+        for (lattice, storey) in [(&GIANTS, Storey::Giant), (&CANOPY, Storey::Canopy)] {
+            for (place, own, lot) in kept_few(lattice, seed, id, i64::from(cells), most) {
+                let site = site(place);
+                if site.wet {
+                    continue;
+                }
+                let Some(tree) = site.tree(&own, storey) else {
+                    continue;
+                };
+                let kind = tree.kind();
+                let spires = kind.build == Build::Whorled;
+                let leafy = spires || matches!(kind.build, Build::Grown | Build::Palm);
+                if !leafy || kind.bare || tree.height < 3.0 {
+                    continue;
+                }
+                // In the open they grow wider (`grow`).
+                let open = !spires && (tree.shape as usize).is_multiple_of(VARIANTS);
+                let crown = kind.crown.0 * if open { 1.4 } else { 1.1 };
+                for step in steps.into_iter().flatten().filter(|k| lot < share(*k)) {
+                    out.push(Clump {
+                        step,
+                        spires,
+                        offset: tree.offset,
+                        height: tree.height * taller,
+                        reach: crown * tree.height * (1u32 << step) as f32,
+                        turn: tree.turn,
+                        row: tree.row,
+                        warmth: tree.warmth,
+                        rain: tree.rain,
+                        tint: tree.tint,
+                        leaves: kind.foliage,
+                    });
+                }
+            }
+        }
+    });
+    out.sort_by_key(|c| (c.step, c.spires));
+    out
+}
+
+/// The shapes of far wood, broad crowns and then spires: from -1 to 1 along the
+/// ground and one unit tall. They go on beneath the ground, which is not level
+/// under something so wide.
+pub fn clumps() -> [Shape; 2] {
+    [false, true].map(|spires| {
+        let mut dice = Dice(mix(0xfa50 ^ u64::from(spires)));
+        let mut shape = Shape::tinted([1.0; 3]);
+        // As many as the first step stands for.
+        for k in 0..4 {
+            let turn = std::f32::consts::FRAC_PI_2 * k as f32 + dice.between(-0.3, 0.3);
+            let (out, wide) = (dice.between(0.42, 0.58), dice.between(0.46, 0.58));
+            let middle = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
+            let top = if k == 0 {
+                1.0
+            } else {
+                dice.between(0.74, 0.96)
+            };
+            let part = 1.0 + dice.roll() * 0.99;
+            // Rings from below: how far out, how high.
+            let rings: &[(f32, f32)] = if spires {
+                &[(0.80, -0.6), (0.86, 0.14)]
+            } else {
+                &[(0.80, -0.6), (1.0, 0.45), (0.66, 0.84)]
+            };
+            const SIDES: usize = 5;
+            let first = shape.corners.len() as u16;
+            let mut corner = |at: Vec3| {
+                shape.corners.push(Corner {
+                    at: at.to_array(),
+                    part,
+                    on_card: [0.0; 2],
+                    tint: [1.0; 3],
+                });
+            };
+            let lean = dice.between(0.0, 1.2);
+            for (r, high) in rings {
+                for side in 0..SIDES {
+                    let a = std::f32::consts::TAU * side as f32 / SIDES as f32 + lean;
+                    let r = r * wide * dice.between(0.86, 1.12);
+                    let high = high * if *high > 0.0 { top } else { 1.0 };
+                    corner(middle + Vec3::new(a.cos() * r, high, a.sin() * r));
+                }
+            }
+            corner(middle + Vec3::Y * top);
+            let tip = first + (rings.len() * SIDES) as u16;
+            for ring in 0..rings.len() as u16 {
+                let low = first + ring * SIDES as u16;
+                for side in 0..SIDES as u16 {
+                    let next = (side + 1) % SIDES as u16;
+                    if usize::from(ring) + 1 == rings.len() {
+                        shape.triangles.extend([low + side, tip, low + next]);
+                    } else {
+                        let up = low + SIDES as u16;
+                        shape.triangles.extend([low + side, up + side, low + next]);
+                        shape.triangles.extend([low + next, up + side, up + next]);
+                    }
+                }
+            }
+        }
+        shape
+    })
+}
+
 /// The plants that stand on a patch, given its ground. `points` are the
 /// patch's rows of `PATCH_CELLS + 1` points.
 pub fn stand(
@@ -5226,80 +5468,130 @@ pub fn stand(
     let high = center.normalize().y.powi(2) as f32;
     let floods = floods * (1.0 - 1.5 * high).max(0.3);
     let seed = derive(seed, Subsystem::Flora, 0);
-    let (wide, n) = (i64::from(cells), PATCH_CELLS as usize);
+    let wide = i64::from(cells);
     let cell = (std::f64::consts::FRAC_PI_2 * radius / (1u64 << cell_level(radius)) as f64) as f32;
-
-    // Regions: every two cells each way, at points of the patch's ground.
-    let stride = (n * 2 / cells as usize).clamp(1, n);
-    let across = n / stride + 1;
-    let regions: Vec<std::cell::OnceCell<Region>> = (0..across * across)
-        .map(|_| std::cell::OnceCell::new())
-        .collect();
-    let region = |i: usize, j: usize| -> &Region {
-        regions[j * across + i].get_or_init(|| {
-            let p = &points[j * stride * (n + 1) + i * stride];
-            let offset = Vec3::from(p.offset);
-            let up = (center + offset.as_dvec3()).normalize().as_vec3();
-            let facing = Vec3::from(p.normal);
-            let slope = 1.0 - facing.normalize_or(up).dot(up).clamp(0.0, 1.0);
-            let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
-            let climate = crate::biome::Climate {
-                warmth: p.climate[0] - p.height.max(0.0) * pull.cools() as f32,
-                rain: p.climate[1],
-                strange: p.climate[2],
-                crystal: p.climate[3],
-                pocket: p.climate[4],
-                kind: p.climate[5],
-            };
-            let amounts = ground::amounts(climate, p.height, steep);
-            Region {
-                floods,
-                steep,
-                climate,
-                bands: ground::bands(&amounts),
-                amounts,
-                spot: (center + offset.as_dvec3())
-                    .rem_euclid(DVec3::splat(1024.0))
-                    .as_vec3(),
-                groves: vec![std::cell::Cell::new(f32::NAN); KINDS.len()],
-                suited: std::cell::RefCell::default(),
-            }
-        })
+    let ground = Lie {
+        pull,
+        floods,
+        center,
+        points,
     };
-    // The ground at a place of the patch. Places beyond the patch's edge
-    // are judged by the ground at the edge.
-    let site = |place: (f32, f32)| -> Site {
-        let (gx, gy) = (
-            (place.0 / wide as f32 * n as f32).clamp(0.0, n as f32),
-            (place.1 / wide as f32 * n as f32).clamp(0.0, n as f32),
-        );
-        let (cx, cy) = ((gx as usize).min(n - 1), (gy as usize).min(n - 1));
-        let (fx, fy) = (gx - cx as f32, gy - cy as f32);
-        let corner = |a: usize, b: usize| &points[(cy + b) * (n + 1) + cx + a];
-        let blend = |of: &dyn Fn(&SurfacePoint) -> f32| {
-            let low = of(corner(0, 0)) * (1.0 - fx) + of(corner(1, 0)) * fx;
-            let high = of(corner(0, 1)) * (1.0 - fx) + of(corner(1, 1)) * fx;
-            low * (1.0 - fy) + high * fy
-        };
-        let offset = Vec3::new(
-            blend(&|p| p.offset[0]),
-            blend(&|p| p.offset[1]),
-            blend(&|p| p.offset[2]),
-        );
-        let spot = (center + offset.as_dvec3())
-            .rem_euclid(DVec3::splat(1024.0))
-            .as_vec3();
-        let near = |g: f32| ((g / stride as f32).round() as usize).min(across - 1);
-        Site {
-            offset,
+    ground.asked(cells, |site| {
+        strewn(site, seed, id, cells, wide, cell, center)
+    })
+}
+
+/// The ground of a patch, for whoever wants to know what would grow on it.
+struct Lie<'a> {
+    pull: crate::gravity::Pull,
+    floods: f32,
+    center: DVec3,
+    /// The patch's rows of `PATCH_CELLS + 1` points.
+    points: &'a [SurfacePoint],
+}
+
+impl Lie<'_> {
+    /// Hands over who can tell what the ground is like at a place, told in cells
+    /// from the corner of a patch so many cells wide.
+    fn asked<T>(
+        &self,
+        cells: u32,
+        run: impl for<'r> FnOnce(&'r dyn Fn((f32, f32)) -> Site<'r>) -> T,
+    ) -> T {
+        let Self {
+            pull,
+            floods,
             center,
-            place: spot,
-            height: blend(&|p| p.height),
-            lie: ground::lie_of_the_land(spot),
-            region: region(near(gx), near(gy)),
-        }
-    };
+            points,
+        } = *self;
+        let (wide, n) = (i64::from(cells), PATCH_CELLS as usize);
 
+        // Regions: every two cells each way, at points of the patch's ground.
+        let stride = (n * 2 / cells as usize).clamp(1, n);
+        let across = n / stride + 1;
+        let regions: Vec<std::cell::OnceCell<Region>> = (0..across * across)
+            .map(|_| std::cell::OnceCell::new())
+            .collect();
+        let region = |i: usize, j: usize| -> &Region {
+            regions[j * across + i].get_or_init(|| {
+                let p = &points[j * stride * (n + 1) + i * stride];
+                let offset = Vec3::from(p.offset);
+                let up = (center + offset.as_dvec3()).normalize().as_vec3();
+                let facing = Vec3::from(p.normal);
+                let slope = 1.0 - facing.normalize_or(up).dot(up).clamp(0.0, 1.0);
+                let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
+                let climate = crate::biome::Climate {
+                    warmth: p.climate[0] - p.height.max(0.0) * pull.cools() as f32,
+                    rain: p.climate[1],
+                    strange: p.climate[2],
+                    crystal: p.climate[3],
+                    pocket: p.climate[4],
+                    kind: p.climate[5],
+                };
+                let amounts = ground::amounts(climate, p.height, steep);
+                Region {
+                    floods,
+                    steep,
+                    climate,
+                    bands: ground::bands(&amounts),
+                    amounts,
+                    spot: (center + offset.as_dvec3())
+                        .rem_euclid(DVec3::splat(1024.0))
+                        .as_vec3(),
+                    groves: vec![std::cell::Cell::new(f32::NAN); KINDS.len()],
+                    suited: std::cell::RefCell::default(),
+                }
+            })
+        };
+        // The ground at a place of the patch. Places beyond the patch's edge
+        // are judged by the ground at the edge.
+        let site = |place: (f32, f32)| -> Site {
+            let (gx, gy) = (
+                (place.0 / wide as f32 * n as f32).clamp(0.0, n as f32),
+                (place.1 / wide as f32 * n as f32).clamp(0.0, n as f32),
+            );
+            let (cx, cy) = ((gx as usize).min(n - 1), (gy as usize).min(n - 1));
+            let (fx, fy) = (gx - cx as f32, gy - cy as f32);
+            let corner = |a: usize, b: usize| &points[(cy + b) * (n + 1) + cx + a];
+            let blend = |of: &dyn Fn(&SurfacePoint) -> f32| {
+                let low = of(corner(0, 0)) * (1.0 - fx) + of(corner(1, 0)) * fx;
+                let high = of(corner(0, 1)) * (1.0 - fx) + of(corner(1, 1)) * fx;
+                low * (1.0 - fy) + high * fy
+            };
+            let offset = Vec3::new(
+                blend(&|p| p.offset[0]),
+                blend(&|p| p.offset[1]),
+                blend(&|p| p.offset[2]),
+            );
+            let spot = (center + offset.as_dvec3())
+                .rem_euclid(DVec3::splat(1024.0))
+                .as_vec3();
+            let near = |g: f32| ((g / stride as f32).round() as usize).min(across - 1);
+            Site {
+                offset,
+                center,
+                place: spot,
+                height: blend(&|p| p.height),
+                lie: ground::lie_of_the_land(spot),
+                wet: corner(0, 0).river[0] > -0.4,
+                region: region(near(gx), near(gy)),
+            }
+        };
+
+        run(&site)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn strewn<'r>(
+    site: &'r dyn Fn((f32, f32)) -> Site<'r>,
+    seed: u64,
+    id: PatchId,
+    cells: u32,
+    wide: i64,
+    cell: f32,
+    center: DVec3,
+) -> Vec<Plant> {
     let inside = |place: (f32, f32)| {
         place.0 >= 0.0 && place.0 < wide as f32 && place.1 >= 0.0 && place.1 < wide as f32
     };
@@ -5386,6 +5678,90 @@ pub fn stand(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Far wood is the near wood, thinned: every clump stands where a tree
+    /// stands, whichever patch it is told by; and each step hides as much ground
+    /// as the trees that it is drawn for.
+    #[test]
+    fn far_wood_is_the_same_wood() {
+        use crate::patch::PatchData;
+        let planet = crate::Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        let finest = cell_level(planet.radius);
+        // 512 cells wide: steps 4 and 5.
+        let wide = |d: DVec3| PatchData::generate(&planet, PatchId::containing(d, finest - 9));
+        let wooded = (0..600u32)
+            .map(|k| {
+                let y = 0.85 - 1.7 * f64::from(k) / 600.0;
+                let (a, r) = (2.399_963 * f64::from(k), (1.0 - y * y).sqrt());
+                DVec3::new(r * a.sin(), y, r * a.cos())
+            })
+            .filter(|d| planet.height(*d, 400.0).value > 10.0)
+            .map(wide)
+            .find(|p| p.wood.iter().filter(|c| c.step == 4).count() > 100)
+            .expect("a wood");
+        let at = |p: &PatchData, o: [f32; 3]| p.center + Vec3::from(o).as_dvec3();
+        let flat = |d: DVec3| d.normalize() * planet.radius;
+        // The finer patches under it, down to those that carry trees.
+        let mut under = vec![wooded.id];
+        let mut tiers = vec![vec![wooded]];
+        for _ in 0..3 {
+            under = under.iter().flat_map(|id| id.children()).collect();
+            let made = under.iter().map(|id| PatchData::generate(&planet, *id));
+            tiers.push(made.collect());
+        }
+        let clumps = |tier: usize, step: u32| -> Vec<(DVec3, Clump)> {
+            tiers[tier]
+                .iter()
+                .flat_map(|p| p.wood.iter().map(move |c| (flat(at(p, c.offset)), *c)))
+                .filter(|(_, c)| c.step == step)
+                .collect()
+        };
+        let trees: Vec<(DVec3, f32)> = (tiers[3].iter())
+            .flat_map(|p| p.plants.iter().map(move |t| (flat(at(p, t.offset)), t)))
+            .filter(|(_, t)| {
+                let k = t.kind();
+                t.height > 3.0
+                    && !k.bare
+                    && matches!(k.storey, Storey::Giant | Storey::Canopy)
+                    && matches!(k.build, Build::Grown | Build::Whorled | Build::Palm)
+            })
+            .map(|(d, t)| {
+                let open =
+                    t.kind().build != Build::Whorled && (t.shape as usize).is_multiple_of(VARIANTS);
+                (
+                    d,
+                    t.height * t.kind().crown.0 * if open { 1.4 } else { 1.1 },
+                )
+            })
+            .collect();
+        let hides = |r: &mut dyn Iterator<Item = f32>| r.map(|r| f64::from(r * r)).sum::<f64>();
+        let near = hides(&mut trees.iter().map(|t| t.1));
+        println!("{} trees", trees.len());
+        // Patches twice as fine tell the same step; and further steps lie among
+        // the nearer ones.
+        for (tier, step) in [(0, 4), (1, 4), (1, 3), (2, 3), (2, 2), (3, 2), (3, 1)] {
+            let these = clumps(tier, step);
+            let stray = (these.iter())
+                .filter(|(d, _)| !trees.iter().any(|(t, _)| t.distance_squared(*d) < 0.25))
+                .count();
+            let far = hides(&mut these.iter().map(|c| c.1.reach));
+            println!(
+                "step {step} on tier {tier}: {} clumps, {stray} stray, hides {:.2} of near",
+                these.len(),
+                far / near
+            );
+            assert!(
+                stray * 50 <= these.len(),
+                "step {step}: {stray} are no trees"
+            );
+            let off = if step == 4 { 0.35 } else { 0.2 };
+            assert!(
+                (far / near - 1.0).abs() < off,
+                "step {step}: {}",
+                far / near
+            );
+        }
+    }
 
     /// However wide its crown, however many its stems and however often
     /// they fork, a bush has no leaf hanging in the air, spends no more

@@ -132,7 +132,8 @@ pub struct PlantInstance {
     pub reach: f32,
     /// 1 if a climber grows up its trunk. 2 if it is a tuft of the far
     /// layer of grass: drawn wide, and only from some way off. 3 if it is
-    /// stone, which no wind bends.
+    /// stone, which no wind bends. From 4 on a clump of far wood: the hundredths
+    /// tell how far out it reaches, in its own heights.
     pub clad: f32,
     /// The colour of a loose rock, as the root of each part; and 255 if it
     /// has one.
@@ -166,6 +167,8 @@ struct Plants {
     runs: Vec<(u16, u32, u32, f32, f32)>,
     /// Whether they are near enough to be drawn in full.
     full: bool,
+    /// How far the furthest of them is seen, as a share of how far trees are.
+    reach: f32,
 }
 
 /// Bytes between the places of two patches in the buffer that plants read
@@ -1545,6 +1548,7 @@ impl PlanetRenderer {
                         contents: bytemuck::cast_slice(&all),
                         usage: wgpu::BufferUsages::VERTEX,
                     }),
+                reach: runs.iter().map(|r| r.3).fold(0.0, f32::max),
                 runs,
                 full: plants_in_full,
             }
@@ -1924,6 +1928,8 @@ impl PlanetRenderer {
         if !bytes.is_empty() {
             gpu.queue.write_buffer(&self.offsets, 0, bytes);
         }
+        // The last two shapes are those of far wood.
+        let clumps = self.plant_forms.len() - 2;
         // Where every patch with plants lies from the camera.
         let mut in_sight = 0;
         let planted: Vec<&Patch> = everything
@@ -1933,7 +1939,8 @@ impl PlanetRenderer {
                 let near = !conditions.skip.plants
                     && p.plants.is_some()
                     && p.center.relative_to(view.pos).0.length() as f64 - p.reach
-                        < f64::from(conditions.plants_end);
+                        < p.plants.as_ref().map_or(0.0, |q| f64::from(q.reach))
+                            * f64::from(conditions.plants_end);
                 in_sight += usize::from(near && *i < visible.len());
                 near
             })
@@ -2056,6 +2063,8 @@ impl PlanetRenderer {
                         // where the map could hardly show them.
                         if *tallest < crate::shade::SMALLEST_PLANT[map]
                             || away > f64::from(reach * conditions.plants_end)
+                            // (Far wood stands beyond any shadow.)
+                            || usize::from(*shape) >= clumps
                         {
                             continue;
                         }
@@ -2137,7 +2146,10 @@ impl PlanetRenderer {
                     let near = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
                     for (shape, first, count, reach, _) in &plants.runs {
                         // Nothing is drawn beyond the reach of its kind.
-                        if near > f64::from(reach * conditions.plants_end) {
+                        let ends = f64::from(reach * conditions.plants_end);
+                        // Nor far wood before single trees have ended.
+                        let clump = usize::from(*shape) >= clumps;
+                        if near > ends || clump && near + 2.0 * p.reach < 0.4 * ends {
                             continue;
                         }
                         let (start, corners, base) =
