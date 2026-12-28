@@ -35,14 +35,16 @@ pub struct Falls {
 }
 
 /// The corners of a sheet: two layers of water, one a little before the
-/// other; and its spray.
+/// other, and behind them its body, which is whole wherever water goes; and
+/// its spray.
 pub fn corners(sheet: &Sheet) -> Fall {
     let mut fall = Fall {
         center: sheet.center,
         ..Default::default()
     };
     let up = sheet.center.normalize().as_vec3();
-    for (layer, out) in [(0.0f32, 0.0f32), (1.0, 0.35)] {
+    for (layer, out) in [(2.0f32, 0.0f32), (0.0, 0.0), (1.0, 0.35)] {
+        let body = layer > 1.5;
         for s in 1..sheet.strips {
             let strip = |s: usize| &sheet.spots[s * ROWS..(s + 1) * ROWS];
             let (a, b) = (strip(s - 1), strip(s));
@@ -56,7 +58,16 @@ pub fn corners(sheet: &Sheet) -> Fall {
                 let (spot, last) = (strip[r], strip[ROWS - 1]);
                 let away = (last.at - strip[0].at).reject_from(up).normalize_or_zero();
                 FallCorner {
-                    at: (spot.at + away * (out * (0.3 + spot.since))).to_array(),
+                    // (The body keeps a hand's breadth behind the face, and
+                    // so before the rock.)
+                    at: (spot.at
+                        + away
+                            * if body {
+                                -0.08
+                            } else {
+                                out * (0.3 + spot.since)
+                            })
+                    .to_array(),
                     on: [spot.across, spot.since, spot.way, spot.white],
                     much: [spot.much, layer],
                 }
@@ -64,7 +75,8 @@ pub fn corners(sheet: &Sheet) -> Fall {
             // (Nor does it close at once below a stone that has parted it.)
             let most = 4.0 * (b[0].across - a[0].across).abs() + 4.0;
             for r in 1..ROWS {
-                if a[r].at.distance(b[r].at) > most {
+                // (The body closes behind a stone: only its face is parted.)
+                if !body && a[r].at.distance(b[r].at) > most {
                     continue;
                 }
                 let (p, q) = (corner(a, r - 1), corner(b, r - 1));

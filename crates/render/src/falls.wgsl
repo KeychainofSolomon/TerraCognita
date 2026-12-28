@@ -68,11 +68,19 @@ fn fs_fall(in: Falling) -> @location(0) vec4f {
     let holds = clamp((mean - 0.5) * 2.4 + 0.5, 0.0, 1.0);
     let near = 1.0 - smoothstep(0.35, 1.4, pixel);
     let gone = mix(-0.05, 0.46, white) + 0.30 * (1.0 - clamp(in.much, 0.0, 1.0)) + 0.06 * in.layer;
-    if (mix(0.5, holds, max(near, 0.7)) < gone) { discard; }
+    // (Its body, behind, has no holes: there one looks into water.)
+    let behind = in.layer > 1.5;
+    if (!behind && mix(0.5, holds, max(near, 0.7)) < gone) { discard; }
     daylight = sun_share(in.rel);
     let height = length(in.rel - g.center.xyz) - g.center.w;
     let clear = cloud_light(in.rel - g.center.xyz, up, height);
-    let lamps = shaded(lamps_at(up, clear), in.rel, height_of(in.rel), n, false, false);
+    // A shadow on falling water is a pale one: the light goes about among
+    // its drops, and what lies in shade is lit by what does not.
+    let open = lamps_at(up, clear);
+    var lamps = shaded(open, in.rel, height_of(in.rel), n, false, false);
+    let pale = 0.35 + 0.35 * in.on.w;
+    lamps.sun = mix(lamps.sun, open.sun, pale);
+    lamps.moon = mix(lamps.moon, open.moon, pale);
     // It is lumpy: each rope has a lit side and one in shade.
     let side = normalize(cross(up, n));
     let bump = washes(vec2f((across + 0.25) * 0.95 + (t.x - 0.5) * 1.4, left * 4.0) + in.layer * 37.0, 32.0).x - t.y;
@@ -92,6 +100,7 @@ fn fs_fall(in: Falling) -> @location(0) vec4f {
         + mirrored_sky(up, reflect(-to_eye, m)) * mirrors(m, to_eye, 0.02);
     // Between the two it is streaked.
     let share = smoothstep(0.25, 0.65, white + (t.z - 0.5) * w.z * 2.0 + (t.x - 0.5) * 0.3);
-    let color = mix(glass, torn, share);
+    var color = mix(glass, torn, share);
+    if (behind) { color = mix(glass, torn, smoothstep(0.15, 0.7, white)) * 0.62; }
     return vec4f(through_air(color, up, to_eye, distance, height), keep_far(distance));
 }
