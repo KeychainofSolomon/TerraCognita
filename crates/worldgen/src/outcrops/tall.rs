@@ -149,7 +149,20 @@ impl Tall {
 /// How steadily something lies: how far the ground may be shaken sideways
 /// before it tips, as a share of the world's own pull. Boulders that stand
 /// on nearly nothing have been measured at 0.1 to 0.3.
-const STEADY: f64 = 0.12;
+pub(super) const STEADY: f64 = 0.12;
+
+/// The same for what stands on points about its middle, its weight so many
+/// metres over them.
+pub(super) fn steady(on: &[[f64; 2]], high: f64) -> f64 {
+    let least = (0..24).map(|k| {
+        let turn = std::f64::consts::TAU * f64::from(k) / 24.0;
+        let to = [libm::cos(turn), libm::sin(turn)];
+        on.iter()
+            .map(|p| p[0] * to[0] + p[1] * to[1])
+            .fold(f64::MIN, f64::max)
+    });
+    least.fold(f64::MAX, f64::min) / high.max(0.05)
+}
 
 /// Lets a stone down from where it hangs until it lies, and says how
 /// steadily: it goes straight down until it touches; if its weight is not

@@ -153,6 +153,16 @@ fn the_great_ones_stand_by_themselves() {
                 made.triangles.len() / 3
             );
             assert!(made.points.len() < 60_000 && made.triangles.len() > 300);
+            // The weather leaves it nearly as high as it was laid out.
+            let up = o.ways[2];
+            let top = made.points.iter().map(|p| {
+                let at = made.center + glam::Vec3::from(p.offset).as_dvec3();
+                (at - o.world(DVec3::ZERO)).dot(up)
+            });
+            let top = top.fold(f64::MIN, f64::max);
+            let laid = o.masses.iter().map(|m| m.ground + m.high * 0.4);
+            let laid = laid.fold(f64::MIN, f64::max);
+            assert!(top > laid, "{top:.1} m, laid out to {laid:.1}");
             // The last stone of a perched one is the great one: still there
             // when the weather has been at it, and clear of the ground.
             if tall == Tall::Perched {
@@ -185,4 +195,52 @@ fn a_stone_rests_only_where_it_is_held() {
         assert!(on.mid.x.abs() < 0.5 && steady >= 0.12, "{:?}", on.mid);
     }
     assert!(tall::rests(stone(4.0), foot).is_none(), "it fell past it");
+}
+
+/// A stack stands out of the sea, on its own foot, whatever waves have done.
+#[test]
+fn a_stack_stands_out_of_the_sea() {
+    let planet = planet();
+    let found = (0..60_000u32).find_map(|k| {
+        let y = 0.85 - 1.7 * f64::from(k) / 60_000.0;
+        let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+        let r = (1.0 - y * y).sqrt();
+        let d = DVec3::new(r * a.sin(), y, r * a.cos());
+        if !(-60.0..60.0).contains(&planet.height(d, 400.0).value) {
+            return None;
+        }
+        let near = planet.tall_near(d, 400.0);
+        near.into_iter().find(|o| o.tall == Some(Tall::Stack))
+    });
+    let o = found.expect("a stack");
+    println!("{}", o.told());
+    for m in &o.masses {
+        let mut line = String::new();
+        for z in -8..26 {
+            let free = (0..81)
+                .map(|k| {
+                    let p = [k % 9, k / 9].map(|i| f64::from(i) / 4.0 - 1.0);
+                    let at = DVec3::new(
+                        m.at[0] + p[0] * m.half[0],
+                        m.at[1] + p[1] * m.half[1],
+                        f64::from(z),
+                    );
+                    m.free(&o.make, at).0
+                })
+                .fold(f64::MAX, f64::min);
+            line += &format!("{z}:{free:.1} ");
+        }
+        println!(
+            "ground {:.1}, {:?}, {:.1} high: {line}",
+            m.ground, m.half, m.high
+        );
+    }
+    let made = planet.raise(&o, true, DVec3::new(5.0, 0.0, 3.0));
+    let top = made
+        .points
+        .iter()
+        .map(|p| p.height)
+        .fold(f32::MIN, f32::max);
+    println!("{top:.1} m over the sea");
+    assert!(top > 6.0);
 }

@@ -1,6 +1,8 @@
 # Crags: loose rock that is made where it lies
 
-Asked by the owner, 28 December 2026. **A plan; nothing of it is built.**
+Asked by the owner, 28 December 2026. **Built on the branch `boulders`** the
+same night, but for the last two parts (wind that wears, wind as far as the eye
+can see). What came of it stands at the end.
 
 In the owner's words: "the boulders feel a bit rough texture wise. they could
 use refinement to bring them in line with the rest of the world"; "increase
@@ -45,14 +47,6 @@ code (`hewn.rs`, `boulders.rs`, `walls.rs`); it is no system of its own.
 A long ravine is many crags whose slots meet, since all follow the same cracks.
 Most slots that go through should be a metre wide or more.
 
-## Known already
-
-- The 45 shapes of now look like cut glass near by: the paint that the ground
-  has does not show on them, though the drawing code asks for it. Cause not
-  found yet.
-- A piece of cliff takes 1 to 5 s to make on two slow cores. Crags must come
-  beside the drawing, nearest first, and be measured before they are let in.
-
 ## The step after: wind between them wears them
 
 The owner: "it'll be fun to see how our erosion system alters things too ...
@@ -74,3 +68,57 @@ that grow coarser: 80 m in steps of 2, 320 in 8, 1.3 km in 32, 5 km in 128,
 the box of 80 m takes 35 ms, one of 160 m with the same steps 160 ms, beside
 the drawing. Each ring takes its wind at the edge from the next one out.
 Not built.
+
+## What the research says, and what was made of it
+
+| Found | Made of it |
+|---|---|
+| A tor is what is left where cracks lie far apart: rock with many of them rots faster ([SERC](https://serc.carleton.edu/details/images/18822.html)). Many upright cracks leave small pinnacles close together, few leave great ones alone ([City of Rocks](https://www.nps.gov/places/geological-trail-station-12.htm)) | The distance between cracks decides the shape: 3 to 5 m and thick beds, a tor; the same with hardly a bed, spires |
+| Cracks widened by weather cut sandstone into squares, with spires between ([USGS 1327](https://www.nps.gov/parkhistory/online_books/geology/publications/bul/1327/sec8.htm)) | A slot always lies on a crack of its mass |
+| A hard cap keeps the soft rock under it, till it is undercut and falls; pillars from man's height to 45 m ([Hoodoo](https://en.wikipedia.org/wiki/Hoodoo_(geology)), [Bryce](https://livescience.com/45844-bryce-canyon-photos.html)) | Pillars of 6 to 15 m, lone ones to 27; the uppermost bed juts out |
+| The foot is eaten by damp that soil holds against it, in dry country too; pedestal rocks prove no wind ([Bryan, USGS 760-A](https://pubs.usgs.gov/bul/0760a/report.pdf), [flared slopes](https://en.wikipedia.org/wiki/Flared_slope)). Sand works within the first metre ([Mushroom rock](https://en.wikipedia.org/wiki/Mushroom_rock)) | `erosion::at_the_foot`: damp everywhere but in frozen ground, and sand where it is dry |
+| Boulders that hardly balance tip at 0.1 to 0.3 of the pull ([Veeraraghavan 2012](https://www.iitk.ac.in/nicee/wcee/article/WCEE2012_4468.pdf)). 261 of them measured: 1.16 m high, 1.32 wide on average ([Haddad 2010](https://ui.adsabs.harvard.edu/abs/2010AGUFMNH31B1351H)) | A loose stone lies only where it would bear 0.12. No block is more slender than would bear a quarter of the pull and a storm |
+| Not every stack was an arch; many are cut off along a crack ([Caruana 2022](https://arxiv.org/pdf/2204.14253)) | Stacks stand in the shallows before a steep coast; two in three have a hole if their roof bears it |
+| Rock that bears a load weathers more slowly ([Bruthans 2014](https://www.nature.com/articles/nature.2014.15590)) | Already in `hewn.rs`, which wears these too |
+
+## How it is made
+
+- `worldgen/outcrops.rs`. A square of 48 m may hold two groups. First a plan
+  (masses along the country's cracks, what is missing from them, what came
+  off), then the rock, in cells of 0.33 m near by and 0.8 m from afar, worn by
+  `hewn.rs`, skinned by `walls.rs`, and so drawn as ground.
+- **What is missing** is one thing, a crack that opened, with a beginning, an
+  end and perhaps a roof: right through it is a slot, two ways a labyrinth, from
+  one side an alcove, under a roof a den.
+- **What came off is let down until something holds it.** A slab beside a wall
+  is tipped until it touches; a block sinks into a slot until both walls hold
+  it; a stone on a pile slips aside until its weight is over what it touches,
+  or falls and is not there. None is part of what it lies on.
+- **The great ones** (`outcrops/tall.rs`): tor, spires, pillars, lone pillar,
+  stack, boulder on three stones. About one to a square kilometre of land.
+  Seen from 4 km; the low ones from 700 m.
+- `boulders.rs` keeps its 45 shapes for what is lower than 1.1 m, and strews
+  them round what stands. They looked like cut glass because they were painted
+  in the ground's own squares of 13 cm at full strength. They have squares of
+  4.5 cm now and a little over half of it.
+- **Met as seen:** walker (`solid::footing`), wind and warmth (`solid.rs`),
+  beasts (`beast/yard.rs`, `Stones`): they go round it, slip through gaps they
+  fit, keep to it when they are shy, do not see through it, and are out of the
+  wind behind it. Nobody is born in it.
+
+## Measured on one slow core
+
+A crag 0.02 to 0.21 s near by, 0.003 to 0.023 s from afar, 600 to 15,000 faces.
+A great one 0.01 to 0.40 s, up to 28,000 faces. All beside the drawing. Not
+measured on a graphics card.
+
+## Weak points
+
+- The paint's squares stand on their corners on some faces, as on cliffs: they
+  follow the planet's axes, not the plumb line.
+- A crag goes over from coarse to fine at 120 m; it loses some rock then.
+- Plants do not grow on them; green on top is painted. No snow lies thicker
+  on ledges, and no sand is laid in their lee.
+- Beasts go round them as round pieces, and climb none.
+- The wind is felt between them in cells of 2 m, and a slot is one.
+- Where a great one stands in the sea nothing tells the waves.

@@ -185,9 +185,16 @@ fn lots(seed: u64) -> impl Fn(u64) -> f64 {
 }
 
 /// The two lines on either side of a place, of many that lie so far apart
-/// on average but never evenly; and the number of the space between.
+/// on average but never evenly, one of them at nought; and the number of the space between.
 fn between(t: f64, apart: f64, seed: u64) -> (i64, f64, f64) {
-    let line = |k: i64| (k as f64 + 0.55 * (unit(mix(seed ^ k as u64)) - 0.5)) * apart;
+    let line = |k: i64| {
+        let off = if k == 0 {
+            0.0
+        } else {
+            0.55 * (unit(mix(seed ^ k as u64)) - 0.5)
+        };
+        (k as f64 + off) * apart
+    };
     let mut k = (t / apart).floor() as i64;
     if t < line(k) {
         k -= 1;
@@ -333,10 +340,12 @@ impl Mass {
             (name, mid, [0.5 * make.apart; 2], edge * make.apart)
         } else {
             let sway = 0.10 * libm::sin(0.7 * p[1] + 6.0 * lot(1));
-            let (i, a, b) = between(p[0] + sway, make.apart, self.seed ^ CRACKS[0]);
-            let (j, c, d) = between(p[1], make.apart, self.seed ^ CRACKS[1]);
-            let (a, b) = (a.max(-self.half[0]), b.min(self.half[0]));
-            let (c, d) = (c.max(-self.half[1]), d.min(self.half[1]));
+            // (It begins at a crack, as it ends at one.)
+            let [w, h] = self.half;
+            let (i, a, b) = between(p[0] + sway + w, make.apart, self.seed ^ CRACKS[0]);
+            let (j, c, d) = between(p[1] + h, make.apart, self.seed ^ CRACKS[1]);
+            let (a, b) = ((a - w).max(-w), (b - w).min(w));
+            let (c, d) = ((c - h).max(-h), (d - h).min(h));
             let edge = (p[0] + sway - a)
                 .min(b - p[0] - sway)
                 .min(p[1] - c)
@@ -373,7 +382,9 @@ impl Mass {
         // Sand flies low, and waves work along their line.
         let near = |off: f64, wide: f64| libm::exp(-(off / wide) * (off / wide));
         let eaten =
-            make.foot * near(z.max(0.0), 0.7) + make.sea.map_or(0.0, |s| 1.0 * near(at.z - s, 0.9));
+            make.foot * near(z.max(0.0), 0.7) + make.sea.map_or(0.0, |s| 0.7 * near(at.z - s, 0.9));
+        // (From its sides: no bed is eaten thinner.)
+        let ins = ins + eaten;
         let mut free = if columns {
             (ins - edge).max(z - top)
         } else {
@@ -407,7 +418,7 @@ impl Mass {
                 mix(self.seed ^ mix(name[0] as u64) ^ mix(name[1] as u64).rotate_left(9)),
             );
             let half = DVec3::new(half[0] - back, half[1] - back, deep);
-            let half = half.max(DVec3::splat(0.2));
+            let half = half.max(DVec3::new(0.25, 0.25, 0.2));
             drum(
                 DVec3::new(
                     at.x - self.at[0] - mid[0],
@@ -420,7 +431,6 @@ impl Mass {
             )
             .max(if make.cap { f64::MIN } else { chips })
         };
-        free += eaten;
         // ---- What is missing from it.
         for cut in &self.cuts {
             free = free.max(cut.within(p, at.z - self.over(p)));
@@ -922,28 +932,37 @@ impl Planet {
                 chips: 4,
                 seed: mix(seed ^ 77),
             };
+            // It hangs a little over the ground, and under it stand three of
+            // what lay there: each as high as from the ground to it.
+            let mut big = big;
+            let reach = big.skin().map(|p| big.mid.z - p.z).fold(0.0, f64::max);
+            big.mid.z = ground + reach + 0.45 + 0.35 * lot(905);
+            let mut feet: Vec<[f64; 2]> = Vec::new();
             for i in 0..3u64 {
                 let turn = std::f64::consts::TAU * (i as f64 + 0.5 * lot(910 + i)) / 3.0;
-                let far = half * (0.30 + 0.20 * lot(920 + i));
+                let far = half * (0.34 + 0.16 * lot(920 + i));
                 let at = [far * libm::cos(turn), far * libm::sin(turn)];
-                let small = 0.36 + 0.22 * lot(930 + i);
                 let on = ground + climbs[0] * at[0] + climbs[1] * at[1];
-                let half = small * DVec3::new(1.2, 1.0, 0.85);
-                let (mid, ways) = Fallen::lying(at, on, half, [0.1, 0.0], 6.0 * lot(940 + i));
+                let under = (0..60)
+                    .map(|k| on + 0.05 * f64::from(k))
+                    .find(|z| big.free(DVec3::new(at[0], at[1], *z)) < 0.0)?;
+                let (low, high) = (on - 0.35, under + 0.12);
+                let wide = 0.42 + 0.20 * lot(930 + i);
                 fallen.push(Fallen {
-                    mid,
-                    ways,
-                    half,
-                    round: 0.3 * small,
-                    chips: 3,
+                    mid: DVec3::new(at[0], at[1], 0.5 * (low + high)),
+                    ways: DMat3::from_rotation_z(6.0 * lot(940 + i)),
+                    half: DVec3::new(1.15 * wide, wide, 0.5 * (high - low)),
+                    round: 0.4 * wide,
+                    chips: 1,
                     seed: mix(seed ^ (950 + i)),
                 });
+                feet.push(at);
             }
-            let on = |p: DVec3| {
-                let earth = p.z - (ground + climbs[0] * p.x + climbs[1] * p.y);
-                fallen.iter().map(|f| f.free(p)).fold(earth, f64::min)
-            };
-            let (stone, _) = tall::rests(big, on)?;
+            // Its weight lies between them, by as much as it may be shaken.
+            if tall::steady(&feet, big.mid.z - ground - 0.6) < tall::STEADY {
+                return None;
+            }
+            let stone = big;
             fallen.push(stone);
         }
         // On the top of a pile the uppermost block may have worn loose from
@@ -1146,7 +1165,9 @@ impl Planet {
             Stuff {
                 fills: earth.max(stone),
                 hard: if stone > 0.0 { hard } else { 3.0 },
-                weak: 1.0 + 2.5 * libm::exp(-e * e),
+                // (No more than in a cliff: waves work at a crack with the
+                // third power of it, and would saw a stack off at its foot.)
+                weak: 1.0 + 1.0 * libm::exp(-e * e),
             }
         });
         let works = Works {
@@ -1252,8 +1273,13 @@ fn cuts(half: [f64; 2], high: f64, make: &Make, seed: u64) -> Vec<Cut> {
         if make.kind == Kind::Basalt {
             return at;
         }
-        let (_, a, b) = between(at, make.apart, seed ^ CRACKS[1 - way]);
-        let near = if at - a < b - at { a } else { b };
+        let w = half[1 - way];
+        let (_, a, b) = between(at + w, make.apart, seed ^ CRACKS[1 - way]);
+        let near = if at + w - a < b - at - w {
+            a - w
+        } else {
+            b - w
+        };
         if near.abs() < half[1 - way] - 0.6 {
             near
         } else {

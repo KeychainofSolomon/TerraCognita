@@ -2,6 +2,31 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Rock that stands out of the ground (28 December 2026, branch `boulders`, line of the oceans)
+
+**At the owner's word:** "increase them up to 5m meters high, and maybe 20
+meters wide ... rather than having prebakeds, make them so they generate in a
+modular fashion, determined by the biome they arrive in"; "rock-nook type
+formations too"; "collission should be kept in mind"; "keep working on rock
+formations, do additional research". All of it: `docs/research/crags.md`.
+
+- **Crags** (`outcrops.rs`) are cut where they stand from the rock of the
+  place, along its cracks, with slots, labyrinths, alcoves and dens, slabs that
+  lean and blocks that are jammed. Drawn, lit and painted as ground.
+- **The great ones** (`outcrops/tall.rs`): tors, spires, pillars, stacks, and
+  boulders that hardly balance and are held by their weight alone.
+- **Loose stones** are lower than 1.1 m now, and no longer look like cut glass.
+- **Walker, wind, warmth and beasts** meet the rock that is seen.
+- `erosion::at_the_foot` is new: what damp and sand eat from a rock's foot.
+- **Touched of others:** `boulders.rs` (what a square is like is asked in one
+  place, `rocky`; the great shapes are no longer laid), `solid.rs`, `walls.rs`
+  (one word: its skin is open to `outcrops.rs`), `planet.wgsl` (rock may say
+  how bare it is), `yard.rs`, `ways.rs`, `wild.rs`, `cliffs.rs` (one word).
+- **Whoever joins it:** worlds look different at the same seed.
+- **Checked:** warnings, the tests of outcrops, beasts at large, boulders, laws
+  and `tests/world.rs`, and a picture of each kind. **Not checked:** all tests in
+  one go, anything on a graphics card, frame times.
+
 ## 0.43.0: beasts joined into main (28 December 2026)
 
 **At the owner's word:** "try merge it into main, read up first tho". Both lines
