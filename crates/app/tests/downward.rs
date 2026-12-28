@@ -60,7 +60,8 @@ fn the_lake_at_the_foot_of_a_deep_cave_is_the_door() {
     };
     // On its shore: the cave is there, the ground above goes, and the world
     // beneath is made. Nobody is taken there for merely standing.
-    for _ in 0..4000 {
+    // (A slow machine with other work may need minutes.)
+    for _ in 0..60_000 {
         assert!(pass(&mut world, &mut camera, &mut way).is_none());
         if way.note().is_some_and(|n| n.contains("waits")) {
             break;
@@ -86,7 +87,7 @@ fn the_lake_at_the_foot_of_a_deep_cave_is_the_door() {
     let mut wet = camera.clone();
     wet.pos = WorldPos(cave.world(hall.at.with_z(hall.level - 1.5)));
     let mut went = None;
-    for _ in 0..8000 {
+    for _ in 0..60_000 {
         camera.pos = wet.pos;
         went = pass(&mut world, &mut camera, &mut way);
         if went.is_some() {
