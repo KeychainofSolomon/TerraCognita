@@ -157,6 +157,17 @@ pub fn sand_flies(rain: f64) -> f64 {
     (1.0 - rain / 0.35).clamp(0.0, 1.0)
 }
 
+/// Metres that the foot of rock standing in earth has been eaten in, after
+/// ages: by the damp that soil holds against it, everywhere but in frozen
+/// ground, and by sand on the wind where it is dry (`wind` in m/s). The damp
+/// does the most of it even in dry country (`docs/research/crags.md`).
+pub fn at_the_foot(rain: f64, warmth: f64, wind: f64, hard: f64) -> f64 {
+    let soft = libm::exp(-2.0 * (hard - 0.6)).clamp(0.4, 2.0);
+    let damp = (0.10 + 0.22 * rain) * ease(-8.0, 6.0, warmth);
+    let sand = 0.30 * sand_flies(rain) * (wind / 8.0) * (wind / 8.0);
+    (soft * (damp + sand)).min(0.6)
+}
+
 /// What rain takes from the top of a rock, and by way of the water that
 /// seeps out over a tight bed.
 pub fn rain_on_rock(rain: f64) -> f64 {

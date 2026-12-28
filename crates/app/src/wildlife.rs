@@ -216,7 +216,8 @@ impl Life {
             let land = |to: DVec3| here(planet, to, asked.warmer);
             self.wild.live(&now, &land);
             self.wild.learns(way, &|eye, reach| {
-                let near = planet.outcrops_near(eye, reach);
+                let mut near = planet.outcrops_near(eye, reach);
+                near.extend(planet.tall_near(eye, reach));
                 near.iter().flat_map(|o| o.rounds()).collect()
             });
         }

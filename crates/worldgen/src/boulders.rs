@@ -764,11 +764,13 @@ impl Planet {
     /// surface in it, whether it stands there (`outcrops.rs`) or lies loose.
     /// Nothing under the sea.
     pub(crate) fn rocky(&self, id: PatchId) -> Option<Rocky> {
-        let middle = id.direction(1, 1, 2);
+        let here = self.rocky_at(id, id.direction(1, 1, 2));
+        (here.height >= 1.5).then_some(here)
+    }
+
+    /// The same at a place in the square, and under the sea as well.
+    pub(crate) fn rocky_at(&self, id: PatchId, middle: DVec3) -> Rocky {
         let ground = self.height(middle, 12.0);
-        if ground.value < 1.5 {
-            return None;
-        }
         let rise = ground.slope.length() / self.radius;
         let climate = crate::biome::climate(middle.as_vec3(), ground.value as f32, self.pull());
         let rain = f64::from(climate.rain);
@@ -823,7 +825,7 @@ impl Planet {
         let along = std::f64::consts::PI * noise(9000.0, 0xb020);
         let east = DVec3::Y.cross(middle).normalize_or(DVec3::X);
         let north = middle.cross(east);
-        Some(Rocky {
+        Rocky {
             seed: derive(self.seed, Subsystem::Rock, 0xb01d)
                 ^ (id.face as u64) << 60
                 ^ u64::from(id.x) << 29
@@ -843,7 +845,7 @@ impl Planet {
             many: 1.5 * bare * shows * ease(0.2, 0.7, hard) + 0.06,
             wall,
             along,
-        })
+        }
     }
 
     /// The stones that lie loose in a square: round the feet of what stands
@@ -881,7 +883,8 @@ impl Planet {
         let steep = ease(0.05, 0.35, rise);
         // What has come off the rock that stands here: all round it on the
         // level, below it on a slope.
-        let stand = self.outcrops_in(id);
+        let mut stand = self.outcrops_in(id).to_vec();
+        stand.extend(self.tall_near(middle, 1.5 * half));
         for (o, outcrop) in stand.iter().enumerate() {
             for (b, (foot, wide, high)) in outcrop.feet().enumerate() {
                 let off = (foot.normalize() - middle) * self.radius;
@@ -1004,10 +1007,21 @@ impl Planet {
         if !self.has_plates() {
             return Vec::new();
         }
-        let level = self.rock_level();
+        self.squares_near(direction, reach, self.rock_level(), SIDE)
+    }
+
+    /// The squares of a level, `side` metres wide or nearly, within so many
+    /// metres of a place.
+    pub(crate) fn squares_near(
+        &self,
+        direction: DVec3,
+        reach: f64,
+        level: u8,
+        side: f64,
+    ) -> Vec<PatchId> {
         let east = direction.any_orthonormal_vector();
         let north = direction.cross(east);
-        let steps = (reach / (0.45 * SIDE)).ceil().max(1.0) as i32;
+        let steps = (reach / (0.45 * side)).ceil().max(1.0) as i32;
         let mut seen = std::collections::HashSet::new();
         let mut all = Vec::new();
         for i in -steps..=steps {
@@ -1076,6 +1090,9 @@ pub(crate) fn lay(
             ..id
         });
     }
+    let wide = points.iter().map(|p| Vec3::from(p.offset).length());
+    let wide = f64::from(wide.fold(0.0, f32::max));
+    stand.extend(planet.tall_near(center.normalize(), wide));
     // Nothing grows out of what stands there. (What grows on it is painted.)
     if !stand.is_empty() {
         plants.retain(|p| {

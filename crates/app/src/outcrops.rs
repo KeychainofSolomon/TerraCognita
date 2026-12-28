@@ -16,6 +16,9 @@ use tc_worldgen::{PatchId, Planet};
 /// Metres within which they stand at all, and beyond which they are let go.
 const SEEN: f64 = 700.0;
 const KEPT: f64 = 850.0;
+/// The same for the great ones, which stand out from afar.
+const TALL_SEEN: f64 = 4000.0;
+const TALL_KEPT: f64 = 4600.0;
 /// Metres within which they are made finely, and up to which they stay so.
 const FINE: f64 = 120.0;
 const FINE_KEPT: f64 = 170.0;
@@ -76,7 +79,12 @@ impl Outcrops {
             }
         }
         self.standing.retain(|_, (slot, made)| {
-            let near = off(&made.plan, camera) < KEPT && high < 2.0 * LOW;
+            let kept = if made.plan.tall.is_some() {
+                TALL_KEPT
+            } else {
+                KEPT
+            };
+            let near = off(&made.plan, camera) < kept && high < 2.0 * LOW;
             if !near {
                 renderer.remove_patch(*slot);
             }
@@ -97,17 +105,20 @@ impl Outcrops {
         self.found = false;
         std::thread::spawn(move || {
             let began = std::time::Instant::now();
+            let tall = planet.tall_near(camera.normalize(), TALL_SEEN);
             let mut all: Vec<(f64, bool, Arc<Outcrop>)> = planet
                 .outcrops_near(camera.normalize(), SEEN)
                 .into_iter()
-                .filter_map(|o| {
+                .map(|o| (SEEN, o))
+                .chain(tall.into_iter().map(|o| (TALL_SEEN, o)))
+                .filter_map(|(seen, o)| {
                     let far = off(&o, camera);
                     let fine = match known.get(&o.id) {
                         Some(true) if far < FINE_KEPT => return None,
                         Some(false) if far > FINE => return None,
                         _ => far < FINE,
                     };
-                    (far < SEEN).then_some((far, fine, o))
+                    (far < seen).then_some((far, fine, o))
                 })
                 .collect();
             all.sort_by(|a, b| a.0.total_cmp(&b.0));

@@ -1396,6 +1396,47 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 }
                 (from, 1.7, look, 1.2)
             }
+            // `tall-tor`, `tall-spires`, `tall-pillars`, `tall-lone`,
+            // `tall-stack`, `tall-perched`: the great ones.
+            tall if tall.starts_with("tall-") => {
+                let which = tall.trim_start_matches("tall-");
+                let mut left = number;
+                let found = (0..60_000u32).find_map(|k| {
+                    let y = 0.85 - 1.7 * f64::from(k) / 60_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    let h = planet.height(d, 400.0).value;
+                    if h < 5.0 && which != "stack" || !(-60.0..4000.0).contains(&h) {
+                        return None;
+                    }
+                    let own = planet.tall_near(d, 400.0).into_iter().find(|o| {
+                        o.tall
+                            .is_some_and(|t| format!("{t:?}").to_lowercase() == which)
+                    })?;
+                    let rain =
+                        tc_worldgen::biome::climate(d.as_vec3(), h as f32, planet.pull()).rain;
+                    if left > 0 || rain > 0.4 && which != "stack" {
+                        left -= usize::from(left > 0);
+                        return None;
+                    }
+                    Some(own)
+                });
+                let Some(own) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                println!("{}", own.told());
+                let at = own.middle().normalize();
+                let way = (0..96)
+                    .map(|k| world.heavens.at(world.clock() + f64::from(k) * 900.0).sun)
+                    .find(|sun| sun.dot(at) > 0.55)
+                    .unwrap_or(at);
+                let across = at.cross(way).normalize_or(at.any_orthonormal_vector());
+                let way = (way.reject_from(at).normalize_or(across) + 0.6 * across).normalize();
+                let high = own.high().max(5.0);
+                (off(at, way, own.reach() + 0.9 * high), 1.7, at, 0.45 * high)
+            }
             // `crag-granite`, `crag-basalt` and so on: rock that stands out
             // of the ground, from beside it.
             crag if crag.starts_with("crag-") => {

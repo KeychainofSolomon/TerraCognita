@@ -24,6 +24,7 @@
 
 use crate::boulders::{ease, hexes, of_size};
 use crate::cube::PatchId;
+use crate::gravity::Pull;
 use crate::hewn::{Block, Stuff, Works};
 use crate::patch::SurfacePoint;
 use crate::rock::Kind;
@@ -50,6 +51,9 @@ const ROOT: f64 = 1.4;
 /// Metres left free between what stands side by side: room to pass.
 const PASSAGE: f64 = 1.1;
 
+/// What tells the cracks one way from those the other way.
+const CRACKS: [u64; 2] = [0x11, 0x2200];
+
 /// Of what make the rock of a place is.
 #[derive(Clone, Copy, Debug)]
 struct Make {
@@ -66,8 +70,17 @@ struct Make {
     rough: f64,
     /// How unlike in height the blocks are, from 0 to 1.
     broken: f64,
-    /// Metres that flying sand has eaten in at the foot.
-    sand: f64,
+    /// Metres that damp and sand have eaten in at the foot.
+    foot: f64,
+    /// Metres that it is narrower for each metre up, and how round its blocks
+    /// are seen from above, from 0 to 1.
+    taper: f64,
+    turned: f64,
+    /// Whether its uppermost bed is hard and juts out over the rest.
+    cap: bool,
+    /// Metres that it may stand over the ground.
+    limit: f64,
+    pull: Pull,
     /// Metres above the average sea at which waves have, if they come here.
     sea: Option<f64>,
     seed: u64,
@@ -114,11 +127,23 @@ struct Fallen {
     seed: u64,
 }
 
+/// What is to be laid out at a place.
+#[derive(Clone, Copy, Debug)]
+enum Wanted {
+    /// Crags, so many metres high at most.
+    Crags(f64),
+    /// What came down from a wall.
+    Rubble,
+    Tall(Tall),
+}
+
 /// What stands together, before it is cut.
 #[derive(Debug)]
 pub struct Outcrop {
     /// The square that it stands in, and which of that square's it is.
     pub id: (PatchId, u8),
+    /// If it is one of the great ones, which.
+    pub tall: Option<Tall>,
     middle: DVec3,
     /// Along the first cracks, along the second, and up.
     ways: [DVec3; 3],
@@ -172,6 +197,18 @@ fn between(t: f64, apart: f64, seed: u64) -> (i64, f64, f64) {
     (k, line(k), line(k + 1))
 }
 
+/// Metres to a box with round edges, from a place told from its middle.
+/// `turned` rounds its four upright sides together: at 1 it is a drum.
+fn drum(p: DVec3, half: DVec3, round: f64, turned: f64) -> f64 {
+    let round = round.min(0.9 * half.min_element());
+    let flat = half.x.min(half.y) * turned.clamp(0.0, 1.0);
+    let flat = flat.max(round);
+    let q = [p.x.abs() - half.x + flat, p.y.abs() - half.y + flat];
+    let side = q[0].max(0.0).hypot(q[1].max(0.0)) + q[0].max(q[1]).min(0.0) - flat;
+    let q = [side + round, p.z.abs() - half.z + round];
+    q[0].max(0.0).hypot(q[1].max(0.0)) + q[0].max(q[1]).min(0.0) - round
+}
+
 /// Metres to a box with round corners, from a place told from its middle.
 fn boxed(p: DVec3, half: DVec3, round: f64) -> f64 {
     let round = round.min(0.9 * half.min_element());
@@ -199,9 +236,24 @@ fn chipped(p: DVec3, half: DVec3, out: f64, many: u64, seed: u64) -> f64 {
         .fold(f64::MIN, f64::max)
 }
 
+fn hardness(kind: Kind) -> f64 {
+    match kind {
+        Kind::Granite | Kind::Basalt => 0.8,
+        Kind::Limestone => 0.68,
+        Kind::Sandstone => 0.55,
+        Kind::Mudstone => 0.35,
+    }
+}
+
 impl Make {
     /// What rock of a kind is like after ages in such a climate.
-    fn of(here: &crate::boulders::Rocky, sea: Option<f64>, wind: f64, seed: u64) -> Self {
+    fn of(
+        here: &crate::boulders::Rocky,
+        sea: Option<f64>,
+        wind: f64,
+        pull: Pull,
+        seed: u64,
+    ) -> Self {
         let lot = lots(seed);
         let span = |k: u64, a: f64, b: f64| a + (b - a) * lot(k);
         // Between cracks, between beds; round, ledge, rough, broken.
@@ -216,13 +268,7 @@ impl Make {
         // Frost splits along the cracks and leaves edges; rain and salt
         // round them off.
         let sharp = 0.75 * here.frost;
-        let dry = crate::erosion::sand_flies(here.rain);
-        let soft = crate::erosion::side_of(match here.kind {
-            Kind::Sandstone => 0.45,
-            Kind::Mudstone => 0.3,
-            Kind::Limestone => 0.65,
-            _ => 0.8,
-        });
+        let hard = hardness(here.kind);
         Self {
             kind: here.kind,
             apart,
@@ -232,7 +278,12 @@ impl Make {
             gap: 0.05 + 0.08 * here.rain + 0.10 * here.frost,
             rough,
             broken: (broken + 0.30 * here.frost) * span(5, 0.6, 1.2),
-            sand: (0.45 * dry * (wind / 8.0) * (wind / 8.0) * soft).min(0.6),
+            foot: crate::erosion::at_the_foot(here.rain, here.warmth, wind, hard),
+            taper: 0.07,
+            turned: 0.0,
+            cap: false,
+            limit: HIGHEST,
+            pull,
             sea,
             seed,
         }
@@ -282,8 +333,8 @@ impl Mass {
             (name, mid, [0.5 * make.apart; 2], edge * make.apart)
         } else {
             let sway = 0.10 * libm::sin(0.7 * p[1] + 6.0 * lot(1));
-            let (i, a, b) = between(p[0] + sway, make.apart, self.seed ^ 0x11);
-            let (j, c, d) = between(p[1], make.apart, self.seed ^ 0x2200);
+            let (i, a, b) = between(p[0] + sway, make.apart, self.seed ^ CRACKS[0]);
+            let (j, c, d) = between(p[1], make.apart, self.seed ^ CRACKS[1]);
             let (a, b) = (a.max(-self.half[0]), b.min(self.half[0]));
             let (c, d) = (c.max(-self.half[1]), d.min(self.half[1]));
             let edge = (p[0] + sway - a)
@@ -309,12 +360,20 @@ impl Mass {
         let base = self.over(mid);
         let falls = 0.28 * far * far + make.broken * own(2) * (0.35 + 0.65 * far.min(1.0));
         let top = (self.high * (1.0 - falls)).max(0.35);
+        // What is too slender for its height has long since come down.
+        let deep = 2.0 * half[0].min(half[1]);
+        let holds = |top: f64| crate::steady::standing(top, deep, 25.0, 2.5, make.pull) > 1.2;
+        let mut most = make.limit;
+        while !columns && !holds(most) && most > 1.0 {
+            most *= 0.9;
+        }
+        let top = top.min(most);
         let z = at.z - base;
         let ins = make.gap + 0.10 * own(3);
         // Sand flies low, and waves work along their line.
         let near = |off: f64, wide: f64| libm::exp(-(off / wide) * (off / wide));
-        let eaten = make.sand * near(z.max(0.0), 0.55)
-            + make.sea.map_or(0.0, |s| 0.8 * near(at.z - s, 0.7));
+        let eaten =
+            make.foot * near(z.max(0.0), 0.7) + make.sea.map_or(0.0, |s| 1.0 * near(at.z - s, 0.9));
         let mut free = if columns {
             (ins - edge).max(z - top)
         } else {
@@ -325,7 +384,7 @@ impl Mass {
             let top = if top - under < 0.35 * make.bed && under > 0.4 {
                 under
             } else {
-                over.min(HIGHEST).min(self.high)
+                over.min(most).min(self.high.max(under + 0.4))
             };
             let (k, low, high) = bed(z.min(top - 1.0e-3));
             let low = if low <= 0.3 { -9.0 } else { low };
@@ -334,8 +393,12 @@ impl Mass {
                 + 0.10 * unit(mix(self.seed ^ k as u64 ^ mix(name[0] as u64 ^ 0x99)));
             // (The one rests in the other: no light comes between.)
             let deep = 0.5 * (high - low) + if high < top { 0.12 } else { 0.0 };
-            // It is narrower the higher up.
-            let back = ins + back + 0.07 * z.max(0.0);
+            // It is narrower the higher up; but a hard cap has kept its size.
+            let back = if make.cap && high >= top {
+                ins
+            } else {
+                ins + back + make.taper * z.max(0.0)
+            };
             let chips = chipped(
                 DVec3::new(p[0] - mid[0], p[1] - mid[1], z - 0.5 * top),
                 DVec3::new(half[0], half[1], 0.5 * top),
@@ -345,7 +408,7 @@ impl Mass {
             );
             let half = DVec3::new(half[0] - back, half[1] - back, deep);
             let half = half.max(DVec3::splat(0.2));
-            boxed(
+            drum(
                 DVec3::new(
                     at.x - self.at[0] - mid[0],
                     p[1] - mid[1],
@@ -353,8 +416,9 @@ impl Mass {
                 ),
                 half,
                 make.round,
+                make.turned,
             )
-            .max(chips)
+            .max(if make.cap { f64::MIN } else { chips })
         };
         free += eaten;
         // ---- What is missing from it.
@@ -545,7 +609,8 @@ impl Outcrop {
         let alcoves = cuts().count() - gaps - dens;
         let leaning = self.fallen.iter().filter(|f| f.ways.z_axis.z < 0.9);
         format!(
-            "{} of {:?}, {:.1} m high, {:.0} m wide; {gaps} gaps, {alcoves} alcoves, {dens} dens; {} blocks lie, {} of them aslant",
+            "{}{} of {:?}, {:.1} m high, {:.0} m wide; {gaps} gaps, {alcoves} alcoves, {dens} dens; {} blocks lie, {} of them aslant",
+            self.tall.map_or(String::new(), |t| format!("{t:?}: ")),
             self.masses.len(),
             self.make.kind,
             self.high(),
@@ -625,6 +690,14 @@ impl Planet {
         };
         let lot = lots(mix(here.seed ^ 0x0c0b));
         let half = here.half;
+        // The great ones have their places first.
+        let tall = self.tall_near(here.middle, 2.0 * half);
+        let taken = |o: &Outcrop| {
+            tall.iter().any(|t| {
+                let d = o.middle().normalize().distance(t.middle().normalize());
+                d * self.radius < o.reach() + t.reach()
+            })
+        };
         for g in 0..2u8 {
             let k = 100 * (u64::from(g) + 1);
             if lot(k) >= here.many * if g == 0 { 1.0 } else { 0.35 } {
@@ -641,8 +714,9 @@ impl Planet {
             let least = LEAST + 0.5 * rich;
             let great = least + (most - least).max(0.0) * libm::pow(lot(k + 3), 1.6 - 0.8 * rich);
             let seed = mix(here.seed ^ 0x9000 ^ k);
-            if let Some(o) = self.plan_one(&here, (id, g), c, great, false, seed)
+            if let Some(o) = self.plan_one(&here, (id, g), c, Wanted::Crags(great), seed)
                 // Where two meet there is room to pass, or one is not.
+                && !taken(&o)
                 && out.iter().all(|other| {
                     let d = (o.middle().normalize() - other.middle().normalize()).length();
                     d * self.radius > o.reach() + other.reach()
@@ -653,7 +727,9 @@ impl Planet {
         }
         // Under a wall lies what came down from it, and nothing stands.
         if here.wall > 0.0
-            && let Some(o) = self.plan_one(&here, (id, 2), [0.0; 2], 0.0, true, mix(here.seed ^ 7))
+            && let Some(o) =
+                self.plan_one(&here, (id, 2), [0.0; 2], Wanted::Rubble, mix(here.seed ^ 7))
+            && !taken(&o)
         {
             out.clear();
             out.push(Arc::new(o));
@@ -668,10 +744,14 @@ impl Planet {
         here: &crate::boulders::Rocky,
         id: (PatchId, u8),
         c: [f64; 2],
-        great: f64,
-        under_wall: bool,
+        wanted: Wanted,
         seed: u64,
     ) -> Option<Outcrop> {
+        let (great, under_wall, tall) = match wanted {
+            Wanted::Crags(great) => (great, false, None),
+            Wanted::Rubble => (0.0, true, None),
+            Wanted::Tall(tall) => (4.0, false, Some(tall)),
+        };
         let lot = lots(seed);
         let [east, north] = here.ways;
         let off =
@@ -696,10 +776,10 @@ impl Planet {
             let to = to(at);
             let (ground, water, blown) = self.ground_water_and_sand(to, 2.0);
             let steep = ground.slope.length() / self.radius;
-            let wet = water.is_some_and(|w| w.deep > -1.0);
+            let wet = water.is_some_and(|w| w.deep > -1.0) && ground.value > 0.0;
             if !in_square(at)
                 || steep > lean
-                || ground.value < 1.2
+                || ground.value < tall.map_or(1.2, Tall::least)
                 || wet
                 || blown > 0.5
                 || to.distance(gate) * self.radius < crate::gate::stand::CLEAR + 12.0
@@ -714,11 +794,17 @@ impl Planet {
             Some((ground.value, climbs))
         };
         let shore = here.height < 7.0;
-        let make = Make::of(here, shore.then_some(1.4), 8.0, seed);
+        let mut make = Make::of(here, shore.then_some(1.4), 8.0, self.pull(), seed);
+        if let Some(tall) = tall {
+            tall.make(&mut make);
+        }
+        let make = make;
         // ---- What stands: one, and others beside it along the cracks, with
         // room to pass between.
         let mut masses: Vec<Mass> = Vec::new();
-        let many = if under_wall {
+        let many = if let Some(tall) = tall {
+            tall.many(lot(1))
+        } else if under_wall {
             0
         } else {
             1 + (lot(1) * (1.2 + 3.2 * (here.many / 1.5).min(1.0))) as usize
@@ -739,7 +825,14 @@ impl Planet {
             } else {
                 [short, long]
             };
-            if make.kind != Kind::Basalt {
+            let high = if let Some(tall) = tall {
+                let size = tall.size(i, here.height.min(0.0), |n| lot(k + 20 + n));
+                half = size.0;
+                size.1
+            } else {
+                high
+            };
+            if make.kind != Kind::Basalt && make.apart < WIDEST {
                 // (It ends where a crack ends it, more or less.)
                 half = half.map(|h| ((2.0 * h / make.apart).round().max(1.0)) * 0.5 * make.apart);
                 half = half.map(|h| h.min(0.5 * WIDEST));
@@ -762,9 +855,10 @@ impl Planet {
             // It must hold at its corners as in its middle.
             let corners = [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]]
                 .map(|w: [f64; 2]| [0, 1].map(|d| at[d] + 0.9 * w[d] * half[d]));
-            let ground = holds(at, 0.8);
+            let steepest = if tall.is_some() { 1.4 } else { 0.8 };
+            let ground = holds(at, steepest);
             let (true, Some((ground, climbs))) = (
-                room && corners.iter().all(|c| holds(*c, 1.1).is_some()),
+                room && corners.iter().all(|c| holds(*c, steepest + 0.3).is_some()),
                 ground,
             ) else {
                 if i == 0 {
@@ -779,7 +873,11 @@ impl Planet {
                 high,
                 ground,
                 climbs,
-                cuts: cuts(half, high, seed),
+                cuts: match tall {
+                    Some(Tall::Pillars | Tall::Lone) => Vec::new(),
+                    Some(Tall::Stack) => worn_through(half, high, ground, &make, seed),
+                    _ => cuts(half, high, &make, seed),
+                },
                 seed,
             });
         }
@@ -809,6 +907,85 @@ impl Planet {
             {
                 fallen.push(stone);
             }
+        }
+        // A great boulder on what is left of its fellows; or on three stones,
+        // or on the ground if they do not hold it.
+        if tall == Some(Tall::Perched) {
+            let (ground, climbs) = holds([0.0; 2], 0.5)?;
+            let half = 1.5 + 1.3 * lot(900);
+            let big = Fallen {
+                mid: DVec3::new(0.0, 0.0, ground + 3.0 * half),
+                ways: DMat3::from_rotation_z(6.0 * lot(901))
+                    * DMat3::from_rotation_x(0.3 * (lot(902) - 0.5)),
+                half: half * DVec3::new(1.0 + 0.4 * lot(903), 0.9, 0.75 + 0.35 * lot(904)),
+                round: 0.55 * half,
+                chips: 4,
+                seed: mix(seed ^ 77),
+            };
+            for i in 0..3u64 {
+                let turn = std::f64::consts::TAU * (i as f64 + 0.5 * lot(910 + i)) / 3.0;
+                let far = half * (0.30 + 0.20 * lot(920 + i));
+                let at = [far * libm::cos(turn), far * libm::sin(turn)];
+                let small = 0.36 + 0.22 * lot(930 + i);
+                let on = ground + climbs[0] * at[0] + climbs[1] * at[1];
+                let half = small * DVec3::new(1.2, 1.0, 0.85);
+                let (mid, ways) = Fallen::lying(at, on, half, [0.1, 0.0], 6.0 * lot(940 + i));
+                fallen.push(Fallen {
+                    mid,
+                    ways,
+                    half,
+                    round: 0.3 * small,
+                    chips: 3,
+                    seed: mix(seed ^ (950 + i)),
+                });
+            }
+            let on = |p: DVec3| {
+                let earth = p.z - (ground + climbs[0] * p.x + climbs[1] * p.y);
+                fallen.iter().map(|f| f.free(p)).fold(earth, f64::min)
+            };
+            let (stone, _) = tall::rests(big, on)?;
+            fallen.push(stone);
+        }
+        // On the top of a pile the uppermost block may have worn loose from
+        // those under it.
+        for (i, mass) in masses.iter().enumerate() {
+            let k = 2000 + 60 * i as u64;
+            let loose = match tall {
+                Some(Tall::Tor | Tall::Lone) => 0.75,
+                Some(_) => 0.25,
+                None if make.kind == Kind::Granite && mass.high > 2.0 => 0.35,
+                None => 0.0,
+            };
+            if lot(k) >= loose {
+                continue;
+            }
+            let mut best: Option<(Fallen, f64)> = None;
+            for j in 0..5 {
+                let k = k + 1 + 8 * j;
+                let half = (0.09 * mass.high + 0.55) * (0.8 + 0.6 * lot(k));
+                let at = [0, 1].map(|d| {
+                    mass.at[d] + 0.55 * mass.half[d] * (2.0 * lot(k + 1 + d as u64) - 1.0)
+                });
+                let stone = Fallen {
+                    mid: DVec3::new(at[0], at[1], mass.ground + mass.high + 2.5 * half),
+                    ways: DMat3::from_rotation_z(6.0 * lot(k + 3))
+                        * DMat3::from_rotation_x(0.6 * (lot(k + 4) - 0.5)),
+                    half: half * DVec3::new(1.0 + 0.5 * lot(k + 5), 0.9, 0.7 + 0.4 * lot(k + 6)),
+                    round: (0.4 * make.round + 0.25 * half).min(0.6 * half),
+                    chips: 3,
+                    seed: mix(seed ^ k),
+                };
+                let Some((stone, steady)) = tall::rests(stone, |p| mass.free(&make, p).0) else {
+                    continue;
+                };
+                // (On its top, not somewhere down its side.)
+                if stone.mid.z > mass.ground + 0.6 * mass.high
+                    && best.as_ref().is_none_or(|b| steady < b.1)
+                {
+                    best = Some((stone, steady));
+                }
+            }
+            fallen.extend(best.map(|b| b.0));
         }
         let largest = if under_wall {
             0.55 * HIGHEST
@@ -891,6 +1068,7 @@ impl Planet {
         let rim = DVec3::new(1.2, 1.2, 0.0);
         Some(Outcrop {
             id,
+            tall,
             middle,
             ways,
             radius: self.radius,
@@ -953,12 +1131,7 @@ impl Planet {
             rock[k] = free as f32;
             crack[k] = edge as f32;
         }
-        let hard = match o.make.kind {
-            Kind::Granite | Kind::Basalt => 0.8,
-            Kind::Limestone => 0.68,
-            Kind::Sandstone => 0.55,
-            Kind::Mudstone => 0.35,
-        };
+        let hard = hardness(o.make.kind);
         let index = |at: [f64; 3]| {
             let [x, y, z] = at.map(|m| (m / cell) as usize);
             (z * ny + y) * nx + x
@@ -985,10 +1158,14 @@ impl Planet {
             loose: true,
             rolled: 0.0,
         };
-        for _ in 0..if fine { 3 } else { 1 } {
-            block.wear(&works, if fine { 1.0 } else { 0.4 });
+        // (From afar it is only as it was cut. What lies loose touches at a
+        // few points, which coarse cells would miss.)
+        if fine {
+            for _ in 0..3 {
+                block.wear(&works, 1.0);
+            }
+            block.settle(self.pull());
         }
-        block.settle(self.pull());
         let (center, points, triangles) = self.skin(&wall, &block);
         let (points, triangles) = self.dress(o, &wall, &rock, center, points, &triangles);
         // What is left for whoever walks into it is the rock alone.
@@ -1068,8 +1245,21 @@ impl Planet {
 }
 
 /// Which cracks of a mass have opened, by its size.
-fn cuts(half: [f64; 2], high: f64, seed: u64) -> Vec<Cut> {
+fn cuts(half: [f64; 2], high: f64, make: &Make, seed: u64) -> Vec<Cut> {
     let lot = lots(seed ^ 0xc075);
+    // To the nearest crack across that way.
+    let crack = |way: usize, at: f64| {
+        if make.kind == Kind::Basalt {
+            return at;
+        }
+        let (_, a, b) = between(at, make.apart, seed ^ CRACKS[1 - way]);
+        let near = if at - a < b - at { a } else { b };
+        if near.abs() < half[1 - way] - 0.6 {
+            near
+        } else {
+            at
+        }
+    };
     let mut out: Vec<Cut> = Vec::new();
     let long = usize::from(half[1] > half[0]);
     let far = half.map(|h| h + 3.0);
@@ -1088,11 +1278,12 @@ fn cuts(half: [f64; 2], high: f64, seed: u64) -> Vec<Cut> {
             let k = 10 + 4 * i as u64;
             let step = 2.0 * half[long] / (n as f64 + 1.0);
             let at = -half[long] + step * (i as f64 + 1.0) + 0.3 * step * (lot(k) - 0.5);
+            let at = crack(1 - long, at);
             out.push(through(1 - long, at, 1.05 + 0.75 * lot(k + 1)));
         }
         if half[1 - long] > 3.0 && lot(2) < 0.7 {
             let at = 0.5 * half[1 - long] * (lot(3) - 0.5);
-            out.push(through(long, at, 1.05 + 0.5 * lot(4)));
+            out.push(through(long, crack(long, at), 1.05 + 0.5 * lot(4)));
         }
     }
     // From one side in, and no further.
@@ -1124,6 +1315,37 @@ fn cuts(half: [f64; 2], high: f64, seed: u64) -> Vec<Cut> {
         });
     }
     out
+}
+
+/// Where waves have worked through a stack along a crack: from the sea floor
+/// to some metres above the sea, as much as its roof bears.
+fn worn_through(half: [f64; 2], high: f64, ground: f64, make: &Make, seed: u64) -> Vec<Cut> {
+    let lot = lots(seed ^ 0x5ea);
+    // Through its thinner side.
+    let way = usize::from(half[1] < half[0]);
+    let wide = (2.0 + 2.6 * lot(1)).min(0.8 * half[1 - way]);
+    let roof = -ground + 2.5 + 4.0 * lot(2);
+    let over = high * 0.7 - roof;
+    let lip = crate::steady::Lip {
+        juts: 0.5 * wide,
+        thick: over.max(0.1),
+        hard: hardness(make.kind),
+        wet: 1.0,
+        bears: 0.0,
+        wind: 30.0,
+    };
+    if lot(3) > 0.65 || over < 1.5 || crate::steady::lip(&lip, make.pull) < 2.0 {
+        return Vec::new();
+    }
+    let at = 0.35 * half[1 - way] * (2.0 * lot(4) - 1.0);
+    vec![Cut {
+        way,
+        at,
+        wide,
+        from: -half[way] - 3.0,
+        to: half[way] + 3.0,
+        roof: Some(roof),
+    }]
 }
 
 /// A block that has come down in a gap of a mass and is held by both its
@@ -1214,5 +1436,8 @@ fn leant(mass: &Mass, masses: &[Mass], make: &Make, seed: u64) -> Option<Fallen>
     None
 }
 
+mod tall;
 #[cfg(test)]
 mod tests;
+
+pub use tall::Tall;

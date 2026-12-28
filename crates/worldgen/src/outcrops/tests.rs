@@ -115,3 +115,74 @@ fn what_is_seen_is_what_is_met() {
         assert!(stuck > 0 || m.high < 2.5, "it is in the way");
     }
 }
+
+/// The great ones are of every kind, in the country that makes them, none so
+/// slender that it would have come down; and what lies on them lies there by
+/// its weight.
+#[test]
+fn the_great_ones_stand_by_themselves() {
+    let planet = planet();
+    let mut kinds = std::collections::HashMap::new();
+    let (mut asked, mut perched) = (0, 0);
+    for k in 0..2500u32 {
+        let y = 0.85 - 1.7 * f64::from(k) / 2500.0;
+        let a = 2.399_963 * f64::from(k);
+        let r = (1.0 - y * y).sqrt();
+        let d = DVec3::new(r * a.sin(), y, r * a.cos());
+        if planet.height(d, 400.0).value < -60.0 {
+            continue;
+        }
+        asked += 1;
+        for o in planet.tall_near(d, 400.0) {
+            let tall = o.tall.expect("a great one");
+            assert!(o.high() < 42.0);
+            let n = kinds.entry(format!("{tall:?}")).or_insert(0);
+            *n += 1;
+            perched += usize::from(!o.fallen.is_empty());
+            if *n > 2 {
+                continue;
+            }
+            let began = std::time::Instant::now();
+            let made = planet.raise(&o, true, DVec3::new(5.0, 0.0, 3.0));
+            println!(
+                "{} {:?} cells of {:.2} m, {:.2} s, {} faces",
+                o.told(),
+                made.wall.size,
+                made.wall.cell,
+                began.elapsed().as_secs_f64(),
+                made.triangles.len() / 3
+            );
+            assert!(made.points.len() < 60_000 && made.triangles.len() > 300);
+            // The last stone of a perched one is the great one: still there
+            // when the weather has been at it, and clear of the ground.
+            if tall == Tall::Perched {
+                let big = o.fallen.last().expect("a boulder");
+                assert!(made.free(o.world(big.mid)) < 0.0, "it has gone");
+            }
+        }
+    }
+    println!("{asked} places: {kinds:?}, {perched} with loose blocks");
+    assert!(kinds.len() >= 5, "{kinds:?}");
+}
+
+/// A stone lies where its weight is over what holds it, and nowhere else.
+#[test]
+fn a_stone_rests_only_where_it_is_held() {
+    let stone = |x: f64| Fallen {
+        mid: DVec3::new(x, 0.0, 9.0),
+        ways: DMat3::IDENTITY,
+        half: DVec3::splat(1.0),
+        round: 0.5,
+        chips: 0,
+        seed: 3,
+    };
+    // A narrow foot, two metres high and one wide.
+    let foot = |p: DVec3| boxed(p - DVec3::Z, DVec3::new(0.5, 0.5, 1.0), 0.05);
+    let (on, steady) = tall::rests(stone(0.0), foot).expect("it lies");
+    assert!((on.mid.z - 2.9).abs() < 0.2 && steady > 0.3 && steady < 0.7);
+    // Set down beside its middle it either slips to where it holds or falls.
+    if let Some((on, steady)) = tall::rests(stone(0.9), foot) {
+        assert!(on.mid.x.abs() < 0.5 && steady >= 0.12, "{:?}", on.mid);
+    }
+    assert!(tall::rests(stone(4.0), foot).is_none(), "it fell past it");
+}
