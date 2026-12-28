@@ -251,6 +251,37 @@ struct Globals {
     moons: [[Vec4; 5]; MAX_MOONS],
     waves: [[Vec4; 3]; MAX_WAVES],
     airs: [Vec4; 4],
+    /// Which way is up in this country, and where the camera is by that:
+    /// see [`Upright`].
+    plumb: Vec4,
+    plumb_at: Vec4,
+}
+
+/// The way in which painted squares lie: level on level ground, upright on
+/// walls. A globe has no such grid of its own, so every country has one, some
+/// hundred kilometres wide, turned as its middle stands. Who goes over from
+/// one into the next sees the paint change once.
+struct Upright {
+    turn: glam::DQuat,
+}
+
+impl Upright {
+    /// Countries to a quarter of the way round the world.
+    const COUNTRIES: f64 = 90.0;
+
+    fn at(pos: DVec3) -> Self {
+        let up = pos.normalize_or(DVec3::Y);
+        let middle = (up * Self::COUNTRIES).round().normalize_or(DVec3::Y);
+        Self {
+            turn: glam::DQuat::from_rotation_arc(middle, DVec3::Y),
+        }
+    }
+
+    /// The camera's position by it, repeating every 1024 m.
+    fn place(&self, pos: DVec3) -> Vec4 {
+        let own = (self.turn * pos).rem_euclid(DVec3::splat(1024.0));
+        own.as_vec3().extend(0.0)
+    }
 }
 
 const MAX_WAVES: usize = 72;
@@ -1659,6 +1690,7 @@ impl PlanetRenderer {
             slot[0] = lamp.at.relative_to(view.pos).0.extend(lamp.reach);
             slot[1] = lamp.color.extend(0.0);
         }
+        let upright = Upright::at(view.pos.0);
         let globals = Globals {
             view_proj: lens.view_proj,
             cam_x: lens.right.extend(0.0),
@@ -1776,6 +1808,8 @@ impl PlanetRenderer {
             breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
             airs: self.airs.told(view.pos.0),
+            plumb: Vec4::from(upright.turn.as_quat()),
+            plumb_at: upright.place(view.pos.0),
         };
         gpu.queue
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));

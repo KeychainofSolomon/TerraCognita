@@ -37,8 +37,31 @@ Brightness from 0 to 100. "Fine" is how much it varies from spot to spot.
 
 ## What we take
 
-1. **Squares of a true size**, 13 cm, with hard edges (`dab_at` in `planet.wgsl`). Every question about the ground is asked for the middle of a square. Where they would be smaller than a pixel they double, mixed square by square, so that no line shows.
+1. **Squares of a true size**, 13 cm (since 28 December 6.25 cm: see the end), with hard edges (`dab_at` in `planet.wgsl`). Every question about the ground is asked for the middle of a square. Where they would be smaller than a pixel they double, mixed square by square, so that no line shows.
 2. **A hand that paints them**: strokes that lean one way here and another there, lumps, cracks with a lit edge, and a little that is each square's own.
 3. **Six tones to a colour** (`painted`), from a cool dark to a warm light, and a drift between rust and moss, or rust and slate where it is dry.
 4. **Pools of light and shade** many metres wide (`pooled`): smooth, and coloured. The real sun, shadows and lamps stay as they are and lie over it. That half is Queen's Domain's.
 5. **Dots** come from the look Crunch, which has them already.
+
+## One system for all of it (28 December 2026)
+
+The owner: "the pixels used for terrain, both map & rocks, should all match 1
+standard. rn there's finer pixels, large chunky pixels, and it doesn't mesh well
+together. lean towards finer pixels, like those found in grasslands"; "avoid
+clusters of pixels forming in such a way that they create larger squares on the
+map"; "universal system".
+
+| What was wrong | What is done |
+|---|---|
+| Ground had squares of 13 cm, plants 5, stones 4.5, a rock's grain sizes of its own | One size, `DAB` = 6.25 cm, for ground, cliffs, crags, stones, caves, water, bark and leaves. Only what is a hand long has a quarter of it, `DAB_SMALL` |
+| On slopes they came out up to 4 times too large: their size was worked out as if every hill were flat | `grain` asks how the face itself is seen, and lets a square be drawn flat rather than grow by more than 1.8 |
+| Where one size goes over into the next, the choice fell for 4 by 4 great ones at a time, all the way: blocks of coarse beside blocks of fine | It falls for one great square or four small ones, on under a third of the way; elsewhere all are alike |
+| The washes behind the colours lay on a grid along the squares, so lumps came out as larger squares. Noise of that kind shows its grid ([Olano](https://userpages.cs.umbc.edu/olano/papers/mNoise.pdf)) | Each wash is turned by its own angle, lumps are 6 squares wide and not 10, and a square's own lot counts for 30 parts in 100, not 14 |
+| They followed the planet's axes, and stood on their corners on most walls | `Upright`: level on level ground, upright on walls. A globe has no such grid; each country of some 100 km has its own, and the paint changes once where one goes over into the next |
+| Dried mud was cut in true squares | Its cracks wind |
+
+The usual rule in games is one density of texels for all that shares a scene
+([Foundry](https://learn.foundry.com/modo/content/help/pages/uving/texel_density.html)).
+
+**Not looked at yet:** caves, rivers, the sea floor and the moons' ground in the
+new size. **Not measured:** the owner's card.

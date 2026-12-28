@@ -96,11 +96,13 @@ Not built.
   or falls and is not there. None is part of what it lies on.
 - **The great ones** (`outcrops/tall.rs`): tor, spires, pillars, lone pillar,
   stack, boulder on three stones. About one to a square kilometre of land.
-  Seen from 4 km; the low ones from 700 m.
+  All of them are there up to the horizon, for as
+  long as they are as large as a dot: the low ones to 5 km, the great ones to 30.
+  Wide squares are one body each, coarser the farther off (`outcrops/afar.rs`).
 - `boulders.rs` keeps its 45 shapes for what is lower than 1.1 m, and strews
   them round what stands. They looked like cut glass because they were painted
-  in the ground's own squares of 13 cm at full strength. They have squares of
-  4.5 cm now and a little over half of it.
+  in the ground's own squares of 13 cm at full strength. They have the squares
+  that everything has now, and half of the strength.
 - **Met as seen:** walker (`solid::footing`), wind and warmth (`solid.rs`),
   beasts (`beast/yard.rs`, `Stones`): they go round it, slip through gaps they
   fit, keep to it when they are shy, do not see through it, and are out of the
@@ -114,11 +116,13 @@ measured on a graphics card.
 
 ## Weak points
 
-- The paint's squares stand on their corners on some faces, as on cliffs: they
-  follow the planet's axes, not the plumb line.
 - A crag goes over from coarse to fine at 120 m; it loses some rock then.
 - Plants do not grow on them; green on top is painted. No snow lies thicker
   on ledges, and no sand is laid in their lee.
 - Beasts go round them as round pieces, and climb none.
 - The wind is felt between them in cells of 2 m, and a slot is one.
 - Where a great one stands in the sea nothing tells the waves.
+- A stone that balances is held by its weight when it is laid, and never moves
+  again: neither storm nor blow. Balance Rock on Haida Gwaii came down in a storm
+  with gusts over 100 km/h on 26 or 27 December 2026 ([CP](https://ca.news.yahoo.com/balance-rock-beloved-haida-gwaii-000310412.html));
+  nobody is said to have seen it, and there were high waves.

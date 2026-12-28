@@ -15,10 +15,6 @@ struct Beast {
     @location(5) @interpolate(flat) more: vec4f,
 }
 
-fn turned(q: vec4f, v: vec3f) -> vec3f {
-    return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
-}
-
 @vertex
 fn vs_beast(@location(0) corner: vec3f, @location(1) on_skin: vec2f, @location(2) glows: vec3f, @location(3) at: vec4f, @location(4) turn: vec4f, @location(5) cloak: vec4f, @location(6) light: vec4f, @location(7) more: vec4f) -> Beast {
     var out: Beast;

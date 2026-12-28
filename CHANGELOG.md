@@ -18,6 +18,11 @@ formations, do additional research". All of it: `docs/research/crags.md`.
 - **Loose stones** are lower than 1.1 m now, and no longer look like cut glass.
 - **Walker, wind, warmth and beasts** meet the rock that is seen.
 - `erosion::at_the_foot` is new: what damp and sand eat from a rock's foot.
+- **Up to the horizon:** outcrops stand for as long as they are as large as a
+  dot of the picture.
+- **One size of painted squares** for all the world, finer than before, upright
+  on walls, without lumps that come out as larger squares
+  (`docs/research/painted-squares.md`).
 - **Touched of others:** `boulders.rs` (what a square is like is asked in one
   place, `rocky`; the great shapes are no longer laid), `solid.rs`, `walls.rs`
   (one word: its skin is open to `outcrops.rs`), `planet.wgsl` (rock may say
