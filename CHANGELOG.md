@@ -2,6 +2,41 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.46.0: one program for each sort of ground (28 December 2026)
+
+**Why.** The Windows builds of 0.44.0 and 0.45.0 stood still for hours and were
+never published. Six machines each tried the drawing code with one change taken
+out. It was the new counting of paint squares (`square_in`): told in whole
+numbers and with two returns, it was never done translating in the driver that
+Windows draws with where there is no card. It is told in plain fractions now, and
+names the same squares.
+
+- **What the search brought up.** The program that colours the ground was 133,690
+  steps long. It held the moon's ground, the world beneath and all of the caves
+  for every dot of a meadow; the air with its clouds and rain twice; and a
+  volcano's plume four times. There are four programs now, one for each sort of
+  ground, and each thing is in them once:
+
+  | Program | Before | Now |
+  |---|---|---|
+  | Ground under the sky | 133,690 | 60,816 |
+  | Cliffs and caves | 133,690 | 77,358 |
+  | A moon | 133,690 | 4,530 |
+  | The world beneath | 133,690 | 14,202 |
+  | Plants, sky, creatures | 36,114 / 36,930 / 27,497 | 27,315 / 28,131 / 18,698 |
+
+- **Ground may be left out early again.** Cave water throws dots away, and a card
+  that may have to do that cannot skip what lies hidden behind other ground. Open
+  ground no longer holds it.
+- **Tests that draw say what they are at,** and give up after ten minutes at one
+  step (`tests/steps`). The walk through the gate had no such word, and so nobody
+  could see where it stood.
+
+**Checked:** on Windows with Direct3D 12, the walk to the moon and back, and the
+self-test in a real window; that patterns stay put; lint.
+**Not checked:** what it brings on a real card. The view from an airliner ought to
+gain most, being ground and nothing else.
+
 ## 0.45.0: a start that does not stand still (28 December 2026)
 
 **Asked by the owner:** "game startup should also be optimised to fuck. i want

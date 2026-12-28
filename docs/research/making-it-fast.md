@@ -67,3 +67,18 @@ wgpu, *Dos and Don'ts*. AMD, *RDNA Performance Guide*. NVIDIA, *Analysing
 Stutter* and *Stutter Avoidance* (2015). Epic, *Game engines and shader
 stuttering* (2025). Nethercote and others, *The Rust Performance Book*. Lindell
 and others, *BACON* (2021), on passing over empty lumps of a distance field.
+
+## The length of a program (28 December 2026)
+
+- A function called in two places is in the program twice, with all that it calls.
+  Count the steps: translate the drawing code to HLSL (`naga`), compile it with
+  `dxc -Fc`, and look at how long the listing is. The air was called at two places
+  in the ground's program and made up two fifths of it.
+- What a program can never need where it is used should not be in it. Give a
+  function a constant word (`caves: bool`), and the compiler leaves out the rest.
+- One `discard` anywhere, and the card can no longer leave out early what is
+  hidden. Keep it out of the program for solid ground.
+- Whole-number sums on signed numbers with several returns can stop the software
+  driver of Windows altogether. Try new drawing code there before it is merged:
+  the branch `windows-lab` does it.
+
