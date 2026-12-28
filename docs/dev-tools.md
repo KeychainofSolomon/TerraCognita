@@ -38,6 +38,13 @@ fall,shore,lake,creek` takes each of those; `--number 3` takes another one. For 
 `crescents`, `longdunes`, `stars`, `hulls`, `stones`; with `-high` behind it
 from far above. Caves: `cave-lime`, `cave-gypsum`, `cave-tube`, `cave-quartz`,
 `cave-frost`, and behind it `-in`, `-hall` or `-wall` (one with writing).
+Deep ones: `cave-any-lake`, `cave-any-fall`, `cave-any-dry0` (the largest dry
+room far down), with `TC_CAVE=x,y,z` for which cave; the example `delve` finds
+them, draws their cuts and tells where they are; `tiles` times them. In the
+game: **Cave monitor** (`TC_CAVES=1`). **Congruence monitor**
+(`TC_CONGRUENCE=1`, or `=x,y,z`): whether the systems tell one story. The
+**laws monitor** holds everything to 14 kinds of physics. The world beneath: `below-shore`,
+`below-wood`, `below-high`.
 
 ## Pictures of the world: `dev look`
 
@@ -110,3 +117,75 @@ cargo run --release -p terracognita --example dev -- within --tiers 1,0,0,1 --wi
 In `--plans`, one entry a floor: a plan from 1 to 8, `t` and its quarter turns, `m` for mirrored; `-` leaves it to chance.
 
 Each takes a few seconds and needs no graphics card: the picture is drawn by the processor, by the same code as the lab window's. `TC_BUILD_LAB=3` opens the game with the lab unfolded on ready building 3.
+
+## A quick look at the land
+
+`quick` draws the ground as the generator makes it, in some twenty seconds and without a graphics card. Plain colours, nothing that grows: for shapes, and for where things lie.
+
+```
+cargo run --release -p terracognita --example quick -- dunes                    from a stand 45 m up
+cargo run --release -p terracognita --example quick -- oasis --plan --wide 2400  from above, so many metres across
+cargo run --release -p terracognita --example quick -- oasis --plan --warm 13    how hot the ground is at one in the afternoon
+cargo run --release -p terracognita --example quick -- --at 12.5,-40 --ask       what is known of a place, and its warmth through a day
+```
+
+Places: `dunes crescents longdunes stars hulls stones oasis`, with `--number N` for another one.
+
+## Loose rocks, forests
+
+```
+cargo run --release -p terracognita --example dev -- rocks --out rocks.png           all 45 cut rocks on one sheet, without a card
+cargo run --release -p terracognita --example dev -- waters --of rocks-granite       where they lie; also -sandstone -limestone -basalt -mudstone
+cargo run --release -p terracognita --example dev -- waters --of forest --number 2   a forest; edge: where one ends. Numbers 0 to 4 from cold to hot
+```
+
+`TC_LOOK=Crunch` before any of these takes the picture through that look. `TC_ROCK_LAB=1` opens the game with the rock lab unfolded.
+
+## Where the time goes
+
+`crates/worldgen/src/stopwatch.rs` has a name for every part of making ground; `let _w = watch(Part::Rivers);` at the head of a block counts it. A part's time holds that of the parts within it. To add one, give it a line in `parts!`.
+
+- **In the game:** the panel, "Where the ground's time goes". "Count anew" starts it; walk, then read.
+- **In the benchmark:** at the end of each report.
+- **Without a window:**
+
+```
+cargo run --release -p tc-worldgen --example pace                   a patch at three levels, part by part; then single points
+cargo run --release -p tc-worldgen --example pace -- --threads 8    patches a second with 1, 2, 4, 8 threads
+target/release/terracognita --speed-test                            whether ground keeps up with a horse, a car, a jet
+```
+
+One run differs from the next by up to a quarter: compare several, old and new in turn.
+
+## Benchmark memory
+
+`crates/app/src/ledger.rs`. Every benchmark is kept and held against the last on the same card. In the game: "Benchmark memory: all runs so far"; `TC_SHELF=1` opens it at the start. **When the owner sends a report, put it into `docs/benchmarks/`** as `YYYY-MM-DD-HHMM-VERSION.txt` and add it to `BUILT_IN`: then every line sees it. A change counts only if it is greater than what two runs of one build differ by on that card.
+
+## Erosion
+
+```
+cargo run --release -p terracognita --example dev -- erosion --north 40 --east 10 --across 3000 --out map.png    who did most, all together, hardness
+cargo run --release -p tc-worldgen --example evenness                                                         how uneven the ground is at each size
+```
+
+In the game: "Erosion monitor"; `TC_EROSION=1` opens it at the start. How to add a way of wearing: `docs/research/erosion.md`, section 3.
+
+## Fungi
+
+```
+cargo run --release -p terracognita --example dev -- fungi                      the parents
+cargo run --release -p terracognita --example dev -- fungi --crossed --seed 5   thirty-five children of any two
+cargo run --release -p terracognita --example dev -- waters --of fairy          a fairy ring; --number 0 to 4 for its five sorts
+cargo run --release -p terracognita --example dev -- waters --of cave-lime-grown   a hall where great fungi grow
+```
+
+**Laws monitor** (panel, or `TC_LAWS=1`). Things down the side, laws along the top. Green was measured a moment ago with the law changed; grey is excepted, with the reason under the mouse; red is owed. `crates/worldgen/src/laws.rs`, `crates/app/src/laws_monitor.rs`.
+
+## Caves, countries, floods, frost, sound (27 December 2026)
+
+- Views for `dev waters --of`: `cave-any-<hall|lake|fall|ruin|ice|scoured|sour|slime|hot|shore|wood|drip|sky|bare>`, each with a digit for another one, and `~N` behind it for N times the water (`cave-any-lake~40`). `ice` is a creek in deep winter. Several with commas between share one start.
+- With them: `TC_CAVE=x,y,z` for which cave, `TC_WEATHER=rain|snow|storm|ash`, `TC_WIND=15` in metres a second, `TC_TIMES=1` for what a picture costs the processor there, `TC_SOUND=1` for a sound file of what is heard there and what it is made of.
+- `cargo run --release -p tc-worldgen --example countries -- 5`: which countries five caves have, how high floods stand; or `-- X Y Z` for one. `PLAN=1` draws ruins from above, `SKY=1` only caves with a fallen roof.
+- `cargo test --release -p tc-worldgen --lib to_listen_to -- --ignored` with `TC_OUT=folder`: twelve sound files (brook, surf, storm, steps ...).
+- In the game: Cave monitor, "Let that much run through the caves now" (`TC_FLOOD=40` at the start). `TC_CONGRUENCE` as it stands above.
+- Why each of the fast ways is fast, and what did not help: [research/making-it-fast.md](research/making-it-fast.md).

@@ -11,8 +11,7 @@
 
 use crate::biome::Zone;
 use crate::cube::PatchId;
-use crate::flora::{Build, Feet, KINDS, Kind, OPEN_GROUND, Plant, Stand, VARIANTS, share};
-use crate::noise::gradient;
+use crate::flora::{Build, Feet, KINDS, OPEN_GROUND, Plant, Stand, VARIANTS, share};
 use crate::patch::{PATCH_CELLS, SurfacePoint};
 use crate::rivers::Water;
 use crate::seed::{Subsystem, derive, mix};
@@ -53,19 +52,6 @@ pub fn name(water: &Water, falls: f64, zone: Zone, rain: f32) -> Option<String> 
     }
 }
 
-/// The kind of loose stone whose colour is nearest to that of the rock there.
-pub(crate) fn stone_of(planet: &Planet, at: DVec3) -> Option<usize> {
-    let height = planet.unwatered(at, 30.0).value;
-    let colour = planet.beds(at, 30.0).at(height).colour;
-    let off = |k: &Kind| (0..3).map(|c| (k.bark[c] - colour[c]).powi(2)).sum::<f32>();
-    KINDS
-        .iter()
-        .enumerate()
-        .filter(|(_, k)| k.on == Stand::Stone)
-        .min_by(|a, b| off(a.1).total_cmp(&off(b.1)))
-        .map(|k| k.0)
-}
-
 /// Strews stones where the wind has taken all that was finer.
 pub(crate) fn strew(
     planet: &Planet,
@@ -78,9 +64,7 @@ pub(crate) fn strew(
     if spacing > 3.0 || points.iter().all(|p| p.blown > -0.3) {
         return;
     }
-    let Some(stone) = stone_of(planet, center.normalize()) else {
-        return;
-    };
+    let (stone, colour) = crate::boulders::stone_of(planet, center.normalize());
     let n = PATCH_CELLS as usize;
     let place = |i: usize, j: usize| Vec3::from(points[j * (n + 1) + i].offset);
     let ways = [place(n, 0) - place(0, 0), place(0, n) - place(0, 0)].map(|s| s / n as f32);
@@ -101,7 +85,7 @@ pub(crate) fn strew(
         let swept = ((-p.blown - 0.3) / 0.5).clamp(0.0, 1.0);
         // They lie thick here and thin there.
         let spot = (center + Vec3::from(p.offset).as_dvec3()) / 31.0;
-        let heaps = (0.5 + 1.8 * gradient(spot, planet.seed ^ 91).value as f32).max(0.05);
+        let heaps = (0.5 + 1.8 * crate::noise::value(spot, planet.seed ^ 91) as f32).max(0.05);
         if roll() < (0.045 * swept * heaps * area).min(1.0) {
             let foot = place(k % n, k / n) + ways[0] * roll() + ways[1] * roll();
             plants.push(Plant {
@@ -118,6 +102,7 @@ pub(crate) fn strew(
                 tint: roll(),
                 clad: false,
                 far: false,
+                stone: colour,
             });
         }
     }
@@ -138,9 +123,7 @@ pub(crate) fn fill(
     if spacing > 6.0 || points.iter().all(|p| p.river[0] < -5.0) {
         return;
     }
-    let Some(stone) = stone_of(planet, center.normalize()) else {
-        return;
-    };
+    let (stone, colour) = crate::boulders::stone_of(planet, center.normalize());
     let n = PATCH_CELLS as usize;
     let at = |i: usize, j: usize| &points[j * (n + 1) + i];
     let place = |p: &SurfacePoint| Vec3::from(p.offset);
@@ -197,7 +180,8 @@ pub(crate) fn fill(
         }
         let area = cell * cell;
         let spot = (center + place(p).as_dvec3()) / 23.0;
-        let heaps = (0.45 + 1.6 * gradient(spot, seed >> 63 ^ planet.seed).value as f32).max(0.0);
+        let heaps =
+            (0.45 + 1.6 * crate::noise::value(spot, seed >> 63 ^ planet.seed) as f32).max(0.0);
         // ---- Stones: how many to a square metre, and how high.
         let swift = ((fast - 0.8) / 2.6).clamp(0.0, 1.0);
         let (many, high) = if lip > 0.0 {
@@ -248,6 +232,7 @@ pub(crate) fn fill(
                 tint: roll(),
                 clad: false,
                 far: false,
+                stone: colour,
             });
         }
         // ---- What grows in slow water.
@@ -255,7 +240,7 @@ pub(crate) fn fill(
             continue;
         }
         let warmth = p.climate[0] - p.height.max(0.0) * planet.pull().cools() as f32;
-        let beds = gradient(spot * 1.7, planet.seed ^ 77).value as f32;
+        let beds = crate::noise::value(spot * 1.7, planet.seed ^ 77) as f32;
         for (row, kind) in KINDS.iter().enumerate() {
             if kind.on != Stand::Marsh || !matches!(kind.build, Build::Tuft | Build::Pad) {
                 continue;
@@ -285,6 +270,7 @@ pub(crate) fn fill(
                     tint: roll(),
                     clad: false,
                     far: false,
+                    stone: [0; 4],
                 });
             }
         }

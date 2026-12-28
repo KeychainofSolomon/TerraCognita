@@ -52,6 +52,7 @@ pub(crate) mod handy;
 mod kept;
 mod lakes;
 
+use crate::erosion::{cuts, side_of};
 pub use kept::keep_in;
 pub use lakes::Lake;
 
@@ -181,6 +182,16 @@ impl Size {
     }
 }
 
+/// Metres a second that a river runs which carries so much, on such a slope,
+/// in middling country.
+pub fn speed_of(flow: f64, slope: f64, pull: Pull) -> f64 {
+    let here = Country {
+        hard: 0.4,
+        ..Country::default()
+    };
+    Size::of(flow, slope, &here, pull).fast
+}
+
 /// How much a river parts round bars and islands, from 0 to 1: where it is
 /// too steep for so much water to keep to one bed (Leopold and Wolman,
 /// 1957), and where it lays down more than it can carry on. Not in hard rock.
@@ -261,6 +272,18 @@ pub struct Water {
     pub lake: Option<f64>,
 }
 
+/// Water that falls at one go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drop {
+    /// Where its foot is, and how many metres over the sea.
+    pub at: DVec3,
+    pub foot: f64,
+    /// Metres that it falls.
+    pub tall: f64,
+    /// Cubic metres a second.
+    pub flow: f64,
+}
+
 pub struct Rivers {
     radius: f64,
     seed: u64,
@@ -280,7 +303,7 @@ pub struct Rivers {
     steep: Handy<u32, [f64; 17]>,
     /// For small cells that were looked at from near, the stretches that
     /// pass them.
-    passing: Handy<u32, Stretches>,
+    passing: Handy<u32, Vec<Curve>>,
 }
 
 type Stretches = Arc<Vec<Curve>>;
@@ -896,7 +919,7 @@ impl Rivers {
         if curve.1[0] - curve.1[2] < 25.0 {
             return Some(curve);
         }
-        curve.4 = Some(self.steep.get_or(k, || self.let_down(planet, &curve)));
+        curve.4 = Some(*self.steep.get_or(k, || self.let_down(planet, &curve)));
         Some(curve)
     }
 
@@ -931,7 +954,7 @@ impl Rivers {
     /// remember them all once took gigabytes.
     fn stretches_near(&self, planet: &Planet, direction: DVec3, spacing: f64) -> Stretches {
         let id = PatchId::containing(direction, lakes::FINE);
-        let find = |middle: DVec3, wide: f64| -> Stretches {
+        let find = |middle: DVec3, wide: f64| -> Vec<Curve> {
             let of = self.about(direction).iter().filter_map(|&k| {
                 let curve = self.curve(k)?;
                 let [a, b, c] = curve.0;
@@ -945,10 +968,10 @@ impl Rivers {
                     Some(curve)
                 }
             });
-            Arc::new(of.collect())
+            of.collect()
         };
         if spacing > 60.0 {
-            return find(direction, 0.0);
+            return Arc::new(find(direction, 0.0));
         }
         let wide = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << lakes::FINE);
         self.passing
@@ -1011,6 +1034,10 @@ impl Rivers {
     /// is near. `spacing` is the metres between points of ground: what is
     /// too fine to be shown by them is left out, or made just wide enough.
     ///
+    /// `rained`: the metres that rain has cut there on its way to the river.
+    /// No water digs below the river it runs to: what lies lower is given
+    /// back.
+    ///
     /// Last comes how much the ground there is the river's own bed and bank,
     /// from 0 to 1.
     pub fn carve(
@@ -1019,9 +1046,10 @@ impl Rivers {
         direction: DVec3,
         spacing: f64,
         land: [Field; 2],
+        rained: f64,
     ) -> ([Field; 2], Option<Water>, Field) {
         let was = land[0].value;
-        let (land, own, zone) = self.carve_rivers(planet, direction, spacing, land);
+        let (land, own, zone) = self.carve_rivers(planet, direction, spacing, land, rained);
         let (land, own, zone) = if spacing < creeks::SEEN {
             self.carve_creeks(planet, direction, spacing, land, own, zone)
         } else {
@@ -1057,13 +1085,16 @@ impl Rivers {
         direction: DVec3,
         spacing: f64,
         land: [Field; 2],
+        rained: f64,
     ) -> ([Field; 2], Option<Water>, Field) {
         let none = Field::constant(0.0);
         if spacing > 6000.0 || self.about(direction).is_empty() {
             return (land, None, none);
         }
         let near = self.stretches_near(planet, direction, spacing);
-        if near.is_empty() {
+        // (Bends move a place by five hundred metres at the very most.)
+        let close = |c: &&Curve| c.at_least_off(direction) * self.radius < REACH + 800.0;
+        if !near.iter().any(|c| close(&c)) {
             return (land, None, none);
         }
         let (at, turns) = self.bent(direction);
@@ -1077,10 +1108,10 @@ impl Rivers {
             f.slope *= often;
             f
         };
-        let banks = uneven(310.0, 0) * 0.55 + uneven(74.0, 1) * 0.22;
+        let banks = std::cell::LazyCell::new(|| uneven(310.0, 0) * 0.55 + uneven(74.0, 1) * 0.22);
         let mut cut = land;
         let mut best: Option<(Water, Field, Field, f64)> = None;
-        for curve in near.iter() {
+        for curve in near.iter().filter(close) {
             // Far from it, no need to ask how far.
             let [a, b, c] = curve.0;
             let whole = (a.distance(b) + b.distance(c)) * self.radius;
@@ -1135,7 +1166,11 @@ impl Rivers {
             };
             // Fading out away from the water: a valley's side has its own ways.
             let by = off.smoothstep(2.0 * shown + 10.0, 5.0 * shown + 60.0) * -1.0 + 1.0;
-            let off = (off + banks * by * shown).at_least(0.0);
+            let off = if by.value > 0.0 {
+                (off + *banks * by * shown).at_least(0.0)
+            } else {
+                off
+            };
             let stands = Field {
                 value: level,
                 slope: unbend(way) * (change / long.max(1.0) * self.radius) + drawn,
@@ -1182,6 +1217,19 @@ impl Rivers {
             for (cut, land) in cut.iter_mut().zip(land) {
                 let over = land + floor * -1.0;
                 *cut = lower(*cut, land + rounded(over, 6.0) * fades * -1.0);
+            }
+            // What rain has cut below the river that it runs to is given back.
+            let least = stands + off * crate::erosion::RUNS_DOWN;
+            for cut in &mut cut {
+                let under = least + *cut * -1.0;
+                if under.value > 0.0 && rained > 0.0 {
+                    let back = if under.value < rained {
+                        under
+                    } else {
+                        Field::constant(rained)
+                    };
+                    *cut = *cut + back * fades;
+                }
             }
             let water = Water {
                 deep,
@@ -1236,13 +1284,14 @@ impl Rivers {
         let Some(near) = self.creeks_near(planet, direction) else {
             return (land, water, zone);
         };
-        if near.is_empty() {
+        let close = |c: &&Curve| c.at_least_off(direction) * self.radius < creeks::REACH + 120.0;
+        if !near.iter().any(|c| close(&c)) {
             return (land, water, zone);
         }
         let (at, turns) = self.bent_small(direction);
         let unbend = |v: DVec3| turns[0] * v.x + turns[1] * v.y + turns[2] * v.z;
         let mut cut = land;
-        for curve in near.iter() {
+        for curve in near.iter().filter(close) {
             let [a, b, c] = curve.0;
             let whole = (a.distance(b) + b.distance(c)) * self.radius;
             if b.distance(at) * self.radius > whole + creeks::REACH {
@@ -1449,6 +1498,72 @@ impl Rivers {
         all
     }
 
+    /// All that rivers fall at one go near a place, from some four metres on.
+    /// For the ear: a fall is narrow, and whoever asks here and there misses it.
+    pub fn falls_about(&self, planet: &Planet, place: DVec3, within: f64) -> Vec<Drop> {
+        let mut all = Vec::new();
+        let cell = cell_of(PatchId::containing(place, GRID));
+        let Some(&(from, many)) = self.cells.get(&cell) else {
+            return all;
+        };
+        for &k in &self.near[from as usize..(from + many) as usize] {
+            let knot = &self.knots[k as usize];
+            if knot.lake || knot.here.hard < 0.2 {
+                continue;
+            }
+            let Some(curve) = self.close_curve(planet, k) else {
+                continue;
+            };
+            let long = curve.0[0].distance(curve.0[2]) * self.radius;
+            if curve.1[0] - curve.1[2] < 0.03 * long {
+                continue;
+            }
+            const STEP: f64 = 12.0;
+            let steps = (long / STEP).ceil().clamp(2.0, 3000.0) as usize;
+            let stands = |t: f64| {
+                let (level, change) = curve.level(t);
+                let run = curve.along(t).length() * self.radius;
+                stairs(
+                    level,
+                    -change / run.max(1.0),
+                    curve.3[0].mixed(curve.3[1], t).hard,
+                    9.0,
+                )
+                .0
+            };
+            let mut before: Option<f64> = None;
+            let mut tall = 0.0;
+            for s in 0..=steps {
+                let t = s as f64 / steps as f64;
+                let at = curve.at(t).normalize();
+                if at.distance(place) * self.radius > within {
+                    (before, tall) = (None, 0.0);
+                    continue;
+                }
+                let level = stands(t);
+                let drop = before.map_or(0.0, |b: f64| b - level);
+                before = Some(level);
+                // As steep as a stair, or steeper.
+                if drop > 0.45 * STEP {
+                    tall += drop;
+                    if s < steps {
+                        continue;
+                    }
+                }
+                if tall > 4.0 {
+                    all.push(Drop {
+                        at: self.unbent(at),
+                        foot: level,
+                        tall,
+                        flow: knot.flow,
+                    });
+                }
+                tall = 0.0;
+            }
+        }
+        all
+    }
+
     /// A creek with many forks, for whoever wants to see one: a place on
     /// it, and which way it runs there.
     pub fn a_creek(&self, planet: &Planet, keep: impl Fn(DVec3) -> bool) -> Option<(DVec3, DVec3)> {
@@ -1599,18 +1714,6 @@ impl Reach {
     }
 }
 
-/// How steep a valley's sides stand in rock so hard, as rise over run: clay
-/// slumps back to some ten degrees, the hardest stands at forty.
-fn side_of(hard: f64) -> f64 {
-    0.17 + 0.70 * hard * hard
-}
-
-/// How easily a rock is cut, against one of middling hardness: the softest
-/// some ten times as easily, the hardest a tenth.
-fn cuts(hard: f64) -> f64 {
-    10.0f64.powf((0.5 - hard) * 2.0)
-}
-
 /// Nought or more of a field, with the turn rounded over so many metres.
 fn rounded(f: Field, over: f64) -> Field {
     if f.value <= -over {
@@ -1684,6 +1787,15 @@ impl Curve {
     }
 
     /// Where along it a place lies nearest, and that place on it.
+    /// How far off it is at the least, quickly told: it never strays from
+    /// the straight way between its ends by more than a quarter of its bend.
+    fn at_least_off(&self, at: DVec3) -> f64 {
+        let [a, b, c] = self.0;
+        let (way, to) = (c - a, at - a);
+        let t = (to.dot(way) / way.length_squared().max(1.0e-30)).clamp(0.0, 1.0);
+        to.distance(way * t) - 0.25 * (a - b * 2.0 + c).length()
+    }
+
     fn nearest(&self, at: DVec3) -> (f64, DVec3) {
         let far = |t: f64| self.at(t).distance_squared(at);
         let mut best = (0.0, far(0.0));
@@ -2036,6 +2148,7 @@ mod tests {
                             d,
                             1.0,
                             [Field::constant(curve.level(0.5).0 + 3.0); 2],
+                            0.0,
                         )
                         .1
                 })
@@ -2088,7 +2201,8 @@ mod tests {
         // (Creeks are laid the first time that one comes by.)
         time(&|d| planet.ground_and_water(d, 2.0).0.value);
         let without = time(&|d| planet.unwatered(d, 2.0).value);
-        let with = time(&|d| planet.ground_and_water(d, 2.0).0.value);
+        // (The sand that is laid on it afterwards is no river's doing.)
+        let with = time(&|d| planet.built(d, 2.0, planet.rivers(), 0.0).0.value);
         let near = spots
             .iter()
             .filter(|d| planet.ground_and_water(**d, 2.0).1.is_some())
@@ -2115,12 +2229,12 @@ mod tests {
             for step in [-700.0, -160.0, -31.0, 9.0, 53.0, 420.0] {
                 let d = (middle + across * step / planet.radius).normalize();
                 let flat = [Field::constant(curve.level(0.4).0 + 90.0); 2];
-                let here = rivers.carve(planet, d, 1.0, flat).0[0];
+                let here = rivers.carve(planet, d, 1.0, flat, 0.0).0[0];
                 let hair = 0.05 / planet.radius;
                 let there = (d + across * hair).normalize();
                 let back = (d - across * hair).normalize();
-                let measured = (rivers.carve(planet, there, 1.0, flat).0[0].value
-                    - rivers.carve(planet, back, 1.0, flat).0[0].value)
+                let measured = (rivers.carve(planet, there, 1.0, flat, 0.0).0[0].value
+                    - rivers.carve(planet, back, 1.0, flat, 0.0).0[0].value)
                     / 0.1;
                 let told = here.slope.dot(across) / planet.radius;
                 many += 1;

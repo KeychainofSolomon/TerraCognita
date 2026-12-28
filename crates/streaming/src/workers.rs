@@ -38,7 +38,7 @@ pub struct Workers {
 }
 
 impl Workers {
-    pub fn start(planet: Planet, count: usize) -> Self {
+    pub fn start(planet: Planet, count: usize, settle_in: fn()) -> Self {
         let shared = Arc::new(Shared {
             queue: Mutex::default(),
             wake: Condvar::new(),
@@ -48,7 +48,10 @@ impl Workers {
             let (shared, send, planet) = (shared.clone(), send.clone(), planet.clone());
             std::thread::Builder::new()
                 .name(format!("worldgen {i}"))
-                .spawn(move || work(planet, &shared, &send))
+                .spawn(move || {
+                    settle_in();
+                    work(planet, &shared, &send);
+                })
                 .expect("the system can start a thread");
         }
         Self { shared, done }

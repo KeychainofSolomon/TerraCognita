@@ -221,7 +221,9 @@ fn fs_floor(in: Floor) -> @location(0) vec4f {
     let steep = smoothstep(0.05, 0.20, slope);
     let footprint = far * g.misc.y / sqrt(max(dot(up, to_eye), 0.05));
     ground_glow = vec3f(0.0);
-    var floor_color = land_color(min(in.above, -0.1), up, n, steep, in.level, footprint, in.climate, in.climate_more);
+    let dab = dab_at(in.level, up, n, steep, footprint);
+    var floor_color = land_color(min(in.above, -0.1), up, n, steep, dab, footprint, in.climate, in.climate_more);
+    floor_color = painted(floor_color, dab, 0.6, 0.8) * pooled(in.level, 0.5);
     let day = day_under(up);
     let lit = light_under(in.rel, in.level, n, up, in.depth, day, 0.1);
     let dark = 1.0 - smoothstep(0.01, 0.12, max(lit.g, lit.b));
@@ -411,6 +413,11 @@ fn fs_life(in: Life) -> @location(0) vec4f {
         }
     }
     let lit = light_under(in.rel, in.level, n, up, in.depth, day, wrap);
+    // Of squares, like all that is above the water: see `dab_on`.
+    let turned_to = abs(cross(dpdx(in.own), dpdy(in.own)));
+    let across_it = far * g.misc.y / sqrt(max(facing, 0.12));
+    let mark = dab_on(in.own + in.lot * 37.0, turned_to, across_it, 0.02);
+    c = painted(c, mark, 0.6, 0.6);
     // Darker towards the foot, where little light gets.
     c *= mix(0.62, 1.10, smoothstep(0.0, 0.55, in.high));
     var color = c * lit;

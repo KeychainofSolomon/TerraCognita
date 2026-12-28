@@ -9,7 +9,8 @@ fullscreen = false
 
 [graphics]
 # "dx12" (Direct3D 12) or "vulkan". If one does not work, the other is tried.
-backend = "vulkan"
+# (Which is the faster differs from card to card: the benchmark times both.)
+backend = "dx12"
 # true: match the monitor's refresh rate. false: as fast as possible.
 vsync = true
 # Limit when vsync is off. Very high rates can make a graphics card whine. 0: no limit.
@@ -82,6 +83,10 @@ squares = 180
 clouds = 1.0
 # How much rain and snow falls from them. 1: as nature has it. 0: none.
 rain = 1.0
+
+[sound]
+# How loud the world is, from 0 to 1. 0: no sound at all, and no work for it.
+volume = 0.6
 
 [moon]
 # The old moon, before it came apart. What is left of it are four lesser moons.

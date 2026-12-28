@@ -80,6 +80,23 @@ pub fn sites(cave: &Cave) -> Vec<(Site, Vec<[f64; 6]>)> {
                 .collect(),
         ));
     }
+    // In their halls under the ground, on either wall, at the height of eyes.
+    for hall in cave.halls.iter().filter(|h| h.shape.hewn) {
+        for side in [1.0, -1.0] {
+            let site = hall.shape.wall(hall, side);
+            let gouges = says(cave.cause, &mut lot);
+            out.push((
+                Site {
+                    middle: site.0,
+                    into: site.1,
+                },
+                gouges
+                    .into_iter()
+                    .map(|(a, b, wide, thin)| [a[0], a[1], b[0], b[1], wide, thin])
+                    .collect(),
+            ));
+        }
+    }
     out
 }
 

@@ -132,7 +132,7 @@ pub struct FallView {
     pub asked: Asked,
     /// Degrees at the camera: decides between rain and snow.
     pub warmth: f32,
-    /// How far the northern year has come, 0 to 1 from the start of spring.
+    /// Degrees that the season lies off the year's mean at the north pole.
     pub season: f32,
     /// Ash from a volcano around the camera, each from 0 to 1: how thickly
     /// it falls, and how much lies.

@@ -86,6 +86,10 @@ with the root of their width, the way between them with the width
 | Sand that moves | next to nothing takes root |
 | Colour | pale where it is young, redder the longer it lay |
 
+## Water under it
+
+Rain that falls on hills sinks in and creeps through the rock, more easily through sandstone than through mud. Under a desert it stands lower the further it has come. Where the wind digs down to it, digging ends, for wet sand does not blow: there is an oasis. The water's height is worked out once over the whole world (`aquifer.rs`), by what flows in and out of each cell.
+
 ## Not done
 
 - Dunes do not travel while one plays (some metres a year on Earth).

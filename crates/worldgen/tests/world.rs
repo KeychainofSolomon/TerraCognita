@@ -40,8 +40,33 @@ fn world_matches_stored_checksum() {
         .into_iter()
         .map(|id| checksum(&PatchData::generate(&EARTH, id)))
         .fold(0u64, |a, b| a.rotate_left(7) ^ b);
-    assert_eq!(tc_worldgen::GENERATOR_VERSION, 12);
-    assert_eq!(total, 0xee56_e60f_9fb5_dedb, "checksum is now {total:#x}");
+    assert_eq!(tc_worldgen::GENERATOR_VERSION, 16);
+    assert_eq!(total, 0xc274_9b55_35a5_46e0, "checksum is now {total:#x}");
+}
+
+/// Finer ground made right after the coarser under it takes that one's points
+/// over. It must come out as if it had been made alone.
+#[test]
+fn ground_made_after_its_parent_is_the_same() {
+    let land = (0..400)
+        .map(|k| {
+            let (y, a) = (0.8 - 0.004 * f64::from(k), 2.399_963 * f64::from(k));
+            let r = (1.0 - y * y).sqrt();
+            DVec3::new(r * a.sin(), y, r * a.cos())
+        })
+        .filter(|d| EARTH.height(*d, 400.0).value > 10.0)
+        .take(4);
+    for at in land {
+        for level in [9, 14, 17] {
+            let child = PatchId::containing(at, level);
+            // (Its own points are those of the ground over it by now, if at
+            // all: the parent's are not kept yet.)
+            let alone = checksum(&PatchData::generate(&EARTH, child));
+            PatchData::generate(&EARTH, PatchId::containing(at, level - 1));
+            let after = checksum(&PatchData::generate(&EARTH, child));
+            assert_eq!(alone, after, "{child:?}");
+        }
+    }
 }
 
 #[test]

@@ -68,6 +68,8 @@ degrees for a beast that does not exist.
 - They see no trees, no rocks and no caves, and may walk through a trunk.
 - Where one has gone is forgotten when the program ends.
 - Those of two bands meet and hunt each other; nobody is eaten or born.
-- The hour's warmth is a plain curve (`by_the_hour`). The branch `volcanism` has
-  one warmth for the whole world; when it is joined, that is to take its place.
-- Those of the caves need rooms with countries, which are on that branch too.
+- Warmth, season and hour come from the world's one temperature (`warmth.rs`)
+  since volcanism was joined. A creature is given the open air of the country the
+  watcher is in, not the shade or the wind of its own spot.
+- Those of the caves need rooms with countries. These are here since volcanism
+  was joined; nobody has put the two together yet.

@@ -228,6 +228,32 @@ what is drawn on it.
 | F4 | Surfaces from the ocean line's framework, once it is on `main`: a skin for the cap, one for the stalk, one for the underside | With section 6 settled between the lines |
 | F5 | Colour as numbers; the list of fifteen removed | With F4 |
 
+## 10. Built on 26 December 2026: crossings, marks, webs and rings
+
+By the volcanism line, at the owner's word ("here's more fungi for you to work with and hybridize"; "bring our current fungi into the hybridization mix"; "research the patterns as well"; "the mushrooms on the surface should be small like flowers"; "have fairy rings be rare"). This does F1 and F3 for the fungi of the world, and draws those of the evolution lab with the same routine; the lab still chooses a form from its list.
+
+**The body** (`fruit.rs`): some forty numbers in place of thirteen forms. 27 parents: fourteen taken from the owner's pictures for their traits, thirteen old forms. `Fruit::cross` takes each number from one or the other; `Fruit::settled` makes the child stand (a wide cap has a stout stalk). `dev fungi`, `dev fungi --crossed --seed 5`, and the **Fungus lab** in the panel show them.
+
+**The marks** (`flesh` in `planet.wgsl`, the same in `fungus_lab.rs`), and what they were read from:
+
+| Mark | In the owner's pictures | How fungi make it |
+|---|---|---|
+| Gills | Long ones from the stalk, short ones set in between toward the rim; they run on down the stalk as threads | As the cap widens the gills part, and short ones fill the gap (section 2) |
+| Panels | Some fourteen broad bright panels between dark ribs that fork near the rim; brightest at the neck | Ribs as of a sail; no fungus known does just this |
+| Veins | Soft, forking, with flecks of light | False gills: folds of the underside |
+| Zones | Rings unevenly far apart, crossed by creases; the rim palest | Growth in pulses at the rim (section 5) |
+| Scraps | | The torn outer skin (section 5): close in the middle, wide apart outward |
+| Cobbles | Packed bubbles and cups, small in the middle, larger outward | Packing |
+| Tiles | | A dry skin that shrinks |
+
+**The web.** The fungus is its threads in the ground; the caps are fruit at the web's living edge. So caps are not strewn: `fruit::troops` gives each kind webs of some metres to tens of metres, and caps in arcs along their edges, few within, none between.
+
+**Fairy rings** (`fairy.rs`) are a sort of their own (`Stand::Ring`): a web that grew evenly outward from one spore. Rare, one to some hundred square kilometres of land. What they are of and how wide follows from the place: meadow, redcap in woods, blackcap where cold, golden where warm and wet, foxfire on odd soil. Never of great fungi. **Each has a number that never changes, by which it is found again**, for they are to be doors between places later: `Planet::fairy_rings`, `Planet::fairy_ring(id)`, `Ring::holds`.
+
+**Light.** Fungi shine only where there is little light: from dusk, in caves, a trace in deep shade; by full day those that shine are dull and tan. In nature the brightest one known, *Neonothopanus gardneri*, lights by a daily clock, more at night, and draws insects that carry its spores (https://pmc.ncbi.nlm.nih.gov/articles/PMC4382382); another, the ghost fungus, shines day and night (https://pmc.ncbi.nlm.nih.gov/articles/PMC5159592). All known give green light; blue, amber and violet are ours.
+
+**Where.** Under the sky all are small: redcap, blackcap, brown button, golden trumpet, wood embers, lace bride, puffball, coral fingers, foxfire, jelly cup, and shelves on living trunks. The great ones live in caves, with shelves on the walls.
+
 ## Not checked
 
 - How each surface is made (section 5), except where a source is given.

@@ -30,7 +30,6 @@
 
 use crate::cube::{Edge, Face, PatchId};
 use crate::field::Field;
-use crate::noise::gradient;
 use crate::rivers::{Handy, Rivers};
 use crate::seed::{Subsystem, derive};
 use crate::terrain::Planet;
@@ -61,6 +60,26 @@ struct Cell {
     worn: f32,
     /// How hard its rock is.
     hard: f32,
+    /// Metres down to the water under the ground (`aquifer.rs`).
+    down: f32,
+}
+
+/// A hollow that the wind has dug down to the water. Wet sand does not
+/// blow: so it digs that far, and no further.
+#[derive(Clone, Copy, Debug)]
+pub struct Oasis {
+    /// Its middle, and a name of its own.
+    pub at: DVec3,
+    pub key: (u64, i64, i64),
+    /// Metres down to the water at its middle, from the country's ground;
+    /// and how deep the water is there.
+    pub down: f64,
+    pub deep: f64,
+    /// How far out a place lies: 1 at the water's edge. And metres to walk
+    /// from there to the edge; and which way is out, along the ground.
+    pub out: f64,
+    pub beyond: f64,
+    pub way: DVec3,
 }
 
 /// The sand of a world.
@@ -74,7 +93,7 @@ pub struct Sands {
     /// Cubic kilometres that the wind took up, dropped on land, and blew
     /// into the sea.
     pub moved: [f64; 3],
-    around: Handy<u32, Option<Arc<Vec<Node>>>>,
+    around: Handy<u32, Vec<Node>>,
 }
 
 /// The middle of a cell, with what its dunes are drawn by.
@@ -84,6 +103,7 @@ struct Node {
     sand: f64,
     worn: f64,
     hard: f64,
+    down: f64,
     /// Which way the sand goes, and across it.
     along: DVec3,
     across: DVec3,
@@ -158,6 +178,9 @@ impl Sands {
             height: f64,
             dry: f64,
             hard: f64,
+            lowest: f64,
+            rain: f64,
+            passes: f64,
             /// Cubic metres a year: what could be carried, and what is loose.
             could: f64,
             loose: f64,
@@ -179,13 +202,26 @@ impl Sands {
                         if height < 0.0 {
                             continue;
                         }
-                        let rain = f64::from(
-                            crate::biome::climate(at.as_vec3(), height as f32, planet.pull()).rain,
-                        );
-                        out.dry = 1.0 - smooth(0.11, 0.25, rain);
+                        let climate =
+                            crate::biome::climate(at.as_vec3(), height as f32, planet.pull());
+                        let rain = f64::from(climate.rain);
+                        let mean = f64::from(climate.warmth);
+                        out.dry =
+                            crate::erosion::loose_and_dry(rain) * crate::frost::frees_sand(mean);
+                        out.rain = rain;
+                        let rock = planet.beds(at, 400.0).at(height - 60.0);
+                        out.passes =
+                            crate::aquifer::passes(rock.kind) * crate::frost::lets_through(mean);
                         if out.dry > 0.0 {
                             out.hard = planet.beds(at, 400.0).at(height).hard;
                         }
+                        // Its lowest ground, as far as nine looks tell.
+                        out.lowest = (0..9)
+                            .map(|k| {
+                                let to = id.direction(1 + 3 * (k % 3), 1 + 3 * (k / 3), 8);
+                                planet.unwatered(to, 6000.0).value
+                            })
+                            .fold(height, f64::min);
                         let (way, pushes, goes) = year(weather, at);
                         out.could = CARRIES * pushes * goes * out.dry * wide;
                         out.loose = CRUMBLES * area * (1.0 - out.hard) * out.dry;
@@ -206,6 +242,19 @@ impl Sands {
                 });
             }
         });
+        // ---- The water under it all.
+        let ground: Vec<crate::aquifer::Ground> = land
+            .iter()
+            .enumerate()
+            .map(|(k, l)| crate::aquifer::Ground {
+                height: l.height,
+                lowest: l.lowest,
+                rain: l.rain,
+                passes: l.passes.max(0.02),
+                beside: Edge::ALL.map(|e| number(id_of(k).neighbour(e)) as u32),
+            })
+            .collect();
+        let table = crate::aquifer::table(&ground, wide, planet.pull());
         if let Some(rivers) = rivers {
             for (at, sand) in rivers.sand_in_dry_country(LOAD) {
                 let cell = &mut land[number(PatchId::containing(at, LEVEL))];
@@ -266,6 +315,7 @@ impl Sands {
                 sand: (left * YEARS / area * l.dry) as f32,
                 worn: (crumbled * YEARS / area) as f32,
                 hard: l.hard as f32,
+                down: (l.height - table[c]).max(0.0) as f32,
             };
         }
         // No desert has sand much deeper than this on the whole: a heap that
@@ -314,18 +364,19 @@ impl Sands {
         // As high as its sand allows, and as far apart as such dunes are:
         // some 16 times their height where they stand close, twice that
         // where sand is short.
-        let high = (5.0 + 0.95 * sand).min(52.0);
+        let high = (5.0 + 1.45 * sand).min(80.0);
         let full = (sand / 18.0).min(1.0);
         Node {
             at,
             sand,
             worn: f64::from(cell.worn),
             hard: f64::from(cell.hard),
+            down: f64::from(cell.down),
             along,
             across: at.cross(along),
             turns: 1.0 - goes,
             high,
-            apart: high * (34.0 - 17.0 * full) * self.thin,
+            apart: high * (34.0 - 21.0 * full) * self.thin,
             which: which as u64,
         }
     }
@@ -333,7 +384,8 @@ impl Sands {
     /// The cells about a cell, or nothing where the wind has no hand in it.
     fn nodes(&self, direction: DVec3) -> Option<Arc<Vec<Node>>> {
         let id = PatchId::containing(direction, LEVEL);
-        self.around.get_or(number(id) as u32, || {
+        // (None at all stands for no wind.)
+        let own = self.around.get_or(number(id) as u32, || {
             let mut ids = vec![id];
             for a in Edge::ALL.map(|e| id.neighbour(e)) {
                 ids.push(a);
@@ -345,8 +397,13 @@ impl Sands {
                 let c = self.cells[number(*i)];
                 c.sand > 0.3 || c.worn > 0.3
             });
-            any.then(|| Arc::new(ids.into_iter().map(|i| self.node(i)).collect()))
-        })
+            if any {
+                ids.into_iter().map(|i| self.node(i)).collect()
+            } else {
+                Vec::new()
+            }
+        });
+        (!own.is_empty()).then_some(own)
     }
 
     /// Whether the wind has had a hand in the country about there.
@@ -359,7 +416,15 @@ impl Sands {
     /// the metres between points of ground. Then, from 1 where all is sand
     /// to -1 where only stones are left; and the metres of sand if it were
     /// spread evenly.
-    pub fn at(&self, direction: DVec3, spacing: f64, steep: f64) -> (Field, f64, f64) {
+    ///
+    /// How steep the land is costs as much to tell as the land itself, so it
+    /// is asked for only where on level land there would be anything.
+    pub fn at(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+        steep: impl FnOnce() -> f64,
+    ) -> (Field, f64, f64) {
         let nothing = (Field::constant(0.0), 0.0, 0.0);
         let Some(nodes) = self.nodes(direction) else {
             return nothing;
@@ -388,13 +453,17 @@ impl Sands {
         (sand, worn, hard) = (sand / sum, worn / sum, hard / sum);
         // Sand lies in patches with bare ground between, the more so the
         // less there is. None on steep ground.
-        let hold = 1.0 - smooth(0.22, 0.50, steep);
-        let patch = gradient(direction * (self.radius / 11_000.0), self.seed).value
-            + 0.5 * gradient(direction * (self.radius / 3_700.0), self.seed ^ 1).value;
+        let patch = crate::noise::value(direction * (self.radius / 11_000.0), self.seed)
+            + 0.5 * crate::noise::value(direction * (self.radius / 3_700.0), self.seed ^ 1);
         // In the midst of a sand sea it is thinner here and thicker there, but
         // no longer bare.
         let uneven = 1.5 - 1.0 * smooth(6.0, 30.0, sand);
-        let own = (sand * (1.0 + uneven * patch).max(0.0) - 0.5 + 1.2 * patch).max(0.0) * hold;
+        let own = (sand * (1.0 + uneven * patch).max(0.0) - 0.5 + 1.2 * patch).max(0.0);
+        if own <= 0.15 && worn <= 0.25 && sand <= 0.4 {
+            return nothing;
+        }
+        let hold = 1.0 - smooth(0.38, 0.72, steep());
+        let own = own * hold;
         let covered = smooth(0.15, 2.2, own);
         let stripped = smooth(0.25, 1.6, worn) * (1.0 - covered) * hold;
         // Between dunes the ground is swept: stones, and next to nothing that
@@ -437,12 +506,126 @@ impl Sands {
         (lies, covered - swept, own)
     }
 
+    /// Metres down to the water under a place, from the country's ground.
+    pub fn down(&self, direction: DVec3) -> Option<f64> {
+        let nodes = self.nodes(direction)?;
+        let cell = std::f64::consts::FRAC_PI_2 / f64::from(1u32 << LEVEL);
+        let (mut sum, mut down) = (0.0, 0.0);
+        for node in nodes.iter() {
+            let far = node.at.distance(direction) / (1.45 * cell);
+            let w = (1.0 - far * far).max(0.0).powi(2);
+            sum += w;
+            down += w * node.down;
+        }
+        (sum > 0.0).then(|| down / sum)
+    }
+
+    /// The hollow that the wind has dug down to the water near a place, if
+    /// it has: only in dry loose country, and the deeper the water lies the
+    /// seldomer.
+    pub fn oasis(&self, direction: DVec3) -> Option<Oasis> {
+        // Squares of some three kilometres, each with one at the most.
+        const SIDE: f64 = 3200.0;
+        let nodes = self.nodes(direction)?;
+        let node = nodes
+            .iter()
+            .min_by(|a, b| {
+                let far = |n: &Node| n.at.distance_squared(direction);
+                far(a).total_cmp(&far(b))
+            })
+            .filter(|n| n.sand > 0.8 || n.worn > 0.8)?;
+        let (x, y) = (
+            (direction - node.at).dot(node.along) * self.radius,
+            (direction - node.at).dot(node.across) * self.radius,
+        );
+        let (i, j) = ((x / SIDE).floor(), (y / SIDE).floor());
+        let lot = |n: u64| self.lot(node, i, j, 700 + n);
+        // Between dunes, and as long as the way between them.
+        let far = (1.0 + 0.9 * lot(1)) * 1.0;
+        let long = 130.0 + 420.0 * lot(2) * lot(2) + 60.0 * far;
+        let wide = long * (0.22 + 0.33 * lot(3));
+        let mid = (
+            (i + 0.5 + 0.22 * (lot(4) - 0.5)) * SIDE,
+            (j + 0.5 + 0.22 * (lot(5) - 0.5)) * SIDE,
+        );
+        let at = (node.at + (node.along * mid.0 + node.across * mid.1) / self.radius).normalize();
+        let down = self.down(at)?;
+        // The wind digs forty metres at the most, and seldom that.
+        if lot(6) > 0.55 * (1.0 - down / 42.0) {
+            return None;
+        }
+        // Along the ridges, as the ways between them lie.
+        let lies = if node.turns > 0.36 {
+            0.0
+        } else {
+            std::f64::consts::FRAC_PI_2
+        };
+        let (s, c) = (lies + 0.5 * (lot(7) - 0.5)).sin_cos();
+        let (dx, dy) = (x - mid.0, y - mid.1);
+        let (u, v) = (dx * c + dy * s, dy * c - dx * s);
+        // No shore is an oval.
+        let shore = 1.0
+            + 0.42 * self.noise(node, x / (0.55 * long), y / (0.55 * long), 71)
+            + 0.20 * self.noise(node, x / (0.18 * long), y / (0.18 * long), 72);
+        let out = (u / long).hypot(v / wide) / shore.max(0.45);
+        let away = u.hypot(v);
+        // Metres to its edge, along the line to its middle.
+        let beyond = if out > 1.0e-3 {
+            away * (1.0 - 1.0 / out)
+        } else {
+            -wide
+        };
+        if beyond > 420.0 {
+            return None;
+        }
+        // (Uphill lies away from the nearest shore.)
+        let grows = (u / (long * long), v / (wide * wide));
+        let length = grows.0.hypot(grows.1).max(1.0e-12);
+        let (gu, gv) = (grows.0 / length, grows.1 / length);
+        let way = node.along * (gu * c - gv * s) + node.across * (gu * s + gv * c);
+        Some(Oasis {
+            at,
+            key: (node.which, i as i64, j as i64),
+            down,
+            deep: 1.0 + 6.0 * lot(8) * (wide / 200.0).min(1.0),
+            out,
+            beyond,
+            way,
+        })
+    }
+
+    /// Where the wind has dug to the water, for whoever wants to see it:
+    /// the largest squares about its dry cells are looked through.
+    pub fn oases(&self, most: usize) -> Vec<Oasis> {
+        let mut all: Vec<Oasis> = Vec::new();
+        for c in (0..self.cells.len()).step_by(7) {
+            let cell = self.cells[c];
+            if cell.down > 38.0 || cell.sand < 2.0 {
+                continue;
+            }
+            let node = self.node(id_of(c));
+            for k in 0..36 {
+                let (i, j) = (f64::from(k % 6) - 2.5, f64::from(k / 6) - 2.5);
+                let to = (node.at + (node.along * i + node.across * j) * (3200.0 / self.radius))
+                    .normalize();
+                if let Some(own) = self.oasis(to)
+                    && !all.iter().any(|o| o.key == own.key)
+                {
+                    all.push(own);
+                }
+            }
+            if all.len() >= most {
+                break;
+            }
+        }
+        all
+    }
+
     fn noise(&self, node: &Node, x: f64, y: f64, which: u64) -> f64 {
-        gradient(
+        crate::noise::value(
             DVec3::new(x, y, 0.37 + which as f64 * 7.0),
             self.seed ^ (node.which << 8) ^ which,
         )
-        .value
     }
 
     /// Metres that the dunes of a cell stand over the ground, at a place so
@@ -454,6 +637,8 @@ impl Sands {
         let level = 0.30 * sand;
         let full = (sand / (0.75 * high)).min(1.3);
         let mut own = 0.0;
+        // How much of a slip face a place is: nothing rides on those.
+        let mut lee = 0.0f64;
         if shows > 0.0 {
             // How the three forms share the place.
             let star = smooth(0.62, 0.86, node.turns);
@@ -464,31 +649,58 @@ impl Sands {
                 // they join into ridges.
                 let joined = smooth(0.42, 0.68, full);
                 if joined > 0.0 {
-                    own += across * joined * self.crescents(node, x, y, full, high, apart, 0);
+                    let (h, slips) = self.crescents(node, x, y, full, high, apart, 0);
+                    own += across * joined * h;
+                    lee = lee.max(across * joined * slips);
                 }
                 if joined < 1.0 {
                     own += across * (1.0 - joined) * self.barchans(node, x, y, full);
                 }
             }
             if along > 0.0 {
-                own += along * self.ridges(node, x, y, full);
+                let ridge = self.ridges(node, x, y, full);
+                own += along * ridge;
+                // (Nor on its flanks: there the wind runs along it, and
+                // dunes across it would stand like the teeth of a comb.)
+                lee = lee.max(smooth(0.0, 0.3, along) * smooth(0.03, 0.2, ridge / high));
             }
             if star > 0.0 {
                 // Low crests of one wind lie between the stars.
-                let low = self.crescents(node, x, y, 0.75, 0.13 * high, 0.24 * apart, 50);
+                let low = self
+                    .crescents(node, x, y, 0.75, 0.13 * high, 0.24 * apart, 50)
+                    .0;
                 own += star * self.stars(node, x, y, full).max(low);
             }
         }
         let mut all = level + own * shows + (1.0 - shows) * 0.28 * high * full.min(1.0);
+        // Great dunes carry lesser ones, a few hundred metres apart, that
+        // stand a little askew to them. That is what makes a sea of sand
+        // billow, wave upon wave.
+        let mid = (0.27 * apart).clamp(90.0, 260.0);
+        if apart > 2.6 * mid && spacing < 0.16 * mid && full > 0.25 {
+            let (s, c) = (0.35 * self.noise(node, x / 4000.0, y / 4000.0, 60)).sin_cos();
+            let (u, v) = (x * c - y * s, x * s + y * c);
+            let here =
+                0.45 + 0.55 * smooth(-0.30, 0.25, self.noise(node, x / 900.0, y / 700.0, 61));
+            // Less where the great one falls off steeply by itself.
+            let free = (1.0 - 0.85 * smooth(0.25, 0.50, node.turns)) * (1.0 - lee);
+            let (lesser, slips) = self.crescents(node, u, v, 0.78, 0.066 * mid, mid, 62);
+            lee = lee.max(slips);
+            all += lesser
+                * here
+                * free
+                * smooth(0.25, 0.6, full)
+                * (1.0 - smooth(0.08, 0.16, spacing / mid));
+        }
         // On the backs of great dunes ride small ones, as long as the wind
         // needs to fill itself with sand: some 25 m in Earth's air.
         let small = 27.0 * self.thin;
         if spacing < 0.2 * small && apart > 4.0 * small && full > 0.35 {
             // (Not up the steep sides of stars and long ridges: there the wind
             // is turned along them.)
-            let free = 1.0 - 0.9 * smooth(0.2, 0.45, node.turns);
+            let free = (1.0 - 0.9 * smooth(0.2, 0.45, node.turns)) * (1.0 - lee);
             let here = smooth(-0.25, 0.25, self.noise(node, x / 210.0, y / 130.0, 44));
-            let little = self.crescents(node, x, y, 0.8, 0.8, small, 40);
+            let little = self.crescents(node, x, y, 0.8, 0.8, small, 40).0;
             all += little * smooth(0.35, 0.7, full) * free * here * (1.0 - spacing / (0.2 * small));
         }
         all
@@ -505,35 +717,70 @@ impl Sands {
         high: f64,
         apart: f64,
         which: u64,
-    ) -> f64 {
+    ) -> (f64, f64) {
         // How the crests swing.
-        let swing = self.noise(node, x / (5.0 * apart), y / (1.25 * apart), which) * 0.55
-            + self.noise(node, x / (2.2 * apart), y / (0.5 * apart), which + 1) * 0.12;
+        let swing = |y: f64| {
+            self.noise(node, x / (5.0 * apart), y / (1.25 * apart), which) * 0.62
+                + self.noise(node, x / (2.2 * apart), y / (0.5 * apart), which + 1) * 0.24
+        };
+        let swings = swing(y);
         let of = |crest: f64| {
             // How high this crest is just here. It is asked at the crest, not
             // at the place itself, or its foot would be torn.
             let about = crest * apart;
-            let n = self.noise(node, about / (1.3 * apart), y / (0.72 * apart), which + 2);
-            let tall = smooth(-0.30, 0.34, n + 0.62 * (full - 0.62));
+            let stands = |y: f64| {
+                let n = self.noise(node, about / (1.3 * apart), y / (0.72 * apart), which + 2);
+                smooth(-0.30, 0.34, n + 0.62 * (full - 0.62))
+            };
+            let tall = stands(y);
             if tall <= 0.02 {
-                return 0.0;
+                return (0.0, 0.0);
             }
             let h = high * tall;
             // Low ends run ahead: horns.
-            let at = about + apart * (swing + 0.42 * (1.0 - tall));
+            let runs = |tall: f64, swing: f64| about + apart * (swing + 0.42 * (1.0 - tall));
+            let at = runs(tall, swings);
             let d = x - at;
             if d < 0.0 {
                 // The back: 9 to 12 times as long as high, rounded.
                 // (As a power of a cosine; Kroy and others, 2005.)
                 let t = (-d / (10.5 * high.min(1.6 * h))).min(1.0);
-                h * (std::f64::consts::FRAC_PI_2 * t).cos().powf(1.5)
+                (h * (std::f64::consts::FRAC_PI_2 * t).cos().powf(1.5), 0.0)
             } else {
-                // The front, as steep as dry sand lies: 32 degrees.
-                (h - d * 0.62).max(0.0)
+                // The front, as steep as dry sand lies: 32 degrees. Here it
+                // breaks off at an edge, there the crest is round and leads
+                // over into it: edges come and go along a crest.
+                let round = high
+                    * 0.55
+                    * smooth(
+                        -0.12,
+                        0.28,
+                        self.noise(node, about / (0.8 * apart), y / (0.42 * apart), which + 3),
+                    );
+                let far = (d * d + round * round).sqrt();
+                // Sand slides straight down its face, and where the crest
+                // runs aslant that is not down the wind.
+                let on = y + 0.02 * apart;
+                let aslant = (runs(stands(on), swing(on)) - at) / (0.02 * apart);
+                let own = (h - 0.62 * (far - round) / aslant.hypot(1.0)).max(0.0);
+                // (Smooth at the crest, or what rides on it would be cut.)
+                let slips = (d / far.max(1.0e-9)).min(smooth(0.0, 0.14 * high, d));
+                (own, if own > 0.0 { slips } else { 0.0 })
             }
         };
         let k = (x / apart).round();
-        (-2..=2).map(|o| of(k + f64::from(o))).fold(0.0, f64::max)
+        let (best, next) = (-2..=2).map(|o| of(k + f64::from(o))).fold(
+            ((0.0f64, 0.0f64), 0.0f64),
+            |(best, next), own| {
+                if own.0 > best.0 {
+                    (own, best.0)
+                } else {
+                    (best, next.max(own.0))
+                }
+            },
+        );
+        // (A slip face ends softly where the next dune's back begins.)
+        (best.0, best.1 * smooth(0.0, 0.14 * high, best.0 - next))
     }
 
     /// Crescents that stand alone, each as those that were measured are
@@ -609,12 +856,15 @@ impl Sands {
             }
             // Broad wandering, and the winding of the crest itself.
             let wander = self.noise(node, x / (2.6 * apart), k * 3.3, 10) * 0.42;
-            let bend = 11.0 * high;
+            // (No two bends alike, and long stretches with hardly any.)
+            let bend = 19.0 * high;
             let turn = std::f64::consts::TAU
-                * (x / bend + 1.3 * self.noise(node, x / (3.0 * bend), k * 5.1, 11));
-            let d = y - apart * (k + wander) - 0.9 * high * turn.sin();
+                * (x / bend + 1.5 * self.noise(node, x / (1.7 * bend), k * 5.1, 11));
+            let winds = smooth(-0.35, 0.40, self.noise(node, x / (2.3 * bend), k * 6.3, 13));
+            let turns = turn.sin() * (0.15 + 0.85 * winds);
+            let d = y - apart * (k + wander) - 1.1 * high * turns;
             // Which side slips: 32 degrees there, some 12 on the other.
-            let left = 0.5 + 0.5 * (turn.sin() * 1.6).clamp(-1.0, 1.0);
+            let left = 0.5 + 0.5 * (turn + 0.5).sin() * (0.3 + 0.7 * winds);
             let lean = if d > 0.0 { left } else { 1.0 - left };
             let slope = 0.20 + 0.40 * lean;
             let t = (h - d.abs() * slope).max(0.0);
@@ -836,7 +1086,7 @@ mod tests {
                 let far = 30.0 * f64::from(k).sqrt() / planet.radius;
                 let d =
                     (at + (node.along * turn.cos() + node.across * turn.sin()) * far).normalize();
-                let (h, _, _) = sands.at(d, 1.0, 0.0);
+                let (h, _, _) = sands.at(d, 1.0, || 0.0);
                 (top, low) = (top.max(h.value), low.min(h.value));
                 let steep = h.slope.length() / planet.radius;
                 asked += 1;

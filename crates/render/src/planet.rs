@@ -134,6 +134,9 @@ pub struct PlantInstance {
     /// layer of grass: drawn wide, and only from some way off. 3 if it is
     /// stone, which no wind bends.
     pub clad: f32,
+    /// The colour of a loose rock, as the root of each part; and 255 if it
+    /// has one.
+    pub stone: [u8; 4],
 }
 
 /// The shapes that plants are drawn with, all in one list of corners and
@@ -237,6 +240,9 @@ struct Globals {
     vent_high: Vec4,
     drifts: [Vec4; 3],
     vent_more: Vec4,
+    /// The water in a cave: how deep the eye is under it, and how high its
+    /// flood stands over the sea.
+    drowned: Vec4,
     home: Vec4,
     home_x: Vec4,
     home_y: Vec4,
@@ -404,6 +410,13 @@ pub struct Conditions {
     pub lights: Vec<SmallLamp>,
     /// How dark it is around the eye: 1 deep in a cave.
     pub dark: f32,
+    /// How far the eye is under the spell of the deep, from 0 to 1.
+    pub deep: f32,
+    /// In the world beneath: metres from its sea to its roof. Else nought.
+    pub roof: f32,
+    /// In a cave: metres of water over the eye, nought if none; and how high
+    /// over the sea its flood stands, far below all if there is none.
+    pub drowned: (f32, f32),
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -883,8 +896,8 @@ const CORNERS_1: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![5 => Float32x3, 6 => Float32x2, 7 => Float32];
 const CORNERS_2: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0 => Float32x4, 3 => Float32x2, 4 => Float32x3];
-const CORNERS_3: [wgpu::VertexAttribute; 3] =
-    wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2];
+const CORNERS_3: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 5 => Float32x2, 6 => Unorm8x4];
 
 fn ground_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
     [
@@ -1699,7 +1712,7 @@ impl PlanetRenderer {
             vent_wind: conditions.vent.wind.extend(conditions.vent.trail),
             vent_high: conditions.vent.wind_high.extend(conditions.vent.crown),
             drifts: std::array::from_fn(|k| {
-                let own = if k == 0 { conditions.dark } else { 0.0 };
+                let own = [conditions.dark, conditions.deep, conditions.roof][k];
                 conditions.weather.drifts[k].extend(own)
             }),
             vent_more: Vec4::new(
@@ -1708,6 +1721,7 @@ impl PlanetRenderer {
                 conditions.vent.high,
                 conditions.vent.ash,
             ),
+            drowned: Vec4::new(conditions.drowned.0, conditions.drowned.1, 0.0, 0.0),
             home: conditions
                 .home
                 .center

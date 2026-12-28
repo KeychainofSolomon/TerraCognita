@@ -17,6 +17,7 @@ pub struct Solid {
     pub planet: Planet,
     pub pieces: Vec<Arc<Hewn>>,
     pub caves: Vec<Arc<Cave>>,
+    pub rocks: Vec<crate::boulders::Loose>,
 }
 
 impl Solid {
@@ -43,6 +44,10 @@ impl Solid {
             if free < 3.0 && cave.near(pos) {
                 free = free.max(cave.air(cave.local(pos)).free);
             }
+        }
+        // Loose rocks stand on it all.
+        for rock in &self.rocks {
+            free = free.min(rock.free(pos));
         }
         free
     }

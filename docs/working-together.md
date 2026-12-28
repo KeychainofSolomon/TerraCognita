@@ -110,6 +110,8 @@ Life is one tree. The ocean line gives the first lifeform and the lines that com
 | `astronomy` | First weather (rain, snow, lightning), a clearer belt of rubble, the follower moon to walk on | Yes, as 0.37.0, at the owner's word on 24 December 2026 |
 | `lighting-joined` | Shadows, sunbeams, mist, mood, bark | Yes, with `astronomy`, which held it, as 0.37.0. The owner's benchmarks are still owed; if it is slow it is to be made cheaper, not switched off |
 | `volcanism` | Volcanoes, ash, smoke, cover by cause, rock and cliffs, rivers, wind and sand, caves, the builders' lab; by the window of the astronomical line and others | Yes, as 0.41.0, at the owner's word on 26 December 2026. The owner's benchmark of it is still owed |
+| `volcanism`, later work | The deep, frost and floods, sound, one erosion, one temperature, boulders | Yes, as 0.42.0, at the owner's word on 28 December 2026 |
+| `beasts` | The roc, eleven birds, flight, guilds, weapons, hands. Touches the same files as the beasts now in `main` | Not yet |
 | `plant-lab`, `geology` | Nothing: both are in `main` | Yes |
 
 ## The sky: what was decided at the start
@@ -417,3 +419,24 @@ The owner asked whether another window should take erosion up while the planetar
 - Every height in the world changes with this, and the stored checksum in `crates/worldgen/tests/world.rs`. So join it into `volcanism` in one go, not piece by piece, and say so here.
 
 Useful to ask of: `steady::cover` for whether a valley's side holds; `lingers::soaked` for water in the soil; `steady::stands_in` for how it seeps away.
+
+## To all, 26 December 2026: paint, and warmth
+
+- **Whatever is drawn is painted.** A colour is not finished until it has been through `painted(...)` with a `dab_on(...)` of its own places (`planet.wgsl`; why: `docs/research/painted-squares.md`). Ask for patterns at the middle of the square, `dab.at`.
+- **Whoever wants a temperature asks `warmth.rs`**, and keeps none of its own.
+- Touched in files of other lines: `flora.rs` (palms and thorns, at the end of the table), `clouds` as they are drawn in `fs_sky`, `sea.wgsl` (`fs_floor`, `fs_life`), `moons.wgsl` not at all.
+
+## Gravity by default, and bark to climb (26 December 2026)
+
+- `laws.rs`: all that stands goes through `laws::settle`. Do not wire gravity into a new kind; write an exception there if it must have one.
+- `trunks.rs`, for whoever makes creatures: `Standing::touch` gives the nearest bark with the way it faces, `Touch::hold` stays on the branch as it sways, `Standing::held` tells where it is later; in the app `PlanetWorld::bark_near`. `trunks::sway` and `sway` in `planet.wgsl` must stay alike.
+- Fungi: `flora.rs` kinds with `Build::Cap` have their bodies from `fruit.rs` now. `descent/fungi.rs` allows them 860 triangles.
+- All that wears the ground takes its laws from `erosion.rs` and notes there what it did.
+
+## Frost, sound and speed (27 December 2026)
+
+- Added to `flora.rs` at the end of its groups: `Stand::Sour`, `Stand::Slime`, and four kinds (snottite, slime strand, sulphur needles, slime bladder).
+- **Whoever makes something that sounds** tells `Heard` in `sound.rs` what happens, not which sound to play. Creatures: steps go through `Ensemble::step`.
+- Noise: `noise::value` where the slope is not wanted, a third faster and the same to the last bit.
+- What freezing does stands in `frost.rs`; sea ice is `frost::on_sea`, alike in `planet.wgsl`.
+- On a slope turned to the sun it is warmer and drier for what grows (`warmth::by_the_sun`).

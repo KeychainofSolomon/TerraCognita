@@ -45,8 +45,8 @@ cave the more often there is something. Claws leave marks of their own.
 
 ## Not done
 
-- No water in them: no streams, pools or sumps.
-- No shafts to climb, no skylights, no second mouth.
+- (Deep ones, and the water in them: see [deep-caves.md](deep-caves.md).)
+- No ropes for the shafts, no skylights, no second mouth.
 - Crystals grow on floors only, not on walls and roofs.
 - No sound, no beasts, no air that kills.
 - Stones, crystals and dripstone can be walked through; pillars cannot.

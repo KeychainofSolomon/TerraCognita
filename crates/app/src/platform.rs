@@ -75,3 +75,15 @@ pub fn card_memory(vendor: u32, device: u32) -> Option<u64> {
 pub fn card_memory(_vendor: u32, _device: u32) -> Option<u64> {
     None
 }
+
+/// Tells the system that this thread is less urgent than the window's.
+pub fn give_way() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+        };
+        // SAFETY: the handle stands for the calling thread, and is valid in it.
+        let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    }
+}
