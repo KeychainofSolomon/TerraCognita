@@ -73,10 +73,10 @@ fn what_is_seen_is_what_is_met() {
     let blows = DVec3::new(5.0, 0.0, 3.0);
     for o in all.iter().step_by(all.len() / 12) {
         let began = std::time::Instant::now();
-        let fine = planet.raise(o, true, blows);
+        let fine = planet.raise(o, FINE, blows);
         let took = began.elapsed().as_secs_f64();
         let began = std::time::Instant::now();
-        let far = planet.raise(o, false, blows);
+        let far = planet.raise(o, COARSE, blows);
         println!(
             "{}: {:?} cells of {:.2} m, {:.2} s; {} and {} faces, {:.0} m3; from afar {:.3} s, {} faces, {:.0} m3",
             o.told(),
@@ -90,7 +90,7 @@ fn what_is_seen_is_what_is_met() {
             far.triangles.len() / 3,
             far.volume(),
         );
-        let again = planet.raise(o, true, blows);
+        let again = planet.raise(o, FINE, blows);
         assert!(fine.points == again.points && fine.triangles == again.triangles);
         assert!(fine.points.len() < 60_000);
         // Every point of the skin lies where its rock ends.
@@ -143,7 +143,7 @@ fn the_great_ones_stand_by_themselves() {
                 continue;
             }
             let began = std::time::Instant::now();
-            let made = planet.raise(&o, true, DVec3::new(5.0, 0.0, 3.0));
+            let made = planet.raise(&o, FINE, DVec3::new(5.0, 0.0, 3.0));
             println!(
                 "{} {:?} cells of {:.2} m, {:.2} s, {} faces",
                 o.told(),
@@ -235,7 +235,7 @@ fn a_stack_stands_out_of_the_sea() {
             m.ground, m.half, m.high
         );
     }
-    let made = planet.raise(&o, true, DVec3::new(5.0, 0.0, 3.0));
+    let made = planet.raise(&o, FINE, DVec3::new(5.0, 0.0, 3.0));
     let top = made
         .points
         .iter()

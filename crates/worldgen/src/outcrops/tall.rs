@@ -170,7 +170,7 @@ pub(super) fn steady(on: &[[f64; 2]], high: f64) -> f64 {
 /// come to lie. `free` tells how far a place is from what may hold it.
 pub(super) fn rests(mut stone: Fallen, free: impl Fn(DVec3) -> f64) -> Option<(Fallen, f64)> {
     let skin: Vec<DVec3> = {
-        const N: i32 = 7;
+        const N: i32 = 5;
         let at = |i: i32| f64::from(i) / f64::from(N - 1) * 2.0 - 1.0;
         (0..N * N * N)
             .map(|k| DVec3::new(at(k % N), at(k / N % N), at(k / N / N)))
@@ -196,13 +196,13 @@ pub(super) fn rests(mut stone: Fallen, free: impl Fn(DVec3) -> f64) -> Option<(F
             .collect()
     };
     let gap = |mid: DVec3| skin.iter().map(|p| free(mid + *p)).fold(f64::MAX, f64::min);
-    for _ in 0..40 {
-        for _ in 0..200 {
+    for _ in 0..24 {
+        for _ in 0..60 {
             let gap = gap(stone.mid);
             if gap < 0.03 {
                 break;
             }
-            stone.mid.z -= (0.6 * gap).clamp(0.02, 0.5);
+            stone.mid.z -= (0.9 * gap).clamp(0.02, 2.0);
         }
         let holds: Vec<DVec3> = skin
             .iter()
@@ -231,13 +231,13 @@ pub(super) fn rests(mut stone: Fallen, free: impl Fn(DVec3) -> f64) -> Option<(F
             return Some((stone, steady));
         }
         // It slips the way it would tip.
-        stone.mid += way * 0.10 + DVec3::Z * 0.10;
+        stone.mid += way * 0.14 + DVec3::Z * 0.10;
     }
     None
 }
 
 impl Planet {
-    fn tall_level(&self) -> u8 {
+    pub(super) fn tall_level(&self) -> u8 {
         libm::log2(std::f64::consts::FRAC_PI_2 * self.radius / SQUARE)
             .round()
             .clamp(1.0, 24.0) as u8
@@ -251,11 +251,7 @@ impl Planet {
         let level = self.tall_level();
         let mut all = Vec::new();
         for id in self.squares_near(direction, reach + 60.0, level, SQUARE) {
-            // (Kept beside the others, whose squares have the same numbers.)
-            let key = (id.face as u8 | 0x80, id.x, id.y);
-            let own = self.outcrops.get_or(key, || {
-                self.plan_tall(id).map(Arc::new).into_iter().collect()
-            });
+            let own = self.tall_in(id);
             all.extend(
                 own.iter()
                     .filter(|o| {
@@ -265,6 +261,15 @@ impl Planet {
             );
         }
         all
+    }
+
+    /// The one that a square of 420 m holds, if it does.
+    pub(super) fn tall_in(&self, id: PatchId) -> Arc<Standing> {
+        // (Kept beside the others, whose squares have the same numbers.)
+        let key = (id.face as u8 | 0x80, id.x, id.y);
+        self.outcrops.get_or(key, || {
+            self.plan_tall(id).map(Arc::new).into_iter().collect()
+        })
     }
 
     fn plan_tall(&self, id: PatchId) -> Option<Outcrop> {

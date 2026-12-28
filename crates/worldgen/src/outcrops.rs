@@ -42,8 +42,8 @@ pub const WIDEST: f64 = 20.0;
 /// stones do (`boulders.rs`).
 const LEAST: f64 = 1.1;
 /// Metres to a cell: near by, and seen from afar.
-const FINE: f64 = 0.33;
-const COARSE: f64 = 0.8;
+pub const FINE: f64 = 0.33;
+pub const COARSE: f64 = 0.8;
 /// Cells that one of them may have. Larger ones have wider cells.
 const MOST: f64 = 480_000.0;
 /// Metres of rock under the ground.
@@ -979,7 +979,7 @@ impl Planet {
                 continue;
             }
             let mut best: Option<(Fallen, f64)> = None;
-            for j in 0..5 {
+            for j in 0..3 {
                 let k = k + 1 + 8 * j;
                 let half = (0.09 * mass.high + 0.55) * (0.8 + 0.6 * lot(k));
                 let at = [0, 1].map(|d| {
@@ -1103,13 +1103,15 @@ impl Planet {
     }
 
     /// Cuts an outcrop from its rock, lets the weather at it and gives it a
-    /// skin. `wind` is the one that blows most there, in m/s. Takes from a
+    /// skin, in cells so many metres wide: `FINE` is what one may touch, and
+    /// only that is worn. `wind` is the one that blows most there, in m/s. Takes from a
     /// hundredth of a second to half a one: not for the thread that draws.
-    pub fn raise(&self, plan: &Arc<Outcrop>, fine: bool, wind: DVec3) -> Raised {
+    pub fn raise(&self, plan: &Arc<Outcrop>, cell: f64, wind: DVec3) -> Raised {
         let o = &**plan;
         let long = o.high - o.low;
         let least = libm::cbrt(long.x * long.y * long.z / MOST);
-        let cell = if fine { FINE.max(least) } else { COARSE };
+        let fine = cell <= FINE;
+        let cell = cell.max(least);
         let size = (long / cell).ceil().to_array().map(|n| n as usize + 2);
         let wall = Arc::new(Wall {
             id: o.id.0,
@@ -1462,8 +1464,10 @@ fn leant(mass: &Mass, masses: &[Mass], make: &Make, seed: u64) -> Option<Fallen>
     None
 }
 
+mod afar;
 mod tall;
 #[cfg(test)]
 mod tests;
 
+pub use afar::{Afar, Cutting};
 pub use tall::Tall;

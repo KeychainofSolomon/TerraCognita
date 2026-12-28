@@ -194,7 +194,7 @@ impl Planet {
             oases: Arc::new(crate::rivers::Handy::of(4000)),
             lately: Arc::default(),
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
-            outcrops: Arc::new(crate::rivers::Handy::of(20_000)),
+            outcrops: Arc::new(crate::rivers::Handy::of(80_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::build(&plates))),

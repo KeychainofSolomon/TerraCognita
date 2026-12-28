@@ -1348,13 +1348,15 @@ impl PlanetWorld {
         let blows = self.breeze(up);
         let high = camera.0.length() - self.planet.radius - self.planet.height(up, 30.0).value;
         let high = if self.no_sky() { f64::MAX } else { high };
+        let open = !self.no_sky();
         self.outcrops.update(
             gpu,
             &mut self.renderer,
             &self.planet,
             |up| self.weather.belt_wind(up),
             camera.0,
-            high,
+            open,
+            0.75 / (self.settings.quality * f64::from(PATCH_CELLS)),
         );
         let (planet, cliffs, outcrops) = (&self.planet, &self.cliffs, &self.outcrops);
         let solid = || tc_worldgen::solid::Solid {
@@ -1539,7 +1541,7 @@ impl PlanetWorld {
                 - self.planet.height(camera.0.normalize(), 30.0).value;
             let cliffs = self.cliffs.settled(&self.planet, camera.0, 700.0)
                 && (self.no_sky()
-                    || self.outcrops.settled(camera.0, high) && self.airs.settled(camera.0, high));
+                    || self.outcrops.settled(camera.0) && self.airs.settled(camera.0, high));
             let waited = began.elapsed().as_secs();
             if waited > 60 * told {
                 told += 1;
