@@ -2,6 +2,15 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Whoever stands in a gully is not in a cave (28 December 2026)
+
+The build on Linux stopped at the test that hears a river. The fault was in the
+game: whether somebody is under the ground was asked of the ground told every
+60 m, so three metres down beside a creek the rock over one's head was made up,
+and wind, leaves and water fell silent. Within 40 m it is asked again of the
+ground as it is. **Checked:** the river is heard, and the lake at the foot of
+the deep cave is still the door to the world beneath.
+
 ## Beasts, gate and benchmark in line with the world beneath (28 December 2026, line of the oceans)
 
 - No beasts and no gate are drawn in the world beneath, and none are reckoned
