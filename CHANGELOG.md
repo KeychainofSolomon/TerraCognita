@@ -24,8 +24,9 @@ formations, do additional research". All of it: `docs/research/crags.md`.
   how bare it is), `yard.rs`, `ways.rs`, `wild.rs`, `cliffs.rs` (one word).
 - **Whoever joins it:** worlds look different at the same seed.
 - **Checked:** warnings, the tests of outcrops, beasts at large, boulders, laws
-  and `tests/world.rs`, and a picture of each kind. **Not checked:** all tests in
-  one go, anything on a graphics card, frame times.
+  and `tests/world.rs`, and a picture of each kind. **Not checked:** the test
+  of all the great ones since their last change (it was stopped for time; the one
+  of stacks passed), all tests in one go, anything on a graphics card, frame times.
 
 ## 0.43.0: beasts joined into main (28 December 2026)
 
