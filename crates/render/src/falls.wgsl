@@ -104,3 +104,71 @@ fn fs_fall(in: Falling) -> @location(0) vec4f {
     if (behind) { color = mix(glass, torn, smoothstep(0.15, 0.7, white)) * 0.62; }
     return vec4f(through_air(color, up, to_eye, distance, height), keep_far(distance));
 }
+
+// What the air tears out of the sheet: scraps, ropes, lumps and drops, each a
+// few flat faces. A piece goes down its strand and begins anew at the edge;
+// where it is, is told by the moment alone.
+struct Torn {
+    @builtin(position) clip: vec4f,
+    @location(0) rel: vec3f,
+    // How white the water is there, how much of it, the piece's own number.
+    @location(1) look: vec3f,
+};
+
+@vertex
+fn vs_piece(@location(0) at: vec3f, @location(1) a: vec4f, @location(2) b: vec4f, @location(3) c: vec4f,
+    @location(4) d: vec4f, @location(5) edge: vec4f, @location(6) look: vec4f) -> Torn {
+    var out: Torn;
+    let begun = g.sprays[i32(look.w) * 5].xyz;
+    let u = fract(g.ticks.x / a.w + b.w);
+    let v = 1.0 - u;
+    let p = a.xyz * (v * v * v) + b.xyz * (3.0 * v * v * u) + c.xyz * (3.0 * v * u * u) + d.xyz * (u * u * u);
+    let goes = 3.0 * ((b.xyz - a.xyz) * (v * v) + (c.xyz - b.xyz) * (2.0 * v * u) + (d.xyz - c.xyz) * (u * u)) / a.w;
+    let speed = length(goes);
+    let y = goes / max(speed, 1.0e-3);
+    let x = normalize(edge.xyz - y * dot(edge.xyz, y));
+    let z = cross(x, y);
+    // (What is thrown up where the fall strikes is white from the first.)
+    let white = select(mix(edge.w * min(2.0 * u, 1.0), look.x, max(2.0 * u - 1.0, 0.0)), 1.0, edge.w > 1.5);
+    // It turns about its way as it falls.
+    let turn = look.z * 6.283 + g.ticks.x * (0.5 + look.z) * 1.4;
+    let across = x * cos(turn) + z * sin(turn);
+    let through = z * cos(turn) - x * sin(turn);
+    // There are none where the water is whole; they come as it is torn, grow
+    // as they are drawn apart, and are gone into the spray at the end. And
+    // from far there are none: there the sheet alone is seen.
+    let whole = smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.90, 1.0, u));
+    let torn = smoothstep(0.10, 0.40, white + 0.2 * (look.z - 0.5));
+    let near = 1.0 - smoothstep(380.0, 520.0, length(begun + p));
+    let size = d.w * whole * torn * near * (0.7 + 0.9 * white);
+    out.rel = begun + p + edge.xyz * c.w
+        + (across * at.x + y * (at.y * (1.0 + 0.10 * speed)) + through * at.z) * size;
+    out.clip = g.view_proj * vec4f(out.rel, 1.0);
+    out.look = vec3f(white, look.y, look.z);
+    return out;
+}
+
+@fragment
+fn fs_piece(in: Torn) -> @location(0) vec4f {
+    let up = normalize(in.rel - g.center.xyz);
+    let distance = length(in.rel);
+    let to_eye = -in.rel / max(distance, 1e-3);
+    let sun = g.sun.xyz;
+    var n = normalize(cross(dpdx(in.rel), dpdy(in.rel)));
+    if (dot(n, to_eye) < 0.0) { n = -n; }
+    daylight = sun_share(in.rel);
+    let height = length(in.rel - g.center.xyz) - g.center.w;
+    let clear = cloud_light(in.rel - g.center.xyz, up, height);
+    let open = lamps_at(up, clear);
+    var lamps = shaded(open, in.rel, height_of(in.rel), n, false, false);
+    let pale = 0.35 + 0.35 * in.look.x;
+    lamps.sun = mix(lamps.sun, open.sun, pale);
+    lamps.moon = mix(lamps.moon, open.moon, pale);
+    let lit = max(dot(n, sun), 0.0);
+    let behind = max(-dot(n, sun), 0.0) * 0.45;
+    let all = lamps.sun * (lit * 0.80 + 0.12 + behind) + lamps.moon * (max(dot(n, g.moon.xyz), 0.0) + 0.1) + lamps.base * (0.62 + 0.3 * dot(n, up)) + lamp_light(in.rel, n, 0.4);
+    // The same six tones as the sheet has: the whiter, the more torn.
+    let tone = floor(clamp(0.50 + 0.45 * in.look.x + 0.3 * (in.look.z - 0.5), 0.0, 0.999) * 6.0) / 5.0;
+    let color = mix(vec3f(0.085, 0.120, 0.140), vec3f(0.50, 0.53, 0.52), tone) * all;
+    return vec4f(through_air(color, up, to_eye, distance, height), keep_far(distance));
+}

@@ -22,7 +22,7 @@ mod weather;
 
 pub use develop::Exposure;
 pub use egui_wgpu::ScreenDescriptor;
-pub use falls::{Fall, FallCorner, Spray};
+pub use falls::{Fall, FallCorner, Piece, Spray};
 pub use figures::{Figure, FigureCorner};
 pub use gate::MouthView;
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};

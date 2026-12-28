@@ -888,6 +888,8 @@ struct Pipelines {
     figures: wgpu::RenderPipeline,
     /// Water that falls.
     sheets: wgpu::RenderPipeline,
+    /// What the air tears out of it.
+    pieces: wgpu::RenderPipeline,
 }
 
 /// The drawing code of the planet in one way of drawing.
@@ -998,6 +1000,18 @@ impl Pipelines {
             }),
         ];
         let water = |stages, drawn| pipeline(gpu, light, layout, module, stages, &water, drawn);
+        let torn = [
+            Some(wgpu::VertexBufferLayout {
+                array_stride: 12,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &crate::falls::KIT,
+            }),
+            Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<crate::Piece>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &crate::falls::PIECES,
+            }),
+        ];
         let falling = |stages, drawn| pipeline(gpu, light, layout, module, stages, &[], drawn);
         Self {
             ground: make(("vs_ground", "fs_ground"), &buffers, false),
@@ -1006,6 +1020,15 @@ impl Pipelines {
             bolts: falling(("vs_bolt", "fs_bolt"), Drawn::Light),
             flash: falling(("vs_flash", "fs_flash"), Drawn::Flash),
             sheets: water(("vs_fall", "fs_fall"), Drawn::BothSides),
+            pieces: pipeline(
+                gpu,
+                light,
+                layout,
+                module,
+                ("vs_piece", "fs_piece"),
+                &torn,
+                Drawn::BothSides,
+            ),
             figures: pipeline(
                 gpu,
                 light,
@@ -2126,6 +2149,8 @@ impl PlanetRenderer {
             if dry && self.falls.any() {
                 pass.set_pipeline(&self.pipelines.sheets);
                 self.falls.draw(&mut pass);
+                pass.set_pipeline(&self.pipelines.pieces);
+                self.falls.draw_pieces(&mut pass);
             }
             // Under water there is no sky, and nothing falls.
             if dry {

@@ -1026,7 +1026,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
     for of in of.split(',') {
         // Where one stands, how high over the ground, and what one looks at.
         let (from, high, to, up) = match of {
-            "fall" => {
+            "fall" | "by-fall" => {
                 let falls = rivers.falls(&planet, 60.0, |d| {
                     mild(d) && planet.height(d, 400.0).value < 3500.0
                 });
@@ -1036,12 +1036,18 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 };
                 println!("a fall of {fall:.0} m");
                 let side = foot.cross(way).normalize();
-                (
-                    off(off(foot, way, 2.6 * fall + 90.0), side, 45.0),
-                    14.0,
-                    foot,
-                    0.45 * fall,
-                )
+                // (Or from close by, where its torn water is seen.)
+                if of == "by-fall" {
+                    let from = off(off(foot, way, 1.1 * fall + 30.0), side, 15.0);
+                    (from, 6.0, foot, 0.4 * fall)
+                } else {
+                    (
+                        off(off(foot, way, 2.6 * fall + 90.0), side, 45.0),
+                        14.0,
+                        foot,
+                        0.45 * fall,
+                    )
+                }
             }
             // From the bank close to its foot, and the falls with the most
             // water in the world, from afar and from close by.
