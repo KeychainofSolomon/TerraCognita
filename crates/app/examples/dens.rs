@@ -36,6 +36,9 @@ fn main() -> Result<(), String> {
     world.squares = config.ground.squares;
     world.exposure = config.exposure();
     world.time = 900.0;
+    // (No flood, unless one is asked for.)
+    let flood = std::env::var("TC_FLOOD").ok().and_then(|t| t.parse().ok());
+    world.flood_by_hand = Some(flood.unwrap_or(0.0));
     let start = world.viewpoints[0].camera.pos;
     let (mut life, skins) = Life::new(&world.planet);
     world.dress(&gpu, skins);
@@ -104,6 +107,12 @@ fn main() -> Result<(), String> {
                 headless::save_png(std::path::Path::new(&path), size, &picture)
             };
         draw(&mut world, &view, "room")?;
+        let down = view.forward - view.pos.0.normalize() * 0.55;
+        let low = tc_render::View {
+            forward: down.normalize(),
+            ..view
+        };
+        draw(&mut world, &low, "floor")?;
         println!("  drawn after {:.0} s", started.elapsed().as_secs_f64());
         if let Some(to) = near {
             let to: DVec3 = to.as_dvec3();

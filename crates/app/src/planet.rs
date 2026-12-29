@@ -1264,7 +1264,12 @@ impl PlanetWorld {
                 .cliffs
                 .cave(eye.0)
                 .filter(|_| self.darkness(eye) > 0.3)
-                .and_then(|cave| crate::dens::Den::next_to(cave, eye.0)),
+                .and_then(|cave| {
+                    let flood = (self.flood_now > 0.15).then(|| cave.foot() + self.flood_now);
+                    let mut den = crate::dens::Den::next_to(cave, eye.0)?;
+                    den.flood = flood;
+                    Some(den)
+                }),
         }
     }
 
@@ -1841,7 +1846,9 @@ impl PlanetWorld {
             drowned: self.drowned(camera),
             lake: (self.cliffs.cave(camera.0))
                 .filter(|_| !self.below)
-                .and_then(|cave| crate::dens::lake(cave, camera.0, self.planet.radius)),
+                .and_then(|cave| crate::dens::lake(cave, camera.0, self.planet.radius))
+                // (Under a flood there is no lake: `cave_water`.)
+                .filter(|lake| f64::from(lake.high) > f64::from(self.drowned(camera).1) + 0.2),
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,

@@ -12,7 +12,7 @@ use tc_coords::WorldPos;
 use tc_render::{Herd, Kind as Dressed, Placed, SmallLamp};
 use tc_worldgen::beast::delver::life::Cave as Room;
 use tc_worldgen::beast::delver::pose::{Pose, Waves};
-use tc_worldgen::beast::delver::{Country, Delver, Kin, hall::Hall, wickling};
+use tc_worldgen::beast::delver::{Country, Delver, Goes, Kin, hall::Hall, wickling};
 use tc_worldgen::caves::Cave;
 use tc_worldgen::countries;
 use tc_worldgen::gravity::Pull;
@@ -37,6 +37,8 @@ pub struct Den {
     level: Option<f64>,
     /// Whether it is a room.
     room: bool,
+    /// How high a flood stands now, by the measures of the cave, if there is one.
+    pub flood: Option<f64>,
 }
 
 impl Den {
@@ -62,6 +64,7 @@ impl Den {
             half: h.half,
             level: (h.lake > 0.0).then_some(h.level - h.at.z),
             room: true,
+            flood: None,
         });
         // (Of passages every fifth knot, or each step would wake another.)
         let mut wide = (cave.knots.iter().skip(2).step_by(5))
@@ -72,6 +75,7 @@ impl Den {
                 half: k.half,
                 level: None,
                 room: false,
+                flood: None,
             });
         nearest(&mut rooms).or_else(|| nearest(&mut wide))
     }
@@ -135,6 +139,8 @@ struct Awake {
     /// From the room, whose floor's middle is nought and whose y is up, to the world.
     from: DVec3,
     turn: DQuat,
+    /// How high its water stands when there is no flood.
+    level: f32,
     /// Up to when they have lived.
     lived: f64,
 }
@@ -165,6 +171,7 @@ impl Awake {
             from: cave.world(den.at),
             turn: turn.normalize(),
             room,
+            level,
             lived: now,
             den,
         }
@@ -236,6 +243,9 @@ impl Dens {
             self.awake = Some(Awake::new(den.clone(), pull, now));
         }
         if let Some(a) = &mut self.awake {
+            // A flood fills the room: whoever swims goes where it goes.
+            let flood = den.and_then(|d| d.flood).map(|z| (z - a.den.at.z) as f32);
+            a.room.hall.level = flood.unwrap_or(a.level).max(a.level);
             a.lives(now, eye);
         }
     }
@@ -275,6 +285,13 @@ impl Dens {
         };
         let out = |p: Vec3| a.from + a.turn * p.as_dvec3();
         for (n, b) in a.room.bodies.iter().enumerate() {
+            // (Who cannot swim has gone up before a flood.)
+            if a.room.hall.level > a.level + 0.5
+                && b.genes.way.goes != Goes::Water
+                && b.mid().y < a.room.hall.level
+            {
+                continue;
+            }
             let to = b.mid() - seen;
             let far = to.length();
             let glow = b.genes.glow;
