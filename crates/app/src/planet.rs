@@ -73,6 +73,7 @@ pub struct PlanetWorld {
     lamps: HashMap<PatchId, Vec<SmallLamp>>,
     /// What those shine with that live near by.
     shining: Vec<SmallLamp>,
+    damp: tc_render::Damp,
     /// What of each patch has bark to touch, with its middle and how far it
     /// all reaches.
     trunks: HashMap<PatchId, (DVec3, f64, Vec<Standing>)>,
@@ -837,6 +838,7 @@ impl PlanetWorld {
             shading: Default::default(),
             lamps: HashMap::new(),
             shining: Vec::new(),
+            damp: Default::default(),
             trunks: HashMap::new(),
             hides_ground: false,
             below: false,
@@ -1285,6 +1287,7 @@ impl PlanetWorld {
         let near = asked.high < crate::wildlife::TOO_HIGH && !buried || asked.den.is_some();
         if self.below || self.moon.is_some() || !self.beasts || !near {
             self.shining.clear();
+            self.damp = Default::default();
             self.show(Default::default(), eye);
             return;
         }
@@ -1295,6 +1298,7 @@ impl PlanetWorld {
         let herd = std::mem::take(&mut wildlife.last.herd);
         if new {
             self.shining = std::mem::take(&mut wildlife.last.lamps);
+            self.damp = wildlife.last.damp;
         }
         let born = wildlife.last.known > 0;
         if let Some(skins) = skins {
@@ -1307,9 +1311,10 @@ impl PlanetWorld {
         }
     }
 
-    /// What light those make that live near by.
-    pub fn shone_on(&mut self, lamps: Vec<SmallLamp>) {
+    /// What light those make that live near by, and what air it is there.
+    pub fn shone_on(&mut self, lamps: Vec<SmallLamp>, damp: tc_render::Damp) {
         self.shining = lamps;
+        self.damp = damp;
     }
 
     /// Tells the renderer what the gate's arch and these beasts look like.
@@ -1844,6 +1849,7 @@ impl PlanetWorld {
                 0.0
             },
             drowned: self.drowned(camera),
+            damp: self.damp,
             lake: (self.cliffs.cave(camera.0))
                 .filter(|_| !self.below)
                 .and_then(|cave| crate::dens::lake(cave, camera.0, self.planet.radius))

@@ -258,6 +258,7 @@ struct Globals {
     waves: [[Vec4; 3]; MAX_WAVES],
     airs: [Vec4; 4],
     lake: Vec4,
+    damp: Vec4,
 }
 
 const MAX_WAVES: usize = 72;
@@ -388,6 +389,16 @@ pub struct Skip {
     pub smoke: bool,
 }
 
+/// The water in the air of a room of a cave: see `vapour.rs`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Damp {
+    /// How many degrees its rock is colder than what makes its air leave water.
+    pub dew: f32,
+    /// Grams of drops to a cubic metre: right over its water, and everywhere.
+    pub over_water: f32,
+    pub all_round: f32,
+}
+
 /// The lake in a room of a cave.
 #[derive(Clone, Copy, Debug)]
 pub struct Lake {
@@ -438,6 +449,8 @@ pub struct Conditions {
     pub drowned: (f32, f32),
     /// Metres over the sea that the lake stands in the room of a cave one is in.
     pub lake: Option<Lake>,
+    /// The air of that room.
+    pub damp: Damp,
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -1822,6 +1835,12 @@ impl PlanetRenderer {
             air_tint: air_tint.extend(1.0),
             day,
             look: look.packed(),
+            damp: Vec4::new(
+                conditions.damp.dew,
+                conditions.damp.over_water,
+                conditions.damp.all_round,
+                0.0,
+            ),
             lake: (conditions.lake)
                 .map_or(Vec4::ZERO, |l| l.at.relative_to(view.pos).0.extend(l.half)),
             lights,

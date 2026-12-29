@@ -59,6 +59,8 @@ pub struct Told {
     pub note: String,
     /// What light they make.
     pub lamps: Vec<tc_render::SmallLamp>,
+    /// The air of the cave one is in.
+    pub damp: tc_render::Damp,
     /// How many are alive in all they do, and how many are known.
     pub alive: usize,
     pub known: usize,
@@ -245,6 +247,7 @@ impl Life {
         Told {
             herd,
             lamps,
+            damp: self.dens.damp(),
             note: self.note(way),
             alive: self.wild.alive(),
             known: self.wild.beings.len(),
@@ -453,7 +456,7 @@ mod tests {
         let config = crate::config::Config::default();
         let planet = config.world();
         let (mut life, kinds) = Life::new(&planet);
-        assert_eq!(kinds.len(), Kind::WILD.len());
+        assert_eq!(kinds.len(), Kind::WILD.len() + crate::dens::KINDS);
         // The first gentle land that suits somebody.
         let mut good = (0..4000).map(|n| {
             let y = 0.9 - 1.8 * f64::from(n) / 4000.0;
@@ -480,6 +483,7 @@ mod tests {
                 going: DVec3::ZERO,
                 wind: way.any_orthonormal_vector() * 3.0,
                 warmer: 0.0,
+                den: None,
             });
             thought += told.thought;
             shaped += told.shaped;

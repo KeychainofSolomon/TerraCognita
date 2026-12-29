@@ -81,7 +81,7 @@ fn main() -> Result<(), String> {
             if n > 0 {
                 slowest = slowest.max(told.thought + told.shaped);
             }
-            world.shone_on(told.lamps);
+            world.shone_on(told.lamps, told.damp);
             herd = told.herd;
         }
         println!(
@@ -107,6 +107,11 @@ fn main() -> Result<(), String> {
                 headless::save_png(std::path::Path::new(&path), size, &picture)
             };
         draw(&mut world, &view, "room")?;
+        if std::env::var("TC_BARE").is_ok() {
+            world.shading.shadows = 0.0;
+            draw(&mut world, &view, "unshaded")?;
+            world.shading.shadows = 1.0;
+        }
         let down = view.forward - view.pos.0.normalize() * 0.55;
         let low = tc_render::View {
             forward: down.normalize(),

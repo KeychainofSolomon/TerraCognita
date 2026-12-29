@@ -10,12 +10,13 @@ use glam::{DMat3, DQuat, DVec3, Quat, Vec3};
 use std::sync::Arc;
 use tc_coords::WorldPos;
 use tc_render::{Herd, Kind as Dressed, Placed, SmallLamp};
-use tc_worldgen::beast::delver::life::Cave as Room;
+use tc_worldgen::beast::delver::life::{Cave as Room, Lies, Mark};
 use tc_worldgen::beast::delver::pose::{Pose, Waves};
-use tc_worldgen::beast::delver::{Country, Delver, Goes, Kin, hall::Hall, wickling};
+use tc_worldgen::beast::delver::{Country, Delver, Goes, Kin, hall::Hall, mushroom, wickling};
 use tc_worldgen::caves::Cave;
 use tc_worldgen::countries;
 use tc_worldgen::gravity::Pull;
+use tc_worldgen::vapour::Air;
 
 /// Metres from the wall of a room within which it wakes, and beyond which it is let
 /// go again.
@@ -141,6 +142,8 @@ struct Awake {
     turn: DQuat,
     /// How high its water stands when there is no flood.
     level: f32,
+    /// The hives that hang there, as faces, and the light each gives.
+    hives: Vec<(Arc<Vec<[f32; 7]>>, SmallLamp)>,
     /// Up to when they have lived.
     lived: f64,
 }
@@ -165,11 +168,36 @@ impl Awake {
         let most = (0.16 * den.half as f32).max(0.35);
         room.bodies
             .retain(|b| b.genes.rare.swarm > 0 || b.genes.long < most);
+        // Whoever found no place goes again: one in the rock, or one that holds on to
+        // the end of the box that is known here as if that were a wall.
+        for _ in 0..8 {
+            room.step(STEP as f32);
+        }
+        let hall = &room.hall;
+        let real = |p: Vec3| cave.air(local(p)).free as f32;
+        (room.bodies).retain(|b| hall.off(b.mid()) > -0.3 && !false_wall(hall, &real, b.mid()));
+        for b in &mut room.bodies {
+            b.whom = None;
+        }
         let way = |p: Vec3| cave.world(local(p)) - cave.world(local(Vec3::ZERO));
         let turn = DQuat::from_mat3(&DMat3::from_cols(way(Vec3::X), way(Vec3::Y), way(Vec3::Z)));
+        let (from, turn) = (cave.world(den.at), turn.normalize());
+        let hives = (room.swarm.camps.iter())
+            .filter_map(|c| Some((c, c.nest?)))
+            .map(|(c, nest)| {
+                let faces = wickling::comb(&nest, c.hive.ink, c.hive.id, |p| room.hall.near(p));
+                let lamp = SmallLamp {
+                    at: WorldPos(from + turn * (nest.at - Vec3::Y * nest.half * 1.8).as_dvec3()),
+                    reach: 9.0,
+                    color: c.hive.ink * 0.5,
+                };
+                (Arc::new(faces), lamp)
+            })
+            .collect();
         Self {
-            from: cave.world(den.at),
-            turn: turn.normalize(),
+            from,
+            turn,
+            hives,
             room,
             level,
             lived: now,
@@ -193,6 +221,12 @@ impl Awake {
             }
         }
     }
+}
+
+/// Whether what is taken for rock beside a place is only the end of what is known.
+fn false_wall(hall: &Hall, real: &impl Fn(Vec3) -> f32, p: Vec3) -> bool {
+    let off = hall.off(p);
+    off < 1.0 && real(p) > off + 0.8
 }
 
 /// All of the dark that is awake, and the bodies they are drawn with.
@@ -250,6 +284,23 @@ impl Dens {
         }
     }
 
+    /// The water in the air of the room.
+    pub fn damp(&self) -> tc_render::Damp {
+        let Some(a) = &self.awake else {
+            return tc_render::Damp::default();
+        };
+        let country = a.room.hall.country;
+        let (air, (water, rock)) = (country.air(), country.water_and_rock());
+        // What rises from water has all it can hold.
+        let rises = Air::new(water, 1.0).cloud(air);
+        let comes = country.comes_in().map_or(0.0, |c| c.cloud(air));
+        tc_render::Damp {
+            dew: air.dew() - rock,
+            over_water: rises,
+            all_round: 0.35 * comes,
+        }
+    }
+
     /// Of all in the room: which kind, metres over its water, and metres from rock.
     pub fn told(&self) -> Vec<(Kin, f32, f32)> {
         self.awake.as_ref().map_or(Vec::new(), |a| {
@@ -285,6 +336,11 @@ impl Dens {
         };
         let out = |p: Vec3| a.from + a.turn * p.as_dvec3();
         for (n, b) in a.room.bodies.iter().enumerate() {
+            let cave = &a.den.cave;
+            let real = |p: Vec3| cave.air(cave.local(out(p))).free as f32;
+            if false_wall(&a.room.hall, &real, b.mid()) {
+                continue;
+            }
             // (Who cannot swim has gone up before a flood.)
             if a.room.hall.level > a.level + 0.5
                 && b.genes.way.goes != Goes::Water
@@ -333,6 +389,52 @@ impl Dens {
                     .collect();
                 herd.many.push((kind, all));
             }
+        }
+        for (faces, lamp) in &a.hives {
+            if lamp.at.0.distance(eye) < 2.0 * f64::from(SHOWN) {
+                lamps.push(*lamp);
+                let lit = [1.0, 0.62, 0.22, 0.0];
+                herd.dyed.push((
+                    faces.clone(),
+                    Placed {
+                        light: lit,
+                        ..whole
+                    },
+                ));
+            }
+        }
+        // What grows on the shells of the great grazers, and their young on the floor.
+        let near = |p: Vec3| p.distance(seen) < 0.7 * SHOWN;
+        let bears = a
+            .room
+            .bodies
+            .iter()
+            .filter(|b| !b.garden.is_empty() && near(b.mid()));
+        for b in bears {
+            let mut out = Vec::new();
+            mushroom::carried(&b.genes, &b.nodes(), &b.garden, &mut out);
+            let corners = out.chunks_exact(7).map(|c| std::array::from_fn(|k| c[k]));
+            herd.dyed.push((
+                Arc::new(corners.collect()),
+                Placed {
+                    light: [0.5, 0.9, 0.8, 0.0],
+                    ..whole
+                },
+            ));
+        }
+        let mut out: Vec<[f32; 7]> = Vec::new();
+        for m in a.room.marks.iter().filter(|m| near(m.at)) {
+            lies_there(m, &mut out);
+        }
+        if !out.is_empty() {
+            let lit = [0.5, 0.9, 0.8, 0.0];
+            herd.dyed.push((
+                Arc::new(out),
+                Placed {
+                    light: lit,
+                    ..whole
+                },
+            ));
         }
         self.gnats(a, herd, first + self.made.len(), eye, seen, &mut lamps);
         lamps
@@ -386,6 +488,37 @@ impl Dens {
             reach: 4.0,
             color: b.burns * b.light * 0.30,
         }));
+    }
+}
+
+/// What lies or sprouts on the rock, as faces.
+fn lies_there(m: &Mark, out: &mut Vec<[f32; 7]>) {
+    let mut face = |t: [Vec3; 3], ink: Vec3, glow: f32| {
+        out.extend(t.map(|p| [p.x, p.y, p.z, ink.x, ink.y, ink.z, glow]));
+    };
+    let own = (m.at.x * 977.0) as i64 as u64;
+    let ink = match m.what {
+        Lies::Sprout => {
+            let high = 0.05 + 0.24 * m.size;
+            mushroom::draws(m.sort, m.at, m.up, high, own, &mut face);
+            return;
+        }
+        Lies::Slime => Vec3::new(0.045, 0.100, 0.030),
+        Lies::Guano => Vec3::new(0.150, 0.125, 0.085),
+        Lies::Rest => Vec3::new(0.240, 0.185, 0.125),
+    };
+    // A low heap with an uneven rim.
+    let (a, b) = m.up.any_orthonormal_pair();
+    let wide = 0.03 + 0.15 * m.size;
+    let rim: [Vec3; 7] = std::array::from_fn(|k| {
+        let (s, c) = (k as f32 / 7.0 * std::f32::consts::TAU + own as f32).sin_cos();
+        let r = wide * (0.75 + 0.5 * ((own >> (3 * k)) & 7) as f32 / 7.0);
+        m.at + (a * c + b * s) * r - m.up * 0.01
+    });
+    let top = m.at + m.up * (0.012 + 0.22 * wide);
+    for k in 0..7 {
+        let tone = 0.8 + 0.06 * k as f32;
+        face([rim[k], rim[(k + 1) % 7], top], ink * tone, 0.0);
     }
 }
 
@@ -463,4 +596,64 @@ fn gnat() -> Dressed {
         face([root, tip, Vec3::new(-0.55, 0.30, 0.45 * s)], true, 0.0);
     }
     it
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tc_worldgen::Planet;
+
+    /// In rooms of a real cave there is somebody, nobody is in the rock, whoever
+    /// swims is under water, and a flood takes them along.
+    #[test]
+    fn they_live_in_real_caves() {
+        let planet = crate::config::Config::default().world();
+        let mut seen = std::collections::HashSet::new();
+        let cave = (0..60_000u32)
+            .map(|k| {
+                let y = 0.9 - 1.8 * f64::from(k) / 60_000.0;
+                let (a, r) = (2.399_963 * f64::from(k), (1.0 - y * y).sqrt());
+                Planet::cave_square(DVec3::new(r * a.sin(), y, r * a.cos()))
+            })
+            .filter(|id| seen.insert(*id))
+            .filter_map(|id| planet.cave_in(id))
+            .find(|c| c.halls.len() > 2 && c.halls.iter().any(|h| h.lake > 0.0))
+            .expect("a great cave");
+        let mut found = 0;
+        let mut dens = Dens::default();
+        for h in cave.halls.iter().take(5) {
+            let eye = cave.world(h.at + DVec3::Z * 1.7);
+            let mut den = Den::next_to(&cave, eye).expect("a room");
+            assert!(den.room && den.at == h.at);
+            for n in 0..300u32 {
+                if n == 240 {
+                    den.flood = Some(h.at.z + 2.5);
+                }
+                dens.live(Some(&den), planet.pull(), f64::from(n) / 30.0, eye);
+            }
+            let told = dens.told();
+            println!(
+                "a room {:.0} m wide, {:?}: {} there; {:?}",
+                2.0 * h.half,
+                den.country(),
+                told.len(),
+                dens.damp()
+            );
+            for (kin, over, off) in &told {
+                assert!(*off > -0.5, "{kin:?} is {off:.2} m in the rock");
+                if kin.genes().way.goes == Goes::Water {
+                    assert!(*over < 0.6, "{kin:?} swims {over:.2} m over the water");
+                }
+            }
+            found += told.len();
+            let mut herd = Herd::default();
+            let ahead = eye.any_orthonormal_vector();
+            dens.show(&mut herd, 0, eye, ahead);
+            for (_, corners, p) in &herd.bodies {
+                assert!(p.turn.is_normalized() && p.at.length() < 3.0 * h.half as f32 + 60.0);
+                assert!(corners.iter().flatten().all(|c| c.is_finite()));
+            }
+        }
+        assert!(found > 5, "{found} in five rooms");
+    }
 }

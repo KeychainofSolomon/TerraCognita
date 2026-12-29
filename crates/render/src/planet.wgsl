@@ -46,6 +46,7 @@ struct Globals {
     waves: array<Wave, 72>,
     airs: array<vec4f, 4>, // the box of moving air: its three ways, each with its length in metres; its corner from the eye, and 1 if there is one
     lake: vec4f, // the lake in this room of a cave: the middle of its face from the eye; w: metres to its shore, 0 without one
+    damp: vec4f, // the air there: degrees that its rock is colder than its dew needs; grams of drops to a cubic metre over the water, and everywhere
 };
 
 // One moon. See heavens.rs, and moons.wgsl for how it is drawn.
@@ -1757,6 +1758,29 @@ fn cave_water(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
     return color;
 }
 
+// Drops on rock that is colder than the air's dew needs: the stone darker where
+// they lie, and near by each drop by itself with the flame in it.
+fn dewy(rock: vec3f, still: vec3f, real: vec3f, to_eye: vec3f, distance: f32, small: vec3f, up: vec3f) -> vec3f {
+    let much = min(0.45 + 0.4 * g.damp.x, 1.0);
+    let lies = much * smoothstep(0.42, 0.66, ground_blotches(still, 2.0) * 0.5 + ground_blotches(still, 0.5) * 0.5 + 0.10 - 0.16 * dot(real, up));
+    var c = rock * (1.0 - 0.34 * lies);
+    let near = smoothstep(7.0, 2.0, distance) * lies;
+    if (near <= 0.0) { return c; }
+    // Thirty-two to a metre, but not on every spot.
+    let own = random3(ground_cell(still, 0.03125) + 7.0);
+    if (own.x > near * 0.55) { return c; }
+    let spot = fract((g.anchor.xyz + still) * 32.0) - 0.5 - (own.yzx - 0.5) * 0.4;
+    let wide = 0.13 + 0.20 * fract(own.y * 37.0);
+    let off = length(spot);
+    if (off > wide) { return c; }
+    // A ball of water: it shows the stone behind it, bright at its foot, and the
+    // light it is lit by as one spark.
+    let round = normalize(real * 0.55 + spot / wide);
+    let to_flame = normalize(g.lights[max(u32(g.sun_counts.z), 1u) * 2u - 2u].xyz - still);
+    c *= 0.62 + 0.55 * max(dot(round, -to_flame), 0.0);
+    return c + small * pow(max(dot(reflect(-to_eye, round), to_flame), 0.0), 48.0) * 0.9;
+}
+
 // The wall, floor or roof of a cave: bare rock on all sides, silt where it
 // is level, ice where it never thaws. `open`: the light outside its mouth.
 fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight, small: vec3f, sky: SeaLight) -> vec3f {
@@ -1849,6 +1873,9 @@ fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f3
     let glow = hue * deep * (0.55 + 0.45 * dot(real, to_eye)) * (0.10 + 0.30 * smoothstep(0.4, 0.7, ground_blotches(given.still, 0.05)));
     let lamps = (sun + light.base * in.sees.x) * (1.0 - dark) + strays * in.sees.x + small + glow + thrown_up(in.rel, real);
     var color = rock * lamps;
+    if (g.damp.x > 0.0 && dark > 0.5) {
+        color = dewy(color, given.still, real, to_eye, distance, small, up);
+    }
     // Wet stone throws a lamp's light back.
     if (on_face < 0.05) {
         let wet = smoothstep(0.45, 0.8, damp) * (1.0 - young) + icy;

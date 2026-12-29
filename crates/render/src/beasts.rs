@@ -46,6 +46,9 @@ pub struct Herd {
     pub bodies: Vec<(usize, Vec<[f32; 3]>, Placed)>,
     /// Which kind, and where all its members are.
     pub many: Vec<(usize, Vec<Placed>)>,
+    /// What has no skin but a colour of its own at every face: its corners, each a
+    /// place, a colour, and how much light it gives; and how it lies.
+    pub dyed: Vec<(std::sync::Arc<Vec<[f32; 7]>>, Placed)>,
     pub seconds: f32,
 }
 
@@ -72,8 +75,32 @@ pub(crate) struct Beasts {
     /// (none for one that is drawn many times), how many of them, and from
     /// which to which of the placed.
     drawn: Vec<(usize, Option<u64>, u32, std::ops::Range<u32>)>,
+    /// The same for what is dyed: at which byte its corners begin, at which byte
+    /// where they lie on the dyes, how many, and which of the placed it is.
+    dyed: Vec<(u64, u64, u32, u32)>,
+    dyes: Option<wgpu::Buffer>,
     corners: Option<wgpu::Buffer>,
     placed: Option<wgpu::Buffer>,
+}
+
+/// Dyes for what has no skin: 32 reds, 32 greens and 16 blues, each on a square of
+/// its own of a picture as large as a skin, by the root of their brightness.
+fn dyes() -> impl Iterator<Item = u8> {
+    const SQUARE: u32 = SIDE / 128;
+    (0..SIDE * SIDE).flat_map(|n| {
+        let (x, y) = (n % SIDE / SQUARE, n / SIDE / SQUARE);
+        let which = y * 128 + x;
+        let (r, g, b) = (which >> 9, which >> 4 & 31, which & 15);
+        [r * 255 / 31, g * 255 / 31, b * 255 / 15, 255].map(|v| v as u8)
+    })
+}
+
+/// Where a colour lies among the dyes. (`fs_beast` takes the square of what it
+/// reads, and 0.85 of that.)
+fn dye(c: [f32; 3]) -> [u16; 2] {
+    let step = |v: f32, most: f32| ((v / 0.85).clamp(0.0, 1.0).sqrt() * most).round() as u32;
+    let which = step(c[0], 31.0) << 9 | step(c[1], 31.0) << 4 | step(c[2], 15.0);
+    [which % 128, which / 128].map(|k| ((k * 2 + 1) * 65_535 / 256) as u16)
 }
 
 /// Puts that into a buffer, a larger one if it does not fit.
@@ -113,7 +140,8 @@ impl Beasts {
                 size: wgpu::Extent3d {
                     width: SIDE,
                     height: SIDE,
-                    depth_or_array_layers: kinds.len() as u32,
+                    // (And the dyes, last.)
+                    depth_or_array_layers: kinds.len() as u32 + 1,
                 },
                 mip_level_count: 1,
                 sample_count: 1,
@@ -126,6 +154,7 @@ impl Beasts {
             &kinds
                 .iter()
                 .flat_map(|k| k.skin.iter().copied())
+                .chain(dyes())
                 .collect::<Vec<u8>>(),
         );
         let buffer = |label, contents: &[u8]| {
@@ -163,6 +192,8 @@ impl Beasts {
             bind: None,
             herd: Herd::default(),
             drawn: Vec::new(),
+            dyed: Vec::new(),
+            dyes: None,
             corners: None,
             placed: None,
         }
@@ -246,6 +277,7 @@ impl Beasts {
 
     pub fn prepare(&mut self, gpu: &Gpu, view: &View) {
         self.drawn.clear();
+        self.dyed.clear();
         let from = WorldPos(self.herd.from).relative_to(view.pos).0;
         let seconds = self.herd.seconds;
         let one = |kind: usize, p: &Placed| One {
@@ -273,6 +305,25 @@ impl Beasts {
             self.drawn
                 .push((*kind, None, self.kinds[*kind].2, first..last));
         }
+        let mut dyes: Vec<u8> = Vec::new();
+        for (corners, p) in &self.herd.dyed {
+            let which = placed.len() as u32;
+            placed.push(one(self.kinds.len(), p));
+            self.dyed.push((
+                told.len() as u64,
+                dyes.len() as u64,
+                corners.len() as u32,
+                which,
+            ));
+            for c in corners.iter() {
+                told.extend_from_slice(bytemuck::cast_slice(&c[..3]));
+                dyes.extend_from_slice(bytemuck::cast_slice(&dye([c[3], c[4], c[5]])));
+                dyes.extend_from_slice(bytemuck::cast_slice(&[c[6], 0.0, 0.0]));
+            }
+        }
+        if !dyes.is_empty() {
+            fill(gpu, &mut self.dyes, "dyes", &dyes);
+        }
         if !told.is_empty() {
             fill(gpu, &mut self.corners, "beasts", &told);
         }
@@ -290,12 +341,16 @@ impl Beasts {
     pub fn count(&self) -> u32 {
         (self.drawn.iter())
             .map(|(_, _, corners, which)| corners * which.len() as u32)
+            .chain(self.dyed.iter().map(|d| d.2))
             .sum()
     }
 
+    fn nobody(&self) -> bool {
+        self.drawn.is_empty() && self.dyed.is_empty()
+    }
+
     pub fn draw(&self, pass: &mut wgpu::RenderPass) {
-        let (Some(pipe), Some(bind), false) = (&self.pipe, &self.bind, self.drawn.is_empty())
-        else {
+        let (Some(pipe), Some(bind), false) = (&self.pipe, &self.bind, self.nobody()) else {
             return;
         };
         pass.set_pipeline(pipe);
@@ -305,7 +360,7 @@ impl Beasts {
 
     /// And their shadows, on a map of what stands.
     pub fn draw_shade(&self, pass: &mut wgpu::RenderPass) {
-        if let (Some(shade), false) = (&self.shade, self.drawn.is_empty()) {
+        if let (Some(shade), false) = (&self.shade, self.nobody()) {
             pass.set_pipeline(shade);
             self.each(pass, false);
         }
@@ -326,6 +381,17 @@ impl Beasts {
                 pass.set_vertex_buffer(1, on.slice(..));
             }
             pass.draw(0..*count, which.clone());
+        }
+        let (Some(corners), Some(dyes)) = (&self.corners, &self.dyes) else {
+            return;
+        };
+        for (at, on, count, which) in &self.dyed {
+            let long = u64::from(*count);
+            pass.set_vertex_buffer(0, corners.slice(*at..*at + long * 12));
+            if dressed {
+                pass.set_vertex_buffer(1, dyes.slice(*on..*on + long * 16));
+            }
+            pass.draw(0..*count, *which..*which + 1);
         }
     }
 
@@ -374,5 +440,30 @@ impl Beasts {
                 cache: None,
             });
         self.shade = Some(pipe);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever its colour, a thing gets a dye that is close to it.
+    #[test]
+    fn a_dye_is_the_colour_it_was_asked_for() {
+        let all: Vec<u8> = dyes().collect();
+        assert_eq!(all.len(), (SIDE * SIDE * 4) as usize);
+        for c in [
+            [0.3f32, 0.112, 0.022],
+            [0.06, 0.034, 0.018],
+            [0.02, 0.5, 0.8],
+            [0.0; 3],
+        ] {
+            let [x, y] = dye(c).map(|v| (f32::from(v) / 65_535.0 * SIDE as f32) as usize);
+            for k in 0..3 {
+                let v = f32::from(all[4 * (y * SIDE as usize + x) + k]) / 255.0;
+                let off = (v * v * 0.85).sqrt() - c[k].sqrt();
+                assert!(off.abs() < 0.04, "{c:?}: {off} in {k}");
+            }
+        }
     }
 }
