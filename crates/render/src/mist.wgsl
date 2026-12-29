@@ -222,7 +222,9 @@ fn lamp_light(rel: vec3f, n: vec3f, wrap: f32) -> vec3f {
 // The glow that each hangs in the mist around itself.
 fn halos(dir: vec3f, reach: f32) -> vec3f {
     var sum = vec3f(0.0);
-    for (var i = 0u; i < u32(g.sun_counts.z); i++) {
+    // (But for a torch in the hand: held beside the eye, its own would veil all.)
+    let count = u32(g.sun_counts.z) - select(0u, 1u, shades.reach.w > 0.0);
+    for (var i = 0u; i < count; i++) {
         let to = g.lights[i * 2u].xyz;
         let along = dot(to, dir);
         let miss = sqrt(max(dot(to, to) - along * along, 0.0)) + 0.35;
@@ -242,6 +244,19 @@ fn net_of_light(on: vec3f, high: f32) -> f32 {
     let one = lace(on + vec3f(0.19, 0.07, 0.13) * t, fine);
     let two = lace(on * 1.31 - vec3f(0.11, 0.16, 0.08) * t + 19.0, fine);
     return 0.35 + 0.65 * (one * two) / 0.21;
+}
+
+// The same net on the bed of shallow water under the sky, as many times as bright
+// as flat water would leave it; its mean is 1. Close under the face it has not
+// come together yet, and some metres down it has run apart again.
+fn net_on_bed(still: vec3f, up: vec3f, to_eye: vec3f, deep: f32, pixel: f32) -> f32 {
+    let sharp = 1.0 - smoothstep(0.10, 0.32, pixel);
+    if (deep > 9.0 || deep < 0.05 || sharp <= 0.0) { return 1.0; }
+    // Where the line of sight, bent at the face, meets the bed.
+    let flat = to_eye - up * dot(to_eye, up);
+    let on = still - flat * (deep * 0.75 / sqrt(max(1.0 - 0.56 * dot(flat, flat), 0.1)));
+    let much = (1.0 - exp(-1.4 * deep * deep)) * exp(-deep / 4.0) * sharp;
+    return mix(1.0, net_of_light(on, 0.0), much);
 }
 
 // The light that lamps throw at a place on the rock by way of the lake: each is
@@ -338,7 +353,8 @@ fn cave_air(dir: vec3f, far: f32, turn: f32, much: f32) -> vec4f {
         let next = reach * pow(f32(i) / f32(STEPS), 2.0);
         let step = next - before;
         before = next;
-        var drops = g.damp.z;
+        // (There is always a little dust.)
+        var drops = g.damp.z + 0.008;
         if (g.lake.w > 0.0 && g.damp.y > 0.0) {
             let over = height_of(p) - g.drowned.z;
             let aside = length(p - g.lake.xyz) / g.lake.w;

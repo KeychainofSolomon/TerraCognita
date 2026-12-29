@@ -12,6 +12,7 @@ use tc_coords::WorldPos;
 use wgpu::util::DeviceExt;
 
 /// One kind of body.
+#[derive(Clone)]
 pub struct Kind {
     /// Its skin, `SIDE` dots each way, as red, green, blue and one more.
     pub skin: Vec<u8>,

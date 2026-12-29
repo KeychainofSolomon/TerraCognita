@@ -53,7 +53,7 @@ pub(crate) mod kept;
 mod lakes;
 
 use crate::erosion::{cuts, side_of};
-pub use kept::keep_in;
+pub use kept::{keep_in, numbers as kept_numbers};
 pub use lakes::Lake;
 
 use crate::cube::{Face, PatchId};

@@ -111,7 +111,7 @@ pub(crate) fn put_down(folder: &Path, file: &Path, bytes: &[u8]) -> std::io::Res
 /// Numbers that belong to a world and are dear to work out: read from the
 /// folder, or made now and kept there. `head` is all that they hang on. A file
 /// that is not whole, or begins otherwise, is passed over.
-pub(crate) fn numbers(
+pub fn numbers(
     sort: &str,
     head: Vec<u8>,
     count: usize,

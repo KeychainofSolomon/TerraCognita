@@ -40,7 +40,7 @@ fn main() -> Result<(), String> {
     let flood = std::env::var("TC_FLOOD").ok().and_then(|t| t.parse().ok());
     world.flood_by_hand = Some(flood.unwrap_or(0.0));
     let start = world.viewpoints[0].camera.pos;
-    let (mut life, skins) = Life::new(&world.planet);
+    let (mut life, skins) = Life::whole(&world.planet);
     world.dress(&gpu, skins);
     use InCave::Room;
     for (name, at) in [

@@ -189,21 +189,26 @@ impl Life {
     /// Takes a second or two: the skins are painted.
     pub fn new(planet: &Planet) -> (Self, Vec<Dressed>) {
         let beasts: Vec<Beast> = Kind::WILD.iter().map(|k| k.made(true)).collect();
-        let mut kinds: Vec<Dressed> = Kind::WILD
+        let kinds: Vec<Dressed> = Kind::WILD
             .iter()
             .zip(&beasts)
             .map(|(k, b)| dressed(*k, b))
             .collect();
-        let dens = crate::dens::Dens::default();
-        kinds.extend(dens.dressed());
         let life = Self {
             wild: Wild::new(planet.radius, planet.seed, planet.pull()),
             planet: planet.clone(),
-            dens,
+            dens: Default::default(),
             beasts,
             stands: Vec::new(),
             thought: f64::MIN,
         };
+        (life, kinds)
+    }
+
+    /// With those of the dark too, and all their skins at once.
+    pub fn whole(planet: &Planet) -> (Self, Vec<Dressed>) {
+        let (mut life, mut kinds) = Self::new(planet);
+        kinds.extend(life.dens.dress());
         (life, kinds)
     }
 
@@ -378,6 +383,8 @@ pub fn name(kind: Kind) -> &'static str {
 
 enum Said {
     Skins(Vec<Dressed>),
+    /// Those of the dark, which go behind the others.
+    More(Vec<Dressed>),
     Picture(Box<Told>),
 }
 
@@ -388,6 +395,8 @@ pub struct Wildlife {
     /// A picture has been asked for and not come yet.
     owed: bool,
     dressed: bool,
+    /// Those of the land, until the others have come.
+    skins: Vec<Dressed>,
     pub last: Told,
 }
 
@@ -401,7 +410,15 @@ impl Wildlife {
             if say.send(Said::Skins(kinds)).is_err() {
                 return;
             }
+            let mut more = Some(life.dens.dress_later());
             while let Ok(asked) = asked.recv() {
+                if let Some(Ok(skins)) = more.as_ref().map(|m| m.try_recv()) {
+                    more = None;
+                    if say.send(Said::More(skins)).is_err() {
+                        return;
+                    }
+                    life.dens.put_on();
+                }
                 let told = Box::new(life.tells(&asked));
                 if say.send(Said::Picture(told)).is_err() {
                     return;
@@ -417,19 +434,27 @@ impl Wildlife {
             hear,
             owed: false,
             dressed: false,
+            skins: Vec::new(),
             last: Told::default(),
         }
     }
 
-    /// Takes what is ready and asks for the next. The skins come first, and
-    /// once; whether there is a new picture is told.
+    /// Takes what is ready and asks for the next. The skins come first: those of
+    /// the land, and all once those of the dark are painted; whether there is a
+    /// new picture is told.
     pub fn turn(&mut self, asked: Asked) -> (Option<Vec<Dressed>>, bool) {
         let (mut skins, mut new) = (None, false);
         while let Ok(said) = self.hear.try_recv() {
             match said {
                 Said::Skins(kinds) => {
-                    skins = Some(kinds);
+                    self.skins = kinds;
+                    skins = Some(self.skins.clone());
                     self.dressed = true;
+                }
+                Said::More(kinds) => {
+                    let mut all = std::mem::take(&mut self.skins);
+                    all.extend(kinds);
+                    skins = Some(all);
                 }
                 Said::Picture(told) => {
                     self.last = *told;
@@ -456,7 +481,7 @@ mod tests {
         let config = crate::config::Config::default();
         let planet = config.world();
         let (mut life, kinds) = Life::new(&planet);
-        assert_eq!(kinds.len(), Kind::WILD.len() + crate::dens::KINDS);
+        assert_eq!(kinds.len(), Kind::WILD.len());
         // The first gentle land that suits somebody.
         let mut good = (0..4000).map(|n| {
             let y = 0.9 - 1.8 * f64::from(n) / 4000.0;

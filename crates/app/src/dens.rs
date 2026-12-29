@@ -231,8 +231,10 @@ fn false_wall(hall: &Hall, real: &impl Fn(Vec3) -> f32, p: Vec3) -> bool {
 
 /// All of the dark that is awake, and the bodies they are drawn with.
 pub struct Dens {
-    made: Vec<Delver>,
+    made: Arc<Vec<Delver>>,
     awake: Option<Awake>,
+    /// Whether their skins are laid out.
+    dressed: bool,
 }
 
 /// How many kinds there are to dress: those of the dark, and the Wickling.
@@ -241,27 +243,37 @@ pub const KINDS: usize = Kin::ALL.len() + 1;
 impl Default for Dens {
     fn default() -> Self {
         Self {
-            made: Kin::ALL.map(|k| Delver::made(k.genes())).to_vec(),
+            made: Arc::new(Kin::ALL.map(|k| Delver::made(k.genes())).to_vec()),
             awake: None,
+            dressed: false,
         }
     }
 }
 
 impl Dens {
-    /// Their skins. Takes a while: it is shared among all threads there are.
-    pub fn dressed(&self) -> Vec<Dressed> {
-        let many = std::thread::available_parallelism().map_or(2, |n| n.get());
-        let mut all: Vec<Dressed> = Vec::with_capacity(KINDS);
-        for some in self.made.chunks(many) {
-            all.extend(std::thread::scope(|scope| {
-                let each: Vec<_> = some.iter().map(|d| scope.spawn(move || dress(d))).collect();
-                each.into_iter()
-                    .map(|t| t.join().expect("a skin is painted"))
-                    .collect::<Vec<_>>()
-            }));
-        }
-        all.push(gnat());
-        all
+    /// Their skins, which take seconds to paint: they are kept on disk, and until
+    /// they are there nobody of the dark is shown. By this thread alone.
+    pub fn dress(&mut self) -> Vec<Dressed> {
+        self.dressed = true;
+        skins(&self.made)
+    }
+
+    /// The same on a thread of its own, one after another, so that the game has
+    /// all the others. Say `put_on` when they have come.
+    pub fn dress_later(&self) -> std::sync::mpsc::Receiver<Vec<Dressed>> {
+        let (tell, hear) = std::sync::mpsc::channel();
+        let made = self.made.clone();
+        std::thread::Builder::new()
+            .name("skins".into())
+            .spawn(move || {
+                let _ = tell.send(skins(&made));
+            })
+            .expect("a thread for the skins");
+        hear
+    }
+
+    pub fn put_on(&mut self) {
+        self.dressed = true;
     }
 
     /// Who is awake there, up to now.
@@ -323,7 +335,9 @@ impl Dens {
     /// Gives what light they make.
     pub fn show(&self, herd: &mut Herd, first: usize, eye: DVec3, ahead: DVec3) -> Vec<SmallLamp> {
         let mut lamps = Vec::new();
-        let Some(a) = &self.awake else { return lamps };
+        let Some(a) = self.awake.as_ref().filter(|_| self.dressed) else {
+            return lamps;
+        };
         let (seen, ahead) = (a.within(eye), (a.turn.inverse() * ahead).as_vec3());
         let whole = Placed {
             at: (a.from - eye).as_vec3(),
@@ -522,10 +536,46 @@ fn lies_there(m: &Mark, out: &mut Vec<[f32; 7]>) {
     }
 }
 
+fn skins(made: &[Delver]) -> Vec<Dressed> {
+    (made.iter().zip(Kin::ALL))
+        .map(|(d, kin)| dress(d, &format!("skin-{kin:?}").to_lowercase()))
+        .chain(std::iter::once_with(gnat))
+        .collect()
+}
+
+/// Raise it when skins are painted otherwise and their genes do not tell.
+const PAINTED: u32 = 1;
+
 /// One of those of the dark, with its painted skin and its lights.
-fn dress(d: &Delver) -> Dressed {
-    let painted = d.painted(tc_render::BEAST_SIDE as usize);
-    let mut it = crate::wildlife::laid_on(&painted);
+fn dress(d: &Delver, name: &str) -> Dressed {
+    const DOTS: usize = (tc_render::BEAST_SIDE * tc_render::BEAST_SIDE) as usize;
+    let corners = d.beast.triangles.len();
+    // All that a skin hangs on.
+    let head = format!("{PAINTED} {corners} {DOTS} {:?}", d.genes).into_bytes();
+    let kept = tc_worldgen::rivers::kept_numbers(name, head, DOTS + 2 * corners, || {
+        let it = crate::wildlife::laid_on(&d.painted(tc_render::BEAST_SIDE as usize));
+        // (Three bytes fit into a number without loss.)
+        let dots = it
+            .skin
+            .chunks_exact(4)
+            .map(|c| (u32::from(c[0]) << 16 | u32::from(c[1]) << 8 | u32::from(c[2])) as f32);
+        let on = it.on.iter().flat_map(|o| o.0.map(f32::from));
+        dots.chain(on).collect()
+    });
+    let (dots, on) = kept.split_at(DOTS);
+    let mut it = Dressed {
+        skin: (dots.iter())
+            .flat_map(|v| {
+                let v = *v as u32;
+                [(v >> 16) as u8, (v >> 8) as u8, v as u8, 255]
+            })
+            .collect(),
+        on: on
+            .chunks_exact(2)
+            .map(|o| ([o[0] as u16, o[1] as u16], [0.0; 3]))
+            .collect(),
+        still: Vec::new(),
+    };
     for (on, c) in it.on.iter_mut().zip(&d.beast.triangles) {
         on.1 = d.glows[*c as usize];
     }
@@ -621,9 +671,15 @@ mod tests {
             .expect("a great cave");
         let mut found = 0;
         let mut dens = Dens::default();
+        let began = std::time::Instant::now();
+        assert_eq!(dens.dress().len(), KINDS);
+        println!("their skins take {:.1} s", began.elapsed().as_secs_f64());
         for h in cave.halls.iter().take(5) {
             let eye = cave.world(h.at + DVec3::Z * 1.7);
             let mut den = Den::next_to(&cave, eye).expect("a room");
+            let began = std::time::Instant::now();
+            dens.live(Some(&den), planet.pull(), 0.0, eye);
+            let woken = began.elapsed().as_secs_f64() * 1000.0;
             assert!(den.room && den.at == h.at);
             for n in 0..300u32 {
                 if n == 240 {
@@ -633,7 +689,7 @@ mod tests {
             }
             let told = dens.told();
             println!(
-                "a room {:.0} m wide, {:?}: {} there; {:?}",
+                "a room {:.0} m wide, {:?}: {} there, woken in {woken:.0} ms; {:?}",
                 2.0 * h.half,
                 den.country(),
                 told.len(),

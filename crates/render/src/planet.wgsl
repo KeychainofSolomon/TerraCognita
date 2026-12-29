@@ -1497,7 +1497,10 @@ fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32,
     let shelf = exp(-depth / 420.0);
     let deep = mix(vec3f(0.004, 0.012, 0.018), vec3f(0.010, 0.050, 0.050), shelf);
     let through = exp(-depth * vec3f(0.55, 0.13, 0.12));
-    var color = lit * (deep * (1.0 - through) + WET_SAND * through);
+    // The ripples gather the sun's light to a net on the bed (`net_on_bed`).
+    let net = net_on_bed(in.still, up, to_eye, depth, pixel);
+    let on_bed = lit + light.sun * (max(dot(up, g.sun.xyz), 0.0) * (net - 1.0));
+    var color = lit * deep * (1.0 - through) + on_bed * WET_SAND * through;
     // Thin crests let light through.
     let thin = clamp(in.crest / (0.12 * wind * wind / world_pull() + 0.3), 0.0, 1.0);
     color += lit * vec3f(0.006, 0.050, 0.045) * thin * thin * (1.0 - max(dot(up, to_eye), 0.0));
