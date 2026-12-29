@@ -1307,6 +1307,26 @@ fn river_ice(warm: f32, up: vec3f, height: f32, fast: f32) -> f32 {
 // program's `falls.rs`).
 const SHEETS_END: f32 = 1500.0;
 
+// How much foam lies on the water at a place below a fall: all white where
+// the fall strikes, in lanes further down, and none after some of its
+// breadths. (By the lines along which the falls near by strike: `sprays`.)
+fn foam_below_falls(rel: vec3f) -> f32 {
+    var most = 0.0;
+    for (var k = 0; k < 4; k++) {
+        if (g.sprays[k * 5 + 2].w <= 0.0) { continue; }
+        var near = 1.0e9;
+        for (var i = 0; i < 3; i++) {
+            let a = g.sprays[k * 5 + i].xyz;
+            let along = g.sprays[k * 5 + i + 1].xyz - a;
+            let t = clamp(dot(rel - a, along) / max(dot(along, along), 1.0e-6), 0.0, 1.0);
+            near = min(near, length(rel - a - along * t));
+        }
+        let wide = g.sprays[k * 5].w;
+        most = max(most, exp(-near / (0.9 * wide)) + 0.45 * exp(-near / (7.0 * wide)));
+    }
+    return min(most, 1.0);
+}
+
 fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, light: SeaLight) -> vec3f {
     var in = given;
     let depth = in.river.x;
@@ -1351,7 +1371,10 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     color += light.moon * sparks(glitter(n, to_eye, g.moon.xyz, 0.006), in.still, pixel) * 2.0;
     // White water, torn along the way it runs, and a thin line at the edge.
     let web = mix(lace(a, pixel), lace(b, pixel), share);
-    let white = smoothstep(5.0, 10.0, fast) * (0.72 + 0.28 * web) + smoothstep(2.0, 4.2, fast) * smoothstep(0.30, 0.75, web + 0.30 * smoothstep(3.0, 5.5, fast));
+    // It breaks where it runs as fast as a wave on it would (Froude's number
+    // near 1): shallow and swift. A deep river runs as fast and stays smooth.
+    let breaks = smoothstep(0.50, 1.05, fast / sqrt(world_pull() * max(depth, 0.05)));
+    let white = (smoothstep(5.0, 10.0, fast) * (0.72 + 0.28 * web) + smoothstep(2.0, 4.2, fast) * smoothstep(0.30, 0.75, web + 0.30 * smoothstep(3.0, 5.5, fast))) * breaks;
     let rim = (1.0 - smoothstep(0.02, 0.10, depth)) * smoothstep(0.5, 1.6, fast) * smoothstep(0.35, 0.7, web) * (1.0 - smoothstep(0.05, 0.4, pixel));
     // Where it falls it is torn into long threads that come down with it.
     let steep = smoothstep(0.10, 0.45, 1.0 - dot(real, up));
@@ -1369,6 +1392,9 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
         let falling = smoothstep(6.0, 11.0, fast);
         let edge = mix(0.30, mix(0.70, 0.36, far), falling);
         torn = (0.55 + 0.45 * floor(ropes * 5.0) / 4.0) * smoothstep(edge - 0.04, edge + 0.04, ropes);
+        // (A film of water down a steep bank is wet rock with a thread or
+        // two, not a white wall.)
+        torn *= mix(smoothstep(0.03, 0.40, depth), 1.0, falling);
         // The rock is the rock of the place, as on every wall near by: wet, so
         // darker and with a gloss, and green with moss where it is not cold.
         let on_face = distance * g.misc.y / sqrt(max(abs(dot(real, to_eye)), 0.05));
@@ -1386,7 +1412,13 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     let strokes = mix(water_strokes(a, runs, fast), water_strokes(b, runs, fast), share);
     // (Not where it falls: there they would lie across the wall.)
     color *= mix(mix(vec3f(0.62, 0.80, 0.90), vec3f(1.42, 1.34, 1.12), strokes), vec3f(1.0), steep);
-    color = mix(color, FOAM * all_round, clamp(max(max(white * (0.06 + 0.32 * strokes), rim * 0.6) * (1.0 - steep), steep * torn), 0.0, 1.0));
+    // Where it draws together and shoots over an edge it is a smooth
+    // shoulder of green glass: light goes through it there.
+    color = mix(color, vec3f(0.07, 0.17, 0.145) * lit, 0.7 * smoothstep(9.0, 20.0, fast) * (1.0 - steep));
+    // Below a fall it boils white, and foam goes on down the river in lanes.
+    let boils = foam_below_falls(-to_eye * distance);
+    let lanes = clamp(boils * 1.5 - (1.0 - (0.45 * web + 0.55 * strokes)) * 0.95, 0.0, 1.0) * (1.0 - steep);
+    color = mix(color, FOAM * all_round, clamp(max(max(max(white * (0.06 + 0.32 * strokes), rim * 0.6) * (1.0 - steep), steep * torn), lanes), 0.0, 1.0));
     // Ice: from the banks and the still places outward, clear and dark while
     // it is thin, then white; with cracks, and snow blown over it in drifts.
     let grown = river_ice(in.climate.x, up, in.height + in.tide, fast);

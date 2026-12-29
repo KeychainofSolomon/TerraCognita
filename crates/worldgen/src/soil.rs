@@ -131,7 +131,7 @@ pub fn tears(u: &Under, deep: f64) -> f64 {
 impl crate::terrain::Planet {
     /// How high the country lies at large in a direction, on the average of
     /// some sixty metres, and on what rock.
-    pub(crate) fn under_soil(&self, to: DVec3) -> (f64, Kind) {
+    pub fn under_soil(&self, to: DVec3) -> (f64, Kind) {
         let high = self.height(to, 60.0).value;
         (high, self.beds(to, 60.0).at(high).kind)
     }

@@ -1085,7 +1085,12 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     (from, 0.35 * fall, off(foot, way, 6.0), 0.45 * fall)
                 } else if of == "great-lip" {
                     // From over the river above it, down over its edge.
-                    (off(foot, way, -70.0), 14.0, off(foot, way, 30.0), 0.0)
+                    (
+                        off(foot, way, -230.0),
+                        16.0,
+                        off(foot, way, -60.0),
+                        0.6 * fall,
+                    )
                 } else if of == "great-over" {
                     // From high before it, down on the whole of it.
                     (off(foot, way, 0.9 * wide), 2.5 * fall, foot, 0.5 * fall)

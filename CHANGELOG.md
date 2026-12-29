@@ -2,6 +2,33 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## The great fall held against Earth (29 December 2026, branch `boulders`, line of the oceans)
+
+**At the owner's word:** "take a couple clips of the waterfall from various
+angles ... do a 3d scan ... pull up images of waterfalls on earth to see what's
+lacking", "does it feel like the landscape around the waterfall supports its
+existence?". What was read and found: `docs/research/great-fall-read.md`; how
+others make water move: `docs/research/water-that-moves.md`.
+
+- **Torn water in pieces:** a kit of seven shapes cut by rule, up to 6,000 a
+  fall, each on its strand by the clock alone (`falls.rs`, `vs_piece`); drops
+  and thin ropes thrown up at the foot. A whole body behind the fall's face.
+- **Light:** a shadow on falling water is pale; torn water is white through;
+  the sheet seen along itself is no mirror.
+- **Spray** of a great fall stands 1.4 times as high as the fall.
+- **Foam** below a fall, and down the river in lanes; a green shoulder where
+  the river shoots over; white water only where it is shallow and swift
+  (Froude), not wherever it is fast.
+- **Pool** under a great fall up to 29 m into the bed (was 14).
+- **Tools:** `--example scan` reads the land at the greatest fall in numbers;
+  sights `great-near`, `great-side`, `great-lip`, `great-over`, `by-fall`.
+- **Whoever joins it:** worlds differ at the same seed (pools).
+- **Checked:** warnings; the tests of falling water and of the renderer; the
+  rivers' tests but one. **Fails:**
+  `every_river_falls_from_its_spring_to_the_sea` (2.07 places in 100 level
+  outside lakes, 2 allowed), since the rivers older than their mountains; cause
+  not found. **Not checked:** all tests in one go; anything on a graphics card.
+
 ## Falling water, steep rock and woods by their soil (28 December 2026, branch `boulders`, line of the oceans)
 
 **At the owner's word:** "run a check on freefalling water ... does it look good

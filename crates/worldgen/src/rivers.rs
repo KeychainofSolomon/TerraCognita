@@ -1363,10 +1363,12 @@ impl Rivers {
                 (times == 1.0).then_some(&on),
             );
             // A fall digs the deeper the higher it is and the more comes down
-            // (its bed is left out of the slope that is told).
+            // (its bed is left out of the slope that is told): a great one
+            // nearly half as deep as it is high. (Under the Horseshoe Fall of
+            // Niagara, 57 m high, lie some 35 m of water.)
             let dug = pool
                 * (1.0 - (far / shown).powi(2)).max(0.0)
-                * (3.0 + 0.6 * curve.2.sqrt()).min(14.0);
+                * (3.0 + 0.6 * curve.2.sqrt()).min(0.45 * HIGH);
             rise.value -= dug;
             let deep = deep + dug;
             let floor = stands + rise;

@@ -71,6 +71,9 @@ fn fs_fall(in: Falling) -> @location(0) vec4f {
     // (Its body, behind, has no holes: there one looks into water.)
     let behind = in.layer > 1.5;
     if (!behind && mix(0.5, holds, max(near, 0.7)) < gone) { discard; }
+    // (And it is there only where much water comes down: a thin veil over
+    // the rock has nothing behind it.)
+    if (behind && in.much + 0.25 * (t.x - 0.5) < 0.42) { discard; }
     daylight = sun_share(in.rel);
     let height = length(in.rel - g.center.xyz) - g.center.w;
     let clear = cloud_light(in.rel - g.center.xyz, up, height);
@@ -92,12 +95,16 @@ fn fs_fall(in: Falling) -> @location(0) vec4f {
     // Six tones of white, from the blue of its folds to the light on its
     // ropes.
     let body = (mix(0.5, t.y, w.y * 2.5) * 0.45 + mix(0.5, t.z, w.z * 4.16) * 0.35 + holds * 0.20 - 0.5) * 1.9 + 0.5;
-    let tone = floor(clamp(body, 0.0, 0.999) * 6.0) / 5.0;
-    let torn = mix(vec3f(0.085, 0.120, 0.140), vec3f(0.50, 0.53, 0.52), tone) * all;
+    // (What is all torn is white through and through: its folds are pale too.)
+    let tone = floor(clamp(body + 0.32 * smoothstep(0.45, 0.95, white), 0.0, 0.999) * 6.0) / 5.0;
+    let torn = mix(vec3f(0.085, 0.120, 0.140), vec3f(0.56, 0.59, 0.58), tone) * all;
     // Whole water is glass: green where light goes through it, and the sky on
     // it where it is seen along.
     let glass = vec3f(0.040, 0.098, 0.082) * (0.55 + 0.9 * t.y) * (lamps.sun * (0.35 + 0.9 * through + 0.5 * turned_to) + lamps.base)
-        + mirrored_sky(up, reflect(-to_eye, m)) * mirrors(m, to_eye, 0.02);
+        // (Seen along itself it is no mirror: it is ribbed and runs, and
+        // throws the sky back in shreds. Else its end, seen from the side,
+        // stands there as a wall the colour of the sky.)
+        + mirrored_sky(up, reflect(-to_eye, m)) * min(mirrors(m, to_eye, 0.02), 0.30) * (0.35 + 0.65 * t.y);
     // Between the two it is streaked.
     let share = smoothstep(0.25, 0.65, white + (t.z - 0.5) * w.z * 2.0 + (t.x - 0.5) * 0.3);
     var color = mix(glass, torn, share);

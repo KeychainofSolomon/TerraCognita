@@ -75,8 +75,15 @@ pub fn corners(sheet: &Sheet) -> Fall {
             // (Nor does it close at once below a stone that has parted it.)
             let most = 4.0 * (b[0].across - a[0].across).abs() + 4.0;
             for r in 1..ROWS {
-                // (The body closes behind a stone: only its face is parted.)
-                if !body && a[r].at.distance(b[r].at) > most {
+                // (The body closes behind a stone: only its face is parted.
+                // But not between strands that went quite different ways.)
+                let reach = if body { 3.0 * most } else { most };
+                if a[r]
+                    .at
+                    .distance(b[r].at)
+                    .max(a[r - 1].at.distance(b[r - 1].at))
+                    > reach
+                {
                     continue;
                 }
                 let (p, q) = (corner(a, r - 1), corner(b, r - 1));
@@ -93,16 +100,21 @@ pub fn corners(sheet: &Sheet) -> Fall {
         return fall;
     };
     let speed = (2.0 * 9.0 * sheet.tall).sqrt();
-    let power = (sheet.over_each.max(0.2).powf(0.33) * speed / 30.0).clamp(0.2, 3.0);
+    let strength = sheet.over_each.max(0.2).powf(0.33) * speed / 30.0;
+    let power = strength.clamp(0.2, 3.0);
+    let great = ((strength - 1.6) / 1.4).clamp(0.0, 1.0);
     let away = |s: &[Spot]| (s[ROWS - 1].at - s[0].at).reject_from(up);
     let out = struck.iter().map(|s| away(s)).sum::<Vec3>();
     fall.spray = Spray {
         line: [0, 1, 2, 3].map(|k| struck[k * last / 3][ROWS - 1].at),
         away: out.normalize_or_zero(),
-        wide: 3.0 + 9.0 * power,
-        tall: (4.0 + 11.0 * power).min(0.6 * sheet.tall + 3.0),
+        // A great river's spray stands higher than its fall: as a cloud
+        // over the land (Niagara's is seen from kilometres off).
+        wide: (3.0 + 9.0 * power) * (1.0 + 0.6 * great),
+        tall: (4.0 + 11.0 * power).min(0.6 * sheet.tall + 3.0) * (1.0 - great)
+            + 1.4 * sheet.tall * great,
         // (Through the middle of it one still sees the curtain.)
-        thick: (0.55 + 0.30 * power) / (3.0 + 9.0 * power),
+        thick: (0.55 + 0.30 * power) / (3.0 + 9.0 * power) * (1.0 + 0.5 * great),
     };
     fall.pieces = pieces(sheet, fall.spray.line[0]);
     fall.pieces.extend(thrown(sheet, &fall.spray, up));
