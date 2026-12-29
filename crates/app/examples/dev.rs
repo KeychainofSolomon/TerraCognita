@@ -1051,7 +1051,8 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             }
             // From the bank close to its foot, and the falls with the most
             // water in the world, from afar and from close by.
-            "foot" | "great" | "great-foot" => {
+            "foot" | "great" | "great-foot" | "great-near" | "great-side" | "great-lip"
+            | "great-over" => {
                 let least = if of == "foot" {
                     vec![60.0]
                 } else {
@@ -1074,6 +1075,20 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 if of == "great" {
                     let from = off(foot, way, 1.2 * wide + 2.0 * fall);
                     (off(from, side, 0.4 * wide), 30.0, foot, 0.4 * fall)
+                } else if of == "great-near" {
+                    // From close before it, up its face.
+                    (off(foot, way, 45.0), 3.0, foot, 0.55 * fall)
+                } else if of == "great-side" {
+                    // From beyond its end, along its face: how thick it is
+                    // and how far it is thrown.
+                    let from = off(off(foot, way, 14.0), side, 0.62 * wide);
+                    (from, 0.35 * fall, off(foot, way, 6.0), 0.45 * fall)
+                } else if of == "great-lip" {
+                    // From over the river above it, down over its edge.
+                    (off(foot, way, -70.0), 14.0, off(foot, way, 30.0), 0.0)
+                } else if of == "great-over" {
+                    // From high before it, down on the whole of it.
+                    (off(foot, way, 0.9 * wide), 2.5 * fall, foot, 0.5 * fall)
                 } else {
                     let from = off(
                         foot,
