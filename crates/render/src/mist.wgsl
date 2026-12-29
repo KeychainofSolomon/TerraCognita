@@ -201,6 +201,11 @@ fn fs_whole(in: SkyOut) -> @location(0) vec4f {
 // ---- Small lamps: things near by that glow. See `Conditions::lights`.
 
 fn lamp_light(rel: vec3f, n: vec3f, wrap: f32) -> vec3f {
+    return lamps_on(rel, n, wrap, true);
+}
+
+// `shaded`: whether anything can stand in the torch's way.
+fn lamps_on(rel: vec3f, n: vec3f, wrap: f32, shaded: bool) -> vec3f {
     var sum = vec3f(0.0);
     let count = u32(g.sun_counts.z);
     for (var i = 0u; i < count; i++) {
@@ -213,7 +218,7 @@ fn lamp_light(rel: vec3f, n: vec3f, wrap: f32) -> vec3f {
         if (falls <= 0.0) { continue; }
         // The last is the torch, if there is one, and throws shadows.
         var share = 1.0;
-        if (i + 1u == count) { share = torch_share(rel, n, sqrt(d2)); }
+        if (shaded && i + 1u == count) { share = torch_share(rel, n, sqrt(d2)); }
         sum += g.lights[i * 2u + 1u].rgb * falls * share * fades * fades / (d2 + 1.5);
     }
     return sum;
@@ -310,7 +315,8 @@ fn room_in_water(rel: vec3f, way: vec3f) -> vec3f {
     let hit = rel + way * t;
     let inward = normalize(g.lake.xyz - hit);
     let rock = vec3f(0.115, 0.098, 0.078) * (0.55 + 0.9 * ground_blotches(hit, 0.25));
-    return rock * lamp_light(hit, inward, 0.35);
+    // (The dome lies behind the real walls: these must not shade it.)
+    return rock * lamps_on(hit, inward, 0.35, false);
 }
 
 // And the lamps themselves, drawn out by the ripples.
@@ -354,7 +360,7 @@ fn cave_air(dir: vec3f, far: f32, turn: f32, much: f32) -> vec4f {
         let step = next - before;
         before = next;
         // (There is always a little dust.)
-        var drops = g.damp.z + 0.008;
+        var drops = g.damp.z + 0.003;
         if (g.lake.w > 0.0 && g.damp.y > 0.0) {
             let over = height_of(p) - g.drowned.z;
             let aside = length(p - g.lake.xyz) / g.lake.w;

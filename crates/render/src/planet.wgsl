@@ -1780,7 +1780,7 @@ fn dewy(rock: vec3f, still: vec3f, real: vec3f, to_eye: vec3f, distance: f32, sm
     // light it is lit by as one spark.
     let round = normalize(real * 0.55 + spot / wide);
     let to_flame = normalize(g.lights[max(u32(g.sun_counts.z), 1u) * 2u - 2u].xyz - still);
-    c *= 0.62 + 0.55 * max(dot(round, -to_flame), 0.0);
+    c *= 0.80 + 0.40 * max(dot(round, -to_flame), 0.0);
     return c + small * pow(max(dot(reflect(-to_eye, round), to_flame), 0.0), 48.0) * 0.9;
 }
 

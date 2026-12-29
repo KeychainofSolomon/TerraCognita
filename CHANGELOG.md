@@ -2,6 +2,36 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.48.0: the caves come alive (29 December 2026)
+
+**Asked by the owner:** "bring everything from the cave lab over", "lighting and
+reflections included". What is in and what is not: `docs/cave-checklist.md`.
+
+- **The torch throws shadows.** One more map of depth, drawn from the flame and so
+  wide that it holds all the eye sees (`shade.rs`). A shadow is crisp where a thing
+  touches the rock and loosens with the way behind it, by the width of the flame.
+  The flame breathes, trembles and ducks, and its shadows with it.
+- **Those of the dark live in the caves of the world** (`dens.rs`), eighteen kinds,
+  each in the countries that are its own. The stage they were made on is now a room
+  or a passage of a real cave, with its rock and its water. They wake when somebody
+  comes within thirty metres. A flood takes those that swim along; the others are
+  gone up before it.
+- **Water in caves.** The room and the flame are mirrored in a lake; ripples throw a
+  net of light on the rock around it; what swims is seen through the water, and the
+  deeper the more it has its colour.
+- **Air in caves,** out of `vapour.rs`: mist where water is warmer than the air, with
+  shadows through it; drops of dew on rock that is colder than the air can bear.
+- **Hives of the Wicklings,** mushrooms on the backs of the great grazers, and what
+  lies and sprouts on the floor.
+- **On the bed of shallow sea** the ripples' net too, by the sun. The first step of
+  `docs/research/light-everywhere.md`.
+- **No longer lit through the mountain:** creatures under the ground took light from
+  the sky.
+- **The start is not made slower.** Their skins take half a minute of one core. They
+  are painted on a thread of their own after the start, once, and kept on disk.
+
+RESULTS
+
 ## 0.47.0: woods and boulders seen from high up (28 December 2026)
 
 **Asked by the owner:** "terrain defining objects should be able to be seen from

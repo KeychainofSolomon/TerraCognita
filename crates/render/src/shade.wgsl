@@ -75,7 +75,9 @@ fn fs_plant_shade(in: PlantShade) {
 // each place and know nothing of roofs; so it throws its shadow here, where
 // what stands is seen from the light.
 @vertex
-fn vs_rock_shade(@location(0) offset: vec3f, @location(5) patch_center: vec3f) -> @builtin(position) vec4f {
+fn vs_rock_shade(@location(0) offset: vec3f, @location(4) parent: vec4f, @location(5) patch_center: vec3f, @location(12) river: vec4f) -> @builtin(position) vec4f {
+    // The water of a cave throws none: what swims in it would be in the dark.
+    if (river.x > 0.0 && parent.y > 1.5) { return vec4f(0.0, 0.0, -1.0, 1.0); }
     return drawing.view * vec4f(patch_center + offset, 1.0);
 }
 
