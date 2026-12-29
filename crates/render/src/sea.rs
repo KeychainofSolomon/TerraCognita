@@ -473,15 +473,22 @@ impl Sea {
                 usage,
             })
         };
+        let make = &make;
+        let both = Drawn::BothSides;
+        let [floor, ceiling, life, open] = std::thread::scope(|scope| {
+            [
+                scope.spawn(move || make(("vs_floor", "fs_floor"), ground_buffers, both)),
+                scope.spawn(move || make(("vs_ground", "fs_ceiling"), ground_buffers, both)),
+                scope.spawn(move || make(("vs_life", "fs_life"), body_buffers, both)),
+                scope.spawn(move || make(("vs_sky", "fs_open_water"), &[], Drawn::Sky)),
+            ]
+            .map(|by| by.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+        });
         Self {
-            floor: make(("vs_floor", "fs_floor"), ground_buffers, Drawn::BothSides),
-            ceiling: make(
-                ("vs_ground", "fs_ceiling"),
-                ground_buffers,
-                Drawn::BothSides,
-            ),
-            life: make(("vs_life", "fs_life"), body_buffers, Drawn::BothSides),
-            open: make(("vs_sky", "fs_open_water"), &[], Drawn::Sky),
+            floor,
+            ceiling,
+            life,
+            open,
             layout,
             view,
             places,

@@ -4,7 +4,7 @@
 //! rocks, and whoever walks on the ice. `planet.wgsl` has the first law too
 //! (`river_ice`), number for number.
 
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 
 /// Metres of ice on fresh water, where the air has been so cold for a season,
 /// over water that runs so fast.
@@ -23,6 +23,56 @@ pub fn on_water(air: f64, fast: f64) -> f64 {
 
 /// Metres of ice that bear someone.
 pub const BEARS: f64 = 0.10;
+/// Metres that ice on the sea is thick (`SEA_ICE` in planet.wgsl).
+pub const SEA_ICE: f64 = 1.6;
+
+/// The chance of each plate of ice to be gone.
+pub const GONE: f32 = 0.07;
+
+/// Metres to the edge of the nearest hole in ice, less than nought in one;
+/// `at` counted from the middle of the planet. `ice_gone` in planet.wgsl,
+/// number for number; why it has this shape is told there.
+pub fn gone(at: DVec3) -> f64 {
+    use crate::dice::random3;
+    let up = at.normalize().as_vec3();
+    let mut out = 1000.0f32;
+    for k in 0..4 {
+        let own = k as f32;
+        let wide = 64.0 / f64::from(1 << k);
+        let moved = at + DVec3::new(0.1875, 0.531_25, 0.8125) * wide * f64::from(own + 1.0);
+        let number = (moved / wide).floor();
+        let inside = (moved / wide - number - 0.5).as_vec3();
+        let cell = (number.as_i64vec3() & glam::I64Vec3::splat(4095)).as_vec3() + own * 19.0;
+        let lot = random3(cell + 7.0);
+        if lot.x > GONE {
+            continue;
+        }
+        let wide = wide as f32;
+        let more = random3(cell + 57.0);
+        let turn = more.x * std::f32::consts::TAU;
+        let across = up
+            .cross(Vec3::new(libm::cosf(turn), libm::sinf(turn), more.y - 0.5) + up * 0.01)
+            .normalize();
+        let to = inside - (Vec3::new(lot.z, lot.y, lot.z) - 0.5) * 0.2;
+        let slim = 1.0 + 5.0 * (more.z - 0.66).max(0.0) * 3.0;
+        let q = (
+            to.dot(across) * slim * wide,
+            to.dot(up.cross(across)) * wide,
+        );
+        let (a, b) = (random3(cell + 101.0), random3(cell + 151.0));
+        let mut away = (inside.abs().max_element() - 0.47) * wide;
+        for (i, far) in [a.x, a.y, a.z, b.x, b.y].into_iter().enumerate() {
+            let turn = (i as f32 + 0.5 * far) * 1.2566 + lot.y * std::f32::consts::TAU;
+            let side = q.0 * libm::cosf(turn) + q.1 * libm::sinf(turn);
+            away = away.max(side - wide * (0.10 + 0.20 * far));
+        }
+        if b.z > 0.5 && wide > 8.0 {
+            away = away.max(-(away + 0.35 + 0.05 * wide * lot.z));
+        }
+        out = out.min(away);
+    }
+    f64::from(out)
+}
 
 /// Ice on the sea at a place, from 0 to 1, over a floor so many metres high
 /// (less than nought). `season` in degrees, as it is off the mean at the
@@ -104,6 +154,26 @@ mod tests {
         // Rapids stay open.
         assert!(on_water(-15.0, 3.0) < BEARS && on_water(-3.0, 1.2) < BEARS);
         assert!(on_water(-1.0, 0.2) > 0.0);
+    }
+
+    #[test]
+    fn plates_are_missing_here_and_there() {
+        // A field of 1.2 km, every 2 m.
+        let up = DVec3::new(0.2, 0.95, 0.1).normalize();
+        let (east, north) = (
+            up.any_orthonormal_vector(),
+            up.cross(up.any_orthonormal_vector()),
+        );
+        let mut open = 0;
+        for i in 0..600 {
+            for j in 0..600 {
+                let at = up * 6.371e6 + (east * f64::from(i) + north * f64::from(j)) * 2.0;
+                open += u32::from(gone(at) < 0.0);
+            }
+        }
+        let share = f64::from(open) / 360_000.0;
+        assert!((0.01..0.09).contains(&share), "{share}");
+        println!("open: {:.1} in 100", share * 100.0);
     }
 
     #[test]

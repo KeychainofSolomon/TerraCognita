@@ -1113,11 +1113,13 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 };
                 (off(foot, way, -95.0), 9.0, off(foot, way, -45.0), 0.0)
             }
-            "shore" | "lake" => {
+            "shore" | "lake" | "on-ice" | "open-shore" | "open-lake" => {
                 let mut lakes: Vec<_> = rivers
                     .lakes()
                     .iter()
                     .filter(|l| (15.0..600.0).contains(&l.area) && mild(l.at) && l.level < 2500.0)
+                    // (`open-`: where it does not freeze.)
+                    .filter(|l| !of.starts_with("open-") || l.at.y.abs() < 0.35 && l.level < 700.0)
                     .collect();
                 lakes.sort_by(|a, b| b.area.total_cmp(&a.area));
                 println!("{} lakes", lakes.len());
@@ -1145,10 +1147,89 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let Some(&(far, way)) = shores.get(shores.len() / 2) else {
                     continue;
                 };
-                if of == "shore" {
+                if of == "on-ice" {
+                    // Out on it, looking back to the shore.
+                    let shore = off(lake.at, way, far);
+                    (off(lake.at, way, far - 150.0), 1.8, shore, 0.0)
+                } else if of.ends_with("shore") {
                     (off(lake.at, way, far + 60.0), 8.0, lake.at, 0.0)
                 } else {
                     (off(lake.at, way, far + 1500.0), 2200.0, lake.at, 0.0)
+                }
+            }
+            // On the ice of the sea near a pole, and under it, looking up.
+            "sea-ice" | "under-ice" | "sea-ice-night" | "under-ice-night" | "under-ice-dusk"
+            | "ice-hole" | "under-hole" => {
+                let found = (0..4000u32).find_map(|k| {
+                    let a = 2.399_963 * f64::from(k);
+                    let y = 0.93 + 0.05 * f64::from(k % 37) / 37.0;
+                    let r = (1.0 - y * y).sqrt();
+                    // (Where one pole has its night, the other has its day.)
+                    let y = if of.ends_with("-night") { -y } else { y };
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos()).normalize();
+                    let deep = planet.height(d, 40.0).value;
+                    ((-60.0..-15.0).contains(&deep) && world.sea_ice(d, deep) > 0.9).then_some(d)
+                });
+                let Some(d) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                let way = d.any_orthonormal_vector();
+                if of.ends_with("-hole") {
+                    // The nearest that is some metres wide.
+                    let hole = (0..40_000u32).find_map(|k| {
+                        let (turn, out) = (f64::from(k) * 2.399_963, f64::from(k).sqrt());
+                        let there = off(d, way, out * turn.cos());
+                        let there = off(there, d.cross(way), out * turn.sin());
+                        (tc_worldgen::frost::gone(there * planet.radius) < -1.6).then_some(there)
+                    });
+                    let hole = hole.expect("a hole");
+                    let (back, high) = if of == "ice-hole" {
+                        (8.0, 1.8)
+                    } else {
+                        (6.0, -9.0)
+                    };
+                    (off(hole, way, -back), high, hole, 0.0)
+                } else if of.starts_with("sea-ice") {
+                    (d, 1.8, off(d, way, 12.0), 0.0)
+                } else {
+                    (d, -7.0, off(d, way, 11.0), 0.0)
+                }
+            }
+            // A warm shore of the sea: along the shallows, or (`sea-out`) out
+            // over deep water.
+            "sea" | "sea-out" => {
+                let height = |d: DVec3| planet.height(d, 40.0).value;
+                let mut left = number;
+                let found = (0..60_000u32).find_map(|k| {
+                    let y = 0.35 - 0.7 * f64::from(k) / 60_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 60_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    if !(1.5..12.0).contains(&height(d)) {
+                        return None;
+                    }
+                    let (x, z) = (d.any_orthonormal_vector(), d);
+                    let way = (0..16).find_map(|t| {
+                        let t = f64::from(t) * std::f64::consts::TAU / 16.0;
+                        let way = x * t.cos() + z.cross(x) * t.sin();
+                        let deep = |far: f64| height(off(d, way, far));
+                        ((-9.0..-1.0).contains(&deep(150.0)) && deep(1500.0) < -15.0).then_some(way)
+                    })?;
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    Some((d, way))
+                });
+                let Some((d, way)) = found else {
+                    println!("no {of}");
+                    continue;
+                };
+                if of == "sea" {
+                    (off(d, way, 20.0), 6.0, off(d, way, 90.0), 0.0)
+                } else {
+                    (off(d, way, 1500.0), 6.0, off(d, way, 1700.0), 0.0)
                 }
             }
             "creek" => {
@@ -1931,11 +2012,17 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         } else {
             0.55
         };
+        // (Near a pole it never stands so high.)
+        let high_sun = if from.y.abs() > 0.9 { 0.30 } else { high_sun };
         for hour in 0..96 {
             let then = clock + f64::from(hour) * 900.0;
             let sun = world.heavens.at(then).sun.dot(from);
             if if of == "fungal" {
                 (sun - high_sun).abs() < 0.05
+            } else if of.ends_with("-night") {
+                sun < -0.15 && world.heavens.at(then).moons[0].center.normalize().dot(from) > 0.1
+            } else if of.ends_with("-dusk") {
+                (0.02..0.08).contains(&sun)
             } else {
                 sun > high_sun
             } {

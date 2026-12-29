@@ -571,7 +571,13 @@ impl Planet {
 
         // Rain: dales, and gullies on their sides.
         let takes = rain_takes(&here);
-        let deep = (land.rough * 36.0 + land.belt * 16.0 + 7.5) * room * (0.35 + 0.65 * takes);
+        let cuts = (land.rough * 36.0 + land.belt * 16.0 + 7.5) * (0.35 + 0.65 * takes);
+        let deep = cuts * room;
+        // The broad lie of the land asks the broad lie how high it is. Were it
+        // to ask the ground, every bump there would tilt it a little, and the
+        // cliffs that are read off its slope would jump by metres from one
+        // step to the next (`Planet::worn_land`).
+        let deep_wide = cuts * land.lie.smoothstep(4.0, 150.0);
         // Hard rock stands steep over what is cut into it, and bare ground
         // has sharp edges; where soil creeps they are round.
         let sharp = 0.55 * (1.0 - here.plants);
@@ -582,7 +588,7 @@ impl Planet {
         let dales = layers(DALES, 2, 0.5);
         let (wide, own) = dales.sums(seed, direction, spacing, broad, shape, shape);
         let whole_dales = whole(&dales);
-        let wide = (wide + MEAN * whole_dales) * deep;
+        let wide = (wide + MEAN * whole_dales) * deep_wide;
         let mut all = (own + MEAN * whole_dales) * deep;
         let mut ridges = whole_dales * deep.value;
 

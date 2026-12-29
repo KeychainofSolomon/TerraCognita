@@ -2,6 +2,252 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `boulders`: joined with 0.48.1, and ice that one looks into (29 December 2026)
+
+**Asked by the owner:** the new state of `main` joined into this branch without harm to
+the water; ice that mirrors, wired into the light there is; "add some depth to ice and
+how it filters light"; and whether a hole in ice is darker than what is round it.
+
+- **The join.** Paint is `main`'s (counted from the planet's middle, squares of 12.5 cm);
+  laid by the true face of each triangle and with the streaks on water, as here.
+- **Ice, one for lakes, rivers and the sea** (`ice_seen`, `ice_from_below`): it mirrors sky,
+  sun and moon by the functions that water uses; cracks are walls that go down through
+  it; gas froze in it in stacks of plates; snow lies on it in drifts. See
+  `docs/research/ice.md`.
+- **From under it** the same cracks shine and the same drifts are dark. By the sun's
+  height, by clouds, at dusk, and by the lamp that a diver carries.
+- **Holes and gaps:** 7 plates of 100 are gone or cut loose, by how ice breaks (`frost::gone`).
+  One falls in, and comes up in them from under the ice.
+- **One can be under the ice of the sea.** It was ground all the way down, and lifted
+  whoever dived there onto it. Now it is a lid from below (`Place::lid`).
+- **Touched in others' files:** `outcrops.rs` asked for the very spot it had been told
+  before it called itself ready, and pictures of caves waited without end: 12 m will do.
+  `frost.rs`: how thick the sea's ice is. `camera.rs`: the lid.
+
+**Not checked:** a real card, what it costs there, motion, the Windows build.
+- **Water in a hole lies still:** a smooth mirror without squares of paint, as in a cave.
+- **The world's number is 18:** the ground has changed since rivers may be older than
+  their mountains, and what is kept on disk of the old one must not be used.
+
+**Still wrong:** `every_river_falls_from_its_spring_to_the_sea` misses its mark by a little
+since rivers may be older than their mountains. `far_wood_is_the_same_wood` fails since
+woods follow their soil: from afar the slope is known only roughly, and 4 to 5 of 100
+clumps stand where there is no tree near by (2 are allowed). No view from inside lakes and rivers.
+
+## 0.48.1: under the water's face, and light off the sea (29 December 2026)
+
+- **From under a cave's lake** its face is seen: the room in a round window, for light
+  bends as it leaves, and past the rim a mirror (`water_from_below`). Lakes had no
+  underside at all.
+- **The sun's light off the sea** on rock that stands over it, with the ripples' net
+  (`sun_off_water`): second step of `docs/research/light-everywhere.md`. It asks the
+  maps of the land whether there is water where the light would come from.
+- **Tried for speed, with nothing to show for it here:** plants laid out before the
+  ground (0.48.0). Drawn by the processor the picture is the same to the last dot and
+  takes 280 s against 272. That tells little of a card, which passes over hidden
+  dots before it colours them; the owner's measure will tell. If it is no faster
+  there either, it goes back.
+- **A picture from 1 km over a wood, taken apart** (by the processor, seconds): all 277;
+  without plants 220; without what covers the ground either 156; without shadows and
+  corners 207. The larger part is thus neither plants nor shadows, but the ground
+  itself. Whether that is its corners or its colour was not settled.
+
+**Seen in pictures:** the window from under a lake; a cliff that stands in the sea, on
+which the light off the water could not be told from the rest. Dark patches that lay
+on lakes are gone: they were shadows of the lake's own face.
+**Not checked:** motion; a real card.
+
+## 0.48.0: the caves come alive (29 December 2026)
+
+**Asked by the owner:** "bring everything from the cave lab over", "lighting and
+reflections included". What is in and what is not: `docs/cave-checklist.md`.
+
+- **The torch throws shadows.** One more map of depth, drawn from the flame and so
+  wide that it holds all the eye sees (`shade.rs`). A shadow is crisp where a thing
+  touches the rock and loosens with the way behind it, by the width of the flame.
+  The flame breathes, trembles and ducks, and its shadows with it.
+- **Those of the dark live in the caves of the world** (`dens.rs`), eighteen kinds,
+  each in the countries that are its own. The stage they were made on is now a room
+  or a passage of a real cave, with its rock and its water. They wake when somebody
+  comes within thirty metres. A flood takes those that swim along; the others are
+  gone up before it.
+- **Water in caves.** The room and the flame are mirrored in a lake; ripples throw a
+  net of light on the rock around it; what swims is seen through the water, and the
+  deeper the more it has its colour.
+- **Air in caves,** out of `vapour.rs`: mist where water is warmer than the air, with
+  shadows through it; drops of dew on rock that is colder than the air can bear.
+- **Hives of the Wicklings,** mushrooms on the backs of the great grazers, and what
+  lies and sprouts on the floor.
+- **On the bed of shallow sea** the ripples' net too, by the sun. The first step of
+  `docs/research/light-everywhere.md`.
+- **No longer lit through the mountain:** creatures under the ground took light from
+  the sky.
+- **The start is not made slower.** Their skins take half a minute of one core. They
+  are painted on a thread of their own after the start, once, and kept on disk.
+- **Plants are laid out before the ground is coloured.** Then what they hide of it is
+  passed over by the card: from the air over a wood nearly all of it, and the
+  ground's program is the longest there is. Meant for speed from high up.
+
+**Measured** on one slow core: a room of twelve to twenty that live there takes 1.6 to
+3.6 ms a picture, on the thread of the beasts, beside the drawing. Waking a room 0.2 s,
+on that thread too. The program for rock is 5% longer, that for the ground hardly.
+**Tested:** in five rooms of a real cave nobody is in the rock and nobody swims over
+the water, with a flood and without (`they_live_in_real_caves`).
+**Seen in pictures** (`--example dens`, `--example shoals`): a lake room, a wood of
+fungi by a lake, a passage of crystals with bats, a tall flood room, the shallow sea.
+**Not checked:** sour, slimy, icy and hot caves; a hive close by; mist over warm water;
+motion; what the torch's map and all this costs on a real card.
+
+## 0.47.0: woods and boulders seen from high up (28 December 2026)
+
+**Asked by the owner:** "terrain defining objects should be able to be seen from
+much higher up than they are now", "minimal compromise on detail". The plan was
+written first: `docs/research/far-forests.md`.
+
+- **Woods stand out to fourteen kilometres,** where trees ended at 430 m. Beyond
+  the last single tree every doubling of the distance keeps a quarter of them,
+  drawn twice as wide and no higher: as much ground lies under wood as before,
+  each stands where a tree really stands, and none ever moves (`flora::far_wood`).
+  Seen aslant they are a little wider still, for a real tree then hides ground by
+  its height too.
+- **They have a body,** four crowns of flat faces, broad or pointed, in the colour
+  of their own kind's leaves. (The plan said crossed pictures. From above those
+  are two lines.)
+- **Beyond that the ground is painted with the same wood.** It was painted brown
+  with green dots, by a guess. How much a wood hides is measured now
+  (`--example canopy`): a wood that takes all of its ground hides two thirds of it
+  seen from straight above, and nearly all of it seen aslant.
+- **Boulders are seen until they are two dots high:** of two metres to 1 km, of four
+  to 2 km, of six and more to 3.9 km (`boulders::seen_for`).
+- **A cause of the black square on the screen was found, and is gone.** A face
+  seen on its edge has no direction; the sum gave "not a number", one dot went
+  black, and the glow spread it to a square. Plants, creatures and the sea now ask
+  one function for it (`facet` in air.wgsl), which has an answer for that too.
+
+**Measured:** a patch of ground takes 46 ms to make, its woods 0.2 to 4.5 of them;
+the rocks of a wide one 14, which the finer ones below it then need not do again.
+Woods hide between 0.92 and 1.00 of what the trees do that they stand for, at every
+step (`far_wood_is_the_same_wood`).
+**Seen in pictures:** a broad-leaved wood from 300 m, 1, 3 and 10 km, a mixed one
+from 1 km, and boulders from 150 m and 1.5 km. 21,000 clumps in 1,676 calls.
+**Not checked:** what it costs on a real card; flying down through all the steps
+in motion; the drawing with Direct3D 12 on a real card.
+
+## 0.46.0: one program for each sort of ground (28 December 2026)
+
+**Why.** The Windows builds of 0.44.0 and 0.45.0 stood still for hours and were
+never published. Six machines each tried the drawing code with one change taken
+out. It was the new counting of paint squares (`square_in`): told in whole
+numbers and with two returns, it was never done translating in the driver that
+Windows draws with where there is no card. It is told in plain fractions now, and
+names the same squares.
+
+- **What the search brought up.** The program that colours the ground was 133,690
+  steps long. It held the moon's ground, the world beneath and all of the caves
+  for every dot of a meadow; the air with its clouds and rain twice; and a
+  volcano's plume four times. There are four programs now, one for each sort of
+  ground, and each thing is in them once:
+
+  | Program | Before | Now |
+  |---|---|---|
+  | Ground under the sky | 133,690 | 60,816 |
+  | Cliffs and caves | 133,690 | 77,358 |
+  | A moon | 133,690 | 4,530 |
+  | The world beneath | 133,690 | 14,202 |
+  | Plants, sky, creatures | 36,114 / 36,930 / 27,497 | 27,315 / 28,131 / 18,698 |
+
+- **Ground may be left out early again.** Cave water throws dots away, and a card
+  that may have to do that cannot skip what lies hidden behind other ground. Open
+  ground no longer holds it.
+- **Tests that draw say what they are at,** and give up after ten minutes at one
+  step (`tests/steps`). The walk through the gate had no such word, and so nobody
+  could see where it stood.
+
+**Checked:** on Windows with Direct3D 12, the walk to the moon and back, and the
+self-test in a real window; that patterns stay put; lint.
+**Not checked:** what it brings on a real card. The view from an airliner ought to
+gain most, being ground and nothing else.
+
+## 0.45.0: a start that does not stand still (28 December 2026)
+
+**Asked by the owner:** "game startup should also be optimised to fuck. i want
+it to boot buttery smooth for being a 45mb game", also on "nvidia specs from 7
+years ago".
+
+- **Measured first** (`--example boot`, and in the log of every start on every
+  computer: "start: ..."). On two slow cores, without a graphics card: the world
+  10.8 s, what lies under the weather 7.2, the shapes of plants 2.6, the card's
+  programs some 21, the arch and its programs 5.7, places to stand 1.2: 49 s, one
+  after another, with a window that stood frozen.
+- **Kept, not made again.** The atlas of the continents (18 MB) and the sands
+  (6 MB) lie beside the rivers from the first start on. Each file begins with all
+  that it hangs on, some of it worked out anew each time, and ends with a sum over
+  the whole: one that is not whole, or not this world's, is passed over.
+- **On all hands.** Lava is laid by as many threads as there are. The card's
+  programs are translated side by side, and beside the making of the world, on
+  which they do not hang.
+- **The window is alive from the first moment** (`opening.rs`): it says what is
+  being done, and can be moved, resized and closed.
+
+**Measured after:** the world 13.3 to 2.3 s, the sands 5.2 to 0.01 s, all of the
+start 49 to 23 s on the same two cores, nearly all of it now the card's programs.
+**Checked:** the world's checksum is the same with what is kept and without; the
+tests of lava, sands, atlas and rivers; lint; the page of the start, looked at in
+a window. **Not checked:** a real graphics card, on Windows above all, where the
+card's programs weigh otherwise; the self-test in a window here, for the software
+driver of this machine fails. The build on GitHub runs it.
+
+## 0.44.0: fields of spikes, the way through the gate, patterns that stay put (28 December 2026)
+
+**Asked by the owner,** with pictures: "completely fucked up geology by this
+cave", "weird cutout in mushrooms", "a black square to appear on my screen at
+times", "the texture of the water and the ground seems to move with you", and of
+the wormhole that it "causes lag and doesn't even transport you".
+
+- **Spikes a metre high in open country.** Cliffs are read off the broad lie of
+  the land, without its bumps. How deep rain may cut was reckoned from the exact
+  height, though, and through that the bumps came back in: the slope of the lie
+  jittered by a hundredth, and a cliff makes twenty of one. Whole fields stood in
+  teeth. The broad lie now asks the broad lie (`erosion.rs`). **This changes the
+  land: generator 17.** Same places before and after, how far one point in ten
+  stands off its neighbours at 60 cm: 0.95, 0.84, 0.67 and 0.43 m; now all under
+  0.18 m, as rough ground is. Tried first and useless: letting the crumples of
+  the beds set the pace of the steps.
+- **A slice out of a mushroom's cap.** Caps that do not go all round ended in two
+  straight cuts. On a stalk of its own such a cap now draws in to it, as a shell.
+- **The black square.** One dot of light that is no number was spread over a
+  block by the glow. Such a dot now stays by itself and dark (`develop.wgsl`).
+  Where it comes from has not been found.
+- **Patterns that slid along with the eye.** Those of ground and water repeat
+  every 1024 m, and some of their squares did not fit into that; strokes on water
+  were stretched from the camera on; and foam ran hundreds of metres up a flat
+  shore. All are now laid out from the ground, and foam goes by how steep the
+  beach is.
+- **The wormhole's lag.** How light bends there was worked out anew at every
+  step, on the thread that draws: 80 to 1200 ms each time on the machine here. All
+  distances are made beforehand on other threads (`gate::Shelf`), and reading one
+  takes 0.009 ms.
+- **The wormhole leads somewhere.** Within 90 m the far side is made ready on a
+  thread and its ground laid. Then the mouth shows that place itself, painted
+  from its own gate, a side at a time (`passage.rs`), in place of the made-up
+  picture. Who steps in stands there in the next frame, on his feet and heading
+  on; the gate there leads back.
+- **For those who build:** `--example mouths` (land round open caves, with and
+  without plants), `rough` and `across` (how rough ground is, and whose doing),
+  `slides`, `passage`, `gate_pace`.
+
+**Checked:** the 68 tests of ground, rock, caves, rivers and gate, a new one
+among them that finds the fields of teeth; the new checksum
+`0xd851_b75d_ed2b_40cd`; the lint check; a walk through the gate to the moon, and
+back by it. With the camera flown on by 24 dots, over land from 150 and 1500 m
+and over sea from 60 and 250 m, the pattern moved by 24 or 25 each time. (The
+old drawing was not put through that same test.) Looked at: a pit in the tundra,
+the gate, the moon beyond it.
+**Not checked:** a real graphics card; the beach and its foam in a picture; the
+mushroom's new cap in a picture; whether the black square is gone for good; the
+owner's own cave, whose place is not known; what painting the far side costs
+there.
+
 ## The great fall held against Earth (29 December 2026, branch `boulders`, line of the oceans)
 
 **At the owner's word:** "take a couple clips of the waterfall from various

@@ -5,11 +5,11 @@
 //! said in `tc_worldgen::gate`. Here it is only put where it stands.
 
 use glam::{DMat3, DQuat, DVec3, Vec3, Vec4};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use tc_render::{Kind, MouthView, Placed};
-use tc_worldgen::gate::Table;
 use tc_worldgen::gate::built::{Built, SIDE, skin};
 use tc_worldgen::gate::stand::{On, Site};
+use tc_worldgen::gate::{Join, Shelf, Table};
 use tc_worldgen::heavens::Heavens;
 use tc_worldgen::moonland::MoonLand;
 use tc_worldgen::{Planet, biome};
@@ -32,8 +32,21 @@ pub struct Doorway {
     /// known: to look for it takes a moment and is done beside the drawing.
     far: Arc<OnceLock<(Site, Vec3)>>,
     asked: bool,
-    /// How the lines of sight bend, for a watcher at this distance.
-    table: Option<(f64, Table)>,
+    filling: bool,
+    /// How the lines of sight bend, for every distance.
+    shelf: Arc<Shelf>,
+}
+
+/// One shelf for all gates of a shape.
+fn shelf(gate: tc_worldgen::gate::Gate) -> Arc<Shelf> {
+    static KNOWN: Mutex<Vec<Arc<Shelf>>> = Mutex::new(Vec::new());
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(s) = known.iter().find(|s| s.gate() == gate) {
+        return s.clone();
+    }
+    let new = Arc::new(Shelf::new(gate));
+    known.push(new.clone());
+    new
 }
 
 /// The moon as a world of its own, for as much as its ground goes.
@@ -75,7 +88,8 @@ impl Doorway {
             leads_to,
             far: Arc::default(),
             asked: false,
-            table: None,
+            filling: false,
+            shelf: shelf(site.gate),
         }
     }
 
@@ -104,6 +118,42 @@ impl Doorway {
 
     fn away(&self, eye: DVec3, radius: f64) -> f64 {
         eye.distance(self.site.up * (radius + self.site.floor))
+    }
+
+    /// The middle of its mouth, from the middle of the body it stands on.
+    pub fn middle(&self, radius: f64) -> DVec3 {
+        self.site.up * (radius + self.site.floor + self.site.middle())
+    }
+
+    /// Metres from the middle of the mouth to its rim.
+    pub fn mouth_radius(&self) -> f64 {
+        self.site.gate.mouth
+    }
+
+    /// Of one who goes into the mouth of this gate: where he comes out of the
+    /// far one, and which way he then heads. `from` is where he is, counted
+    /// from the middle of this mouth; both answers are counted from the
+    /// middle of the far one and told in that place's directions.
+    ///
+    /// What goes in towards the middle comes out from it: the way along the
+    /// line to the middle turns about, what lies across stays, and all of it is
+    /// set down in the far bearings as the picture in the mouth is.
+    pub fn through(&self, far: &Doorway, from: DVec3, heading: DVec3) -> (DVec3, DVec3) {
+        let near = self.bearings();
+        let there = |v: DVec3| {
+            let own = DVec3::new(v.dot(near[0]), v.dot(near[1]), v.dot(near[2]));
+            let own = Join::level(DVec3::Z).sky(own);
+            let [east, up, north] = far.bearings();
+            east * own.x + up * own.y + north * own.z
+        };
+        let out = from.normalize_or_zero();
+        (there(from), there(heading - out * (2.0 * heading.dot(out))))
+    }
+
+    /// East, up and north where it stands.
+    pub fn bearings(&self) -> [DVec3; 3] {
+        let (up, north) = (self.site.up, self.site.through);
+        [north.cross(up), up, north]
     }
 
     /// Where the arch stands, counted from `from`; nothing if it is too far.
@@ -140,32 +190,33 @@ impl Doorway {
             let (far, planet, heavens) = (self.far.clone(), planet.clone(), heavens.clone());
             std::thread::spawn(move || far.set((*moon_of(&planet, &heavens).gate(), DUST)));
         }
+        let gate = self.site.gate;
+        let distance = eye.distance(self.middle(planet.radius)).max(gate.mouth);
+        // Where along the tunnel space is as wide as that.
+        let (mut low, mut high) = (gate.throat * 0.5, distance * 4.0 + 4.0);
+        for _ in 0..50 {
+            let middle = 0.5 * (low + high);
+            if gate.wide(middle) < distance {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        if !std::mem::replace(&mut self.filling, true) {
+            let hands = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let hands = (hands / 2).clamp(1, 4);
+            for k in 0..hands {
+                let shelf = self.shelf.clone();
+                std::thread::spawn(move || {
+                    crate::platform::give_way();
+                    shelf.fill(low, k, hands);
+                });
+            }
+        }
         let (far, ground) = *self.far.get()?;
         let (up, north) = (self.site.up, self.site.through);
-        let at = up * (planet.radius + self.site.floor + self.site.middle());
-        let gate = self.site.gate;
-        let distance = eye.distance(at);
-        // Within the mouth itself there is no way through yet.
-        if distance < gate.mouth * 1.02 {
-            return None;
-        }
-        // The table is made anew when the distance has changed by a part
-        // in two hundred: the eye sees no less.
-        let stale = |t: &(f64, Table)| (t.0 / distance - 1.0).abs() > 0.005;
-        if self.table.as_ref().is_none_or(stale) {
-            // Where along the tunnel space is as wide as that.
-            let (mut low, mut high) = (gate.throat * 0.5, distance * 4.0 + 4.0);
-            for _ in 0..50 {
-                let middle = 0.5 * (low + high);
-                if gate.wide(middle) < distance {
-                    low = middle;
-                } else {
-                    high = middle;
-                }
-            }
-            self.table = Some((distance, Table::along(gate, low)));
-        }
-        let (_, table) = self.table.as_ref()?;
+        let at = self.middle(planet.radius);
+        let table = self.shelf.read(low)?;
         let there = |v: DVec3| {
             let v = v.normalize_or_zero();
             let (up, north) = (far.up, far.through);
@@ -186,7 +237,7 @@ impl Doorway {
         Some(MouthView {
             at,
             rim: table.rim as f32,
-            reach: (REACH / distance).min(1.0).asin() as f32,
+            reach: (REACH / distance).min(1.0).asin().max(table.rim) as f32,
             bearings: [north.cross(up), up, north].map(|v| v.as_vec3()),
             lines: table.data(),
             closes: Table::CLOSES as f32,
@@ -196,5 +247,53 @@ impl Doorway {
             ground,
             hangs: far.middle() as f32,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever walks into a gate comes out of the other on his feet, heading
+    /// away from it, and what was on his left still is.
+    #[test]
+    fn one_comes_out_of_the_far_gate_heading_on() {
+        let site = |up: DVec3| {
+            let up = up.normalize();
+            Site {
+                up,
+                through: (DVec3::Y - up * up.y).normalize(),
+                floor: 100.0,
+                gate: tc_worldgen::gate::Gate::new(1.25, 0.5, 0.5),
+            }
+        };
+        let near = Doorway::new(site(DVec3::new(0.3, 0.2, 0.9)), On::Moon(MOON));
+        let far = Doorway::new(site(DVec3::new(-0.7, -0.5, 0.1)), On::World);
+        let ([east, up, north], [far_east, far_up, far_north]) = (near.bearings(), far.bearings());
+        for (side, on) in [(north, -far_north), (-north, far_north)] {
+            // Out to the side of the gate he came from, and on from there.
+            let heading = -side;
+            let (at, goes) = near.through(&far, side * 1.25, heading);
+            assert!(
+                goes.dot(at.normalize()) > 0.999,
+                "he heads away from the gate"
+            );
+            assert!(at.normalize().dot(on) > 0.999);
+            assert!((at.length() - 1.25).abs() < 1.0e-9);
+            // His up and his right hand.
+            let carried = |v: DVec3| near.through(&far, side * 1.25, v).1;
+            assert!(carried(up).dot(far_up) > 0.999);
+            let right = heading.cross(up);
+            assert!(
+                carried(right).dot(goes.cross(far_up)) > 0.999,
+                "not mirrored"
+            );
+        }
+        assert!(east.dot(up).abs() < 1.0e-9 && far_east.dot(far_up).abs() < 1.0e-9);
+        // And back again to where he was.
+        let from = (north * 0.9 + east * 0.3).normalize() * 1.25;
+        let (at, goes) = near.through(&far, from, -north);
+        let (back, _) = far.through(&near, at, -goes);
+        assert!(back.distance(from) < 1.0e-9);
     }
 }

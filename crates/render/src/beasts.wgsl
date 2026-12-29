@@ -25,7 +25,25 @@ fn vs_beast(@location(0) corner: vec3f, @location(1) on_skin: vec2f, @location(2
     out.light = light;
     out.more = more;
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
+    let sunk = in_water(out.rel);
+    if (sunk.x > 0.0) {
+        // The water of a cave is drawn as if one could not see through it, with
+        // the bed painted on. What swims in it is therefore drawn on its face,
+        // the deeper the further behind, and takes the water's colour below.
+        let on = out.rel * sunk.y * (0.985 + 0.010 * sunk.x / (sunk.x + 3.0));
+        let there = g.view_proj * vec4f(on, 1.0);
+        out.clip.z = there.z / there.w * out.clip.w;
+    }
     return out;
+}
+
+// Metres under the lake of the cave one is in, seen from over it; and at which
+// share of the way from the eye the water begins.
+fn in_water(rel: vec3f) -> vec2f {
+    if (g.drowned.w <= 0.0) { return vec2f(0.0); }
+    let high = height_of(rel);
+    if (high > g.drowned.z || g.misc.x < g.drowned.z + 0.05) { return vec2f(0.0); }
+    return vec2f(g.drowned.z - high, (g.misc.x - g.drowned.z) / (g.misc.x - high));
 }
 
 @fragment
@@ -38,7 +56,7 @@ fn fs_beast(in: Beast) -> @location(0) vec4f {
     let height = length(in.rel - g.center.xyz) - g.center.w;
     let clear = cloud_light(in.rel - g.center.xyz, up, height);
     // Flat faces, as all is cut here.
-    var n = normalize(cross(dpdx(in.rel), dpdy(in.rel)));
+    var n = facet(in.rel, to_eye);
     if (dot(n, to_eye) < 0.0) {
         n = -n;
     }
@@ -53,11 +71,13 @@ fn fs_beast(in: Beast) -> @location(0) vec4f {
     let caught = on_plant(c, in.rel, n, up, 0.45, true);
     c = caught.rgb;
     let light = shaded(lamps_at(up, clear), in.rel, height_of(in.rel), n, false, false);
+    // (No light of the sky comes into a cave.)
+    let open = (1.0 - g.drifts[0].w) * (1.0 - g.drifts[0].w);
     let edge = pow(1.0 - max(dot(n, to_eye), 0.0), 3.0) * 0.30;
-    let lamps = light.sun * max((dot(n, sun) + 0.10) / 1.10, 0.0)
+    let lamps = open * (light.sun * max((dot(n, sun) + 0.10) / 1.10, 0.0)
         + light.moon * max((dot(n, g.moon.xyz) + 0.10) / 1.10, 0.0)
         + light.base * (0.80 + 0.8 * max(dot(n, up), 0.0))
-        + (light.sun * max(-dot(to_eye, sun), 0.0) + light.moon * max(-dot(to_eye, g.moon.xyz), 0.0)) * edge
+        + (light.sun * max(-dot(to_eye, sun), 0.0) + light.moon * max(-dot(to_eye, g.moon.xyz), 0.0)) * edge)
         + lamp_light(in.rel, n, 0.35 + 0.5 * in.glows.z);
     var color = c * lamps;
     // Its own light.
@@ -72,6 +92,12 @@ fn fs_beast(in: Beast) -> @location(0) vec4f {
         }
     }
     color += hue * much * 0.9;
+    let sunk = in_water(in.rel);
+    if (sunk.x > 0.0) {
+        // Down with the light and back to the eye: as in `cave_water`.
+        let through = exp(-(sunk.x + distance * (1.0 - sunk.y)) * vec3f(1.1, 0.42, 0.34) * 0.45);
+        color = color * through + lamp_light(in.rel, up, 0.5) * vec3f(0.010, 0.026, 0.034) * (1.0 - through);
+    }
     return vec4f(through_air(color, up, to_eye, distance, height), keep_far(distance));
 }
 

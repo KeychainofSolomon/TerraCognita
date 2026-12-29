@@ -14,7 +14,7 @@
 //! the cave it is in and `life.rs` what it does there. The one that has
 //! no body of its own takes its shapes from `crate::colony`.
 //!
-//! Nothing in the world uses this yet.
+//! In the world they are let into real caves by `dens.rs` of the app.
 
 mod build;
 pub mod diet;

@@ -155,7 +155,13 @@ fn fs_mist(in: SkyOut) -> Mist {
     out.corners = vec4f(corner_at(px, size, far, turn));
     out.air = vec4f(0.0, 0.0, 0.0, 1.0);
     let much = shades.reach.z;
-    if ((much <= 0.0 && g.sprays[2].w <= 0.0) || g.misc.x > 12000.0) { return out; }
+    // In a cave the air is that of the cave.
+    if (much > 0.0 && g.drifts[0].w > 0.98) {
+        out.air = cave_air(normalize(in.dir), far, turn, much);
+        return out;
+    }
+    // (Where a fall's spray stands there is something to draw without mist.)
+    if ((much <= 0.0 && g.sprays[2].w <= 0.0) || g.misc.x > 6000.0) { return out; }
 
     let dir = normalize(in.dir);
     daylight = sun_share(vec3f(0.0));
@@ -271,8 +277,9 @@ fn high_sun(c: vec3f) -> vec3f {
 fn fs_whole(in: SkyOut) -> @location(0) vec4f {
     let seen = textureLoad(scene, vec2i(in.clip.xy), 0);
     let uv = in.clip.xy / vec2f(textureDimensions(scene));
-    // (Deep in a cave there is no mist, and no sunbeam in it.)
-    let air = mix(textureSampleLevel(air_drawn, evenly, uv, 0.0), vec4f(0.0, 0.0, 0.0, 1.0), g.drifts[0].w);
+    // (On the way into a cave the mist from outside ends, and there its own begins.)
+    let inside = g.drifts[0].w;
+    let air = mix(textureSampleLevel(air_drawn, evenly, uv, 0.0), vec4f(0.0, 0.0, 0.0, 1.0), select(inside, 1.0 - smoothstep(0.98, 1.0, inside), inside > 0.98));
     let corner = textureSampleLevel(corners_drawn, evenly, uv, 0.0).r;
     return vec4f(high_sun(seen.rgb * corner * air.a + air.rgb), 1.0);
 }
@@ -280,14 +287,25 @@ fn fs_whole(in: SkyOut) -> @location(0) vec4f {
 // ---- Small lamps: things near by that glow. See `Conditions::lights`.
 
 fn lamp_light(rel: vec3f, n: vec3f, wrap: f32) -> vec3f {
+    return lamps_on(rel, n, wrap, true);
+}
+
+// `shaded`: whether anything can stand in the torch's way.
+fn lamps_on(rel: vec3f, n: vec3f, wrap: f32, shaded: bool) -> vec3f {
     var sum = vec3f(0.0);
-    for (var i = 0u; i < u32(g.sun_counts.z); i++) {
+    let count = u32(g.sun_counts.z);
+    for (var i = 0u; i < count; i++) {
         let to = g.lights[i * 2u].xyz - rel;
         let d2 = dot(to, to);
         let reach = g.lights[i * 2u].w;
         if (d2 > reach * reach) { continue; }
         let fades = 1.0 - d2 / (reach * reach);
-        sum += g.lights[i * 2u + 1u].rgb * max((dot(n, to) / sqrt(d2 + 0.01) + wrap) / (1.0 + wrap), 0.0) * fades * fades / (d2 + 1.5);
+        let falls = max((dot(n, to) / sqrt(d2 + 0.01) + wrap) / (1.0 + wrap), 0.0);
+        if (falls <= 0.0) { continue; }
+        // The last is the torch, if there is one, and throws shadows.
+        var share = 1.0;
+        if (shaded && i + 1u == count) { share = torch_share(rel, n, sqrt(d2)); }
+        sum += g.lights[i * 2u + 1u].rgb * falls * share * fades * fades / (d2 + 1.5);
     }
     return sum;
 }
@@ -295,7 +313,9 @@ fn lamp_light(rel: vec3f, n: vec3f, wrap: f32) -> vec3f {
 // The glow that each hangs in the mist around itself.
 fn halos(dir: vec3f, reach: f32) -> vec3f {
     var sum = vec3f(0.0);
-    for (var i = 0u; i < u32(g.sun_counts.z); i++) {
+    // (But for a torch in the hand: held beside the eye, its own would veil all.)
+    let count = u32(g.sun_counts.z) - select(0u, 1u, shades.reach.w > 0.0);
+    for (var i = 0u; i < count; i++) {
         let to = g.lights[i * 2u].xyz;
         let along = dot(to, dir);
         let miss = sqrt(max(dot(to, to) - along * along, 0.0)) + 0.35;
@@ -304,4 +324,194 @@ fn halos(dir: vec3f, reach: f32) -> vec3f {
         sum += g.lights[i * 2u + 1u].rgb * max(seen, 0.0) * 0.011 * exp(-miss / 5.0);
     }
     return sum * shades.reach.z;
+}
+
+// ---- What a lake in a cave does with their light.
+
+// A net of light that wanders: what ripples gather and scatter. Its mean is 1.
+fn net_of_light(on: vec3f, high: f32) -> f32 {
+    let t = g.ticks.x;
+    let fine = 0.03 + 0.012 * high;
+    let one = lace(on + vec3f(0.19, 0.07, 0.13) * t, fine);
+    let two = lace(on * 1.31 - vec3f(0.11, 0.16, 0.08) * t + 19.0, fine);
+    return 0.35 + 0.65 * (one * two) / 0.21;
+}
+
+// The same net on the bed of shallow water under the sky, as many times as bright
+// as flat water would leave it; its mean is 1. Close under the face it has not
+// come together yet, and some metres down it has run apart again.
+fn net_on_bed(still: vec3f, up: vec3f, to_eye: vec3f, deep: f32, pixel: f32) -> f32 {
+    let sharp = 1.0 - smoothstep(0.10, 0.32, pixel);
+    if (deep > 9.0 || deep < 0.05 || sharp <= 0.0) { return 1.0; }
+    // Where the line of sight, bent at the face, meets the bed.
+    let flat = to_eye - up * dot(to_eye, up);
+    let on = still - flat * (deep * 0.75 / sqrt(max(1.0 - 0.56 * dot(flat, flat), 0.1)));
+    let much = (1.0 - exp(-1.4 * deep * deep)) * exp(-deep / 4.0) * sharp;
+    return mix(1.0, net_of_light(on, 0.0), much);
+}
+
+// The light that lamps throw at a place on the rock by way of the lake: each is
+// asked for again where its image stands, as far under the water as it is over it.
+fn thrown_up(rel: vec3f, n: vec3f) -> vec3f {
+    if (g.lake.w <= 0.0) { return vec3f(0.0); }
+    let up = normalize(-g.center.xyz);
+    let high = dot(rel - g.lake.xyz, up);
+    if (high < 0.03) { return vec3f(0.0); }
+    var sum = vec3f(0.0);
+    let count = u32(g.sun_counts.z);
+    for (var i = 0u; i < count; i++) {
+        let lamp = g.lights[i * 2u].xyz;
+        let reach = g.lights[i * 2u].w;
+        let over = dot(lamp - g.lake.xyz, up);
+        if (over <= 0.0) { continue; }
+        let to = lamp - up * (2.0 * over) - rel;
+        let d2 = dot(to, to);
+        if (d2 > reach * reach) { continue; }
+        let far = sqrt(d2);
+        let falls = max(dot(n, to) / far + 0.15, 0.0) / 1.15;
+        let on = rel + to * (high / (high + over));
+        let inside = 1.0 - smoothstep(0.86, 1.0, length(on - g.lake.xyz) / g.lake.w);
+        if (falls * inside <= 0.0) { continue; }
+        // What a still face throws back, more the lower the light comes in. An eye
+        // used to the dark sees a net far better than so little light would let
+        // one think (`cave-light.md`): so three times as much.
+        let back = 0.04 + 0.96 * pow(1.0 - (high + over) / far, 5.0);
+        var net = 1.0;
+        if (i + 1u == count) { net = net_of_light(on, high); }
+        let fades = 1.0 - d2 / (reach * reach);
+        sum += g.lights[i * 2u + 1u].rgb * (falls * inside * min(3.0 * back, 1.0) * net * fades * fades / (d2 + 1.5));
+    }
+    return sum;
+}
+
+// The share of the sun's light that the sea throws up at a rock over it: the net
+// that wanders under arches and along cliffs. Told from the rock: down to where
+// the sun's image would lie, and there must be water (as the maps of the land have
+// it, to some eight metres).
+fn sun_off_water(rel: vec3f, n: vec3f, up: vec3f, high: f32, distance: f32) -> f32 {
+    if (distance > 260.0 || high < 0.15 || high > 22.0 || shades.which.z <= 0.0) { return 0.0; }
+    let s = dot(up, g.sun.xyz);
+    if (s < 0.10) { return 0.0; }
+    let down = normalize(g.sun.xyz - up * s) * sqrt(1.0 - s * s) - up * s;
+    let falls = dot(n, down);
+    if (falls <= 0.0) { return 0.0; }
+    let on = rel + down * (high / s);
+    let land = land_at(on, 0);
+    // (The sea counts as nought on them.)
+    if (land.y <= 0.0 || land.x > 0.3) { return 0.0; }
+    let back = min(3.0 * (0.02 + 0.98 * pow(1.0 - s, 5.0)), 1.0);
+    let sharp = (1.0 - exp(-1.5 * high * high)) * (1.0 - smoothstep(90.0, 260.0, distance));
+    return falls * back * mix(1.0, net_of_light(on, high), sharp) * exp(-high / 10.0);
+}
+
+// The room as the lake mirrors it: its walls are taken for a dome as wide as the
+// lake and lit by the same lamps.
+fn room_in_water(rel: vec3f, way: vec3f) -> vec3f {
+    let up = normalize(-g.center.xyz);
+    let off = rel - g.lake.xyz;
+    let rises = max(dot(way, up), 0.02);
+    // Measured so that the dome is a ball of 1.
+    let wide = 1.0 / (1.12 * g.lake.w);
+    let tall = 1.0 / (0.75 * g.lake.w);
+    let a = (way - up * dot(way, up)) * wide + up * (rises * tall);
+    let b = (off - up * dot(off, up)) * wide;
+    let aa = dot(a, a);
+    let ab = dot(a, b);
+    let t = (-ab + sqrt(max(ab * ab + aa * (1.0 - dot(b, b)), 0.0))) / aa;
+    let hit = rel + way * t;
+    let inward = normalize(g.lake.xyz - hit);
+    let rock = vec3f(0.115, 0.098, 0.078) * (0.55 + 0.9 * ground_blotches(hit, 0.25));
+    // (The dome lies behind the real walls: these must not shade it.)
+    return rock * lamps_on(hit, inward, 0.35, false);
+}
+
+// The face of the water from under it. Whatever is over it lies in a round window
+// as wide as 97 degrees, for light bends as it leaves (by 1.33); past its rim the
+// face is a mirror and shows the dark below. The ripples tear both.
+fn water_from_below(rel: vec3f, n: vec3f, to_eye: vec3f, around: vec3f, deep: f32) -> vec3f {
+    let way = -to_eye;
+    let c = max(dot(way, n), 0.0);
+    let k = 1.0 - 1.777 * (1.0 - c * c);
+    let below = around * vec3f(0.012, 0.030, 0.036) + deep_air(reflect(way, n) * 30.0, deep) * 0.4;
+    if (k <= 0.0) { return below; }
+    let out_of_it = way * 1.333 + n * (sqrt(k) - 1.333 * c);
+    var over = deep_air(out_of_it * 60.0, deep);
+    if (g.lake.w > 0.0) { over += room_in_water(rel, out_of_it) + lamps_in_water(rel, out_of_it) * 0.5; }
+    // Next to the rim more and more stays inside.
+    let stays = 0.02 + 0.98 * pow(1.0 - min(sqrt(k), 1.0), 5.0);
+    return mix(over, below, stays);
+}
+
+// And the lamps themselves, drawn out by the ripples.
+fn lamps_in_water(rel: vec3f, way: vec3f) -> vec3f {
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < u32(g.sun_counts.z); i++) {
+        let to = g.lights[i * 2u].xyz - rel;
+        let d2 = dot(to, to);
+        let hits = max(dot(to, way) / sqrt(d2 + 0.0001), 0.0);
+        sum += g.lights[i * 2u + 1u].rgb * ((pow(hits, 1400.0) * 0.9 + pow(hits, 160.0) * 0.12) / (1.0 + 0.02 * d2));
+    }
+    return sum;
+}
+
+// ---- The air of a cave.
+
+// Whether the torch is seen from a place in the air: one look at its map.
+fn torch_seen(rel: vec3f) -> f32 {
+    let seen = shades.plants[3] * vec4f(rel, 1.0);
+    if (shades.reach.w <= 0.0 || seen.w < 2.0 * TORCH_NEAR) { return 1.0; }
+    let at = seen.xy / seen.w;
+    if (max(abs(at.x), abs(at.y)) > 0.99) { return 1.0; }
+    return textureSampleCompareLevel(plant_maps, plant_test, at * vec2f(0.5, -0.5) + 0.5, 3, seen.z / seen.w);
+}
+
+// The light that drops hang in the air on the way to `far`, and what they let
+// through. A gram of them to a cubic metre takes a fifth of the light on each
+// metre or so. They lie over warm water and stream off it; and whatever stands
+// between them and the torch throws a shadow through them.
+fn cave_air(dir: vec3f, far: f32, turn: f32, much: f32) -> vec4f {
+    let reach = min(far, 42.0);
+    let count = u32(g.sun_counts.z);
+    var through = 1.0;
+    var sum = vec3f(0.0);
+    var before = 0.0;
+    const STEPS = 16;
+    for (var i = 1; i <= STEPS; i++) {
+        let u = (f32(i) - 1.0 + turn) / f32(STEPS);
+        let p = dir * (reach * u * u);
+        let next = reach * pow(f32(i) / f32(STEPS), 2.0);
+        let step = next - before;
+        before = next;
+        // (There is always a little dust.)
+        var drops = g.damp.z + 0.003;
+        if (g.lake.w > 0.0 && g.damp.y > 0.0) {
+            let over = height_of(p) - g.drowned.z;
+            let aside = length(p - g.lake.xyz) / g.lake.w;
+            if (over > 0.0 && aside < 1.3) {
+                let drift = vec3f(0.12, 0.05, 0.09) * g.ticks.x;
+                let bank = ground_blotches(p + drift, 0.25) * 0.65 + ground_blotches(p * 1.0 - drift * 1.7, 1.0) * 0.35;
+                let tall = 0.25 + 2.2 * bank * bank;
+                drops += g.damp.y * smoothstep(0.30, 0.68, bank) * exp(-over / tall) * (1.0 - smoothstep(0.9, 1.3, aside));
+            }
+        }
+        let density = 0.20 * drops * much;
+        if (density <= 1.0e-5) { continue; }
+        let hides = 1.0 - exp(-density * step);
+        var light = vec3f(0.0);
+        for (var k = 0u; k < count; k++) {
+            let to = g.lights[k * 2u].xyz - p;
+            let reaches = g.lights[k * 2u].w;
+            let d2 = dot(to, to);
+            if (d2 > reaches * reaches) { continue; }
+            let fades = 1.0 - d2 / (reaches * reaches);
+            var share = 1.0;
+            if (k + 1u == count) { share = torch_seen(p); }
+            // (Drops throw light on, more than back.)
+            let c = dot(dir, to) / sqrt(d2 + 0.0001);
+            light += g.lights[k * 2u + 1u].rgb * (share * fades * fades / (d2 + 1.5) * (0.06 + onwards(c, 0.45)));
+        }
+        sum += through * hides * light * 2.2;
+        through *= 1.0 - hides;
+    }
+    return vec4f(min(sum + halos(dir, reach), vec3f(30.0)), through);
 }

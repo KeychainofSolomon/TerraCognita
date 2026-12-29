@@ -10,6 +10,20 @@ const SKY_STEPS = 14;
 // Light scattered more than once is bluer. The same as in air.rs.
 const AGAIN = vec3f(0.0127, 0.0239, 0.0446);
 
+/// Which way a flat face looks, from how a place on it changes between
+/// neighbouring dots. A face seen on its edge, or one smaller than a dot, does
+/// not say: dividing by its nought would give "not a number", which the glow then
+/// spreads to a black square on the screen. Then it is `otherwise`.
+fn facet(at: vec3f, otherwise: vec3f) -> vec3f {
+    let n = cross(dpdx(at), dpdy(at));
+    let most = max(max(abs(n.x), abs(n.y)), abs(n.z));
+    // (Turned about, so that what is no number fails too.)
+    if (!(most > 1.0e-30)) {
+        return otherwise;
+    }
+    return normalize(n / most);
+}
+
 struct Veil {
     light: vec3f,   // what the air adds
     through: vec3f, // how much of what lies behind is left

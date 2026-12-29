@@ -3,8 +3,9 @@
 use crate::benchmark::{self, PARTS, Part, Run, WARM_UP_SECONDS};
 use crate::camera::{Camera, Input, Place};
 use crate::config::Config;
+use crate::opening::{Opened, Opening};
 use crate::panel::{self, Controls, PanelData, SkyData, WorldData, WorldKind};
-use crate::planet::{MOON_WATCH, PlanetWorld, streaming_settings};
+use crate::planet::{MOON_WATCH, PlanetWorld};
 use crate::platform;
 use crate::scene::{TestScene, VIEWPOINTS};
 use crate::stats::History;
@@ -49,6 +50,7 @@ pub fn run(
         mode,
         data,
         state: None,
+        opening: None,
         error: None,
         script: 0,
         benchmark: None,
@@ -63,6 +65,8 @@ struct App {
     mode: Mode,
     data: PathBuf,
     state: Option<State>,
+    /// The window before there is a world in it.
+    opening: Option<Opening>,
     error: Option<String>,
     /// Frames drawn by the self-test.
     script: u32,
@@ -117,7 +121,9 @@ impl App {
             80 => {
                 note("reopen");
                 self.state = None;
-                match State::new(event_loop, &self.config, self.backend, &self.mode) {
+                match State::open(event_loop, &self.config, self.backend, &self.mode)
+                    .and_then(|o| State::of(o, &self.config, &self.mode))
+                {
                     Ok(mut s) => {
                         s.shelf = crate::ledger::Shelf::new(&self.data);
                         self.state = Some(s);
@@ -170,18 +176,25 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.state.is_none() {
-            match State::new(event_loop, &self.config, self.backend, &self.mode) {
-                Ok(mut s) => {
-                    s.shelf = crate::ledger::Shelf::new(&self.data);
-                    self.state = Some(s);
-                }
+        if self.state.is_none() && self.opening.is_none() {
+            match State::open(event_loop, &self.config, self.backend, &self.mode) {
+                Ok(o) => self.opening = Some(o),
                 Err(e) => self.stop(event_loop, Some(e)),
             }
         }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // Before there is a world, the window can only be sized and closed.
+        if let Some(o) = self.opening.as_mut().filter(|o| o.window.id() == id) {
+            let _ = o.panel_input.on_window_event(&o.window, &event);
+            match event {
+                WindowEvent::Resized(size) => o.resize(size.width, size.height),
+                WindowEvent::CloseRequested => self.stop(event_loop, None),
+                _ => {}
+            }
+            return;
+        }
         // Late events may still arrive for a window that is already gone.
         let Some(state) = self.state.as_mut().filter(|s| s.window.id() == id) else {
             return;
@@ -293,6 +306,19 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(opening) = self.opening.take_if(|o| o.is_ready()) {
+            match State::of(opening, &self.config, &self.mode) {
+                Ok(mut s) => {
+                    s.shelf = crate::ledger::Shelf::new(&self.data);
+                    self.state = Some(s);
+                }
+                Err(e) => self.stop(event_loop, Some(e)),
+            }
+        }
+        if let Some(opening) = &mut self.opening {
+            opening.draw();
+            return;
+        }
         if let Some(running) = self.benchmark.take_if(|b| b.is_finished()) {
             let result = running
                 .join()
@@ -376,6 +402,7 @@ struct State {
     away: Option<crate::away::Away>,
     /// The way into the world beneath.
     downward: crate::downward::Downward,
+    passage: crate::passage::Passage,
     ears: crate::planet::ears::Ears,
     walker: crate::walker::Walker,
     /// The left and the right button, while the hands are up.
@@ -417,12 +444,13 @@ struct State {
 }
 
 impl State {
-    fn new(
+    /// Opens the window; its world is made meanwhile.
+    fn open(
         event_loop: &ActiveEventLoop,
         config: &Config,
         backend: BackendChoice,
         mode: &Mode,
-    ) -> Result<Self, String> {
+    ) -> Result<Opening, String> {
         let measuring = matches!(mode, Mode::Benchmark(_));
         // (The report tells which part of the ground takes how long.)
         tc_worldgen::stopwatch::run(measuring);
@@ -477,26 +505,32 @@ impl State {
             None,
             Some(gpu.device.limits().max_texture_dimension_2d as usize),
         );
+        let wind = if measuring { 9.0 } else { config.sea.wind };
+        Ok(Opening::new(
+            window,
+            gpu,
+            surface,
+            surface_config,
+            panel_input,
+            config,
+            wind,
+        ))
+    }
+
+    /// The window with its world, once that is made.
+    fn of(opening: Opening, config: &Config, mode: &Mode) -> Result<Self, String> {
+        let measuring = matches!(mode, Mode::Benchmark(_));
+        let vsync = config.graphics.vsync && !measuring;
+        let (mut planet, opened) = opening.done()?;
+        let Opened {
+            window,
+            gpu,
+            surface,
+            surface_config,
+            panel_input,
+            overlay,
+        } = opened;
         let scene = TestScene::new(config.planet.radius, config.scene.blocks);
-        let planet = config.world();
-        let settings = streaming_settings(&planet, &config.terrain);
-        // The first time a world is seen its rivers are laid, which may take
-        // half a minute. Say so where it can be read meanwhile.
-        let title = window.title();
-        window.set_title("TerraCognita: making the world (the first time takes longest)");
-        let began = Instant::now();
-        planet.rivers();
-        tracing::info!("rivers ready in {:.1} s", began.elapsed().as_secs_f64());
-        window.set_title(&title);
-        let mut planet = PlanetWorld::new(
-            &gpu,
-            surface_config.format,
-            planet,
-            settings,
-            config.heavens(),
-            config.sky.size,
-            if measuring { 9.0 } else { config.sea.wind },
-        );
         planet.squares = config.ground.squares;
         planet.clouds = config.weather.clouds;
         planet.rain = config.weather.rain;
@@ -515,7 +549,7 @@ impl State {
             card_memory: platform::card_memory(gpu.info.vendor, gpu.info.device),
             target: SceneTarget::new(&gpu, surface_config.format),
             renderer: Renderer::new(&gpu, surface_config.format),
-            overlay: Overlay::new(&gpu, surface_config.format),
+            overlay,
             camera,
             world,
             lab: crate::lab::Lab::under(pull),
@@ -586,6 +620,7 @@ impl State {
             planet,
             away: None,
             downward: Default::default(),
+            passage: Default::default(),
             ears: Default::default(),
             walker: Default::default(),
             buttons: (false, false),
@@ -980,6 +1015,22 @@ impl State {
                 self.started.elapsed().as_secs_f64(),
             );
         }
+        if self.world == WorldKind::Planet && self.benchmark.is_none() {
+            let gone = self.passage.tend(
+                &self.gpu,
+                self.surface_config.format,
+                &mut encoder,
+                &mut self.planet,
+                &mut self.away,
+                &mut self.camera,
+                &self.terrain,
+                self.started.elapsed().as_secs_f64(),
+            );
+            if let Some(note) = gone {
+                self.controls.note = note.into();
+                self.controls.asked = Default::default();
+            }
+        }
         if self.world == WorldKind::Planet
             && let Some(away) = &mut self.away
         {
@@ -1145,6 +1196,7 @@ impl State {
         if to == self.planet.moon {
             return;
         }
+        self.passage.shut();
         // From moon to moon the way leads over the planet.
         if let Some(away) = self.away.take() {
             let clock = self.planet.clock();
@@ -1154,12 +1206,14 @@ impl State {
             self.controls.note.clear();
         }
         let Some(moon) = to else { return };
-        self.away = Some(crate::away::leave(
+        let format = self.surface_config.format;
+        let going = crate::away::going(&self.planet, moon, &self.terrain);
+        let made = crate::away::Made::new(&self.gpu, format, going, moon);
+        self.away = Some(crate::away::Away::to(
             &self.gpu,
-            self.surface_config.format,
+            format,
             &mut self.planet,
-            moon,
-            &self.terrain,
+            made,
         ));
         self.controls.asked = Default::default();
         // The rim of a crater, on foot.
@@ -1228,6 +1282,7 @@ impl State {
             if panel::seed_from(&self.controls.seed_text) != seed {
                 self.controls.seed_text = seed.to_string();
             }
+            self.passage.shut();
             self.planet.regenerate(seed);
         }
         let there = match self.world {

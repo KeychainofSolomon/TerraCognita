@@ -36,6 +36,7 @@ parts! {
     Plants "plants" 1,
     Stand "where plants stand" 2,
     Loose "loose rocks" 2,
+    Wood "woods seen from far off" 1,
     Life "life in the sea" 1,
 }
 

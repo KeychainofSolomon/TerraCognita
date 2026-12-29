@@ -22,6 +22,9 @@ pub struct Place {
     /// Metres of water over the ground here; 0 on land. Height is then
     /// counted from the water, and below it less than 0.
     pub depth: f64,
+    /// How high one may rise in the water, counted like `height`: to where it
+    /// carries one, or to just under the ice.
+    pub lid: f64,
     /// Whether there is only rock here: one cannot be where one asks about.
     pub wall: bool,
     /// Metres and which way bark pushes one off that one leans into, or that
@@ -33,6 +36,8 @@ pub struct Place {
 pub const WADING: f64 = 1.4;
 /// Metres above the bottom that the eye keeps while swimming.
 const SKIM: f64 = 0.35;
+/// Metres above the water at which one floats.
+pub const FLOATS: f64 = 0.20;
 
 impl Place {
     /// On flat ground.
@@ -42,6 +47,7 @@ impl Place {
             height: ground.local(pos).z,
             floor: EYE_HEIGHT,
             depth: 0.0,
+            lid: FLOATS,
             wall: false,
             push: DVec3::ZERO,
         }
@@ -92,6 +98,18 @@ impl Camera {
             vertical: 0.0,
             grounded: false,
         }
+    }
+
+    /// This camera set down elsewhere, heading and moving as `turn` says.
+    pub fn carried(&self, pos: WorldPos, up: DVec3, turn: impl Fn(DVec3) -> DVec3) -> Self {
+        let mut own = Self {
+            pos,
+            heading: turn(self.heading),
+            velocity: turn(self.velocity),
+            ..self.clone()
+        };
+        own.level(up);
+        own
     }
 
     pub fn forward(&self, up: DVec3) -> DVec3 {
@@ -252,7 +270,7 @@ impl Camera {
             // Feet on the bottom again: walking takes over.
             self.pos = self.pos.offset(now.up * (now.floor - now.height).max(0.0));
         } else {
-            let height = now.height.clamp(SKIM - now.depth, 0.20);
+            let height = now.height.min(now.lid).max(SKIM - now.depth);
             self.pos = self.pos.offset(now.up * (height - now.height));
         }
         self.level(now.up);
@@ -374,6 +392,7 @@ mod tests {
             height: p.0.length() - radius,
             floor: 10.0,
             depth: 0.0,
+            lid: FLOATS,
             wall: false,
             push: DVec3::ZERO,
         };
@@ -410,6 +429,7 @@ mod tests {
             height: p.0.length() - radius - ground(p),
             floor: EYE_HEIGHT,
             depth: 0.0,
+            lid: FLOATS,
             wall: false,
             push: DVec3::ZERO,
         };
@@ -447,9 +467,29 @@ mod tests {
             height: at.z - water,
             floor: EYE_HEIGHT + bottom - water,
             depth: water - bottom,
+            lid: FLOATS,
             wall: false,
             push: DVec3::ZERO,
         }
+    }
+
+    #[test]
+    fn ice_holds_down_whoever_swims_under_it() {
+        let f = LocalFrame::on_sphere(DVec3::new(0.48, 0.6, 0.64), tc_coords::EARTH_RADIUS);
+        let mut c = Camera::new(&f, f.at(0.0, 200.0, -8.0), 0.0, 0.0, 10.0);
+        let place = |p: WorldPos| Place {
+            lid: -1.8,
+            ..shore(&f, p)
+        };
+        let rise = Input {
+            up: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..60 * 20 {
+            c.walk(&rise, 1.0 / 60.0, tc_worldgen::gravity::EARTH, place);
+        }
+        let high = f.local(c.pos).z;
+        assert!((-1.9..-1.7).contains(&high), "{high}");
     }
 
     #[test]

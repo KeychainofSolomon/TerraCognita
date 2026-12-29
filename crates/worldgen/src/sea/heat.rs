@@ -298,6 +298,11 @@ impl Table {
         (COLUMNS as u32, ROWS as u32, bytes.collect())
     }
 
+    /// Such a picture before a planet is known: of the same size, and empty.
+    pub fn no_picture() -> (u32, u32, Vec<u8>) {
+        (COLUMNS as u32, ROWS as u32, vec![0; COLUMNS * ROWS])
+    }
+
     /// Degrees of the sea's surface in a direction, the year's mean.
     pub fn at(&self, up: DVec3) -> f32 {
         let row =

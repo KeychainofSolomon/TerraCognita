@@ -62,6 +62,7 @@ jobs:
           cp docs/how-to-run.txt "TerraCognita/How to run.txt"
           cp docs/lava-benchmark.bat "TerraCognita/Lava benchmark.bat"
           cp docs/areas-benchmark.bat "TerraCognita/Areas benchmark.bat"
+          cp docs/airliner-benchmark.bat "TerraCognita/Airliner benchmark.bat"
       - uses: actions/upload-artifact@v4
         with:
           name: TerraCognita-windows

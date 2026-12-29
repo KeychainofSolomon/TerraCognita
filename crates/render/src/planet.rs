@@ -132,7 +132,8 @@ pub struct PlantInstance {
     pub reach: f32,
     /// 1 if a climber grows up its trunk. 2 if it is a tuft of the far
     /// layer of grass: drawn wide, and only from some way off. 3 if it is
-    /// stone, which no wind bends.
+    /// stone, which no wind bends. From 4 on a clump of far wood: the hundredths
+    /// tell how far out it reaches, in its own heights.
     pub clad: f32,
     /// The colour of a loose rock, as the root of each part; and 255 if it
     /// has one.
@@ -166,6 +167,8 @@ struct Plants {
     runs: Vec<(u16, u32, u32, f32, f32)>,
     /// Whether they are near enough to be drawn in full.
     full: bool,
+    /// How far the furthest of them is seen, as a share of how far trees are.
+    reach: f32,
 }
 
 /// Bytes between the places of two patches in the buffer that plants read
@@ -217,6 +220,9 @@ struct Globals {
     sea: Vec4,
     /// Camera position, repeating every 1024 m: anchors small patterns to the ground.
     anchor: Vec4,
+    /// How many times 1024 m lie between it and the planet's middle.
+    turns: Vec4,
+    skims: Vec4,
     /// x: seconds for what moves on water.
     ticks: Vec4,
     /// The wind along the ground at the camera, in m/s; w: its speed.
@@ -251,39 +257,10 @@ struct Globals {
     moons: [[Vec4; 5]; MAX_MOONS],
     waves: [[Vec4; 3]; MAX_WAVES],
     airs: [Vec4; 4],
-    /// Which way is up in this country, and where the camera is by that:
-    /// see [`Upright`].
-    plumb: Vec4,
-    plumb_at: Vec4,
     /// See [`crate::falls::Falls::sprays`].
     sprays: [Vec4; 5 * crate::falls::SPRAYS],
-}
-
-/// The way in which painted squares lie: level on level ground, upright on
-/// walls. A globe has no such grid of its own, so every country has one, some
-/// hundred kilometres wide, turned as its middle stands. Who goes over from
-/// one into the next sees the paint change once.
-struct Upright {
-    turn: glam::DQuat,
-}
-
-impl Upright {
-    /// Countries to a quarter of the way round the world.
-    const COUNTRIES: f64 = 90.0;
-
-    fn at(pos: DVec3) -> Self {
-        let up = pos.normalize_or(DVec3::Y);
-        let middle = (up * Self::COUNTRIES).round().normalize_or(DVec3::Y);
-        Self {
-            turn: glam::DQuat::from_rotation_arc(middle, DVec3::Y),
-        }
-    }
-
-    /// The camera's position by it, repeating every 1024 m.
-    fn place(&self, pos: DVec3) -> Vec4 {
-        let own = (self.turn * pos).rem_euclid(DVec3::splat(1024.0));
-        own.as_vec3().extend(0.0)
-    }
+    lake: Vec4,
+    damp: Vec4,
 }
 
 const MAX_WAVES: usize = 72;
@@ -414,6 +391,26 @@ pub struct Skip {
     pub smoke: bool,
 }
 
+/// The water in the air of a room of a cave: see `vapour.rs`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Damp {
+    /// How many degrees its rock is colder than what makes its air leave water.
+    pub dew: f32,
+    /// Grams of drops to a cubic metre: right over its water, and everywhere.
+    pub over_water: f32,
+    pub all_round: f32,
+}
+
+/// The lake in a room of a cave.
+#[derive(Clone, Copy, Debug)]
+pub struct Lake {
+    /// The middle of its face, metres to its shore, and how high it stands over
+    /// the sea.
+    pub at: WorldPos,
+    pub half: f32,
+    pub high: f32,
+}
+
 /// Something near by that glows and lights what is around it.
 #[derive(Clone, Copy, Debug)]
 pub struct SmallLamp {
@@ -441,6 +438,8 @@ pub struct Conditions {
     pub shading: crate::Shading,
     /// The nearest things that glow; at most `MAX_LIGHTS` are used.
     pub lights: Vec<SmallLamp>,
+    /// Whether the last of them is a torch in the hand, which throws shadows.
+    pub torch: bool,
     /// How dark it is around the eye: 1 deep in a cave.
     pub dark: f32,
     /// How far the eye is under the spell of the deep, from 0 to 1.
@@ -450,6 +449,10 @@ pub struct Conditions {
     /// In a cave: metres of water over the eye, nought if none; and how high
     /// over the sea its flood stands, far below all if there is none.
     pub drowned: (f32, f32),
+    /// Metres over the sea that the lake stands in the room of a cave one is in.
+    pub lake: Option<Lake>,
+    /// The air of that room.
+    pub damp: Damp,
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -492,6 +495,8 @@ pub struct Conditions {
     pub seconds: f32,
     /// The weather's wind along the ground at the camera, in m/s.
     pub breeze: glam::Vec3,
+    /// Metres that the wind has carried the skin of the water, modulo 1024.
+    pub skims: glam::Vec3,
     /// Metres from the camera within which plants stand as objects. Beyond,
     /// they are the figures painted on the ground.
     pub plants_end: f32,
@@ -877,7 +882,12 @@ fn tables(gpu: &Gpu, ground_table: &str) -> wgpu::Buffer {
 
 /// What draws the ground, the sky and the plants.
 struct Pipelines {
+    /// The ground under the sky; loose pieces and caves; a moon's; and the
+    /// world's beneath. Each program holds only what it needs.
     ground: wgpu::RenderPipeline,
+    rock: wgpu::RenderPipeline,
+    moon: wgpu::RenderPipeline,
+    deep: wgpu::RenderPipeline,
     sky: wgpu::RenderPipeline,
     plants: wgpu::RenderPipeline,
     /// The same plants, drawn first without colour: see [`Drawn::PlantOutlines`].
@@ -1013,23 +1023,19 @@ impl Pipelines {
             }),
         ];
         let falling = |stages, drawn| pipeline(gpu, light, layout, module, stages, &[], drawn);
-        Self {
-            ground: make(("vs_ground", "fs_ground"), &buffers, false),
-            sky: make(("vs_sky", "fs_sky"), &[], true),
-            drops: falling(("vs_drop", "fs_drop"), Drawn::Veil),
-            bolts: falling(("vs_bolt", "fs_bolt"), Drawn::Light),
-            flash: falling(("vs_flash", "fs_flash"), Drawn::Flash),
-            sheets: water(("vs_fall", "fs_fall"), Drawn::BothSides),
-            pieces: pipeline(
+        let planted = |stages, drawn| {
+            pipeline(
                 gpu,
                 light,
-                layout,
+                plant_layout,
                 module,
-                ("vs_piece", "fs_piece"),
-                &torn,
-                Drawn::BothSides,
-            ),
-            figures: pipeline(
+                stages,
+                &plant_buffers,
+                drawn,
+            )
+        };
+        let figures = || {
+            pipeline(
                 gpu,
                 light,
                 figure_layout,
@@ -1041,27 +1047,51 @@ impl Pipelines {
                     attributes: &crate::figures::CORNERS,
                 })],
                 Drawn::BothSides,
-            ),
-            plant_outlines: pipeline(
-                gpu,
-                light,
-                plant_layout,
-                module,
-                ("vs_plant", "fs_plant_outline"),
-                &plant_buffers,
-                Drawn::PlantOutlines,
-            ),
-            plants: pipeline(
-                gpu,
-                light,
-                plant_layout,
-                module,
-                ("vs_plant", "fs_plant"),
-                &plant_buffers,
-                Drawn::PlantColours,
-            ),
-        }
+            )
+        };
+        // Each is a program of its own for the card, and to translate one takes
+        // up to seconds: so they are made side by side.
+        let outlines = ("vs_plant", "fs_plant_outline");
+        std::thread::scope(|scope| {
+            let ground = scope.spawn(|| make(("vs_ground", "fs_ground"), &buffers, false));
+            let rock = scope.spawn(|| make(("vs_ground", "fs_rock"), &buffers, false));
+            let moon = scope.spawn(|| make(("vs_ground", "fs_moon"), &buffers, false));
+            let deep = scope.spawn(|| make(("vs_ground", "fs_deep"), &buffers, false));
+            let sky = scope.spawn(|| make(("vs_sky", "fs_sky"), &[], true));
+            let drops = scope.spawn(|| falling(("vs_drop", "fs_drop"), Drawn::Veil));
+            let bolts = scope.spawn(|| falling(("vs_bolt", "fs_bolt"), Drawn::Light));
+            let flash = scope.spawn(|| falling(("vs_flash", "fs_flash"), Drawn::Flash));
+            let figures = scope.spawn(figures);
+            let sheets = scope.spawn(|| water(("vs_fall", "fs_fall"), Drawn::BothSides));
+            let pieces = scope.spawn(|| {
+                let stages = ("vs_piece", "fs_piece");
+                pipeline(gpu, light, layout, module, stages, &torn, Drawn::BothSides)
+            });
+            let plant_outlines = scope.spawn(|| planted(outlines, Drawn::PlantOutlines));
+            let plants = scope.spawn(|| planted(("vs_plant", "fs_plant"), Drawn::PlantColours));
+            Self {
+                ground: made(ground),
+                rock: made(rock),
+                moon: made(moon),
+                deep: made(deep),
+                sky: made(sky),
+                drops: made(drops),
+                bolts: made(bolts),
+                flash: made(flash),
+                figures: made(figures),
+                sheets: made(sheets),
+                pieces: made(pieces),
+                plant_outlines: made(plant_outlines),
+                plants: made(plants),
+            }
+        })
     }
+}
+
+/// What a helping thread has made. Should it have failed, so does the caller,
+/// with the same words.
+fn made<T>(by: std::thread::ScopedJoinHandle<T>) -> T {
+    by.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
 }
 
 impl PlanetRenderer {
@@ -1129,6 +1159,23 @@ impl PlanetRenderer {
     }
 
     /// The mouth of a gate, if one is near enough to be seen.
+    /// Shows this in the mouth of the gate from now on, or, without it, a
+    /// place made up to be like it.
+    pub fn set_behind(&mut self, behind: Option<&crate::Behind>) {
+        self.mouth.open(behind);
+    }
+
+    /// Keeps the light of the picture drawn last as one side of what lies
+    /// behind another world's gate.
+    pub fn keep_light(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        behind: &crate::Behind,
+        side: u32,
+    ) {
+        self.develop.keep(encoder, behind.light(), side);
+    }
+
     pub fn set_mouth(&mut self, view: Option<crate::MouthView>) {
         self.mouth.view = view;
     }
@@ -1341,16 +1388,6 @@ impl PlanetRenderer {
             plant_places(gpu, &plant_places_layout, &plant_leaves, 64);
         let module = shader_module(gpu, ground, Way::usual_on(gpu.info.backend));
         let (buffers, plant_buffers) = (ground_buffers(), plant_buffers());
-        let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &figure_layout, &module);
-        let sea = crate::sea::Sea::new(
-            gpu,
-            &globals.bind_layout,
-            &shade.layout,
-            &weather.layout,
-            sea,
-            &buffers,
-            &plant_buffers,
-        );
         let fixed = |label, contents: &[u8], usage| {
             gpu.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1395,38 +1432,87 @@ impl PlanetRenderer {
                     cache: None,
                 })
         };
-        let land_heights = map_pipeline(
-            ("vs_land", "fs_land"),
-            &layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]),
-            &buffers,
-            Some(crate::shade::LAND_FORMAT),
-            wgpu::CompareFunction::Greater,
-        );
-        let rock_shadows = map_pipeline(
-            ("vs_rock_shade", "fs_rock_shade"),
-            &layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]),
-            &buffers,
-            None,
-            wgpu::CompareFunction::Less,
-        );
-        let plant_shadows = map_pipeline(
-            ("vs_plant_shade", "fs_plant_shade"),
-            &layout_of(&[
-                Some(&globals.bind_layout),
-                Some(&shade.map_layout),
-                Some(&plant_places_layout),
-            ]),
-            &plant_buffers,
-            None,
-            wgpu::CompareFunction::Less,
-        );
-        let mist = crate::mist::Mist::new(gpu, &module, |own| {
-            layout_of(&[
-                Some(&globals.bind_layout),
-                Some(&weather.layout),
-                Some(own),
-                Some(&shade.layout),
-            ])
+        let on_maps = layout_of(&[Some(&globals.bind_layout), Some(&shade.map_layout)]);
+        let plants_on_maps = layout_of(&[
+            Some(&globals.bind_layout),
+            Some(&shade.map_layout),
+            Some(&plant_places_layout),
+        ]);
+        let less = wgpu::CompareFunction::Less;
+        let rocks = ("vs_rock_shade", "fs_rock_shade");
+        let plants = ("vs_plant_shade", "fs_plant_shade");
+        let (
+            pipelines,
+            sea,
+            mist,
+            land_heights,
+            rock_shadows,
+            plant_shadows,
+            develop,
+            retro,
+            mouth,
+            beasts,
+        ) = std::thread::scope(|scope| {
+            let land_heights = scope.spawn(|| {
+                map_pipeline(
+                    ("vs_land", "fs_land"),
+                    &on_maps,
+                    &buffers,
+                    Some(crate::shade::LAND_FORMAT),
+                    wgpu::CompareFunction::Greater,
+                )
+            });
+            let rock_shadows = scope.spawn(|| map_pipeline(rocks, &on_maps, &buffers, None, less));
+            let plant_shadows =
+                scope.spawn(|| map_pipeline(plants, &plants_on_maps, &plant_buffers, None, less));
+            let mist = scope.spawn(|| {
+                crate::mist::Mist::new(gpu, &module, |own| {
+                    layout_of(&[
+                        Some(&globals.bind_layout),
+                        Some(&weather.layout),
+                        Some(own),
+                        Some(&shade.layout),
+                    ])
+                })
+            });
+            let sea = scope.spawn(|| {
+                crate::sea::Sea::new(
+                    gpu,
+                    &globals.bind_layout,
+                    &shade.layout,
+                    &weather.layout,
+                    sea,
+                    &buffers,
+                    &plant_buffers,
+                )
+            });
+            let develop = scope.spawn(|| crate::develop::Develop::new(gpu, format));
+            let retro = scope.spawn(|| Retro::new(gpu, format));
+            let mouth = scope.spawn(|| {
+                let mut mouth = crate::gate::Mouth::new(gpu);
+                let groups = [&globals.bind_layout, &weather.layout, &shade.layout];
+                mouth.set_pipes(gpu, &module, groups);
+                mouth
+            });
+            let beasts = scope.spawn(|| {
+                let mut beasts = crate::beasts::Beasts::none(gpu);
+                beasts.set_shade(gpu, &on_maps, &module);
+                beasts.set_pipe(gpu, &plant_layout, &module);
+                beasts
+            });
+            let pipelines = Pipelines::new(gpu, &layout, &plant_layout, &figure_layout, &module);
+            (
+                pipelines,
+                made(sea),
+                made(mist),
+                made(land_heights),
+                made(rock_shadows),
+                made(plant_shadows),
+                made(develop),
+                made(retro),
+                made(mouth),
+                made(beasts),
+            )
         });
         Self {
             airs,
@@ -1441,8 +1527,8 @@ impl PlanetRenderer {
             rock_shadows,
             mist,
             sea,
-            beasts: None,
-            mouth: crate::gate::Mouth::new(gpu),
+            beasts: Some(beasts),
+            mouth,
             module,
             plant_corners: fixed(
                 "plant corners",
@@ -1474,8 +1560,8 @@ impl PlanetRenderer {
             spare: Vec::new(),
             offsets: offsets_buffer(gpu, 64),
             drawn: 0,
-            develop: crate::develop::Develop::new(gpu, format),
-            retro: Retro::new(gpu, format),
+            develop,
+            retro,
             weather,
             globals,
         }
@@ -1540,6 +1626,7 @@ impl PlanetRenderer {
                         contents: bytemuck::cast_slice(&all),
                         usage: wgpu::BufferUsages::VERTEX,
                     }),
+                reach: runs.iter().map(|r| r.3).fold(0.0, f32::max),
                 runs,
                 full: plants_in_full,
             }
@@ -1601,6 +1688,57 @@ impl PlanetRenderer {
     /// Forgets what was worked out about the land's shadows, for another world.
     pub fn forget_shade(&mut self) {
         self.shade.forget();
+    }
+
+    /// Draws plants where they are (`colours` false), or their colours where they are
+    /// the nearest thing. Many cards of leaves lie behind one another, and only the
+    /// front one is coloured. Tells how many calls and plants that were.
+    fn draw_plants(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        planted: &[&Patch],
+        view: &View,
+        conditions: &Conditions,
+        colours: bool,
+    ) -> (usize, usize) {
+        let (mut calls, mut drawn) = (0, 0);
+        if planted.is_empty() {
+            return (calls, drawn);
+        }
+        // The last two shapes are those of far wood.
+        let clumps = self.plant_forms.len() - 2;
+        pass.set_pipeline(if colours {
+            &self.pipelines.plants
+        } else {
+            &self.pipelines.plant_outlines
+        });
+        pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
+        pass.set_vertex_buffer(0, self.plant_corners.slice(..));
+        for (k, p) in planted.iter().enumerate() {
+            let Some(plants) = &p.plants else { continue };
+            let place = (k as u64 * PLACE_STEP) as u32;
+            pass.set_bind_group(2, &self.plant_places_bind, &[place]);
+            pass.set_vertex_buffer(1, plants.instances.slice(..));
+            // Metres from the camera to the nearest of the patch.
+            let near = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
+            for (shape, first, count, reach, _) in &plants.runs {
+                // Nothing is drawn beyond the reach of its kind.
+                let ends = f64::from(reach * conditions.plants_end);
+                // Nor far wood before single trees have ended.
+                let clump = usize::from(*shape) >= clumps;
+                if near > ends || clump && near + 2.0 * p.reach < 0.4 * ends {
+                    continue;
+                }
+                let (start, corners, base) =
+                    self.plant_forms[*shape as usize][usize::from(!plants.full)];
+                pass.draw_indexed(start..start + corners, base, *first..first + count);
+                calls += 1;
+                drawn += *count as usize;
+            }
+        }
+        // For whoever draws next.
+        pass.set_bind_group(2, &self.plant_places_bind, &[0]);
+        (calls, drawn)
     }
 
     /// Plants that were drawn in the last frame.
@@ -1743,7 +1881,6 @@ impl PlanetRenderer {
             slot[0] = lamp.at.relative_to(view.pos).0.extend(lamp.reach);
             slot[1] = lamp.color.extend(0.0);
         }
-        let upright = Upright::at(view.pos.0);
         let globals = Globals {
             view_proj: lens.view_proj,
             cam_x: lens.right.extend(0.0),
@@ -1799,6 +1936,14 @@ impl PlanetRenderer {
             air_tint: air_tint.extend(1.0),
             day,
             look: look.packed(),
+            damp: Vec4::new(
+                conditions.damp.dew,
+                conditions.damp.over_water,
+                conditions.damp.all_round,
+                0.0,
+            ),
+            lake: (conditions.lake)
+                .map_or(Vec4::ZERO, |l| l.at.relative_to(view.pos).0.extend(l.half)),
             lights,
             moons,
             sea: Vec4::new(
@@ -1813,6 +1958,8 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
+            turns: (view.pos.0 / 1024.0).floor().as_vec3().extend(0.0),
+            skims: conditions.skims.extend(0.0),
             ticks: Vec4::new(
                 conditions.seconds,
                 conditions.plants_end,
@@ -1846,7 +1993,12 @@ impl PlanetRenderer {
                 conditions.vent.high,
                 conditions.vent.ash,
             ),
-            drowned: Vec4::new(conditions.drowned.0, conditions.drowned.1, 0.0, 0.0),
+            drowned: Vec4::new(
+                conditions.drowned.0,
+                conditions.drowned.1,
+                conditions.lake.map_or(0.0, |l| l.high),
+                f32::from(u8::from(conditions.lake.is_some())),
+            ),
             home: conditions
                 .home
                 .center
@@ -1861,8 +2013,6 @@ impl PlanetRenderer {
             breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
             airs: self.airs.told(view.pos.0),
-            plumb: Vec4::from(upright.turn.as_quat()),
-            plumb_at: upright.place(view.pos.0),
             sprays: self.falls.sprays(view.pos),
         };
         gpu.queue
@@ -1921,6 +2071,8 @@ impl PlanetRenderer {
         if !bytes.is_empty() {
             gpu.queue.write_buffer(&self.offsets, 0, bytes);
         }
+        // The last two shapes are those of far wood.
+        let clumps = self.plant_forms.len() - 2;
         // Where every patch with plants lies from the camera.
         let mut in_sight = 0;
         let planted: Vec<&Patch> = everything
@@ -1930,7 +2082,8 @@ impl PlanetRenderer {
                 let near = !conditions.skip.plants
                     && p.plants.is_some()
                     && p.center.relative_to(view.pos).0.length() as f64 - p.reach
-                        < f64::from(conditions.plants_end);
+                        < p.plants.as_ref().map_or(0.0, |q| f64::from(q.reach))
+                            * f64::from(conditions.plants_end);
                 in_sight += usize::from(near && *i < visible.len());
                 near
             })
@@ -1967,6 +2120,15 @@ impl PlanetRenderer {
                 (2 * d.slot.0 as u64 + 1 + u64::from(open)).wrapping_mul(0x9e37_79b9_7f4a_7c15),
             )
         });
+        let torch = conditions
+            .lights
+            .last()
+            .filter(|_| conditions.torch)
+            .map(|l| crate::shade::Torch {
+                at: l.at.relative_to(view.pos).0,
+                ahead: view.forward.as_vec3(),
+                reach: l.reach,
+            });
         let work = self.shade.prepare(
             gpu,
             view.pos.0,
@@ -1978,6 +2140,7 @@ impl PlanetRenderer {
             !planted.is_empty()
                 || everything.iter().any(|(p, _)| p.loose.is_some())
                 || self.beasts.as_ref().is_some_and(|b| b.count() > 0),
+            torch,
             ground,
         );
         let mut started = false;
@@ -1986,7 +2149,7 @@ impl PlanetRenderer {
                 let mut pass = self.shade.begin_land(encoder, map);
                 pass.set_pipeline(&self.land_heights);
                 pass.set_bind_group(0, &self.globals.bind, &[]);
-                let numbers = crate::shade::Shade::map_offset(crate::shade::PLANT_MAPS + map);
+                let numbers = crate::shade::Shade::map_offset(crate::shade::DEPTH_MAPS + map);
                 pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
                 let (triangles, parts, cells) = &self.coarse;
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
@@ -2011,8 +2174,9 @@ impl PlanetRenderer {
             }
             self.shade.open(encoder, map);
         }
-        if work.plants {
-            for map in 0..crate::shade::PLANT_MAPS {
+        {
+            use crate::shade::TORCH;
+            for map in work.depth {
                 let clock = scene.timer().filter(|_| !started).map(|t| t.begin_writes());
                 started = true;
                 let mut pass = self.shade.begin_plants(encoder, map, clock);
@@ -2032,7 +2196,7 @@ impl PlanetRenderer {
                         pass.draw_indexed(0..corners, 0, i..i + 1);
                     }
                 }
-                if let Some(beasts) = self.beasts.as_ref().filter(|_| map < 2) {
+                if let Some(beasts) = self.beasts.as_ref().filter(|_| map < 2 || map == TORCH) {
                     beasts.draw_shade(&mut pass);
                 }
                 pass.set_pipeline(&self.plant_shadows);
@@ -2048,12 +2212,14 @@ impl PlanetRenderer {
                     pass.set_bind_group(2, &self.plant_places_bind, &[place]);
                     pass.set_vertex_buffer(1, plants.instances.slice(..));
                     // Only the nearest map can show more than the simple form.
-                    let simple = map > 0 || !plants.full;
+                    let simple = !(map == 0 || map == TORCH) || !plants.full;
                     for (shape, first, count, reach, tallest) in &plants.runs {
                         // Herbs are many and throw little: they are left out
                         // where the map could hardly show them.
                         if *tallest < crate::shade::SMALLEST_PLANT[map]
                             || away > f64::from(reach * conditions.plants_end)
+                            // (Far wood stands beyond any shadow.)
+                            || usize::from(*shape) >= clumps
                         {
                             continue;
                         }
@@ -2090,10 +2256,29 @@ impl PlanetRenderer {
                 pass.set_bind_group(2, &self.plant_places_bind, &[0]);
                 pass.set_bind_group(3, &self.shade.bind, &[]);
             }
+            // Plants are drawn twice: first only where they are, before all else, for
+            // what they hide of the ground need then not be coloured: under a wood
+            // that is nearly all of it. Then, after the ground, their colours.
+            if dry {
+                let (calls, _) =
+                    self.draw_plants(&mut pass, &planted[..in_sight], view, conditions, false);
+                self.plant_calls += calls;
+            }
             if dry && !visible.is_empty() {
-                pass.set_pipeline(&self.pipelines.ground);
+                let pipes = &self.pipelines;
+                let one = match () {
+                    () if conditions.body.is_some() => Some(&pipes.moon),
+                    () if conditions.roof > 0.0 => Some(&pipes.deep),
+                    () => None,
+                };
+                pass.set_pipeline(one.unwrap_or(&pipes.ground));
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
+                let mut loose = false;
                 for (i, (p, _)) in (0u32..).zip(&visible) {
+                    if one.is_none() && p.loose.is_some() != loose {
+                        loose = !loose;
+                        pass.set_pipeline(if loose { &pipes.rock } else { &pipes.ground });
+                    }
                     let list = p.list().unwrap_or(&self.indices);
                     pass.set_index_buffer(list.slice(..), wgpu::IndexFormat::Uint16);
                     let corners = p.corners(self.index_count);
@@ -2101,41 +2286,12 @@ impl PlanetRenderer {
                     pass.draw_indexed(0..corners, 0, i..i + 1);
                 }
             }
-            // Plants are drawn twice: first where they are, then their
-            // colours where they are the nearest thing. Many cards of leaves
-            // lie behind one another, and only the front one is coloured.
-            for colours in [false, true] {
-                if planted.is_empty() || !dry {
-                    break;
-                }
-                pass.set_pipeline(if colours {
-                    &self.pipelines.plants
-                } else {
-                    &self.pipelines.plant_outlines
-                });
-                pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
-                pass.set_vertex_buffer(0, self.plant_corners.slice(..));
-                for (k, p) in planted[..in_sight].iter().enumerate() {
-                    let Some(plants) = &p.plants else { continue };
-                    let place = (k as u64 * PLACE_STEP) as u32;
-                    pass.set_bind_group(2, &self.plant_places_bind, &[place]);
-                    pass.set_vertex_buffer(1, plants.instances.slice(..));
-                    // Metres from the camera to the nearest of the patch.
-                    let near = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
-                    for (shape, first, count, reach, _) in &plants.runs {
-                        // Nothing is drawn beyond the reach of its kind.
-                        if near > f64::from(reach * conditions.plants_end) {
-                            continue;
-                        }
-                        let (start, corners, base) =
-                            self.plant_forms[*shape as usize][usize::from(!plants.full)];
-                        pass.draw_indexed(start..start + corners, base, *first..first + count);
-                        self.plant_calls += 1;
-                        if colours {
-                            self.plants_drawn += *count as usize;
-                        }
-                    }
-                }
+            // And now the colours of the plants, where they are the nearest thing.
+            if dry {
+                let (calls, drawn) =
+                    self.draw_plants(&mut pass, &planted[..in_sight], view, conditions, true);
+                self.plant_calls += calls;
+                self.plants_drawn += drawn;
             }
             if dry && self.figures.any() {
                 pass.set_pipeline(&self.pipelines.figures);

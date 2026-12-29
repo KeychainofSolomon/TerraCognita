@@ -106,6 +106,39 @@ fn weights(t: f64) -> ([f64; 4], [f64; 4]) {
 impl Atlas {
     /// Asks the plates about every grid point. All processor cores share the
     /// work; the result does not depend on how many there are.
+    /// The atlas of a world: read from the folder where rivers are kept, or
+    /// made now and kept there. `hangs_on` is all that these plates came of.
+    ///
+    /// Some thirty of its points are worked out all the same and must be those
+    /// of the file, to the last bit: so a world that is made otherwise some day
+    /// is not given an old atlas.
+    pub(crate) fn of(plates: &Plates, hangs_on: &[u64]) -> Self {
+        let mut head: Vec<u8> = b"TCATLAS1".to_vec();
+        for v in [
+            u64::from(crate::GENERATOR_VERSION),
+            SIDE as u64,
+            CHANNELS as u64,
+        ]
+        .iter()
+        .chain(hangs_on)
+        {
+            head.extend(v.to_le_bytes());
+        }
+        let count = 6 * SIDE * SIDE;
+        for k in (0..count).step_by(count / 31) {
+            let at = direction(Face::ALL[k / SIDE / SIDE], k % SIDE, k / SIDE % SIDE);
+            for v in point(plates, at) {
+                head.extend(v.to_le_bytes());
+            }
+        }
+        let numbers = crate::rivers::kept::numbers("atlas", head, count * CHANNELS, || {
+            Self::build(plates).points.into_flattened()
+        });
+        Self {
+            points: numbers.as_chunks::<CHANNELS>().0.to_vec(),
+        }
+    }
+
     pub fn build(plates: &Plates) -> Self {
         let mut points = vec![[0.0f32; CHANNELS]; 6 * SIDE * SIDE];
         let workers = std::thread::available_parallelism().map_or(1, |n| n.get());

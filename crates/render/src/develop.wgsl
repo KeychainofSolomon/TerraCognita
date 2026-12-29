@@ -37,6 +37,13 @@ fn brightness(c: vec3f) -> f32 {
     return dot(c, vec3f(0.2126, 0.7152, 0.0722));
 }
 
+// Light as it can be. Should one point of the picture ever come out as no
+// number at all, it is dark by itself: let through to the glow, it would
+// spread over a whole block of the screen as a black square.
+fn sane(c: vec3f) -> vec3f {
+    return min(max(c, vec3f(0.0)), vec3f(6.0e4));
+}
+
 // Halves the picture and keeps only what is too bright.
 @fragment
 fn fs_first(in: Out) -> @location(0) vec4f {
@@ -45,7 +52,7 @@ fn fs_first(in: Out) -> @location(0) vec4f {
     var all = 0.0;
     for (var i = 0u; i < 4u; i++) {
         let at = in.uv + (vec2f(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0) * px * 0.75;
-        let c = textureSampleLevel(picture, soft, at, 0.0).rgb;
+        let c = sane(textureSampleLevel(picture, soft, at, 0.0).rgb);
         let b = brightness(c);
         // One dazzling pixel must not flicker: the brighter, the less it counts.
         let w = 1.0 / (1.0 + b);
@@ -89,7 +96,7 @@ fn fs_eye(in: Out) -> @location(0) vec4f {
     for (var y = 0; y < 9; y++) {
         for (var x = 0; x < 16; x++) {
             let at = (vec2f(f32(x), f32(y)) + 0.5) / vec2f(16.0, 9.0);
-            let c = textureSampleLevel(picture, soft, at, 0.0).rgb;
+            let c = sane(textureSampleLevel(picture, soft, at, 0.0).rgb);
             let w = 1.0 - 0.6 * smoothstep(0.1, 0.6, length(at - 0.5));
             sum += log(clamp(brightness(c), 0.015, 4.0)) * w;
             all += w;
@@ -113,7 +120,7 @@ fn fit(c: vec3f) -> vec3f {
 
 @fragment
 fn fs_develop(in: Out) -> @location(0) vec4f {
-    var c = textureLoad(picture, vec2i(in.clip.xy), 0).rgb;
+    var c = sane(textureLoad(picture, vec2i(in.clip.xy), 0).rgb);
     c += textureSampleLevel(glow, soft, in.uv, 0.0).rgb * n.glare.x;
     let seen = exp(textureLoad(eye, vec2i(0), 0).r);
     // In the dark the eye sees with other cells: hardly any red, more blue,

@@ -112,6 +112,8 @@ pub(crate) fn pour(
                     })
                 });
                 sheet.triangles.extend([c[0], c[1], c[2], c[0], c[2], c[3]]);
+                // (And from below, for whoever dives.)
+                sheet.triangles.extend([c[0], c[2], c[1], c[0], c[3], c[2]]);
             }
         }
     }

@@ -293,7 +293,9 @@ pub(crate) fn pipeline(
         })
     };
     use wgpu::BlendFactor as F;
-    gpu.device
+    let began = std::time::Instant::now();
+    let made = gpu
+        .device
         .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(fs),
             layout: Some(layout),
@@ -348,7 +350,14 @@ pub(crate) fn pipeline(
             }),
             multiview_mask: None,
             cache: None,
-        })
+        });
+    // (Told on every computer: how long a card's own compiler takes over it
+    // cannot be known here.)
+    let took = began.elapsed().as_millis();
+    if took > 200 {
+        tracing::info!("start: the card's program {fs}, {took} ms");
+    }
+    made
 }
 
 #[cfg(test)]

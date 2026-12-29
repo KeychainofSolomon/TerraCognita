@@ -160,9 +160,9 @@ impl Flows {
         volcanoes: &Volcanoes,
         radius: f64,
         pull: Pull,
-        ground: impl Fn(DVec3, f64) -> Field,
+        ground: impl Fn(DVec3, f64) -> Field + Sync,
     ) -> Self {
-        let mut flows = Vec::new();
+        let mut to_lay = Vec::new();
         let mut coming_up = Vec::new();
         for (which, m) in volcanoes.mounts.iter().enumerate() {
             let Some(shape) = volcanoes.shape(which) else {
@@ -215,23 +215,40 @@ impl Flows {
                         Some(std::f64::consts::TAU * m.chance(0x00c2_ac00))
                     }
                 };
-                flows.extend(lay(
-                    which,
-                    m.at,
-                    shape.reach,
-                    shape.hole.0,
-                    silica,
-                    volume,
-                    rate,
-                    crack,
-                    e.when,
-                    salt,
-                    radius,
-                    pull,
-                    &ground,
-                ));
+                let m_at = m.at;
+                let (reach, hole, when) = (shape.reach, shape.hole.0, e.when);
+                to_lay.push(move |ground: &_| {
+                    lay(
+                        which, m_at, reach, hole, silica, volume, rate, crack, when, salt, radius,
+                        pull, ground,
+                    )
+                });
             }
         }
+        // Each finds its own way down: so many hands lay them, and they are put
+        // together in their order.
+        let hands = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let mut laid: Vec<(usize, Vec<Flow>)> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..hands)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let mut own = Vec::new();
+                        loop {
+                            let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(one) = to_lay.get(k) else { break };
+                            own.push((k, one(&ground)));
+                        }
+                        own
+                    })
+                })
+                .collect();
+            (jobs.into_iter())
+                .flat_map(|job| job.join().expect("lava is laid"))
+                .collect()
+        });
+        laid.sort_by_key(|l| l.0);
+        let flows = laid.into_iter().flat_map(|l| l.1).collect();
         let mut all = Self::of(flows, radius);
         all.coming = coming_up;
         all

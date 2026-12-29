@@ -49,11 +49,11 @@
 
 mod creeks;
 pub(crate) mod handy;
-mod kept;
+pub(crate) mod kept;
 mod lakes;
 
 use crate::erosion::{cuts, side_of};
-pub use kept::keep_in;
+pub use kept::{keep_in, numbers as kept_numbers};
 pub use lakes::Lake;
 
 use crate::cube::{Face, PatchId};
@@ -2177,9 +2177,9 @@ mod tests {
         let at = |down: f64| {
             let level = 900.0 - down * slope;
             let near = near_steps(level, slope, hard, over);
-            with_steps(1.6, &near, each, 9.81)
+            with_steps(1.6, &near, each, crate::gravity::EARTH)
         };
-        let leaves = crate::falling_water::leaves(each, 9.81);
+        let leaves = crate::falling_water::leaves(each, crate::gravity::EARTH);
         let (mut most, mut least, mut jump) = (0.0f64, f64::MAX, 0.0f64);
         let mut last = at(0.0);
         const STEP: f64 = 0.02;

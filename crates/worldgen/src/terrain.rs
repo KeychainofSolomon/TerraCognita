@@ -197,7 +197,16 @@ impl Planet {
             outcrops: Arc::new(crate::rivers::Handy::of(80_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             walls: Arc::default(),
-            land: Land::Plates(Arc::new(Atlas::build(&plates))),
+            land: Land::Plates(Arc::new(Atlas::of(
+                &plates,
+                &[
+                    seed,
+                    radius.to_bits(),
+                    gravity.to_bits(),
+                    OCEAN.to_bits(),
+                    HOT_SPOTS as u64,
+                ],
+            ))),
         };
         if let Some(volcanoes) = planet.volcanoes.clone() {
             let flows = crate::flows::Flows::build(
@@ -734,7 +743,7 @@ impl Planet {
     pub fn sands(&self) -> Option<&crate::sands::Sands> {
         matches!(self.land, Land::Plates(_)).then(|| {
             self.sands
-                .get_or_init(|| crate::sands::Sands::new(self, self.rivers()))
+                .get_or_init(|| crate::sands::Sands::of(self, self.rivers()))
         })
     }
 
@@ -1257,6 +1266,45 @@ mod tests {
             let a = f64::from(i) * 2.399_963_229_728_653;
             DVec3::new(r * libm::cos(a), y, r * libm::sin(a))
         })
+    }
+
+    /// The owner, before a field of spikes a metre high: "completely fucked up
+    /// geology by this cave". Bumps in the ground had got into the broad lie
+    /// of the land, and with it into where its cliffs stand.
+    #[test]
+    fn no_field_is_full_of_teeth() {
+        let planet = earth();
+        for at in [
+            DVec3::new(-0.58895, -0.50045, -0.63458),
+            DVec3::new(0.13757, -0.69168, 0.70898),
+            DVec3::new(-0.58893, -0.50049, -0.63456),
+            DVec3::new(-0.83258, -0.21654, -0.50983),
+            DVec3::new(-0.96517, -0.21663, 0.14670),
+        ] {
+            let at = at.normalize();
+            let aside = at.any_orthonormal_vector();
+            let along = at.cross(aside);
+            let height = |x: f64, y: f64| {
+                let d = (at + (aside * x + along * y) / planet.radius).normalize();
+                planet.unwatered(d, 0.6).value
+            };
+            // From point to point, as far apart as those of the finest ground.
+            let mut bends: Vec<f64> = (0..400)
+                .map(|k| {
+                    (
+                        f64::from(k % 20) * 4.0 - 40.0,
+                        f64::from(k / 20) * 4.0 - 40.0,
+                    )
+                })
+                .map(|(x, y)| (height(x - 0.6, y) + height(x + 0.6, y) - 2.0 * height(x, y)).abs())
+                .collect();
+            bends.sort_by(f64::total_cmp);
+            let tenth = bends[bends.len() * 9 / 10];
+            assert!(
+                tenth < 0.20,
+                "{at}: one point in ten stands off by {tenth:.2} m"
+            );
+        }
     }
 
     #[test]

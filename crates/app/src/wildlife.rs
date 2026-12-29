@@ -30,7 +30,7 @@ const ON_FOOT: f64 = 4.0;
 pub const TOO_HIGH: f64 = 700.0;
 
 /// What is asked of them for one picture.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct Asked {
     /// Seconds that have passed for them.
     pub at: f64,
@@ -48,6 +48,8 @@ pub struct Asked {
     /// season and the hour (`warmth::Moment::swing`). They live within a few
     /// kilometres, over which this hardly changes.
     pub warmer: f64,
+    /// The room of a cave that one is in or next to.
+    pub den: Option<crate::dens::Den>,
 }
 
 /// What they have to show for it.
@@ -55,6 +57,10 @@ pub struct Asked {
 pub struct Told {
     pub herd: Herd,
     pub note: String,
+    /// What light they make.
+    pub lamps: Vec<tc_render::SmallLamp>,
+    /// The air of the cave one is in.
+    pub damp: tc_render::Damp,
     /// How many are alive in all they do, and how many are known.
     pub alive: usize,
     pub known: usize,
@@ -67,6 +73,8 @@ pub struct Told {
 pub struct Life {
     planet: Planet,
     pub wild: Wild,
+    /// Those of the dark.
+    pub dens: crate::dens::Dens,
     beasts: Vec<Beast>,
     /// Where each of the living stands, kept until it has moved.
     stands: Vec<Ground>,
@@ -151,13 +159,17 @@ pub fn here(planet: &Planet, way: DVec3, warmer: f64) -> Here {
 
 /// Its painted skin (`Shape::brush`).
 fn dressed(kind: Kind, beast: &Beast) -> Dressed {
-    let painted = Shape::Of(kind).painted(beast);
+    laid_on(&Shape::Of(kind).painted(beast), 2.36)
+}
+
+/// A painted skin as the renderer takes it, so many times as bright.
+pub(crate) fn laid_on(painted: &tc_worldgen::beast::Skin, bright: f32) -> Dressed {
     // All lie on squares of one size, a small one in the corner of its own.
     let all = tc_render::BEAST_SIDE as usize;
     let mut skin = vec![0u8; all * all * 4];
     for (n, dot) in painted.dots.iter().enumerate() {
         let to = 4 * ((n / painted.side) * all + n % painted.side);
-        let v = (*dot * 2.36).clamp(Vec3::ZERO, Vec3::ONE).to_array();
+        let v = (*dot * bright).clamp(Vec3::ZERO, Vec3::ONE).to_array();
         for (k, v) in v.into_iter().enumerate() {
             skin[to + k] = (v.powf(1.0 / 2.2) * 255.0) as u8;
         }
@@ -177,7 +189,7 @@ impl Life {
     /// Takes a second or two: the skins are painted.
     pub fn new(planet: &Planet) -> (Self, Vec<Dressed>) {
         let beasts: Vec<Beast> = Kind::WILD.iter().map(|k| k.made(true)).collect();
-        let kinds = Kind::WILD
+        let kinds: Vec<Dressed> = Kind::WILD
             .iter()
             .zip(&beasts)
             .map(|(k, b)| dressed(*k, b))
@@ -185,10 +197,18 @@ impl Life {
         let life = Self {
             wild: Wild::new(planet.radius, planet.seed, planet.pull()),
             planet: planet.clone(),
+            dens: Default::default(),
             beasts,
             stands: Vec::new(),
             thought: f64::MIN,
         };
+        (life, kinds)
+    }
+
+    /// With those of the dark too, and all their skins at once.
+    pub fn whole(planet: &Planet) -> (Self, Vec<Dressed>) {
+        let (mut life, mut kinds) = Self::new(planet);
+        kinds.extend(life.dens.dress());
         (life, kinds)
     }
 
@@ -214,17 +234,30 @@ impl Life {
             };
             let planet = &self.planet;
             let land = |to: DVec3| here(planet, to, asked.warmer);
-            self.wild.live(&now, &land);
-            self.wild.learns(way, &|eye, reach| {
-                let mut near = planet.outcrops_near(eye, reach);
-                near.extend(planet.tall_near(eye, reach));
-                near.iter().flat_map(|o| o.rounds()).collect()
-            });
+            // (Nobody up there is seen from deep in the ground.)
+            if asked.high > -60.0 {
+                self.wild.live(&now, &land);
+                self.wild.learns(way, &|eye, reach| {
+                    let mut near = planet.outcrops_near(eye, reach);
+                    near.extend(planet.tall_near(eye, reach));
+                    near.iter().flat_map(|o| o.rounds()).collect()
+                });
+            }
         }
+        self.dens
+            .live(asked.den.as_ref(), self.planet.pull(), asked.at, asked.eye);
         let thought = began.elapsed().as_secs_f32() * 1000.0;
-        let herd = self.herd(asked);
+        let mut herd = self.herd(asked);
+        let lamps = self.dens.show(
+            &mut herd,
+            FIRST + Kind::WILD.len(),
+            asked.eye,
+            asked.forward,
+        );
         Told {
             herd,
+            lamps,
+            damp: self.dens.damp(),
             note: self.note(way),
             alive: self.wild.alive(),
             known: self.wild.beings.len(),
@@ -242,6 +275,10 @@ impl Life {
         let Some([east, up, south]) = self.wild.ways() else {
             return herd;
         };
+        // (From under the ground nobody up there is seen.)
+        if asked.high < -8.0 {
+            return herd;
+        }
         let radius = self.planet.radius;
         let nothing = Ground {
             up: DVec3::ZERO,
@@ -355,6 +392,8 @@ pub fn name(kind: Kind) -> &'static str {
 
 enum Said {
     Skins(Vec<Dressed>),
+    /// Those of the dark, which go behind the others.
+    More(Vec<Dressed>),
     Picture(Box<Told>),
 }
 
@@ -365,6 +404,8 @@ pub struct Wildlife {
     /// A picture has been asked for and not come yet.
     owed: bool,
     dressed: bool,
+    /// Those of the land, until the others have come.
+    skins: Vec<Dressed>,
     pub last: Told,
 }
 
@@ -378,7 +419,15 @@ impl Wildlife {
             if say.send(Said::Skins(kinds)).is_err() {
                 return;
             }
+            let mut more = Some(life.dens.dress_later());
             while let Ok(asked) = asked.recv() {
+                if let Some(Ok(skins)) = more.as_ref().map(|m| m.try_recv()) {
+                    more = None;
+                    if say.send(Said::More(skins)).is_err() {
+                        return;
+                    }
+                    life.dens.put_on();
+                }
                 let told = Box::new(life.tells(&asked));
                 if say.send(Said::Picture(told)).is_err() {
                     return;
@@ -394,19 +443,27 @@ impl Wildlife {
             hear,
             owed: false,
             dressed: false,
+            skins: Vec::new(),
             last: Told::default(),
         }
     }
 
-    /// Takes what is ready and asks for the next. The skins come first, and
-    /// once; whether there is a new picture is told.
+    /// Takes what is ready and asks for the next. The skins come first: those of
+    /// the land, and all once those of the dark are painted; whether there is a
+    /// new picture is told.
     pub fn turn(&mut self, asked: Asked) -> (Option<Vec<Dressed>>, bool) {
         let (mut skins, mut new) = (None, false);
         while let Ok(said) = self.hear.try_recv() {
             match said {
                 Said::Skins(kinds) => {
-                    skins = Some(kinds);
+                    self.skins = kinds;
+                    skins = Some(self.skins.clone());
                     self.dressed = true;
+                }
+                Said::More(kinds) => {
+                    let mut all = std::mem::take(&mut self.skins);
+                    all.extend(kinds);
+                    skins = Some(all);
                 }
                 Said::Picture(told) => {
                     self.last = *told;
@@ -460,6 +517,7 @@ mod tests {
                 going: DVec3::ZERO,
                 wind: way.any_orthonormal_vector() * 3.0,
                 warmer: 0.0,
+                den: None,
             });
             thought += told.thought;
             shaped += told.shaped;

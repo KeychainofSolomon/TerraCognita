@@ -72,16 +72,29 @@ At the owner's word: "a gate should be at most twice human size. put in a placeh
 
 **Checked:** seven tests in `gate/stand.rs` (a place is always found and always the same; fresh rock is passed over; the floor is level and the ground beyond its own; the way to a gate is told rightly; two gates that lead to each other; no gate wider than two people are tall; the frame holds the mouth and leaves the walker's lane clear) and one of the whole world in `terrain.rs` (the real world and a moon each have their gate on level dry ground at every fineness, the ground beyond meets the floor without a cliff, and a copy of the world has the same gate). `--gate` run on the real world.
 
+## Built after that: through it (0.44.0)
+
+At the owner's word, of the mouth in the running world: it "causes lag and
+doesn't even transport you", and "just points to empty space".
+
+- **The bending** is made beforehand for every distance, on threads (`Shelf`),
+  and only read while the picture is drawn: 0.009 ms in place of 80 to 1200.
+- **The far place itself** is what the mouth shows (G4). Within 90 m it is made
+  ready with its ground, then painted from the middle of its own mouth: six
+  sides of 640 dots, four frames apart, and after that one side every ninety
+  frames. The light is kept as it is, and developed only with the near picture.
+- **Going through** (G5): `Doorway::through`, `PlanetWorld::beyond_gate`,
+  `app/src/passage.rs`. Who comes within the mouth stands in the far place in the
+  next frame. The world he left is kept, so the way back is as short.
+- Seen: `--example passage` walked up, through, and stood on the moon with the
+  view that the mouth had shown. `tests/away.rs` comes back by the gate.
+
 ## What is not built
 
 | Step | What | Needs |
 |---|---|---|
-| G2 | A mouth drawn in the running world's sky, showing a made far sky by the table | The owner's graphics card to see it; a word with the astronomical and lighting lines, whose sky it sits in |
-| G3 | The ring outside the rim bending the frame already drawn, so ground and skyline well up toward the mouth | G2 |
-| G4 | The far place as a real place: its picture made now and then from the far mouth | G2; a measurement of what a second view costs |
-| G5 | Going through: the walker handed to the far place at the middle. The sight and the carrying of heading and up are built (above); the handing over is not | G4; the planetary line |
-| G6 | Things passing through, cut at the mouth on each side | G5 |
-| G7 | A gate with a branch (three mouths) | G5 |
+| G6 | Things passing through, cut at the mouth on each side | the passage |
+| G7 | A gate with a branch (three mouths) | the passage |
 | | What a gate does to air, sea and ground (`gates-and-worlds.md`) | Owner's decisions; the volcanism line |
 
 ## Cost
@@ -101,7 +114,7 @@ At the owner's word: "a gate should be at most twice human size. put in a placeh
 - The floor's slope for shading is the ground's own, faded; the ramp round the floor may be lit a little wrongly.
 - A gate's place is chosen clear of every lava flow the world is made with. A rock that falls later is not kept from it: a crater dug beside a gate would leave its floor standing in the crater's wall.
 - Whether a tree or a rock of the ground's cover stands on the floor.
-- ~~The frame's stand-in is not drawn anywhere.~~ Since 27 December 2026 the Builders' arch (`gate/built.rs`) stands in the running world, with a mouth of 2.5 m that shows a made far place, and the near light bent round it up to the arch (G2 and G3, `render/src/gate.wgsl`). G4 to G7 are not built.
+- ~~The frame's stand-in is not drawn anywhere.~~ Since 27 December 2026 the Builders' arch (`gate/built.rs`) stands in the running world, with a mouth of 2.5 m that shows a made far place, and the near light bent round it up to the arch (G2 and G3, `render/src/gate.wgsl`). G4 and G5 since 0.44.0; G6 and G7 are not built.
 - Anything in the running program: nothing is wired into it.
 - `gate.bat` on Windows.
 - Lines of sight that graze the rim closer than the table's last line are given that line's answer. How that looks at the engine's coarse dots has not been seen.

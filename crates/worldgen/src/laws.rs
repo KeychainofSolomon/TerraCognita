@@ -826,6 +826,14 @@ mod tests {
                 &["vapour.rs"],
             ),
             (
+                "what soil does to a wood: how deep it lies on a slope is told by `steady.rs`",
+                &["soil.rs"],
+            ),
+            (
+                "rock seen from afar, joined of pieces that were made by the pull",
+                &["afar.rs"],
+            ),
+            (
                 "owed: Wicklings fly and fall in times of their own, whatever pulls",
                 &["wickling.rs"],
             ),

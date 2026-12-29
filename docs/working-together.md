@@ -440,3 +440,13 @@ Useful to ask of: `steady::cover` for whether a valley's side holds; `lingers::s
 - Noise: `noise::value` where the slope is not wanted, a third faster and the same to the last bit.
 - What freezing does stands in `frost.rs`; sea ice is `frost::on_sea`, alike in `planet.wgsl`.
 - On a slope turned to the sun it is warmer and drier for what grows (`warmth::by_the_sun`).
+
+## For whoever joins `boulders`, from the caves (29 December 2026)
+
+Tried without joining: one place clashes, in `flora.rs`, in `stand`. There the
+country and the regions of a patch are no longer worked out in `stand` itself but in
+`Lie::asked`, for the far woods ask the same ground (`far_wood`). Put the new
+`country`, `region` and soil of `boulders` there, in place of the old ones, and give
+`Lie` whatever they need besides; then far trees follow the soil as near ones do.
+After it run `far_wood_is_the_same_wood`, and `--example canopy` for the two numbers
+in `wood_hides` (planet.wgsl) if the soil thins the woods out.

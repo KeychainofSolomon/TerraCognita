@@ -66,6 +66,12 @@ fn dims_down() -> vec3f {
 struct Day_under {
     sun: vec3f,
     all: vec3f,
+    // What there is over the ice, where ice lies over the eye.
+    over: vec3f,
+    // And of that what comes straight from the sun: none under clouds.
+    over_sun: vec3f,
+    // How much of the sea is closed there.
+    ice: f32,
 };
 fn day_under(up: vec3f) -> Day_under {
     daylight = sun_share(vec3f(0.0));
@@ -74,8 +80,18 @@ fn day_under(up: vec3f) -> Day_under {
     let high = max(dot(up, g.sun.xyz), 0.0);
     // A low sun glances off.
     let enters = 1.0 - pow(1.0 - min(high + 0.05, 1.0), 5.0);
-    let sun = light.sun * high * enters;
-    return Day_under(sun, sun + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base);
+    var sun = light.sun * high * enters;
+    let all = sun + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
+    // Under ice it is as dark as the mean of what ice and drifts let through,
+    // and the sun has no direction left.
+    var ice = sea_ice(up, 0.0);
+    if (ice > 0.0) {
+        // Near a hole there is more, the less so the deeper one is.
+        let away = ice_gone(up * under.eye.x, up, 0.0).away;
+        ice *= mix(0.45, 1.0, smoothstep(-1.0, 1.5 + 0.6 * under.eye.x, away));
+    }
+    let lets = 0.5 * (ice_lets(IceLies(0.0, 0.25), SEA_ICE) + ice_lets(IceLies(1.0, 0.25), SEA_ICE));
+    return Day_under(sun * (1.0 - ice), all * mix(vec3f(1.0), lets, ice), all, sun, ice);
 }
 
 // The light that the water itself throws towards the eye along a line of
@@ -474,7 +490,7 @@ fn fs_ceiling(in: Ground) -> @location(0) vec4f {
     let dir = in.rel / max(far, 1.0e-3);
     let pixel = far * g.misc.y / sqrt(max(abs(dot(up, dir)), 0.02));
     // The waves' own slope, and ripples too small to be in the mesh.
-    var n = normalize(cross(dpdx(in.rel), dpdy(in.rel)));
+    var n = facet(in.rel, up);
     if (dot(n, up) < 0.0) { n = -n; }
     // The curtains that hide gaps between patches of ground hang down here.
     if (dot(n, up) < 0.35) { discard; }
@@ -495,7 +511,27 @@ fn fs_ceiling(in: Ground) -> @location(0) vec4f {
         color = mix(below, sky + sun, leaves);
     }
     let ice = sea_ice(up, min(in.height, 0.0));
-    color = mix(color, day.all * vec3f(0.07, 0.13, 0.15) * (0.7 + 0.6 * blotches(up * 1.6e5)), ice);
+    if (ice > 0.0) {
+        // (By night the lamp that one carries shows its face.)
+        let lamp = lamp_on(in.rel, up, lamp_share(day.all)) * vec3f(0.26, 0.34, 0.36);
+        // The line of sight meets its lower face first, then, if there is a hole,
+        // the broken wall of the hole or the water's face in it.
+        let slant = (dir - up * dot(dir, up)) / max(dot(dir, up), 0.12) * SEA_ICE;
+        let low = ice_gone(in.still - slant, up, pixel).away;
+        let high = ice_gone(in.still, up, pixel).away;
+        let soft = 0.01 + pixel * 0.5;
+        var seen = ice_from_below(in.still, up, dir, pixel, day.over, day.over_sun, SEA_ICE, below) * (1.0 + 0.5 * exp(-max(low, 0.0) * 1.3)) + lamp;
+        if (low < soft) {
+            // Light falls down along the wall, less the further down.
+            let down = clamp(1.0 - low / min(low - high, -0.001), 0.0, 1.0) * SEA_ICE;
+            let wall = day.over * vec3f(0.20, 0.37, 0.39) * exp(-ICE_TAKES * down * 0.9) + lamp;
+            // (Eyes that are used to the dark under ice are dazzled by the sky in it.)
+            let glare = day.over * vec3f(0.34, 0.42, 0.44) * smoothstep(0.62, 0.80, dot(dir, up));
+            let hole = mix(color + glare, wall, smoothstep(-soft, soft, high));
+            seen = mix(hole, seen, smoothstep(-soft, soft, low));
+        }
+        color = mix(color, seen, ice);
+    }
     return vec4f(through_water(color, in.rel, up, day.all), 1.0);
 }
 

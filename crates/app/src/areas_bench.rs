@@ -27,6 +27,9 @@ use tc_worldgen::{PatchData, PatchId, biome};
 /// As many beasts at once as are measured.
 const HERDS: [usize; 3] = [10, 30, 48];
 
+/// The places whose picture is taken apart: the slowest, and the commonest.
+const TAKEN_APART: [&str; 3] = ["Airliner", "Ground", "Moon"];
+
 /// Milliseconds that one run of it takes: the middle one of many.
 fn takes(times: usize, mut what: impl FnMut()) -> f64 {
     let mut all: Vec<f64> = (0..times)
@@ -82,6 +85,10 @@ pub fn report(gpu: &Gpu, config: &Config, only: &str, mut say: impl FnMut(&str))
         ("Single trees", Wood::Sparse),
         ("Fungal wood", Wood::Fungal),
     ] {
+        if !wanted(name) {
+            continue;
+        }
+        println!("Looking for: {name}");
         if let Some(c) = world.find_wood(kind) {
             places.push((name.into(), c));
         }
@@ -94,8 +101,13 @@ pub fn report(gpu: &Gpu, config: &Config, only: &str, mut say: impl FnMut(&str))
         ("frost", Cause::Frost),
     ] {
         for (spot, at) in [("mouth", InCave::Mouth), ("hall", InCave::Hall)] {
+            let name = format!("Cave, {name}: {spot}");
+            if !wanted(&name) {
+                continue;
+            }
+            println!("Looking for: {name}");
             if let Some((c, _)) = world.cave_watch(start, Some(cause), 0, at) {
-                places.push((format!("Cave, {name}: {spot}"), c));
+                places.push((name, c));
             }
         }
     }
@@ -115,21 +127,33 @@ pub fn report(gpu: &Gpu, config: &Config, only: &str, mut say: impl FnMut(&str))
         if !wanted(&name) {
             continue;
         }
+        println!("Looking for: {name}");
         let there = |over| world.cave_watch(start, None, over, InCave::Country(which, 0));
         if let Some((c, _)) = (0..8).find_map(there) {
             places.push((name, c));
         }
     }
-    if let (Some(c), _) = world.gate_watch(start, true) {
+    if wanted("Beside the wormhole")
+        && let (Some(c), _) = world.gate_watch(start, true)
+    {
         places.push(("Beside the wormhole".into(), c));
     }
     for (name, which) in [("Volcano by a shore", 1), ("Volcano, an island", 2)] {
-        if let Some((c, _)) = world.volcano_watch(start, which) {
+        if wanted(name)
+            && let Some((c, _)) = world.volcano_watch(start, which)
+        {
             places.push((name.into(), c));
         }
     }
-    for (name, camera) in places.iter().filter(|p| wanted(&p.0)) {
+    let all = places.iter().filter(|p| wanted(&p.0)).count();
+    for (n, (name, camera)) in places.iter().filter(|p| wanted(&p.0)).enumerate() {
+        println!("Place {} of {all}: {name}", n + 1);
         say(&one(gpu, &mut world, config, name, camera, 0.75));
+    }
+    for name in TAKEN_APART {
+        if let Some((_, camera)) = places.iter().find(|p| p.0 == name && wanted(&p.0)) {
+            say(&apart(gpu, &mut world, config, name, camera));
+        }
     }
     // Night, and what falls from the sky, where the ground is that all know.
     let ground = world.viewpoints[4].camera.clone();
@@ -165,6 +189,37 @@ pub fn report(gpu: &Gpu, config: &Config, only: &str, mut say: impl FnMut(&str))
     if wanted("Moon") {
         say(&moon(gpu, &mut world, config));
     }
+}
+
+/// What the picture of one place is made of: each thing left out in turn.
+/// What is left out may uncover something else, so the parts need not add up.
+fn apart(
+    gpu: &Gpu,
+    world: &mut PlanetWorld,
+    config: &Config,
+    name: &str,
+    camera: &Camera,
+) -> String {
+    let view = camera.view(camera.pos.0.normalize(), config.camera.field_of_view);
+    world.settle(gpu, view.pos);
+    let time = |world: &mut PlanetWorld, line, size| {
+        crate::benchmark::leave_out(world, line, config.exposure(), config.shading());
+        crate::headless::time_planet(gpu, world, &view, size)
+    };
+    let whole = time(world, None, SIZE);
+    let mut text = format!("\n  Taken apart: {name}, {whole:.2} ms\n");
+    for (i, line) in crate::benchmark::COSTS.iter().enumerate().skip(1) {
+        if i == crate::benchmark::EVERY_PIXEL {
+            continue;
+        }
+        let ms = time(world, Some(i), SIZE);
+        text += &format!("    {line:<34} {ms:>6.2} ms {:>+7.2}\n", ms - whole);
+    }
+    // What is left with hardly any pixels is the shapes, and what is made
+    // once for the whole picture.
+    let few = time(world, None, (SIZE.0 / 16, SIZE.1 / 16));
+    text += &format!("    {:<34} {few:>6.2} ms\n\n", "Hardly any pixels");
+    text
 }
 
 /// One place: the picture, how long its land took to come, and what the
@@ -272,7 +327,10 @@ fn asks(world: &PlanetWorld, eye: WorldPos, forward: DVec3, n: u32) -> Asked {
 fn moon(gpu: &Gpu, world: &mut PlanetWorld, config: &Config) -> String {
     const WHICH: usize = 2;
     let began = Instant::now();
-    let mut away = crate::away::leave(gpu, OffscreenTarget::FORMAT, world, WHICH, &config.terrain);
+    let format = OffscreenTarget::FORMAT;
+    let going = crate::away::going(world, WHICH, &config.terrain);
+    let made = crate::away::Made::new(gpu, format, going, WHICH);
+    let mut away = crate::away::Away::to(gpu, format, world, made);
     let mut text = format!(
         "\n  On the moon (made in {:.1} s)\n",
         began.elapsed().as_secs_f64()

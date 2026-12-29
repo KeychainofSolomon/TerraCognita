@@ -2,7 +2,7 @@
 
 pub mod ears;
 
-use crate::camera::{Camera, EYE_HEIGHT, Place, WADING};
+use crate::camera::{Camera, EYE_HEIGHT, FLOATS, Place, WADING};
 use crate::config::Terrain;
 use glam::DVec3;
 use std::collections::HashMap;
@@ -71,6 +71,9 @@ pub struct PlanetWorld {
     pub shading: tc_render::Shading,
     /// What glows on each patch, and lights what is around it.
     lamps: HashMap<PatchId, Vec<SmallLamp>>,
+    /// What those shine with that live near by.
+    shining: Vec<SmallLamp>,
+    damp: tc_render::Damp,
     /// What of each patch has bark to touch, with its middle and how far it
     /// all reaches.
     trunks: HashMap<PatchId, (DVec3, f64, Vec<Standing>)>,
@@ -140,6 +143,8 @@ pub struct PlanetWorld {
     /// and the moment up to which that is summed.
     drifts: [DVec3; 3],
     drifted: f64,
+    /// Metres that the wind has carried the skin of the water.
+    skims: DVec3,
     /// The ash last worked out, with the place and the moment it was for:
     /// it changes slowly, and going back through past eruptions costs.
     ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
@@ -232,6 +237,20 @@ fn plant_shapes() -> PlantShapes {
         });
         shapes.forms.push(forms);
     }
+    // Last the far wood's two: one form each.
+    for shape in flora::clumps() {
+        let form = (
+            shapes.triangles.len() as u32,
+            shape.triangles.len() as u32,
+            shapes.corners.len() as i32,
+        );
+        shapes.corners.extend(shape.corners.iter().map(|c| {
+            let ([x, y, z], [u, v], [r, g, b]) = (c.at, c.on_card, c.tint);
+            [x, y, z, c.part, u, v, r, g, b]
+        }));
+        shapes.triangles.extend(&shape.triangles);
+        shapes.forms.push([form; 2]);
+    }
     // Triangle corners are stored in pairs of bytes; the list must end on four.
     if shapes.triangles.len() % 2 == 1 {
         shapes.triangles.push(0);
@@ -274,8 +293,9 @@ fn under_the_weather(planet: &Planet) -> weather::Under {
     })
 }
 
-/// What lives in the sea and the ground it lives on, for drawing.
-fn sea_shapes(planet: &Planet) -> SeaShapes {
+/// What lives in the sea and the ground it lives on, for drawing. How warm the
+/// sea is comes later, with its planet (`PlanetRenderer::set_sea_warmth`).
+fn sea_shapes() -> SeaShapes {
     let mut shapes = SeaShapes {
         ground: {
             let (amounts, seats) = tc_worldgen::ground::shader_sums_of(sea::BEDS);
@@ -289,7 +309,10 @@ fn sea_shapes(planet: &Planet) -> SeaShapes {
         triangles: Vec::new(),
         forms: Vec::new(),
         skins: (sea::skins::SIDE, sea::skins::textures()),
-        warmth: sea_warmth(planet),
+        warmth: {
+            let (wide, high, all) = sea::heat::Table::no_picture();
+            (wide, high, all, [sea::heat::LOWEST, sea::heat::HIGHEST])
+        },
     };
     for body in sea::body::all() {
         let forms = [&body.full, &body.simple].map(|shape| {
@@ -388,6 +411,35 @@ pub(crate) fn fungus_lamp(plant: &flora::Plant, center: glam::DVec3) -> Option<S
     })
 }
 
+/// A torch's flame at a moment: it breathes, trembles, and now and then ducks, and
+/// burns redder when it is low. As in the cave lab.
+struct Flame {
+    color: glam::Vec3,
+    /// Metres that its middle is off its place.
+    sways: DVec3,
+}
+
+impl Flame {
+    fn at(time: f64) -> Self {
+        // (Waves whose lengths share no measure, so that nothing comes round again.)
+        let wave = |pace: f64, from: f64| (time * pace + from).sin();
+        let breath = 0.055 * wave(2.1, 0.0)
+            + 0.045 * wave(5.27, 1.0) * wave(0.61, 0.4)
+            + 0.035 * wave(11.9, 2.0)
+            + 0.025 * wave(23.3, 0.7) * wave(1.31, 0.2);
+        let ducks = ((wave(0.37, 0.0) * wave(0.231, 1.0) - 0.72).max(0.0) * 1.5).min(0.4);
+        let strong = (1.0 + breath - ducks) as f32;
+        Self {
+            color: glam::Vec3::new(1.0, 0.70 * strong.powf(0.35), 0.40 * strong.powf(0.9)) * strong,
+            sways: DVec3::new(
+                0.012 * wave(3.3, 0.0) + 0.006 * wave(9.1, 1.0),
+                0.010 * wave(4.1, 2.0) + 0.006 * wave(12.7, 0.3),
+                0.012 * wave(2.7, 1.3) + 0.006 * wave(8.3, 2.2),
+            ),
+        }
+    }
+}
+
 /// The plants of a patch whose cover glows, as small lamps.
 fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
     let up = patch.center.normalize();
@@ -416,6 +468,25 @@ fn lamps_of(patch: &PatchData) -> Vec<SmallLamp> {
         .collect()
 }
 
+/// A clump of far wood, as the card has it: see `plant_point` in planet.wgsl.
+fn clump(c: &flora::Clump) -> (u16, PlantInstance) {
+    let root = |v: f32| (v.clamp(0.0, 1.0).sqrt() * 255.0).round() as u8;
+    let [r, g, b] = c.leaves.map(root);
+    let instance = PlantInstance {
+        offset: c.offset,
+        height: c.height,
+        turn: c.turn,
+        warmth: c.warmth,
+        rain: c.rain,
+        row_and_tint: f32::from(c.row) + c.tint * 0.99,
+        reach: (1u32 << c.step) as f32,
+        clad: 4.0 + (c.reach / c.height / 100.0).min(0.9),
+        stone: [r, g, b, 0],
+    };
+    let shape = flora::KINDS.len() * flora::VARIANTS + usize::from(c.spires);
+    (shape as u16, instance)
+}
+
 /// A plant, or what is drawn as one, as the card has it.
 pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
     let instance = PlantInstance {
@@ -425,11 +496,7 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
         warmth: plant.warmth,
         rain: plant.rain,
         row_and_tint: f32::from(plant.row) + plant.tint * 0.99,
-        reach: if plant.far {
-            flora::FAR_REACH
-        } else {
-            plant.kind().reach
-        },
+        reach: plant.reach(),
         clad: if plant.far {
             2.0
         } else if matches!(
@@ -450,13 +517,17 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
 /// (`--almanac`) makes its sky from the same.
 pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
 
-/// What is taken along from the world above to make the one beneath it.
+/// What is taken along from one world to make another: a moon, or the one
+/// beneath it.
 pub struct Going {
     planet: Planet,
     settings: Settings,
+    /// The world one leaves, and its radius.
+    from: Planet,
+    radius: f64,
     heavens: Heavens,
     sky_size: f64,
-    radius: f64,
+    wind: f64,
     squares: f32,
     exposure: tc_render::Exposure,
     shading: tc_render::Shading,
@@ -492,8 +563,30 @@ pub enum InCave {
     Country(tc_worldgen::countries::Country, usize),
 }
 
+/// What draws a world, perhaps still being made: this waits for it.
+pub type Drawing<'a> = Box<dyn FnOnce() -> PlanetRenderer + 'a>;
+
+/// What a helping thread has made. Should it have failed, so does the caller.
+pub fn joined<T>(by: std::thread::ScopedJoinHandle<T>) -> T {
+    by.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
 impl PlanetWorld {
     pub fn new(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        planet: Planet,
+        settings: Settings,
+        sky: heavens::Settings,
+        sky_size: f64,
+        wind: f64,
+    ) -> Self {
+        Self::with_drawing(gpu, format, planet, settings, sky, sky_size, wind, None)
+    }
+
+    /// The same, with what draws it if that is made already (`drawing`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_drawing(
         gpu: &Gpu,
         format: wgpu::TextureFormat,
         mut planet: Planet,
@@ -501,31 +594,35 @@ impl PlanetWorld {
         sky: heavens::Settings,
         sky_size: f64,
         wind: f64,
+        renderer: Option<Drawing>,
     ) -> Self {
         let heavens = Heavens::new(sky, SUN_AT_START);
         planet.floods = heavens.at(0.0).often_floods();
-        let mut world = Self::build(gpu, format, planet, settings, heavens, sky_size, wind);
-        world.dress(gpu, Vec::new());
-        world.find_places();
+        let mut world = Self::build(
+            gpu, format, planet, settings, heavens, sky_size, wind, renderer,
+        );
+        crate::boot::stage("Putting up the gate", || world.dress(gpu, Vec::new()));
+        crate::boot::stage("Finding a place to stand", || world.find_places());
         world
     }
 
-    /// A moon as a world of its own, with the settings and the time of `home`.
-    pub fn on_moon(
-        gpu: &Gpu,
-        format: wgpu::TextureFormat,
-        home: &PlanetWorld,
-        planet: Planet,
-        settings: Settings,
-        moon: usize,
-    ) -> Self {
-        let heavens = home.heavens.clone();
-        let (size, wind) = (home.sky_size, home.wind);
-        let mut world = Self::build(gpu, format, planet, settings, heavens, size, wind);
+    /// A moon as a world of its own, with the settings and the time of the
+    /// planet it goes round.
+    pub fn on_moon(gpu: &Gpu, format: wgpu::TextureFormat, home: Going, moon: usize) -> Self {
+        let mut world = Self::build(
+            gpu,
+            format,
+            home.planet,
+            home.settings,
+            home.heavens,
+            home.sky_size,
+            home.wind,
+            None,
+        );
         world.moon = Some(moon);
-        world.doorway = crate::gates::Doorway::on_moon(&world.planet, &home.planet);
+        world.doorway = crate::gates::Doorway::on_moon(&world.planet, &home.from);
         world.dress(gpu, Vec::new());
-        world.home_radius = home.planet.radius;
+        world.home_radius = home.radius;
         world.squares = home.squares;
         world.exposure = home.exposure;
         // Shadows of the land as at home, but no mist without air.
@@ -557,6 +654,7 @@ impl PlanetWorld {
             home.heavens,
             home.sky_size,
             1.5,
+            None,
         );
         world.below = true;
         world.warm_below = home.warm;
@@ -585,16 +683,22 @@ impl PlanetWorld {
 
     /// What the world beneath this one needs to be made, on whatever thread.
     pub fn going(&self, terrain: &Terrain) -> Going {
-        let planet = self.planet.beneath();
+        self.going_to(self.planet.beneath(), terrain)
+    }
+
+    /// What another world needs to know of this one.
+    pub fn going_to(&self, planet: Planet, terrain: &Terrain) -> Going {
         let mut settings = streaming_settings(&planet, terrain);
-        // The world above keeps some of the memory.
+        // The world one leaves keeps some of the memory.
         settings.max_patches /= 2;
         Going {
             planet,
             settings,
+            from: self.planet.clone(),
+            radius: self.planet.radius,
             heavens: self.heavens.clone(),
             sky_size: self.sky_size,
-            radius: self.planet.radius,
+            wind: self.wind,
             squares: self.squares,
             exposure: self.exposure,
             shading: self.shading,
@@ -672,6 +776,19 @@ impl PlanetWorld {
         )
     }
 
+    /// All that draws a world, before there is one. Takes seconds the first time
+    /// on a computer, and may be done on a thread.
+    pub fn drawing(gpu: &Gpu, format: wgpu::TextureFormat) -> PlanetRenderer {
+        let (plants, sea) = std::thread::scope(|scope| {
+            let sea = scope.spawn(sea_shapes);
+            (plant_shapes(), sea.join())
+        });
+        let sea = sea.unwrap_or_else(|e| std::panic::resume_unwind(e));
+        let triangles = PatchData::triangles();
+        PlanetRenderer::new(gpu, format, &triangles, &ground_text(), &plants, &sea)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn build(
         gpu: &Gpu,
         format: wgpu::TextureFormat,
@@ -680,14 +797,30 @@ impl PlanetWorld {
         heavens: Heavens,
         sky_size: f64,
         wind: f64,
+        renderer: Option<Drawing>,
     ) -> Self {
+        // The card's programs hang on no planet, and take as long as all else
+        // together: so they are made beside it.
+        let (renderer, under, lava_runs) = std::thread::scope(|scope| {
+            // (Whoever began with it before there was a planet waits for it.)
+            let drawing: Drawing = renderer.unwrap_or_else(|| {
+                let drawing = scope.spawn(|| Self::drawing(gpu, format));
+                Box::new(|| joined(drawing))
+            });
+            let under = crate::boot::stage("Looking where storms may live", || {
+                under_the_weather(&planet)
+            });
+            let lava_runs = crate::boot::stage("Letting the lava run", || run_lava(&planet));
+            (drawing(), under, lava_runs)
+        });
+        renderer.set_sea_warmth(gpu, &sea_warmth(&planet));
         let gravity = planet.gravity;
         let weather = Weather::new(weather::Settings {
             seed: planet.seed,
             day: heavens.settings.day,
             radius: planet.radius,
         })
-        .over(under_the_weather(&planet));
+        .over(under);
         let sky = heavens.at(0.0);
         let sun = sky.sun;
         let doorway = crate::gates::Doorway::on_world(&planet);
@@ -706,6 +839,8 @@ impl PlanetWorld {
             exposure: Default::default(),
             shading: Default::default(),
             lamps: HashMap::new(),
+            shining: Vec::new(),
+            damp: Default::default(),
             trunks: HashMap::new(),
             hides_ground: false,
             below: false,
@@ -728,24 +863,18 @@ impl PlanetWorld {
             left_for: None,
             home: None,
             home_radius: planet.radius,
-            renderer: PlanetRenderer::new(
-                gpu,
-                format,
-                &PatchData::triangles(),
-                &ground_text(),
-                &plant_shapes(),
-                &sea_shapes(&planet),
-            ),
+            renderer,
             viewpoints: Vec::new(),
             valley: (DVec3::Z, 0.0),
             beach: (DVec3::Z, 0.0),
             settings,
-            lava_runs: run_lava(&planet),
+            lava_runs,
             streamer: Streamer::new(planet, settings),
             lava_asked: f64::NEG_INFINITY,
             fallen: 0,
             drifts: [DVec3::ZERO; 3],
             drifted: f64::NAN,
+            skims: DVec3::ZERO,
             ash_kept: std::cell::Cell::new(None),
             vent_kept: std::cell::RefCell::new(None),
             storms_kept: std::cell::RefCell::new(None),
@@ -1139,6 +1268,16 @@ impl PlanetWorld {
                 self.overhead(up),
             )
             .swing(),
+            den: self
+                .cliffs
+                .cave(eye.0)
+                .filter(|_| self.darkness(eye) > 0.3)
+                .and_then(|cave| {
+                    let flood = (self.flood_now > 0.15).then(|| cave.foot() + self.flood_now);
+                    let mut den = crate::dens::Den::next_to(cave, eye.0)?;
+                    den.flood = flood;
+                    Some(den)
+                }),
         }
     }
 
@@ -1151,8 +1290,10 @@ impl PlanetWorld {
         let up = eye.0.normalize();
         let over_sea = eye.0.length() - self.planet.radius;
         let buried = self.planet.height(up, 12.0).value - over_sea > 60.0;
-        let near = asked.high < crate::wildlife::TOO_HIGH && !buried;
+        let near = asked.high < crate::wildlife::TOO_HIGH && !buried || asked.den.is_some();
         if self.below || self.moon.is_some() || !self.beasts || !near {
+            self.shining.clear();
+            self.damp = Default::default();
             self.show(Default::default(), eye);
             return;
         }
@@ -1161,6 +1302,10 @@ impl PlanetWorld {
             .get_or_insert_with(|| crate::wildlife::Wildlife::new(&self.planet));
         let (skins, new) = wildlife.turn(asked);
         let herd = std::mem::take(&mut wildlife.last.herd);
+        if new {
+            self.shining = std::mem::take(&mut wildlife.last.lamps);
+            self.damp = wildlife.last.damp;
+        }
         let born = wildlife.last.known > 0;
         if let Some(skins) = skins {
             self.dress(gpu, skins);
@@ -1170,6 +1315,12 @@ impl PlanetWorld {
         } else {
             self.look_through(eye);
         }
+    }
+
+    /// What light those make that live near by, and what air it is there.
+    pub fn shone_on(&mut self, lamps: Vec<SmallLamp>, damp: tc_render::Damp) {
+        self.shining = lamps;
+        self.damp = damp;
     }
 
     /// Tells the renderer what the gate's arch and these beasts look like.
@@ -1191,6 +1342,30 @@ impl PlanetWorld {
         }
         self.renderer.set_herd(herd);
         self.look_through(eye);
+    }
+
+    /// The middle of the gate's mouth, how wide that is to its rim, and east,
+    /// up and north where it stands.
+    pub fn gate(&self) -> (DVec3, f64, [DVec3; 3]) {
+        let gate = &self.doorway;
+        (
+            gate.middle(self.planet.radius),
+            gate.mouth_radius(),
+            gate.bearings(),
+        )
+    }
+
+    /// Where someone comes out, and how he then heads and moves, who goes into
+    /// this world's gate at `from`, counted from the middle of its mouth.
+    pub fn beyond_gate(&self, there: &PlanetWorld, from: DVec3, camera: &Camera) -> Camera {
+        let (middle, mouth, _) = there.gate();
+        let turn = |v: DVec3| self.doorway.through(&there.doorway, from, v);
+        let at = middle + turn(from).0.normalize_or_zero() * mouth * 1.02;
+        let up = at.normalize();
+        // On his feet, not in the floor.
+        let floor = there.planet.radius + there.true_height(up) + crate::camera::EYE_HEIGHT;
+        let at = up * at.length().max(floor);
+        camera.carried(WorldPos(at), up, |v| turn(v).1)
     }
 
     /// The mouth of the gate as it is seen from there.
@@ -1262,6 +1437,9 @@ impl PlanetWorld {
             let high = f64::from(high) * reach + lift;
             *way += self.weather.wind_at(up, &storms, high, rough) * passed;
         }
+        // A twentieth of the wind above it.
+        self.skims =
+            (self.skims + self.breeze(up) * (0.05 * passed)).rem_euclid(DVec3::splat(1024.0));
     }
 
     fn update_with(&mut self, gpu: &Gpu, camera: WorldPos, now: f64, uploads: usize) {
@@ -1287,7 +1465,9 @@ impl PlanetWorld {
                     })
                 })
                 .collect();
-            let plants: Vec<(u16, PlantInstance)> = p.plants.iter().map(instance).collect();
+            let plants: Vec<(u16, PlantInstance)> = (p.plants.iter().map(instance))
+                .chain(p.wood.iter().map(clump))
+                .collect();
             let full = flora::cells_across(self.planet.radius, p.id)
                 .is_some_and(|cells| cells <= flora::FULL_WITHIN);
             let life: Vec<(u16, PlantInstance)> = p.life.iter().map(sea_instance).collect();
@@ -1445,7 +1625,7 @@ impl PlanetWorld {
         (
             Some(camera),
             format!(
-                "The gate. Its mouth is {:.1} m wide and shows the far place; nobody can go through yet. It leads to {leads}",
+                "The gate. Its mouth is {:.1} m wide and shows the far place. Walk into it to go there. It leads to {leads}",
                 site.gate.mouth * 2.0
             ),
         )
@@ -1576,7 +1756,8 @@ impl PlanetWorld {
     }
 
     /// The nearest things that glow, on the patches being drawn.
-    fn lights(&self, camera: WorldPos) -> Vec<SmallLamp> {
+    /// And whether the last of them is the torch that one carries.
+    fn lights(&self, camera: WorldPos) -> (Vec<SmallLamp>, bool) {
         const FARTHEST: f64 = 160.0;
         // What lives under the sky shines only when there is little light, as
         // its own flesh does (`fs_plant`): by the same rule.
@@ -1595,6 +1776,7 @@ impl PlanetWorld {
                 ..*l
             })
             .chain(self.cliffs.lamps().copied())
+            .chain(self.shining.iter().copied())
             .map(|l| (l.at.0.distance(camera.0), l))
             .filter(|(away, _)| *away < FARTHEST)
             .collect();
@@ -1614,18 +1796,20 @@ impl PlanetWorld {
         if dark > 0.02 {
             let up = camera.0.normalize();
             let side = up.any_orthonormal_vector();
+            let flame = Flame::at(self.time);
             all.push(SmallLamp {
                 // (Held out to one side, so that what is cut shows its shade.)
-                at: camera.offset(up * 0.30 + side * 0.65),
+                at: camera.offset(up * 0.30 + side * 0.65 + flame.sways),
                 reach: 44.0,
-                color: glam::Vec3::new(1.0, 0.74, 0.46) * 17.0 * dark,
+                color: flame.color * 17.0 * dark,
             });
         }
-        all
+        (all, dark > 0.02)
     }
 
     /// Lights and water around a camera, now.
     pub fn conditions(&self, camera: WorldPos) -> Conditions {
+        let (lights, torch) = self.lights(camera);
         let turn = std::f64::consts::TAU;
         let up = camera.0.normalize();
         // Each wave's share here is worked out once, and not for every pixel.
@@ -1677,7 +1861,8 @@ impl PlanetWorld {
             air: self.air,
             exposure: self.exposure,
             shading: self.shading,
-            lights: self.lights(camera),
+            lights,
+            torch,
             dark: self.darkness(camera) as f32,
             deep: self.wonder(camera) as f32,
             roof: if self.below {
@@ -1686,6 +1871,12 @@ impl PlanetWorld {
                 0.0
             },
             drowned: self.drowned(camera),
+            damp: self.damp,
+            lake: (self.cliffs.cave(camera.0))
+                .filter(|_| !self.below)
+                .and_then(|cave| crate::dens::lake(cave, camera.0, self.planet.radius))
+                // (Under a flood there is no lake: `cave_water`.)
+                .filter(|lake| f64::from(lake.high) > f64::from(self.drowned(camera).1) + 0.2),
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
@@ -1727,6 +1918,7 @@ impl PlanetWorld {
             wind: self.wind as f32,
             seconds: self.time.rem_euclid(4096.0) as f32,
             breeze: self.breeze(up).as_vec3(),
+            skims: self.skims.as_vec3(),
             surf: (self.time * 0.115).fract() as f32,
             swash: (self.time * 0.72).rem_euclid(turn) as f32,
             under: self.under(camera),
@@ -2127,6 +2319,18 @@ impl PlanetWorld {
                                 .filter(|c| {
                                     spot != InCave::Writing
                                         || !tc_worldgen::scratches::sites(c).is_empty()
+                                })
+                                .filter(|c| {
+                                    // (These are of great caves only.)
+                                    use tc_worldgen::countries::Country as C;
+                                    match spot {
+                                        InCave::Room(n) => c.halls.len() > n,
+                                        InCave::Country(
+                                            C::LakeShore | C::FloodZone | C::Sour,
+                                            _,
+                                        ) => !c.halls.is_empty(),
+                                        _ => true,
+                                    }
                                 })
                                 .filter(|c| {
                                     !matches!(spot, InCave::Lake | InCave::Fall)
@@ -3013,6 +3217,12 @@ impl PlanetWorld {
         tc_worldgen::frost::on_water(air, fast)
     }
 
+    /// Whether a plate of the ice is missing at a place, on water that stands
+    /// so high.
+    pub fn ice_gone(&self, up: DVec3, level: f64) -> bool {
+        tc_worldgen::frost::gone(up * (self.planet.radius + level)) < 0.0
+    }
+
     /// How much of the sea is ice at a place, over a floor so high: as drawn.
     pub fn sea_ice(&self, up: DVec3, height: f64) -> f64 {
         let season = self.heavens.season_warmth(DVec3::Y, self.clock);
@@ -3095,13 +3305,18 @@ impl PlanetWorld {
                 }
             }
         }
+        let mut lid = FLOATS;
         let mut ground = bottom;
         let tide = self.tide(up);
         // (No water runs through a piece of rock with an inside.)
         let river = match river {
             Some(w) if !in_rock && !in_cave => {
                 // Ice that bears one is ground.
-                let ice = self.river_ice(up, bottom, w.runs.length());
+                let ice = if self.ice_gone(up, bottom + w.deep) {
+                    0.0
+                } else {
+                    self.river_ice(up, bottom, w.runs.length())
+                };
                 if ice > tc_worldgen::frost::BEARS && w.deep > 0.0 {
                     bottom += w.deep;
                 }
@@ -3131,10 +3346,15 @@ impl PlanetWorld {
             // Counted from the waves; far from them, their exact height is of no use.
             let sea = up * self.planet.radius;
             let near = (pos.0.length() - self.planet.radius).abs() < 200.0;
-            // Ice that bears one is ground, and lets no wave through.
+            // Ice that bears one is ground, and lets no wave through. Whoever
+            // is under it has the bottom of the sea below, and the ice above.
             let ice = self.sea_ice(up, ground - tide);
-            if ice > 0.5 {
-                bottom = tide;
+            if ice > 0.5 && !self.ice_gone(up, tide) {
+                if pos.0.length() - self.planet.radius < tide - 0.3 {
+                    lid = -tc_worldgen::frost::SEA_ICE - FLOATS;
+                } else {
+                    bottom = tide;
+                }
             }
             ground = tide
                 + if near && ice <= 0.5 {
@@ -3157,6 +3377,7 @@ impl PlanetWorld {
                 above - depth
             },
             depth,
+            lid,
             wall,
             push,
         }
@@ -3578,7 +3799,7 @@ fn run_lava(planet: &Planet) -> std::sync::Arc<()> {
     let seen = std::sync::Arc::downgrade(&held);
     let planet = planet.clone();
     let _ = std::thread::Builder::new()
-        .name("lava".into())
+        .name("Letting the lava run".into())
         .spawn(move || {
             while seen.strong_count() > 0 {
                 if planet.live().advance(&planet, 200) == 0 {

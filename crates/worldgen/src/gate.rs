@@ -41,6 +41,8 @@ pub const LINES: usize = 400;
 /// How finely the table closes on the rim. The last line stands this
 /// many halvings-by-e from the rim; nearer than that is one smear.
 const CLOSES: f64 = 16.0;
+/// How near the sums come for a table: a hundredth of a dot of a picture.
+const DRAWN: f64 = 1e-6;
 
 /// A gate's shape.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,13 +128,18 @@ impl Gate {
     /// place. This one number carries a traveller all the way through
     /// with no break.
     pub fn sight_along(&self, along: f64, aim: f64) -> Sight {
+        self.sight_within(along, aim, 1e-10)
+    }
+
+    /// The same, with the sums stopped where they are as near as that.
+    fn sight_within(&self, along: f64, aim: f64, near: f64) -> Sight {
         let aim = aim.clamp(0.0, PI);
         let (onward, swing) = if aim <= PI * 0.5 {
-            self.heading_on(along, aim)
+            self.heading_on(along, aim, near)
         } else {
             // Looking back is looking onward in the gate seen from
             // its other end.
-            let (back, swing) = self.heading_on(-along, PI - aim);
+            let (back, swing) = self.heading_on(-along, PI - aim, near);
             (!back, swing)
         };
         if onward {
@@ -155,37 +162,40 @@ impl Gate {
     /// For a line of sight that starts out toward the far place (aim
     /// no more than a quarter turn): whether it gets there, and its
     /// swing.
-    fn heading_on(&self, along: f64, aim: f64) -> (bool, f64) {
+    fn heading_on(&self, along: f64, aim: f64, near: f64) -> (bool, f64) {
         let half = self.throat * 0.5;
         // The one number of a line of sight: it is the same all along.
         let mut b = self.wide(along) * aim.sin();
         if along > half && b >= self.mouth {
             // Comes close, turns, and goes back out.
             let turn = self.turns_at(b);
-            return (false, 2.0 * self.beyond(turn, b) - self.beyond(along, b));
+            return (
+                false,
+                2.0 * self.beyond(turn, b, near) - self.beyond(along, b, near),
+            );
         }
         if along > -half {
             // It will pass through the throat, or is in it. A line
             // dead across the throat would circle for ever.
             b = b.min(self.mouth * (1.0 - 1e-12));
         }
-        (true, self.onward_from(-along, b))
+        (true, self.onward_from(-along, b, near))
     }
 
     /// The swing gathered from the length `start` out to for ever on
     /// the far side of it, wherever `start` is.
-    fn onward_from(&self, start: f64, b: f64) -> f64 {
+    fn onward_from(&self, start: f64, b: f64, near: f64) -> f64 {
         let half = self.throat * 0.5;
         if start >= half {
-            return self.beyond(start, b);
+            return self.beyond(start, b, near);
         }
         // The throat's own share needs no summing.
         let each = b / (self.mouth * (self.mouth * self.mouth - b * b).sqrt());
-        let from_middle = half * each + self.beyond(half, b);
+        let from_middle = half * each + self.beyond(half, b, near);
         if start >= 0.0 {
-            (half - start) * each + self.beyond(half, b)
+            (half - start) * each + self.beyond(half, b, near)
         } else {
-            2.0 * from_middle - self.onward_from(-start, b)
+            2.0 * from_middle - self.onward_from(-start, b, near)
         }
     }
 
@@ -224,7 +234,7 @@ impl Gate {
 
     /// The swing gathered from the length `start` (at or outside the
     /// throat's end) out to for ever, for the number `b`.
-    fn beyond(&self, start: f64, b: f64) -> f64 {
+    fn beyond(&self, start: f64, b: f64, near: f64) -> f64 {
         if b <= 0.0 {
             return 0.0;
         }
@@ -246,7 +256,75 @@ impl Gate {
             let under = (r * r - b * b).max(1e-14 * b * b);
             b / (r * under.sqrt()) * pace
         };
-        halves(&step, 0.0, 1.0, step(0.0), step(0.5), step(1.0), 1e-10, 40)
+        halves(&step, 0.0, 1.0, step(0.0), step(0.5), step(1.0), near, 40)
+    }
+}
+
+/// Tables for every distance from the mouth at once. To work one out takes tens
+/// of milliseconds, and whoever walks up to a gate needs another at each step:
+/// so they are made beforehand, on threads of their own, and while the picture
+/// is drawn two neighbours are only mixed.
+pub struct Shelf {
+    gate: Gate,
+    made: Vec<std::sync::OnceLock<Table>>,
+}
+
+impl Shelf {
+    /// Metres from the mouth out to which there are tables.
+    pub const REACH: f64 = 2600.0;
+    /// They lie closer together the nearer one is.
+    const STEP: f64 = 0.10;
+    const NEAR: f64 = 0.4;
+
+    pub fn new(gate: Gate) -> Self {
+        let count = (Self::REACH / Self::NEAR + 1.0).ln() / Self::STEP;
+        Self {
+            gate,
+            made: (0..count.ceil() as usize + 1)
+                .map(|_| Default::default())
+                .collect(),
+        }
+    }
+
+    pub fn gate(&self) -> Gate {
+        self.gate
+    }
+
+    fn along(&self, i: usize) -> f64 {
+        let away = Self::NEAR * ((i as f64 * Self::STEP).exp() - 1.0);
+        self.gate.throat * 0.5 + away
+    }
+
+    /// Makes those that are missing, the nearest to `along` first. Several may
+    /// do so at once: `share` of `of` takes each its own.
+    pub fn fill(&self, along: f64, share: usize, of: usize) {
+        let mut order: Vec<usize> = (0..self.made.len()).collect();
+        order.sort_by(|a, b| {
+            let off = |i: &usize| (self.along(*i) / along.max(0.1)).ln().abs();
+            off(a).total_cmp(&off(b))
+        });
+        for i in order.into_iter().skip(share).step_by(of.max(1)) {
+            self.made[i].get_or_init(|| Table::along(self.gate, self.along(i)));
+        }
+    }
+
+    /// The table for a watcher at `along`, if its neighbours are made.
+    pub fn read(&self, along: f64) -> Option<Table> {
+        let away = (along - self.gate.throat * 0.5).max(0.0);
+        let place = (away / Self::NEAR + 1.0).ln() / Self::STEP;
+        let i = (place as usize).min(self.made.len() - 2);
+        let part = (place - i as f64).clamp(0.0, 1.0);
+        let (a, b) = (self.made[i].get()?, self.made[i + 1].get()?);
+        let mix = |a: &[f64], b: &[f64]| -> Vec<f64> {
+            a.iter().zip(b).map(|(a, b)| a + (b - a) * part).collect()
+        };
+        Some(Table {
+            gate: self.gate,
+            away,
+            rim: self.gate.rim_along(along),
+            through: mix(&a.through, &b.through),
+            stays: mix(&a.stays, &b.stays),
+        })
     }
 }
 
@@ -379,10 +457,10 @@ impl Table {
     pub fn along(gate: Gate, along: f64) -> Self {
         let rim = gate.rim_along(along);
         let through = (0..LINES)
-            .map(|i| gate.sight_along(along, Self::inside(rim, i)).swing)
+            .map(|i| gate.sight_within(along, Self::inside(rim, i), DRAWN).swing)
             .collect();
         let stays = (0..LINES)
-            .map(|i| gate.sight_along(along, Self::outside(rim, i)).swing)
+            .map(|i| gate.sight_within(along, Self::outside(rim, i), DRAWN).swing)
             .collect();
         Self {
             gate,

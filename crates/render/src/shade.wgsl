@@ -5,8 +5,8 @@ struct Shades {
     lamp: vec4f,     // direction to the light that throws shadows; w: how dark they are
     which: vec4f,    // x: 1 if that is the moon, y: 1 if there are plants, z: how much the land's shade counts, w: hollows
     sizes: vec4f,    // metres to a point of the near and the far plant map, metres they are deep, highest mountain
-    reach: vec4f,    // metres from the middle to the edge of the near and the far map; z: mist
-    plants: array<mat4x4f, 3>, // from a place seen from the camera to one on a map
+    reach: vec4f,    // metres from the middle to the edge of the near and the far map; z: mist; w: metres that the torch reaches, 0 without one
+    plants: array<mat4x4f, 4>, // from a place seen from the camera to one on a map; the last is the torch's
     land: array<LandMap, 6>,
 };
 struct LandMap {
@@ -75,7 +75,9 @@ fn fs_plant_shade(in: PlantShade) {
 // each place and know nothing of roofs; so it throws its shadow here, where
 // what stands is seen from the light.
 @vertex
-fn vs_rock_shade(@location(0) offset: vec3f, @location(5) patch_center: vec3f) -> @builtin(position) vec4f {
+fn vs_rock_shade(@location(0) offset: vec3f, @location(4) parent: vec4f, @location(5) patch_center: vec3f, @location(12) river: vec4f) -> @builtin(position) vec4f {
+    // The water of a cave throws none: what swims in it would be in the dark.
+    if (river.x > 0.0 && parent.y > 1.5) { return vec4f(0.0, 0.0, -1.0, 1.0); }
     return drawing.view * vec4f(patch_center + offset, 1.0);
 }
 
@@ -243,6 +245,55 @@ fn edge_share(rel: vec3f, n: vec3f, k: i32, soft: f32) -> f32 {
             at.z - (0.03 + soft * 0.35) / shades.sizes.z);
     }
     return sum / 14.0;
+}
+
+// Metres before the torch, from a depth on its map: as `torch_view` in shade.rs.
+const TORCH_NEAR = 0.12;
+const TORCH_WIDE = 2.144; // the tangent of half its width
+const FLAME = 0.045; // metres from the middle of the flame to its rim
+
+fn before_torch(depth: f32) -> f32 {
+    let end = shades.reach.w;
+    return TORCH_NEAR * end / (end - depth * (end - TORCH_NEAR));
+}
+
+// The share of the flame that a place sees. The flame has a width: a shadow is
+// crisp where a thing touches the rock and loosens with the way behind it.
+// `away`: metres from the flame.
+fn torch_share(rel: vec3f, n: vec3f, away: f32) -> f32 {
+    if (shades.reach.w <= 0.0) { return 1.0; }
+    let seen = shades.plants[3] * vec4f(rel + n * (0.015 + 0.006 * away), 1.0);
+    if (seen.w < 2.0 * TORCH_NEAR) { return 1.0; }
+    let at = seen.xy / seen.w;
+    // (Beside the map it is close to the hand, or behind.)
+    let edge = max(abs(at.x), abs(at.y));
+    if (edge > 0.99) { return 1.0; }
+    let on = at * vec2f(0.5, -0.5) + 0.5;
+    let point = 1.0 / PLANT_POINTS;
+    // What stands in the way, and how far before it?
+    let look = max(FLAME / (TORCH_NEAR * 6.0 + 0.3 * seen.w) / (2.0 * TORCH_WIDE), 2.0 * point);
+    var before = 0.0;
+    var found = 0.0;
+    for (var i = 0; i < 8; i++) {
+        let spot = clamp(on + on_disc(i, 8.0) * look, vec2f(0.0), vec2f(0.9995));
+        let d = before_torch(textureLoad(plant_maps, vec2i(spot * PLANT_POINTS), 3, 0));
+        if (d < seen.w * 0.985 - 0.03) {
+            before += d;
+            found += 1.0;
+        }
+    }
+    if (found == 0.0) { return 1.0; }
+    before /= found;
+    let soft = max(FLAME * (seen.w - before) / before / seen.w / (2.0 * TORCH_WIDE), 1.2 * point);
+    // Held against a place a little nearer to the flame than itself.
+    let nearer = seen.w * 0.99 - 0.015;
+    let end = shades.reach.w;
+    let depth = end * (nearer - TORCH_NEAR) / (nearer * (end - TORCH_NEAR));
+    var sum = 0.0;
+    for (var i = 0; i < 12; i++) {
+        sum += textureSampleCompareLevel(plant_maps, plant_test, on + on_disc(i, 12.0) * soft, 3, depth);
+    }
+    return mix(sum / 12.0, 1.0, smoothstep(0.90, 0.99, edge));
 }
 
 // The same for one point in the air, with a single look.

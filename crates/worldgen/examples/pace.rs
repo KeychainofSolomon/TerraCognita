@@ -45,7 +45,7 @@ fn main() {
             println!("  {what:34} {:8.2} us", each * 1.0e6);
         }
     };
-    for level in [8u8, 13, 17] {
+    for level in [8u8, 12, 14, 15, 17] {
         println!("Patch of level {level}");
         let p = &planet;
         let at = &places;

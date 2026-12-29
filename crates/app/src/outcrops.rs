@@ -71,6 +71,9 @@ struct Square {
     each: HashMap<(PatchId, u8), (PatchSlot, Arc<Raised>)>,
 }
 
+/// Metres that one goes before it is looked around anew.
+const STEP: f64 = 12.0;
+
 #[derive(Default)]
 pub struct Outcrops {
     squares: HashMap<Key, Square>,
@@ -256,7 +259,7 @@ impl Outcrops {
                 square.clear(renderer);
             }
         }
-        let moved = self.done_at.is_none_or(|at| at.distance(camera) > 12.0);
+        let moved = self.done_at.is_none_or(|at| at.distance(camera) > STEP);
         if self.looking.is_some() || !moved || self.shut {
             return;
         }
@@ -353,7 +356,9 @@ impl Outcrops {
     /// Whether all that is to stand around a place does, as finely as it is
     /// to.
     pub fn settled(&self, camera: DVec3) -> bool {
-        self.shut || self.looking.is_none() && self.done_at.is_some_and(|at| at == camera)
+        self.shut
+            || self.looking.is_none()
+                && (self.done_at).is_some_and(|at| at.distance(camera) <= STEP)
     }
 
     /// What is to be drawn.
