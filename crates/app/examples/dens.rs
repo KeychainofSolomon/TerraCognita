@@ -51,12 +51,15 @@ fn main() -> Result<(), String> {
         ("flood", InCave::Country(Country::FloodZone, 0)),
         ("drips", InCave::Country(Country::Dripstone, 0)),
         ("slime", InCave::Country(Country::Slime, 0)),
+        ("sour", InCave::Country(Country::Sour, 0)),
+        ("ice", InCave::Country(Country::IcePocket, 0)),
+        ("hot", InCave::Country(Country::HotRoom, 0)),
     ] {
         if only.as_ref().is_some_and(|o| o != name) {
             continue;
         }
         let there = |over| world.cave_watch(start, None, over, at);
-        let Some((camera, told)) = (which..which + 4).find_map(there) else {
+        let Some((camera, told)) = (which..which + 16).find_map(there) else {
             println!("{name}: none found");
             continue;
         };
@@ -119,6 +122,17 @@ fn main() -> Result<(), String> {
         };
         draw(&mut world, &low, "floor")?;
         println!("  drawn after {:.0} s", started.elapsed().as_secs_f64());
+        if let Some(lake) = world.conditions(view.pos).lake {
+            // Under its face, looking up and out.
+            let up = lake.at.0.normalize();
+            let out = up.any_orthonormal_vector();
+            let dive = tc_render::View {
+                pos: WorldPos(lake.at.0 - up * 0.9),
+                forward: (out + up * 0.9).normalize(),
+                ..view
+            };
+            draw(&mut world, &dive, "dive")?;
+        }
         if let Some(to) = near {
             let to: DVec3 = to.as_dvec3();
             println!("  the nearest is {:.1} m off", to.length());

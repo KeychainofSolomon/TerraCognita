@@ -1735,6 +1735,9 @@ fn cave_water(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
     let b = dab.at - runs * ((two - 0.5) * turn) + vec3f(5.9, 23.7, 12.1) * floor(clock + 0.5);
     let wave = mix(ripples(a, up, pixel, 1.0), ripples(b, up, pixel, 1.0), share) * (0.20 + 0.7 * smoothstep(0.1, 1.6, fast));
     let n = normalize(up - wave * 0.6);
+    if (dot(up, to_eye) < -0.01) {
+        return water_from_below(in.rel, n, to_eye, around, deep);
+    }
     // Down through it and back: what lies shallow shows its stones.
     let through = exp(-in.river.x * vec3f(1.1, 0.42, 0.34));
     let bed = vec3f(0.125, 0.108, 0.080) * (0.6 + 0.8 * ground_blotches(dab.at, 1.6));
@@ -1981,6 +1984,7 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
     light.base *= mix(0.40 + 0.60 * sees, 1.0, 1.0 - SKY_COUNTS * nearby(distance));
     let small = lamp_light(in.rel, n, 0.0);
     var lamps = light.sun * max(dot(n, sun), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base + small;
+    lamps += open.sun * sun_off_water(in.rel, real, up, in.height + in.tide, distance);
 
     var color: vec3f;
     // A river, down to where it has sunk to the level of the sea.

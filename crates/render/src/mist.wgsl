@@ -298,6 +298,26 @@ fn thrown_up(rel: vec3f, n: vec3f) -> vec3f {
     return sum;
 }
 
+// The share of the sun's light that the sea throws up at a rock over it: the net
+// that wanders under arches and along cliffs. Told from the rock: down to where
+// the sun's image would lie, and there must be water (as the maps of the land have
+// it, to some eight metres).
+fn sun_off_water(rel: vec3f, n: vec3f, up: vec3f, high: f32, distance: f32) -> f32 {
+    if (distance > 260.0 || high < 0.15 || high > 22.0 || shades.which.z <= 0.0) { return 0.0; }
+    let s = dot(up, g.sun.xyz);
+    if (s < 0.10) { return 0.0; }
+    let down = normalize(g.sun.xyz - up * s) * sqrt(1.0 - s * s) - up * s;
+    let falls = dot(n, down);
+    if (falls <= 0.0) { return 0.0; }
+    let on = rel + down * (high / s);
+    let land = land_at(on, 0);
+    // (The sea counts as nought on them.)
+    if (land.y <= 0.0 || land.x > 0.3) { return 0.0; }
+    let back = min(3.0 * (0.02 + 0.98 * pow(1.0 - s, 5.0)), 1.0);
+    let sharp = (1.0 - exp(-1.5 * high * high)) * (1.0 - smoothstep(90.0, 260.0, distance));
+    return falls * back * mix(1.0, net_of_light(on, high), sharp) * exp(-high / 10.0);
+}
+
 // The room as the lake mirrors it: its walls are taken for a dome as wide as the
 // lake and lit by the same lamps.
 fn room_in_water(rel: vec3f, way: vec3f) -> vec3f {
@@ -317,6 +337,23 @@ fn room_in_water(rel: vec3f, way: vec3f) -> vec3f {
     let rock = vec3f(0.115, 0.098, 0.078) * (0.55 + 0.9 * ground_blotches(hit, 0.25));
     // (The dome lies behind the real walls: these must not shade it.)
     return rock * lamps_on(hit, inward, 0.35, false);
+}
+
+// The face of the water from under it. Whatever is over it lies in a round window
+// as wide as 97 degrees, for light bends as it leaves (by 1.33); past its rim the
+// face is a mirror and shows the dark below. The ripples tear both.
+fn water_from_below(rel: vec3f, n: vec3f, to_eye: vec3f, around: vec3f, deep: f32) -> vec3f {
+    let way = -to_eye;
+    let c = max(dot(way, n), 0.0);
+    let k = 1.0 - 1.777 * (1.0 - c * c);
+    let below = around * vec3f(0.012, 0.030, 0.036) + deep_air(reflect(way, n) * 30.0, deep) * 0.4;
+    if (k <= 0.0) { return below; }
+    let out_of_it = way * 1.333 + n * (sqrt(k) - 1.333 * c);
+    var over = deep_air(out_of_it * 60.0, deep);
+    if (g.lake.w > 0.0) { over += room_in_water(rel, out_of_it) + lamps_in_water(rel, out_of_it) * 0.5; }
+    // Next to the rim more and more stays inside.
+    let stays = 0.02 + 0.98 * pow(1.0 - min(sqrt(k), 1.0), 5.0);
+    return mix(over, below, stays);
 }
 
 // And the lamps themselves, drawn out by the ripples.

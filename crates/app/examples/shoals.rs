@@ -63,5 +63,33 @@ fn main() -> Result<(), String> {
         }
         println!("{name}: done");
     }
+    // A cliff that stands in the sea, with the sun on the water before it.
+    let cliff = (0..400_000u32).find_map(|k| {
+        let (turn, out) = (f64::from(k) * 2.39996, 300.0 * f64::from(k).sqrt());
+        let frame = LocalFrame::on_sphere(shore, radius);
+        let to = (frame.east * turn.cos() + frame.north * turn.sin()) * (out / radius);
+        let d = (shore + to).normalize();
+        if deep(&world, d) > -1.5 {
+            return None;
+        }
+        (0..8).find_map(|n| {
+            let frame = LocalFrame::on_sphere(d, radius);
+            let a = std::f64::consts::FRAC_PI_4 * f64::from(n);
+            let way = frame.east * a.sin() + frame.north * a.cos();
+            let there = (d + way * (22.0 / radius)).normalize();
+            (deep(&world, there) > 13.0).then_some((d, a.to_degrees()))
+        })
+    });
+    let (up, heading) = cliff.ok_or("no cliff in the sea")?;
+    println!("a cliff {:.0} km off", up.distance(shore) * radius / 1000.0);
+    let frame = LocalFrame::on_sphere(up, radius);
+    for high in [0.35, 0.7] {
+        world.set_clock(world.clock_when(up, high, heading < 180.0));
+        let pos = WorldPos(up * (radius + 2.5));
+        let view = Camera::new(&frame, pos, heading, 8.0, 1.0).view(up, 60.0);
+        let picture = headless::draw_planet(&gpu, &mut world, &view, size)?;
+        let path = format!("{folder}/cliff-{}.png", (high * 100.0) as u32);
+        headless::save_png(std::path::Path::new(&path), size, &picture)?;
+    }
     Ok(())
 }

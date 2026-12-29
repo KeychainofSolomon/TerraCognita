@@ -2,6 +2,29 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## 0.48.1: under the water's face, and light off the sea (29 December 2026)
+
+- **From under a cave's lake** its face is seen: the room in a round window, for light
+  bends as it leaves, and past the rim a mirror (`water_from_below`). Lakes had no
+  underside at all.
+- **The sun's light off the sea** on rock that stands over it, with the ripples' net
+  (`sun_off_water`): second step of `docs/research/light-everywhere.md`. It asks the
+  maps of the land whether there is water where the light would come from.
+- **Tried for speed, with nothing to show for it here:** plants laid out before the
+  ground (0.48.0). Drawn by the processor the picture is the same to the last dot and
+  takes 280 s against 272. That tells little of a card, which passes over hidden
+  dots before it colours them; the owner's measure will tell. If it is no faster
+  there either, it goes back.
+- **A picture from 1 km over a wood, taken apart** (by the processor, seconds): all 277;
+  without plants 220; without what covers the ground either 156; without shadows and
+  corners 207. The larger part is thus neither plants nor shadows, but the ground
+  itself. Whether that is its corners or its colour was not settled.
+
+**Seen in pictures:** the window from under a lake; a cliff that stands in the sea, on
+which the light off the water could not be told from the rest. Dark patches that lay
+on lakes are gone: they were shadows of the lake's own face.
+**Not checked:** motion; a real card.
+
 ## 0.48.0: the caves come alive (29 December 2026)
 
 **Asked by the owner:** "bring everything from the cave lab over", "lighting and

@@ -116,6 +116,30 @@ fn main() -> Result<(), String> {
             let picture = headless::draw_planet(&gpu, &mut world, &view, size)?;
             let path = format!("{folder}/{name}-{high}.png");
             headless::save_png(std::path::Path::new(&path), size, &picture)?;
+            if std::env::var("TC_TIME").is_ok() {
+                // What each part takes: all, and all but one thing.
+                let time = |what: &str, world: &mut PlanetWorld| -> Result<(), String> {
+                    let began = std::time::Instant::now();
+                    headless::draw_planet(&gpu, world, &view, size)?;
+                    println!("  {what:24} {:9.1} s", began.elapsed().as_secs_f64());
+                    Ok(())
+                };
+                let shading = world.shading;
+                time("all", &mut world)?;
+                world.skip.plants = true;
+                time("without plants", &mut world)?;
+                world.skip.ground = true;
+                time("without paint either", &mut world)?;
+                world.skip.ground = false;
+                world.shading.mist = 0.0;
+                time("plants, mist", &mut world)?;
+                world.shading.hollows = 0.0;
+                time("plants, mist, hollows", &mut world)?;
+                world.shading.shadows = 0.0;
+                time("and shadows", &mut world)?;
+                world.shading = shading;
+                world.skip.plants = false;
+            }
             let (drawn, calls) = (world.renderer.plants_drawn(), world.renderer.plant_calls());
             println!("  {high} m: {drawn} plants, clumps and rocks in {calls} calls");
         }
