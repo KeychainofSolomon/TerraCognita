@@ -71,6 +71,8 @@ pub struct PlanetWorld {
     pub shading: tc_render::Shading,
     /// What glows on each patch, and lights what is around it.
     lamps: HashMap<PatchId, Vec<SmallLamp>>,
+    /// What those shine with that live near by.
+    shining: Vec<SmallLamp>,
     /// What of each patch has bark to touch, with its middle and how far it
     /// all reaches.
     trunks: HashMap<PatchId, (DVec3, f64, Vec<Standing>)>,
@@ -404,6 +406,35 @@ pub(crate) fn fungus_lamp(plant: &flora::Plant, center: glam::DVec3) -> Option<S
         reach: 5.0 + 2.4 * tall,
         color: color * 0.40 * (2.0 + 1.9 * tall),
     })
+}
+
+/// A torch's flame at a moment: it breathes, trembles, and now and then ducks, and
+/// burns redder when it is low. As in the cave lab.
+struct Flame {
+    color: glam::Vec3,
+    /// Metres that its middle is off its place.
+    sways: DVec3,
+}
+
+impl Flame {
+    fn at(time: f64) -> Self {
+        // (Waves whose lengths share no measure, so that nothing comes round again.)
+        let wave = |pace: f64, from: f64| (time * pace + from).sin();
+        let breath = 0.055 * wave(2.1, 0.0)
+            + 0.045 * wave(5.27, 1.0) * wave(0.61, 0.4)
+            + 0.035 * wave(11.9, 2.0)
+            + 0.025 * wave(23.3, 0.7) * wave(1.31, 0.2);
+        let ducks = ((wave(0.37, 0.0) * wave(0.231, 1.0) - 0.72).max(0.0) * 1.5).min(0.4);
+        let strong = (1.0 + breath - ducks) as f32;
+        Self {
+            color: glam::Vec3::new(1.0, 0.70 * strong.powf(0.35), 0.40 * strong.powf(0.9)) * strong,
+            sways: DVec3::new(
+                0.012 * wave(3.3, 0.0) + 0.006 * wave(9.1, 1.0),
+                0.010 * wave(4.1, 2.0) + 0.006 * wave(12.7, 0.3),
+                0.012 * wave(2.7, 1.3) + 0.006 * wave(8.3, 2.2),
+            ),
+        }
+    }
 }
 
 /// The plants of a patch whose cover glows, as small lamps.
@@ -805,6 +836,7 @@ impl PlanetWorld {
             exposure: Default::default(),
             shading: Default::default(),
             lamps: HashMap::new(),
+            shining: Vec::new(),
             trunks: HashMap::new(),
             hides_ground: false,
             below: false,
@@ -1228,6 +1260,11 @@ impl PlanetWorld {
                 self.overhead(up),
             )
             .swing(),
+            den: self
+                .cliffs
+                .cave(eye.0)
+                .filter(|_| self.darkness(eye) > 0.3)
+                .and_then(|cave| crate::dens::Den::next_to(cave, eye.0)),
         }
     }
 
@@ -1240,8 +1277,9 @@ impl PlanetWorld {
         let up = eye.0.normalize();
         let over_sea = eye.0.length() - self.planet.radius;
         let buried = self.planet.height(up, 12.0).value - over_sea > 60.0;
-        let near = asked.high < crate::wildlife::TOO_HIGH && !buried;
+        let near = asked.high < crate::wildlife::TOO_HIGH && !buried || asked.den.is_some();
         if self.below || self.moon.is_some() || !self.beasts || !near {
+            self.shining.clear();
             self.show(Default::default(), eye);
             return;
         }
@@ -1250,6 +1288,9 @@ impl PlanetWorld {
             .get_or_insert_with(|| crate::wildlife::Wildlife::new(&self.planet));
         let (skins, new) = wildlife.turn(asked);
         let herd = std::mem::take(&mut wildlife.last.herd);
+        if new {
+            self.shining = std::mem::take(&mut wildlife.last.lamps);
+        }
         let born = wildlife.last.known > 0;
         if let Some(skins) = skins {
             self.dress(gpu, skins);
@@ -1259,6 +1300,11 @@ impl PlanetWorld {
         } else {
             self.look_through(eye);
         }
+    }
+
+    /// What light those make that live near by.
+    pub fn shone_on(&mut self, lamps: Vec<SmallLamp>) {
+        self.shining = lamps;
     }
 
     /// Tells the renderer what the gate's arch and these beasts look like.
@@ -1678,7 +1724,8 @@ impl PlanetWorld {
     }
 
     /// The nearest things that glow, on the patches being drawn.
-    fn lights(&self, camera: WorldPos) -> Vec<SmallLamp> {
+    /// And whether the last of them is the torch that one carries.
+    fn lights(&self, camera: WorldPos) -> (Vec<SmallLamp>, bool) {
         const FARTHEST: f64 = 160.0;
         // What lives under the sky shines only when there is little light, as
         // its own flesh does (`fs_plant`): by the same rule.
@@ -1697,6 +1744,7 @@ impl PlanetWorld {
                 ..*l
             })
             .chain(self.cliffs.lamps().copied())
+            .chain(self.shining.iter().copied())
             .map(|l| (l.at.0.distance(camera.0), l))
             .filter(|(away, _)| *away < FARTHEST)
             .collect();
@@ -1716,18 +1764,20 @@ impl PlanetWorld {
         if dark > 0.02 {
             let up = camera.0.normalize();
             let side = up.any_orthonormal_vector();
+            let flame = Flame::at(self.time);
             all.push(SmallLamp {
                 // (Held out to one side, so that what is cut shows its shade.)
-                at: camera.offset(up * 0.30 + side * 0.65),
+                at: camera.offset(up * 0.30 + side * 0.65 + flame.sways),
                 reach: 44.0,
-                color: glam::Vec3::new(1.0, 0.74, 0.46) * 17.0 * dark,
+                color: flame.color * 17.0 * dark,
             });
         }
-        all
+        (all, dark > 0.02)
     }
 
     /// Lights and water around a camera, now.
     pub fn conditions(&self, camera: WorldPos) -> Conditions {
+        let (lights, torch) = self.lights(camera);
         let turn = std::f64::consts::TAU;
         let up = camera.0.normalize();
         // Each wave's share here is worked out once, and not for every pixel.
@@ -1779,7 +1829,8 @@ impl PlanetWorld {
             air: self.air,
             exposure: self.exposure,
             shading: self.shading,
-            lights: self.lights(camera),
+            lights,
+            torch,
             dark: self.darkness(camera) as f32,
             deep: self.wonder(camera) as f32,
             roof: if self.below {
@@ -1788,6 +1839,9 @@ impl PlanetWorld {
                 0.0
             },
             drowned: self.drowned(camera),
+            lake: (self.cliffs.cave(camera.0))
+                .filter(|_| !self.below)
+                .and_then(|cave| crate::dens::lake(cave, camera.0, self.planet.radius)),
             skip: self.skip,
             sky_size: self.sky_size as f32,
             squares: self.squares,
@@ -2230,6 +2284,18 @@ impl PlanetWorld {
                                 .filter(|c| {
                                     spot != InCave::Writing
                                         || !tc_worldgen::scratches::sites(c).is_empty()
+                                })
+                                .filter(|c| {
+                                    // (These are of great caves only.)
+                                    use tc_worldgen::countries::Country as C;
+                                    match spot {
+                                        InCave::Room(n) => c.halls.len() > n,
+                                        InCave::Country(
+                                            C::LakeShore | C::FloodZone | C::Sour,
+                                            _,
+                                        ) => !c.halls.is_empty(),
+                                        _ => true,
+                                    }
                                 })
                                 .filter(|c| {
                                     !matches!(spot, InCave::Lake | InCave::Fall)

@@ -26,7 +26,7 @@ pub use gate::{Behind, MouthView};
 pub use gpu::{BackendChoice, Gpu, OffscreenTarget};
 pub use overlay::Overlay;
 pub use planet::{
-    AirView, BodyView, Conditions, DrawPatch, GroundPoint, HomeView, MAX_LIGHTS, MoonView,
+    AirView, BodyView, Conditions, DrawPatch, GroundPoint, HomeView, Lake, MAX_LIGHTS, MoonView,
     PatchGround, PatchSlot, PatchVertex, PlanetRenderer, PlantInstance, PlantShapes, RubbleView,
     SeaWave, Skip, SmallLamp, SunView,
 };

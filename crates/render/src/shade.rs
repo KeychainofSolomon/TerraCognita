@@ -4,6 +4,8 @@
 //!
 //! - **Plants** are drawn as depth maps: as the sun or the moon sees them,
 //!   near and far, and once from straight above, for what stands overhead.
+//! - **A torch**, carried where no light comes: one more depth map, drawn from the
+//!   flame the way the eye looks, and so wide that it holds all the eye sees.
 //! - **The land** is drawn from above as heights, into six square maps
 //!   around the viewer, each four times as wide as the one before. They are
 //!   made from the ground that is loaded anyway, so they cannot disagree
@@ -16,8 +18,17 @@ use glam::{DVec3, Mat4, Vec3, Vec4};
 const PLANT_SIDE: u32 = 2048;
 const PLANT_REACH: [f32; PLANT_MAPS] = [34.0, 230.0, 230.0];
 pub(crate) const PLANT_MAPS: usize = 3;
+/// The map that the torch sees, after those of the sky's lights.
+pub(crate) const TORCH: usize = PLANT_MAPS;
+/// All maps that hold depth. Those of the land come after them.
+pub(crate) const DEPTH_MAPS: usize = PLANT_MAPS + 1;
+/// How wide the torch's map sees, in radians: an eye sees 100 degrees at most from
+/// corner to corner, and the flame is held a little beside it.
+const TORCH_WIDE: f32 = 2.27;
+/// Metres from the flame within which nothing throws a shadow.
+const TORCH_NEAR: f32 = 0.12;
 /// Metres: plants lower than this are left out of each plant map.
-pub(crate) const SMALLEST_PLANT: [f32; PLANT_MAPS] = [0.7, 2.5, 2.5];
+pub(crate) const SMALLEST_PLANT: [f32; DEPTH_MAPS] = [0.7, 2.5, 2.5, 0.05];
 /// Metres before and behind the viewer, along the light, that a plant map holds.
 const PLANT_DEPTH: f32 = 420.0;
 /// The map that looks down from straight above.
@@ -108,9 +119,19 @@ impl Lamp {
     }
 }
 
+/// A light in somebody's hand: where the flame is, seen from the eye, which way
+/// the eye looks, and how far the light reaches.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Torch {
+    pub at: Vec3,
+    pub ahead: Vec3,
+    pub reach: f32,
+}
+
 /// What a frame has to draw into the maps.
 pub(crate) struct Work {
-    pub plants: bool,
+    /// Which of the maps that hold depth.
+    pub depth: Vec<usize>,
     pub land: Vec<usize>,
 }
 
@@ -247,12 +268,12 @@ impl Shade {
             })
         };
         let numbers = buffer("shade", (NUMBERS * 16) as u64);
-        let maps = buffer("shade maps", (PLANT_MAPS + LAND_MAPS) as u64 * STEP);
+        let maps = buffer("shade maps", (DEPTH_MAPS + LAND_MAPS) as u64 * STEP);
         let (plants, plant_views) = array(
             gpu,
             "plant shadows",
             PLANT_SIDE,
-            PLANT_MAPS,
+            DEPTH_MAPS,
             PLANT_DEPTH_FORMAT,
         );
         let (land, land_views) = array(gpu, "land heights", LAND_SIDE, LAND_MAPS, LAND_FORMAT);
@@ -424,6 +445,7 @@ impl Shade {
         lamp: Lamp,
         shading: Shading,
         has_plants: bool,
+        torch: Option<Torch>,
         ground: u64,
     ) -> Work {
         let up = eye.normalize();
@@ -501,7 +523,7 @@ impl Shade {
             all[FIRST_LAND + i * 3 + 1] = y;
             all[FIRST_LAND + i * 3 + 2] = more;
             let proj = Mat4::from_cols(x, y, Vec4::ZERO, Vec4::W).transpose();
-            write(PLANT_MAPS + i, proj, more);
+            write(DEPTH_MAPS + i, proj, more);
         }
 
         // The plants.
@@ -522,6 +544,15 @@ impl Shade {
             }
         }
 
+        // The torch.
+        let torch = torch.filter(|_| shading.shadows > 0.0);
+        if let Some(t) = torch {
+            let proj = torch_view(&t);
+            all[FIRST_PLANT + TORCH * 4..FIRST_PLANT + TORCH * 4 + 4]
+                .copy_from_slice(&proj.to_cols_array_2d().map(Vec4::from));
+            write(TORCH, proj, Vec4::ZERO);
+        }
+
         let known = self.land.iter().all(Option::is_some);
         all[0] = lamp.towards.extend(lamp.strength * shading.shadows);
         all[1] = Vec4::new(
@@ -532,11 +563,19 @@ impl Shade {
         );
         let points = PLANT_REACH.map(|r| 2.0 * r / PLANT_SIDE as f32);
         all[2] = Vec4::new(points[0], points[1], 2.0 * PLANT_DEPTH, highest as f32);
-        all[3] = Vec4::new(PLANT_REACH[0], PLANT_REACH[1], shading.mist, 0.0);
+        all[3] = Vec4::new(
+            PLANT_REACH[0],
+            PLANT_REACH[1],
+            shading.mist,
+            torch.map_or(0.0, |t| t.reach),
+        );
         gpu.queue
             .write_buffer(&self.numbers, 0, bytemuck::bytes_of(&all));
         Work {
-            plants: plants || clear,
+            depth: (0..PLANT_MAPS)
+                .filter(|_| plants || clear)
+                .chain(torch.map(|_| TORCH))
+                .collect(),
             land,
         }
     }
@@ -619,6 +658,9 @@ impl Shade {
 
     /// Metres from the viewer within which a plant can matter to a map.
     pub fn plant_reach(map: usize) -> f64 {
+        if map == TORCH {
+            return 50.0;
+        }
         // The corner of the square, and the height of the tallest trees.
         f64::from(PLANT_REACH[map]) * std::f64::consts::SQRT_2 + 40.0
     }
@@ -651,12 +693,35 @@ impl Shade {
 
 /// Four-number groups in the block that `shade.wgsl` reads.
 const FIRST_PLANT: usize = 4;
-const FIRST_LAND: usize = FIRST_PLANT + 4 * PLANT_MAPS;
+const FIRST_LAND: usize = FIRST_PLANT + 4 * DEPTH_MAPS;
 const NUMBERS: usize = FIRST_LAND + 3 * LAND_MAPS;
 
 /// Metres from the middle of a land map to its edge.
 fn land_reach(map: usize) -> f64 {
     LAND_FIRST * f64::from(1u32 << (2 * map as u32))
+}
+
+/// From places relative to the viewer to the torch's map.
+fn torch_view(t: &Torch) -> Mat4 {
+    let ahead = t.ahead.normalize();
+    let side = if ahead.y.abs() < 0.9 {
+        ahead.cross(Vec3::Y)
+    } else {
+        ahead.cross(Vec3::X)
+    }
+    .normalize();
+    let up = side.cross(ahead);
+    let wide = (0.5 * TORCH_WIDE).tan();
+    // Depth runs from 0 at the near end to 1 at the far one, as one over the way.
+    let deep = t.reach / (t.reach - TORCH_NEAR);
+    let row = |v: Vec3, more: f32| v.extend(more - v.dot(t.at));
+    Mat4::from_cols(
+        row(side / wide, 0.0),
+        row(up / wide, 0.0),
+        row(ahead * deep, -TORCH_NEAR * deep),
+        row(ahead, 0.0),
+    )
+    .transpose()
 }
 
 /// From places relative to the viewer to a plant map, as light from
@@ -709,6 +774,41 @@ mod tests {
                 assert!(drawn <= point.max(own) * 1.000_001, "{map} {reach}");
                 // And not needlessly fine: twice as coarse would not do.
                 assert!(steps == 6 || drawn * 2.0 > point, "{map} {reach}");
+            }
+        }
+    }
+
+    /// Whatever the eye sees of a wide picture lies on the torch's map, but for what
+    /// is within arm's reach.
+    #[test]
+    fn the_torch_sees_what_the_eye_sees() {
+        let t = Torch {
+            at: Vec3::new(0.65, 0.30, 0.0),
+            ahead: Vec3::NEG_Z,
+            reach: 44.0,
+        };
+        let view = torch_view(&t);
+        // 70 degrees high, 16 to 9.
+        let (y, x) = (
+            35f32.to_radians().tan(),
+            35f32.to_radians().tan() * 16.0 / 9.0,
+        );
+        for far in [1.5f32, 4.0, 12.0, 40.0] {
+            for corner in [
+                (-1.0, -1.0),
+                (1.0, -1.0),
+                (-1.0, 1.0),
+                (1.0, 1.0),
+                (0.0, 0.0),
+            ] {
+                let p = Vec3::new(corner.0 * x, corner.1 * y, -1.0) * far;
+                let at = view * p.extend(1.0);
+                let at = at.truncate() / at.w;
+                assert!(
+                    at.x.abs() < 0.97 && at.y.abs() < 0.97,
+                    "{far} m, {corner:?}: {at}"
+                );
+                assert!((0.0..1.0).contains(&at.z), "{at}");
             }
         }
     }

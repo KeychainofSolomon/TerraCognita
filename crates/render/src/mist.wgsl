@@ -196,13 +196,19 @@ fn fs_whole(in: SkyOut) -> @location(0) vec4f {
 
 fn lamp_light(rel: vec3f, n: vec3f, wrap: f32) -> vec3f {
     var sum = vec3f(0.0);
-    for (var i = 0u; i < u32(g.sun_counts.z); i++) {
+    let count = u32(g.sun_counts.z);
+    for (var i = 0u; i < count; i++) {
         let to = g.lights[i * 2u].xyz - rel;
         let d2 = dot(to, to);
         let reach = g.lights[i * 2u].w;
         if (d2 > reach * reach) { continue; }
         let fades = 1.0 - d2 / (reach * reach);
-        sum += g.lights[i * 2u + 1u].rgb * max((dot(n, to) / sqrt(d2 + 0.01) + wrap) / (1.0 + wrap), 0.0) * fades * fades / (d2 + 1.5);
+        let falls = max((dot(n, to) / sqrt(d2 + 0.01) + wrap) / (1.0 + wrap), 0.0);
+        if (falls <= 0.0) { continue; }
+        // The last is the torch, if there is one, and throws shadows.
+        var share = 1.0;
+        if (i + 1u == count) { share = torch_share(rel, n, sqrt(d2)); }
+        sum += g.lights[i * 2u + 1u].rgb * falls * share * fades * fades / (d2 + 1.5);
     }
     return sum;
 }
@@ -219,4 +225,81 @@ fn halos(dir: vec3f, reach: f32) -> vec3f {
         sum += g.lights[i * 2u + 1u].rgb * max(seen, 0.0) * 0.011 * exp(-miss / 5.0);
     }
     return sum * shades.reach.z;
+}
+
+// ---- What a lake in a cave does with their light.
+
+// A net of light that wanders: what ripples gather and scatter. Its mean is 1.
+fn net_of_light(on: vec3f, high: f32) -> f32 {
+    let t = g.ticks.x;
+    let fine = 0.03 + 0.012 * high;
+    let one = lace(on + vec3f(0.19, 0.07, 0.13) * t, fine);
+    let two = lace(on * 1.31 - vec3f(0.11, 0.16, 0.08) * t + 19.0, fine);
+    return 0.35 + 0.65 * (one * two) / 0.21;
+}
+
+// The light that lamps throw at a place on the rock by way of the lake: each is
+// asked for again where its image stands, as far under the water as it is over it.
+fn thrown_up(rel: vec3f, n: vec3f) -> vec3f {
+    if (g.lake.w <= 0.0) { return vec3f(0.0); }
+    let up = normalize(-g.center.xyz);
+    let high = dot(rel - g.lake.xyz, up);
+    if (high < 0.03) { return vec3f(0.0); }
+    var sum = vec3f(0.0);
+    let count = u32(g.sun_counts.z);
+    for (var i = 0u; i < count; i++) {
+        let lamp = g.lights[i * 2u].xyz;
+        let reach = g.lights[i * 2u].w;
+        let over = dot(lamp - g.lake.xyz, up);
+        if (over <= 0.0) { continue; }
+        let to = lamp - up * (2.0 * over) - rel;
+        let d2 = dot(to, to);
+        if (d2 > reach * reach) { continue; }
+        let far = sqrt(d2);
+        let falls = max(dot(n, to) / far + 0.15, 0.0) / 1.15;
+        let on = rel + to * (high / (high + over));
+        let inside = 1.0 - smoothstep(0.86, 1.0, length(on - g.lake.xyz) / g.lake.w);
+        if (falls * inside <= 0.0) { continue; }
+        // What a still face throws back, more the lower the light comes in. An eye
+        // used to the dark sees a net far better than so little light would let
+        // one think (`cave-light.md`): so three times as much.
+        let back = 0.04 + 0.96 * pow(1.0 - (high + over) / far, 5.0);
+        var net = 1.0;
+        if (i + 1u == count) { net = net_of_light(on, high); }
+        let fades = 1.0 - d2 / (reach * reach);
+        sum += g.lights[i * 2u + 1u].rgb * (falls * inside * min(3.0 * back, 1.0) * net * fades * fades / (d2 + 1.5));
+    }
+    return sum;
+}
+
+// The room as the lake mirrors it: its walls are taken for a dome as wide as the
+// lake and lit by the same lamps.
+fn room_in_water(rel: vec3f, way: vec3f) -> vec3f {
+    let up = normalize(-g.center.xyz);
+    let off = rel - g.lake.xyz;
+    let rises = max(dot(way, up), 0.02);
+    // Measured so that the dome is a ball of 1.
+    let wide = 1.0 / (1.12 * g.lake.w);
+    let tall = 1.0 / (0.75 * g.lake.w);
+    let a = (way - up * dot(way, up)) * wide + up * (rises * tall);
+    let b = (off - up * dot(off, up)) * wide;
+    let aa = dot(a, a);
+    let ab = dot(a, b);
+    let t = (-ab + sqrt(max(ab * ab + aa * (1.0 - dot(b, b)), 0.0))) / aa;
+    let hit = rel + way * t;
+    let inward = normalize(g.lake.xyz - hit);
+    let rock = vec3f(0.115, 0.098, 0.078) * (0.55 + 0.9 * ground_blotches(hit, 0.25));
+    return rock * lamp_light(hit, inward, 0.35);
+}
+
+// And the lamps themselves, drawn out by the ripples.
+fn lamps_in_water(rel: vec3f, way: vec3f) -> vec3f {
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < u32(g.sun_counts.z); i++) {
+        let to = g.lights[i * 2u].xyz - rel;
+        let d2 = dot(to, to);
+        let hits = max(dot(to, way) / sqrt(d2 + 0.0001), 0.0);
+        sum += g.lights[i * 2u + 1u].rgb * (pow(hits, 700.0) * 0.30 / (1.0 + 0.02 * d2));
+    }
+    return sum;
 }

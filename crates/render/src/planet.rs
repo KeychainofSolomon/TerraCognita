@@ -257,6 +257,7 @@ struct Globals {
     moons: [[Vec4; 5]; MAX_MOONS],
     waves: [[Vec4; 3]; MAX_WAVES],
     airs: [Vec4; 4],
+    lake: Vec4,
 }
 
 const MAX_WAVES: usize = 72;
@@ -387,6 +388,16 @@ pub struct Skip {
     pub smoke: bool,
 }
 
+/// The lake in a room of a cave.
+#[derive(Clone, Copy, Debug)]
+pub struct Lake {
+    /// The middle of its face, metres to its shore, and how high it stands over
+    /// the sea.
+    pub at: WorldPos,
+    pub half: f32,
+    pub high: f32,
+}
+
 /// Something near by that glows and lights what is around it.
 #[derive(Clone, Copy, Debug)]
 pub struct SmallLamp {
@@ -414,6 +425,8 @@ pub struct Conditions {
     pub shading: crate::Shading,
     /// The nearest things that glow; at most `MAX_LIGHTS` are used.
     pub lights: Vec<SmallLamp>,
+    /// Whether the last of them is a torch in the hand, which throws shadows.
+    pub torch: bool,
     /// How dark it is around the eye: 1 deep in a cave.
     pub dark: f32,
     /// How far the eye is under the spell of the deep, from 0 to 1.
@@ -423,6 +436,8 @@ pub struct Conditions {
     /// In a cave: metres of water over the eye, nought if none; and how high
     /// over the sea its flood stands, far below all if there is none.
     pub drowned: (f32, f32),
+    /// Metres over the sea that the lake stands in the room of a cave one is in.
+    pub lake: Option<Lake>,
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -1807,6 +1822,8 @@ impl PlanetRenderer {
             air_tint: air_tint.extend(1.0),
             day,
             look: look.packed(),
+            lake: (conditions.lake)
+                .map_or(Vec4::ZERO, |l| l.at.relative_to(view.pos).0.extend(l.half)),
             lights,
             moons,
             sea: Vec4::new(
@@ -1856,7 +1873,12 @@ impl PlanetRenderer {
                 conditions.vent.high,
                 conditions.vent.ash,
             ),
-            drowned: Vec4::new(conditions.drowned.0, conditions.drowned.1, 0.0, 0.0),
+            drowned: Vec4::new(
+                conditions.drowned.0,
+                conditions.drowned.1,
+                conditions.lake.map_or(0.0, |l| l.high),
+                f32::from(u8::from(conditions.lake.is_some())),
+            ),
             home: conditions
                 .home
                 .center
@@ -1976,6 +1998,15 @@ impl PlanetRenderer {
                 (2 * d.slot.0 as u64 + 1 + u64::from(open)).wrapping_mul(0x9e37_79b9_7f4a_7c15),
             )
         });
+        let torch = conditions
+            .lights
+            .last()
+            .filter(|_| conditions.torch)
+            .map(|l| crate::shade::Torch {
+                at: l.at.relative_to(view.pos).0,
+                ahead: view.forward.as_vec3(),
+                reach: l.reach,
+            });
         let work = self.shade.prepare(
             gpu,
             view.pos.0,
@@ -1987,6 +2018,7 @@ impl PlanetRenderer {
             !planted.is_empty()
                 || everything.iter().any(|(p, _)| p.loose.is_some())
                 || self.beasts.as_ref().is_some_and(|b| b.count() > 0),
+            torch,
             ground,
         );
         let mut started = false;
@@ -1995,7 +2027,7 @@ impl PlanetRenderer {
                 let mut pass = self.shade.begin_land(encoder, map);
                 pass.set_pipeline(&self.land_heights);
                 pass.set_bind_group(0, &self.globals.bind, &[]);
-                let numbers = crate::shade::Shade::map_offset(crate::shade::PLANT_MAPS + map);
+                let numbers = crate::shade::Shade::map_offset(crate::shade::DEPTH_MAPS + map);
                 pass.set_bind_group(1, &self.shade.map_bind, &[numbers]);
                 let (triangles, parts, cells) = &self.coarse;
                 pass.set_vertex_buffer(1, self.offsets.slice(..));
@@ -2020,8 +2052,9 @@ impl PlanetRenderer {
             }
             self.shade.open(encoder, map);
         }
-        if work.plants {
-            for map in 0..crate::shade::PLANT_MAPS {
+        {
+            use crate::shade::TORCH;
+            for map in work.depth {
                 let clock = scene.timer().filter(|_| !started).map(|t| t.begin_writes());
                 started = true;
                 let mut pass = self.shade.begin_plants(encoder, map, clock);
@@ -2041,7 +2074,7 @@ impl PlanetRenderer {
                         pass.draw_indexed(0..corners, 0, i..i + 1);
                     }
                 }
-                if let Some(beasts) = self.beasts.as_ref().filter(|_| map < 2) {
+                if let Some(beasts) = self.beasts.as_ref().filter(|_| map < 2 || map == TORCH) {
                     beasts.draw_shade(&mut pass);
                 }
                 pass.set_pipeline(&self.plant_shadows);
@@ -2057,7 +2090,7 @@ impl PlanetRenderer {
                     pass.set_bind_group(2, &self.plant_places_bind, &[place]);
                     pass.set_vertex_buffer(1, plants.instances.slice(..));
                     // Only the nearest map can show more than the simple form.
-                    let simple = map > 0 || !plants.full;
+                    let simple = !(map == 0 || map == TORCH) || !plants.full;
                     for (shape, first, count, reach, tallest) in &plants.runs {
                         // Herbs are many and throw little: they are left out
                         // where the map could hardly show them.

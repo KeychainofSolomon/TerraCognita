@@ -30,7 +30,7 @@ const ON_FOOT: f64 = 4.0;
 pub const TOO_HIGH: f64 = 700.0;
 
 /// What is asked of them for one picture.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct Asked {
     /// Seconds that have passed for them.
     pub at: f64,
@@ -48,6 +48,8 @@ pub struct Asked {
     /// season and the hour (`warmth::Moment::swing`). They live within a few
     /// kilometres, over which this hardly changes.
     pub warmer: f64,
+    /// The room of a cave that one is in or next to.
+    pub den: Option<crate::dens::Den>,
 }
 
 /// What they have to show for it.
@@ -55,6 +57,8 @@ pub struct Asked {
 pub struct Told {
     pub herd: Herd,
     pub note: String,
+    /// What light they make.
+    pub lamps: Vec<tc_render::SmallLamp>,
     /// How many are alive in all they do, and how many are known.
     pub alive: usize,
     pub known: usize,
@@ -67,6 +71,8 @@ pub struct Told {
 pub struct Life {
     planet: Planet,
     pub wild: Wild,
+    /// Those of the dark.
+    pub dens: crate::dens::Dens,
     beasts: Vec<Beast>,
     /// Where each of the living stands, kept until it has moved.
     stands: Vec<Ground>,
@@ -151,7 +157,11 @@ pub fn here(planet: &Planet, way: DVec3, warmer: f64) -> Here {
 
 /// Its painted skin (`Shape::brush`).
 fn dressed(kind: Kind, beast: &Beast) -> Dressed {
-    let painted = Shape::Of(kind).painted(beast);
+    laid_on(&Shape::Of(kind).painted(beast))
+}
+
+/// A painted skin as the renderer takes it.
+pub(crate) fn laid_on(painted: &tc_worldgen::beast::Skin) -> Dressed {
     // All lie on squares of one size, a small one in the corner of its own.
     let all = tc_render::BEAST_SIDE as usize;
     let mut skin = vec![0u8; all * all * 4];
@@ -177,14 +187,17 @@ impl Life {
     /// Takes a second or two: the skins are painted.
     pub fn new(planet: &Planet) -> (Self, Vec<Dressed>) {
         let beasts: Vec<Beast> = Kind::WILD.iter().map(|k| k.made(true)).collect();
-        let kinds = Kind::WILD
+        let mut kinds: Vec<Dressed> = Kind::WILD
             .iter()
             .zip(&beasts)
             .map(|(k, b)| dressed(*k, b))
             .collect();
+        let dens = crate::dens::Dens::default();
+        kinds.extend(dens.dressed());
         let life = Self {
             wild: Wild::new(planet.radius, planet.seed, planet.pull()),
             planet: planet.clone(),
+            dens,
             beasts,
             stands: Vec::new(),
             thought: f64::MIN,
@@ -214,12 +227,24 @@ impl Life {
             };
             let planet = &self.planet;
             let land = |to: DVec3| here(planet, to, asked.warmer);
-            self.wild.live(&now, &land);
+            // (Nobody up there is seen from deep in the ground.)
+            if asked.high > -60.0 {
+                self.wild.live(&now, &land);
+            }
         }
+        self.dens
+            .live(asked.den.as_ref(), self.planet.pull(), asked.at, asked.eye);
         let thought = began.elapsed().as_secs_f32() * 1000.0;
-        let herd = self.herd(asked);
+        let mut herd = self.herd(asked);
+        let lamps = self.dens.show(
+            &mut herd,
+            FIRST + Kind::WILD.len(),
+            asked.eye,
+            asked.forward,
+        );
         Told {
             herd,
+            lamps,
             note: self.note(way),
             alive: self.wild.alive(),
             known: self.wild.beings.len(),

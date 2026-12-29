@@ -36,7 +36,7 @@ struct Globals {
     vent_high: vec4f, // the wind at the height its plume reaches; w: metres from the middle to the edge of the flat cloud at its top
     drifts: array<vec4f, 3>, // metres that the wind has carried each sheet of cloud, lowest first (see clouds.wgsl); w of the first: how dark it is around the eye, 1 deep in a cave
     vent_more: vec4f, // how much it smokes, how much it glows, metres that its plume stands, 0 for steam to 1 for ash
-    drowned: vec4f,   // the water in a cave: metres of it over the eye; and how high its flood stands over the sea
+    drowned: vec4f,   // the water in a cave: metres of it over the eye; and how high its flood stands over the sea; how high the lake of this room does, and 1 if there is one
     home: vec4f,      // the planet that the moons circle: its centre from the camera; w: radius
     home_x: vec4f,    // while on a moon: right and up in the portrait of the planet,
     home_y: vec4f,    // each made longer so that 1 is its edge; w of the first: above 0 if there is one, w of the second: lit share
@@ -45,6 +45,7 @@ struct Globals {
     moons: array<Moon, 4>,
     waves: array<Wave, 72>,
     airs: array<vec4f, 4>, // the box of moving air: its three ways, each with its length in metres; its corner from the eye, and 1 if there is one
+    lake: vec4f, // the lake in this room of a cave: the middle of its face from the eye; w: metres to its shore, 0 without one
 };
 
 // One moon. See heavens.rs, and moons.wgsl for how it is drawn.
@@ -1744,8 +1745,13 @@ fn cave_water(in: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f32, 
     // The haze over it lies on it, and lamps glitter.
     let mirrored = pow(1.0 - clamp(dot(n, to_eye), 0.0, 1.0), 4.0);
     let off = reflect(-to_eye, n);
-    color = mix(color, deep_air(off * 90.0, deep) + small * 0.10, clamp(0.03 + 0.9 * mirrored, 0.0, 0.92));
-    color += small * pow(max(dot(n, to_eye), 0.0), 60.0) * 0.5;
+    if (g.lake.w > 0.0) {
+        color = mix(color, deep_air(off * 90.0, deep) + room_in_water(in.rel, off), clamp(0.03 + 0.9 * mirrored, 0.0, 0.92));
+        color += lamps_in_water(in.rel, off);
+    } else {
+        color = mix(color, deep_air(off * 90.0, deep) + small * 0.10, clamp(0.03 + 0.9 * mirrored, 0.0, 0.92));
+        color += small * pow(max(dot(n, to_eye), 0.0), 60.0) * 0.5;
+    }
     let web = mix(lace(a, pixel), lace(b, pixel), share);
     color = mix(color, FOAM * around, smoothstep(1.6, 4.0, fast) * smoothstep(0.4, 0.8, web) * 0.7);
     return color;
@@ -1841,7 +1847,7 @@ fn cave_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f3
     let deep = in.climate.z;
     let hue = deep_hue(in.still);
     let glow = hue * deep * (0.55 + 0.45 * dot(real, to_eye)) * (0.10 + 0.30 * smoothstep(0.4, 0.7, ground_blotches(given.still, 0.05)));
-    let lamps = (sun + light.base * in.sees.x) * (1.0 - dark) + strays * in.sees.x + small + glow;
+    let lamps = (sun + light.base * in.sees.x) * (1.0 - dark) + strays * in.sees.x + small + glow + thrown_up(in.rel, real);
     var color = rock * lamps;
     // Wet stone throws a lamp's light back.
     if (on_face < 0.05) {
