@@ -284,6 +284,46 @@ impl Rivers {
                 self.keep_lake(levels[h], pool);
             }
         }
+        self.run_in(&hollows);
+    }
+
+    /// A lake that ended up lower than was thought leaves ground dry that it
+    /// was to cover. The river that runs over it down to the lake falls again,
+    /// as rivers do, instead of standing level with the lake. (Between two
+    /// pools of one lake it stays level: that is a strait.)
+    fn run_in(&mut self, hollows: &[(u32, Vec<u32>)]) {
+        let fall = |knots: &[super::Knot], k: u32| {
+            let knot = &knots[k as usize];
+            knot.at.distance(knots[knot.down as usize].at) * self.radius * super::FALLS
+        };
+        // Those with no water of the lake above them. (The knots of a hollow
+        // are told from its end up.)
+        let mut below = vec![false; self.knots.len()];
+        let mut runs = vec![false; self.knots.len()];
+        for (_, knots) in hollows {
+            for &k in knots.iter().rev() {
+                let knot = self.knots[k as usize];
+                let wet = knot.lake || below[k as usize];
+                runs[k as usize] = !wet;
+                below[knot.down as usize] |= wet;
+            }
+        }
+        // No higher than what runs into them from without allows.
+        let mut most = vec![f64::MAX; self.knots.len()];
+        for k in 0..self.knots.len() as u32 {
+            let knot = self.knots[k as usize];
+            if knot.down != k && !runs[k as usize] {
+                let m = &mut most[knot.down as usize];
+                *m = m.min(knot.level - fall(&self.knots, k));
+            }
+        }
+        for (_, knots) in hollows {
+            for &k in knots.iter().filter(|k| runs[**k as usize]) {
+                let own = self.knots[k as usize];
+                let high = self.knots[own.down as usize].level + fall(&self.knots, k);
+                self.knots[k as usize].level = own.level.max(high.min(most[k as usize]));
+            }
+        }
     }
 
     /// Notes a lake's cells, and those round it.

@@ -121,6 +121,8 @@ fn fs_land(in: LandPoint) -> @location(0) vec4f {
 // sun the land around leaves in sight.
 var<private> in_rock: f32 = 0.0;
 var<private> land_sun: f32 = 1.0;
+// The colour that the edge of the land's shadow has there.
+var<private> rim_hue: vec3f = vec3f(1.0);
 
 // Height above the sea of a place given from the camera. Exact near by,
 // where the planet's centre is too far away to count from.
@@ -357,6 +359,14 @@ fn sky_share(rel: vec3f, low: bool) -> f32 {
 // rim of a shadow takes a colour of its own, if the look has one.
 // `thin` things, as leaves, are also lit from behind. `low` plants are many
 // and hide one another: theirs is read with a few looks only.
+// Light on water, foam and ice: the same shadow, without its coloured edge. On
+// white foam that was a red line. (Of what `shaded` told last.)
+fn on_water(light: SeaLight) -> SeaLight {
+    var out = light;
+    if (shades.which.x > 0.5) { out.moon /= rim_hue; } else { out.sun /= rim_hue; }
+    return out;
+}
+
 fn shaded(all: SeaLight, rel: vec3f, height: f32, n: vec3f, thin: bool, low: bool) -> SeaLight {
     var out = all;
     let distance = length(rel);
@@ -380,6 +390,7 @@ fn shaded(all: SeaLight, rel: vec3f, height: f32, n: vec3f, thin: bool, low: boo
         let rim = 4.0 * of_land * (1.0 - of_land) * of_plants * g.look[15].w;
         let kept = mix(1.0, share, shades.lamp.w);
         let hue = mix(vec3f(1.0), g.look[15].rgb, rim * shades.lamp.w);
+        rim_hue = max(hue, vec3f(0.05));
         if (shades.which.x > 0.5) { out.moon *= kept * hue; } else { out.sun *= kept * hue; }
     }
     out.base *= sky_share(rel, low);

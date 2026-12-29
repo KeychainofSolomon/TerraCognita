@@ -80,7 +80,7 @@ fn fs_fall(in: Falling) -> @location(0) vec4f {
     // A shadow on falling water is a pale one: the light goes about among
     // its drops, and what lies in shade is lit by what does not.
     let open = lamps_at(up, clear);
-    var lamps = shaded(open, in.rel, height_of(in.rel), n, false, false);
+    var lamps = on_water(shaded(open, in.rel, height_of(in.rel), n, false, false));
     let pale = 0.35 + 0.35 * in.on.w;
     lamps.sun = mix(lamps.sun, open.sun, pale);
     lamps.moon = mix(lamps.moon, open.moon, pale);
@@ -167,7 +167,7 @@ fn fs_piece(in: Torn) -> @location(0) vec4f {
     let height = length(in.rel - g.center.xyz) - g.center.w;
     let clear = cloud_light(in.rel - g.center.xyz, up, height);
     let open = lamps_at(up, clear);
-    var lamps = shaded(open, in.rel, height_of(in.rel), n, false, false);
+    var lamps = on_water(shaded(open, in.rel, height_of(in.rel), n, false, false));
     let pale = 0.35 + 0.35 * in.look.x;
     lamps.sun = mix(lamps.sun, open.sun, pale);
     lamps.moon = mix(lamps.moon, open.moon, pale);

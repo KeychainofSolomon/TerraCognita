@@ -2524,17 +2524,18 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
     } else if (river || in.height < shore) {
         let meets = in.height < shore && river_over < 0.6;
         if (!river || meets) {
-            color = sea_color(in, up, to_eye, distance, shore - in.height, pull, light);
+            color = sea_color(in, up, to_eye, distance, shore - in.height, pull, on_water(light));
         }
         if (river) {
-            let fresh = river_color(in, up, lies, to_eye, distance, light);
+            let fresh = river_color(in, up, lies, to_eye, distance, on_water(light));
             color = select(fresh, mix(color, fresh, river_over / 0.6), meets);
         }
         let ice = select(sea_ice(up, min(in.height, 0.0)), 0.0, river);
         if (ice > 0.0) {
             let wide = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
-            let lit = light.sun * max(dot(up, sun), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
-            color = mix(color, ice_with_holes(in.still, up, to_eye, wide, light, SEA_ICE, lit * vec3f(0.006, 0.026, 0.034)), ice);
+            let clean = on_water(light);
+            let lit = clean.sun * max(dot(up, sun), 0.0) + clean.moon * max(dot(up, g.moon.xyz), 0.0) + clean.base;
+            color = mix(color, ice_with_holes(in.still, up, to_eye, wide, clean, SEA_ICE, lit * vec3f(0.006, 0.026, 0.034)), ice);
         }
     } else {
         let slope = 1.0 - clamp(min(dot(real, up), abs(dot(lies, up))), 0.0, 1.0);

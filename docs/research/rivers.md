@@ -84,6 +84,21 @@ How high the ground stands over the nearest water tells how wet it is
 ([Nobre and others, 2011](https://developers.google.com/earth-engine/datasets/catalog/projects_global-wetland-watch_assets_features_hand_v1)).
 Under 1.5 m: marsh. Up to 11 m: greener than the country round it.
 
+## Where rivers end, other than in the sea (none of it built yet)
+
+| End | What takes the water | Example | Where it could be here |
+|---|---|---|---|
+| Salt lake, salt pan | the sun, faster than rivers bring it | Caspian, Dead Sea | closed hollows in dry country: 4 to 8 in 100 of the land |
+| Inland delta | plants and sun, over a fan of sand | Okavango | a river that leaves hills for desert |
+| Dry bed | the sand itself | rivers of the Tarim | the same, smaller rivers |
+| Swallow hole | limestone caves; it comes out again as a spring | Danube at Immendingen, Lika | 24 in 100 of all river length runs on limestone |
+| Lava plain | cracks in young lava | Big Lost River, Idaho | plateaus of lava |
+| Gravel | loose stones under the bed | Selwyn, New Zealand | plains below young mountains |
+| Shaft in ice | the ice sheet, down to its bed | rivers on Greenland | the ice sheets |
+
+The world is too wet for the first three: rain over thirst (as the UN counts drylands)
+is under 0.2 on 1 in 100 of the land; on Earth on some 17.
+
 ## What is not there
 
 - Salt lakes: in dry country a lake should shrink until the sun takes as much

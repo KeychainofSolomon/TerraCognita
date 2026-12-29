@@ -2,6 +2,24 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `boulders`: rivers fall to their lakes, far woods stand where near ones do (29 December 2026)
+
+- **Rivers:** where a lake ended up lower than was thought, the river above it ran level over
+  dry ground. It falls to the lake now (`run_in`), and
+  `every_river_falls_from_its_spring_to_the_sea` holds again.
+- **The greatest river shrank for a good reason:** it was two that met; one of them is older
+  than the range between and keeps its own way to the sea (85,528 = 56,399 + 29,102 m3/s, but
+  for a little).
+- **Far woods:** the gaps in a wood were asked for on a coarser net from afar than from near.
+  Of 100 clumps 1 to 3 stand where there is no tree, where it was 4 to 5. (The test
+  allows two in a hundred and, new, one more.)
+- **No red line on water:** the coloured edge of the land's long shadows stays on land, and
+  is gone from water, foam and ice (`on_water`), as the owner agreed.
+- **Measured, nothing built:** `map_where_rivers_end`, `where_rivers_could_sink`. Every river
+  reaches the sea. By rain and sun 4 to 8 in 100 of the land would drain inland (Earth: some
+  17). Very dry and dry land is 1 in 100 (Earth: 17). 24 in 100 of the length of rivers
+  runs on limestone, and none sinks into it.
+
 ## On the branch `boulders`: open water as clean as that of the caves (29 December 2026)
 
 **Asked by the owner:** why the sea's face is broken up in squares, "doesn't it look

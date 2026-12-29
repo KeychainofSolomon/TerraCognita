@@ -2076,9 +2076,44 @@ mod tests {
             Size::of(flow, 3.0e-5, &usual(), Pull::EARTH),
             100.0 * dammed as f64 / rivers.count() as f64
         );
-        println!("{level} places level but in no lake");
+        println!("{level} of {} places level but in no lake", rivers.count());
         assert!(level * 50 < rivers.count());
         assert!(springs > 500 && longest > 1.0e6);
+    }
+
+    /// Over what rock rivers run: where they could sink into the ground.
+    #[test]
+    #[ignore = "tells a person what there is; checks nothing"]
+    fn where_rivers_could_sink() {
+        let planet = earth();
+        let rivers = planet.rivers().unwrap();
+        let mut met = std::collections::BTreeMap::<String, [f64; 3]>::new();
+        let mut all = [0.0f64; 3];
+        for (k, knot) in rivers.knots.iter().enumerate() {
+            if knot.down as usize == k || knot.level < 5.0 {
+                continue;
+            }
+            let long =
+                knot.at.distance(rivers.knots[knot.down as usize].at) * planet.radius / 1000.0;
+            let class = usize::from(knot.flow > 60.0) + usize::from(knot.flow > 400.0);
+            let at = knot.at.normalize();
+            let kind = planet.beds(at, 400.0).at(knot.level).kind;
+            let rain = crate::biome::climate(at.as_vec3(), knot.level as f32, planet.pull()).rain;
+            let air = if rain > 0.30 {
+                "wet"
+            } else if rain > 0.16 {
+                "dry"
+            } else {
+                "desert"
+            };
+            met.entry(format!("{kind:?}, {air}")).or_default()[class] += long;
+            all[class] += long;
+        }
+        println!("kilometres of river, small (to 60 m3/s), middling (to 400), great: {all:.0?}");
+        for (on, long) in met {
+            let share: [f64; 3] = std::array::from_fn(|c| 100.0 * long[c] / all[c]);
+            println!("{on}: {long:.0?} km, {share:.1?} in 100");
+        }
     }
 
     #[test]

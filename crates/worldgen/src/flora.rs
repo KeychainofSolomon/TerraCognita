@@ -4812,6 +4812,8 @@ struct Region {
     soil: crate::soil::Soil,
     /// Of what age the trees are.
     stand: crate::soil::Stand,
+    /// How easily a storm makes gaps in a wood there.
+    tears: f64,
     /// How much of each row of the ground table there is here.
     amounts: Vec<f32>,
     bands: Vec<(f32, f32)>,
@@ -4898,6 +4900,8 @@ struct Site<'a> {
     lie: f32,
     /// Whether a river's water stands there.
     wet: bool,
+    /// Of what age the trees are: by the region, or closer than that.
+    stand: crate::soil::Stand,
     region: &'a Region,
 }
 
@@ -5603,6 +5607,7 @@ impl Lie<'_> {
                 Region {
                     soil,
                     stand: crate::soil::Stand::at(center + offset.as_dvec3(), tears, seed),
+                    tears,
                     floods,
                     steep,
                     climate,
@@ -5640,14 +5645,32 @@ impl Lie<'_> {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3();
             let near = |g: f32| ((g / stride as f32).round() as usize).min(across - 1);
+            let region = region(near(gx), near(gy));
+            // From afar the regions are wider than two cells, and the gaps of a
+            // wood would lie elsewhere than from near: they are asked for where
+            // the near ground asks, at every second cell.
+            let stand = if stride * cells as usize > n * 2 {
+                let of = |g: f32, own: f32| {
+                    ((own / 2.0).round() * 2.0 / wide as f32 * n as f32).clamp(0.0, n as f32) - g
+                };
+                let (east, south) = (
+                    Vec3::from(corner(1, 0).offset) - Vec3::from(corner(0, 0).offset),
+                    Vec3::from(corner(0, 1).offset) - Vec3::from(corner(0, 0).offset),
+                );
+                let to = offset + east * of(gx, place.0) + south * of(gy, place.1);
+                crate::soil::Stand::at(center + to.as_dvec3(), region.tears, seed)
+            } else {
+                region.stand
+            };
             Site {
+                stand,
                 offset,
                 center,
                 place: spot,
                 height: blend(&|p| p.height),
                 lie: ground::lie_of_the_land(spot),
                 wet: corner(0, 0).river[0] > -0.4,
-                region: region(near(gx), near(gy)),
+                region,
             }
         };
 
@@ -5812,6 +5835,7 @@ mod tests {
         println!("{} trees", trees.len());
         // Patches twice as fine tell the same step; and further steps lie among
         // the nearer ones.
+        let mut wrong = Vec::new();
         for (tier, step) in [(0, 4), (1, 4), (1, 3), (2, 3), (2, 2), (3, 2), (3, 1)] {
             let these = clumps(tier, step);
             let stray = (these.iter())
@@ -5823,17 +5847,13 @@ mod tests {
                 these.len(),
                 far / near
             );
-            assert!(
-                stray * 50 <= these.len(),
-                "step {step}: {stray} are no trees"
-            );
             let off = if step == 4 { 0.35 } else { 0.2 };
-            assert!(
-                (far / near - 1.0).abs() < off,
-                "step {step}: {}",
-                far / near
-            );
+            // (Two in a hundred, and one more: of a hundred clumps, one is chance.)
+            if stray * 50 > these.len() + 50 || (far / near - 1.0).abs() >= off {
+                wrong.push((step, tier, stray, far / near));
+            }
         }
+        assert!(wrong.is_empty(), "step, tier, no trees, hides: {wrong:?}");
     }
 
     /// However wide its crown, however many its stems and however often

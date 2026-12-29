@@ -78,6 +78,11 @@ impl Drainage {
     /// Works out the drainage on the cells of a level: at level 9, 1.57
     /// million cells of about 20 km on a planet the size of Earth.
     pub fn new(planet: &Planet, level: u8) -> Self {
+        Self::laid(planet, level, true)
+    }
+
+    /// `older`: whether great rivers keep their way through ranges that rose.
+    fn laid(planet: &Planet, level: u8, older: bool) -> Self {
         let side = 1usize << level;
         let count = 6 * side * side;
         let id = |cell: usize| PatchId {
@@ -271,7 +276,7 @@ impl Drainage {
             .collect();
         let mut height = height;
         let mut kept = 0;
-        if rise.iter().any(|r| *r > RISEN) {
+        if older && rise.iter().any(|r| *r > RISEN) {
             let before: Vec<f32> = height.iter().zip(&rise).map(|(h, r)| h - r).collect();
             let (old, ran, carried, ..) = drain(&before);
             let mut order: Vec<u32> = (0..count as u32)
@@ -413,6 +418,218 @@ mod tests {
         let again = Drainage::new(planet, 7);
         assert_eq!(d.to, again.to);
         assert_eq!(d.filled, again.filled);
+    }
+
+    /// Where rivers end, and where they would if the sun took water from lakes:
+    /// a map of both, with and without rivers older than their mountains.
+    #[test]
+    #[ignore = "writes a picture for a person to look at; takes a while"]
+    fn map_where_rivers_end() {
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        let level = 9u8;
+        let side = 1usize << level;
+        let wide = std::f64::consts::FRAC_PI_2 * planet.radius / side as f64;
+        let unit = wide * wide * 0.9 / 31_557_600.0;
+        for older in [false, true] {
+            let d = Drainage::laid(&planet, level, older);
+            let land: Vec<usize> = (0..d.height.len())
+                .filter(|c| d.height[*c] >= 0.0)
+                .collect();
+            let mut order = land.clone();
+            order.sort_by(|a, b| d.filled[*b].total_cmp(&d.filled[*a]).then(b.cmp(a)));
+            let mouth = land.iter().filter(|c| d.height[d.to[**c] as usize] < 0.0);
+            let mut mouths: Vec<f64> = mouth.map(|c| f64::from(d.flow[*c]) * unit).collect();
+            mouths.sort_by(|a, b| b.total_cmp(a));
+            println!(
+                "older {older}: kept {}; {} mouths over 22 m3/s, {} over 1000; the greatest {:.0?}",
+                d.kept,
+                mouths.iter().filter(|m| **m > 22.0).count(),
+                mouths.iter().filter(|m| **m > 1000.0).count(),
+                &mouths[..8]
+            );
+            // What runs off by a rule that knows the sun (Budyko, 1974): in dry
+            // country nearly all that falls dries where it fell.
+            let place = |c: usize| {
+                PatchId {
+                    face: Face::ALL[c / (side * side)],
+                    level,
+                    x: (c % side) as u32,
+                    y: (c / side % side) as u32,
+                }
+                .direction(1, 1, 2)
+            };
+            let mut runs = vec![0.0f64; d.height.len()];
+            let mut thirst = vec![0.0f64; d.height.len()];
+            let mut airs = [0usize; 4];
+            for &c in &land {
+                let k = crate::biome::climate(place(c).as_vec3(), d.height[c], planet.pull());
+                let falls = (2.0 * f64::from(k.rain)).max(0.001);
+                let dries = 0.35 * (0.058 * f64::from(k.warmth)).exp();
+                let dry = dries / falls;
+                let kept = (dry * (1.0 / dry).tanh() * (1.0 - (-dry).exp())).sqrt();
+                runs[c] = falls * (1.0 - kept);
+                thirst[c] = dries - falls;
+                // By rain over thirst, as the UN counts drylands.
+                airs[[0.05, 0.2, 0.5].iter().filter(|a| 1.0 / dry > **a).count()] += 1;
+            }
+            println!(
+                "  of the land, by rain over thirst: under 0.05 {:.1}, to 0.2 {:.1}, to 0.5 {:.1}, wetter {:.1} in 100",
+                100.0 * airs[0] as f64 / land.len() as f64,
+                100.0 * airs[1] as f64 / land.len() as f64,
+                100.0 * airs[2] as f64 / land.len() as f64,
+                100.0 * airs[3] as f64 / land.len() as f64
+            );
+            for least in [LAKE, 30.0] {
+                let wet = |c: usize| d.depth(c) > least;
+                let mut end = vec![NOWHERE; d.height.len()];
+                let mut wants = vec![0.0f64; d.height.len()];
+                for &c in order.iter().rev().filter(|c| wet(**c)) {
+                    let to = d.to[c] as usize;
+                    end[c] = if d.height[to] >= 0.0 && wet(to) {
+                        end[to]
+                    } else {
+                        c as u32
+                    };
+                    wants[end[c] as usize] += thirst[c];
+                }
+                let mut has = runs.clone();
+                let mut closed = vec![false; d.height.len()];
+                for &c in &order {
+                    if end[c] == c as u32 && has[c] < wants[c] {
+                        closed[c] = true;
+                        continue;
+                    }
+                    has[d.to[c] as usize] += has[c];
+                }
+                let mut inland = vec![false; d.height.len()];
+                let mut by = [[0usize; 2]; 9];
+                for &c in order.iter().rev() {
+                    inland[c] = closed[c]
+                        || (d.height[d.to[c] as usize] >= 0.0 && inland[d.to[c] as usize]);
+                    let lat = place(c).y.asin().to_degrees().abs();
+                    let b = &mut by[(lat / 10.0) as usize % 9];
+                    b[0] += 1;
+                    b[1] += usize::from(inland[c]);
+                }
+                println!(
+                    "  with that, hollows over {least} m: {} closed, {:.1} in 100 of the land drains inland; by ten degrees of latitude, land and share of it: {:.0?}",
+                    closed.iter().filter(|c| **c).count(),
+                    100.0 * inland.iter().filter(|c| **c).count() as f64 / land.len() as f64,
+                    by.map(|b| (
+                        100.0 * b[0] as f64 / land.len() as f64,
+                        100.0 * b[1] as f64 / b[0].max(1) as f64
+                    ))
+                );
+            }
+            // The lake that each cell lies under, by its last cell.
+            let wet = |c: usize, least: f32| d.height[c] >= 0.0 && d.depth(c) > least;
+            for least in [LAKE, 30.0, 150.0] {
+                let mut end = vec![NOWHERE; d.height.len()];
+                let mut lakes: std::collections::HashMap<u32, (f64, f64, f32)> = Default::default();
+                for &c in order.iter().rev() {
+                    if !wet(c, least) {
+                        continue;
+                    }
+                    let to = d.to[c] as usize;
+                    end[c] = if wet(to, least) { end[to] } else { c as u32 };
+                    let at = PatchId {
+                        face: Face::ALL[c / (side * side)],
+                        level,
+                        x: (c % side) as u32,
+                        y: (c / side % side) as u32,
+                    }
+                    .direction(1, 1, 2);
+                    let k = crate::biome::climate(at.as_vec3(), d.filled[c] as f32, planet.pull());
+                    // Metres a year that open water loses, less what rains on it.
+                    let dries =
+                        0.35 * (0.058 * f64::from(k.warmth)).exp() - 2.0 * f64::from(k.rain);
+                    let l = lakes.entry(end[c]).or_default();
+                    *l = (l.0 + 1.0, l.1 + dries, l.2.max(d.depth(c)));
+                }
+                // From the springs down, less what closed lakes keep.
+                let mut own = vec![0.0f64; d.height.len()];
+                for &c in &land {
+                    own[c] = f64::from(d.flow[c]);
+                }
+                for &c in &land {
+                    let t = d.to[c] as usize;
+                    if d.height[t] >= 0.0 {
+                        own[t] -= f64::from(d.flow[c]);
+                    }
+                }
+                let mut flow = own;
+                let mut closed = std::collections::HashMap::new();
+                for &c in &order {
+                    let mut out = flow[c];
+                    if end[c] == c as u32 {
+                        let l = lakes[&end[c]];
+                        // Rain on the lake is in the flow already, less its 0.9.
+                        if out * 0.9 < l.1 {
+                            closed.insert(end[c], l);
+                            out = 0.0;
+                        }
+                    }
+                    let t = d.to[c] as usize;
+                    if d.height[t] >= 0.0 {
+                        flow[t] += out;
+                    }
+                }
+                let mut inland = vec![false; d.height.len()];
+                for &c in order.iter().rev() {
+                    let t = d.to[c] as usize;
+                    inland[c] =
+                        closed.contains_key(&(c as u32)) || (d.height[t] >= 0.0 && inland[t]);
+                }
+                let share =
+                    100.0 * land.iter().filter(|c| inland[**c]).count() as f64 / land.len() as f64;
+                println!(
+                    "  hollows over {least} m deep: {}, of them closed {}; {share:.1} in 100 of the land would drain inland",
+                    lakes.len(),
+                    closed.len()
+                );
+                if least != 30.0 {
+                    continue;
+                }
+                let (w, h) = (2048usize, 1024usize);
+                let mut file = format!("P6 {w} {h} 255\n").into_bytes();
+                for j in 0..h {
+                    for i in 0..w {
+                        let lat = std::f64::consts::FRAC_PI_2
+                            - std::f64::consts::PI * (j as f64 + 0.5) / h as f64;
+                        let lon = std::f64::consts::TAU * (i as f64 + 0.5) / w as f64;
+                        let c = d.cell(DVec3::new(
+                            lat.cos() * lon.cos(),
+                            lat.sin(),
+                            -lat.cos() * lon.sin(),
+                        ));
+                        let high = d.height[c];
+                        let color = if high < 0.0 {
+                            [18.0, 28.0, 44.0]
+                        } else {
+                            let tone = (0.40 + 0.45 * (high / 3000.0).min(1.0)) * 255.0;
+                            let base = if inland[c] {
+                                [tone * 1.1, tone * 0.72, tone * 0.45]
+                            } else {
+                                [tone, tone * 0.97, tone * 0.86]
+                            };
+                            let much = ((d.flow[c] * unit as f32 / 200.0).max(1.0).ln() / 4.0)
+                                .clamp(0.0, 1.0)
+                                .sqrt();
+                            let blue = if wet(c, 30.0) {
+                                [90.0, 170.0, 230.0]
+                            } else {
+                                [20.0, 70.0, 210.0]
+                            };
+                            let much = if wet(c, 30.0) { 1.0 } else { much };
+                            std::array::from_fn(|n| base[n] + (blue[n] - base[n]) * much)
+                        };
+                        file.extend(color.map(|v: f32| v.min(255.0) as u8));
+                    }
+                }
+                std::fs::write(std::env::temp_dir().join(format!("ends-{older}.ppm")), file)
+                    .expect("written");
+            }
+        }
     }
 
     /// Writes a map of the world's drainage and prints what it holds.
