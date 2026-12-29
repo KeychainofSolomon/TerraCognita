@@ -1640,6 +1640,57 @@ impl PlanetRenderer {
         self.shade.forget();
     }
 
+    /// Draws plants where they are (`colours` false), or their colours where they are
+    /// the nearest thing. Many cards of leaves lie behind one another, and only the
+    /// front one is coloured. Tells how many calls and plants that were.
+    fn draw_plants(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        planted: &[&Patch],
+        view: &View,
+        conditions: &Conditions,
+        colours: bool,
+    ) -> (usize, usize) {
+        let (mut calls, mut drawn) = (0, 0);
+        if planted.is_empty() {
+            return (calls, drawn);
+        }
+        // The last two shapes are those of far wood.
+        let clumps = self.plant_forms.len() - 2;
+        pass.set_pipeline(if colours {
+            &self.pipelines.plants
+        } else {
+            &self.pipelines.plant_outlines
+        });
+        pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
+        pass.set_vertex_buffer(0, self.plant_corners.slice(..));
+        for (k, p) in planted.iter().enumerate() {
+            let Some(plants) = &p.plants else { continue };
+            let place = (k as u64 * PLACE_STEP) as u32;
+            pass.set_bind_group(2, &self.plant_places_bind, &[place]);
+            pass.set_vertex_buffer(1, plants.instances.slice(..));
+            // Metres from the camera to the nearest of the patch.
+            let near = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
+            for (shape, first, count, reach, _) in &plants.runs {
+                // Nothing is drawn beyond the reach of its kind.
+                let ends = f64::from(reach * conditions.plants_end);
+                // Nor far wood before single trees have ended.
+                let clump = usize::from(*shape) >= clumps;
+                if near > ends || clump && near + 2.0 * p.reach < 0.4 * ends {
+                    continue;
+                }
+                let (start, corners, base) =
+                    self.plant_forms[*shape as usize][usize::from(!plants.full)];
+                pass.draw_indexed(start..start + corners, base, *first..first + count);
+                calls += 1;
+                drawn += *count as usize;
+            }
+        }
+        // For whoever draws next.
+        pass.set_bind_group(2, &self.plant_places_bind, &[0]);
+        (calls, drawn)
+    }
+
     /// Plants that were drawn in the last frame.
     pub fn plants_drawn(&self) -> usize {
         self.plants_drawn
@@ -2153,6 +2204,14 @@ impl PlanetRenderer {
                 pass.set_bind_group(2, &self.plant_places_bind, &[0]);
                 pass.set_bind_group(3, &self.shade.bind, &[]);
             }
+            // Plants are drawn twice: first only where they are, before all else, for
+            // what they hide of the ground need then not be coloured: under a wood
+            // that is nearly all of it. Then, after the ground, their colours.
+            if dry {
+                let (calls, _) =
+                    self.draw_plants(&mut pass, &planted[..in_sight], view, conditions, false);
+                self.plant_calls += calls;
+            }
             if dry && !visible.is_empty() {
                 let pipes = &self.pipelines;
                 let one = match () {
@@ -2175,44 +2234,12 @@ impl PlanetRenderer {
                     pass.draw_indexed(0..corners, 0, i..i + 1);
                 }
             }
-            // Plants are drawn twice: first where they are, then their
-            // colours where they are the nearest thing. Many cards of leaves
-            // lie behind one another, and only the front one is coloured.
-            for colours in [false, true] {
-                if planted.is_empty() || !dry {
-                    break;
-                }
-                pass.set_pipeline(if colours {
-                    &self.pipelines.plants
-                } else {
-                    &self.pipelines.plant_outlines
-                });
-                pass.set_index_buffer(self.plant_triangles.slice(..), wgpu::IndexFormat::Uint16);
-                pass.set_vertex_buffer(0, self.plant_corners.slice(..));
-                for (k, p) in planted[..in_sight].iter().enumerate() {
-                    let Some(plants) = &p.plants else { continue };
-                    let place = (k as u64 * PLACE_STEP) as u32;
-                    pass.set_bind_group(2, &self.plant_places_bind, &[place]);
-                    pass.set_vertex_buffer(1, plants.instances.slice(..));
-                    // Metres from the camera to the nearest of the patch.
-                    let near = p.center.relative_to(view.pos).0.length() as f64 - p.reach;
-                    for (shape, first, count, reach, _) in &plants.runs {
-                        // Nothing is drawn beyond the reach of its kind.
-                        let ends = f64::from(reach * conditions.plants_end);
-                        // Nor far wood before single trees have ended.
-                        let clump = usize::from(*shape) >= clumps;
-                        if near > ends || clump && near + 2.0 * p.reach < 0.4 * ends {
-                            continue;
-                        }
-                        let (start, corners, base) =
-                            self.plant_forms[*shape as usize][usize::from(!plants.full)];
-                        pass.draw_indexed(start..start + corners, base, *first..first + count);
-                        self.plant_calls += 1;
-                        if colours {
-                            self.plants_drawn += *count as usize;
-                        }
-                    }
-                }
+            // And now the colours of the plants, where they are the nearest thing.
+            if dry {
+                let (calls, drawn) =
+                    self.draw_plants(&mut pass, &planted[..in_sight], view, conditions, true);
+                self.plant_calls += calls;
+                self.plants_drawn += drawn;
             }
             if dry && self.figures.any() {
                 pass.set_pipeline(&self.pipelines.figures);

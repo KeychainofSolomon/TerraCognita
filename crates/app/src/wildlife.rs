@@ -159,17 +159,17 @@ pub fn here(planet: &Planet, way: DVec3, warmer: f64) -> Here {
 
 /// Its painted skin (`Shape::brush`).
 fn dressed(kind: Kind, beast: &Beast) -> Dressed {
-    laid_on(&Shape::Of(kind).painted(beast))
+    laid_on(&Shape::Of(kind).painted(beast), 2.36)
 }
 
-/// A painted skin as the renderer takes it.
-pub(crate) fn laid_on(painted: &tc_worldgen::beast::Skin) -> Dressed {
+/// A painted skin as the renderer takes it, so many times as bright.
+pub(crate) fn laid_on(painted: &tc_worldgen::beast::Skin, bright: f32) -> Dressed {
     // All lie on squares of one size, a small one in the corner of its own.
     let all = tc_render::BEAST_SIDE as usize;
     let mut skin = vec![0u8; all * all * 4];
     for (n, dot) in painted.dots.iter().enumerate() {
         let to = 4 * ((n / painted.side) * all + n % painted.side);
-        let v = (*dot * 2.36).clamp(Vec3::ZERO, Vec3::ONE).to_array();
+        let v = (*dot * bright).clamp(Vec3::ZERO, Vec3::ONE).to_array();
         for (k, v) in v.into_iter().enumerate() {
             skin[to + k] = (v.powf(1.0 / 2.2) * 255.0) as u8;
         }
@@ -270,6 +270,10 @@ impl Life {
         let Some([east, up, south]) = self.wild.ways() else {
             return herd;
         };
+        // (From under the ground nobody up there is seen.)
+        if asked.high < -8.0 {
+            return herd;
+        }
         let radius = self.planet.radius;
         let nothing = Ground {
             up: DVec3::ZERO,

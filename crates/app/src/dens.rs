@@ -154,14 +154,16 @@ impl Awake {
         let local = |p: Vec3| den.at + DVec3::new(p.x.into(), (-p.z).into(), p.y.into());
         let here = country(den.country());
         // (Dry: its water stands far under its floor.)
-        let level = den.level.map_or(-9.0, |l| l as f32);
+        let level = den.level.map_or(-30.0, |l| l as f32);
         // (Each cave has a mouth of its own.)
         let seed = tc_worldgen::seed::mix(
             cave.origin.x.to_bits()
                 ^ cave.origin.y.to_bits().rotate_left(21)
                 ^ den.at.x.to_bits().rotate_left(43),
         );
-        let hall = Hall::of(here, seed, level, |p| cave.air(local(p)).free as f32);
+        // (The stage is some 42 m by 30, and 11 high.)
+        let wide = (den.half / 16.0).clamp(1.0, 2.4) as f32;
+        let hall = Hall::of(here, seed, level, wide, |p| cave.air(local(p)).free as f32);
         let mut room = Room::peopled(hall, seed);
         room.pulls(pull);
         // In a small room there is not the food for large ones.
@@ -176,6 +178,15 @@ impl Awake {
         let hall = &room.hall;
         let real = |p: Vec3| cave.air(local(p)).free as f32;
         (room.bodies).retain(|b| hall.off(b.mid()) > -0.3 && !false_wall(hall, &real, b.mid()));
+        // And a narrow place feeds fewer of each: as many as on the stage live in a
+        // room some thirty metres wide.
+        let share = (den.half / 14.0).clamp(0.12, 1.0) as f32;
+        let mut there = [0usize; Kin::ALL.len()];
+        room.bodies.retain(|b| {
+            there[b.kin] += 1;
+            let feeds = (b.genes.way.together as f32 * share).ceil() as usize;
+            there[b.kin] <= feeds.max(1)
+        });
         for b in &mut room.bodies {
             b.whom = None;
         }
@@ -544,7 +555,7 @@ fn skins(made: &[Delver]) -> Vec<Dressed> {
 }
 
 /// Raise it when skins are painted otherwise and their genes do not tell.
-const PAINTED: u32 = 1;
+const PAINTED: u32 = 2;
 
 /// One of those of the dark, with its painted skin and its lights.
 fn dress(d: &Delver, name: &str) -> Dressed {
@@ -553,7 +564,7 @@ fn dress(d: &Delver, name: &str) -> Dressed {
     // All that a skin hangs on.
     let head = format!("{PAINTED} {corners} {DOTS} {:?}", d.genes).into_bytes();
     let kept = tc_worldgen::rivers::kept_numbers(name, head, DOTS + 2 * corners, || {
-        let it = crate::wildlife::laid_on(&d.painted(tc_render::BEAST_SIDE as usize));
+        let it = crate::wildlife::laid_on(&d.painted(tc_render::BEAST_SIDE as usize), 1.45);
         // (Three bytes fit into a number without loss.)
         let dots = it
             .skin

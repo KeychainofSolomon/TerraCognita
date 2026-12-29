@@ -111,6 +111,11 @@ pub struct Hall {
     pub nest: Option<Nest>,
     field: Vec<f32>,
     pub seed: u64,
+    /// How many times as wide as the stage it is, and the places its field is known
+    /// at apart: 1 for the stage itself. A great room of a real cave is more.
+    wide: f32,
+    /// Whether it is a room of a cave of the world.
+    real: bool,
 }
 
 fn index(i: usize, j: usize, k: usize) -> usize {
@@ -334,6 +339,8 @@ impl Hall {
             nest: None,
             field,
             seed,
+            wide: 1.0,
+            real: false,
         };
         it.shaft = it.shaft.map(|p| it.floor_under(p + Vec3::Y * 3.0));
         it.grown(&mut dice);
@@ -350,15 +357,23 @@ impl Hall {
     /// says how far the nearest rock is from a place, below nought within it.
     /// Its floor's middle lies at nought, and up is y. Beyond the box that is
     /// known here all counts as rock.
-    pub fn of(country: Country, seed: u64, level: f32, free: impl Fn(Vec3) -> f32) -> Self {
+    /// `wide` is how many times as wide as the stage that box is to be.
+    pub fn of(
+        country: Country,
+        seed: u64,
+        level: f32,
+        wide: f32,
+        free: impl Fn(Vec3) -> f32,
+    ) -> Self {
         let mut field = vec![0.0f32; MANY.iter().product()];
         for i in 0..MANY[0] {
             for j in 0..MANY[1] {
                 for k in 0..MANY[2] {
                     let p = Vec3::new(i as f32, j as f32, k as f32);
                     let last = Vec3::from(MANY.map(|m| m as f32 - 1.0));
-                    let edge = p.min(last - p).min_element() * CELL - 0.6;
-                    field[index(i, j, k)] = free(LOW + p * CELL).clamp(-3.0, 3.0).min(edge);
+                    let edge = p.min(last - p).min_element() * CELL * wide - 0.6;
+                    field[index(i, j, k)] =
+                        free((LOW + p * CELL) * wide).clamp(-3.0, 3.0).min(edge);
                 }
             }
         }
@@ -375,6 +390,8 @@ impl Hall {
             nest: None,
             field,
             seed,
+            wide,
+            real: true,
         };
         if matches!(
             country,
@@ -511,7 +528,7 @@ impl Hall {
                     if self.field[n] < -1.0 {
                         continue;
                     }
-                    let p = LOW + Vec3::new(i as f32, j as f32, k as f32) * CELL;
+                    let p = self.place(i, j, k);
                     let (mut all, mut from) = (0.0, Vec3::ZERO);
                     for s in &self.stars {
                         let d = s.at - p;
@@ -526,13 +543,18 @@ impl Hall {
         }
     }
 
+    /// One of the places its field is known at.
+    fn place(&self, i: usize, j: usize, k: usize) -> Vec3 {
+        (LOW + Vec3::new(i as f32, j as f32, k as f32) * CELL) * self.wide
+    }
+
     /// That light at a place: how much from all round, and from where.
     pub fn starlit(&self, p: Vec3) -> (f32, Vec3) {
         if self.starlight.is_empty() {
             return (0.0, Vec3::ZERO);
         }
         let top = Vec3::from(MANY.map(|m| m as f32)) - 1.001;
-        let c = ((p - LOW) / CELL).clamp(Vec3::ZERO, top);
+        let c = ((p - LOW * self.wide) / (CELL * self.wide)).clamp(Vec3::ZERO, top);
         let (i, j, k) = (c.x as usize, c.y as usize, c.z as usize);
         let t = c - c.floor();
         let mut sum = [0.0f32; 4];
@@ -554,7 +576,7 @@ impl Hall {
 
     /// How far off the nearest rock is; below nought, it is in it.
     pub fn off(&self, p: Vec3) -> f32 {
-        let q = (p - LOW) / CELL;
+        let q = (p - LOW * self.wide) / (CELL * self.wide);
         let top = Vec3::new(MANY[0] as f32, MANY[1] as f32, MANY[2] as f32) - 1.001;
         let c = q.clamp(Vec3::ZERO, top);
         let (i, j, k) = (c.x as usize, c.y as usize, c.z as usize);
@@ -609,7 +631,7 @@ impl Hall {
         let mut best: Option<(Vec3, f32)> = None;
         for i in 4..MANY[0] - 4 {
             for k in 4..MANY[2] - 4 {
-                let p = LOW + Vec3::new(i as f32, 0.0, k as f32) * CELL;
+                let p = self.place(i, 0, k);
                 for y in 0..14 {
                     let p = p.with_y(self.level.max(0.0) + 1.6 + 0.35 * y as f32);
                     if self.off(p) > -0.05 {
@@ -651,7 +673,8 @@ impl Hall {
     /// Any place on the floor.
     pub(super) fn somewhere_low(&self, dice: &mut Dice) -> Vec3 {
         for _ in 0..30 {
-            let from = Vec3::new(32.0 * (dice.roll() - 0.5), 1.8, 21.0 * (dice.roll() - 0.5));
+            let from =
+                Vec3::new(32.0 * (dice.roll() - 0.5), 1.8, 21.0 * (dice.roll() - 0.5)) * self.wide;
             if self.off(from) > 0.5 {
                 return self.floor_under(from);
             }
@@ -666,7 +689,7 @@ impl Hall {
                 28.0 * (dice.roll() - 0.5),
                 1.2 + 4.0 * dice.roll(),
                 18.0 * (dice.roll() - 0.5),
-            );
+            ) * self.wide;
             if self.off(p) > 1.0 {
                 return p;
             }
@@ -678,9 +701,10 @@ impl Hall {
     pub(super) fn somewhere_wet(&self, dice: &mut Dice) -> Option<Vec3> {
         for _ in 0..60 {
             let p = Vec3::new(
-                -17.0 + 16.0 * dice.roll(),
+                // (The stage has its water on one side, a real room in the middle.)
+                (-17.0 + if self.real { 34.0 } else { 16.0 } * dice.roll()) * self.wide,
                 self.level - 0.15 - 1.2 * dice.roll(),
-                18.0 * (dice.roll() - 0.5),
+                18.0 * (dice.roll() - 0.5) * self.wide,
             );
             if self.off(p) > 0.16 {
                 return Some(p);
@@ -694,10 +718,7 @@ impl Hall {
     /// to the shore is not one.
     pub fn isles(&self) -> Vec<Vec3> {
         let (wide, deep) = (MANY[0], MANY[2]);
-        let at = |n: usize| {
-            LOW + Vec3::new((n / deep) as f32, 0.0, (n % deep) as f32) * CELL
-                + Vec3::Y * (self.level + 0.02 - LOW.y)
-        };
+        let at = |n: usize| self.place(n / deep, 0, n % deep).with_y(self.level + 0.02);
         let dry: Vec<bool> = (0..wide * deep).map(|n| self.off(at(n)) < 0.0).collect();
         let mut seen = vec![false; dry.len()];
         let mut out = Vec::new();
