@@ -2,6 +2,19 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `boulders`: rifts with an age (30 December 2026)
+
+**Asked by the owner:** the rifts "look too neat", as if "they all just started drifting
+recently at a similar rate".
+
+- **New: `rifts.rs`.** A rift is as wide as its plates have parted there: wide at one end,
+  running out at the other. A row of basins set off against each other, the high wall now on
+  one side, now on the other; young ones shallow, old ones flooded; warm ground bulges round
+  them. It fades where a third plate comes near, in place of ending in a straight cut.
+- **Dead rifts** along about one in six of the old seams, and old ranges of differing width.
+- Coasts: 0.6 in 100 of the globe changed between sea and land on world 7, all at rifts.
+- World version 19.
+
 ## On the branch `boulders`: rivers fall to their lakes, far woods stand where near ones do (29 December 2026)
 
 - **Rivers:** where a lake ended up lower than was thought, the river above it ran level over

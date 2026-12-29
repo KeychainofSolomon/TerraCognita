@@ -1,7 +1,6 @@
 # How plates move, and how invented worlds use it
 
-Read on 30 December 2026, after a first moving picture of the drift. Nothing of this is
-in the engine yet. Numbers marked (guess) are ours.
+Read on 30 December 2026, after a first moving picture of the drift. What is in the engine is said below. Numbers marked (guess) are ours.
 
 ## What was found
 
@@ -42,9 +41,10 @@ in the engine yet. Numbers marked (guess) are ours.
 | Pieces over 1 in 100 of the globe | 6: 7.4, 5.4, 3.5, 2.7, 2.4, 2.1 | 4: 15.6, 7.4, 2.4, 1.5 |
 | Mean height of the land | 791 m | 840 m |
 
-- Rifts have one width whatever their speed or age (`plates.rs`, `Meeting::Parting`).
+- Rifts had one width whatever their speed or age. Mended: `rifts.rs`.
 - No plate knows a trench as the thing that pulls it.
-- No old ranges from edges that are gone.
+- Old ranges along the seams of old continents were there already; all had one width.
+  Mended.
 
 ## What to do, in this order
 

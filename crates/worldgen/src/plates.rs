@@ -31,6 +31,7 @@
 
 use crate::cube::unit as cube_unit;
 use crate::field::Field;
+use crate::rifts;
 use crate::seed::{Subsystem, derive, mix};
 use glam::DVec3;
 use std::f64::consts::PI;
@@ -180,6 +181,11 @@ const TERRANES: u64 = 84;
 const STEP: f64 = 900.0;
 /// Metres that the oldest ground stands over the coastal plain.
 const OLD_GROUND: f64 = 170.0;
+/// Of the seams, how many in one are rifts that gave up, not ranges.
+const GAVE_UP: f64 = 0.18;
+/// Kilometres from a place where a third plate or piece comes as near as the
+/// second within which what the second does fades out.
+const CORNER: f64 = 90.0;
 /// Metres that the stump of the youngest range still stands.
 const STUMP: f64 = 1300.0;
 /// Metres that the land bulges over a hot spot beneath a continent, and
@@ -197,11 +203,56 @@ const JUDGED: f64 = 0.03;
 /// Radians of ground of its own that a plate must have around its middle.
 const MARGIN: f64 = 0.12;
 
+/// The nearest of the plates, or of the pieces of old continent.
+struct Near {
+    first: usize,
+    second: usize,
+    /// Radians by which the first is nearer than the second.
+    margin: f64,
+    /// Radians by which the second is nearer than the third.
+    corner: f64,
+}
+
+impl Near {
+    fn of(all: impl Iterator<Item = f64>) -> Self {
+        let (mut first, mut second, mut third) = ((0, f64::MAX), (0, f64::MAX), f64::MAX);
+        for (i, away) in all.enumerate() {
+            if away < first.1 {
+                third = second.1;
+                second = first;
+                first = (i, away);
+            } else if away < second.1 {
+                third = second.1;
+                second = (i, away);
+            } else if away < third {
+                third = away;
+            }
+        }
+        Self {
+            first: first.0,
+            second: second.0,
+            margin: second.1 - first.1,
+            corner: third - second.1,
+        }
+    }
+
+    /// A number between 0 and 1 of the pair's own, the same from both sides.
+    fn lot(&self, seed: u64, salt: u64) -> f64 {
+        let pair = (self.first.min(self.second) * 256 + self.first.max(self.second)) as u64;
+        unit(mix(seed ^ salt ^ pair.wrapping_mul(0x9e37_79b9_7f4a_7c15)))
+    }
+
+    /// From 0, where the third is as near as the second, to 1.
+    fn clear(&self, radius: f64) -> f64 {
+        smooth(0.0, CORNER, 0.5 * self.corner * radius / 1000.0)
+    }
+}
+
 fn unit(h: u64) -> f64 {
     (h >> 11) as f64 / (1u64 << 53) as f64
 }
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
+pub(crate) fn smooth(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -219,7 +270,7 @@ fn on_sphere(a: f64, b: f64) -> DVec3 {
 }
 
 /// A bump that is 1 at `at`, and falls to nothing `width` to either side.
-fn bump(x: f64, at: f64, width: f64) -> f64 {
+pub(crate) fn bump(x: f64, at: f64, width: f64) -> f64 {
     let t = ((x - at) / width).abs().min(1.0);
     let s = 1.0 - t * t;
     s * s
@@ -308,6 +359,11 @@ impl Plates {
     /// The two plates nearest to a place, and how much nearer the first is,
     /// as an angle. Their edges are ragged: the place is nudged by noise first.
     fn nearest(&self, p: DVec3) -> (usize, usize, f64) {
+        let near = self.near(p);
+        (near.first, near.second, near.margin)
+    }
+
+    fn near(&self, p: DVec3) -> Near {
         let warp = |scale: f64, salt: u64| {
             DVec3::new(
                 crate::noise::value(p * scale, self.seed ^ salt),
@@ -316,22 +372,13 @@ impl Plates {
             )
         };
         let q = cube_unit(p + warp(2.2, 1) * 0.16 + warp(9.0, 2) * 0.035);
-        let (mut first, mut second) = ((0, f64::MAX), (0, f64::MAX));
-        for (i, plate) in self.plates.iter().enumerate() {
-            let away = angle(plate.middle, q) - plate.weight;
-            if away < first.1 {
-                second = first;
-                first = (i, away);
-            } else if away < second.1 {
-                second = (i, away);
-            }
-        }
-        (first.0, second.0, second.1 - first.1)
+        let away = |plate: &Plate| angle(plate.middle, q) - plate.weight;
+        Near::of(self.plates.iter().map(away))
     }
 
     /// The two pieces of old continent nearest to a place, and how much
     /// nearer the first is, as an angle. Their seams wander.
-    fn pieces(&self, p: DVec3) -> (&Terrane, &Terrane, f64) {
+    fn pieces(&self, p: DVec3) -> Near {
         let warp = |scale: f64, salt: u64| {
             DVec3::new(
                 crate::noise::value(p * scale, self.seed ^ salt),
@@ -340,21 +387,7 @@ impl Plates {
             )
         };
         let q = cube_unit(p + warp(3.5, 31) * 0.10 + warp(12.0, 32) * 0.03);
-        let (mut first, mut second) = ((0, f64::MAX), (0, f64::MAX));
-        for (i, piece) in self.terranes.iter().enumerate() {
-            let away = angle(piece.middle, q);
-            if away < first.1 {
-                second = first;
-                first = (i, away);
-            } else if away < second.1 {
-                second = (i, away);
-            }
-        }
-        (
-            &self.terranes[first.0],
-            &self.terranes[second.0],
-            second.1 - first.1,
-        )
+        Near::of(self.terranes.iter().map(|piece| angle(piece.middle, q)))
     }
 
     /// The crust noise: high where the crust is continent. It leans with the
@@ -414,7 +447,8 @@ impl Plates {
 
     pub fn at(&self, p: DVec3) -> Place {
         let r = self.settings.radius;
-        let (plate, other, margin) = self.nearest(p);
+        let near = self.near(p);
+        let (plate, other, margin) = (near.first, near.second, near.margin);
         // Half the difference in nearness is the way to the boundary.
         let to_boundary = 0.5 * margin * r;
         let km = to_boundary / 1000.0;
@@ -432,13 +466,13 @@ impl Plates {
         // either side: a little way into each plate from the boundary.
         let judged = |plate: usize, other: usize, step: f64| {
             let there = cube_unit(p + across * (0.5 * margin + step));
-            self.crust(there, self.lean(plate, other, JUDGED)) > self.shore
+            self.crust(there, self.lean(plate, other, JUDGED)) - self.shore
         };
-        let land = judged(plate, other, -JUDGED);
-        let other_land = judged(other, plate, JUDGED);
+        let (own_crust, other_crust) =
+            (judged(plate, other, -JUDGED), judged(other, plate, JUDGED));
+        let (land, other_land) = (own_crust > 0.0, other_crust > 0.0);
 
-        let near = km < 900.0;
-        let meeting = if !near {
+        let meeting = if km >= 900.0 {
             Meeting::None
         } else if closing.abs() < 0.008 && sliding > closing.abs() {
             Meeting::Sliding
@@ -502,10 +536,27 @@ impl Plates {
             Meeting::Parting => {
                 // A rift only where continent is torn on both sides.
                 if land && other_land {
-                    // A rift: a sunken floor between raised shoulders.
-                    height += 1500.0 * bump(km, 110.0, 130.0) - 1300.0 * bump(km, 0.0, 55.0);
-                    belt = 0.3 * bump(km, 110.0, 130.0);
-                    volcanic = 0.6 * bump(km, 0.0, 120.0);
+                    // It fades out where the land ends, where a third plate
+                    // comes near, and where the two begin to slide instead.
+                    let slides = sliding / (sliding - closing).max(1e-9);
+                    let whole = smooth(0.0, 0.06, own_crust.min(other_crust))
+                        * near.clear(r)
+                        * smooth(0.008, 0.016, -closing).max(smooth(0.5, 0.35, slides));
+                    let turning = self.plates[plate].turning - self.plates[other].turning;
+                    let open = whole
+                        * rifts::opened(near.lot(self.seed, 51), -closing, turning.length() * r);
+                    let foot = cube_unit(p + across * (0.5 * margin));
+                    let side = if plate < other { km } else { -km };
+                    let torn = rifts::living(foot, side, open, self.seed);
+                    // What it lifts, it lifts inland: the shore keeps its line.
+                    let lifts = if torn.height > 0.0 {
+                        smooth(0.0, 0.25, crust)
+                    } else {
+                        1.0
+                    };
+                    height += torn.height * lifts;
+                    belt = 0.3 * torn.shoulder;
+                    volcanic = 0.6 * torn.lava;
                 } else {
                     volcanic = 0.4 * bump(km, 0.0, 40.0);
                 }
@@ -525,20 +576,31 @@ impl Plates {
         // What the continent was made of. Its pieces stand at different
         // levels, the younger the higher, and the land steps from one to
         // the next across their seam; along the seam lies what is left of
-        // the range that rose when they met. All of it fades towards the
-        // shore, which keeps its plain.
+        // the range that rose when they met, or of a rift that gave up. All of
+        // it fades towards the shore, which keeps its plain.
         let inland = smooth(0.20, 0.50, crust);
         if inland > 0.0 {
-            let (own, next, gap) = self.pieces(p);
-            let seam = 0.5 * gap * r / 1000.0;
+            let near = self.pieces(p);
+            let (own, next) = (&self.terranes[near.first], &self.terranes[near.second]);
+            let seam = 0.5 * near.margin * r / 1000.0;
             let level = |piece: &Terrane| OLD_GROUND + STEP * libm::pow(1.0 - piece.age, 1.8);
             let share = 0.5 + 0.5 * smooth(0.0, 140.0, seam);
             let stands = level(own) * share + level(next) * (1.0 - share);
             // A seam is as young as the younger of the two it joins.
             let youth = 1.0 - own.age.min(next.age);
             let stretch = smooth(-0.6, 0.5, crate::noise::value(p * 28.0, self.seed ^ 33));
-            let stump = libm::pow(youth, 1.5) * bump(seam, 0.0, 130.0) * (0.3 + 0.7 * stretch);
-            height += inland * (stands + STUMP * stump);
+            // A narrow range where little land was pressed, a broad one where much.
+            let pressed = near.lot(self.seed, 52);
+            let width = 70.0 + 190.0 * pressed * pressed;
+            let gave_up = near.lot(self.seed, 53) < GAVE_UP;
+            let whole = near.clear(r);
+            let (stump, trough) = if gave_up {
+                (0.0, whole * rifts::dead(seam, pressed))
+            } else {
+                let left = whole * libm::pow(youth, 1.5) * bump(seam, 0.0, width);
+                (left * (0.3 + 0.7 * stretch), 0.0)
+            };
+            height += inland * (stands + STUMP * stump + trough);
             belt = belt.max(inland * 0.3 * stump);
         }
 
