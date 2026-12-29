@@ -1,7 +1,7 @@
 # Light, dark, water and air in a cave
 
 What was built on the page "The beast cave", why, and what is not proven.
-Nothing of it is in the game yet. The page has its own drawing code; the rules
+What of it is in the game stands in `docs/cave-checklist.md`. The page has its own drawing code; the rules
 (vapour, wicklings, lonely rocks, legs) are in the engine.
 
 ## One rule for all things

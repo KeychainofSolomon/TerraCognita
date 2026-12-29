@@ -25,7 +25,8 @@ in the world". A plan. What of it is built is told at each point.
 
 ## In this order
 
-1. **The net on the bed** of shallow sea, lakes and rivers. `net_of_light` is there;
+1. *Built in 0.48.0 for the sea; rivers belong to the line that works on them now.*
+   **The net on the bed** of shallow sea, lakes and rivers. `net_of_light` is there;
    the light that reaches a bed at depth d is gathered most where d is near the
    ripples' focus (`glimmer::focus`) and even below. By the sun's own strength and
    shadow. Two to four looks into noise, only where water is shallower than 12 m.

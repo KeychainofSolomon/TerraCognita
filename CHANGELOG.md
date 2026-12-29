@@ -29,8 +29,19 @@ reflections included". What is in and what is not: `docs/cave-checklist.md`.
   the sky.
 - **The start is not made slower.** Their skins take half a minute of one core. They
   are painted on a thread of their own after the start, once, and kept on disk.
+- **Plants are laid out before the ground is coloured.** Then what they hide of it is
+  passed over by the card: from the air over a wood nearly all of it, and the
+  ground's program is the longest there is. Meant for speed from high up.
 
-RESULTS
+**Measured** on one slow core: a room of twelve to twenty that live there takes 1.6 to
+3.6 ms a picture, on the thread of the beasts, beside the drawing. Waking a room 0.2 s,
+on that thread too. The program for rock is 5% longer, that for the ground hardly.
+**Tested:** in five rooms of a real cave nobody is in the rock and nobody swims over
+the water, with a flood and without (`they_live_in_real_caves`).
+**Seen in pictures** (`--example dens`, `--example shoals`): a lake room, a wood of
+fungi by a lake, a passage of crystals with bats, a tall flood room, the shallow sea.
+**Not checked:** sour, slimy, icy and hot caves; a hive close by; mist over warm water;
+motion; what the torch's map and all this costs on a real card.
 
 ## 0.47.0: woods and boulders seen from high up (28 December 2026)
 
