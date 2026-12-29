@@ -2,6 +2,28 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `boulders`: open water as clean as that of the caves (29 December 2026)
+
+**Asked by the owner:** why the sea's face is broken up in squares, "doesn't it look
+cleaner in caves?"
+
+- **The face of sea, lakes and rivers** is no longer laid in squares of paint. It mirrors
+  and one looks through it, so it is smooth, with ripples; foam, and the streaks of fast
+  water, stay in squares. Still water has no streaks, the sea fewer the calmer it is.
+- **The land stands in the water** (`mirrored`): hills and walls are met on the maps that
+  shadows are thrown by. Till now open water mirrored nothing but the sky.
+- **The bed is seen where the bent line of sight meets it**, with stones in squares like
+  all ground, and with the sun's net on it in lakes and rivers too (`seen_on_bed`,
+  `stones_on_bed`). Third part of step 1 in `docs/research/light-everywhere.md`.
+- Moss on wet rock behind a fall took the climate's number for degrees, and grew alike
+  in the cold and in the warm. Put right.
+
+**Seen in pictures:** a lake from its shore and from above, a stream, a beach, the open sea,
+the foot of the great fall, each before and after.
+**Weak:** what stands on the land (trees) is not in the mirror, and its colour is guessed
+from the climate. **Not checked:** motion, and what it costs on a card: up to 19 looks at
+the maps for each dot of water near by.
+
 ## On the branch `boulders`: joined with 0.48.1, and ice that one looks into (29 December 2026)
 
 **Asked by the owner:** the new state of `main` joined into this branch without harm to

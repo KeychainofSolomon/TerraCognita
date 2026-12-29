@@ -1748,12 +1748,15 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     let slow = runs * (0.55 + 0.45 * smoothstep(0.0, 1.0, depth));
     let a = in.still - slow * ((one - 0.5) * turn) + vec3f(17.3, 4.1, 9.7) * floor(clock);
     let b = in.still - slow * ((two - 0.5) * turn) + vec3f(5.9, 23.7, 12.1) * floor(clock + 0.5);
-    let wrinkled = 0.35 + 0.65 * smoothstep(0.2, 1.8, fast);
+    // (Strokes and foam lie in squares of paint; the face itself, that mirrors and
+    // that one looks through, does not.)
+    let clear = given.still - in.still;
+    let wrinkled = 0.20 + 0.80 * smoothstep(0.1, 1.8, fast);
     // The wind wrinkles it as well, more where it blows against the stream.
     let wind = g.breeze.w;
     let against = 1.0 - 0.6 * dot(runs, g.breeze.xyz) / max(fast * wind, 0.2);
-    let blown = ripples(in.still - g.skims.xyz, up, pixel, 1.0) * smoothstep(1.0, 9.0, wind) * clamp(against, 0.4, 1.6) * 0.8;
-    let wave = mix(ripples(a, up, pixel, 1.0), ripples(b, up, pixel, 1.0), share) * wrinkled + blown;
+    let blown = ripples(given.still - g.skims.xyz, up, pixel, 1.0) * smoothstep(1.0, 9.0, wind) * clamp(against, 0.4, 1.6) * 0.8;
+    let wave = mix(ripples(a + clear, up, pixel, 1.0), ripples(b + clear, up, pixel, 1.0), share) * wrinkled + blown;
     // Where it runs fast over a shallow bed the surface itself is uneven.
     let rough = smoothstep(1.3, 3.2, fast) ;
     let n = normalize(up - wave * (0.55 + 0.9 * rough));
@@ -1763,11 +1766,14 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     let way = depth * 2.0;
     let mud = in.mud * in.mud;
     let through = exp(-way * (vec3f(0.42, 0.26, 0.50) + mud * vec3f(3.0, 3.6, 5.0)));
-    let stones = ground_blotches(in.still, 2.0) * 0.5 + ground_blotches(in.still, 0.5) * 0.7;
+    let stones = stones_on_bed(seen_on_bed(given.still, up, to_eye, min(depth, 6.0), wave), pixel) * 1.2;
+    // The sun's net on the bed, as in the sea and in caves.
+    let net = net_on_bed(given.still, up, to_eye, depth, pixel);
+    let on_bed = lit + light.sun * (max(dot(up, g.sun.xyz), 0.0) * (net - 1.0));
     let bed = mix(vec3f(0.050, 0.044, 0.030), vec3f(0.150, 0.135, 0.105), clamp(stones, 0.0, 1.0));
-    var color = lit * (mix(vec3f(0.014, 0.026, 0.019), vec3f(0.125, 0.088, 0.048), mud) * (1.0 - through) + bed * through);
+    var color = lit * mix(vec3f(0.014, 0.026, 0.019), vec3f(0.125, 0.088, 0.048), mud) * (1.0 - through) + on_bed * bed * through;
     let below = color;
-    color = mix(color, mirrored_sky(up, reflect(-to_eye, n)), mirrors(n, to_eye, 0.002 + 0.02 * rough));
+    color = mix(color, mirrored(given.rel, up, reflect(-to_eye, n), in.climate.xy, light), mirrors(n, to_eye, 0.002 + 0.02 * rough));
     color += light.sun * vec3f(1.0, 0.95, 0.88) * sparks(glitter(n, to_eye, g.sun.xyz, 0.005 + 0.02 * rough), in.still, pixel) * 1.6;
     color += light.moon * sparks(glitter(n, to_eye, g.moon.xyz, 0.006), in.still, pixel) * 2.0;
     // White water, torn along the way it runs, and a thin line at the edge.
@@ -1800,7 +1806,7 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
         // darker and with a gloss, and green with moss where it is not cold.
         let on_face = distance * g.misc.y / sqrt(max(abs(dot(real, to_eye)), 0.05));
         var stone = strata(vec3f(0.08, 0.07, 0.05), dab, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), 0.6, on_face, 1.0, 1.0);
-        let grows = smoothstep(0.50, 0.68, ground_blotches(in.still + 19.0, 0.25) * 0.6 + ground_blotches(in.still, 1.0) * 0.4) * smoothstep(-2.0, 6.0, in.climate.x);
+        let grows = smoothstep(0.50, 0.68, ground_blotches(in.still + 19.0, 0.25) * 0.6 + ground_blotches(in.still, 1.0) * 0.4) * smoothstep(-2.0, 6.0, in.climate.x * 70.0 - 30.0 - max(in.height, 0.0) * world_cools());
         stone = mix(stone, vec3f(0.030, 0.052, 0.014), grows * 0.75);
         let on_it = light.sun * max(dot(real, g.sun.xyz), 0.0) + light.moon * max(dot(real, g.moon.xyz), 0.0) + light.base;
         let wet = stone * 0.42 * on_it + mirrored_sky(up, reflect(-to_eye, real)) * mirrors(real, to_eye, 0.08) * 0.5;
@@ -1814,7 +1820,8 @@ fn river_color(given: Ground, up: vec3f, real: vec3f, to_eye: vec3f, distance: f
     // (Not where it falls: there they would lie across the wall.)
     // (Nor from so far that a stroke is smaller than a pixel: there they would
     // be speckles. As on the sea.)
-    let brushed = (1.0 - steep) * (1.0 - smoothstep(0.6, 6.0, pixel));
+    // (Still water has none: it is a mirror.)
+    let brushed = (1.0 - steep) * (1.0 - smoothstep(0.6, 6.0, pixel)) * smoothstep(0.35, 2.2, fast);
     color *= mix(vec3f(1.0), mix(vec3f(0.62, 0.80, 0.90), vec3f(1.42, 1.34, 1.12), strokes), brushed);
     // Where it draws together and shoots over an edge it is a smooth
     // shoulder of green glass: light goes through it there.
@@ -1888,13 +1895,83 @@ fn lamps_at(up: vec3f, clear: f32) -> SeaLight {
     );
 }
 
+// ---- What sea, lakes and rivers have in common: a mirror, and a bed under it.
+
+// What open water mirrors along `back`: the sky, and before it the land. The land
+// is met on the maps that shadows are thrown by (`land_at`): each step longer than
+// the last, and where the line of sight comes to lie under the ground, back to
+// where it went in. Its colour is guessed from the climate over the water; what
+// stands on it is not on the maps.
+fn mirrored(rel: vec3f, up: vec3f, back: vec3f, climate: vec2f, light: SeaLight) -> vec3f {
+    let sky = mirrored_sky(up, back);
+    let far = length(rel);
+    if (shades.which.z <= 0.0 || far > 3.0e4) { return sky; }
+    let climb = max(dot(back, up), 0.004);
+    // The gap between two steps is what a ridge can hide in: as many steps as it
+    // takes to the height of the highest land, and no further.
+    let way = normalize(back + up * (climb - dot(back, up)));
+    // Steeper than any land round a water.
+    if (climb > 0.85) { return sky; }
+    let face = height_of(rel);
+    var last = 0.0;
+    var over = 0.5;
+    var t = 2.0 + far * 0.01;
+    let end = clamp((shades.sizes.w - face) / climb, 60.0, 4.0e4);
+    let growth = max(pow(end / t, 1.0 / 18.0), 1.15);
+    for (var k = 0; k < 19; k++) {
+        if (t > end * 1.2) { break; }
+        // (No finer a map than the steps are long.)
+        let finest = i32(clamp(log2(t * (growth - 1.0) / 24.0) * 0.5, 0.0, 5.0));
+        let gap = face + climb * t + t * t / (2.0 * g.center.w) - land_at(rel + way * t, finest).x;
+        if (gap < 0.0) {
+            let met = mix(last, t, over / (over - gap));
+            let at = rel + way * met;
+            // How it leans there, from the maps.
+            let east = normalize(cross(up, way));
+            let wide = max(met * 0.05, 4.0);
+            let here = land_at(at, 0).x;
+            let lean = way * (land_at(at + way * wide, 0).x - here) + east * (land_at(at + east * wide, 0).x - here);
+            let n = normalize(up - lean / wide);
+            let cold = climate.x * 70.0 - 30.0 - max(here, 0.0) * world_cools() + g.fall.w * up.y;
+            let green = smoothstep(0.15, 0.6, climate.y) * smoothstep(-3.0, 6.0, cold);
+            let steep = smoothstep(0.75, 0.55, dot(n, up));
+            var land = mix(vec3f(0.150, 0.110, 0.070), vec3f(0.045, 0.062, 0.024), green);
+            land = mix(land, vec3f(0.110, 0.098, 0.084), steep);
+            land = mix(land, vec3f(0.62, 0.66, 0.70), smoothstep(-2.0, -6.0, cold) * (1.0 - steep));
+            land *= 0.72 + 0.56 * ground_blotches(at, 0.0625);
+            let lit = light.sun * max(dot(n, g.sun.xyz), 0.0) + light.moon * max(dot(n, g.moon.xyz), 0.0) + light.base;
+            return mix(land * lit, sky, 1.0 - exp(-(far + met) / 9000.0));
+        }
+        last = t;
+        over = gap;
+        t *= growth;
+    }
+    return sky;
+}
+
+// Where the line of sight, bent at the water's face and by its ripples, meets
+// the bed. `wave`: how the face leans there.
+fn seen_on_bed(still: vec3f, up: vec3f, to_eye: vec3f, deep: f32, wave: vec3f) -> vec3f {
+    let flat = to_eye - up * dot(to_eye, up);
+    return still - flat * (deep * 0.75 / sqrt(max(1.0 - 0.56 * dot(flat, flat), 0.1))) - wave * deep * 0.5;
+}
+
+// The bed itself, painted in squares like all ground: from 0 dark to 1 light. What is
+// finer than a pixel is not drawn.
+fn stones_on_bed(on: vec3f, pixel: f32) -> f32 {
+    let square = dab_at(on, max(pixel, 0.05));
+    let lumps = ground_blotches(on, 0.5) * 0.45 + ground_blotches(on + 7.0, 2.0) * 0.30;
+    return clamp(lumps + 0.32 * square.lots.x - 0.02, 0.0, 1.0);
+}
+
 fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32, pull: f32, light: SeaLight) -> vec3f {
     var in = given;
     // The wind here: the setting, made stronger or weaker by the weather.
     let wind = g.sea.y * clamp(0.35 + weather_wind(up) / 10.0, 0.35, 3.0);
     // Size of a pixel on the water; it stretches towards the horizon.
     let pixel = distance * g.misc.y / sqrt(max(dot(up, to_eye), 0.02));
-    // Each square of it leans one way, as a whole.
+    // Foam is painted in squares. The water's face is not: it is a mirror, and one
+    // looks through it.
     if (distance < 3.0e4) { in.still = dab_at(in.still, face_grain(distance, to_eye)).at; }
     var slope = vec3f(0.0);
     var unseen = 0.0035 + 0.0005 * wind; // ripples too small to be waves of their own
@@ -1902,7 +1979,7 @@ fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32,
     // Short waves in a few directions make a lattice where they cross. Their
     // crests are bent by slow noise, each place a little differently, so
     // that they cannot line up. Long waves stay as the surface moves.
-    let bent = in.still + vec3f(ground_blotches(in.still, 0.0625) - 0.5, 0.0, ground_blotches(in.still + 31.0, 0.0625) - 0.5) * 7.0;
+    let bent = given.still + vec3f(ground_blotches(given.still, 0.0625) - 0.5, 0.0, ground_blotches(given.still + 31.0, 0.0625) - 0.5) * 7.0;
     if (distance < 3.0e6) {
         for (var i = 0u; i < u32(g.sea.x); i++) {
             let w = g.waves[i];
@@ -1915,7 +1992,7 @@ fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32,
             }
             unseen += w.phase.y * shoal * shoal * (1.0 - keep * keep);
             let a = w.k.w * shoal * keep;
-            let phase = dot(w.k.xyz, mix(bent, in.still, smoothstep(6.0, 40.0, w.phase.z))) + w.phase.x;
+            let phase = dot(w.k.xyz, mix(bent, given.still, smoothstep(6.0, 40.0, w.phase.z))) + w.phase.x;
             slope += w.along.xyz * (a * cos(phase));
             // Only real waves break; ripples riding on them do not.
             steep += a * w.phase.w * sin(phase) * smoothstep(2.0, 7.0, w.phase.z);
@@ -1924,7 +2001,8 @@ fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32,
         unseen += 0.0045 * wind;
     }
     unseen *= mix(0.5, 1.8, smoothstep(2.0, 22.0, wind));
-    let n = normalize(up - slope - ripples(in.still, up, pixel, 1.0) * smoothstep(0.5, 6.0, wind));
+    let wave = slope + ripples(given.still, up, pixel, 1.0) * mix(0.15, 1.0, smoothstep(0.5, 6.0, wind));
+    let n = normalize(up - wave);
 
     // Light that enters the water and returns: dark at sea, bright over sand.
     let lit = light.sun * max(dot(up, g.sun.xyz), 0.0) + light.moon * max(dot(up, g.moon.xyz), 0.0) + light.base;
@@ -1932,15 +2010,20 @@ fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32,
     let deep = mix(vec3f(0.004, 0.012, 0.018), vec3f(0.010, 0.050, 0.050), shelf);
     let through = exp(-depth * vec3f(0.55, 0.13, 0.12));
     // The ripples gather the sun's light to a net on the bed (`net_on_bed`).
-    let net = net_on_bed(in.still, up, to_eye, depth, pixel);
+    let net = net_on_bed(given.still, up, to_eye, depth, pixel);
     let on_bed = lit + light.sun * (max(dot(up, g.sun.xyz), 0.0) * (net - 1.0));
-    var color = lit * deep * (1.0 - through) + on_bed * WET_SAND * through;
+    var sand = WET_SAND;
+    if (depth < 12.0 && pixel < 4.0) {
+        let stones = stones_on_bed(seen_on_bed(given.still, up, to_eye, depth, wave), pixel);
+        sand *= mix(1.0, 0.55 + 0.95 * stones, 1.0 - smoothstep(1.0, 4.0, pixel));
+    }
+    var color = lit * deep * (1.0 - through) + on_bed * sand * through;
     // Thin crests let light through.
     let thin = clamp(in.crest / (0.12 * wind * wind / world_pull() + 0.3), 0.0, 1.0);
     color += lit * vec3f(0.006, 0.050, 0.045) * thin * thin * (1.0 - max(dot(up, to_eye), 0.0));
 
     // The sky mirrored in the water.
-    color = mix(color, mirrored_sky(up, reflect(-to_eye, n)), mirrors(n, to_eye, unseen));
+    color = mix(color, mirrored(given.rel, up, reflect(-to_eye, n), in.climate.xy, light), mirrors(n, to_eye, unseen));
     color += light.sun * vec3f(1.0, 0.95, 0.88) * sparks(glitter(n, to_eye, g.sun.xyz, unseen), in.still, pixel) * 2.2;
     color += light.moon * sparks(glitter(n, to_eye, g.moon.xyz, unseen), in.still, pixel) * 3.0;
 
@@ -1980,8 +2063,8 @@ fn sea_color(given: Ground, up: vec3f, to_eye: vec3f, distance: f32, depth: f32,
     let foam = clamp(max(max(caps * 0.9, apron), max(surf, edge)), 0.0, 1.0);
     // Strokes that lie across the wind, as the swell does.
     let blows = normalize(g.breeze.xyz + vec3f(1.0e-4, 0.0, 0.0));
-    let strokes = select(0.0, water_strokes(in.still - g.skims.xyz, cross(up, blows), 1.0), pixel < 6.0);
-    color *= mix(vec3f(1.0), mix(vec3f(0.66, 0.84, 0.94), vec3f(1.38, 1.30, 1.10), strokes), 0.8 * (1.0 - smoothstep(0.6, 6.0, pixel)));
+    let strokes = select(0.0, water_strokes(given.still - g.skims.xyz, cross(up, blows), 1.0), pixel < 6.0);
+    color *= mix(vec3f(1.0), mix(vec3f(0.66, 0.84, 0.94), vec3f(1.38, 1.30, 1.10), strokes), 0.4 * smoothstep(5.0, 16.0, wind) * (1.0 - smoothstep(0.6, 6.0, pixel)));
     return mix(color, FOAM * lit, foam);
 }
 
