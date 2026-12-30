@@ -13,7 +13,6 @@ use tc_worldgen::beast::acts::Kind;
 use tc_worldgen::beast::range::{Here, UNEASY};
 use tc_worldgen::beast::wild::{Now, PATIENCE, Wild};
 use tc_worldgen::beast::{Beast, Shape};
-use tc_worldgen::biome;
 
 /// Metres: beyond that a beast is a dot or two, and not drawn.
 const SHOWN: f64 = 260.0;

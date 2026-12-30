@@ -1006,6 +1006,15 @@ fn country(word: &str) -> Option<tc_worldgen::countries::Country> {
 }
 
 /// Pictures of still, small and falling water.
+/// The places of `land-…`: two continents pressed together; a range over a
+/// trench; ridges of an old range; one of 61 million years; the oldest.
+const LANDS: [DVec3; 5] = [
+    DVec3::new(0.91814, 0.12620, -0.37562),
+    DVec3::new(-0.76061, -0.64612, -0.06320),
+    DVec3::new(0.22678, 0.39485, 0.89032),
+    DVec3::new(-0.92752, 0.18652, -0.32390),
+    DVec3::new(0.50078, -0.86384, -0.05484),
+];
 /// The place of `vista-…`: a wood, and the top above it.
 const VISTA: (DVec3, DVec3) = (
     DVec3::new(-0.745380, 0.649082, 0.151992),
@@ -1313,7 +1322,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     .filter(|d| {
                         let h = planet.height(*d, 6.0);
                         h.value > 30.0 && h.slope.length() / radius > 1.7 && {
-                            let c = planet.climate(d, h.value as f32);
+                            let c = planet.climate(*d, h.value as f32);
                             c.rain > 0.6 && c.warmth > 9.0
                         }
                     })
@@ -1672,38 +1681,58 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     _ => (top, 45.0, off(top, way, -30_000.0), 0.0),
                 }
             }
-            // Grassy country with rims of rock, from the sky and from the ground.
-            "rims-sky" | "rims" => {
-                let mut left = number;
-                let found = (0..200_000u32).find_map(|k| {
-                    let y = 0.7 - 1.4 * f64::from(k * 7919 % 200_000) / 200_000.0;
-                    let a = 2.399_963 * f64::from(k * 7919 % 200_000);
+            // The kinds of country that the plates make, each at a place of its
+            // own that stays the same: from the sky, and from the ground.
+            "land-sky" | "land" => {
+                let Some(at) = LANDS.get(number as usize) else {
+                    continue;
+                };
+                let at = at.normalize();
+                let grain = planet.grain(at).expect("a world with plates");
+                // (Along the folds, a little aslant.)
+                let across = grain.across.slope.normalize_or(at.any_orthonormal_vector());
+                let way = (at.cross(across) + across * 0.55).normalize();
+                match of {
+                    "land-sky" => (off(at, way, -5200.0), 3600.0, off(at, way, 2500.0), 0.0),
+                    _ => (at, 2.2, off(at, way, 9000.0), planet.height(at, 60.0).value),
+                }
+            }
+            // A place for each of some countries, found by what lies there.
+            "country" => {
+                const COUNTRIES: [&str; 6] = [
+                    "Land before trees",
+                    "Coal swamp",
+                    "Mammoth steppe",
+                    "Tar lake",
+                    "Fungal forest",
+                    "Equatorial savanna",
+                ];
+                let Some(wanted) = COUNTRIES.get(number as usize) else {
+                    continue;
+                };
+                let found = (0..120_000u32).find_map(|k| {
+                    let y = 0.96 - 1.92 * f64::from(k * 7919 % 120_000) / 120_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 120_000);
                     let r = (1.0 - y * y).sqrt();
                     let d = DVec3::new(r * a.sin(), y, r * a.cos());
-                    let h = planet.unwatered(d, 100.0).value;
-                    let rain = planet.climate(d, h as f32).rain;
-                    if !(50.0..900.0).contains(&h) || !(0.24..0.36).contains(&rain) {
+                    let wide = planet.unwatered(d, 60.0);
+                    if wide.value < 20.0 || wide.slope.length() / radius > 0.06 {
                         return None;
                     }
-                    let around = d.any_orthonormal_vector();
-                    let rock = (0..12).filter(|i| {
-                        let at = off(d, around, 400.0 * f64::from(*i));
-                        planet.ground_makeup(at, 120.0)[13] > 0.35
-                    });
-                    if rock.count() < 4 {
-                        return None;
-                    }
-                    if left > 0 {
-                        left -= 1;
-                        return None;
-                    }
-                    Some((d, around))
+                    // (In the midst of it, and not at its edge.)
+                    let way = d.any_orthonormal_vector();
+                    let is = |d: DVec3| {
+                        let h = planet.height(d, 30.0).value as f32;
+                        let c = planet.climate(d, h);
+                        let zone = tc_worldgen::biome::zone(c.warmth);
+                        let cover = tc_worldgen::biome::cover(c, h, 0.02);
+                        tc_worldgen::biome::name(zone, cover, h) == *wanted
+                    };
+                    let all = [0.0, 120.0, 300.0].iter().all(|far| is(off(d, way, *far)));
+                    all.then_some((d, way))
                 });
                 let Some((at, way)) = found else { continue };
-                match of {
-                    "rims-sky" => (off(at, way, -2600.0), 1500.0, off(at, way, 1500.0), 0.0),
-                    _ => (off(at, way, -2600.0), 6.0, off(at, way, 1500.0), 60.0),
-                }
+                (at, 2.6, off(at, way, 300.0), 0.0)
             }
             // Over mountains, five kilometres up.
             "high" => {
@@ -2047,7 +2076,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                         if h.value < 5.0 || slope > 0.2 {
                             return false;
                         }
-                        let c = planet.climate(d, h.value as f32);
+                        let c = planet.climate(*d, h.value as f32);
                         let all = tc_worldgen::ground::amounts(c, h.value as f32, 0.0);
                         // Where it leads.
                         all[row] > 0.85 * most

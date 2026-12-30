@@ -37,6 +37,8 @@ pub enum Cover {
     Glowmire,
     RedWeed,
     GlassBarrens,
+    /// Moss, and bare columns of a life that is neither plant nor fungus.
+    BeforeTrees,
     // Crystals, by where they grow.
     SaltPan,
     GypsumBlades,
@@ -80,6 +82,7 @@ impl Cover {
                 | Glowmire
                 | RedWeed
                 | GlassBarrens
+                | BeforeTrees
                 | AcidFlats
                 | TarLake
                 | SeepHeath
@@ -234,14 +237,21 @@ pub fn climate(up: Vec3, height: f32, pull: crate::gravity::Pull) -> Climate {
         blotches(up * 40.0 + 29.0),
     ) - 0.5;
     let bent = up + push(5.0) * 0.08 + nudge * 0.02;
+    let (lies, crystal) = pockets(up);
     Climate {
         warmth,
         rain,
-        pocket: billows(up * 61.0 + 12.0),
+        pocket: lies,
         strange: billows(bent * 4.3 + 77.0),
         kind: blotches(bent * 9.0 + 5.0),
-        crystal: billows(up * 90.0 + 201.0),
+        crystal,
     }
+}
+
+/// What of the climate changes within some miles: how pocketed the land is, and
+/// how much crystal there is.
+pub(crate) fn pockets(up: Vec3) -> (f32, f32) {
+    (billows(up * 61.0 + 12.0), billows(up * 90.0 + 201.0))
 }
 
 pub fn zone(warmth: f32) -> Zone {
@@ -294,6 +304,9 @@ pub fn name(zone: Zone, cover: Cover, height: f32) -> String {
         (_, Cover::FrostNeedles) => "Frost needle fields".into(),
         (_, Cover::CrystalGlade) => "Crystal glade".into(),
         (_, Cover::GlassBarrens) => "Glass barrens".into(),
+        (_, Cover::BeforeTrees) => "Land before trees".into(),
+        (Zone::Arctic | Zone::Boreal, Cover::Steppe) => "Mammoth steppe".into(),
+        (Zone::Equatorial, Cover::Swamp) => "Coal swamp".into(),
         (_, Cover::AcidFlats) => "Acid flats".into(),
         (_, Cover::TarLake) => "Tar lake".into(),
         (_, Cover::SeepHeath) => "Seep heath".into(),
@@ -477,10 +490,7 @@ mod tests {
             assert!(seen.iter().any(|(_, c)| *c == kind), "{kind:?} occurs");
         }
         assert_eq!(name(Zone::Arctic, Cover::Desert, 0.0), "Arctic desert");
-        assert_eq!(
-            name(Zone::Equatorial, Cover::Swamp, 0.0),
-            "Equatorial swamp"
-        );
+        assert_eq!(name(Zone::Equatorial, Cover::Swamp, 0.0), "Coal swamp");
         assert_eq!(name(Zone::Temperate, Cover::Tidal, 0.0), "Salt marsh");
         assert_eq!(
             name(Zone::Boreal, Cover::Grassland, 2000.0),

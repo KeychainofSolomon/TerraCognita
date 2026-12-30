@@ -71,6 +71,8 @@ pub enum Stand {
     Slime,
     /// Fungi of the dark, in caves.
     Deep,
+    /// Neither plant nor fungus: what stood on land before there were trees.
+    Before,
     /// Fungi on the trunks of living trees.
     Trunk,
     /// Fairy rings. See `fairy.rs`.
@@ -2225,6 +2227,92 @@ pub const KINDS: &[Kind] = &[
         strain: ("rippled shelf", "bracket shelf"),
         hues: [3, 4, 0],
         reach: 0.4,
+        ..CAP
+    },
+    // ---- Of ages that are over, where the world still has a place like theirs
+    // (`docs/research/biomes.md`).
+    // The coal swamps: straight clubmoss trees that fork only at the very top,
+    // in a bark of scales; and horsetails as tall as birches.
+    Kind {
+        name: "scale tree",
+        on: Stand::Marsh,
+        feet: Feet::Wading,
+        warmth: [15.0, 19.0, 998.0, 999.0],
+        common: 0.34,
+        tallest: 36.0,
+        slender: 34.0,
+        crown: (0.13, 0.09, 0.90),
+        bend: 0.03,
+        leaf: Picture::Tuft,
+        spray: 2.2,
+        hang: 0.25,
+        foliage: [0.62, 0.92, 0.50],
+        bark: [0.092, 0.082, 0.058],
+        skin: Bark::of(Skin::Plated, 0.30, 0.34, 1.0),
+        ..TREE
+    },
+    Kind {
+        name: "great horsetail",
+        on: Stand::Marsh,
+        feet: Feet::Wading,
+        build: Build::Whorled,
+        warmth: [10.0, 14.0, 998.0, 999.0],
+        common: 0.26,
+        tallest: 13.0,
+        slender: 46.0,
+        crown: (0.15, 0.40, 0.56),
+        leaf: Picture::Needle,
+        spray: 1.1,
+        foliage: [0.80, 1.05, 0.55],
+        bark: [0.060, 0.088, 0.040],
+        skin: Bark::of(Skin::Fibrous, 0.24, 1.2, 0.8),
+        ..TREE
+    },
+    // The steppe of the mammoths: cold and dry, and yet thick with grass and herbs.
+    Kind {
+        name: "cold steppe grass",
+        warmth: [-17.0, -11.0, 2.0, 7.0],
+        rain: [0.10, 0.15, 0.36, 0.46],
+        shade: SUN,
+        common: 0.80,
+        tallest: 0.42,
+        foliage: [1.25, 1.05, 0.62],
+        ..GRASS
+    },
+    Kind {
+        name: "silver sage",
+        warmth: [-15.0, -10.0, 3.0, 8.0],
+        rain: [0.09, 0.14, 0.32, 0.42],
+        shade: SUN,
+        common: 0.42,
+        tallest: 0.38,
+        foliage: [1.10, 1.22, 1.12],
+        bark: [0.10, 0.09, 0.075],
+        ..BUSH
+    },
+    Kind {
+        name: "pasqueflower",
+        warmth: [-13.0, -8.0, 4.0, 9.0],
+        rain: [0.13, 0.19, 0.40, 0.52],
+        shade: SUN,
+        common: 0.07,
+        tallest: 0.22,
+        crown: (0.6, 0.45, 0.5),
+        bloom: ([0.42, 0.24, 0.62], 1.0),
+        flower: Picture::Bloom,
+        ..HERB
+    },
+    // Before there were trees this stood on land: bare columns as high as a
+    // house, that lived on no light.
+    Kind {
+        name: "bare column",
+        on: Stand::Before,
+        warmth: [-14.0, -9.0, 5.0, 9.0],
+        common: 1.0,
+        tallest: 8.0,
+        strain: ("bare trunk", "bare trunk"),
+        paint: Some(([0.150, 0.112, 0.078], [0.128, 0.096, 0.068])),
+        reach: 0.6,
         ..CAP
     },
 ];
@@ -5178,6 +5266,22 @@ impl Site<'_> {
             for (k, fit) in &mut fits {
                 if KINDS[*k].build == Build::Cap {
                     *fit *= crate::fruit::troops(at, *k as u64) * (1.0 + 9.0 * caps);
+                }
+            }
+        }
+        if on == Stand::Floor {
+            // Among what stood there before there were trees nothing flowers.
+            let old: f32 = LAYERS
+                .iter()
+                .zip(&self.amounts)
+                .filter(|(l, _)| l.stand == Stand::Before)
+                .map(|(_, a)| *a)
+                .sum();
+            if old > 0.0 {
+                for (k, fit) in &mut fits {
+                    if KINDS[*k].bloom.1 > 0.0 {
+                        *fit *= 1.0 - old;
+                    }
                 }
             }
         }

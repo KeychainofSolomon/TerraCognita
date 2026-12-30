@@ -147,10 +147,6 @@ const ROLLING: Layers = Layers {
     gain: 0.5,
 };
 
-/// How odd the soil is, and how much crystal it holds, at a middling place.
-const ODD_AT_LARGE: f64 = 0.42;
-const VEINS_AT_LARGE: f64 = 0.35;
-
 /// Metres between points for the broad lie of the land, which decides where
 /// the ground crosses the layers of rock: nothing under some 250 m is in it.
 const BROAD: f64 = 120.0;
@@ -508,11 +504,15 @@ impl Planet {
     /// over sea and ranges. All that asks for the climate of a place on a
     /// world asks here, so that all have the same rain.
     pub fn climate(&self, up: DVec3, height: f32) -> crate::biome::Climate {
-        let mut c = crate::biome::climate(up.as_vec3(), height, self.pull());
         let Some(atlas) = self.atlas() else {
-            return c;
+            return crate::biome::climate(up.as_vec3(), height, self.pull());
         };
-        let rain = f64::from(c.rain) * atlas.rained(up);
+        let mut c = atlas.climate(up);
+        c.warmth -= height.max(0.0) * self.pull().cools() as f32;
+        let (pocket, crystal) = crate::biome::pockets(up.as_vec3());
+        c.pocket = pocket;
+        c.crystal += crystal;
+        let rain = f64::from(c.rain);
         // Between open land and closed wood nothing stands half and half for long:
         // grass burns and keeps trees out, a wood keeps fire out. So there the two
         // lie in patches, and these thin out both ways (`docs/research/biomes.md`).
@@ -528,22 +528,7 @@ impl Planet {
             0.0
         };
         c.rain = (rain + tips).clamp(0.0, 1.0) as f32;
-        // Odd soil has a cause in the rock; chance only says where in it.
-        let why = atlas.causes(up);
-        c.strange += (0.17 * (why.odd - ODD_AT_LARGE)) as f32;
-        c.crystal += (0.13 * (why.veins - VEINS_AT_LARGE)) as f32;
-        c.kind = (why.which as f32 + 0.30 * (c.kind - 0.5)).clamp(0.0, 1.0);
         c
-    }
-
-    /// By how much the rain of a place is more or less than its belt's.
-    pub(crate) fn rained(&self, up: DVec3) -> f64 {
-        self.atlas().map_or(1.0, |a| a.rained(up))
-    }
-
-    /// Why the soil of a place is odd or not; nothing on a moon.
-    pub fn causes(&self, up: DVec3) -> Option<crate::atlas::Causes> {
-        self.atlas().map(|a| a.causes(up))
     }
 
     /// From 0 to 1: how much the ground shakes at a place.
@@ -963,9 +948,9 @@ impl Planet {
         // Beside the ground itself runs its broad lie, without what is smaller
         // than some hundreds of metres: the layers of rock are read by that one.
         let broad = BROAD / self.radius;
-        let plates = {
+        let (plates, grain) = {
             let _t = crate::stopwatch::watch(crate::stopwatch::Part::Plates);
-            crate::coasts::wandered(self.seed, atlas, direction, spacing)
+            crate::coasts::wandered(self.seed, atlas, direction, spacing, self.radius)
         };
         let shapes = crate::stopwatch::watch(crate::stopwatch::Part::Shapes);
 
@@ -981,25 +966,17 @@ impl Planet {
         let base = Plates::plain(land) + plates.relief + old;
 
         // Mountains stand where the plates build them, thicker in some
-        // stretches than in others, and not on the deep sea floor.
-        let seed = derive(self.seed, Subsystem::MountainBelts, 0);
-        let mut stretch = gradient(direction * 9.0 + DVec3::splat(11.7), seed);
-        stretch.slope *= 9.0;
-        let stretch = stretch.smoothstep(-0.45, 0.25) * 0.65 + 0.35;
-        // Within a belt, chains of mountains with lower country between them.
-        let seed = derive(self.seed, Subsystem::MountainBelts, 1);
-        let mut chains = gradient(direction * 26.0 + DVec3::splat(4.9), seed);
-        chains.slope *= 26.0;
-        let chains = chains.ridge(1.6) * 0.8 + 0.2;
-        let belt = plates.belt * stretch * chains * base.smoothstep(-2500.0, -200.0);
-        let peaks = MOUNTAINS.sums(
-            self.seed,
-            direction,
-            spacing,
-            broad,
-            |n| n.ridge(1.7),
-            |n| n.round_ridge(1.7),
-        );
+        // stretches than in others, in chains with lower country between them,
+        // and not on the deep sea floor.
+        let belt = plates.belt * plates.chains * base.smoothstep(-2500.0, -200.0);
+        // (Ten sizes of them: not worked out where none stands.)
+        let peaks = if belt.value > 0.0 {
+            let shape = |n: Field| n.ridge(1.7);
+            let round = |n: Field| n.round_ridge(1.7);
+            MOUNTAINS.sums(self.seed, direction, spacing, broad, shape, round)
+        } else {
+            (Field::constant(0.0), Field::constant(0.0))
+        };
         let peak = belt * 2100.0;
 
         let hills = HILLS.sums(self.seed, direction, spacing, broad, raw, raw);
@@ -1013,7 +990,7 @@ impl Planet {
 
         // Some regions are plains, others are broken country. The old
         // middles of continents are worn flat.
-        let rough = self.broken_country(direction);
+        let rough = plates.rough;
         let rough = rough + (rough * -1.0 + 1.0) * (0.7 * of_old);
         let worn = plates.core * -0.6 + 1.0;
         let rolling = ROLLING.sums(self.seed, direction, spacing, broad, raw, raw);
@@ -1022,8 +999,7 @@ impl Planet {
 
         // How the land was pushed together, and the folds that came of it: long
         // ridges side by side, where hard rock has been left standing.
-        let grain = atlas.grain(direction);
-        let folds = self.folds(direction, &grain);
+        let folds = self.folds(&grain);
         let youth = libm::exp(-grain.rest / 60.0);
         let stood = folds.much * base.smoothstep(20.0, 380.0) * (360.0 + 160.0 * youth)
             + belt * folds.much * 1000.0;
@@ -1071,6 +1047,7 @@ impl Planet {
                     folded: folds.much,
                     traps: grain.traps,
                     youth,
+                    sky: (grain.rain, grain.warmth),
                 },
             );
             crate::erosion::note_before((height + over).value);
@@ -1112,7 +1089,7 @@ impl Planet {
         if broken.value > 0.0 {
             let metres = spacing * self.radius;
             let _t = crate::stopwatch::watch(crate::stopwatch::Part::Rock);
-            let rock = self.rock_lies(direction, &plates, (&folds, grain.traps), metres);
+            let rock = self.rock_lies(direction, &plates, (&folds, &grain), metres);
             let broad_lie = lie.slope;
             // (The sea's floor has no layers; sheets of lava are nothing else.)
             let layered = broken
@@ -1262,14 +1239,6 @@ impl Planet {
         self.makeup_in(direction, spacing, climbs, climate)
     }
 
-    /// From 0 on plains to 1 in broken country, before mountains.
-    fn broken_country(&self, direction: DVec3) -> Field {
-        let seed = derive(self.seed, Subsystem::Roughness, 0);
-        let mut rough = gradient(direction * 14.0 + DVec3::splat(3.3), seed);
-        rough.slope *= 14.0;
-        rough.smoothstep(-0.15, 0.40)
-    }
-
     /// How much of its step a hard layer makes at a place: here a cliff stands
     /// free, there it is buried or worn down; and level country hardly has any.
     fn stands_free(&self, direction: DVec3, climbs: f64) -> f64 {
@@ -1287,11 +1256,11 @@ impl Planet {
         let (true, Land::Plates(atlas)) = (gone > 0.0, &self.land) else {
             return 0.0;
         };
-        // (Within a belt lies lower country too: some six tenths of it.)
-        let belt = atlas.at(direction).belt.value * 0.6;
+        let place = atlas.at(direction);
+        let belt = place.belt.value * place.chains.value;
         let grain = atlas.grain(direction);
-        let pushed = self.folds(direction, &grain).much * 0.6 + grain.traps;
-        let broken = self.broken_country(direction) * 0.8 + belt * 2.0 + pushed;
+        let pushed = self.folds(&grain).much * 0.6 + grain.traps;
+        let broken = place.rough * 0.8 + belt * 2.0 + pushed;
         let broken = broken.smoothstep(0.35, 0.80);
         gone * broken.value * self.stands_free(direction, climbs)
     }

@@ -522,8 +522,10 @@ fn hardness(seed: u64, radius: f64, direction: DVec3, crystalline: Field, basalt
 
 impl Planet {
     fn sky_over(&self, direction: DVec3) -> (f64, f64) {
-        let (rain, warmth) = sky(direction, self.pull());
-        ((rain * self.rained(direction)).min(1.0), warmth)
+        match self.atlas() {
+            Some(atlas) => atlas.sky(direction),
+            None => sky(direction, self.pull()),
+        }
     }
 
     /// The facts that erosion goes by at a place so many metres over the sea.
@@ -565,6 +567,8 @@ pub(crate) struct Land {
     pub traps: Field,
     /// From 1 where mountains rise now to 0 where they rose long ago.
     pub youth: f64,
+    /// Rain, and warmth at the sea's level.
+    pub sky: (f64, f64),
 }
 
 /// Country between plain and range: high land that rivers have cut into since it
@@ -688,7 +692,7 @@ impl Planet {
         }
         let (seed, radius) = (self.seed, self.radius);
         let metres = spacing * radius;
-        let (rain, warmth) = self.sky_over(direction);
+        let (rain, warmth) = land.sky;
         let mut here = Here::under(rain, warmth - land.over.value * self.pull().cools());
         let hard = hardness(seed, radius, direction, land.crystalline, land.basalt);
         here.hard = hard.value;

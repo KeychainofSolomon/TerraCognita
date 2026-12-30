@@ -152,7 +152,7 @@ traits! {
 
 /// What stands ready to be crossed: first what the owner's pictures show,
 /// each taken for its traits and not for itself, then the old forms.
-pub const PARENTS: [(&str, Fruit); 27] = [
+pub const PARENTS: [(&str, Fruit); 28] = [
     (
         "leaning lantern",
         Fruit {
@@ -512,6 +512,24 @@ pub const PARENTS: [(&str, Fruit); 27] = [
             glow: 0.05,
             cracks: 0.8,
             panels: 0.6,
+            ..USUAL
+        },
+    ),
+    // No fungus, but built as they are: a bare trunk that ends blunt, in a skin
+    // of ridges.
+    (
+        "bare trunk",
+        Fruit {
+            stalk: 0.96,
+            thick: 0.062,
+            flare: 1.5,
+            belly: 0.06,
+            wide: 0.06,
+            rise: 0.035,
+            plump: 0.6,
+            glow: 0.0,
+            cracks: 0.9,
+            panels: 0.3,
             ..USUAL
         },
     ),

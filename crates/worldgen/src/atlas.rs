@@ -12,15 +12,19 @@ use crate::cube::{Face, even_out, unit};
 use crate::drainage::windward;
 use crate::field::Field;
 use crate::plates::Plates;
+use crate::seed::{Subsystem, derive};
 use glam::DVec3;
+use std::cell::RefCell;
 use std::f64::consts::FRAC_PI_4;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Squares along one side of a face: about 26 km each at Earth's size.
 pub const CELLS: usize = 384;
 /// Points kept beyond each edge of a face, for reading smoothly near it.
 const PAD: usize = 2;
 const SIDE: usize = CELLS + 1 + 2 * PAD;
-const CHANNELS: usize = 18;
+const CHANNELS: usize = 23;
 /// What is kept for one grid point.
 type Point = [f32; CHANNELS];
 
@@ -37,20 +41,28 @@ pub struct Sample {
     pub volcanic: Field,
     /// From 0 to 1: old, stable middle of a continent.
     pub core: Field,
+    /// How thick mountains stand in this stretch of a belt: chains of them, with
+    /// lower country between.
+    pub chains: Field,
+    /// From 0 on plains to 1 in broken country, before mountains.
+    pub rough: Field,
 }
+
+/// How odd the soil is, and how much crystal it holds, at a middling place.
+const ODD_AT_LARGE: f64 = 0.42;
+const VEINS_AT_LARGE: f64 = 0.35;
 
 /// Why the soil of a place is not like others: rock has made it so. What grows
 /// or lies there by rain, warmth and the lie of the land is told in `ground.rs`.
-#[derive(Clone, Copy, Debug)]
-pub struct Causes {
+struct Causes {
     /// From 0 to 1: how far the soil is from ordinary.
-    pub odd: f64,
+    odd: f64,
     /// From 0 to 1: how much hot or salt water has left crystals there.
-    pub veins: f64,
+    veins: f64,
     /// What has made it odd: near 0 fire, near a half the oil of old sea mud
     /// before a range, near 1 rock of the deep, or soil that has been rained
     /// on since before there were beasts.
-    pub which: f64,
+    which: f64,
 }
 
 impl Causes {
@@ -89,6 +101,13 @@ impl Causes {
 pub struct Atlas {
     /// Face after face, row after row.
     points: Vec<Point>,
+    /// A number of its own, by which what is remembered of it is found.
+    name: u64,
+}
+
+fn new_name() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 /// The direction of a grid point, which may lie a little beyond its face.
@@ -96,6 +115,41 @@ fn direction(face: Face, i: usize, j: usize) -> DVec3 {
     let place = |k: usize| even_out((k as f64 - PAD as f64) * 2.0 / CELLS as f64 - 1.0);
     let [out, u, v] = face.axes().map(|a| a.as_dvec3());
     unit(out + u * place(i) + v * place(j))
+}
+
+/// Shapes of the land that are far wider than the grid's squares: read from
+/// here they need not be worked out anew for every point of the ground.
+struct Wide {
+    chains: f64,
+    rough: f64,
+    /// Folds by which those of the last push, and of the one before, swing.
+    swing: [f64; 2],
+    /// From 0 to 1: how high the folds rise here; each dies out somewhere.
+    runs: f64,
+    /// Metres that the layers of rock sag and arch over whole countries.
+    level: f64,
+}
+
+impl Wide {
+    fn of(world: u64, d: DVec3) -> Self {
+        let n = |often: f64, by: f64, part: Subsystem, k: u64| {
+            crate::noise::value(d * often + DVec3::splat(by), derive(world, part, k))
+        };
+        let step = |from: f64, to: f64, x: f64| crate::plates::smooth(from, to, x);
+        let stretch = step(-0.45, 0.25, n(9.0, 11.7, Subsystem::MountainBelts, 0));
+        let chains = Field::constant(n(26.0, 4.9, Subsystem::MountainBelts, 1)).ridge(1.6);
+        let swing = |k: u64| {
+            1.1 * n(86.0, 0.0, Subsystem::Folds, k) + 0.3 * n(150.0, 0.0, Subsystem::Folds, k + 1)
+        };
+        Self {
+            chains: (stretch * 0.65 + 0.35) * (chains.value * 0.8 + 0.2),
+            rough: step(-0.15, 0.40, n(14.0, 3.3, Subsystem::Roughness, 0)),
+            swing: [swing(0), swing(10)],
+            runs: step(-0.42, 0.10, n(122.0, 0.0, Subsystem::Folds, 2)),
+            level: 400.0 * n(3.0, 3.7, Subsystem::Rock, 0)
+                + 1500.0 * n(40.0, 8.8, Subsystem::Rock, 1),
+        }
+    }
 }
 
 /// The plates' answer for one grid point: an average over the point and
@@ -121,7 +175,9 @@ fn point(plates: &Plates, d: DVec3) -> Point {
         (b * STEP, 1.0),
         (b * -STEP, 1.0),
     ] {
-        let shores = crate::coasts::lies(plates, unit(d + offset));
+        let at = unit(d + offset);
+        let wide = Wide::of(plates.settings.seed, at);
+        let shores = crate::coasts::lies(plates, at);
         let here = plates.at(shores.from);
         let values = [
             here.crust,
@@ -129,20 +185,25 @@ fn point(plates: &Plates, d: DVec3) -> Point {
             here.belt,
             here.volcanic,
             here.core,
+            wide.chains,
+            wide.rough,
             shores.moved,
             shores.armed,
-            here.across,
+            here.across + wide.swing[0] * crate::folds::APART[0],
             here.folded,
-            here.once,
+            here.once + wide.swing[1] * crate::folds::APART[1],
             here.crossed,
             here.rest,
             here.traps,
+            wide.runs,
+            wide.level,
+            // What `skies` finds out: rain and warmth first.
+            0.0,
+            0.0,
             here.shakes,
-            // Rain, and what the rock does to the soil: see `skies`.
-            1.0,
             0.0,
             0.0,
-            0.5,
+            0.0,
         ];
         for (sum, value) in total.iter_mut().zip(values) {
             *sum += value * weight / 6.0;
@@ -205,6 +266,7 @@ impl Atlas {
         });
         Self {
             points: numbers.as_chunks::<CHANNELS>().0.to_vec(),
+            name: new_name(),
         }
     }
 
@@ -228,13 +290,19 @@ impl Atlas {
                 });
             }
         });
-        Self { points }
+        Self {
+            points,
+            name: new_name(),
+        }
     }
 
     /// Reads the atlas in a direction from the planet's centre, which need
     /// not have length 1.
     pub fn at(&self, d: DVec3) -> Sample {
-        let [crust, relief, belt, volcanic, core] = self.read::<0, 5>(d);
+        Self::sample(self.read::<0, 7>(d))
+    }
+
+    fn sample([crust, relief, belt, volcanic, core, chains, rough]: [Field; 7]) -> Sample {
         // A smooth curve through points overshoots a little beside a steep
         // step. Shares cannot go below nothing.
         Sample {
@@ -243,18 +311,35 @@ impl Atlas {
             belt: belt.at_least(0.0),
             volcanic: volcanic.at_least(0.0),
             core: core.at_least(0.0),
+            chains: chains.at_least(0.0),
+            rough: rough.at_least(0.0).at_most(1.0),
         }
     }
 
     /// How much small bays and capes move the shore there, and how far arms of
     /// the sea reach in: see `coasts.rs`.
     pub(crate) fn shores(&self, d: DVec3) -> [Field; 2] {
-        self.read::<5, 2>(d).map(|f| f.at_least(0.0))
+        self.read::<7, 2>(d).map(|f| f.at_least(0.0))
     }
 
     /// How the land was pushed together there: see `folds.rs`.
     pub fn grain(&self, d: DVec3) -> crate::folds::Grain {
-        let [across, folded, once, crossed, rest, traps] = self.read::<7, 6>(d);
+        Self::pushed(self.read::<9, 10>(d))
+    }
+
+    fn pushed(all: [Field; 10]) -> crate::folds::Grain {
+        let [
+            across,
+            folded,
+            once,
+            crossed,
+            rest,
+            traps,
+            runs,
+            level,
+            rain,
+            warmth,
+        ] = all;
         crate::folds::Grain {
             across,
             folded,
@@ -262,23 +347,38 @@ impl Atlas {
             crossed,
             rest: rest.value.max(0.0),
             traps: traps.at_least(0.0).at_most(1.0),
+            runs: runs.at_least(0.0).at_most(1.0),
+            level,
+            rain: rain.value.clamp(0.0, 1.0),
+            warmth: warmth.value,
         }
     }
 
-    /// From 0 to 1: how much the ground shakes there, and by how much the
-    /// rain is more or less than its belt would have it.
+    /// From 0 to 1: how much the ground shakes there.
     pub fn shakes(&self, d: DVec3) -> f64 {
-        self.read::<13, 1>(d)[0].value.clamp(0.0, 1.0)
+        self.read::<19, 1>(d)[0].value.clamp(0.0, 1.0)
     }
 
-    pub fn rained(&self, d: DVec3) -> f64 {
-        self.read::<14, 1>(d)[0].value.max(0.0)
+    /// Rain, and warmth at the sea's level.
+    pub(crate) fn sky(&self, d: DVec3) -> (f64, f64) {
+        let [rain, warmth] = self.read::<17, 2>(d).map(|f| f.value);
+        (rain.clamp(0.0, 1.0), warmth)
     }
 
-    /// What the rock under a place makes of its soil: see `Causes`.
-    pub fn causes(&self, d: DVec3) -> Causes {
-        let [odd, veins, which] = self.read::<15, 3>(d).map(|f| f.value.clamp(0.0, 1.0));
-        Causes { odd, veins, which }
+    /// The climate there at the sea's level, but for what changes within a few
+    /// miles: its pockets are not told, and its crystal only by how much more
+    /// there is than elsewhere (`biome::pockets`).
+    pub(crate) fn climate(&self, d: DVec3) -> crate::biome::Climate {
+        let [rain, warmth, _, strange, crystal, kind] =
+            self.read::<17, 6>(d).map(|f| f.value as f32);
+        crate::biome::Climate {
+            warmth,
+            rain: rain.clamp(0.0, 1.0),
+            pocket: 0.0,
+            strange,
+            kind: kind.clamp(0.0, 1.0),
+            crystal,
+        }
     }
 
     /// The wind carries the rain in from the sea: where it climbs a range it
@@ -298,13 +398,14 @@ impl Atlas {
             let land = Plates::plain(s.crust).value + s.relief.value;
             (land + 1500.0 * s.belt.value) as f32
         };
-        const RAIN: usize = CHANNELS - 4;
-        let all: Vec<[f32; 4]> = (0..self.points.len())
+        const RAIN: usize = 17;
+        let all: Vec<[f32; 5]> = (0..self.points.len())
             .map(|k| {
                 let d = direction(Face::ALL[k / SIDE / SIDE], k % SIDE, k / SIDE % SIDE);
                 let own = stands(d);
+                let sky = crate::biome::climate(d.as_vec3(), 0.0, plates.settings_pull());
                 if own < -200.0 {
-                    return [1.0, 0.0, 0.0, 0.5];
+                    return [sky.rain, sky.warmth, sky.strange, 0.0, sky.kind];
                 }
                 let wind = weather.belt_wind(d);
                 let strong = (wind.length() / crate::weather::BELT_WIND).min(1.0);
@@ -318,18 +419,22 @@ impl Atlas {
                     .take_while(|far| upwind(**far) > 0.0)
                     .count();
                 let share = falls * (1.18 - 0.085 * inland as f32 * strong as f32);
-                let rain = crate::biome::climate(d.as_vec3(), own, plates.settings_pull()).rain;
-                let causes = Causes::of(&self.at(d), &self.grain(d), rain * share, own);
+                let rain = sky.rain * share;
+                let why = Causes::of(&self.at(d), &self.grain(d), rain, own);
+                // Odd soil has a cause in the rock; chance only says where in it.
                 [
-                    share,
-                    causes.odd as f32,
-                    causes.veins as f32,
-                    causes.which as f32,
+                    rain,
+                    sky.warmth,
+                    sky.strange + (0.17 * (why.odd - ODD_AT_LARGE)) as f32,
+                    (0.13 * (why.veins - VEINS_AT_LARGE)) as f32,
+                    why.which as f32 + 0.30 * (sky.kind - 0.5),
                 ]
             })
             .collect();
         for (point, rain) in self.points.iter_mut().zip(all) {
-            point[RAIN..].copy_from_slice(&rain);
+            point[RAIN..RAIN + 2].copy_from_slice(&rain[..2]);
+            // (Between them stands how much the ground shakes.)
+            point[RAIN + 3..].copy_from_slice(&rain[2..]);
         }
         self
     }
@@ -337,6 +442,110 @@ impl Atlas {
     /// `N` of the channels, the `FIRST` and those behind it.
     #[inline]
     fn read<const FIRST: usize, const N: usize>(&self, d: DVec3) -> [Field; N] {
+        let at = Stencil::at(d, CELLS);
+        let base = at.face as usize * SIDE * SIDE;
+        at.read::<FIRST, N, CHANNELS>(|j, i| {
+            let row = base + (j + PAD - 1) * SIDE + i + PAD - 1;
+            self.points[row..row + 4].try_into().expect("four points")
+        })
+    }
+
+    /// What the plates built at a place, with the capes and bays of its shores
+    /// from the widest down to some six kilometres, for ground whose points lie
+    /// close together (`coasts.rs`). Each square of the grid is worked out on
+    /// a grid sixteen times as fine when first somebody stands in it, and is
+    /// read from there by all that follow.
+    pub(crate) fn near(&self, world: u64, d: DVec3) -> Near {
+        let at = Stencil::at(d, CELLS * FINER);
+        let (a, b) = (at.i / FINER, at.j / FINER);
+        let key = (self.name, (at.face as usize * CELLS + b) * CELLS + a);
+        let tile = TILES.with(|tiles| {
+            let mut tiles = tiles.borrow_mut();
+            let k = tiles.iter().position(|t| t.0 == key)?;
+            tiles[..=k].rotate_right(1);
+            Some(tiles[0].1.clone())
+        });
+        let tile = tile.unwrap_or_else(|| {
+            let made = Rc::new(self.tile(world, at.face, a, b));
+            TILES.with(|tiles| {
+                let mut tiles = tiles.borrow_mut();
+                tiles.truncate(TILES_KEPT - 1);
+                tiles.insert(0, (key, made.clone()));
+            });
+            made
+        });
+        let (i, j) = (a * FINER, b * FINER);
+        let all = at.read::<0, NEAR, NEAR>(|y, x| {
+            let row = (y - j) * TILE + x - i;
+            tile[row..row + 4].try_into().expect("four points")
+        });
+        let part = |k: usize| all[k];
+        Near {
+            place: Self::sample(std::array::from_fn(part)),
+            shores: [part(7), part(8)].map(|f| f.at_least(0.0)),
+            grain: Self::pushed(std::array::from_fn(|k| part(9 + k))),
+        }
+    }
+
+    fn tile(&self, world: u64, face: Face, a: usize, b: usize) -> Vec<[f32; NEAR]> {
+        let (cells, [out, u, v]) = ((CELLS * FINER) as f64, face.axes().map(|a| a.as_dvec3()));
+        let place =
+            |k: usize, by: usize| even_out(((by * FINER + k) as f64 - 1.0) * 2.0 / cells - 1.0);
+        (0..TILE * TILE)
+            .map(|k| {
+                let d = unit(out + u * place(k % TILE, a) + v * place(k / TILE, b));
+                let s = crate::coasts::wide_bays(world, self, d);
+                let mut all = [0.0; NEAR];
+                let built = [
+                    s.crust, s.relief, s.belt, s.volcanic, s.core, s.chains, s.rough,
+                ];
+                for (to, from) in all.iter_mut().zip(built) {
+                    *to = from.value as f32;
+                }
+                for (to, from) in all[7..].iter_mut().zip(self.read::<7, 12>(d)) {
+                    *to = from.value as f32;
+                }
+                all
+            })
+            .collect()
+    }
+}
+
+/// How many times finer the grid is that ground close by is read from; points
+/// along the side of one square of it, with those that reading needs beyond its
+/// edges; and how many squares each worker remembers.
+const FINER: usize = 16;
+const TILE: usize = FINER + 3;
+const TILES_KEPT: usize = 40;
+/// What is kept of each point there: the first of the atlas's own numbers.
+const NEAR: usize = 19;
+type Tile = ((u64, usize), Rc<Vec<[f32; NEAR]>>);
+
+thread_local! {
+    static TILES: RefCell<Vec<Tile>> = const { RefCell::new(Vec::new()) };
+}
+
+/// All that ground close by asks of the plates.
+pub(crate) struct Near {
+    pub place: Sample,
+    pub shores: [Field; 2],
+    pub grain: crate::folds::Grain,
+}
+
+/// The sixteen points of a grid round a place, and what each counts there.
+struct Stencil {
+    face: Face,
+    /// The square of the face that the place lies in.
+    i: usize,
+    j: usize,
+    x: ([f64; 4], [f64; 4]),
+    y: ([f64; 4], [f64; 4]),
+    slopes: [DVec3; 2],
+}
+
+impl Stencil {
+    #[inline]
+    fn at(d: DVec3, cells: usize) -> Self {
         let [x, y, z] = d.abs().to_array();
         let face = if x >= y && x >= z {
             [Face::XPos, Face::XNeg][usize::from(d.x < 0.0)]
@@ -352,20 +561,35 @@ impl Atlas {
             let flat = d.dot(axis) / depth;
             let slope = (axis - out * flat) / depth;
             let even = libm::atan(flat) / FRAC_PI_4;
-            let cells = (even + 1.0) * 0.5 * CELLS as f64 + PAD as f64;
-            let per_flat = 0.5 * CELLS as f64 / FRAC_PI_4 / (1.0 + flat * flat);
-            (cells, slope * per_flat)
+            let at = (even + 1.0) * 0.5 * cells as f64;
+            let per_flat = 0.5 * cells as f64 / FRAC_PI_4 / (1.0 + flat * flat);
+            (at, slope * per_flat)
         };
         let ((x, x_slope), (y, y_slope)) = (place(u), place(v));
-        let first = |c: f64| (c.floor() as usize).clamp(1, SIDE - 3);
+        let first = |c: f64| (c.max(0.0) as usize).min(cells - 1);
         let (i, j) = (first(x), first(y));
-        let ((wx, dx), (wy, dy)) = (weights(x - i as f64), weights(y - j as f64));
+        Self {
+            face,
+            i,
+            j,
+            x: weights(x - i as f64),
+            y: weights(y - j as f64),
+            slopes: [x_slope, y_slope],
+        }
+    }
+
+    /// `row(j, i)`: four points in a row; it is asked for one square more than
+    /// there is before the place's own, so that no number goes below nought.
+    #[inline]
+    fn read<'a, const FIRST: usize, const N: usize, const ALL: usize>(
+        &self,
+        row: impl Fn(usize, usize) -> &'a [[f32; ALL]; 4],
+    ) -> [Field; N] {
+        let ((wx, dx), (wy, dy)) = (self.x, self.y);
         // Each row of four first, then the four rows.
         let (mut value, mut by_x, mut by_y) = ([0.0f64; N], [0.0f64; N], [0.0f64; N]);
-        let base = face as usize * SIDE * SIDE;
         for b in 0..4 {
-            let row = base + (j + b - 1) * SIDE + i - 1;
-            let row: &[Point; 4] = self.points[row..row + 4].try_into().expect("four points");
+            let row = row(self.j + b, self.i);
             for c in 0..N {
                 let t = |a: usize| f64::from(row[a][FIRST + c]);
                 let (p, q, r, s) = (t(0), t(1), t(2), t(3));
@@ -378,7 +602,7 @@ impl Atlas {
         }
         std::array::from_fn(|c| Field {
             value: value[c],
-            slope: x_slope * by_x[c] + y_slope * by_y[c],
+            slope: self.slopes[0] * by_x[c] + self.slopes[1] * by_y[c],
         })
     }
 }

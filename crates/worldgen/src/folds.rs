@@ -9,8 +9,6 @@
 //! up in them, and the cracks that open along and across them.
 
 use crate::field::Field;
-use crate::noise::gradient;
-use crate::seed::{Subsystem, derive};
 use crate::terrain::Planet;
 use glam::DVec3;
 use std::f64::consts::TAU;
@@ -29,10 +27,17 @@ pub struct Grain {
     pub rest: f64,
     /// From 0 to 1: how much of the land lies under sheets of old lava.
     pub traps: Field,
+    /// From 0 to 1: how high the folds rise here; each dies out somewhere.
+    pub runs: Field,
+    /// Metres that the layers of rock sag and arch over whole countries.
+    pub level: Field,
+    /// Rain, and warmth at the sea's level.
+    pub rain: f64,
+    pub warmth: f64,
 }
 
 /// Kilometres from fold to fold: of the last push and of the one before.
-const APART: [f64; 2] = [12.5, 19.0];
+pub(crate) const APART: [f64; 2] = [12.5, 19.0];
 
 /// The folds of a place.
 #[derive(Clone, Copy, Debug)]
@@ -83,12 +88,12 @@ impl Planet {
     }
 
     /// The folds of a place, from what the atlas says of it.
-    pub(crate) fn folds(&self, direction: DVec3, grain: &Grain) -> Folds {
+    pub(crate) fn folds(&self, grain: &Grain) -> Folds {
         // (What lies under sheets of lava does not show.)
         let bare = grain.traps * -1.0 + 1.0;
-        let last = self.set_of_folds(direction, 0, grain.across, strong(grain.folded) * bare);
-        let first = strong(grain.crossed) * bare * 0.7;
-        let first = self.set_of_folds(direction, 1, grain.once, first);
+        let one = [grain.across, strong(grain.folded) * bare, grain.runs];
+        let two = [grain.once, strong(grain.crossed) * bare * 0.7, grain.runs];
+        let (last, first) = (self.set_of_folds(0, one), self.set_of_folds(1, two));
         match (last, first) {
             (None, None) => Folds::NONE,
             (Some(one), None) | (None, Some(one)) => one,
@@ -127,13 +132,7 @@ impl Planet {
             .map_or(0.0, |g| libm::exp(-g.rest / 60.0))
     }
 
-    fn set_of_folds(
-        &self,
-        direction: DVec3,
-        set: usize,
-        across: Field,
-        much: Field,
-    ) -> Option<Folds> {
+    fn set_of_folds(&self, set: usize, [across, much, runs]: [Field; 3]) -> Option<Folds> {
         if much.value < 0.01 {
             return None;
         }
@@ -144,18 +143,10 @@ impl Planet {
         if sure <= 0.0 {
             return None;
         }
-        let noise = |km: f64, k: u64| {
-            let often = self.radius / (km * 1000.0);
-            let seed = derive(self.seed, Subsystem::Folds, 10 * set as u64 + k);
-            let mut n = gradient(direction * often, seed);
-            n.slope *= often;
-            n
-        };
-        // They swing a little, and each dies out somewhere: there its
-        // neighbours are half a fold out of step.
-        let turns = across * (1.0 / APART[set]) + noise(74.0, 0) * 1.1 + noise(21.0, 1) * 0.24;
-        let runs = noise(52.0, 2).smoothstep(-0.42, 0.10) * 0.75 + 0.25;
-        let (one, two) = (wave(turns), wave(turns * 2.0 + noise(33.0, 3) * 0.9 + 0.3));
+        // (They swing a little: that is in the atlas already.)
+        let turns = across * (1.0 / APART[set]);
+        let runs = runs * 0.75 + 0.25;
+        let (one, two) = (wave(turns), wave(turns * 2.17 + 0.3));
         let beds = one * 0.8 + two * 0.2;
         let up = (one * 0.62 + two * 0.38) * runs * 0.5 + 0.5;
         Some(Folds {

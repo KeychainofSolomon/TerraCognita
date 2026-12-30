@@ -114,46 +114,114 @@ pub(crate) fn lies(plates: &Plates, direction: DVec3) -> Lies {
     }
 }
 
-/// What the plates built at a place, with the capes and bays of its shores
-/// that are too small for the atlas.
-pub(crate) fn wandered(world: u64, atlas: &Atlas, direction: DVec3, spacing: f64) -> Sample {
-    let [moved, armed] = atlas.shores(direction);
+/// The bends from here on are too small for the grid of what lies close by.
+const SMALL: usize = 6;
+/// Metres between points from which on ground is read from that grid.
+const CLOSE: f64 = 1350.0;
+
+/// Adds some sizes of bend to how far beside a place its ground is read from, in
+/// radii, each way. A bend is left out where it would move the ground by less
+/// than a hand's breadth: `steep` is how many metres that rises in one radius. So
+/// a wide plain asks for little, and a steep shore for all.
+fn bend(
+    by: &mut Beside,
+    (world, direction, spacing): (u64, DVec3, f64),
+    sizes: std::ops::Range<usize>,
+    much: Field,
+    steep: f64,
+) {
+    for k in sizes {
+        let (many, far) = BENDS[k];
+        let lifts = 0.4 * much.value * far * steep;
+        let keep = visible(1.0 / (many * spacing)) * smooth(HAND.0, HAND.1, lifts);
+        if keep <= 0.0 {
+            break;
+        }
+        let much = much * (far * keep);
+        for (by, n) in by.0.iter_mut().zip(three(world, direction, k)) {
+            *by = *by + n * much;
+        }
+    }
+}
+
+/// The height that the plates alone give, and from 0 to 1 how near a shore that
+/// is: the lesser bends are for the shore alone, as it lies by the wider ones.
+fn by_the_shore(there: &Sample) -> (Field, Field) {
+    let level = Plates::plain(there.crust) + there.relief;
+    let near = level.smoothstep(-3200.0, -1200.0) * (level.smoothstep(700.0, 2000.0) * -1.0 + 1.0);
+    (level, near)
+}
+
+/// What the plates built at a place, with the capes and bays of its shores as
+/// far as ground can show them whose points stand `spacing` radii apart, down to
+/// a size.
+fn bent(world: u64, atlas: &Atlas, direction: DVec3, spacing: f64, last: usize) -> Sample {
+    let [moved, _] = atlas.shores(direction);
     if moved.value <= 0.0 {
         return atlas.at(direction);
     }
-    // From how far beside it the ground is read, in radii, each way. A bend is
-    // left out where it would move the ground by less than a hand's breadth:
-    // `steep` is how many metres that rises in one radius. So a wide plain asks
-    // for little, and a steep shore for all.
-    let bend = |by: &mut Beside, sizes: std::ops::Range<usize>, much: Field, steep: f64| {
-        for k in sizes {
-            let (many, far) = BENDS[k];
-            let lifts = 0.4 * much.value * far * steep;
-            let keep = visible(1.0 / (many * spacing)) * smooth(HAND.0, HAND.1, lifts);
-            if keep <= 0.0 {
-                break;
-            }
-            let much = much * (far * keep);
-            for (by, n) in by.0.iter_mut().zip(three(world, direction, k)) {
-                *by = *by + n * much;
-            }
-        }
-    };
-    let rises = |s: &Sample| Plates::plain(s.crust) + s.relief;
+    let here = (world, direction, spacing);
     let mut by = Beside::default();
-    bend(&mut by, WIDE.end..LESSER, moved, f64::INFINITY);
-    let mut there = by.read(atlas, direction);
-    // The lesser ones are for the shore alone, as it lies by now.
-    let level = rises(&there);
-    let near = level.smoothstep(-3200.0, -1200.0) * (level.smoothstep(700.0, 2000.0) * -1.0 + 1.0);
+    bend(&mut by, here, WIDE.end..LESSER, moved, f64::INFINITY);
+    let there = by.read(|d| atlas.at(d), direction);
+    let (level, near) = by_the_shore(&there);
     if near.value <= 0.0 {
         return there;
     }
     let before = by.0[0].value;
-    bend(&mut by, LESSER..SIZES, moved * near, level.slope.length());
-    if by.0[0].value != before {
-        there = by.read(atlas, direction);
+    bend(
+        &mut by,
+        here,
+        LESSER..last,
+        moved * near,
+        level.slope.length(),
+    );
+    if by.0[0].value == before {
+        return there;
     }
+    by.read(|d| atlas.at(d), direction)
+}
+
+/// With those that the finer grid of what lies close by can hold.
+pub(crate) fn wide_bays(world: u64, atlas: &Atlas, direction: DVec3) -> Sample {
+    bent(world, atlas, direction, 0.0, SMALL)
+}
+
+/// What the plates built at a place, with the capes and bays of its shores
+/// that are too small for the atlas; and how the land there was pushed.
+pub(crate) fn wandered(
+    world: u64,
+    atlas: &Atlas,
+    direction: DVec3,
+    spacing: f64,
+    radius: f64,
+) -> (Sample, crate::folds::Grain) {
+    let (there, grain, armed) = if spacing * radius < CLOSE {
+        let close = atlas.near(world, direction);
+        let ([moved, armed], mut there) = (close.shores, close.place);
+        if moved.value > 0.0 {
+            let (level, near) = by_the_shore(&there);
+            // (Some hundred kilometres inland nothing is left of the smallest.)
+            let near = near * (there.crust.smoothstep(0.20, 0.30) * -1.0 + 1.0);
+            let mut by = Beside::default();
+            if near.value > 0.0 {
+                let here = (world, direction, spacing);
+                let steep = level.slope.length();
+                bend(&mut by, here, SMALL..SIZES, moved * near, steep);
+            }
+            if by.0[0].value != 0.0 {
+                there = by.read(|d| atlas.near(world, d).place, direction);
+            }
+        }
+        (there, close.grain, armed)
+    } else {
+        let there = bent(world, atlas, direction, spacing, SIZES);
+        (there, atlas.grain(direction), atlas.shores(direction)[1])
+    };
+    if armed.value <= 0.0 {
+        return (there, grain);
+    }
+    let (_, near) = by_the_shore(&there);
     let mut crust = there.crust;
 
     // Arms run along the lines where a noise is nought, pointed at their heads:
@@ -174,7 +242,7 @@ pub(crate) fn wandered(world: u64, atlas: &Atlas, direction: DVec3, spacing: f64
             crust = crust + arm * armed * land * (-deep * keep);
         }
     }
-    Sample { crust, ..there }
+    (Sample { crust, ..there }, grain)
 }
 
 /// How far beside a place its ground is read from, in radii, each way.
@@ -183,9 +251,9 @@ struct Beside([Field; 3]);
 
 impl Beside {
     /// What the plates built there, with its slopes as they are here.
-    fn read(&self, atlas: &Atlas, direction: DVec3) -> Sample {
+    fn read(&self, at: impl Fn(DVec3) -> Sample, direction: DVec3) -> Sample {
         let [x, y, z] = &self.0;
-        let there = atlas.at((direction + DVec3::new(x.value, y.value, z.value)).normalize());
+        let there = at((direction + DVec3::new(x.value, y.value, z.value)).normalize());
         let bent = |f: Field| Field {
             value: f.value,
             slope: f.slope + x.slope * f.slope.x + y.slope * f.slope.y + z.slope * f.slope.z,
@@ -196,6 +264,8 @@ impl Beside {
             belt: bent(there.belt),
             volcanic: bent(there.volcanic),
             core: bent(there.core),
+            chains: bent(there.chains),
+            rough: bent(there.rough),
         }
     }
 }

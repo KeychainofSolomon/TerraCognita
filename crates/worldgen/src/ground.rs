@@ -514,7 +514,7 @@ pub const LAYERS: &[Layer] = &[
         edge: 0.60,
         kin: 0.40,
         cover: Some(Cover::FungalForest),
-        ranges: &[DEEP, ODD, above(Rain, 0.40, 0.60)],
+        ranges: &[DEEP, ODD, above(Rain, 0.40, 0.60), above(Warmth, 1.0, 5.0)],
         pattern: Pattern::Crowns,
         size: 4.0,
         fill: 0.55,
@@ -523,6 +523,27 @@ pub const LAYERS: &[Layer] = &[
         accent: ([0.040, 0.200, 0.190], 0.06),
         // The caps shine from beneath at night, and light what is near them.
         glow: ([0.024, 0.230, 0.200], 0.006),
+        ..PLAIN
+    },
+    // Where it is too cold for the caps, on the same worn-out wet soil: moss, and
+    // the bare columns that stood there before there were trees.
+    Layer {
+        name: "land before trees",
+        stand: Stand::Before,
+        seat: 0.33,
+        edge: 0.80,
+        kin: 0.45,
+        cover: Some(Cover::BeforeTrees),
+        ranges: &[
+            above(Strange, 0.550, 0.615),
+            DEEP,
+            above(Rain, 0.34, 0.50),
+            below(Warmth, 2.0, 5.0),
+        ],
+        size: 4.0,
+        fill: 0.09,
+        ground: Ink::Fixed([0.046, 0.058, 0.028]),
+        figure: Ink::Fixed([0.070, 0.066, 0.034]),
         ..PLAIN
     },
     Layer {

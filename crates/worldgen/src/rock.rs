@@ -393,8 +393,8 @@ impl Planet {
             };
         };
         let grain = self.grain(direction).expect("a world with plates");
-        let folds = self.folds(direction, &grain);
-        let lies = self.rock_lies(direction, &place, (&folds, grain.traps), spacing);
+        let folds = self.folds(&grain);
+        let lies = self.rock_lies(direction, &place, (&folds, &grain), spacing);
         Beds {
             fold: lies.fold.value,
             crystalline: lies.crystalline.value,
@@ -431,7 +431,7 @@ impl Planet {
         &self,
         direction: DVec3,
         place: &Sample,
-        (folds, traps): (&crate::folds::Folds, Field),
+        (folds, grain): (&crate::folds::Folds, &crate::folds::Grain),
         spacing: f64,
     ) -> Lies {
         let wave = |scale: f64, index: u64| {
@@ -444,7 +444,7 @@ impl Planet {
         };
         // Where in the pile this world stands at all.
         let world = (derive(self.seed, Subsystem::Rock, 9) % 40_000) as f64;
-        let level = wave(3.0, 0) * 400.0 + wave(40.0, 1) * 1500.0 + world;
+        let (level, traps) = (grain.level + world, grain.traps);
         // Where the land was pushed one way its folds lie side by side; else,
         // and a little everywhere in a range, the rock is crumpled any way.
         let any = place.belt * (folds.much * -0.75 + 1.0);

@@ -1102,7 +1102,7 @@ impl PlanetWorld {
                 (30.0..900.0).contains(&h)
             })
             .filter(|d| {
-                let c = self.planet.climate(d, self.height(*d, 500.0) as f32);
+                let c = self.planet.climate(*d, self.height(*d, 500.0) as f32);
                 let mild = (6.0..22.0).contains(&c.warmth) && c.strange < 0.3;
                 match kind {
                     Wood::Dense => mild && c.warmth < 18.0 && c.rain > 0.55,
@@ -1181,7 +1181,7 @@ impl PlanetWorld {
             })
             .filter(|d| {
                 let h = self.height(*d, 500.0);
-                let c = self.planet.climate(d, h as f32);
+                let c = self.planet.climate(*d, h as f32);
                 (5.0..2500.0).contains(&h)
                     && within(wanted.warmth, c.warmth)
                     && within(wanted.rain, c.rain)

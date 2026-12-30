@@ -22,7 +22,7 @@ use tc_worldgen::beast::delver::{Country, Delver, Kin};
 use tc_worldgen::beast::fish::{Fish, Stock, life::Sea};
 use tc_worldgen::caves::Cause;
 use tc_worldgen::countries::Country as Under;
-use tc_worldgen::{PatchData, PatchId, biome};
+use tc_worldgen::{PatchData, PatchId};
 
 /// As many beasts at once as are measured.
 const HERDS: [usize; 3] = [10, 30, 48];
@@ -396,7 +396,7 @@ pub fn alone(config: &Config) -> String {
     }
     let all = takes(5, || {
         for w in &ways {
-            black_box(planet.climate(w, 100.0));
+            black_box(planet.climate(*w, 100.0));
         }
     });
     line("Climate of one place", all / many);

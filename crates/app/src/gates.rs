@@ -7,12 +7,12 @@
 use glam::{DMat3, DQuat, DVec3, Vec3, Vec4};
 use std::sync::{Arc, Mutex, OnceLock};
 use tc_render::{Kind, MouthView, Placed};
+use tc_worldgen::Planet;
 use tc_worldgen::gate::built::{Built, SIDE, skin};
 use tc_worldgen::gate::stand::{On, Site};
 use tc_worldgen::gate::{Join, Shelf, Table};
 use tc_worldgen::heavens::Heavens;
 use tc_worldgen::moonland::MoonLand;
-use tc_worldgen::{Planet, biome};
 
 /// The arch's place among all that is drawn as beasts are: the first.
 pub const ARCH: usize = 0;
