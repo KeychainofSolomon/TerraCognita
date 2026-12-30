@@ -33,9 +33,14 @@ globe (29.2); the largest land 18.7, 11.8, 17.2 (15.6); lands over 1 in 100: 4, 
 plates 17, 15, 13 (15); sea floor moves 4.8, 4.0, 3.6 cm a year (5.5); mean age of the
 floor 66, 69, 93 million years (64). Large islands 11, 20, 15 (40): too few.
 
+**Checked:** all 594 checks of the world pass, and those of the program but one: the test
+that draws the globe finds no hole at any height, then runs out of memory on this machine
+(8 GB, no graphics card) where it tries other ways of drawing.
+
 **What it costs.** Making a world takes 19 s in place of 8 on two slow cores, once; then
-it is kept. A point of ground costs 5.0 millionths of a second in place of 4.1 at 400 m and
-8.0 in place of 4.7 at 1 m, as more of the land is mountain. Not yet measured in the
+it is kept. A point of ground costs as good as the same, like for like (in millionths of a
+second at 1 m: deep sea 2.70 and now 2.85, plain land 8.25 and 8.55, mountains 10.05 and
+9.97). Not yet measured in the
 running game on a real graphics card.
 
 ## On the branch `boulders`: rifts with an age (30 December 2026)
