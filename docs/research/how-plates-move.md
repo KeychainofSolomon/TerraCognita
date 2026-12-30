@@ -42,11 +42,14 @@ Read on 30 December 2026, after a first moving picture of the drift. What is in 
 | Mean height of the land | 791 m | 840 m |
 
 - Rifts had one width whatever their speed or age. Mended: `rifts.rs`.
-- No plate knows a trench as the thing that pulls it.
+- No plate knew a trench as the thing that pulls it. Mended: `drift.rs`.
 - Old ranges along the seams of old continents were there already; all had one width.
   Mended.
 
 ## What to do, in this order
+
+(All four are built since 30 December 2026: `docs/tectonics.md`. The numbers above are of the
+world before.)
 
 1. Rifts by age and speed, opening like a zip, offset, some dead. Coasts stay.
 2. Old, worn ranges where continents once met, inside the land. Coasts stay.

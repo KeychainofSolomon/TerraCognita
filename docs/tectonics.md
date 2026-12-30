@@ -61,3 +61,52 @@ It also looks for **shapes that do not look grown**, and says where the worst is
 and plate edges as straight as a ruler, steps in quiet land and sea floor, combs, lace,
 lone holes, deep seas shut in by land, lands as round as a coin, volcanoes in even rows.
 
+
+## What was measured
+
+Worlds 1, 7 and 3, by the tool itself:
+
+| | 1 | 7 | 3 | Earth |
+|---|---|---|---|---|
+| Land, in 100 of the globe | 34.8 | 34.1 | 33.1 | 29.2 |
+| Largest land | 18.7 | 11.8 | 17.2 | 15.6 |
+| Lands over 1 in 100 | 4 | 6 | 5 | 4 |
+| Islands over 30,000 km2 | 11 | 20 | 15 | 40 |
+| Mean height of the land, m | 779 | 803 | 689 | 840 |
+| Shallow sea, in 100 of the globe | 3.2 | 3.6 | 4.3 | 5.5 |
+| Plates | 17 | 15 | 13 | 15 |
+| Speed of the sea floor, cm a year | 4.8 | 4.0 | 3.6 | 5.5 |
+| Mean age of the floor, million years | 66 | 69 | 93 | 64 |
+| Edges that part, with cross faults, 1000 km | 145 | 110 | 106 | 115 |
+| Edges where one dives, 1000 km | 105 | 98 | 96 | 69 |
+| Edges where continents meet, 1000 km | 7.6 | 13 | 5.7 | 23 |
+
+What counts as "may be so" in the tool is a judgement, set by us round the Earth's value.
+Three limits were widened after looking at what they pointed to: cross faults are counted
+with ridges, the front of a range is a real step, and ten large islands are enough.
+
+## Weak points
+
+- Cells are 57 km wide. A narrow sea, a small plate or a bend in an edge below that is not in
+  the history; noise and formulas fill it in.
+- The strengths of the forces are tuned until speeds and lengths are near the Earth's. Which
+  way things go follows from them; how strong each is, is an estimate.
+- Large islands are too few, land is some 4 in 100 of the globe too much, and continents
+  meet less than on the Earth.
+- Ranges stand mostly along coasts, over trenches. So few rivers are older than their ranges:
+  4 to 7 cells of gorge on the worlds tried.
+- The sea stands at one height through all of history, and ice does not press land down.
+- A world without moving plates (as Mars) keeps one lid; other ways are not built.
+
+Seen on the way, older than this work and not mended:
+
+- Of ten pieces of cliff with an inside, some three do not meet the ground at one side by
+  5 m and more (26 of 88 in the old world, 19 of 72 in this one).
+- Among redwoods and sequoias a tenth of the far crowns have no tree near by.
+- On steep streams 37 of 1368 places have water more than 12 m over both banks.
+
+## Not checked
+
+- The build for Windows, a real graphics card, and how any of it looks in motion.
+- The monitor's window was never seen drawn, only its page and its maps.
+- Gravity other than the Earth's: only that ranges and old volcanoes stand higher or lower by it.

@@ -2,6 +2,42 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `boulders`: plates with a history (30 December 2026)
+
+**Asked by the owner:** "work on implementing tectonics fully on the engine side", with a
+tool that watches it, islands, old volcanoes worn down into mountains, and shapes that no
+land would take found and removed. **Every coast of every world is another one now.** More
+in `docs/tectonics.md`.
+
+- **New: `drift.rs`.** A world begins as one continent and is moved on in 128 steps of 2
+  million years: plates are pulled by the old floor that dives at their edges, tear along
+  old seams, meet, weld and pile up ranges. Stepped once when a world is made, then kept.
+  `plates.rs` reads today's ground from it by formula.
+- **New: `old_fires.rs`.** What is left of dead volcanoes: mountains cut open, towers with
+  walls of rock running from them, broken rings of hills; in the sea islands, reefs round a
+  lagoon, drowned mountains with flat tops. How fast each part wears is one law in
+  `erosion.rs` (`outlasts`); rain and rivers do the rest, as everywhere.
+- **New: `tectonics.rs`,** the tool that watches: "Tectonics monitor" in the panel,
+  `--tectonics` as a page with maps, and an example for who builds. Maps through time, 20
+  measures against the Earth, and a search for shapes that do not look grown.
+- **Gone because that search or the eye found them:** rows of volcanoes like beads, floors
+  of the sea in rectangular slabs, shores like lace, ring-shaped deep seas within land,
+  single specks, splinters of plates, boxy seams, a ring of hills as round as a stadium.
+- **Mended by the way:** dust under blown sand was told twice in the erosion account.
+- World version 20. Files of others touched: `plates.rs`, `terrain.rs`, `erosion.rs`,
+  `laws.rs`, tests in `flora.rs`, `rivers.rs`, `drainage.rs`, `sands.rs`,
+  `walls.rs`; a few lines in `window.rs`, `panel.rs`, `main.rs`, `planet.rs`, `build.yml`.
+
+**Measured** (worlds 1, 7, 3; in brackets the Earth): land 34.8, 34.1, 33.1 in 100 of the
+globe (29.2); the largest land 18.7, 11.8, 17.2 (15.6); lands over 1 in 100: 4, 6, 5 (4);
+plates 17, 15, 13 (15); sea floor moves 4.8, 4.0, 3.6 cm a year (5.5); mean age of the
+floor 66, 69, 93 million years (64). Large islands 11, 20, 15 (40): too few.
+
+**What it costs.** Making a world takes 19 s in place of 8 on two slow cores, once; then
+it is kept. A point of ground costs 5.0 millionths of a second in place of 4.1 at 400 m and
+8.0 in place of 4.7 at 1 m, as more of the land is mountain. Not yet measured in the
+running game on a real graphics card.
+
 ## On the branch `boulders`: rifts with an age (30 December 2026)
 
 **Asked by the owner:** the rifts "look too neat", as if "they all just started drifting

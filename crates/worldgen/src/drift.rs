@@ -441,18 +441,8 @@ impl<'a> Drift<'a> {
         self.plates.iter().filter(|p| p.alive).map(|p| p.land).sum()
     }
 
-    /// Piles rock on a plate, `km` from a place in a direction.
-    fn pile(
-        &mut self,
-        plate: usize,
-        from: DVec3,
-        way: DVec3,
-        km: f64,
-        much: f64,
-        most: f64,
-        arc: bool,
-    ) {
-        let to = crate::cube::unit(from + way * (km / KM));
+    /// Piles rock on a plate at a place.
+    fn pile(&mut self, plate: usize, to: DVec3, much: f64, most: f64, arc: bool) {
         let p = &mut self.plates[plate];
         let rock = &mut p.rock[cell_of(p.frame.transpose() * to)];
         if rock.kind == 0 {
@@ -577,7 +567,13 @@ impl<'a> Drift<'a> {
                     for _ in 0..4 {
                         let km = -260.0 + 800.0 * self.dice.roll();
                         let much = 620.0 + 0.12 * f64::from(gone.up);
-                        self.pile(best, p, way, km, much, 6800.0, false);
+                        self.pile(
+                            best,
+                            crate::cube::unit(p + way * (km / KM)),
+                            much,
+                            6800.0,
+                            false,
+                        );
                     }
                     continue;
                 }
@@ -588,7 +584,13 @@ impl<'a> Drift<'a> {
                 } else {
                     (330.0, 5600.0)
                 };
-                self.pile(best, p, way, km, much, most, true);
+                self.pile(
+                    best,
+                    crate::cube::unit(p + way * (km / KM)),
+                    much,
+                    most,
+                    true,
+                );
                 // Islands that ride on the floor do not go down: they are
                 // scraped off and stay as land.
                 let scraped = gone.arc > 900.0 && lacks > -0.004 && self.dice.roll() < 0.5;
@@ -1000,12 +1002,12 @@ impl<'a> Drift<'a> {
         let lacks = self.goal - self.total_land();
         let joins = (0.60 - (lacks * 2.5).clamp(0.0, 0.12)) as f32;
         let now = self.now as f32;
-        for c in 0..COUNT {
+        for (c, soft) in soft.iter().copied().enumerate() {
             let (i, l) = (self.own[c] as usize, self.at[c] as usize);
             let rock = self.plates[i].rock[l];
             let roll = self.dice.roll();
             if rock.kind == LAND {
-                if soft[c] > 0.9 {
+                if soft > 0.9 {
                     let o = grid.beside[c][(roll * 4.0) as usize & 3] as usize;
                     let (j, e) = (self.own[o] as usize, self.at[o] as usize);
                     if self.plates[j].rock[e].kind == LAND {
@@ -1014,16 +1016,16 @@ impl<'a> Drift<'a> {
                         self.plates[j].rock[e].up -= by;
                     }
                 }
-                let share = if soft[c] < 0.22 { 0.35 } else { 0.06 };
+                let share = if soft < 0.22 { 0.35 } else { 0.06 };
                 // The rims of continents are stretched thin, and more of them
                 // goes under the more there is.
                 let much = (-lacks * 25.0).clamp(0.0, 0.6);
-                let rim = soft[c] < 0.62 && rock.up < 500.0 && roll < much;
-                if soft[c] < 0.36 && lacks < 0.02 && roll < share || rim {
+                let rim = soft < 0.62 && rock.up < 500.0 && roll < much;
+                if soft < 0.36 && lacks < 0.02 && roll < share || rim {
                     let r = &mut self.plates[i].rock[l];
                     (r.kind, r.born, r.up) = (FLOOR, now - 90.0, 600.0);
                 }
-            } else if lacks > -0.004 && soft[c] > joins && roll < 0.10 {
+            } else if lacks > -0.004 && soft > joins && roll < 0.10 {
                 let like = grid.beside[c]
                     .iter()
                     .map(|o| *o as usize)
