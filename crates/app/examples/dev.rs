@@ -1061,7 +1061,13 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     _ => Stage::Neck,
                 };
                 let all: Vec<_> = (fires.all.iter())
-                    .filter(|o| o.stage() == stage && (o.wet || mild(o.at) && o.foot > 40.0))
+                    .filter(|o| {
+                        o.stage() == stage
+                            && (o.wet
+                                || (40.0..1500.0).contains(&o.foot)
+                                    && (stage != Stage::Ring || o.age < 55.0)
+                                    && mild(o.at))
+                    })
                     .collect();
                 let Some(old) = all.get(number) else { continue };
                 println!("{} of them; this one {old:?}", all.len());
@@ -1070,7 +1076,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     "tower" => (1300.0, 30.0, 150.0),
                     "tower-high" => (9000.0, 3000.0, 0.0),
                     "cut" => (1.1 * old.reach, 1500.0, 0.3 * old.rise),
-                    "ring" => (0.75 * old.reach, 3500.0, 0.0),
+                    "ring" => ((0.6 * old.reach).min(11_000.0), 2200.0, 0.0),
                     _ => (30_000.0, 9000.0, 0.0),
                 };
                 (off(old.at, side, away), high, old.at, up)

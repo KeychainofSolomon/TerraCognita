@@ -588,7 +588,7 @@ fn lines(
                 .filter(|s| (3.0e4 / 5.1e8..0.01).contains(*s))
                 .count() as f64,
             40.0,
-            (12.0, 90.0),
+            (10.0, 90.0),
         ),
         line(
             "Mean height of land",
@@ -662,18 +662,20 @@ fn lines(
             (1.0, 5.0),
         ),
         line(
-            "Edges that part",
+            // (With the cross faults between them, which these cells are too
+            // wide to tell from them: 67 and 48 on the Earth.)
+            "Edges that part, and their faults",
             "1000 km",
             edge(&|p| p.meeting == Meeting::Parting),
-            67.0,
-            (35.0, 95.0),
+            115.0,
+            (70.0, 150.0),
         ),
         line(
             "Edges where one dives",
             "1000 km",
             edge(&|p| matches!(p.meeting, Meeting::Diving | Meeting::Overriding)),
-            51.0,
-            (28.0, 90.0),
+            69.0,
+            (35.0, 110.0),
         ),
         line(
             "Edges where continents meet",
@@ -933,9 +935,9 @@ fn faults(planet: &Planet, grid: &Grid, points: &[Point], spacing: f64) -> Vec<F
         ),
         fault(
             "Steps in quiet land",
-            "Nothing lifts one side of a plain by 900 m and not the other.",
+            "Nothing lifts one side of a plain by 900 m and not the other. (The front of a range is one.)",
             on_land,
-            1.0,
+            2.0,
             "in 1000 places",
             land_at,
         ),

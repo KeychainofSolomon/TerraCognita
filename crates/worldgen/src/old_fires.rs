@@ -440,14 +440,26 @@ impl OldFires {
         let ring = smooth(16.0, 34.0, old.age) * outlasts(old.age, Stands::Ring);
         if ring > 0.02 {
             let own = |k: u64| unit(mix(old.seed ^ (90 + k)));
-            let wide = (0.16 + 0.16 * own(0)) * old.reach;
-            let thick = 0.24 * wide;
-            let off = square((away + -wide) * (1.0 / thick));
-            let mut gaps = gradient(direction * (self.radius / (1.3 * wide)), old.seed ^ 95);
-            gaps.slope *= self.radius / (1.3 * wide);
-            let hills = (off * -1.0 + 1.0).at_least(0.0) * gaps.smoothstep(-0.45, 0.1);
-            let knot = away.smoothstep(0.05 * wide, 0.42 * wide) * -1.0 + 1.0;
-            let high = (150.0 + 420.0 * own(1)) * ring;
+            // (Chambers were a few kilometres wide, however far the lava ran.)
+            let wide = ((0.16 + 0.16 * own(0)) * old.reach).min(2400.0 + 3600.0 * own(4));
+            let thick = 0.21 * wide;
+            // No ring is round: the ground gave way along the cracks it had,
+            // and streams have cut in from both sides since.
+            let noise = |wave: f64, k: u64| {
+                let mut n = gradient(direction * (self.radius / wave), old.seed ^ k);
+                n.slope *= self.radius / wave;
+                n
+            };
+            let bent = away + noise(1.5 * wide, 96) * (0.42 * wide);
+            let cut =
+                noise(0.5 * wide, 97) * (0.55 * thick) + noise(0.21 * wide, 98) * (0.5 * thick);
+            let off = square((bent + cut + -wide) * (1.0 / thick));
+            let gaps = noise(1.3 * wide, 95).smoothstep(-0.30, 0.25);
+            let crest = noise(0.4 * wide, 99) * 0.7 + 0.8;
+            // (Steep on both sides: what stood round it was softer.)
+            let hills = (off * -1.0 + 1.0).smoothstep(0.0, 1.0) * gaps * crest;
+            let knot = (bent + cut).smoothstep(0.05 * wide, 0.42 * wide) * -1.0 + 1.0;
+            let high = (240.0 + 560.0 * own(1)) * ring;
             out = out + hills * high + knot * (high * (0.3 + 0.8 * own(2)));
         }
         out
