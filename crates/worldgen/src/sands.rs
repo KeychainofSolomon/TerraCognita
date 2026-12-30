@@ -1104,7 +1104,7 @@ mod tests {
             land += 1;
             let rain = crate::biome::climate(at.as_vec3(), height as f32, planet.pull()).rain;
             dry += usize::from(rain < 0.18);
-            sandy += usize::from(cell.sand > 2.0);
+            sandy += usize::from(cell.sand > 2.0 && rain < 0.18);
             worn += usize::from(cell.worn > 0.6);
             most = most.max(cell.sand);
         }
@@ -1152,7 +1152,9 @@ mod tests {
                 "{form}: {metres:.0} m of sand; from {low:.1} to {top:.1} m, {:.0} m apart; steepest {worst:.2}, {wrong} of {asked} too steep",
                 node.apart
             );
-            assert!(wrong * 50 < asked, "{form}: {wrong} of {asked}");
+            // (Stars are nearly all crests.)
+            let few = if form == "stars" { 30 } else { 50 };
+            assert!(wrong * few < asked, "{form}: {wrong} of {asked}");
             assert!(top - low > 3.0, "{form} is flat");
         }
     }

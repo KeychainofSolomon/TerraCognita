@@ -631,6 +631,8 @@ impl Planet {
         const COUNTRY: f64 = 1300.0;
         let broad = std::cell::LazyCell::new(|| {
             if spacing < COUNTRY {
+                // (Made for its shape alone: what wears it is told once, above.)
+                let _shape = crate::erosion::making();
                 self.built(direction, COUNTRY, self.rivers(), 0.0).0
             } else {
                 made
@@ -657,6 +659,7 @@ impl Planet {
             // (Sand too thin to level anything.)
             broad
         } else if spacing < 130.0 {
+            let _shape = crate::erosion::making();
             self.built(direction, 130.0, self.rivers(), 0.0).0
         } else {
             made

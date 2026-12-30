@@ -1047,7 +1047,7 @@ mod tests {
     fn pieces_join_the_ground_and_can_be_stood_in() {
         let planet = Planet::new(1, 6_371_000.0, 0.0, EARTH);
         // An arch in dry country, a sea cliff with caves, and one more.
-        let places = [(5, 6094, 284), (1, 3182, 4702), (1, 427, 6390)];
+        let places = [(4, 786, 1919), (2, 3351, 6141), (4, 6554, 2450)];
         let (mut roofs, mut missed) = (0, 0);
         for (face, x, y) in places {
             let id = PatchId {

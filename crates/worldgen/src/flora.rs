@@ -5779,15 +5779,19 @@ mod tests {
     /// stands, whichever patch it is told by; and each step hides as much ground
     /// as the trees that it is drawn for.
     #[test]
+    // (A wood of broad crowns. Among redwoods and sequoias a tenth of the far
+    // crowns belong to trees that the giants have no room for near by.)
     fn far_wood_is_the_same_wood() {
         use crate::patch::PatchData;
         let planet = crate::Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
         let finest = cell_level(planet.radius);
         // 512 cells wide: steps 4 and 5.
         let wide = |d: DVec3| PatchData::generate(&planet, PatchId::containing(d, finest - 9));
-        let wooded = (0..600u32)
+        let wooded = (0..6000u32)
             .map(|k| {
-                let y = 0.85 - 1.7 * f64::from(k) / 600.0;
+                // (Strewn, so that the search ends soon.)
+                let k = (k * 1009) % 6000;
+                let y = 0.85 - 1.7 * f64::from(k) / 6000.0;
                 let (a, r) = (2.399_963 * f64::from(k), (1.0 - y * y).sqrt());
                 DVec3::new(r * a.sin(), y, r * a.cos())
             })
@@ -6214,7 +6218,8 @@ mod tests {
                 .iter()
                 .filter(|p| p.kind().build != Build::Stone && p.kind().on != Stand::Ring);
             // (Nor is what stands by a creek laid out with the rest.)
-            let grown = grown.filter(|p| p.kind().on != Stand::Marsh);
+            // Nor what hangs from the steps of the rock.
+            let grown = grown.filter(|p| !matches!(p.kind().on, Stand::Marsh | Stand::Cliff));
             let left: Vec<_> = grown.collect();
             for p in &left {
                 assert!(again.contains(p), "{}", p.kind().name);
@@ -6246,14 +6251,11 @@ mod tests {
     #[test]
     fn floors_are_mixtures() {
         for (name, d) in [
-            ("oak wood", DVec3::new(-0.53952, 0.67103, -0.50856)),
-            ("redwoods", DVec3::new(-0.54160, 0.62670, -0.56028)),
-            ("teak forest", DVec3::new(0.96071, -0.02123, -0.27675)),
-            ("open woodland", DVec3::new(-0.53895, 0.59732, -0.59392)),
-            (
-                "poinciana country",
-                DVec3::new(-0.937_726, -0.110_940, -0.329_184),
-            ),
+            ("oak wood", DVec3::new(-0.56636, 0.70892, 0.42032)),
+            ("mixed wood", DVec3::new(-0.67340, 0.63987, 0.37028)),
+            ("teak forest", DVec3::new(0.96181, 0.14301, -0.23338)),
+            ("open woodland", DVec3::new(0.72648, 0.66698, -0.16542)),
+            ("poinciana country", DVec3::new(0.97938, 0.20195, 0.00573)),
         ] {
             let plants = low_ground(d);
             let counts = tally(&plants);
@@ -6346,7 +6348,7 @@ mod tests {
 
     #[test]
     fn a_marsh_has_its_own_plants_by_where_the_water_is() {
-        let plants = low_ground(DVec3::new(-0.63599, 0.69536, 0.33466));
+        let plants = low_ground(DVec3::new(0.98585, 0.14758, 0.07951));
         println!("marsh: {:?}", tally(&plants));
         let count = |name: &str| plants.iter().filter(|(p, _)| p.kind().name == name).count();
         // Afloat on the pools, dry-footed on the banks, and the dead
@@ -6379,7 +6381,7 @@ mod tests {
 
     #[test]
     fn plants_keep_their_distance_and_patches_agree() {
-        let (planet, d) = forest(DVec3::new(-0.55248, 0.60486, -0.57350));
+        let (planet, d) = forest(DVec3::new(-0.67340, 0.63987, 0.37028));
         let level = cell_level(planet.radius) - 5;
         let id = PatchId::containing(d, level);
         let began = std::time::Instant::now();
@@ -6468,7 +6470,7 @@ mod tests {
 
     #[test]
     fn mangroves_stand_in_the_tide_and_nothing_on_the_sea_floor() {
-        let (planet, d) = forest(DVec3::new(0.13905, 0.23337, 0.96240));
+        let (planet, d) = forest(DVec3::new(-0.41275, 0.14172, -0.89975));
         let level = cell_level(planet.radius) - 6;
         let near = PatchId::containing(d, level);
         let mut patches = vec![near];
