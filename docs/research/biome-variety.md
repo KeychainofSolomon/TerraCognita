@@ -113,27 +113,27 @@ beasts tread paths and keep clearings open.
 | Cause | Has it | What is missing |
 |---|---|---|
 | 1 Place on the slope | **Mostly.** `soil.rs`: soil thin on slopes, deep in hollows; wet by hollow, slope, rock; cold air in hollows (`Climate::lying`) | Ground that *looks* otherwise at the foot of a slope; fans and aprons of what came down |
-| 2 Facing | **No.** `soil.rs` says the sun on a slope "is in the climate already"; it is not: nothing that grows asks which way its ground faces. (`warmth.rs` knows it, for the weather of the hour only.) | All of it |
+| 2 Facing | **Yes.** `warmth::sunny_side` and `by_the_sun`, asked for every point of ground (`patch.rs`): up to 3.5 degrees warmer and 0.07 of the rain drier on the sunny side; nothing at the equator, most far from it | It is as strong in wet country as in half-dry; the measurements say strongest where water just suffices |
 | 3 Wind and snow above trees | **No.** Above the trees one meadow | Ridge, lee and snow hollow; dwarf trees in hollows |
 | 4 Water from the ground | **Partly.** Rivers, creeks that all end in a river, lakes, oases, green banks, marsh by water | Springs and lines of them, seeps, creeks of their own, creeks that sink, ponds and spring pools |
 | 5 Islands of rock | **At the size of countries** (`atlas.rs`, `Causes`). Outcrops, crags and boulders stand, and cliffs have plants | Plants do not answer to the outcrop beside them; no small islands |
-| 6 What happened | **Thinly.** `soil::Stand`: by lot, patches of 40 to 110 m where trees stand closer or thinner, lower or higher | The cause cannot be read: no burnt or fallen stems, no herbs that come first, no patch larger than a stone's throw, no flood bars, no slide scars with their wood |
-| 7 Who lives here | **No** | Mounds, rings, bands, paths |
+| 6 What happened | **Thinly.** `soil::Stand`: by lot, patches of 40 to 110 m where trees stand closer or thinner, lower or higher, more gaps on ridges and thin soil. Dead trees, fallen and rotting trunks stand now and then wherever trees do | The cause cannot be read: the dead wood is not where a gap is, nothing is burnt, no herbs that come first, no patch larger than a stone's throw, no flood bars, no slide scars with their wood |
+| 7 Who lives here | **Hardly.** Fairy rings of fungus, rare (`fairy.rs`) | Mounds, rings of bare ground, bands, paths |
 | Rare things among common | **Few.** Great outcrops, balancing stones, arches, old volcanoes | One great old tree, a lone spring in dry land, a burnt hill |
 
-So the feeling is right, and it is not only the view from above. Most of what differs from
-place to place in the engine is *how much* of the same (denser, thinner, higher, lower),
-and little is *something else for a reason*.
+More is there than a first reading found (facing was at first written down here as
+missing, and is not). So what is built does not settle whether the feeling is right: that
+needs the measurement of section 6, on the ground, before anything is built. What the list
+does show: most of what differs from place to place is *how much* of the same (denser,
+thinner, higher, lower), by lot; little is *something else for a reason that the place
+shows*; and between a stone's throw (110 m) and a whole country nothing has a size.
 
 ## 5. What to build, in what order
 
 Cheapest and most seen first. All by formula from what a place already knows; nothing
 stepped; nothing new that costs time in every frame.
 
-1. **Facing.** One number for a place, how much sun its ground gets in a year against level
-   ground at that latitude, worked from the slope that is known anyway. It shifts warmth
-   and wet as the measurements say, strongest in the middle of the rain's range. Two sides
-   of every valley become two woods. No new plants needed.
+1. **Measure first** (section 6): the same walks before and after everything below.
 2. **Water from the ground** (`rivers/creeks.rs`, one system): springs where a wet bed lies
    on mud (the layers are known) in lines at one height, and in hollows; creeks from them
    to the next river, the sea, a pond, or into the ground on lime and in dry land; seeps
