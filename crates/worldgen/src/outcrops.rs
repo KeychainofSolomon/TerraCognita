@@ -1183,6 +1183,7 @@ impl Planet {
             ways: o.ways,
             size,
             cell,
+            foot: 0.0,
             high: long.z,
             shore: false,
             rib: None,

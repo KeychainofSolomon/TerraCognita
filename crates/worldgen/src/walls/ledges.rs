@@ -187,7 +187,7 @@ impl Planet {
             ))
         };
         let to = crate::cube::unit(wall.middle());
-        let foot = wall.lowest(self.radius) + (8.0 - LOWEST) * wall.cell;
+        let foot = wall.foot;
         let stone = self.beds(to, 2.0).at(foot + 0.5 * wall.high);
         if stone.kind == Kind::Mudstone {
             return (None, Vec::new());
@@ -241,7 +241,7 @@ impl Planet {
             ))
         };
         let to = crate::cube::unit(wall.middle());
-        let foot = wall.lowest(self.radius) + (8.0 - LOWEST) * wall.cell;
+        let foot = wall.foot;
         let beds = self.beds(to, 2.0);
         let rain = f64::from(self.climate(to, (foot + 0.5 * wall.high) as f32).rain);
         let (ledge, _) = self.ledges(wall);
@@ -308,7 +308,7 @@ impl Planet {
             ))
         };
         let to = crate::cube::unit(wall.middle());
-        let foot = wall.lowest(self.radius) + (8.0 - LOWEST) * wall.cell;
+        let foot = wall.foot;
         let beds = self.beds(to, 2.0);
         let rain = f64::from(self.climate(to, (foot + 0.5 * wall.high) as f32).rain);
         let meets = (-wind.dot(wall.ways[1]) / 8.0).clamp(-0.6, 1.0);
@@ -386,11 +386,22 @@ impl Planet {
             ledge,
             noses,
             holes,
-            foot: wall.lowest(self.radius) + (8.0 - LOWEST) * wall.cell,
+            foot: wall.foot,
             high: wall.high,
             cell: wall.cell,
             long: LONG as f64,
         }
+    }
+
+    /// How many cells out a wall's face stands at a height over the sea, before
+    /// the weather is at it. (Looked for from within: a hill that stands across
+    /// from it has a face of its own.)
+    fn face_at(&self, wall: &Wall, x: f64, height: f64) -> Option<f64> {
+        let open = (0..wall.size[1]).find(|y| {
+            let at = wall.at([x, *y as f64 + 0.5, 0.0]);
+            self.height(crate::cube::unit(at), wall.cell).value <= height
+        })?;
+        (open > 0).then_some(open as f64)
     }
 
     /// The middle of a hole's mouth.
@@ -398,11 +409,7 @@ impl Planet {
         let shaped = self.shaped(wall, DVec3::ZERO);
         let height = shaped.foot + shaped.high * hole.up;
         let x = hole.along * shaped.long;
-        let y = (0..wall.size[1]).rev().find(|y| {
-            let at = wall.at([x, *y as f64 + 0.5, 0.0]);
-            self.height(crate::cube::unit(at), wall.cell).value > height
-        });
-        let at = wall.at([x, y.map_or(RIM, |y| y as f64 + 1.0), 0.0]);
+        let at = wall.at([x, self.face_at(wall, x, height).unwrap_or(RIM), 0.0]);
         crate::cube::unit(at) * (self.radius + height)
     }
 
@@ -417,11 +424,8 @@ impl Planet {
             .filter_map(|k| {
                 let x = END + (shaped.long - 2.0 * END) * (k as f64 + 0.5) / many as f64;
                 let height = shaped.runs(&ledge, x);
-                let y = (0..wall.size[1]).rev().find(|y| {
-                    let at = wall.at([x, *y as f64 + 0.5, 0.0]);
-                    self.height(crate::cube::unit(at), wall.cell).value > height
-                })?;
-                let at = wall.at([x, y as f64 + 1.0, 0.0]) - wall.ways[1] * (0.45 * ledge.deep);
+                let y = self.face_at(wall, x, height)?;
+                let at = wall.at([x, y, 0.0]) - wall.ways[1] * (0.45 * ledge.deep);
                 Some(crate::cube::unit(at) * (self.radius + height + 0.2) + up * 0.0)
             })
             .collect()
@@ -486,12 +490,10 @@ mod tests {
             for hole in holes {
                 let height = shaped.foot + shaped.high * hole.up + 0.5 * hole.tall;
                 let x = hole.along * shaped.long;
-                let y = (0..wall.size[1]).rev().find(|y| {
-                    let at = wall.at([x, *y as f64 + 0.5, 0.0]);
-                    planet.height(crate::cube::unit(at), wall.cell).value > height
-                });
-                let Some(y) = y else { continue };
-                let at = wall.at([x, y as f64 + 1.0, 0.0]) - wall.ways[1] * (0.3 * hole.deep);
+                let Some(y) = planet.face_at(wall, x, height) else {
+                    continue;
+                };
+                let at = wall.at([x, y, 0.0]) - wall.ways[1] * (0.3 * hole.deep);
                 let at = crate::cube::unit(at) * (planet.radius + height);
                 asked += 1;
                 open += usize::from(hewn.free(at).is_some_and(|f| f > 0.0));

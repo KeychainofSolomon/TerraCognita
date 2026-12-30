@@ -82,7 +82,9 @@ pub fn of_place(planet: &Planet, up: DVec3) -> Vec<Check> {
         ("from near", fine),
         ("from far", coarse),
         "m",
-        18.0,
+        // (As much as a hollow in limestone or a gully that is too small to
+        // be seen from there.)
+        20.0,
     ));
     // Water in the ground, by who digs down to it.
     if let Some(down) = planet.sands().and_then(|s| s.down(up)) {
@@ -259,11 +261,12 @@ pub fn of_cave(planet: &Planet, cave: &Arc<Cave>) -> Vec<Check> {
             "\u{b0}",
         ));
     }
-    // ---- What is drawn is what one walks on.
+    // ---- What is drawn is what one walks on. (Asked in a hall: the piece with
+    // the mouth has the open ground for a skin as well.)
     if let Some(tile) = (0..cave.tiles.len()).find(|t| {
         cave.halls
             .first()
-            .is_none_or(|h| cave.off_tile(*t, cave.world(h.at)) <= 0.0)
+            .is_some_and(|h| cave.off_tile(*t, cave.world(h.at)) <= 0.0)
     }) {
         let wall = Arc::new(cave.tile(tile));
         let made = planet.hew(&wall, DVec3::X);

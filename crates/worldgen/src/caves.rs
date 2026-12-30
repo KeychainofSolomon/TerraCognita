@@ -614,6 +614,7 @@ impl Cave {
             ways: self.ways,
             size: [size; 3],
             cell: self.cell,
+            foot: 0.0,
             high: 0.0,
             shore: false,
             rib: None,

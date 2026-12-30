@@ -693,7 +693,14 @@ impl Planet {
             t * t * (3.0 - 2.0 * t)
         };
         let over = water.map_or(f64::MAX, |w| -w.deep);
-        let kept = open(1.5, 9.0, over) * open(1.0, 6.0, made.value);
+        // (The water lies all but level: how high the ground stands over it
+        // changes as the ground does.)
+        let clear = if over < 9.0 {
+            (made + (over - made.value)).smoothstep(1.5, 9.0) * made.smoothstep(1.0, 6.0)
+        } else {
+            made.smoothstep(1.0, 6.0)
+        };
+        let kept = clear.value;
         // It levels what is lower than it is deep. Where rock rises higher
         // than that the sand goes up against it, as a ramp some hundred
         // metres long, and the rock stands out above.
@@ -726,7 +733,7 @@ impl Planet {
         let on = over * share;
         let share = share.value;
         let laid = lies + (on + lies * -1.0) * fills;
-        let ground = made + laid * kept;
+        let ground = made + laid * clear;
         // (The rock is swept bare.)
         let shown = 1.0 - fills * (1.0 - share);
         let blown = kept * (blown * shown - 0.8 * blown.max(0.0) * (1.0 - shown));

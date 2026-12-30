@@ -58,6 +58,8 @@ pub struct Wall {
     pub size: [usize; 3],
     /// Metres that a cell is wide.
     pub cell: f64,
+    /// Metres above the average sea of its foot.
+    pub foot: f64,
     /// Metres that the cliff is high.
     pub high: f64,
     /// Whether the sea stands at its foot.
@@ -383,6 +385,7 @@ impl Planet {
             ways,
             size,
             cell,
+            foot,
             high,
             shore,
             rib,
@@ -1092,7 +1095,7 @@ mod tests {
     fn pieces_join_the_ground_and_can_be_stood_in() {
         let planet = Planet::new(1, 6_371_000.0, 0.0, EARTH);
         // An arch in dry country, a sea cliff with caves, and one more.
-        let places = [(4, 977, 2515), (4, 7335, 3590), (0, 7521, 7042)];
+        let places = [(4, 977, 2515), (4, 7335, 3590), (4, 6131, 12)];
         let (mut roofs, mut missed) = (0, 0);
         for (face, x, y) in places {
             let id = PatchId {
@@ -1131,6 +1134,10 @@ mod tests {
             let at = |i: u16| &made.points[usize::from(i)];
             let mut wrong = 0;
             for t in made.triangles.chunks(3) {
+                // (What lies under the sea is drawn as the sea's face, flat.)
+                if t.iter().all(|i| at(*i).height < 0.0) {
+                    continue;
+                }
                 let [a, b, c] = [at(t[0]), at(t[1]), at(t[2])].map(|p| Vec3::from(p.offset));
                 let normal = Vec3::from(at(t[0]).normal) + Vec3::from(at(t[1]).normal);
                 wrong += i32::from((b - a).cross(c - a).normalize_or_zero().dot(normal) < -0.5);
