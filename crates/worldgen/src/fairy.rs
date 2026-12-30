@@ -125,7 +125,7 @@ impl Planet {
             if ground.value < 3.0 || slope > 0.16 {
                 return None;
             }
-            let c = crate::biome::climate(up.as_vec3(), ground.value as f32, self.pull());
+            let c = self.climate(up, ground.value as f32);
             if c.rain < 0.34 || !(-4.0..29.0).contains(&c.warmth) || c.crystal > 0.6 {
                 return None;
             }

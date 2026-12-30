@@ -599,7 +599,7 @@ mod tests {
             }
             land += 1;
             let shape = planet.shape(up);
-            let c = crate::biome::climate(up.as_vec3(), height as f32, planet.pull());
+            let c = planet.climate(up, height as f32);
             let calm = Place {
                 lean: shape.lean,
                 hard: shape.hard,

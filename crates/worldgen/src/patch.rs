@@ -28,7 +28,9 @@ pub struct SurfacePoint {
     /// rain, strangeness, crystal, pocket and kind (see `biome::Climate`).
     /// Then what the ground is made of where a volcano built it: from 0 to
     /// 1, how much it is that volcano's rock, and how fresh that rock is.
-    pub climate: [f32; 13],
+    /// Last, how much of the steps in its layers of rock the ground is too
+    /// coarse here to hold.
+    pub climate: [f32; 14],
     /// Metres of river water over this ground, below nought how far it
     /// stands out of the water ([`DRY`] where no river is near); then which
     /// way the water runs, in metres a second.
@@ -49,7 +51,7 @@ impl SurfacePoint {
             parent_offset: [0.0, 1.0, 0.0],
             parent_normal: [0.0, 1.0, 0.0],
             parent_height: 0.0,
-            climate: [0.0; 13],
+            climate: [0.0; 14],
             river: [DRY, 0.0, 0.0, 0.0],
             mud: 0.0,
             blown: 0.0,
@@ -243,31 +245,48 @@ impl PatchData {
         // neighbours agree.)
         const EVERY: u32 = 8;
         let across_climate = N / EVERY + 1;
-        let climates: Vec<crate::biome::Climate> = if spacing < 100.0 {
+        let corners = (0..across_climate * across_climate)
+            .map(|k| id.direction(k % across_climate * EVERY, k / across_climate * EVERY, N));
+        let fine = spacing < 100.0;
+        // With each how high the country lies there at large.
+        let climates: Vec<(crate::biome::Climate, f64)> = if fine {
             let _t = crate::stopwatch::watch(crate::stopwatch::Part::Makeup);
-            (0..across_climate * across_climate)
-                .map(|k| {
-                    let at =
-                        id.direction(k % across_climate * EVERY, k / across_climate * EVERY, N);
-                    crate::biome::climate(at.as_vec3(), 0.0, planet.pull())
+            corners
+                .map(|at| {
+                    let wide = planet.unwatered(at, crate::biome::COUNTRY).value;
+                    (planet.climate(at, 0.0), wide)
                 })
                 .collect()
         } else {
             Vec::new()
         };
-        let climate_at = |i: u32, j: u32| {
-            if climates.is_empty() {
-                return crate::biome::climate(id.direction(i, j, N).as_vec3(), 0.0, planet.pull());
-            }
+        let between = |i: u32, j: u32| {
             let (a, b) = (
                 (i / EVERY).min(N / EVERY - 1),
                 (j / EVERY).min(N / EVERY - 1),
             );
             let part = |v: u32, low: u32| (v - low * EVERY) as f32 / EVERY as f32;
             let at = |x: u32, y: u32| climates[(y * across_climate + x) as usize];
-            let low = at(a, b).towards(at(a + 1, b), part(i, a));
-            let top = at(a, b + 1).towards(at(a + 1, b + 1), part(i, a));
-            low.towards(top, part(j, b))
+            (
+                [at(a, b), at(a + 1, b), at(a, b + 1), at(a + 1, b + 1)],
+                part(i, a),
+                part(j, b),
+            )
+        };
+        let climate_at = |i: u32, j: u32| {
+            if !fine {
+                return planet.climate(id.direction(i, j, N), 0.0);
+            }
+            let ([a, b, c, d], x, y) = between(i, j);
+            a.0.towards(b.0, x).towards(c.0.towards(d.0, x), y)
+        };
+        let wide_at = |i: u32, j: u32| {
+            if !fine {
+                return 0.0;
+            }
+            let ([a, b, c, d], x, y) = between(i, j);
+            let (x, y) = (f64::from(x), f64::from(y));
+            (a.1 * (1.0 - x) + b.1 * x) * (1.0 - y) + (c.1 * (1.0 - x) + d.1 * x) * y
         };
         let mut points = Vec::with_capacity(((N + 1) * (N + 1)) as usize);
         let mut grounds = Vec::with_capacity(points.capacity());
@@ -298,11 +317,15 @@ impl PatchData {
                     mud: own.mud,
                     blown: own.blown,
                     climate: {
+                        let rises = own.normal.dot(towards).clamp(0.05, 1.0);
+                        let climbs = (1.0 - rises * rises).sqrt() / rises;
                         let _t = crate::stopwatch::watch(crate::stopwatch::Part::Makeup);
                         crate::biome::makeup_beside_water(
-                            planet.makeup_in(towards, spacing, {
+                            planet.makeup_in(towards, spacing, climbs, {
                                 let mut c = climate_at(i, j);
                                 if planet.has_plates() && own.height > 0.0 {
+                                    let below = wide_at(i, j) - own.height;
+                                    c = c.lying(below as f32, spacing as f32);
                                     let sunny = crate::warmth::sunny_side(towards, own.normal);
                                     let (warmer, wetter) = crate::warmth::by_the_sun(sunny);
                                     c.warmth += warmer as f32;

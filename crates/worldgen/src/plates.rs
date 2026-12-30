@@ -109,6 +109,15 @@ pub struct Place {
     pub volcanic: f64,
     /// Metres per year: how the ground here moves, along the surface.
     pub motion: DVec3,
+    /// How the land was pushed: see `folds::Grain`.
+    pub across: f64,
+    pub folded: f64,
+    pub once: f64,
+    pub crossed: f64,
+    pub rest: f64,
+    pub traps: f64,
+    /// From 0 to 1: how often and how hard the ground shakes here.
+    pub shakes: f64,
 }
 
 /// How many of a world's hot spots are of the strong kind that rises from
@@ -155,6 +164,9 @@ pub struct Plates {
     pub settings: Settings,
     pub plates: Vec<Plate>,
     pub hot_spots: Vec<HotSpot>,
+    /// Where lava once came up in floods and spread over the land in sheets:
+    /// the middle, radii from it to the rim, and the million years since.
+    pub floods: Vec<(DVec3, f64, f64)>,
     /// The pieces that continents were welded together from.
     terranes: Vec<Terrane>,
     pub(crate) seed: u64,
@@ -189,6 +201,8 @@ const CORNER: f64 = 90.0;
 const RAISED: f64 = 0.62;
 /// Metres that the stump of the youngest range still stands.
 const STUMP: f64 = 1300.0;
+/// Metres that sheets of lava stand over the land that they ran out on.
+const TRAPS: f64 = 850.0;
 /// Metres that the land bulges over a hot spot beneath a continent, and
 /// the metres from its middle at which the bulge has gone.
 const SWELL: (f64, f64) = (900.0, 900_000.0);
@@ -333,6 +347,7 @@ impl Plates {
             count,
             spots: &spots,
             piece: &|p| Self::pieces(&terranes, seed, p).first,
+            seam: &|p| Self::seam(&terranes, seed, p),
             watch: false,
         };
         // Worked out once for a world, and kept. (Always read back from the
@@ -345,7 +360,7 @@ impl Plates {
             settings.hot_spots as u64,
         ];
         let head = [
-            b"TCDRIFT1".to_vec(),
+            b"TCDRIFT2".to_vec(),
             head.iter().flat_map(|v| v.to_le_bytes()).collect(),
         ];
         let head = head.concat();
@@ -362,14 +377,41 @@ impl Plates {
                 turning: *turning,
             })
             .collect();
+        let floods = Self::flooded(&today, &terranes, seed);
         Self {
             settings,
             plates,
             hot_spots,
+            floods,
             terranes,
             seed,
             today,
         }
+    }
+
+    /// A fire that rises from the greatest depth begins with a flood: in a
+    /// million years or so more lava than in all its time after. So the oldest
+    /// volcano that such a fire has left on land marks where sheets of lava lie,
+    /// as the Deccan at the far end of Réunion's trail. Older floods have lost
+    /// their fire; they lie where chance put them on the one continent.
+    fn flooded(today: &Today, terranes: &[Terrane], seed: u64) -> Vec<(DVec3, f64, f64)> {
+        let grid = Grid::get();
+        (0..DEEP as usize)
+            .filter_map(|spot| {
+                let first = (today.left.iter())
+                    .filter(|l| l.spot == spot && grid.read(&today.shore, l.at) > 0.03)
+                    .max_by(|a, b| a.age.total_cmp(&b.age))?;
+                let lot = unit(mix(seed ^ 0xf100d ^ spot as u64));
+                Some((first.at, 0.030 + 0.045 * lot, first.age))
+            })
+            .chain(terranes.iter().enumerate().filter_map(|(k, piece)| {
+                let lot = |salt: u64| unit(mix(seed ^ 0x01df ^ salt << 32 ^ k as u64));
+                (lot(1) < 0.11).then(|| {
+                    let old = drift::BEGAN + 10.0 + 200.0 * lot(3);
+                    (piece.middle, 0.026 + 0.040 * lot(2), old)
+                })
+            }))
+            .collect()
     }
 
     /// The history of this world's plates again, with pictures of the way.
@@ -381,6 +423,7 @@ impl Plates {
             count: (self.settings.count).unwrap_or(Self::usual_count(self.seed)),
             spots: &spots,
             piece: &|p| Self::pieces(&self.terranes, self.seed, p).first,
+            seam: &|p| Self::seam(&self.terranes, self.seed, p),
             watch: true,
         })
     }
@@ -460,6 +503,38 @@ impl Plates {
         Near::of(terranes.iter().map(|piece| angle(piece.middle, q)))
     }
 
+    /// Which way two pieces were pushed together when they were joined, near
+    /// their seam: as long as the metres that were piled up there.
+    fn seam(terranes: &[Terrane], seed: u64, p: DVec3) -> DVec3 {
+        let near = Self::pieces(terranes, seed, p);
+        let km = 0.5 * near.margin * 6371.0;
+        let youth = 1.0 - terranes[near.first].age.min(terranes[near.second].age);
+        if km > 450.0 || near.lot(seed, 53) < GAVE_UP {
+            return DVec3::ZERO;
+        }
+        // Counted from the piece of the lower number into the other: the
+        // same way on both sides.
+        let low = near.first.min(near.second);
+        let other = near.first.max(near.second);
+        let past = |q: DVec3| {
+            let n = Self::pieces(terranes, seed, q);
+            let same = n.first.min(n.second) == low && n.first.max(n.second) == other;
+            same.then_some(if n.first == low { -n.margin } else { n.margin })
+        };
+        let e = cube_unit(p.cross(if p.y.abs() < 0.8 { DVec3::Y } else { DVec3::X }));
+        let n = p.cross(e);
+        let slope = |by: DVec3| {
+            const STEP: f64 = 0.006;
+            let (a, b) = (
+                past(cube_unit(p + by * STEP)),
+                past(cube_unit(p - by * STEP)),
+            );
+            a.zip(b).map_or(0.0, |(a, b)| a - b)
+        };
+        let way = (e * slope(e) + n * slope(n)).normalize_or_zero();
+        way * (3200.0 * libm::pow(youth, 1.5) * (1.0 - smooth(120.0, 450.0, km)))
+    }
+
     /// Where the rock of a place lay when all land was one continent.
     pub fn home(&self, p: DVec3) -> DVec3 {
         let all = self.homes(p, p);
@@ -523,6 +598,10 @@ impl Plates {
         crust.smoothstep(-COAST, COAST).smoothstep(0.0, 1.0) * 4150.0
             + -4300.0
             + crust.at_least(-0.5).at_most(1.0) * 1000.0
+    }
+
+    pub(crate) fn settings_pull(&self) -> crate::gravity::Pull {
+        crate::gravity::Pull(self.settings.gravity)
     }
 
     /// Kilometres in from the edge of the nearest continent, as the history
@@ -760,9 +839,20 @@ impl Plates {
         // (As high as rock can stand by the pull of this world.)
         let bears = tallest(self.settings.gravity) / tallest(crate::gravity::EARTH);
         height += RAISED * up * bears * (0.45 + 0.55 * continent);
-        // (The highest is a table between its ranges, as Tibet is.)
+        // (High land that lies level for hundreds of kilometres is a table
+        // between its ranges, as Tibet is: rivers have not reached it yet.)
+        let level = if up > 2600.0 {
+            let e = cube_unit(q.cross(if q.y.abs() < 0.8 { DVec3::Y } else { DVec3::X })) * 0.016;
+            let n = q.cross(e);
+            let around =
+                [e, -e, n, -n].map(|by| Grid::get().read(&self.today.up, cube_unit(q + by)));
+            let falls = around.iter().fold(0.0f64, |a, h| a.max(up - h));
+            smooth(2600.0, 3600.0, up) * (1.0 - smooth(250.0, 900.0, falls))
+        } else {
+            0.0
+        };
         let wild = smooth(250.0, 2600.0, up)
-            * (1.0 - 0.45 * smooth(3200.0, 5200.0, up))
+            * (1.0 - 0.80 * level)
             * (0.30 + 0.70 * libm::exp(-rest / 70.0));
         belt = belt.max(wild * smooth(0.2, 0.7, continent));
 
@@ -800,8 +890,44 @@ impl Plates {
             volcanic = volcanic.max(spot.strength * top);
         }
 
+        // Sheets of lava, a kilometre thick and more in the middle, worn in
+        // from their rims ever since.
+        let mut traps: f64 = 0.0;
+        let home = cube_unit((self.homes(p, q).iter()).fold(DVec3::ZERO, |a, h| a + h.0 * h.1));
+        for (middle, wide, age) in &self.floods {
+            // (The oldest lie where they were before the continents parted.)
+            let at = if *age > drift::BEGAN { home } else { q };
+            let away = angle(*middle, at) / wide;
+            if away < 1.6 {
+                let ragged = 0.34 * crate::noise::value(p * 22.0, self.seed ^ 61)
+                    + 0.20 * crate::noise::value(p * 61.0, self.seed ^ 62);
+                let left = 1.0 - 0.40 * smooth(20.0, 300.0, *age);
+                traps =
+                    traps.max(smooth(0.0, 0.16, left - away + ragged) * smooth(0.0, 0.2, crust));
+            }
+        }
+        height += TRAPS * traps;
+
+        // The ground shakes where plates grind past each other or meet, and a
+        // little wherever young ranges still settle.
+        let reach = if meeting == Meeting::Collision {
+            420.0
+        } else {
+            160.0
+        };
+        let grinds = ((closing.abs() + sliding) / 0.06).clamp(0.0, 1.0);
+        let shakes = grinds * (1.0 - smooth(0.25 * reach, reach, km)) * smooth(0.0, 0.1, crust);
+        let shakes = shakes.max(0.35 * wild * libm::exp(-rest / 25.0));
+
+        let folded = Grid::get().read(&self.today.folded, q) * smooth(0.3, 0.8, continent);
+
         // Old stable middles: continent, far from every boundary.
-        let core = smooth(0.6, 1.0, continent) * smooth(700.0, 1500.0, km) * (1.0 - wild);
+        // (Old ranges show their layers long, and only here and there the floor.)
+        let core = smooth(0.6, 1.0, continent)
+            * smooth(700.0, 1500.0, km)
+            * (1.0 - wild)
+            * (1.0 - traps)
+            * (1.0 - 0.7 * smooth(900.0, 2600.0, folded));
 
         Place {
             plate,
@@ -817,6 +943,13 @@ impl Plates {
             belt: belt.clamp(0.0, 1.0),
             volcanic: volcanic.clamp(0.0, 1.0),
             motion: drift,
+            across: Grid::get().read(&self.today.across, q),
+            folded,
+            once: Grid::get().read(&self.today.once, q),
+            crossed: Grid::get().read(&self.today.crossed, q) * smooth(0.3, 0.8, continent),
+            rest,
+            traps,
+            shakes: shakes.clamp(0.0, 1.0),
         }
     }
 }

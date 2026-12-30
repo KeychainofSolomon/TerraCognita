@@ -44,8 +44,7 @@ fn rain_weakens_a_green_hillside() {
                 if !(20.0..1500.0).contains(&height) {
                     return None;
                 }
-                let c =
-                    tc_worldgen::biome::climate(up.as_vec3(), height as f32, world.planet.pull());
+                let c = world.planet.climate(up, height as f32);
                 let lean = world.planet.shape(up).lean;
                 let wanted = if steep {
                     (0.5..0.65).contains(&lean)

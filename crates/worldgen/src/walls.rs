@@ -364,7 +364,11 @@ impl Planet {
             high,
             shore,
             rib,
-            age: 40 + (60.0 * unit(lot.rotate_left(34))) as usize,
+            // (Where the land rises now walls are cut anew all the time; in old
+            // land one wall has stood there and worn for ages.)
+            age: 40
+                + (60.0 * (0.4 * unit(lot.rotate_left(34)) + 0.6 * (1.0 - self.youth(up))))
+                    as usize,
             cave: None,
         })
     }
@@ -497,7 +501,7 @@ impl Planet {
         });
         let climate = {
             let to = crate::cube::unit(wall.middle());
-            crate::biome::climate(to.as_vec3(), columns[nx / 2].0 as f32, self.pull())
+            self.climate(to, columns[nx / 2].0 as f32)
         };
         let works = Works {
             pull: self.pull(),
@@ -776,7 +780,7 @@ impl Planet {
         // Deep in a cave all that is asked of it is what rock it is.
         let lump = if tile.is_some_and(|t| t > 0) { 16 } else { 2 };
         let mut points = Vec::new();
-        let mut makings: HashMap<(usize, usize), [f32; 13]> = HashMap::new();
+        let mut makings: HashMap<(usize, usize), [f32; 14]> = HashMap::new();
         for z in 0..nz - 1 {
             for y in 0..ny - 1 {
                 // Most cells lie all in rock or all in air. That is told from

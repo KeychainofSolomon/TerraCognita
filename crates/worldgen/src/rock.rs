@@ -125,12 +125,16 @@ fn formation(bed: f64) -> (i32, f64) {
     (i, ((t - edge(i)) / (edge(i + 1) - edge(i))).clamp(0.0, 1.0))
 }
 
+/// Up to here a share of basalt above a half means sheets of lava that ran out
+/// over land, one on another; beyond it, a floor of the sea.
+pub const SHEETS: f64 = 0.85;
+
 /// The layer at a place in the pile. `crystalline`, from 0 to 1, is how
 /// much the old floor shows in place of layers; `basalt` how much the rock
 /// is a sea floor's.
 pub fn layer(bed: f64, crystalline: f64, basalt: f64) -> Layer {
     let (i, within) = formation(bed);
-    if basalt > 0.5 {
+    if basalt > SHEETS {
         return Layer {
             kind: Kind::Basalt,
             hard: 0.8,
@@ -160,6 +164,16 @@ pub fn layer(bed: f64, crystalline: f64, basalt: f64) -> Layer {
     let family = FAMILIES
         [(unit(((f64::from(i) + 0.5) * FORMATION / GROUP).floor() as i32, 6) * 4.0) as usize % 4];
     let shade = |c: [f32; 3]| c.map(|x| x * (0.82 + 0.36 * tone as f32));
+    if basalt > 0.5 {
+        // Sheet on sheet of lava: the heart of a thick flow is as hard as any
+        // rock, its rubble and the soil between two flows are soft.
+        let sheets = layer(bed, crystalline, 0.0);
+        return Layer {
+            kind: Kind::Basalt,
+            colour: shade(BASALT),
+            ..sheets
+        };
+    }
     if which < 0.40 {
         Layer {
             kind: Kind::Sandstone,
@@ -315,6 +329,17 @@ pub fn worn(bed: Field, climbs: f64, spacing: f64, share: f64, pull: Pull) -> Fi
     }
 }
 
+/// How much of a formation's step the ground is too coarse to hold, from 0 to 1,
+/// where it climbs `climbs` metres a metre and its points stand `spacing`
+/// apart: what [`worn`] lets go. The drawing paints it back (`band` in
+/// planet.wgsl), so that a rim of rock is seen as far as the hill it runs round.
+pub fn let_go(climbs: f64, spacing: f64) -> f64 {
+    (((2.5 + 3.0) * spacing * climbs / FORMATION - 0.7) / 0.6).clamp(0.0, 1.0)
+}
+
+/// Metres that the beds rise and sink in the folds of a push, either way.
+const ARCHES: f64 = 1500.0;
+
 /// How the rock lies at a place, with how that changes from place to place.
 #[derive(Clone, Copy, Debug)]
 pub struct Lies {
@@ -355,7 +380,7 @@ impl Planet {
     /// any angle up to on end. In the old middles of continents the layers
     /// are long worn off and the floor under them shows.
     ///
-    /// (Folds do not yet run along their belt: they have no direction.)
+    /// Those of a push lie across it, one beside the other (`folds.rs`).
     ///
     /// `spacing` is metres between the points that will show it: crumples
     /// finer than they can hold are left out.
@@ -367,7 +392,9 @@ impl Planet {
                 basalt: 0.0,
             };
         };
-        let lies = self.rock_lies(direction, &place, spacing);
+        let grain = self.grain(direction).expect("a world with plates");
+        let folds = self.folds(direction, &grain);
+        let lies = self.rock_lies(direction, &place, (&folds, grain.traps), spacing);
         Beds {
             fold: lies.fold.value,
             crystalline: lies.crystalline.value,
@@ -400,7 +427,13 @@ impl Planet {
 
     /// `beds`, for one who has what the plates say already and wants to know
     /// how it changes along the ground.
-    pub fn rock_lies(&self, direction: DVec3, place: &Sample, spacing: f64) -> Lies {
+    pub(crate) fn rock_lies(
+        &self,
+        direction: DVec3,
+        place: &Sample,
+        (folds, traps): (&crate::folds::Folds, Field),
+        spacing: f64,
+    ) -> Lies {
         let wave = |scale: f64, index: u64| {
             let mut n = gradient(
                 direction * scale + DVec3::splat(3.7 + 5.1 * index as f64),
@@ -412,7 +445,13 @@ impl Planet {
         // Where in the pile this world stands at all.
         let world = (derive(self.seed, Subsystem::Rock, 9) % 40_000) as f64;
         let level = wave(3.0, 0) * 400.0 + wave(40.0, 1) * 1500.0 + world;
-        let folded = place.belt * (wave(1500.0, 2) * 3500.0 + wave(4000.0, 3) * 1200.0);
+        // Where the land was pushed one way its folds lie side by side; else,
+        // and a little everywhere in a range, the rock is crumpled any way.
+        let any = place.belt * (folds.much * -0.75 + 1.0);
+        let folded = any * (wave(1500.0, 2) * 3500.0 + wave(4000.0, 3) * 1200.0)
+            + folds.beds * folds.much * -ARCHES;
+        // (Sheets of lava ran out over what was folded, and lie level.)
+        let folded = folded * (traps * -1.0 + 1.0);
         // Beds that were bent are crumpled too: each wanders sideways, the
         // more in height the steeper it stands.
         let smooth = level + folded;
@@ -430,7 +469,8 @@ impl Planet {
                 .smoothstep(-crate::plates::COAST, crate::plates::COAST)
                 * -1.0
                 + 1.0)
-                .smoothstep(0.5, 0.8),
+                .smoothstep(0.5, 0.8)
+                + traps.smoothstep(0.3, 0.6) * (0.9 * SHEETS),
         }
     }
 }

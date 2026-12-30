@@ -147,7 +147,7 @@ pub fn here(planet: &Planet, way: DVec3, warmer: f64) -> Here {
     } else {
         steep
     };
-    let c = biome::climate(way.as_vec3(), high, planet.pull());
+    let c = planet.climate(way, high);
     Here {
         mean: c.warmth,
         warmth: c.warmth + warmer as f32,

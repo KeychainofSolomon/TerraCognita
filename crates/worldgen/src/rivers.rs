@@ -716,7 +716,7 @@ impl Rivers {
                 .map(|deep| beds.at(lies[k] - deep).hard)
                 .sum::<f64>()
                 / 5.0;
-            let rain = crate::biome::climate(at.as_vec3(), lies[k] as f32, planet.pull()).rain;
+            let rain = planet.climate(at, lies[k] as f32).rain;
             Country {
                 hard,
                 dry: 1.0 - ((f64::from(rain) - 0.12) / 0.22).clamp(0.0, 1.0),
@@ -1192,12 +1192,25 @@ impl Rivers {
         land: [Field; 2],
         rained: f64,
     ) -> ([Field; 2], Option<Water>, Field) {
-        let was = land[0].value;
+        let (before, was) = (land, land[0].value);
         let (land, own, zone) = self.carve_rivers(planet, direction, spacing, land, rained);
         let (land, own, zone) = if spacing < creeks::SEEN {
             self.carve_creeks(planet, direction, spacing, land, own, zone)
         } else {
             (land, own, zone)
+        };
+        // Where the land lies under the sea already, a river has come to its end:
+        // it may cut a channel in the floor of a bay, but builds no dam across.
+        let over = before[0] + -planet.sea;
+        let (land, own) = if over.value < -0.3 {
+            let ashore = over.smoothstep(-4.0, -0.3);
+            let kept = |k: usize| {
+                let built = (land[k] + before[k] * -1.0).at_least(0.0);
+                land[k] + built * (ashore + -1.0)
+            };
+            ([kept(0), kept(1)], None)
+        } else {
+            (land, own)
         };
         let Some((lake, sure)) = self.lake_at(direction) else {
             return (land, own, zone);
@@ -2098,7 +2111,7 @@ mod tests {
             let class = usize::from(knot.flow > 60.0) + usize::from(knot.flow > 400.0);
             let at = knot.at.normalize();
             let kind = planet.beds(at, 400.0).at(knot.level).kind;
-            let rain = crate::biome::climate(at.as_vec3(), knot.level as f32, planet.pull()).rain;
+            let rain = planet.climate(at, knot.level as f32).rain;
             let air = if rain > 0.30 {
                 "wet"
             } else if rain > 0.16 {

@@ -28,7 +28,7 @@ fn a_river_is_heard_by_whoever_stands_by_it_and_not_from_afar_or_on_high() {
     let mild = |d: DVec3| {
         d.y.abs() < 0.6
             && ground.height(d, 400.0).value < 600.0
-            && tc_worldgen::biome::climate(d.as_vec3(), 0.0, ground.pull()).rain > 0.35
+            && ground.climate(d, 0.0).rain > 0.35
     };
     let (at, along) = rivers.a_creek(&ground, mild).expect("a creek");
     let aside = at.cross(along).normalize();

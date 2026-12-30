@@ -772,7 +772,7 @@ impl Planet {
     pub(crate) fn rocky_at(&self, id: PatchId, middle: DVec3) -> Rocky {
         let ground = self.height(middle, 12.0);
         let rise = ground.slope.length() / self.radius;
-        let climate = crate::biome::climate(middle.as_vec3(), ground.value as f32, self.pull());
+        let climate = self.climate(middle, ground.value as f32);
         let rain = f64::from(climate.rain);
         let layer = self.beds(middle, 30.0).at(ground.value);
         let built = f64::from(self.rock(middle)[0]) > 0.5;
@@ -794,8 +794,10 @@ impl Planet {
             + 0.60 * ease(0.16, 0.50, rise)
             // (Cold sheds the soil, and frost splits what it bares.)
             + 0.15 * (1.0 - ease(-6.0, 4.0, f64::from(climate.warmth)))
-            + 0.35 * frost)
-            .min(1.0);
+            + 0.35 * frost
+            // (Where the land rises the soil has had no time to gather.)
+            + 0.12 * self.youth(middle) * ease(0.05, 0.25, rise))
+        .min(1.0);
         // Rock comes to the surface in places, and there are wide ones
         // without: some hundreds of metres of each.
         let noise = |wide: f64, k: u64| {
@@ -822,9 +824,20 @@ impl Planet {
         }
         // The country's cracks run two ways, the same for miles: what stands
         // where it was made stands along them.
+        // Where the land was folded they run along the folds and across them.
         let along = std::f64::consts::PI * noise(9000.0, 0xb020);
         let east = DVec3::Y.cross(middle).normalize_or(DVec3::X);
         let north = middle.cross(east);
+        let along = match self.push(middle) {
+            Some((way, much, _)) if much > 0.35 => {
+                libm::atan2(way.dot(north), way.dot(east)) + 0.10 * along
+            }
+            _ => along,
+        };
+        // Where plates grind past each other the slopes are shaken down again
+        // and again: more has fallen, and lies at the foot of less steep ones.
+        let shakes = self.shakes(middle);
+        let wall = wall.max(0.7 * shakes * ease(0.18, 0.55, rise));
         Rocky {
             seed: derive(self.seed, Subsystem::Rock, 0xb01d)
                 ^ (id.face as u64) << 60

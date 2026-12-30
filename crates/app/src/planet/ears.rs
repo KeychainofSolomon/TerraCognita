@@ -219,7 +219,7 @@ impl Ears {
         let pull = planet.pull().get();
 
         let height = planet.height(up, 60.0).value;
-        let here = biome::climate(up.as_vec3(), height.max(0.0) as f32, planet.pull());
+        let here = planet.climate(up, height.max(0.0) as f32);
         let over = high - height.max(0.0);
         if !under {
             // ---- What the wind and the clouds bring.
@@ -619,7 +619,7 @@ fn tread(world: &PlanetWorld, eye: WorldPos, depth: f64, snow: f64) -> Tread {
     if blown > 0.3 || ground.value - world.tide(up) < 2.5 {
         return Tread::Sand;
     }
-    let here = biome::climate(up.as_vec3(), ground.value as f32, planet.pull());
+    let here = planet.climate(up, ground.value as f32);
     let grows =
         tc_worldgen::erosion::Here::under(f64::from(here.rain), f64::from(here.warmth)).plants;
     if grows > 0.35 {
@@ -677,7 +677,7 @@ fn strikes(world: &PlanetWorld, ear: WorldPos, right: DVec3, before: f64) -> Vec
             let much = if world.asked == Asked::Thunderstorm {
                 1.0
             } else if world.asked == Asked::AsItComes {
-                let here = biome::climate(up.as_vec3(), 0.0, planet.pull());
+                let here = planet.climate(up, 0.0);
                 let storms = storms
                     .iter()
                     .map(|s| (s.center, s.radius / planet.radius, s.strength));

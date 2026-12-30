@@ -996,6 +996,36 @@ impl PlanetWorld {
         (Camera::new(&frame, eye, yaw, pitch, 5.0), clock)
     }
 
+    /// How much mist lies in the air here, by the climate, the hour and the
+    /// weather, and the height of the land that it lies on: valleys fill, and a
+    /// peak stands out of it.
+    fn mist(&self, up: DVec3) -> (f32, f32) {
+        const APART: f64 = 25_000.0;
+        let floor = (self.broad_ground(up)).min(self.planet.unwatered(up, 2000.0).value.max(0.0));
+        let here = self.planet.climate(up, floor as f32);
+        let east = up.cross(DVec3::Y).try_normalize().unwrap_or(DVec3::X);
+        let north = up.cross(east);
+        let sea = (0..8)
+            .filter(|k| {
+                let (s, c) = (f64::from(*k) * std::f64::consts::FRAC_PI_4).sin_cos();
+                let at = up + (east * s + north * c) * (APART / self.planet.radius);
+                self.planet.unwatered(at.normalize(), 5000.0).value < 0.0
+            })
+            .count();
+        let sun = |clock: f64| self.heavens.sun_at(clock).dot(up);
+        let air = tc_worldgen::weather::Air {
+            warmth: f64::from(here.warmth) + self.heavens.season_warmth(up, self.clock),
+            rain: f64::from(here.rain),
+            sea: sea as f64 / 8.0,
+            floor,
+            sun: sun(self.clock),
+            rises: sun(self.clock + 600.0) > sun(self.clock),
+            wind: self.breeze(up).length(),
+            falls: f64::from(self.rain),
+        };
+        (air.mist() as f32, floor as f32)
+    }
+
     /// Metres above the sea of the land around a place, broadly taken: the
     /// mean of five points some 30 km apart, each without detail finer than
     /// 60 km. A plateau counts, a peak does not. Clouds ride up by it.
@@ -1072,11 +1102,7 @@ impl PlanetWorld {
                 (30.0..900.0).contains(&h)
             })
             .filter(|d| {
-                let c = tc_worldgen::biome::climate(
-                    d.as_vec3(),
-                    self.height(*d, 500.0) as f32,
-                    self.planet.pull(),
-                );
+                let c = self.planet.climate(d, self.height(*d, 500.0) as f32);
                 let mild = (6.0..22.0).contains(&c.warmth) && c.strange < 0.3;
                 match kind {
                     Wood::Dense => mild && c.warmth < 18.0 && c.rain > 0.55,
@@ -1155,7 +1181,7 @@ impl PlanetWorld {
             })
             .filter(|d| {
                 let h = self.height(*d, 500.0);
-                let c = tc_worldgen::biome::climate(d.as_vec3(), h as f32, self.planet.pull());
+                let c = self.planet.climate(d, h as f32);
                 (5.0..2500.0).contains(&h)
                     && within(wanted.warmth, c.warmth)
                     && within(wanted.rain, c.rain)
@@ -1872,6 +1898,7 @@ impl PlanetWorld {
             },
             drowned: self.drowned(camera),
             damp: self.damp,
+            mist: self.mist(up),
             lake: (self.cliffs.cave(camera.0))
                 .filter(|_| !self.below)
                 .and_then(|cave| crate::dens::lake(cave, camera.0, self.planet.radius))
@@ -1998,8 +2025,7 @@ impl PlanetWorld {
     /// How rough the ground at a place is to the wind, as a length in metres.
     fn rough(&self, up: DVec3) -> f64 {
         let height = self.planet.height(up, 500.0).value;
-        let here =
-            tc_worldgen::biome::climate(up.as_vec3(), height.max(0.0) as f32, self.planet.pull());
+        let here = self.planet.climate(up, height.max(0.0) as f32);
         tc_worldgen::weather::roughness(height, f64::from(here.rain))
     }
 
@@ -2024,8 +2050,7 @@ impl PlanetWorld {
             return ash;
         }
         let height = self.true_height(up);
-        let here =
-            tc_worldgen::biome::climate(up.as_vec3(), height.max(0.0) as f32, self.planet.pull());
+        let here = self.planet.climate(up, height.max(0.0) as f32);
         let slope = 1.0
             - self
                 .planet
@@ -2209,8 +2234,7 @@ impl PlanetWorld {
                 s.strength * (1.0 - s.center.angle_between(up) * self.planet.radius / s.radius)
             })
             .fold(0.0, f64::max);
-        let rain =
-            f64::from(tc_worldgen::biome::climate(up.as_vec3(), 0.0, self.planet.pull()).rain);
+        let rain = f64::from(self.planet.climate(up, 0.0).rain);
         ((0.05 + 0.6 * rain).max(storm.min(1.0)) * f64::from(self.clouds)).clamp(0.0, 1.0)
     }
 
@@ -2237,7 +2261,7 @@ impl PlanetWorld {
     fn fall(&self, camera: WorldPos) -> tc_render::FallView {
         let up = camera.0.normalize();
         let height = (camera.0.length() - self.planet.radius).max(0.0);
-        let here = tc_worldgen::biome::climate(up.as_vec3(), height as f32, self.planet.pull());
+        let here = self.planet.climate(up, height as f32);
         // In deserts little of what falls reaches the ground.
         let dry = (here.rain / 0.22).clamp(0.0, 1.0);
         let asked = self.asked != Asked::AsItComes;
@@ -2644,8 +2668,7 @@ impl PlanetWorld {
                 .filter(|d| map.falls(d.as_vec3()) > 0.85)
                 .filter_map(|d| {
                     let height = self.true_height(d);
-                    let here =
-                        tc_worldgen::biome::climate(d.as_vec3(), height as f32, self.planet.pull());
+                    let here = self.planet.climate(d, height as f32);
                     // Open country, where the sky can be seen, but no desert.
                     (height > 5.0 && here.rain > 0.2).then_some((d, here.rain))
                 })
@@ -2762,11 +2785,7 @@ impl PlanetWorld {
         };
         // The moons' weather is not known here, only their pull.
         if !self.no_sky() {
-            let here = tc_worldgen::biome::climate(
-                up.as_vec3(),
-                height.max(0.0) as f32,
-                self.planet.pull(),
-            );
+            let here = self.planet.climate(up, height.max(0.0) as f32);
             // The warmth that the picture goes by, and what falls if it was
             // asked for. A weather that was asked for has been so for as
             // long as anyone remembers, as on the map of what has fallen.
@@ -2858,7 +2877,7 @@ impl PlanetWorld {
             return times;
         }
         let height = self.planet.height(up, 60.0).value.max(0.0);
-        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull());
+        let here = self.planet.climate(up, height as f32);
         let season = |clock: f64| self.heavens.season_warmth(up, clock);
         let now = season(self.clock);
         tc_worldgen::lingers::underground(
@@ -3074,7 +3093,9 @@ impl PlanetWorld {
                 .clamp(0.0, 1.0);
         let steep = ((slope - 0.05) / 0.15).clamp(0.0, 1.0);
         let (_, river, blown) = self.planet.ground_water_and_sand(up, self.finest());
-        let here = biome::climate(up.as_vec3(), height as f32, self.planet.pull())
+        let here = self
+            .planet
+            .climate(up, height as f32)
             .beside_water(river.map_or(-40.0, |w| w.deep as f32));
         // So is what the wind has made.
         if let Some(name) = self.planet.sands().and_then(|s| s.name(up, blown)) {
@@ -3212,7 +3233,7 @@ impl PlanetWorld {
     /// Metres of ice on a river that runs so fast at such a height, by the
     /// air of the season: number for number as `river_ice` in `planet.wgsl`.
     pub fn river_ice(&self, up: DVec3, height: f64, fast: f64) -> f64 {
-        let climate = biome::climate(up.as_vec3(), height.max(0.0) as f32, self.planet.pull());
+        let climate = self.planet.climate(up, height.max(0.0) as f32);
         let air = f64::from(climate.warmth) + self.heavens.season_warmth(up, self.clock);
         tc_worldgen::frost::on_water(air, fast)
     }

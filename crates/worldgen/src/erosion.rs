@@ -521,9 +521,14 @@ fn hardness(seed: u64, radius: f64, direction: DVec3, crystalline: Field, basalt
 }
 
 impl Planet {
+    fn sky_over(&self, direction: DVec3) -> (f64, f64) {
+        let (rain, warmth) = sky(direction, self.pull());
+        ((rain * self.rained(direction)).min(1.0), warmth)
+    }
+
     /// The facts that erosion goes by at a place so many metres over the sea.
     pub fn erosion_here(&self, direction: DVec3, height: f64) -> Here {
-        let (rain, warmth) = sky(direction, self.pull());
+        let (rain, warmth) = self.sky_over(direction);
         let mut here = Here::under(rain, warmth - height.max(0.0) * self.pull().cools());
         if let Some((crystalline, basalt)) = self.old_floor(direction) {
             here.hard = hardness(self.seed, self.radius, direction, crystalline, basalt).value;
@@ -549,6 +554,107 @@ pub(crate) struct Land {
     pub basalt: Field,
     /// Metres that a volcano has piled up there.
     pub cone: Field,
+    /// How high it lies at large, without hills.
+    pub level: Field,
+    /// The shapes that hills and rolling ground are made by: each as its broad
+    /// lie has it, and as it is.
+    pub hills: (Field, Field),
+    pub rolling: (Field, Field),
+    /// From 0 to 1: how much of it lies in folds, and under sheets of lava.
+    pub folded: Field,
+    pub traps: Field,
+    /// From 1 where mountains rise now to 0 where they rose long ago.
+    pub youth: f64,
+}
+
+/// Country between plain and range: high land that rivers have cut into since it
+/// rose, scarps where a hard layer ends, and lone hills left on the oldest rock.
+/// Most of what stands on a horizon is of this kind. A third of the Earth's land
+/// has 300 m and more between its lowest and its highest place within 6 km
+/// (Hammond's measure); without this ours had an eighth.
+///
+/// It asks for no noise of its own, but reads the shapes of the hills another
+/// way; and what it does goes by the same facts as all wear.
+struct Upland {
+    /// Metres from the tops to the valleys' floors: never lower than the land
+    /// is high. More where much rain falls and the rock is hard enough to stand;
+    /// soft rock has worn down to low hills. On plains some forty metres.
+    cut: Field,
+    /// How hard the rock is: its valleys have steep sides and level tops.
+    hard: Field,
+    /// How much more of the land is valley where it rains much.
+    many: f64,
+    scarp: Field,
+    lone: Field,
+    /// Metres from the crests of a range down into its gorges. A range that
+    /// rises is cut as fast as it rises, and its rivers lie deep; one that rose
+    /// long ago is worn from above, and its valleys fill.
+    gorges: Field,
+}
+
+impl Upland {
+    fn of(land: &Land, here: &Here, hard: Field, pull: crate::gravity::Pull, radius: f64) -> Self {
+        let takes = rain_takes(here);
+        // (Rock that was folded wears to ridges, not to tables.)
+        let free = (land.belt.smoothstep(0.05, 0.35) * -1.0 + 1.0) * (land.folded * -0.9 + 1.0);
+        // (Two fifths of all land stay plains.)
+        // (Wherever the land falls away for miles, water has cut into it, and a
+        // little into all high land. How that slope itself changes is not in the
+        // slope of what comes out: it does so over tens of kilometres.)
+        let falls = land.level.slope.length() / radius;
+        let falls = ease(0.016, 0.055, falls);
+        let hilly = land.rough.smoothstep(0.55, 1.0);
+        let more = land.level.smoothstep(300.0, 1100.0) * 0.25 + 0.75 * falls;
+        let hilly = hilly + (hilly * -1.0 + 1.0) * more;
+        let hilly = hilly + (hilly * -1.0 + 1.0) * land.traps * 0.8;
+        let deep = land.level.smoothstep(60.0, 800.0) + land.level.smoothstep(30.0, 300.0) * falls;
+        let deep = deep.at_most(1.0);
+        let old = land.crystalline;
+        let layered = (old * -1.0 + 1.0) * (land.basalt * -1.0 + 1.0);
+        // A wall gives way under its own weight: where less pulls, it stands
+        // higher.
+        let stands = (1.0 / pull.against_earth()).clamp(0.4, 2.5);
+        let deep = deep * hilly * (hard * 0.75 + 0.4);
+        let low = land.level.smoothstep(12.0, 140.0) * (land.rough * 0.9 + 0.1) * 30.0;
+        Self {
+            cut: (deep * ((330.0 + 260.0 * takes) * stands) + low) * free * (old * -0.4 + 1.0),
+            hard,
+            many: 0.16 * (takes - 0.5),
+            scarp: land.level.smoothstep(30.0, 260.0)
+                * free
+                * layered
+                * (hilly * 0.6 + 0.4)
+                * (hard * 0.8 + 0.4)
+                * (150.0 * stands),
+            lone: land.level.smoothstep(20.0, 160.0) * free * old * (560.0 * stands),
+            gorges: land.belt.smoothstep(0.08, 0.45)
+                * land.level.smoothstep(150.0, 1600.0)
+                * ((560.0 + 640.0 * takes) * stands * (0.30 + 0.70 * land.youth)),
+        }
+    }
+
+    /// Metres that it adds, and how many of those stand there for being hard:
+    /// the rest was taken away.
+    fn stands(&self, hills: Field, rolling: Field) -> (Field, f64) {
+        let at = rolling + -self.many;
+        let (round, steep) = (at.smoothstep(-0.38, 0.30), at.smoothstep(-0.20, 0.08));
+        let valley = (round + (steep + round * -1.0) * self.hard) * -1.0 + 1.0;
+        // A scarp: steep on the one side, and a long gentle back.
+        let edge = hills + rolling * 0.16;
+        let scarp = edge.smoothstep(-0.02, 0.03) + edge.smoothstep(0.0, 0.55) * -1.0;
+        // Lone hills, in flocks.
+        let lone = rolling.smoothstep(0.24, 0.66) * hills.smoothstep(-0.05, 0.25);
+        // (As much is put on top as is taken out below: the land keeps its
+        // mean height.)
+        let tops = self.cut * 0.42 + self.scarp * scarp + self.lone * lone;
+        // Gorges join where they meet, as rivers do.
+        let gorge = (rolling.round_ridge(1.5) * -1.0 + 0.60) * self.gorges;
+        let tops = tops + self.gorges * 0.60;
+        (
+            tops + (gorge + self.gorges * -0.60) + self.cut * valley * -1.0,
+            tops.value,
+        )
+    }
 }
 
 /// Metres from ridge to ridge of the widest dales, and of the widest gullies.
@@ -582,7 +688,7 @@ impl Planet {
         }
         let (seed, radius) = (self.seed, self.radius);
         let metres = spacing * radius;
-        let (rain, warmth) = sky(direction, self.pull());
+        let (rain, warmth) = self.sky_over(direction);
         let mut here = Here::under(rain, warmth - land.over.value * self.pull().cools());
         let hard = hardness(seed, radius, direction, land.crystalline, land.basalt);
         here.hard = hard.value;
@@ -630,8 +736,15 @@ impl Planet {
         let of_gullies = (shown + MEAN * whole_runs) * small;
         all = all + of_gullies;
         ridges += whole_runs * small.value;
-        note(Agent::Rain, all.value - ridges);
+        // (What rivers still carry is what the rain takes now, not what went
+        // out of the uplands in ages.)
         let taken = (ridges - all.value).max(0.0);
+        let upland = Upland::of(land, &here, hard, self.pull(), radius);
+        let (high, tops) = upland.stands(land.hills.1, land.rolling.1);
+        let wide = wide + upland.stands(land.hills.0, land.rolling.0).0;
+        all = all + high;
+        ridges += tops;
+        note(Agent::Rain, all.value - ridges);
 
         // Dust: a blanket, thicker here and thinner there.
         if dust > 0.01 {

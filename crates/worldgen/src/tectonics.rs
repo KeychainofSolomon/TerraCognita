@@ -433,6 +433,109 @@ pub fn sheet_of_coasts(planet: &Planet, coasts: &Coasts) -> Option<(usize, Vec<[
     Some((3 * SIDE, sheet))
 }
 
+/// The bare shape of the land in the round: a stretch `across` metres wide, seen
+/// from the south, from as high over its middle as it is asked for (in degrees),
+/// at its true height. No plants, no mist, no clouds: so that a shape can be
+/// judged by itself, in seconds. As many dots high as half of `wide`.
+pub fn in_the_round(
+    planet: &Planet,
+    middle: DVec3,
+    across: f64,
+    from: f64,
+    wide: usize,
+) -> Vec<[u8; 3]> {
+    let north = (DVec3::Y - middle * middle.y).normalize_or(DVec3::X);
+    let east = north.cross(middle);
+    let side = wide;
+    let step = across / side as f64;
+    let ground = |x: f64, y: f64| {
+        let p = middle + (east * x + north * y) / planet.radius;
+        planet.height(p.normalize(), step).value as f32
+    };
+    let hands = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let rows: Vec<usize> = (0..=side).collect();
+    let net: Vec<Vec<f32>> = std::thread::scope(|scope| {
+        let ground = &ground;
+        let jobs: Vec<_> = rows
+            .chunks(rows.len().div_ceil(hands))
+            .map(|part| {
+                scope.spawn(move || {
+                    let row = |y: &usize| {
+                        let at = |k: usize| (k as f64 / side as f64 - 0.5) * across;
+                        (0..=side).map(|x| ground(at(x), at(*y))).collect()
+                    };
+                    part.iter().map(row).collect::<Vec<Vec<f32>>>()
+                })
+            })
+            .collect();
+        (jobs.into_iter())
+            .flat_map(|j| j.join().expect("rows are made"))
+            .collect()
+    });
+    let read = |x: f64, y: f64| -> Option<(f32, [u8; 3])> {
+        let (u, v) = (x / step + 0.5 * side as f64, y / step + 0.5 * side as f64);
+        if !(0.0..(side - 1) as f64).contains(&u) || !(0.0..(side - 1) as f64).contains(&v) {
+            return None;
+        }
+        let (i, j) = (u as usize, v as usize);
+        let (a, b) = ((u - i as f64) as f32, (v - j as f64) as f32);
+        let mix = |p: f32, q: f32, t: f32| p + (q - p) * t;
+        let h = mix(
+            mix(net[j][i], net[j][i + 1], a),
+            mix(net[j + 1][i], net[j + 1][i + 1], a),
+            b,
+        );
+        // Lit from the north-west, as every map with hills on it.
+        let (dx, dy) = (net[j][i + 1] - net[j][i], net[j + 1][i] - net[j][i]);
+        let facing = glam::Vec3::new(-dx, -dy, step as f32).normalize();
+        let light = facing.dot(glam::Vec3::new(-0.62, 0.42, 0.66).normalize());
+        let steep = ((1.0 - facing.z) * 7.0).clamp(0.0, 1.0);
+        let base = of_height(h);
+        let rock = [118.0, 104.0, 92.0];
+        let lit = if h > 0.0 {
+            0.28 + 1.05 * light.max(0.0)
+        } else {
+            1.0
+        };
+        let dot = std::array::from_fn(|c| {
+            ((base[c] + (rock[c] - base[c]) * steep) * lit).clamp(0.0, 255.0) as u8
+        });
+        Some((h.max(0.0), dot))
+    };
+    let tall = wide / 2;
+    let mut out = vec![[16, 14, 20]; wide * tall];
+    // From nearest to farthest, each column filled upwards from what stands
+    // before it.
+    let (s, c) = from.to_radians().sin_cos();
+    let away = 1.15 * across;
+    let eye = (
+        -away * c,
+        away * s + f64::from(read(0.0, 0.0).map_or(0.0, |r| r.0)),
+    );
+    let lens = 1.35 * wide as f64;
+    for column in 0..wide {
+        let lean = (column as f64 + 0.5 - 0.5 * wide as f64) / lens;
+        let mut filled = 0usize;
+        let mut far = 0.35 * across;
+        while far < 2.2 * across && filled < tall {
+            // Along the ground: `far` metres in front of the eye.
+            if let Some((h, dot)) = read(lean * far, eye.0 + far) {
+                let down = eye.1 - f64::from(h);
+                // Turned by how steeply it looks down.
+                let (deep, up) = (far * c + down * s, far * s - down * c);
+                let y = 0.5 * tall as f64 + up / deep * lens;
+                let top = (y.max(0.0) as usize).min(tall);
+                for y in filled..top {
+                    out[(tall - 1 - y) * wide + column] = dot;
+                }
+                filled = filled.max(top);
+            }
+            far += (0.35 * step).max(far * 0.0006);
+        }
+    }
+    out
+}
+
 /// A number, and between what it lies on a world like the Earth.
 #[derive(Clone, Debug)]
 pub struct Line {

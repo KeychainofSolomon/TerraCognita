@@ -273,7 +273,7 @@ mod tests {
             let r = (1.0 - y * y).sqrt();
             let d = DVec3::new(r * a.sin(), y, r * a.cos());
             let here = planet.height(d, 8.0);
-            let c = crate::biome::climate(d.as_vec3(), here.value as f32, planet.pull());
+            let c = planet.climate(d, here.value as f32);
             if here.value < 20.0
                 || c.rain < 0.45
                 || c.warmth < 8.0

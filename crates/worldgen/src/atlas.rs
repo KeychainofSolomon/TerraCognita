@@ -9,6 +9,7 @@
 //! Later, the world's history will be stepped through time on this grid.
 
 use crate::cube::{Face, even_out, unit};
+use crate::drainage::windward;
 use crate::field::Field;
 use crate::plates::Plates;
 use glam::DVec3;
@@ -19,7 +20,7 @@ pub const CELLS: usize = 384;
 /// Points kept beyond each edge of a face, for reading smoothly near it.
 const PAD: usize = 2;
 const SIDE: usize = CELLS + 1 + 2 * PAD;
-const CHANNELS: usize = 7;
+const CHANNELS: usize = 18;
 /// What is kept for one grid point.
 type Point = [f32; CHANNELS];
 
@@ -36,10 +37,53 @@ pub struct Sample {
     pub volcanic: Field,
     /// From 0 to 1: old, stable middle of a continent.
     pub core: Field,
-    /// How much small bays and capes move the shore: see `coasts.rs`.
-    pub moved: Field,
-    /// How far arms of the sea reach in.
-    pub armed: Field,
+}
+
+/// Why the soil of a place is not like others: rock has made it so. What grows
+/// or lies there by rain, warmth and the lie of the land is told in `ground.rs`.
+#[derive(Clone, Copy, Debug)]
+pub struct Causes {
+    /// From 0 to 1: how far the soil is from ordinary.
+    pub odd: f64,
+    /// From 0 to 1: how much hot or salt water has left crystals there.
+    pub veins: f64,
+    /// What has made it odd: near 0 fire, near a half the oil of old sea mud
+    /// before a range, near 1 rock of the deep, or soil that has been rained
+    /// on since before there were beasts.
+    pub which: f64,
+}
+
+impl Causes {
+    fn of(at: &Sample, grain: &crate::folds::Grain, rain: f32, high: f32) -> Self {
+        let up = |from: f64, to: f64, x: f64| crate::plates::smooth(from, to, x);
+        let (folded, rain) = (grain.folded.value, f64::from(rain));
+        let (core, belt) = (at.core.value, at.belt.value);
+        // Fresh lava, ash and sour gas.
+        let fire = up(0.15, 0.7, at.volcanic.value).max(0.45 * grain.traps.value);
+        // Where a range has pressed the land before it down, sea mud was buried
+        // deep enough to cook, and what came of it seeps up again.
+        let oil = up(150.0, 700.0, folded)
+            * (1.0 - up(1200.0, 2400.0, folded))
+            * (1.0 - up(0.04, 0.25, belt))
+            * (1.0 - 0.7 * core);
+        // The floor of a sea that closed, pushed up between two lands: rock
+        // full of metals that few plants bear.
+        let deep = up(1500.0, 3800.0, folded) * libm::exp(-grain.rest / 160.0) * 0.8;
+        // The oldest land, where it is wet: all that feeds has been washed out.
+        let poor = 0.75 * up(0.55, 1.0, core) * up(0.42, 0.66, rain);
+        let all = [(fire, 0.08), (oil, 0.5), (deep.max(poor), 0.92)];
+        let sum: f64 = all.iter().map(|a| a.0 * a.0).sum();
+        let which = all.iter().map(|a| a.0 * a.0 * a.1).sum::<f64>() + 0.02 * 0.5;
+        // Hot water runs under fire and in the roots of old ranges that have worn
+        // down to it; salt and gypsum stay behind in low dry land.
+        let roots = up(900.0, 2600.0, folded) * up(30.0, 90.0, grain.rest);
+        let dry = (1.0 - up(0.10, 0.34, rain)) * (1.0 - up(500.0, 1400.0, f64::from(high)));
+        Self {
+            odd: 1.0 - (1.0 - fire) * (1.0 - oil) * (1.0 - deep.max(poor)),
+            veins: 1.0 - (1.0 - 0.7 * fire) * (1.0 - 0.8 * roots) * (1.0 - 0.8 * dry),
+            which: which / (sum + 0.02),
+        }
+    }
 }
 
 pub struct Atlas {
@@ -87,6 +131,18 @@ fn point(plates: &Plates, d: DVec3) -> Point {
             here.core,
             shores.moved,
             shores.armed,
+            here.across,
+            here.folded,
+            here.once,
+            here.crossed,
+            here.rest,
+            here.traps,
+            here.shakes,
+            // Rain, and what the rock does to the soil: see `skies`.
+            1.0,
+            0.0,
+            0.0,
+            0.5,
         ];
         for (sum, value) in total.iter_mut().zip(values) {
             *sum += value * weight / 6.0;
@@ -126,7 +182,7 @@ impl Atlas {
     /// of the file, to the last bit: so a world that is made otherwise some day
     /// is not given an old atlas.
     pub(crate) fn of(plates: &Plates, hangs_on: &[u64]) -> Self {
-        let mut head: Vec<u8> = b"TCATLAS1".to_vec();
+        let mut head: Vec<u8> = b"TCATLAS2".to_vec();
         for v in [
             u64::from(crate::GENERATOR_VERSION),
             SIDE as u64,
@@ -145,7 +201,7 @@ impl Atlas {
             }
         }
         let numbers = crate::rivers::kept::numbers("atlas", head, count * CHANNELS, || {
-            Self::build(plates).points.into_flattened()
+            Self::build(plates).skies(plates).points.into_flattened()
         });
         Self {
             points: numbers.as_chunks::<CHANNELS>().0.to_vec(),
@@ -178,13 +234,117 @@ impl Atlas {
     /// Reads the atlas in a direction from the planet's centre, which need
     /// not have length 1.
     pub fn at(&self, d: DVec3) -> Sample {
-        let along = |face: Face| d.dot(face.axes()[0].as_dvec3());
-        let mut face = Face::XPos;
-        for other in Face::ALL {
-            if along(other) > along(face) {
-                face = other;
-            }
+        let [crust, relief, belt, volcanic, core] = self.read::<0, 5>(d);
+        // A smooth curve through points overshoots a little beside a steep
+        // step. Shares cannot go below nothing.
+        Sample {
+            crust,
+            relief,
+            belt: belt.at_least(0.0),
+            volcanic: volcanic.at_least(0.0),
+            core: core.at_least(0.0),
         }
+    }
+
+    /// How much small bays and capes move the shore there, and how far arms of
+    /// the sea reach in: see `coasts.rs`.
+    pub(crate) fn shores(&self, d: DVec3) -> [Field; 2] {
+        self.read::<5, 2>(d).map(|f| f.at_least(0.0))
+    }
+
+    /// How the land was pushed together there: see `folds.rs`.
+    pub fn grain(&self, d: DVec3) -> crate::folds::Grain {
+        let [across, folded, once, crossed, rest, traps] = self.read::<7, 6>(d);
+        crate::folds::Grain {
+            across,
+            folded,
+            once,
+            crossed,
+            rest: rest.value.max(0.0),
+            traps: traps.at_least(0.0).at_most(1.0),
+        }
+    }
+
+    /// From 0 to 1: how much the ground shakes there, and by how much the
+    /// rain is more or less than its belt would have it.
+    pub fn shakes(&self, d: DVec3) -> f64 {
+        self.read::<13, 1>(d)[0].value.clamp(0.0, 1.0)
+    }
+
+    pub fn rained(&self, d: DVec3) -> f64 {
+        self.read::<14, 1>(d)[0].value.max(0.0)
+    }
+
+    /// What the rock under a place makes of its soil: see `Causes`.
+    pub fn causes(&self, d: DVec3) -> Causes {
+        let [odd, veins, which] = self.read::<15, 3>(d).map(|f| f.value.clamp(0.0, 1.0));
+        Causes { odd, veins, which }
+    }
+
+    /// The wind carries the rain in from the sea: where it climbs a range it
+    /// lets it fall, behind the range it has little left, and far from any sea
+    /// it has shed most of it on the way. (By the belts of a world that turns
+    /// in a day as Earth's; a planet does not know its own day yet.)
+    fn skies(mut self, plates: &Plates) -> Self {
+        let radius = plates.settings.radius;
+        let weather = crate::weather::Weather::new(crate::weather::Settings {
+            seed: plates.settings.seed,
+            day: 86_400.0,
+            radius,
+        });
+        // What a range stands at large: its high ground and half its peaks.
+        let stands = |d: DVec3| {
+            let s = self.at(d);
+            let land = Plates::plain(s.crust).value + s.relief.value;
+            (land + 1500.0 * s.belt.value) as f32
+        };
+        const RAIN: usize = CHANNELS - 4;
+        let all: Vec<[f32; 4]> = (0..self.points.len())
+            .map(|k| {
+                let d = direction(Face::ALL[k / SIDE / SIDE], k % SIDE, k / SIDE % SIDE);
+                let own = stands(d);
+                if own < -200.0 {
+                    return [1.0, 0.0, 0.0, 0.5];
+                }
+                let wind = weather.belt_wind(d);
+                let strong = (wind.length() / crate::weather::BELT_WIND).min(1.0);
+                let from = -wind.normalize_or_zero();
+                let upwind = |far: f64| stands(unit(d + from * (far / radius)));
+                let before = [60.0e3, 110.0e3, 180.0e3, 280.0e3, 400.0e3].map(upwind);
+                let falls = windward(own.max(0.0), &before.map(|h| h.max(0.0)), strong as f32);
+                // How many of these lie on land: none by a windward shore.
+                let inland = [250.0e3, 500.0e3, 900.0e3, 1400.0e3, 2000.0e3]
+                    .iter()
+                    .take_while(|far| upwind(**far) > 0.0)
+                    .count();
+                let share = falls * (1.18 - 0.085 * inland as f32 * strong as f32);
+                let rain = crate::biome::climate(d.as_vec3(), own, plates.settings_pull()).rain;
+                let causes = Causes::of(&self.at(d), &self.grain(d), rain * share, own);
+                [
+                    share,
+                    causes.odd as f32,
+                    causes.veins as f32,
+                    causes.which as f32,
+                ]
+            })
+            .collect();
+        for (point, rain) in self.points.iter_mut().zip(all) {
+            point[RAIN..].copy_from_slice(&rain);
+        }
+        self
+    }
+
+    /// `N` of the channels, the `FIRST` and those behind it.
+    #[inline]
+    fn read<const FIRST: usize, const N: usize>(&self, d: DVec3) -> [Field; N] {
+        let [x, y, z] = d.abs().to_array();
+        let face = if x >= y && x >= z {
+            [Face::XPos, Face::XNeg][usize::from(d.x < 0.0)]
+        } else if y >= z {
+            [Face::YPos, Face::YNeg][usize::from(d.y < 0.0)]
+        } else {
+            [Face::ZPos, Face::ZNeg][usize::from(d.z < 0.0)]
+        };
         let [out, u, v] = face.axes().map(|a| a.as_dvec3());
         let depth = d.dot(out);
         // Where on the face, from -1 to 1 each way, evened out as the patches are.
@@ -200,44 +360,26 @@ impl Atlas {
         let first = |c: f64| (c.floor() as usize).clamp(1, SIDE - 3);
         let (i, j) = (first(x), first(y));
         let ((wx, dx), (wy, dy)) = (weights(x - i as f64), weights(y - j as f64));
-        let mut value = [0.0f64; CHANNELS];
-        let mut by_x = [0.0f64; CHANNELS];
-        let mut by_y = [0.0f64; CHANNELS];
+        // Each row of four first, then the four rows.
+        let (mut value, mut by_x, mut by_y) = ([0.0f64; N], [0.0f64; N], [0.0f64; N]);
         let base = face as usize * SIDE * SIDE;
         for b in 0..4 {
             let row = base + (j + b - 1) * SIDE + i - 1;
-            for a in 0..4 {
-                let p = &self.points[row + a];
-                for c in 0..CHANNELS {
-                    let t = f64::from(p[c]);
-                    value[c] += wx[a] * wy[b] * t;
-                    by_x[c] += dx[a] * wy[b] * t;
-                    by_y[c] += wx[a] * dy[b] * t;
-                }
+            let row: &[Point; 4] = self.points[row..row + 4].try_into().expect("four points");
+            for c in 0..N {
+                let t = |a: usize| f64::from(row[a][FIRST + c]);
+                let (p, q, r, s) = (t(0), t(1), t(2), t(3));
+                let along = wx[0] * p + wx[1] * q + wx[2] * r + wx[3] * s;
+                let turns = dx[0] * p + dx[1] * q + dx[2] * r + dx[3] * s;
+                value[c] += wy[b] * along;
+                by_x[c] += wy[b] * turns;
+                by_y[c] += dy[b] * along;
             }
         }
-        let field = |c: usize| Field {
+        std::array::from_fn(|c| Field {
             value: value[c],
             slope: x_slope * by_x[c] + y_slope * by_y[c],
-        };
-        // A smooth curve through points overshoots a little beside a steep
-        // step. Shares cannot go below nothing.
-        let share = |c: usize| {
-            if value[c] <= 0.0 {
-                Field::constant(0.0)
-            } else {
-                field(c)
-            }
-        };
-        Sample {
-            crust: field(0),
-            relief: field(1),
-            belt: share(2),
-            volcanic: share(3),
-            core: share(4),
-            moved: share(5),
-            armed: share(6),
-        }
+        })
     }
 }
 

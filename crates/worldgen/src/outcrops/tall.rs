@@ -445,6 +445,9 @@ impl Planet {
             Tall::Stack => 0.55,
             _ => (0.03 + 0.17 * (here.many / 1.5).min(1.0)) * (1.0 + (good / 4.0).clamp(0.0, 1.5)),
         };
+        // What stands upon a hair falls in the first great quake: near the edges
+        // of plates there are few.
+        let common = common * (1.0 - 0.75 * self.shakes(at));
         if lot(3) >= common || here.kind == Kind::Mudstone && tall != Tall::Pillars {
             return None;
         }

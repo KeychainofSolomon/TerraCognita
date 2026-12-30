@@ -19,7 +19,7 @@ fn main() {
         if h.value < 8.0 {
             continue;
         }
-        let c = tc_worldgen::biome::climate(d.as_vec3(), h.value as f32, planet.pull());
+        let c = planet.climate(d, h.value as f32);
         // Where woods can stand.
         if c.rain < 0.45 || c.warmth < 0.0 || c.strange > 0.5 {
             continue;

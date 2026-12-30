@@ -13,7 +13,6 @@
 
 use crate::cube::{Edge, Face, PatchId};
 use crate::terrain::Planet;
-use crate::weather::{Settings, Weather};
 use glam::DVec3;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -112,41 +111,12 @@ impl Drainage {
                     for (k, cell) in cells.iter_mut().enumerate() {
                         let d = middle(part * share + k);
                         let height = planet.unwatered(d, spacing).value as f32;
-                        *cell = (
-                            height,
-                            crate::biome::climate(d.as_vec3(), height, planet.pull()).rain,
-                        );
+                        *cell = (height, planet.climate(d, height).rain);
                     }
                 });
             }
         });
         let height: Vec<f32> = ground.iter().map(|g| g.0).collect();
-
-        // The wind carries the rain in: where it climbs a range it lets it
-        // fall, and behind the range it has little left. (The belts of a
-        // world that turns in a day as Earth's; a planet does not know its
-        // own day yet. What grows does not know of this rain either: that
-        // moves the biomes, and is a step of its own.)
-        let weather = Weather::new(Settings {
-            seed: planet.seed,
-            day: 86_400.0,
-            radius: planet.radius,
-        });
-        for cell in 0..count {
-            if height[cell] < 0.0 {
-                continue;
-            }
-            let here = middle(cell);
-            let wind = weather.belt_wind(here);
-            let strong = (wind.length() / crate::weather::BELT_WIND).min(1.0);
-            let from = -wind.normalize_or_zero();
-            let upwind = |far: f64| {
-                let there = (here + from * (far / planet.radius)).normalize();
-                height[cell_of(PatchId::containing(there, level)) as usize].max(0.0)
-            };
-            let before = [60.0e3, 110.0e3, 180.0e3, 280.0e3, 400.0e3].map(upwind);
-            ground[cell].1 *= windward(height[cell], &before, strong as f32);
-        }
 
         // The eight cells around each. Across an edge of the cube the four
         // that share a side are found by the cube's own rule; the four at
@@ -463,7 +433,7 @@ mod tests {
             let mut thirst = vec![0.0f64; d.height.len()];
             let mut airs = [0usize; 4];
             for &c in &land {
-                let k = crate::biome::climate(place(c).as_vec3(), d.height[c], planet.pull());
+                let k = planet.climate(place(c), d.height[c]);
                 let falls = (2.0 * f64::from(k.rain)).max(0.001);
                 let dries = 0.35 * (0.058 * f64::from(k.warmth)).exp();
                 let dry = dries / falls;
@@ -540,7 +510,7 @@ mod tests {
                         y: (c / side % side) as u32,
                     }
                     .direction(1, 1, 2);
-                    let k = crate::biome::climate(at.as_vec3(), d.filled[c] as f32, planet.pull());
+                    let k = planet.climate(at, d.filled[c] as f32);
                     // Metres a year that open water loses, less what rains on it.
                     let dries =
                         0.35 * (0.058 * f64::from(k.warmth)).exp() - 2.0 * f64::from(k.rain);

@@ -430,9 +430,121 @@ fn direction(latitude: f64, longitude: f64) -> DVec3 {
     )
 }
 
+/// The air at the foot of a country, as far as mist asks for it.
+#[derive(Clone, Copy, Debug)]
+pub struct Air {
+    /// Degrees, on the ground that the mist lies on.
+    pub warmth: f64,
+    /// How wet the climate is, from 0 to 1 (`biome::Climate`).
+    pub rain: f64,
+    /// The share of the country round about that is sea.
+    pub sea: f64,
+    /// Metres that this ground lies above the sea.
+    pub floor: f64,
+    /// The sine of the sun's height, and whether it is climbing.
+    pub sun: f64,
+    pub rises: bool,
+    /// Metres a second.
+    pub wind: f64,
+    /// How hard it rains or snows, from 0 to 1.
+    pub falls: f64,
+}
+
+impl Air {
+    /// How much mist lies in the low air: 1 on a damp and mild day, some
+    /// twentieth of it over a desert at noon, more over a rain forest at dawn.
+    ///
+    /// It is water that makes it. Warm air can hold much and cold air little,
+    /// and high land has less air above it to bring any. A night cools the
+    /// ground until the damp comes out of the air; the morning's sun takes it up
+    /// again, and wind mixes it away. (The shapes are ours; that it goes so, any
+    /// book on the weather has it.)
+    pub fn mist(&self) -> f64 {
+        let ease = |a: f64, b: f64| {
+            let t = ((self.warmth - a) / (b - a)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let holds = 0.22 + 0.78 * ease(-18.0, 24.0);
+        let wet = self.rain.max(0.62 * self.sea.sqrt());
+        let damp = 1.5 * libm::pow(wet, 1.5) * holds * libm::exp(-self.floor / 2400.0);
+        // Thickest as the sun comes up, gone by the middle of the morning.
+        let from_dawn = (self.sun - 0.04) / if self.sun < 0.04 { 0.35 } else { 0.22 };
+        let night = libm::exp(-from_dawn * from_dawn) * if self.rises { 1.3 } else { 0.25 };
+        let blows = 1.0 / (1.0 + (self.wind / 8.0) * (self.wind / 8.0));
+        let falling = 0.7 * self.falls.clamp(0.0, 1.0);
+        (0.04 + damp * (0.55 + night * blows + 0.2 * blows) + falling).min(2.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mist_lies_where_the_air_is_damp() {
+        let mild = Air {
+            warmth: 12.0,
+            rain: 0.6,
+            sea: 0.0,
+            floor: 150.0,
+            sun: 0.6,
+            rises: false,
+            wind: 4.0,
+            falls: 0.0,
+        };
+        let day = mild.mist();
+        assert!((0.25..0.7).contains(&day), "{day}");
+        let of = |air: Air| air.mist();
+        let desert = of(Air {
+            rain: 0.05,
+            warmth: 32.0,
+            ..mild
+        });
+        let jungle = of(Air {
+            rain: 0.95,
+            warmth: 27.0,
+            ..mild
+        });
+        assert!(desert < 0.08 && jungle > 1.5 * day, "{desert}, {jungle}");
+        // Morning, wind, height, cold, the sea and rain.
+        let dawn = Air {
+            sun: 0.05,
+            rises: true,
+            wind: 1.0,
+            ..mild
+        };
+        assert!(of(dawn) > 1.6 * day && of(Air { wind: 14.0, ..dawn }) < 0.7 * of(dawn));
+        assert!(
+            of(Air {
+                rises: false,
+                ..dawn
+            }) < 0.7 * of(dawn)
+        );
+        assert!(
+            of(Air {
+                floor: 3500.0,
+                ..mild
+            }) < 0.4 * day
+        );
+        assert!(
+            of(Air {
+                warmth: -20.0,
+                ..mild
+            }) < 0.5 * day
+        );
+        assert!(
+            of(Air {
+                rain: 0.05,
+                sea: 0.5,
+                ..mild
+            }) > 2.0 * desert
+        );
+        assert!(of(Air { falls: 1.0, ..mild }) > day + 0.6);
+        println!(
+            "desert {desert:.2}, mild day {day:.2}, dawn {:.2}, jungle {jungle:.2}",
+            of(dawn)
+        );
+    }
 
     fn earth(day: f64) -> Weather {
         Weather::new(Settings {

@@ -36,6 +36,9 @@ const MOVED: (f64, f64) = (0.12, 0.40);
 const STILL: (f64, f64) = (0.03, 0.09);
 /// How much more each lesser size moves, for its width, than the one before.
 const FINER: f64 = 1.05;
+/// Metres that a bend must lift the ground to be worked out, and from where on
+/// it is whole.
+const HAND: (f64, f64) = (0.08, 0.4);
 /// The arms of the sea: how many to a radius, and how deep they lie, as crust
 /// (a hundredth of it is some 5 km of a gentle shore).
 const ARMS: [(f64, f64); 3] = [(75.0, 0.050), (180.0, 0.034), (450.0, 0.018)];
@@ -58,6 +61,12 @@ fn noise(world: u64, direction: DVec3, many: f64, k: u64) -> Field {
     let mut n = gradient(direction * many + DVec3::splat(0.37 * many.sqrt()), seed);
     n.slope *= many;
     n
+}
+
+/// Which way one size of bend moves a place.
+fn three(world: u64, direction: DVec3, size: usize) -> [Field; 3] {
+    let first = 100 + 3 * size as u64;
+    std::array::from_fn(|way| noise(world, direction, BENDS[size].0, first + way as u64))
 }
 
 /// What the atlas keeps of coasts for a place.
@@ -94,9 +103,9 @@ pub(crate) fn lies(plates: &Plates, direction: DVec3) -> Lies {
     let moved = (ragged * (MOVED.1 - MOVED.0) + MOVED.0) * wide;
     let mut by = DVec3::ZERO;
     for k in WIDE {
-        let (many, far) = BENDS[k];
-        let way = |way: u64| noise(many, 100 + 3 * k as u64 + way);
-        by += DVec3::new(way(0), way(1), way(2)) * (moved * far);
+        let (_, far) = BENDS[k];
+        let [x, y, z] = three(plates.seed, direction, k).map(|n| n.value);
+        by += DVec3::new(x, y, z) * (moved * far);
     }
     Lies {
         from: (direction + by).normalize(),
@@ -108,51 +117,59 @@ pub(crate) fn lies(plates: &Plates, direction: DVec3) -> Lies {
 /// What the plates built at a place, with the capes and bays of its shores
 /// that are too small for the atlas.
 pub(crate) fn wandered(world: u64, atlas: &Atlas, direction: DVec3, spacing: f64) -> Sample {
-    let here = atlas.at(direction);
-    if here.moved.value <= 0.0 {
-        return here;
+    let [moved, armed] = atlas.shores(direction);
+    if moved.value <= 0.0 {
+        return atlas.at(direction);
     }
-    let noise = |many: f64, k: u64| noise(world, direction, many, k);
-    // From how far beside it the ground is read, in radii, each way.
-    let bend = |by: &mut Beside, sizes: std::ops::Range<usize>, much: Field| {
+    // From how far beside it the ground is read, in radii, each way. A bend is
+    // left out where it would move the ground by less than a hand's breadth:
+    // `steep` is how many metres that rises in one radius. So a wide plain asks
+    // for little, and a steep shore for all.
+    let bend = |by: &mut Beside, sizes: std::ops::Range<usize>, much: Field, steep: f64| {
         for k in sizes {
             let (many, far) = BENDS[k];
-            let keep = visible(1.0 / (many * spacing));
+            let lifts = 0.4 * much.value * far * steep;
+            let keep = visible(1.0 / (many * spacing)) * smooth(HAND.0, HAND.1, lifts);
             if keep <= 0.0 {
                 break;
             }
-            for (way, by) in by.0.iter_mut().enumerate() {
-                *by = *by + noise(many, 100 + 3 * k as u64 + way as u64) * much * (far * keep);
+            let much = much * (far * keep);
+            for (by, n) in by.0.iter_mut().zip(three(world, direction, k)) {
+                *by = *by + n * much;
             }
         }
     };
+    let rises = |s: &Sample| Plates::plain(s.crust) + s.relief;
     let mut by = Beside::default();
-    bend(&mut by, WIDE.end..LESSER, here.moved);
+    bend(&mut by, WIDE.end..LESSER, moved, f64::INFINITY);
     let mut there = by.read(atlas, direction);
     // The lesser ones are for the shore alone, as it lies by now.
-    let level = Plates::plain(there.crust) + there.relief;
-    let near = level.smoothstep(-3200.0, -1200.0) * (level.smoothstep(220.0, 600.0) * -1.0 + 1.0);
+    let level = rises(&there);
+    let near = level.smoothstep(-3200.0, -1200.0) * (level.smoothstep(700.0, 2000.0) * -1.0 + 1.0);
     if near.value <= 0.0 {
         return there;
     }
-    if visible(1.0 / (BENDS[LESSER].0 * spacing)) > 0.0 {
-        bend(&mut by, LESSER..SIZES, here.moved * near);
+    let before = by.0[0].value;
+    bend(&mut by, LESSER..SIZES, moved * near, level.slope.length());
+    if by.0[0].value != before {
         there = by.read(atlas, direction);
     }
     let mut crust = there.crust;
 
     // Arms run along the lines where a noise is nought, pointed at their heads:
     // a little lower than the land, they are sea only where that is low.
-    let armed = here.armed * near;
-    if armed.value > 0.0 && (0.12..0.26).contains(&crust.value) {
-        let land = crust.smoothstep(0.12, 0.16) * (crust.smoothstep(0.20, 0.26) * -1.0 + 1.0);
+    let armed = armed * near;
+    if armed.value > 0.0 && (0.12..0.28).contains(&crust.value) {
+        // (Not on the land behind, where they would be a maze of hollows.)
+        let land = crust.smoothstep(0.12, 0.16) * (crust.smoothstep(0.20, 0.28) * -1.0 + 1.0);
         for (k, (many, deep)) in ARMS.into_iter().enumerate() {
             let keep = visible(1.0 / (3.0 * many * spacing));
             if keep <= 0.0 {
                 break;
             }
             let k = 40 + 2 * k as u64;
-            let winds = noise(many, k) + noise(2.6 * many, k + 1) * 0.35;
+            let winds = noise(world, direction, many, k)
+                + noise(world, direction, 2.6 * many, k + 1) * 0.35;
             let arm = winds.round_ridge(4.5);
             crust = crust + arm * armed * land * (-deep * keep);
         }
@@ -179,7 +196,6 @@ impl Beside {
             belt: bent(there.belt),
             volcanic: bent(there.volcanic),
             core: bent(there.core),
-            ..there
         }
     }
 }

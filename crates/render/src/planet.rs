@@ -36,8 +36,9 @@ pub struct PatchVertex {
     /// Metres of river water over the ground, and which way it runs in
     /// metres a second, as 16-bit floats.
     river: [u16; 4],
-    /// How much silt it carries, from 0 to 1.
-    mud: f32,
+    /// How much silt it carries; how much of the steps in the rock the ground
+    /// is too coarse to hold; two that are free. From 0 to 1 over 8 bits.
+    mud: [u8; 4],
     /// From 1, all blown sand, to -1, only stones left by the wind.
     blown: f32,
 }
@@ -59,8 +60,8 @@ pub struct GroundPoint {
     /// and the silica of that rock.
     /// and how hot lava is there; then how the rock lies: metres that its
     /// folds add to the height, how much the old floor shows, how much it is
-    /// a sea floor's.
-    pub climate: [f32; 13],
+    /// a sea floor's; and how much of their steps the ground cannot hold.
+    pub climate: [f32; 14],
     /// Metres of river water over the ground, below nought how far the
     /// ground stands out of it; then which way it runs, in metres a second.
     pub river: [f32; 4],
@@ -96,7 +97,8 @@ impl From<GroundPoint> for PatchVertex {
                 (p.climate[12].clamp(0.0, 1.0) * 255.0).round() as u8,
             ],
             beds: p.climate[10],
-            mud: p.mud,
+            mud: [p.mud, p.climate[13], 0.0, 0.0]
+                .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
             blown: p.blown,
             river: p.river.map(|v| half::f16::from_f32(v).to_bits()),
         }
@@ -453,6 +455,9 @@ pub struct Conditions {
     pub lake: Option<Lake>,
     /// The air of that room.
     pub damp: Damp,
+    /// How much mist lies in the low air here, 1 being a damp and mild day's,
+    /// and the height of the land that it lies on, in metres.
+    pub mist: (f32, f32),
     pub skip: Skip,
     /// The moon is drawn this many times larger than it is.
     pub sky_size: f32,
@@ -942,7 +947,7 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
 /// How the corners of the ground and of its patches lie in memory.
 const CORNERS_0: [wgpu::VertexAttribute; 12] = wgpu::vertex_attr_array![
     0 => Float32x3, 1 => Float32, 2 => Snorm16x2, 3 => Snorm16x2, 4 => Float16x4,
-    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Float32, 12 => Float16x4, 13 => Float32,
+    8 => Unorm16x4, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Float32, 12 => Float16x4, 13 => Unorm8x4,
     14 => Float32
 ];
 const CORNERS_1: [wgpu::VertexAttribute; 3] =
@@ -1935,7 +1940,12 @@ impl PlanetRenderer {
             ],
             air_tint: air_tint.extend(1.0),
             day,
-            look: look.packed(),
+            look: {
+                let mut look = look.packed();
+                look[0].w *= conditions.mist.0;
+                look[7].w = conditions.mist.1;
+                look
+            },
             damp: Vec4::new(
                 conditions.damp.dew,
                 conditions.damp.over_water,

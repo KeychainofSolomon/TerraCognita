@@ -6304,7 +6304,7 @@ mod tests {
             if !(3.0..600.0).contains(&height) {
                 continue;
             }
-            let c = crate::biome::climate(d.as_vec3(), height, planet.pull());
+            let c = planet.climate(d, height);
             let amounts = ground::amounts(c, height, 0.0);
             let trees: f32 = LAYERS
                 .iter()

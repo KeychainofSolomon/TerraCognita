@@ -822,7 +822,7 @@ impl Planet {
 
     /// What would have hollowed the rock at a place, and how likely.
     fn hollows(&self, up: DVec3, height: f64) -> Option<(Cause, f64)> {
-        let climate = crate::biome::climate(up.as_vec3(), height as f32, self.pull());
+        let climate = self.climate(up, height as f32);
         let warmth = f64::from(climate.warmth);
         let rain = f64::from(climate.rain);
         if let Some((years, silica)) = self.young_rock(up) {
@@ -901,7 +901,7 @@ impl Planet {
         // How far it was eaten out: by how much there was to eat it, how
         // soft the rock is, and how long it lasted. Most stay narrow, a few
         // grow wide. No thought is given to who might fit through.
-        let climate = crate::biome::climate(up.as_vec3(), here.value as f32, self.pull());
+        let climate = self.climate(up, here.value as f32);
         let hard = self.beds(up, 4.0).at(here.value - 8.0).hard;
         let soft = libm::exp(-1.6 * (hard - 0.6)).clamp(0.5, 1.7);
         let eats = match cause {

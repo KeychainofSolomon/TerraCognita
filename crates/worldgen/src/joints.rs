@@ -126,29 +126,44 @@ impl Planet {
         let often = self.radius / 2600.0;
         let mut bends = crate::noise::gradient(direction * often, seed) * 420.0;
         bends.slope *= often;
+        // Three sets of planes, the same for a whole country. Where the land was
+        // folded most cracks run along the folds: rock that is bent breaks over
+        // its back.
+        let mut sets = [DVec3::X, DVec3::Y, DVec3::Z].map(|way| {
+            // Seen from above its cracks lie the further apart the flatter the
+            // planes lie there; quite flat ones are no upright cracks.
+            let lies = way.reject_from(direction).length();
+            let turned = if way == DVec3::Y { -1.0 } else { 1.0 };
+            let along = Field {
+                value: direction.dot(way) * self.radius,
+                slope: way * self.radius,
+            };
+            (along + bends * turned, ease(0.42, 0.66, lies))
+        });
+        let mut folds = None;
+        if let Some((_, much, over)) = self.push(direction)
+            && much > 0.0
+        {
+            sets.iter_mut().for_each(|s| s.1 *= 1.0 - 0.7 * much);
+            folds = Some((over * 1000.0 + bends * 0.3, much));
+        }
         for (i, apart) in APART.into_iter().enumerate().skip(least) {
             let keep = ((apart / spacing - 3.0) / 3.0).clamp(0.0, 1.0);
             if keep <= 0.0 {
                 break;
             }
-            for (d, way) in [DVec3::X, DVec3::Y, DVec3::Z].into_iter().enumerate() {
-                // Seen from above its cracks lie the further apart the
-                // flatter the planes lie there; quite flat ones are no
-                // upright cracks.
-                let lies = way.reject_from(direction).length();
-                let holds = ease(0.42, 0.66, lies);
+            for (d, (along, holds)) in sets.into_iter().chain(folds).enumerate() {
                 if holds <= 0.0 {
                     continue;
                 }
-                let turned = if d == 1 { -1.0 } else { 1.0 };
-                let at = (direction.dot(way) * self.radius + bends.value * turned) / apart;
-                let changes = (way * self.radius + bends.slope * turned) / apart;
+                let at = along.value / apart;
+                let changes = along.slope / apart;
                 let [back, turns, deep, falls] = across(
                     at,
                     1.5 * BACK[i] * climbs / (stands - climbs).max(0.4),
                     (0.05f64).max(2.6 * spacing / apart),
                     (0.05 + 0.20 * opens).max(2.6 * spacing / apart),
-                    mix(seed ^ (i * 3 + d) as u64),
+                    mix(seed ^ if d < 3 { i * 3 + d } else { 100 + i } as u64),
                 );
                 let high = apart * climbs * steep * keep * holds;
                 let gully = [0.15, 0.26, 0.30, 0.18][i] * opens;

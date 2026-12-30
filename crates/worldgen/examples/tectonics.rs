@@ -1,8 +1,12 @@
 //! The tectonics report and maps from the command line:
-//! `cargo run --release -p tc-worldgen --example tectonics -- <seed> <folder>`.
+//! `cargo run --release -p tc-worldgen --example tectonics -- <seed> <folder>`,
+//! and with `<north> <east> <km>` behind it one stretch of land, from above and
+//! in the round.
 
 use std::path::Path;
-use tc_worldgen::tectonics::{Map, Report, View, direction, picture_of, sheet_of_coasts};
+use tc_worldgen::tectonics::{
+    Map, Report, View, direction, in_the_round, on_sheet, picture_of, sheet_of_coasts,
+};
 
 fn save(file: &Path, wide: usize, picture: &[[u8; 3]]) {
     let out = std::fs::File::create(file).expect("the picture could be made");
@@ -33,6 +37,14 @@ fn main() {
         .iter()
         .filter_map(|a| a.parse().ok())
         .collect();
+    // (Or the direction from the planet's middle, as code has it.)
+    let place = match place[..] {
+        [x, y, z, km] => {
+            let (across, down) = on_sheet(glam::DVec3::new(x, y, z).normalize());
+            vec![90.0 - 180.0 * down, 360.0 * across - 180.0, km]
+        }
+        _ => place,
+    };
     if let [north, east, across] = place[..] {
         let at = direction((east + 180.0) / 360.0, 0.5 - north / 180.0);
         let near = Map::about(&planet, at, across * 1000.0, 700).expect("it has plates");
@@ -40,6 +52,12 @@ fn main() {
             let name = format!("{seed}-near-{north}-{east}-{k}.png");
             save(&folder.join(name), near.wide, &near.picture(view));
         }
+        let round = in_the_round(&planet, at, across * 1000.0, 24.0, 1200);
+        save(
+            &folder.join(format!("{seed}-round-{north:.1}-{east:.1}-{across:.0}.png")),
+            1200,
+            &round,
+        );
         return;
     }
     let report = Report::of(&planet).expect("it has plates");

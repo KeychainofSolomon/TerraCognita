@@ -396,7 +396,7 @@ pub fn alone(config: &Config) -> String {
     }
     let all = takes(5, || {
         for w in &ways {
-            black_box(biome::climate(w.as_vec3(), 100.0, planet.pull()));
+            black_box(planet.climate(w, 100.0));
         }
     });
     line("Climate of one place", all / many);

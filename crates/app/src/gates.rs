@@ -61,7 +61,7 @@ fn moon_of(planet: &Planet, heavens: &Heavens) -> Planet {
 /// The colour of the ground round a gate on the world, near enough for what
 /// is seen of it from another: bare where it is dry, white where it freezes.
 fn ground_at(planet: &Planet, site: &Site) -> Vec3 {
-    let c = biome::climate(site.up.as_vec3(), site.floor as f32, planet.pull());
+    let c = planet.climate(site.up, site.floor as f32);
     let green = ((c.rain - 0.15) / 0.35).clamp(0.0, 1.0);
     let bare = Vec3::new(0.22, 0.16, 0.095).lerp(Vec3::new(0.055, 0.085, 0.030), green);
     bare.lerp(Vec3::splat(0.62), ((-c.warmth - 2.0) / 6.0).clamp(0.0, 1.0))

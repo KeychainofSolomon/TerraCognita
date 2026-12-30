@@ -49,6 +49,8 @@ pub enum Subsystem {
     Wash = 20,
     /// What the sea drowned. See `coasts.rs`.
     Coasts = 21,
+    /// Folds in the rock and in the land. See `folds.rs`.
+    Folds = 22,
     /// Where beasts are born. (The numbers between are left to other lines.)
     Beasts = 40,
 }

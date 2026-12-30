@@ -25,7 +25,7 @@ pub enum Axis {
     Strange = 2,
     Crystal = 3,
     Pocket = 4,
-    /// Not used by any row at present.
+    /// What has made the soil odd: see `atlas::Causes`.
     Kind = 5,
     /// Metres above the sea.
     Height = 6,
@@ -250,6 +250,11 @@ const ODD: Range = above(Strange, 0.535, 0.605);
 const ODD_MIDDLING: Range = between(Rain, 0.10, 0.30, 0.40, 0.60);
 /// Ordinary plants thin out as the soil turns.
 const SOUND: Range = below(Strange, 0.540, 0.620);
+/// What has made the soil odd (`atlas::Causes`): fire; the oil of buried mud;
+/// rock of the deep, or ages of rain. Where two causes meet, so do the kinds.
+const FIRE: Range = below(Kind, 0.46, 0.66);
+const OIL: Range = between(Kind, 0.14, 0.30, 0.68, 0.84);
+const DEEP: Range = above(Kind, 0.34, 0.54);
 const BASIN: Range = below(Height, 120.0, 240.0);
 
 pub const LAYERS: &[Layer] = &[
@@ -459,7 +464,7 @@ pub const LAYERS: &[Layer] = &[
         edge: 0.70,
         kin: 0.40,
         cover: Some(Cover::RedWeed),
-        ranges: &[ODD, ODD_MIDDLING],
+        ranges: &[DEEP, ODD, ODD_MIDDLING],
         fill: 0.45,
         ground: Ink::Fixed([0.150, 0.040, 0.036]),
         figure: Ink::Fixed([0.095, 0.026, 0.030]),
@@ -472,7 +477,14 @@ pub const LAYERS: &[Layer] = &[
         edge: 0.15,
         kin: 0.35,
         cover: Some(Cover::AcidFlats),
-        ranges: &[ODD, ODD_MIDDLING, LEVEL, BASIN, above(Pocket, 0.56, 0.72)],
+        ranges: &[
+            FIRE,
+            ODD,
+            ODD_MIDDLING,
+            LEVEL,
+            BASIN,
+            above(Pocket, 0.50, 0.66),
+        ],
         most: 0.6,
         pattern: Pattern::Pools,
         fill: 0.44,
@@ -488,7 +500,7 @@ pub const LAYERS: &[Layer] = &[
         edge: 0.12,
         kin: 0.50,
         cover: Some(Cover::GlassBarrens),
-        ranges: &[ODD, below(Rain, 0.10, 0.30)],
+        ranges: &[FIRE, ODD, below(Rain, 0.10, 0.30)],
         pattern: Pattern::Cracks,
         size: 16.0,
         ground: Ink::Fixed([0.052, 0.050, 0.056]),
@@ -502,7 +514,7 @@ pub const LAYERS: &[Layer] = &[
         edge: 0.60,
         kin: 0.40,
         cover: Some(Cover::FungalForest),
-        ranges: &[ODD, above(Rain, 0.40, 0.60)],
+        ranges: &[DEEP, ODD, above(Rain, 0.40, 0.60)],
         pattern: Pattern::Crowns,
         size: 4.0,
         fill: 0.55,
@@ -520,6 +532,7 @@ pub const LAYERS: &[Layer] = &[
         kin: 0.35,
         cover: Some(Cover::Glowmire),
         ranges: &[
+            DEEP,
             ODD,
             above(Rain, 0.40, 0.60),
             below(Height, 120.0, 180.0),
@@ -540,6 +553,7 @@ pub const LAYERS: &[Layer] = &[
         kin: 0.40,
         cover: Some(Cover::SeepHeath),
         ranges: &[
+            OIL,
             above(Strange, 0.560, 0.620),
             below(Steep, 0.10, 0.30),
             below(Height, 300.0, 700.0),
@@ -561,6 +575,7 @@ pub const LAYERS: &[Layer] = &[
         kin: 0.30,
         cover: Some(Cover::TarLake),
         ranges: &[
+            OIL,
             above(Strange, 0.570, 0.630),
             LEVEL,
             above(Warmth, 6.0, 10.0),

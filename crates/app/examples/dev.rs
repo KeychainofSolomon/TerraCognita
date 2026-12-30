@@ -1006,20 +1006,19 @@ fn country(word: &str) -> Option<tc_worldgen::countries::Country> {
 }
 
 /// Pictures of still, small and falling water.
+/// The place of `vista-…`: a wood, and the top above it.
+const VISTA: (DVec3, DVec3) = (
+    DVec3::new(-0.745380, 0.649082, 0.151992),
+    DVec3::new(-0.746879, 0.647228, 0.152534),
+);
+
 fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), out: &str) {
     let (gpu, mut world) = world_to_see(config);
     let radius = config.world().radius;
     let planet = world.planet.clone();
     let rivers = planet.rivers().expect("a world with rivers");
     let mild = |d: DVec3| {
-        d.y.abs() < 0.8
-            && tc_worldgen::biome::climate(
-                d.as_vec3(),
-                planet.height(d, 400.0).value as f32,
-                planet.pull(),
-            )
-            .rain
-                > 0.3
+        d.y.abs() < 0.8 && planet.climate(d, planet.height(d, 400.0).value as f32).rain > 0.3
     };
     let off = |d: DVec3, way: DVec3, by: f64| (d + way * (by / radius)).normalize();
     std::fs::create_dir_all(out).expect("a folder for the pictures");
@@ -1275,8 +1274,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let cold = |d: DVec3| {
                     let high = planet.height(d, 400.0).value;
                     d.y.abs() < 0.70 && {
-                        let c =
-                            tc_worldgen::biome::climate(d.as_vec3(), high as f32, planet.pull());
+                        let c = planet.climate(d, high as f32);
                         c.rain > 0.3 && (-9.0..-2.0).contains(&c.warmth)
                     }
                 };
@@ -1315,11 +1313,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     .filter(|d| {
                         let h = planet.height(*d, 6.0);
                         h.value > 30.0 && h.slope.length() / radius > 1.7 && {
-                            let c = tc_worldgen::biome::climate(
-                                d.as_vec3(),
-                                h.value as f32,
-                                planet.pull(),
-                            );
+                            let c = planet.climate(d, h.value as f32);
                             c.rain > 0.6 && c.warmth > 9.0
                         }
                     })
@@ -1466,7 +1460,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     if h.value < 8.0 || h.slope.length() / radius > 0.45 {
                         return None;
                     }
-                    let c = tc_worldgen::biome::climate(d.as_vec3(), h.value as f32, planet.pull());
+                    let c = planet.climate(d, h.value as f32);
                     if c.rain < 0.42 || !(low..high).contains(&c.warmth) {
                         return None;
                     }
@@ -1666,6 +1660,51 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     (from, 3.0, middle, 0.35 * wall.high)
                 }
             }
+            // One place, the same for ever, to judge the country by: from the
+            // sky, from the floor of its wood, and from the top above it.
+            "vista-sky" | "vista-wood" | "vista-top" => {
+                let (wood, top) = VISTA;
+                let (wood, top) = (wood.normalize(), top.normalize());
+                let way = (top - wood).normalize();
+                match of {
+                    "vista-sky" => (off(wood, way, -2600.0), 2300.0, wood, 0.0),
+                    "vista-wood" => (wood, 1.8, top, 0.35 * planet.height(top, 60.0).value),
+                    _ => (top, 45.0, off(top, way, -30_000.0), 0.0),
+                }
+            }
+            // Grassy country with rims of rock, from the sky and from the ground.
+            "rims-sky" | "rims" => {
+                let mut left = number;
+                let found = (0..200_000u32).find_map(|k| {
+                    let y = 0.7 - 1.4 * f64::from(k * 7919 % 200_000) / 200_000.0;
+                    let a = 2.399_963 * f64::from(k * 7919 % 200_000);
+                    let r = (1.0 - y * y).sqrt();
+                    let d = DVec3::new(r * a.sin(), y, r * a.cos());
+                    let h = planet.unwatered(d, 100.0).value;
+                    let rain = planet.climate(d, h as f32).rain;
+                    if !(50.0..900.0).contains(&h) || !(0.24..0.36).contains(&rain) {
+                        return None;
+                    }
+                    let around = d.any_orthonormal_vector();
+                    let rock = (0..12).filter(|i| {
+                        let at = off(d, around, 400.0 * f64::from(*i));
+                        planet.ground_makeup(at, 120.0)[13] > 0.35
+                    });
+                    if rock.count() < 4 {
+                        return None;
+                    }
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    Some((d, around))
+                });
+                let Some((at, way)) = found else { continue };
+                match of {
+                    "rims-sky" => (off(at, way, -2600.0), 1500.0, off(at, way, 1500.0), 0.0),
+                    _ => (off(at, way, -2600.0), 6.0, off(at, way, 1500.0), 60.0),
+                }
+            }
             // Over mountains, five kilometres up.
             "high" => {
                 let mut left = number;
@@ -1747,8 +1786,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                         o.tall
                             .is_some_and(|t| format!("{t:?}").to_lowercase() == which)
                     })?;
-                    let rain =
-                        tc_worldgen::biome::climate(d.as_vec3(), h as f32, planet.pull()).rain;
+                    let rain = planet.climate(d, h as f32).rain;
                     if left > 0 || rain > 0.4 && which != "stack" {
                         left -= usize::from(left > 0);
                         return None;
@@ -1794,8 +1832,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                         .into_iter()
                         .max_by(|a, b| a.high().total_cmp(&b.high()))?;
                     let h = planet.height(d, 30.0).value;
-                    let rain =
-                        tc_worldgen::biome::climate(d.as_vec3(), h as f32, planet.pull()).rain;
+                    let rain = planet.climate(d, h as f32).rain;
                     if terracognita::rock_lab::name(own.kind()) != kind
                         || own.high() < 3.2
                         || (rain > 0.33) != wet
@@ -2010,8 +2047,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                         if h.value < 5.0 || slope > 0.2 {
                             return false;
                         }
-                        let c =
-                            tc_worldgen::biome::climate(d.as_vec3(), h.value as f32, planet.pull());
+                        let c = planet.climate(d, h.value as f32);
                         let all = tc_worldgen::ground::amounts(c, h.value as f32, 0.0);
                         // Where it leads.
                         all[row] > 0.85 * most

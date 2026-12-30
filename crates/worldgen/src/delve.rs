@@ -895,8 +895,7 @@ impl crate::caves::Cave {
     /// How warm the rock is at a place, in degrees, the year round.
     pub fn warmth(&self, planet: &Planet, p: DVec3, flow: f64) -> f64 {
         let up = self.origin.normalize();
-        let mean =
-            f64::from(crate::biome::climate(up.as_vec3(), self.base as f32, planet.pull()).warmth);
+        let mean = f64::from(planet.climate(up, self.base as f32).warmth);
         let deep = (-p.z).max(0.0);
         let rock = planet.warmth_below(up, mean, deep);
         let water = mean + planet.pull().get() * deep / 4186.0;

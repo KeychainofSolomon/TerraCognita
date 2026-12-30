@@ -26,6 +26,7 @@
 //!
 //! Research: `docs/research/how-plates-move.md`.
 
+pub(crate) mod grain;
 pub mod grid;
 
 use crate::noise;
@@ -71,6 +72,19 @@ struct Rock {
     arc: f32,
     /// When they last did.
     lit: f32,
+    /// Which way it was last pushed together, and once before (`grain.rs`).
+    pushed: grain::Kept,
+    before: grain::Kept,
+}
+
+impl Rock {
+    /// The same rock in the frame of another plate; `over` is the way from
+    /// that one's frame to its own.
+    fn turned(&mut self, over: DMat3) {
+        for push in [&mut self.pushed, &mut self.before] {
+            *push = grain::keep(over.transpose() * grain::of(*push));
+        }
+    }
 }
 
 struct Plate {
@@ -143,6 +157,12 @@ pub struct Today {
     /// since they went out.
     pub arc: Vec<f32>,
     pub out: Vec<f32>,
+    /// Kilometres across the folds of the last push, and the metres it piled
+    /// up; and the same of a push once before, another way (`grain.rs`).
+    pub across: Vec<f32>,
+    pub folded: Vec<f32>,
+    pub once: Vec<f32>,
+    pub crossed: Vec<f32>,
     /// From the world's frame to where the rock lay before it all moved.
     pub homes: Vec<DMat3>,
     pub home: Vec<u16>,
@@ -241,6 +261,9 @@ pub struct Start<'a> {
     pub count: usize,
     pub spots: &'a [DVec3],
     pub piece: &'a dyn Fn(DVec3) -> usize,
+    /// Which way the land was pushed before the one continent broke, as long
+    /// as the metres that were piled up.
+    pub seam: &'a dyn Fn(DVec3) -> DVec3,
     /// Whether to keep pictures of the way.
     pub watch: bool,
 }
@@ -360,6 +383,11 @@ impl<'a> Drift<'a> {
                 born: (-BEGAN - if land[c] { 1500.0 } else { age }) as f32,
                 built: -2000.0,
                 lit: -2000.0,
+                pushed: if land[c] {
+                    grain::keep((start.seam)(grid.at[c]))
+                } else {
+                    Default::default()
+                },
                 ..Rock::default()
             };
         }
@@ -442,12 +470,15 @@ impl<'a> Drift<'a> {
     }
 
     /// Piles rock on a plate at a place.
-    fn pile(&mut self, plate: usize, to: DVec3, much: f64, most: f64, arc: bool) {
+    fn pile(&mut self, plate: usize, to: DVec3, way: DVec3, [much, most]: [f64; 2], arc: bool) {
         let p = &mut self.plates[plate];
         let rock = &mut p.rock[cell_of(p.frame.transpose() * to)];
         if rock.kind == 0 {
             return;
         }
+        let rested = self.now as f32 - rock.built;
+        let push = p.frame.transpose() * way * much;
+        grain::write(&mut rock.pushed, &mut rock.before, push, rested);
         rock.up += (much * (1.0 - f64::from(rock.up) / most).max(0.0)) as f32;
         rock.built = self.now as f32;
         if arc {
@@ -570,8 +601,8 @@ impl<'a> Drift<'a> {
                         self.pile(
                             best,
                             crate::cube::unit(p + way * (km / KM)),
-                            much,
-                            6800.0,
+                            way,
+                            [much, 6800.0],
                             false,
                         );
                     }
@@ -587,8 +618,8 @@ impl<'a> Drift<'a> {
                 self.pile(
                     best,
                     crate::cube::unit(p + way * (km / KM)),
-                    much,
-                    most,
+                    way,
+                    [much, most],
                     true,
                 );
                 // Islands that ride on the floor do not go down: they are
@@ -872,6 +903,7 @@ impl<'a> Drift<'a> {
                 let l = self.at[*c] as usize;
                 let mut rock = self.plates[*i].rock[l];
                 self.plates[*i].rock[l].kind = 0;
+                rock.turned(over);
                 let old = rock.origin;
                 rock.origin = *frames.entry(old).or_insert_with(|| {
                     let own = self.plates[*i].origins[old as usize] * over;
@@ -1105,6 +1137,7 @@ impl<'a> Drift<'a> {
                 let l = cell_of(back * self.grid.at[c]);
                 let mut rock = self.here(c);
                 rock.origin = (rock.origin as usize + first) as u8;
+                rock.turned(over);
                 self.plates[big].rock[l] = rock;
                 self.own[c] = big as u8;
                 self.at[c] = l as u32;
@@ -1561,6 +1594,33 @@ impl<'a> Drift<'a> {
         }
     }
 
+    /// Rock piled up too high grows warm at its root and soft: it flows out
+    /// sideways below, under the country behind, and lifts that. So behind
+    /// the greatest ranges lies high and level land, as Tibet does behind the
+    /// Himalaya, and no pile stands much higher than such land bears.
+    fn flown_out(&self, mut up: Vec<f32>) -> Vec<f32> {
+        const BEARS: f32 = 4000.0;
+        for _ in 0..40 {
+            let old = up.clone();
+            for c in 0..COUNT {
+                if !self.is_land(c) {
+                    continue;
+                }
+                for o in self.grid.beside[c] {
+                    let o = o as usize;
+                    // (Only what is young is warm.)
+                    let warm = self.now as f32 - self.here(c).built < 60.0;
+                    if self.is_land(o) && self.own[o] == self.own[c] && warm {
+                        let gives = 0.14 * (old[c] - old[o].max(BEARS)).max(0.0);
+                        up[c] -= gives;
+                        up[o] += gives;
+                    }
+                }
+            }
+        }
+        up
+    }
+
     fn finish(self, pictures: Vec<Picture>) -> Today {
         let grid = self.grid;
         // The plates that are left get new numbers, the largest first.
@@ -1625,9 +1685,17 @@ impl<'a> Drift<'a> {
         };
         let now = self.now as f32;
         let up = smooth(&|r| r.up, 1);
+        let up = self.flown_out(up);
         let rest = smooth(&|r| (now - r.built).min(400.0), 1);
         let arc = smooth(&|r| r.arc.min(12_000.0), 1);
         let out = smooth(&|r| (now - r.lit).min(400.0), 1);
+        let pushes = |of: &dyn Fn(Rock) -> grain::Kept| {
+            let all: Vec<DVec3> = (0..COUNT)
+                .map(|c| self.plates[self.own[c] as usize].frame * grain::of(of(self.here(c))))
+                .collect();
+            grain::across(&all)
+        };
+        let ((across, folded), (once, crossed)) = (pushes(&|r| r.pushed), pushes(&|r| r.before));
         let mut homes = Vec::new();
         let mut known: BTreeMap<(u8, u8), u16> = BTreeMap::new();
         let home = (0..COUNT)
@@ -1664,6 +1732,10 @@ impl<'a> Drift<'a> {
             rest,
             arc,
             out,
+            across,
+            folded,
+            once,
+            crossed,
             homes,
             home,
             torn,
@@ -1688,7 +1760,7 @@ const KEPT: (usize, usize, usize) = (400, 40, 2000);
 impl Today {
     /// The numbers it is kept as, always as many.
     pub const NUMBERS: usize =
-        1 + MOST * 6 + COUNT * 17 + 1 + KEPT.0 * 9 + 1 + KEPT.1 * 3 + 1 + KEPT.2 * 5;
+        1 + MOST * 6 + COUNT * 20 + 1 + KEPT.0 * 9 + 1 + KEPT.1 * 3 + 1 + KEPT.2 * 5;
 
     pub fn numbers(&self) -> Vec<f32> {
         let mut out = Vec::with_capacity(Self::NUMBERS);
@@ -1714,7 +1786,10 @@ impl Today {
                 self.arc[c],
                 self.out[c],
                 f32::from(self.home[c].min(KEPT.0 as u16 - 1)),
-                0.0,
+                self.across[c],
+                self.folded[c],
+                self.once[c],
+                self.crossed[c],
             ]);
         }
         let mut some = |n: usize, most: usize, wide: usize, of: &dyn Fn(usize) -> Vec<f64>| {
@@ -1762,6 +1837,7 @@ impl Today {
         let with = || Vec::with_capacity(COUNT);
         let (mut shore, mut age, mut up, mut rested) = (with(), with(), with(), with());
         let (mut arc, mut out) = (with(), with());
+        let (mut across, mut folded, mut once, mut crossed) = (with(), with(), with(), with());
         let mut plate = Vec::with_capacity(COUNT);
         let mut near = Vec::with_capacity(COUNT);
         let mut home = Vec::with_capacity(COUNT);
@@ -1779,7 +1855,9 @@ impl Today {
                 all.push(next());
             }
             home.push(next() as u16);
-            next();
+            for all in [&mut across, &mut folded, &mut once, &mut crossed] {
+                all.push(next());
+            }
         }
         let some = |most: usize, wide: usize, next: &mut dyn FnMut() -> f32| {
             let n = next() as usize;
@@ -1819,6 +1897,10 @@ impl Today {
             rest: rested,
             arc,
             out,
+            across,
+            folded,
+            once,
+            crossed,
             homes,
             home,
             torn,

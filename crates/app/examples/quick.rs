@@ -238,7 +238,7 @@ fn main() {
         planet: planet.clone(),
     };
     let (ground, water, blown) = planet.ground_water_and_sand(at, 2.0);
-    let climate = tc_worldgen::biome::climate(at.as_vec3(), ground.value as f32, planet.pull());
+    let climate = planet.climate(at, ground.value as f32);
     println!(
         "at {:.3},{:.3}: {:.1} m high, slope {:.2}, sand {blown:.2}, warmth {:.0}, rain {:.2}, water under it {} m down, {:?}",
         at.y.asin().to_degrees(),

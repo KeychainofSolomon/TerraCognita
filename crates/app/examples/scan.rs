@@ -13,14 +13,7 @@ fn main() {
     let radius = planet.radius;
     let rivers = planet.rivers().expect("a world with rivers");
     let mild = |d: DVec3| {
-        d.y.abs() < 0.8
-            && tc_worldgen::biome::climate(
-                d.as_vec3(),
-                planet.height(d, 400.0).value as f32,
-                planet.pull(),
-            )
-            .rain
-                > 0.3
+        d.y.abs() < 0.8 && planet.climate(d, planet.height(d, 400.0).value as f32).rain > 0.3
     };
     let number: usize = std::env::args()
         .nth(1)

@@ -119,6 +119,7 @@ struct Ground {
     @location(10) river: vec4f,        // metres of river water over the ground (below 0: how far it stands out of it), and which way it runs in m/s
     @location(12) sees: vec2f,         // how much of the sky the place sees, and 1 if that was worked out for it: it lies in a piece of cliff; up to 1.4, how bare the rock is (`outcrops.rs`). Above 2 it is a cave's wall: 2 at the mouth, 3 where no light comes
     @location(9) beds: f32,            // the place among the layers of rock, in metres along the pile (see `rock_layer`)
+    @location(14) steps: f32,          // how much of the steps in the rock the ground is too coarse to hold (see `band`)
 };
 
 fn unpack_direction(p: vec2f) -> vec3f {
@@ -532,7 +533,7 @@ fn vs_ground(
     @location(10) rock: vec4f,
     @location(11) beds: f32,
     @location(12) river: vec4f,
-    @location(13) mud: f32,
+    @location(13) mud: vec4f,
     @location(14) blown: f32,
 ) -> Ground {
     var out: Ground;
@@ -559,7 +560,8 @@ fn vs_ground(
     // Where a river stands higher than the sea, the mesh already holds its
     // water. (The surface is what is highest of ground, river and sea.)
     out.river = river;
-    out.mud = mud;
+    out.mud = mud.x;
+    out.steps = mud.y;
     out.blown = blown;
     let stands = above + max(river.x, 0.0);
     out.rel += up * (max(stands, out.tide) - max(stands, 0.0));
@@ -1020,6 +1022,31 @@ fn strata(land: vec3f, dab: Dab, bed: f32, kind: vec2f, still: vec3f, plumb: vec
     var face = 1.0;
     if (steep > 0.02) { face = mix(1.0, rock_grain(rock_cracks(layer.which, kind), place, still, plumb, dab, footprint, rain), steep); }
     return mix(land, layer.colour * tone * face * (1.0 - ledge), shows);
+}
+
+// How much of a pixel is the upright face of a hard layer that the ground is
+// too coarse to hold, as all ground is some way off (`rock::worn` lets the step
+// go, and says how much: `steps`). A cliff takes as much of the picture as it
+// would if it stood there: little from above, much from the plain before it,
+// none from behind. `real` is how the ground lies, `wide` metres to a pixel on it.
+fn band(within: f32, hard: f32, steps: f32, real: vec3f, up: vec3f, to_eye: vec3f, wide: f32) -> f32 {
+    let lift = clamp(dot(real, up), 0.05, 1.0);
+    let climbs = sqrt(1.0 - lift * lift) / lift;
+    let h = clamp((hard - 0.45) / 0.35, 0.0, 1.0);
+    // What stands upright of a step: the rest is hidden by what has fallen.
+    let tall = 0.58 * 0.85 * h * sqrt(h) * steps;
+    if (tall <= 0.002 || climbs < 0.004) { return 0.0; }
+    // From how high it is looked at, and how much from in front.
+    let above = clamp(dot(up, to_eye), 0.0, 1.0);
+    let before = dot(real - up * lift, to_eye) / sqrt(1.0 - lift * lift);
+    let ground = before + above / climbs;
+    if (ground <= 0.0) { return 0.0; }
+    let share = clamp(tall * max(before + above / 2.75, 0.0) / ground, 0.0, 0.9);
+    // Its rim lies high in its layer. No line is finer than a pixel: there it
+    // is as faint as it is thin.
+    let pixel = max(wide * climbs * lift / ROCK_FORMATION, 0.004);
+    let off = abs(within - 0.85 + 0.5 * share) - 0.5 * share;
+    return clamp(0.5 - off / pixel, 0.0, 1.0) * min(share / pixel, 1.0) * (1.0 - smoothstep(0.5, 1.5, pixel)) + share * smoothstep(0.5, 1.5, pixel);
 }
 
 // The share of the ground hidden by painted wood, as `land_color` found it.
@@ -2551,7 +2578,22 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
         land = volcanic_ground(land, in.climate_more.zw, in.rock.x, in.still, smoothstep(0.03, 0.15, slope), in.climate.y);
         // A wall is looked at from the front, not from above.
         let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
-        land = strata(land, dab, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), slope, on_face, in.climate.y, clamp((in.sees.y - 1.0) * 2.5, 0.0, 1.0));
+        // Rims of rock, out to where the hills are that they run round.
+        var rim = 0.0;
+        if (in.steps > 0.004) {
+            // (No rim is ruled: it steps back into every gully.)
+            let at = in.beds + (ground_blotches(in.still, 0.03125) - 0.5) * 16.0 + (ground_blotches(in.still, 0.0078125) - 0.5) * 26.0;
+            let layer = rock_layer(at, in.rock.zw);
+            let layered = (1.0 - smoothstep(0.35, 0.65, in.rock.z)) * (1.0 - smoothstep(0.35, 0.65, in.rock.w));
+            rim = band(layer.within, layer.hard, in.steps * layered, real, up, to_eye, on_face);
+        }
+        land = strata(land, dab, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), slope, on_face, in.climate.y, max(rim, clamp((in.sees.y - 1.0) * 2.5, 0.0, 1.0)));
+        if (rim > 0.0) {
+            // It is lit as the wall that it is, not as the slope it stands on.
+            let wall = normalize(normalize(real - up * dot(real, up)) * 0.94 + up * 0.34);
+            let on_wall = light.sun * max(dot(wall, sun), 0.0) + light.moon * max(dot(wall, g.moon.xyz), 0.0) + light.base * 0.75;
+            land *= mix(vec3f(1.0), clamp(on_wall / max(lamps, vec3f(1.0e-5)), vec3f(0.25), vec3f(2.0)), rim);
+        }
         // What the wind has laid down, and what it has left behind.
         let lies = in.blown + (ground_blotches(in.still, 0.25) - 0.5) * 0.35 * (1.0 - smoothstep(2.0, 10.0, footprint));
         let drift = smoothstep(0.12, 0.50, lies);
@@ -2666,9 +2708,10 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
 // The same for the ground and for all that stands on it.
 fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32) -> vec3f {
     var color = seen;
-    // Mist lies in the lowest air and thickens towards the horizon.
-    let h0 = max(g.misc.x, 0.0) / MIST_HEIGHT;
-    let h1 = max(height, 0.0) / MIST_HEIGHT;
+    // Mist lies on the land, wherever that is, and thickens towards the
+    // horizon. How much, the air of the place says (`weather::mist`).
+    let h0 = max(g.misc.x - g.look[7].w, 0.0) / MIST_HEIGHT;
+    let h1 = max(height - g.look[7].w, 0.0) / MIST_HEIGHT;
     let rise = h1 - h0;
     var density = exp(-h0);
     if (abs(rise) > 0.001) { density = (exp(-h0) - exp(-h1)) / rise; }

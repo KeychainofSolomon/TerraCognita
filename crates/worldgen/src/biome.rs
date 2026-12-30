@@ -102,6 +102,10 @@ pub struct Climate {
     pub crystal: f32,
 }
 
+/// Metres between points at which the country round a place is asked for: no
+/// dale or hill of its own is in it.
+pub const COUNTRY: f64 = 1200.0;
+
 impl Climate {
     /// This, moved a share of the way to another.
     pub(crate) fn towards(self, to: Self, share: f32) -> Self {
@@ -119,6 +123,19 @@ impl Climate {
     /// How well plants grow, from 0 to 1: by rain and warmth; none in frost.
     pub fn growth(&self) -> f64 {
         f64::from(self.rain) * (f64::from(self.warmth) / 15.0).clamp(0.0, 1.0)
+    }
+
+    /// The same place where the country round it stands so many metres higher,
+    /// below nought lower, seen in ground whose points stand `metres` apart.
+    /// On still nights cold air runs down and lies in hollows, and so does
+    /// water. (What that means for each plant's roots is told in `soil.rs`.)
+    pub fn lying(mut self, below: f32, metres: f32) -> Self {
+        // (Coarse ground does not know its hollows: there they come in slowly.)
+        let known = (1.0 - (metres - 35.0) / 65.0).clamp(0.0, 1.0);
+        let hollow = (below / 28.0).clamp(-1.0, 1.0) * known;
+        self.warmth -= 1.6 * hollow.max(0.0);
+        self.pocket = (self.pocket + 0.16 * hollow).clamp(0.0, 1.0);
+        self
     }
 
     /// The same place with a river or lake by it: `over` is how many metres
@@ -142,7 +159,7 @@ impl Climate {
 
 /// The numbers that a point of a mesh carries (`Planet::makeup`), with
 /// water beside it.
-pub(crate) fn makeup_beside_water(mut made: [f32; 13], over: f32) -> [f32; 13] {
+pub(crate) fn makeup_beside_water(mut made: [f32; 14], over: f32) -> [f32; 14] {
     let wet = Climate {
         warmth: made[0],
         rain: made[1],

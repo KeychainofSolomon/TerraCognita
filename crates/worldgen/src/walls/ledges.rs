@@ -242,9 +242,7 @@ impl Planet {
         let to = crate::cube::unit(wall.middle());
         let foot = wall.lowest(self.radius) + (8.0 - LOWEST) * wall.cell;
         let beds = self.beds(to, 2.0);
-        let rain = f64::from(
-            crate::biome::climate(to.as_vec3(), (foot + 0.5 * wall.high) as f32, self.pull()).rain,
-        );
+        let rain = f64::from(self.climate(to, (foot + 0.5 * wall.high) as f32).rain);
         let (ledge, _) = self.ledges(wall);
         (0..7u64)
             .filter_map(|k| {
@@ -311,9 +309,7 @@ impl Planet {
         let to = crate::cube::unit(wall.middle());
         let foot = wall.lowest(self.radius) + (8.0 - LOWEST) * wall.cell;
         let beds = self.beds(to, 2.0);
-        let rain = f64::from(
-            crate::biome::climate(to.as_vec3(), (foot + 0.5 * wall.high) as f32, self.pull()).rain,
-        );
+        let rain = f64::from(self.climate(to, (foot + 0.5 * wall.high) as f32).rain);
         let meets = (-wind.dot(wall.ways[1]) / 8.0).clamp(-0.6, 1.0);
         let salt = (1.0 - rain / 0.45)
             .clamp(0.0, 1.0)

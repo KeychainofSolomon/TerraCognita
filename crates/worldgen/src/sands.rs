@@ -260,8 +260,7 @@ impl Sands {
                         if height < 0.0 {
                             continue;
                         }
-                        let climate =
-                            crate::biome::climate(at.as_vec3(), height as f32, planet.pull());
+                        let climate = planet.climate(at, height as f32);
                         let rain = f64::from(climate.rain);
                         let mean = f64::from(climate.warmth);
                         out.dry =
@@ -1102,7 +1101,7 @@ mod tests {
                 continue;
             }
             land += 1;
-            let rain = crate::biome::climate(at.as_vec3(), height as f32, planet.pull()).rain;
+            let rain = planet.climate(at, height as f32).rain;
             dry += usize::from(rain < 0.18);
             sandy += usize::from(cell.sand > 2.0 && rain < 0.18);
             worn += usize::from(cell.worn > 0.6);

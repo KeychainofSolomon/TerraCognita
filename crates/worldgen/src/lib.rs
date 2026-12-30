@@ -36,6 +36,7 @@ pub mod field;
 pub mod flora;
 pub mod flowing;
 pub mod flows;
+pub mod folds;
 pub mod fresh;
 pub mod frost;
 pub mod fruit;

@@ -579,8 +579,8 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     // mountain under it: mist low down, and the blue of distance.
     let away = max(dot(vent + up * (0.5 * high), dir), 0.0);
     if (away > 2000.0) {
-        let h0 = max(g.misc.x, 0.0) / MIST_HEIGHT;
-        let h1 = max(length(dir * away - g.center.xyz) - g.center.w, 0.0) / MIST_HEIGHT;
+        let h0 = max(g.misc.x - g.look[7].w, 0.0) / MIST_HEIGHT;
+        let h1 = max(length(dir * away - g.center.xyz) - g.center.w - g.look[7].w, 0.0) / MIST_HEIGHT;
         var density = exp(-h0);
         if (abs(h1 - h0) > 0.001) { density = (exp(-h0) - exp(-h1)) / (h1 - h0); }
         let mist = 1.0 - exp(-away * max(density, 0.0) / 26000.0 * g.look[0].w);

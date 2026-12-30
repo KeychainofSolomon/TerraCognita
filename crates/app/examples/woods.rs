@@ -93,11 +93,9 @@ fn main() -> Result<(), String> {
             of.len()
         );
         // What the ground there is covered with.
-        let c = tc_worldgen::biome::climate(
-            up.as_vec3(),
-            world.planet.height(*up, 30.0).value as f32,
-            world.planet.pull(),
-        );
+        let c = world
+            .planet
+            .climate(up, world.planet.height(*up, 30.0).value as f32);
         let all = tc_worldgen::ground::amounts(c, 100.0, 0.02);
         for (layer, much) in tc_worldgen::ground::LAYERS.iter().zip(all) {
             if much > 0.01 {
