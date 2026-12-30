@@ -108,5 +108,6 @@ Seen on the way, older than this work and not mended:
 ## Not checked
 
 - The build for Windows, a real graphics card, and how any of it looks in motion.
-- The monitor's window was never seen drawn, only its page and its maps.
+- The monitor was tried in the game on a slow machine without a graphics card: maps, slider and
+  numbers work; its button that measures against the Earth was tried on the page only.
 - Gravity other than the Earth's: only that ranges and old volcanoes stand higher or lower by it.

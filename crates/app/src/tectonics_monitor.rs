@@ -190,8 +190,8 @@ impl Monitor {
         self.times(ctx, ui, planet);
         ui.separator();
         let (place, whose) = match picked {
-            Some(p) => (p, "Under the mouse"),
-            None => (at, "Under your feet"),
+            Some(p) => (p, "Today, under the mouse"),
+            None => (at, "Today, under your feet"),
         };
         ui.strong(format!("{whose}: {}", tectonics::place(place)));
         egui::Grid::new("plates here")
@@ -351,8 +351,23 @@ impl Monitor {
                 if self.time.is_some() {
                     let told =
                         (past.events.iter()).filter(|(t, _)| (when - 16.0..=when).contains(t));
-                    let told: Vec<&str> = told.map(|(_, what)| *what).collect();
-                    ui.weak(if told.is_empty() {
+                    // What happened more than once is told once, with how often.
+                    let mut often: Vec<(&str, usize)> = Vec::new();
+                    for (_, what) in told {
+                        match often.iter_mut().find(|(w, _)| w == what) {
+                            Some(same) => same.1 += 1,
+                            None => often.push((what, 1)),
+                        }
+                    }
+                    let told: Vec<String> = (often.iter())
+                        .map(|(what, n)| match n {
+                            1 => (*what).to_string(),
+                            n => format!("{what} ({n} times)"),
+                        })
+                        .collect();
+                    ui.weak(if k == 0 {
+                        "Nearly all land is one, with one ocean round it.".into()
+                    } else if told.is_empty() {
                         "Nothing great in these 16 million years.".into()
                     } else {
                         told.join(". ")

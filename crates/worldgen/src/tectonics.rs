@@ -1083,12 +1083,14 @@ pub fn here(planet: &Planet, up: DVec3) -> Vec<(&'static str, String)> {
         ("There", meets.into()),
     ];
     if place.meeting != Meeting::None {
+        let parts = place.closing < 0.0;
         out.push((
-            "They close in",
-            format!(
-                "{:.1} cm a year (below nought: they part)",
-                place.closing * 100.0
-            ),
+            if parts {
+                "They part by"
+            } else {
+                "They close by"
+            },
+            format!("{:.1} cm a year", place.closing.abs() * 100.0),
         ));
     }
     if place.continent < 0.5 {
