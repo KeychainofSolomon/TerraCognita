@@ -1684,7 +1684,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             // The kinds of country that the plates make, each at a place of its
             // own that stays the same: from the sky, and from the ground.
             "land-sky" | "land" => {
-                let Some(at) = LANDS.get(number as usize) else {
+                let Some(at) = LANDS.get(number) else {
                     continue;
                 };
                 let at = at.normalize();
@@ -1738,7 +1738,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     "Fungal forest",
                     "Equatorial savanna",
                 ];
-                let Some(wanted) = COUNTRIES.get(number as usize) else {
+                let Some(wanted) = COUNTRIES.get(number) else {
                     continue;
                 };
                 let found = (0..120_000u32).find_map(|k| {
