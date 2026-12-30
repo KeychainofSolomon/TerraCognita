@@ -37,6 +37,9 @@ pub struct Planet {
     land: Land,
     /// Every volcano of this world. A moon has none yet.
     volcanoes: Option<Arc<crate::volcano::Volcanoes>>,
+    plates: Option<Arc<Plates>>,
+    /// Those that went out long ago.
+    old_fires: Option<Arc<crate::old_fires::OldFires>>,
     /// The lava that their last eruptions left on the ground.
     flows: Option<Arc<crate::flows::Flows>>,
     /// The time for lava, in years from today, as the bits of a number.
@@ -106,6 +109,9 @@ const OCEAN: f64 = 0.6;
 /// Eight strong ones and twelve lesser (see `plates.rs`).
 const HOT_SPOTS: usize = 20;
 
+/// How much the crust varies for them. More would strew a shelf with land and
+/// a low plain with sea: a shelf lies some 50 m under the water.
+const WANDERS: f64 = 0.055;
 /// Coasts and lowlands, from 250 km down to a few kilometres: everything
 /// finer than what the plates decide.
 const COAST: Layers = Layers {
@@ -167,14 +173,14 @@ impl Planet {
 
     /// Works out the plates and the atlas. This takes a few seconds.
     pub fn new(seed: u64, radius: f64, sea: f64, gravity: f64) -> Self {
-        let plates = Plates::new(plates::Settings {
+        let plates = Arc::new(Plates::new(plates::Settings {
             seed,
             radius,
             count: None,
             gravity,
             ocean: OCEAN,
             hot_spots: HOT_SPOTS,
-        });
+        }));
         let mut planet = Self {
             seed,
             radius,
@@ -184,6 +190,8 @@ impl Planet {
             floods: 1.0,
             gravity,
             volcanoes: Some(Arc::new(crate::volcano::Volcanoes::new(&plates))),
+            plates: Some(plates.clone()),
+            old_fires: Some(Arc::new(crate::old_fires::OldFires::new(&plates))),
             flows: None,
             years: Arc::default(),
             live: Arc::default(),
@@ -249,6 +257,8 @@ impl Planet {
             gravity,
             land,
             volcanoes: None,
+            plates: None,
+            old_fires: None,
             flows: None,
             years: Arc::default(),
             live: Arc::default(),
@@ -382,9 +392,16 @@ impl Planet {
                 under[2] + (silica as f32 - under[2]) * share,
             ];
         }
-        self.volcanoes
+        let young = self
+            .volcanoes
             .as_ref()
-            .map_or([0.0; 3], |v| v.rock(direction))
+            .map_or([0.0; 3], |v| v.rock(direction));
+        // An old one's rock is that of a volcano still, but none of it fresh.
+        let old = (self.old_fires.as_ref()).map_or(0.0, |o| o.relief(direction, 1.0e4).1) as f32;
+        if old * 0.8 > young[0] {
+            return [old * 0.8, 0.0, 0.45];
+        }
+        young
     }
 
     /// Where the ground is a lava flow: how many years ago it came, and
@@ -440,6 +457,16 @@ impl Planet {
     /// The lava that the volcanoes' last eruptions left on the ground.
     pub fn flows(&self) -> Option<&crate::flows::Flows> {
         self.flows.as_deref()
+    }
+
+    /// The plates that made this world; none on a moon.
+    pub fn plates(&self) -> Option<&Plates> {
+        self.plates.as_deref()
+    }
+
+    /// The volcanoes that went out long ago.
+    pub fn old_fires(&self) -> Option<&crate::old_fires::OldFires> {
+        self.old_fires.as_deref()
     }
 
     /// Every volcano of this world, with its eruptions for any date.
@@ -846,7 +873,12 @@ impl Planet {
         // made all such ground three times as dear. Measured on 17,000
         // places: without it the ground faces 0.2 degrees off at a middling
         // one, 1.5 at one in ten, 4 at one in fifty.)
-        (height + over, water)
+        let ground = height + over;
+        let ground = match &self.old_fires {
+            Some(fires) => fires.reefs(direction, ground),
+            None => ground,
+        };
+        (ground, water)
     }
 
     /// What the plates built and wear has shaped, before volcanoes.
@@ -872,9 +904,15 @@ impl Planet {
         let shapes = crate::stopwatch::watch(crate::stopwatch::Part::Shapes);
 
         // Coasts wander at every size below what the plates decide.
-        let land = plates.crust + COAST.sum(self.seed, direction, spacing, raw) * 0.10;
+        let land = plates.crust + COAST.sum(self.seed, direction, spacing, raw) * WANDERS;
         let continent = land.smoothstep(-plates::COAST, plates::COAST);
-        let base = Plates::plain(land) + plates.relief;
+        // What is left of old volcanoes is rock like any other: rain and
+        // rivers cut into it below.
+        let (old, of_old) = match &self.old_fires {
+            Some(fires) => fires.relief(direction, spacing * self.radius),
+            None => (Field::constant(0.0), 0.0),
+        };
+        let base = Plates::plain(land) + plates.relief + old;
 
         // Mountains stand where the plates build them, thicker in some
         // stretches than in others, and not on the deep sea floor.
@@ -899,7 +937,13 @@ impl Planet {
         let peak = belt * 2100.0;
 
         let hills = HILLS.sums(self.seed, direction, spacing, broad, raw, raw);
-        let hill = continent * 220.0 + 40.0 + belt * 500.0;
+        // Hills are left standing by what runs down between them: on a shelf
+        // under the sea, which waves and mud have levelled, there are none, and
+        // by the shore they are low.
+        let level = Plates::plain(land);
+        let stands = continent * (level.smoothstep(-20.0, 240.0) * 0.94 + 0.06);
+        let open = continent * -1.0 + 1.0;
+        let hill = stands * 220.0 + open * 40.0 + belt * 500.0 + 6.0;
 
         // Some regions are plains, others are broken country. The old
         // middles of continents are worn flat.
@@ -907,9 +951,11 @@ impl Planet {
         let mut rough = gradient(direction * 14.0 + DVec3::splat(3.3), seed);
         rough.slope *= 14.0;
         let rough = rough.smoothstep(-0.15, 0.40);
+        let rough = rough + (rough * -1.0 + 1.0) * (0.7 * of_old);
         let worn = plates.core * -0.6 + 1.0;
         let rolling = ROLLING.sums(self.seed, direction, spacing, broad, raw, raw);
-        let roll = (rough * 110.0 + belt * 120.0) * worn + 22.0;
+        let roll =
+            (rough * 110.0 + belt * 120.0) * worn * (stands * 0.9 + 0.1) + stands * 16.0 + 6.0;
 
         let mut lie = base + peaks.0 * peak + hills.0 * hill + rolling.0 * roll;
         let mut height = base + peaks.1 * peak + hills.1 * hill + rolling.1 * roll;

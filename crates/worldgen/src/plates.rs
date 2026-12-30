@@ -30,11 +30,13 @@
 //! yet; that is the next part, and it starts from these plates.
 
 use crate::cube::unit as cube_unit;
+use crate::drift::{self, Today, grid::Grid};
 use crate::field::Field;
 use crate::rifts;
 use crate::seed::{Subsystem, derive, mix};
 use glam::DVec3;
 use std::f64::consts::PI;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
@@ -75,10 +77,6 @@ pub struct Plate {
     pub middle: DVec3,
     /// It turns about this axis; the length is the turning in radians per year.
     pub turning: DVec3,
-    /// How much larger or smaller than its neighbours it is.
-    weight: f64,
-    /// Whether it leans towards carrying continent, from -1 to 1.
-    lean: f64,
 }
 
 /// What the plates say about one place.
@@ -160,8 +158,8 @@ pub struct Plates {
     /// The pieces that continents were welded together from.
     terranes: Vec<Terrane>,
     seed: u64,
-    /// Above this, the crust noise counts as continent.
-    shore: f64,
+    /// How the plates came to lie, and how they lie today.
+    pub today: Arc<Today>,
 }
 
 /// One of the pieces that a continent was welded together from, long
@@ -180,28 +178,29 @@ const TERRANES: u64 = 84;
 /// Metres that the youngest pieces stand over the oldest, well inland.
 const STEP: f64 = 900.0;
 /// Metres that the oldest ground stands over the coastal plain.
-const OLD_GROUND: f64 = 170.0;
+const OLD_GROUND: f64 = 130.0;
 /// Of the seams, how many in one are rifts that gave up, not ranges.
 const GAVE_UP: f64 = 0.18;
 /// Kilometres from a place where a third plate or piece comes as near as the
 /// second within which what the second does fades out.
 const CORNER: f64 = 90.0;
+/// Metres of high ground for each metre that the history piled up; the rest
+/// are the mountains on it, which the terrain sets there.
+const RAISED: f64 = 0.62;
 /// Metres that the stump of the youngest range still stands.
 const STUMP: f64 = 1300.0;
 /// Metres that the land bulges over a hot spot beneath a continent, and
 /// the metres from its middle at which the bulge has gone.
 const SWELL: (f64, f64) = (900.0, 900_000.0);
 
-/// Radians by which the largest plates reach further than the smallest.
-const GIANT: f64 = 0.55;
-/// Radians from a boundary within which two plates even out their lean.
-const LEAN_REACH: f64 = 0.07;
 /// Half the width of the passage from ocean floor to continent, as crust.
 pub const COAST: f64 = 0.07;
 /// Radians into a plate from its boundary where its crust is judged.
 const JUDGED: f64 = 0.03;
-/// Radians of ground of its own that a plate must have around its middle.
-const MARGIN: f64 = 0.12;
+/// Kilometres that a shelf is wide as a rule, and that the edges of
+/// continents wander about the line that the history drew.
+const SHELF: f64 = 200.0;
+const WANDERS: f64 = 230.0;
 
 /// The nearest of the plates, or of the pieces of old continent.
 struct Near {
@@ -279,36 +278,7 @@ pub(crate) fn bump(x: f64, at: f64, width: f64) -> f64 {
 impl Plates {
     pub fn new(settings: Settings) -> Self {
         let seed = derive(settings.seed, Subsystem::Plates, 0);
-        let count = settings
-            .count
-            .unwrap_or(8 + (mix(seed ^ 0xc0de) % 9) as usize);
-        let mut plates: Vec<Plate> = (0..count as u64)
-            .map(|i| {
-                let h = mix(seed ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-                // Most move a few centimetres a year, up to 9; some barely at all.
-                let pace = unit(mix(h ^ 5));
-                let speed = (0.0003 + 0.0897 * libm::pow(pace, 1.3)) / settings.radius;
-                // A few giants, several small ones.
-                let size = unit(mix(h ^ 6));
-                Plate {
-                    middle: on_sphere(unit(mix(h ^ 1)), unit(mix(h ^ 2))),
-                    turning: on_sphere(unit(mix(h ^ 3)), unit(mix(h ^ 4))) * speed,
-                    weight: GIANT * size * size,
-                    lean: 2.0 * unit(mix(h ^ 7)) - 1.0,
-                }
-            })
-            .collect();
-        // A plate whose own middle belongs to a larger neighbour has no
-        // ground to speak of: it is left out.
-        while let Some(lost) = (0..plates.len()).find(|&i| {
-            plates.iter().enumerate().any(|(j, other)| {
-                j != i
-                    && angle(plates[i].middle, other.middle) - other.weight
-                        < MARGIN - plates[i].weight
-            })
-        }) {
-            plates.remove(lost);
-        }
+        let count = settings.count.unwrap_or(Self::usual_count(seed));
         let hot_spots = (0..settings.hot_spots as u64)
             .map(|i| {
                 let h = mix(seed ^ 0xabcd ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
@@ -323,8 +293,8 @@ impl Plates {
                     },
                 }
             })
-            .collect();
-        let terranes = (0..TERRANES)
+            .collect::<Vec<HotSpot>>();
+        let terranes: Vec<Terrane> = (0..TERRANES)
             .map(|i| {
                 let h = mix(seed ^ 0x7e44 ^ i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
                 Terrane {
@@ -333,37 +303,69 @@ impl Plates {
                 }
             })
             .collect();
-        let mut world = Self {
+        let spots: Vec<DVec3> = hot_spots.iter().map(|s| s.at).collect();
+        let start = drift::Start {
+            seed,
+            ocean: settings.ocean.clamp(0.0, 1.0),
+            count,
+            spots: &spots,
+            piece: &|p| Self::pieces(&terranes, seed, p).first,
+            watch: false,
+        };
+        // Worked out once for a world, and kept. (Always read back from the
+        // same numbers, so that a kept world is the made one to the last bit.)
+        let head = [
+            u64::from(crate::GENERATOR_VERSION),
+            settings.seed,
+            settings.ocean.to_bits(),
+            count as u64,
+            settings.hot_spots as u64,
+        ];
+        let head = [
+            b"TCDRIFT1".to_vec(),
+            head.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        ];
+        let numbers = crate::rivers::kept::numbers("drift", head.concat(), Today::NUMBERS, || {
+            drift::run(&start).numbers()
+        });
+        let today = Arc::new(Today::of_numbers(&numbers));
+        let plates = (today.turning.iter().zip(&today.middle))
+            .map(|(turning, middle)| Plate {
+                middle: *middle,
+                turning: *turning,
+            })
+            .collect();
+        Self {
             settings,
             plates,
             hot_spots,
             terranes,
             seed,
-            shore: 0.0,
-        };
-        // Find the level of the crust noise that leaves the wanted share of ocean.
-        let mut samples: Vec<f64> = (0..20_000u64)
-            .map(|i| {
-                let h = mix(seed ^ 0x51ed ^ i);
-                let p = on_sphere(unit(h), unit(mix(h)));
-                let (plate, other, margin) = world.nearest(p);
-                world.crust(p, world.lean(plate, other, 0.5 * margin))
-            })
-            .collect();
-        samples.sort_by(f64::total_cmp);
-        let cut = (settings.ocean.clamp(0.0, 1.0) * (samples.len() - 1) as f64) as usize;
-        world.shore = samples[cut];
-        world
+            today,
+        }
     }
 
-    /// The two plates nearest to a place, and how much nearer the first is,
-    /// as an angle. Their edges are ragged: the place is nudged by noise first.
-    fn nearest(&self, p: DVec3) -> (usize, usize, f64) {
-        let near = self.near(p);
-        (near.first, near.second, near.margin)
+    /// The history of this world's plates again, with pictures of the way.
+    pub fn history(&self) -> Today {
+        let spots: Vec<DVec3> = self.hot_spots.iter().map(|s| s.at).collect();
+        drift::run(&drift::Start {
+            seed: self.seed,
+            ocean: self.settings.ocean.clamp(0.0, 1.0),
+            count: (self.settings.count).unwrap_or(Self::usual_count(self.seed)),
+            spots: &spots,
+            piece: &|p| Self::pieces(&self.terranes, self.seed, p).first,
+            watch: true,
+        })
     }
 
-    fn near(&self, p: DVec3) -> Near {
+    /// How many plates a world has at least, if nobody says.
+    fn usual_count(seed: u64) -> usize {
+        8 + (mix(seed ^ 0xc0de) % 7) as usize
+    }
+
+    /// The history was stepped on cells some 57 km wide. Lines between plates
+    /// and the edges of continents wander about what it says, finer than that.
+    fn ragged(&self, p: DVec3) -> DVec3 {
         let warp = |scale: f64, salt: u64| {
             DVec3::new(
                 crate::noise::value(p * scale, self.seed ^ salt),
@@ -371,41 +373,112 @@ impl Plates {
                 crate::noise::value(p * scale + 71.3, self.seed ^ salt),
             )
         };
-        let q = cube_unit(p + warp(2.2, 1) * 0.16 + warp(9.0, 2) * 0.035);
-        let away = |plate: &Plate| angle(plate.middle, q) - plate.weight;
-        Near::of(self.plates.iter().map(away))
+        cube_unit(p + warp(18.0, 1) * 0.016 + warp(55.0, 2) * 0.007)
+    }
+
+    /// Radii to the edges of all plates near a place: above zero within.
+    fn edges(&self, q: DVec3) -> [f64; drift::MOST] {
+        let mut out = [-drift::REACH; drift::MOST];
+        for (cell, share) in Grid::get().around(q) {
+            for (k, d) in self.today.near[cell] {
+                out[k as usize] += share * (f64::from(d) + drift::REACH);
+            }
+        }
+        out
+    }
+
+    /// The two plates nearest to a place, and how much nearer the first is.
+    fn near(&self, q: DVec3) -> Near {
+        let edges = self.edges(q);
+        Near::of(edges[..self.plates.len()].iter().map(|d| -d))
+    }
+
+    /// Where the rock of a place lay when all land was one: as a rule one
+    /// answer, near a line where two pieces were joined more, each with its share.
+    fn homes(&self, p: DVec3, q: DVec3) -> [(DVec3, f64); 4] {
+        let mut out = [(p, 0.0); 4];
+        let mut known = [u16::MAX; 4];
+        for (cell, share) in Grid::get().around(q) {
+            let which = self.today.home[cell];
+            let k = (0..4)
+                .find(|k| known[*k] == which || known[*k] == u16::MAX)
+                .unwrap_or(0);
+            if known[k] != which {
+                known[k] = which;
+                out[k].0 = cube_unit(self.today.homes[which as usize] * p);
+            }
+            out[k].1 += share;
+        }
+        out
     }
 
     /// The two pieces of old continent nearest to a place, and how much
     /// nearer the first is, as an angle. Their seams wander.
-    fn pieces(&self, p: DVec3) -> Near {
+    fn pieces(terranes: &[Terrane], seed: u64, p: DVec3) -> Near {
         let warp = |scale: f64, salt: u64| {
             DVec3::new(
-                crate::noise::value(p * scale, self.seed ^ salt),
-                crate::noise::value(p * scale + 31.7, self.seed ^ salt),
-                crate::noise::value(p * scale + 71.3, self.seed ^ salt),
+                crate::noise::value(p * scale, seed ^ salt),
+                crate::noise::value(p * scale + 31.7, seed ^ salt),
+                crate::noise::value(p * scale + 71.3, seed ^ salt),
             )
         };
         let q = cube_unit(p + warp(3.5, 31) * 0.10 + warp(12.0, 32) * 0.03);
-        Near::of(self.terranes.iter().map(|piece| angle(piece.middle, q)))
+        Near::of(terranes.iter().map(|piece| angle(piece.middle, q)))
     }
 
-    /// The crust noise: high where the crust is continent. It leans with the
-    /// plate, so that some plates are mostly ocean and some mostly land.
-    fn crust(&self, p: DVec3, lean: f64) -> f64 {
-        let broad = crate::noise::value(p * 1.6, self.seed ^ 11);
-        let detail = crate::noise::value(p * 4.5, self.seed ^ 12) * 0.45
-            + crate::noise::value(p * 11.0, self.seed ^ 13) * 0.18;
-        broad + detail + 0.35 * lean
+    /// Where the rock of a place lay when all land was one continent.
+    pub fn home(&self, p: DVec3) -> DVec3 {
+        let all = self.homes(p, p);
+        let most = all
+            .iter()
+            .fold(all[0], |a, b| if b.1 > a.1 { *b } else { a });
+        most.0
     }
 
-    /// How much a plate leans towards continent at a place `away` radians
-    /// from its boundary with another. At the boundary the two agree, so the
-    /// crust does not jump there.
-    fn lean(&self, plate: usize, other: usize, away: f64) -> f64 {
-        let (own, theirs) = (self.plates[plate].lean, self.plates[other].lean);
-        let middle = 0.5 * (own + theirs);
-        middle + (own - middle) * smooth(0.0, LEAN_REACH, away)
+    /// How light the crust is: above zero on continent, more so well inland.
+    ///
+    /// From the open sea inwards: a steep slope up from the deep floor, a
+    /// shelf under shallow water, the shore, and land that rises slowly. The
+    /// shelf is wide where a continent was torn and has sunk in peace, and
+    /// all but gone where ranges rise at its edge. What wanders about the
+    /// plain way to the edge goes with the rock, so that shores that were
+    /// torn apart still match.
+    fn crust(&self, p: DVec3, q: DVec3) -> f64 {
+        let grid = Grid::get();
+        let mut wanders = 0.0;
+        let (mut wide, mut lies) = (0.0, 0.0);
+        let far = grid.read(&self.today.shore, q) * 6371.0;
+        if far > -700.0 {
+            for (home, share) in self.homes(p, q) {
+                if share > 0.0 {
+                    let wave = |scale: f64, salt: u64| {
+                        share * crate::noise::value(home * scale, self.seed ^ salt)
+                    };
+                    let broad = wave(2.3, 11);
+                    wanders += broad * 0.5
+                        + wave(5.5, 12) * 0.55
+                        + wave(11.0, 13) * 0.40
+                        + wave(26.0, 14) * 0.28
+                        + wave(60.0, 17) * 0.14;
+                    wide += wave(3.1, 15);
+                    lies += broad + 0.6 * wave(6.3, 16);
+                }
+            }
+        }
+        let pressed = smooth(150.0, 900.0, grid.read(&self.today.up, q));
+        let shelf = (SHELF * (1.0 + 2.6 * wide)).max(22.0) * (1.0 - 0.85 * pressed);
+        // Kilometres in from the edge.
+        let far = far + WANDERS * wanders;
+        if far < 0.0 {
+            return (far / 900.0 - COAST).max(-1.0);
+        }
+        let shore = 60.0 + shelf;
+        let inland = (far - shore).max(0.0);
+        -COAST
+            + 0.15 * smooth(0.0, 60.0, far)
+            + 0.035 * smooth(40.0, shore, far)
+            + 0.085 * smooth(shore - 12.0, shore + 34.0, far)
+            + (1.0 - libm::exp(-inland / 420.0)) * (0.22 + 0.26 * lies)
     }
 
     /// The level that the crust alone gives, before plates meet: deep ocean
@@ -445,31 +518,106 @@ impl Plates {
         smooth(-COAST, COAST, crust)
     }
 
+    /// The way across the line between two plates, from the first to the second.
+    fn across(&self, q: DVec3, plate: usize, other: usize) -> DVec3 {
+        const STEP: f64 = 0.008;
+        let e = q.cross(DVec3::Y);
+        let e = if e.length_squared() > 0.01 {
+            e
+        } else {
+            q.cross(DVec3::X)
+        };
+        let e = cube_unit(e);
+        let n = q.cross(e);
+        let gap = |by: DVec3| {
+            let edges = self.edges(cube_unit(q + by * STEP));
+            edges[other] - edges[plate]
+        };
+        (e * (gap(e) - gap(-e)) + n * (gap(n) - gap(-n))).normalize_or_zero()
+    }
+
+    /// Whether the floor of the first of two plates is the younger where they meet.
+    fn lighter(&self, q: DVec3, edge: DVec3, plate: usize, other: usize) -> bool {
+        let across = edge.normalize_or_zero();
+        let age =
+            |step: f64| Grid::get().read(&self.today.age, cube_unit(q + edge + across * step));
+        let (own, theirs) = (age(-JUDGED), age(JUDGED));
+        if own == theirs {
+            plate < other
+        } else {
+            own < theirs
+        }
+    }
+
+    /// Kilometres that a young rift has opened at a place; by a lot of its own
+    /// where the history says nothing of how long the two have parted.
+    fn opened(&self, near: &Near, here: f64, fastest: f64) -> f64 {
+        let key = (
+            near.first.min(near.second) as u8,
+            near.first.max(near.second) as u8,
+        );
+        match self.today.torn.get(&key) {
+            Some(years) => (here * years * 1000.0).min(drift::STRETCH),
+            None => rifts::opened(near.lot(self.seed, 51), here, fastest),
+        }
+    }
+
+    /// What old ground is made of, by the place where its rock lay before the
+    /// continents parted: the metres it stands, and how much of an old range
+    /// it is, from 0 to 1.
+    fn old_ground(&self, home: DVec3, r: f64) -> (f64, f64) {
+        let near = Self::pieces(&self.terranes, self.seed, home);
+        let (own, next) = (&self.terranes[near.first], &self.terranes[near.second]);
+        let seam = 0.5 * near.margin * r / 1000.0;
+        let level = |piece: &Terrane| OLD_GROUND + STEP * libm::pow(1.0 - piece.age, 1.8);
+        let share = 0.5 + 0.5 * smooth(0.0, 140.0, seam);
+        let stands = level(own) * share + level(next) * (1.0 - share);
+        // A seam is as young as the younger of the two it joins.
+        let youth = 1.0 - own.age.min(next.age);
+        let stretch = smooth(-0.6, 0.5, crate::noise::value(home * 28.0, self.seed ^ 33));
+        // A narrow range where little land was pressed, a broad one where much.
+        let pressed = near.lot(self.seed, 52);
+        let width = 70.0 + 190.0 * pressed * pressed;
+        let whole = near.clear(r);
+        if near.lot(self.seed, 53) < GAVE_UP {
+            return (stands + whole * rifts::dead(seam, pressed), 0.0);
+        }
+        let stump = whole * libm::pow(youth, 1.5) * bump(seam, 0.0, width) * (0.3 + 0.7 * stretch);
+        (stands + STUMP * stump, stump)
+    }
+
     pub fn at(&self, p: DVec3) -> Place {
         let r = self.settings.radius;
-        let near = self.near(p);
+        let q = self.ragged(p);
+        let near = self.near(q);
         let (plate, other, margin) = (near.first, near.second, near.margin);
         // Half the difference in nearness is the way to the boundary.
         let to_boundary = 0.5 * margin * r;
         let km = to_boundary / 1000.0;
-        let crust = self.crust(p, self.lean(plate, other, 0.5 * margin)) - self.shore;
+        let crust = self.crust(p, q);
         let continent = Self::continent_of(crust);
 
         // How the two plates move against each other, across their boundary.
-        let across = (self.plates[other].middle - self.plates[plate].middle).normalize_or_zero();
-        let across = (across - p * across.dot(p)).normalize_or_zero();
+        let across = if km < 900.0 {
+            self.across(q, plate, other)
+        } else {
+            DVec3::ZERO
+        };
         let relative = self.motion(plate, p) - self.motion(other, p);
         let closing = relative.dot(across);
         let sliding = (relative - across * closing).length();
 
         // What each side is made of, judged at the same two places from
         // either side: a little way into each plate from the boundary.
-        let judged = |plate: usize, other: usize, step: f64| {
-            let there = cube_unit(p + across * (0.5 * margin + step));
-            self.crust(there, self.lean(plate, other, JUDGED)) - self.shore
+        let judged = |step: f64| {
+            let by = across * (0.5 * margin + step);
+            self.crust(cube_unit(p + by), cube_unit(q + by))
         };
-        let (own_crust, other_crust) =
-            (judged(plate, other, -JUDGED), judged(other, plate, JUDGED));
+        let (own_crust, other_crust) = if km < 900.0 {
+            (judged(-JUDGED), judged(JUDGED))
+        } else {
+            (crust, crust)
+        };
         let (land, other_land) = (own_crust > 0.0, other_crust > 0.0);
 
         let meeting = if km >= 900.0 {
@@ -487,9 +635,8 @@ impl Plates {
             } else {
                 Meeting::Diving
             }
-        } else if plate < other {
-            // Two ocean floors: one of them must give. By rule, the plate
-            // with the higher number.
+        } else if self.lighter(q, across * (0.5 * margin), plate, other) {
+            // Two ocean floors: the older, colder one gives.
             Meeting::Overriding
         } else {
             Meeting::Diving
@@ -502,22 +649,11 @@ impl Plates {
         let mut height = plain;
         let mut volcanic: f64 = 0.0;
         let mut belt: f64 = 0.0;
-        // The faster two plates close, the more is built.
-        let vigour = 0.4 + 0.6 * pace / 1.6;
         match meeting {
-            Meeting::Collision => {
-                // A high land, on which the mountains themselves stand.
-                // The harder they push, the wider it is.
-                let width = 250.0 + 450.0 * pace / 1.6;
-                height += 1400.0 * pace * bump(km, 0.0, width);
-                belt = vigour * bump(km, 0.0, width);
-            }
+            // The range that rises here is in the plates' history: below.
+            Meeting::Collision => {}
             Meeting::Overriding => {
-                if land {
-                    // A mountain belt with volcanoes, some way in from the coast.
-                    height += 1100.0 * pace * bump(km, 280.0, 320.0);
-                    belt = vigour * bump(km, 280.0, 320.0);
-                } else {
+                if !land {
                     // A chain of volcanic islands: the arc stands high in
                     // some stretches and stays under water between them.
                     let stretch = smooth(-0.5, 0.4, crate::noise::value(p * 40.0, self.seed ^ 21));
@@ -543,8 +679,7 @@ impl Plates {
                         * near.clear(r)
                         * smooth(0.008, 0.016, -closing).max(smooth(0.5, 0.35, slides));
                     let turning = self.plates[plate].turning - self.plates[other].turning;
-                    let open = whole
-                        * rifts::opened(near.lot(self.seed, 51), -closing, turning.length() * r);
+                    let open = whole * self.opened(&near, -closing, turning.length() * r);
                     let foot = cube_unit(p + across * (0.5 * margin));
                     let side = if plate < other { km } else { -km };
                     let torn = rifts::living(foot, side, open, self.seed);
@@ -563,15 +698,31 @@ impl Plates {
             }
             Meeting::Sliding | Meeting::None => {}
         }
-        if continent <= 0.5 && closing < 0.0 && matches!(meeting, Meeting::Parting | Meeting::None)
-        {
+        if continent < 1.0 {
             // Ocean floor sinks as it ages on its way from the ridge: by the
             // square root of its age, down to the deep plain.
-            let age_my = to_boundary / (0.5 * closing.abs()).max(0.005) / 1.0e6;
-            let ridge = -2600.0 - 350.0 * age_my.min(90.0).sqrt();
-            height = height.min(ridge.max(-5800.0)).max(ridge.min(height));
-            height = height * (1.0 - continent) + (height.max(-200.0)) * continent;
+            let mut age = Grid::get().read(&self.today.age, q);
+            if meeting == Meeting::Parting {
+                // (Nearer the ridge than the cells of the history can tell.)
+                let own = to_boundary / (0.5 * closing.abs()).max(0.002) / 1.0e6;
+                age = age.min(own.max(age * smooth(0.0, 160.0, km)));
+            }
+            let ridge = -2500.0 - 315.0 * age.clamp(0.0, 85.0).sqrt();
+            let extra = height - plain;
+            let floor = ridge + (ridge.max(plain) - ridge) * continent;
+            height = floor + (plain - floor) * continent + extra;
         }
+
+        // The mountains that the plates' history built, new and old. The
+        // young ones are wild; the old are worn to broad high ground.
+        let up = Grid::get().read(&self.today.up, q);
+        let rest = Grid::get().read(&self.today.rest, q);
+        height += RAISED * up * (0.45 + 0.55 * continent);
+        // (The highest is a table between its ranges, as Tibet is.)
+        let wild = smooth(250.0, 2600.0, up)
+            * (1.0 - 0.45 * smooth(3200.0, 5200.0, up))
+            * (0.30 + 0.70 * libm::exp(-rest / 70.0));
+        belt = belt.max(wild * smooth(0.2, 0.7, continent));
 
         // What the continent was made of. Its pieces stand at different
         // levels, the younger the higher, and the land steps from one to
@@ -580,28 +731,14 @@ impl Plates {
         // it fades towards the shore, which keeps its plain.
         let inland = smooth(0.20, 0.50, crust);
         if inland > 0.0 {
-            let near = self.pieces(p);
-            let (own, next) = (&self.terranes[near.first], &self.terranes[near.second]);
-            let seam = 0.5 * near.margin * r / 1000.0;
-            let level = |piece: &Terrane| OLD_GROUND + STEP * libm::pow(1.0 - piece.age, 1.8);
-            let share = 0.5 + 0.5 * smooth(0.0, 140.0, seam);
-            let stands = level(own) * share + level(next) * (1.0 - share);
-            // A seam is as young as the younger of the two it joins.
-            let youth = 1.0 - own.age.min(next.age);
-            let stretch = smooth(-0.6, 0.5, crate::noise::value(p * 28.0, self.seed ^ 33));
-            // A narrow range where little land was pressed, a broad one where much.
-            let pressed = near.lot(self.seed, 52);
-            let width = 70.0 + 190.0 * pressed * pressed;
-            let gave_up = near.lot(self.seed, 53) < GAVE_UP;
-            let whole = near.clear(r);
-            let (stump, trough) = if gave_up {
-                (0.0, whole * rifts::dead(seam, pressed))
-            } else {
-                let left = whole * libm::pow(youth, 1.5) * bump(seam, 0.0, width);
-                (left * (0.3 + 0.7 * stretch), 0.0)
-            };
-            height += inland * (stands + STUMP * stump + trough);
-            belt = belt.max(inland * 0.3 * stump);
+            for (home, share) in self.homes(p, q) {
+                if share <= 0.0 {
+                    continue;
+                }
+                let (stands, stump) = self.old_ground(home, r);
+                height += inland * share * stands;
+                belt = belt.max(inland * share * 0.3 * stump);
+            }
         }
 
         // Hot spots: a volcano above each, and a fading trail where the plate
@@ -612,29 +749,17 @@ impl Plates {
             // Under a continent the heat lifts the land broadly.
             height += SWELL.0 * spot.strength * bump(away, 0.0, SWELL.1) * inland;
             let volcano = self.volcano(spot, plate);
-            if away > volcano.trail + volcano.reach {
+            if away > volcano.reach {
                 continue;
             }
-            let to_spot = spot.at - p * spot.at.dot(p);
-            let along = drift.normalize_or_zero();
-            // How far downstream of the spot this place lies, and how far off the trail.
-            let down = -to_spot.dot(along) * r;
-            let off = (to_spot * r + along * down).length();
-            let trail = if down >= 0.0 {
-                (1.0 - down / volcano.trail).max(0.0) * bump(off, 0.0, 0.8 * volcano.reach)
-            } else {
-                0.0
-            };
+            // (Those it left behind are in `volcano.rs`, each on its own.)
             let top = bump(away, 0.0, volcano.reach);
-            // Islands in a row, not a wall: the spot breaks through now and then.
-            let beads = 0.5 + 0.5 * libm::cos(down / volcano.reach * PI);
-            let shape = top.max(trail * beads * 0.8);
-            height += volcano.rise * shape * (1.0 - 0.6 * continent);
+            height += volcano.rise * top * (1.0 - 0.6 * continent);
             volcanic = volcanic.max(spot.strength * top);
         }
 
         // Old stable middles: continent, far from every boundary.
-        let core = smooth(0.6, 1.0, continent) * smooth(900.0, 1800.0, km);
+        let core = smooth(0.6, 1.0, continent) * smooth(700.0, 1500.0, km) * (1.0 - wild);
 
         Place {
             plate,

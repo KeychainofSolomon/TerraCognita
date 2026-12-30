@@ -242,6 +242,33 @@ pub fn yields(harder: f64) -> f64 {
     libm::exp(-1.6 * harder)
 }
 
+/// What of a dead volcano is being worn: from the softest to the hardest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stands {
+    /// Cinders and lava in loose layers.
+    Cone,
+    /// All of it that stands over the sea, with waves at its foot.
+    Island,
+    /// The melt that froze in its throat and its cracks.
+    Plug,
+    /// Granite and the ring of melt round its chamber, deep down at first.
+    Ring,
+}
+
+/// The share of it that is left so many million years after the fire went
+/// out. Cones lose half their height in some four million years and high
+/// islands in the trades in three; plugs stand for tens of millions, and
+/// rings of granite for more than a hundred (`docs/research/how-plates-move.md`).
+pub fn outlasts(million_years: f64, what: Stands) -> f64 {
+    let lasts = match what {
+        Stands::Cone => 6.0,
+        Stands::Island => 4.2,
+        Stands::Plug => 34.0,
+        Stands::Ring => 95.0,
+    };
+    libm::exp(-million_years.max(0.0) / lasts)
+}
+
 /// How high a hill lies, in metres, that so many cubic metres of roof have
 /// made when they came down. Broken, rock takes two fifths more room; and it
 /// lies no steeper than at rest. `carried`: the share that running water has
