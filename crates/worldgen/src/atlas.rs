@@ -342,9 +342,9 @@ impl Atlas {
         ] = all;
         crate::folds::Grain {
             across,
-            folded,
+            folded: folded.at_least(0.0),
             once,
-            crossed,
+            crossed: crossed.at_least(0.0),
             rest: rest.value.max(0.0),
             traps: traps.at_least(0.0).at_most(1.0),
             runs: runs.at_least(0.0).at_most(1.0),
@@ -399,13 +399,13 @@ impl Atlas {
             (land + 1500.0 * s.belt.value) as f32
         };
         const RAIN: usize = 17;
-        let all: Vec<[f32; 5]> = (0..self.points.len())
+        let all: Vec<[f32; 7]> = (0..self.points.len())
             .map(|k| {
                 let d = direction(Face::ALL[k / SIDE / SIDE], k % SIDE, k / SIDE % SIDE);
                 let own = stands(d);
                 let sky = crate::biome::climate(d.as_vec3(), 0.0, plates.settings_pull());
                 if own < -200.0 {
-                    return [sky.rain, sky.warmth, sky.strange, 0.0, sky.kind];
+                    return [sky.rain, sky.warmth, sky.strange, 0.0, sky.kind, 0.0, 0.0];
                 }
                 let wind = weather.belt_wind(d);
                 let strong = (wind.length() / crate::weather::BELT_WIND).min(1.0);
@@ -420,7 +420,9 @@ impl Atlas {
                     .count();
                 let share = falls * (1.18 - 0.085 * inland as f32 * strong as f32);
                 let rain = sky.rain * share;
-                let why = Causes::of(&self.at(d), &self.grain(d), rain, own);
+                let grain = self.grain(d);
+                let why = Causes::of(&self.at(d), &grain, rain, own);
+                let [folded, crossed] = grain.shows(radius);
                 // Odd soil has a cause in the rock; chance only says where in it.
                 [
                     rain,
@@ -428,13 +430,17 @@ impl Atlas {
                     sky.strange + (0.17 * (why.odd - ODD_AT_LARGE)) as f32,
                     (0.13 * (why.veins - VEINS_AT_LARGE)) as f32,
                     why.which as f32 + 0.30 * (sky.kind - 0.5),
+                    folded as f32,
+                    crossed as f32,
                 ]
             })
             .collect();
         for (point, rain) in self.points.iter_mut().zip(all) {
             point[RAIN..RAIN + 2].copy_from_slice(&rain[..2]);
             // (Between them stands how much the ground shakes.)
-            point[RAIN + 3..].copy_from_slice(&rain[2..]);
+            point[RAIN + 3..].copy_from_slice(&rain[2..5]);
+            // The metres that were piled up have told all that they can.
+            (point[10], point[12]) = (rain[5], rain[6]);
         }
         self
     }

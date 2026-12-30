@@ -35,6 +35,9 @@ and `docs/research/biomes.md`.
   trees, great horsetails), the mammoth steppe (cold steppe grass, silver sage, pasqueflower).
 - **Rims of rock that stay visible to the horizon:** what a coarse mesh loses is painted.
 - **Mist by the climate:** by warmth, rain, sea, hour and height, in place of one haze.
+- **Mended by the way:** pieces of cliff with an inside meet the ground at all their sides (of
+  sixty none is off; before, some three in ten were, by up to tens of metres); what grows on
+  the sea floor by a steep shore no longer floats; no river runs up between two lakes.
 - World version 21.
 
 ## On the branch `boulders`: plates with a history (30 December 2026)

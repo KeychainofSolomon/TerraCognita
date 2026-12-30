@@ -348,11 +348,33 @@ impl Planet {
         let rib = (stone.kind != Kind::Mudstone && (seam || shore) && unit(lot) < 0.9)
             .then(|| (7.0 + 6.0 * unit(lot.rotate_left(17))).min(0.4 * high));
         let cell = (high / 42.0).clamp(0.9, 2.2);
-        let tall = (((high + 6.0) / cell).ceil() as usize + 10).min(HIGH);
+        // It must hold the ground at all its sides, or it would end in the air
+        // there, or under a hill: where that takes more height than a piece may
+        // have, none stands.
+        let (mut low, mut top_of) = (foot - 8.0 * cell, foot + high + 6.0 + 2.0 * cell);
+        let (half, inmost, outmost) = (0.5 * LONG as f64 - 1.0, 1.0 - RIM, OUT as f64 - 1.0 - RIM);
+        for k in 0..=8 {
+            let part = f64::from(k) / 8.0;
+            let (a, b) = (
+                half * (2.0 * part - 1.0),
+                inmost + (outmost - inmost) * part,
+            );
+            for (a, b) in [(a, inmost), (a, outmost), (-half, b), (half, b)] {
+                let to = up
+                    + (out.cross(up) * a + out * b) * (cell / self.radius)
+                    + out * (rim / self.radius);
+                let ground = self.height(crate::cube::unit(to), cell).value;
+                low = low.min(ground - 5.0 * cell);
+                top_of = top_of.max(ground + 3.0 * cell);
+            }
+        }
+        let tall = ((top_of - low) / cell).ceil() as usize;
+        if tall > HIGH {
+            return None;
+        }
         let ways = [out.cross(up), out, up];
         let size = [LONG, OUT, tall];
-        let corner = crate::cube::unit(up + out * (rim / self.radius))
-            * (self.radius + foot - 8.0 * cell)
+        let corner = crate::cube::unit(up + out * (rim / self.radius)) * (self.radius + low)
             - ways[0] * (0.5 * LONG as f64 * cell)
             - out * (RIM * cell);
         Some(Wall {
@@ -450,10 +472,13 @@ impl Planet {
             side.min(end).min((top - height) / cell).min(on) + 0.5
         };
         let ledges = self.shaped(wall, wind);
-        // Metres behind the face of the wall at a height.
+        // Metres behind the face of the wall at a height. (Looked for from
+        // within: a hill that stands across from it has a face of its own.)
         let within = |x: usize, y: f64, height: f64| {
-            let face = (0..ny).rev().find(|k| columns[k * nx + x].0 > height);
-            (face.map_or(-9.0, |k| k as f64 + 1.0) - y) * cell
+            let face = (0..ny)
+                .find(|k| columns[k * nx + x].0 <= height)
+                .unwrap_or(ny);
+            (if face == 0 { -9.0 } else { face as f64 } - y) * cell
         };
         let mut block = Block::new(wall.size, cell, |at| {
             let c = at.map(|m| m / cell);
@@ -546,6 +571,22 @@ impl Planet {
         } else {
             for _ in 0..wall.age {
                 block.wear(&works, 1.5);
+            }
+        }
+        // Whatever holes run to its sides, or has come down there: at the sides it
+        // is the ground, for there the ground goes on.
+        for y in 0..ny {
+            for x in 0..nx {
+                if x.min(nx - 1 - x).min(y).min(ny - 1 - y) > 3 {
+                    continue;
+                }
+                let ground = columns[y * nx + x].0;
+                for z in 0..wall.size[2] {
+                    let height = round([x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5]);
+                    let fills = ((ground - height) / cell + 0.5).clamp(0.0, 1.0);
+                    let i = block.index([x, y, z]);
+                    block.left[i] = fills as f32;
+                }
             }
         }
         let (center, points, triangles) = self.skin(wall, &block);
@@ -1051,7 +1092,7 @@ mod tests {
     fn pieces_join_the_ground_and_can_be_stood_in() {
         let planet = Planet::new(1, 6_371_000.0, 0.0, EARTH);
         // An arch in dry country, a sea cliff with caves, and one more.
-        let places = [(4, 977, 2515), (4, 8059, 5291), (0, 6977, 3392)];
+        let places = [(4, 977, 2515), (4, 7335, 3590), (0, 7521, 7042)];
         let (mut roofs, mut missed) = (0, 0);
         for (face, x, y) in places {
             let id = PatchId {

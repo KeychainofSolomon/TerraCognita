@@ -123,12 +123,10 @@ with ridges, the front of a range is a real step, and ten large islands are enou
   pushed over another, as in the Alps.
 - Fields of many small volcanoes are missing.
 - Between a coarse mesh and a fine one the bays of a steep coast may lie some metres to tens of
-  metres apart in height (one place in a hundred over 37 m), as the finer grid takes over.
+  metres apart in height (one place in a hundred over 14 m), as the finer grid takes over.
 
 Seen on the way, older than this work and not mended:
 
-- Of ten pieces of cliff with an inside, some three do not meet the ground at one side by
-  5 m and more (26 of 88 in the old world, 19 of 72 in this one).
 - Among redwoods and sequoias a tenth of the far crowns have no tree near by.
 - On steep streams 37 of 1368 places have water more than 12 m over both banks.
 

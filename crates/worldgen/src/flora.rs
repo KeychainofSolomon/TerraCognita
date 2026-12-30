@@ -6357,9 +6357,9 @@ mod tests {
         for (name, d) in [
             ("oak wood", DVec3::new(-0.56636, 0.70892, 0.42032)),
             ("mixed wood", DVec3::new(-0.32030, 0.67339, 0.66629)),
-            ("teak forest", DVec3::new(0.96181, 0.14301, -0.23338)),
-            ("open woodland", DVec3::new(0.72648, 0.66698, -0.16542)),
-            ("poinciana country", DVec3::new(0.97938, 0.20195, 0.00573)),
+            ("teak forest", DVec3::new(0.01815, -0.14956, -0.98859)),
+            ("open woodland", DVec3::new(-0.37029, 0.57168, 0.73216)),
+            ("poinciana country", DVec3::new(-0.04705, -0.20276, 0.97810)),
         ] {
             let plants = low_ground(d);
             let counts = tally(&plants);

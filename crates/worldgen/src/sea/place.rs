@@ -153,6 +153,9 @@ pub fn stand(planet: &Planet, id: PatchId, center: DVec3, points: &[SurfacePoint
                     blend(&|p| p.offset[2]),
                 );
                 let there = center + level.as_dvec3();
+                // (The points of the patch lie on the water, and those beside it on
+                // the land: by a steep shore that is some way up.)
+                let over = blend(&|p| p.height.max(0.0));
                 let near = |g: f32| ((g / COARSE as f32).round() as usize).min(across - 1);
                 let Some(region) = &regions[near(gy) * across + near(gx)] else {
                     continue;
@@ -211,7 +214,7 @@ pub fn stand(planet: &Planet, id: PatchId, center: DVec3, points: &[SurfacePoint
                 }
                 let up = there.normalize().as_vec3();
                 out.push(Plant {
-                    offset: (level + up * height).to_array(),
+                    offset: (level + up * (height - over)).to_array(),
                     height: tall,
                     turn: roll() * std::f32::consts::TAU,
                     shape: (k * VARIANTS + (roll() * VARIANTS as f32) as usize % VARIANTS) as u16,

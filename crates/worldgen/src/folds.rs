@@ -16,8 +16,8 @@ use std::f64::consts::TAU;
 /// What the atlas says of how the land of a place was pushed. Each with its slope.
 #[derive(Clone, Copy, Debug)]
 pub struct Grain {
-    /// Kilometres across the folds of the last push, and the metres of rock
-    /// that it piled up.
+    /// Kilometres across the folds of the last push, and from 0 to 1 how much
+    /// they show. (While the atlas is made: the metres of rock piled up.)
     pub across: Field,
     pub folded: Field,
     /// The same of a push once before, another way.
@@ -76,9 +76,22 @@ fn wave(turns: Field) -> Field {
     }
 }
 
-/// How much of the folds is worth working out for a push of so many metres.
-fn strong(folded: Field) -> Field {
-    folded.smoothstep(350.0, 2600.0)
+impl Grain {
+    /// How much the folds of the last push and of the one before show, from
+    /// 0 to 1, from the metres of rock that each piled up. Where pushes from
+    /// two sides met, the way across them is not sure, and there are no folds
+    /// to speak of.
+    pub(crate) fn shows(&self, radius: f64) -> [f64; 2] {
+        let of = |across: Field, metres: Field| {
+            let sure = across.slope.length() * 1000.0 / radius;
+            crate::plates::smooth(350.0, 2600.0, metres.value)
+                * crate::plates::smooth(0.10, 0.42, sure)
+        };
+        [
+            of(self.across, self.folded),
+            0.7 * of(self.once, self.crossed),
+        ]
+    }
 }
 
 impl Planet {
@@ -91,8 +104,8 @@ impl Planet {
     pub(crate) fn folds(&self, grain: &Grain) -> Folds {
         // (What lies under sheets of lava does not show.)
         let bare = grain.traps * -1.0 + 1.0;
-        let one = [grain.across, strong(grain.folded) * bare, grain.runs];
-        let two = [grain.once, strong(grain.crossed) * bare * 0.7, grain.runs];
+        let one = [grain.across, grain.folded.at_most(1.0) * bare, grain.runs];
+        let two = [grain.once, grain.crossed.at_most(1.0) * bare, grain.runs];
         let (last, first) = (self.set_of_folds(0, one), self.set_of_folds(1, two));
         match (last, first) {
             (None, None) => Folds::NONE,
@@ -116,8 +129,7 @@ impl Planet {
     /// across the folds.
     pub(crate) fn push(&self, direction: DVec3) -> Option<(DVec3, f64, Field)> {
         let grain = self.grain(direction)?;
-        let sure = grain.across.slope.length() * 1000.0 / self.radius;
-        let much = strong(grain.folded).value * crate::plates::smooth(0.10, 0.42, sure);
+        let much = grain.folded.value.min(1.0);
         let way = grain
             .across
             .slope
@@ -136,13 +148,6 @@ impl Planet {
         if much.value < 0.01 {
             return None;
         }
-        // Where pushes from two sides met, the way across them is not sure,
-        // and there are no folds to speak of.
-        let sure = across.slope.length() * 1000.0 / self.radius;
-        let sure = crate::plates::smooth(0.10, 0.42, sure);
-        if sure <= 0.0 {
-            return None;
-        }
         // (They swing a little: that is in the atlas already.)
         let turns = across * (1.0 / APART[set]);
         let runs = runs * 0.75 + 0.25;
@@ -150,7 +155,7 @@ impl Planet {
         let beds = one * 0.8 + two * 0.2;
         let up = (one * 0.62 + two * 0.38) * runs * 0.5 + 0.5;
         Some(Folds {
-            much: much * sure,
+            much,
             // (Sharp above: what was soft in the troughs is gone.)
             ridge: up * up * 0.75 + up * 0.25,
             beds: beds * (runs * 0.6 + 0.4),
@@ -258,9 +263,9 @@ mod tests {
             alien += usize::from(cover.is_alien());
             if matches!(cover, biome::Cover::TarLake | biome::Cover::SeepHeath) {
                 oil += 1;
-                // Oil without any land having been pushed near it.
-                let pushed = planet.grain(*d).expect("plates").folded.value;
-                away += usize::from(pushed < 60.0);
+                // It seeps up before a range, not in it.
+                let place = planet.place(*d).expect("plates");
+                away += usize::from(place.belt.value > 0.25);
             }
             *kinds
                 .entry(biome::name(biome::zone(c.warmth), cover, high))
@@ -269,7 +274,7 @@ mod tests {
         let share = |n: usize| 100.0 * n as f64 / all.len() as f64;
         let most = kinds.iter().max_by_key(|k| k.1).expect("land");
         println!(
-            "{} kinds of country, most of it {} ({:.1}%); {:.1}% strange; seeps {oil}, {away} without a cause",
+            "{} kinds of country, most of it {} ({:.1}%); {:.1}% strange; seeps {oil}, {away} in a range",
             kinds.len(),
             most.0,
             share(*most.1),

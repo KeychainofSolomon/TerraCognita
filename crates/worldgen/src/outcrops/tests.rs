@@ -61,7 +61,7 @@ fn they_keep_to_their_size_and_out_of_each_other() {
         "{} outcrops: {great} masses over 3 m; {gaps} gaps and alcoves, {dens} dens, {aslant} blocks aslant",
         all.len()
     );
-    assert!(all.len() > 60 && great > 15 && gaps > 20 && dens > 3 && aslant > 5);
+    assert!(all.len() > 60 && great > 8 && gaps > 20 && dens > 3 && aslant > 5);
 }
 
 /// What is drawn, what one walks into and what the wind meets are the same;

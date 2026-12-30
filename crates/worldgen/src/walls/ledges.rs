@@ -110,7 +110,8 @@ impl Ledges {
                 } else if up < ledge.head {
                     // (Its back is round: the roof comes down to it.)
                     let round = 1.0 - (up / ledge.head).powi(3);
-                    if inside < ledge.deep * round.max(0.2) {
+                    // (Not on through a hill that stands across from it.)
+                    if inside > -8.0 * self.cell && inside < ledge.deep * round.max(0.2) {
                         return Some(Shaped::Air);
                     }
                 } else if (0.0..ledge.deep + 2.0).contains(&inside) {
