@@ -875,7 +875,11 @@ impl Planet {
         // one, 1.5 at one in ten, 4 at one in fifty.)
         let ground = height + over;
         let ground = match &self.old_fires {
-            Some(fires) => fires.reefs(direction, ground),
+            Some(fires) => {
+                let grown = fires.reefs(direction, ground);
+                crate::erosion::also(crate::erosion::Agent::Shore, grown.value - ground.value);
+                grown
+            }
             None => ground,
         };
         (ground, water)

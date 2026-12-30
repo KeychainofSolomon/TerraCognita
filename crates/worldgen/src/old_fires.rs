@@ -183,6 +183,9 @@ impl OldFires {
         let grid = crate::drift::grid::Grid::get();
         let today = &plates.today;
         let mut all = Vec::new();
+        // Where less pulls, more can stand.
+        let bears = crate::gravity::Pull(plates.settings.gravity).tallest()
+            / crate::gravity::Pull(crate::gravity::EARTH).tallest();
 
         // The chains of the hot spots.
         for (i, l) in today.left.iter().enumerate() {
@@ -202,7 +205,7 @@ impl OldFires {
             let rise = if wet {
                 built.rise * much
             } else {
-                (0.42 * built.rise * much).min(2300.0)
+                (0.42 * built.rise * much).min(2300.0 * bears)
             };
             all.push(Old {
                 at: l.at,
@@ -239,7 +242,7 @@ impl OldFires {
                 continue;
             }
             let here = plates.at(p);
-            let rise = 900.0 + 2300.0 * libm::pow(unit(mix(h ^ 4)), 1.5);
+            let rise = (900.0 + 2300.0 * libm::pow(unit(mix(h ^ 4)), 1.5)) * bears;
             all.push(Old {
                 at: p,
                 age,

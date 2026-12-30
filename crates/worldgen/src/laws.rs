@@ -696,8 +696,15 @@ mod tests {
                     "sun.rs",
                     "frost.rs",
                     "gate.rs",
+                    "grid.rs",
                 ],
             ),
+            (
+                "how plates move: what pulls them is told against what holds them back, and \
+                 both go with the pull; how high the ranges stand is `plates.rs`, by it",
+                &["drift.rs", "rifts.rs"],
+            ),
+            ("measures and maps what others made", &["tectonics.rs"]),
             (
                 GOES_BY_THE_GATE,
                 &["oases.rs", "hollows.rs", "fungi.rs", "fruit.rs"],

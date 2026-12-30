@@ -425,16 +425,23 @@ impl Plates {
     fn homes(&self, p: DVec3, q: DVec3) -> [(DVec3, f64); 4] {
         let mut out = [(p, 0.0); 4];
         let mut known = [u16::MAX; 4];
-        for (cell, share) in Grid::get().around(q) {
-            let which = self.today.home[cell];
-            let k = (0..4)
-                .find(|k| known[*k] == which || known[*k] == u16::MAX)
-                .unwrap_or(0);
-            if known[k] != which {
-                known[k] = which;
-                out[k].0 = cube_unit(self.today.homes[which as usize] * p);
+        // (Told from four places round it: the line where two pieces were
+        // joined is a strip, and does not show the corners of the cells.)
+        const ROUND: f64 = 0.0075;
+        let e = cube_unit(q.cross(if q.y.abs() < 0.8 { DVec3::Y } else { DVec3::X })) * ROUND;
+        let n = q.cross(e);
+        for by in [e + n, e - n, n - e, -e - n] {
+            for (cell, share) in Grid::get().around(q + by) {
+                let which = self.today.home[cell];
+                let k = (0..4)
+                    .find(|k| known[*k] == which || known[*k] == u16::MAX)
+                    .unwrap_or(0);
+                if known[k] == u16::MAX {
+                    known[k] = which;
+                    out[k].0 = cube_unit(self.today.homes[which as usize] * p);
+                }
+                out[k].1 += 0.25 * share;
             }
-            out[k].1 += share;
         }
         out
     }
@@ -744,7 +751,9 @@ impl Plates {
         // young ones are wild; the old are worn to broad high ground.
         let up = Grid::get().read(&self.today.up, q);
         let rest = Grid::get().read(&self.today.rest, q);
-        height += RAISED * up * (0.45 + 0.55 * continent);
+        // (As high as rock can stand by the pull of this world.)
+        let bears = tallest(self.settings.gravity) / tallest(crate::gravity::EARTH);
+        height += RAISED * up * bears * (0.45 + 0.55 * continent);
         // (The highest is a table between its ranges, as Tibet is.)
         let wild = smooth(250.0, 2600.0, up)
             * (1.0 - 0.45 * smooth(3200.0, 5200.0, up))

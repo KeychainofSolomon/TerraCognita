@@ -3722,7 +3722,70 @@ impl PlanetWorld {
             .into_iter()
             .flatten(),
         );
+        all.extend(self.old_fires_to_see(&at));
         all
+    }
+
+    /// What has become of old volcanoes: one of each sort worth a visit, in
+    /// daylight, seen from the south.
+    fn old_fires_to_see(&self, at: &dyn Fn(DVec3, f64, f64, f64, f64) -> Camera) -> Vec<Viewpoint> {
+        use tc_worldgen::old_fires::{Old, Stage};
+        let Some(fires) = self.planet.old_fires() else {
+            return Vec::new();
+        };
+        let r = self.planet.radius;
+        // How far off, how high and how steeply down it is looked at.
+        let of = |name, stage: Stage, fits: &dyn Fn(&Old) -> f64, look: [f64; 3]| {
+            let seen = |o: &&Old| {
+                o.stage() == stage && (0.35..0.9).contains(&o.at.dot(self.sun)) && fits(o) > 0.0
+            };
+            let one = (fires.all.iter())
+                .filter(seen)
+                .max_by(|a, b| fits(a).total_cmp(&fits(b)))?;
+            let north = (DVec3::Y - one.at * one.at.y).normalize();
+            let [off, height, pitch] = look;
+            let stand = (one.at - north * (off / r)).normalize();
+            Some(Viewpoint {
+                name,
+                camera: at(stand, height, 0.0, pitch, off * 0.2),
+            })
+        };
+        let dry = |o: &Old| {
+            if o.foot > 40.0 && o.foot < 1500.0 {
+                1.0
+            } else {
+                0.0
+            }
+        };
+        [
+            of(
+                "Tower of an old volcano",
+                Stage::Neck,
+                &|o| dry(o) * (30.0 - (o.age - 11.0).abs()),
+                [1300.0, 60.0, 4.0],
+            ),
+            of(
+                "Volcano cut open",
+                Stage::Cut,
+                &|o| dry(o) * o.rise,
+                [17_000.0, 2200.0, -5.0],
+            ),
+            of(
+                "Ring of hills",
+                Stage::Ring,
+                &|o| dry(o) * (100.0 - (o.age - 42.0).abs()) * o.reach,
+                [14_000.0, 5000.0, -20.0],
+            ),
+            of(
+                "Reef and lagoon",
+                Stage::Atoll,
+                &|o| 60.0 - (o.age - 22.0).abs(),
+                [26_000.0, 9000.0, -19.0],
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// The most mountainous place in daylight, among a few thousand candidates.

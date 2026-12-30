@@ -1049,6 +1049,32 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     )
                 }
             }
+            // What has become of old volcanoes: `-high` from far above.
+            "tower" | "tower-high" | "cut" | "ring" | "reef" | "island" => {
+                use tc_worldgen::old_fires::Stage;
+                let fires = planet.old_fires().expect("a world with plates");
+                let stage = match of {
+                    "cut" => Stage::Cut,
+                    "ring" => Stage::Ring,
+                    "reef" => Stage::Atoll,
+                    "island" => Stage::Island,
+                    _ => Stage::Neck,
+                };
+                let all: Vec<_> = (fires.all.iter())
+                    .filter(|o| o.stage() == stage && (o.wet || mild(o.at) && o.foot > 40.0))
+                    .collect();
+                let Some(old) = all.get(number) else { continue };
+                println!("{} of them; this one {old:?}", all.len());
+                let side = old.at.cross(DVec3::Y).normalize();
+                let (away, high, up) = match of {
+                    "tower" => (1300.0, 30.0, 150.0),
+                    "tower-high" => (9000.0, 3000.0, 0.0),
+                    "cut" => (1.1 * old.reach, 1500.0, 0.3 * old.rise),
+                    "ring" => (0.75 * old.reach, 3500.0, 0.0),
+                    _ => (30_000.0, 9000.0, 0.0),
+                };
+                (off(old.at, side, away), high, old.at, up)
+            }
             // From the bank close to its foot, and the falls with the most
             // water in the world, from afar and from close by.
             "foot" | "great" | "great-foot" | "great-near" | "great-side" | "great-lip"
