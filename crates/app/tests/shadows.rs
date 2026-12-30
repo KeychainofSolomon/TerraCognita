@@ -48,8 +48,8 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
         glow: 0.0,
         adapt: 0.0,
     };
-    // The greatest mountain known on seed 1, seen from straight above.
-    let peak = DVec3::new(0.6726, 0.6196, 0.4047).normalize();
+    // One of the greatest mountains of seed 1, seen from straight above.
+    let peak = DVec3::new(0.9153, -0.0341, -0.4014).normalize();
     let r = planet.radius;
     let frame = LocalFrame::on_sphere(peak, r);
     let top = planet.height(peak, 200.0).value;

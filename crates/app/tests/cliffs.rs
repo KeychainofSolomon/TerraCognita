@@ -39,10 +39,10 @@ fn one_walks_on_cliffs_and_under_them() {
     let wall = world
         .planet
         .wall_in(PatchId {
-            face: Face::ALL[1],
+            face: Face::ALL[4],
             level: 13,
-            x: 427,
-            y: 6390,
+            x: 786,
+            y: 1919,
         })
         .expect("a cliff stands there");
     let up = wall.middle().normalize();
