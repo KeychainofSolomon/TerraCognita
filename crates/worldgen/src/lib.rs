@@ -18,6 +18,7 @@ pub mod cavewater;
 pub mod chamber;
 pub mod coasts;
 pub mod colony;
+pub mod cones;
 pub mod congruence;
 pub mod countries;
 pub mod crags;

@@ -1697,6 +1697,37 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     _ => (at, 2.2, off(at, way, 9000.0), planet.height(at, 60.0).value),
                 }
             }
+            // Where small volcanoes stand most thickly.
+            "cones-sky" | "cones" => {
+                let all = &planet.cones().all;
+                let near = |c: DVec3| {
+                    all.iter()
+                        .filter(move |o| o.at.distance(c) * radius < 9000.0)
+                };
+                // (The thickest of all; with a number, the thickest among trees.)
+                let wooded = |c: DVec3| {
+                    let air = planet.climate(c, planet.height(c, 400.0).value as f32);
+                    air.rain > 0.55 && air.warmth > 9.0
+                };
+                let Some(most) = (all.iter().step_by(5))
+                    .filter(|c| c.wide > 700.0 && c.age < 1.0)
+                    .filter(|c| number == 0 || wooded(c.at))
+                    .max_by_key(|c| near(c.at).count())
+                else {
+                    continue;
+                };
+                let at = most.at;
+                let way = at.any_orthonormal_vector();
+                match of {
+                    "cones-sky" => (off(at, way, -6500.0), 2400.0, at, 0.0),
+                    _ => (
+                        off(at, way, -1500.0),
+                        2.2,
+                        at,
+                        planet.height(at, 60.0).value + 60.0,
+                    ),
+                }
+            }
             // A place for each of some countries, found by what lies there.
             "country" => {
                 const COUNTRIES: [&str; 6] = [

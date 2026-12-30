@@ -51,6 +51,8 @@ pub enum Subsystem {
     Coasts = 21,
     /// Folds in the rock and in the land. See `folds.rs`.
     Folds = 22,
+    /// Fields of small volcanoes. See `cones.rs`.
+    Cones = 23,
     /// Where beasts are born. (The numbers between are left to other lines.)
     Beasts = 40,
 }

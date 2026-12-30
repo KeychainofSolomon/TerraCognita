@@ -40,6 +40,8 @@ pub struct Planet {
     plates: Option<Arc<Plates>>,
     /// Those that went out long ago.
     old_fires: Option<Arc<crate::old_fires::OldFires>>,
+    /// The fields of small ones that each burst out once.
+    cones: Arc<crate::cones::Cones>,
     /// The lava that their last eruptions left on the ground.
     flows: Option<Arc<crate::flows::Flows>>,
     /// The time for lava, in years from today, as the bits of a number.
@@ -192,6 +194,7 @@ impl Planet {
             volcanoes: Some(Arc::new(crate::volcano::Volcanoes::new(&plates))),
             plates: Some(plates.clone()),
             old_fires: Some(Arc::new(crate::old_fires::OldFires::new(&plates))),
+            cones: Arc::new(crate::cones::Cones::new(&plates)),
             flows: None,
             years: Arc::default(),
             live: Arc::default(),
@@ -259,6 +262,7 @@ impl Planet {
             volcanoes: None,
             plates: None,
             old_fires: None,
+            cones: Arc::default(),
             flows: None,
             years: Arc::default(),
             live: Arc::default(),
@@ -398,6 +402,10 @@ impl Planet {
             .map_or([0.0; 3], |v| v.rock(direction));
         // An old one's rock is that of a volcano still, but none of it fresh.
         let old = (self.old_fires.as_ref()).map_or(0.0, |o| o.relief(direction, 1.0e4).1) as f32;
+        let small = self.cones.rock(direction);
+        if small[0] > young[0].max(old * 0.8) {
+            return small;
+        }
         if old * 0.8 > young[0] {
             return [old * 0.8, 0.0, 0.45];
         }
@@ -467,6 +475,11 @@ impl Planet {
     /// The volcanoes that went out long ago.
     pub fn old_fires(&self) -> Option<&crate::old_fires::OldFires> {
         self.old_fires.as_deref()
+    }
+
+    /// The fields of small volcanoes.
+    pub fn cones(&self) -> &crate::cones::Cones {
+        &self.cones
     }
 
     /// Every volcano of this world, with its eruptions for any date.
@@ -976,6 +989,7 @@ impl Planet {
             Some(fires) => fires.relief(direction, spacing * self.radius),
             None => (Field::constant(0.0), 0.0),
         };
+        let old = old + self.cones.relief(direction, spacing * self.radius);
         let base = Plates::plain(land) + plates.relief + old;
 
         // Mountains stand where the plates build them, thicker in some

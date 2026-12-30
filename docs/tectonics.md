@@ -121,7 +121,11 @@ with ridges, the front of a range is a real step, and ten large islands are enou
 
 - Folds are all of two widths, and stand upright: none leans over, and no sheet of rock has been
   pushed over another, as in the Alps.
-- Fields of many small volcanoes are missing.
+- Fields of small volcanoes (`cones.rs`) are laid by the plates alone. So about a quarter of the
+  cones stand in country of ice, because land that is fed from below is mostly high ranges
+  (13 in 100 of all land is ice, 29 in 100 of land fed from below): there they are mounds under
+  the ice, and the table mountains that fire makes under ice are not built. Rivers are laid
+  before the cones are seen, so a valley may cut through one. None erupts: they are land.
 - Between a coarse mesh and a fine one the bays of a steep coast may lie some metres to tens of
   metres apart in height (one place in a hundred over 14 m), as the finer grid takes over.
 

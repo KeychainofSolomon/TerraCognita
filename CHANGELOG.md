@@ -20,6 +20,13 @@ and `docs/research/biomes.md`.
   land are more worn; tables of rock stand no more where rock is folded.
 - **High plateaus:** what is piled too high flows out below and lifts the land behind.
   **Sheets of lava** where a fire from the deep began, and some older than the continents' parting.
+- **New: `cones.rs`, fields of small volcanoes.** Where melt comes up under land a little at a
+  time (rifts, hot spots, behind coasts under which sea floor dives, here and there on sheets
+  of old lava), dozens to more than a hundred small cones stand together, each burst out once
+  within the last two and a half million years: a straight-sided heap with a crater, some with a
+  side gone, lower and fuller the older. They are part of the land before rain and rivers
+  cut it, and wear by the one law of `erosion.rs`. On world 1: some 12,700 cones in some 230
+  fields. A seed of their own (`Subsystem::Cones`, added at the end).
 - **New: `coasts.rs`.** Shores wander at nine sizes, more in some countries than in others, with
   arms of the sea; and a measure of raggedness against the Earth's.
 - **Plains with relief:** dales in high land, scarps, lone hills on the oldest rock.
@@ -37,7 +44,10 @@ and `docs/research/biomes.md`.
 - **Mist by the climate:** by warmth, rain, sea, hour and height, in place of one haze.
 - **Mended by the way:** pieces of cliff with an inside meet the ground at all their sides (of
   sixty none is off; before, some three in ten were, by up to tens of metres); what grows on
-  the sea floor by a steep shore no longer floats; no river runs up between two lakes.
+  the sea floor by a steep shore no longer floats; no river runs up between two lakes; ledges
+  and holes in a cliff are placed from the cliff's own foot, and found from within, so that a
+  hill across from it does not count as its face; where sand lies by a river the slope that is
+  told is the slope that is there.
 - World version 21.
 
 ## On the branch `boulders`: plates with a history (30 December 2026)

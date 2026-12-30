@@ -35,7 +35,7 @@ ground that is there. Not looked at yet: whether each sits well in it.
 | Rivers, lakes, waterfalls | `drainage`, `rivers`, `falling_water` | Yes, rain shadow included |
 | Ravines, tablelands, lone hills | `erosion` | New; wrong on old ranges |
 | Coasts | `coasts` | New |
-| Volcanoes, lava, lava tubes, old volcanoes | `volcano`, `flows`, `old_fires` | Yes; no lava plateaus |
+| Volcanoes, lava, lava tubes, old volcanoes, fields of small ones | `volcano`, `flows`, `old_fires`, `cones` | Yes |
 | Rifts | `rifts` | Yes |
 | Sand, dunes, oases | `sands`, `oases` | Yes: rivers, ground water, wind |
 | Frost, soil, plants, plants on cliffs | `frost`, `soil`, `flora`, `crags` | Yes, but with rain that no range has stopped |
@@ -69,7 +69,7 @@ Most of it is four facts that the plates know and nobody passes on.
 - [x] Sharper young ranges; long ridges for old ones; no tablelands there
 - [x] High plateaus behind collisions
 - [x] Lava plateaus
-- [ ] Fields of many small volcanoes
+- [x] Fields of many small volcanoes (`cones.rs`)
 - [x] One rain for all, with its shadow
 - [x] Quakes along plate edges: more fallen rock
 - [ ] Openings, alcoves, ledges and porous rock looked at in the new gorges
