@@ -157,3 +157,152 @@ impl Planet {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::biome;
+
+    fn world() -> Planet {
+        Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH)
+    }
+
+    /// Places strewn over the land, with how high they lie.
+    fn land(planet: &Planet, count: u32) -> Vec<(DVec3, f64)> {
+        (0..count)
+            .filter_map(|k| {
+                let y = 1.0 - (2.0 * f64::from(k) + 1.0) / f64::from(count);
+                let (r, a) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                let d = DVec3::new(r * libm::cos(a), y, r * libm::sin(a));
+                let high = planet.unwatered(d, 3000.0).value;
+                (high > 0.0).then_some((d, high))
+            })
+            .collect()
+    }
+
+    /// Where land was pushed, one goes up and down on the way across it and
+    /// keeps to a ridge or a valley on the way along: folds lie side by side.
+    #[test]
+    fn folds_lie_across_the_push() {
+        let planet = world();
+        let (mut over, mut along, mut many) = (0.0, 0.0, 0);
+        for (d, _) in land(&planet, 30_000) {
+            let Some((way, much, _)) = planet.push(d) else {
+                continue;
+            };
+            if much < 0.8 {
+                continue;
+            }
+            many += 1;
+            let beds = |way: DVec3| {
+                let at = |m: f64| {
+                    let to = crate::cube::unit(d + way * (m / planet.radius));
+                    planet.folds(&planet.grain(to).expect("plates")).beds.value
+                };
+                (at(0.0) - at(3000.0)).abs()
+            };
+            over += beds(way);
+            along += beds(d.cross(way));
+        }
+        println!("{many} places: across {over:.0}, along {along:.0}");
+        assert!(many > 200, "much of the land was pushed: {many}");
+        assert!(over > 2.5 * along);
+    }
+
+    /// The side of a range that the wind comes from is wetter than the one
+    /// behind it, for whoever asks for the climate.
+    #[test]
+    fn it_is_drier_behind_a_range() {
+        let planet = world();
+        let weather = crate::weather::Weather::new(crate::weather::Settings {
+            seed: 1,
+            day: 86_400.0,
+            radius: planet.radius,
+        });
+        let (mut before, mut behind, mut many) = (0.0, 0.0, 0);
+        for (d, high) in land(&planet, 60_000) {
+            let wind = weather.belt_wind(d);
+            if high < 1800.0 || wind.length() < 0.5 * crate::weather::BELT_WIND {
+                continue;
+            }
+            // By how much each is wetter or drier than its belt would be.
+            let share = |far: f64| {
+                let to = crate::cube::unit(d + wind.normalize() * (far / planet.radius));
+                let low = (0.0..1200.0).contains(&planet.unwatered(to, 9000.0).value);
+                let belt = biome::climate(to.as_vec3(), 0.0, planet.pull()).rain;
+                (low && belt > 0.1).then(|| f64::from(planet.climate(to, 0.0).rain / belt))
+            };
+            if let (Some(a), Some(b)) = (share(-180_000.0), share(180_000.0)) {
+                before += a;
+                behind += b;
+                many += 1;
+            }
+        }
+        println!("{many} ranges: before {before:.1}, behind {behind:.1}");
+        assert!(many > 15, "{many}");
+        assert!(behind < 0.7 * before);
+    }
+
+    /// What is rare stands where its cause is, there are many kinds of country,
+    /// and none takes the world.
+    #[test]
+    fn country_has_causes_and_is_many() {
+        let planet = world();
+        let mut kinds = std::collections::HashMap::<String, usize>::new();
+        let (mut alien, mut oil, mut away) = (0usize, 0usize, 0usize);
+        let all = land(&planet, 30_000);
+        for (d, high) in &all {
+            let high = *high as f32;
+            let c = planet.climate(*d, high);
+            let cover = biome::cover(c, high, 0.02);
+            alien += usize::from(cover.is_alien());
+            if matches!(cover, biome::Cover::TarLake | biome::Cover::SeepHeath) {
+                oil += 1;
+                // Oil without any land having been pushed near it.
+                let pushed = planet.grain(*d).expect("plates").folded.value;
+                away += usize::from(pushed < 60.0);
+            }
+            *kinds
+                .entry(biome::name(biome::zone(c.warmth), cover, high))
+                .or_default() += 1;
+        }
+        let share = |n: usize| 100.0 * n as f64 / all.len() as f64;
+        let most = kinds.iter().max_by_key(|k| k.1).expect("land");
+        println!(
+            "{} kinds of country, most of it {} ({:.1}%); {:.1}% strange; seeps {oil}, {away} without a cause",
+            kinds.len(),
+            most.0,
+            share(*most.1),
+            share(alien)
+        );
+        assert!(kinds.len() >= 45, "{}", kinds.len());
+        assert!(share(*most.1) < 18.0);
+        assert!((8.0..26.0).contains(&share(alien)));
+        for name in ["Land before trees", "Coal swamp", "Mammoth steppe"] {
+            assert!(kinds.contains_key(name), "{name}");
+        }
+        assert!(oil > 20 && away * 4 < oil, "{oil} {away}");
+    }
+
+    /// Old land has old cliffs.
+    #[test]
+    fn walls_have_worn_as_long_as_their_land_has_stood() {
+        let planet = world();
+        let (mut young, mut old) = (Vec::new(), Vec::new());
+        for (d, _) in land(&planet, 12_000) {
+            let id = crate::cube::PatchId::containing(d, 13);
+            let youth = planet.youth(d);
+            if (0.2..0.6).contains(&youth) {
+                continue;
+            }
+            if let Some(wall) = planet.wall_in(id) {
+                let to = if youth > 0.5 { &mut young } else { &mut old };
+                to.push(wall.age as f64);
+            }
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        println!("{} young, {} old", young.len(), old.len());
+        assert!(young.len() > 10 && old.len() > 10);
+        assert!(mean(&young) + 15.0 < mean(&old));
+    }
+}

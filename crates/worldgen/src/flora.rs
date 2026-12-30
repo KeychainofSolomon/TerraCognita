@@ -6356,7 +6356,7 @@ mod tests {
     fn floors_are_mixtures() {
         for (name, d) in [
             ("oak wood", DVec3::new(-0.56636, 0.70892, 0.42032)),
-            ("mixed wood", DVec3::new(-0.67340, 0.63987, 0.37028)),
+            ("mixed wood", DVec3::new(-0.32030, 0.67339, 0.66629)),
             ("teak forest", DVec3::new(0.96181, 0.14301, -0.23338)),
             ("open woodland", DVec3::new(0.72648, 0.66698, -0.16542)),
             ("poinciana country", DVec3::new(0.97938, 0.20195, 0.00573)),
@@ -6485,7 +6485,7 @@ mod tests {
 
     #[test]
     fn plants_keep_their_distance_and_patches_agree() {
-        let (planet, d) = forest(DVec3::new(-0.67340, 0.63987, 0.37028));
+        let (planet, d) = forest(DVec3::new(-0.32030, 0.67339, 0.66629));
         let level = cell_level(planet.radius) - 5;
         let id = PatchId::containing(d, level);
         let began = std::time::Instant::now();
@@ -6574,7 +6574,7 @@ mod tests {
 
     #[test]
     fn mangroves_stand_in_the_tide_and_nothing_on_the_sea_floor() {
-        let (planet, d) = forest(DVec3::new(-0.41275, 0.14172, -0.89975));
+        let (planet, d) = forest(DVec3::new(0.16315, -0.20544, 0.96497));
         let level = cell_level(planet.radius) - 6;
         let near = PatchId::containing(d, level);
         let mut patches = vec![near];

@@ -950,7 +950,13 @@ impl Planet {
         let broad = BROAD / self.radius;
         let (plates, grain) = {
             let _t = crate::stopwatch::watch(crate::stopwatch::Part::Plates);
-            crate::coasts::wandered(self.seed, atlas, direction, spacing, self.radius)
+            crate::coasts::wandered(
+                self.seed,
+                atlas,
+                direction,
+                spacing,
+                self.rivers.get().is_some(),
+            )
         };
         let shapes = crate::stopwatch::watch(crate::stopwatch::Part::Shapes);
 
@@ -1001,7 +1007,9 @@ impl Planet {
         // ridges side by side, where hard rock has been left standing.
         let folds = self.folds(&grain);
         let youth = libm::exp(-grain.rest / 60.0);
-        let stood = folds.much * base.smoothstep(20.0, 380.0) * (360.0 + 160.0 * youth)
+        let stood = folds.much
+            * base.smoothstep(20.0, 380.0)
+            * ((360.0 + 160.0 * youth) / self.pull().against_earth().clamp(0.4, 2.5))
             + belt * folds.much * 1000.0;
         let ridges = (folds.ridge + -0.38) * stood;
 
@@ -1121,8 +1129,15 @@ impl Planet {
                 // Here a cliff stands free, there it is buried or worn
                 // down; and level country hardly has any.
                 let share = self.stands_free(direction, climbs);
-                let worn = crate::rock::worn(met, climbs, metres, share, self.pull());
-                let steps = (worn + bed * -1.0) * layered;
+                let worn = crate::rock::worn(met, climbs, metres, share.value, self.pull());
+                let mut steps = worn + bed * -1.0;
+                // (How the share of cliffs that stand free changes from place to
+                // place changes the height of the step.)
+                if share.value > 0.0 {
+                    let of_share = (worn.value - met.value) / share.value;
+                    steps.slope += share.slope * of_share;
+                }
+                let steps = steps * layered;
                 of_rock += steps.value;
                 height = height + steps;
             }
@@ -1241,12 +1256,11 @@ impl Planet {
 
     /// How much of its step a hard layer makes at a place: here a cliff stands
     /// free, there it is buried or worn down; and level country hardly has any.
-    fn stands_free(&self, direction: DVec3, climbs: f64) -> f64 {
+    fn stands_free(&self, direction: DVec3, climbs: f64) -> Field {
         let seed = derive(self.seed, Subsystem::Rock, 30);
-        let free = gradient(direction * 2200.0, seed)
-            .smoothstep(-0.35, 0.10)
-            .value;
-        (0.25 + 0.75 * free) * (0.35 + 0.65 * (climbs / 0.05).min(1.0))
+        let mut free = gradient(direction * 2200.0, seed);
+        free.slope *= 2200.0;
+        (free.smoothstep(-0.35, 0.10) * 0.75 + 0.25) * (0.35 + 0.65 * (climbs / 0.05).min(1.0))
     }
 
     /// How much of the steps in the rock is missing from ground whose points
@@ -1262,7 +1276,7 @@ impl Planet {
         let pushed = self.folds(&grain).much * 0.6 + grain.traps;
         let broken = place.rough * 0.8 + belt * 2.0 + pushed;
         let broken = broken.smoothstep(0.35, 0.80);
-        gone * broken.value * self.stands_free(direction, climbs)
+        gone * broken.value * self.stands_free(direction, climbs).value
     }
 
     /// The same, for one who knows the climate there already, and how many
@@ -1543,8 +1557,8 @@ mod tests {
                 );
             }
         }
-        // (Nor how rain's gullies grow and fade across a country.)
-        assert!(stepped <= 45, "{stepped} of 600");
+        // (Nor how rain's gullies, and gorges and folds, grow and fade across a country.)
+        assert!(stepped <= 54, "{stepped} of 600");
     }
 
     #[test]

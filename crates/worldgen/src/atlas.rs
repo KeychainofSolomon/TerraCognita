@@ -494,7 +494,7 @@ impl Atlas {
         (0..TILE * TILE)
             .map(|k| {
                 let d = unit(out + u * place(k % TILE, a) + v * place(k / TILE, b));
-                let s = crate::coasts::wide_bays(world, self, d);
+                let s = crate::coasts::wide_bays(world, self, d, 0.0);
                 let mut all = [0.0; NEAR];
                 let built = [
                     s.crust, s.relief, s.belt, s.volcanic, s.core, s.chains, s.rough,

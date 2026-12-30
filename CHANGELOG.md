@@ -2,6 +2,41 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `boulders`: one land (30 December 2026)
+
+**Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to
+the horizon?"; haze that follows the climate; "capture everything that i had you build
+in regards to the systems we have, against what you have now"; "let biomes fall into areas
+organically depending on world gen conditions", with gradients between them, small
+biomes in large ones, hybrids and some from prehistoric times. **Every coast, hill and
+wood of every world is another one now.** More in `docs/one-land.md`, `docs/tectonics.md`
+and `docs/research/biomes.md`.
+
+- **New: `drift/grain.rs`, `folds.rs`.** Every push of the plates is written down in the rock
+  that it folded: which way, how hard, and an older push another way beside it. From that
+  one number is worked out for the whole world, whose lines run along the folds. Ridges,
+  beds, bands of rock, cracks and the grain of crags all follow it. Two pushes cross.
+- **Age.** Young ranges are cut by deep gorges, old ones are long low ridges; cliffs of old
+  land are more worn; tables of rock stand no more where rock is folded.
+- **High plateaus:** what is piled too high flows out below and lifts the land behind.
+  **Sheets of lava** where a fire from the deep began, and some older than the continents' parting.
+- **New: `coasts.rs`.** Shores wander at nine sizes, more in some countries than in others, with
+  arms of the sea; and a measure of raggedness against the Earth's.
+- **Plains with relief:** dales in high land, scarps, lone hills on the oldest rock.
+- **One rain** (`Planet::climate`): ranges stop it, far inland there is less. All that asks
+  for the climate of a place asks there; the rivers' own rain shadow is gone.
+- **Quakes along the edges of plates:** more fallen rock on slopes, fewer balancing stones.
+- **Soil with causes** (`atlas.rs`, `Causes`): acid and glass by fire, tar before a range, red
+  weed, fungal wood and glowmire on rock of the deep and worn-out wet soil; quartz and
+  gypsum by hot water and drought. Chance says where in it.
+- **Wood and open land lie in patches** where the rain would allow either; cold air and water
+  gather in hollows.
+- **New countries:** the land before trees (bare columns over moss; rare), coal swamps (scale
+  trees, great horsetails), the mammoth steppe (cold steppe grass, silver sage, pasqueflower).
+- **Rims of rock that stay visible to the horizon:** what a coarse mesh loses is painted.
+- **Mist by the climate:** by warmth, rain, sea, hour and height, in place of one haze.
+- World version 21.
+
 ## On the branch `boulders`: plates with a history (30 December 2026)
 
 **Asked by the owner:** "work on implementing tectonics fully on the engine side", with a

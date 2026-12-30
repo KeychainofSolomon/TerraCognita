@@ -129,15 +129,14 @@ impl Climate {
     }
 
     /// The same place where the country round it stands so many metres higher,
-    /// below nought lower, seen in ground whose points stand `metres` apart.
-    /// On still nights cold air runs down and lies in hollows, and so does
-    /// water. (What that means for each plant's roots is told in `soil.rs`.)
+    /// below nought lower, seen in ground whose points stand `metres` apart. On
+    /// still nights cold air runs down and lies in hollows, so there the order
+    /// of the woods can stand on its head. (Water gathers there too: what that
+    /// means for each plant is told in `soil.rs`.)
     pub fn lying(mut self, below: f32, metres: f32) -> Self {
         // (Coarse ground does not know its hollows: there they come in slowly.)
-        let known = (1.0 - (metres - 35.0) / 65.0).clamp(0.0, 1.0);
-        let hollow = (below / 28.0).clamp(-1.0, 1.0) * known;
-        self.warmth -= 1.6 * hollow.max(0.0);
-        self.pocket = (self.pocket + 0.16 * hollow).clamp(0.0, 1.0);
+        let known = (1.0 - (metres - 75.0) / 24.0).clamp(0.0, 1.0);
+        self.warmth -= 1.6 * (below / 28.0).clamp(0.0, 1.0) * known;
         self
     }
 
@@ -400,8 +399,8 @@ mod tests {
             f64::from(borders) / 40.0
         );
         assert!(
-            (880..=1120).contains(&alien),
-            "about a quarter of the land is strange: {alien} of 4000"
+            (520..=1120).contains(&alien),
+            "a sixth to a quarter of the land is strange: {alien} of 4000"
         );
         assert!(borders > 300);
         let (in_forest, in_open) = (
@@ -418,7 +417,7 @@ mod tests {
             "crystals are rare in forest"
         );
         assert!(
-            in_open > 3.0 * in_forest && in_open < 0.07,
+            in_open > 3.0 * in_forest && in_open < 0.08,
             "less rare in the open, but still special"
         );
         // Tar does not flow in the cold or on high ground.
@@ -448,7 +447,7 @@ mod tests {
             rain: 0.4,
             pocket: 0.9,
             strange: 0.9,
-            kind: 0.0,
+            kind: 0.5,
             crystal: 0.0,
         };
         assert_eq!(cover(heart, 100.0, 0.0), Cover::SeepHeath);

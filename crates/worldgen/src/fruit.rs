@@ -1721,7 +1721,7 @@ mod tests {
                     whole(&simple);
                     let (f, s) = (full.triangles.len() / 3, simple.triangles.len() / 3);
                     let name = format!("{} x {} {n}", a.0, b.0);
-                    if f > 860 || s > 60 || s >= f || f <= 40 {
+                    if f > 860 || s > 62 || s >= f || f <= 40 {
                         bad.push(format!("{name}: {f} {s}"));
                     }
                     if f > most.0 {

@@ -61,16 +61,17 @@ Most of it is four facts that the plates know and nobody passes on.
 
 ## Checklist
 
-- [ ] One question to the plates: which way pushed, how hard, how long ago,
+- [x] One question to the plates: which way pushed, how hard, how long ago,
       how often. Once per world, in the kept map.
-- [ ] Ridges and folds along it; a second push crosses the first
-- [ ] Bands, cracks, gullies and crags along it
-- [ ] Age into ravines, tablelands, cliffs, crags, loose rock, soil
-- [ ] Sharper young ranges; long ridges for old ones; no tablelands there
-- [ ] High plateaus behind collisions
-- [ ] Lava plateaus and fields of volcanoes, with their tubes
-- [ ] One rain for all, with its shadow
-- [ ] Quakes along plate edges: more fallen rock
+- [x] Ridges and folds along it; a second push crosses the first
+- [x] Bands, cracks, gullies and crags along it
+- [x] Age into ravines, tablelands, cliffs, crags, loose rock, soil
+- [x] Sharper young ranges; long ridges for old ones; no tablelands there
+- [x] High plateaus behind collisions
+- [x] Lava plateaus
+- [ ] Fields of many small volcanoes
+- [x] One rain for all, with its shadow
+- [x] Quakes along plate edges: more fallen rock
 - [ ] Openings, alcoves, ledges and porous rock looked at in the new gorges
       and on the new coasts, sky and ground
 - [ ] `congruence.rs` asks each pair above, so that it cannot come apart again

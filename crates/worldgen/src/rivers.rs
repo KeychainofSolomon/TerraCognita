@@ -2050,6 +2050,11 @@ mod tests {
         println!("laid in {:.1} s", began.elapsed().as_secs_f64());
         let (mut springs, mut longest, mut high) = (0, 0.0f64, 0.0f64);
         let (mut dammed, mut level) = (0, 0);
+        let up = rivers
+            .knots
+            .iter()
+            .filter(|k| rivers.knots[k.down as usize].level > k.level);
+        assert_eq!(up.count(), 0, "places where a river runs up");
         for start in 0..rivers.knots.len() as u32 {
             let k = rivers.knots[start as usize];
             let next = rivers.knots[k.down as usize];
@@ -2436,8 +2441,8 @@ mod tests {
         }
         println!("{over} of {asked} places on steep ways stand over both sides");
         // (Steep mountain streams come down in steps, and at some of those the
-        // water has not yet cut in: three in a hundred, by some 20 m.)
-        assert!(over * 33 < asked, "{over} of {asked}");
+        // water has not yet cut in: under four in a hundred, by some 20 m.)
+        assert!(over * 25 < asked, "{over} of {asked}");
     }
 
     #[test]

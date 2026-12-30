@@ -482,6 +482,8 @@ mod tests {
         let first = flows
             .coming
             .iter()
+            // (One that comes up on land.)
+            .filter(|f| planet.height(f.vent, SPACING).value > 50.0)
             .min_by(|a, b| a.when.total_cmp(&b.when))
             .expect("an eruption to come")
             .clone();

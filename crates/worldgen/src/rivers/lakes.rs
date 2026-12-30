@@ -324,6 +324,15 @@ impl Rivers {
                 self.knots[k as usize].level = own.level.max(high.min(most[k as usize]));
             }
         }
+        // And where one of them could not be raised, none below it may stand
+        // higher than it. (Each has been raised, so none falls below what it was.)
+        for k in self.downstream() {
+            let knot = self.knots[k as usize];
+            if knot.down != k && runs[knot.down as usize] {
+                let next = &mut self.knots[knot.down as usize].level;
+                *next = next.min(knot.level);
+            }
+        }
     }
 
     /// Notes a lake's cells, and those round it.

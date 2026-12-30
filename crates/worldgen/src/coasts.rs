@@ -116,8 +116,9 @@ pub(crate) fn lies(plates: &Plates, direction: DVec3) -> Lies {
 
 /// The bends from here on are too small for the grid of what lies close by.
 const SMALL: usize = 6;
-/// Metres between points from which on ground is read from that grid.
-const CLOSE: f64 = 1350.0;
+/// Radii between points from which on ground is read from that grid: some 1,350
+/// metres.
+const CLOSE: f64 = 2.12e-4;
 
 /// Adds some sizes of bend to how far beside a place its ground is read from, in
 /// radii, each way. A bend is left out where it would move the ground by less
@@ -152,10 +153,10 @@ fn by_the_shore(there: &Sample) -> (Field, Field) {
     (level, near)
 }
 
-/// What the plates built at a place, with the capes and bays of its shores as
-/// far as ground can show them whose points stand `spacing` radii apart, down to
-/// a size.
-fn bent(world: u64, atlas: &Atlas, direction: DVec3, spacing: f64, last: usize) -> Sample {
+/// What the plates built at a place, with the capes and bays of its shores down
+/// to some six kilometres, as far as ground can show them whose points stand
+/// `spacing` radii apart. What lies close by is read from a finer grid of them.
+pub(crate) fn wide_bays(world: u64, atlas: &Atlas, direction: DVec3, spacing: f64) -> Sample {
     let [moved, _] = atlas.shores(direction);
     if moved.value <= 0.0 {
         return atlas.at(direction);
@@ -165,61 +166,56 @@ fn bent(world: u64, atlas: &Atlas, direction: DVec3, spacing: f64, last: usize) 
     bend(&mut by, here, WIDE.end..LESSER, moved, f64::INFINITY);
     let there = by.read(|d| atlas.at(d), direction);
     let (level, near) = by_the_shore(&there);
-    if near.value <= 0.0 {
-        return there;
-    }
     let before = by.0[0].value;
-    bend(
-        &mut by,
-        here,
-        LESSER..last,
-        moved * near,
-        level.slope.length(),
-    );
+    let steep = level.slope.length();
+    bend(&mut by, here, LESSER..SMALL, moved * near, steep);
     if by.0[0].value == before {
         return there;
     }
     by.read(|d| atlas.at(d), direction)
 }
 
-/// With those that the finer grid of what lies close by can hold.
-pub(crate) fn wide_bays(world: u64, atlas: &Atlas, direction: DVec3) -> Sample {
-    bent(world, atlas, direction, 0.0, SMALL)
-}
-
 /// What the plates built at a place, with the capes and bays of its shores
 /// that are too small for the atlas; and how the land there was pushed.
+///
+/// `laid`: whether the world's rivers have been laid. Before that the whole
+/// world is asked, each place once, and a finer grid would not pay.
 pub(crate) fn wandered(
     world: u64,
     atlas: &Atlas,
     direction: DVec3,
     spacing: f64,
-    radius: f64,
+    laid: bool,
 ) -> (Sample, crate::folds::Grain) {
-    let (there, grain, armed) = if spacing * radius < CLOSE {
-        let close = atlas.near(world, direction);
-        let ([moved, armed], mut there) = (close.shores, close.place);
-        if moved.value > 0.0 {
-            let (level, near) = by_the_shore(&there);
-            // (Some hundred kilometres inland nothing is left of the smallest.)
-            let near = near * (there.crust.smoothstep(0.20, 0.30) * -1.0 + 1.0);
-            let mut by = Beside::default();
-            if near.value > 0.0 {
-                let here = (world, direction, spacing);
-                let steep = level.slope.length();
-                bend(&mut by, here, SMALL..SIZES, moved * near, steep);
-            }
-            if by.0[0].value != 0.0 {
-                there = by.read(|d| atlas.near(world, d).place, direction);
-            }
+    let read = |d: DVec3| {
+        if laid && spacing < CLOSE {
+            let close = atlas.near(world, d);
+            (close.place, close.shores, close.grain)
+        } else {
+            let place = wide_bays(world, atlas, d, spacing);
+            (place, atlas.shores(d), atlas.grain(d))
         }
-        (there, close.grain, armed)
-    } else {
-        let there = bent(world, atlas, direction, spacing, SIZES);
-        (there, atlas.grain(direction), atlas.shores(direction)[1])
     };
-    if armed.value <= 0.0 {
+    let (mut there, [moved, armed], grain) = read(direction);
+    if moved.value <= 0.0 && armed.value <= 0.0 {
         return (there, grain);
+    }
+    let (level, near) = by_the_shore(&there);
+    // (Some hundred kilometres inland nothing is left of the smallest.)
+    let small = moved * near * (there.crust.smoothstep(0.20, 0.30) * -1.0 + 1.0);
+    if small.value > 0.0 {
+        let mut by = Beside::default();
+        let steep = level.slope.length();
+        bend(
+            &mut by,
+            (world, direction, spacing),
+            SMALL..SIZES,
+            small,
+            steep,
+        );
+        if by.0[0].value != 0.0 {
+            there = by.read(|d| read(d).0, direction);
+        }
     }
     let (_, near) = by_the_shore(&there);
     let mut crust = there.crust;

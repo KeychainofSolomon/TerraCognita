@@ -286,7 +286,7 @@ pub fn worn(bed: Field, climbs: f64, spacing: f64, share: f64, pull: Pull) -> Fi
     let run = fallen + cliff;
     let width = run * climbs / thick;
     // Ground that is as steep already has no step to make.
-    step *= 1.0 - ((width - 0.7) / 0.6).clamp(0.0, 1.0);
+    step *= (1.0 - ((width - 0.7) / 0.6).clamp(0.0, 1.0)) * held(spacing);
     if step <= 0.0 {
         return bed;
     }
@@ -329,16 +329,24 @@ pub fn worn(bed: Field, climbs: f64, spacing: f64, share: f64, pull: Pull) -> Fi
     }
 }
 
+/// How much of the steps ground holds at all whose points stand so far apart:
+/// where they are half a kilometre apart, a step could only stand on the level
+/// back of a fold, a swell miles wide that is on no other hill.
+fn held(spacing: f64) -> f64 {
+    1.0 - crate::plates::smooth(240.0, 620.0, spacing)
+}
+
 /// How much of a formation's step the ground is too coarse to hold, from 0 to 1,
 /// where it climbs `climbs` metres a metre and its points stand `spacing`
 /// apart: what [`worn`] lets go. The drawing paints it back (`band` in
 /// planet.wgsl), so that a rim of rock is seen as far as the hill it runs round.
 pub fn let_go(climbs: f64, spacing: f64) -> f64 {
-    (((2.5 + 3.0) * spacing * climbs / FORMATION - 0.7) / 0.6).clamp(0.0, 1.0)
+    let on_steep = (((2.5 + 3.0) * spacing * climbs / FORMATION - 0.7) / 0.6).clamp(0.0, 1.0);
+    1.0 - (1.0 - on_steep) * held(spacing)
 }
 
 /// Metres that the beds rise and sink in the folds of a push, either way.
-const ARCHES: f64 = 1500.0;
+const ARCHES: f64 = 2600.0;
 
 /// How the rock lies at a place, with how that changes from place to place.
 #[derive(Clone, Copy, Debug)]
@@ -447,7 +455,7 @@ impl Planet {
         let (level, traps) = (grain.level + world, grain.traps);
         // Where the land was pushed one way its folds lie side by side; else,
         // and a little everywhere in a range, the rock is crumpled any way.
-        let any = place.belt * (folds.much * -0.75 + 1.0);
+        let any = place.belt * (folds.much * -0.6 + 1.0);
         let folded = any * (wave(1500.0, 2) * 3500.0 + wave(4000.0, 3) * 1200.0)
             + folds.beds * folds.much * -ARCHES;
         // (Sheets of lava ran out over what was folded, and lie level.)

@@ -43,6 +43,27 @@ is left like all ground.
 | 6 to 30 | a tower, the plug of its throat, and walls of rock that ran out from it | in warm water a reef round it, then a ring with a lagoon |
 | 30 to 140 | a ring of hills round a knot of granite | drowned, with a flat top |
 
+## Folds, high plateaus, sheets of lava (30 December 2026, later)
+
+**Folds.** Where a plate piles rock on another, the way of the push is written into that rock
+and goes with it. So are the pushes that joined the pieces of the first continent. A push
+another way, more than 25 million years after the last, starts new folds and keeps the
+old ones beside them. In the end one number is worked out for the whole world: it grows by
+one kilometre for each that one goes the way of the push, as nearly as can be
+(`drift/grain.rs`). Its lines run along the folds, so waves in it are folds that bend with
+their range (`folds.rs`): some 12 km apart, those of an older push 19.
+
+**Plateaus.** Rock piled over 4 km is warm and soft below, flows out under the land behind and
+lifts it. High land that lies level for hundreds of kilometres has fewer peaks.
+
+**Sheets of lava.** A fire from the greatest depth begins with a flood. Its oldest mark on land
+is where the sheets lie; some older ones are strewn over the first continent.
+
+**What the atlas now holds** beside the plates' heights: all this, the rain with its shadows,
+how much the ground shakes, and why the soil is odd. It is 23 numbers to a square of 26 km,
+about 80 MB. Ground close by is read from a grid sixteen times as fine, which is worked out
+square by square where somebody stands (`Atlas::near`).
+
 ## The tool
 
 - **In the program:** the panel, "Tectonics monitor". A map of the whole world with you on
@@ -97,6 +118,12 @@ with ridges, the front of a range is a real step, and ten large islands are enou
   4 to 7 cells of gorge on the worlds tried.
 - The sea stands at one height through all of history, and ice does not press land down.
 - A world without moving plates (as Mars) keeps one lid; other ways are not built.
+
+- Folds are all of two widths, and stand upright: none leans over, and no sheet of rock has been
+  pushed over another, as in the Alps.
+- Fields of many small volcanoes are missing.
+- Between a coarse mesh and a fine one the bays of a steep coast may lie some metres to tens of
+  metres apart in height (one place in a hundred over 37 m), as the finer grid takes over.
 
 Seen on the way, older than this work and not mended:
 

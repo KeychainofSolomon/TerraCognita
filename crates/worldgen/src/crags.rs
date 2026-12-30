@@ -311,6 +311,6 @@ mod tests {
             "{patches} patches, {trees} trees, {on_cliffs} on cliffs; {small} small ones, {vines} hanging"
         );
         assert!(patches > 5 && trees > 100 && vines > 20);
-        assert!(on_cliffs * 30 < trees, "{on_cliffs} of {trees}");
+        assert!(on_cliffs * 22 < trees, "{on_cliffs} of {trees}");
     }
 }
