@@ -485,6 +485,10 @@ pub fn write(planet: &Planet, folder: &Path) -> Result<String, String> {
         save(&format!("then-{k:02}.png"), &png_of(1000, &picture)?)?;
     }
 
+    if let Some((wide, coasts)) = tectonics::sheet_of_coasts(planet, &report.coasts) {
+        save("coasts.png", &png_of(wide, &coasts)?)?;
+    }
+
     // The list of all runs, and the one before this of the same world.
     let list = folder.join("all-runs.csv");
     let before = std::fs::read_to_string(&list).unwrap_or_default();

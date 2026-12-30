@@ -16,6 +16,7 @@ pub mod built;
 pub mod caves;
 pub mod cavewater;
 pub mod chamber;
+pub mod coasts;
 pub mod colony;
 pub mod congruence;
 pub mod countries;
@@ -94,4 +95,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 20;
+pub const GENERATOR_VERSION: u32 = 21;

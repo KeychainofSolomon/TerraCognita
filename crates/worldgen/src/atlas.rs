@@ -19,7 +19,7 @@ pub const CELLS: usize = 384;
 /// Points kept beyond each edge of a face, for reading smoothly near it.
 const PAD: usize = 2;
 const SIDE: usize = CELLS + 1 + 2 * PAD;
-const CHANNELS: usize = 5;
+const CHANNELS: usize = 7;
 /// What is kept for one grid point.
 type Point = [f32; CHANNELS];
 
@@ -36,6 +36,10 @@ pub struct Sample {
     pub volcanic: Field,
     /// From 0 to 1: old, stable middle of a continent.
     pub core: Field,
+    /// How much small bays and capes move the shore: see `coasts.rs`.
+    pub moved: Field,
+    /// How far arms of the sea reach in.
+    pub armed: Field,
 }
 
 pub struct Atlas {
@@ -73,8 +77,17 @@ fn point(plates: &Plates, d: DVec3) -> Point {
         (b * STEP, 1.0),
         (b * -STEP, 1.0),
     ] {
-        let here = plates.at(unit(d + offset));
-        let values = [here.crust, here.relief, here.belt, here.volcanic, here.core];
+        let shores = crate::coasts::lies(plates, unit(d + offset));
+        let here = plates.at(shores.from);
+        let values = [
+            here.crust,
+            here.relief,
+            here.belt,
+            here.volcanic,
+            here.core,
+            shores.moved,
+            shores.armed,
+        ];
         for (sum, value) in total.iter_mut().zip(values) {
             *sum += value * weight / 6.0;
         }
@@ -222,6 +235,8 @@ impl Atlas {
             belt: share(2),
             volcanic: share(3),
             core: share(4),
+            moved: share(5),
+            armed: share(6),
         }
     }
 }
@@ -263,7 +278,7 @@ mod tests {
         let (mut off, mut worst_slope) = (Vec::new(), 0.0f64);
         for d in places(4000) {
             let here = atlas.at(d);
-            let truth = world.at(d);
+            let truth = world.at(crate::coasts::lies(&world, d).from);
             off.push((here.relief.value + Plates::plain(here.crust).value - truth.height).abs());
             // The slope that is handed out is the slope that is there.
             for axis in DVec3::AXES {

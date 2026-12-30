@@ -250,7 +250,7 @@ impl Layers {
 const MEAN_CREST: f64 = 0.5;
 
 /// How much of a feature survives with `samples` points across it.
-fn visible(samples: f64) -> f64 {
+pub(crate) fn visible(samples: f64) -> f64 {
     let t = ((samples - 2.0) / 2.0).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }

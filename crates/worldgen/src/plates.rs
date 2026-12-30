@@ -157,7 +157,7 @@ pub struct Plates {
     pub hot_spots: Vec<HotSpot>,
     /// The pieces that continents were welded together from.
     terranes: Vec<Terrane>,
-    seed: u64,
+    pub(crate) seed: u64,
     /// How the plates came to lie, and how they lie today.
     pub today: Arc<Today>,
 }
@@ -523,6 +523,12 @@ impl Plates {
         crust.smoothstep(-COAST, COAST).smoothstep(0.0, 1.0) * 4150.0
             + -4300.0
             + crust.at_least(-0.5).at_most(1.0) * 1000.0
+    }
+
+    /// Kilometres in from the edge of the nearest continent, as the history
+    /// drew it; out at sea less than nought.
+    pub fn from_shore(&self, p: DVec3) -> f64 {
+        Grid::get().read(&self.today.shore, p) * 6371.0
     }
 
     /// How the ground of a plate moves at a place, in metres per year.

@@ -7,6 +7,7 @@
 //! blobs, combs. The window in the program (`tectonics_monitor.rs`), the page
 //! that `--tectonics` writes and the tests all read this and nothing else.
 
+use crate::coasts::Coasts;
 use crate::drift::{Event, Picture, grid::COUNT, grid::Grid, grid::cell_of};
 use crate::old_fires::Stage;
 use crate::plates::{Meeting, Plates};
@@ -386,6 +387,52 @@ pub fn picture_of(then: &Picture, wide: usize) -> Vec<[u8; 3]> {
         .collect()
 }
 
+/// How much longer a coast is by a ruler of 1 km than by one of 16, in per
+/// cent. On the Earth (Richardson, and Mandelbrot after him) that is 143 for
+/// Australia, which passes for middling, 200 for the west of Britain, one of the
+/// most ragged, and 106 for South Africa, one of the smoothest.
+fn of_coasts(coasts: &Coasts) -> Vec<Line> {
+    let line = |what, share: f64, earth, range| {
+        Some(Line {
+            what,
+            unit: "%",
+            is: 100.0 * coasts.at_share(share)?.grows,
+            earth,
+            range,
+        })
+    };
+    [
+        line(
+            "Length of a smooth coast, seen closer",
+            0.1,
+            106.0,
+            (100.0, 130.0),
+        ),
+        line("Length of a middling coast", 0.5, 143.0, (125.0, 175.0)),
+        line("Length of a ragged coast", 0.9, 200.0, (155.0, 300.0)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// Nine coasts from near by, 600 km across each, from the smoothest to the most
+/// ragged: how wide the sheet is, and the sheet. For on a map of a whole world
+/// one dot is 25 km, and what is wrong with a shore does not show.
+pub fn sheet_of_coasts(planet: &Planet, coasts: &Coasts) -> Option<(usize, Vec<[u8; 3]>)> {
+    const SIDE: usize = 360;
+    let mut sheet = vec![[0; 3]; 9 * SIDE * SIDE];
+    for k in 0..9 {
+        let at = coasts.at_share(k as f64 / 8.0)?.at;
+        let one = Map::about(planet, at, 600.0e3, SIDE)?.picture(View::Land);
+        for (y, row) in one.chunks(SIDE).enumerate() {
+            let from = (k / 3 * SIDE + y) * 3 * SIDE + k % 3 * SIDE;
+            sheet[from..from + SIDE - 2].copy_from_slice(&row[..SIDE - 2]);
+        }
+    }
+    Some((3 * SIDE, sheet))
+}
+
 /// A number, and between what it lies on a world like the Earth.
 #[derive(Clone, Debug)]
 pub struct Line {
@@ -428,6 +475,8 @@ pub struct Report {
     pub faults: Vec<Fault>,
     /// The old volcanoes by what has become of them.
     pub fires: BTreeMap<Stage, usize>,
+    /// Stretches of coast, from the smoothest to the most ragged.
+    pub coasts: Coasts,
 }
 
 const EARTH_AREA: f64 = 510.1;
@@ -443,9 +492,22 @@ impl Report {
         for old in planet.old_fires().map_or(&[][..], |o| &o.all) {
             *fires.entry(old.stage()).or_default() += 1;
         }
+        let coasts = Coasts::of(planet, 60);
+        let mut lines = lines(planet, plates, grid, &points, spacing);
+        lines.extend(of_coasts(&coasts));
+        let mut faults = faults(planet, grid, &points, spacing);
+        faults.push(Fault {
+            what: "Coasts as if drawn with a pen",
+            why: "Some coasts are smooth, but few. Seen from far all of them look so.",
+            is: 100.0 * coasts.bare(),
+            most: 25.0,
+            unit: "% of them",
+            at: coasts.at_share(0.0).map(|s| s.at),
+        });
         Some(Self {
-            lines: lines(planet, plates, grid, &points, spacing),
-            faults: faults(planet, grid, &points, spacing),
+            lines,
+            faults,
+            coasts,
             fires,
         })
     }
@@ -792,7 +854,12 @@ fn faults(planet: &Planet, grid: &Grid, points: &[Point], spacing: f64) -> Vec<F
                     points[k].continent < 0.01
                 }
             };
-            if !quiet(c) || !fits(c) {
+            // Shores and the feet of ranges wander from where the plates drew
+            // them (`coasts.rs`): so what is judged lies two cells from both.
+            let clear = |k: usize| quiet(k) && fits(k);
+            if !clear(c)
+                || !(beside(c).iter()).all(|o| clear(*o) && beside(*o).iter().all(|o| clear(*o)))
+            {
                 continue;
             }
             all += 1.0;
@@ -961,7 +1028,7 @@ fn faults(planet: &Planet, grid: &Grid, points: &[Point], spacing: f64) -> Vec<F
             "Shores like lace",
             "How long all shores are against the size of the lands.",
             shores.iter().sum::<f64>() / (sizes.iter().sum::<f64>() * EARTH_AREA * 1.0e6).sqrt(),
-            34.0,
+            42.0,
             "times the root of their area",
             None,
         ),
@@ -975,9 +1042,9 @@ fn faults(planet: &Planet, grid: &Grid, points: &[Point], spacing: f64) -> Vec<F
         ),
         fault(
             "Lone holes in the land",
-            "One square of sea with land all round.",
+            "One square of sea with land all round. (Some are the heads of bays.)",
             specks,
-            60.0,
+            110.0,
             "holes",
             None,
         ),

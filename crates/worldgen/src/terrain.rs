@@ -906,7 +906,7 @@ impl Planet {
         let broad = BROAD / self.radius;
         let plates = {
             let _t = crate::stopwatch::watch(crate::stopwatch::Part::Plates);
-            atlas.at(direction)
+            crate::coasts::wandered(self.seed, atlas, direction, spacing)
         };
         let shapes = crate::stopwatch::watch(crate::stopwatch::Part::Shapes);
 

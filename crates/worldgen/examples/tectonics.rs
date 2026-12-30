@@ -2,7 +2,7 @@
 //! `cargo run --release -p tc-worldgen --example tectonics -- <seed> <folder>`.
 
 use std::path::Path;
-use tc_worldgen::tectonics::{Map, Report, View, direction, picture_of};
+use tc_worldgen::tectonics::{Map, Report, View, direction, picture_of, sheet_of_coasts};
 
 fn save(file: &Path, wide: usize, picture: &[[u8; 3]]) {
     let out = std::fs::File::create(file).expect("the picture could be made");
@@ -52,6 +52,8 @@ fn main() {
             &map.picture(view),
         );
     }
+    let (wide, coasts) = sheet_of_coasts(&planet, &report.coasts).expect("it has coasts");
+    save(&folder.join(format!("{seed}-coasts.png")), wide, &coasts);
     if args.next().is_some() {
         let history = planet.plates().expect("it has plates").history();
         for (k, then) in history.pictures.iter().enumerate() {
