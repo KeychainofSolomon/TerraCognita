@@ -104,6 +104,7 @@ pub struct Controls {
     pub benchmark_memory: bool,
     pub erosion_monitor: bool,
     /// To see what answers to which law.
+    pub tectonics_monitor: bool,
     pub laws_monitor: bool,
     pub congruence_monitor: bool,
     /// To see the deep caves cut open.
@@ -393,6 +394,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             }
             if ui.button("Cave monitor: deep caves cut open").clicked() {
                 c.cave_monitor = true;
+            }
+            if ui.button("Tectonics monitor: world map, plates, and how it came to be").clicked() {
+                c.tectonics_monitor = true;
             }
             if ui.button("Erosion monitor: what shapes the ground here").clicked() {
                 c.erosion_monitor = true;

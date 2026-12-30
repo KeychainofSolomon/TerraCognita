@@ -21,6 +21,8 @@ TerraCognita
   --almanac                  write every number of this world's sky to almanac.txt
   --fall <number>            bring down a rock of the belt, by its number in the almanac,
                              and write what becomes of it, with its body as a shape
+  --tectonics                measure this world's plates against the Earth, draw its maps and
+                             its history, and write a page about it, in the folder tectonics
   --gate                     write how sight bends at a gate between two places, as gate.txt,
                              with where this world's gates stand, two pictures
                              and the stand-in frame as a shape
@@ -49,6 +51,7 @@ enum Action {
     Trial(String),
     SpeedTest,
     Almanac,
+    Tectonics,
     Fall(u32),
     Gate,
     LavaTest,
@@ -82,6 +85,7 @@ fn arguments() -> Result<Arguments, String> {
             "--benchmark" => parsed.action = Action::Benchmark,
             "--speed-test" => parsed.action = Action::SpeedTest,
             "--almanac" => parsed.action = Action::Almanac,
+            "--tectonics" => parsed.action = Action::Tectonics,
             "--fall" => {
                 let number = value()?;
                 parsed.action = Action::Fall(number.parse().map_err(|_| {
@@ -153,6 +157,12 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             let text = speed_test::report(&config, 10.0);
             tracing::info!("\n{text}");
             std::fs::write(folder.join("speed-test.txt"), text).map_err(|e| e.to_string())
+        }
+        Action::Tectonics => {
+            let world = config.world();
+            let text = terracognita::tectonics_monitor::write(&world, &folder.join("tectonics"))?;
+            println!("{text}");
+            Ok(())
         }
         Action::Almanac => {
             // The sky as the running world has it: the same settings, and

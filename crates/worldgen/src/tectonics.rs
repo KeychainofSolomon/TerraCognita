@@ -479,7 +479,7 @@ impl Report {
         }
         out += "\nOld volcanoes: ";
         for (stage, n) in &self.fires {
-            out += &format!("{stage:?} {n}  ");
+            out += &format!("{n} {}; ", stage.name());
         }
         out + "\n"
     }
@@ -843,6 +843,32 @@ fn faults(planet: &Planet, grid: &Grid, points: &[Point], spacing: f64) -> Vec<F
         }
     }
 
+    // Deep water that no strait leads to.
+    let deep: Vec<bool> = (0..COUNT).map(|c| h(c) < -900.0).collect();
+    let (which_deep, wide) = lands(grid, &deep);
+    let main = (wide.iter().enumerate())
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .map_or(0, |(k, _)| k);
+    let mut holes = (0.0, None);
+    for (k, share) in wide.iter().enumerate() {
+        // (From the size of Spain; smaller ones are lakes.)
+        if k == main || *share < 0.0010 {
+            continue;
+        }
+        let own: Vec<usize> = (0..COUNT).filter(|c| which_deep[*c] == k).collect();
+        // Within a continent, not a corner of the sea behind some ridge.
+        let rim = own.iter().flat_map(|c| beside(*c)).filter(|o| !deep[*o]);
+        let (mut all, mut of_land) = (0.0, 0.0);
+        for o in rim {
+            all += 1.0;
+            of_land += f64::from(points[o].continent);
+        }
+        if of_land > 0.8 * all {
+            holes.0 += 1.0;
+            holes.1 = Some(grid.at[own[own.len() / 2]]);
+        }
+    }
+
     // Lands as round as a coin.
     let (which, sizes) = lands(grid, &dry);
     let mut shores = vec![0.0; sizes.len()];
@@ -936,6 +962,14 @@ fn faults(planet: &Planet, grid: &Grid, points: &[Point], spacing: f64) -> Vec<F
             34.0,
             "times the root of their area",
             None,
+        ),
+        fault(
+            "Deep holes within continents",
+            "A sea far below the shelves with land all round fills up in time. Few are left at once.",
+            holes.0,
+            3.0,
+            "seas",
+            holes.1,
         ),
         fault(
             "Lone holes in the land",
@@ -1085,10 +1119,10 @@ pub fn here(planet: &Planet, up: DVec3) -> Vec<(&'static str, String)> {
         out.push((
             "Nearest old volcano",
             format!(
-                "{:.0} km, out for {:.0} million years, now {:?}",
+                "{:.0} km, out for {:.0} million years, now one of the {}",
                 old.at.distance(up) * planet.radius / 1000.0,
                 old.age,
-                old.stage()
+                old.stage().name()
             ),
         ));
     }

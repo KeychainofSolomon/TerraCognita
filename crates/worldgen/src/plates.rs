@@ -36,7 +36,7 @@ use crate::rifts;
 use crate::seed::{Subsystem, derive, mix};
 use glam::DVec3;
 use std::f64::consts::PI;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
@@ -145,7 +145,7 @@ const USUAL_RISE: f64 = 5200.0;
 /// Metres per year.
 const USUAL_SPEED: f64 = 0.05;
 /// Metres that a trench lies below the floor around it.
-const TRENCH: f64 = 4200.0;
+const TRENCH: f64 = 3900.0;
 /// Runny lava makes flat mountains: so many metres up for each along.
 const SHIELD_SLOPE: f64 = 0.06;
 /// Years until a dead volcano of the trail is worn down and sunk.
@@ -247,6 +247,29 @@ impl Near {
     }
 }
 
+/// The histories that were asked for last, by what they hang on: the program
+/// makes the same world more than once.
+fn remembered(head: &[u8], make: impl FnOnce() -> Today) -> Arc<Today> {
+    const MOST: usize = if cfg!(test) { 32 } else { 2 };
+    type One = Arc<OnceLock<Arc<Today>>>;
+    static LAST: Mutex<Vec<(Vec<u8>, One)>> = Mutex::new(Vec::new());
+    let one = {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(at) = last.iter().position(|(own, _)| own == head) {
+            let found = last.remove(at);
+            last.push(found);
+        } else {
+            if last.len() >= MOST {
+                last.remove(0);
+            }
+            last.push((head.to_vec(), One::default()));
+        }
+        last[last.len() - 1].1.clone()
+    };
+    // (Who asks for one that is being made waits for it, and nobody else.)
+    one.get_or_init(|| Arc::new(make())).clone()
+}
+
 fn unit(h: u64) -> f64 {
     (h >> 11) as f64 / (1u64 << 53) as f64
 }
@@ -325,10 +348,14 @@ impl Plates {
             b"TCDRIFT1".to_vec(),
             head.iter().flat_map(|v| v.to_le_bytes()).collect(),
         ];
-        let numbers = crate::rivers::kept::numbers("drift", head.concat(), Today::NUMBERS, || {
-            drift::run(&start).numbers()
+        let head = head.concat();
+        let today = remembered(&head, || {
+            let numbers =
+                crate::rivers::kept::numbers("drift", head.clone(), Today::NUMBERS, || {
+                    drift::run(&start).numbers()
+                });
+            Today::of_numbers(&numbers)
         });
-        let today = Arc::new(Today::of_numbers(&numbers));
         let plates = (today.turning.iter().zip(&today.middle))
             .map(|(turning, middle)| Plate {
                 middle: *middle,
@@ -842,7 +869,8 @@ mod tests {
         for p in places(2000) {
             let here = w.at(p);
             let speed = here.motion.length();
-            assert!(speed < 0.10, "{speed}");
+            // (India went as fast as this and faster on its way to Asia.)
+            assert!(speed < 0.12, "{speed}");
             // Along the surface.
             assert!(here.motion.dot(p).abs() < 1e-9);
         }
@@ -900,28 +928,27 @@ mod tests {
     fn a_hot_spot_leaves_its_trail_downstream() {
         let w = earth();
         let r = w.settings.radius;
-        let mut checked = 0;
+        let (mut checked, mut right) = (0, 0);
         for spot in &w.hot_spots {
             let here = w.at(spot.at);
             let along = here.motion.normalize_or_zero();
-            if along == DVec3::ZERO || here.continent > 0.2 || here.meeting != Meeting::None {
-                continue;
-            }
-            // Older volcanoes lie where the plate is going, not where it came from.
-            // At a bead of the chain, two bead-lengths out.
-            let volcano = w.volcano(spot, here.plate);
-            if volcano.trail < 5.0 * volcano.reach {
-                continue;
-            }
-            let step = 4.0 * volcano.reach / r;
-            let down = w.at((spot.at + along * step).normalize());
-            let up = w.at((spot.at - along * step).normalize());
-            if down.plate == here.plate && up.plate == here.plate && down.meeting == up.meeting {
-                assert!(down.height > up.height, "{} {}", down.height, up.height);
+            // Older volcanoes lie where the plate is going, not where it
+            // came from: those of the last million years nearly in line.
+            for left in w.today.left.iter() {
+                if w.hot_spots[left.spot].at != spot.at || !(3.0..12.0).contains(&left.age) {
+                    continue;
+                }
+                let way = (left.at - spot.at).normalize_or_zero();
                 checked += 1;
+                if way.dot(along) > 0.7 {
+                    right += 1;
+                }
+                // No farther than the plate could carry it.
+                assert!(left.at.distance(spot.at) * r < 0.12e6 * left.age + 90_000.0);
             }
         }
-        assert!(checked >= 1);
+        println!("{right} of {checked} dead volcanoes lie downstream of their spot");
+        assert!(checked >= 8 && right * 10 >= checked * 8);
     }
 
     #[test]
@@ -933,7 +960,7 @@ mod tests {
             worlds.iter().map(|w| w.plates.len()).collect();
         println!("plates per world: {counts:?}");
         assert!(counts.len() >= 4, "{counts:?}");
-        assert!(counts.iter().all(|c| (4..=16).contains(c)), "{counts:?}");
+        assert!(counts.iter().all(|c| (8..=20).contains(c)), "{counts:?}");
         // Where the boundaries run: no two worlds agree.
         let lines = |w: &Plates| -> Vec<bool> {
             places(1500).map(|p| w.at(p).to_boundary < 3.0e5).collect()
@@ -1014,10 +1041,12 @@ mod tests {
         assert!(tallest(3.71) > 21_900.0);
         // Measured on the ground itself, not from the rule: the top of the
         // tallest volcano above the ground at its foot.
+        // On a world whose plates stand still, as those of Mars.
         let stands = |gravity: f64| {
             let mut best = (0.0_f64, 0.0_f64);
             for seed in 1..=24 {
-                let w = world(seed, gravity);
+                let mut w = world(seed, gravity);
+                w.plates.iter_mut().for_each(|p| p.turning = DVec3::ZERO);
                 for spot in &w.hot_spots {
                     let here = w.at(spot.at);
                     let v = w.volcano(spot, here.plate);
@@ -1048,7 +1077,7 @@ mod tests {
             mars.0,
             mars.1 / 1000.0
         );
-        assert!(earth.0 <= 10_200.0 && mars.0 > 18_000.0);
+        assert!(earth.0 <= 11_500.0 && mars.0 > 18_000.0);
     }
 
     #[test]

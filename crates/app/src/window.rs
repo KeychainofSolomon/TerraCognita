@@ -426,6 +426,7 @@ struct State {
     rock_lab: crate::rock_lab::RockLab,
     fungus_lab: crate::fungus_lab::FungusLab,
     erosion: crate::erosion_monitor::Monitor,
+    tectonics: crate::tectonics_monitor::Monitor,
     laws: crate::laws_monitor::LawsMonitor,
     congruence: crate::congruence_monitor::CongruenceMonitor,
     caves: crate::cave_monitor::CaveMonitor,
@@ -558,6 +559,7 @@ impl State {
             rock_lab: Default::default(),
             fungus_lab: Default::default(),
             erosion: Default::default(),
+            tectonics: Default::default(),
             laws: Default::default(),
             congruence: Default::default(),
             caves: Default::default(),
@@ -568,6 +570,7 @@ impl State {
                 run_benchmark: false,
                 benchmark_memory: false,
                 erosion_monitor: false,
+                tectonics_monitor: false,
                 laws_monitor: false,
                 congruence_monitor: false,
                 cave_monitor: false,
@@ -1589,6 +1592,8 @@ impl State {
         congruence.open |= std::mem::take(&mut controls.congruence_monitor);
         let erosion = &mut self.erosion;
         erosion.open |= std::mem::take(&mut controls.erosion_monitor);
+        let plates = &mut self.tectonics;
+        plates.open |= std::mem::take(&mut controls.tectonics_monitor);
         let (ground, walker) = (&self.planet.planet, self.camera.pos.0.normalize());
         let shelf = &mut self.shelf;
         shelf.open |= std::mem::take(&mut controls.benchmark_memory);
@@ -1601,6 +1606,7 @@ impl State {
                 rock_lab.show(ctx);
                 fungus_lab.show(ctx);
                 erosion.show(ctx, ground, walker);
+                plates.show(ctx, ground, walker);
                 laws.show(ctx);
                 congruence.show(ctx, ground, walker);
                 caves.show(ctx, ground, walker);

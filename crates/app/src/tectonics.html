@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tectonics of world {seed}</title>
+<style>
+body{margin:0;background:#120d14;color:#eee3d0;font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:20px}
+h1{font:400 34px Georgia,serif;margin:0 0 4px}h2{font:400 24px Georgia,serif;margin:32px 0 8px}
+p{margin:6px 0;color:#c9bba8}img{width:100%;display:block;image-rendering:pixelated;border:1px solid #463a45}
+button{font:inherit;color:inherit;background:#221a24;border:1px solid #463a45;padding:9px 13px;margin:0 6px 8px 0;cursor:pointer}
+button.on{background:#eee3d0;color:#120d14}input{width:100%;accent-color:#e8713c;height:36px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid #2c2230;vertical-align:top}
+td:nth-child(2){font-weight:700}.ok td:nth-child(2){color:#8fd08a}.off td:nth-child(2){color:#f39a52}small{color:#a8998a}
+</style>
+<main>
+<h1>Tectonics of world {seed}</h1>
+<p>Made by world version {version}. Green numbers look right, orange ones are worth a look.</p>
+<h2>The world today</h2>
+<div id="views">{views}</div>
+<img id="map" src="map-0.png" alt="Map of the world">
+<p id="legend"></p>
+<h2>How it came to be so</h2>
+<img id="then" alt="The world at an earlier time">
+<input id="time" type="range" min="0" step="1" aria-label="Time">
+<p id="when"></p>
+<h2>Against the Earth</h2>
+<table><tr><th><th>Here<th>Earth<th>Looks right<th><th>Since last run</tr>{rows}</table>
+<h2>Shapes that do not look grown</h2>
+<table><tr><th><th>Here<th>At most<th></tr>{faults}</table>
+<h2>Old volcanoes</h2>
+<p>{fires}.</p>
+</main>
+<script>
+const $=i=>document.getElementById(i),times=[{times}],events=[{events}],all=[...$("views").children];
+function show(b){all.forEach(x=>x.classList.toggle("on",x===b));$("map").src=`map-${b.dataset.k}.png`;$("legend").textContent=b.dataset.l}
+all.forEach(b=>b.onclick=()=>show(b));show(all[0]);
+times.forEach((_,k)=>{new Image().src=name(k)});
+function name(k){return `then-${String(k).padStart(2,"0")}.png`}
+function go(){const k=+$("time").value,t=times[k];$("then").src=name(k);
+const told=events.filter(e=>e[0]>=t&&e[0]<t+16).map(e=>e[1]);
+$("when").textContent=(t?`${t} million years ago. `:"Today. ")+(told.length?told.join(". ")+".":"")}
+$("time").max=times.length-1;$("time").value=times.length-1;$("time").oninput=go;go();
+</script>

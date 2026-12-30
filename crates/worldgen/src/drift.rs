@@ -291,6 +291,23 @@ impl<'a> Drift<'a> {
             share += grid.share[c];
             land[c] = true;
         }
+        // What it holds of sea in its midst is filled long since.
+        let mut open = vec![false; COUNT];
+        let far = (0..COUNT).filter(|c| !land[*c]);
+        let far = far.max_by(|a, b| {
+            let d = |c: &usize| grid.at[*c].distance(middle);
+            d(a).total_cmp(&d(b))
+        });
+        let mut line: Vec<usize> = far.into_iter().collect();
+        while let Some(c) = line.pop() {
+            if !std::mem::replace(&mut open[c], true) {
+                let beside = grid.beside[c].iter().map(|o| *o as usize);
+                line.extend(beside.filter(|o| !land[*o] && !open[*o]));
+            }
+        }
+        for c in 0..COUNT {
+            land[c] |= !open[c];
+        }
         // The sea round it: plates of old floor, most of them bound for the
         // continent's shores. Some of the floor hangs on the continent.
         let mut seas: Vec<DVec3> = Vec::new();
@@ -462,6 +479,17 @@ impl<'a> Drift<'a> {
                     .all(|o| before[*o as usize] == before[c])
             })
             .collect();
+        // Which plates could have come here since: all that lie within some
+        // cells, one bit for each.
+        let mut could: Vec<u32> = before.iter().map(|i| 1u32 << i).collect();
+        for _ in 0..5 {
+            could = (0..COUNT)
+                .map(|c| {
+                    let beside = grid.beside[c].iter().map(|o| could[*o as usize]);
+                    beside.fold(could[c], |a, b| a | b)
+                })
+                .collect();
+        }
         for _ in 0..3 {
             inner = (0..COUNT)
                 .map(|c| inner[c] && grid.beside[c].iter().all(|o| inner[*o as usize]))
@@ -493,7 +521,7 @@ impl<'a> Drift<'a> {
             let mut losers = [0usize; MOST];
             let mut lost = 0;
             for i in 0..n {
-                if !self.plates[i].alive {
+                if could[c] >> i & 1 == 0 || !self.plates[i].alive {
                     continue;
                 }
                 let l = cell_of(back[i] * p);
@@ -576,7 +604,10 @@ impl<'a> Drift<'a> {
             self.gather();
         }
         self.spots(spots);
-        self.wear();
+        // (Slow work: done for two steps at a time.)
+        if (self.now / STEP) as i64 % 2 == 0 {
+            self.wear();
+        }
         self.weigh();
         self.mend_shores();
         self.weigh();
@@ -676,6 +707,9 @@ impl<'a> Drift<'a> {
                     .filter(|o| self.own[**o] as usize == i)
                     .count();
                 let l = self.at[c] as usize;
+                if same == 4 && self.plates[i].rock[l].kind == LAND {
+                    continue;
+                }
                 if same <= 1 {
                     let (mut most, mut like) = (0, None);
                     for o in beside {
@@ -800,6 +834,7 @@ impl<'a> Drift<'a> {
             largest[*i] = largest[*i].max(all.len());
         }
         let mut kept = vec![false; self.plates.len()];
+        let mut given: Vec<usize> = Vec::new();
         for (i, all) in &parts {
             if all.len() == largest[*i] && !kept[*i] {
                 kept[*i] = true;
@@ -823,6 +858,7 @@ impl<'a> Drift<'a> {
                 continue;
             };
             let to = *to as usize;
+            given.push(to);
             // As two plates are welded, but for this piece alone.
             let over = self.plates[*i].frame.transpose() * self.plates[to].frame;
             let back = self.plates[to].frame.transpose();
@@ -850,10 +886,62 @@ impl<'a> Drift<'a> {
                 self.at[*c] = e as u32;
             }
         }
+        given.sort_unstable();
+        given.dedup();
+        for i in given {
+            self.settle(i);
+        }
+        self.fill_basins();
         for k in 0..self.left.len() {
             let now = self.own[cell_of(self.left[k].at)] as usize;
             if !self.plates[self.left[k].plate].alive {
                 self.left[k].plate = now;
+            }
+        }
+    }
+
+    /// A small sea with land all round fills with what rivers bring, within some
+    /// tens of millions of years; what was deep floor becomes a low plain.
+    fn fill_basins(&mut self) {
+        let grid = self.grid;
+        let mut seen = vec![false; COUNT];
+        for start in 0..COUNT {
+            if seen[start] || self.is_land(start) {
+                continue;
+            }
+            seen[start] = true;
+            let mut all = vec![start];
+            let mut next = 0;
+            while next < all.len() {
+                for o in grid.beside[all[next]] {
+                    let o = o as usize;
+                    if !seen[o] && !self.is_land(o) {
+                        seen[o] = true;
+                        all.push(o);
+                    }
+                }
+                next += 1;
+            }
+            let share: f64 = all.iter().map(|c| grid.share[*c]).sum();
+            let age = |c: &usize| self.now - f64::from(self.here(*c).born);
+            let mean = all.iter().map(age).sum::<f64>() / all.len() as f64;
+            // (Few are left at a time, as the Black Sea and the Caspian are.)
+            if share > 0.006 || mean < 40.0 || self.dice.roll() < 0.5 {
+                continue;
+            }
+            for c in all {
+                let like = grid.beside[c]
+                    .iter()
+                    .map(|o| *o as usize)
+                    .find(|o| self.own[*o] == self.own[c] && self.is_land(*o));
+                let origin = like.map(|o| self.here(o).origin);
+                let (i, l) = (self.own[c] as usize, self.at[c] as usize);
+                let now = self.now as f32;
+                let rock = &mut self.plates[i].rock[l];
+                (rock.kind, rock.born, rock.up) = (LAND, now, 0.0);
+                if let Some(origin) = origin {
+                    rock.origin = origin;
+                }
             }
         }
     }
@@ -884,7 +972,7 @@ impl<'a> Drift<'a> {
     /// Mountains wear down, quickly while they are high; their stumps, on
     /// deep roots, last. Sea floor sinks as it cools, and what stands on it.
     fn wear(&mut self) {
-        let gone = |years: f64| libm::exp(-STEP / years) as f32;
+        let gone = |years: f64| libm::exp(-2.0 * STEP / years) as f32;
         let (high, stump, sea) = (gone(115.0), gone(300.0), gone(42.0));
         for p in self.plates.iter_mut().filter(|p| p.alive) {
             for r in &mut p.rock {
@@ -1028,7 +1116,32 @@ impl<'a> Drift<'a> {
         self.plates[small].alive = false;
         self.plates[small].rock.fill(Rock::default());
         self.forget(small);
+        self.settle(big);
         self.weigh();
+    }
+
+    /// Rock that a plate keeps where another lies on top, or that shares its
+    /// place with a neighbour of its own, does not show; but when the plate
+    /// turns on, it would come up as specks. So what lies hidden becomes like
+    /// what is seen there, or goes.
+    fn settle(&mut self, i: usize) {
+        let grid = self.grid;
+        for l in 0..COUNT {
+            if self.plates[i].rock[l].kind == 0 {
+                continue;
+            }
+            let c = cell_of(self.plates[i].frame * grid.at[l]);
+            if self.own[c] as usize != i {
+                let deep = grid.beside[c]
+                    .iter()
+                    .all(|o| self.own[*o as usize] == self.own[c]);
+                if deep {
+                    self.plates[i].rock[l].kind = 0;
+                }
+            } else if self.at[c] as usize != l {
+                self.plates[i].rock[l] = self.here(c);
+            }
+        }
     }
 
     /// Drops the old frames that no rock of a plate was made in.
@@ -1257,6 +1370,15 @@ impl<'a> Drift<'a> {
         // halves and is not too long.
         let cells: Vec<usize> = (0..COUNT).filter(|c| self.own[*c] as usize == k).collect();
         let mut best: Option<(f64, Vec<usize>, DVec3)> = None;
+        let which: Vec<usize> = (cells.iter())
+            .map(|c| {
+                if land && self.is_land(*c) {
+                    (self.piece)(self.home(*c))
+                } else {
+                    0
+                }
+            })
+            .collect();
         for _ in 0..7 {
             let across = middle.cross(self.dice.direction()).normalize_or(DVec3::X);
             let along = middle.cross(across);
@@ -1271,7 +1393,6 @@ impl<'a> Drift<'a> {
             if land {
                 // Each old piece goes whole to the side where its middle is.
                 let mut pieces: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
-                let which: Vec<usize> = cells.iter().map(|c| (self.piece)(self.home(*c))).collect();
                 for (c, piece) in cells.iter().zip(&which) {
                     if self.is_land(*c) {
                         let e = pieces.entry(*piece).or_default();
@@ -1353,7 +1474,7 @@ impl<'a> Drift<'a> {
             .map(|(k, _)| *k)
             .collect();
         for (a, b) in ready {
-            if self.dice.roll() > 0.10 {
+            if self.dice.roll() > 0.16 {
                 continue;
             }
             let (from, to) = if self.dice.roll() < 0.5 {

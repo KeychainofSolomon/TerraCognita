@@ -78,6 +78,21 @@ pub enum Stage {
     Seamount,
 }
 
+impl Stage {
+    /// In plain words, for more than one.
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Cut => "mountains cut open",
+            Stage::Neck => "towers and walls",
+            Stage::Ring => "rings of hills",
+            Stage::Island => "islands wearing down",
+            Stage::Atoll => "reefs and lagoons",
+            Stage::Tablemount => "drowned mountains with flat tops",
+            Stage::Seamount => "mountains that never reached the air",
+        }
+    }
+}
+
 impl Old {
     /// The metres of its cone that stood over the sea when it went out.
     fn stood_out(&self) -> f64 {
