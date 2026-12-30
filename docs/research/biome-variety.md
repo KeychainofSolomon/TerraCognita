@@ -156,6 +156,31 @@ how much what grows and lies at one stop differs from the stop 100 m on, 500 m o
 on; how many grounds are met; and of the differences, how many have a cause that the place
 itself shows. Before and after, the same walks. And pictures from the ground.
 
+## 7. What the owner showed
+
+On the same evening the owner sent eight photographs with the words "more variation in our
+forests" and "& geology". What is in them, as a list to build towards (in the engine's own
+look: flat faces, few polygons; they say *what is there*, not how finely it is drawn):
+
+- A wood of two sorts at once: dark pointed trees scattered among light broad ones, more of
+  the dark towards a rocky top; the top itself bare slabs of smooth rock.
+- A northern wood dense to the shore of dark lakes, plants floating on the water, and behind
+  it a long wall of layered rock with a slope of fallen stone below.
+- Tall straight trunks over blocks of rock as large as huts, everything under moss, and
+  bright young trees where light comes in.
+- Dead wood that tells what happened: a trunk a metre thick lying across others, a tall
+  broken stump still standing, old stumps gone to mossy mounds, pits and mounds where trees
+  went over with their roots.
+- A few very old trees, thick, crooked, with roots that grip the rocks, among ordinary ones.
+- A wood standing in dark still water, fallen trunks lying in it.
+- A cliff of pale lime with grass on its ledges and a great opening at its foot, trees
+  right up to it.
+
+Against the list of section 3: place on the slope (rock tops), water from the ground (the
+wet wood, the lakes), islands of rock (blocks under trees), what happened (dead wood, gaps
+with young trees), and rare things (the giants). And one that section 3 has not: **moss**,
+a cover that goes over rock, wood and ground alike where it is damp and shaded.
+
 ## Sources
 
 - The oatmeal problem: Compton, "So you want to build a generator", 2016; retold at
