@@ -153,12 +153,25 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
   that reaches into its neighbours', each row turned, leaned and as tall as its own lot
   says. As many triangles as before (12 to 14). Bunch grasses stay tufts, as they grow:
   feather grass, tussock grass, pampas and elephant grass.
+- **Blades each on its own foot** (the owner: "the grass is still not even close to what i
+  asked for, you keep doing this clustered clumping", "I DONT NEED HI-FIDELITY I JUST WANT
+  MY PREFERRED STYLE OF GRASS"). The cause was the picture, not how the cards stand: every
+  card of grass showed 27 broad blades fanning out of one foot, so every card was a tuft
+  whatever was done with it. The picture is drawn anew (`leaf_texture`): 46 thin blades, a
+  pixel or two wide, each on its own foot all along the ground, upright or nearly, none as
+  tall as the next. A card of them is a row of grass; a tuft is made of such rows by how
+  they are set. Nothing more is drawn than before. Read for it: cards of many thin blades
+  (as in the pictures the owner sent) against blades drawn one by one (Ghost of Tsushima);
+  from the latter, not yet taken: fewer and wider blades with distance, feet darkened into
+  the ground, height and lean shared over stretches of a field. Seen in the game: steppe
+  and meadow read as fields of fine blades. Still off: the nearest half metre before the
+  eye, where one card fills much of the picture.
 - Not built of what was asked for the floor: colour by season and dry spell; thinning to
   tussocks under snow; the paler side of blades in a gust (they sway with the wind of the
   place, with gusts that run, as all plants do). What it costs to draw is not measured
   here: this machine has no graphics card. To be tried on the owner's.
 - Seeds of their own, added at the end: `Deadwood`, `Ponds`, `Homes`, `Lairs`, `Burns`.
-- World version 27.
+- World version 28.
 
 **Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
 (0 the same, 1 nothing shared), 0.62 from the one 500 m on; 85 kinds were met and 12 of them

@@ -5194,20 +5194,25 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
         }
     }
 
-    // Blades of grass from one foot, the outer ones leaning out.
-    for k in 0..27 {
-        let f = k as f32 / 26.0 - 0.5;
-        let foot = (0.5 + f * 0.36, 0.0);
-        let tip = (
-            0.5 + f * 1.5 + dice.between(-0.08, 0.08),
-            (0.98 - 1.1 * f * f) * dice.between(0.6, 1.0),
-        );
+    // Blades of grass, each on its own foot all along the ground, upright or
+    // nearly, none as tall as the next (the owner, of grass that fanned out
+    // of one foot: "you keep doing this clustered clumping"). Thin: a pixel
+    // or two. A card of them is a row of grass and not a tuft; a tuft is made
+    // of such rows by how they are set (`tuft`).
+    for k in 0..46 {
+        let foot = (0.03 + 0.94 * (k as f32 + dice.roll()) / 46.0, 0.0);
+        let tall = if k % 5 == 0 {
+            dice.between(0.82, 0.99)
+        } else {
+            dice.between(0.42, 0.86)
+        };
+        let lean = dice.between(-0.10, 0.10) * tall;
         leaf(
             Picture::Blades,
             foot,
-            (tip.0.clamp(0.03, 0.97), tip.1),
-            0.028,
-            dice.between(0.7, 1.0),
+            ((foot.0 + lean).clamp(0.02, 0.98), tall),
+            dice.between(0.009, 0.015),
+            dice.between(0.62, 1.0),
         );
     }
     // One frond: a rib with leaflets that shorten towards the tip.
