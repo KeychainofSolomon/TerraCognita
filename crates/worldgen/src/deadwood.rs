@@ -214,7 +214,7 @@ impl Site<'_> {
             let side = if self.lot() < 0.5 { 1.0 } else { -1.0 };
             let way = turn + side * self.between(0.9, 2.2);
             // (As long as brings its propped end to the trunk's back.)
-            let own = (top / f64::from(PROPPED[0])).clamp(2.0, 7.0) * self.between(0.85, 1.15);
+            let own = (top / f64::from(PROPPED[0])).clamp(2.0, 5.0) * self.between(0.85, 1.15);
             let middle = self.from(on, way, -0.40 * own);
             self.put(self.limb(), 1, middle, own, way);
         }
@@ -388,7 +388,7 @@ impl Site<'_> {
                 let middle = self.from(on, way, -0.40 * own);
                 self.put(self.trunk(), 1, middle, own, way);
             }
-            let many = 2 + (self.lot() * 4.0) as usize;
+            let many = 1 + (self.lot() * 3.5) as usize;
             self.across(at, lies, long, top, many);
             let more = (self.lot() * 3.0) as usize;
             self.about(at, 0.4 * long, more);

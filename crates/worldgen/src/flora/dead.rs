@@ -23,7 +23,7 @@ use glam::Vec3;
 use std::f32::consts::TAU;
 
 /// Moss, darker and lighter.
-const MOSS: [[f32; 3]; 2] = [[0.060, 0.135, 0.030], [0.095, 0.190, 0.045]];
+const MOSS: [[f32; 3]; 2] = [[0.034, 0.072, 0.020], [0.050, 0.100, 0.028]];
 /// The inside of rotten wood, and the earth a root plate tore out.
 const HEART: [f32; 3] = [0.030, 0.024, 0.018];
 const EARTH: [f32; 3] = [0.060, 0.045, 0.032];
@@ -167,15 +167,21 @@ fn lies(kind: &Kind, variant: usize, many: usize, dice: &mut Dice) -> Vec<(Vec3,
         2 if props => (low + PROPPED[1], low),
         _ => (low, low),
     };
-    let wanders = if thin { 2.6 } else { 0.7 } * thick;
+    // (A limb is crooked: it grew towards the light, round its neighbours.)
+    let wanders = if thin { 0.045 } else { 0.7 * thick };
     let sag = dice.between(-0.5, 0.2) * if butt == top { thick * 0.3 } else { 0.03 };
     (0..many)
         .map(|k| {
             let t = k as f32 / (many - 1) as f32;
             let ends = if k == 0 || k == many - 1 { 0.0 } else { 1.0 };
+            let humps = if thin {
+                dice.between(0.0, 0.03) * ends
+            } else {
+                0.0
+            };
             let at = Vec3::new(
                 t - 0.5,
-                butt + (top - butt) * t + sag * 4.0 * t * (1.0 - t),
+                butt + (top - butt) * t + sag * 4.0 * t * (1.0 - t) + humps,
                 dice.between(-1.0, 1.0) * wanders * ends,
             );
             // Thickest at the butt; a limb thins faster than a trunk.

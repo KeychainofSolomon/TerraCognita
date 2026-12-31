@@ -1719,7 +1719,25 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let turn = 1.1 * number as f64;
                 let way = (way * turn.cos() + at.cross(way) * turn.sin()).normalize();
                 println!("{} pieces within 9 m of a {:?}", within(at), piece.dead);
-                (off(at, way, -9.0), 1.7, at, 0.5)
+                // (From a little above: ferns stand as high as a trunk lies.)
+                (off(at, way, -7.5), 3.2, at, 0.3)
+            }
+            // A pond in wet country near the wood of `vista-…`: the nearest, the
+            // next, and so on.
+            "pond" => {
+                let wood = VISTA.0.normalize();
+                let mut all = planet.ponds_near(wood, 6000.0);
+                all.sort_by(|a, b| a.at.distance(wood).total_cmp(&b.at.distance(wood)));
+                let Some(pond) = all.get(number) else {
+                    continue;
+                };
+                println!(
+                    "a pond {:.0} m long, {:.1} m deep",
+                    2.0 * pond.long,
+                    pond.deep
+                );
+                let way = pond.at.any_orthonormal_vector();
+                (off(pond.at, way, -(pond.long + 14.0)), 2.6, pond.at, 0.0)
             }
             // Where small volcanoes stand most thickly.
             "cones-sky" | "cones" => {
