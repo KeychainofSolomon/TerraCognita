@@ -63,7 +63,7 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     // Hot at the foot and cooler up to the tip; a face that looks down at
     // what burns is hotter than one that looks at the sky, and the sides
     // differ among themselves.
-    var heat = 1.0 - 0.85 * in.on.x;
+    var heat = 1.05 - 0.9 * pow(in.on.x, 1.6);
     if (in.layer > 0.5) {
         if (in.on.w > 0.8) { discard; }
         heat = 0.85 - 0.75 * in.on.w;

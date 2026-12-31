@@ -9,11 +9,12 @@
 //! They are set up anew a few times a second, as the front goes on.
 //!
 //! Not built: the ground that turns black behind the front as one watches,
-//! embers, smoke, ash, sparks, its light; a fire in the crowns of single
+//! embers, smoke, ash; a fire in the crowns of single
 //! trees. Plants stand unburnt in it until it is out.
 
 use glam::DVec3;
-use tc_render::{Fall, FallCorner, Gpu, PlanetRenderer};
+use tc_coords::WorldPos;
+use tc_render::{Fall, FallCorner, Gpu, PlanetRenderer, SmallLamp};
 use tc_worldgen::Planet;
 use tc_worldgen::burns::{Burn, RAYS};
 
@@ -23,10 +24,16 @@ const SEEN: f64 = 900.0;
 const AGAIN: f64 = 0.4;
 /// Stretches of front to a fire.
 const STRETCHES: usize = 160;
+/// Metres from the eye within which the flames light what is about them.
+const LIT: f64 = 200.0;
 
 #[derive(Default)]
 pub struct Fires {
     hung: Vec<u64>,
+    /// What the flames near the eye light, as lamps: one to a stretch of
+    /// front, at half the flames' height. (Steady: whoever takes them makes
+    /// them tremble.)
+    lamps: Vec<SmallLamp>,
     last: Option<f64>,
 }
 
@@ -46,11 +53,17 @@ fn flames(burn: &Burn, turn: f64) -> f64 {
 }
 
 impl Fires {
+    /// What the flames near the eye light, as lamps.
+    pub fn lamps(&self) -> &[SmallLamp] {
+        &self.lamps
+    }
+
     pub fn clear(&mut self, renderer: &mut PlanetRenderer) {
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
         }
         self.last = None;
+        self.lamps.clear();
     }
 
     /// Hangs the flames of the fires that burn near the eye. `now`: seconds.
@@ -69,11 +82,13 @@ impl Fires {
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
         }
+        self.lamps.clear();
         let eye = camera.normalize();
         let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
             .filter(|b| b.share > 0.0 && b.share < 1.0);
         for burn in burning {
-            let sheets = sheets(planet, &burn, camera);
+            let (sheets, lamps) = sheets(planet, &burn, camera);
+            self.lamps.extend(lamps);
             if sheets.sheet.is_empty() {
                 continue;
             }
@@ -86,7 +101,7 @@ impl Fires {
 }
 
 /// The sheets of a fire's flames near an eye.
-fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
+fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> (Fall, Vec<SmallLamp>) {
     let radius = planet.radius;
     let before = burn.before();
     let across = burn.at.cross(before);
@@ -107,7 +122,7 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
         .map(|(to, _, tall)| (to * radius).distance(camera.normalize() * radius) < SEEN + tall)
         .collect();
     if !near.iter().any(|n| *n) {
-        return Fall::default();
+        return (Fall::default(), Vec::new());
     }
     let ground = |to: DVec3| to * (radius + planet.height(to, 2.0).value.max(0.0));
     let feet: Vec<Option<DVec3>> = (front.iter().zip(&near))
@@ -120,6 +135,7 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
         .next()
         .unwrap_or(burn.at * radius);
     let mut sheet = Vec::new();
+    let mut lamps = Vec::new();
     let eye = camera;
     for k in 0..STRETCHES {
         let (Some(a), Some(b)) = (feet[k], feet[k + 1]) else {
@@ -135,6 +151,18 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
         // wide that the front stays whole.
         let far = a.lerp(b, 0.5).distance(eye);
         let apart = (far / 60.0).clamp(0.9, 6.0);
+        // Its light: fire is orange, and the taller it stands the farther
+        // it shines and the more of it there is.
+        if far < LIT {
+            let tall = 0.5 * (tall_a + tall_b);
+            for part in [0.25, 0.75] {
+                lamps.push(SmallLamp {
+                    at: WorldPos(a.lerp(b, part) + up * (0.4 + 0.5 * tall)),
+                    reach: (18.0 + 9.0 * tall) as f32,
+                    color: glam::Vec3::new(1.0, 0.46, 0.12) * (9.0 + 7.0 * tall) as f32,
+                });
+            }
+        }
         let count = (long / apart).ceil().max(1.0) as u32;
         for j in 0..count {
             let lot = |n: u32| {
@@ -199,11 +227,12 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
             }
         }
     }
-    Fall {
+    let flames = Fall {
         center,
         sheet,
         ..Default::default()
-    }
+    };
+    (flames, lamps)
 }
 
 /// One flame as a body: five sides, four rings and a tip, each ring turned
@@ -238,7 +267,7 @@ fn flame(
     // It does not stand straight: it winds as it goes up, each its own way.
     let winds = |part: f64| {
         let t = part * 5.0 + lot * 40.0;
-        (along * t.sin() + aside * (t * 1.3).cos()) * (wide * 0.55 * part)
+        (along * t.sin() + aside * (t * 1.3).cos()) * (wide * 0.30 * part)
     };
     let place = |part: f64, turn: f64, share: f64| {
         foot + up * (part * tall)
