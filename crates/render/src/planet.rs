@@ -265,6 +265,26 @@ struct Globals {
     sprays: [Vec4; 5 * crate::falls::SPRAYS],
     lake: Vec4,
     damp: Vec4,
+    burning: [Vec4; MAX_BURNING],
+    burning_way: [Vec4; MAX_BURNING],
+    burning_reach: [Vec4; 32],
+}
+
+/// So many fires that burn now are shown on the ground at once.
+pub const MAX_BURNING: usize = 4;
+
+/// A fire that burns now, for the ground behind its front (`burning_here`).
+#[derive(Clone, Copy, Debug)]
+pub struct Burning {
+    /// Where it began.
+    pub at: WorldPos,
+    /// Which way the wind drives it.
+    pub before: Vec3,
+    /// The share of its reach it has run, and how hot it is.
+    pub share: f32,
+    pub hot: f32,
+    /// Metres it will run along 32 ways round, the first before the wind.
+    pub reach: [f32; 32],
 }
 
 const MAX_WAVES: usize = 72;
@@ -442,6 +462,8 @@ pub struct Conditions {
     pub shading: crate::Shading,
     /// The nearest things that glow; at most `MAX_LIGHTS` are used.
     pub lights: Vec<SmallLamp>,
+    /// The fires that burn near; at most `MAX_BURNING` are used.
+    pub burning: Vec<Burning>,
     /// Whether the last of them is a torch in the hand, which throws shadows.
     pub torch: bool,
     /// How dark it is around the eye: 1 deep in a cave.
@@ -1909,6 +1931,16 @@ impl PlanetRenderer {
             slot[0] = lamp.at.relative_to(view.pos).0.extend(lamp.reach);
             slot[1] = lamp.color.extend(0.0);
         }
+        let mut burning = [Vec4::ZERO; MAX_BURNING];
+        let mut burning_way = [Vec4::ZERO; MAX_BURNING];
+        let mut burning_reach = [Vec4::ZERO; 32];
+        for (k, fire) in conditions.burning.iter().take(MAX_BURNING).enumerate() {
+            burning[k] = fire.at.relative_to(view.pos).0.extend(fire.share);
+            burning_way[k] = fire.before.extend(fire.hot);
+            for (ray, reach) in fire.reach.iter().enumerate() {
+                burning_reach[ray][k] = *reach;
+            }
+        }
         let globals = Globals {
             view_proj: lens.view_proj,
             cam_x: lens.right.extend(0.0),
@@ -1978,6 +2010,9 @@ impl PlanetRenderer {
             lake: (conditions.lake)
                 .map_or(Vec4::ZERO, |l| l.at.relative_to(view.pos).0.extend(l.half)),
             lights,
+            burning,
+            burning_way,
+            burning_reach,
             moons,
             sea: Vec4::new(
                 count as f32,

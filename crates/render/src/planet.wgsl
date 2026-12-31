@@ -48,6 +48,9 @@ struct Globals {
     sprays: array<vec4f, 20>, // of each of four falls: four places along the line where it strikes, from the camera, with, one to each, metres that its spray reaches aside, metres up, how thick it is, how long it has been going on; then which way it is thrown
     lake: vec4f, // the lake in this room of a cave: the middle of its face from the eye; w: metres to its shore, 0 without one
     damp: vec4f, // the air there: degrees that its rock is colder than its dew needs; grams of drops to a cubic metre over the water, and everywhere
+    burning: array<vec4f, 4>, // fires that burn now: where each began, from the camera; w: the share of its reach it has run, 0 if there is none
+    burning_way: array<vec4f, 4>, // which way the wind drives each; w: how hot it is
+    burning_reach: array<vec4f, 32>, // metres each will run along 32 ways round, the first before the wind: one fire to each of x, y, z, w
 };
 
 // One moon. See heavens.rs, and moons.wgsl for how it is drawn.
@@ -407,6 +410,38 @@ fn blotches(p: vec3f) -> f32 {
     let x01 = mix(random3(vec3f(i + e.xxy)).x, random3(vec3f(i + e.yxy)).x, u.x);
     let x11 = mix(random3(vec3f(i + e.xyy)).x, random3(vec3f(i + e.yyy)).x, u.x);
     return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
+}
+
+// Fire that burns now (`burns.rs`, `fires.rs`): how far a place lies behind
+// the front of one, as black ground (x, 0 or 1 with a ragged rim) and as
+// embers (y, 1 just behind the flames, 0 some way back).
+fn burning_here(rel: vec3f, up: vec3f) -> vec2f {
+    var black = 0.0;
+    var embers = 0.0;
+    // (They are told from the first on: with no first there is none.)
+    if (g.burning[0].w <= 0.0) { return vec2f(0.0); }
+    for (var k = 0; k < 4; k++) {
+        let share = g.burning[k].w;
+        if (share <= 0.0) { continue; }
+        let d = rel - g.burning[k].xyz;
+        let flat = d - up * dot(d, up);
+        let far = length(flat);
+        let before = g.burning_way[k].xyz;
+        let across = cross(up, before);
+        // (The same turn as the world's: from before the wind, towards
+        // `up × before`.)
+        let turn = atan2(dot(flat, across), dot(flat, before)) / 6.2831853;
+        let at = (turn - floor(turn)) * 32.0;
+        let ray = i32(at) % 32;
+        let next = (ray + 1) % 32;
+        let front = mix(g.burning_reach[ray][k], g.burning_reach[next][k], fract(at)) * share;
+        let behind = front - far;
+        if (behind < 0.0) { continue; }
+        black = 1.0;
+        let hot = g.burning_way[k].w;
+        embers = max(embers, 1.0 - smoothstep(1.0, 10.0 + 30.0 * hot, behind));
+    }
+    return vec2f(black, embers);
 }
 
 // Blotches fixed to the ground, `per_metre` (a power of two) to the metre.
@@ -2633,12 +2668,23 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
         }
         // Where fire went through of late (`burns.rs`): char and ash, black
         // with grey where the most burnt, and the ground showing through at
-        // its rim. Dab by dab, as all ground is.
-        if (in.steps.y > 0.004) {
+        // its rim. Dab by dab, as all ground is. And where it burns now:
+        // black behind its front as that goes on, and embers close behind it.
+        let live = burning_here(in.still, up);
+        let burnt = max(in.steps.y, live.x);
+        if (burnt > 0.004) {
             let patchy = ground_blotches(in.still, 4.0) * 0.6 + ground_blotches(in.still, 1.0) * 0.4;
-            let black = smoothstep(0.25, 0.60, in.steps.y + 0.5 * (patchy - 0.5));
-            let ash = step(0.78, ground_blotches(in.still, 8.0) * 0.5 + ground_blotches(in.still, 2.0) * 0.5 + 0.2 * in.steps.y);
-            let char = mix(vec3f(0.012, 0.011, 0.011), vec3f(0.085, 0.082, 0.078), ash) * (0.55 + 0.9 * patchy);
+            let black = smoothstep(0.25, 0.60, burnt + 0.5 * (patchy - 0.5));
+            let ash = step(0.78, ground_blotches(in.still, 8.0) * 0.5 + ground_blotches(in.still, 2.0) * 0.5 + 0.2 * burnt);
+            var char = mix(vec3f(0.012, 0.011, 0.011), vec3f(0.085, 0.082, 0.078), ash) * (0.55 + 0.9 * patchy);
+            // Embers: dabs that glow, many just behind the flames and ever
+            // fewer farther back; each breathes for itself.
+            if (live.y > 0.0) {
+                let lot = ground_blotches(in.still, 6.0) * 0.5 + ground_blotches(in.still + 31.0, 13.0) * 0.5;
+                let breath = 0.75 + 0.25 * sin(g.ticks.x * 2.3 + lot * 40.0);
+                let glows = step(1.0 - 0.55 * live.y, lot + 0.12 * breath);
+                char = mix(char, lava_fire(0.35 + 0.35 * live.y * breath) * (0.6 + 1.6 * live.y), glows);
+            }
             land = mix(land, char, black * 0.94);
             ground_glow *= 1.0 - black;
         }
@@ -3036,6 +3082,18 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     out.upward = p.up;
     out.tall = place.w;
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
+    // Where a fire that burns now has gone over it: what is low is gone,
+    // and what is tall stands charred. (By where its foot is, so that a
+    // plant burns whole.)
+    let foot = planted.center.xyz + place.xyz;
+    if (burning_here(foot, normalize(foot - g.center.xyz)).x > 0.0) {
+        if (place.w < 2.5 && kept.y <= 3.5) {
+            out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+        } else {
+            out.tint *= 0.07;
+            out.dark = 1.0;
+        }
+    }
     return out;
 }
 
