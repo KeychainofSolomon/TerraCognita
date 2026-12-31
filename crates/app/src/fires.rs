@@ -2,9 +2,10 @@
 //!
 //! Where a fire is and how far it has got is the world's to say
 //! (`tc_worldgen::burns`): its front stands at a share of its rim, by the
-//! clock. Here sheets are hung along that front, near the eye, for the card to
-//! give them flames (`fires.wgsl`): as tall as the flames are there, three
-//! deep, leaning with the wind that drives it. They are hung anew a few times
+//! clock. Here slices are hung through the body of its flames, near the eye,
+//! for the card to show what of the fire's flow is where each is
+//! (`fires.wgsl`): along the front, one behind the other, and across it; as
+//! tall as the flames are there, leaning with the wind that drives it. They are hung anew a few times
 //! a second, as the front goes on.
 //!
 //! Not built: the ground that turns black behind the front as one watches,
@@ -89,7 +90,6 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
     let radius = planet.radius;
     let before = burn.before();
     let across = burn.at.cross(before);
-    let own = (burn.at.x.to_bits() >> 12) as f32 / (1u64 << 52) as f32;
     // The front: a place for each stretch's end.
     let front: Vec<(DVec3, f64, f64)> = (0..=STRETCHES)
         .map(|k| {
@@ -121,6 +121,9 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
         .unwrap_or(burn.at * radius);
     let mut sheet = Vec::new();
     let mut along = 0.0f32;
+    // So many slices along the front, one behind the other, through what
+    // flames; and one across it at every stretch's end.
+    const SLICES: usize = 7;
     for k in 0..STRETCHES {
         let (Some(a), Some(b)) = (feet[k], feet[k + 1]) else {
             continue;
@@ -132,30 +135,41 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
         let inward = (burn.at * radius - a).reject_from(up).normalize_or_zero();
         // It leans the way it is driven.
         let lean = before * 0.3;
-        for (layer, (back, low)) in [(0.0, 1.0), (1.6, 0.72), (3.6, 0.45)]
-            .into_iter()
-            .enumerate()
-        {
-            let (tall_a, tall_b) = (front[k].2 * low, front[k + 1].2 * low);
-            let foot = |at: DVec3, tall: f64| at + inward * back * (0.5 + tall / 6.0) - up * 0.3;
-            let (fa, fb) = (foot(a, tall_a), foot(b, tall_b));
-            let (ta, tb) = (
-                fa + (up + lean) * (tall_a + 0.3),
-                fb + (up + lean) * (tall_b + 0.3),
-            );
-            let corner = |at: DVec3, on_x: f32, v: f32, tall: f64| FallCorner {
-                at: (at - center).as_vec3().to_array(),
-                on: [on_x, v, tall as f32 + 0.3, own],
-                much: [0.5 + 0.5 * burn.hot as f32, layer as f32],
-            };
-            let (x0, x1) = (along, along + long);
+        let (tall_a, tall_b) = (front[k].2, front[k + 1].2);
+        // Metres from its front to the back of what flames.
+        let room = |tall: f64| 1.4 + 0.55 * tall;
+        let foot = |at: DVec3, tall: f64, deep: f64| at + inward * (deep * room(tall)) - up * 0.3;
+        let top =
+            |at: DVec3, tall: f64, deep: f64| foot(at, tall, deep) + (up + lean) * (tall + 0.3);
+        let corner = |at: DVec3, on_x: f32, v: f32, tall: f64, deep: f64| FallCorner {
+            at: (at - center).as_vec3().to_array(),
+            on: [on_x, v, tall as f32 + 0.3, deep as f32],
+            much: [0.5 + 0.5 * burn.hot as f32, 0.0],
+        };
+        let (x0, x1) = (along, along + long);
+        for slice in 0..SLICES {
+            let deep = (slice as f64 + 0.5) / SLICES as f64;
             sheet.extend([
-                corner(fa, x0, 0.0, tall_a),
-                corner(fb, x1, 0.0, tall_b),
-                corner(tb, x1, 1.0, tall_b),
-                corner(fa, x0, 0.0, tall_a),
-                corner(tb, x1, 1.0, tall_b),
-                corner(ta, x0, 1.0, tall_a),
+                corner(foot(a, tall_a, deep), x0, 0.0, tall_a, deep),
+                corner(foot(b, tall_b, deep), x1, 0.0, tall_b, deep),
+                corner(top(b, tall_b, deep), x1, 1.0, tall_b, deep),
+                corner(foot(a, tall_a, deep), x0, 0.0, tall_a, deep),
+                corner(top(b, tall_b, deep), x1, 1.0, tall_b, deep),
+                corner(top(a, tall_a, deep), x0, 1.0, tall_a, deep),
+            ]);
+        }
+        // Across: from before its front to behind its back.
+        for part in [0.0, 0.5] {
+            let at = a.lerp(b, part);
+            let tall = tall_a + (tall_b - tall_a) * part;
+            let x = x0 + long * part as f32;
+            sheet.extend([
+                corner(foot(at, tall, 0.0), x, 0.0, tall, 0.0),
+                corner(foot(at, tall, 1.0), x, 0.0, tall, 1.0),
+                corner(top(at, tall, 1.0), x, 1.0, tall, 1.0),
+                corner(foot(at, tall, 0.0), x, 0.0, tall, 0.0),
+                corner(top(at, tall, 1.0), x, 1.0, tall, 1.0),
+                corner(top(at, tall, 0.0), x, 1.0, tall, 0.0),
             ]);
         }
         along += long;

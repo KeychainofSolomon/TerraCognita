@@ -1813,7 +1813,11 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                             let sun = world.heavens.at(when).sun.dot(b.at);
                             b.began > 0.0
                                 && b.reach[0] > 250.0
-                                && b.hot > 0.3
+                                && if number % 10 >= 6 {
+                                    b.hot > 0.7
+                                } else {
+                                    (0.3..0.6).contains(&b.hot)
+                                }
                                 && if night { sun < -0.2 } else { sun > 0.35 }
                         })?;
                         seen.insert(burn.at.to_array().map(f64::to_bits))
@@ -1836,7 +1840,9 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let head = off(burn.at, before, 0.5 * f64::from(burn.reach[0]));
                 let aside = burn.at.cross(before);
                 match number % 10 / 2 {
-                    0 => (off(off(head, before, 14.0), aside, 22.0), 1.8, head, 2.0),
+                    0 => (off(off(head, before, 9.0), aside, 7.0), 1.8, head, 1.5),
+                    // (A fire in the crowns, from farther off: it is tall.)
+                    3 => (off(off(head, before, 45.0), aside, 30.0), 1.8, head, 9.0),
                     1 => (off(head, before, 45.0), 1.8, head, 3.0),
                     _ => (
                         off(head, before, 160.0),
