@@ -78,6 +78,9 @@ impl Planet {
     }
 
     fn lay_pond(&self, square: PatchId, seed: u64, key: (u8, u32, u32)) -> Option<Pond> {
+        // (Ground is asked for here to find the pond's place, not to make it:
+        // what wore that ground is not to be noted again.)
+        let _asked = (crate::erosion::making(), crate::erosion::making());
         let lot = |k: u64| unit(seed ^ k << 8);
         let part = |k: u64| (16.0 + 32.0 * lot(k)) as u32;
         let at = square.direction(part(1), part(2), 64);
