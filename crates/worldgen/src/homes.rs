@@ -13,8 +13,10 @@
 //!   where a colony is old; in some parts of a wood many, in others none.
 //! - **Moles** in mild, moist, open land with deep soil: a run of small heaps
 //!   along the way it dug.
-//! - **Wild bees** on the trunks of great old trees, where it is mild to hot
-//!   and there is something in flower.
+//! - **Wild bees** in great old trees. Where it is hot they build in the open:
+//!   each colony one round comb along the underside of a limb, often several
+//!   colonies in one tree. Where winters are cool they live in a hollow of the
+//!   trunk, and only the hole that they go in by is seen.
 //! - **Water birds** in the shallows of ponds: nests of reeds, one or a few.
 //! - **Birds of the rock** on the ledges of high cliffs: nests of sticks, one
 //!   alone in the mountains, many together over the sea.
@@ -25,11 +27,13 @@
 //! in the rock by a little. No beast lives in any of them yet.
 
 use crate::cube::PatchId;
+use crate::flora::homes::hold;
 use crate::flora::{HERBS_WITHIN, Home, KINDS, OPEN_GROUND, Plant, Stand, VARIANTS};
 use crate::patch::SurfacePoint;
 use crate::plates::smooth;
 use crate::seed::{Subsystem, derive, mix};
 use crate::terrain::Planet;
+use crate::trunks::{Air, Standing};
 use glam::{DVec3, Vec3};
 use std::f64::consts::TAU;
 use std::sync::Arc;
@@ -420,7 +424,7 @@ pub(crate) fn lay(
         stone: [0; 4],
     };
     if near_by {
-        combs(planet, center, plants, &plant);
+        bees(planet, center, plants, &plant);
     }
     for square in squares {
         for piece in planet.homes_in(square).iter() {
@@ -449,9 +453,16 @@ pub(crate) fn lay(
     }
 }
 
-/// Combs of wild bees on the trunks of great trees: which tree, how high and
-/// on which side is the tree's own lot, by where it stands.
-fn combs(
+/// Degrees over a year from which on bees build in the open.
+const OPEN_FROM: f32 = 19.0;
+/// Metres that a comb hangs over the ground at the least, and the most colonies
+/// in one tree.
+const COMB_HIGH: f64 = 3.0;
+const COLONIES: f64 = 9.0;
+
+/// Wild bees in great trees: which tree, and where in it, is the tree's own lot,
+/// by where it stands.
+fn bees(
     planet: &Planet,
     center: DVec3,
     plants: &mut Vec<Plant>,
@@ -479,25 +490,163 @@ fn combs(
         if unit(own) > 0.012 {
             continue;
         }
-        let up = at.normalize();
-        let (east, north) = ways(up);
-        let turn = TAU * unit(own ^ 1);
-        let out = east * turn.cos() + north * turn.sin();
-        // Under the first boughs, against the bark.
-        let high = f64::from(tree.height) * (0.12 + 0.14 * unit(own ^ 2));
-        let thick =
-            f64::from(0.5 / kind.slender * tree.height) * (1.0 - high / f64::from(tree.height));
-        let tall = 0.45 + 0.5 * unit(own ^ 3);
-        new.push(plant(
-            at + up * (high - tall) + out * (0.9 * thick),
-            Home::Combs,
-            (unit(own ^ 4) * 2.99) as u8,
-            tall as f32,
-            (turn + 0.25 * TAU).rem_euclid(TAU) as f32,
-            unit(own ^ 5) as f32,
-        ));
+        // (The very limbs and bark that are drawn.)
+        let Some(standing) = Standing::of(tree, center) else {
+            continue;
+        };
+        if tree.warmth >= OPEN_FROM {
+            combs(&standing, own, plant, &mut new);
+        } else if !tree.clad {
+            // (A climber's leaves would close it.)
+            new.extend(hole(&standing, own, plant));
+        }
     }
     plants.extend(new);
+}
+
+/// Still air: where a tree stands when nothing moves it.
+const STILL: Air = Air {
+    wind: &|_| (Vec3::ZERO, false),
+    seconds: 0.0,
+};
+
+/// The turn of a plant whose own first way points so.
+fn turn_to(up: DVec3, way: DVec3) -> f32 {
+    let (east, north) = ways(up);
+    way.dot(north).atan2(way.dot(east)).rem_euclid(TAU) as f32
+}
+
+/// Metres that a plant so tall is drawn below its place.
+fn sunk(tall: f64) -> f64 {
+    (0.08 * tall).min(0.25)
+}
+
+/// Combs in the open: under limbs that are thick enough to carry one and not
+/// too steep, away from the trunk, with nothing in their way.
+fn combs(
+    standing: &Standing,
+    own: u64,
+    plant: &dyn Fn(DVec3, Home, u8, f32, f32, f32) -> Plant,
+    new: &mut Vec<Plant>,
+) {
+    let up = standing.foot.normalize();
+    // One colony alone more often than many.
+    let many = 1 + (COLONIES * unit(own ^ 1).powi(2)) as usize;
+    let mut fit: Vec<(u64, Plant)> = Vec::new();
+    for (n, (a, b, thick)) in standing.boughs().into_iter().enumerate() {
+        let lot = mix(own ^ 0xB0 ^ ((n as u64) << 16));
+        // Along the limb, uphill.
+        let along = if (b - a).dot(up) < 0.0 { a - b } else { b - a };
+        let rise = along.dot(up);
+        let flat = along - up * rise;
+        let run = flat.length();
+        let middle = (a + b) * 0.5;
+        let off = middle - standing.foot;
+        let out = (off - up * off.dot(up)).length();
+        if thick < 0.05 || run < 0.5 || out < 0.04 * f64::from(standing.tall) {
+            continue;
+        }
+        let slope = (rise / run) as f32;
+        let (form, hold) = (0..VARIANTS)
+            .map(|k| (k, hold(k)))
+            .min_by(|x, y| {
+                (x.1.slope - slope)
+                    .abs()
+                    .total_cmp(&(y.1.slope - slope).abs())
+            })
+            .expect("three forms");
+        // As wide as it likes to be, as the limb is straight, and no wider
+        // than keeps its ends within the wood.
+        let askew = f64::from((hold.slope - slope).abs()).max(0.01);
+        let half = (0.28 + 0.27 * unit(lot))
+            .min(0.46 * run)
+            // (A thin limb is drawn three-sided: only half as thick, there.)
+            .min(0.32 * f64::from(thick) / askew)
+            .min(6.0 * f64::from(thick));
+        if half < 0.22 {
+            continue;
+        }
+        let tall = half / f64::from(hold.half);
+        let foot = middle - up * (f64::from(hold.high) * tall);
+        if off.dot(up) - f64::from(hold.high) * tall < COMB_HIGH {
+            continue;
+        }
+        // Nothing of the tree in its way: below the limb the bark is far.
+        let way = flat / run;
+        let clear = [(0.0, 0.25), (-0.5, 0.45), (0.5, 0.65)]
+            .iter()
+            .all(|(u, v)| {
+                let at = foot + way * (u * half) + up * (v * tall * f64::from(hold.high));
+                (standing.touch(at, 0.12, &STILL)).is_none_or(|t| t.away > 0.05)
+            });
+        if !clear {
+            continue;
+        }
+        fit.push((
+            lot,
+            plant(
+                foot + up * sunk(tall),
+                Home::Combs,
+                form as u8,
+                tall as f32,
+                turn_to(up, way),
+                unit(lot ^ 5) as f32,
+            ),
+        ));
+    }
+    fit.sort_by_key(|f| f.0);
+    new.extend(fit.into_iter().take(many).map(|f| f.1));
+}
+
+/// The hole of bees that live within the trunk: over the undergrowth, up to
+/// some three times the height of a man, and mostly on the side that has the
+/// sun, which is what they choose.
+fn hole(
+    standing: &Standing,
+    own: u64,
+    plant: &dyn Fn(DVec3, Home, u8, f32, f32, f32) -> Plant,
+) -> Option<Plant> {
+    let up = standing.foot.normalize();
+    let (east, north) = ways(up);
+    // Towards the equator the sun stands.
+    let sunny = if north.y * up.y > 0.0 { -north } else { north };
+    (0..12u64).find_map(|k| {
+        let lot = mix(own ^ 0xB1 ^ (k << 16));
+        let high = 1.8 + 3.7 * unit(lot ^ 1).powf(1.5);
+        // The middle of the trunk there: it leans and bends.
+        let (a, b, thick) = (standing.boughs().into_iter())
+            .filter(|(a, b, _)| {
+                let (a, b) = ((*a - standing.foot).dot(up), (*b - standing.foot).dot(up));
+                (a.min(b)..=a.max(b)).contains(&high)
+            })
+            .max_by(|x, y| x.2.total_cmp(&y.2))?;
+        // (A trunk thinner than this holds no combs.)
+        if thick < 0.15 {
+            return None;
+        }
+        let share = (high - (a - standing.foot).dot(up)) / (b - a).dot(up);
+        let middle = a + (b - a) * share;
+        let turn = 0.42 * TAU * (2.0 * unit(lot ^ 2) - 1.0) * unit(lot ^ 6);
+        let out = sunny * turn.cos() + east * turn.sin();
+        let from = middle + out * (2.0 * f64::from(thick) + 0.3);
+        let bark = standing.touch(from, 4.0 * thick + 1.0, &STILL)?;
+        let faces = bark.faces.as_dvec3();
+        // (On a wart, under an overhang or beside another limb it is no hole.)
+        if faces.dot(up).abs() > 0.2 || (bark.at - middle).length() > 1.6 * f64::from(thick) {
+            return None;
+        }
+        let faces = (faces - up * faces.dot(up)).normalize();
+        let tall = 0.20 + 0.12 * unit(lot ^ 3);
+        Some(plant(
+            bark.at - up * (0.5 * tall - sunk(tall)),
+            Home::BeeHole,
+            (unit(lot ^ 4) * 2.99) as u8,
+            tall as f32,
+            // (Its own second way looks out; that is its first, and up.)
+            turn_to(up, up.cross(faces)),
+            unit(lot ^ 5) as f32,
+        ))
+    })
 }
 
 #[cfg(test)]

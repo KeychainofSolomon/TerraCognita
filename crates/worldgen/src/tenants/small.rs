@@ -14,7 +14,7 @@
 
 use super::{Now, drawn, foot, lot, mean, smooth, turned, ways};
 use crate::cube::PatchId;
-use crate::flora::{HERBS_WITHIN, Home, Plant};
+use crate::flora::{HERBS_WITHIN, Home, Plant, VARIANTS};
 use crate::homes::Piece;
 use crate::lives::needs::Needs;
 use crate::lives::table::Hours;
@@ -94,9 +94,12 @@ enum Who {
         hushed: f64,
     },
     Hive {
-        /// Places on the combs, and which way each faces.
+        /// Places on the comb, or on the bark about the hole, and which way each
+        /// faces.
         combs: Vec<(Vec3, Vec3)>,
+        /// Which way it looks; where they come and go, from its foot.
         out: Vec3,
+        door: Vec3,
     },
 }
 
@@ -287,17 +290,27 @@ impl House {
             seconds: 0.0,
         };
         let (side, out) = standing.axes();
+        let hole = plant.kind().home == Home::BeeHole;
+        let hold = crate::flora::homes::hold(usize::from(plant.shape) % VARIANTS);
+        let tall = large.height;
+        // A comb is covered on both its sides, a trunk has one.
+        let sides: &[f32] = if hole { &[1.0] } else { &[1.0, -1.0] };
+        let half = if hole { 0.45 } else { 0.96 * hold.half };
         let mut combs = Vec::new();
-        for n in 0..60 {
+        for n in 0..84 * sides.len() {
+            let out = out * sides[n / 84];
             let (u, v) = (
-                (f64::from(n % 10) - 4.5) / 9.0,
-                0.08 + 0.84 * f64::from(n / 10) / 5.0,
+                half * ((n % 12) as f32 - 5.5) / 5.5,
+                0.03 + 0.94 * (n % 84 / 12) as f32 / 6.0,
             );
-            let tall = large.height;
-            let from = up * (v as f32 * tall) + side * (u as f32 * tall);
-            // From before the combs straight in.
+            // (Its upper edge is within the limb.)
+            if !hole && v > hold.high + hold.slope * u - 0.10 {
+                continue;
+            }
+            let from = up * (v * tall) + side * (u * tall);
+            // From before it straight in.
             let mut off = 0.6 * tall;
-            for _ in 0..12 {
+            for _ in 0..16 {
                 let at = foot + (from + out * off).as_dvec3();
                 let Some(touch) = standing.touch(at, 1.2 * tall, &still) else {
                     break;
@@ -308,19 +321,22 @@ impl House {
                     break;
                 }
                 off -= touch.away;
-                if off < -0.2 * tall {
+                if off < 0.0 {
                     break;
                 }
             }
         }
+        // They leave from the lower part of a comb, or through the hole.
+        let high = if hole { 0.5 } else { 0.3 * hold.high };
+        let door = up * (high * plant.height - (0.08 * plant.height).min(0.25));
         (combs.len() > 5).then(|| Self {
             id: number(planet, foot),
-            home: Home::Combs,
+            home: plant.kind().home,
             foot,
             up,
             tall: f64::from(plant.height),
             mean: mean(planet, foot),
-            who: Who::Hive { combs, out },
+            who: Who::Hive { combs, out, door },
         })
     }
 
@@ -364,14 +380,14 @@ impl House {
                     }
                 }
             }
-            Who::Hive { combs, out } => {
+            Who::Hive { combs, out, door } => {
                 if far < SEEN + 9.0 {
                     let warm = self.mean + now.warmer;
                     bees(
                         (self.id, self.foot, self.tall),
                         warm,
-                        combs,
-                        (*out, self.up),
+                        (combs, self.home == Home::BeeHole),
+                        (*out, self.up, *door),
                         now,
                         tell,
                     );
@@ -600,8 +616,8 @@ fn mole(id: u64, up: Vec3, tops: &[DVec3], hushed: f64, now: &Now, tell: &mut im
 fn bees(
     (id, foot, tall): (u64, DVec3, f64),
     warm: f64,
-    combs: &[(Vec3, Vec3)],
-    (out, up): (Vec3, Vec3),
+    (combs, within): (&[(Vec3, Vec3)], bool),
+    (out, up, door): (Vec3, Vec3, Vec3),
     now: &Now,
     tell: &mut impl FnMut(Member),
 ) {
@@ -614,10 +630,17 @@ fn bees(
         0.0
     };
     let stirs = smooth(2.0, 16.0, warm);
-    // (Wild bees that nest in the open cover their combs, bee by bee.)
-    for k in 0..(1100.0 * tall) as u64 {
+    // Bees that nest in the open cover their comb, bee by bee, and leave a few
+    // places bare by day. Those of a hollow tree are within; by day some sit
+    // about the hole, by night none.
+    let (many, away) = if within {
+        (34.0, 1.0 - 0.9 * flies)
+    } else {
+        (1700.0 * tall, 0.2 * flies)
+    };
+    for k in 0..many as u64 {
         let own = id ^ 0xC3 ^ (k << 32);
-        if lot(own, 0) < 0.35 * flies {
+        if lot(own, 0) < away {
             continue;
         }
         let (at, faces) = combs[(lot(own, 1) * combs.len() as f64) as usize % combs.len()];
@@ -639,10 +662,19 @@ fn bees(
     if flies <= 0.0 {
         return;
     }
-    let door = up * (0.45 * tall) as f32 + out * 0.42;
-    let side = out.cross(up);
-    for k in 0..(20.0 + 38.0 * tall) as u64 {
+    for k in 0..if within {
+        34
+    } else {
+        (20.0 + 38.0 * tall) as u64
+    } {
         let own = id ^ 0xD4 ^ (k << 32);
+        // (From a comb they fly to both sides.)
+        let out = if within || lot(own, 7) < 0.5 {
+            out
+        } else {
+            -out
+        };
+        let side = out.cross(up);
         if lot(own, 0) > flies {
             continue;
         }
@@ -661,7 +693,10 @@ fn bees(
             let hangs = out * (0.22 * w(10, 1.9) + 0.05 * w(11, 7.3)) as f32
                 + side * (0.42 * w(12, 1.3) + 0.06 * w(13, 8.9)) as f32
                 + up * (0.26 * w(14, 1.6) + 0.04 * w(15, 6.1)) as f32;
-            door + hangs * (1.0 - 0.6 * gone) as f32 + far * gone as f32
+            // At either end of the errand it goes in, or sits down.
+            let home = 1.0 - smooth(0.0, 0.07, u) + smooth(0.93, 1.0, u);
+            let before = out * 0.42 + hangs * (1.0 - 0.6 * gone) as f32 + far * gone as f32;
+            door + before * (1.0 - home) as f32 - out * (0.03 * home) as f32
         };
         let (p, q) = (place(now.at), place(now.at + 0.05));
         let at = foot + p.as_dvec3();
@@ -791,7 +826,7 @@ impl Planet {
         }
         let made = crate::patch::PatchData::generate(self, patch);
         (made.plants.iter())
-            .filter(|p| p.kind().home == Home::Combs)
+            .filter(|p| matches!(p.kind().home, Home::Combs | Home::BeeHole))
             .filter_map(|p| House::hive(self, p, made.center))
             .collect()
     }

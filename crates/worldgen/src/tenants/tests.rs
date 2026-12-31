@@ -170,7 +170,7 @@ fn a_mole_feels_a_step() {
     assert!(walked < still);
 }
 
-/// Wild bees have their combs in great trees, and are about them by day.
+/// Wild bees live in great trees, on combs or within, and are about by day.
 #[test]
 fn bees_are_about_their_combs() {
     let planet = world();
@@ -228,7 +228,9 @@ fn bees_are_about_their_combs() {
             far(&day),
             night.len()
         );
-        assert!(day.len() > 20 && far(&day) > 0 && far(&night) == 0 && night.len() > 10);
+        assert!(day.len() > 20 && far(&day) > 0 && far(&night) == 0);
+        // By night a comb is covered, and those of a hollow tree are within.
+        assert_eq!(night.len() > 100, hive.home == Home::Combs);
     }
 }
 
@@ -432,42 +434,92 @@ fn ants_walk_on_the_very_hill() {
 }
 
 /// How far combs hang from the bark of the tree that they are meant to be on.
+/// The owner, of combs that hung beside a trunk: "looks like it hovers?" So the
+/// upper edge of every comb is within the wood of a limb, all along, and every
+/// hole is on the bark of its trunk. Where it is hot they build in the open,
+/// where it is cool they live in the trunk.
 #[test]
-#[ignore = "a measure"]
-fn how_far_combs_hang_from_bark() {
+fn no_comb_hovers() {
     use crate::trunks::{Air, Standing};
     let planet = world();
     let still = Air {
         wind: &|_| (Vec3::ZERO, false),
         seconds: 0.0,
     };
-    let mut gaps = Vec::new();
+    let (mut combs, mut holes, mut trees_with) = (0, 0, 0);
+    let (mut most, mut loose, mut off_bark) = (0, -9.0f32, 0.0f32);
+    let mut wide = Vec::new();
     for to in places(4000) {
         let c = planet.climate(to, 200.0);
         let high = planet.unwatered(to, 400.0).value;
-        if !(5.0..1500.0).contains(&high) || c.rain < 0.5 || !(8.0..29.0).contains(&c.warmth) {
+        if !(5.0..1500.0).contains(&high) || c.rain < 0.5 || !(6.0..30.0).contains(&c.warmth) {
             continue;
         }
-        for patch in planet.hive_patches(to, 45.0) {
+        if if c.warmth > 19.0 {
+            combs >= 25
+        } else {
+            holes >= 10
+        } {
+            continue;
+        }
+        // (Holes are rarer: a wider look for them.)
+        let reach = if c.warmth > 19.0 { 45.0 } else { 80.0 };
+        for patch in planet.hive_patches(to, reach) {
             let made = crate::patch::PatchData::generate(&planet, patch);
+            let of = |home: Home| made.plants.iter().filter(move |p| p.kind().home == home);
+            if of(Home::Combs).chain(of(Home::BeeHole)).next().is_none() {
+                continue;
+            }
             let trees: Vec<Standing> = (made.plants.iter())
                 .filter(|p| p.height > 16.0)
                 .filter_map(|p| Standing::of(p, made.center))
                 .collect();
-            for comb in made.plants.iter().filter(|p| p.kind().home == Home::Combs) {
-                let foot = made.center + Vec3::from(comb.offset).as_dvec3();
-                let top = foot + foot.normalize() * f64::from(comb.height);
-                let gap = (trees.iter())
-                    .filter_map(|t| t.touch(top, 6.0, &still))
+            let away = |at: DVec3| {
+                (trees.iter())
+                    .filter_map(|t| t.touch(at, 3.0, &still))
                     .map(|t| t.away)
-                    .fold(9.0f32, f32::min);
-                gaps.push(gap);
+                    .fold(9.0f32, f32::min)
+            };
+            let drawn = |p: &crate::flora::Plant| {
+                let foot = made.center + Vec3::from(p.offset).as_dvec3();
+                let up = foot.normalize();
+                let (east, north) = ways(up);
+                let turn = f64::from(p.turn);
+                let along = east * turn.cos() + north * turn.sin();
+                let tall = f64::from(p.height);
+                (foot - up * (0.08 * tall).min(0.25), up, along, tall)
+            };
+            let here = of(Home::Combs).count();
+            trees_with += usize::from(here > 0);
+            most = most.max(here);
+            for comb in of(Home::Combs) {
+                let (foot, up, along, tall) = drawn(comb);
+                let hold = crate::flora::homes::hold(usize::from(comb.shape) % 3);
+                for u in [-0.9, -0.5, 0.0, 0.5, 0.9] {
+                    let u = u * f64::from(hold.half);
+                    let high = f64::from(hold.high) + u * f64::from(hold.slope);
+                    loose = loose.max(away(foot + (along * u + up * high) * tall));
+                }
+                wide.push(2.0 * tall * f64::from(hold.half));
+                assert!(comb.warmth >= 19.0);
+                combs += 1;
+            }
+            for hole in of(Home::BeeHole) {
+                let (foot, up, _, tall) = drawn(hole);
+                off_bark = off_bark.max(away(foot + up * (0.5 * tall)).abs());
+                assert!(hole.warmth < 19.0);
+                holes += 1;
             }
         }
-        if gaps.len() >= 12 {
-            break;
-        }
     }
-    gaps.sort_by(f32::total_cmp);
-    println!("metres from the top of each comb to bark: {gaps:.2?}");
+    wide.sort_by(f64::total_cmp);
+    println!(
+        "{combs} combs in {trees_with} patches, at most {most}, {:.2} to {:.2} m wide, the loosest \
+         {loose:.3} m from the wood; {holes} holes, {off_bark:.3} m off the bark at most",
+        wide.first().unwrap_or(&0.0),
+        wide.last().unwrap_or(&0.0),
+    );
+    assert!(combs >= 10 && holes >= 3);
+    assert!(loose < 0.0, "a comb hangs {loose} m from its limb");
+    assert!(off_bark < 0.02, "a hole {off_bark} m off its trunk");
 }

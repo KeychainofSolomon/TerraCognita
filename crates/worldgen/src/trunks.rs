@@ -30,6 +30,8 @@ pub struct Wood {
     /// Dead wood: its beams, to stand on. See `flora::Shape::deck`.
     deck: Vec<Vec<(Vec3, f32)>>,
     flat: f32,
+    /// A tree: the straight runs of its limbs. See `flora::Shape::boughs`.
+    boughs: Vec<[(Vec3, f32); 2]>,
 }
 
 const EIGHT: usize = 8;
@@ -86,6 +88,7 @@ impl Wood {
                     reach,
                     deck: made.deck,
                     flat: made.flat,
+                    boughs: made.boughs,
                 }))
             })
             .clone()
@@ -302,6 +305,20 @@ impl Standing {
     /// Its own two ways along the ground: where its length and its width point.
     pub fn axes(&self) -> (Vec3, Vec3) {
         (self.x, self.z)
+    }
+
+    /// The straight runs of a tree's limbs in still air: from where to where,
+    /// from the planet's middle, and half the thickness of the thinner end.
+    pub fn boughs(&self) -> Vec<(DVec3, DVec3, f32)> {
+        let Some(wood) = Wood::of(self.shape) else {
+            return Vec::new();
+        };
+        let place = |p: Vec3| {
+            self.foot + ((self.x * p.x + self.up * p.y + self.z * p.z) * self.tall).as_dvec3()
+        };
+        (wood.boughs.iter())
+            .map(|[a, b]| (place(a.0), place(b.0), a.1.min(b.1) * self.tall))
+            .collect()
     }
 
     fn within(&self, world: Vec3) -> Vec3 {

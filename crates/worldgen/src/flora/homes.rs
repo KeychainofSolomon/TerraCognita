@@ -1,8 +1,8 @@
 //! What beasts build: the shapes.
 //!
 //! Hills of ants, mounds of termites, the heaps a mole throws up, combs of
-//! wild bees, and nests: of reeds at the water, of sticks on a crag. None is
-//! one shape: each is a piece in three forms, at its own size and turn, and
+//! wild bees and the holes of those that live in trees, and nests: of reeds at
+//! the water, of sticks on a crag. None is one shape: each is a piece in three forms, at its own size and turn, and
 //! a place is several of them put together by `homes.rs`: a spire with its
 //! turrets, a hill with its daughters, a run of heaps, a ledge of nests.
 //!
@@ -137,36 +137,163 @@ fn dome(kind: &Kind, variant: usize, dice: &mut Dice) -> (Shape, Shape) {
     (full, simple)
 }
 
-/// Combs of wild bees: lobes that hang side by side from where they are
-/// fixed. The plant's foot is their lowest point; they are fixed at the top,
-/// and their back is to the trunk.
-fn combs(kind: &Kind, variant: usize, dice: &mut Dice) -> (Shape, Shape) {
-    let many = 3 + variant;
-    let mut full = Shape::wooden(kind);
-    let mut simple = Shape::wooden(kind);
-    for k in 0..many {
-        let x = (k as f32 - 0.5 * (many - 1) as f32) * 0.16;
-        // The middle ones hang lowest.
-        let long = (1.0 - 0.9 * (x / 0.5).powi(2)) * dice.between(0.8, 1.0);
-        let top = Vec3::new(x, 1.0, 0.12);
-        let lobe = [
-            (top, 0.05),
-            (top - Vec3::Y * 0.3 * long, 0.11),
-            (top - Vec3::Y * 0.7 * long, 0.09),
-        ];
-        full.limb(&lobe, 4);
-        full.stem(lobe[2].0, top - Vec3::Y * long, (0.09, 0.0), 4, 0.0);
-        if k % 2 == 0 {
-            simple.stem(top, top - Vec3::Y * long, (0.11, 0.0), 4, 0.0);
-        }
+/// How steeply the limb climbs that each form of a comb is made for, as metres
+/// up to the metre along. A plant is turned but never tilted, so a comb has to
+/// be built askew to hang along a limb that slopes.
+const SLOPES: [f32; 3] = [0.10, 0.36, 0.68];
+/// How deep a comb hangs, for half its width: wider than it is deep.
+const DEEP: f32 = 1.15;
+
+/// How far the edge of a comb hangs below its limb, at a place from one end
+/// (-1) to the other (1): round, and fullest a little towards its lower end.
+fn hangs(u: f32, slope: f32) -> f32 {
+    let u = (u + 0.35 * slope * (1.0 - u * u)).clamp(-1.0, 1.0);
+    DEEP * (1.0 - u.abs().powf(2.3)).max(0.0).powf(0.55)
+}
+
+/// Where a comb is fixed, in its own heights.
+#[derive(Clone, Copy, Debug)]
+pub struct Hold {
+    /// How steeply its upper edge climbs, along its own first way.
+    pub slope: f32,
+    /// Half the length of that edge, along the ground.
+    pub half: f32,
+    /// How high over its lowest point the middle of that edge is.
+    pub high: f32,
+}
+
+/// That of each form.
+pub fn hold(variant: usize) -> Hold {
+    let slope = SLOPES[variant % 3];
+    let low = (0..=40)
+        .map(|k| {
+            let u = k as f32 / 20.0 - 1.0;
+            slope * u - hangs(u, slope)
+        })
+        .fold(0.0, f32::min);
+    let whole = slope - low;
+    Hold {
+        slope,
+        half: 1.0 / whole,
+        high: -low / whole,
     }
-    // (The lowest reaches the foot.)
-    for shape in [&mut full, &mut simple] {
+}
+
+/// The comb of bees that build in the open: one slab, edge up under a limb and
+/// along it, round below, and covered with bees on both sides, so that hardly
+/// any wax is seen. Its upper edge lies in the middle of the limb. The plant's
+/// foot is its lowest point.
+fn combs(kind: &Kind, variant: usize, dice: &mut Dice) -> (Shape, Shape) {
+    let hold = hold(variant);
+    let slab = |across: usize, down: usize, dice: &mut Dice| {
+        let mut shape = Shape::wooden(kind);
+        let part = shape.skin.part(0.05);
+        let bees = shape.tint;
+        // Where the honey is, at the upper end, the bees sit thinner.
+        let bare = [0.55, 0.25, 0.40][variant % 3];
+        let place = |i: usize, j: usize, side: f32| {
+            // (Closer together at the ends, where the edge turns up.)
+            let u = -(std::f32::consts::PI * i as f32 / across as f32).cos();
+            let v = j as f32 / down as f32;
+            let thick = 0.095 * (1.0 - v.powi(4)).max(0.0).sqrt() * (1.0 - 0.75 * u.powi(6));
+            let high = hold.high + hold.half * (hold.slope * u - hangs(u, hold.slope) * v);
+            (
+                u,
+                v,
+                Vec3::new(hold.half * u, high, side * thick * hold.half),
+            )
+        };
+        let mut rows = Vec::new();
+        for side in [1.0f32, -1.0] {
+            let first = shape.corners.len() as u16;
+            for i in 0..=across {
+                for j in 0..=down {
+                    let (u, v, at) = place(i, j, side);
+                    let wax = (bare * (1.6 * (u - 0.35)).clamp(0.0, 1.0) * (1.0 - v)).min(0.6);
+                    let speck = dice.between(0.75, 1.3);
+                    shape.tint = std::array::from_fn(|c| {
+                        bees[c] * speck * (1.0 - wax) + [0.42, 0.30, 0.13][c] * wax
+                    });
+                    shape.corner(at, part);
+                }
+            }
+            rows.push(first);
+        }
+        let n = (down + 1) as u16;
+        for (first, side) in rows.into_iter().zip([1.0f32, -1.0]) {
+            for i in 0..across as u16 {
+                for j in 0..down as u16 {
+                    let a = first + i * n + j;
+                    let inside = Vec3::from(shape.corners[usize::from(a)].at) - Vec3::Z * side;
+                    shape.triangle(a, a + n, a + n + 1, inside);
+                    shape.triangle(a, a + n + 1, a + 1, inside);
+                }
+            }
+        }
+        // (A coarse edge misses the lowest point by a little.)
         let low = shape.corners.iter().map(|c| c.at[1]).fold(1.0, f32::min);
         for c in &mut shape.corners {
-            c.at[1] = (c.at[1] - low) / (1.0 - low);
+            c.at[1] = 1.0 - (1.0 - c.at[1]) / (1.0 - low);
+        }
+        shape
+    };
+    (slab(10, 5, dice), slab(5, 2, dice))
+}
+
+/// The way in to bees that live in a hollow tree: a small dark hole in the
+/// bark, its rim swollen where the tree grew over it, and bare wood about it,
+/// worn smooth. Its back is to the trunk.
+fn bee_hole(kind: &Kind, variant: usize, dice: &mut Dice) -> (Shape, Shape) {
+    // A knot hole, round; a slit; one that leans.
+    let (wide, tall, leans) =
+        [(0.17, 0.21, 0.0), (0.08, 0.34, 0.03), (0.13, 0.25, 0.13)][variant % 3];
+    let middle = Vec3::Y * 0.5;
+    // (With the bare wood about it, it is one unit tall.)
+    let size = 0.5 / (tall + 0.15);
+    let around = |k: usize, grown: f32, out: f32| {
+        let turn = TAU * k as f32 / 8.0;
+        let (s, c) = turn.sin_cos();
+        middle + Vec3::new((wide + grown) * c + leans * s, (tall + grown) * s, out) * size
+    };
+    let mut full = Shape::wooden(kind);
+    let part = full.skin.part(0.05);
+    let mut odd: Vec<f32> = (0..8).map(|_| dice.between(0.7, 1.25)).collect();
+    (odd[2], odd[6]) = (1.0, 1.0);
+    // From the bark, up over the rim, and down into the dark.
+    let rings: Vec<Vec<u16>> = [
+        (0.15, -0.09, 0.55),
+        (0.08, 0.045, 1.0),
+        (0.0, 0.035, 0.75),
+        (-0.02, -0.01, 0.0),
+    ]
+    .iter()
+    .map(|&(grown, out, light)| {
+        (0..8)
+            .map(|k| {
+                full.tint = if light > 0.0 {
+                    kind.bark.map(|c| c * light)
+                } else {
+                    [0.012, 0.008, 0.006]
+                };
+                full.corner(around(k, grown * odd[k], out), part)
+            })
+            .collect()
+    })
+    .collect();
+    let within = middle - Vec3::Z * 0.6;
+    for pair in rings.windows(2) {
+        for k in 0..8 {
+            let next = (k + 1) % 8;
+            full.triangle(pair[0][k], pair[0][next], pair[1][next], within);
+            full.triangle(pair[0][k], pair[1][next], pair[1][k], within);
         }
     }
+    let heart = full.corner(middle - Vec3::Z * 0.01, part);
+    let last = &rings[3];
+    for k in 0..8 {
+        full.triangle(last[k], last[(k + 1) % 8], heart, within);
+    }
+    let simple = full.clone();
     (full, simple)
 }
 
@@ -228,6 +355,7 @@ pub(super) fn built(kind: &Kind, variant: usize, dice: &mut Dice) -> (Shape, Sha
         Home::AntHill => ant_hill(kind, variant, dice),
         Home::Spire | Home::Turret => spire(kind, variant, dice),
         Home::Combs => combs(kind, variant, dice),
+        Home::BeeHole => bee_hole(kind, variant, dice),
         Home::ReedNest | Home::StickNest => nest(kind, variant, dice),
         _ => dome(kind, variant, dice),
     }

@@ -212,9 +212,33 @@ mounds and nests of `boulders`, where nobody lived yet.
 **Weak points.** The two rocs never change places. A bird turns about on its perch by a hop, the
 roc by shifting its weight, without steps. Gulls are rare, for few nests lie on ledges over the
 sea. To know of combs the scout must make patches of wood anew, about a tenth of a second each,
-on a thread of its own. **Found, not mended (`homes.rs`):** of 12 combs 5 hang 16 to 70 cm off any
-bark, for a trunk is taken to be straight; and combs in the open hang under branches in truth.
+on a thread of its own.
 Not seen on the owner's machine; the cost of drawing is not measured.
+
+## On the branch `bee-combs`: wild bees as they live in truth (31 December 2026)
+
+**Asked by the owner**, of the combs beside a trunk: "looks like it hovers?", "look up how they look
+irl", then "do so. look up real images". It stands on `home-dwellers` with the newest `boulders`.
+
+- **What was wrong:** a comb was set beside a trunk taken to be straight, and 5 of 12 hung 16 to
+  70 cm off any bark. Its shape, a row of teeth, is that of no bee.
+- **From photographs of giant bees' nests:** one slab to a colony, edge up along the underside
+  of a limb whatever its slope, round below, dark with the bees that cover it, honey at the upper
+  end; several colonies in one tree. So it is built now where a year is 19 degrees or warmer, one
+  to nine in a tree, on limbs thick and level enough, over 3 m up, 0.45 to 1.1 m wide.
+- **Where it is cooler** bees live within the trunk (also from a photograph): a hole a hand wide
+  or less, 1.8 to 5.5 m up, its rim swollen, bare wood about it, mostly on the side of the sun; on
+  trunks over 30 cm thick, without a climber. By day bees sit about it and go in and out.
+- **Bees** cover both sides of a comb, some 500 to 1,100 of them, and leave from its lower part.
+- **How it is kept from hovering:** a tree remembers the straight runs of its limbs
+  (`Shape::boughs`, `Standing::boughs`), and a comb's upper edge lies in the middle of one. The
+  test `no_comb_hovers` asks the drawn wood itself.
+- **Files that others work in:** `homes.rs`, `flora/homes.rs`, `flora.rs` (the kind of the combs, a
+  new last kind `BeeHole`, the runs of limbs), `trunks.rs`. No new seed entry.
+- `dev waters --of homes --number 6` and `7` show a comb and a hole, `16` and `17` from close by.
+
+**Weak points.** A comb does not sway: in a storm its limb moves and it does not. Its slope is one
+of three. Not seen on the owner's machine; the cost of drawing is not measured.
 
 ## On the branch `boulders`: one land (30 December 2026)
 

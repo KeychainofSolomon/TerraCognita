@@ -1922,7 +1922,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 )
             }
             // What beasts built: by number termite spires, termite domes, ant
-            // hills, mole hills, nests of reeds, nests of sticks, combs of bees; the
+            // hills, mole hills, nests of reeds, nests of sticks, combs of bees, holes of bees; the
             // first place met on a walk round the world where several stand. With
             // ten more, from as near as one would kneel to look. `TC_HOUR=22` for
             // the hour that they keep, on a warm day, `TC_FRAMES` to see those that live there move.
@@ -1936,8 +1936,10 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     (Home::ReedNest, 1),
                     (Home::StickNest, 1),
                     (Home::Combs, 1),
-                ][number % 10 % 7];
+                    (Home::BeeHole, 1),
+                ][number % 10 % 8];
                 let close = number >= 10;
+                let bees = matches!(wanted, Home::Combs | Home::BeeHole);
                 let found = (0..40_000u32).find_map(|k| {
                     let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 40_000.0;
                     let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
@@ -1945,14 +1947,20 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     if planet.unwatered(to, 400.0).value < 5.0 {
                         return None;
                     }
-                    if wanted == Home::Combs {
+                    if bees {
                         let c = planet.climate(to, 200.0);
-                        if c.rain < 0.55 || !(9.0..26.0).contains(&c.warmth) {
+                        let hot = wanted == Home::Combs;
+                        if c.rain < 0.55
+                            || !(9.0..28.0).contains(&c.warmth)
+                            || hot != (c.warmth > 20.0)
+                        {
                             return None;
                         }
                         let hives = (planet.hive_patches(to, 30.0).into_iter())
-                            .flat_map(|p| planet.hives_of(p));
-                        return hives.map(|h| (h.foot.normalize(), 1, 0.6)).next();
+                            .flat_map(|p| planet.hives_of(p))
+                            .filter(|h| h.home == wanted);
+                        let mut hives = hives;
+                        return hives.next().map(|h| (h.foot.normalize(), 1, 0.6));
                     }
                     let all = planet.homes_near(to, 70.0);
                     let of: Vec<_> = all.iter().filter(|p| p.home == wanted).collect();
@@ -1969,7 +1977,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 };
                 println!("{by} of {wanted:?} together, the first {tall:.1} m tall");
                 let way = at.any_orthonormal_vector();
-                if wanted == Home::Combs {
+                if bees {
                     // From before them: whichever side of the tree that is.
                     let hive = (planet.hive_patches(at, 5.0).into_iter())
                         .flat_map(|p| planet.hives_of(p))

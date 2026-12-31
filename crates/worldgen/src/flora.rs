@@ -35,7 +35,7 @@ use crate::seed::{Subsystem, derive, mix};
 use glam::{DVec3, Quat, Vec3};
 
 mod dead;
-mod homes;
+pub(crate) mod homes;
 
 /// What stands on a row of the ground table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,11 +159,13 @@ pub enum Home {
     Turret,
     Dome,
     MoleHill,
-    /// Combs of wild bees on a trunk.
+    /// The open comb of wild bees, under a limb.
     Combs,
     /// A nest of reeds at the water; of sticks on a rock.
     ReedNest,
     StickNest,
+    /// The hole in a trunk through which bees go in to their combs.
+    BeeHole,
 }
 
 /// How a kind is built.
@@ -2846,8 +2848,9 @@ pub const KINDS: &[Kind] = &[
         name: "wild combs",
         home: Home::Combs,
         tallest: 0.7,
-        slender: 1.0,
-        bark: [0.340, 0.210, 0.050],
+        slender: 0.6,
+        // (Not the wax is seen but the bees that cover it.)
+        bark: [0.200, 0.108, 0.042],
         reach: 0.3,
         ..HOME
     },
@@ -2866,6 +2869,16 @@ pub const KINDS: &[Kind] = &[
         tallest: 0.6,
         slender: 0.38,
         bark: [0.100, 0.080, 0.060],
+        ..HOME
+    },
+    Kind {
+        name: "bees' hole",
+        home: Home::BeeHole,
+        tallest: 0.35,
+        slender: 0.8,
+        // (Bare wood, worn smooth by their feet.)
+        bark: [0.300, 0.215, 0.140],
+        reach: 0.3,
         ..HOME
     },
 ];
@@ -2897,6 +2910,9 @@ pub struct Shape {
     /// One can stand on these (`trunks::Standing::floor`).
     pub deck: Vec<Vec<(Vec3, f32)>>,
     pub flat: f32,
+    /// A grown tree: the straight runs of its limbs, middle and half the
+    /// thickness at either end. What hangs in a tree hangs on these.
+    pub boughs: Vec<[(Vec3, f32); 2]>,
     /// The tint that corners get as they are made.
     tint: [f32; 3],
     /// The bark that wood gets as it is made.
@@ -3272,6 +3288,7 @@ impl Shape {
         self.corners.extend(&other.corners);
         self.triangles
             .extend(other.triangles.iter().map(|i| i + first));
+        self.boughs.extend(&other.boughs);
     }
 
     /// Scales the shape to stand one unit tall.
@@ -3281,6 +3298,9 @@ impl Shape {
             c.at = (Vec3::from(c.at) / top).to_array();
         }
         for (at, thick) in self.deck.iter_mut().flatten() {
+            (*at, *thick) = (*at / top, *thick / top);
+        }
+        for (at, thick) in self.boughs.iter_mut().flatten() {
             (*at, *thick) = (*at / top, *thick / top);
         }
     }
@@ -3500,6 +3520,8 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
                 }
                 if places.len() >= 2 {
                     full.limb(&places, sides);
+                    full.boughs
+                        .extend(places.windows(2).map(|pair| [pair[0], pair[1]]));
                 }
             }
             if branches[end].is_empty() {
