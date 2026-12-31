@@ -847,7 +847,16 @@ mod tests {
                 "told in halves of a member and in times its own weight: `colony.rs` has the pull",
                 &["shapes.rs"],
             ),
+            (
+                "which bird a nest belongs to: `lives/table.rs` and `flight.rs` have the pull",
+                &["nesters.rs"],
+            ),
             (OF_THE_BUILDERS, &["built.rs"]),
+            (
+                "voices and rustling: a voice goes by the weight of who has it, and grass by \
+                 the wind; how thick the air is is told in `sound.rs`",
+                &["birds.rs", "meadow.rs"],
+            ),
             (
                 "how much water air holds, and drops too fine to fall",
                 &["vapour.rs"],

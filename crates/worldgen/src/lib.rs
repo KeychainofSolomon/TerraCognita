@@ -58,6 +58,7 @@ pub mod lingers;
 pub mod liquid;
 pub mod lives;
 pub mod moonland;
+pub mod nesters;
 pub mod noise;
 pub(crate) mod oases;
 pub mod old_fires;
