@@ -5328,7 +5328,7 @@ const FAR: Lattice = Lattice {
     salt: 0xfa57,
 };
 /// How far the far layer is drawn, as a share of the distance that trees are.
-pub const FAR_REACH: f32 = 0.6;
+pub const FAR_REACH: f32 = 1.0;
 /// Metres that the trees of the canopy keep clear of a giant's middle.
 const ROOM_FOR_A_GIANT: f32 = 6.5;
 
@@ -5815,6 +5815,7 @@ impl Site<'_> {
             return None;
         }
         let (mut on, mut pool, mut row_of) = (Stand::Floor, false, OPEN_GROUND);
+        let mut before = false;
         for (row, layer) in LAYERS.iter().enumerate() {
             if layer.spread != Spread::Patches || self.within(row).is_none() {
                 continue;
@@ -5831,6 +5832,14 @@ impl Site<'_> {
             );
             if odd && !self.pool(row) {
                 row_of = row as u8;
+                continue;
+            }
+            // Under great fungi, and where the land is as it was before
+            // there were trees, the floor is not bare either: what grows in
+            // the shade of a wood grows there, in that ground's colour.
+            if matches!(layer.stand, Stand::Caps | Stand::Before) && !self.pool(row) {
+                row_of = row as u8;
+                before |= layer.stand == Stand::Before;
                 continue;
             }
             if layer.stand != Stand::Marsh {
@@ -5879,14 +5888,20 @@ impl Site<'_> {
                 }
             }
         }
+        if before {
+            // (Neither grass nor flower was there yet: fern, moss and fungus.)
+            fits.retain(|(k, _)| KINDS[*k].leaf != Picture::Blades && KINDS[*k].bloom.1 == 0.0);
+        }
         if far {
             fits.retain(|(k, _)| KINDS[*k].leaf == Picture::Blades);
         }
+        let mut covered = false;
         if on == Stand::Floor {
             // Grass is the cover that the ground is painted with: it stands
             // where that cover lies, and hardly where the earth shows.
             let closed = ground::closed_cover(self.climate.rain, shade, self.steep);
-            if ground::thatch(self.place) >= closed {
+            covered = ground::thatch(self.place) < closed;
+            if !covered {
                 for (k, fit) in &mut fits {
                     if KINDS[*k].leaf == Picture::Blades {
                         *fit *= 0.1;
@@ -5895,7 +5910,16 @@ impl Site<'_> {
             }
         }
         let total: f32 = fits.iter().map(|(_, f)| f).sum();
-        if own.lots[0] >= cover * total.min(1.0) {
+        // Where the cover lies it is whole (the owner: "largely uninterrupted
+        // grassfields", "densely vegetated forest floor"): every place of it
+        // has its plant, of whatever grows there. Where the earth shows, only
+        // as many stand as fit.
+        let stands = if covered && storey == Storey::Herb && total > 0.0 {
+            room
+        } else {
+            cover * total.min(1.0)
+        };
+        if own.lots[0] >= stands {
             return None;
         }
         let which = Self::pick(&fits, own.lots[1])?;
@@ -6455,10 +6479,13 @@ fn strewn<'r>(
             }
         }
     }
-    // And the far layer of grass, on ground one step coarser too.
-    if cells <= FULL_WITHIN {
+    // And the far layer of grass, on ground one step coarser too; and on the
+    // widest that carries plants, every other tuft of it: so that a meadow
+    // is not paint alone from as far as its bushes are seen (the owner: "pick
+    // the same optimised answer to them as we did for trees").
+    {
         for (place, own) in kept(&FAR, seed, id, wide, 0) {
-            if !inside(place) {
+            if !inside(place) || (cells > FULL_WITHIN && own.lots[3] >= 0.5) {
                 continue;
             }
             if let Some(plant) = site(place).low(&own, Storey::Herb, true) {

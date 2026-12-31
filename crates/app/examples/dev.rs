@@ -1722,6 +1722,72 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 // (From a little above: ferns stand as high as a trunk lies.)
                 (off(at, way, -7.5), 3.2, at, 0.3)
             }
+            // The floor of a country, seen by one who stands in it and looks
+            // out: moist grassland (0), steppe (1), grass with trees where it
+            // is hot (2), tundra (3), the floor of a wet wood (4), of a cold
+            // wood (5). Tens: the next such place.
+            "grass" | "grass-high" => {
+                use tc_worldgen::flora::Stand;
+                let mut left = number / 10;
+                let found = (0..20_000u32).find_map(|k| {
+                    let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 20_000.0;
+                    let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                    let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+                    let g = planet.height(to, 30.0);
+                    if g.value < 20.0 || g.slope.length() / radius > 0.12 {
+                        return None;
+                    }
+                    let c = planet.climate(to, g.value as f32);
+                    let amounts = tc_worldgen::ground::amounts(c, g.value as f32, 0.0);
+                    let layers = tc_worldgen::ground::LAYERS.iter().zip(&amounts);
+                    let wooded: f32 = (layers.clone())
+                        .filter(|(l, _)| l.stand == Stand::Trees)
+                        .map(|(_, a)| *a)
+                        .sum();
+                    // (Not on odd ground, which has its own look.)
+                    let odd: f32 = layers
+                        .filter(|(l, _)| l.cover.is_some() || l.liquid.is_some())
+                        .map(|(_, a)| *a)
+                        .sum();
+                    let (rain, warm) = (c.rain, c.warmth);
+                    let fits = odd < 0.05
+                        && match number % 10 {
+                            0 => {
+                                wooded < 0.1
+                                    && (0.42..0.6).contains(&rain)
+                                    && (4.0..18.0).contains(&warm)
+                            }
+                            1 => {
+                                wooded < 0.1
+                                    && (0.24..0.36).contains(&rain)
+                                    && (4.0..18.0).contains(&warm)
+                            }
+                            2 => wooded < 0.35 && (0.28..0.45).contains(&rain) && warm > 21.0,
+                            3 => wooded < 0.1 && rain > 0.3 && (-9.0..-2.0).contains(&warm),
+                            4 => wooded > 0.7 && rain > 0.6 && warm > 5.0,
+                            _ => wooded > 0.7 && warm < 4.0,
+                        };
+                    if !fits {
+                        return None;
+                    }
+                    if left > 0 {
+                        left -= 1;
+                        return None;
+                    }
+                    println!("rain {rain:.2}, {warm:.0} degrees, {wooded:.2} wooded");
+                    Some(to)
+                });
+                let Some(at) = found else {
+                    println!("none found");
+                    continue;
+                };
+                let way = at.any_orthonormal_vector();
+                if of == "grass-high" {
+                    (off(at, way, -260.0), 160.0, at, 0.0)
+                } else {
+                    (at, 1.7, off(at, way, 60.0), 1.0)
+                }
+            }
             // Where fire went through of late, in wooded country: from within
             // (0), at its rim looking along it (1), from above (2), an older
             // one from within (3). Tens: the next burn.

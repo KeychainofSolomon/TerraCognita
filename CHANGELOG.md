@@ -117,8 +117,34 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
   scar. Weak points: from above the scar looks shorter than the run that was measured,
   and why is not known; trunks are not scorched at the foot; erosion is not told; ground
   seen from farther than 5 km shows no burn; nothing burns now.
+- **A whole floor** (the owner: "ground vegetation's too patchy right now. way too patchy.
+  i want to see largely uninterrupted grassfields and stuff, densely vegetated forest
+  floor"). Measured first, on patches of 38 m at eighteen places: at best 2.4 plants to the
+  square metre (the grid has 2.56), but at many places a fifth of that or none. Three
+  causes, each mended:
+  - Where the cover of the ground lies, a place had its plant only as often as the kinds
+    that fit there were common. Now every place of the cover has one, of whatever grows
+    there (`flora.rs`, `low`); where the earth shows, as before.
+  - Under trees four fifths of the floor were bare, wet or dry. Now only where it is dry;
+    a wet wood is green below with fern, moss and herbs (`closed_cover`, in `ground.rs`
+    and `planet.wgsl` alike).
+  - Under great fungi and on land as it was before trees nothing low grew at all. Now what
+    grows in a wood's shade grows there; on the old land neither grass nor flower.
+  After, plants to the square metre: wet woods 1.3 to 2.5 (were 0.8 to 1.5), a cold wood
+  1.9 (was 0.4), a fungal wood 2.4 (was 0.02); steppe and grassland as before where they
+  were full. Still bare, with reason: gypsum and frost ground, dry floors under trees, and
+  the open patches of a cover that is not closed.
+- **Grass from afar** (the owner: "pick the same optimised answer to them as we did for
+  trees"): the far layer of grass is laid on the widest patches that carry plants too,
+  every other tuft of it, and is drawn as far as trees are (was six tenths of that). A
+  patch of 64 cells in grassland carries 1,955 plants (was 26). Not built: the like for
+  brush, loose rock, dead wood and mounds beyond where trees stand as bodies.
+- Not built of what was asked for the floor: colour by season and dry spell; thinning to
+  tussocks under snow; the paler side of blades in a gust (they sway with the wind of the
+  place, with gusts that run, as all plants do). What it costs to draw is not measured
+  here: this machine has no graphics card. To be tried on the owner's.
 - Seeds of their own, added at the end: `Deadwood`, `Ponds`, `Homes`, `Lairs`, `Burns`.
-- World version 25.
+- World version 26.
 
 **Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
 (0 the same, 1 nothing shared), 0.62 from the one 500 m on; 85 kinds were met and 12 of them

@@ -801,7 +801,8 @@ fn earth(warmth: f32, rain: f32) -> vec3f {
 // How closed the cover of plants over the earth is: more with rain, less
 // under trees and on slopes. ground.rs has the same rule.
 fn closed_cover(rain: f32, shade: f32, steep: f32) -> f32 {
-    return smoothstep(0.10, 0.42, rain) * (1.0 - 0.8 * shade) * (1.0 - smoothstep(0.3, 0.9, steep));
+    let litter = 0.8 * shade * (1.0 - 0.8 * smoothstep(0.50, 0.78, rain));
+    return smoothstep(0.10, 0.42, rain) * (1.0 - litter) * (1.0 - smoothstep(0.3, 0.9, steep));
 }
 
 // The pattern by which a cover that is not closed breaks up. ground.rs has the same.
