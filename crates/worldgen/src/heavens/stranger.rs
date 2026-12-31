@@ -10,7 +10,7 @@
 //! What one may find out, the longer one looks:
 //!
 //! 1. It goes against the stars: up in the west and down in the east, slanting across all their
-//!    ways, some three times as fast as they. That much a satellite would do.
+//!    ways, 1.4 times as fast as they. That much a satellite would do.
 //! 2. It does not shimmer, however low it stands. So it is near.
 //! 3. It never goes dark, though at midnight it must pass through the planet's shadow. So
 //!    the light is its own.
@@ -27,7 +27,7 @@
 //!    When the last has looked away it goes after the way that it should have been on.
 //!
 //! **An exception to gravity, and stated as one**: on its way it keeps the planet's pull to
-//! the letter, as any body on that orbit; at its halts, and an hour and a half on either side
+//! the letter, as any body on that orbit; at its halts, and two hours on either side
 //! of them, it does not.
 //!
 //! By formula, as all the sky: any moment can be asked for by itself. **But for its being
@@ -42,15 +42,17 @@ use std::f64::consts::TAU;
 /// Days by the stars for one round, and how far its way leans over, in degrees. It goes round
 /// the way the planet turns, and so much faster that it overtakes the ground: therefore
 /// it comes up in the west. (What goes round the other way only seems a hasty star.)
-const ROUND: f64 = 0.3127;
-const LEANS: f64 = 58.0;
+/// The owner, of a first one that went three times as fast: "should move more subtly",
+/// "a bit faster than regular stars but not by a huge metric". So 1.4 times as fast as they.
+const ROUND: f64 = 0.5227;
+const LEANS: f64 = 30.0;
 /// Days from one time at which it may halt to the next, and how often it does.
 const APART: f64 = 3.3;
 const HALTS: f64 = 0.7;
 /// Seconds: half as long as it hangs, and how long it takes to slow and to be back on
 /// its way.
 const HANGS: f64 = 2700.0;
-const SLOWS: f64 = 5400.0;
+const SLOWS: f64 = 7200.0;
 
 #[derive(Clone, Debug)]
 pub struct Stranger {
@@ -93,9 +95,9 @@ pub struct Watched {
 
 /// Seconds that it waits after the last has looked away; degrees that it makes in a second to
 /// catch up, on the whole; and the least that it takes for that.
-const WAITS: f64 = 0.7;
-const HURRIES: f64 = 16.0;
-const LEAST: f64 = 1.5;
+const WAITS: f64 = 1.5;
+const HURRIES: f64 = 2.0;
+const LEAST: f64 = 6.0;
 
 impl Watched {
     /// Someone looks at it, or does so no more. `truth` is where it should be now
@@ -285,7 +287,7 @@ mod tests {
         assert!((round / h.settings.day - ROUND).abs() < 1.0e-9);
         println!("{:.0} km out", s.far() / 1000.0);
         // Seen from the equator while high up: a star goes to the west, this to the east.
-        let mut looked = 0;
+        let (mut looked, mut sum) = (0, 0.0);
         for k in 0..2000 {
             let clock = f64::from(k) * 700.0;
             let up = DVec3::new((f64::from(k)).cos(), 0.0, (f64::from(k)).sin());
@@ -299,12 +301,19 @@ mod tests {
                 continue;
             }
             looked += 1;
+            sum += (sight(clock + 60.0).angle_between(sight(clock))).to_degrees();
             assert!((sight(clock + 60.0) - sight(clock)).dot(east) > 0.0);
             let star = &h.stars.all[k as usize % 50];
             let goes = h.star_at(star, clock + 60.0) - h.star_at(star, clock);
             assert!(goes.dot(DVec3::Y.cross(h.star_at(star, clock))) < 0.0);
         }
-        assert!(looked > 50, "{looked}");
+        // (A minute of the world is a second of play.)
+        let pace = sum / f64::from(looked);
+        println!("{pace:.2} degrees in a second of play; a star 0.25");
+        assert!(
+            looked > 50 && (0.29..0.38).contains(&pace),
+            "{looked} {pace}"
+        );
     }
 
     /// Now and then it hangs over the place, and only there; it never leaps.
@@ -363,7 +372,7 @@ mod tests {
         // The first looks away: the other holds it yet.
         w.looks(1, false, truth(40.0), 40.0);
         assert_eq!(w.place(truth(60.0), 60.0), there);
-        assert!(truth(60.0).angle_between(there) > 0.2);
+        assert!(truth(60.0).angle_between(there) > 0.08);
         // One who never looked, and looks away, changes nothing.
         w.looks(3, false, truth(61.0), 61.0);
         assert_eq!(w.place(truth(70.0), 70.0), there);

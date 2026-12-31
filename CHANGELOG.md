@@ -12,13 +12,14 @@ for everyone until it's looked away from"; "if two or more watch it, then it onl
 **What it is stays undecided, and nothing in the game may explain it**: no name, no line in the star chart or the almanac.
 What it does, as whoever watches it may find out, stands at the head of `heavens/stranger.rs`.
 
-- **Its way:** a true orbit, 19,400 km from the planet's middle, a third of a day round: up in the west, down in the
-  east, across the ways of the stars. It does not shimmer and no shadow puts it out.
+- **Its way:** a true orbit, 27,300 km from the planet's middle, half a day round: up in the west, down in the
+  east, across the ways of the stars, 1.4 times as fast as they. (At first three times as fast; the owner: "should
+  move more subtly", "a bit faster than regular stars but not by a huge metric".) It does not shimmer and no shadow puts it out.
 - **Its halts:** now and then (42 times in 198 days) it hangs for an hour and a half, a minute and a half of play,
   over the gate; from two places one can find the gate by it. This was not asked for: `HALTS = 0.0` ends it.
 - **Watched, it does not move** (`Watched`). Within 9 degrees of the middle of the sight, by night, with no hill before
   it, it is held; beyond that one sees it go from the corner of the eye. The first to look fixes its place, counted
-  from the planet's middle, for all; the last to look away lets it go. It waits 0.7 s, then hurries after its way.
+  from the planet's middle, for all; the last to look away lets it go. It waits 1.5 s, then goes after its way, some 2 degrees a second.
 - **For play together:** each player has a number (`PlanetWorld::watches(who, ...)`), nought when alone. What must be
   sent to all is `Stands`: nothing, a place, or a place with two times. One machine has to keep `Watched`, and all must
   share a clock. There is no play together yet, so this was only tried with several numbers in a test.
