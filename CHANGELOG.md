@@ -211,6 +211,8 @@ piece and 37 of four or more, 98 ways of putting a place together; within 60 m, 
 on land 188 lie in a cell that a brook passes; 734 stretches, none over the ground, 641 with
 water found on a line across their middle; few reach the sea (4 stretches), most sink.
 
+- Flames with a body. The owner of the first flames, on three sheets: "extremely cheap and 2d". Now seven slices stand one behind the other through what flames, and two across it at every stretch, and all show one flow that is of the place, not of the slice: tongues stand before and behind each other. Seen once, close, by day, on a floor fire 0.33 hot: broken tongues with dark rims that change from frame to frame; still low and small, and nothing about it is lit, smokes or is black behind. Not measured: what the slices cost to draw. Not built: light, smoke, embers, sparks, black ground behind the front.
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to
@@ -5795,5 +5797,3 @@ These need two different things, and the design leaves room for both.
 ## 0.1.0: foundation
 
 - Window, camera, test scene, precision demonstration, benchmark, automatic builds.
-
-- Flames with a body. The owner of the first flames, on three sheets: "extremely cheap and 2d". Now seven slices stand one behind the other through what flames, and two across it at every stretch, and all show one flow that is of the place, not of the slice: tongues stand before and behind each other. Seen once, close, by day, on a floor fire 0.33 hot: broken tongues with dark rims that change from frame to frame; still low and small, and nothing about it is lit, smokes or is black behind. Not measured: what the slices cost to draw. Not built: light, smoke, embers, sparks, black ground behind the front.
