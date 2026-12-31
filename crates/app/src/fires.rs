@@ -39,18 +39,29 @@ pub struct Fires {
 }
 
 /// How tall the flames of a fire are along a way out from where it began, in
-/// metres: several times as tall as what burns at its head, low at its back.
-fn flames(burn: &Burn, turn: f64) -> f64 {
+/// metres: several times as tall as what burns, most at its head and low at
+/// its back. `wood`: from 0, open ground with grass and herbs, to 1, closed
+/// forest. Grass burns fast and low, a man's height or two; brush higher;
+/// and only where trees stand close can a hot fire climb into their crowns
+/// and stand as tall again over them.
+fn flames(burn: &Burn, turn: f64, wood: f64) -> f64 {
     let head = 0.5 + 0.5 * turn.cos();
-    // Along the floor, or through the crowns.
-    let fierce = 1.4
-        + 2.2 * burn.hot
-        + if burn.hot > 0.6 {
-            14.0 * (burn.hot - 0.6) / 0.4
-        } else {
-            0.0
-        };
-    fierce * (0.3 + 0.7 * head * head)
+    let floor = 0.8 + 2.4 * burn.hot + 0.6 * wood;
+    // (As hot as kills the trees it goes through, `Burnt::chars`: that is a
+    // fire in their crowns. A wet wood never burns hotter than a little
+    // over half.)
+    let crowns = wood * 15.0 * ((burn.hot - 0.35) / 0.25).clamp(0.0, 1.0);
+    (floor + crowns) * (0.3 + 0.7 * head * head)
+}
+
+/// How much wood stands at a place, from 0 to 1: by the rain and the cold,
+/// as the world tells open ground from woodland and forest (`biome::cover`).
+fn wood(planet: &Planet, to: DVec3) -> f64 {
+    let climate = planet.climate(to, planet.height(to, 30.0).value.max(0.0) as f32);
+    if climate.warmth < -7.0 {
+        return 0.0;
+    }
+    f64::from(((climate.rain - 0.36) / 0.22).clamp(0.0, 1.0))
 }
 
 impl Fires {
@@ -132,11 +143,22 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> (Fall, Vec<SmallLamp>)
                 + f64::from(burn.reach[(ray + 1) % RAYS]) * part;
             let way = before * turn.cos() + across * turn.sin();
             let to = (burn.at + way * (reach * burn.share / radius)).normalize();
-            (to, turn, flames(burn, turn))
+            (to, turn, 0.0)
         })
         .collect();
     let near: Vec<bool> = (front.iter())
-        .map(|(to, _, tall)| (to * radius).distance(camera.normalize() * radius) < SEEN + tall)
+        .map(|(to, _, _)| (to * radius).distance(camera.normalize() * radius) < SEEN + 30.0)
+        .collect();
+    // (What stands there is asked only where the flames will be shown.)
+    let front: Vec<(DVec3, f64, f64)> = (front.into_iter().zip(&near))
+        .map(|((to, turn, _), near)| {
+            let tall = if *near {
+                flames(burn, turn, wood(planet, to))
+            } else {
+                0.0
+            };
+            (to, turn, tall)
+        })
         .collect();
     if !near.iter().any(|n| *n) {
         return (Fall::default(), Vec::new());

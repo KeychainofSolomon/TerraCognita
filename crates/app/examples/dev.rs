@@ -1814,7 +1814,8 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                             b.began > 0.0
                                 && b.reach[0] > 250.0
                                 && if number % 10 >= 6 {
-                                    b.hot > 0.7
+                                    // (In a wood: there it can climb into the crowns.)
+                                    b.hot > 0.45 && planet.climate(b.at, 0.0).rain > 0.55
                                 } else {
                                     (0.3..0.6).contains(&b.hot)
                                 }

@@ -418,6 +418,8 @@ fn blotches(p: vec3f) -> f32 {
 fn burning_here(rel: vec3f, up: vec3f) -> vec2f {
     var black = 0.0;
     var embers = 0.0;
+    // (They are told from the first on: with no first there is none.)
+    if (g.burning[0].w <= 0.0) { return vec2f(0.0); }
     for (var k = 0; k < 4; k++) {
         let share = g.burning[k].w;
         if (share <= 0.0) { continue; }
