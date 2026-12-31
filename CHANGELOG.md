@@ -59,6 +59,7 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
   before the rivers were laid than after (the plates' map is read more finely once they
   lie); it is now asked as at first (`Planet::as_at_first`).
 - Seeds of their own, added at the end: `Deadwood`, `Ponds`.
+- World version 22.
 
 **Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
 (0 the same, 1 nothing shared), 0.62 from the one 500 m on; 85 kinds were met and 12 of them

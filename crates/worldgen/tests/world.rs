@@ -40,8 +40,8 @@ fn world_matches_stored_checksum() {
         .into_iter()
         .map(|id| checksum(&PatchData::generate(&EARTH, id)))
         .fold(0u64, |a, b| a.rotate_left(7) ^ b);
-    assert_eq!(tc_worldgen::GENERATOR_VERSION, 21);
-    assert_eq!(total, 0x747d_9c62_22b1_e4c8, "checksum is now {total:#x}");
+    assert_eq!(tc_worldgen::GENERATOR_VERSION, 22);
+    assert_eq!(total, 0x5571_c53b_ff55_c348, "checksum is now {total:#x}");
 }
 
 /// Finer ground made right after the coarser under it takes that one's points

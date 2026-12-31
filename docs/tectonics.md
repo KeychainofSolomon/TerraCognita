@@ -137,6 +137,15 @@ Seen on the way, older than this work and not mended:
   to another line of work; it is to be told. Not known: whether the new land brought a cave
   to light that always had this, or changed one.
 
+- `mountains_throw_shadows_as_long_as_geometry_says` (the app's `tests/shadows.rs`) fails by a
+  little: with a low sun (sine 0.12) 26 of 359 places are drawn lit where plain geometry puts
+  them in shade, 7 in 100 where 6 are allowed. All of them lie between 5,900 and 9,700 m, and
+  the pictures show whole shadows of the right length. Not known: which change brought it
+  over the line, nor whether the drawn shadow or the test's own walk is the nearer to the truth.
+  To be looked at in the second pass.
+- `one_walks_on_cliffs_and_under_them` was pointed at a cliff that no longer stands, and is now
+  tried on one of the three that `walls/ledges.rs` is tried on.
+
 - Among redwoods and sequoias a tenth of the far crowns have no tree near by.
 - On steep streams 37 of 1368 places have water more than 12 m over both banks.
 

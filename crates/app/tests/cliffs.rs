@@ -41,8 +41,8 @@ fn one_walks_on_cliffs_and_under_them() {
         .wall_in(PatchId {
             face: Face::ALL[4],
             level: 13,
-            x: 786,
-            y: 1919,
+            x: 977,
+            y: 2515,
         })
         .expect("a cliff stands there");
     let up = wall.middle().normalize();
