@@ -75,6 +75,8 @@ pub struct Planet {
     pub(crate) rings: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::fairy::Ring>>>,
     /// The pond of each square that has been asked for (`ponds.rs`).
     pub(crate) ponds: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::ponds::Pond>>>,
+    /// The great bird's lair of each square that has been asked for (`walls/lair.rs`).
+    pub(crate) lairs: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::walls::lair::Lair>>>,
     /// What beasts built in each square that has been asked for (`homes.rs`).
     pub(crate) homes: Arc<crate::rivers::Handy<(u8, u32, u32), Vec<crate::homes::Piece>>>,
     /// The dead wood of each square that has been asked for (`deadwood.rs`).
@@ -215,6 +217,7 @@ impl Planet {
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             falls: Arc::new(crate::rivers::Handy::of(6_000)),
             homes: Arc::new(crate::rivers::Handy::of(4_000)),
+            lairs: Arc::new(crate::rivers::Handy::of(4_000)),
             ponds: Arc::new(crate::rivers::Handy::of(6_000)),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::of(
@@ -286,6 +289,7 @@ impl Planet {
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             falls: Arc::new(crate::rivers::Handy::of(6_000)),
             homes: Arc::new(crate::rivers::Handy::of(4_000)),
+            lairs: Arc::new(crate::rivers::Handy::of(4_000)),
             ponds: Arc::new(crate::rivers::Handy::of(6_000)),
             walls: Arc::default(),
         }
@@ -579,6 +583,7 @@ impl Planet {
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
             falls: Arc::new(crate::rivers::Handy::of(6_000)),
             homes: Arc::new(crate::rivers::Handy::of(4_000)),
+            lairs: Arc::new(crate::rivers::Handy::of(4_000)),
             ponds: Arc::new(crate::rivers::Handy::of(6_000)),
             ..self.clone()
         }

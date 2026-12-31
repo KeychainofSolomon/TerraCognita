@@ -65,7 +65,7 @@ pub struct Hole {
 }
 
 /// The cells at the ends of a wall along which no ledge runs.
-const END: f64 = 7.0;
+pub(super) const END: f64 = 7.0;
 
 /// What a place of the wall is made to be.
 pub(super) enum Shaped {
@@ -245,7 +245,18 @@ impl Planet {
         let beds = self.beds(to, 2.0);
         let rain = f64::from(self.climate(to, (foot + 0.5 * wall.high) as f32).rain);
         let (ledge, _) = self.ledges(wall);
-        (0..7u64)
+        // The great bird's, if it has one here; and the others keep clear of it.
+        let lair = self.lair_in(wall);
+        let apart = |hole: &Hole| {
+            lair.is_none_or(|l| {
+                let x = (hole.along - l.along) * LONG as f64 * wall.cell;
+                let z = (hole.up - l.up) * wall.high;
+                x.abs() > hole.half + 1.6 * l.half + 4.0
+                    || z > l.tall + 4.0
+                    || z < -(hole.tall + 4.0)
+            })
+        };
+        let others = (0..7u64)
             .filter_map(|k| {
                 let lot = |i: u64| lot(20 * k + i);
                 let up = 0.06 + 0.78 * lot(1);
@@ -287,7 +298,8 @@ impl Planet {
                     },
                 })
             })
-            .collect()
+            .filter(apart);
+        lair.into_iter().chain(others).collect()
     }
 
     /// Swarms of small hollows, side by side as in a sponge: in stone of
@@ -368,6 +380,13 @@ impl Planet {
             }
         }
         let (ledge, _) = self.ledges(wall);
+        if let Some(l) = self.lair_in(wall) {
+            out.retain(|h| {
+                let x = (h.along - l.along) * LONG as f64 * wall.cell;
+                let z = (h.up - l.up) * wall.high;
+                x.abs() > h.half + 1.6 * l.half + 3.0 || z > l.tall + 3.0 || z < -(h.tall + 3.0)
+            });
+        }
         out.retain(|h| {
             ledge.is_none_or(|l| {
                 let runs = l.ends[0] + (l.ends[1] - l.ends[0]) * h.along;
@@ -396,7 +415,7 @@ impl Planet {
     /// How many cells out a wall's face stands at a height over the sea, before
     /// the weather is at it. (Looked for from within: a hill that stands across
     /// from it has a face of its own.)
-    fn face_at(&self, wall: &Wall, x: f64, height: f64) -> Option<f64> {
+    pub(super) fn face_at(&self, wall: &Wall, x: f64, height: f64) -> Option<f64> {
         let open = (0..wall.size[1]).find(|y| {
             let at = wall.at([x, *y as f64 + 0.5, 0.0]);
             self.height(crate::cube::unit(at), wall.cell).value <= height

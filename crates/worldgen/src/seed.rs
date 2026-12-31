@@ -59,6 +59,8 @@ pub enum Subsystem {
     Ponds = 25,
     /// What beasts build. See `homes.rs`.
     Homes = 26,
+    /// The lairs of the great bird. See `walls/lair.rs`.
+    Lairs = 27,
     /// Where beasts are born. (The numbers between are left to other lines.)
     Beasts = 40,
 }

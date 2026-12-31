@@ -505,7 +505,11 @@ impl PatchData {
             }
             // What grew where a wall has worn is gone with the ground.
             if !walls.is_empty() {
-                plants.retain(|p| !taken(center + glam::Vec3::from(p.offset).as_dvec3()));
+                // (Not what was built on the rock of the wall itself: `homes.rs`.)
+                plants.retain(|p| {
+                    p.kind().home == crate::flora::Home::StickNest
+                        || !taken(center + glam::Vec3::from(p.offset).as_dvec3())
+                });
             }
             // The Builders' floor stays clear before their gate.
             let gate = planet.gate().up * planet.radius;

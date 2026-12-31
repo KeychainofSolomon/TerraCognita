@@ -1722,6 +1722,67 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 // (From a little above: ferns stand as high as a trunk lies.)
                 (off(at, way, -7.5), 3.2, at, 0.3)
             }
+            // The great bird's lair, the first met on a walk round the high
+            // country: from before its mouth (0), from within towards the
+            // nest (1), from the nest towards the light (2), from above its
+            // shaft (3). Tens: the next lair.
+            "lair" | "lair-far" => {
+                let mut seen = std::collections::BTreeSet::new();
+                let found = (0..60_000u32)
+                    .filter_map(|k| {
+                        let y = 0.95 - 1.9 * (f64::from(k) + 0.5) / 60_000.0;
+                        let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                        let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+                        if planet.unwatered(to, 400.0).value < tc_worldgen::walls::lair::HIGH {
+                            return None;
+                        }
+                        let id = tc_worldgen::PatchId::containing(to, 13);
+                        if !seen.insert((id.face as u8, id.x / 3, id.y / 3)) {
+                            return None;
+                        }
+                        (*planet.lair_by(id)).clone()
+                    })
+                    .nth(number / 10);
+                let Some(lair) = found else {
+                    println!("none found");
+                    continue;
+                };
+                let wall = planet.wall_in(lair.wall).expect("its wall");
+                let hole = lair.hole;
+                let mouth = planet.place_of(&wall, &hole);
+                let (nest, wide) = planet.lair_nest(&wall).expect("a nest");
+                println!(
+                    "a lair {:.0} m wide, {:.0} m high, {:.0} m deep in a cliff of {:.0} m, its floor {:.0} m up; a nest {wide:.1} m wide; shaft {:.1} m; cave {:?}",
+                    2.0 * hole.half,
+                    hole.tall,
+                    hole.deep,
+                    wall.high,
+                    wall.high * hole.up,
+                    2.0 * hole.shaft,
+                    lair.cave.is_some()
+                );
+                let out = wall.ways[1];
+                let floor = mouth.length() - radius;
+                let over = |at: DVec3, high: f64| {
+                    let to = at.normalize();
+                    (to, high - world.true_height(to))
+                };
+                let (from, high, to) = match (of, number % 10) {
+                    ("lair-far", _) => (mouth + out * 160.0, floor + 20.0, mouth),
+                    (_, 0) => (mouth + out * 32.0, floor + 5.0, mouth),
+                    (_, 1) => (mouth - out * 1.0, floor + 2.6, nest),
+                    (_, 2) => (nest + (mouth - nest) * 0.15, floor + 3.6, mouth),
+                    _ => (nest + out * 3.0, nest.length() - radius + wall.high, nest),
+                };
+                let (from, high) = over(from, high);
+                let at = to.normalize();
+                (
+                    from,
+                    high,
+                    at,
+                    to.length() - radius - world.true_height(at) + 1.0,
+                )
+            }
             // What beasts built: by number termite spires, termite domes, ant
             // hills, mole hills, nests of reeds, nests of sticks; the first
             // place met on a walk round the world where several stand.
@@ -2274,6 +2335,8 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 | "swarm"
                 | "hill"
                 | "high"
+                | "lair"
+                | "lair-far"
         ) {
             let out = (from - to).reject_from(from).normalize_or_zero();
             let out = if of.ends_with("-on") {

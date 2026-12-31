@@ -37,6 +37,9 @@ use std::sync::Arc;
 /// Cells of the plants' grid to the side of a square that has its own.
 const SQUARE: u32 = 32;
 
+/// Metres tall from which a piece is seen from as far as a tree is.
+const SEEN_FAR: f32 = 1.2;
+
 /// One piece, where it stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Piece {
@@ -317,6 +320,26 @@ impl Planet {
             }
         }
 
+        // ---- The great bird's nest, in its lair (`walls/lair.rs`).
+        for wall in self.cliffs_near(up, 260.0) {
+            let Some((nest, wide)) = self.lair_nest(&wall) else {
+                continue;
+            };
+            let to = nest.normalize();
+            if PatchId::containing(to, id.level) != id {
+                continue;
+            }
+            // (As tall as a nest so wide is: `flora/homes.rs`.)
+            let slender = f64::from(KINDS[kind_of(Home::StickNest)].slender);
+            square.set(
+                Home::StickNest,
+                to,
+                nest.length() - self.radius - 0.2,
+                wide * slender,
+            );
+            square.site += 1;
+        }
+
         // ---- Birds of the rock, on the ledges of high cliffs.
         if lean > 0.3 {
             for wall in self.cliffs_near(up, 70.0) {
@@ -365,12 +388,15 @@ pub(crate) fn lay(
     points: &[SurfacePoint],
     plants: &mut Vec<Plant>,
 ) {
-    if crate::flora::cells_across(planet.radius, id).is_none_or(|c| c > HERBS_WITHIN)
-        || !planet.has_plates()
-        || points.iter().all(|p| p.height < 1.0)
-    {
+    let Some(cells) = crate::flora::cells_across(planet.radius, id) else {
+        return;
+    };
+    if !planet.has_plates() || points.iter().all(|p| p.height < 1.0) {
         return;
     }
+    // What is small is seen from near by only, as herbs are; a spire or the
+    // great bird's nest from as far as a tree.
+    let near_by = cells <= HERBS_WITHIN;
     let level = planet.homes_level();
     let mut squares = vec![id];
     while squares[0].level < level {
@@ -393,10 +419,13 @@ pub(crate) fn lay(
         far: false,
         stone: [0; 4],
     };
-    combs(planet, center, plants, &plant);
+    if near_by {
+        combs(planet, center, plants, &plant);
+    }
     for square in squares {
         for piece in planet.homes_in(square).iter() {
-            if PatchId::containing(piece.to, id.level) != id {
+            if PatchId::containing(piece.to, id.level) != id || !(near_by || piece.tall > SEEN_FAR)
+            {
                 continue;
             }
             let at = piece.to * (planet.radius + piece.high);

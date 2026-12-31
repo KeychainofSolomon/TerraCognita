@@ -13,6 +13,7 @@
 //! The weather, or the sea, works on a rib from both sides, and first where
 //! other cracks cross it. Where it is worn through, there is a hole.
 
+pub mod lair;
 mod ledges;
 
 pub use ledges::{Hole, Ledge, Nose};

@@ -76,8 +76,32 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
 - **Hollows in living trees** (`Dead::Niche`): on great trees, more in old woods.
 - **Wood in still water**: plants made for wet feet that grow over two metres may stand
   in still water under 0.7 m deep.
-- Seeds of their own, added at the end: `Deadwood`, `Ponds`, `Homes`.
-- World version 23.
+- **The great bird's lair** (the owner: "a dedicated cave lair. there can be only one such
+  thing every 3 km, like a 20% chance every 3 km, if the mountains rise high enough anyway.
+  a roc's lair has a large bird nest befitting its size toward the back, and usually an
+  opening in the rock above it to the open sky", "it can link into cave networks but doesn't
+  necessarily have to all of the time. give it a 45% chance"; `walls/lair.rs`): the
+  greatest hole that a tall cliff can hold, cut, worn, drawn and walked in by the walls'
+  own code. The squares that may hold a piece of cliff are taken three by three (3.7 km);
+  three in ten of those that have a fit cliff hold a lair, which is as many to the square
+  kilometre as one in five of squares of 3 km. Fit: 50 m tall or more, its top 1,500 m over
+  the sea or more, no sea at its foot, and a place where its face is steep from under the
+  floor to over the roof with rock above all of the hole. Width, height, depth and turn
+  each by its own lot; in eight of ten a shaft from the ground above. The nest lies under
+  the shaft, as wide as the place lets it be. Measured on world 1: 2,402 such squares in
+  high country; of 400 looked at, 30 hold a lair, 27 open to the sky. The first: 14 m
+  wide, 10 m high, 24 m deep, 41 m up a cliff of 80 m, a nest 8.4 m wide.
+  **Caves:** in 45 of 100, where a cave has its mouth within 1,500 m, the lair is in the
+  cliff nearest to it (4 of the 30), and `Planet::lair_to_cave` says from where to where a
+  way would be dug. It is not dug: the insides of caves are another line's work, which is
+  to be told. No bird lives in it. In its dark the nest is a dark lump; not yet looked at
+  in light.
+- **Mended by the way:** what was built on the rock of a wall (nests on ledges) was taken
+  away with the plants of the ground that the wall replaces, so no nest on a ledge was ever
+  drawn. Mounds, spires and nests over 1.2 m are now seen from as far as trees are; before,
+  only from as near as herbs.
+- Seeds of their own, added at the end: `Deadwood`, `Ponds`, `Homes`, `Lairs`.
+- World version 24.
 
 **Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
 (0 the same, 1 nothing shared), 0.62 from the one 500 m on; 85 kinds were met and 12 of them
