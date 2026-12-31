@@ -166,6 +166,11 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
   the ground, height and lean shared over stretches of a field. Seen in the game: steppe
   and meadow read as fields of fine blades. Still off: the nearest half metre before the
   eye, where one card fills much of the picture.
+- Blades of grass are dark at their feet, where blade shades blade, so that a field of
+  it stands on the ground as one.
+- **Checked whole** on the save with the blades (2fa074b): 606 of 607 checks of the world
+  pass in 121 minutes. The one that does not is in a cave of gypsum halls
+  (`caves::tests::a_lump_far_from_any_wall_is_all_one`), as before; see `tectonics.md`.
 - Not built of what was asked for the floor: colour by season and dry spell; thinning to
   tussocks under snow; the paler side of blades in a gust (they sway with the wind of the
   place, with gusts that run, as all plants do). What it costs to draw is not measured

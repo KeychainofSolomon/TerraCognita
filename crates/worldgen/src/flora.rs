@@ -5019,7 +5019,15 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
                 // The picture's top row is the far end of the card.
                 let at = (tile.1 * T + (T - 1 - y)) * N + tile.0 * T + x;
                 solid[at] = 1.0;
-                shade[at] = light * (0.72 + 0.28 * along) * if off < 0.012 { 0.72 } else { 1.0 };
+                // Grass is dark at its feet, where blade shades blade: a field
+                // of it then stands on the ground as one, not as cards on it.
+                let feet = if picture == Picture::Blades {
+                    0.5 + 0.5 * ((y as f32 + 0.5) / T as f32).min(1.0)
+                } else {
+                    1.0
+                };
+                shade[at] =
+                    feet * light * (0.72 + 0.28 * along) * if off < 0.012 { 0.72 } else { 1.0 };
             }
         }
     };
