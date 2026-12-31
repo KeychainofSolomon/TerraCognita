@@ -155,6 +155,35 @@ piece and 37 of four or more, 98 ways of putting a place together; within 60 m, 
 on land 188 lie in a cell that a brook passes; 734 stretches, none over the ground, 641 with
 water found on a line across their middle; few reach the sea (4 stretches), most sink.
 
+## On the branch `home-dwellers`: who lives in the homes (31 December 2026)
+
+**Asked by the owner:** a roc for the lair; ants, termites, moles, bees and nesting birds for the
+mounds and nests of `boulders`, where nobody lived yet.
+
+- **New: `tenants.rs`, `tenants/`** (worldgen) and `app/src/tenants.rs`. Homes are only asked for
+  (`homes_near`, `lair_nest`); `homes.rs` and `lair.rs` are not touched.
+- **Ants** on their hill and on trails, out on one side and home on the other. **Termites** by
+  night, soldiers beside the column. **A mole** comes up through its heaps now and then, and stays
+  below when it feels a step. **Bees** on their combs and to and fro by day. All of it a formula
+  of the moment. An ant is a centimetre long: it is seen when one stoops, not from afar.
+- **Birds, in pairs** (`nesters.rs` says which bird a nest belongs to): geese and mallards on
+  ponds, gulls over the sea, eagles and kestrels in the mountains. One sits; the other goes out,
+  rounds its circles clear of the ground, and comes home. They leave when one comes too close.
+- **The roc:** one on the nest, one on the lip of the lair, whence it leaps by its arms. Its body
+  is as it was; only what it does is new.
+- `fowl.rs`: a bird can sit (`Perch::Sits`). `planet.rs`: in a hole of a cliff one is not taken
+  for deep underground, or the roc would not be drawn in its own lair.
+- Tools: `dev waters --of homes` and `lair` show who lives there (`TC_HOUR`, `TC_ROUGH=1`);
+  `--example nests` draws a pair over some seconds without a graphics card.
+- No new seed entry: `Beasts` (40), its second row.
+
+**Weak points.** The two rocs never change places. A bird turns about on its perch by a hop, the
+roc by shifting its weight, without steps. Gulls are rare, for few nests lie on ledges over the
+sea. To know of combs the scout must make patches of wood anew, about a tenth of a second each,
+on a thread of its own. **Found, not mended (`homes.rs`):** of 12 combs 5 hang 16 to 70 cm off any
+bark, for a trunk is taken to be straight; and combs in the open hang under branches in truth.
+Not seen on the owner's machine; the cost of drawing is not measured.
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to

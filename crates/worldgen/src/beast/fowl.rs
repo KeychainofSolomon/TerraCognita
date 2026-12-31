@@ -23,6 +23,8 @@ use glam::{FloatExt, Quat, Vec2, Vec3};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Perch {
     Stands,
+    /// On its eggs, or on the water: its legs drawn up, its trunk level.
+    Sits,
     Flies(Wings),
 }
 
@@ -839,6 +841,7 @@ impl Beast {
         let up = matches!(perch, Perch::Flies(_));
         let pitch = match perch {
             Perch::Stands => plan.pitch,
+            Perch::Sits => 0.30 * plan.pitch,
             Perch::Flies(w) => 0.04 + w.noses,
         };
         let mut lain = Lain {
@@ -856,7 +859,11 @@ impl Beast {
                 .iter()
                 .map(|c| lain.set(c[0], (c[1] - 0.9 * c[4]) * round).y)
                 .fold(f32::MAX, f32::min);
-            lain.middle.y = 0.95 * shank + shown - low;
+            lain.middle.y = if perch == Perch::Sits {
+                -low
+            } else {
+                0.95 * shank + shown - low
+            };
             let root = lain.set(-0.42, 0.0).y;
             let most = ((root - 0.07) / (plan.tail[0] + 0.16)).clamp(-0.2, 0.95);
             let falls = pitch.min(most.asin());
@@ -963,7 +970,7 @@ impl Beast {
         let k = 0.5 + 0.5 * (0.5 * span / long - near) / (far - near);
         for side in 0..2 {
             b.fowl_wing(of, &plan, &perch, side, k, area / (span * long), &lain);
-            b.fowl_leg(of, &plan, up, side, &lain);
+            b.fowl_leg(of, &plan, perch != Perch::Stands, side, &lain);
         }
         b.fowl_marks(of, &plan, &spine, &lain);
         if let Perch::Flies(w) = perch {
@@ -1235,10 +1242,10 @@ impl Beast {
         lain: &Lain,
     ) {
         let s = if side == 0 { -1.0f32 } else { 1.0 };
-        let shut = *perch == Perch::Stands;
+        let shut = !matches!(perch, Perch::Flies(_));
         let held = match perch {
             Perch::Flies(w) => Held::at(super::Moment::Flies(*w), side),
-            Perch::Stands => Held::at(super::Moment::Flies(Wings::STILL), 1),
+            _ => Held::at(super::Moment::Flies(Wings::STILL), 1),
         };
         let from = held.arm[0];
         let shoulder = lain.set(0.30, 0.40 * lain.round) + Vec3::Z * 0.72 * lain.round * s;
@@ -1871,6 +1878,10 @@ mod tests {
             let stands = Beast::fowl(of, true, Pull::EARTH, Perch::Stands);
             let flies = Beast::fowl(of, true, Pull::EARTH, Perch::Flies(Wings::STILL));
             assert_eq!(stands.triangles, flies.triangles);
+            // On its eggs it is the same bird, and lower.
+            let sits = Beast::fowl(of, true, Pull::EARTH, Perch::Sits);
+            assert_eq!(sits.triangles, flies.triangles);
+            assert!(sits.middle().y < 0.85 * stands.middle().y, "{of:?}");
             let wide = 2.0 * flies.corners.iter().map(|c| c.at.z).fold(0.0, f32::max);
             let low = stands
                 .corners

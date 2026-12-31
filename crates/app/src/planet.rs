@@ -1291,6 +1291,7 @@ impl PlanetWorld {
                 self.overhead(up),
             )
             .swing(),
+            season: self.heavens.season_warmth(up, self.clock),
             den: self
                 .cliffs
                 .cave(eye.0)
@@ -1312,7 +1313,10 @@ impl PlanetWorld {
         // Nor does anyone see them from deep under the ground.
         let up = eye.0.normalize();
         let over_sea = eye.0.length() - self.planet.radius;
-        let buried = self.planet.height(up, 12.0).value - over_sea > 60.0;
+        // (In a hole high in a cliff, as the great bird's lair is, one is under the
+        // ground and yet in the open.)
+        let in_wall = (self.cliffs.at(eye.0)).is_some_and(|h| h.wall.cave.is_none());
+        let buried = !in_wall && self.planet.height(up, 12.0).value - over_sea > 60.0;
         let near = asked.high < crate::wildlife::TOO_HIGH && !buried || asked.den.is_some();
         if self.below || self.moon.is_some() || !self.beasts || !near {
             self.shining.clear();
@@ -1355,7 +1359,7 @@ impl PlanetWorld {
 
     /// Puts these beasts into the picture, and the gate where it stands.
     pub fn show(&mut self, mut herd: tc_render::Herd, eye: WorldPos) {
-        if herd.bodies.is_empty() {
+        if herd.bodies.is_empty() && herd.many.is_empty() && herd.dyed.is_empty() {
             herd.from = eye.0;
         }
         // (The world beneath has no gate.)

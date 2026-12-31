@@ -47,6 +47,8 @@ pub struct Asked {
     /// season and the hour (`warmth::Moment::swing`). They live within a few
     /// kilometres, over which this hardly changes.
     pub warmer: f64,
+    /// Of that, what the season alone makes.
+    pub season: f64,
     /// The room of a cave that one is in or next to.
     pub den: Option<crate::dens::Den>,
 }
@@ -74,6 +76,8 @@ pub struct Life {
     pub wild: Wild,
     /// Those of the dark.
     pub dens: crate::dens::Dens,
+    /// And those that live in what beasts built.
+    pub tenants: crate::tenants::Tenants,
     beasts: Vec<Beast>,
     /// Where each of the living stands, kept until it has moved.
     stands: Vec<Ground>,
@@ -184,19 +188,31 @@ pub(crate) fn laid_on(painted: &tc_worldgen::beast::Skin, bright: f32) -> Dresse
     }
 }
 
+/// Where among all that is drawn those of the dark begin: behind the beasts of the
+/// land and those that live in mounds and nests.
+const DARK: usize = FIRST + Kind::WILD.len() + crate::tenants::KINDS;
+
 impl Life {
     /// Takes a second or two: the skins are painted.
     pub fn new(planet: &Planet) -> (Self, Vec<Dressed>) {
+        Self::with(planet, false)
+    }
+
+    /// `scouts`: the homes of small ones are looked for on another thread, and are
+    /// there when they are found.
+    fn with(planet: &Planet, scouts: bool) -> (Self, Vec<Dressed>) {
         let beasts: Vec<Beast> = Kind::WILD.iter().map(|k| k.made(true)).collect();
-        let kinds: Vec<Dressed> = Kind::WILD
+        let mut kinds: Vec<Dressed> = Kind::WILD
             .iter()
             .zip(&beasts)
             .map(|(k, b)| dressed(*k, b))
             .collect();
+        kinds.extend(crate::tenants::Tenants::dress(planet.pull()));
         let life = Self {
             wild: Wild::new(planet.radius, planet.seed, planet.pull()),
             planet: planet.clone(),
             dens: Default::default(),
+            tenants: crate::tenants::Tenants::new(planet, scouts),
             beasts,
             stands: Vec::new(),
             thought: f64::MIN,
@@ -247,19 +263,31 @@ impl Life {
             .live(asked.den.as_ref(), self.planet.pull(), asked.at, asked.eye);
         let thought = began.elapsed().as_secs_f32() * 1000.0;
         let mut herd = self.herd(asked);
-        let lamps = self.dens.show(
-            &mut herd,
-            FIRST + Kind::WILD.len(),
-            asked.eye,
-            asked.forward,
-        );
+        let lamps = self.dens.show(&mut herd, DARK, asked.eye, asked.forward);
+        if asked.high > -8.0 {
+            self.tenants.show(
+                &mut herd,
+                FIRST + Kind::WILD.len(),
+                &tc_worldgen::tenants::Now {
+                    at: asked.at,
+                    hour: asked.hour.into(),
+                    warmer: asked.warmer,
+                    season: asked.season,
+                    wind: asked.wind.length(),
+                    eye: asked.eye,
+                    walks: (asked.high < ON_FOOT && asked.going.length() < 14.0)
+                        .then(|| asked.going.length()),
+                },
+                asked.forward,
+            );
+        }
         Told {
             herd,
             lamps,
             damp: self.dens.damp(),
-            note: self.note(way),
+            note: self.notes(way),
             alive: self.wild.alive(),
-            known: self.wild.beings.len(),
+            known: self.wild.beings.len() + self.tenants.many(),
             thought,
             shaped: began.elapsed().as_secs_f32() * 1000.0 - thought,
         }
@@ -355,6 +383,16 @@ impl Life {
             .min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)))
     }
 
+    fn notes(&self, eye: DVec3) -> String {
+        let more = self.tenants.note();
+        let first = self.note(eye);
+        if more.is_empty() {
+            first
+        } else {
+            format!("{first}. {more}")
+        }
+    }
+
     /// What there is to say of the nearest.
     fn note(&self, eye: DVec3) -> String {
         let Some((far, b)) = self.wild.told_of(eye) else {
@@ -414,7 +452,7 @@ impl Wildlife {
         let (say, hear) = channel();
         let planet = planet.clone();
         let live = move || {
-            let (mut life, kinds) = Life::new(&planet);
+            let (mut life, kinds) = Life::with(&planet, true);
             if say.send(Said::Skins(kinds)).is_err() {
                 return;
             }
@@ -489,7 +527,7 @@ mod tests {
         let config = crate::config::Config::default();
         let planet = config.world();
         let (mut life, kinds) = Life::new(&planet);
-        assert_eq!(kinds.len(), Kind::WILD.len());
+        assert_eq!(kinds.len(), Kind::WILD.len() + crate::tenants::KINDS);
         // The first gentle land that suits somebody.
         let mut good = (0..4000).map(|n| {
             let y = 0.9 - 1.8 * f64::from(n) / 4000.0;
@@ -516,6 +554,7 @@ mod tests {
                 going: DVec3::ZERO,
                 wind: way.any_orthonormal_vector() * 3.0,
                 warmer: 0.0,
+                season: 0.0,
                 den: None,
             });
             thought += told.thought;

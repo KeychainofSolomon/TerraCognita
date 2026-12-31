@@ -847,6 +847,10 @@ mod tests {
                 "told in halves of a member and in times its own weight: `colony.rs` has the pull",
                 &["shapes.rs"],
             ),
+            (
+                "which bird a nest belongs to: `lives/table.rs` and `flight.rs` have the pull",
+                &["nesters.rs"],
+            ),
             (OF_THE_BUILDERS, &["built.rs"]),
             (
                 "how much water air holds, and drops too fine to fall",
@@ -863,6 +867,11 @@ mod tests {
             (
                 "owed: Wicklings fly and fall in times of their own, whatever pulls",
                 &["wickling.rs"],
+            ),
+            (
+                "owed: ants, bees and moles go at paces of their own, whatever pulls; they are \
+                 so light that it would hardly tell",
+                &["tenants.rs", "small.rs", "bodies.rs"],
             ),
             (
                 "a moon's ground: its craters come from `atlas.rs`, by the pull",
