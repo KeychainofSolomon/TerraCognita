@@ -4,8 +4,9 @@
 //! (`tc_worldgen::burns`): its front stands at a share of its rim, by the
 //! clock. Here its flames are set up near the eye as bodies, each tongue a
 //! solid of few flat faces at a place of its own on the burning ground, for
-//! the card to move and colour (`fires.wgsl`): as tall as the flames are
-//! there, tall ones beside low ones, bent the way the wind drives the fire.
+//! the card to move and colour (`fires.wgsl`): a field of them behind the
+//! front, as deep as what stands there burns long (see `sheets`), tall ones
+//! beside low ones, bent the way the wind drives the fire.
 //! They are set up anew a few times a second, as the front goes on.
 //!
 //! Not built: smoke, ash; a fire in the crowns of single
@@ -32,9 +33,12 @@ pub struct Fires {
     /// What the flames near the eye light, as lamps: one to a stretch of
     /// front, at half the flames' height. (Steady: whoever takes them makes
     /// them tremble.)
-    lamps: Vec<SmallLamp>,
+    lamps: Vec<(SmallLamp, f32)>,
     /// The fires that burn near the eye, for the ground behind their fronts.
     burning: Vec<Burning>,
+    /// The ground's height where flames have stood, by fire and place, so
+    /// that it is asked once.
+    heights: std::collections::HashMap<(u64, u8, i32, i32), f64>,
     last: Option<f64>,
 }
 
@@ -70,8 +74,9 @@ impl Fires {
         &self.burning
     }
 
-    /// What the flames near the eye light, as lamps.
-    pub fn lamps(&self) -> &[SmallLamp] {
+    /// What the flames near the eye light, as lamps: each as it shines by
+    /// night, and the share of that which it is worth beside the sun.
+    pub fn lamps(&self) -> &[(SmallLamp, f32)] {
         &self.lamps
     }
 
@@ -115,156 +120,190 @@ impl Fires {
                 hot: burn.hot as f32,
                 reach: burn.reach,
             });
-            let (sheets, lamps) = sheets(planet, &burn, camera);
+            let name = burn.at.x.to_bits() ^ burn.at.z.to_bits().rotate_left(21);
+            if self.heights.len() > 200_000 {
+                self.heights.clear();
+            }
+            let (sheets, lamps) = sheets(planet, &burn, camera, name, &mut self.heights);
             self.lamps.extend(lamps);
             if sheets.sheet.is_empty() {
                 continue;
             }
-            // (A name of its own: by where it began.)
-            let name = burn.at.x.to_bits() ^ burn.at.z.to_bits().rotate_left(21);
             renderer.add_fire(gpu, name, &sheets);
             self.hung.push(name);
         }
     }
 }
 
-/// The sheets of a fire's flames near an eye.
-fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> (Fall, Vec<SmallLamp>) {
+/// The flames of a fire near an eye, and their lamps.
+///
+/// A fire is not a line. Where its front has come, what stands there takes
+/// light and burns for as long as it lasts: grass for the better part of a
+/// minute, a wood for many, and a log or a trunk here and there several
+/// times as long as what is about it. So behind the front lies a field of
+/// fire as deep as the front is fast and the burning long, thick with
+/// flames at the front and ever more broken behind, with tongues that still
+/// stand where all about them is out; and before it, here and there, a spot
+/// that sparks have lit. Each place is asked for itself, by a lot of its
+/// own that stays with it: so the field is the same from one moment to the
+/// next, and each flame sinks as its place burns down.
+fn sheets(
+    planet: &Planet,
+    burn: &Burn,
+    camera: DVec3,
+    name: u64,
+    heights: &mut std::collections::HashMap<(u64, u8, i32, i32), f64>,
+) -> (Fall, Vec<(SmallLamp, f32)>) {
     let radius = planet.radius;
     let before = burn.before();
     let across = burn.at.cross(before);
-    // The front: a place for each stretch's end.
-    let front: Vec<(DVec3, f64, f64)> = (0..=STRETCHES)
-        .map(|k| {
-            let turn = k as f64 / STRETCHES as f64 * std::f64::consts::TAU;
-            let at = turn / std::f64::consts::TAU * RAYS as f64;
-            let (ray, part) = (at as usize % RAYS, at.fract());
-            let reach = f64::from(burn.reach[ray]) * (1.0 - part)
-                + f64::from(burn.reach[(ray + 1) % RAYS]) * part;
-            let way = before * turn.cos() + across * turn.sin();
-            let to = (burn.at + way * (reach * burn.share / radius)).normalize();
-            (to, turn, 0.0)
-        })
-        .collect();
-    let near: Vec<bool> = (front.iter())
-        .map(|(to, _, _)| (to * radius).distance(camera.normalize() * radius) < SEEN + 30.0)
-        .collect();
-    // (What stands there is asked only where the flames will be shown.)
-    let front: Vec<(DVec3, f64, f64)> = (front.into_iter().zip(&near))
-        .map(|((to, turn, _), near)| {
-            let tall = if *near {
-                flames(burn, turn, wood(planet, to))
-            } else {
-                0.0
-            };
-            (to, turn, tall)
-        })
-        .collect();
-    if !near.iter().any(|n| *n) {
+    let reach = |turn: f64| {
+        let at = turn.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * RAYS as f64;
+        let (ray, part) = (at as usize % RAYS, at.fract());
+        f64::from(burn.reach[ray]) * (1.0 - part) + f64::from(burn.reach[(ray + 1) % RAYS]) * part
+    };
+    // The eye, in metres before the wind and across it from where it began.
+    let off = camera.normalize() - burn.at;
+    let (eye_u, eye_v) = (off.dot(before) * radius, off.dot(across) * radius);
+    let farthest = burn.reach.iter().copied().fold(0.0f32, f32::max);
+    if eye_u.hypot(eye_v) > f64::from(farthest) * burn.share + SEEN + 30.0 {
         return (Fall::default(), Vec::new());
     }
-    let ground = |to: DVec3| to * (radius + planet.height(to, 2.0).value.max(0.0));
-    let feet: Vec<Option<DVec3>> = (front.iter().zip(&near))
-        .map(|((to, _, _), near)| near.then(|| ground(*to)))
-        .collect();
-    let center = feet
-        .iter()
-        .flatten()
-        .copied()
-        .next()
-        .unwrap_or(burn.at * radius);
+    let seconds = (burn.lasts * 31_557_600.0).max(1.0);
+    let wood = wood(planet, burn.at);
+    // Seconds that what stands there burns with flames.
+    let burns_for = 40.0 + 400.0 * wood;
+    let center = camera;
     let mut sheet = Vec::new();
-    let mut lamps = Vec::new();
-    let eye = camera;
-    for k in 0..STRETCHES {
-        let (Some(a), Some(b)) = (feet[k], feet[k + 1]) else {
-            continue;
-        };
-        let long = a.distance(b);
-        let up = a.normalize();
-        // Into what has burnt.
-        let inward = (burn.at * radius - a).reject_from(up).normalize_or_zero();
-        let along = (b - a).normalize_or_zero();
-        let (tall_a, tall_b) = (front[k].2, front[k + 1].2);
-        // Close by every tongue stands alone; far off several are one, so
-        // wide that the front stays whole.
-        let far = a.lerp(b, 0.5).distance(eye);
-        let apart = (far / 60.0).clamp(0.9, 6.0);
-        // Its light: fire is orange, and the taller it stands the farther
-        // it shines and the more of it there is.
-        if far < LIT {
-            let tall = 0.5 * (tall_a + tall_b);
-            for part in [0.25, 0.75] {
-                lamps.push(SmallLamp {
-                    at: WorldPos(a.lerp(b, part) + up * (0.4 + 0.5 * tall)),
-                    reach: (18.0 + 9.0 * tall) as f32,
-                    color: glam::Vec3::new(1.0, 0.46, 0.12) * (9.0 + 7.0 * tall) as f32,
+    // Close by every tongue stands alone; farther off one stands for the
+    // several that are there, and is as wide.
+    for (tier, cell, from, to) in [
+        (0u8, 1.4, 0.0, 45.0),
+        (1, 4.5, 45.0, 160.0),
+        (2, 14.0, 160.0, SEEN),
+    ] {
+        let span = (to / cell).ceil() as i32;
+        let (mid_i, mid_j) = ((eye_u / cell).floor() as i32, (eye_v / cell).floor() as i32);
+        for i in mid_i - span..=mid_i + span {
+            for j in mid_j - span..=mid_j + span {
+                let lot = |n: u32| {
+                    let h = (i as u32).wrapping_mul(0x9E37_79B9)
+                        ^ (j as u32).wrapping_mul(0x85EB_CA6B)
+                        ^ (n + 97 * u32::from(tier)).wrapping_mul(0xC2B2_AE35)
+                        ^ (name >> 20) as u32;
+                    let h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+                    let h = (h ^ (h >> 13)).wrapping_mul(0x297A_2D39);
+                    f64::from((h ^ (h >> 16)) & 0xFFFF) / 65536.0
+                };
+                let (u, v) = (
+                    (f64::from(i) + lot(0)) * cell,
+                    (f64::from(j) + lot(1)) * cell,
+                );
+                let away = (u - eye_u).hypot(v - eye_v);
+                if away < from || away >= to {
+                    continue;
+                }
+                let turn = v.atan2(u);
+                let whole = reach(turn);
+                // Sparks light a spot before the front, now and then.
+                let lead = if lot(2) < 0.04 { 25.0 * lot(3) } else { 0.0 };
+                let behind = whole * burn.share - u.hypot(v) + lead;
+                if behind < 0.0 {
+                    continue;
+                }
+                // How long ago the front came by here, and how long this
+                // place burns: most as what stands there does, a few much
+                // longer.
+                let since = behind / (whole / seconds).max(0.005);
+                let lasts = burns_for * (0.3 + 3.0 * lot(4).powi(4));
+                if since >= lasts {
+                    continue;
+                }
+                let left = (1.0 - since / lasts).powf(0.6);
+                let tall =
+                    (flames(burn, turn, wood) * left * (0.35 + 0.95 * lot(5) * lot(5))).max(0.25);
+                let wide = (tall * (0.16 + 0.12 * lot(6))).max(0.22).max(if tier > 0 {
+                    cell * 0.26
+                } else {
+                    0.0
                 });
-            }
-        }
-        let count = (long / apart).ceil().max(1.0) as u32;
-        for j in 0..count {
-            let lot = |n: u32| {
-                let h = (k as u32).wrapping_mul(0x9E37_79B9)
-                    ^ j.wrapping_mul(0x85EB_CA6B)
-                    ^ n.wrapping_mul(0xC2B2_AE35)
-                    ^ (burn.at.x.to_bits() >> 20) as u32;
-                let h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
-                f64::from((h ^ (h >> 13)) & 0xFFFF) / 65536.0
-            };
-            let part = (f64::from(j) + lot(0)) / f64::from(count);
-            let around = tall_a + (tall_b - tall_a) * part;
-            // Tall ones and low ones, side by side.
-            let tall = around * (0.35 + 0.95 * lot(1) * lot(1));
-            let wide = (tall * (0.16 + 0.12 * lot(2))).max(0.22) * (apart / 0.9).sqrt();
-            let deep = lot(3) * (1.2 + 0.5 * around);
-            let rough = a.lerp(b, part) + inward * deep;
-            // Close by it stands on the ground that is there; far off on
-            // the line between the two ends of its stretch.
-            let stands = if far < 90.0 {
-                ground(rough.normalize())
-            } else {
-                rough
-            };
-            let foot = stands - up * 0.3;
-            let own = lot(4) as f32;
-            flame(
-                &mut sheet,
-                center,
-                foot,
-                up,
-                along,
-                before,
-                tall,
-                wide,
-                own,
-                burn.hot,
-                lot(5),
-            );
-            // A tongue is seldom alone: lower ones lick about its foot.
-            if far < 250.0 {
-                for n in 0..2u32 {
-                    let turn = (lot(6 + n) + f64::from(n) * 0.5) * std::f64::consts::TAU;
-                    let beside = foot + (along * turn.cos() + inward * turn.sin()) * (wide * 1.1);
-                    let low = 0.35 + 0.35 * lot(8 + n);
-                    let (tall, wide) = (tall * low, wide * (0.45 + 0.25 * low));
-                    let own = lot(10 + n) as f32;
-                    flame(
-                        &mut sheet,
-                        center,
-                        beside,
-                        up,
-                        along,
-                        before,
-                        tall,
-                        wide,
-                        own,
-                        burn.hot,
-                        lot(12 + n),
-                    );
+                // (One that stands for several is not flatter than they.)
+                let tall = tall.max(wide * 1.6);
+                let to = (burn.at + (before * u + across * v) / radius).normalize();
+                let height = *(heights.entry((name, tier, i, j)))
+                    .or_insert_with(|| planet.height(to, 2.0).value.max(0.0));
+                let foot = to * (radius + height) - to * 0.3;
+                let along = before.reject_from(to).normalize_or_zero();
+                let own = lot(7) as f32;
+                flame(
+                    &mut sheet,
+                    center,
+                    foot,
+                    to,
+                    along,
+                    before,
+                    tall,
+                    wide,
+                    own,
+                    burn.hot,
+                    lot(8),
+                );
+                // A tongue is seldom alone: lower ones lick about its foot.
+                if tier == 0 {
+                    let aside = to.cross(along);
+                    for n in 0..2u32 {
+                        let round = (lot(9 + n) + f64::from(n) * 0.5) * std::f64::consts::TAU;
+                        let beside =
+                            foot + (along * round.cos() + aside * round.sin()) * (wide * 1.1);
+                        let low = 0.35 + 0.35 * lot(11 + n);
+                        let (tall, wide) = (tall * low, wide * (0.45 + 0.25 * low));
+                        let own = lot(13 + n) as f32;
+                        flame(
+                            &mut sheet,
+                            center,
+                            beside,
+                            to,
+                            along,
+                            before,
+                            tall,
+                            wide,
+                            own,
+                            burn.hot,
+                            lot(15 + n),
+                        );
+                    }
                 }
             }
         }
+    }
+    // Its light: fire is orange, and the taller it stands the farther it
+    // shines and the more of it there is. From its front, where it is
+    // tallest.
+    let mut lamps = Vec::new();
+    for k in 0..STRETCHES {
+        let turn = (k as f64 + 0.5) / STRETCHES as f64 * std::f64::consts::TAU;
+        let far = reach(turn) * burn.share;
+        let (u, v) = (far * turn.cos(), far * turn.sin());
+        if (u - eye_u).hypot(v - eye_v) > LIT {
+            continue;
+        }
+        let to = (burn.at + (before * u + across * v) / radius).normalize();
+        let tall = flames(burn, turn, wood);
+        // By night as the eye that is used to the dark sees it. By day
+        // by measure: flames give off much heat and little light. Beside
+        // a fire in the crowns one has measured 57 kW to the square metre
+        // at 7.6 m (Packham and Pompe 1971); of the glow of soot at
+        // 1,200 to 1,500 K about a fifth of a lumen to the watt is light:
+        // some 11,000 lux, a ninth of the sun's. A grass fire gives a
+        // hundredth of the sun's at a few steps. (The sun is 2 here.)
+        let night = (9.0 + 7.0 * tall) as f32;
+        let day = 0.075 * tall.powf(1.5) as f32;
+        let lamp = SmallLamp {
+            at: WorldPos(to * (radius + planet.height(to, 2.0).value.max(0.0) + 0.4 + 0.5 * tall)),
+            reach: (18.0 + 9.0 * tall) as f32,
+            color: glam::Vec3::new(1.0, 0.46, 0.12) * night,
+        };
+        lamps.push((lamp, day / night));
     }
     let flames = Fall {
         center,
@@ -274,9 +313,16 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> (Fall, Vec<SmallLamp>)
     (flames, lamps)
 }
 
-/// One flame as a body: five sides, four rings and a tip, each ring turned
-/// a little against the one below; bent the way the fire is driven. Now and
-/// then with a piece torn off above it.
+/// One flame as a body of flat faces, bent the way the fire is driven.
+///
+/// No two are alike, and none is round (the owner: "all of them seem
+/// circular", "more dynamic and entropic"). Each has four to six sides; its
+/// rings are drawn out one way and narrow the other, each ring its own way;
+/// every corner stands nearer or farther than its neighbours; it winds as
+/// it rises, its tip stands off to a side, and many throw a second tongue
+/// out of their flank. Every corner carries a number of its own, by which
+/// the card moves it apart from the rest: so the shape never holds still.
+/// Now and then a piece is torn off above it.
 #[allow(clippy::too_many_arguments)]
 fn flame(
     sheet: &mut Vec<FallCorner>,
@@ -291,9 +337,13 @@ fn flame(
     hot: f64,
     lot: f64,
 ) {
-    const SIDES: usize = 5;
+    // A lot for each thing asked of this flame.
+    let lots = |a: usize, b: usize| {
+        let x = (lot * 977.0 + a as f64 * 12.9898 + b as f64 * 78.233).sin() * 43_758.545_3;
+        x - x.floor()
+    };
+    let sides = 4 + (lots(0, 0) * 3.0) as usize;
     // How far up (a share), and how wide there (a share).
-    // (Widest low down, as what burns is; drawn out thin above.)
     const RINGS: [(f64, f64); 5] = [
         (0.0, 0.70),
         (0.14, 1.0),
@@ -305,61 +355,99 @@ fn flame(
     let lean = before.reject_from(up) * 0.35;
     // It does not stand straight: it winds as it goes up, each its own way.
     let winds = |part: f64| {
-        let t = part * 5.0 + lot * 40.0;
-        (along * t.sin() + aside * (t * 1.3).cos()) * (wide * 0.30 * part)
+        let t = part * (3.0 + 4.0 * lots(0, 1)) + lot * 40.0;
+        (along * t.sin() + aside * (t * 1.3).cos()) * (wide * 0.45 * part)
     };
-    let place = |part: f64, turn: f64, share: f64| {
-        foot + up * (part * tall)
+    let place = |ring: usize, side: usize| {
+        let (part, share) = RINGS[ring];
+        // (Its rings stand a little higher or lower than the rule.)
+        let part = (part
+            + if ring > 0 {
+                0.07 * (lots(ring, 90) - 0.5)
+            } else {
+                0.0
+            })
+        .max(0.0);
+        let turn = (side as f64 + 0.37 * ring as f64 + lot + 0.5 * (lots(ring, side) - 0.5))
+            / sides as f64
+            * std::f64::consts::TAU;
+        // Drawn out one way: a tongue is a sheet as often as a column.
+        let long = 1.0 + 1.3 * lots(ring, 91) * lots(0, 2);
+        let way = (lots(0, 3) + 0.25 * lots(ring, 92)) * std::f64::consts::TAU;
+        let (x, y) = (turn.cos(), turn.sin());
+        let (x, y) = (x * way.cos() + y * way.sin(), y * way.cos() - x * way.sin());
+        let (x, y) = (x * long, y / long.sqrt());
+        let (x, y) = (x * way.cos() - y * way.sin(), y * way.cos() + x * way.sin());
+        let far = wide * share * (0.55 + 0.85 * lots(ring, 10 + side));
+        let at = foot
+            + up * (part * tall)
             + lean * (part * part * tall)
             + winds(part)
-            + (along * turn.cos() + aside * turn.sin()) * (wide * share)
+            + (along * x + aside * y) * far;
+        (at, part)
     };
-    let corner = |at: DVec3, part: f64, torn: f32| FallCorner {
+    let corner = |(at, part): (DVec3, f64), torn: f32, alone: f64| FallCorner {
         at: (at - center).as_vec3().to_array(),
-        on: [part as f32, tall as f32, own, 0.0],
+        on: [part as f32, tall as f32, own, alone as f32],
         much: [hot as f32, torn],
     };
-    let turn = |ring: usize, side: usize| {
-        (side as f64 + 0.37 * ring as f64 + lot) / SIDES as f64 * std::f64::consts::TAU
+    let ringed = |ring: usize, side: usize| {
+        corner(
+            place(ring, side % sides),
+            0.0,
+            lots(ring + 20, side % sides),
+        )
     };
     for ring in 0..RINGS.len() - 1 {
-        let ((low, wide_low), (high, wide_high)) = (RINGS[ring], RINGS[ring + 1]);
-        for side in 0..SIDES {
-            let a = corner(place(low, turn(ring, side), wide_low), low, 0.0);
-            let b = corner(place(low, turn(ring, side + 1), wide_low), low, 0.0);
-            let c = corner(place(high, turn(ring + 1, side + 1), wide_high), high, 0.0);
-            let d = corner(place(high, turn(ring + 1, side), wide_high), high, 0.0);
+        for side in 0..sides {
+            let (a, b) = (ringed(ring, side), ringed(ring, side + 1));
+            let (c, d) = (ringed(ring + 1, side + 1), ringed(ring + 1, side));
             sheet.extend([a, b, c, a, c, d]);
         }
     }
-    let (last, wide_last) = RINGS[RINGS.len() - 1];
-    let tip = corner(place(1.0, 0.0, 0.0), 1.0, 0.0);
-    for side in 0..SIDES {
-        let a = corner(place(last, turn(4, side), wide_last), last, 0.0);
-        let b = corner(place(last, turn(4, side + 1), wide_last), last, 0.0);
-        sheet.extend([a, b, tip]);
+    // Its tip: off to a side, and higher or lower.
+    let last = RINGS.len() - 1;
+    let off = (lots(1, 0) * std::f64::consts::TAU, wide * 0.5 * lots(1, 1));
+    let top = foot
+        + up * (tall * (0.9 + 0.25 * lots(1, 2)))
+        + lean * tall
+        + winds(1.0)
+        + (along * off.0.cos() + aside * off.0.sin()) * off.1;
+    let tip = corner((top, 1.0), 0.0, lots(1, 3));
+    for side in 0..sides {
+        sheet.extend([ringed(last, side), ringed(last, side + 1), tip]);
+    }
+    // A second tongue out of its flank, on more than every other.
+    if lots(2, 0) < 0.6 {
+        let ring = 1 + (lots(2, 1) * 2.0) as usize;
+        let side = (lots(2, 2) * sides as f64) as usize;
+        let (a, b) = (place(ring, side), place(ring, (side + 1) % sides));
+        let c = place(ring + 1, side);
+        let out = ((a.0 + b.0) * 0.5 - (foot + up * (a.1 * tall))).normalize_or_zero();
+        let reach = tall * (0.25 + 0.4 * lots(2, 3));
+        let end = (a.0 + b.0 + c.0) / 3.0 + out * (reach * 0.45) + up * reach;
+        let part = (a.1 + reach / tall).min(1.0);
+        let end = corner((end, part), 0.0, lots(2, 4));
+        let (a, b, c) = (
+            corner(a, 0.0, lots(ring + 20, side)),
+            corner(b, 0.0, lots(ring + 20, (side + 1) % sides)),
+            corner(c, 0.0, lots(ring + 21, side)),
+        );
+        sheet.extend([a, b, end, b, c, end, c, a, end]);
     }
     // What tears off: a small body of eight faces over the tip.
     if lot < 0.6 {
         let size = (wide * 0.14).max(0.05);
-        let mid = place(1.0, 0.0, 0.0);
-        let (top, under) = (mid + up * (size * 2.2), mid - up * (size * 1.2));
+        let (high, under) = (top + up * (size * 2.2), top - up * (size * 1.2));
         let round: [DVec3; 4] = std::array::from_fn(|n| {
             let t = (n as f64 + lot) * std::f64::consts::FRAC_PI_2;
-            mid + (along * t.cos() + aside * t.sin()) * size
+            top + (along * t.cos() + aside * t.sin()) * size
         });
+        let torn = |at: DVec3| corner((at, 1.0), 1.0, 0.0);
         for n in 0..4 {
             let (p, q) = (round[n], round[(n + 1) % 4]);
-            sheet.extend([
-                corner(p, 1.0, 1.0),
-                corner(q, 1.0, 1.0),
-                corner(top, 1.0, 1.0),
-            ]);
-            sheet.extend([
-                corner(q, 1.0, 1.0),
-                corner(p, 1.0, 1.0),
-                corner(under, 1.0, 1.0),
-            ]);
+            sheet.extend([torn(p), torn(q), torn(high)]);
+            sheet.extend([torn(q), torn(p), torn(under)]);
         }
     }
 }
