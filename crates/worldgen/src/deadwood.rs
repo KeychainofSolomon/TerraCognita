@@ -19,6 +19,8 @@
 //! the way that storm blew, and all of it as far gone as the storm is long
 //! ago. Between swathes single trees die, of any age. On a slope a trunk
 //! comes to rest across it. Moss needs damp: in dry woods wood stays bare.
+//! And in woods that are dry in summer what goes through is fire: there
+//! black stems stand, few or many, until they fall.
 //!
 //! Each square of some twenty metres has its own, always the same from
 //! wherever it is asked, and no piece of it lies outside it.
@@ -304,7 +306,11 @@ impl Planet {
         let (rain, warmth) = (f64::from(c.rain), f64::from(c.warmth));
         let trees =
             (9.0 + 24.0 * smooth(0.40, 0.85, rain)) * (0.55 + 0.45 * smooth(-4.0, 8.0, warmth));
-        let expected = wooded * (0.07 + 0.9 * storm * storm);
+        // In woods that are dry in summer it is fire that goes through, not
+        // wind: its swathes show black for as long as a trunk takes to moss
+        // over elsewhere.
+        let burnt = storm > 0.3 && since < 0.45 && rain < 0.52 && warmth > 3.0;
+        let expected = wooded * (0.07 + 0.9 * storm * storm) * if burnt { 1.6 } else { 1.0 };
         let places = ((expected + unit(own ^ 1)) as u64).min(3);
         let (east, north) = ways(up);
         for n in 0..places {
@@ -357,13 +363,52 @@ impl Planet {
             };
             let tangled = site.lot() < 0.35 * storm;
             let what = site.lot();
-            site.lay(what, tangled, lies, trees);
+            if burnt {
+                site.lay_burnt(lies, trees);
+            } else {
+                site.lay(what, tangled, lies, trees);
+            }
         }
         out
     }
 }
 
 impl Site<'_> {
+    /// Where a fire went through: black stems that stand, a few together or
+    /// one, and now and then one of them down.
+    fn lay_burnt(&mut self, lies: f64, trees: f64) {
+        let at = self.middle;
+        let many = 1 + (self.lot() * self.lot() * 5.0) as usize;
+        for k in 0..many {
+            let to = if k == 0 {
+                at
+            } else {
+                let (turn, away) = (self.between(0.0, TAU), self.between(1.5, 6.0));
+                self.from(at, turn, away)
+            };
+            let (tall, turn) = (trees * self.between(0.25, 0.6), self.between(0.0, TAU));
+            self.put(
+                Dead::CharredSnag,
+                (self.lot() * 2.99) as u8,
+                to,
+                tall.clamp(3.0, 14.0),
+                turn,
+            );
+        }
+        if self.lot() < 0.4 {
+            let (turn, away) = (self.between(0.0, TAU), self.between(2.0, 5.0));
+            let to = self.from(at, turn, away);
+            let long = (trees * self.between(0.3, 0.6)).clamp(5.0, 16.0);
+            self.put(
+                Dead::CharredTrunk,
+                (self.lot() * 1.4) as u8 * 2,
+                to,
+                long,
+                lies,
+            );
+        }
+    }
+
     /// One place, by lot: see the list at the head of this file.
     fn lay(&mut self, what: f64, tangled: bool, lies: f64, trees: f64) {
         let at = self.middle;
@@ -578,7 +623,7 @@ mod tests {
     fn no_two_places_are_laid_alike() {
         let planet = earth();
         let wood = WOOD.normalize();
-        let all = planet.dead_wood_near(wood, 420.0);
+        let all = planet.dead_wood_near(wood, 700.0);
         // By place: what lies there.
         let mut places: BTreeMap<(i64, i64, u8), Vec<&Piece>> = BTreeMap::new();
         let level = planet.fall_level();
@@ -603,8 +648,8 @@ mod tests {
         let dead: BTreeSet<usize> = all.iter().map(|p| kind_of(p.dead)).collect();
         let count = |d: Dead| all.iter().filter(|p| p.dead == d).count();
         println!(
-            "{} pieces at {} places within 420 m: {alone} places of one piece, {tangles} of four \
-             or more, the most {}; {} ways of putting a place together; {} of 13 kinds of piece",
+            "{} pieces at {} places within 700 m: {alone} places of one piece, {tangles} of four \
+             or more, the most {}; {} ways of putting a place together; {} of 15 kinds of piece",
             all.len(),
             places.len(),
             how_many.iter().max().copied().unwrap_or(0),
@@ -616,8 +661,15 @@ mod tests {
         assert!(tangles * 3 < places.len(), "{tangles} tangles");
         // Not a wood of sticks: on the average no more than a place to every
         // thirty metres each way.
-        assert!(places.len() < 620, "{}", places.len());
-        assert!(of.len() * 2 > places.len().min(120), "{}", of.len());
+        assert!(places.len() < 1700, "{}", places.len());
+        // Of the places where more than one piece lies, most are put together
+        // as no other is.
+        let several = how_many.iter().filter(|n| **n > 1).count();
+        let unlike = of.iter().filter(|k| k.len() > 1).count();
+        assert!(
+            unlike * 10 > several * 6,
+            "{unlike} ways at {several} places"
+        );
         // Every state of decay, and hollows lying and standing.
         for d in [
             Dead::Windfall,

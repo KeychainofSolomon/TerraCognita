@@ -137,6 +137,9 @@ pub enum Dead {
     Mound,
     /// A standing stem that is all shell, open down one side.
     HollowSnag,
+    /// What a fire left: a black stem that stands, and one that fell.
+    CharredSnag,
+    CharredTrunk,
 }
 
 /// How a kind is built.
@@ -2369,6 +2372,238 @@ pub const KINDS: &[Kind] = &[
         reach: 0.6,
         ..CAP
     },
+    // ---- More trees, so that no wood is of one kind. The owner: "more variation
+    // in our forests", and "biome variety is as important as variety within
+    // biomes." Each has a place of its own on the slope, in the damp or the dry,
+    // in the light of a gap or in deep shade, so that they sort themselves
+    // (`docs/research/biome-variety.md`). (Added at the end: the numbers of
+    // the kinds before them stay.)
+    //
+    // Cold and cool woods. Light crowns among dark ones.
+    Kind {
+        name: "birch",
+        dense: 0.8,
+        warmth: [-9.5, -6.0, 10.0, 14.0],
+        rain: [0.32, 0.42, 998.0, 999.0],
+        common: 0.8,
+        tallest: 22.0,
+        slender: 78.0,
+        crown: (0.15, 0.30, 0.66),
+        bend: 0.10,
+        spray: 1.5,
+        hang: 0.5,
+        foliage: [1.12, 1.20, 0.72],
+        bark: [0.400, 0.390, 0.360],
+        skin: Bark {
+            young: Some([0.520, 0.510, 0.480]),
+            ..Bark::of(Skin::Plated, 0.45, 0.50, 0.35)
+        },
+        ..TREE
+    },
+    Kind {
+        name: "larch",
+        build: Build::Whorled,
+        warmth: [-11.5, -9.0, 3.0, 7.0],
+        rain: [0.28, 0.38, 998.0, 999.0],
+        lie: [0.40, 0.60, 998.0, 999.0],
+        common: 0.8,
+        tallest: 30.0,
+        slender: 62.0,
+        crown: (0.18, 0.30, 0.62),
+        leaf: Picture::Tuft,
+        spray: 2.2,
+        hang: 0.3,
+        foliage: [1.10, 1.14, 0.66],
+        bark: [0.130, 0.090, 0.066],
+        skin: Bark::of(Skin::Plated, 0.80, 1.3, 0.9),
+        ..TREE
+    },
+    Kind {
+        name: "fir",
+        build: Build::Whorled,
+        warmth: [-6.0, -3.0, 9.0, 13.0],
+        rain: [0.50, 0.62, 998.0, 999.0],
+        lie: [-999.0, -998.0, 0.60, 0.80],
+        common: 0.8,
+        tallest: 50.0,
+        slender: 70.0,
+        crown: (0.12, 0.42, 0.55),
+        leaf: Picture::Needle,
+        spray: 3.0,
+        foliage: [0.52, 0.72, 0.68],
+        bark: [0.105, 0.100, 0.095],
+        skin: Bark::of(Skin::Plated, 0.40, 0.55, 0.5),
+        ..TREE
+    },
+    Kind {
+        name: "beech",
+        dense: 0.62,
+        warmth: [4.0, 7.0, 13.0, 16.0],
+        rain: [0.50, 0.60, 998.0, 999.0],
+        lie: [0.18, 0.34, 0.76, 0.92],
+        tallest: 36.0,
+        slender: 55.0,
+        crown: (0.26, 0.25, 0.72),
+        bend: 0.07,
+        foliage: [0.82, 1.10, 0.66],
+        bark: [0.200, 0.200, 0.190],
+        skin: Bark::of(Skin::Plated, 0.30, 0.45, 0.25),
+        ..TREE
+    },
+    Kind {
+        name: "maple",
+        dense: 0.58,
+        warmth: [3.0, 6.0, 15.0, 19.0],
+        rain: [0.44, 0.54, 998.0, 999.0],
+        common: 0.6,
+        tallest: 28.0,
+        slender: 38.0,
+        crown: (0.30, 0.24, 0.74),
+        bend: 0.13,
+        foliage: [1.08, 1.02, 0.56],
+        bark: [0.120, 0.105, 0.090],
+        skin: Bark::of(Skin::Furrowed, 0.60, 1.0, 0.8),
+        ..TREE
+    },
+    // Warm dry country.
+    Kind {
+        name: "cypress",
+        build: Build::Whorled,
+        warmth: [10.0, 13.0, 22.0, 26.0],
+        rain: [0.22, 0.30, 0.52, 0.64],
+        common: 0.5,
+        tallest: 24.0,
+        slender: 50.0,
+        crown: (0.07, 0.45, 0.55),
+        leaf: Picture::Needle,
+        spray: 1.6,
+        foliage: [0.50, 0.70, 0.62],
+        bark: [0.130, 0.105, 0.085],
+        skin: Bark::of(Skin::Fibrous, 0.70, 1.8, 0.7),
+        ..TREE
+    },
+    Kind {
+        name: "gum tree",
+        dense: 0.55,
+        warmth: [12.0, 15.0, 24.0, 28.0],
+        rain: [0.28, 0.38, 0.62, 0.76],
+        common: 0.7,
+        tallest: 45.0,
+        slender: 65.0,
+        crown: (0.20, 0.12, 0.86),
+        bend: 0.12,
+        leaf: Picture::Hanging,
+        spray: 2.4,
+        hang: 0.7,
+        foliage: [0.78, 0.94, 0.84],
+        bark: [0.300, 0.280, 0.240],
+        skin: Bark {
+            young: Some([0.420, 0.400, 0.350]),
+            ..Bark::of(Skin::Fibrous, 0.50, 2.4, 0.3)
+        },
+        ..TREE
+    },
+    Kind {
+        name: "bottle tree",
+        dense: 0.28,
+        warmth: [20.0, 23.0, 998.0, 999.0],
+        rain: [0.16, 0.24, 0.42, 0.55],
+        common: 0.3,
+        tallest: 16.0,
+        slender: 14.0,
+        crown: (0.44, 0.10, 0.90),
+        bend: 0.08,
+        leaf: Picture::Feather,
+        spray: 2.2,
+        foliage: [0.90, 0.98, 0.56],
+        bark: [0.210, 0.170, 0.150],
+        skin: Bark::of(Skin::Plated, 0.40, 0.9, 0.3),
+        trunk: Trunk {
+            swell: 0.8,
+            at: 0.22,
+            thorns: 0.0,
+        },
+        ..TREE
+    },
+    // Hot wet woods: one that stands over all the rest, one of many stems
+    // in the damp, a dark one of the ridges, and one that comes first where
+    // light gets in.
+    Kind {
+        name: "kapok",
+        dense: 0.34,
+        warmth: [18.0, 21.5, 998.0, 999.0],
+        rain: [0.55, 0.68, 998.0, 999.0],
+        common: 0.25,
+        tallest: 56.0,
+        slender: 30.0,
+        crown: (0.34, 0.10, 0.90),
+        bend: 0.08,
+        leaf: Picture::Feather,
+        spray: 3.0,
+        foliage: [0.92, 1.06, 0.62],
+        bark: [0.200, 0.190, 0.170],
+        skin: Bark::of(Skin::Plated, 0.50, 1.2, 0.3),
+        trunk: Trunk {
+            swell: 0.7,
+            at: 0.04,
+            thorns: 0.3,
+        },
+        ..TREE
+    },
+    Kind {
+        name: "strangler fig",
+        dense: 0.3,
+        warmth: [17.0, 20.0, 998.0, 999.0],
+        rain: [0.50, 0.62, 998.0, 999.0],
+        lie: [-999.0, -998.0, 0.45, 0.65],
+        common: 0.4,
+        tallest: 28.0,
+        slender: 18.0,
+        stems: 2,
+        crown: (0.32, 0.22, 0.72),
+        bend: 0.22,
+        leaf: Picture::Thick,
+        spray: 2.0,
+        foliage: [0.70, 0.96, 0.60],
+        bark: [0.130, 0.115, 0.100],
+        skin: Bark::of(Skin::Fibrous, 0.50, 1.6, 0.5),
+        ..TREE
+    },
+    Kind {
+        name: "ironwood",
+        dense: 0.68,
+        warmth: [16.0, 19.5, 998.0, 999.0],
+        rain: [0.44, 0.56, 998.0, 999.0],
+        lie: [0.40, 0.60, 998.0, 999.0],
+        common: 0.8,
+        tallest: 32.0,
+        slender: 50.0,
+        crown: (0.20, 0.30, 0.66),
+        bend: 0.05,
+        leaf: Picture::Thick,
+        spray: 1.8,
+        foliage: [0.55, 0.78, 0.50],
+        bark: [0.085, 0.070, 0.060],
+        skin: Bark::of(Skin::Furrowed, 0.70, 1.1, 0.9),
+        ..TREE
+    },
+    Kind {
+        name: "trumpet tree",
+        dense: 0.4,
+        warmth: [17.0, 20.0, 998.0, 999.0],
+        rain: [0.48, 0.58, 998.0, 999.0],
+        common: 0.5,
+        tallest: 18.0,
+        slender: 72.0,
+        crown: (0.30, 0.08, 0.92),
+        bend: 0.06,
+        leaf: Picture::Large,
+        spray: 2.6,
+        foliage: [1.16, 1.22, 0.80],
+        bark: [0.260, 0.250, 0.220],
+        skin: Bark::of(Skin::Plated, 0.30, 0.6, 0.2),
+        ..TREE
+    },
     // ---- Dead wood. Laid by `deadwood.rs`; shapes in `flora/dead.rs`. For a
     // lying piece `tallest` is its usual length; its thickness follows from
     // `slender`. (A fallen trunk is shorter than the tree was: the top broke.)
@@ -2481,6 +2716,25 @@ pub const KINDS: &[Kind] = &[
         dead: Dead::HollowSnag,
         tallest: 4.5,
         slender: 4.2,
+        ..DEAD
+    },
+    Kind {
+        name: "charred stem",
+        dead: Dead::CharredSnag,
+        tallest: 9.0,
+        slender: 17.0,
+        bark: [0.020, 0.018, 0.017],
+        skin: Bark::of(Skin::Plated, 0.9, 1.4, 0.9),
+        ..DEAD
+    },
+    Kind {
+        name: "charred trunk",
+        build: Build::Log,
+        dead: Dead::CharredTrunk,
+        tallest: 11.0,
+        slender: 22.0,
+        bark: [0.020, 0.018, 0.017],
+        skin: Bark::of(Skin::Plated, 0.9, 1.4, 0.9),
         ..DEAD
     },
 ];

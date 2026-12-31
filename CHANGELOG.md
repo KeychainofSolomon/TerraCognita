@@ -15,7 +15,7 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
 
 - **New: `examples/walks.rs`,** the yardstick: walks of two kilometres on the ground, a stop
   every hundred metres, and how far each stop is from the next in what stands there.
-- **New: `flora/dead.rs`, `deadwood.rs`. Dead wood put together of pieces.** Thirteen pieces,
+- **New: `flora/dead.rs`, `deadwood.rs`. Dead wood put together of pieces.** Fifteen pieces,
   each in three forms: trunks fresh (bark, twigs, propped on the stubs of their limbs), under
   moss, and coming apart in lengths; a hollow trunk; a great old one with its roots in the
   air; limbs sound and mossed; a root plate on its edge; a broken stem, stumps sound and
@@ -27,6 +27,12 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
 - **Storms that show** (`soil::Storm`): swathes some hundreds of metres wide. There much lies,
   the way the storm blew and as far gone as it is long ago; and the trees that stand answer
   to the same storm: few after a late one, a close low thicket half a lifetime on.
+- **Fire,** in woods that are dry in summer, in place of the storm: black stems that
+  stand, one or several, and black trunks.
+- **Twelve more trees,** so that no wood is of one kind, each with a place of its own (on the
+  slope, in the damp or the dry, by warmth): birch, larch, fir, beech and maple; cypress, gum
+  tree and bottle tree; kapok, strangler fig, ironwood and trumpet tree. Written by hand as
+  the other trees of the world are, not bred; added at the end of the kinds.
 - **One can stand on dead wood** (`trunks::Standing::floor`): on the beams that the drawn
   wood is built on, by the one rule for footing (`solid::footing`); a trunk too high to step
   on is in the way; what is thinner than an arm is not there for the feet. Dead wood is
@@ -45,9 +51,9 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
 **Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
 (0 the same, 1 nothing shared), 0.62 from the one 500 m on; 85 kinds were met and 12 of them
 made four fifths of all that stands; six walks of seven in rain forest had teak over the same
-three herbs. Dead wood within 420 m of the test wood: 602 pieces at 233 places, 126 of one
-piece and 63 of four or more, 96 ways of putting a place together; within 60 m, from none to
-94. Ponds: 0.25 to the square kilometre in wet country, none in dry.
+three herbs. Dead wood within 700 m of the test wood: 570 pieces at 315 places, 192 of one
+piece and 37 of four or more, 98 ways of putting a place together; within 60 m, from none to
+22. Ponds: 0.25 to the square kilometre in wet country, none in dry.
 
 ## On the branch `boulders`: one land (30 December 2026)
 

@@ -13,7 +13,9 @@
 //! - *crumbling:* broken into lengths with gaps between, sunk in and flattened;
 //! - *a mound:* of a stump only the heap is left, under moss.
 //!
-//! And a trunk or a standing stem may be *hollow*: the heart rots first.
+//! And a trunk or a standing stem may be *hollow*: the heart rots first. Where
+//! a fire went through, what is left is *charred*: black stems that stand
+//! for years, and black trunks.
 //!
 //! All of it is wood to touch (`trunks.rs`), stiff, and one can stand on what
 //! is thick enough (`deadwood.rs`).
@@ -62,6 +64,13 @@ impl Decay {
                 rests: 0.70,
                 flat: 0.90,
                 stubs: 1,
+                twigs: false,
+            },
+            Dead::CharredTrunk => Self {
+                moss: 0.0,
+                rests: 0.80,
+                flat: 1.0,
+                stubs: 2,
                 twigs: false,
             },
             _ => Self {
