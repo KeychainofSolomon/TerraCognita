@@ -916,9 +916,11 @@ impl Planet {
     /// How high the ground is with the great rivers cut into it, but not the
     /// creeks: for these are laid on it.
     pub(crate) fn with_rivers_only(&self, direction: DVec3, spacing: f64) -> f64 {
-        self.built(direction, spacing.max(100.0), self.rivers.get(), 0.0)
-            .0
-            .value
+        crate::rivers::only_rivers(|| {
+            self.built(direction, spacing.max(100.0), self.rivers.get(), 0.0)
+                .0
+                .value
+        })
     }
 
     /// The land before any river ran, with the lava that lay there on the
@@ -958,7 +960,10 @@ impl Planet {
         }
         drop(lava);
         let _t = crate::stopwatch::watch(crate::stopwatch::Part::Land);
-        let near = rivers.filter(|r| r.reach(direction, metres));
+        let near = rivers.filter(|r| {
+            r.reach(direction, metres)
+                || (metres < crate::rivers::BROOKS_SEEN && r.brook_reach(self, direction))
+        });
         let (height, water) = self.worn_land(atlas, direction, spacing, over, near);
         // (On a step of rock how steep the ground is hangs a little on how
         // that itself changes from place to place, which these sums do not

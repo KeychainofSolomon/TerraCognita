@@ -48,6 +48,9 @@
 //! is simulated while one plays.
 
 mod creeks;
+pub(crate) use creeks::only_rivers;
+/// Metres between points of ground from which brooks are not shown.
+pub(crate) const BROOKS_SEEN: f64 = 40.0;
 pub(crate) mod handy;
 pub(crate) mod kept;
 mod lakes;
@@ -2409,6 +2412,61 @@ mod tests {
             "{some} of {asked} have creeks, {many} stretches, {over} over the ground; {each:.2} ms each"
         );
         assert!(some * 5 > asked as usize && over == 0);
+    }
+
+    /// The owner: "what about naturally occurring creeks and the likes that
+    /// dont have rivers flowing to them?" Land between rivers has brooks of
+    /// its own: down to the sea, or into the ground where the ground drinks.
+    /// They run down all their way, never over the ground, and carry water.
+    #[test]
+    fn brooks_run_where_no_river_does() {
+        let planet = earth();
+        let rivers = planet.rivers().unwrap();
+        let (mut land, mut reached, mut stretches, mut over, mut wet, mut to_sea) =
+            (0, 0, 0, 0, 0, 0);
+        let mut seen = std::collections::HashSet::new();
+        for k in 0..6000u32 {
+            let y = 0.9 - 1.8 * (f64::from(k) + 0.5) / 6000.0;
+            let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+            let d = DVec3::new(r * turn.cos(), y, r * turn.sin());
+            if planet.unwatered(d, 400.0).value < 2.0 {
+                continue;
+            }
+            land += 1;
+            let id = PatchId::containing(d, lakes::FINE);
+            let brooks = rivers.brooks_by(planet, id);
+            if brooks.is_empty() || !seen.insert(cell_of(id)) {
+                continue;
+            }
+            reached += 1;
+            for c in brooks.iter() {
+                stretches += 1;
+                assert!(c.1[0] >= c.1[1] && c.1[1] >= c.1[2], "{:?}", c.1);
+                let lay = planet.with_rivers_only(c.0[1].normalize(), 120.0);
+                over += usize::from(c.1[1] > lay + 0.5);
+                to_sea += usize::from(c.1[2] < 0.5);
+                // Whoever goes across it finds water. (It winds a little
+                // about the line it is laid on.)
+                let middle = c.at(0.5).normalize();
+                let across = middle.cross(c.along(0.5)).normalize_or_zero();
+                wet += usize::from((-10..=10).any(|i| {
+                    let to = (middle + across * (f64::from(i) * 5.0 / planet.radius)).normalize();
+                    planet
+                        .ground_and_water(to, 2.0)
+                        .1
+                        .is_some_and(|w| w.deep > 0.0)
+                }));
+            }
+        }
+        println!(
+            "of {land} places on land {reached} lie by a brook; {stretches} stretches, {over} over \
+             the ground, {wet} with water in the middle, {to_sea} at the sea"
+        );
+        assert!(
+            reached * 60 > land && reached * 4 < land,
+            "{reached} of {land}"
+        );
+        assert!(over == 0 && wet * 10 > stretches * 7 && to_sea > 0);
     }
 
     #[test]

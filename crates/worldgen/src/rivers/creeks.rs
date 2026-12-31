@@ -5,6 +5,13 @@
 //! side, step by step through the lowest ground before it, and on the way
 //! it forks. Seen from its spring: small ones meet and make a greater one,
 //! and that runs into the river.
+//!
+//! **Brooks** are creeks that run to no river. Rivers are laid on a coarse
+//! net, and the land between has water of its own: a brook that comes down
+//! to the sea by itself, and in dry country and on limestone one that runs
+//! down into a hollow and sinks away there. Each square of some three
+//! kilometres has one at the most, laid as a creek is, from its end up to
+//! its springs. Where one begins, there is a spring.
 
 use super::handy::Handy;
 use super::lakes::FINE;
@@ -25,6 +32,24 @@ pub(super) const REACH: f64 = 160.0;
 const STEP: f64 = 330.0;
 /// Metres within which the whole of a creek lies, from where it ends.
 const WHOLE: f64 = 3400.0;
+/// Metres to the side of the squares that have one brook at the most: as far
+/// as one reaches, so that the nine squares about a place hold all that can
+/// come to it.
+const BROOKS: f64 = WHOLE;
+
+thread_local! {
+    /// Set while ground is asked for with rivers only: then no brook is
+    /// looked for, or laying one would ask for itself.
+    static ONLY_RIVERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Does something with no brooks in the ground.
+pub(crate) fn only_rivers<T>(work: impl FnOnce() -> T) -> T {
+    let before = ONLY_RIVERS.replace(true);
+    let made = work();
+    ONLY_RIVERS.set(before);
+    made
+}
 
 /// The creeks that have been asked for so far.
 pub(super) struct Creeks {
@@ -32,6 +57,9 @@ pub(super) struct Creeks {
     laid: Handy<u32, Vec<Curve>>,
     /// By the cell that they pass.
     near: Handy<u32, Vec<Curve>>,
+    /// Brooks: by their square, and by the cell that they pass.
+    brooks: Handy<(u8, u32, u32), Vec<Curve>>,
+    by_brooks: Handy<u32, Vec<Curve>>,
 }
 
 impl Default for Creeks {
@@ -39,6 +67,8 @@ impl Default for Creeks {
         Self {
             laid: Handy::of(4_000),
             near: Handy::of(3_000),
+            brooks: Handy::of(4_000),
+            by_brooks: Handy::of(3_000),
         }
     }
 }
@@ -55,7 +85,7 @@ impl Rivers {
     /// The creeks that may pass a direction.
     pub(super) fn creeks_near(&self, planet: &Planet, direction: DVec3) -> Option<Arc<Vec<Curve>>> {
         let about = self.about(direction);
-        if about.is_empty() {
+        if about.is_empty() && !self.brook_reach(planet, direction) {
             return None;
         }
         let id = PatchId::containing(direction, FINE);
@@ -83,7 +113,132 @@ impl Rivers {
                 }
             }
         }
+        own.extend(self.brooks_by(planet, id).iter());
         own
+    }
+
+    /// Whether a brook may change the ground at a place.
+    pub fn brook_reach(&self, planet: &Planet, direction: DVec3) -> bool {
+        !ONLY_RIVERS.get()
+            && !self
+                .brooks_by(planet, PatchId::containing(direction, FINE))
+                .is_empty()
+    }
+
+    /// The brooks that may pass a cell.
+    pub(super) fn brooks_by(&self, planet: &Planet, id: PatchId) -> Arc<Vec<Curve>> {
+        self.creeks.by_brooks.get_or(cell_of(id), || {
+            let middle = id.direction(1, 1, 2);
+            let wide = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << FINE);
+            let level = (std::f64::consts::FRAC_PI_2 * self.radius / BROOKS)
+                .log2()
+                .ceil() as u8;
+            let side = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << level);
+            let east = middle.any_orthonormal_vector();
+            let north = middle.cross(east);
+            let mut seen = Vec::new();
+            let mut own = Vec::new();
+            for k in 0..25 {
+                let (i, j) = (f64::from(k % 5) - 2.0, f64::from(k / 5) - 2.0);
+                let to = (middle + (east * i + north * j) * (0.7 * side / self.radius)).normalize();
+                let square = PatchId::containing(to, level);
+                if seen.contains(&square) {
+                    continue;
+                }
+                seen.push(square);
+                for curve in self.brook_in(planet, square).iter() {
+                    let from = curve.0[1].distance(middle) * self.radius;
+                    if from < wide + 0.6 * STEP + REACH + 60.0 {
+                        own.push(*curve);
+                    }
+                }
+            }
+            own
+        })
+    }
+
+    /// The brook of a square, if it has one.
+    fn brook_in(&self, planet: &Planet, square: PatchId) -> Arc<Vec<Curve>> {
+        let key = (square.face as u8, square.x, square.y);
+        let number = 1 << 40 | (key.0 as u64) << 36 | u64::from(key.1) << 18 | u64::from(key.2);
+        // (Half of them are done with here.)
+        if lot(self.seed ^ 0xb400_c5ee, number) < 0.5 {
+            return Arc::new(Vec::new());
+        }
+        self.creeks
+            .brooks
+            .get_or(key, || self.lay_brook(planet, square, number))
+    }
+
+    fn lay_brook(&self, planet: &Planet, square: PatchId, number: u64) -> Vec<Curve> {
+        let of = |n: u64| lot(self.seed ^ 0xb400_c5ee, number.wrapping_mul(64) + 1 + n);
+        let ground = |d: DVec3| planet.with_rivers_only(d, 120.0);
+        // Some places of the square, away from every river.
+        let places: Vec<(DVec3, f64)> = (0..6u64)
+            .map(|k| {
+                let part = |n: u64| (8.0 + 48.0 * of(10 + 2 * k + n)) as u32;
+                square.direction(part(0), part(1), 64)
+            })
+            .filter(|d| {
+                // (A brook is what runs where no river does.)
+                let far = |k: &u32| self.knots[*k as usize].at.normalize().distance(*d);
+                self.lake_at(*d).is_none()
+                    && self.about(*d).iter().all(|k| far(k) * self.radius > 2500.0)
+            })
+            .map(|d| (d, ground(d)))
+            .collect();
+        let land = places.iter().filter(|p| p.1 > 2.0);
+        let Some(lowest) = land.clone().min_by(|a, b| a.1.total_cmp(&b.1)) else {
+            return Vec::new();
+        };
+        let rain = f64::from(planet.climate(lowest.0, lowest.1 as f32).rain);
+        let dry = 1.0 - crate::plates::smooth(0.20, 0.60, rain);
+        // Where it is dry most of them carry no water.
+        if of(0) > 0.85 - 0.75 * dry {
+            return Vec::new();
+        }
+        let sea = places.iter().find(|p| p.1 < 0.0);
+        let (mouth, level) = if let Some(sea) = sea {
+            // Down to the sea: its mouth is where the land between meets it.
+            let (mut wet, mut shore) = (sea.0, lowest.0);
+            for _ in 0..14 {
+                let half = (wet + shore).normalize();
+                if ground(half) > 0.6 {
+                    shore = half;
+                } else {
+                    wet = half;
+                }
+            }
+            (shore, 0.2)
+        } else {
+            // No sea near: only where the ground drinks it. Limestone does,
+            // and dry country, where it runs out into its own gravel.
+            let lime =
+                planet.beds(lowest.0, 120.0).at(lowest.1).kind == crate::rock::Kind::Limestone;
+            if !lime && rain > 0.42 {
+                return Vec::new();
+            }
+            (lowest.0, lowest.1 - 0.6)
+        };
+        // Up from there, the way the land rises.
+        let rises = planet.unwatered(mouth, 120.0).slope;
+        let way = (rises - mouth * rises.dot(mouth)).normalize_or_zero();
+        if way == DVec3::ZERO {
+            return Vec::new();
+        }
+        let mut places = vec![Place {
+            at: mouth,
+            level,
+            down: 0,
+            above: 0.0,
+        }];
+        self.up_from(planet, &mut places, 0, way, 9, (number, dry), 1);
+        let country = Country {
+            dry,
+            hard: 0.5,
+            ..Country::default()
+        };
+        self.curves_of(places, country)
     }
 
     /// The creeks that run into a river at one of its knots.
@@ -122,7 +277,25 @@ impl Rivers {
             down: 0,
             above: 0.0,
         }];
-        self.up_from(planet, &mut places, 0, way, 9, k, 1 + 16 * hand);
+        self.up_from(
+            planet,
+            &mut places,
+            0,
+            way,
+            9,
+            (u64::from(k), knot.here.dry),
+            1 + 16 * hand,
+        );
+        let land = Country {
+            mud: 0.0,
+            laid: 0.0,
+            ..knot.here
+        };
+        self.curves_of(places, land)
+    }
+
+    /// The stretches of a creek, from its places.
+    fn curves_of(&self, mut places: Vec<Place>, land: Country) -> Vec<Curve> {
         if places.len() < 4 {
             return Vec::new();
         }
@@ -140,11 +313,6 @@ impl Rivers {
                 up[down] = i;
             }
         }
-        let land = Country {
-            mud: 0.0,
-            laid: 0.0,
-            ..knot.here
-        };
         let half = |a: &Place, b: &Place| ((a.at + b.at) * 0.5, 0.5 * (a.level + b.level));
         (1..places.len())
             .map(|i| {
@@ -184,14 +352,15 @@ impl Rivers {
         from: usize,
         mut way: DVec3,
         steps: u64,
-        k: u32,
+        // Its own number, and how dry its country is.
+        whose: (u64, f64),
         branch: u64,
     ) {
         let ground = |d: DVec3| planet.with_rivers_only(d, 120.0);
         let of = |n: u64| {
             lot(
                 self.seed ^ 0x5eed_c4ee,
-                u64::from(k) * 64 + 7 + branch * 97 + n,
+                whose.0.wrapping_mul(64) + 7 + branch * 97 + n,
             )
         };
         let forks = 2 + (of(40) * 3.0) as u64;
@@ -235,7 +404,7 @@ impl Rivers {
             if step == forks && branch % 16 < 8 && steps > 3 {
                 // Two of like size part at some seventy degrees where it is
                 // wet, at some forty-five where it is dry.
-                let dry = self.knots[k as usize].here.dry;
+                let dry = whose.1;
                 let turn = (72.0 - 27.0 * dry).to_radians() * (0.8 + 0.4 * of(41));
                 let hand = if of(42) < 0.5 { 1.0 } else { -1.0 };
                 let side = best.1.cross(way).normalize_or_zero();
@@ -246,7 +415,7 @@ impl Rivers {
                     last,
                     off,
                     steps - step - 2,
-                    k,
+                    whose,
                     branch + branch % 16,
                 );
                 let on = way * (0.3 * turn).cos() - side * ((0.3 * turn).sin() * hand);
@@ -256,7 +425,7 @@ impl Rivers {
                     last,
                     on,
                     steps - step - 1,
-                    k,
+                    whose,
                     branch + branch % 16 + 1,
                 );
                 return;
