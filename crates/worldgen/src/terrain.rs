@@ -78,7 +78,7 @@ pub struct Planet {
     /// The great bird's lair of each square that has been asked for (`walls/lair.rs`).
     pub(crate) lairs: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::walls::lair::Lair>>>,
     /// The burn of each square that has been asked for (`burns.rs`).
-    pub(crate) burns: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::burns::Burn>>>,
+    pub(crate) burns: Arc<crate::burns::Kept>,
     /// What beasts built in each square that has been asked for (`homes.rs`).
     pub(crate) homes: Arc<crate::rivers::Handy<(u8, u32, u32), Vec<crate::homes::Piece>>>,
     /// The dead wood of each square that has been asked for (`deadwood.rs`).

@@ -171,6 +171,19 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
 - **Checked whole** on the save with the blades (2fa074b): 606 of 607 checks of the world
   pass in 121 minutes. The one that does not is in a cave of gypsum halls
   (`caves::tests::a_lump_far_from_any_wall_is_all_one`), as before; see `tectonics.md`.
+- **Fire by the clock** (the owner: "yes obviously live fire too"; `burns.rs`): a burn is
+  an event with a time now, and no longer a lot. In each year a square has a fire or not,
+  the oftener the readier its country burns, so that as many squares as before have had
+  one in the lifetime of a tree (80 years). What a square is asked for is its latest fire
+  before the clock (`Planet::years`): how old it is, is read off the clock; while it burns
+  (its reach over the speed of its head, which the wind gives: minutes for a small one,
+  hours for a great one) its front stands at a share of its rim, and what lies beyond is
+  not burnt yet. Nothing is stepped. A fire that is burning is not laid into the ground
+  or the plants of a patch: that is for the drawing to do by the clock, which is not
+  built. Not built either: flames, smoke, light, ash, sparks, what starts it but the
+  year's lot, rain that puts it out. The owner has allowed its light (flames light what
+  is near; the sun dim and red under smoke; smoke glowing from below at night), and
+  asked that the flames be fluid, not stiff shapes. Pictures to go by: `refs/fire`.
 - Not built of what was asked for the floor: colour by season and dry spell; thinning to
   tussocks under snow; the paler side of blades in a gust (they sway with the wind of the
   place, with gusts that run, as all plants do). What it costs to draw is not measured
