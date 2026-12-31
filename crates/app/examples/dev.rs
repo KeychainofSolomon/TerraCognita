@@ -1722,6 +1722,68 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 // (From a little above: ferns stand as high as a trunk lies.)
                 (off(at, way, -7.5), 3.2, at, 0.3)
             }
+            // What beasts built: by number termite spires, termite domes, ant
+            // hills, mole hills, nests of reeds, nests of sticks; the first
+            // place met on a walk round the world where several stand.
+            "homes" => {
+                use tc_worldgen::flora::Home;
+                let (wanted, least) = [
+                    (Home::Spire, 2),
+                    (Home::Dome, 2),
+                    (Home::AntHill, 2),
+                    (Home::MoleHill, 6),
+                    (Home::ReedNest, 1),
+                    (Home::StickNest, 1),
+                ][number % 6];
+                let found = (0..40_000u32).find_map(|k| {
+                    let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 40_000.0;
+                    let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                    let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+                    if planet.unwatered(to, 400.0).value < 5.0 {
+                        return None;
+                    }
+                    let all = planet.homes_near(to, 70.0);
+                    let of: Vec<_> = all.iter().filter(|p| p.home == wanted).collect();
+                    let first = *of.first()?;
+                    let by = of
+                        .iter()
+                        .filter(|p| p.to.distance(first.to) * radius < 25.0)
+                        .count();
+                    (by >= least).then_some((first.to, by, first.tall))
+                });
+                let Some((at, by, tall)) = found else {
+                    println!("none found");
+                    continue;
+                };
+                println!("{by} of {wanted:?} together, the first {tall:.1} m tall");
+                let way = at.any_orthonormal_vector();
+                if wanted == Home::StickNest {
+                    // From the air before the wall: where the ground is lowest.
+                    let nest = planet
+                        .homes_near(at, 2.0)
+                        .iter()
+                        .find(|p| p.home == wanted)
+                        .map_or(0.0, |p| p.high);
+                    let (from, ground) = (0..12)
+                        .map(|k| {
+                            let turn = f64::from(k) * std::f64::consts::TAU / 12.0;
+                            let to = (way * turn.cos() + at.cross(way) * turn.sin()).normalize();
+                            let from = off(at, to, 7.0);
+                            (from, planet.height(from, 2.0).value)
+                        })
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .expect("twelve");
+                    (
+                        from,
+                        nest - ground + 1.6,
+                        at,
+                        nest - planet.height(at, 2.0).value,
+                    )
+                } else {
+                    let back = if tall > 1.5 { 11.0 } else { 5.5 };
+                    (off(at, way, -back), 1.7, at, 0.6)
+                }
+            }
             // A pond in wet country near the wood of `vista-…`: the nearest, the
             // next, and so on.
             "pond" => {

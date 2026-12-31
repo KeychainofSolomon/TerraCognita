@@ -492,7 +492,7 @@ pub fn report() -> Vec<Row> {
         let grows = |rain: f64, warmth: f64| Here::under(rain, warmth).plants;
         let alive = !matches!(
             build,
-            Build::Stone | Build::Crystal | Build::Drip | Build::Stump
+            Build::Stone | Build::Crystal | Build::Drip | Build::Stump | Build::Home
         );
         let wind = |speed: f32| {
             let foot = DVec3::new(0.3, 0.7, 0.6).normalize() * 6.0e6;
@@ -514,6 +514,8 @@ pub fn report() -> Vec<Row> {
         };
         let no = if build == Build::Stump {
             "dead wood: it grows no more, and stands stiff until it falls"
+        } else if build == Build::Home {
+            "built, not grown: it stands as its builders left it"
         } else {
             "stone: neither grows nor bends"
         };
@@ -613,6 +615,7 @@ fn name_of(build: Build) -> &'static str {
         Build::Pad => "Water lilies",
         Build::Log => "Fallen trunks",
         Build::Stump => "Stumps and broken stems",
+        Build::Home => "What beasts build",
         Build::Cane => "Canes",
         Build::Drape => "What hangs down cliffs",
         Build::Stone => "Stones and boulders",
@@ -723,6 +726,7 @@ mod tests {
                     "fruit.rs",
                     "deadwood.rs",
                     "dead.rs",
+                    "homes.rs",
                 ],
             ),
             (

@@ -128,6 +128,7 @@ fn solid(build: Build) -> bool {
             | Build::Log
             | Build::Cap
             | Build::Stump
+            | Build::Home
     )
 }
 

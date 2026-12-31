@@ -57,6 +57,8 @@ pub enum Subsystem {
     Deadwood = 24,
     /// Where ponds stand. See `ponds.rs`.
     Ponds = 25,
+    /// What beasts build. See `homes.rs`.
+    Homes = 26,
     /// Where beasts are born. (The numbers between are left to other lines.)
     Beasts = 40,
 }

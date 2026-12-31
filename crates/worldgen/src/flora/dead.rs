@@ -464,12 +464,61 @@ fn plate(kind: &Kind, dice: &mut Dice) -> (Shape, Shape) {
     (full, simple)
 }
 
+/// The mouth of a hollow in a living trunk: dark within, and round it the lip
+/// of bark that the tree has grown. It is set against the trunk by
+/// `deadwood.rs`, its back in the wood. Its measure is its width.
+fn niche(kind: &Kind, variant: usize, dice: &mut Dice) -> (Shape, Shape) {
+    let low = lift(kind);
+    // Each is of its own height, and leans its own way.
+    let tall = [1.5, 2.1, 1.1][variant % 3] * dice.between(0.9, 1.1);
+    let leans = dice.between(-0.12, 0.12);
+    let arch: Vec<Vec3> = (0..=6)
+        .map(|k| {
+            let turn = std::f32::consts::PI * k as f32 / 6.0;
+            let high = turn.sin();
+            Vec3::new(
+                -0.5 * turn.cos() + leans * high,
+                low + tall * high.powf(0.8),
+                0.02,
+            )
+        })
+        .collect();
+    let mut full = Shape::wooden(kind);
+    let lip: Vec<(Vec3, f32)> = arch.iter().map(|at| (*at, 0.07)).collect();
+    full.limb(&lip, 4);
+    let mut simple = full.clone();
+    // The dark: from the lip back into the tree.
+    full.tint = HEART;
+    let part = full.skin.part(0.07);
+    let heart = full.corner(Vec3::new(leans * 0.5, low + 0.45 * tall, -0.10), part);
+    let rim: Vec<u16> = arch.iter().map(|at| full.corner(*at, part)).collect();
+    for pair in rim.windows(2) {
+        // (Seen from before the tree.)
+        full.triangle(
+            pair[0],
+            pair[1],
+            heart,
+            Vec3::new(0.0, low + 0.4 * tall, -1.0),
+        );
+    }
+    full.triangle(
+        rim[0],
+        rim[6],
+        heart,
+        Vec3::new(0.0, low + 0.4 * tall, -1.0),
+    );
+    full.lie_one_unit_long();
+    simple.lie_one_unit_long();
+    (full, simple)
+}
+
 /// What lies: the full shape and the simple one.
 pub(super) fn lying(kind: &Kind, variant: usize, dice: &mut Dice) -> (Shape, Shape) {
     match kind.dead {
         Dead::Crumbling => crumbling(kind, variant, dice),
         Dead::Hollow => hollow(kind, variant, dice),
         Dead::RootPlate => plate(kind, dice),
+        Dead::Niche => niche(kind, variant, dice),
         _ => whole(kind, variant, dice),
     }
 }

@@ -562,6 +562,7 @@ pub(crate) fn lay(
         squares = vec![squares[0].parent().expect("a square above")];
     }
     let near = &points[points.len() / 2];
+    hollows(planet, center, near, plants);
     for square in squares {
         for piece in planet.dead_wood_in(square).iter() {
             if PatchId::containing(piece.to, id.level) != id {
@@ -602,6 +603,63 @@ pub(crate) fn lay(
             });
         }
     }
+}
+
+/// Hollows in the feet of old living trees. Few trees have one; where the
+/// wood is old, several stand near each other, elsewhere one alone. Which
+/// tree, and on which side, is the tree's own lot, by where it stands: the
+/// same from any size of ground.
+fn hollows(planet: &Planet, center: DVec3, near: &SurfacePoint, plants: &mut Vec<Plant>) {
+    let seed = derive(planet.seed, Subsystem::Deadwood, 1);
+    let Some(niche) = KINDS.iter().position(|k| k.dead == Dead::Niche) else {
+        return;
+    };
+    let mut new = Vec::new();
+    for tree in plants.iter() {
+        let kind = tree.kind();
+        let grown = kind.on == Stand::Trees
+            && kind.build == crate::flora::Build::Grown
+            && kind.dead == Dead::No
+            && !kind.bare
+            && !tree.far
+            && tree.height > 18.0;
+        if !grown {
+            continue;
+        }
+        let at = center + Vec3::from(tree.offset).as_dvec3();
+        let spot = (at * 4.0).round();
+        let own = seed
+            ^ mix((spot.x as i64 as u64) ^ mix((spot.y as i64 as u64) ^ mix(spot.z as i64 as u64)));
+        // Old woods lie in patches: there one tree in six has a hollow, elsewhere
+        // one in fifty.
+        let old = smooth(0.25, 0.6, crate::noise::value(at / 260.0, seed));
+        if unit(own) > 0.02 + 0.15 * old {
+            continue;
+        }
+        let up = at.normalize();
+        let (east, north) = ways(up);
+        let turn = TAU * unit(own ^ 1);
+        let out = east * turn.cos() + north * turn.sin();
+        // How thick the trunk is at its foot, flare and all.
+        let thick = f64::from(0.5 / kind.slender * tree.height) * 1.25;
+        let wide = (1.3 * thick).clamp(0.35, 1.4);
+        let foot = at + out * (0.92 * thick);
+        new.push(Plant {
+            offset: (foot - center).as_vec3().to_array(),
+            height: wide as f32,
+            // (Its width lies along the bark, its mouth looks out.)
+            turn: (turn + 0.25 * TAU).rem_euclid(TAU) as f32,
+            shape: (niche * VARIANTS + (unit(own ^ 2) * 2.99) as usize) as u16,
+            row: OPEN_GROUND,
+            warmth: near.climate[0],
+            rain: near.climate[1].clamp(0.0, 0.98),
+            tint: unit(own ^ 3) as f32 * 0.99,
+            clad: false,
+            far: false,
+            stone: [0; 4],
+        });
+    }
+    plants.extend(new);
 }
 
 #[cfg(test)]

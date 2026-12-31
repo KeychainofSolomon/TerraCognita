@@ -58,8 +58,26 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
 - **Mended by the way:** the number by which a file of kept rivers is known was another
   before the rivers were laid than after (the plates' map is read more finely once they
   lie); it is now asked as at first (`Planet::as_at_first`).
-- Seeds of their own, added at the end: `Deadwood`, `Ponds`.
-- World version 22.
+- **What beasts built** (the owner: "ant hills, termite mounds and bee hives depending on
+  biome", "mole hill structures too, and waterside birds nests where it makes sense", "have
+  some bird nests on mountains too, like sheer crags", "all of these should be modular";
+  `homes.rs`, shapes in `flora/homes.rs`): termite spires with turrets about them where it
+  is hot and dry, domes where it is hot and wetter; ant hills with daughter hills in cool
+  woods, many where a colony is old; runs of mole hills in mild moist open land; combs of
+  wild bees on the trunks of great trees; nests of reeds in the shallows of ponds; nests of
+  sticks on the ledges of high cliffs, alone in the mountains, together over the sea. None
+  where the ground stands full of water or tar. Each is put together anew of its parts; no
+  beast lives in any yet. Measured on world 1 at 5,000 places: termites at 1,076 (one to
+  eight together, 16 to 30 degrees), ant hills at 37 (-4 to 10 degrees), mole hills at 95
+  (up to twelve in a run); 104 nests of reeds at 152 ponds. Seen in the game: spires and
+  domes, an ant hill, a nest on a frozen pond. Not well seen: mole hills (low, dark, half
+  in the grass) and nests on ledges (the picture does not show one plainly); combs not
+  looked at.
+- **Hollows in living trees** (`Dead::Niche`): on great trees, more in old woods.
+- **Wood in still water**: plants made for wet feet that grow over two metres may stand
+  in still water under 0.7 m deep.
+- Seeds of their own, added at the end: `Deadwood`, `Ponds`, `Homes`.
+- World version 23.
 
 **Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
 (0 the same, 1 nothing shared), 0.62 from the one 500 m on; 85 kinds were met and 12 of them

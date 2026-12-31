@@ -460,7 +460,16 @@ impl PatchData {
                             .is_none_or(|w| w.deep < -0.35)
                     };
                     if !dry(at) {
-                        return false;
+                        // A wood can stand in still shallow water: trees with
+                        // wet feet, and what has fallen and drowned among
+                        // them. Not in a river, which takes them along.
+                        let stands = plant.kind().feet == crate::flora::Feet::Wading
+                            && plant.kind().on == crate::flora::Stand::Marsh
+                            && plant.height > 2.0;
+                        return stands
+                            && planet.ground_and_water(at, spacing).1.is_some_and(|w| {
+                                w.lake.is_some() && w.deep < 0.7 && w.wide == 0.0
+                            });
                     }
                     // The owner: "land shrubbery shouldn't be allowed to touch
                     // freshwater like that unless specified." What is not made
@@ -492,6 +501,7 @@ impl PatchData {
                 crate::boulders::lay(planet, id, center, &points, &mut plants);
                 crate::fairy::lay(planet, id, center, &points, &mut plants);
                 crate::deadwood::lay(planet, id, center, &points, &mut plants);
+                crate::homes::lay(planet, id, center, &points, &mut plants);
             }
             // What grew where a wall has worn is gone with the ground.
             if !walls.is_empty() {

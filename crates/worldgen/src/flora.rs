@@ -35,6 +35,7 @@ use crate::seed::{Subsystem, derive, mix};
 use glam::{DVec3, Quat, Vec3};
 
 mod dead;
+mod homes;
 
 /// What stands on a row of the ground table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +85,9 @@ pub enum Stand {
     /// Dead wood: what has fallen and what is left standing. Laid by
     /// `deadwood.rs`, of the pieces in `flora/dead.rs`.
     Fallen,
+    /// What beasts build. Laid by `homes.rs`, of the pieces in
+    /// `flora/homes.rs`.
+    Homes,
 }
 
 /// The storey a kind belongs to. The big decide for the small.
@@ -140,6 +144,26 @@ pub enum Dead {
     /// What a fire left: a black stem that stands, and one that fell.
     CharredSnag,
     CharredTrunk,
+    /// A hollow in the foot of a living tree: its mouth, with the lip of bark
+    /// that has grown round it.
+    Niche,
+}
+
+/// Which work of a beast a kind is, if it is one. See `flora/homes.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Home {
+    No,
+    AntHill,
+    /// Termites: a spire, a turret beside one, and a low dome.
+    Spire,
+    Turret,
+    Dome,
+    MoleHill,
+    /// Combs of wild bees on a trunk.
+    Combs,
+    /// A nest of reeds at the water; of sticks on a rock.
+    ReedNest,
+    StickNest,
 }
 
 /// How a kind is built.
@@ -185,6 +209,8 @@ pub enum Build {
     Palm,
     /// What is left standing of a dead tree: a broken stem, a stump, a shell.
     Stump,
+    /// What a beast built: a hill, a mound, a comb, a nest.
+    Home,
 }
 
 /// The form of a fungus.
@@ -375,6 +401,8 @@ pub struct Kind {
     pub bare: bool,
     /// Dead wood: which piece.
     pub dead: Dead,
+    /// The work of a beast: which.
+    pub home: Home,
     /// How much tree cover it lives under, from 0 (open) to 1 (deep forest).
     pub shade: Span,
     /// How far it is drawn, as a share of the distance that trees are.
@@ -428,6 +456,7 @@ const TREE: Kind = Kind {
     stilts: false,
     bare: false,
     dead: Dead::No,
+    home: Home::No,
     shade: ANY,
     reach: 1.0,
     flower: Picture::Bloom,
@@ -464,6 +493,18 @@ const DEAD: Kind = Kind {
     bark: [0.074, 0.060, 0.047],
     skin: Bark::of(Skin::Fibrous, 0.70, 2.2, 0.8),
     reach: 0.5,
+    ..TREE
+};
+
+/// What the works of beasts share: no bark, one colour, and no place among
+/// what grows.
+const HOME: Kind = Kind {
+    on: Stand::Homes,
+    storey: Storey::Under,
+    build: Build::Home,
+    common: 0.0,
+    skin: Bark::NONE,
+    reach: 0.4,
     ..TREE
 };
 
@@ -2719,6 +2760,15 @@ pub const KINDS: &[Kind] = &[
         ..DEAD
     },
     Kind {
+        name: "hollow in a trunk",
+        build: Build::Log,
+        dead: Dead::Niche,
+        tallest: 0.9,
+        slender: 8.0,
+        reach: 0.3,
+        ..DEAD
+    },
+    Kind {
         name: "charred stem",
         dead: Dead::CharredSnag,
         tallest: 9.0,
@@ -2736,6 +2786,76 @@ pub const KINDS: &[Kind] = &[
         bark: [0.020, 0.018, 0.017],
         skin: Bark::of(Skin::Plated, 0.9, 1.4, 0.9),
         ..DEAD
+    },
+    // ---- What beasts build. Laid by `homes.rs`; shapes in `flora/homes.rs`.
+    // `tallest` is its usual height, its width follows from `slender`.
+    Kind {
+        name: "ant hill",
+        home: Home::AntHill,
+        tallest: 1.0,
+        slender: 0.55,
+        bark: [0.110, 0.075, 0.045],
+        ..HOME
+    },
+    Kind {
+        name: "termite spire",
+        home: Home::Spire,
+        tallest: 3.5,
+        slender: 2.6,
+        bark: [0.200, 0.105, 0.060],
+        reach: 0.7,
+        ..HOME
+    },
+    Kind {
+        name: "termite turret",
+        home: Home::Turret,
+        tallest: 1.2,
+        slender: 1.9,
+        bark: [0.200, 0.105, 0.060],
+        ..HOME
+    },
+    Kind {
+        name: "termite dome",
+        home: Home::Dome,
+        tallest: 1.1,
+        slender: 0.9,
+        bark: [0.150, 0.100, 0.070],
+        ..HOME
+    },
+    Kind {
+        name: "mole hill",
+        home: Home::MoleHill,
+        tallest: 0.25,
+        slender: 0.42,
+        bark: [0.050, 0.040, 0.030],
+        reach: 0.2,
+        ..HOME
+    },
+    Kind {
+        name: "wild combs",
+        home: Home::Combs,
+        tallest: 0.7,
+        slender: 1.0,
+        bark: [0.340, 0.210, 0.050],
+        reach: 0.3,
+        ..HOME
+    },
+    Kind {
+        name: "reed nest",
+        home: Home::ReedNest,
+        tallest: 0.35,
+        slender: 0.30,
+        bark: [0.300, 0.250, 0.120],
+        reach: 0.3,
+        ..HOME
+    },
+    Kind {
+        name: "stick nest",
+        home: Home::StickNest,
+        tallest: 0.6,
+        slender: 0.38,
+        bark: [0.100, 0.080, 0.060],
+        ..HOME
     },
 ];
 
@@ -2895,7 +3015,11 @@ impl Plant {
 impl Kind {
     /// Whether no wind bends it: stone, and wood that is dead and down.
     pub fn stiff(&self) -> bool {
-        self.dead != Dead::No || matches!(self.build, Build::Stone | Build::Drip | Build::Crystal)
+        self.dead != Dead::No
+            || matches!(
+                self.build,
+                Build::Stone | Build::Drip | Build::Crystal | Build::Home
+            )
     }
 }
 
@@ -4467,6 +4591,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         Build::Log if kind.dead != Dead::No => dead::lying(kind, variant, &mut dice),
         Build::Log => twice(log(kind, &mut dice)),
         Build::Stump => dead::standing(kind, variant, &mut dice),
+        Build::Home => homes::built(kind, variant, &mut dice),
         Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
         Build::Bush => {
             let full = bush(kind, true, &mut dice);
@@ -6622,7 +6747,7 @@ mod tests {
             }
             // All have foliage but the dead tree.
             let leafy = v.full.corners.iter().any(|c| c.part >= 1.0);
-            if kind.build != Build::Cap && kind.dead == Dead::No {
+            if kind.build != Build::Cap && kind.dead == Dead::No && kind.home == Home::No {
                 assert_eq!(leafy, !kind.bare, "{}", kind.name);
             }
         }
@@ -6812,8 +6937,8 @@ mod tests {
                 .plants
                 .iter()
                 .filter(|p| p.kind().build != Build::Stone && p.kind().on != Stand::Ring)
-                // (Nor is dead wood, which is laid after.)
-                .filter(|p| p.kind().on != Stand::Fallen);
+                // (Nor is dead wood, nor what beasts built: they are laid after.)
+                .filter(|p| !matches!(p.kind().on, Stand::Fallen | Stand::Homes));
             // (Nor is what stands by a creek laid out with the rest.)
             // Nor what hangs from the steps of the rock.
             let grown = grown.filter(|p| !matches!(p.kind().on, Stand::Marsh | Stand::Cliff));
@@ -7003,7 +7128,7 @@ mod tests {
             // (Nor is dead wood laid with the rest, nor what stands in water:
             // a brook runs through here.)
             .filter(|p| p.kind().build != Build::Stone)
-            .filter(|p| !matches!(p.kind().on, Stand::Fallen | Stand::Marsh));
+            .filter(|p| !matches!(p.kind().on, Stand::Fallen | Stand::Marsh | Stand::Homes));
         for p in grown.clone() {
             assert!(again.contains(p), "{}", p.kind().name);
         }

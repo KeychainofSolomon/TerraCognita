@@ -159,6 +159,8 @@ stepped; nothing new that costs time in every frame.
 - **Water from the ground:** ponds (`ponds.rs`); brooks to the sea and brooks that sink,
   with their springs (`rivers/creeks.rs`).
 - **Fire** in dry woods; **twelve more trees**, each with its place.
+- **What beasts built:** mounds, hills, runs of heaps, combs and nests, each in its
+  country (`homes.rs`); hollows in living trees.
 
 Still to build: lines of springs at one height, brooks that feed ponds; flood and slides as
 patches; islands of rock and moss on rock and ground; mounds, rings and bands; rare things

@@ -49,6 +49,7 @@ pub mod ground;
 pub mod heavens;
 pub mod hewn;
 pub mod hollows;
+pub mod homes;
 mod joints;
 pub mod laws;
 pub mod leaf;
@@ -99,4 +100,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 22;
+pub const GENERATOR_VERSION: u32 = 23;
