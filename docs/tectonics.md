@@ -131,6 +131,12 @@ with ridges, the front of a range is a real step, and ten large islands are enou
 
 Seen on the way, older than this work and not mended:
 
+- `caves::tests::a_lump_far_from_any_wall_is_all_one` fails on the new world: in a cave of
+  gypsum halls a lump of cells whose middle lies 6.8 m within the rock has a cell of air
+  beside it (at 293.2, -201.2, -87.0 in the cave's own measure). The insides of caves belong
+  to another line of work; it is to be told. Not known: whether the new land brought a cave
+  to light that always had this, or changed one.
+
 - Among redwoods and sequoias a tenth of the far crowns have no tree near by.
 - On steep streams 37 of 1368 places have water more than 12 m over both banks.
 

@@ -2,6 +2,53 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `boulders`: every place its own (31 December 2026)
+
+**Asked by the owner:** "i want everywhere to tell its own little story without being the
+same from the next"; "naturally occurring creeks and the likes that dont have rivers flowing
+to them"; "more variation in our forests" and "& geology", with eight photographs; of dead
+wood: "make it modular so they dont look copy pasted & identical. some areas have several
+mossed over branches tangled together, others only one. same for tree hollows. varying states
+of decomposition. clean collission on the walkable parts"; "there should be gradual thinning
+toward the tree line". **Every wood of every world is another one now.** What was read, what
+the engine had, and the list this is built from: `docs/research/biome-variety.md`.
+
+- **New: `examples/walks.rs`,** the yardstick: walks of two kilometres on the ground, a stop
+  every hundred metres, and how far each stop is from the next in what stands there.
+- **New: `flora/dead.rs`, `deadwood.rs`. Dead wood put together of pieces.** Thirteen pieces,
+  each in three forms: trunks fresh (bark, twigs, propped on the stubs of their limbs), under
+  moss, and coming apart in lengths; a hollow trunk; a great old one with its roots in the
+  air; limbs sound and mossed; a root plate on its edge; a broken stem, stumps sound and
+  mossed, a stump gone to a mound, a standing hollow stem open down one side. A place is one
+  trunk with the stump it broke from or its roots, stumps, a limb or two, a tangle of limbs
+  across a trunk with now and then a second trunk over the first, hollows one or a few, or
+  one great trunk. Every piece at its own length and turn; on a slope trunks lie across it.
+  The squares of some twenty metres that hold them are the same from any size of ground.
+- **Storms that show** (`soil::Storm`): swathes some hundreds of metres wide. There much lies,
+  the way the storm blew and as far gone as it is long ago; and the trees that stand answer
+  to the same storm: few after a late one, a close low thicket half a lifetime on.
+- **One can stand on dead wood** (`trunks::Standing::floor`): on the beams that the drawn
+  wood is built on, by the one rule for footing (`solid::footing`); a trunk too high to step
+  on is in the way; what is thinner than an arm is not there for the feet. Dead wood is
+  stiff: no wind moves it, in the drawing code and in what is touched alike.
+- **A tree line that thins out** (`flora::towards_the_tree_line`): from 4.5 degrees below the
+  cold at which the hardiest tree gives up, ever fewer stand; they hold out in sheltered
+  hollows and give up first on ridges.
+- **Above the trees, ridge and hollow** (`biome::Climate::lying`): a ridge is blown bare and
+  dry, in a hollow snow lies and it is colder and wetter.
+- **New: `ponds.rs`.** Standing water that no river runs through: in wet country, one to
+  four square kilometres or so, more in hollows and in the cold; many small, few large; level
+  water a little under the land, a bed that falls from a flat shore, a ragged shore. Reeds,
+  lilies and marsh find it by themselves.
+- Seeds of their own, added at the end: `Deadwood`, `Ponds`.
+
+**Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
+(0 the same, 1 nothing shared), 0.62 from the one 500 m on; 85 kinds were met and 12 of them
+made four fifths of all that stands; six walks of seven in rain forest had teak over the same
+three herbs. Dead wood within 420 m of the test wood: 602 pieces at 233 places, 126 of one
+piece and 63 of four or more, 96 ways of putting a place together; within 60 m, from none to
+94. Ponds: 0.25 to the square kilometre in wet country, none in dry.
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to

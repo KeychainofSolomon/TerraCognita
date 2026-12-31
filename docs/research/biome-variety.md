@@ -149,6 +149,19 @@ stepped; nothing new that costs time in every frame.
 6. **Who lives here:** mounds, rings and bands in the dry countries where they belong.
 7. **Rare things,** few enough to be found: by rule, where the land says so.
 
+### Built so far (31 December 2026)
+
+- **The yardstick:** `examples/walks.rs`. Before: a stop 0.47 from the next, 0.62 from the
+  one 500 m on; rain forest all but one wood.
+- **What happened, to be read:** dead wood of pieces, storms in swathes that the standing
+  trees answer to as well (`deadwood.rs`, `soil::Storm`).
+- **Above the trees:** ridge and hollow; a tree line that thins out and is ragged.
+- **Water from the ground:** ponds (`ponds.rs`).
+
+Still to build: springs and creeks of their own, creeks that sink; fire, flood and slides as
+patches; islands of rock and moss on rock and ground; mounds, rings and bands; rare things
+(one great old tree); a wood standing in water.
+
 ## 6. How to tell that it worked
 
 Not by looking from above. On the ground, along walks of two kilometres at many places:
