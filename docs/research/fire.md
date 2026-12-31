@@ -81,6 +81,58 @@ Fire that burns now (front by the clock, flame, glow, smoke, ash on the wind, em
 beasts that flee); trunks scorched at the foot only; burnt slopes told to erosion; burns on
 ground seen from farther than some kilometres.
 
+## Fire that burns now: the plan (not built; the light of it is the owner's to allow)
+
+**One system with the old burns.** A burn is an event with a time. Time is cut into
+seasons of fire; in each, a square has a fire or not, by its lot, its climate, and how dry
+that season is there (`heavens::season_warmth`, the rain of the place). Over the lifetime
+of a tree that gives as many as `burns.rs` has now. What `burn_in` gives for a square is
+then its latest event before the clock: an old burn is a fire that is over, and how long
+ago is read off the clock and no longer a lot. A fire that is burning is the same thing,
+caught in the hours that it lasts.
+
+**The front, by the clock.** The rim is found as now (32 ways out, wind, slope, water,
+rock). While it burns the front stands at a share of the rim: the time since it began over
+the time it takes, which is the farthest reach over the speed of what burns (grass fast,
+wood slow, faster with wind; Rothermel). Nothing is stepped: any moment can be asked.
+Behind the front lies a narrow belt of flame, as deep as the speed times the seconds that
+fine stuff flames (Anderson: by thickness), and behind that a wide field where logs and
+stumps glow for hours.
+
+**What starts it.** A dry season by itself; a stroke of lightning in a thunderstorm of the
+weather; lava and hot ash (`volcano.rs`). **What stops it.** Water, rock, the sea, old
+burns with nothing left to burn; rain of the weather slows it and, if it stays, ends it.
+
+**What is drawn.**
+- The ground behind the front black, as now, with specks that glow in the field of embers.
+- Flames along the front near the eye: flat tongues with hard edges, of few triangles, in
+  three colours, set by formula along the front each frame, no more than some hundreds.
+  Low in grass, as high as the trees where it is in the crowns. Trunks, beasts and people
+  before them are black shapes.
+- Plants where the front has passed: low ones gone, trees dark, by the same rule as for an
+  old burn, asked with the clock.
+- Smoke: a column by the code that volcanoes' plumes have, fed by how much burns; it leans
+  with the wind and stands as high as the heat and the pull of the world let it.
+- Ash: the fire is one more source of the ash that volcanoes make (`volcano::ash_with`,
+  `lingers.rs`): in the air downwind, on the ground as a film, gone with rain. Sparks that
+  land in what is dry start fires ahead of the front.
+
+**Light** (to be shown to the owner first, each with a picture before and after):
+1. Flames light what is near them, by the lamps that glowing fungi have already
+   (`lamps_of`): warm, flickering, reaching as far as the flame is high. No new kind of
+   light.
+2. Under the smoke the sun is dimmer and redder, by the shade that a volcano's plume
+   throws already.
+3. At night the underside of the smoke glows over the fire, as a plume does over lava.
+Nothing else of the light is touched: not the sky, not the eye's adapting, not the mist.
+
+**Who answers.** Beasts within reach of heat or smoke are ill at ease and move on, by the
+rule they have. The wind in grass, the weather, the erosion account (bare burnt slopes) and
+the check that all systems tell one story (`congruence.rs`) are told.
+
+**Cost.** Nothing where no fire is in view. For those in view (four at most are told to
+the shaders): one formula each a frame, and the flames near the eye.
+
 ## Sources
 
 - Jean-François Lévesque, "Far Cry: How the Fire Burns and Spreads" (2012), and the
