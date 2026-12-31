@@ -156,11 +156,14 @@ stepped; nothing new that costs time in every frame.
 - **What happened, to be read:** dead wood of pieces, storms in swathes that the standing
   trees answer to as well (`deadwood.rs`, `soil::Storm`).
 - **Above the trees:** ridge and hollow; a tree line that thins out and is ragged.
-- **Water from the ground:** ponds (`ponds.rs`).
+- **Water from the ground:** ponds (`ponds.rs`); brooks to the sea and brooks that sink,
+  with their springs (`rivers/creeks.rs`).
+- **Fire** in dry woods; **twelve more trees**, each with its place.
 
-Still to build: springs and creeks of their own, creeks that sink; fire, flood and slides as
+Still to build: lines of springs at one height, brooks that feed ponds; flood and slides as
 patches; islands of rock and moss on rock and ground; mounds, rings and bands; rare things
-(one great old tree); a wood standing in water.
+(one great old tree); a wood standing in water. And the walks are to be taken again: the
+"after" is not measured yet.
 
 ## 6. How to tell that it worked
 

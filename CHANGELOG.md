@@ -46,6 +46,18 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
   four square kilometres or so, more in hollows and in the cold; many small, few large; level
   water a little under the land, a bed that falls from a flat shore, a ragged shore. Reeds,
   lilies and marsh find it by themselves.
+- **Brooks** (`rivers/creeks.rs`): creeks that run to no river. One at the most to a square
+  of some three kilometres, away from every river: down to the sea by itself, or, on
+  limestone and in dry country, down into a hollow where it sinks away. Laid as a creek is,
+  from its end up to its springs, forks and all; cut, filled and drawn by the creeks' own
+  code. Not built: brooks that feed ponds or leave them.
+- **Land plants keep off fresh water** (the owner: "land shrubbery shouldn't be allowed to
+  touch freshwater like that unless specified"): what is not made for wet feet stands off
+  the water by its own width, however steep the bank. Dead wood lies neither in water nor at
+  its edge.
+- **Mended by the way:** the number by which a file of kept rivers is known was another
+  before the rivers were laid than after (the plates' map is read more finely once they
+  lie); it is now asked as at first (`Planet::as_at_first`).
 - Seeds of their own, added at the end: `Deadwood`, `Ponds`.
 
 **Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
@@ -53,7 +65,9 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
 made four fifths of all that stands; six walks of seven in rain forest had teak over the same
 three herbs. Dead wood within 700 m of the test wood: 570 pieces at 315 places, 192 of one
 piece and 37 of four or more, 98 ways of putting a place together; within 60 m, from none to
-22. Ponds: 0.25 to the square kilometre in wet country, none in dry.
+22. Ponds: 0.25 to the square kilometre in wet country, none in dry. Brooks: of 2,093 places
+on land 188 lie in a cell that a brook passes; 734 stretches, none over the ground, 641 with
+water found on a line across their middle; few reach the sea (4 stretches), most sink.
 
 ## On the branch `boulders`: one land (30 December 2026)
 
