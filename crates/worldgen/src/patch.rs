@@ -39,6 +39,8 @@ pub struct SurfacePoint {
     pub mud: f32,
     /// From 1, all blown sand, to -1, where the wind has left only stones.
     pub blown: f32,
+    /// From 0 to 1: how black fire has left the ground (`burns.rs`).
+    pub burnt: f32,
 }
 
 impl SurfacePoint {
@@ -55,6 +57,7 @@ impl SurfacePoint {
             river: [DRY, 0.0, 0.0, 0.0],
             mud: 0.0,
             blown: 0.0,
+            burnt: 0.0,
         }
     }
 }
@@ -316,6 +319,7 @@ impl PatchData {
                     river: own.river,
                     mud: own.mud,
                     blown: own.blown,
+                    burnt: 0.0,
                     climate: {
                         let rises = own.normal.dot(towards).clamp(0.05, 1.0);
                         let climbs = (1.0 - rises * rises).sqrt() / rises;
@@ -426,6 +430,9 @@ impl PatchData {
         // (It asks "is this a moon's ground?" where it means "is there air and
         // water here?": the green moon will need a better question.)
         let on_a_moon = !planet.has_plates();
+        if !on_a_moon && planet.deep_land().is_none() {
+            crate::burns::blacken(planet, center, &mut points);
+        }
         let growing = crate::stopwatch::watch(crate::stopwatch::Part::Plants);
         let plants = if planet.deep_land().is_some() {
             let mut plants = Vec::new();
@@ -502,6 +509,7 @@ impl PatchData {
                 crate::fairy::lay(planet, id, center, &points, &mut plants);
                 crate::deadwood::lay(planet, id, center, &points, &mut plants);
                 crate::homes::lay(planet, id, center, &points, &mut plants);
+                crate::burns::lay(planet, center, &points, &mut plants);
             }
             // What grew where a wall has worn is gone with the ground.
             if !walls.is_empty() {
@@ -587,6 +595,16 @@ impl PatchData {
                 wood.retain(|c| {
                     let at = center + glam::Vec3::from(c.offset).as_dvec3();
                     planet.young_rock(at.normalize()).is_none()
+                });
+            }
+            // Nor where a hot fire went through, until the wood is back.
+            let burns = crate::burns::near_patch(planet, center, &points);
+            if !burns.is_empty() {
+                wood.retain(|c| {
+                    let to = (center + glam::Vec3::from(c.offset).as_dvec3()).normalize();
+                    !(burns.iter())
+                        .filter_map(|b| b.over(to, planet.radius))
+                        .any(|b| b.cleared())
                 });
             }
             wood

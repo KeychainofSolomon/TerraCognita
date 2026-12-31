@@ -100,8 +100,25 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
   away with the plants of the ground that the wall replaces, so no nest on a ledge was ever
   drawn. Mounds, spires and nests over 1.2 m are now seen from as far as trees are; before,
   only from as near as herbs.
-- Seeds of their own, added at the end: `Deadwood`, `Ponds`, `Homes`, `Lairs`.
-- World version 24.
+- **Where fire went through** (the owner: "forest fires and blackening should go in";
+  `burns.rs`, `docs/research/fire.md`): fire has its own shape and no longer borrows the
+  storm's. A square of 1.2 km has had a burn or not by its climate; its rim is found once
+  along 32 ways out from where it began: far before the wind of the belts, a little
+  against it, farther uphill than down, stopped by water unless sparks carry over (the
+  farther, the harder it blew and the less the world pulls), by steep rock and by the sea.
+  The ground is black with flecks of ash for a tenth of a tree's lifetime (a new number
+  for each point of ground, drawn dab by dab); the floor is burnt off for a third of that,
+  all but islands; where it was hot the trees are gone and come back young; fallen and
+  standing dead wood is charred there; the far woods are cleared. Measured on world 1:
+  502 burns in 2,061 squares of land, 55 still black; the middle one ran 192 m, the
+  greatest 1,586 m; none in wet, very dry or cold country; before the wind 306 m, against
+  it 17 m; on a slope across the wind 145 ran farther uphill, 37 farther down; no rim in
+  a lake. Seen in the game: black ground with ash at a rim; from above a dark speckled
+  scar. Weak points: from above the scar looks shorter than the run that was measured,
+  and why is not known; trunks are not scorched at the foot; erosion is not told; ground
+  seen from farther than 5 km shows no burn; nothing burns now.
+- Seeds of their own, added at the end: `Deadwood`, `Ponds`, `Homes`, `Lairs`, `Burns`.
+- World version 25.
 
 **Measured** (world 1): before any of this, on 36 walks, a stop was 0.47 away from the next
 (0 the same, 1 nothing shared), 0.62 from the one 500 m on; 85 kinds were met and 12 of them

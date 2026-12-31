@@ -1722,6 +1722,72 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 // (From a little above: ferns stand as high as a trunk lies.)
                 (off(at, way, -7.5), 3.2, at, 0.3)
             }
+            // Where fire went through of late, in wooded country: from within
+            // (0), at its rim looking along it (1), from above (2), an older
+            // one from within (3). Tens: the next burn.
+            "burn" => {
+                let old = number % 10 == 3;
+                let mut seen = std::collections::BTreeSet::new();
+                let found = (0..60_000u32)
+                    .filter_map(|k| {
+                        let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 60_000.0;
+                        let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                        let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+                        let high = planet.unwatered(to, 400.0).value;
+                        if high < 5.0 {
+                            return None;
+                        }
+                        let c = planet.climate(to, high as f32);
+                        if c.rain < 0.36 {
+                            return None;
+                        }
+                        let burn = planet.burns_near(to, 600.0).into_iter().find(|b| {
+                            b.farthest() > 250.0
+                                && b.hot > 0.5
+                                && if old {
+                                    (0.15..0.4).contains(&b.since)
+                                } else {
+                                    b.since < 0.03
+                                }
+                        })?;
+                        seen.insert(burn.at.to_array().map(f64::to_bits))
+                            .then_some(burn)
+                    })
+                    .nth(number / 10);
+                let Some(burn) = found else {
+                    println!("none found");
+                    continue;
+                };
+                println!(
+                    "a burn {:.2} old, {:.2} hot, that ran {:.0} m before the wind and {:.0} m at most",
+                    burn.since,
+                    burn.hot,
+                    burn.reach[0],
+                    burn.farthest()
+                );
+                let at = burn.at;
+                let way = at.any_orthonormal_vector();
+                let far = f64::from(burn.reach[0]);
+                match number % 10 {
+                    1 => {
+                        // Out along the first way to where it ends.
+                        let towards = (0..40)
+                            .map(|k| off(at, way, far * 1.5 * f64::from(k) / 40.0))
+                            .rev()
+                            .find(|to| planet.burnt(*to).is_some())
+                            .unwrap_or(at);
+                        (off(towards, way, -25.0), 2.2, off(towards, way, 30.0), 0.5)
+                    }
+                    2 => {
+                        // From its side, over the middle of its run.
+                        let before = burn.before();
+                        let middle = off(at, before, 0.5 * far);
+                        let aside = at.cross(before);
+                        (off(middle, aside, -0.8 * far), 0.7 * far, middle, 0.0)
+                    }
+                    _ => (off(at, way, -30.0), 1.9, off(at, way, 30.0), 1.5),
+                }
+            }
             // The great bird's lair, the first met on a walk round the high
             // country: from before its mouth (0), from within towards the
             // nest (1), from the nest towards the light (2), from above its

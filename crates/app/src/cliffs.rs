@@ -127,6 +127,7 @@ pub(crate) fn vertices(points: &[tc_worldgen::SurfacePoint]) -> Vec<PatchVertex>
                 river: v.river,
                 mud: v.mud,
                 blown: v.blown,
+                burnt: v.burnt,
             })
         })
         .collect()

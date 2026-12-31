@@ -37,7 +37,7 @@ pub struct PatchVertex {
     /// metres a second, as 16-bit floats.
     river: [u16; 4],
     /// How much silt it carries; how much of the steps in the rock the ground
-    /// is too coarse to hold; two that are free. From 0 to 1 over 8 bits.
+    /// is too coarse to hold; how black fire has left it; one that is free. From 0 to 1 over 8 bits.
     mud: [u8; 4],
     /// From 1, all blown sand, to -1, only stones left by the wind.
     blown: f32,
@@ -69,6 +69,8 @@ pub struct GroundPoint {
     pub mud: f32,
     /// From 1, all blown sand, to -1, only stones left by the wind.
     pub blown: f32,
+    /// From 0 to 1: how black fire has left the ground.
+    pub burnt: f32,
 }
 
 impl From<GroundPoint> for PatchVertex {
@@ -97,7 +99,7 @@ impl From<GroundPoint> for PatchVertex {
                 (p.climate[12].clamp(0.0, 1.0) * 255.0).round() as u8,
             ],
             beds: p.climate[10],
-            mud: [p.mud, p.climate[13], 0.0, 0.0]
+            mud: [p.mud, p.climate[13], p.burnt, 0.0]
                 .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8),
             blown: p.blown,
             river: p.river.map(|v| half::f16::from_f32(v).to_bits()),

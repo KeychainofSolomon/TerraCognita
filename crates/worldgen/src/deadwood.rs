@@ -311,7 +311,15 @@ impl Planet {
         // In woods that are dry in summer it is fire that goes through, not
         // wind: its swathes show black for as long as a trunk takes to moss
         // over elsewhere.
-        let burnt = storm > 0.3 && since < 0.45 && rain < 0.52 && warmth > 3.0;
+        let fire = self.burnt(up).filter(|b| b.chars());
+        let burnt = fire.is_some();
+        let (since, storm) = match fire {
+            Some(b) => (
+                b.since / 0.45,
+                storm.max(b.hot * smooth(0.0, 0.3, b.within)),
+            ),
+            None => (since, storm),
+        };
         let expected = wooded * (0.07 + 0.9 * storm * storm) * if burnt { 1.6 } else { 1.0 };
         let places = ((expected + unit(own ^ 1)) as u64).min(3);
         let (east, north) = ways(up);

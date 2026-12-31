@@ -1485,6 +1485,7 @@ impl PlanetWorld {
                         river: v.river,
                         mud: v.mud,
                         blown: v.blown,
+                        burnt: v.burnt,
                     })
                 })
                 .collect();

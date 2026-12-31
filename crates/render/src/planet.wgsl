@@ -119,7 +119,7 @@ struct Ground {
     @location(10) river: vec4f,        // metres of river water over the ground (below 0: how far it stands out of it), and which way it runs in m/s
     @location(12) sees: vec2f,         // how much of the sky the place sees, and 1 if that was worked out for it: it lies in a piece of cliff; up to 1.4, how bare the rock is (`outcrops.rs`). Above 2 it is a cave's wall: 2 at the mouth, 3 where no light comes
     @location(9) beds: f32,            // the place among the layers of rock, in metres along the pile (see `rock_layer`)
-    @location(14) steps: f32,          // how much of the steps in the rock the ground is too coarse to hold (see `band`)
+    @location(14) steps: vec2f,        // how much of the steps in the rock the ground is too coarse to hold (see `band`); how black fire has left the ground
 };
 
 fn unpack_direction(p: vec2f) -> vec3f {
@@ -561,7 +561,7 @@ fn vs_ground(
     // water. (The surface is what is highest of ground, river and sea.)
     out.river = river;
     out.mud = mud.x;
-    out.steps = mud.y;
+    out.steps = mud.yz;
     out.blown = blown;
     let stands = above + max(river.x, 0.0);
     out.rel += up * (max(stands, out.tide) - max(stands, 0.0));
@@ -2580,12 +2580,12 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
         let on_face = distance * g.misc.y / sqrt(max(dot(real, to_eye), 0.05));
         // Rims of rock, out to where the hills are that they run round.
         var rim = 0.0;
-        if (in.steps > 0.004) {
+        if (in.steps.x > 0.004) {
             // (No rim is ruled: it steps back into every gully.)
             let at = in.beds + (ground_blotches(in.still, 0.03125) - 0.5) * 16.0 + (ground_blotches(in.still, 0.0078125) - 0.5) * 26.0;
             let layer = rock_layer(at, in.rock.zw);
             let layered = (1.0 - smoothstep(0.35, 0.65, in.rock.z)) * (1.0 - smoothstep(0.35, 0.65, in.rock.w));
-            rim = band(layer.within, layer.hard, in.steps * layered, real, up, to_eye, on_face);
+            rim = band(layer.within, layer.hard, in.steps.x * layered, real, up, to_eye, on_face);
         }
         land = strata(land, dab, in.beds, in.rock.zw, in.still, in.still - up * (in.height + in.tide), slope, on_face, in.climate.y, max(rim, clamp((in.sees.y - 1.0) * 2.5, 0.0, 1.0)));
         if (rim > 0.0) {
@@ -2628,6 +2628,17 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
             }
             land = mix(land, mix(min(land, vec3f(0.14)) * 0.62, vec3f(0.112, 0.086, 0.064), 0.72 + 0.23 * stones) * tone, stones * 0.96 * (1.0 - 0.7 * smoothstep(0.10, 0.25, slope)));
             ground_glow *= 1.0 - stones;
+        }
+        // Where fire went through of late (`burns.rs`): char and ash, black
+        // with grey where the most burnt, and the ground showing through at
+        // its rim. Dab by dab, as all ground is.
+        if (in.steps.y > 0.004) {
+            let patchy = ground_blotches(in.still, 4.0) * 0.6 + ground_blotches(in.still, 1.0) * 0.4;
+            let black = smoothstep(0.25, 0.60, in.steps.y + 0.5 * (patchy - 0.5));
+            let ash = step(0.78, ground_blotches(in.still, 8.0) * 0.5 + ground_blotches(in.still, 2.0) * 0.5 + 0.2 * in.steps.y);
+            let char = mix(vec3f(0.012, 0.011, 0.011), vec3f(0.085, 0.082, 0.078), ash) * (0.55 + 0.9 * patchy);
+            land = mix(land, char, black * 0.94);
+            ground_glow *= 1.0 - black;
         }
         // Moss on bare rock, by the rule that logs have: where it is damp, on
         // the shaded side and on ledges, and beside fresh water.

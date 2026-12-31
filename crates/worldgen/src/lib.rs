@@ -13,6 +13,7 @@ pub mod beneath;
 pub mod biome;
 pub mod boulders;
 pub mod built;
+pub mod burns;
 pub mod caves;
 pub mod cavewater;
 pub mod chamber;
@@ -100,4 +101,4 @@ pub use patch::{PATCH_CELLS, PatchData, SurfacePoint};
 pub use terrain::Planet;
 
 /// Changes whenever the same seed would give a different world.
-pub const GENERATOR_VERSION: u32 = 24;
+pub const GENERATOR_VERSION: u32 = 25;
