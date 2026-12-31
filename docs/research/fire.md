@@ -75,13 +75,40 @@ ground black with ash for a tenth of a tree's lifetime; the floor burnt off for 
 that; trees killed where it was hot, back and young after; dead wood charred
 (`deadwood.rs`); the far woods cleared.
 
+**Fire that burns now** (`burns.rs` for where and when; `crates/app/src/fires.rs` and
+`crates/render/src/fires.wgsl` for what is seen). A fire begins in its year and runs for
+its hours; the share of its reach it has run is asked by the clock.
+
+- *Flames are bodies.* The owner refused flames painted on sheets twice ("extremely cheap
+  and 2d", "literally 2d", "use 3d topology"). What tells a body from a picture of one:
+  faces that differ by where they look, one thing standing before another, things going by
+  each other as one walks. Each tongue is a solid of flat faces at a place of its own. No
+  two are alike: four to six sides, drawn out one way, a tip off to a side, a second tongue
+  out of the flank; every corner moves apart from the rest, so the shape boils.
+- *A field, not a line.* Each place behind the front burns from when the front came by
+  for as long as what stands there lasts (40 s open ground to 440 s closed wood, a few up
+  to three times as long), and its flame sinks as it burns down. Sparks light spots up to
+  25 m ahead. Gusts go through the field.
+- *As tall as what burns gives.* Open ground 0.8 to 3.2 m; where trees stand close a fire
+  as hot as kills them climbs into the crowns, up to 15 m more.
+- *Behind the front* the ground is char and ash at once, with embers close behind the
+  flames; low plants are gone, tall ones charred.
+- *Light.* Lamps along the front, trembling as the torch does. By night as an eye used to
+  the dark sees it; by day by measure, about a ninth of the sun's beside a crown fire and a
+  hundredth beside a grass fire.
+
+Weak points, and what is not measured or checked, are in the CHANGELOG under the same day.
+
 ## Not built
 
-Fire that burns now (front by the clock, flame, glow, smoke, ash on the wind, embers, light,
-beasts that flee); trunks scorched at the foot only; burnt slopes told to erosion; burns on
-ground seen from farther than some kilometres.
+Of fire that burns now: smoke, and the sun and moon red under it; ash on the wind; plants
+that burn down (they are gone at once); embers as deep as the field of flames; far woods
+charred while it burns; what starts a fire (lightning, dry spells, lava); rain that puts it
+out; beasts that flee. Besides: trunks scorched at the foot only; burnt slopes told to
+erosion; burns on ground seen from farther than some kilometres.
 
-## Fire that burns now: the plan (not built; the light of it is the owner's to allow)
+
+## Fire that burns now: the plan as it was (see Built for what came of it)
 
 **One system with the old burns.** A burn is an event with a time. Time is cut into
 seasons of fire; in each, a square has a fire or not, by its lot, its climate, and how dry
