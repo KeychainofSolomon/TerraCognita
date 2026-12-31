@@ -1039,6 +1039,8 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
     std::fs::create_dir_all(out).expect("a folder for the pictures");
     for of in of.split(',') {
         // Where one stands, how high over the ground, and what one looks at.
+        // The moment of a fire that is to be seen burning, if one is.
+        let mut fire_at: Option<f64> = None;
         let (from, high, to, up) = match of {
             "fall" | "by-fall" => {
                 let falls = rivers.falls(&planet, 60.0, |d| {
@@ -1794,6 +1796,68 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     (at, 1.7, off(at, way, 60.0), 1.0)
                 }
             }
+            // A fire that is burning, half way through: seen from beside its
+            // head (0 by day, 1 by night), from before it (2, 3), from above
+            // (4, 5). Tens: the next fire.
+            "fire" => {
+                let night = number % 2 == 1;
+                const YEAR: f64 = 31_557_600.0;
+                // (The fires of the next lifetime, to be on this side of the
+                // clock's beginning.)
+                planet.set_years(tc_worldgen::burns::LIFETIME);
+                let mut seen = std::collections::BTreeSet::new();
+                let found = (0..60_000u32)
+                    .filter_map(|k| {
+                        let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 60_000.0;
+                        let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                        let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+                        if planet.unwatered(to, 400.0).value < 5.0 {
+                            return None;
+                        }
+                        let burn = planet.burns_near(to, 600.0).into_iter().find(|b| {
+                            let when = (b.began + 0.5 * b.lasts) * YEAR;
+                            let sun = world.heavens.at(when).sun.dot(b.at);
+                            b.began > 0.0
+                                && b.reach[0] > 250.0
+                                && if number % 10 >= 6 {
+                                    b.hot > 0.7
+                                } else {
+                                    (0.3..0.6).contains(&b.hot)
+                                }
+                                && if night { sun < -0.2 } else { sun > 0.35 }
+                        })?;
+                        seen.insert(burn.at.to_array().map(f64::to_bits))
+                            .then_some(burn)
+                    })
+                    .nth(number / 10);
+                let Some(burn) = found else {
+                    println!("none found");
+                    continue;
+                };
+                let when = (burn.began + 0.5 * burn.lasts) * YEAR;
+                println!(
+                    "a fire {:.2} hot that runs {:.0} m before the wind in {:.1} hours, half way through",
+                    burn.hot,
+                    burn.reach[0],
+                    burn.lasts * YEAR / 3600.0
+                );
+                fire_at = Some(when);
+                let before = burn.before();
+                let head = off(burn.at, before, 0.5 * f64::from(burn.reach[0]));
+                let aside = burn.at.cross(before);
+                match number % 10 / 2 {
+                    0 => (off(off(head, before, 5.0), aside, 3.0), 1.7, head, 1.2),
+                    // (A fire in the crowns, from farther off: it is tall.)
+                    3 => (off(off(head, before, 45.0), aside, 30.0), 1.8, head, 9.0),
+                    1 => (off(head, before, 45.0), 1.8, head, 3.0),
+                    _ => (
+                        off(head, before, 160.0),
+                        110.0,
+                        off(burn.at, before, 0.25 * f64::from(burn.reach[0])),
+                        0.0,
+                    ),
+                }
+            }
             // Where fire went through of late, in wooded country: from within
             // (0), at its rim looking along it (1), from above (2), an older
             // one from within (3). Tens: the next burn.
@@ -2539,7 +2603,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             let best = (0..96u32).max_by(|a, b| lit(a).total_cmp(&lit(b)));
             clock = start + f64::from(best.unwrap_or(0)) * 900.0;
         }
-        world.set_clock(clock);
+        world.set_clock(fire_at.unwrap_or(clock));
         let frame = tc_coords::LocalFrame::on_sphere(from, radius);
         let eye = world.true_height(from) + high;
         let towards = to - from;

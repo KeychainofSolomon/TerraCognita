@@ -171,6 +171,30 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
 - **Checked whole** on the save with the blades (2fa074b): 606 of 607 checks of the world
   pass in 121 minutes. The one that does not is in a cave of gypsum halls
   (`caves::tests::a_lump_far_from_any_wall_is_all_one`), as before; see `tectonics.md`.
+- **Fire by the clock** (the owner: "yes obviously live fire too"; `burns.rs`): a burn is
+  an event with a time now, and no longer a lot. In each year a square has a fire or not,
+  the oftener the readier its country burns, so that as many squares as before have had
+  one in the lifetime of a tree (80 years). What a square is asked for is its latest fire
+  before the clock (`Planet::years`): how old it is, is read off the clock; while it burns
+  (its reach over the speed of its head, which the wind gives: minutes for a small one,
+  hours for a great one) its front stands at a share of its rim, and what lies beyond is
+  not burnt yet. Nothing is stepped. A fire that is burning is not laid into the ground
+  or the plants of a patch: that is for the drawing to do by the clock, which is not
+  built. Not built either: flames, smoke, light, ash, sparks, what starts it but the
+  year's lot, rain that puts it out. The owner has allowed its light (flames light what
+  is near; the sun dim and red under smoke; smoke glowing from below at night), and
+  asked that the flames be fluid, not stiff shapes. Pictures to go by: `refs/fire`.
+- **Flames, a first sight of them** (the owner: "i'd like the fire to be fluidic";
+  `fires.wgsl`, the app's `fires.rs`): along the front of a fire that burns near the eye
+  sheets are hung, three deep, as tall as its flames are there (several times taller at
+  its head than at its back, and far taller where it is hot enough for the crowns),
+  leaning the way it is driven; hung and drawn as falling water is, by its code. The
+  flames on them are no shapes but a flow that rises: carried up, drawn out, bent by
+  eddies, torn where it thins; five tones of the fire that lava has. Seen in the game: a
+  line of fire across open wood from some 70 m (`dev --of fire`). Not judged yet: how it
+  moves, and how it looks from near. Not built: black ground behind the front as one
+  watches, embers, smoke, ash, sparks, its light, plants that burn. A fire in play is
+  rare as things stand: some three fires in four years within ten kilometres.
 - Not built of what was asked for the floor: colour by season and dry spell; thinning to
   tussocks under snow; the paler side of blades in a gust (they sway with the wind of the
   place, with gusts that run, as all plants do). What it costs to draw is not measured
@@ -186,6 +210,10 @@ piece and 37 of four or more, 98 ways of putting a place together; within 60 m, 
 22. Ponds: 0.25 to the square kilometre in wet country, none in dry. Brooks: of 2,093 places
 on land 188 lie in a cell that a brook passes; 734 stretches, none over the ground, 641 with
 water found on a line across their middle; few reach the sea (4 stretches), most sink.
+
+- Flames with a body. The owner of the first flames, on three sheets: "extremely cheap and 2d". Now seven slices stand one behind the other through what flames, and two across it at every stretch, and all show one flow that is of the place, not of the slice: tongues stand before and behind each other. Seen once, close, by day, on a floor fire 0.33 hot: broken tongues with dark rims that change from frame to frame; still low and small, and nothing about it is lit, smokes or is black behind. Not measured: what the slices cost to draw. Not built: light, smoke, embers, sparks, black ground behind the front.
+
+- Flames as bodies. The owner of the slices: "literally 2d", "use 3d topology". The slices are gone. Each tongue is now a solid of 35 flat faces (five sides, four rings, a tip) at a place of its own on the burning ground, tall beside low, bent the way the fire is driven; close by each stands alone (0.9 m apart), far off several are one. The card draws them up and lets them sink, swings them about their feet, and tones each face by how high it is and where it looks, in five tones. Pieces torn off rise over the tips. Seen once, close, by day: bodies that stand before each other. Faults seen: the torn-off pieces are too big, too dark and fly too high; some flames stand a little over the ground; they are plain cones still. Since: five rings, widest low down; each winds its own way as it goes up; two lower tongues lick about the foot of each within 250 m; close by each stands on the ground that is there; the torn-off pieces small and bright, rising half as far. Seen once: tongues that curl, small ones about them, sparks. Faults seen: they curl too much, as horns do, and the white heart at the foot hardly shows. Since: they wind half as much, and are white and yellow higher up. And they light what is about them (the owner: "flames lighting what;s near them? yes. yes, yes."): within 200 m of the eye two lamps to each stretch of front, at half the flames' height, orange, reaching and shining the more the taller the flames, each trembling for itself as the torch does; they go the way of all small lamps, of which there are twelve at most, the nearest. Seen once, by night, close: the ground and a tree lit orange, a glow in the mist, white hearts. No picture of the same night without the lamps was made. Not seen: by day with the lamps, a fire in the crowns. Not built: smoke, black ground and embers behind the front, the sun red under smoke. Not built: glow, sparks, light, smoke, black ground. Not measured: the cost.
 
 ## On the branch `home-dwellers`: who lives in the homes (31 December 2026)
 
@@ -211,7 +239,7 @@ mounds and nests of `boulders`, where nobody lived yet.
 
 **Weak points.** The two rocs never change places. A bird turns about on its perch by a hop, the
 roc by shifting its weight, without steps. Gulls are rare, for few nests lie on ledges over the
-sea. To know of combs the scout must make patches of wood anew, about a tenth of a second each,
+sea. To know of combs the scout must make patches of wood anew, 0.1 to 0.4 s each,
 on a thread of its own.
 Not seen on the owner's machine; the cost of drawing is not measured.
 

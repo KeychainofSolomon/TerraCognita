@@ -16,6 +16,7 @@ pub mod downward;
 pub mod ease;
 pub mod erosion_monitor;
 pub mod falls;
+pub mod fires;
 pub mod fungus_lab;
 pub mod gates;
 pub mod headless;

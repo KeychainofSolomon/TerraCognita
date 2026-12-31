@@ -39,7 +39,6 @@ use crate::seed::{Subsystem, derive, mix};
 use crate::terrain::Planet;
 use glam::{DVec3, Vec3};
 use std::f64::consts::TAU;
-use std::sync::Arc;
 
 /// Ways out from where a fire began along which its rim is found.
 pub const RAYS: usize = 32;
@@ -59,13 +58,27 @@ const BARE: f64 = 0.035;
 /// Until when the trees that it killed are not back.
 const DEAD: f64 = 0.45;
 
+/// Years that a burn can be told: the lifetime of a tree.
+pub const LIFETIME: f64 = 80.0;
+/// Seconds to a year, as the clock of the fires counts them.
+const YEAR: f64 = 31_557_600.0;
+
+/// The burns that have been asked for: of a square, up to a year.
+pub(crate) type Kept = crate::rivers::Handy<(u8, u32, u32, i32), Vec<Burn>>;
+
 /// One burn.
 #[derive(Clone, Debug)]
 pub struct Burn {
     /// Where it began: from the planet's middle, a length of one.
     pub at: DVec3,
-    /// From 0, this year, to 1, a lifetime of trees ago.
+    /// When it began, in years from today (`Planet::years`), and how many
+    /// years it took to burn out: hours, for the most part.
+    pub began: f64,
+    pub lasts: f64,
+    /// From 0, now, to 1, a lifetime of trees ago: by the clock.
     pub since: f64,
+    /// How far it has got: from 0, as it begins, to 1, burnt out.
+    pub share: f64,
     /// From 0, along the floor, to 1, through the crowns.
     pub hot: f64,
     /// Which way the wind blew it, east and north there.
@@ -124,7 +137,8 @@ impl Burn {
         // Its rim is ragged: tongues of it ran on, islands were left.
         let ragged = crate::noise::value(to * (radius / 23.0), self.seed)
             + 0.5 * crate::noise::value(to * (radius / 7.0), self.seed ^ 1);
-        let rim = even * (1.0 + 0.34 * ragged);
+        // (While it burns, its front stands at a share of the way.)
+        let rim = even * (1.0 + 0.34 * ragged) * self.share;
         (far < rim).then(|| Burnt {
             since: self.since,
             hot: self.hot,
@@ -154,12 +168,21 @@ impl Planet {
         (squares.log2().round() as u8).clamp(2, 20)
     }
 
-    /// The burn that began in a square of the burns' own grid, if one did.
-    pub fn burn_in(&self, square: PatchId) -> Arc<Option<Burn>> {
-        self.burns
-            .get_or((square.face as u8, square.x, square.y), || {
-                self.find_burn(square)
-            })
+    /// The latest burn that began in a square of the burns' own grid, if one
+    /// did within the lifetime of a tree: as old as the clock says, and as far
+    /// on its way if it is burning still.
+    pub fn burn_in(&self, square: PatchId) -> Option<Burn> {
+        let now = self.years();
+        let year = now.floor() as i32;
+        let known = self
+            .burns
+            .get_or((square.face as u8, square.x, square.y, year), || {
+                self.find_burns(square, year)
+            });
+        let mut burn = known.iter().find(|b| b.began <= now)?.clone();
+        burn.since = ((now - burn.began) / LIFETIME).clamp(0.0, 1.0);
+        burn.share = ((now - burn.began) / burn.lasts).clamp(0.0, 1.0);
+        Some(burn)
     }
 
     /// The burns that began within so many metres of a place.
@@ -179,7 +202,7 @@ impl Planet {
                 let off = (east * f64::from(i) + north * f64::from(j)) * (reach / f64::from(steps));
                 let square = PatchId::containing((to + off / self.radius).normalize(), level);
                 if seen.insert((square.face as u8, square.x, square.y)) {
-                    all.extend((*self.burn_in(square)).clone());
+                    all.extend(self.burn_in(square));
                 }
             }
         }
@@ -193,9 +216,41 @@ impl Planet {
             .min_by(|a, b| a.since.total_cmp(&b.since))
     }
 
-    fn find_burn(&self, square: PatchId) -> Option<Burn> {
-        let seed = derive(self.seed, Subsystem::Burns, 0)
+    /// The last two burns of a square up to a year, the later first: fire comes
+    /// in some years and not in others, the oftener the readier the country
+    /// burns, and so that most squares of such country have had one in the
+    /// lifetime of a tree.
+    fn find_burns(&self, square: PatchId, year: i32) -> Vec<Burn> {
+        let own = derive(self.seed, Subsystem::Burns, 0)
             ^ mix((square.face as u64) << 60 | u64::from(square.x) << 30 | u64::from(square.y));
+        let middle = square.direction(1, 1, 2);
+        let ground = self.height(middle, 30.0);
+        if ground.value < 2.0 {
+            return Vec::new();
+        }
+        let c = self.climate(middle, ground.value as f32);
+        let readily = burns(f64::from(c.rain), f64::from(c.warmth));
+        if readily <= 0.0 {
+            return Vec::new();
+        }
+        let a_year = -(1.0 - 0.6 * readily).ln() / LIFETIME;
+        let mut found = Vec::new();
+        for back in 0..=LIFETIME as i32 {
+            let year = year - back;
+            let seed = own ^ mix(year as i64 as u64 ^ 0xf1e2);
+            if unit(seed) >= a_year {
+                continue;
+            }
+            found.extend(self.burn_of(square, seed, year));
+            if found.len() == 2 {
+                break;
+            }
+        }
+        found
+    }
+
+    /// The burn of a square in a year, by its seed.
+    fn burn_of(&self, square: PatchId, seed: u64, year: i32) -> Option<Burn> {
         let lot = |k: u64| unit(seed ^ k << 20);
         let part = |k: u64| (6.0 + 52.0 * lot(k)) as u32;
         let at = square.direction(part(1), part(2), 64);
@@ -203,12 +258,7 @@ impl Planet {
         if ground.value < 2.0 {
             return None;
         }
-        let c = self.climate(at, ground.value as f32);
-        let (rain, warmth) = (f64::from(c.rain), f64::from(c.warmth));
-        let readily = burns(rain, warmth);
-        if lot(0) >= 0.6 * readily {
-            return None;
-        }
+        let rain = f64::from(self.climate(at, ground.value as f32).rain);
         // The wind of the belts there, and the day's own.
         let weather = crate::weather::Weather::new(crate::weather::Settings {
             seed: self.seed,
@@ -264,9 +314,17 @@ impl Planet {
             *reach = gone as f32;
         }
         let farthest = reach.iter().copied().fold(0.0, f32::max);
+        // Its head runs a few hand's breadths a second in a light wind, a
+        // stride or more in a strong one (Rothermel: by the wind and what
+        // burns): so long it takes.
+        let speed = 0.03 + 0.25 * blew * blew;
         (farthest > 30.0).then(|| Burn {
             at,
-            since: lot(6),
+            // In the warm half of its year, when it is dry.
+            began: f64::from(year) + 0.2 + 0.6 * lot(6),
+            lasts: f64::from(reach[0].max(30.0)) / speed / YEAR,
+            since: 0.0,
+            share: 1.0,
             hot: (0.15 + 0.85 * lot(7)) * (0.55 + 0.45 * (1.0 - smooth(0.25, 0.6, rain))),
             ways: [before, across, at],
             reach,
@@ -301,7 +359,10 @@ pub(crate) fn blacken(planet: &Planet, center: DVec3, points: &mut [SurfacePoint
         return;
     }
     let burns = planet.burns_near(center.normalize(), f64::from(far) + REACH);
-    let burns: Vec<&Burn> = burns.iter().filter(|b| b.since < BLACK).collect();
+    // (One that is burning still is drawn by the clock, not laid down.)
+    let burns: Vec<&Burn> = (burns.iter())
+        .filter(|b| b.since < BLACK && b.share >= 1.0)
+        .collect();
     if burns.is_empty() {
         return;
     }
@@ -331,7 +392,8 @@ pub(crate) fn lay(
     if f64::from(far) > SEEN {
         return;
     }
-    let burns = planet.burns_near(center.normalize(), f64::from(far) + REACH);
+    let mut burns = planet.burns_near(center.normalize(), f64::from(far) + REACH);
+    burns.retain(|b| b.share >= 1.0);
     if burns.is_empty() {
         return;
     }
@@ -401,7 +463,7 @@ mod tests {
             }
             land += 1;
             let c = planet.climate(to, high as f32);
-            let burn = (*planet.burn_in(PatchId::containing(to, level))).clone();
+            let burn = planet.burn_in(PatchId::containing(to, level));
             let of = if c.rain > 0.78 {
                 &mut wet
             } else if c.rain < 0.11 {
@@ -490,9 +552,9 @@ mod tests {
                 if planet.unwatered(to, 400.0).value < 5.0 {
                     return None;
                 }
-                (*planet.burn_in(PatchId::containing(to, level)))
-                    .clone()
-                    .filter(|b| b.since < BARE && b.farthest() > 150.0)
+                planet
+                    .burn_in(PatchId::containing(to, level))
+                    .filter(|b| b.since < BARE && b.share >= 1.0 && b.farthest() > 150.0)
             })
             .expect("a fresh burn");
         // It is burnt along every way out for as far as the fire ran.
@@ -547,5 +609,59 @@ mod tests {
             low * 12 < black.max(100),
             "{low} low plants on black ground"
         );
+    }
+
+    /// A fire is an event on the clock: before it began there is none of it,
+    /// while it burns its front is on its way, after that it is a burn that
+    /// grows old.
+    #[test]
+    fn a_fire_runs_by_the_clock() {
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        let level = planet.burn_level();
+        let (square, burn) = (0..40_000u32)
+            .find_map(|k| {
+                let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 40_000.0;
+                let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+                if planet.unwatered(to, 400.0).value < 5.0 {
+                    return None;
+                }
+                let square = PatchId::containing(to, level);
+                let burn = planet.burn_in(square).filter(|b| b.reach[0] > 300.0)?;
+                Some((square, burn))
+            })
+            .expect("a burn");
+        let hours = burn.lasts * YEAR / 3600.0;
+        println!(
+            "a fire that began {:.1} years ago ran {:.0} m before the wind in {hours:.1} hours",
+            -burn.began, burn.reach[0]
+        );
+        assert!((0.05..200.0).contains(&hours));
+        assert!(burn.share == 1.0 && burn.since > 0.0);
+        let along = |part: f64| {
+            (burn.at + burn.before() * (part * f64::from(burn.reach[0]) / planet.radius))
+                .normalize()
+        };
+        // Just before it began: not this fire.
+        planet.set_years(burn.began - 1.0e-6);
+        assert!(planet.burn_in(square).is_none_or(|b| b.began < burn.began));
+        // Half way through: the near half is burnt, the far half is not yet.
+        planet.set_years(burn.began + 0.5 * burn.lasts);
+        let now = planet.burn_in(square).expect("it burns");
+        assert!((now.share - 0.5).abs() < 1.0e-3 && now.since < 1.0e-6);
+        assert!(now.over(along(0.2), planet.radius).is_some());
+        assert!(now.over(along(0.85), planet.radius).is_none());
+        // (Nothing of it is laid down while it burns.)
+        assert!(planet.burnt(along(0.2)).is_some());
+        // Burnt out: all of it; and it grows old.
+        planet.set_years(burn.began + 2.0 * burn.lasts);
+        let out = planet.burn_in(square).expect("it has burnt");
+        assert!(out.share == 1.0 && out.over(along(0.6), planet.radius).is_some());
+        planet.set_years(burn.began + 0.5 * LIFETIME);
+        let old = planet.burn_in(square).expect("it is still told");
+        assert!(old.began > burn.began || (old.since - 0.5).abs() < 1.0e-6);
+        // A lifetime on, it is told no more.
+        planet.set_years(burn.began + LIFETIME + 1.0);
+        assert!(planet.burn_in(square).is_none_or(|b| b.began > burn.began));
     }
 }
