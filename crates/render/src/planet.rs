@@ -1075,7 +1075,7 @@ impl Pipelines {
             let flash = scope.spawn(|| falling(("vs_flash", "fs_flash"), Drawn::Flash));
             let figures = scope.spawn(figures);
             let sheets = scope.spawn(|| water(("vs_fall", "fs_fall"), Drawn::BothSides));
-            let flames = scope.spawn(|| water(("vs_fall", "fs_flame"), Drawn::BothSides));
+            let flames = scope.spawn(|| water(("vs_flame", "fs_flame"), Drawn::BothSides));
             let pieces = scope.spawn(|| {
                 let stages = ("vs_piece", "fs_piece");
                 pipeline(gpu, light, layout, module, stages, &torn, Drawn::BothSides)

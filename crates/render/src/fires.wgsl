@@ -1,46 +1,53 @@
 // Fire that burns (`tc_worldgen::burns`). Where its front stands the program
-// hangs slices through the body of its flames: along the front, one behind
-// the other, and across it. Here they are given their flames. Read together
-// with planet.wgsl and falls.wgsl (the corners are a waterfall's: `vs_fall`).
+// sets up flames as bodies: each tongue a solid of few flat faces with a
+// place of its own on the burning ground, as a rock or a trunk has. Here
+// they are moved and given their colours. Read together with planet.wgsl
+// and falls.wgsl (the corners are laid out as a waterfall's).
 //
-// The owner: "i'd like the fire to be fluidic", and of flames painted on
-// three sheets: "extremely cheap and 2d". So no flame has a shape of its own,
-// and none lies on a sheet. All of it is one flow in the room that the fire
-// takes up, which rises: what burns at the foot is carried up, drawn out,
-// bent aside by the eddies it meets, and torn off where it thins. A slice
-// shows what of that flow is where the slice is; so a tongue stands before
-// another and behind a third, and goes by them as one walks. Its colours are
-// few, with clean steps between: white where it is hottest, then yellow,
-// orange, red, and a dark red rim.
+// The owner, of flames painted on sheets, and then on sheets one behind the
+// other: "extremely cheap and 2d", "literally 2d", "use 3d topology". What
+// tells a body from a picture of one: its faces differ by where they look,
+// one body stands before another, and they go by each other as one walks.
+// So a flame is a body. It flows as fire does: it is drawn up and sinks
+// back, its upper part swings about its foot, and what tears off at its tip
+// rises alone and goes out. Its colours are few, with clean steps: a white
+// heart low down, then yellow, orange, red, and dark red at the tip.
 
-// How hot the flow is at a place: `rel` from the camera, `part` of the
-// flames' height `tall` (metres), `deep` from 0 at the front to 1 at the back
-// of what flames.
-fn flame_flow(rel: vec3f, up: vec3f, part: f32, tall: f32, deep: f32) -> f32 {
+// A corner: where it stands when still; `on`: how far up its flame it is
+// (0 the foot, 1 the tip), how tall that flame is (metres), a number of the
+// flame's own, nothing; `much`: how fierce the fire is, and 1 for a piece
+// torn off.
+@vertex
+fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: vec2f, @location(3) place: vec4f) -> Falling {
+    var out: Falling;
+    let still = at + place.xyz;
+    let up = normalize(still - g.center.xyz);
+    let one = normalize(cross(up, vec3f(0.31, 0.74, 0.59)));
+    let two = cross(up, one);
     let t = g.ticks.x;
-    // It rises faster than it is tall in a second; great flames more slowly
-    // for their size. (In whole waves of the pattern, which repeats.)
-    let rise = 1.6 + 1.1 * sqrt(tall);
-    let grain = 1.0 / (0.55 + 0.20 * sqrt(tall));
-    // The place in the flow that is here now: it came up from below.
-    let p = rel - up * (rise * t);
-    // Eddies carry it aside as it goes, slowly below and ever more above.
-    let e = vec3f(
-        ground_blotches(p, 0.42 * grain),
-        ground_blotches(p + 37.0, 0.42 * grain),
-        ground_blotches(p + 71.0, 0.42 * grain),
-    ) - 0.5;
-    let q = p + e * (0.5 + 2.2 * part) / grain;
-    let body = ground_blotches(q, grain) * 0.6 + ground_blotches(q + 13.0, 2.3 * grain) * 0.4;
-    // Tongues: here it stands high, beside it low, and that wanders.
-    let tongue = ground_blotches(rel - up * dot(rel, up) + up * (0.6 * t), 0.36 * grain);
-    let reach = 0.25 + 1.1 * tongue * tongue;
-    let high = part / reach;
-    // Hottest a little behind its front, and out at its back.
-    let within = smoothstep(0.0, 0.10, deep) * (1.0 - smoothstep(0.30, 1.0, deep));
-    // Hot at the foot, thin above; where it thins the flow tears it, and
-    // what is torn off goes up by itself a little way.
-    return body * 1.9 + (1.0 - high) * 0.75 * (0.35 + 0.65 * within) - 1.02 - 0.40 * high * high - 0.35 * (1.0 - within);
+    let own = on.z;
+    let tall = on.y;
+    var part = on.x;
+    var moved = still;
+    var life = 0.0;
+    if (much.y > 0.5) {
+        // Torn off: it rises from the tip, and is gone before it is back.
+        life = fract(t * (0.7 + 0.5 * fract(own * 7.0)) + own * 13.0);
+        moved += up * (life * tall * 0.9);
+        part = 1.0 + life;
+    }
+    // Drawn up and sinking back; and swinging about its foot, the more the
+    // higher.
+    moved += up * (part * tall * 0.20 * sin(t * 5.3 + own * 40.0));
+    let swing = part * part * tall * 0.13;
+    moved += one * (swing * sin(t * 3.1 + own * 6.3 + part * 4.0));
+    moved += two * (swing * sin(t * 2.3 + own * 11.0 + part * 3.0));
+    out.rel = moved;
+    out.clip = g.view_proj * vec4f(moved, 1.0);
+    out.on = vec4f(on.x, tall, own, life);
+    out.layer = much.y;
+    out.much = much.x;
+    return out;
 }
 
 @fragment
@@ -48,18 +55,23 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     let up = normalize(in.rel - g.center.xyz);
     let distance = length(in.rel);
     let to_eye = -in.rel / max(distance, 1e-3);
+    // Its faces are flat: each looks one way.
     var n = normalize(cross(dpdx(in.rel), dpdy(in.rel)));
     if (dot(n, to_eye) < 0.0) { n = -n; }
-    // A slice seen along itself shows nothing: the others do.
-    if (abs(dot(n, to_eye)) < 0.12) { discard; }
-    // In the squares that all the world has: of the place, not of the slice.
-    let tall = max(in.on.z, 0.2);
     let pixel = grain(distance, dot(n, to_eye));
     let mark = dab_on(g.anchor.xyz + in.rel, n, pixel, DAB);
-    let heat = flame_flow(mark.at - g.anchor.xyz, up, in.on.y, tall, in.on.w) + 0.25 * (in.much - 0.5);
-    if (heat < 0.10) { discard; }
-    // Five tones, from the dark rim to the white heart.
-    let tone = floor(clamp((heat - 0.10) / 0.75, 0.0, 0.999) * 5.0) / 4.0;
+    // Hot at the foot and cooler up to the tip; a face that looks down at
+    // what burns is hotter than one that looks at the sky, and the sides
+    // differ among themselves.
+    var heat = 1.0 - 0.85 * in.on.x;
+    if (in.layer > 0.5) {
+        if (in.on.w > 0.85) { discard; }
+        heat = 0.42 - 0.45 * in.on.w;
+    }
+    let side = dot(n, normalize(cross(up, vec3f(0.31, 0.74, 0.59))));
+    heat += -0.16 * dot(n, up) + 0.14 * side + 0.10 * (mark.tone - 0.5) + 0.2 * (in.much - 0.5);
+    // Five tones, from the dark tip to the white heart.
+    let tone = floor(clamp(heat, 0.0, 0.999) * 5.0) / 4.0;
     let fire = lava_fire(0.42 + 0.58 * tone) * (1.6 + 2.4 * tone);
     let height = length(in.rel - g.center.xyz) - g.center.w;
     return vec4f(through_air(fire, up, to_eye, distance, height), keep_far(distance));

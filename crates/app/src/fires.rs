@@ -2,11 +2,11 @@
 //!
 //! Where a fire is and how far it has got is the world's to say
 //! (`tc_worldgen::burns`): its front stands at a share of its rim, by the
-//! clock. Here slices are hung through the body of its flames, near the eye,
-//! for the card to show what of the fire's flow is where each is
-//! (`fires.wgsl`): along the front, one behind the other, and across it; as
-//! tall as the flames are there, leaning with the wind that drives it. They are hung anew a few times
-//! a second, as the front goes on.
+//! clock. Here its flames are set up near the eye as bodies, each tongue a
+//! solid of few flat faces at a place of its own on the burning ground, for
+//! the card to move and colour (`fires.wgsl`): as tall as the flames are
+//! there, tall ones beside low ones, bent the way the wind drives the fire.
+//! They are set up anew a few times a second, as the front goes on.
 //!
 //! Not built: the ground that turns black behind the front as one watches,
 //! embers, smoke, ash, sparks, its light; a fire in the crowns of single
@@ -120,63 +120,134 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
         .next()
         .unwrap_or(burn.at * radius);
     let mut sheet = Vec::new();
-    let mut along = 0.0f32;
-    // So many slices along the front, one behind the other, through what
-    // flames; and one across it at every stretch's end.
-    const SLICES: usize = 7;
+    let eye = camera;
     for k in 0..STRETCHES {
         let (Some(a), Some(b)) = (feet[k], feet[k + 1]) else {
             continue;
         };
-        let long = a.distance(b) as f32;
+        let long = a.distance(b);
         let up = a.normalize();
-        // Into what has burnt: there the flames are lower, and behind them
-        // the embers.
+        // Into what has burnt.
         let inward = (burn.at * radius - a).reject_from(up).normalize_or_zero();
-        // It leans the way it is driven.
-        let lean = before * 0.3;
+        let along = (b - a).normalize_or_zero();
         let (tall_a, tall_b) = (front[k].2, front[k + 1].2);
-        // Metres from its front to the back of what flames.
-        let room = |tall: f64| 1.4 + 0.55 * tall;
-        let foot = |at: DVec3, tall: f64, deep: f64| at + inward * (deep * room(tall)) - up * 0.3;
-        let top =
-            |at: DVec3, tall: f64, deep: f64| foot(at, tall, deep) + (up + lean) * (tall + 0.3);
-        let corner = |at: DVec3, on_x: f32, v: f32, tall: f64, deep: f64| FallCorner {
-            at: (at - center).as_vec3().to_array(),
-            on: [on_x, v, tall as f32 + 0.3, deep as f32],
-            much: [0.5 + 0.5 * burn.hot as f32, 0.0],
-        };
-        let (x0, x1) = (along, along + long);
-        for slice in 0..SLICES {
-            let deep = (slice as f64 + 0.5) / SLICES as f64;
-            sheet.extend([
-                corner(foot(a, tall_a, deep), x0, 0.0, tall_a, deep),
-                corner(foot(b, tall_b, deep), x1, 0.0, tall_b, deep),
-                corner(top(b, tall_b, deep), x1, 1.0, tall_b, deep),
-                corner(foot(a, tall_a, deep), x0, 0.0, tall_a, deep),
-                corner(top(b, tall_b, deep), x1, 1.0, tall_b, deep),
-                corner(top(a, tall_a, deep), x0, 1.0, tall_a, deep),
-            ]);
+        // Close by every tongue stands alone; far off several are one, so
+        // wide that the front stays whole.
+        let far = a.lerp(b, 0.5).distance(eye);
+        let apart = (far / 60.0).clamp(0.9, 6.0);
+        let count = (long / apart).ceil().max(1.0) as u32;
+        for j in 0..count {
+            let lot = |n: u32| {
+                let h = (k as u32).wrapping_mul(0x9E37_79B9)
+                    ^ j.wrapping_mul(0x85EB_CA6B)
+                    ^ n.wrapping_mul(0xC2B2_AE35)
+                    ^ (burn.at.x.to_bits() >> 20) as u32;
+                let h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+                f64::from((h ^ (h >> 13)) & 0xFFFF) / 65536.0
+            };
+            let part = (f64::from(j) + lot(0)) / f64::from(count);
+            let around = tall_a + (tall_b - tall_a) * part;
+            // Tall ones and low ones, side by side.
+            let tall = around * (0.35 + 0.95 * lot(1) * lot(1));
+            let wide = (tall * (0.16 + 0.12 * lot(2))).max(0.22) * (apart / 0.9).sqrt();
+            let deep = lot(3) * (1.2 + 0.5 * around);
+            let foot = a.lerp(b, part) + inward * deep - up * 0.15;
+            let own = lot(4) as f32;
+            flame(
+                &mut sheet,
+                center,
+                foot,
+                up,
+                along,
+                before,
+                tall,
+                wide,
+                own,
+                burn.hot,
+                lot(5),
+            );
         }
-        // Across: from before its front to behind its back.
-        for part in [0.0, 0.5] {
-            let at = a.lerp(b, part);
-            let tall = tall_a + (tall_b - tall_a) * part;
-            let x = x0 + long * part as f32;
-            sheet.extend([
-                corner(foot(at, tall, 0.0), x, 0.0, tall, 0.0),
-                corner(foot(at, tall, 1.0), x, 0.0, tall, 1.0),
-                corner(top(at, tall, 1.0), x, 1.0, tall, 1.0),
-                corner(foot(at, tall, 0.0), x, 0.0, tall, 0.0),
-                corner(top(at, tall, 1.0), x, 1.0, tall, 1.0),
-                corner(top(at, tall, 0.0), x, 1.0, tall, 0.0),
-            ]);
-        }
-        along += long;
     }
     Fall {
         center,
         sheet,
         ..Default::default()
+    }
+}
+
+/// One flame as a body: five sides, four rings and a tip, each ring turned
+/// a little against the one below; bent the way the fire is driven. Now and
+/// then with a piece torn off above it.
+#[allow(clippy::too_many_arguments)]
+fn flame(
+    sheet: &mut Vec<FallCorner>,
+    center: DVec3,
+    foot: DVec3,
+    up: DVec3,
+    along: DVec3,
+    before: DVec3,
+    tall: f64,
+    wide: f64,
+    own: f32,
+    hot: f64,
+    lot: f64,
+) {
+    const SIDES: usize = 5;
+    // How far up (a share), and how wide there (a share).
+    const RINGS: [(f64, f64); 4] = [(0.0, 0.62), (0.22, 1.0), (0.52, 0.66), (0.80, 0.30)];
+    let aside = up.cross(along).normalize_or_zero();
+    let lean = before.reject_from(up) * 0.35;
+    let place = |part: f64, turn: f64, share: f64| {
+        foot + up * (part * tall)
+            + lean * (part * part * tall)
+            + (along * turn.cos() + aside * turn.sin()) * (wide * share)
+    };
+    let corner = |at: DVec3, part: f64, torn: f32| FallCorner {
+        at: (at - center).as_vec3().to_array(),
+        on: [part as f32, tall as f32, own, 0.0],
+        much: [hot as f32, torn],
+    };
+    let turn = |ring: usize, side: usize| {
+        (side as f64 + 0.37 * ring as f64 + lot) / SIDES as f64 * std::f64::consts::TAU
+    };
+    for ring in 0..RINGS.len() - 1 {
+        let ((low, wide_low), (high, wide_high)) = (RINGS[ring], RINGS[ring + 1]);
+        for side in 0..SIDES {
+            let a = corner(place(low, turn(ring, side), wide_low), low, 0.0);
+            let b = corner(place(low, turn(ring, side + 1), wide_low), low, 0.0);
+            let c = corner(place(high, turn(ring + 1, side + 1), wide_high), high, 0.0);
+            let d = corner(place(high, turn(ring + 1, side), wide_high), high, 0.0);
+            sheet.extend([a, b, c, a, c, d]);
+        }
+    }
+    let (last, wide_last) = RINGS[RINGS.len() - 1];
+    let tip = corner(place(1.0, 0.0, 0.0), 1.0, 0.0);
+    for side in 0..SIDES {
+        let a = corner(place(last, turn(3, side), wide_last), last, 0.0);
+        let b = corner(place(last, turn(3, side + 1), wide_last), last, 0.0);
+        sheet.extend([a, b, tip]);
+    }
+    // What tears off: a small body of eight faces over the tip.
+    if lot < 0.6 {
+        let size = wide * 0.38;
+        let mid = place(1.0, 0.0, 0.0);
+        let (top, under) = (mid + up * (size * 1.6), mid - up * (size * 1.1));
+        let round: [DVec3; 4] = std::array::from_fn(|n| {
+            let t = (n as f64 + lot) * std::f64::consts::FRAC_PI_2;
+            mid + (along * t.cos() + aside * t.sin()) * size
+        });
+        for n in 0..4 {
+            let (p, q) = (round[n], round[(n + 1) % 4]);
+            sheet.extend([
+                corner(p, 1.0, 1.0),
+                corner(q, 1.0, 1.0),
+                corner(top, 1.0, 1.0),
+            ]);
+            sheet.extend([
+                corner(q, 1.0, 1.0),
+                corner(p, 1.0, 1.0),
+                corner(under, 1.0, 1.0),
+            ]);
+        }
     }
 }

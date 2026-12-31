@@ -1840,7 +1840,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let head = off(burn.at, before, 0.5 * f64::from(burn.reach[0]));
                 let aside = burn.at.cross(before);
                 match number % 10 / 2 {
-                    0 => (off(off(head, before, 9.0), aside, 7.0), 1.8, head, 1.5),
+                    0 => (off(off(head, before, 5.0), aside, 3.0), 1.7, head, 1.2),
                     // (A fire in the crowns, from farther off: it is tall.)
                     3 => (off(off(head, before, 45.0), aside, 30.0), 1.8, head, 9.0),
                     1 => (off(head, before, 45.0), 1.8, head, 3.0),
