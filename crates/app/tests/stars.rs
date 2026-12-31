@@ -132,6 +132,39 @@ fn stars_stand_where_the_chart_has_them() {
             }
         }
     }
+    // And the light that stands in no chart: blue, where it is told to be, both on its way
+    // and while it hangs; and in no list.
+    use tc_worldgen::heavens::stranger::Stranger;
+    let gate = world.planet.gate().up;
+    let it = Stranger::new(&world.heavens, gate);
+    let day = world.heavens.settings.day;
+    let up = (gate - DVec3::Y.cross(gate).normalize() * 0.45).normalize();
+    let halt = (0..200)
+        .filter_map(|k| it.halt((f64::from(k) + 0.5) * 3.3 * day))
+        .find(|h| {
+            [-6000.0, 0.0]
+                .iter()
+                .all(|t| world.heavens.sun_at(h + t).dot(up) < -0.3)
+        })
+        .expect("a halt by night");
+    for t in [-6000.0, 0.0] {
+        world.set_clock(halt + t);
+        let eye = WorldPos(up * (world.planet.radius + 2000.0));
+        let to = (it.at(halt + t).at - eye.0).normalize();
+        assert!(to.dot(up) > 0.2, "low: {}", to.dot(up));
+        let frame = LocalFrame::on_sphere(up, world.planet.radius);
+        let yaw = to.dot(frame.east).atan2(to.dot(frame.north)).to_degrees();
+        let high = to.dot(up).asin().to_degrees() - 8.0;
+        let view = Camera::new(&frame, eye, yaw, high, 1.0).view(up, 60.0);
+        let pixels = headless::draw_sky(&gpu, &mut world, &view, SIZE).unwrap();
+        let [x, y] = in_picture(&view, aspect, to).expect("in the picture");
+        let at = ((y * f64::from(SIZE.1)) as usize * SIZE.0 as usize
+            + (x * f64::from(SIZE.0)) as usize)
+            * 4;
+        let [r, g, b] = [0, 1, 2].map(|c| i32::from(pixels[at + c]));
+        println!("the blue one: {r} {g} {b}");
+        assert!(b > 200 && b > r + 70 && b > g + 25);
+    }
     println!(
         "{found} of {asked} stars shine where they are told; of {} places beside them {beside}",
         2 * asked

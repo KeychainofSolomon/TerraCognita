@@ -132,6 +132,18 @@ fn storybook(fixed: vec3f, pixel: f32) -> vec3f {
         c *= exp(-max(thick, 0.0) * vec3f(0.045, 0.075, 0.13)) * much;
         c += moonglow(dir);
     }
+    // One light that stands in no chart (`cam_x.w` to `cam_z.w`; see `heavens/stranger.rs`).
+    // It is near: it does not shimmer, and hardly any air dims it.
+    let alone = vec3f(g.cam_x.w, g.cam_y.w, g.cam_z.w);
+    let shines = length(alone);
+    if (shines > 0.0) {
+        let wide = max(0.0017, pixel * 0.80);
+        let off = length(dir - alone / shines) / wide;
+        if (off < 30.0) {
+            // (No brighter than a colour can be and stay one: all above goes white.)
+            c += vec3f(0.07, 0.42, 1.0) * shines * (0.80 * exp(-off * off) + 0.055 * exp(-off * 0.70) + 0.010 * exp(-off * 0.20));
+        }
+    }
     let cloud = g.look[10].w;
     if (cloud > 0.0) {
         let bend = vec3f(puffs(fixed * 2.3), puffs(fixed * 2.3 + 9.0), puffs(fixed * 2.3 + 21.0));

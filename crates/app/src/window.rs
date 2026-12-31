@@ -1077,6 +1077,11 @@ impl State {
             self.walker
                 .show(&self.gpu, &mut self.planet, &self.camera, seen);
             self.controls.fight.clone_from(&self.walker.note);
+            // (Alone in the world, one is number nought.)
+            let up = self.camera.pos.0.normalize();
+            let sight = f64::from(self.chart.fov);
+            self.planet
+                .watches(0, self.camera.pos, self.camera.forward(up), sight);
         }
         let patches = self.planet.draw_list();
         let conditions = self.planet.conditions(self.planet.eye(self.camera.pos));

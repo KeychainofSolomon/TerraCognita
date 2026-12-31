@@ -14,6 +14,7 @@
 
 pub mod air;
 pub mod stars;
+pub mod stranger;
 pub mod sun;
 
 use crate::seed::mix;

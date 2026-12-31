@@ -2,6 +2,33 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `sky-and-caves`: a light that stands in no chart (31 December 2026)
+
+**Asked by the owner:** "include 1 star, a blue dot on the night sky, which moves unlike known stars across the
+night sky. maybe it's an ancient satellite. maybe something more sinister"; "i like the idea that it stops moving if
+watched"; "as for eventual multiplayer. the first to watch it stops the 'star'. those coordinates then become fixed
+for everyone until it's looked away from"; "if two or more watch it, then it only moves until all look away".
+
+**What it is stays undecided, and nothing in the game may explain it**: no name, no line in the star chart or the almanac.
+What it does, as whoever watches it may find out, stands at the head of `heavens/stranger.rs`.
+
+- **Its way:** a true orbit, 19,400 km from the planet's middle, a third of a day round: up in the west, down in the
+  east, across the ways of the stars. It does not shimmer and no shadow puts it out.
+- **Its halts:** now and then (42 times in 198 days) it hangs for an hour and a half, a minute and a half of play,
+  over the gate; from two places one can find the gate by it. This was not asked for: `HALTS = 0.0` ends it.
+- **Watched, it does not move** (`Watched`). Within 9 degrees of the middle of the sight, by night, with no hill before
+  it, it is held; beyond that one sees it go from the corner of the eye. The first to look fixes its place, counted
+  from the planet's middle, for all; the last to look away lets it go. It waits 0.7 s, then hurries after its way.
+- **For play together:** each player has a number (`PlanetWorld::watches(who, ...)`), nought when alone. What must be
+  sent to all is `Stands`: nothing, a place, or a place with two times. One machine has to keep `Watched`, and all must
+  share a clock. There is no play together yet, so this was only tried with several numbers in a test.
+- **Exceptions, stated:** to gravity, while it halts or is held; to "by formula", for being watched.
+- Drawn in `mood.wgsl`; its direction goes over in `cam_x.w`, `cam_y.w`, `cam_z.w`, which were free.
+- `examples/skies.rs`: `stranger` (five hours about a halt) and `watched` (twenty seconds of being looked at).
+
+**Checked:** four tests of its way, its halts and the watching; in the picture it is blue and where it is told to be
+(`tests/stars.rs`); filmed. **Not checked:** the real game with a mouse in hand; clouds do not keep one from "watching" it.
+
 ## On the branch `sky-and-caves`: stars to steer by (31 December 2026)
 
 **Asked by the owner:** "look into our astronomy system. i want you to simulate the paths of stars so

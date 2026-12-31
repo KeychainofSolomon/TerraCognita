@@ -7,6 +7,10 @@
 //! With `alive`, one night sky instead, two seconds of it as OUT-00.png and so on, to
 //! see how the stars shake.
 //!
+//! With `watched`, twenty seconds in which somebody looks at it.
+//!
+//! With `stranger`, five hours of a night with the light that stands in no chart.
+//!
 //! With `trails`, six hours of a clear night on one plate, towards the pole of the sky:
 //! the paths of the stars.
 //!
@@ -60,6 +64,97 @@ fn main() -> Result<(), String> {
     ];
     let size = (640u32, 360u32);
     let places = [3usize, 4, 5, 4];
+    if without("stranger") {
+        // The light that stands in no chart, about the first of its halts that falls into a
+        // night: from a third of the way to the horizon off, 96 pictures over five hours.
+        use tc_worldgen::heavens::stranger::Stranger;
+        let gate = world.planet.gate().up;
+        let it = Stranger::new(&world.heavens, gate);
+        let day = world.heavens.settings.day;
+        let sky = world.heavens.clone();
+        let night = |up: glam::DVec3, c: f64| sky.sun_at(c).dot(up) < -0.25;
+        let halts: Vec<f64> = (0..200)
+            .filter_map(|k| it.halt((f64::from(k) + 0.5) * 3.3 * day))
+            .filter(|h| night(gate, *h))
+            .collect();
+        for h in halts.iter().take(5) {
+            world.set_clock(*h);
+            let hour = world.local_time(tc_coords::WorldPos(gate * world.planet.radius));
+            println!(
+                "it hangs over the gate on day {}, about {:.0}:{:02.0} there",
+                (h / day).floor() + 1.0,
+                hour.floor(),
+                (hour.fract() * 60.0).floor()
+            );
+        }
+        let to_east = glam::DVec3::Y.cross(gate).normalize();
+        let up = (gate - to_east * 0.45).normalize();
+        let halt = (halts.into_iter())
+            .find(|h| night(up, h - 9000.0) && night(up, h + 9000.0))
+            .ok_or("no such night")?;
+        world.clouds = 0.0;
+        world.shading.mist = 0.0;
+        let eye = tc_coords::WorldPos(up * (world.planet.radius + 2.0));
+        let frame = tc_coords::LocalFrame::on_sphere(up, world.planet.radius);
+        let to = (it.at(halt).at - eye.0).normalize();
+        let yaw = to.dot(frame.east).atan2(to.dot(frame.north)).to_degrees();
+        let high = to.dot(up).asin().to_degrees();
+        let camera = terracognita::camera::Camera::new(&frame, eye, yaw, high - 6.0, 5.0);
+        let view = camera.view(up, 84.0);
+        for n in 0..96 {
+            world.set_clock(halt + (f64::from(n) / 95.0 - 0.5) * 18_000.0);
+            world.time = 100.0 + f64::from(n) * 0.4;
+            let pixels = headless::draw_sky(&gpu, &mut world, &view, size)?;
+            let to = out.replace(".png", &format!("-{n:02}.png"));
+            headless::save_png(std::path::Path::new(&to), size, &pixels)?;
+        }
+        return Ok(());
+    }
+    if without("watched") {
+        // Twenty seconds of life with it: seen from the corner of the eye, looked at, and
+        // looked away from again. Ten pictures a second.
+        world.clouds = 0.0;
+        world.shading.mist = 0.0;
+        use tc_worldgen::heavens::stranger::Stranger;
+        let gate = world.planet.gate().up;
+        let it = Stranger::new(&world.heavens, gate);
+        let up = gate;
+        let eye = tc_coords::WorldPos(up * (world.planet.radius + 2500.0));
+        let high = |c: f64| (it.at(c).at - eye.0).normalize().dot(up);
+        let start = (0..200_000)
+            .map(|k| f64::from(k) * 300.0)
+            .find(|c| {
+                world.heavens.sun_at(*c).dot(up) < -0.4
+                    && (0..5).all(|k| {
+                        let c = c + f64::from(k) * 300.0;
+                        it.at(c).hangs == 0.0 && (0.55..0.85).contains(&high(c))
+                    })
+            })
+            .ok_or("never high by night")?;
+        let first = (it.at(start).at - eye.0).normalize();
+        let aside = first.cross(up).normalize();
+        for n in 0..200 {
+            let t = f64::from(n) / 10.0;
+            world.time = 100.0 + t;
+            world.set_clock(start + 60.0 * t);
+            // Away, over to it from the fifth second to the sixth, and off from the 13th.
+            let ease =
+                |x: f64| x.clamp(0.0, 1.0) * x.clamp(0.0, 1.0) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
+            let off = 0.42 * (1.0 - ease(t - 5.0) + ease(t - 13.0));
+            let forward = (first + aside * off).normalize();
+            let view = tc_render::View {
+                pos: eye,
+                forward,
+                up,
+                fov_y: 60.0_f32.to_radians(),
+            };
+            world.watches(0, eye, forward, 60.0);
+            let pixels = headless::draw_sky(&gpu, &mut world, &view, size)?;
+            let to = out.replace(".png", &format!("-{n:03}.png"));
+            headless::save_png(std::path::Path::new(&to), size, &pixels)?;
+        }
+        return Ok(());
+    }
     if without("trails") {
         // Six hours of a night on one plate, towards the pole that is up: how the stars go.
         let up = world.viewpoints[4].camera.pos.0.normalize();
