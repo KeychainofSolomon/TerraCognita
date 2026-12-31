@@ -9,8 +9,8 @@ are: they are raised at the join. No new seed is used. (`Beasts` has number 40 a
 so whoever needs one starts at 41.)
 
 **Asked by the owner:** "dig the passage from a roc's lair into a nearby cave", and "fix
-their failing check in the gypsum hall at (293.2, -201.2, -87.0)". And the washed-out sky
-and stars, of which pictures come first and changes only at the owner's word: see below.
+their failing check in the gypsum hall at (293.2, -201.2, -87.0)". The sky has a section
+of its own, below.
 
 - **New: `caves/way.rs`. A way from the lair into its cave.** From the back of the cliff
   that holds the lair, the shortest way that climbs no more than four in ten, turns no
@@ -53,12 +53,43 @@ halls 24 are another, by a millimetre at the most.
 beasts of the cave go into it. Told in `docs/tectonics.md` as failing: the check
 `a_lump_far_from_any_wall_is_all_one` passes now.
 
-**The sky, found and not changed.** Two causes, neither of them the exposure:
-- `mist.wgsl`: dust shines 24 times as bright as it would, for shafts of light in a wood. Under
-  an open sky it lies before all of it, towards the sun and the moons, and puts out the
-  stars. Since the mist follows the climate (30 December) it grows with the damp as well.
-- `clouds.wgsl`: each of three sheets covers as much sky as the weather gives all three
-  together, and none ever less than 30 to 56 in a hundred; and by day they are tinted.
+## On the branch `sky-and-caves`: a sky with colour and depth (31 December 2026)
+
+**Asked by the owner:** the sky and stars look washed out; no light to be changed before he has
+seen it. Then: "i'd like some moonglow. and for the stars to feel alive like irl but distant. look
+into how other games did this". Shown before and after, side by side; his word: "i love the
+proposed look".
+
+**What was wrong.** Not the exposure. Two things:
+- Dust in the low air shines 24 times as bright as it would, for shafts of light in a wood. Under
+  an open sky it lay before all of it, towards the sun and the moons, and put out the stars. Since
+  the mist follows the climate (30 December) it grew with the damp as well.
+- Each of the three sheets of cloud covered as much sky as the weather gives all three together,
+  and none ever less than 30 to 56 in a hundred: no hour had an open sky. By day they were tinted.
+
+**What is new.**
+- `mist.wgsl`: the dust's told light is full where leaves stand overhead and a tenth of it under an open
+  sky, one number for the whole picture. Moonlight in the mist is less than half.
+- `clouds.wgsl`: the three sheets share the cover between them; loose cloud of fair weather lies here and
+  there; at noon a cloud is nearly white. From orbit and in heavy rain the cover is as before. A thin cloud
+  before a moon shines.
+- `mood.wgsl`, `moonglow`: a glow close about each moon, in its own colour, as strong as it is lit.
+- `mood.wgsl`, `storybook` and `shaken`: stars are points and no discs; three times as many for every
+  step in brightness, in three layers; only the brightest have a glare. They shake as real ones do:
+  strongly and in colours low down, hardly overhead, not at all from above the air; one in four of the
+  brightest is a wanderer and stands still. Low stars are dimmer and redder.
+
+**Read for it.** That low stars twinkle more, and in colours, is told alike by astronomers' pages
+(Sky & Telescope, Sky at Night). Three times as many stars to a step, twinkling by height, and more
+air in the way low down: "Around The World, part 32" (frozenfractal.com, 2026), a maker's account
+of his own game. How the great studios draw their stars was looked for and not found.
+
+**Measured** (four places by night, sea level): how colourful the sky is went from 0.21 to 0.41 before to
+0.37 to 0.55; by the bright moon the middle brightness fell from 105 to 73 of 255.
+
+**Not checked:** what it costs on the owner's card (one more layer of stars, a glow for each moon). The
+shade that clouds throw on the land is reckoned in `planet.wgsl` from the weather itself and was not
+touched: it may be a little more than the thinner clouds now drawn would throw.
 
 ## On the branch `boulders`: every place its own (31 December 2026)
 

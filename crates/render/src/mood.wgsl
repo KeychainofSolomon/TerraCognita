@@ -51,28 +51,62 @@ fn shade_hue(base: vec3f) -> vec3f {
     return mix(base, tint / weigh(tint) * weigh(base), g.look[14].w);
 }
 
-// Stars as a child would draw them, over a sky with clouds of its own:
-// large, many, and a few of them very bright.
+// How a star's light shakes on its way down, for each colour. Air of uneven
+// warmth bends it this way and that: the more air, the more. So low stars
+// flash, and in colours, for each colour takes a way of its own; high ones
+// hardly stir. No beat is heard in it: three swings that never fall together.
+// (Seen from above the air nothing shakes.)
+fn shaken(own: vec3f, lift: f32) -> vec3f {
+    let air = pow(clamp(1.0 - lift, 0.0, 1.0), 2.5) * exp(-max(g.misc.x, 0.0) / 9000.0);
+    let much = mix(0.10, 0.62, air) * select(1.0, 0.0, g.skip.y > 0.0 || g.misc.x > 6.0e4);
+    let t = g.ticks.x * (1.0 + 0.5 * own.z) + own.x * 170.0;
+    let apart = vec3f(-1.0, 0.0, 1.0) * (0.15 + 1.0 * air);
+    let swings = sin(t * 5.3 + apart) * 0.45 + sin(t * 8.9 + own.y * 40.0 + apart * 1.6) * 0.33
+        + sin(t * 2.17 + own.z * 60.0) * 0.22;
+    return max(vec3f(1.0) + swings * much, vec3f(0.05));
+}
+
+// Stars far away: points, and never discs. What tells how deep the sky is, is
+// how many faint ones stand behind each bright one: for every step in
+// brightness there are three times as many. Only the few brightest have a
+// glare about them, which is the eye's; and some of those are wanderers, near
+// enough to be more than a point, and do not shake.
 fn storybook(fixed: vec3f, pixel: f32) -> vec3f {
     let much = g.look[9].w;
     var c = vec3f(0.0);
+    // Back from the sky that stands still to the one that is seen.
+    let dir = vec3f(fixed.x * g.misc.z - fixed.z * g.misc.w, fixed.y, fixed.x * g.misc.w + fixed.z * g.misc.z);
+    let up = normalize(-g.center.xyz);
+    let lift = max(dot(dir, up), 0.0);
     if (much > 0.0) {
-        for (var layer = 0; layer < 2; layer++) {
-            let grid = fixed * select(34.0, 61.0, layer == 1) + f32(layer) * 17.0;
+        for (var layer = 0; layer < 3; layer++) {
+            let dense = array<f32, 3>(34.0, 61.0, 108.0)[layer];
+            let grid = fixed * dense + f32(layer) * 17.0;
             let cell = floor(grid);
             let r = random3(cell + 300.0);
             // Only cells that the sky passes through hold a star one can see.
             let at = cell + 0.25 + 0.5 * r.yzx;
             let star = normalize(at - f32(layer) * 17.0);
-            if (r.x < mix(0.80, 0.90, f32(layer)) || abs(length(at - f32(layer) * 17.0) - select(34.0, 61.0, layer == 1)) > 0.5) { continue; }
-            let big = pow(fract(r.y * 9.7), 5.0);
-            let size = max(mix(0.0010, 0.0034, big), pixel * 0.5);
+            if (r.x < array<f32, 3>(0.80, 0.84, 0.86)[layer] || abs(length(at - f32(layer) * 17.0) - dense) > 0.5) { continue; }
+            // The first layer has the bright ones, the last only faint ones.
+            let least = array<f32, 3>(0.19, 0.075, 0.028)[layer];
+            let bright = min(least * pow(max(fract(r.y * 9.7), 0.004), -0.84), array<f32, 3>(5.0, 1.2, 0.30)[layer]);
+            let size = max(0.00095, pixel * 0.46);
             let away = length(fixed - star) / size;
-            let twinkle = 0.75 + 0.25 * sin(g.ticks.x * (2.0 + 3.0 * r.z) + r.x * 90.0);
-            c += mix(vec3f(0.78, 0.80, 1.0), vec3f(1.0, 0.86, 0.70), step(0.72, r.z))
-                * mix(0.20, 1.8, big) * twinkle * exp(-away * away * 0.8);
+            if (away > 22.0) { continue; }
+            // By its warmth, from blue-white to orange; most are near white.
+            let warm = fract(r.z * 13.7);
+            var hue = mix(vec3f(0.74, 0.84, 1.0), vec3f(1.0, 0.97, 0.92), smoothstep(0.0, 0.55, warm));
+            hue = mix(hue, vec3f(1.0, 0.72, 0.46), smoothstep(0.72, 1.0, warm));
+            let wanders = bright > 1.6 && fract(r.z * 29.3) < 0.25;
+            let shakes = select(shaken(r, lift), vec3f(1.0), wanders);
+            let glare = smoothstep(1.0, 4.0, bright) * (0.055 * exp(-away * 0.75) + 0.010 * exp(-away * 0.22));
+            c += hue * shakes * bright * (exp(-away * away) + glare);
         }
-        c *= much;
+        // Low down there is ten times as much air in the way: they grow dim, and redder.
+        let thick = 1.0 / (lift + 0.07) - 1.0;
+        c *= exp(-max(thick, 0.0) * vec3f(0.045, 0.075, 0.13)) * much;
+        c += moonglow(dir);
     }
     let cloud = g.look[10].w;
     if (cloud > 0.0) {
@@ -83,6 +117,27 @@ fn storybook(fixed: vec3f, pixel: f32) -> vec3f {
         c += (g.look[13].rgb * veil * 1.1 + g.look[11].rgb * heart * veil * 0.10) * cloud;
     }
     return c;
+}
+
+// The glow that thin damp air hangs close about each moon: bright at its rim,
+// gone some ten widths off, so that the stars beside it stay. In the moon's own
+// colour, as strong as so much of its face is lit.
+fn moonglow(dir: vec3f) -> vec3f {
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < u32(g.moon_count.x); i++) {
+        let m = g.moons[i];
+        let far = length(m.at.xyz);
+        let wide = m.at.w / far * g.moon_count.y;
+        let off = length(dir - m.at.xyz / far);
+        if (off > 0.60 || dot(dir, m.at.xyz) <= 0.0) { continue; }
+        let past = max(off - wide, 0.0);
+        // (With air and seas it is green, and dry and hot it is of rust.)
+        let hue = mix(mix(vec3f(0.92, 0.90, 0.86), vec3f(1.0, 0.62, 0.40), clamp(m.more.x, 0.0, 1.0)), vec3f(0.62, 0.95, 0.80), smoothstep(0.02, 0.15, m.ax.w));
+        // Larger moons fill more air with light.
+        let much = clamp(wide / 0.018, 0.15, 1.4) * (0.15 + 0.85 * m.more.z);
+        sum += hue * much * (0.095 * exp(-past / 0.014) + 0.048 * exp(-past / 0.050) + 0.014 * exp(-past / 0.16));
+    }
+    return sum;
 }
 
 // Soft clouds of light, from 0 to 1.
