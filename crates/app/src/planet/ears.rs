@@ -740,7 +740,7 @@ fn grass(
     }
     let grows = tc_worldgen::erosion::Here::under(f64::from(here.rain), f64::from(here.warmth));
     let steep = (ground.slope.length() / planet.radius) as f32;
-    let lies = tc_worldgen::ground::closed_cover(here.rain, grows.trees as f32, steep);
+    let lies = tc_worldgen::ground::closed_cover(here.rain, here.warmth, grows.trees as f32, steep);
     // Fern and moss under trees do not rustle as a meadow does; and none grows on
     // blown sand or bare stone, nor where it is too cold for it.
     let much = f64::from(lies)
