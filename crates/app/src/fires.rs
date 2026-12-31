@@ -8,13 +8,12 @@
 //! there, tall ones beside low ones, bent the way the wind drives the fire.
 //! They are set up anew a few times a second, as the front goes on.
 //!
-//! Not built: the ground that turns black behind the front as one watches,
-//! embers, smoke, ash; a fire in the crowns of single
+//! Not built: smoke, ash; a fire in the crowns of single
 //! trees. Plants stand unburnt in it until it is out.
 
 use glam::DVec3;
 use tc_coords::WorldPos;
-use tc_render::{Fall, FallCorner, Gpu, PlanetRenderer, SmallLamp};
+use tc_render::{Burning, Fall, FallCorner, Gpu, PlanetRenderer, SmallLamp};
 use tc_worldgen::Planet;
 use tc_worldgen::burns::{Burn, RAYS};
 
@@ -34,6 +33,8 @@ pub struct Fires {
     /// front, at half the flames' height. (Steady: whoever takes them makes
     /// them tremble.)
     lamps: Vec<SmallLamp>,
+    /// The fires that burn near the eye, for the ground behind their fronts.
+    burning: Vec<Burning>,
     last: Option<f64>,
 }
 
@@ -53,6 +54,11 @@ fn flames(burn: &Burn, turn: f64) -> f64 {
 }
 
 impl Fires {
+    /// The fires that burn near the eye.
+    pub fn burning(&self) -> &[Burning] {
+        &self.burning
+    }
+
     /// What the flames near the eye light, as lamps.
     pub fn lamps(&self) -> &[SmallLamp] {
         &self.lamps
@@ -64,6 +70,7 @@ impl Fires {
         }
         self.last = None;
         self.lamps.clear();
+        self.burning.clear();
     }
 
     /// Hangs the flames of the fires that burn near the eye. `now`: seconds.
@@ -83,10 +90,20 @@ impl Fires {
             renderer.remove_fire(name);
         }
         self.lamps.clear();
+        self.burning.clear();
         let eye = camera.normalize();
         let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
             .filter(|b| b.share > 0.0 && b.share < 1.0);
         for burn in burning {
+            self.burning.push(Burning {
+                at: WorldPos(
+                    burn.at * (planet.radius + planet.height(burn.at, 2.0).value.max(0.0)),
+                ),
+                before: burn.before().as_vec3(),
+                share: burn.share as f32,
+                hot: burn.hot as f32,
+                reach: burn.reach,
+            });
             let (sheets, lamps) = sheets(planet, &burn, camera);
             self.lamps.extend(lamps);
             if sheets.sheet.is_empty() {

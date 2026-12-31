@@ -1903,6 +1903,7 @@ impl PlanetWorld {
             exposure: self.exposure,
             shading: self.shading,
             lights,
+            burning: self.fires.burning().to_vec(),
             torch,
             dark: self.darkness(camera) as f32,
             deep: self.wonder(camera) as f32,
