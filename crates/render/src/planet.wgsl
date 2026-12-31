@@ -800,8 +800,9 @@ fn earth(warmth: f32, rain: f32) -> vec3f {
 
 // How closed the cover of plants over the earth is: more with rain, less
 // under trees and on slopes. ground.rs has the same rule.
-fn closed_cover(rain: f32, shade: f32, steep: f32) -> f32 {
-    let litter = 0.8 * shade * (1.0 - 0.8 * smoothstep(0.50, 0.78, rain));
+fn closed_cover(rain: f32, warmth: f32, shade: f32, steep: f32) -> f32 {
+    let green = max(smoothstep(0.50, 0.78, rain), 1.0 - smoothstep(0.0, 7.0, warmth));
+    let litter = 0.8 * shade * (1.0 - 0.8 * green);
     return smoothstep(0.10, 0.42, rain) * (1.0 - litter) * (1.0 - smoothstep(0.3, 0.9, steep));
 }
 
@@ -1137,7 +1138,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, dab: Dab, footp
     let dry = 1.0 - smoothstep(0.07, 0.25, rain);
     let soil = earth(warmth, rain);
     let turf = sward(warmth, rain);
-    let closed = closed_cover(rain, min(wooded, 1.0), steep);
+    let closed = closed_cover(rain, warmth, min(wooded, 1.0), steep);
     let covered = mix(step(thatch(still), closed), closed, smoothstep(1.0, 5.0, footprint));
     var c = mix(soil, turf, covered);
     // The ground that everything here lies on: all colours lean to it.
