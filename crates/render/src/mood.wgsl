@@ -66,11 +66,27 @@ fn shaken(own: vec3f, lift: f32) -> vec3f {
     return max(vec3f(1.0) + swings * much, vec3f(0.05));
 }
 
+// Three numbers from 0 to 1 for a cell, by whole numbers only: so `heavens/stars.rs`,
+// which makes the same sums, knows of every star here where it stands and what
+// it is called. **They must stay alike**, and so must what follows from them for
+// the first grid below: `lot` and `star_in` there.
+fn star_lot(cell: vec3i, salt: u32) -> vec3f {
+    var v = bitcast<vec3u>(cell) + vec3u(salt * 747796405u, salt * 2891336453u, salt);
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> vec3u(16u);
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return vec3f(v >> vec3u(8u)) / 16777216.0;
+}
+
 // Stars far away: points, and never discs. What tells how deep the sky is, is
 // how many faint ones stand behind each bright one: for every step in
 // brightness there are three times as many. Only the few brightest have a
-// glare about them, which is the eye's; and some of those are wanderers, near
-// enough to be more than a point, and do not shake.
+// glare about them, which is the eye's. Each world has its own (`turns.w`).
 fn storybook(fixed: vec3f, pixel: f32) -> vec3f {
     let much = g.look[9].w;
     var c = vec3f(0.0);
@@ -80,31 +96,39 @@ fn storybook(fixed: vec3f, pixel: f32) -> vec3f {
     let lift = max(dot(dir, up), 0.0);
     if (much > 0.0) {
         for (var layer = 0; layer < 3; layer++) {
-            let dense = array<f32, 3>(34.0, 61.0, 108.0)[layer];
-            let grid = fixed * dense + f32(layer) * 17.0;
+            let salt = u32(g.turns.w) * 8u + u32(layer) * 2u;
+            let dense = array<f32, 3>(33.5, 60.5, 107.5)[layer];
+            let grid = fixed * dense;
             let cell = floor(grid);
-            let r = random3(cell + 300.0);
-            // Only cells that the sky passes through hold a star one can see.
-            let at = cell + 0.25 + 0.5 * r.yzx;
-            let star = normalize(at - f32(layer) * 17.0);
-            if (r.x < array<f32, 3>(0.80, 0.84, 0.86)[layer] || abs(length(at - f32(layer) * 17.0) - dense) > 0.5) { continue; }
+            let own = star_lot(vec3i(cell), salt);
+            if (own.x < array<f32, 3>(0.78, 0.82, 0.84)[layer]) { continue; }
+            let star = normalize(cell + 0.25 + 0.5 * star_lot(vec3i(cell), salt + 1u));
+            // Where it is seen it must lie well within this very cell, or part
+            // of it would not be drawn.
+            let part = star * dense - cell;
+            if (any(part < vec3f(0.08)) || any(part > vec3f(0.92))) { continue; }
             // The first layer has the bright ones, the last only faint ones.
             let least = array<f32, 3>(0.19, 0.075, 0.028)[layer];
-            let bright = min(least * pow(max(fract(r.y * 9.7), 0.004), -0.84), array<f32, 3>(5.0, 1.2, 0.30)[layer]);
-            let size = max(0.00095, pixel * 0.46);
+            let bright = min(least * pow(max(own.y, 0.004), -0.84), array<f32, 3>(5.0, 1.2, 0.30)[layer]);
+            // (The brightest a little wider: they are what one steers by.)
+            let size = max(0.00095, pixel * 0.46) * (1.0 + 0.30 * smoothstep(2.0, 5.0, bright));
             let away = length(fixed - star) / size;
             if (away > 22.0) { continue; }
             // By its warmth, from blue-white to orange; most are near white.
-            let warm = fract(r.z * 13.7);
-            var hue = mix(vec3f(0.74, 0.84, 1.0), vec3f(1.0, 0.97, 0.92), smoothstep(0.0, 0.55, warm));
-            hue = mix(hue, vec3f(1.0, 0.72, 0.46), smoothstep(0.72, 1.0, warm));
-            let wanders = bright > 1.6 && fract(r.z * 29.3) < 0.25;
-            let shakes = select(shaken(r, lift), vec3f(1.0), wanders);
-            let glare = smoothstep(1.0, 4.0, bright) * (0.055 * exp(-away * 0.75) + 0.010 * exp(-away * 0.22));
-            c += hue * shakes * bright * (exp(-away * away) + glare);
+            var hue = mix(vec3f(0.74, 0.84, 1.0), vec3f(1.0, 0.97, 0.92), smoothstep(0.0, 0.55, own.z));
+            hue = mix(hue, vec3f(1.0, 0.72, 0.46), smoothstep(0.72, 1.0, own.z));
+            // Its glare ends softly at the sides of its cell.
+            let side = min(grid - cell, vec3f(1.0) - (grid - cell));
+            let glare = smoothstep(1.0, 4.0, bright) * smoothstep(0.0, 0.12, min(side.x, min(side.y, side.z)))
+                * (0.055 * exp(-away * 0.75) + 0.010 * exp(-away * 0.22));
+            // In a coarse picture a point is a wide dot. The faint ones pay for that in
+            // light, or the many would drown the few that one steers by.
+            let coarse = mix(min(pow(0.00135 / max(size, 1.0e-5), 1.5), 1.0), 1.0, smoothstep(1.5, 4.0, bright));
+            c += hue * shaken(own, lift) * bright * coarse * (exp(-away * away) + glare);
         }
         // Low down there is ten times as much air in the way: they grow dim, and redder.
-        let thick = 1.0 / (lift + 0.07) - 1.0;
+        // (From above the air there is none.)
+        let thick = (1.0 / (lift + 0.07) - 1.0) * exp(-max(g.misc.x, 0.0) / 9000.0);
         c *= exp(-max(thick, 0.0) * vec3f(0.045, 0.075, 0.13)) * much;
         c += moonglow(dir);
     }

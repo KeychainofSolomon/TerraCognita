@@ -593,7 +593,9 @@ impl PlanetWorld {
         wind: f64,
         renderer: Option<Drawing>,
     ) -> Self {
-        let heavens = Heavens::new(sky, SUN_AT_START);
+        // (The stars are this world's, whatever seed the settings came with.)
+        let seed = planet.seed;
+        let heavens = Heavens::new(heavens::Settings { seed, ..sky }, SUN_AT_START);
         planet.floods = heavens.at(0.0).often_floods();
         let mut world = Self::build(
             gpu, format, planet, settings, heavens, sky_size, wind, renderer,
@@ -936,6 +938,12 @@ impl PlanetWorld {
             None => self.heavens.at(clock),
         };
         self.sun = self.sky.sun;
+    }
+
+    /// Whether stars stand over a place that the star chart tells of: on the planet and
+    /// under its open sky. (A moon's sky is turned another way.)
+    pub fn charted(&self) -> bool {
+        !self.no_sky()
     }
 
     /// Hour of the day at a place, by the sun: 12 is noon.
@@ -1916,6 +1924,7 @@ impl PlanetWorld {
                 gone_around: around.rem_euclid(turn * 100.0) as f32,
             },
             turn: self.sky.turn,
+            stars: self.heavens.stars.salt,
             look: self.look,
             retro: self.retro,
             lines: self.lines,

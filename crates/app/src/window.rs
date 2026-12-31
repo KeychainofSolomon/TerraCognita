@@ -430,6 +430,7 @@ struct State {
     laws: crate::laws_monitor::LawsMonitor,
     congruence: crate::congruence_monitor::CongruenceMonitor,
     caves: crate::cave_monitor::CaveMonitor,
+    chart: crate::star_chart::StarChart,
     keys: HashSet<KeyCode>,
     input: Input,
     looking: bool,
@@ -563,6 +564,7 @@ impl State {
             laws: Default::default(),
             congruence: Default::default(),
             caves: Default::default(),
+            chart: Default::default(),
             controls: Controls {
                 precision: Precision::CameraRelative,
                 vsync,
@@ -574,6 +576,7 @@ impl State {
                 laws_monitor: false,
                 congruence_monitor: false,
                 cave_monitor: false,
+                star_chart: false,
                 ring_watch: false,
                 walking: false,
                 volume: config.sound.volume.clamp(0.0, 1.0),
@@ -777,6 +780,7 @@ impl State {
             KeyCode::KeyH => self.controls.skip += 3600.0,
             KeyCode::KeyM => self.controls.fall = true,
             KeyCode::KeyB => self.controls.gate = true,
+            KeyCode::KeyJ => self.chart.open = !self.chart.open,
             KeyCode::Digit8 => self.controls.viewpoint = Some(7),
             KeyCode::Digit9 => self.controls.viewpoint = Some(8),
             KeyCode::Digit0 => self.controls.viewpoint = Some(9),
@@ -1082,6 +1086,7 @@ impl State {
         } else {
             config.camera.field_of_view
         };
+        self.chart.fov = fov;
         let mut camera = self.camera.view(up, fov);
         if self.world == WorldKind::Planet {
             camera.pos = self.planet.eye(camera.pos);
@@ -1586,6 +1591,19 @@ impl State {
         let fungus_lab = &mut self.fungus_lab;
         let caves = &mut self.caves;
         caves.open |= std::mem::take(&mut controls.cave_monitor);
+        let chart = &mut self.chart;
+        chart.open |= std::mem::take(&mut controls.star_chart);
+        let over = {
+            let up = self.camera.pos.0.normalize();
+            crate::star_chart::Over {
+                heavens: &self.planet.heavens,
+                clock: self.planet.clock(),
+                up,
+                sun: self.planet.sun.dot(up),
+                charted: self.planet.charted() && self.world == WorldKind::Planet,
+                view: self.camera.view(up, chart.fov.max(1.0)),
+            }
+        };
         let laws = &mut self.laws;
         laws.open |= std::mem::take(&mut controls.laws_monitor);
         let congruence = &mut self.congruence;
@@ -1612,6 +1630,7 @@ impl State {
                 caves.show(ctx, ground, walker);
                 shelf.show(ctx);
             }
+            chart.show(ctx, &over);
             if let Some(text) = report {
                 let mut open = true;
                 egui::Window::new("Benchmark result")

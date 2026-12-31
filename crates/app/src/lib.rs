@@ -35,6 +35,7 @@ pub mod scene;
 pub mod sea_lab;
 pub mod speaker;
 pub mod speed_test;
+pub mod star_chart;
 pub mod stats;
 pub mod tectonics_monitor;
 pub mod walker;

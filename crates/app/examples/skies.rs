@@ -7,6 +7,9 @@
 //! With `alive`, one night sky instead, two seconds of it as OUT-00.png and so on, to
 //! see how the stars shake.
 //!
+//! With `trails`, six hours of a clear night on one plate, towards the pole of the sky:
+//! the paths of the stars.
+//!
 //! Rows: morning, noon, afternoon, dusk, night. Columns: four places of the
 //! world. `clouds` or `mist` leaves those out. It also writes, for each picture, how
 //! bright and how colourful it came out, and how far its brightest points
@@ -57,6 +60,35 @@ fn main() -> Result<(), String> {
     ];
     let size = (640u32, 360u32);
     let places = [3usize, 4, 5, 4];
+    if without("trails") {
+        // Six hours of a night on one plate, towards the pole that is up: how the stars go.
+        let up = world.viewpoints[4].camera.pos.0.normalize();
+        world.clouds = 0.0;
+        world.shading.mist = 0.0;
+        let clock = world.clock_when(up, -0.12, false);
+        let frame = tc_coords::LocalFrame::on_sphere(up, world.planet.radius);
+        let eye = tc_coords::WorldPos(up * (world.planet.radius + 2.0));
+        let yaw = if up.y > 0.0 { 0.0 } else { 180.0 };
+        let high = up.y.abs().asin().to_degrees();
+        println!("{high:.1} degrees from the equator");
+        let camera = terracognita::camera::Camera::new(&frame, eye, yaw, high.max(20.0), 5.0);
+        let view = camera.view(up, 70.0);
+        let size = (960u32, 540u32);
+        let mut plate = vec![0u8; (size.0 * size.1 * 4) as usize];
+        const MANY: u32 = 90;
+        for n in 0..MANY {
+            world.set_clock(clock + f64::from(n) * 6.0 * 3600.0 / f64::from(MANY));
+            let pixels = headless::draw_sky(&gpu, &mut world, &view, size)?;
+            for (a, b) in plate.iter_mut().zip(&pixels) {
+                *a = (*a).max(*b);
+            }
+            if n == 0 {
+                let to = out.replace(".png", "-first.png");
+                headless::save_png(std::path::Path::new(&to), size, &pixels)?;
+            }
+        }
+        return headless::save_png(std::path::Path::new(&out), size, &plate);
+    }
     if without("alive") {
         // The third place, towards its moons.
         let up = world.viewpoints[5].camera.pos.0.normalize();

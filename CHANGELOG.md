@@ -2,6 +2,32 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `sky-and-caves`: stars to steer by (31 December 2026)
+
+**Asked by the owner:** "look into our astronomy system. i want you to simulate the paths of stars so
+people can navigate by them in our night sky"; "make the main world have a bright pole star, other
+worlds are up to chance". All of it, and how to steer by it: `docs/stars.md`. **Every world has
+other stars now**; the ground is untouched.
+
+- **What there was:** stars turned rightly with the planet, by day and by year. But they were noise that only
+  the graphics card knew, the same over every world, and none stood by a pole.
+- **New: `heavens/stars.rs`.** The same stars, reckoned by the program too: place, brightness, colour, 57 with
+  names, some 20 figures; two that point to each pole; the way of a star over a place, where and when
+  it rises and sets; where one is by the heights of three. A seed of its own (`Stars = 41`).
+- **The main world (seed 1)** has the Nail, a bright star by its north pole. Others by chance.
+- **New: `star_chart.rs`, key J.** All that for where one stands now; and figures and names drawn into the sky, if
+  asked for. `TC_STARS=1` opens it at the start.
+- `mood.wgsl`: stars from whole numbers; the brightest a little wider; none stands still for a wanderer any
+  more. **Mended:** from orbit stars were dim and orange towards the horizon, though no air lies there.
+- `examples/skies.rs trails`: six hours of a night on one plate.
+- Touched in shared files: `planet.rs` of both (one number, handed on), `panel.rs`, `window.rs`, `how-to-run.txt`.
+
+**Measured.** Drawn against told (`tests/stars.rs`, software renderer): 74 of 74 bright stars shine within 1.3 points
+of where they are told, over three places and two seasons; of 148 places beside them 7 do. The course told and the
+course gone agree within 0.05 degrees in height; the pole star is within 1.3 degrees of one's latitude all night.
+Heights measured a tenth of a degree wrong put one 12 to 20 km off. Of 59 other worlds 3 have a star by the north
+pole. Seen in the running game: names stand on their stars.
+
 ## On the branch `sky-and-caves`: from the lair into the cave (31 December 2026)
 
 Started from `boulders` at 70b82a1. World version and version number are left as they

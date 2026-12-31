@@ -13,6 +13,7 @@
 //! Directions use the planet's own frame: the y axis is its axis of spin.
 
 pub mod air;
+pub mod stars;
 pub mod sun;
 
 use crate::seed::mix;
@@ -257,6 +258,8 @@ pub struct Heavens {
     pub settings: Settings,
     /// Greatest first.
     pub moons: Vec<Moon>,
+    /// Shared by every copy.
+    pub stars: std::sync::Arc<stars::Stars>,
     planet_mass: f64,
     turn_at_start: f64,
     season_at_start: f64,
@@ -408,6 +411,7 @@ impl Heavens {
         let s = sun_at_start.normalize();
         let season_at_start = (s.y / settings.tilt.sin()).clamp(-1.0, 1.0).asin();
         let mut heavens = Self {
+            stars: std::sync::Arc::new(stars::Stars::new(settings.seed)),
             settings,
             moons,
             planet_mass,
@@ -463,6 +467,11 @@ impl Heavens {
     /// Angular radius of the sun's disc, in radians.
     pub fn sun_size(&self) -> f64 {
         (self.settings.sun_radius / self.settings.sun_distance).atan()
+    }
+
+    /// How far the planet has turned against the stars, in radians.
+    pub fn turned(&self, clock: f64) -> f64 {
+        self.turn_at_start + TAU * clock / self.settings.day
     }
 
     /// Where the sun stands from the planet's centre, as `at` tells it, for
