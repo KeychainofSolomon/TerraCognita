@@ -414,6 +414,10 @@ pub struct Kind {
     pub climbs: bool,
     /// How full its crown is, against a usual one.
     pub dense: f32,
+    /// It grows as a sward and not as a tuft: its blades stand each on its
+    /// own foot all over the ground that it has, and run into its
+    /// neighbours' without a seam. (Meadow grass does; bunch grass does not.)
+    pub sod: bool,
     /// A fungus: its form. Its cap has the colour `foliage`, taken as it
     /// is, and its stalk the colour `bark`.
     pub form: Form,
@@ -463,6 +467,7 @@ const TREE: Kind = Kind {
     feet: Feet::Dry,
     climbs: false,
     dense: 1.0,
+    sod: false,
     form: Form::Plain,
     strain: ("", ""),
     hues: [0; 3],
@@ -551,6 +556,7 @@ const BOULDER: Kind = Kind {
 };
 const GRASS: Kind = Kind {
     crown: (0.7, 0.0, 1.0),
+    sod: true,
     ..HERB
 };
 const FERN: Kind = Kind {
@@ -876,6 +882,7 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         name: "feather grass",
+        sod: false,
         warmth: [-2.0, 5.0, 24.0, 30.0],
         rain: [0.10, 0.16, 0.34, 0.44],
         shade: SUN,
@@ -910,6 +917,7 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         name: "elephant grass",
+        sod: false,
         storey: Storey::Brush,
         warmth: [18.0, 23.0, 998.0, 999.0],
         rain: [0.42, 0.56, 998.0, 999.0],
@@ -924,6 +932,7 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         name: "pampas grass",
+        sod: false,
         storey: Storey::Brush,
         warmth: [9.0, 14.0, 24.0, 29.0],
         rain: [0.28, 0.38, 0.70, 0.85],
@@ -938,6 +947,7 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         name: "bamboo",
+        sod: false,
         storey: Storey::Brush,
         build: Build::Cane,
         warmth: [12.0, 17.0, 998.0, 999.0],
@@ -957,6 +967,7 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         name: "tussock grass",
+        sod: false,
         warmth: [-16.0, -8.0, 22.0, 30.0],
         rain: [0.07, 0.13, 0.32, 0.44],
         shade: SUN,
@@ -3860,6 +3871,56 @@ fn tuft(kind: &Kind, dice: &mut Dice) -> Shape {
     let mut shape = Shape::tinted(kind.foliage);
     let (wide, head, leafy) = kind.crown;
     let first = dice.between(0.0, std::f32::consts::PI);
+    if kind.sod {
+        // A sward (the owner: "the grass doesn't feel propper grassy like the
+        // images i sent you. you make it clump together"): no middle that
+        // all blades come from. Rows of them stand each on its own foot, all
+        // over a square of ground that reaches into its neighbours'; each
+        // row turned its own way, some taller, some leaning.
+        let side = (wide * 2.0).max(1.25 / kind.tallest);
+        let rows = if kind.bloom.1 > 0.0 { 5 } else { 6 };
+        for k in 0..rows {
+            let turn = first + 2.4 * k as f32 + dice.between(-0.5, 0.5);
+            let across = Vec3::new(turn.cos(), 0.0, turn.sin());
+            // Spread evenly over the square, not strewn: no gap, no heap.
+            let (i, j) = ((k % 3) as f32 - 1.0, (k / 3) as f32 - 0.5);
+            let foot = Vec3::new(
+                (i * 0.31 + dice.between(-0.1, 0.1)) * side,
+                0.0,
+                (j * 0.44 + dice.between(-0.12, 0.12)) * side,
+            );
+            let lean = across.cross(Vec3::Y) * dice.between(-0.22, 0.22);
+            shape.card(
+                foot,
+                Vec3::Y * leafy * dice.between(0.7, 1.0) + lean,
+                across * side * dice.between(0.7, 0.95),
+                kind.leaf,
+                3.0,
+                dice,
+            );
+        }
+        if dice.roll() < kind.bloom.1 {
+            shape.tint = kind.bloom.0;
+            for _ in 0..2 {
+                let turn = dice.between(0.0, std::f32::consts::PI);
+                let across = Vec3::new(turn.cos(), 0.0, turn.sin());
+                let foot = Vec3::new(
+                    dice.between(-0.35, 0.35),
+                    leafy * 0.35,
+                    dice.between(-0.35, 0.35),
+                ) * Vec3::new(side, 1.0, side);
+                shape.card(
+                    foot,
+                    Vec3::Y * (1.0 - leafy * 0.35),
+                    across * head * 2.0,
+                    kind.flower,
+                    5.0,
+                    dice,
+                );
+            }
+        }
+        return shape;
+    }
     // Grass closes over the ground: four cards; leafy herbs make do with three.
     let cards = if kind.leaf == Picture::Blades { 4 } else { 3 };
     for k in 0..cards {
@@ -5328,7 +5389,7 @@ const FAR: Lattice = Lattice {
     salt: 0xfa57,
 };
 /// How far the far layer is drawn, as a share of the distance that trees are.
-pub const FAR_REACH: f32 = 1.0;
+pub const FAR_REACH: f32 = 0.6;
 /// Metres that the trees of the canopy keep clear of a giant's middle.
 const ROOM_FOR_A_GIANT: f32 = 6.5;
 
@@ -5899,7 +5960,8 @@ impl Site<'_> {
         if on == Stand::Floor {
             // Grass is the cover that the ground is painted with: it stands
             // where that cover lies, and hardly where the earth shows.
-            let closed = ground::closed_cover(self.climate.rain, shade, self.steep);
+            let closed =
+                ground::closed_cover(self.climate.rain, self.climate.warmth, shade, self.steep);
             covered = ground::thatch(self.place) < closed;
             if !covered {
                 for (k, fit) in &mut fits {
@@ -6035,6 +6097,8 @@ pub struct Clump {
     pub step: u32,
     /// Whether it is of conifers.
     pub spires: bool,
+    /// Whether it is of bushes and tall grass, not of trees.
+    pub low: bool,
     /// Metres from the patch centre, on the ground; how high; how far out.
     pub offset: [f32; 3],
     pub height: f32,
@@ -6119,6 +6183,7 @@ pub fn far_wood(
                     out.push(Clump {
                         step,
                         spires,
+                        low: false,
                         offset: tree.offset,
                         height: tree.height * taller,
                         reach: crown * tree.height * (1u32 << step) as f32,
@@ -6127,6 +6192,43 @@ pub fn far_wood(
                         warmth: tree.warmth,
                         rain: tree.rain,
                         tint: tree.tint,
+                        leaves: kind.foliage,
+                    });
+                }
+            }
+        }
+        // Bushes and tall grass, for the two nearest steps: from where trees
+        // stand as bodies no more, the land between them is not paint alone
+        // (the owner: "pick the same optimised answer to them as we did for
+        // trees"). Farther off nobody tells a bush from the ground.
+        let near = steps.into_iter().flatten().filter(|k| *k <= 2);
+        if near.clone().next().is_some() {
+            for (place, own, lot) in kept_few(&BRUSH, seed, id, i64::from(cells), most) {
+                let site = site(place);
+                if site.wet {
+                    continue;
+                }
+                let Some(bush) = site.low(&own, Storey::Brush, false) else {
+                    continue;
+                };
+                let kind = bush.kind();
+                let leafy = matches!(kind.build, Build::Bush | Build::Tuft | Build::Mound);
+                if !leafy || kind.bare || kind.dead != Dead::No || bush.height < 0.8 {
+                    continue;
+                }
+                for step in near.clone().filter(|k| lot < share(*k)) {
+                    out.push(Clump {
+                        step,
+                        spires: false,
+                        low: true,
+                        offset: bush.offset,
+                        height: bush.height * taller,
+                        reach: kind.crown.0.max(0.5) * bush.height * (1u32 << step) as f32,
+                        turn: bush.turn,
+                        row: bush.row,
+                        warmth: bush.warmth,
+                        rain: bush.rain,
+                        tint: bush.tint,
                         leaves: kind.foliage,
                     });
                 }
@@ -6479,13 +6581,12 @@ fn strewn<'r>(
             }
         }
     }
-    // And the far layer of grass, on ground one step coarser too; and on the
-    // widest that carries plants, every other tuft of it: so that a meadow
-    // is not paint alone from as far as its bushes are seen (the owner: "pick
-    // the same optimised answer to them as we did for trees").
-    {
+    // And the far layer of grass, on ground one step coarser too. (Tried on
+    // the widest patches as well, every other tuft: a view from above over
+    // a wood then asked for more memory than the machine had. Not done.)
+    if cells <= FULL_WITHIN {
         for (place, own) in kept(&FAR, seed, id, wide, 0) {
-            if !inside(place) || (cells > FULL_WITHIN && own.lots[3] >= 0.5) {
+            if !inside(place) {
                 continue;
             }
             if let Some(plant) = site(place).low(&own, Storey::Herb, true) {
@@ -6539,7 +6640,8 @@ mod tests {
             tiers[tier]
                 .iter()
                 .flat_map(|p| p.wood.iter().map(move |c| (flat(at(p, c.offset)), *c)))
-                .filter(|(_, c)| c.step == step)
+                // (Of trees: bushes stand in it too, and have no trees by them.)
+                .filter(|(_, c)| c.step == step && !c.low)
                 .collect()
         };
         let trees: Vec<(DVec3, f32)> = (tiers[3].iter())

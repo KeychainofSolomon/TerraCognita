@@ -737,12 +737,15 @@ fn ground_blotches(place: Vec3, per_metre: f32) -> f32 {
 }
 
 /// How closed the cover of plants over the earth is, from 0 to 1: more with
-/// rain, less under trees (unless it is wet there) and on slopes. `closed_cover` in `planet.wgsl` is
+/// rain, less under trees (unless it is wet or cold there) and on slopes. `closed_cover` in `planet.wgsl` is
 /// the same rule; the two must stay alike.
-pub fn closed_cover(rain: f32, shade: f32, steep: f32) -> f32 {
+pub fn closed_cover(rain: f32, warmth: f32, shade: f32, steep: f32) -> f32 {
     // Under trees the floor is bare where it is dry: needles and leaves lie
     // there. Where it is wet it is green all the same, with fern and moss.
-    let litter = 0.8 * shade * (1.0 - 0.8 * smoothstep(0.50, 0.78, rain));
+    // In the cold woods of the north it is green as well: moss lies there
+    // as a carpet, and low heath in it.
+    let green = smoothstep(0.50, 0.78, rain).max(1.0 - smoothstep(0.0, 7.0, warmth));
+    let litter = 0.8 * shade * (1.0 - 0.8 * green);
     smoothstep(0.10, 0.42, rain) * (1.0 - litter) * (1.0 - smoothstep(0.3, 0.9, steep))
 }
 
