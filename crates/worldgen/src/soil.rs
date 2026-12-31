@@ -119,6 +119,64 @@ impl Stand {
             from: 0.22 + 0.30 * age - 0.05 * gap,
             to: (0.42 + 0.70 * age).min(1.0) * (1.0 - 0.45 * gap),
         }
+        .after(Storm::at(at, seed))
+    }
+
+    /// The same stand where a storm went through. Not long after, most of it
+    /// is down. Half a lifetime on, a thicket has come up in the light: close,
+    /// low and all of one age. Later still it is a wood like any other, and
+    /// only what lies on the ground tells (`deadwood.rs`).
+    pub fn after(self, storm: Storm) -> Self {
+        let lately = storm.through * ease(0.45, 0.15, storm.since);
+        let thicket = storm.through * ease(0.20, 0.42, storm.since) * ease(0.85, 0.62, storm.since);
+        let share = self.share * (1.0 - 0.8 * lately);
+        let from = self.from * (1.0 - 0.45 * thicket);
+        Self {
+            share: share + (1.0 - share) * 0.4 * thicket,
+            from,
+            to: (self.to * (1.0 - 0.55 * thicket)).max(from + 0.08),
+        }
+    }
+}
+
+/// Storms go through a wood in swathes some hundreds of metres wide. What one
+/// did to a place is asked here by all that shows it: the trees that stand
+/// (above) and the wood that lies (`deadwood.rs`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Storm {
+    /// From 0 to 1: how much a storm went through here.
+    pub through: f64,
+    /// From 0, yesterday, to 1, a lifetime of trees ago.
+    pub since: f64,
+    /// Which way it blew, in radians from east.
+    pub blew: f64,
+}
+
+impl Storm {
+    /// Metres across a swathe, about; across the country over which storms
+    /// are as long ago; and over which they blew one way.
+    const SWATHE: f64 = 420.0;
+    const SINCE: f64 = 1300.0;
+    const BLEW: f64 = 2600.0;
+
+    /// `at`: metres in the world, from the planet's centre. `seed`: that of
+    /// what grows.
+    pub fn at(at: DVec3, seed: u64) -> Self {
+        let noise = |wide: f64, k: u64| crate::noise::value(at / wide, seed ^ k);
+        let through = noise(Self::SWATHE, 0x5701);
+        // (Most of a wood has had none: not asked further there.)
+        if through <= 0.22 {
+            return Self {
+                through: 0.0,
+                since: 1.0,
+                blew: 0.0,
+            };
+        }
+        Self {
+            through: ease(0.22, 0.60, through),
+            since: (0.5 + 0.6 * noise(Self::SINCE, 0x5702)).clamp(0.0, 1.0),
+            blew: std::f64::consts::TAU * noise(Self::BLEW, 0x5703),
+        }
     }
 }
 
@@ -196,5 +254,45 @@ mod tests {
         );
         println!("gaps {gaps:.2}, thickets {thickets:.2}, old {old:.2}");
         assert!((0.02..0.25).contains(&gaps) && thickets > 0.12 && old > 0.12);
+    }
+
+    /// A storm fells a wood, a thicket comes up in the light, and at last it
+    /// is a wood again; and storms have been through some of a wood, not all.
+    #[test]
+    fn a_wood_shows_the_storm_that_went_through_it() {
+        let stand = Stand {
+            share: 0.8,
+            from: 0.4,
+            to: 0.9,
+        };
+        let storm = |since: f64| Storm {
+            through: 1.0,
+            since,
+            blew: 0.0,
+        };
+        let (lately, mid, long_ago) = (
+            stand.after(storm(0.05)),
+            stand.after(storm(0.5)),
+            stand.after(storm(1.0)),
+        );
+        assert!(lately.share < 0.25 * stand.share && lately.to == stand.to);
+        assert!(mid.share > stand.share && mid.to < 0.6 * stand.to && mid.to > mid.from);
+        assert_eq!(long_ago, stand);
+        let none = Storm {
+            through: 0.0,
+            since: 0.3,
+            blew: 0.0,
+        };
+        assert_eq!(stand.after(none), stand);
+        let (mut through, mut asked) = (0, 0);
+        for k in 0..4000 {
+            let at = DVec3::new(6.0e6 + 97.0 * f64::from(k), 3.0e5, 61.0 * f64::from(k));
+            let storm = Storm::at(at, 7);
+            asked += 1;
+            through += usize::from(storm.through > 0.5);
+            assert!((0.0..=1.0).contains(&storm.through) && (0.0..=1.0).contains(&storm.since));
+        }
+        println!("{through} of {asked} places lie in a swathe");
+        assert!(through * 20 > asked && through * 3 < asked);
     }
 }

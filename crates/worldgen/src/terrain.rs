@@ -73,6 +73,10 @@ pub struct Planet {
     /// The fairy rings, by square.
     #[allow(clippy::type_complexity)]
     pub(crate) rings: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::fairy::Ring>>>,
+    /// The pond of each square that has been asked for (`ponds.rs`).
+    pub(crate) ponds: Arc<crate::rivers::Handy<(u8, u32, u32), Option<crate::ponds::Pond>>>,
+    /// The dead wood of each square that has been asked for (`deadwood.rs`).
+    pub(crate) falls: Arc<crate::rivers::Handy<(u8, u32, u32), Vec<crate::deadwood::Piece>>>,
     /// The pieces of cliff that time has worked on, as far as they were
     /// asked for; shared by every copy of this world.
     walls: Arc<crate::walls::Walls>,
@@ -207,6 +211,8 @@ impl Planet {
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
             outcrops: Arc::new(crate::rivers::Handy::of(80_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
+            falls: Arc::new(crate::rivers::Handy::of(6_000)),
+            ponds: Arc::new(crate::rivers::Handy::of(6_000)),
             walls: Arc::default(),
             land: Land::Plates(Arc::new(Atlas::of(
                 &plates,
@@ -275,6 +281,8 @@ impl Planet {
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
             outcrops: Arc::new(crate::rivers::Handy::of(20_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
+            falls: Arc::new(crate::rivers::Handy::of(6_000)),
+            ponds: Arc::new(crate::rivers::Handy::of(6_000)),
             walls: Arc::default(),
         }
     }
@@ -565,6 +573,8 @@ impl Planet {
             loose: Arc::new(crate::rivers::Handy::of(20_000)),
             outcrops: Arc::new(crate::rivers::Handy::of(20_000)),
             rings: Arc::new(crate::rivers::Handy::of(4_000)),
+            falls: Arc::new(crate::rivers::Handy::of(6_000)),
+            ponds: Arc::new(crate::rivers::Handy::of(6_000)),
             ..self.clone()
         }
     }
@@ -653,6 +663,22 @@ impl Planet {
     /// The same, and how much of the ground there is blown sand: from 1
     /// where all is sand to -1 where the wind has left only stones.
     fn made_water_and_sand(
+        &self,
+        direction: DVec3,
+        spacing: f64,
+    ) -> (Field, Option<crate::rivers::Water>, f64) {
+        let all = self.before_ponds(direction, spacing);
+        // A pond, where no river's water is near.
+        if spacing > 200.0 || all.1.is_some_and(|w| w.deep > -9.0) {
+            return all;
+        }
+        let (ground, water) = self.ponded(direction, all.0, all.1);
+        crate::erosion::also(crate::erosion::Agent::Rivers, ground.value - all.0.value);
+        (ground, water, all.2)
+    }
+
+    /// The same before any pond stands on it.
+    pub(crate) fn before_ponds(
         &self,
         direction: DVec3,
         spacing: f64,

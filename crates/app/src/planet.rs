@@ -499,11 +499,8 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
         reach: plant.reach(),
         clad: if plant.far {
             2.0
-        } else if matches!(
-            plant.kind().build,
-            flora::Build::Stone | flora::Build::Drip | flora::Build::Crystal
-        ) {
-            // Stone does not bend.
+        } else if plant.kind().stiff() {
+            // Stone does not bend, nor wood that is dead and down.
             3.0
         } else {
             f32::from(u8::from(plant.clad))
@@ -3305,6 +3302,24 @@ impl PlanetWorld {
                 }
                 for rock in self.outcrops.near(pos.0, 2.0) {
                     match rock.floor(feet, STEP, EYE_HEIGHT) {
+                        Some(over) => bottom = bottom.max(high + over),
+                        None => wall = true,
+                    }
+                }
+            }
+        }
+        // Dead wood that lies: one stands on it, or it is in the way.
+        if !in_cave && self.moon.is_none() {
+            let feet = pos.0 - up * EYE_HEIGHT;
+            let high = feet.length() - self.planet.radius;
+            if high < bottom + 12.0 {
+                let near = (self.trunks.values())
+                    .filter(|(middle, reach, _)| {
+                        middle.distance_squared(pos.0) < (reach + 2.0).powi(2)
+                    })
+                    .flat_map(|(_, _, all)| all);
+                for wood in near {
+                    match wood.floor(feet, STEP, EYE_HEIGHT) {
                         Some(over) => bottom = bottom.max(high + over),
                         None => wall = true,
                     }

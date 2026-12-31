@@ -34,6 +34,8 @@ use crate::patch::{PATCH_CELLS, SurfacePoint};
 use crate::seed::{Subsystem, derive, mix};
 use glam::{DVec3, Quat, Vec3};
 
+mod dead;
+
 /// What stands on a row of the ground table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stand {
@@ -79,6 +81,9 @@ pub enum Stand {
     Ring,
     /// What lives on the water under a desert. See `oases.rs`.
     Oasis,
+    /// Dead wood: what has fallen and what is left standing. Laid by
+    /// `deadwood.rs`, of the pieces in `flora/dead.rs`.
+    Fallen,
 }
 
 /// The storey a kind belongs to. The big decide for the small.
@@ -104,6 +109,34 @@ pub enum Feet {
     Wading,
     /// Only on a pool.
     Afloat,
+}
+
+/// Which piece of dead wood a kind is, if it is one. See `flora/dead.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dead {
+    No,
+    /// A trunk that fell not long ago.
+    Windfall,
+    /// One that has lain for years, under moss.
+    Mossed,
+    /// One that is coming apart.
+    Crumbling,
+    /// One whose heart has rotted out.
+    Hollow,
+    /// A great old tree, gone over with its roots.
+    Great,
+    Branch,
+    MossedBranch,
+    /// The roots of one that went over, on their edge.
+    RootPlate,
+    /// A tall broken stem.
+    Snag,
+    Stump,
+    MossedStump,
+    /// A stump gone to a heap.
+    Mound,
+    /// A standing stem that is all shell, open down one side.
+    HollowSnag,
 }
 
 /// How a kind is built.
@@ -147,6 +180,8 @@ pub enum Build {
     /// hanging. Its crown is: how far they reach, in its own heights, and
     /// how much of it is stem.
     Palm,
+    /// What is left standing of a dead tree: a broken stem, a stump, a shell.
+    Stump,
 }
 
 /// The form of a fungus.
@@ -335,6 +370,8 @@ pub struct Kind {
     pub stilts: bool,
     /// A dead tree: branches without leaves.
     pub bare: bool,
+    /// Dead wood: which piece.
+    pub dead: Dead,
     /// How much tree cover it lives under, from 0 (open) to 1 (deep forest).
     pub shade: Span,
     /// How far it is drawn, as a share of the distance that trees are.
@@ -387,6 +424,7 @@ const TREE: Kind = Kind {
     stems: 1,
     stilts: false,
     bare: false,
+    dead: Dead::No,
     shade: ANY,
     reach: 1.0,
     flower: Picture::Bloom,
@@ -409,6 +447,22 @@ const SUN: Span = [-2.0, -1.0, 0.30, 0.55];
 const EDGE: Span = [0.12, 0.28, 0.62, 0.85];
 /// Lives under trees.
 const SHADE: Span = [0.42, 0.68, 998.0, 999.0];
+
+/// How high a propped piece of dead wood lies at its raised end, in its own
+/// lengths: the top end of its second form, the butt of its third.
+pub const PROPPED: [f32; 2] = [0.08, 0.06];
+
+/// What dead wood shares: old grey-brown bark, and no place among what grows.
+const DEAD: Kind = Kind {
+    on: Stand::Fallen,
+    storey: Storey::Under,
+    build: Build::Stump,
+    common: 0.0,
+    bark: [0.074, 0.060, 0.047],
+    skin: Bark::of(Skin::Fibrous, 0.70, 2.2, 0.8),
+    reach: 0.5,
+    ..TREE
+};
 
 /// What the low plants share. A herb's crown is: half its width in its own
 /// heights, half the width of its flowers, and how much of its height is leaf.
@@ -2315,6 +2369,120 @@ pub const KINDS: &[Kind] = &[
         reach: 0.6,
         ..CAP
     },
+    // ---- Dead wood. Laid by `deadwood.rs`; shapes in `flora/dead.rs`. For a
+    // lying piece `tallest` is its usual length; its thickness follows from
+    // `slender`. (A fallen trunk is shorter than the tree was: the top broke.)
+    Kind {
+        name: "windfall",
+        build: Build::Log,
+        dead: Dead::Windfall,
+        tallest: 13.0,
+        slender: 23.0,
+        bark: [0.100, 0.082, 0.064],
+        foliage: [1.05, 0.80, 0.50],
+        ..DEAD
+    },
+    Kind {
+        name: "mossed trunk",
+        build: Build::Log,
+        dead: Dead::Mossed,
+        tallest: 12.0,
+        slender: 19.0,
+        ..DEAD
+    },
+    Kind {
+        name: "crumbling trunk",
+        build: Build::Log,
+        dead: Dead::Crumbling,
+        tallest: 9.0,
+        slender: 15.0,
+        bark: [0.062, 0.046, 0.034],
+        ..DEAD
+    },
+    Kind {
+        name: "hollow trunk",
+        build: Build::Log,
+        dead: Dead::Hollow,
+        tallest: 7.0,
+        slender: 6.5,
+        ..DEAD
+    },
+    Kind {
+        name: "great fallen trunk",
+        build: Build::Log,
+        dead: Dead::Great,
+        tallest: 17.0,
+        slender: 13.0,
+        ..DEAD
+    },
+    Kind {
+        name: "fallen limb",
+        build: Build::Log,
+        dead: Dead::Branch,
+        tallest: 4.5,
+        slender: 30.0,
+        bark: [0.100, 0.082, 0.064],
+        foliage: [1.05, 0.80, 0.50],
+        reach: 0.3,
+        ..DEAD
+    },
+    Kind {
+        name: "mossed limb",
+        build: Build::Log,
+        dead: Dead::MossedBranch,
+        tallest: 4.0,
+        slender: 24.0,
+        reach: 0.3,
+        ..DEAD
+    },
+    Kind {
+        name: "root plate",
+        build: Build::Log,
+        dead: Dead::RootPlate,
+        tallest: 3.6,
+        slender: 8.0,
+        ..DEAD
+    },
+    Kind {
+        name: "broken stem",
+        dead: Dead::Snag,
+        tallest: 6.0,
+        slender: 10.0,
+        bark: [0.095, 0.085, 0.075],
+        ..DEAD
+    },
+    Kind {
+        name: "stump",
+        dead: Dead::Stump,
+        tallest: 0.9,
+        slender: 1.15,
+        bark: [0.100, 0.082, 0.064],
+        reach: 0.3,
+        ..DEAD
+    },
+    Kind {
+        name: "mossed stump",
+        dead: Dead::MossedStump,
+        tallest: 1.0,
+        slender: 1.05,
+        reach: 0.3,
+        ..DEAD
+    },
+    Kind {
+        name: "stump mound",
+        dead: Dead::Mound,
+        tallest: 0.7,
+        slender: 0.62,
+        reach: 0.3,
+        ..DEAD
+    },
+    Kind {
+        name: "hollow stem",
+        dead: Dead::HollowSnag,
+        tallest: 4.5,
+        slender: 4.2,
+        ..DEAD
+    },
 ];
 
 /// One corner of a shape. A plant is one unit tall and stands on the origin.
@@ -2339,6 +2507,11 @@ pub struct Corner {
 pub struct Shape {
     pub corners: Vec<Corner>,
     pub triangles: Vec<u16>,
+    /// Dead wood: the lines that its beams are built on, middle and half the
+    /// thickness from place to place; and how much of their height is left.
+    /// One can stand on these (`trunks::Standing::floor`).
+    pub deck: Vec<Vec<(Vec3, f32)>>,
+    pub flat: f32,
     /// The tint that corners get as they are made.
     tint: [f32; 3],
     /// The bark that wood gets as it is made.
@@ -2462,6 +2635,13 @@ impl Plant {
 
     pub fn kind(&self) -> &'static Kind {
         &KINDS[self.shape as usize / VARIANTS]
+    }
+}
+
+impl Kind {
+    /// Whether no wind bends it: stone, and wood that is dead and down.
+    pub fn stiff(&self) -> bool {
+        self.dead != Dead::No || matches!(self.build, Build::Stone | Build::Drip | Build::Crystal)
     }
 }
 
@@ -2710,6 +2890,9 @@ impl Shape {
         let top = self.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
         for c in &mut self.corners {
             c.at = (Vec3::from(c.at) / top).to_array();
+        }
+        for (at, thick) in self.deck.iter_mut().flatten() {
+            (*at, *thick) = (*at / top, *thick / top);
         }
     }
 }
@@ -4027,7 +4210,9 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
                 crystals(kind, 2, &mut again),
             )
         }
+        Build::Log if kind.dead != Dead::No => dead::lying(kind, variant, &mut dice),
         Build::Log => twice(log(kind, &mut dice)),
+        Build::Stump => dead::standing(kind, variant, &mut dice),
         Build::Cane => (cane(kind, true, &mut dice), cane(kind, false, &mut dice)),
         Build::Bush => {
             let full = bush(kind, true, &mut dice);
@@ -4114,6 +4299,30 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         simple,
         under,
     }
+}
+
+/// Degrees over which a wood thins out before the cold ends it: some 700 m
+/// of climb on a world as heavy as the Earth.
+const THINS_OVER: f32 = 4.5;
+
+/// Of the trees that soil and age would let stand, the share that the cold
+/// leaves: all of them well below the tree line, ever fewer towards it, none
+/// at it. The line is where the hardiest tree of all gives up, so it follows
+/// from the kinds and moves with them.
+pub fn towards_the_tree_line(warmth: f32) -> f32 {
+    ((warmth - tree_line()) / THINS_OVER).clamp(0.0, 1.0)
+}
+
+/// Degrees over the year at which the hardiest tree gives up.
+pub fn tree_line() -> f32 {
+    static LINE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *LINE.get_or_init(|| {
+        (KINDS.iter())
+            .filter(|k| k.on == Stand::Trees && !k.bare && k.dead == Dead::No)
+            .filter(|k| matches!(k.build, Build::Grown | Build::Whorled))
+            .map(|k| k.warmth[0])
+            .fold(f32::MAX, f32::min)
+    })
 }
 
 /// How wide a plant's wood is where it meets the ground, flare and all.
@@ -4902,6 +5111,8 @@ struct Region {
     stand: crate::soil::Stand,
     /// How easily a storm makes gaps in a wood there.
     tears: f64,
+    /// Metres that it lies lower than the country round it; below nought on a ridge.
+    hollow: f32,
     /// How much of each row of the ground table there is here.
     amounts: Vec<f32>,
     bands: Vec<(f32, f32)>,
@@ -5138,7 +5349,11 @@ impl Site<'_> {
             let grown = matches!(on, Stand::Trees) && !matches!(storey, Storey::Giant);
             // Soil and age decide how close they stand.
             let close = if grown {
+                // (Near the tree line they hold out in sheltered hollows, and
+                // give up first on the ridges, where the wind is.)
+                let shelter = 1.2 * (self.hollow / 5.0).clamp(-1.0, 1.0);
                 (self.soil.holds * self.stand.share) as f32
+                    * towards_the_tree_line(self.climate.warmth + shelter)
             } else {
                 1.0
             };
@@ -5712,6 +5927,7 @@ impl Lie<'_> {
                     soil,
                     stand: crate::soil::Stand::at(center + offset.as_dvec3(), tears, seed),
                     tears,
+                    hollow: below.hollow as f32,
                     floods,
                     steep,
                     climate,
@@ -6055,6 +6271,25 @@ mod tests {
     use crate::patch::PatchData;
     use crate::terrain::Planet;
 
+    /// The owner: "there should be gradual thinning toward the tree line".
+    #[test]
+    fn a_wood_thins_out_towards_the_tree_line() {
+        // Warm country keeps all its trees; the coldest that any tree bears, none.
+        assert_eq!(towards_the_tree_line(12.0), 1.0);
+        assert_eq!(towards_the_tree_line(-30.0), 0.0);
+        let shares: Vec<f32> = (0..60)
+            .map(|k| towards_the_tree_line(4.0 - 0.3 * k as f32))
+            .collect();
+        // Ever fewer on the way up, by small steps, and at some height half.
+        assert!(
+            shares
+                .windows(2)
+                .all(|w| w[1] <= w[0] && w[0] - w[1] < 0.08)
+        );
+        assert!(shares.iter().any(|s| (0.4..0.6).contains(s)));
+        assert!(shares[0] == 1.0 && shares[59] == 0.0);
+    }
+
     #[test]
     fn every_kind_is_grown_whole_and_within_budget() {
         let all = variants();
@@ -6111,7 +6346,9 @@ mod tests {
                         && (hangs
                             || matches!(kind.build, Build::Stone | Build::Crystal)
                             || low > -0.25)
-                        && low < 0.02,
+                        // (Dead wood is made lifted by what the drawing code
+                        // sinks every plant into the ground: `flora/dead.rs`.)
+                        && low < if kind.dead == Dead::No { 0.02 } else { 0.07 },
                     "{}: {low} {size}",
                     kind.name
                 );
@@ -6131,7 +6368,7 @@ mod tests {
             }
             // All have foliage but the dead tree.
             let leafy = v.full.corners.iter().any(|c| c.part >= 1.0);
-            if kind.build != Build::Cap {
+            if kind.build != Build::Cap && kind.dead == Dead::No {
                 assert_eq!(leafy, !kind.bare, "{}", kind.name);
             }
         }

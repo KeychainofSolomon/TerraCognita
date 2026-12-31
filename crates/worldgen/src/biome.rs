@@ -137,6 +137,18 @@ impl Climate {
         // (Coarse ground does not know its hollows: there they come in slowly.)
         let known = (1.0 - (metres - 75.0) / 24.0).clamp(0.0, 1.0);
         self.warmth -= 1.6 * (below / 28.0).clamp(0.0, 1.0) * known;
+        // Above the trees the wind sorts the snow, and the snow sorts what
+        // grows: a ridge is blown bare and dries out, in a hollow snow lies
+        // into the summer. Ridge after ridge, within a stone's throw
+        // (`docs/research/biome-variety.md`).
+        let above = ((crate::flora::tree_line() + 1.0 - self.warmth) / 3.0).clamp(0.0, 1.0);
+        let lies = (below / 6.0).clamp(-1.0, 1.0) * known * above;
+        if lies > 0.0 {
+            self.warmth -= 2.5 * lies;
+            self.rain = (self.rain + 0.10 * lies).min(1.0);
+        } else {
+            self.rain = (self.rain + 0.14 * lies).max(0.0);
+        }
         self
     }
 
@@ -329,6 +341,37 @@ pub fn name(zone: Zone, cover: Cover, height: f32) -> String {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    /// Above the trees a ridge, a slope and a hollow are three places, a
+    /// stone's throw apart; in the wood below they are one.
+    #[test]
+    fn above_the_trees_ridge_and_hollow_differ() {
+        let air = |warmth: f32| Climate {
+            warmth,
+            rain: 0.5,
+            strange: 0.0,
+            crystal: 0.0,
+            pocket: 0.5,
+            kind: 0.5,
+        };
+        let line = crate::flora::tree_line();
+        let high = air(line - 3.0);
+        let (ridge, slope, hollow) = (
+            high.lying(-6.0, 2.0),
+            high.lying(0.0, 2.0),
+            high.lying(6.0, 2.0),
+        );
+        assert!(ridge.rain < slope.rain - 0.1 && ridge.warmth == slope.warmth);
+        assert!(hollow.rain > slope.rain + 0.05 && hollow.warmth < slope.warmth - 2.0);
+        // In a wood only the cold air of a hollow tells, as before.
+        let low = air(line + 12.0);
+        let same = |a: Climate, b: Climate| a.warmth == b.warmth && a.rain == b.rain;
+        assert!(same(low.lying(-6.0, 2.0), low));
+        assert!((low.lying(6.0, 2.0).warmth - (low.warmth - 1.6 * 6.0 / 28.0)).abs() < 1.0e-4);
+        assert_eq!(low.lying(6.0, 2.0).rain, low.rain);
+        // Ground too coarse to know its hollows knows none of it.
+        assert!(same(high.lying(6.0, 200.0), high));
+    }
 
     #[test]
     fn belts_as_on_earth() {

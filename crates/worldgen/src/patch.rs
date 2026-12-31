@@ -467,6 +467,7 @@ impl PatchData {
                 let _t = crate::stopwatch::watch(crate::stopwatch::Part::Loose);
                 crate::boulders::lay(planet, id, center, &points, &mut plants);
                 crate::fairy::lay(planet, id, center, &points, &mut plants);
+                crate::deadwood::lay(planet, id, center, &points, &mut plants);
             }
             // What grew where a wall has worn is gone with the ground.
             if !walls.is_empty() {

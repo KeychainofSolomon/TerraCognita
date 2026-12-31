@@ -90,18 +90,27 @@ impl Stop {
         1.0 - 2.0 * shared / (a + b)
     }
 
-    /// What one would say stands here: the two kinds that stand highest all
-    /// told, and whether there is water.
+    /// What one would say stands here: the tree of which there is most, what
+    /// else there is most of, and whether there is water.
     fn told(&self) -> String {
-        let mut by: Vec<_> = self.kinds.iter().collect();
-        by.sort_by(|a, b| b.1.1.total_cmp(&a.1.1));
-        let most: Vec<&str> = by.iter().take(2).map(|k| *k.0).collect();
+        let most = |trees: bool| {
+            (self.kinds.iter())
+                .filter(|k| is_tree(k.0) == trees)
+                .max_by(|a, b| a.1.1.total_cmp(&b.1.1))
+                .map(|k| *k.0)
+        };
+        let names: Vec<&str> = [most(true), most(false)].into_iter().flatten().collect();
         format!(
             "{}{}",
-            most.join(" and "),
+            names.join(" over "),
             if self.water { ", by water" } else { "" }
         )
     }
+}
+
+fn is_tree(name: &str) -> bool {
+    (flora::KINDS.iter())
+        .any(|k| k.name == name && matches!(k.on, flora::Stand::Trees | flora::Stand::Shore))
 }
 
 fn middle(mut all: Vec<f64>) -> f64 {
@@ -139,6 +148,10 @@ fn main() {
     let mut by_number = Vec::new();
     let (mut grounds, mut tellings, mut wet, mut kinds_met) = (0, 0, 0, 0);
     let mut of_a_country: BTreeMap<String, Vec<Stop>> = BTreeMap::new();
+    // Of each kind: on how many walks it is what there is most of at some stop,
+    // and the metres it stands to on all walks together.
+    let mut leads: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let mut bulk: BTreeMap<&'static str, f64> = BTreeMap::new();
     let mut walked = 0;
     for (k, from) in land.iter().step_by(every).take(walks) {
         let (e, n) = from.any_orthonormal_pair();
@@ -169,6 +182,18 @@ fn main() {
         let names: BTreeSet<&str> = stops.iter().map(|s| s.ground.as_str()).collect();
         let told: BTreeSet<String> = stops.iter().map(Stop::told).collect();
         let met: BTreeSet<&str> = stops.iter().flat_map(|s| s.kinds.keys().copied()).collect();
+        let mut led: BTreeSet<&'static str> = BTreeSet::new();
+        for stop in &stops {
+            if let Some(k) = (stop.kinds.iter()).max_by(|a, b| a.1.1.total_cmp(&b.1.1)) {
+                led.insert(*k.0);
+            }
+            for (name, v) in &stop.kinds {
+                *bulk.entry(*name).or_default() += f64::from(v.1);
+            }
+        }
+        for name in led {
+            *leads.entry(name).or_default() += 1;
+        }
         grounds += names.len();
         tellings += told.len();
         kinds_met += met.len();
@@ -202,6 +227,18 @@ fn main() {
         }
     }
     let per = |n: usize| n as f64 / walked as f64;
+    let mut leading: Vec<_> = leads.into_iter().collect();
+    leading.sort_by_key(|l| std::cmp::Reverse(l.1));
+    let mut heavy: Vec<_> = bulk.into_iter().collect();
+    heavy.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let all: f64 = heavy.iter().map(|h| h.1).sum();
+    let (mut sum, mut few) = (0.0, 0);
+    for h in &heavy {
+        if sum < 0.8 * all {
+            sum += h.1;
+            few += 1;
+        }
+    }
     println!();
     println!("World {seed}: {walked} walks of 2 km, a stop every 100 m.");
     println!(
@@ -218,6 +255,17 @@ fn main() {
         "  from a place of the same kind of country elsewhere: {:.2} ({} pairs)",
         middle(alike.clone()),
         alike.len()
+    );
+    println!(
+        "Of {} kinds met, {few} make up four fifths of all that stands. What there is most of at some stop, on how many walks:",
+        heavy.len()
+    );
+    println!(
+        "  {}",
+        (leading.iter().take(12))
+            .map(|l| format!("{} {}", l.0, l.1))
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     let dull = next.iter().filter(|v| **v < 0.15).count();
     println!("Walks on which the next stop is all but the same (under 0.15): {dull} of {walked}");

@@ -1697,6 +1697,30 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     _ => (at, 2.2, off(at, way, 9000.0), planet.height(at, 60.0).value),
                 }
             }
+            // Dead wood in the wood of `vista-…`: the place within some hundred
+            // metres where most lies, then the next, and so on; seen by one
+            // who stands before it.
+            "deadwood" => {
+                let wood = VISTA.0.normalize();
+                let all = planet.dead_wood_near(wood, 260.0);
+                let within = |at: DVec3| {
+                    all.iter()
+                        .filter(|p| p.to.distance(at) * radius < 9.0)
+                        .count()
+                };
+                let mut best: Vec<_> = all.iter().filter(|p| p.long > 6.0).collect();
+                best.sort_by_key(|p| std::cmp::Reverse(within(p.to)));
+                // (Every sixth: or all would be of one tangle.)
+                let Some(piece) = best.get(number * 6) else {
+                    continue;
+                };
+                let at = piece.to;
+                let way = at.any_orthonormal_vector();
+                let turn = 1.1 * number as f64;
+                let way = (way * turn.cos() + at.cross(way) * turn.sin()).normalize();
+                println!("{} pieces within 9 m of a {:?}", within(at), piece.dead);
+                (off(at, way, -9.0), 1.7, at, 0.5)
+            }
             // Where small volcanoes stand most thickly.
             "cones-sky" | "cones" => {
                 let all = &planet.cones().all;

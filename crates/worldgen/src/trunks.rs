@@ -16,7 +16,7 @@
 //! Foliage is no bark: one goes through leaves. Of fungi the whole flesh
 //! counts, caps too.
 
-use crate::flora::{Build, KINDS, Plant, VARIANTS, grow};
+use crate::flora::{Build, Dead, KINDS, Plant, VARIANTS, grow};
 use glam::{DVec3, Vec3};
 use std::sync::{Arc, OnceLock};
 
@@ -27,6 +27,9 @@ pub struct Wood {
     boxes: Vec<(Vec3, Vec3)>,
     /// How far it reaches from its axis.
     pub reach: f32,
+    /// Dead wood: its beams, to stand on. See `flora::Shape::deck`.
+    deck: Vec<Vec<(Vec3, f32)>>,
+    flat: f32,
 }
 
 const EIGHT: usize = 8;
@@ -81,6 +84,8 @@ impl Wood {
                     triangles,
                     boxes,
                     reach,
+                    deck: made.deck,
+                    flat: made.flat,
                 }))
             })
             .clone()
@@ -116,7 +121,13 @@ impl Wood {
 fn solid(build: Build) -> bool {
     matches!(
         build,
-        Build::Grown | Build::Whorled | Build::Palm | Build::Cane | Build::Log | Build::Cap
+        Build::Grown
+            | Build::Whorled
+            | Build::Palm
+            | Build::Cane
+            | Build::Log
+            | Build::Cap
+            | Build::Stump
     )
 }
 
@@ -254,7 +265,13 @@ pub struct Touch {
 impl Standing {
     /// None for what has no wood to touch.
     pub fn of(plant: &Plant, center: DVec3) -> Option<Self> {
-        if !solid(plant.kind().build) || plant.height < 0.9 {
+        // (What is lower than a knee one steps over; dead wood one steps on.)
+        let least = if plant.kind().dead == Dead::No {
+            0.9
+        } else {
+            0.4
+        };
+        if !solid(plant.kind().build) || plant.height < least {
             return None;
         }
         let wood = Wood::of(plant.shape)?;
@@ -281,11 +298,19 @@ impl Standing {
         })
     }
 
+    /// Its own two ways along the ground: where its length and its width point.
+    pub fn axes(&self) -> (Vec3, Vec3) {
+        (self.x, self.z)
+    }
+
     fn within(&self, world: Vec3) -> Vec3 {
         Vec3::new(world.dot(self.x), world.dot(self.up), world.dot(self.z)) / self.tall
     }
 
     fn sways(&self, corner: Vec3, air: &Air) -> Vec3 {
+        if KINDS[usize::from(self.shape) / VARIANTS].stiff() {
+            return Vec3::ZERO;
+        }
         // (The drawing code counts from the ground, not from the sunk foot.)
         let ground = self.foot + self.up.as_dvec3() * f64::from((self.tall * 0.08).min(0.25));
         let at = f64::from(asks_wind_at(corner.y, self.tall));
@@ -306,6 +331,48 @@ impl Standing {
     pub fn held(&self, hold: Vec3, air: &Air) -> DVec3 {
         let still = (self.x * hold.x + self.up * hold.y + self.z * hold.z) * self.tall;
         self.foot + (still + self.sways(hold, air)).as_dvec3()
+    }
+
+    /// Whether a place lies within one of its beams, if it is dead wood. The
+    /// beams are the very lines that the drawn wood is built on, a little
+    /// within its faces; stubs, splinters and roots are left out, so that
+    /// whoever walks on it meets nothing that is not plainly there. Nor is
+    /// what is thinner than an arm.
+    fn in_a_beam(&self, wood: &Wood, at: DVec3) -> bool {
+        let p = self.within((at - self.foot).as_vec3());
+        wood.deck.iter().any(|beam| {
+            beam.windows(2).any(|pair| {
+                let ((a, wide), (b, narrow)) = (pair[0], pair[1]);
+                // (What is thinner than an arm one treads down, or steps over.)
+                if wide.max(narrow) * self.tall < 0.10 {
+                    return false;
+                }
+                let along = b - a;
+                let t = ((p - a).dot(along) / along.length_squared().max(1.0e-12)).clamp(0.0, 1.0);
+                let mut off = p - (a + along * t);
+                off.y /= wood.flat.max(0.05);
+                off.length() < 0.96 * (wide + (narrow - wide) * t)
+            })
+        })
+    }
+
+    /// Dead wood under someone whose feet are at a place: the top of it in
+    /// metres above the feet, or below them; `None` if it is in their way,
+    /// and minus infinity if none of it is under them, or it is no dead
+    /// wood. See [`crate::solid::footing`].
+    pub fn floor(&self, feet: DVec3, step: f64, tall: f64) -> Option<f64> {
+        let none = Some(f64::MIN);
+        let Some(wood) = Wood::of(self.shape).filter(|w| !w.deck.is_empty()) else {
+            return none;
+        };
+        let to = (feet - self.foot).as_vec3();
+        let high = to.dot(self.up);
+        if (to - self.up * high).length() > self.reach + 0.5 || high > self.tall + 0.5 {
+            return none;
+        }
+        let there = |at: DVec3| self.in_a_beam(&wood, at);
+        let low = -f64::from(high) - 0.3;
+        crate::solid::footing(there, self.up.as_dvec3(), feet, step, tall, low)
     }
 
     /// The bark nearest to a place, if there is any within so many metres.

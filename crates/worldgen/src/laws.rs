@@ -490,7 +490,10 @@ pub fn report() -> Vec<Row> {
             f64::from(one[0].height)
         };
         let grows = |rain: f64, warmth: f64| Here::under(rain, warmth).plants;
-        let alive = !matches!(build, Build::Stone | Build::Crystal | Build::Drip);
+        let alive = !matches!(
+            build,
+            Build::Stone | Build::Crystal | Build::Drip | Build::Stump
+        );
         let wind = |speed: f32| {
             let foot = DVec3::new(0.3, 0.7, 0.6).normalize() * 6.0e6;
             let up = foot.normalize().as_vec3();
@@ -509,7 +512,11 @@ pub fn report() -> Vec<Row> {
                 .length(),
             )
         };
-        let no = "stone: neither grows nor bends";
+        let no = if build == Build::Stump {
+            "dead wood: it grows no more, and stands stiff until it falls"
+        } else {
+            "stone: neither grows nor bends"
+        };
         row(
             name_of(build),
             "how tall it stands; how it bends; how thick it grows",
@@ -605,6 +612,7 @@ fn name_of(build: Build) -> &'static str {
         Build::Mound => "Creepers",
         Build::Pad => "Water lilies",
         Build::Log => "Fallen trunks",
+        Build::Stump => "Stumps and broken stems",
         Build::Cane => "Canes",
         Build::Drape => "What hangs down cliffs",
         Build::Stone => "Stones and boulders",
@@ -708,7 +716,14 @@ mod tests {
             ("measures and maps what others made", &["tectonics.rs"]),
             (
                 GOES_BY_THE_GATE,
-                &["oases.rs", "hollows.rs", "fungi.rs", "fruit.rs"],
+                &[
+                    "oases.rs",
+                    "hollows.rs",
+                    "fungi.rs",
+                    "fruit.rs",
+                    "deadwood.rs",
+                    "dead.rs",
+                ],
             ),
             (
                 OF_THE_BUILDERS,

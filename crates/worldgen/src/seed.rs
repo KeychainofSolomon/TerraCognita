@@ -53,6 +53,10 @@ pub enum Subsystem {
     Folds = 22,
     /// Fields of small volcanoes. See `cones.rs`.
     Cones = 23,
+    /// Where dead wood lies. See `deadwood.rs`.
+    Deadwood = 24,
+    /// Where ponds stand. See `ponds.rs`.
+    Ponds = 25,
     /// Where beasts are born. (The numbers between are left to other lines.)
     Beasts = 40,
 }
