@@ -136,8 +136,10 @@ impl Site<'_> {
         if PatchId::containing(to, self.square.level) != self.square {
             return;
         }
-        let high = self.planet.height(to, 1.0).value;
-        if high < 0.5 {
+        // (Nor in water or at its edge: wood that lies in water is not built.)
+        let (ground, water) = self.planet.ground_and_water(to, 1.0);
+        let high = ground.value;
+        if high < 0.5 || water.is_some_and(|w| w.deep > -0.4) {
             return;
         }
         let lot = self.lot() as f32;

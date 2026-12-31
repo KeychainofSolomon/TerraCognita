@@ -73,9 +73,13 @@ pub(crate) fn belongs(planet: &Planet) -> u64 {
             _ => (on, -1.0),
         };
         let d = crate::cube::unit(DVec3::new(x, 2.0 * y, z));
-        let height = planet.unwatered(d, 400.0).value;
+        // (As the land was while they were laid: see `Planet::as_at_first`.)
+        let (height, hard) = planet.as_at_first(|| {
+            let height = planet.unwatered(d, 400.0).value;
+            (height, planet.beds(d, 400.0).at(height).hard)
+        });
         put(height.to_bits());
-        put(planet.beds(d, 400.0).at(height).hard.to_bits());
+        put(hard.to_bits());
     }
     sum(&all)
 }

@@ -6811,7 +6811,9 @@ mod tests {
             let grown = patch
                 .plants
                 .iter()
-                .filter(|p| p.kind().build != Build::Stone && p.kind().on != Stand::Ring);
+                .filter(|p| p.kind().build != Build::Stone && p.kind().on != Stand::Ring)
+                // (Nor is dead wood, which is laid after.)
+                .filter(|p| p.kind().on != Stand::Fallen);
             // (Nor is what stands by a creek laid out with the rest.)
             // Nor what hangs from the steps of the rock.
             let grown = grown.filter(|p| !matches!(p.kind().on, Stand::Marsh | Stand::Cliff));
@@ -6976,7 +6978,7 @@ mod tests {
 
     #[test]
     fn plants_keep_their_distance_and_patches_agree() {
-        let (planet, d) = forest(DVec3::new(-0.32030, 0.67339, 0.66629));
+        let (planet, d) = forest(DVec3::new(-0.745380, 0.649082, 0.151992));
         let level = cell_level(planet.radius) - 5;
         let id = PatchId::containing(d, level);
         let began = std::time::Instant::now();
@@ -6998,9 +7000,24 @@ mod tests {
         let grown = patch
             .plants
             .iter()
-            .filter(|p| p.kind().build != Build::Stone);
-        assert!(grown.clone().all(|p| again.contains(p)));
-        assert!(grown.count() * 10 > again.len() * 9);
+            // (Nor is dead wood laid with the rest, nor what stands in water:
+            // a brook runs through here.)
+            .filter(|p| p.kind().build != Build::Stone)
+            .filter(|p| !matches!(p.kind().on, Stand::Fallen | Stand::Marsh));
+        for p in grown.clone() {
+            assert!(again.contains(p), "{}", p.kind().name);
+        }
+        // (A brook runs through here, and nothing of the land stands in it or
+        // on its banks.)
+        let wet = patch.points.iter().filter(|p| p.river[0] > -0.4).count();
+        let grown = grown.count();
+        assert!(
+            grown * 10 > again.len() * 8,
+            "{grown} of {}; {} in all, {wet} of {} points by water",
+            again.len(),
+            patch.plants.len(),
+            patch.points.len()
+        );
         println!("making the patch took {whole:.1} ms, of which its plants {plants:.2} ms");
         let mut kinds = std::collections::BTreeMap::new();
         for p in &patch.plants {

@@ -453,10 +453,34 @@ impl PatchData {
             if points.iter().any(|p| p.river[0] > -0.4) {
                 plants.retain(|plant| {
                     let at = (center + glam::Vec3::from(plant.offset).as_dvec3()).normalize();
-                    planet
-                        .ground_and_water(at, spacing)
-                        .1
-                        .is_none_or(|w| w.deep < -0.35)
+                    let dry = |at: DVec3| {
+                        planet
+                            .ground_and_water(at, spacing)
+                            .1
+                            .is_none_or(|w| w.deep < -0.35)
+                    };
+                    if !dry(at) {
+                        return false;
+                    }
+                    // The owner: "land shrubbery shouldn't be allowed to touch
+                    // freshwater like that unless specified." What is not made
+                    // for wet feet keeps off the water by its own width, however
+                    // steep the bank: a bush more than a herb, a tree's trunk
+                    // a stride.
+                    let kind = plant.kind();
+                    if kind.feet != crate::flora::Feet::Dry || kind.stiff() {
+                        return true;
+                    }
+                    let wide = match kind.storey {
+                        crate::flora::Storey::Herb => return true,
+                        crate::flora::Storey::Brush => 0.5 * plant.height,
+                        _ => 0.12 * plant.height,
+                    }
+                    .clamp(0.6, 2.5);
+                    let (east, north) = at.any_orthonormal_pair();
+                    [east, -east, north, -north]
+                        .into_iter()
+                        .all(|way| dry((at + way * (f64::from(wide) / planet.radius)).normalize()))
                 });
             }
             // What belongs to fresh water: stones, reeds and lilies.

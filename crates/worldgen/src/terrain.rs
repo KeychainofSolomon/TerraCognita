@@ -923,6 +923,18 @@ impl Planet {
         })
     }
 
+    /// The land as it was told while the rivers were laid: once they lie, the
+    /// plates' map is read more finely close by (`coasts::wandered`), and the
+    /// land is another by a little. For whoever must find the same number
+    /// before and after (`rivers::kept::belongs`): what it asks for in here is
+    /// told as at first.
+    pub(crate) fn as_at_first<T>(&self, work: impl FnOnce() -> T) -> T {
+        let before = AS_AT_FIRST.replace(true);
+        let made = work();
+        AS_AT_FIRST.set(before);
+        made
+    }
+
     /// The land before any river ran, with the lava that lay there on the
     /// world's first day: rivers must not hang on when they are asked for.
     pub fn unwatered(&self, direction: DVec3, spacing: f64) -> Field {
@@ -1006,7 +1018,7 @@ impl Planet {
                 atlas,
                 direction,
                 spacing,
-                self.rivers.get().is_some(),
+                self.rivers.get().is_some() && !AS_AT_FIRST.get(),
             )
         };
         let shapes = crate::stopwatch::watch(crate::stopwatch::Part::Shapes);
@@ -1365,6 +1377,11 @@ impl Planet {
         let along = height.slope - direction * direction.dot(height.slope);
         crate::cube::unit(direction - along / (self.radius + height.value))
     }
+}
+
+thread_local! {
+    /// See `Planet::as_at_first`.
+    static AS_AT_FIRST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
