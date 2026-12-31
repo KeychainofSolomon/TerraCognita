@@ -147,6 +147,7 @@ fn stars_stand_where_the_chart_has_them() {
                 .all(|t| world.heavens.sun_at(h + t).dot(up) < -0.3)
         })
         .expect("a halt by night");
+    let mut blue = true;
     for t in [-6000.0, 0.0] {
         world.set_clock(halt + t);
         let eye = WorldPos(up * (world.planet.radius + 2000.0));
@@ -163,8 +164,9 @@ fn stars_stand_where_the_chart_has_them() {
             * 4;
         let [r, g, b] = [0, 1, 2].map(|c| i32::from(pixels[at + c]));
         println!("the blue one: {r} {g} {b}");
-        assert!(b > 200 && b > r + 70 && b > g + 25);
+        blue &= b > 170 && b > r + 60 && b > g + 25;
     }
+    assert!(blue, "it is not blue");
     println!(
         "{found} of {asked} stars shine where they are told; of {} places beside them {beside}",
         2 * asked

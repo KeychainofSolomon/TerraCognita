@@ -137,11 +137,12 @@ fn storybook(fixed: vec3f, pixel: f32) -> vec3f {
     let alone = vec3f(g.cam_x.w, g.cam_y.w, g.cam_z.w);
     let shines = length(alone);
     if (shines > 0.0) {
-        let wide = max(0.0017, pixel * 0.80);
+        let wide = max(0.0021, pixel * 0.95);
         let off = length(dir - alone / shines) / wide;
         if (off < 30.0) {
-            // (No brighter than a colour can be and stay one: all above goes white.)
-            c += vec3f(0.07, 0.42, 1.0) * shines * (0.80 * exp(-off * off) + 0.055 * exp(-off * 0.70) + 0.010 * exp(-off * 0.20));
+            // (No brighter than a colour can be and stay one: all above goes white in the
+            // eye. So it is wide rather than bright, and has more of a glow about it.)
+            c += vec3f(0.006, 0.050, 0.30) * shines * (0.85 * exp(-off * off) + 0.14 * exp(-off * 0.62) + 0.022 * exp(-off * 0.18));
         }
     }
     let cloud = g.look[10].w;
