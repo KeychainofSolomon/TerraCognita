@@ -164,6 +164,7 @@ pub struct PlanetWorld {
     cliffs: crate::cliffs::Cliffs,
     outcrops: crate::outcrops::Outcrops,
     falls: crate::falls::Falls,
+    fires: crate::fires::Fires,
     airs: crate::airs::AirAround,
     /// What gives shade and glow round the camera.
     around: crate::warmth::Surroundings,
@@ -880,6 +881,7 @@ impl PlanetWorld {
             cliffs: Default::default(),
             outcrops: Default::default(),
             falls: Default::default(),
+            fires: Default::default(),
             airs: Default::default(),
             around: Default::default(),
             slots: HashMap::new(),
@@ -1254,6 +1256,7 @@ impl PlanetWorld {
         self.cliffs.clear(&mut self.renderer);
         self.outcrops.clear(&mut self.renderer);
         self.falls.clear(&mut self.renderer);
+        self.fires.clear(&mut self.renderer);
         self.renderer.forget_shade();
         self.plan = Plan::default();
         self.find_places();
@@ -1558,6 +1561,8 @@ impl PlanetWorld {
         let open = !self.no_sky();
         self.falls
             .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
+        self.fires
+            .update(gpu, &mut self.renderer, &self.planet, camera.0, now);
         self.outcrops.update(
             gpu,
             &mut self.renderer,

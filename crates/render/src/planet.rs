@@ -751,6 +751,8 @@ pub struct PlanetRenderer {
     layouts: [wgpu::PipelineLayout; 3],
     figures: crate::figures::Figures,
     falls: crate::falls::Falls,
+    /// The sheets of fires that burn: hung up and drawn as falling water is.
+    fires: crate::falls::Falls,
     ground: GroundText,
     indices: wgpu::Buffer,
     index_count: u32,
@@ -907,6 +909,8 @@ struct Pipelines {
     sheets: wgpu::RenderPipeline,
     /// What the air tears out of it.
     pieces: wgpu::RenderPipeline,
+    /// Fire that burns: the sheets of its flames.
+    flames: wgpu::RenderPipeline,
 }
 
 /// The drawing code of the planet in one way of drawing.
@@ -928,6 +932,7 @@ fn shader_module(gpu: &Gpu, ground: &GroundText, way: Way) -> wgpu::ShaderModule
         include_str!("gate.wgsl"),
         include_str!("figures.wgsl"),
         include_str!("falls.wgsl"),
+        include_str!("fires.wgsl"),
     ]
     .join("\n");
     let checks = wgpu::ShaderRuntimeChecks {
@@ -1070,6 +1075,7 @@ impl Pipelines {
             let flash = scope.spawn(|| falling(("vs_flash", "fs_flash"), Drawn::Flash));
             let figures = scope.spawn(figures);
             let sheets = scope.spawn(|| water(("vs_fall", "fs_fall"), Drawn::BothSides));
+            let flames = scope.spawn(|| water(("vs_fall", "fs_flame"), Drawn::BothSides));
             let pieces = scope.spawn(|| {
                 let stages = ("vs_piece", "fs_piece");
                 pipeline(gpu, light, layout, module, stages, &torn, Drawn::BothSides)
@@ -1088,6 +1094,7 @@ impl Pipelines {
                 figures: made(figures),
                 sheets: made(sheets),
                 pieces: made(pieces),
+                flames: made(flames),
                 plant_outlines: made(plant_outlines),
                 plants: made(plants),
             }
@@ -1134,6 +1141,19 @@ impl PlanetRenderer {
 
     pub fn remove_fall(&mut self, name: u64) {
         self.falls.remove(name);
+    }
+
+    /// Hangs up the flames of a fire under a name, or in place of what has
+    /// that name: sheets whose corners say how far along the front they are
+    /// (metres), how high (a share of the flames' height), how tall the
+    /// flames are (metres) and a number of the fire's own; then how fiercely
+    /// it burns there, and which sheet it is.
+    pub fn add_fire(&mut self, gpu: &Gpu, name: u64, flames: &crate::Fall) {
+        self.fires.add(gpu, name, flames);
+    }
+
+    pub fn remove_fire(&mut self, name: u64) {
+        self.fires.remove(name);
     }
 
     pub fn set_way(&mut self, gpu: &Gpu, way: Way) {
@@ -1526,6 +1546,7 @@ impl PlanetRenderer {
             pipelines,
             layouts: [layout, plant_layout, figure_layout],
             falls: Default::default(),
+            fires: Default::default(),
             figures,
             ground: ground.clone(),
             shade,
@@ -2116,6 +2137,7 @@ impl PlanetRenderer {
             gpu.queue.write_buffer(&self.plant_places, 0, &places);
         }
         self.falls.prepare(gpu, view.pos);
+        self.fires.prepare(gpu, view.pos);
         if let Some(beasts) = &mut self.beasts {
             beasts.prepare(gpu, view);
         }
@@ -2319,6 +2341,10 @@ impl PlanetRenderer {
                 self.falls.draw(&mut pass);
                 pass.set_pipeline(&self.pipelines.pieces);
                 self.falls.draw_pieces(&mut pass);
+            }
+            if dry && self.fires.any() {
+                pass.set_pipeline(&self.pipelines.flames);
+                self.fires.draw(&mut pass);
             }
             // Under water there is no sky, and nothing falls.
             if dry {

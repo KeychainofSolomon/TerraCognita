@@ -184,6 +184,17 @@ the engine had, and the list this is built from: `docs/research/biome-variety.md
   year's lot, rain that puts it out. The owner has allowed its light (flames light what
   is near; the sun dim and red under smoke; smoke glowing from below at night), and
   asked that the flames be fluid, not stiff shapes. Pictures to go by: `refs/fire`.
+- **Flames, a first sight of them** (the owner: "i'd like the fire to be fluidic";
+  `fires.wgsl`, the app's `fires.rs`): along the front of a fire that burns near the eye
+  sheets are hung, three deep, as tall as its flames are there (several times taller at
+  its head than at its back, and far taller where it is hot enough for the crowns),
+  leaning the way it is driven; hung and drawn as falling water is, by its code. The
+  flames on them are no shapes but a flow that rises: carried up, drawn out, bent by
+  eddies, torn where it thins; five tones of the fire that lava has. Seen in the game: a
+  line of fire across open wood from some 70 m (`dev --of fire`). Not judged yet: how it
+  moves, and how it looks from near. Not built: black ground behind the front as one
+  watches, embers, smoke, ash, sparks, its light, plants that burn. A fire in play is
+  rare as things stand: some three fires in four years within ten kilometres.
 - Not built of what was asked for the floor: colour by season and dry spell; thinning to
   tussocks under snow; the paler side of blades in a gust (they sway with the wind of the
   place, with gusts that run, as all plants do). What it costs to draw is not measured
