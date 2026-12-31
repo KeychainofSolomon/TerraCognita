@@ -2,6 +2,64 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## On the branch `sky-and-caves`: from the lair into the cave (31 December 2026)
+
+Started from `boulders` at 70b82a1. World version and version number are left as they
+are: they are raised at the join. No new seed is used. (`Beasts` has number 40 already,
+so whoever needs one starts at 41.)
+
+**Asked by the owner:** "dig the passage from a roc's lair into a nearby cave", and "fix
+their failing check in the gypsum hall at (293.2, -201.2, -87.0)". And the washed-out sky
+and stars, of which pictures come first and changes only at the owner's word: see below.
+
+- **New: `caves/way.rs`. A way from the lair into its cave.** From the back of the cliff
+  that holds the lair, the shortest way that climbs no more than four in ten, turns no
+  more than an eighth of a circle at a step, has rock over it, and keeps off water, cliffs,
+  the cave's mouth and its other passages, until it meets a dry passage well inside the
+  cave. It is the cave's own rock, with its roughness, its darkness and what grows there.
+  Its width follows the cave's, but it is never under some 1.3 m wide at the narrowest:
+  two openings at different heights draw air through it.
+- **It does not begin and end where `lair_to_cave` says.** That gives the middle of the nest,
+  and the mouth of the cave out in the open. The way begins behind the lair's far wall,
+  and ends in a passage.
+- **A cave is first found without its way**, for a lair asks for the caves near by, and a cave
+  that asked for the lairs would wait for itself. Whoever shows caves or walks in them asks
+  `Planet::caves_and_ways`; `caves_near` and `cave_in` give the bare cave as before. The
+  numbers of its passages and tiles stay; the way's come after them.
+- **OPEN, FOR WHOEVER HAS THE WALLS: the last metres are not cut.** Within a piece of cliff the
+  walls' own rock counts and no cave does. So the way ends right behind the piece, and
+  10 to 44 m of the cliff's rock (19 m in the middle of 24 cases) are left between it and the
+  lair. `Cave::ways_in` tells for each: the wall, `from` (the way's end), `to` (the floor at
+  the lair's far end), half its width and its height. To be cut in `walls/ledges.rs`, as a
+  hole from `to` to `from`, and the back side of the piece left open there. **Until then
+  nobody can walk from the lair into the cave.**
+- **The gypsum hall.** The cause: the roof of a hall is a stair turned over, a bed of 6 m to a
+  step, and the measure of how far a place is from the wall climbed a whole bed within two
+  metres. So a place right over a shelf was told to lie 6.8 m in the rock with air beside
+  it, and the lump of cells about it would have been filled as solid. Now it is no farther
+  in than the foot of its step is, and the way down to there (`chamber.rs`). Only what lies
+  more than 4.2 m in is told otherwise.
+- **New tool: `examples/skies.rs`.** The sky alone, at five hours over four places, on one
+  sheet, with numbers; `clouds` and `mist` leave those out; `alive` takes two seconds of one
+  night, to see stars move. Three to five minutes without a
+  graphics card, where a picture with its land took eleven.
+
+**Measured** (world 1): of 24 lairs by a cave all 24 have a way, 316 to 1,751 m long, found in
+0.1 to 1.8 s, once, on the thread that asks for caves. Narrow caves are made of small tiles, so
+a way of theirs has up to 883 of them. The gypsum fix: of 249,000 places in or at the skin of
+halls 24 are another, by a millimetre at the most.
+
+**Not checked:** the way seen in the game, and what its tiles cost on the owner's card; whether
+beasts of the cave go into it. Told in `docs/tectonics.md` as failing: the check
+`a_lump_far_from_any_wall_is_all_one` passes now.
+
+**The sky, found and not changed.** Two causes, neither of them the exposure:
+- `mist.wgsl`: dust shines 24 times as bright as it would, for shafts of light in a wood. Under
+  an open sky it lies before all of it, towards the sun and the moons, and puts out the
+  stars. Since the mist follows the climate (30 December) it grows with the damp as well.
+- `clouds.wgsl`: each of three sheets covers as much sky as the weather gives all three
+  together, and none ever less than 30 to 56 in a hundred; and by day they are tinted.
+
 ## On the branch `boulders`: every place its own (31 December 2026)
 
 **Asked by the owner:** "i want everywhere to tell its own little story without being the
