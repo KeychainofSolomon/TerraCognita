@@ -151,7 +151,15 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
             let tall = around * (0.35 + 0.95 * lot(1) * lot(1));
             let wide = (tall * (0.16 + 0.12 * lot(2))).max(0.22) * (apart / 0.9).sqrt();
             let deep = lot(3) * (1.2 + 0.5 * around);
-            let foot = a.lerp(b, part) + inward * deep - up * 0.15;
+            let rough = a.lerp(b, part) + inward * deep;
+            // Close by it stands on the ground that is there; far off on
+            // the line between the two ends of its stretch.
+            let stands = if far < 90.0 {
+                ground(rough.normalize())
+            } else {
+                rough
+            };
+            let foot = stands - up * 0.3;
             let own = lot(4) as f32;
             flame(
                 &mut sheet,
@@ -166,6 +174,29 @@ fn sheets(planet: &Planet, burn: &Burn, camera: DVec3) -> Fall {
                 burn.hot,
                 lot(5),
             );
+            // A tongue is seldom alone: lower ones lick about its foot.
+            if far < 250.0 {
+                for n in 0..2u32 {
+                    let turn = (lot(6 + n) + f64::from(n) * 0.5) * std::f64::consts::TAU;
+                    let beside = foot + (along * turn.cos() + inward * turn.sin()) * (wide * 1.1);
+                    let low = 0.35 + 0.35 * lot(8 + n);
+                    let (tall, wide) = (tall * low, wide * (0.45 + 0.25 * low));
+                    let own = lot(10 + n) as f32;
+                    flame(
+                        &mut sheet,
+                        center,
+                        beside,
+                        up,
+                        along,
+                        before,
+                        tall,
+                        wide,
+                        own,
+                        burn.hot,
+                        lot(12 + n),
+                    );
+                }
+            }
         }
     }
     Fall {
@@ -194,12 +225,25 @@ fn flame(
 ) {
     const SIDES: usize = 5;
     // How far up (a share), and how wide there (a share).
-    const RINGS: [(f64, f64); 4] = [(0.0, 0.62), (0.22, 1.0), (0.52, 0.66), (0.80, 0.30)];
+    // (Widest low down, as what burns is; drawn out thin above.)
+    const RINGS: [(f64, f64); 5] = [
+        (0.0, 0.70),
+        (0.14, 1.0),
+        (0.36, 0.80),
+        (0.60, 0.46),
+        (0.82, 0.20),
+    ];
     let aside = up.cross(along).normalize_or_zero();
     let lean = before.reject_from(up) * 0.35;
+    // It does not stand straight: it winds as it goes up, each its own way.
+    let winds = |part: f64| {
+        let t = part * 5.0 + lot * 40.0;
+        (along * t.sin() + aside * (t * 1.3).cos()) * (wide * 0.55 * part)
+    };
     let place = |part: f64, turn: f64, share: f64| {
         foot + up * (part * tall)
             + lean * (part * part * tall)
+            + winds(part)
             + (along * turn.cos() + aside * turn.sin()) * (wide * share)
     };
     let corner = |at: DVec3, part: f64, torn: f32| FallCorner {
@@ -223,15 +267,15 @@ fn flame(
     let (last, wide_last) = RINGS[RINGS.len() - 1];
     let tip = corner(place(1.0, 0.0, 0.0), 1.0, 0.0);
     for side in 0..SIDES {
-        let a = corner(place(last, turn(3, side), wide_last), last, 0.0);
-        let b = corner(place(last, turn(3, side + 1), wide_last), last, 0.0);
+        let a = corner(place(last, turn(4, side), wide_last), last, 0.0);
+        let b = corner(place(last, turn(4, side + 1), wide_last), last, 0.0);
         sheet.extend([a, b, tip]);
     }
     // What tears off: a small body of eight faces over the tip.
     if lot < 0.6 {
-        let size = wide * 0.38;
+        let size = (wide * 0.14).max(0.05);
         let mid = place(1.0, 0.0, 0.0);
-        let (top, under) = (mid + up * (size * 1.6), mid - up * (size * 1.1));
+        let (top, under) = (mid + up * (size * 2.2), mid - up * (size * 1.2));
         let round: [DVec3; 4] = std::array::from_fn(|n| {
             let t = (n as f64 + lot) * std::f64::consts::FRAC_PI_2;
             mid + (along * t.cos() + aside * t.sin()) * size

@@ -33,12 +33,12 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     if (much.y > 0.5) {
         // Torn off: it rises from the tip, and is gone before it is back.
         life = fract(t * (0.7 + 0.5 * fract(own * 7.0)) + own * 13.0);
-        moved += up * (life * tall * 0.9);
+        moved += up * (life * tall * 0.55);
         part = 1.0 + life;
     }
     // Drawn up and sinking back; and swinging about its foot, the more the
     // higher.
-    moved += up * (part * tall * 0.20 * sin(t * 5.3 + own * 40.0));
+    moved += up * (part * tall * (0.13 * sin(t * 5.3 + own * 40.0) + 0.05 * part * sin(t * 13.0 + own * 90.0)));
     let swing = part * part * tall * 0.13;
     moved += one * (swing * sin(t * 3.1 + own * 6.3 + part * 4.0));
     moved += two * (swing * sin(t * 2.3 + own * 11.0 + part * 3.0));
@@ -65,8 +65,8 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     // differ among themselves.
     var heat = 1.0 - 0.85 * in.on.x;
     if (in.layer > 0.5) {
-        if (in.on.w > 0.85) { discard; }
-        heat = 0.42 - 0.45 * in.on.w;
+        if (in.on.w > 0.8) { discard; }
+        heat = 0.85 - 0.75 * in.on.w;
     }
     let side = dot(n, normalize(cross(up, vec3f(0.31, 0.74, 0.59))));
     heat += -0.16 * dot(n, up) + 0.14 * side + 0.10 * (mark.tone - 0.5) + 0.2 * (in.much - 0.5);
