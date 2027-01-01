@@ -46,6 +46,13 @@ pub(crate) struct Develop {
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     numbers: wgpu::Buffer,
+    /// Hot air over fire, as the picture is to tremble through it: see
+    /// `trembles` in develop.wgsl.
+    heat: [Vec4; 8],
+    /// Hot ground far off: x the viewer's clock (set in `run`), y the dot
+    /// row of the horizon, z dots that the band over it is high, w dots
+    /// that it shifts what is seen through it at the most.
+    mirage: Vec4,
     first: wgpu::RenderPipeline,
     down: wgpu::RenderPipeline,
     up: wgpu::RenderPipeline,
@@ -175,10 +182,12 @@ impl Develop {
             }),
             numbers: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("develop"),
-                size: 16 * 5,
+                size: 16 * 14,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
+            heat: [Vec4::ZERO; 8],
+            mirage: Vec4::ZERO,
             eye: texture(gpu, "eye", (1, 1)),
             seen_at: None,
             pictures: None,
@@ -255,6 +264,18 @@ impl Develop {
         );
     }
 
+    /// Tells where hot air stands over fire in the picture to come: for each,
+    /// where its foot is (dots), how high it stands (dots), and how many
+    /// dots it shifts what is seen through it at the most. At most eight.
+    /// And the band over hot ground at the horizon (see `mirage`).
+    pub fn set_heat(&mut self, heat: &[Vec4], mirage: Vec4) {
+        self.mirage = mirage;
+        self.heat = [Vec4::ZERO; 8];
+        for (to, from) in self.heat.iter_mut().zip(heat) {
+            *to = *from;
+        }
+    }
+
     /// Develops the light into `target`. `seconds` is the viewer's clock.
     #[allow(clippy::too_many_arguments)]
     pub fn run(
@@ -278,6 +299,15 @@ impl Develop {
             Vec3::from(look.shadows).extend(look.mono),
             Vec3::from(look.highlights).extend(look.grain),
             Vec4::new(look.black, look.accent_from, look.mood.night_eye, 0.0),
+            Vec4::new(seconds, self.mirage.y, self.mirage.z, self.mirage.w),
+            self.heat[0],
+            self.heat[1],
+            self.heat[2],
+            self.heat[3],
+            self.heat[4],
+            self.heat[5],
+            self.heat[6],
+            self.heat[7],
         ];
         gpu.queue
             .write_buffer(&self.numbers, 0, bytemuck::bytes_of(&numbers));

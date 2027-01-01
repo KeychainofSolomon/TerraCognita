@@ -1963,6 +1963,19 @@ impl PlanetWorld {
             shading: self.shading,
             lights,
             burning: self.fires.burning().to_vec(),
+            // Hot air trembles over each knot of flames close by, the
+            // higher and the more the greater its flames.
+            heat: (self.fires.lamps().iter())
+                .filter(|(l, _)| l.reach <= 60.0)
+                .map(|(l, _)| (l.at, 0.3 * l.reach, (l.color.x / 30.0).clamp(0.2, 1.0)))
+                .collect(),
+            // And over ground that the sun has made much hotter than the
+            // air: from 8 degrees more, fully at 25, and only where the
+            // ground is hot to the touch.
+            mirage: self.warmth(camera).map_or(0.0, |w| {
+                (((w.ground - w.air - 8.0) / 17.0).clamp(0.0, 1.0)
+                    * ((w.ground - 30.0) / 10.0).clamp(0.0, 1.0)) as f32
+            }),
             torch,
             dark: self.darkness(camera) as f32,
             deep: self.wonder(camera) as f32,

@@ -12,6 +12,8 @@ struct Numbers {
     shade: vec4f,  // tint of the dark parts; w: 1 for two inks only
     bright: vec4f, // tint of the light parts; w: grain
     more: vec4f,   // x: tones below this turn black, y: brightness from which the light tint takes over, z: how far colours shift to blue in the dark
+    hot: vec4f,    // x: the viewer's clock in seconds, for air that trembles; over hot ground far off: y the dot row of the horizon, z dots that the band over it is high, w dots that it shifts at the most
+    heat: array<vec4f, 8>, // hot air over fire, each: xy where its foot is in the picture (dots), z: dots that it stands high, w: dots that it shifts what is seen through it at the most; 0 for none
 };
 @group(0) @binding(0) var<uniform> n: Numbers;
 @group(0) @binding(1) var soft: sampler;
@@ -118,9 +120,52 @@ fn fit(c: vec3f) -> vec3f {
     return mix(kept, hot, smoothstep(0.8, 2.5, top));
 }
 
+// The air over a fire trembles: it is hot and rises, and light is bent on
+// its way through it, so that what lies behind is seen a little beside
+// where it is, and never twice in the same place. Over each knot of flames
+// stands a column of such air, narrow at the flames and wider above,
+// strongest just over them and gone at its top; ripples climb it. How far a
+// dot is shifted, in dots.
+fn trembles(at: vec2f) -> vec2f {
+    var shift = vec2f(0.0);
+    let t = n.hot.x;
+    for (var k = 0; k < 8; k++) {
+        let h = n.heat[k];
+        if (h.w <= 0.0) { continue; }
+        // (Down the picture the dots count up.)
+        let up = (h.y - at.y) / h.z;
+        if (up < -0.05 || up > 1.0) { continue; }
+        let wide = h.z * (0.22 + 0.30 * up);
+        let off = (at.x - h.x) / wide;
+        if (abs(off) >= 1.0) { continue; }
+        let much = (1.0 - off * off) * smoothstep(-0.05, 0.08, up) * (1.0 - up);
+        let fine = 40.0 / h.z;
+        let ripple = vec2f(
+            sin((at.y * 0.9 + at.x * 0.31) * fine + t * 9.0) + 0.6 * sin((at.y * 2.3 - at.x * 0.7) * fine + t * 14.0),
+            0.5 * cos((at.y * 1.1 - at.x * 0.45) * fine + t * 7.0));
+        shift += ripple * (h.w * much);
+    }
+    // Over ground that the sun has made hotter than the air, far off, where
+    // one looks along it: the same trembling in a low band at the horizon,
+    // and a little below it, where the far ground lies.
+    if (n.hot.w > 0.0) {
+        let up = (n.hot.y - at.y) / n.hot.z;
+        if (up > -1.5 && up < 1.0) {
+            let much = select(1.0 - up, 1.0 + up / 1.5, up < 0.0);
+            let fine = 30.0 / n.hot.z;
+            shift += vec2f(
+                sin(at.y * 2.1 * fine + at.x * 0.045 + t * 5.0) + 0.5 * sin(at.y * 4.3 * fine - at.x * 0.09 + t * 8.0),
+                0.35 * cos(at.x * 0.06 + t * 4.0)) * (n.hot.w * much);
+        }
+    }
+    return shift;
+}
+
 @fragment
 fn fs_develop(in: Out) -> @location(0) vec4f {
-    var c = sane(textureLoad(picture, vec2i(in.clip.xy), 0).rgb);
+    let size = vec2f(textureDimensions(picture));
+    let taken = clamp(in.clip.xy + trembles(in.clip.xy), vec2f(0.0), size - 1.0);
+    var c = sane(textureLoad(picture, vec2i(taken), 0).rgb);
     c += textureSampleLevel(glow, soft, in.uv, 0.0).rgb * n.glare.x;
     let seen = exp(textureLoad(eye, vec2i(0), 0).r);
     // In the dark the eye sees with other cells: hardly any red, more blue,

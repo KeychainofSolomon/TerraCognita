@@ -473,6 +473,12 @@ pub struct Conditions {
     pub lights: Vec<SmallLamp>,
     /// The fires that burn near; at most `MAX_BURNING` are used.
     pub burning: Vec<Burning>,
+    /// Hot air over fire, through which what lies behind trembles: where
+    /// the foot of each such column is, metres that it stands high, and
+    /// how strong it is, from 0 to 1. The nearest eight are shown.
+    pub heat: Vec<(WorldPos, f32, f32)>,
+    /// How much the air trembles over hot ground far off, from 0 to 1.
+    pub mirage: f32,
     /// Whether the last of them is a torch in the hand, which throws shadows.
     pub torch: bool,
     /// How dark it is around the eye: 1 deep in a cave.
@@ -2439,6 +2445,43 @@ impl PlanetRenderer {
         let mut exposure = conditions.exposure;
         exposure.adapt *= 1.0 - ((high - 5.0e4) / 4.0e5).clamp(0.0, 1.0);
         exposure.glow *= 1.0 - 0.75 * from_space;
+        // Where the hot air stands in this picture, in its dots.
+        {
+            let dots = |rel: Vec3| {
+                let clip = lens.view_proj * rel.extend(1.0);
+                (clip.w > 0.1).then(|| {
+                    glam::Vec2::new(
+                        (clip.x / clip.w * 0.5 + 0.5) * size.0 as f32,
+                        (0.5 - clip.y / clip.w * 0.5) * size.1 as f32,
+                    )
+                })
+            };
+            let up = (-center).normalize_or_zero();
+            let mut heat: Vec<(f32, Vec4)> = (conditions.heat.iter())
+                .filter_map(|(at, high, strong)| {
+                    let rel = at.relative_to(view.pos).0;
+                    let (foot, top) = (dots(rel)?, dots(rel + up * *high)?);
+                    let tall = (foot.y - top.y).max(1.0);
+                    // (A dot or two, the more the nearer: more would tear the picture.)
+                    let shifts = strong * (tall * 0.012).clamp(0.5, 2.5);
+                    Some((rel.length(), Vec4::new(foot.x, foot.y, tall, shifts)))
+                })
+                .collect();
+            heat.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let heat: Vec<Vec4> = heat.into_iter().map(|h| h.1).collect();
+            // The horizon: where a level line of sight ends, far off.
+            let ahead = (lens.view_proj.inverse() * Vec4::new(0.0, 0.0, 0.5, 1.0)).truncate();
+            let level = (ahead - up * ahead.dot(up)).normalize_or_zero();
+            let mirage = dots(level * 30_000.0).map_or(Vec4::ZERO, |far| {
+                Vec4::new(
+                    0.0,
+                    far.y,
+                    0.035 * size.1 as f32,
+                    1.6 * conditions.mirage.clamp(0.0, 1.0),
+                )
+            });
+            self.develop.set_heat(&heat, mirage);
+        }
         self.develop.run(
             gpu,
             encoder,
