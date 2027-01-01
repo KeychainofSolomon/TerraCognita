@@ -292,6 +292,8 @@ pub struct Burning {
     /// light the branches of a tree.
     pub flame: f32,
     pub climbs: f32,
+    /// Seconds that what stands there burns with flames.
+    pub burns: f32,
 }
 
 const MAX_WAVES: usize = 72;
@@ -1945,7 +1947,7 @@ impl PlanetRenderer {
         for (k, fire) in conditions.burning.iter().take(MAX_BURNING).enumerate() {
             burning[k] = fire.at.relative_to(view.pos).0.extend(fire.share);
             burning_way[k] = fire.before.extend(fire.hot);
-            burning_more[k] = Vec4::new(fire.seconds.max(1.0), fire.flame, fire.climbs, 0.0);
+            burning_more[k] = Vec4::new(fire.seconds.max(1.0), fire.flame, fire.climbs, fire.burns);
             for (ray, reach) in fire.reach.iter().enumerate() {
                 burning_reach[ray][k] = *reach;
             }

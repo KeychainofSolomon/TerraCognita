@@ -51,7 +51,7 @@ struct Globals {
     burning: array<vec4f, 4>, // fires that burn now: where each began, from the camera; w: the share of its reach it has run, 0 if there is none
     burning_way: array<vec4f, 4>, // which way the wind drives each; w: how hot it is
     burning_reach: array<vec4f, 32>, // metres each will run along 32 ways round, the first before the wind: one fire to each of x, y, z, w
-    burning_more: array<vec4f, 4>, // of each: seconds its whole run lasts; metres its flames stand on the ground; metres up to which they light branches
+    burning_more: array<vec4f, 4>, // of each: seconds its whole run lasts; metres its flames stand on the ground; metres up to which they light branches; seconds that what stands there burns
 };
 
 // One moon. See heavens.rs, and moons.wgsl for how it is drawn.
@@ -446,9 +446,11 @@ fn burning_at(rel: vec3f, up: vec3f) -> Burns {
         if (behind < 0.0) { continue; }
         out.black = 1.0;
         let hot = g.burning_way[k].w;
-        out.embers = max(out.embers, 1.0 - smoothstep(1.0, 10.0 + 30.0 * hot, behind));
         let more = g.burning_more[k];
         out.since = behind / max(whole / more.x, 0.005);
+        // Embers lie where the flames stand and for as long again behind
+        // them: as deep as the field of fire is.
+        out.embers = max(out.embers, (0.6 + 0.4 * hot) * (1.0 - smoothstep(0.4 * more.w, 2.4 * more.w, out.since)));
         out.flame = more.y;
         out.climbs = more.z;
     }
@@ -2698,7 +2700,7 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
             if (live.y > 0.0) {
                 let lot = ground_blotches(in.still, 6.0) * 0.5 + ground_blotches(in.still + 31.0, 13.0) * 0.5;
                 let breath = 0.75 + 0.25 * sin(g.ticks.x * 2.3 + lot * 40.0);
-                let glows = step(1.0 - 0.55 * live.y, lot + 0.12 * breath);
+                let glows = step(1.0 - 0.30 * live.y, lot + 0.10 * breath);
                 char = mix(char, lava_fire(0.35 + 0.35 * live.y * breath) * (0.6 + 1.6 * live.y), glows);
             }
             land = mix(land, char, black * 0.94);
@@ -3121,8 +3123,12 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
             }
         } else {
             let high = dot(out.rel - foot, skyward);
-            let branches = place.w * (0.12 + 0.5 * lot);
-            if (fire.climbs > branches) {
+            // (What fire has to climb by on its kind: where its branches
+            // begin, and how readily its crown takes fire. `fires::ladder`.)
+            let begin = select(0.25, stone.r, stone.r > 0.0);
+            let ready = select(1.0, stone.g, stone.g > 0.0);
+            let branches = place.w * begin * (0.8 + 0.4 * lot);
+            if (fire.climbs * ready > branches) {
                 let since = fire.since - 8.0 * fract(lot * 5.3);
                 let climbed = place.w / 2.5;
                 let lasts = climbed + 25.0 + 50.0 * fract(lot * 3.1);

@@ -86,10 +86,11 @@ enum Torch {
     No,
 }
 
-fn torch(tall: f32, since: f64, climbs: f64) -> Torch {
+fn torch(tall: f32, since: f64, climbs: f64, shape: u16) -> Torch {
     let lot = (tall * 13.7).fract();
-    let branches = tall * (0.12 + 0.5 * lot);
-    if climbs as f32 <= branches {
+    let [begin, ready] = ladder(shape).map(|b| f32::from(b) / 255.0);
+    let branches = tall * begin * (0.8 + 0.4 * lot);
+    if climbs as f32 * ready <= branches {
         return Torch::No;
     }
     let since = since as f32 - 8.0 * (lot * 5.3).fract();
@@ -105,6 +106,30 @@ fn torch(tall: f32, since: f64, climbs: f64) -> Torch {
             f64::from(1.0 - (since - climbed) / (lasts - climbed)),
         )
     }
+}
+
+/// What fire has to climb by on a kind of tree, as two bytes that go to the
+/// card with every such tree (`vs_plant`), so that both go by the same:
+/// where its branches begin, as a share of its height (the foot of its
+/// crown as the kind is grown: a spruce keeps its boughs almost to the
+/// ground, a tall pine has shed them far up); and how readily its crown
+/// takes fire (needles on whorls of boughs, full of resin: wholly; leaves,
+/// which are moist: not half as much, so that a broadleaf seldom crowns).
+pub fn ladder(shape: u16) -> [u8; 2] {
+    use tc_worldgen::flora::{Build, KINDS, VARIANTS};
+    let Some(kind) = KINDS.get(usize::from(shape) / VARIANTS) else {
+        return [64, 255];
+    };
+    let begin = (kind.crown.2 - kind.crown.1).clamp(0.04, 0.95);
+    let ready = if kind.build == Build::Whorled {
+        1.0
+    } else {
+        0.45
+    };
+    [
+        (begin * 255.0).round() as u8,
+        (ready * 255.0f32).round() as u8,
+    ]
 }
 
 /// How much wood stands at a place, from 0 to 1: by the rain and the cold,
@@ -151,7 +176,7 @@ impl Fires {
         planet: &Planet,
         camera: DVec3,
         now: f64,
-        trees: &[(DVec3, f32, f32)],
+        trees: &[(DVec3, f32, f32, u16)],
     ) {
         if !self.due(now) {
             return;
@@ -179,6 +204,7 @@ impl Fires {
                 seconds: (burn.lasts * 31_557_600.0) as f32,
                 flame: on_the_ground(&burn, wood) as f32,
                 climbs: climbs(&burn, wood) as f32,
+                burns: (40.0 + 400.0 * wood) as f32,
             });
             let name = burn.at.x.to_bits() ^ burn.at.z.to_bits().rotate_left(21);
             if self.heights.len() > 200_000 {
@@ -233,7 +259,7 @@ fn sheets(
     camera: DVec3,
     name: u64,
     wood: f64,
-    trees: &[(DVec3, f32, f32)],
+    trees: &[(DVec3, f32, f32, u16)],
     heights: &mut std::collections::HashMap<(u64, u8, i32, i32), f64>,
 ) -> (Fall, Vec<(SmallLamp, f32)>) {
     let radius = planet.radius;
@@ -397,7 +423,7 @@ fn sheets(
     // The trees that it has come to, each for itself: fire runs up one whose
     // branches the flames reach, and then its crown stands in flames.
     let reaches = climbs(burn, wood);
-    for (k, (foot, tall, girth)) in trees.iter().enumerate() {
+    for (k, (foot, tall, girth, shape)) in trees.iter().enumerate() {
         let to = foot.normalize();
         let off = to - burn.at;
         let (u, v) = (off.dot(before) * radius, off.dot(across) * radius);
@@ -414,7 +440,7 @@ fn sheets(
             x - x.floor()
         };
         let wide = f64::from(girth.max(0.25));
-        match torch(*tall, since, reaches) {
+        match torch(*tall, since, reaches, *shape) {
             Torch::No => {}
             Torch::Climbs(high) => {
                 // A flame about its trunk, as high as the fire has got.
