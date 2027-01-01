@@ -2528,7 +2528,10 @@ impl PlanetWorld {
             smoke: ((0.45 + 0.55 * fire.hot)
                 * (0.35 + 0.65 * great)
                 * (1.0 - 0.6 * wet * (1.0 - fire.hot))) as f32,
-            glow: 0.0,
+            // (Its flames light its smoke from below, as a crater's glow
+            // does: by night that is what one sees of a fire from afar.)
+            // (Below nought: a glow with no molten rock under it.)
+            glow: -((0.25 + 0.5 * fire.hot) * great) as f32,
             high: high as f32,
             ash: ((0.55 + 0.25 * fire.hot) * (1.0 - 0.6 * wet)) as f32,
             crown: 0.0,

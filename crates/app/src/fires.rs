@@ -287,6 +287,31 @@ fn flames(burn: &Burn, turn: f64, wood: f64, trees: bool) -> f64 {
     (on_the_ground(burn, wood) + crowns) * (0.3 + 0.7 * head * head)
 }
 
+/// Metres from a tree's trunk to the edge of its crown at a height, as its
+/// kind is grown (`flora::Kind::crown`): a cone on a tree of whorled
+/// boughs, widest low; on others a ball, widest at its middle.
+fn crown_wide(shape: u16, tall: f64, high: f64) -> f64 {
+    use tc_worldgen::flora::{Build, KINDS, VARIANTS};
+    let Some(kind) = KINDS.get(usize::from(shape) / VARIANTS) else {
+        return 0.12 * tall;
+    };
+    let (half, deep, middle) = (
+        f64::from(kind.crown.0) * tall,
+        f64::from(kind.crown.1) * tall,
+        f64::from(kind.crown.2) * tall,
+    );
+    let within = ((high - (middle - deep)) / (2.0 * deep).max(0.5)).clamp(0.0, 1.0);
+    let share = if kind.build == Build::Whorled {
+        1.0 - 0.8 * within
+    } else {
+        (1.0 - (2.0 * within - 1.0).powi(2))
+            .max(0.0)
+            .sqrt()
+            .max(0.35)
+    };
+    (half * share).max(0.4)
+}
+
 /// A tree that fire has come to: how far it has got with it. The same rule
 /// as the card has for the tree itself (`vs_plant`), by the same lot.
 enum Torch {
@@ -713,6 +738,14 @@ fn sheets(
                 } else {
                     0.0
                 });
+                // Where it burns fiercely the tongues stand so close and so
+                // broad that they are one body of fire to the eye, not
+                // tongues side by side (the owner: "when things are intense
+                // they should cluster more closely together to give the
+                // impression of being one"): a fierce fire, where it has
+                // only just come.
+                let fierce = ((burn.hot * left - 0.3) / 0.5).clamp(0.0, 1.0);
+                let wide = wide * (1.0 + 1.3 * fierce);
                 // (One that stands for several is not flatter than they.)
                 let tall = tall.max(wide * 1.6);
                 let to = (burn.at + (before * u + across * v) / radius).normalize();
@@ -767,6 +800,25 @@ fn sheets(
                         );
                     }
                 }
+                // (And between it and the next stands another, as tall.)
+                if tier == 0 && fierce > 0.4 {
+                    let aside = to.cross(along);
+                    let (x, y) = (lot(30) - 0.5, lot(31) - 0.5);
+                    let between = foot + (along * (0.5 + 0.4 * x) + aside * (0.5 + 0.4 * y)) * cell;
+                    flame(
+                        &mut sheet,
+                        center,
+                        between,
+                        to,
+                        along,
+                        before,
+                        tall * (0.75 + 0.35 * lot(32)),
+                        wide,
+                        lot(33) as f32,
+                        burn.hot,
+                        lot(34),
+                    );
+                }
                 // A tongue is seldom alone: lower ones lick about its foot.
                 if tier == 0 {
                     let aside = to.cross(along);
@@ -798,7 +850,7 @@ fn sheets(
     // The trees that it has come to, each for itself: fire runs up one whose
     // branches the flames reach, and then its crown stands in flames.
     let reaches = climbs(burn, wood);
-    for (k, (foot, tall, girth, shape)) in trees.iter().enumerate() {
+    for (k, (foot, tall, _, shape)) in trees.iter().enumerate() {
         let to = foot.normalize();
         let off = to - burn.at;
         let (u, v) = (off.dot(before) * radius, off.dot(across) * radius);
@@ -814,60 +866,96 @@ fn sheets(
                 ((k * 31 + n) as f64 * 12.9898 + f64::from(*tall) * 78.233).sin() * 43_758.545_3;
             x - x.floor()
         };
-        let wide = f64::from(girth.max(0.25));
         // (A tree on which enough rain has fallen burns no more, the
         // sooner the damper the fire is.)
         if lot(7) < damp * (2.0 - damp) {
             continue;
         }
-        match torch(*tall, since, reaches, *shape) {
-            Torch::No => {}
-            Torch::Climbs(high) => {
-                // A flame about its trunk, as high as the fire has got.
-                let at = *foot + to * (high - 2.0).max(0.0);
+        // How fire takes a tree, as it is: not up its trunk, which its bark
+        // keeps, but by its boughs and what grows on them, from the lowest
+        // up; and a crown that burns is one flame as wide as the crown and
+        // reaching over it by as much again, not lights hung on a pole
+        // (the owner: "the way the flames climb that tree isnt a good
+        // look", "look up how fire climbs trees and please please please
+        // analyze 3d it"). Looked at in the round, what was wrong: the
+        // tongues were a fifteenth of the crown wide and stood at the
+        // trunk, with air between them, inside the boughs that hid them.
+        // Now they stand out on the boughs, all round, each half as wide
+        // as the crown is there, so that they close into one.
+        let aside = to.cross(along);
+        let crown_at = |high: f64| crown_wide(*shape, f64::from(*tall), high);
+        // Tongues all round the crown at a height: where, how tall, how wide.
+        let ring = |sheet: &mut Vec<FallCorner>, high: f64, tall: f64, turn: f64, n: usize| {
+            let half = crown_at(high);
+            for k in 0..3usize {
+                let round =
+                    turn + (k as f64 + 0.3 * lot(40 + 3 * n + k)) * std::f64::consts::TAU / 3.0;
+                let out = (along * round.cos() + aside * round.sin()) * (0.55 * half);
                 flame(
-                    &mut sheet,
+                    sheet,
                     center,
-                    at,
+                    *foot + to * high + out,
                     to,
                     along,
                     before,
-                    2.5 + 0.2 * high,
-                    wide * 1.6 + 0.3,
-                    lot(0) as f32,
+                    tall * (0.8 + 0.4 * lot(50 + 3 * n + k)),
+                    (0.55 * half).max(0.35),
+                    lot(60 + 3 * n + k) as f32,
                     burn.hot,
-                    lot(1),
+                    lot(70 + 3 * n + k),
                 );
             }
-            Torch::Burns(branches, left) => {
-                // Its crown in flames: not one great flame but many tongues
-                // out of it, from its lowest branches to over its top,
-                // the topmost the tallest.
-                let crown = f64::from(*tall) - branches;
-                let aside = to.cross(along);
-                for n in 0..6usize {
-                    let up_it = n as f64 / 5.0;
-                    let round = lot(2 + n) * std::f64::consts::TAU;
-                    let out = (along * round.cos() + aside * round.sin())
-                        * (0.20 * crown * (1.0 - up_it) + 0.3);
-                    let at = *foot + to * (branches + 0.85 * crown * up_it) + out;
-                    let tall = crown * (0.28 + 0.27 * up_it) * left.sqrt() + 0.8;
-                    let wide = (0.07 * crown).max(0.3);
-                    let own = lot(8 + n) as f32;
-                    flame(
+        };
+        match torch(*tall, since, reaches, *shape) {
+            Torch::No => {}
+            Torch::Climbs(high) => {
+                // From bough to bough: rings of flame from its lowest
+                // boughs up to where the fire has got, the topmost the
+                // tallest, for that is where it is fresh.
+                let branches = f64::from(*tall) * f64::from(ladder(*shape)[0]) / 255.0;
+                let from = branches.min(high);
+                let rings = (((high - from) / 2.2).ceil() as usize).clamp(1, 4);
+                for n in 0..rings {
+                    let share = (n as f64 + 1.0) / rings as f64;
+                    let at = from + (high - from) * share - 1.0;
+                    ring(
                         &mut sheet,
-                        center,
-                        at,
-                        to,
-                        along,
-                        before,
-                        tall,
-                        wide,
-                        own,
-                        burn.hot,
-                        lot(14 + n),
+                        at.max(0.3),
+                        1.6 + 1.6 * share,
+                        lot(3) * 6.0 + n as f64 * 1.1,
+                        n,
                     );
                 }
+            }
+            Torch::Burns(branches, left) => {
+                // Its crown in flames: rings of tongues on its boughs from
+                // the lowest to near its top, and over its top the tallest,
+                // as tall again as the crown while it is at its height.
+                let crown = f64::from(*tall) - branches;
+                let burns = left.sqrt();
+                for n in 0..3usize {
+                    let share = n as f64 / 3.0;
+                    ring(
+                        &mut sheet,
+                        branches + 0.8 * crown * share,
+                        (0.30 + 0.15 * share) * crown * burns + 1.0,
+                        lot(3) * 6.0 + n as f64 * 1.1,
+                        n,
+                    );
+                }
+                flame(
+                    &mut sheet,
+                    center,
+                    *foot + to * (branches + 0.75 * crown),
+                    to,
+                    along,
+                    before,
+                    0.9 * crown * burns + 1.5,
+                    (0.6 * crown_at(branches + 0.6 * crown)).max(0.5),
+                    lot(8) as f32,
+                    burn.hot,
+                    lot(14),
+                );
             }
         }
     }

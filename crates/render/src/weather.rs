@@ -109,6 +109,8 @@ pub struct VentView {
     pub wide: f32,
     /// From 0 to 1 each.
     pub smoke: f32,
+    /// (The glow below 0: as much, from flames under the smoke and not
+    /// from molten rock; no lake of it is shown.)
     pub glow: f32,
     /// Metres that its plume stands.
     pub high: f32,

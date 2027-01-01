@@ -607,7 +607,9 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
     let sunny = sum.y / max(sum.x, 1.0e-3);
     var light = grey_light(here, dir) * mix(vec3f(3.4), vec3f(0.20, 0.18, 0.165), ash) * mix(0.22, 1.9, sunny);
     // Lit from below by the fire.
-    light += LAVA * g.vent_more.y * 0.03 * fired / max(sum.x, 1.0e-3);
+    // (A glow below nought is a fire's: flames under the smoke, and no
+    // molten rock: `lava_floor` shows none.)
+    light += LAVA * abs(g.vent_more.y) * 0.03 * fired / max(sum.x, 1.0e-3);
     // The air between the eye and the plume pales it as it pales the
     // mountain under it: mist low down, and the blue of distance.
     let away = max(dot(vent + up * (0.5 * high), dir), 0.0);

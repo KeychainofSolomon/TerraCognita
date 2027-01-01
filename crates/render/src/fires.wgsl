@@ -68,7 +68,11 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
         drawn = 1.0;
     }
     let high = rise + on.y * size * grows * drawn;
-    var moved = born + up * high + (one * on.x + two * on.z) * (size * grows);
+    // Towards its end it is a tongue: drawn thin, and thinnest at its own
+    // top, so that a flame ends in points that lick and not in lumps.
+    var thin = 1.0;
+    if (!spark) { thin = (1.0 - 0.55 * smoothstep(0.35, 1.0, life)) * (1.0 - 0.6 * clamp(on.y, 0.0, 1.0) * smoothstep(0.2, 0.9, life)); }
+    var moved = born + up * high + (one * on.x + two * on.z) * (size * grows * thin);
     // The wind leans it: the more the higher.
     moved += (one * cos(leans) + two * sin(leans)) * (0.30 * high);
     // The bends that climb a flame: arcs to one side and the other, the
@@ -106,7 +110,9 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     let per = exp2(ceil(-log2(size * 0.9)));
     let here = mark.at - g.anchor.xyz - up * (g.ticks.x * size * 1.3);
     let blotch = ground_blotches(here, per) * 0.65 + ground_blotches(here + 19.0, per * 2.0) * 0.35;
-    if (!spark && blotch < life * 1.6 - 1.05) { discard; }
+    // (Its own top goes first: the tip of a tongue is torn.)
+    let eaten = life * 1.6 - 1.05 + 0.22 * clamp(in.on.x, 0.0, 1.0) * life;
+    if (!spark && blotch < eaten) { discard; }
     // White-hot when it is born and low in itself, cooler as it ages and
     // at its top; a face that looks down at what burns is hotter than one
     // that looks at the sky, and the sides differ among themselves.
@@ -114,11 +120,13 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     // (By how far up its flame it is, before all: so that a flame is white
     // and yellow at its foot, orange in its body and red at its tips, and
     // is one flame to the eye though many bodies.)
-    var heat = 1.14 - 0.98 * life - 0.10 * clamp(in.on.x, 0.0, 1.0);
+    // (Its tips are orange and go out; they are not dark lumps over it.)
+    var heat = 1.14 - 0.80 * life - 0.10 * clamp(in.on.x, 0.0, 1.0);
     heat += -0.06 * dot(n, up) + 0.06 * side + 0.05 * (mark.tone - 0.5) + 0.15 * (in.much - 0.5);
     // What is nearly eaten through glows dull.
-    heat -= 0.25 * (1.0 - smoothstep(0.0, 0.18, blotch - (life * 1.6 - 1.05)));
-    if (spark) { heat = 0.95 - 0.7 * life; }
+    heat -= 0.12 * (1.0 - smoothstep(0.0, 0.18, blotch - eaten));
+    // (A spark glows until it is gone: it dwindles, it does not darken.)
+    if (spark) { heat = 0.98 - 0.35 * life; }
     // Five tones, from the dark red of what goes out to the white heart.
     let tone = floor(clamp(heat, 0.0, 0.999) * 5.0) / 4.0;
     let fire = lava_fire(0.42 + 0.58 * tone) * (1.5 + 2.1 * tone);
