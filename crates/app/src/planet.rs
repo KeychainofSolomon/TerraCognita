@@ -1612,8 +1612,16 @@ impl PlanetWorld {
             let storms = (self.storms().iter())
                 .map(|s| (s.center, s.radius / radius, s.strength))
                 .collect();
+            // (Rain that is asked for falls on a fire as a storm's does:
+            // steady rain some 6 mm an hour, a thunderstorm's hard.)
+            let falls = f64::from(self.rain)
+                * match self.asked {
+                    Asked::Rain => 0.6,
+                    Asked::Thunderstorm => 1.0,
+                    _ => 0.0,
+                };
             self.fires
-                .update(&self.planet, camera.0, now, trees, storms);
+                .update(&self.planet, camera.0, now, trees, storms, falls);
         }
         self.outcrops.update(
             gpu,

@@ -193,7 +193,9 @@ fn steam(planet: &Planet, burn: &Burn, camera: DVec3, rain: f64) -> Option<(Worl
             away: before.as_vec3(),
             wide: wide as f32,
             tall: (12.0 + 40.0 * much) as f32,
-            thick: (0.45 * much.sqrt() / wide) as f32,
+            // (As thick as a fall's spray at its thickest, through which
+            // one sees what lies behind only dimly.)
+            thick: (1.6 * much.sqrt() / wide) as f32,
         },
     ))
 }
@@ -435,7 +437,8 @@ impl Fires {
     /// Has the flames set out anew, by a worker, if it is time. `trees`:
     /// those that stand close by, each with foot, height, girth and kind.
     /// `storms`: where it rains now, each with its middle, its reach as an
-    /// angle and its strength.
+    /// angle and its strength. `falls`: how hard it rains about the eye
+    /// because rain was asked for, from 0 to 1.
     pub fn update(
         &mut self,
         planet: &Planet,
@@ -443,6 +446,7 @@ impl Fires {
         now: f64,
         trees: Vec<(DVec3, f32, f32, u16)>,
         storms: Vec<(DVec3, f64, f64)>,
+        falls: f64,
     ) {
         if !self.due(now) {
             return;
@@ -476,7 +480,8 @@ impl Fires {
                     burn.at,
                     planet.climate(burn.at, 0.0).rain,
                 )
-                .clamp(0.0, 1.0);
+                .clamp(0.0, 1.0)
+                .max(falls);
                 // Rain that lasts wets what it has yet to burn, and it
                 // weakens by as much, little by little: lower flames and
                 // fewer, less fierce; until it is out, and stands where it
@@ -513,10 +518,6 @@ impl Fires {
                     continue;
                 }
                 set.3.push((name, damp));
-                // (For pictures: as hard as one says.)
-                let rain = (std::env::var("TC_FIRE_RAIN").ok())
-                    .and_then(|r| r.parse::<f64>().ok())
-                    .unwrap_or(rain);
                 steams.extend(steam(&planet, &burn, camera, rain));
                 let (sheets, lamps) = sheets(
                     &planet,
@@ -761,6 +762,11 @@ fn sheets(
             x - x.floor()
         };
         let wide = f64::from(girth.max(0.25));
+        // (A tree on which enough rain has fallen burns no more, the
+        // sooner the damper the fire is.)
+        if lot(7) < damp * (2.0 - damp) {
+            continue;
+        }
         match torch(*tall, since, reaches, *shape) {
             Torch::No => {}
             Torch::Climbs(high) => {
