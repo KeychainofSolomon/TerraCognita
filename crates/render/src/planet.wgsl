@@ -450,7 +450,7 @@ fn burning_at(rel: vec3f, up: vec3f) -> Burns {
         out.since = behind / max(whole / more.x, 0.005);
         // Embers lie where the flames stand and for as long again behind
         // them: as deep as the field of fire is.
-        out.embers = max(out.embers, (0.6 + 0.4 * hot) * (1.0 - smoothstep(0.4 * abs(more.w), 2.4 * abs(more.w), out.since)));
+        out.embers = max(out.embers, (0.6 + 0.4 * hot) * (1.0 - smoothstep(0.4 * more.w, 2.4 * more.w, out.since)));
         out.flame = more.y;
         out.climbs = more.z;
     }

@@ -2068,11 +2068,56 @@ impl PlanetWorld {
         self.clock / 31_557_600.0
     }
 
-    /// The ash of volcanoes over a place: what falls, what lies, and what
-    /// has become a layer in the ground. Each eruption's ash lies where the
+    /// The ash over a place, from whatever makes it: what falls, what lies,
+    /// and what has become a layer in the ground. Volcanoes and fires that
+    /// burn now; and what two of them let fall at once adds up (the owner:
+    /// "if a volcano erupts while a wildfire's going it should add to the
+    /// intensity of ash rains", "two sources of ash add up").
+    fn ash(&self, up: DVec3) -> tc_worldgen::volcano::Ash {
+        let mut ash = self.ash_of_volcanoes(up);
+        let burnt = self.ash_of_fires(up);
+        ash.falls = (ash.falls + burnt).min(1.0);
+        // (A fire's ash is light and little: a dusting while it falls.)
+        ash.lies = (ash.lies + 0.25 * burnt).min(1.0);
+        ash
+    }
+
+    /// How thickly the ash of the fires that burn now falls at a place, from
+    /// 0 to 1: under their smoke and before the wind of each, ever thinner
+    /// and wider, as far as the wind has carried the smoke since the fire
+    /// began; the more the hotter and the greater the fire. Several add up.
+    fn ash_of_fires(&self, up: DVec3) -> f64 {
+        let radius = self.planet.radius;
+        let mut falls = 0.0;
+        for fire in self.fires.burning() {
+            let run = f64::from(fire.reach[0] * fire.share);
+            if run < 15.0 {
+                continue;
+            }
+            let from = fire.at.0.normalize();
+            let before = fire.before.as_dvec3();
+            let flat = (up - from) * radius;
+            let along = flat.dot(before);
+            let aside = (flat - before * along).reject_from(from).length();
+            // (As far as a wind of five metres a second has carried it.)
+            let trail = (5.0 * f64::from(fire.seconds * fire.share)).clamp(500.0, 60_000.0);
+            if along < -0.8 * run || along > trail {
+                continue;
+            }
+            let wide = 0.6 * run + 0.22 * along.max(0.0);
+            let within = (1.0 - ((aside - 0.6 * wide) / (0.4 * wide)).clamp(0.0, 1.0))
+                * ((along + 0.8 * run) / (0.6 * run)).clamp(0.0, 1.0)
+                * (1.0 - (along / trail).clamp(0.0, 1.0));
+            let great = (run / 600.0).min(1.0);
+            falls += (0.25 + 0.55 * f64::from(fire.hot)) * (0.3 + 0.7 * great) * within;
+        }
+        falls.min(1.0)
+    }
+
+    /// The ash of volcanoes over a place. Each eruption's ash lies where the
     /// wind of its own days put it, and stays for as long as this place
     /// lets it (see `lingers`).
-    fn ash(&self, up: DVec3) -> tc_worldgen::volcano::Ash {
+    fn ash_of_volcanoes(&self, up: DVec3) -> tc_worldgen::volcano::Ash {
         let Some(volcanoes) = self.planet.volcanoes() else {
             return Default::default();
         };
@@ -2141,18 +2186,26 @@ impl PlanetWorld {
     fn vent_afresh(&self, camera: WorldPos) -> (DVec3, tc_render::VentView) {
         let up = camera.0.normalize();
         let when = self.years();
+        let fire = self.fire_smokes(camera);
         let Some((volcanoes, (which, away))) = self
             .planet
             .volcanoes()
             .and_then(|v| Some((v, v.in_sight(up, when)?)))
         else {
-            return Default::default();
+            return fire.unwrap_or_default();
         };
         let m = &volcanoes.mounts[which];
         let mood = m.mood(when);
         // Beyond this its plume is below the horizon or a speck.
         if away > 600_000.0 + 1000.0 * mood.crown {
-            return Default::default();
+            return fire.unwrap_or_default();
+        }
+        // There is one plume to show. A fire that burns close by has it,
+        // unless a volcano smokes in earnest nearer than a day's walk.
+        if let Some(fire) = fire
+            && (away > 20_000.0 || mood.smoke < 0.05)
+        {
+            return fire;
         }
         let high = if mood.column > 0.0 {
             (mood.column * 1000.0) as f32
@@ -2195,6 +2248,60 @@ impl PlanetWorld {
             .min(250_000.0) as f32,
         };
         (at, view)
+    }
+
+    /// The smoke of the greatest fire that burns near, told as a volcano's
+    /// is (`VentView`), so that it is drawn, shades the land, darkens the
+    /// weather under it and lets ash fall by the one way there is for smoke
+    /// (`falling.wgsl`). The owner: "dont we already have a different type of
+    /// smoke like how it vents from volcanos", "adjust that code for general
+    /// wildfire smoke". What differs is only what is told: it leaves from
+    /// the middle of what burns, as wide as that is; it does not glow as a
+    /// crater does; it is grey, between steam and ash; it stands as high as
+    /// the fire is hot and great; and it goes the way the fire is driven.
+    fn fire_smokes(&self, camera: WorldPos) -> Option<(DVec3, tc_render::VentView)> {
+        let fire = (self.fires.burning().iter()).max_by(|a, b| {
+            (a.hot * a.reach[0] * a.share).total_cmp(&(b.hot * b.reach[0] * b.share))
+        })?;
+        // Metres it has run before the wind: its flames lie from where it
+        // began to there.
+        let run = fire.reach[0] * fire.share;
+        if run < 15.0 {
+            return None;
+        }
+        let before = fire.before.as_dvec3();
+        let middle = (fire.at.0 + before * f64::from(0.55 * run)).normalize();
+        let at = middle * (self.planet.radius + self.planet.height(middle, 30.0).value.max(0.0));
+        // A small fire's smoke stands some hundreds of metres, a great hot
+        // one's some kilometres.
+        let great = (run / 600.0).min(1.0);
+        let high = 300.0 + 3800.0 * fire.hot * great;
+        let storms = self.storms();
+        let rough = self.rough(middle);
+        let low = self
+            .weather
+            .wind_at(middle, &storms, 10.0, rough)
+            .length()
+            .max(2.0);
+        let aloft = (self
+            .weather
+            .wind_at(middle, &storms, f64::from(high), rough))
+        .length()
+        .max(low * 1.5);
+        let view = tc_render::VentView {
+            at: (at - camera.0).as_vec3(),
+            wide: (0.45 * run).clamp(8.0, 350.0),
+            smoke: (0.45 + 0.55 * fire.hot) * (0.35 + 0.65 * great),
+            glow: 0.0,
+            high,
+            ash: 0.55 + 0.25 * fire.hot,
+            crown: 0.0,
+            wind: (before * low).as_vec3(),
+            wind_high: (before * aloft).as_vec3(),
+            // It goes with the wind for as long as the fire has burnt.
+            trail: ((low * f64::from(fire.seconds * fire.share)).min(250_000.0)) as f32,
+        };
+        Some((at, view))
     }
 
     /// How warm it is at a place, now: by the sun and the shade, the wind as
