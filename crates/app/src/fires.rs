@@ -180,6 +180,19 @@ impl Fires {
             let (sheets, lamps) =
                 sheets(planet, &burn, camera, name, wood, trees, &mut self.heights);
             self.lamps.extend(lamps);
+            if std::env::var_os("TC_FIRE_SAY").is_some() {
+                let near = self
+                    .lamps
+                    .iter()
+                    .map(|l| l.0.at.0.distance(camera))
+                    .fold(f64::MAX, f64::min);
+                eprintln!(
+                    "lamps {}, nearest {near:.0} m, first colour {:?} day {:?}",
+                    self.lamps.len(),
+                    self.lamps.first().map(|l| l.0.color),
+                    self.lamps.first().map(|l| l.1)
+                );
+            }
             if sheets.sheet.is_empty() {
                 continue;
             }
@@ -230,6 +243,9 @@ fn sheets(
     let burns_for = 40.0 + 400.0 * wood;
     let center = camera;
     let mut sheet = Vec::new();
+    // Where the flames close by stand, in squares of 7 m: the sum of their
+    // places, of their heights, and how many.
+    let mut glows: std::collections::HashMap<(i32, i32), (DVec3, f64, f64)> = Default::default();
     // Close by every tongue stands alone; farther off one stands for the
     // several that are there, and is as wide.
     for (tier, cell, from, to) in [
@@ -279,7 +295,7 @@ fn sheets(
                     (flames(burn, turn, wood, tier == 0) * left * (0.35 + 0.95 * lot(5) * lot(5)))
                         .max(0.25);
                 let wide = (tall * (0.16 + 0.12 * lot(6))).max(0.22).max(if tier > 0 {
-                    cell * 0.26
+                    cell * 0.10
                 } else {
                     0.0
                 });
@@ -290,6 +306,15 @@ fn sheets(
                     .or_insert_with(|| planet.height(to, 2.0).value.max(0.0));
                 let foot = to * (radius + height) - to * 0.3;
                 let along = before.reject_from(to).normalize_or_zero();
+                // (For its light: the flames close by, gathered by where they stand.)
+                if tier == 0 {
+                    let lit = glows.entry((i.div_euclid(5), j.div_euclid(5))).or_insert((
+                        DVec3::ZERO,
+                        0.0,
+                        0.0,
+                    ));
+                    *lit = (lit.0 + foot, lit.1 + tall, lit.2 + 1.0);
+                }
                 let own = lot(7) as f32;
                 flame(
                     &mut sheet,
@@ -304,6 +329,30 @@ fn sheets(
                     burn.hot,
                     lot(8),
                 );
+                // Far off one place stands for several tongues: so several
+                // stand there, not one as wide as all of them.
+                if tier > 0 {
+                    let aside = to.cross(along);
+                    for n in 0..2u32 {
+                        let (x, y) = (lot(20 + n) - 0.5, lot(22 + n) - 0.5);
+                        let beside = foot + (along * x + aside * y) * (cell * 0.8);
+                        let tall = tall * (0.5 + 0.6 * lot(24 + n));
+                        let own = lot(26 + n) as f32;
+                        flame(
+                            &mut sheet,
+                            center,
+                            beside,
+                            to,
+                            along,
+                            before,
+                            tall,
+                            wide,
+                            own,
+                            burn.hot,
+                            lot(28 + n),
+                        );
+                    }
+                }
                 // A tongue is seldom alone: lower ones lick about its foot.
                 if tier == 0 {
                     let aside = to.cross(along);
@@ -372,16 +421,20 @@ fn sheets(
                 );
             }
             Torch::Burns(branches, left) => {
-                // Its crown in flames, taller than itself; several tongues.
+                // Its crown in flames: not one great flame but many tongues
+                // out of it, from its lowest branches to over its top,
+                // the topmost the tallest.
                 let crown = f64::from(*tall) - branches;
                 let aside = to.cross(along);
-                for n in 0..3usize {
+                for n in 0..6usize {
+                    let up_it = n as f64 / 5.0;
                     let round = lot(2 + n) * std::f64::consts::TAU;
-                    let out =
-                        (along * round.cos() + aside * round.sin()) * (0.12 * crown * n as f64);
-                    let at = *foot + to * (branches + 0.25 * crown * n as f64) + out;
-                    let tall = (crown * (1.25 - 0.3 * n as f64) * left.sqrt()).max(1.0);
-                    let wide = (0.16 * crown).max(0.5) * (1.0 - 0.2 * n as f64);
+                    let out = (along * round.cos() + aside * round.sin())
+                        * (0.20 * crown * (1.0 - up_it) + 0.3);
+                    let at = *foot + to * (branches + 0.85 * crown * up_it) + out;
+                    let tall = crown * (0.28 + 0.27 * up_it) * left.sqrt() + 0.8;
+                    let wide = (0.07 * crown).max(0.3);
+                    let own = lot(8 + n) as f32;
                     flame(
                         &mut sheet,
                         center,
@@ -391,9 +444,9 @@ fn sheets(
                         before,
                         tall,
                         wide,
-                        lot(5 + n) as f32,
+                        own,
                         burn.hot,
-                        lot(8 + n),
+                        lot(14 + n),
                     );
                 }
             }
@@ -403,11 +456,25 @@ fn sheets(
     // shines and the more of it there is. From its front, where it is
     // tallest.
     let mut lamps = Vec::new();
+    // Close by, each knot of flames lights what is about it: so the light
+    // lies where the fire is, all through the field.
+    for (at, tall, count) in glows.into_values() {
+        let (at, mean) = (at / count, tall / count);
+        let night = (6.0 + 1.2 * tall).min(40.0) as f32;
+        let lamp = SmallLamp {
+            at: WorldPos(at + at.normalize() * (0.7 + 0.5 * mean)),
+            reach: (14.0 + 1.5 * tall).min(60.0) as f32,
+            color: glam::Vec3::new(1.0, 0.46, 0.12) * night,
+        };
+        lamps.push((lamp, 0.4));
+    }
+    // Farther off, along its front.
     for k in 0..STRETCHES {
         let turn = (k as f64 + 0.5) / STRETCHES as f64 * std::f64::consts::TAU;
         let far = reach(turn) * burn.share;
         let (u, v) = (far * turn.cos(), far * turn.sin());
-        if (u - eye_u).hypot(v - eye_v) > LIT {
+        let away = (u - eye_u).hypot(v - eye_v);
+        if !(45.0..LIT).contains(&away) {
             continue;
         }
         let to = (burn.at + (before * u + across * v) / radius).normalize();
@@ -423,7 +490,10 @@ fn sheets(
         // some 11,000 lux, a ninth of the sun's. A grass fire gives a
         // hundredth of the sun's at a few steps. (The sun is 2 here.)
         let night = (9.0 + 7.0 * tall) as f32;
-        let day = 0.075 * tall.powf(1.5) as f32;
+        // Yet a flame is bright to look at by day too, and the air about it
+        // glows (the owner: "daytime fires should have a bit of a glow to
+        // them they feel flat"): two fifths of its night's, at the least: by eye, not by measure.
+        let day = (0.075 * tall.powf(1.5) as f32).max(0.4 * night);
         let lamp = SmallLamp {
             at: WorldPos(to * (radius + planet.height(to, 2.0).value.max(0.0) + 0.4 + 0.5 * low)),
             reach: (18.0 + 9.0 * tall).min(90.0) as f32,
@@ -463,6 +533,12 @@ fn flame(
     hot: f64,
     lot: f64,
 ) {
+    if std::env::var_os("TC_FIRE_SAY").is_some() && (tall > 6.0 || wide > 1.5) {
+        eprintln!(
+            "flame {tall:.1} tall, {wide:.1} wide, {:.0} m off",
+            foot.distance(center)
+        );
+    }
     // A lot for each thing asked of this flame.
     let lots = |a: usize, b: usize| {
         let x = (lot * 977.0 + a as f64 * 12.9898 + b as f64 * 78.233).sin() * 43_758.545_3;

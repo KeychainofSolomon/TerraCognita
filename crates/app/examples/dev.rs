@@ -1850,6 +1850,9 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     0 => (off(off(head, before, 5.0), aside, 3.0), 1.7, head, 1.2),
                     // (A fire in a wood, from beside it just behind its front: there
                     // the trees are that it climbs.)
+                    // (Within what has burnt, some way behind the front, looking
+                    // back over it: the trees it climbed and those it only scorched.)
+                    4 => (off(head, before, -18.0), 1.8, off(head, before, -45.0), 5.0),
                     3 => (
                         off(off(head, before, -6.0), aside, 22.0),
                         1.8,

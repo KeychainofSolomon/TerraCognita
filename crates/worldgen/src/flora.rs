@@ -6403,24 +6403,28 @@ pub fn far_wood(
             }
         }
     });
-    out.sort_by_key(|c| (c.step, c.spires, c.giants));
+    out.sort_by_key(|c| (c.step, c.spires, c.giants, c.low));
     out
 }
 
-/// How many shapes far wood has: broad crowns, three of conifers, and three of
-/// giant ones.
-pub const CLUMPS: usize = 7;
+/// How many shapes far wood has: bushes, three of conifers, three of giant ones,
+/// and three of broad crowns.
+pub const CLUMPS: usize = 10;
 
 /// Which of them a clump is. A clump of a further step stands for more trees: for
 /// four, for sixteen, for sixty-four and more. It shows more of them, and each
 /// slimmer. (Once all showed four, as wide as it took: pyramids on the skyline,
 /// of which the owner said "the triangles look fugly too".)
 pub fn clump_shape(clump: &Clump) -> usize {
-    if clump.spires {
-        clump.step.clamp(1, 3) as usize + 3 * usize::from(clump.giants)
-    } else {
-        0
+    if clump.low {
+        return 0;
     }
+    let first = match (clump.spires, clump.giants) {
+        (true, false) => 0,
+        (true, true) => 3,
+        _ => 6,
+    };
+    first + clump.step.clamp(1, 3) as usize
 }
 
 /// The shapes of far wood, broad crowns and then conifers: from -1 to 1 along the
@@ -6428,13 +6432,16 @@ pub fn clump_shape(clump: &Clump) -> usize {
 /// under something so wide.
 pub fn clumps() -> [Shape; CLUMPS] {
     [
-        crowns(),
+        bushes(),
         conifers(4, false),
         conifers(16, false),
         conifers(40, false),
         conifers(4, true),
         conifers(16, true),
         conifers(40, true),
+        crowns(4),
+        crowns(16),
+        crowns(40),
     ]
 }
 
@@ -6458,23 +6465,7 @@ fn conifers(many: usize, giants: bool) -> Shape {
         _ => (2, 3),
     };
     let corner = |shape: &mut Shape, at: Vec3, part: f32| shape.corner(at, part);
-    // The wood between: a low roof over all, and its edge down to the ground.
-    let part = 1.05;
-    let top = corner(&mut shape, Vec3::Y * 0.40, part);
-    let rims: Vec<[u16; 2]> = (0..7)
-        .map(|k| {
-            let a = std::f32::consts::TAU * k as f32 / 7.0;
-            let out = Vec3::new(a.cos(), 0.0, a.sin()) * dice.between(0.84, 1.0);
-            let high = dice.between(0.16, 0.30);
-            [high, -0.6].map(|y| corner(&mut shape, out + Vec3::Y * y, part))
-        })
-        .collect();
-    for k in 0..7 {
-        let (a, b) = (rims[k], rims[(k + 1) % 7]);
-        shape.triangle(a[0], b[0], top, Vec3::Y * -0.6);
-        shape.triangle(a[1], b[1], b[0], Vec3::Y * -0.6);
-        shape.triangle(a[1], b[0], a[0], Vec3::Y * -0.6);
-    }
+    roof(&mut shape, 0.40, &mut dice);
     // As much ground lies under all as under four broad ones.
     let wide = 0.86 / (many as f32).sqrt();
     for k in 0..many {
@@ -6545,57 +6536,122 @@ fn conifers(many: usize, giants: bool) -> Shape {
     shape
 }
 
-/// Broad crowns, four of them.
-fn crowns() -> Shape {
-    let mut dice = Dice(mix(0xfa50));
+/// The wood between the trees of a clump: a low roof over all, and its edge down
+/// into the ground.
+fn roof(shape: &mut Shape, high: f32, dice: &mut Dice) {
+    let part = 1.05;
+    let top = shape.corner(Vec3::Y * high, part);
+    let rims: Vec<[u16; 2]> = (0..7)
+        .map(|k| {
+            let a = std::f32::consts::TAU * k as f32 / 7.0;
+            let out = Vec3::new(a.cos(), 0.0, a.sin()) * dice.between(0.84, 1.0);
+            let high = high * dice.between(0.40, 0.75);
+            [high, -0.6].map(|y| shape.corner(out + Vec3::Y * y, part))
+        })
+        .collect();
+    for k in 0..7 {
+        let (a, b) = (rims[k], rims[(k + 1) % 7]);
+        shape.triangle(a[0], b[0], top, Vec3::Y * -0.6);
+        shape.triangle(a[1], b[1], b[0], Vec3::Y * -0.6);
+        shape.triangle(a[1], b[0], a[0], Vec3::Y * -0.6);
+    }
+}
+
+/// A tree or a bush of a clump: round rings one above the other, from below (how
+/// far out, how high), and its top.
+fn lump(
+    shape: &mut Shape,
+    foot: Vec3,
+    wide: f32,
+    rings: &[(f32, f32)],
+    sides: u16,
+    dice: &mut Dice,
+) {
+    let part = 1.0 + dice.roll() * 0.99;
+    let lean = dice.between(0.0, 1.2);
+    let ring = |shape: &mut Shape, (r, high): (f32, f32), dice: &mut Dice| -> Vec<u16> {
+        (0..sides)
+            .map(|side| {
+                let a = std::f32::consts::TAU * f32::from(side) / f32::from(sides) + lean;
+                let out = Vec3::new(a.cos(), 0.0, a.sin()) * r * wide * dice.between(0.86, 1.12);
+                shape.corner(foot + out + Vec3::Y * high, part)
+            })
+            .collect()
+    };
+    let (top, rings) = rings.split_last().expect("a top");
+    let all: Vec<Vec<u16>> = rings.iter().map(|at| ring(shape, *at, dice)).collect();
+    let tip = shape.corner(foot + Vec3::Y * top.1, part);
+    let sides = usize::from(sides);
+    for (n, low) in all.iter().enumerate() {
+        let inside = foot + Vec3::Y * (rings[n].1 - 0.3);
+        for side in 0..sides {
+            let next = (side + 1) % sides;
+            if let Some(up) = all.get(n + 1) {
+                shape.triangle(low[side], up[side], low[next], inside);
+                shape.triangle(low[next], up[side], up[next], inside);
+            } else {
+                shape.triangle(low[side], tip, low[next], inside);
+            }
+        }
+    }
+}
+
+/// Bushes, four of them. They are low and far and many, so they are plain.
+fn bushes() -> Shape {
+    let mut dice = Dice(mix(0xfa52));
     let mut shape = Shape::tinted([1.0; 3]);
-    // As many as the first step stands for.
     for k in 0..4 {
         let turn = std::f32::consts::FRAC_PI_2 * k as f32 + dice.between(-0.3, 0.3);
-        let (out, wide) = (dice.between(0.42, 0.58), dice.between(0.46, 0.58));
-        let middle = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
+        let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * dice.between(0.42, 0.58);
+        let wide = dice.between(0.50, 0.62);
         let top = if k == 0 {
             1.0
         } else {
             dice.between(0.74, 0.96)
         };
-        let part = 1.0 + dice.roll() * 0.99;
-        // Rings from below: how far out, how high.
-        let rings: &[(f32, f32)] = &[(0.80, -0.6), (1.0, 0.45), (0.66, 0.84)];
-        const SIDES: usize = 5;
-        let first = shape.corners.len() as u16;
-        let mut corner = |at: Vec3| {
-            shape.corners.push(Corner {
-                at: at.to_array(),
-                part,
-                on_card: [0.0; 2],
-                tint: [1.0; 3],
-            });
+        lump(
+            &mut shape,
+            foot,
+            wide,
+            &[(0.9, -0.6), (0.9, 0.6 * top), (0.0, top)],
+            4,
+            &mut dice,
+        );
+    }
+    shape
+}
+
+/// Broad crowns, so many of them, unlike in size and height. Four stand each on
+/// its own; of more the lower parts are not seen, and a roof is under them.
+fn crowns(many: usize) -> Shape {
+    let mut dice = Dice(mix(0xfa50 ^ (many as u64 & !4)));
+    let mut shape = Shape::tinted([1.0; 3]);
+    if many > 4 {
+        roof(&mut shape, 0.52, &mut dice);
+    }
+    for k in 0..many {
+        // Spread evenly, each a little astray.
+        let turn = 2.399_963 * k as f32 + dice.between(-0.25, 0.25);
+        let out = ((k as f32 + 0.5) / many as f32).sqrt() * 0.86;
+        let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
+        // As much ground lies under many as under four.
+        let wide = 1.06 / (many as f32).sqrt() * dice.between(0.84, 1.14);
+        // (The first is the tree that the clump stands on.)
+        let top = if k == 0 {
+            1.0
+        } else {
+            dice.between(0.70, 0.98)
         };
-        let lean = dice.between(0.0, 1.2);
-        for (r, high) in rings {
-            for side in 0..SIDES {
-                let a = std::f32::consts::TAU * side as f32 / SIDES as f32 + lean;
-                let r = r * wide * dice.between(0.86, 1.12);
-                let high = high * if *high > 0.0 { top } else { 1.0 };
-                corner(middle + Vec3::new(a.cos() * r, high, a.sin() * r));
-            }
-        }
-        corner(middle + Vec3::Y * top);
-        let tip = first + (rings.len() * SIDES) as u16;
-        for ring in 0..rings.len() as u16 {
-            let low = first + ring * SIDES as u16;
-            for side in 0..SIDES as u16 {
-                let next = (side + 1) % SIDES as u16;
-                if usize::from(ring) + 1 == rings.len() {
-                    shape.triangles.extend([low + side, tip, low + next]);
-                } else {
-                    let up = low + SIDES as u16;
-                    shape.triangles.extend([low + side, up + side, low + next]);
-                    shape.triangles.extend([low + next, up + side, up + next]);
-                }
-            }
-        }
+        let at = |r: f32, high: f32| (r, if high > 0.0 { high * top } else { high });
+        let (rings, sides): (&[(f32, f32)], u16) = match many {
+            0..=4 => (
+                &[at(0.80, -0.6), at(1.0, 0.45), at(0.66, 0.84), at(0.0, 1.0)],
+                5,
+            ),
+            5..=16 => (&[at(1.0, 0.45), at(0.66, 0.84), at(0.0, 1.0)], 4),
+            _ => (&[at(0.95, 0.66), at(0.0, 1.0)], 5),
+        };
+        lump(&mut shape, foot, wide, rings, sides, &mut dice);
     }
     shape
 }
@@ -7099,7 +7155,7 @@ mod tests {
     /// Far wood is of slim trees, not of pyramids, at every step; the giants
     /// among them show their trunks; and none costs much.
     #[test]
-    fn far_conifers_are_slim_and_cheap() {
+    fn far_trees_are_slim_and_cheap() {
         let all = clumps();
         for (n, shape) in all.iter().enumerate() {
             let triangles = shape.triangles.len() / 3;
@@ -7110,14 +7166,18 @@ mod tests {
             let wood = shape.corners.iter().any(|c| c.part < 0.5);
             println!("{n}: {triangles} triangles, {top:.2} high, {out:.2} out");
             assert!(triangles <= 520 && (top - 1.0).abs() < 0.05 && out < 1.45);
-            assert_eq!(wood, n > 3, "trunks of giants, and only theirs");
+            assert_eq!(
+                wood,
+                (4..7).contains(&n),
+                "trunks of giants, and only theirs"
+            );
         }
-        let of = |step, spires, giants| {
+        let of = |step, spires, giants, low| {
             clump_shape(&Clump {
                 step,
                 spires,
                 giants,
-                low: false,
+                low,
                 offset: [0.0; 3],
                 height: 1.0,
                 reach: 1.0,
@@ -7129,9 +7189,11 @@ mod tests {
                 leaves: [0.0; 3],
             })
         };
-        assert_eq!((of(5, false, false), of(5, true, true)), (0, CLUMPS - 1));
+        assert_eq!(of(2, false, false, true), 0);
+        assert_eq!(of(5, true, true, false), 6);
+        assert_eq!(of(5, false, false, false), CLUMPS - 1);
         // The further the step, the more trees.
-        for first in [1, 4] {
+        for first in [1, 4, 7] {
             let many = |n: usize| all[n].triangles.len();
             assert!(many(first) < many(first + 1) && many(first + 1) < many(first + 2));
         }
