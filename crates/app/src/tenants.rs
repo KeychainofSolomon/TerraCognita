@@ -211,6 +211,7 @@ impl Tenants {
                 herd.many.push((first + which, all));
             }
         }
+        Nest::meet(&mut self.nests, now);
         for nest in &mut self.nests {
             // (Too small to be seen from there: it need not even be reckoned.)
             let wide = nest.of.span();

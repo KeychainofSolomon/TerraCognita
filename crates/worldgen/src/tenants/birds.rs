@@ -3,8 +3,10 @@
 //! **Who builds where** is said in `nesters.rs`. A pair to each nest, but for some
 //! of the gulls, whose mate is out at sea, and for the roc: grown ones share no
 //! lair. She lives in it alone. Once a year she lays one egg, at a time of her own
-//! about the start of spring, and then stays on it; and as long as it lies there a
-//! male is suffered over the land about, but never in the lair (`patrol.rs`).
+//! about the start of spring, and then stays on it. From a month before that, and as
+//! long as it lies there, her own male is suffered over the land about, but never in
+//! the lair (`patrol.rs`); at other times she drives him off, and always any other
+//! (`rivals.rs`).
 //!
 //! **What they do.** One of the two sits. The other stands by, and by day goes
 //! out: it throws itself off, rounds some circles, comes home and stands again.
@@ -21,7 +23,8 @@
 //! its circles, as it carries every soarer there; that air is taken for granted
 //! and is not asked of the weather.
 
-use super::patrol::{GROUND, Patrol};
+use super::patrol::{Aim, GROUND, Patrol, Track};
+use super::rivals::{self, Chase, Foe};
 use super::{Now, foot, lot, mean, smooth, turned, ways};
 use crate::beast::{Beast, Flier, Flight, Moment, Perch, Shape, TAKES, Wings, built_for};
 use crate::flora::Home;
@@ -254,6 +257,12 @@ impl Trip {
     fn place(&self, t: f64) -> Vec3 {
         self.at(self.gone(t).0)
     }
+
+    /// Whether it is in its circles now, and will be for so many metres yet.
+    fn free(&self, now: f64, more: f64) -> bool {
+        let gone = self.gone(now - self.began).0;
+        gone > self.soars.0 && gone + more < self.long() - 60.0
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -263,6 +272,8 @@ enum Does {
     /// The roc's leap from its lip, since when.
     Leaps(f64),
     Flies(Box<Trip>),
+    /// After another roc, or on its way home from that.
+    Hunts(Box<Patrol>),
     /// Coming down on its feet, since when, and from where.
     Lands(f64, Vec3),
     Swims,
@@ -285,6 +296,19 @@ pub(super) struct Soul {
     alarm: f64,
 }
 
+/// A roc over another's ground.
+#[derive(Clone, Debug)]
+pub(super) struct Guest {
+    pub flies: Patrol,
+    /// Her own male, out of season.
+    pub own: bool,
+    /// When he leaves of himself; whether he has seen that somebody comes for him,
+    /// and who.
+    pub until: f64,
+    pub shied: bool,
+    pub from: Option<Foe>,
+}
+
 /// A nest and the two that it belongs to.
 pub struct Nest {
     pub id: u64,
@@ -304,9 +328,21 @@ pub struct Nest {
     radius: f64,
     mean: f64,
     pub(super) pair: Vec<Soul>,
-    /// The male over the land about a lair, while there is an egg.
+    /// Her own male over the land about a lair, in the courting season.
     pub(super) patrol: Option<Patrol>,
+    /// A male that she does not suffer there now.
+    pub(super) guest: Option<Guest>,
+    /// The last spell in which one came.
+    came: i64,
+    /// A chase on this ground, and until when there is none; whom she or her male
+    /// is after in it, and from whom her male flees over another's.
+    pub(super) chase: Option<Chase>,
+    pub(super) peace: f64,
+    pub(super) after: Option<Foe>,
+    pub(super) from: Option<Foe>,
     pub(super) lived: f64,
+    /// Whether the hour and the wind were such that they fly.
+    airy: bool,
 }
 
 /// Seconds that a bird takes to turn about, to open its wings, and to come down.
@@ -363,7 +399,14 @@ impl Nest {
             mean: mean(planet, foot),
             pair,
             patrol: None,
+            guest: None,
+            came: i64::MIN,
+            chase: None,
+            peace: f64::MIN,
+            after: None,
+            from: None,
             lived: f64::MIN,
+            airy: false,
         }
     }
 
@@ -452,14 +495,39 @@ impl Nest {
         if self.of != Fowl::Roc {
             return None;
         }
+        Some(self.broods(mass, now)).filter(|gone| (0.0..1.0).contains(gone))
+    }
+
+    /// The courting season: from a month before the egg is laid, and while it lies.
+    pub fn courts(&self, mass: f64, now: &Now) -> bool {
+        let before = COURTS / brood(mass).1;
+        self.of == Fowl::Roc && (-before..1.0).contains(&self.broods(mass, now))
+    }
+
+    /// How long since she last laid, or until she will if that is not two months
+    /// off; of the time that she sits on it.
+    fn broods(&self, mass: f64, now: &Now) -> f64 {
         let year = now.year + if self.up.y < 0.0 { 0.5 } else { 0.0 };
-        let lasts = brood(mass).1 / 365.25;
-        [0.0, 1.0].into_iter().find_map(|back| {
-            let of = (year + 0.1).floor() - back;
-            let laid = of - 0.085 + 0.25 * lot(self.id, 0xe66 ^ (of as i64 as u64) << 8);
-            let gone = (year - laid) / lasts;
-            (0.0..1.0).contains(&gone).then_some(gone)
-        })
+        // (The earliest is laid a twelfth of a year before spring begins.)
+        let of = (year + 0.25).floor();
+        let laid = of - 0.085 + 0.25 * lot(self.id, 0xe66 ^ (of as i64 as u64) << 8);
+        (year - laid) * 365.25 / brood(mass).1
+    }
+
+    /// Whether she would go after one now: no egg holds her, nobody stands by her,
+    /// and it is an hour and a wind to fly in.
+    pub(super) fn hunts(&self, now: &Now) -> bool {
+        let soul = &self.pair[0];
+        self.airy && !soul.sits && now.at > soul.alarm
+    }
+
+    /// Where she is, if she is in the air after somebody.
+    pub(super) fn her_track(&self, now: f64) -> Option<Track> {
+        match &self.pair[0].does {
+            Does::Hunts(p) if self.chase.is_some() => Some(p.track(self.foot)),
+            _ => None,
+        }
+        .filter(|_| now >= self.lived)
     }
 
     /// Where the egg lies, and how long it is: for whoever draws it.
@@ -491,36 +559,16 @@ impl Nest {
         let flies = Needs::awake(hours, now.hour)
             && Needs::awake(crate::lives::table::Hours::Day, now.hour)
             && now.wind < 0.9 * kind.flight.cruises.max(14.0);
+        let foot = self.foot;
         let near = |at: Vec3, by: f64| {
-            now.walks.is_some() && (self.foot + at.as_dvec3()).distance(now.eye) < by
+            now.walks.is_some() && (foot + at.as_dvec3()).distance(now.eye) < by
         };
+        self.airy = flies;
         if self.of == Fowl::Roc {
-            let egg = self.egg(kind.flight.mass, now).is_some();
-            if new {
-                // (She changes her place between nest and lip while nobody looks.)
-                self.pair[0].sits = egg;
-            }
-            let speed = (1.22 * kind.flight.slowest).max(0.85 * kind.flight.cruises);
-            let about = egg && flies;
-            if new {
-                self.patrol = None;
-            }
-            if about && self.patrol.is_none() {
-                let seed = self.id ^ 0x3a1e;
-                self.patrol = Some(Patrol::new(planet, self.foot, seed, now.at, speed, new));
-            }
-            // Somebody by the lair he always goes to see, others now and then.
-            let sees = now.walks.is_some()
-                && (self.foot.distance(now.eye) < 700.0
-                    || lot(self.id ^ 0x5ee, (now.at / 300.0) as i64 as u64) < 0.3);
-            let stays = self.patrol.as_mut().is_none_or(|p| {
-                p.leaves = !about;
-                p.live(planet, self.foot, now.at, sees.then_some(now.eye))
-            });
-            if !stays {
-                self.patrol = None;
-            }
+            self.males(planet, &kind, now, new);
         }
+        // (Whom she herself is after.)
+        let quarry = (self.after.clone()).filter(|_| self.chase.as_ref().is_some_and(|c| c.hers));
         let mut pair = std::mem::take(&mut self.pair);
         for soul in &mut pair {
             let spot = self.rests_at(soul);
@@ -567,7 +615,7 @@ impl Nest {
                         // The roc stands its ground; what swims slips away.
                         self.of != Fowl::Roc && !self.of.swims()
                     } else {
-                        flies && !soul.sits && now.at > until
+                        flies && !soul.sits && (now.at > until || quarry.is_some())
                     };
                     if leaves && now.at - soul.turns > TURNS {
                         soul.trips += 1;
@@ -595,6 +643,17 @@ impl Nest {
                         soul.does = Does::Flies(Box::new(trip));
                     }
                 }
+                Does::Flies(trip) if quarry.is_some() && trip.free(now.at, 5.0 * 60.0) => {
+                    let trip = trip.clone();
+                    soul.does = Does::Hunts(Box::new(Patrol::taking(
+                        planet,
+                        self.foot,
+                        soul.seed ^ soul.trips,
+                        now.at,
+                        Self::eases(&kind),
+                        |t| trip.place(t - trip.began),
+                    )));
+                }
                 Does::Flies(trip) => {
                     if now.at - trip.began >= trip.lasts() {
                         let end = trip.line[trip.line.len() - 1];
@@ -619,10 +678,108 @@ impl Nest {
                         soul.turns = f64::MIN;
                     }
                 }
+                Does::Hunts(patrol) => {
+                    let mut patrol = patrol.clone();
+                    let middle = self.rounds_about(soul);
+                    let aim = match &quarry {
+                        Some(foe) => Aim::Hunts(&foe.track),
+                        None => Aim::Home(middle),
+                    };
+                    patrol.live(planet, self.foot, now.at, &aim);
+                    // Back before the lair, and as high as she comes in from.
+                    let off = patrol.place(now.at) - middle;
+                    let up = self.up.as_vec3();
+                    let high = off.dot(up);
+                    let back = quarry.is_none()
+                        && patrol.eased()
+                        && (off - up * high).length() < 420.0
+                        && high.abs() < 70.0;
+                    soul.does = if back {
+                        let next = self.comes_home(planet, &kind, soul, now.at, &patrol);
+                        Does::Flies(Box::new(next))
+                    } else {
+                        Does::Hunts(patrol)
+                    };
+                }
                 Does::Swims => {}
             }
         }
         self.pair = pair;
+    }
+
+    /// How fast they go on their rounds: a safe piece above the slowest.
+    fn eases(kind: &Rests) -> f64 {
+        (1.22 * kind.flight.slowest).max(0.85 * kind.flight.cruises)
+    }
+
+    /// The males over the ground about a lair.
+    fn males(&mut self, planet: &Planet, kind: &Rests, now: &Now, new: bool) {
+        let mass = kind.flight.mass;
+        let (foot, flies, speed) = (self.foot, self.airy, Self::eases(kind));
+        let about = flies && self.courts(mass, now);
+        if new {
+            // (She changes her place between nest and lip while nobody looks.)
+            self.pair[0].sits = self.egg(mass, now).is_some();
+            (self.patrol, self.guest, self.chase) = (None, None, None);
+            (self.after, self.from) = (None, None);
+            (self.came, self.peace) = (i64::MIN, f64::MIN);
+        }
+        // (He is always the same one.)
+        let own = self.id ^ 0x3a1e;
+        if about && self.patrol.is_none() {
+            // (One that was suffered for a guest stays as he is.)
+            let was = self.guest.take_if(|g| g.own).map(|g| g.flies);
+            self.patrol =
+                Some(was.unwrap_or_else(|| Patrol::new(planet, foot, own, now.at, speed, new)));
+        }
+        // Somebody by the lair he always goes to see, others now and then.
+        let sees = now.walks.is_some()
+            && self.foot.distance(now.eye) < 0.85 * GROUND
+            && (self.foot.distance(now.eye) < 700.0
+                || lot(self.id ^ 0x5ee, (now.at / 300.0) as i64 as u64) < 0.3);
+        if let Some(p) = &mut self.patrol {
+            let his = self.chase.as_ref().is_some_and(|c| !c.hers);
+            let aim = match (&self.from, &self.after) {
+                _ if !about => Aim::Leaves,
+                (Some(foe), _) => Aim::Flees(&foe.track, foe.lair),
+                (_, Some(foe)) if his => Aim::Hunts(&foe.track),
+                _ => Aim::Rounds(1100.0, 3800.0, sees.then_some(now.eye)),
+            };
+            p.live(planet, foot, now.at, &aim);
+            if !about && p.gone() {
+                self.patrol = None;
+            }
+        }
+        if let Some((spell, own_one)) = rivals::comes(self.id, now) {
+            if flies && self.guest.is_none() && self.came != spell {
+                self.came = spell;
+                let is_own = own_one && !about;
+                let seed = if is_own {
+                    own
+                } else {
+                    crate::seed::mix(self.id ^ spell as u64)
+                };
+                self.guest = (!new).then(|| Guest {
+                    flies: Patrol::new(planet, foot, seed, now.at, speed, false),
+                    own: is_own,
+                    until: now.at + rivals::STAYS,
+                    shied: false,
+                    from: None,
+                });
+            }
+        }
+        if let Some(guest) = &mut self.guest {
+            let leaves = !flies || now.at > guest.until;
+            let aim = match &guest.from {
+                Some(foe) => Aim::Flees(&foe.track, foe.lair),
+                None if leaves => Aim::Leaves,
+                None => Aim::Rounds(500.0, 1900.0, None),
+            };
+            guest.flies.live(planet, foot, now.at, &aim);
+            if leaves && guest.flies.gone() {
+                self.guest = None;
+            }
+        }
     }
 
     /// Small ones do all of it faster.
@@ -652,6 +809,42 @@ impl Nest {
         self.way_from(planet, kind, soul, at, None)
     }
 
+    /// The middle of the circles of its next way, from the nest's foot.
+    fn rounds_about(&self, soul: &Soul) -> Vec3 {
+        let of = |k: u64| lot(soul.seed ^ soul.trips.wrapping_mul(0x9e37), 200 + k);
+        let ([near, far], _, [low, high], _) = self.of.rounds();
+        let (up, out) = (self.up.as_vec3(), self.out.as_vec3());
+        out * (near + (far - near) * of(1)) as f32
+            + out.cross(up) * (1.3 * far as f32 * (of(0) - 0.5) as f32)
+            + up * (low + (high - low) * of(2)) as f32
+    }
+
+    /// Lays out the way home for one that is in the air already, at its usual speed.
+    fn comes_home(
+        &self,
+        planet: &Planet,
+        kind: &Rests,
+        soul: &Soul,
+        now: f64,
+        patrol: &Patrol,
+    ) -> Trip {
+        let [a, b, c] = [0.0, 2.0, 4.0].map(|t| patrol.place(now + t));
+        let speed = Self::eases(kind);
+        // (A way is told from a stand. So it begins a little before where she is, by
+        // as much as it takes to come to her speed.)
+        let run = speed * speed / (1.1 * planet.pull().get());
+        let before = a - (b - a).normalize_or(self.out.as_vec3()) * run as f32;
+        let mut trip = self.laid_out(planet, kind, soul, now, &[before, a, b, c], true);
+        let (mut early, mut late) = (0.0, 0.5 * trip.lasts());
+        for _ in 0..40 {
+            let t = 0.5 * (early + late);
+            let (gone, _) = trip.gone(t);
+            if gone < run { early = t } else { late = t }
+        }
+        trip.began = now - early;
+        trip
+    }
+
     /// Lays out a way: from where it stands (or is), out, round, and home.
     fn way_from(
         &self,
@@ -661,10 +854,7 @@ impl Nest {
         at: f64,
         from: Option<Vec3>,
     ) -> Trip {
-        let of = |k: u64| lot(soul.seed ^ soul.trips.wrapping_mul(0x9e37), 200 + k);
-        let ([near, far], half, [low, high], [few, many]) = self.of.rounds();
         let (up, out) = (self.up.as_vec3(), self.out.as_vec3());
-        let side = out.cross(up);
         let great = self.of == Fowl::Roc;
         let stands = self.middle(soul, kind, soul.sits && !great);
         // The roc's leap has taken it on and up from where it stood.
@@ -675,24 +865,54 @@ impl Nest {
             stands
         });
         let size = kind.flight.span as f32;
-        let aside = (of(0) - 0.5) as f32;
-        let middle = out * (near + (far - near) * of(1)) as f32
-            + side * (1.3 * far as f32 * aside)
-            + up * (low + (high - low) * of(2)) as f32;
-        let half = half * (0.75 + 0.5 * of(3));
-        let round = if of(4) < 0.5 { 1.0f64 } else { -1.0 };
-        let rounds = few + (many - few) * of(5);
-        // Off the ledge it falls a little, to gather speed; it comes home from below,
-        // which takes its speed from it.
+        // Off the ledge it falls a little, to gather speed.
         let falls = kind.flight.drops(planet.pull()) as f32 * 0.7;
-        let mut knots = vec![
+        let knots = [
             begins,
             begins + out * (1.4 * size) - up * (0.25 * falls),
             begins + out * (3.5 * size + falls) - up * falls,
         ];
+        self.laid_out(planet, kind, soul, at, &knots, false)
+    }
+
+    /// The rest of a way that begins with these: round, and home. `flies`: it is in
+    /// the air already, and goes into its circles from where it is.
+    fn laid_out(
+        &self,
+        planet: &Planet,
+        kind: &Rests,
+        soul: &Soul,
+        at: f64,
+        begins: &[Vec3],
+        flies: bool,
+    ) -> Trip {
+        let of = |k: u64| lot(soul.seed ^ soul.trips.wrapping_mul(0x9e37), 200 + k);
+        let (_, half, [low, high], [few, many]) = self.of.rounds();
+        let (up, out) = (self.up.as_vec3(), self.out.as_vec3());
+        let side = out.cross(up);
+        let size = kind.flight.span as f32;
+        let stands = self.middle(soul, kind, soul.sits && self.of != Fowl::Roc);
+        let aside = (of(0) - 0.5) as f32;
+        let middle = self.rounds_about(soul);
+        let half = half * (0.75 + 0.5 * of(3));
+        let mut knots = begins.to_vec();
         // Into the circles from the side that it comes from.
-        let to = stands - middle;
-        let first = f64::from(to.dot(side)).atan2(f64::from(to.dot(out))) + 0.9 * round;
+        let mut round = if of(4) < 0.5 { 1.0f64 } else { -1.0 };
+        let turn = |p: Vec3| f64::from(p.dot(side)).atan2(f64::from(p.dot(out)));
+        let first = if flies {
+            let [.., a, b] = begins else {
+                unreachable!("more than one")
+            };
+            let (was, is) = (turn(*a - middle), turn(*b - middle));
+            let goes = (is - was + PI).rem_euclid(TAU) - PI;
+            round = if goes < 0.0 { -1.0 } else { 1.0 };
+            is + 0.9 * round
+        } else {
+            turn(stands - middle) + 0.9 * round
+        };
+        let rounds = few + (many - few) * of(5);
+        // It comes home from below, which takes its speed from it.
+        let falls = kind.flight.drops(planet.pull()) as f32 * 0.7;
         let steps = (rounds * 8.0) as usize + 4;
         let climbs = (high - low) * 0.35 * (of(6) - 0.2);
         let begun = knots.len();
@@ -726,7 +946,7 @@ impl Nest {
             gap,
             slow,
             // As fast as it likes to be: a safe piece above the slowest.
-            fast: (1.22 * kind.flight.slowest).max(0.85 * kind.flight.cruises),
+            fast: Self::eases(kind),
             gains: 0.55 * planet.pull().get(),
             soars: (marks[begun], marks[ended.min(marks.len() - 1)]),
             line,
@@ -794,6 +1014,7 @@ impl Nest {
         for soul in &self.pair {
             let about = match &soul.does {
                 Does::Flies(trip) => trip.place(now.at - trip.began),
+                Does::Hunts(patrol) => patrol.place(now.at),
                 _ => self.rests_at(soul),
             };
             if !seen(self.foot + about.as_dvec3()) {
@@ -807,9 +1028,12 @@ impl Nest {
                 turn,
             });
         }
-        if let Some(patrol) = &self.patrol {
+        let guest = self.guest.as_ref().map(|g| (&g.flies, g.from.is_some()));
+        let his = self.chase.as_ref().is_some_and(|c| !c.hers);
+        let own = (self.patrol.as_ref()).map(|p| (p, his || self.from.is_some()));
+        for (patrol, hard) in own.into_iter().chain(guest) {
             if seen(self.foot + patrol.place(now.at).as_dvec3()) {
-                let (faces, at, turn) = self.patrolling(patrol, &kind, wear, now);
+                let (faces, at, turn) = self.patrolling(patrol, hard, &kind, wear, now);
                 tell(Shown {
                     of: self.of,
                     faces,
@@ -823,9 +1047,10 @@ impl Nest {
     /// Where the flying ones are, and those at home: for whoever asks how it is.
     pub fn aloft(&self) -> usize {
         (self.pair.iter())
-            .filter(|s| matches!(s.does, Does::Flies(_) | Does::Leaps(_) | Does::Lands(..)))
+            .filter(|s| !matches!(s.does, Does::Rests(_) | Does::Swims))
             .count()
             + usize::from(self.patrol.is_some())
+            + usize::from(self.guest.is_some())
     }
 
     fn held(
@@ -877,6 +1102,7 @@ impl Nest {
                 (faces, self.by + turn * middle, turn)
             }
             Does::Flies(trip) => self.flying(trip, kind, wear, now),
+            Does::Hunts(patrol) => self.patrolling(patrol, self.chase.is_some(), kind, wear, now),
             Does::Lands(since, from) => {
                 let t = ((now.at - since) / (LANDS * self.haste())).clamp(0.0, 1.0) as f32;
                 let ends = self.middle(soul, kind, soul.sits && self.of != Fowl::Roc);
@@ -908,10 +1134,12 @@ impl Nest {
         }
     }
 
-    /// The male on his rounds: on the air that rises from the mountains.
+    /// One on its rounds, on the air that rises from the mountains; or `hard` at work
+    /// in a chase.
     fn patrolling(
         &self,
         patrol: &Patrol,
+        hard: bool,
         kind: &Rests,
         wear: &Wardrobe,
         now: &Now,
@@ -919,16 +1147,19 @@ impl Nest {
         let dt = 0.6;
         let ways = [-dt, 0.0, dt].map(|t| patrol.place(now.at + t));
         let speed = f64::from(ways[2].distance(ways[0])) / (2.0 * dt);
+        // (By its speed, so that it begins and ends by degrees.)
+        let eased = Self::eases(kind);
+        let work = if hard { 0.25 } else { 0.0 } + 0.6 * smooth(1.02, 1.4, speed / eased);
         // (Any time will do, as long as it goes on: his beats follow from it.)
         let t = now.at.rem_euclid(40_000.0);
-        let (faces, ahead) = self.winging(kind, wear, ways, dt, (t, speed), 0.8);
+        let (faces, ahead) = self.winging(kind, wear, ways, dt, (t, speed), (0.8, work));
         let faces = faces.iter().map(|p| p.to_array()).collect();
         (faces, ways[1], turned(ahead, self.up.as_vec3()))
     }
 
     /// A body in the air that was, is and will be at three places, `dt` seconds from
-    /// one to the next; `soars`: how much the air carries it. Tells which way it
-    /// goes as well.
+    /// one to the next; `soars`: how much the air carries it; `work`: the least
+    /// that it beats its wings. Tells which way it goes as well.
     fn winging(
         &self,
         kind: &Rests,
@@ -936,7 +1167,7 @@ impl Nest {
         [a, b, c]: [Vec3; 3],
         dt: f64,
         (t, speed): (f64, f64),
-        soars: f64,
+        (soars, work): (f64, f64),
     ) -> (Vec<Vec3>, Vec3) {
         let up = self.up.as_vec3();
         let on = (c - a) / (2.0 * dt) as f32;
@@ -952,7 +1183,7 @@ impl Nest {
         // And in between a spell of strokes now and then.
         let spell = (t / (5.0 + kind.flight.span)).sin() + (t / 3.1).sin() * 0.6;
         let idly = 0.45 * smooth(0.5, 1.1, spell) * (1.0 - 0.75 * soars);
-        let power = needs.max(slow).max(idly);
+        let power = needs.max(slow).max(idly).max(work);
         let mut f = Flier::thrown(kind.flight, wear.pull, AIR, 50.0, speed, 0.0);
         f.time = t + 0.6;
         (f.speed, f.slope) = (speed, climb.atan2(speed));
@@ -986,7 +1217,7 @@ impl Nest {
         // rest, and all of them when they climb out or come in, must work.
         let soars = smooth(trip.soars.0, trip.soars.0 + 20.0, gone)
             * (1.0 - smooth(trip.soars.1 - 20.0, trip.soars.1, gone));
-        let (faces, ahead) = self.winging(kind, wear, [a, b, c], dt, (t, speed), soars);
+        let (faces, ahead) = self.winging(kind, wear, [a, b, c], dt, (t, speed), (soars, 0.0));
         // From the nest its wings open; the roc's leap has opened them.
         let shut = if self.of == Fowl::Roc {
             0.0
@@ -1142,6 +1373,9 @@ impl Planet {
     }
 }
 
+/// Days before she lays from which she suffers her male.
+const COURTS: f64 = 30.0;
+
 /// Metres that the egg of a bird of so many kilograms is long, and days that it is
 /// sat upon: the heavier the bird the heavier the egg, but not by as much, and the
 /// heavier the egg the longer (Rahn and others, 1975; Ar and Rahn, 1978).
@@ -1151,4 +1385,29 @@ pub fn brood(mass: f64) -> (f64, f64) {
     // as broad as it is long.)
     let long = (grams / (0.548 * 0.75 * 0.75)).cbrt();
     (0.01 * long, 12.0 * grams.powf(0.217))
+}
+
+/// For the tests: where she is, and what she and her male are about.
+#[cfg(test)]
+impl Nest {
+    pub(super) fn her_place(&self, now: f64) -> Option<DVec3> {
+        let at = match &self.pair[0].does {
+            Does::Flies(trip) => trip.place(now - trip.began),
+            Does::Hunts(patrol) => patrol.place(now),
+            _ => return None,
+        };
+        Some(self.foot + at.as_dvec3())
+    }
+
+    pub(super) fn hunting(&self) -> bool {
+        matches!(self.pair[0].does, Does::Hunts(_))
+    }
+
+    pub(super) fn rests(&self) -> bool {
+        matches!(self.pair[0].does, Does::Rests(_))
+    }
+
+    pub(super) fn flees(&self) -> bool {
+        self.from.is_some()
+    }
 }

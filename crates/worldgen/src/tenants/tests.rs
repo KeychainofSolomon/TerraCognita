@@ -428,44 +428,53 @@ fn the_roc_lays_once_a_year() {
             nest.lived = f64::MIN;
             nest.live(&planet, &mut wear, &of(day));
             assert_eq!(nest.pair[0].sits, sits);
-            assert_eq!(nest.patrol.is_some(), sits);
+            assert_eq!(nest.patrol.is_some(), nest.courts(mass, &of(day)));
+            assert!(nest.patrol.is_some() || !sits);
             assert_eq!(nest.egg_shown(&mut wear, &of(day)).is_some(), sits);
         }
     }
 }
 
-/// While there is an egg a male flies over the land about the lair: to some five
-/// kilometres, never at it, and off over the edge when night comes.
+/// A time of the year at which a nest has an egg, or she courts, or neither.
+fn time_of(nest: &Nest, mass: f64, egg: bool, courts: bool) -> f64 {
+    let of = |day: u32| Now {
+        year: f64::from(day) / 365.25,
+        ..noon(nest.foot, 0.0)
+    };
+    let fits = |day: &u32| {
+        // (And for some days yet.)
+        [*day, *day + 8].into_iter().all(|day| {
+            nest.egg(mass, &of(day)).is_some() == egg && nest.courts(mass, &of(day)) == courts
+        })
+    };
+    f64::from((0..366).find(fits).expect("a day") + 4) / 365.25
+}
+
+/// In the courting season her own male flies over the land about the lair: to some
+/// five kilometres, never at it, and off over the edge when night comes. Who else
+/// comes there he drives off.
 #[test]
-fn a_male_keeps_the_ground_about_an_egg() {
+fn a_male_keeps_the_ground_about_a_lair() {
     let planet = world();
     let mut wear = Wardrobe::new(planet.pull());
     let mass = wear.weighs(Fowl::Roc);
+    let mut chases = 0;
     for nest in &mut lairs(&planet, 5) {
         let eye = nest.foot * (1.0 + 300.0 / planet.radius);
-        let laid = (0..366).find(|d| {
-            let year = f64::from(*d) / 365.25;
-            nest.egg(
-                mass,
-                &Now {
-                    year,
-                    ..noon(eye, 0.0)
-                },
-            )
-            .is_some()
-        });
-        let year = (f64::from(laid.expect("an egg")) + 9.0) / 365.25;
+        let year = time_of(nest, mass, true, true);
         let now = |at: f64| Now {
             year,
             ..noon(eye, at)
         };
         let (mut near, mut far, mut low, mut high) = (f64::MAX, 0.0f64, f64::MAX, 0.0f64);
         let (mut slow, mut fast, mut steep) = (f64::MAX, 0.0f64, 0.0f64);
-        let mut was: Option<DVec3> = None;
+        let (mut was, mut chased): (Option<DVec3>, bool) = (None, false);
+        let (mut apart, mut closest) = (f64::MAX, f64::MAX);
         let began = Instant::now();
         // Two hours, four times a second.
         for n in 0..28_800 {
             let now = now(5000.0 + f64::from(n) * 0.25);
+            Nest::meet(std::slice::from_mut(nest), &now);
             nest.live(&planet, &mut wear, &now);
             assert!(nest.pair.len() == 1 && nest.pair[0].sits);
             let patrol = nest.patrol.as_ref().expect("a male");
@@ -482,38 +491,189 @@ fn a_male_keeps_the_ground_about_an_egg() {
                 let over = at.length() - planet.radius - ground;
                 (low, high) = (low.min(over), high.max(over));
             }
+            if let Some(chase) = &nest.chase {
+                assert!(!chase.hers, "an egg holds her");
+                chases += usize::from(!chased);
+                let guest = nest.guest.as_ref().expect("somebody to chase");
+                assert!(!guest.own, "her own is suffered");
+                let off = guest.flies.place(now.at).distance(patrol.place(now.at));
+                apart = apart.min(off.into());
+                // (Before the last of it they are as near as they come.)
+                closest = closest.min(off.into());
+            }
+            chased = nest.chase.is_some();
             was = Some(at);
         }
         println!(
-            "  a male: {near:.0} to {far:.0} m off, {low:.0} to {high:.0} m over the land, {slow:.1} to {fast:.1} m/s, climbs {steep:.2}; {:.3} ms a moment",
+            "  a male: {near:.0} to {far:.0} m off, {low:.0} to {high:.0} m over the land, {slow:.1} to {fast:.1} m/s, climbs {steep:.2}; chased to {closest:.0} m; {:.3} ms a moment",
             1000.0 * began.elapsed().as_secs_f64() / 28_800.0
         );
-        assert!(near > 250.0, "he comes to the lair: {near}");
-        assert!((3000.0..5600.0).contains(&far), "his ground: {far}");
+        assert!(near > 120.0, "he comes to the lair: {near}");
+        assert!((3000.0..6000.0).contains(&far), "his ground: {far}");
         assert!(low > 30.0, "he flies into the mountain: {low}");
         assert!(steep < 0.5, "he climbs straight up: {steep}");
+        assert!(slow > 12.0 && fast < 40.0, "{slow} to {fast} m/s");
+        assert!(apart > 13.0, "one flies through the other: {apart}");
         // He and she are drawn, she on the nest.
-        let t = 12_199.0;
         let mut shown = Vec::new();
-        nest.shows(&mut wear, &now(t), &|_| true, &mut |s| {
+        nest.shows(&mut wear, &now(12_199.75), &|_| true, &mut |s| {
             assert!(s.turn.is_normalized() && s.faces.iter().flatten().all(|v| v.is_finite()));
             shown.push(s.at.distance(nest.foot));
         });
-        assert!(shown.len() == 2 && shown[0] < 12.0 && shown[1] > 250.0);
-        // Night: he goes, and never comes to rest.
-        let gone = (0..4000).position(|n| {
+        assert!(shown.len() >= 2 && shown[0] < 12.0 && shown[1] > 120.0);
+        // Night: all of them go, and never come to rest.
+        let gone = (1..6000).position(|n| {
             let now = Now {
                 hour: 1.0,
-                ..now(t + 1.0 + f64::from(n) * 0.25)
+                ..now(12_200.0 + f64::from(n) * 0.25)
             };
+            Nest::meet(std::slice::from_mut(nest), &now);
             nest.live(&planet, &mut wear, &now);
-            nest.patrol.is_none()
+            nest.patrol.is_none() && nest.guest.is_none()
         });
         println!(
             "  gone after {:.0} s",
-            gone.expect("he leaves") as f64 * 0.25
+            gone.expect("they leave") as f64 * 0.25
         );
     }
+    println!("  {chases} chases in ten hours");
+    assert!(chases > 3);
+}
+
+/// Out of the courting season she drives off every male, her own too: from the lip or
+/// from the air, and then comes home.
+#[test]
+fn she_drives_males_off_out_of_season() {
+    let planet = world();
+    let mut wear = Wardrobe::new(planet.pull());
+    let mass = wear.weighs(Fowl::Roc);
+    let (mut own, mut others, mut homes) = (0, 0, 0);
+    for nest in &mut lairs(&planet, 5) {
+        let eye = nest.foot * (1.0 + 300.0 / planet.radius);
+        let year = time_of(nest, mass, false, false);
+        let (mut was, mut chased, mut out): (Option<DVec3>, bool, bool) = (None, false, false);
+        let (mut leap, mut low, mut apart, mut close) = (0.0f64, f64::MAX, f64::MAX, f64::MAX);
+        let mut pushed = 0.0f64;
+        for n in 0..57_600 {
+            let now = Now {
+                year,
+                ..noon(eye, 9000.0 + f64::from(n) * 0.25)
+            };
+            Nest::meet(std::slice::from_mut(nest), &now);
+            nest.live(&planet, &mut wear, &now);
+            assert!(nest.patrol.is_none() && !nest.pair[0].sits);
+            let at = nest.her_place(now.at);
+            if let (Some(at), Some(was)) = (at, was) {
+                leap = leap.max(at.distance(was) / 0.25);
+                if n % 4 == 0 && at.distance(nest.foot) > 90.0 {
+                    let ground = planet.height(at.normalize(), 12.0).value.max(0.0);
+                    low = low.min(at.length() - planet.radius - ground);
+                }
+            }
+            if let (Some(chase), Some(guest)) = (&nest.chase, &nest.guest) {
+                assert!(chase.hers);
+                if !chased {
+                    own += usize::from(guest.own);
+                    others += usize::from(!guest.own);
+                    close = f64::MAX;
+                }
+                let his = nest.foot + guest.flies.place(now.at).as_dvec3();
+                if let Some(at) = at.filter(|_| nest.hunting()) {
+                    close = close.min(at.distance(his));
+                    apart = apart.min(at.distance(his));
+                }
+                pushed = pushed.max(his.distance(nest.foot));
+            }
+            chased = nest.chase.is_some();
+            // (Each time that she was out after one she is home again in the end.)
+            out |= nest.hunting();
+            if out && nest.rests() {
+                (out, homes) = (false, homes + 1);
+            }
+            was = at;
+        }
+        println!(
+            "  her: to {leap:.1} m/s, {low:.0} m over the land at least, {apart:.0} m from one at the nearest, he driven {pushed:.0} m off"
+        );
+        assert!(leap < 42.0, "she leaps at {leap} m/s");
+        assert!(low > 8.0, "she flies into the mountain: {low}");
+        assert!(apart > 13.0, "one flies through the other: {apart}");
+        assert!(apart < 120.0, "she never comes near him: {apart}");
+    }
+    println!("  drove off her own {own} times, others {others}; home again {homes}");
+    assert!(own > 2 && others > 2 && homes > 4);
+}
+
+/// Where the grounds of two males lie over each other, the one that is nearer to his
+/// own lair chases the other off.
+#[test]
+fn neighbours_chase_each_other() {
+    let planet = world();
+    let mut wear = Wardrobe::new(planet.pull());
+    let mass = wear.weighs(Fowl::Roc);
+    let mut met = 0;
+    for first in lairs(&planet, 6) {
+        let way = first.foot.normalize();
+        let Some(other) = (planet.lairs_near(way, 4000.0).into_iter())
+            .filter(|to| to.distance(way) * planet.radius > 200.0)
+            .min_by(|a, b| a.distance(way).total_cmp(&b.distance(way)))
+        else {
+            continue;
+        };
+        let mut pair = vec![first];
+        pair.extend(planet.nests_near(other, 6.0, &|_| false));
+        pair.truncate(2);
+        let eye = pair[0].foot * (1.0 + 300.0 / planet.radius);
+        // A day when both have their males.
+        let Some(year) = (0..366).map(|d| f64::from(d) / 365.25).find(|year| {
+            let now = Now {
+                year: *year,
+                ..noon(eye, 0.0)
+            };
+            pair.iter().all(|n| n.courts(mass, &now))
+        }) else {
+            continue;
+        };
+        let (mut chases, mut apart, mut was) = (0, f64::MAX, [false; 2]);
+        let (mut spent, mut longest) = (0.0, 0.0f64);
+        for n in 0..57_600 {
+            let now = Now {
+                year,
+                ..noon(eye, 9000.0 + f64::from(n) * 0.25)
+            };
+            let began = Instant::now();
+            Nest::meet(&mut pair, &now);
+            for nest in &mut pair {
+                nest.live(&planet, &mut wear, &now);
+            }
+            let took = 1000.0 * began.elapsed().as_secs_f64();
+            (spent, longest) = (spent + took, longest.max(took));
+            let at =
+                |n: &Nest| n.foot + n.patrol.as_ref().expect("a male").place(now.at).as_dvec3();
+            let of = [0, 1].map(|k| pair[k].flees());
+            assert!(!(of[0] && of[1]), "both flee");
+            for k in 0..2 {
+                if of[k] && !was[k] {
+                    chases += 1;
+                    // Each is chased nearer to the other's lair than to his own.
+                    let (own, his) = (pair[k].foot, pair[1 - k].foot);
+                    assert!(at(&pair[k]).distance(own) >= at(&pair[k]).distance(his) - 5.0);
+                }
+            }
+            if of[0] || of[1] {
+                apart = apart.min(at(&pair[0]).distance(at(&pair[1])));
+            }
+            was = of;
+        }
+        println!(
+            "  lairs {:.0} m from each other: {chases} chases in four hours, {apart:.0} m apart at the nearest; {:.3} ms a moment, {longest:.1} at most",
+            pair[0].foot.distance(pair[1].foot),
+            spent / 57_600.0
+        );
+        assert!(chases > 0 && apart > 13.0);
+        met += 1;
+    }
+    assert!(met > 0, "no neighbours");
 }
 
 /// How far off lairs are looked for, and what it costs.

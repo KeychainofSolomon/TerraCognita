@@ -15,7 +15,8 @@
 //!   ground before they leave, and how they hold their wings on it follows from
 //!   its bends and its climbs (`beast/flier.rs`, `beast/wings.rs`).
 //! - **The great bird** lives alone in its lair. While its egg lies there a male
-//!   flies over the land about it (`tenants/patrol.rs`).
+//!   flies over the land about it (`tenants/patrol.rs`), and who has no business
+//!   there is chased off (`tenants/rivals.rs`).
 //!
 //! Their hours, and who is shy, come from the table of all that lives
 //! (`lives/table.rs`). Nothing here is drawn; `app/src/tenants.rs` does that.
@@ -23,6 +24,7 @@
 pub mod birds;
 pub mod bodies;
 mod patrol;
+mod rivals;
 pub mod small;
 
 use crate::flora::{Home, KINDS, OPEN_GROUND, Plant, VARIANTS};
