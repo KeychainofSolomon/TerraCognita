@@ -159,6 +159,20 @@ fn land_at(rel: vec3f, finest: i32) -> vec2f {
     return found + last * left;
 }
 
+// How a ray towards a light passes over the land at `t` metres on its way: under 0
+// the light is hidden, over 1 all of it is seen, and beyond that how much room
+// there is to spare. `step`: metres to the next look, which says how fine a map
+// is worth asking.
+fn land_gap(rel: vec3f, h0: f32, towards: vec3f, climb: f32, t: f32, step: f32) -> f32 {
+    let ray = h0 + t * climb + t * t * (1.0 - climb * climb) / (2.0 * g.center.w);
+    let finest = i32(clamp(log2(step / 24.0) * 0.5, 0.0, 5.0));
+    let land = land_at(rel + towards * t, finest);
+    return 0.5 + (ray - land.x + land.y * 0.10) / (t * 0.055);
+}
+
+// So much room to spare, and no ridge that was stepped over can reach the ray.
+const LAND_CLOSE = 3.0;
+
 // Share of a light, drawn as a wide disc, that the land leaves in sight.
 // Walks towards it, each step longer than the last, and keeps the narrowest
 // gap between the ray and the land. `steps`: more finds narrower ridges.
@@ -177,16 +191,38 @@ fn land_shade(rel: vec3f, height: f32, towards: vec3f, steps: i32) -> f32 {
     let end = clamp((shades.sizes.w - h0) / max(climb, 0.004), 200.0, 3.0e5);
     var t = max(start.y * 1.2, 7.0);
     let growth = pow(end / t, 1.0 / f32(steps));
-    var share = 1.0;
+    var share = LAND_CLOSE;
+    var nearest = t;
     for (var i = 0; i < steps; i++) {
         let ray = h0 + t * climb + t * t * level2 / (2.0 * g.center.w);
         if (ray > shades.sizes.w) { break; }
-        let finest = i32(clamp(log2(t * (growth - 1.0) / 24.0) * 0.5, 0.0, 5.0));
-        let land = land_at(rel + towards * t, finest);
-        let gap = ray - land.x + land.y * 0.10;
-        share = min(share, 0.5 + gap / (t * 0.055));
+        let seen = land_gap(rel, h0, towards, climb, t, t * (growth - 1.0));
+        if (seen < share) {
+            share = seen;
+            nearest = t;
+        }
         if (share <= 0.0) { break; }
         t *= growth;
+    }
+    // Far out a step is hundreds of metres long, and a ridge can stand between
+    // two of them. So where the ray went close over the land it looks again, on
+    // both sides of where it was closest, twice as finely each time. What lies
+    // in full shade, or far under the ray, needs none of this.
+    if (share > 0.0 && share < LAND_CLOSE) {
+        var wide = growth;
+        for (var i = 0; i < 2; i++) {
+            wide = sqrt(wide);
+            let middle = nearest;
+            for (var side = 0; side < 2; side++) {
+                let at = select(middle / wide, middle * wide, side == 1);
+                let seen = land_gap(rel, h0, towards, climb, at, at * (wide - 1.0));
+                if (seen < share) {
+                    share = seen;
+                    nearest = at;
+                }
+            }
+            if (share <= 0.0) { break; }
+        }
     }
     share = clamp(share, 0.0, 1.0);
     return mix(1.0, share * share * (3.0 - 2.0 * share), shades.which.z);

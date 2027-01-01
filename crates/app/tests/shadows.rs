@@ -96,7 +96,7 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
             }
             (closest.abs() > 0.045).then_some(closest < 0.0)
         };
-        let (mut right, mut wrong, mut dark) = (0, 0, 0);
+        let (mut right, mut wrong, mut lit, mut dark) = (0, 0, 0, 0);
         let wide = (0.5 * 60.0f64.to_radians()).tan();
         for y in (20..580).step_by(16) {
             for x in (20..580).step_by(16) {
@@ -124,11 +124,13 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
                     right += 1;
                 } else {
                     wrong += 1;
+                    // (If all that is wrong is wrong one way, that is no chance.)
+                    lit += usize::from(expected);
                 }
             }
         }
         println!(
-            "sun at sine {height}: {right} places right, {wrong} wrong, {dark} of them in shade"
+            "sun at sine {height}: {right} places right, {wrong} wrong ({lit} of them lit that should be dark), {dark} in shade"
         );
         assert!(dark > 20, "the test sees too little shade to mean anything");
         assert!(wrong * 100 <= 6 * (right + wrong));

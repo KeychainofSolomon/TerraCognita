@@ -377,6 +377,22 @@ and `docs/research/biomes.md`.
   told is the slope that is there.
 - World version 21.
 
+## On the branch `land-shadows`: ridges that the shadow stepped over (31 December 2026)
+
+**Wrong:** the check of mountain shadows against plain geometry had 26 of 360 places wrong with
+the sun low (7 in 100; 6 are allowed). All 26 were lit and ought to have been dark. Far out one
+step towards the sun is hundreds of metres long, and a ridge can stand between two.
+
+**Changed** (`shade.wgsl`, `land_shade`): where the ray went close over the land it looks again on
+both sides of that place, twice as finely each time: four looks more at the most, and none in
+full shade or far under the ray. The limit of the check is as it was; it now also tells which way
+places are wrong.
+
+**Measured:** 11 of 360 wrong with the sun low (3 in 100), 12 of 429 with it higher (were 16). Four
+times as many steps everywhere would give 6 and 11. What is left are ridges nearer than some 400 m,
+finer than the maps hold. On a software renderer the cost was lost in the spread from one run to
+the next; on a real card it is not measured.
+
 ## On the branch `boulders`: plates with a history (30 December 2026)
 
 **Asked by the owner:** "work on implementing tectonics fully on the engine side", with a
