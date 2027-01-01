@@ -329,6 +329,29 @@ in"; and of the first mending: "you dont notice the wooden texture in the back-r
 **Weak points.** From the fourth step on (kilometres away) a tree is still two to five times as wide
 as in truth, at a few pixels. Frames a second on the owner's machine are not measured.
 
+## On the branch `fire-sound`: fire is heard, and far woods of round trees (1 January 2027)
+
+**Asked by the owner:** "fire crackle later", now; and, of the round trees far off, which had the
+fault of the conifers: "yes fix the round ones too". It holds `far-conifers` with all that is in it,
+`land-shadows`, `nest-sounds` and the newest `boulders`: it alone has to be joined.
+
+- **Fire** (`sound/blaze.rs`): a roar by the heat of the front (Byram, by the length of the flames)
+  and knocks of what bursts, each by itself. Grass crackles fast, small and high; wood seldom and
+  harder, with a bang now and then; a fire in the crowns is a deep roar, with four fifths of it under 400
+  hertz, as measured in fires of the land.
+- **It is the fire that is seen** (`ears.rs`, `blaze`): its front as far as it has got and its flames as
+  tall as `fires.rs` has them. Before a long front one hears it all about, from afar as one place, and
+  from 3 km not at all.
+- **Far crowns** (`flora::crowns`): 4, 16 or 28 to a clump, no longer always four as wide as it took.
+  Far bushes have a plain shape of their own, which pays for it: over two woods 2.46 and 3.08 million
+  triangles of far plants, where it was 2.46 and 2.97.
+- To hear it: `TC_OUT=folder cargo test --release -p tc-worldgen --lib -- --ignored to_listen_to`.
+
+**Weak points.** How much of its heat a fire turns into sound was not found measured: it is set so that
+a camp fire is as loud as people who talk. Trees that burn each for themselves are not heard apart
+from the front. Nobody has listened to it yet but by numbers. At the peak 5.6 GB of memory were used over
+a wood, with what a graphics card would hold, for there was none.
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to

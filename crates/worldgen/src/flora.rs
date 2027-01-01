@@ -6441,7 +6441,7 @@ pub fn clumps() -> [Shape; CLUMPS] {
         conifers(40, true),
         crowns(4),
         crowns(16),
-        crowns(40),
+        crowns(28),
     ]
 }
 
@@ -6643,13 +6643,14 @@ fn crowns(many: usize) -> Shape {
             dice.between(0.70, 0.98)
         };
         let at = |r: f32, high: f32| (r, if high > 0.0 { high * top } else { high });
+        // (From the second step on a tree is some ten dots wide: a low dome.)
         let (rings, sides): (&[(f32, f32)], u16) = match many {
             0..=4 => (
                 &[at(0.80, -0.6), at(1.0, 0.45), at(0.66, 0.84), at(0.0, 1.0)],
                 5,
             ),
-            5..=16 => (&[at(1.0, 0.45), at(0.66, 0.84), at(0.0, 1.0)], 4),
-            _ => (&[at(0.95, 0.66), at(0.0, 1.0)], 5),
+            5..=16 => (&[at(1.0, 0.62), at(0.0, 1.0)], 5),
+            _ => (&[at(1.0, 0.68), at(0.0, 1.0)], 4),
         };
         lump(&mut shape, foot, wide, rings, sides, &mut dice);
     }
