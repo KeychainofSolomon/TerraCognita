@@ -490,7 +490,8 @@ fn fire_shade(to: vec3f) -> f32 {
     var lets = 1.0;
     for (var k = 0; k < 4; k++) {
         let share = g.burning[k].w;
-        if (share <= 0.0) { continue; }
+        // (Seconds of burning below nought: shown without its smoke.)
+        if (share <= 0.0 || g.burning_more[k].w < 0.0) { continue; }
         let d = to - g.burning[k].xyz;
         let flat = d - up * dot(d, up);
         let before = g.burning_way[k].xyz;
