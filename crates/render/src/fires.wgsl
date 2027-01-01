@@ -85,12 +85,15 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     let two = cross(up, one);
     let heart = much.x < 0.0;
     let size = abs(much.x);
+    // (A patch under 13 cm is a spark: it shows no pattern, goes far up
+    // and wide, is slowed as it goes, and glows until it is gone.)
+    let spark = !heart && size < 0.13;
     let leans = floor(on.w) / 64.0 * 6.2831853;
     let lot = fract(on.w) / 0.99;
     let hot = fract(much.y) / 0.99;
     // The larger, the slower: a patch lives as many seconds as the root of
     // its metres, a little more or less, each for itself.
-    let lasts = sqrt(max(size, 0.2)) * (0.8 + 0.4 * lot);
+    let lasts = select(sqrt(max(size, 0.2)) * (0.8 + 0.4 * lot), 1.8 + 1.4 * lot, spark);
     var age = fract(g.ticks.x / lasts + on.z);
     var rise = 0.0;
     if (heart) {
@@ -101,11 +104,12 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
         let a = age * (0.8 + 0.4 * lot);
         rise = size * 1.5 * select(2.0 * a - 0.5, 2.0 * a * a, a < 0.5) * (0.8 + 0.4 * hot);
     }
+    if (spark) { rise = (2.0 + 5.0 * lot) * (0.6 + 0.8 * hot) * age * (2.0 - age); }
     // It drifts aside for itself, and goes with the wind the more the
     // higher it has got.
     let aside = lot * 6.2831853 * 7.0;
     var middle = born + up * (rise + 0.18 * size)
-        + (one * cos(aside) + two * sin(aside)) * (0.18 * size * age)
+        + (one * cos(aside) + two * sin(aside)) * (select(0.18 * size * age, 0.35 * rise, spark))
         + (one * cos(leans) + two * sin(leans)) * (0.30 * rise);
     // It faces the eye; and the younger stands before the older, so that
     // the bright is seen before the dim wherever patches lie over one
@@ -120,7 +124,7 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     let moved = middle + (right * on.x + top * (on.y * select(1.5, 1.0, heart))) * (0.5 * size);
     out.rel = moved;
     out.clip = g.view_proj * vec4f(moved, 1.0);
-    out.on = vec4f(on.xy, age, select(0.0, 1.0, heart));
+    out.on = vec4f(on.xy, age, select(select(0.0, 2.0, spark), 1.0, heart));
     out.layer = floor(much.y) / 64.0;
     out.much = hot;
     return out;
@@ -130,7 +134,8 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
 // is there (under 0.2: none).
 fn flame_at(in: Falling) -> vec4f {
     let age = in.on.z;
-    let heart = in.on.w > 0.5;
+    let heart = in.on.w > 0.5 && in.on.w < 1.5;
+    let spark = in.on.w > 1.5;
     let wide = max(in.layer, 0.02);
     let distance = length(in.rel);
     let to_eye = -in.rel / distance;
@@ -154,12 +159,14 @@ fn flame_at(in: Falling) -> vec4f {
     if (heart) {
         value = (max(1.0 - length(in.on.xy), 0.0) * 1.5 - (1.0 - pattern)) / 1.5;
     }
+    if (spark) { value = select(0.0, 1.0, length(in.on.xy) < 1.0 - 0.7 * age); }
     // Young and bright, old and deep red and dim: the world's own fire
     // colours (`lava_fire`).
     // (Never black: what is old is eaten away, it does not go dark.)
     // (And brighter towards the middle of what is left of it: a flame is
     // hottest inside.)
-    let tone = clamp(select(1.0 - 0.8 * age, 0.8, heart) - 0.25 + 0.7 * smoothstep(0.2, 0.75, value), 0.0, 1.0);
+    var tone = clamp(select(1.0 - 0.8 * age, 0.8, heart) - 0.25 + 0.7 * smoothstep(0.2, 0.75, value), 0.0, 1.0);
+    if (spark) { tone = 0.8 - 0.3 * age; }
     // (Bright enough to be fire beside sunlit ground, and to glow.)
     let fire = lava_fire(0.48 + 0.52 * tone) * (1.5 + 2.4 * tone) * (1.0 - 0.35 * age);
     let height = length(in.rel - g.center.xyz) - g.center.w;

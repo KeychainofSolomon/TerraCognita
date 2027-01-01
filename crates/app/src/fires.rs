@@ -1139,6 +1139,17 @@ fn flame(
             lots(60 + k),
         );
     }
+    // A spark, from most flames close by: a patch too small to show the
+    // pattern.
+    if away < 45.0 && lots(95) < 0.7 {
+        let round = lots(96) * std::f64::consts::TAU;
+        patch(
+            foot + (one * round.cos() + two * round.sin()) * (reach * lots(97)) + up * (0.3 * size),
+            0.06 + 0.05 * lots(98),
+            lots(99),
+            lots(94),
+        );
+    }
     // The one at its foot, which stays: below nought.
     patch(foot, -(0.8 * size), 0.0, lots(90));
 }
