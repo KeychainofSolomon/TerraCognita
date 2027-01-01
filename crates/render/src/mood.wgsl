@@ -137,7 +137,7 @@ fn storybook(fixed: vec3f, pixel: f32) -> vec3f {
     let alone = vec3f(g.cam_x.w, g.cam_y.w, g.cam_z.w);
     let shines = length(alone);
     if (shines > 0.0) {
-        let wide = max(0.0021, pixel * 0.95);
+        let wide = 0.9 * max(0.0021, pixel * 0.95);
         let off = length(dir - alone / shines) / wide;
         if (off < 30.0) {
             // (No brighter than a colour can be and stay one: all above goes white in the
