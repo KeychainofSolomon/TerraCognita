@@ -270,6 +270,31 @@ irl", then "do so. look up real images". It stands on `home-dwellers` with the n
 **Weak points.** A comb does not sway: in a storm its limb moves and it does not. Its slope is one
 of three. Not seen on the owner's machine; the cost of drawing is not measured.
 
+## On the branch `tree-twigs`: leaves on twigs (1 January 2027)
+
+**Asked by the owner:** "looks like some leaves float free of the tree"; "fix it. let 'em show
+properly within a range of about 170m"; "past that lofi it". It stands on `bee-combs`.
+
+- **What was wrong:** a tree is grown to its last twig and bears its leaves there, but limbs under
+  some 30 hundredths of the trunk's thickness were not drawn. More than four in five sprays of
+  leaves touched no drawn wood; in elms and beeches the gap was often 2 to 3 m.
+- **Twigs** (`flora::twigs`, `Variant::twigs`): from where the limbs' skin ends to every spray, along
+  the way they grew; the thicker three-sided, the last flat slips. No tree is another than it
+  was: same limbs, same leaves. They are apart from the full shape, so nobody bumps into them and
+  no beast climbs them. 327 triangles to a tree on the average, 688 at most (open elm).
+- **Near and far** (`TWIGS_WITHIN`, 170 m, `render/src/planet.rs`): grown trees within it are drawn
+  whole, beyond it in their simple form. Before, they were drawn in full to some 530 m. Over a
+  wood at the game's own quality, from 45 m up: 6.13 million triangles of plants before, 3.98
+  now, and hardly to be told apart. Spruces, giants and palms stay as they were: their boughs
+  start at the trunk and cost little.
+- Test: `no_leaves_float_free_of_their_tree` asks all 6,643 cards of leaves; none is loose.
+- **Files that others work in:** `flora.rs`, `render/src/planet.rs`, `app/src/planet.rs`.
+
+**Weak points.** With the detail turned low, where trees were in full to 240 m only, it is 7 to 23
+in 100 more triangles, not fewer. A patch of trees changes its form as one, which may be seen as a
+small jump. Twigs throw no shadow. In a gale leaves stir a little more than the twigs under
+them. Frames a second on the owner's machine are not measured.
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to

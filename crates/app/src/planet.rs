@@ -210,11 +210,16 @@ fn plant_shapes() -> PlantShapes {
         corners: Vec::new(),
         triangles: Vec::new(),
         forms: Vec::new(),
+        twigs: Vec::new(),
         leaves: (flora::LEAF_TEXTURE, flora::leaf_texture()),
         barks: (tc_worldgen::bark::SIDE, tc_worldgen::bark::textures()),
     };
     for variant in flora::variants() {
-        let forms = [&variant.full, &variant.simple].map(|shape| {
+        // (Twigs come last, so that they can be left off.)
+        let mut full = variant.full.clone();
+        full.add(&variant.twigs);
+        shapes.twigs.push(variant.twigs.triangles.len() as u32);
+        let forms = [&full, &variant.simple].map(|shape| {
             let form = (
                 shapes.triangles.len() as u32,
                 shape.triangles.len() as u32,
@@ -251,6 +256,7 @@ fn plant_shapes() -> PlantShapes {
         }));
         shapes.triangles.extend(&shape.triangles);
         shapes.forms.push([form; 2]);
+        shapes.twigs.push(0);
     }
     // Triangle corners are stored in pairs of bytes; the list must end on four.
     if shapes.triangles.len() % 2 == 1 {

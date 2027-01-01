@@ -160,7 +160,16 @@ pub struct PlantShapes {
     /// For every shape, in full and simplified: its first triangle corner in
     /// the list, how many, and the corner number that its own count from.
     pub forms: Vec<[(u32, u32, i32); 2]>,
+    /// For every shape, how many of the last corners in its full form's list are
+    /// those of twigs: a grown tree has them, all else none.
+    pub twigs: Vec<u32>,
 }
+
+/// Metres within which a grown tree is drawn with every twig and leaf; beyond,
+/// it is its simple form. (The owner: "let 'em show properly within a range of
+/// about 170m", "past that lofi it".) A patch of trees changes as one, when its
+/// nearest edge is so far off.
+pub const TWIGS_WITHIN: f64 = 170.0;
 
 /// The plants of one patch on the graphics card.
 struct Plants {
@@ -792,6 +801,7 @@ pub struct PlanetRenderer {
     plant_corners: wgpu::Buffer,
     plant_triangles: wgpu::Buffer,
     plant_forms: Vec<[(u32, u32, i32); 2]>,
+    plant_twigs: Vec<u32>,
     plant_calls: usize,
     /// Where each patch with plants lies from the camera, one after another.
     plant_places: wgpu::Buffer,
@@ -1591,6 +1601,7 @@ impl PlanetRenderer {
                 wgpu::BufferUsages::INDEX,
             ),
             plant_forms: shapes.forms.clone(),
+            plant_twigs: shapes.twigs.clone(),
             plant_calls: 0,
             plant_places,
             plant_leaves,
@@ -1779,8 +1790,9 @@ impl PlanetRenderer {
                 if near > ends || clump && near + 2.0 * p.reach < 0.4 * ends {
                     continue;
                 }
-                let (start, corners, base) =
-                    self.plant_forms[*shape as usize][usize::from(!plants.full)];
+                let tree = self.plant_twigs[*shape as usize] > 0;
+                let simple = !plants.full || tree && near > TWIGS_WITHIN;
+                let (start, corners, base) = self.plant_forms[*shape as usize][usize::from(simple)];
                 pass.draw_indexed(start..start + corners, base, *first..first + count);
                 calls += 1;
                 drawn += *count as usize;
@@ -2292,8 +2304,12 @@ impl PlanetRenderer {
                         {
                             continue;
                         }
-                        let (start, corners, base) =
+                        let (start, mut corners, base) =
                             self.plant_forms[*shape as usize][usize::from(simple)];
+                        if !simple {
+                            // (Twigs are finer than the map can show.)
+                            corners -= self.plant_twigs[*shape as usize];
+                        }
                         pass.draw_indexed(start..start + corners, base, *first..first + count);
                     }
                 }

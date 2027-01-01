@@ -2986,6 +2986,10 @@ impl Wood {
 pub struct Variant {
     pub full: Shape,
     pub simple: Shape,
+    /// A grown tree: the twigs between its limbs and its leaves, drawn along
+    /// with the full shape. They are apart, for they are nothing to climb or to
+    /// bump into.
+    pub twigs: Shape,
     /// Its roots under the ground, in the same measure, for whoever asks.
     /// The world does not: its ground hides them.
     pub under: Shape,
@@ -3249,6 +3253,44 @@ impl Shape {
         }
     }
 
+    /// A flat slip of wood along so many places, for what is too thin to be seen
+    /// round. At its end it closes to a point, if it is to.
+    fn slip(&mut self, places: &[(Vec3, f32)], pointed: bool) {
+        let mut last: Option<[u16; 2]> = None;
+        let mut up = 0.0;
+        for k in 0..places.len() {
+            let (at, thick) = places[k];
+            let before = places[k.saturating_sub(1)].0;
+            let after = places[(k + 1).min(places.len() - 1)].0;
+            let along = (after - before).normalize_or(Vec3::Y);
+            // (Lying: it is mostly seen from below, or from above.)
+            let side = along
+                .cross(Vec3::Y)
+                .normalize_or(along.any_orthonormal_vector());
+            up += self.skin.along((at - before).length(), thick);
+            let part = self.skin.part(thick);
+            let mut corner = |across: f32| {
+                let k = self.corner(at + side * across * thick, part);
+                self.corners[usize::from(k)].on_card = [0.5 + 0.5 * across, up];
+                k
+            };
+            let ends = pointed && k + 1 == places.len();
+            let here = if ends {
+                let k = corner(0.0);
+                [k, k]
+            } else {
+                [corner(-1.0), corner(1.0)]
+            };
+            if let Some([a, b]) = last {
+                self.triangles.extend([a, b, here[1]]);
+                if !ends {
+                    self.triangles.extend([a, here[1], here[0]]);
+                }
+            }
+            last = Some(here);
+        }
+    }
+
     /// A card: a flat piece showing one picture of the leaf texture. It
     /// starts at `foot`, runs `along`, and is `across` wide; both give its
     /// size too. It is seen from both sides. `part` is 3 for foliage and 5
@@ -3283,7 +3325,8 @@ impl Shape {
             .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
     }
 
-    fn add(&mut self, other: &Shape) {
+    /// Puts another shape to it, after its own corners and triangles.
+    pub fn add(&mut self, other: &Shape) {
         let first = self.corners.len() as u16;
         self.corners.extend(&other.corners);
         self.triangles
@@ -3291,9 +3334,15 @@ impl Shape {
         self.boughs.extend(&other.boughs);
     }
 
-    /// Scales the shape to stand one unit tall.
-    fn stand_one_unit_tall(&mut self) {
+    /// Scales the shape to stand one unit tall. Tells how tall it was.
+    fn stand_one_unit_tall(&mut self) -> f32 {
         let top = self.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
+        self.shrink(top);
+        top
+    }
+
+    /// Makes it so many times smaller.
+    fn shrink(&mut self, top: f32) {
         for c in &mut self.corners {
             c.at = (Vec3::from(c.at) / top).to_array();
         }
@@ -3430,8 +3479,8 @@ fn colonise(habit: &Habit, dice: &mut Dice) -> Vec<Joint> {
     joints
 }
 
-/// One stem of a tree that is grown, in full and simplified.
-fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
+/// One stem of a tree that is grown, in full and simplified, and its twigs.
+fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape, Shape) {
     let joints = colonise(habit, dice);
     let mut full = Shape::wooden(kind);
     let mut simple = Shape::wooden(kind);
@@ -3472,7 +3521,9 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     // Limbs: from each fork to the next, one unbroken skin, with a ring
     // of corners wherever it bends and at least at every third joint.
     let mut starts = vec![0usize];
-    let mut tips: Vec<(Vec3, Vec3)> = Vec::new();
+    let mut tips: Vec<(usize, Vec3)> = Vec::new();
+    // Joints that the skin of no limb reaches.
+    let mut fine = vec![false; joints.len()];
     while let Some(start) = starts.pop() {
         for &first in &branches[start] {
             let mut run = vec![start, first];
@@ -3486,6 +3537,7 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
             )];
             let mut heading = (joints[first].at - joints[start].at).normalize_or(Vec3::Y);
             let mut since = 0;
+            let mut reached = start;
             for pair in run.windows(2).skip(1) {
                 let (here, next) = (joints[pair[0]], joints[pair[1]]);
                 let turned = (next.at - here.at).normalize_or(heading);
@@ -3497,12 +3549,17 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
                 let swells = odd.swell > 0.0 && here.at.y < odd.at + 0.3;
                 if since >= 3 || swells || turned.dot(heading) < 0.94 {
                     places.push((here.at, here.thick * flare(here.at)));
+                    reached = pair[0];
                     heading = turned;
                     since = 0;
                 }
             }
             if joints[end].thick >= thinnest {
                 places.push((joints[end].at, joints[end].thick * flare(joints[end].at)));
+                reached = end;
+            }
+            for &k in run.iter().rev().take_while(|&&k| k != reached) {
+                fine[k] = true;
             }
             if places.len() >= 2 {
                 let sides = if joints[start].thick > 0.7 * habit.stout {
@@ -3526,10 +3583,7 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
             }
             if branches[end].is_empty() {
                 let before = joints[joints[end].parent].at;
-                tips.push((
-                    joints[end].at,
-                    (joints[end].at - before).normalize_or(Vec3::Y),
-                ));
+                tips.push((end, (joints[end].at - before).normalize_or(Vec3::Y)));
             }
             starts.push(end);
         }
@@ -3718,7 +3772,7 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
         }
     }
     if kind.bare {
-        return (full, simple);
+        return (full, simple, Shape::default());
     }
     // Foliage: sprays of leaves at the ends of twigs, not closer together
     // than they need to be. Each is two cards: one lying, as the leaves of a
@@ -3727,11 +3781,14 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     let (middle, size) = habit.crown;
     let heart = Vec3::new(habit.lean.x, middle.y, habit.lean.z);
     let mut hung: Vec<Vec3> = Vec::new();
-    for (at, heading) in tips {
+    let mut bears: Vec<usize> = Vec::new();
+    for (tip, heading) in tips {
+        let at = joints[tip].at;
         if hung.iter().any(|h| h.distance(at) < 0.5 * habit.spray) {
             continue;
         }
         hung.push(at);
+        bears.push(tip);
         let blooming = dice.roll() < kind.bloom.1;
         let (part, tint) = if blooming {
             (5.0, kind.bloom.0)
@@ -3793,7 +3850,75 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
         3.0,
         dice,
     );
-    (full, simple)
+    let twigs = twigs(kind, &joints, &fine, &bears, thinnest);
+    (full, simple, twigs)
+}
+
+/// The twigs of a tree: from where the skin of its limbs ends to every spray of
+/// leaves, along the way that they grew. (`fine`: the joints that no limb
+/// reaches; `bears`: those that carry a spray.) They are many and thin, so the
+/// thicker are three-sided and the last are slips, seen from both sides.
+fn twigs(kind: &Kind, joints: &[Joint], fine: &[bool], bears: &[usize], thinnest: f32) -> Shape {
+    let mut shape = Shape::wooden(kind);
+    // Only those that lead to leaves.
+    let mut leads = vec![false; joints.len()];
+    for &tip in bears {
+        let mut k = tip;
+        while fine[k] && !leads[k] {
+            leads[k] = true;
+            k = joints[k].parent;
+        }
+    }
+    let mut next: Vec<Vec<usize>> = vec![Vec::new(); joints.len()];
+    for k in (1..joints.len()).filter(|&k| leads[k]) {
+        next[joints[k].parent].push(k);
+    }
+    for start in 0..joints.len() {
+        // From a limb or a fork, to the next fork or the end.
+        if leads[start] && next[start].len() == 1 {
+            continue;
+        }
+        for &first in &next[start] {
+            let mut run = vec![start, first];
+            while let [on] = next[*run.last().expect("a run has joints")][..] {
+                run.push(on);
+            }
+            // No thicker at its foot than a twig is, though it leaves a trunk.
+            let thick = |k: usize| joints[k].thick.min(joints[first].thick * 1.15);
+            let places: Vec<(Vec3, f32)> = (straightened(joints, &run).into_iter())
+                .map(|k| (joints[k].at, thick(k)))
+                .collect();
+            let ends = next[run[run.len() - 1]].is_empty();
+            if joints[first].thick > 0.6 * thinnest {
+                shape.limb(&places, 3);
+            } else {
+                shape.slip(&places, ends);
+            }
+        }
+    }
+    shape
+}
+
+/// Of the joints of a run, those that are needed to keep to its way within a
+/// hundredth of the tree's height.
+fn straightened(joints: &[Joint], run: &[usize]) -> Vec<usize> {
+    let (a, b) = (joints[run[0]].at, joints[run[run.len() - 1]].at);
+    let way = b - a;
+    let off = |k: usize| {
+        let to = joints[k].at - a;
+        let along = (to.dot(way) / way.length_squared().max(1.0e-9)).clamp(0.0, 1.0);
+        (to - way * along).length()
+    };
+    let far = (1..run.len() - 1).max_by(|&x, &y| off(run[x]).total_cmp(&off(run[y])));
+    match far {
+        Some(k) if off(run[k]) > 0.013 => {
+            let mut all = straightened(joints, &run[..=k]);
+            all.pop();
+            all.extend(straightened(joints, &run[k..]));
+            all
+        }
+        _ => vec![run[0], run[run.len() - 1]],
+    }
 }
 
 /// A tree of one straight stem with whorls of boughs that are shorter
@@ -4636,6 +4761,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
     // Shapes belong to the program, not to one world.
     let mut dice = Dice(mix(0xf10a ^ row << 8 ^ variant as u64));
     let open = variant == 0 && kind.storey == Storey::Canopy;
+    let mut twigs = Shape::default();
     let (mut full, mut simple) = match kind.build {
         Build::Cap => {
             let (mut fruit, own) = if kind.strain.0.is_empty() {
@@ -4731,8 +4857,9 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
                     },
                     points: (290.0 * (wide / 0.2).clamp(0.8, 1.1) * kind.dense) as usize / stems,
                 };
-                let (a, b) = grown(kind, &habit, &mut dice);
+                let (a, b, fine) = grown(kind, &habit, &mut dice);
                 full.add(&a);
+                twigs.add(&fine);
                 if stem < 2 {
                     simple.add(&b);
                 }
@@ -4744,7 +4871,8 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         kind.build,
         Build::Log | Build::Drape | Build::Stone | Build::Drip
     ) {
-        full.stand_one_unit_tall();
+        let top = full.stand_one_unit_tall();
+        twigs.shrink(top);
         simple.stand_one_unit_tall();
     }
     let mut under = Shape::default();
@@ -4759,6 +4887,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
     Variant {
         full,
         simple,
+        twigs,
         under,
     }
 }
@@ -6831,6 +6960,64 @@ mod tests {
         );
         assert!(shares.iter().any(|s| (0.4..0.6).contains(s)));
         assert!(shares[0] == 1.0 && shares[59] == 0.0);
+    }
+
+    /// The owner: "looks like some leaves float free of the tree". Every spray
+    /// of leaves on a grown tree now touches wood that is drawn.
+    #[test]
+    fn no_leaves_float_free_of_their_tree() {
+        let (mut sprays, mut loose, mut most) = (0, 0, 0);
+        for (k, v) in variants().iter().enumerate() {
+            let kind = &KINDS[k / VARIANTS];
+            if kind.build != Build::Grown || kind.bare {
+                continue;
+            }
+            let (full, twigs) = (&v.full, &v.twigs);
+            let count = |s: &Shape| s.triangles.len() / 3;
+            most = most.max(count(full) + count(twigs));
+            println!(
+                "{} {}: {} triangles and {} of twigs",
+                kind.name,
+                k % VARIANTS,
+                count(full),
+                count(twigs)
+            );
+            assert!(count(twigs) <= 700, "{}: {}", kind.name, count(twigs));
+            let at = |s: &Shape, i: u16| Vec3::from(s.corners[usize::from(i)].at);
+            // Points of the edges of all wood, close together.
+            let mut wood: Vec<Vec3> = Vec::new();
+            for s in [full, twigs] {
+                for t in s.triangles.chunks_exact(3) {
+                    if s.corners[usize::from(t[0])].part >= 1.0 {
+                        continue;
+                    }
+                    for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                        let (a, b) = (at(s, t[a]), at(s, t[b]));
+                        let steps = (a.distance(b) / 0.004).ceil().max(1.0) as usize;
+                        wood.extend((0..=steps).map(|n| a.lerp(b, n as f32 / steps as f32)));
+                    }
+                }
+            }
+            for t in full.triangles.chunks_exact(6) {
+                let c = &full.corners[usize::from(t[0])];
+                if !(3.0..6.5).contains(&c.part) {
+                    continue;
+                }
+                // A card is drawn from its foot: the twig ends a third up.
+                let first = *t.iter().min().expect("six");
+                let [a, b, far, _] = [0, 1, 2, 3].map(|n| at(full, first + n));
+                let foot = (a + b) * 0.5;
+                let along = far - b;
+                let gap = (0..=12)
+                    .map(|n| foot + along * (n as f32 / 24.0))
+                    .flat_map(|p| wood.iter().map(move |w| w.distance(p)))
+                    .fold(f32::MAX, f32::min);
+                sprays += 1;
+                loose += usize::from(gap > 0.012);
+            }
+        }
+        println!("{loose} of {sprays} cards of leaves loose; {most} triangles at most");
+        assert!(sprays > 3000 && loose == 0);
     }
 
     #[test]
