@@ -449,6 +449,7 @@ fn no_comb_hovers() {
     let (mut combs, mut holes, mut trees_with) = (0, 0, 0);
     let (mut most, mut loose, mut off_bark) = (0, -9.0f32, 0.0f32);
     let mut wide = Vec::new();
+    let mut stormy = -9.0f32;
     for to in places(4000) {
         let c = planet.climate(to, 200.0);
         let high = planet.unwatered(to, 400.0).value;
@@ -500,6 +501,20 @@ fn no_comb_hovers() {
                     let high = f64::from(hold.high) + u * f64::from(hold.slope);
                     loose = loose.max(away(foot + (along * u + up * high) * tall));
                 }
+                // Nor in a storm, from whichever side.
+                let middle = foot + up * (f64::from(hold.high) * tall);
+                for (k, way) in [along, up.cross(along), -along].into_iter().enumerate() {
+                    let wind = way.as_vec3() * 20.0;
+                    let air = Air {
+                        wind: &|_| (wind, false),
+                        seconds: 5.0 * k as f32,
+                    };
+                    let off = (trees.iter())
+                        .filter_map(|t| t.touch(middle, 3.0, &air))
+                        .map(|t| t.away)
+                        .fold(9.0f32, f32::min);
+                    stormy = stormy.max(off);
+                }
                 wide.push(2.0 * tall * f64::from(hold.half));
                 assert!(comb.warmth >= 19.0);
                 combs += 1;
@@ -521,5 +536,7 @@ fn no_comb_hovers() {
     );
     assert!(combs >= 10 && holes >= 3);
     assert!(loose < 0.0, "a comb hangs {loose} m from its limb");
+    println!("in a storm the loosest is {stormy:.3} m from the wood");
+    assert!(stormy < 0.03, "a comb comes off its limb by {stormy} m");
     assert!(off_bark < 0.02, "a hole {off_bark} m off its trunk");
 }

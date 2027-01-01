@@ -521,6 +521,26 @@ fn sunk(tall: f64) -> f64 {
     (0.08 * tall).min(0.25)
 }
 
+/// Whether a limb still holds in a storm what hangs from the middle of it: a limb
+/// bends in the wind and a comb does not, so that on a thin one it would hang in the
+/// air beside it. Bees choose limbs that stand firm.
+fn steady(standing: &Standing, middle: DVec3) -> bool {
+    let (east, north) = ways(standing.foot.normalize());
+    [east, north, -east, -north].iter().all(|way| {
+        let wind = way.as_vec3() * 24.0;
+        // (Gusts come and go: three moments far from each other.)
+        [0.0, 11.0, 23.0].iter().all(|seconds| {
+            let air = Air {
+                wind: &|_| (wind, false),
+                seconds: *seconds,
+            };
+            standing
+                .touch(middle, 1.0, &air)
+                .is_some_and(|t| t.away < 0.0)
+        })
+    })
+}
+
 /// Combs in the open: under limbs that are thick enough to carry one and not
 /// too steep, away from the trunk, with nothing in their way.
 fn combs(
@@ -579,7 +599,12 @@ fn combs(
                 let at = foot + way * (u * half) + up * (v * tall * f64::from(hold.high));
                 (standing.touch(at, 0.12, &STILL)).is_none_or(|t| t.away > 0.05)
             });
-        if !clear {
+        // And all its upper edge within the wood, as it is drawn.
+        let held = [-0.9, -0.5, 0.0, 0.5, 0.9].iter().all(|u| {
+            let at = middle + (way + up * f64::from(hold.slope)) * (u * half);
+            (standing.touch(at, 1.0, &STILL)).is_some_and(|t| t.away < 0.0)
+        });
+        if !clear || !held || !steady(standing, middle) {
             continue;
         }
         fit.push((

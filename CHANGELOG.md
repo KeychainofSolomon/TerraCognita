@@ -277,8 +277,7 @@ irl", then "do so. look up real images". It stands on `home-dwellers` with the n
   new last kind `BeeHole`, the runs of limbs), `trunks.rs`. No new seed entry.
 - `dev waters --of homes --number 6` and `7` show a comb and a hole, `16` and `17` from close by.
 
-**Weak points.** A comb does not sway: in a storm its limb moves and it does not. Its slope is one
-of three. Not seen on the owner's machine; the cost of drawing is not measured.
+**Weak points.** A comb does not sway with its limb (see `finer-leaves`). Its slope is one of three. Not seen on the owner's machine; the cost of drawing is not measured.
 
 ## On the branch `tree-twigs`: leaves on twigs (1 January 2027)
 
@@ -354,6 +353,26 @@ a wood, with what a graphics card would hold, for there was none.
 
 - Flames that stream. The owner, of the flames as they moved: "right now the fire feels like a bouncing jello almost"; then patterns to go by (a flame that snakes in arcs of a circle; fire of flat-faced shapes; and, "this one may be the msot useful", fire as it is made for cartoons: many small shapes born at the foot that rise, grow with their speed and are eaten away as they rise, in layers, with sparks and a light that trembles) and: "emulate this style if you can, through an approach of our own, with our desired colour values". What was wrong: each flame was one body that stood, and was stretched, bent and shaken in its place; whatever stays and is moved back and forth looks like jelly. Now nothing of a flame stays. A flame is six small bodies of flat faces (20 to 30 faces each; four in a column, two small beside the foot), and the card gives each a life: born at the foot small and white-hot, it rises ever faster (a small one lives a third of a second, a great one over a second; gusts hurry it), swells and is drawn out, is leant by the wind, is carried from side to side by arcs that climb the flame, cools through yellow and orange to red, is eaten into square by square by blotches of its own size, and is gone some 2.6 times its size up; then it is born anew. The bodies of one flame are out of step. Colours are the world's fire colours in five steps, as before. Who sets the flames out, where, how tall, the field, the trees, the lamps: unchanged. Seen: nineteen frames by night, close: ragged streams that are different in every frame, a tree with fire going up it. Weak points seen: close by the bodies are large flat shards, and look like flying paper where one is nearly eaten through; very bright by night, the orange and red steps hardly show. Not seen: by day, from afar, from above. Not measured: the cost (a flame is now some 150 faces, and every pixel of it asks two blotches).
 - The streams, tuned and counted. Six bodies to a flame and one small one beside it, each smaller (a flame's height in 3.6, rising 3.4 times its size); a body ends as a wisp, it is eaten into less; sparks, from seven flames in ten: specks that go up 45 times their size and dwindle. Seen by day, close, twelve frames: a roiling mass, all of it orange, the bodies still shards; sparks too big. Counted: 378,564 faces for the one field close by, and they were set out anew every 0.4 s, which is far too much. Mended in part, not seen since: set out every 2 s (the card moves them, not the program); one lower tongue beside a flame close by, not two; whiter when young; sparks smaller. Still too many faces for what it shows: fewer and better flames are the next thing, and what it costs on a real card is not measured.
+
+## On the branch `finer-leaves`: leaves from near by, and combs in a storm (1 January 2027)
+
+It stands on `fire-sound` and holds all that is in it: it alone has to be joined.
+
+- **Leaves** (`flora::leaf_texture`): the pictures are twice as fine, 128 dots to a spray for 64, and
+  those that are broad have teeth, a rib, veins, and one half that turns from the light. The stems
+  between leaves are seen, where they were lost between the dots. Broad leaves are a little smaller
+  and more. No triangle more; the picture takes 1.3 megabytes for 0.3. Blades of grass are of the
+  same pictures and come out finer as well.
+- **Combs in a storm:** a limb bends and a comb does not. Measured: at 15 m/s 4 of 22 were off their
+  limb by up to 11 cm, in a storm 9 by up to 22 cm. Bees now choose only limbs that still hold the
+  comb in a storm (`homes.rs`, `steady`), and its whole upper edge is asked of the wood that is drawn:
+  one in 25 had an end 7 cm out of it in still air. `no_comb_hovers` asks for both.
+- **Memory**, over a wood at the game's own quality: 2.9 gigabytes in all, of which some 1.3 are what a
+  graphics card would hold. The test of the globe (`--test planet`) needs more than 8 gigabytes where
+  there is no graphics card: it was stopped at 6.2, and so was that of the land of 31 December.
+
+**Left for the owner:** that the two rocs take turns on the nest. One would have to walk out past the
+nest's edge and the other in, and the roc has no walk; it was asked that the roc be left as it is.
 
 ## On the branch `boulders`: one land (30 December 2026)
 
