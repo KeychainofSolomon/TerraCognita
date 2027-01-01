@@ -68,6 +68,18 @@ struct Kept {
     at: Option<f64>,
 }
 
+/// The sky over the fires, as it is told at each setting-out.
+pub struct Sky {
+    /// Where it rains now: each storm's middle, its reach as an angle and
+    /// its strength.
+    pub storms: Vec<(DVec3, f64, f64)>,
+    /// How hard it rains about the eye because rain was asked for, from 0
+    /// to 1.
+    pub falls: f64,
+    /// Where the sun stood two hours ago.
+    pub sun: DVec3,
+}
+
 /// One setting-out, as the worker hands it back.
 struct Set {
     burning: Vec<Burning>,
@@ -222,6 +234,19 @@ fn steam(
             thick: (0.03 * much.sqrt()) as f32,
         },
     ))
+}
+
+/// How fierce a fire is by the hour, as a share of what it is at its
+/// fiercest. `sun`: how high the sun stood two hours ago, as the sine of
+/// its height: the air and what burns follow the sun late.
+///
+/// A fire lies down at night: the air cools and grows damp, dead grass and
+/// litter take the damp up within the hour, the wind drops. It picks up
+/// through the morning and is fiercest in the afternoon. By night about
+/// half: flames half as tall, seldom in the crowns, less smoke.
+pub fn by_the_hour(sun: f64) -> f64 {
+    let day = ((sun + 0.1) / 0.6).clamp(0.0, 1.0);
+    0.5 + 0.5 * day * day * (3.0 - 2.0 * day)
 }
 
 /// A fire's name: the same for as long as it burns.
@@ -460,18 +485,15 @@ impl Fires {
 
     /// Has the flames set out anew, by a worker, if it is time. `trees`:
     /// those that stand close by, each with foot, height, girth and kind.
-    /// `storms`: where it rains now, each with its middle, its reach as an
-    /// angle and its strength. `falls`: how hard it rains about the eye
-    /// because rain was asked for, from 0 to 1.
     pub fn update(
         &mut self,
         planet: &Planet,
         camera: DVec3,
         now: f64,
         trees: Vec<(DVec3, f32, f32, u16)>,
-        storms: Vec<(DVec3, f64, f64)>,
-        falls: f64,
+        sky: Sky,
     ) {
+        let Sky { storms, falls, sun } = sky;
         if !self.due(now) {
             return;
         }
@@ -499,6 +521,7 @@ impl Fires {
             for mut burn in burning {
                 let name = name(&burn);
                 let wood = wood(&planet, burn.at);
+                burn.hot *= by_the_hour(sun.dot(burn.at));
                 let rain = crate::planet::storm_rain(
                     storms.iter().copied(),
                     burn.at,
@@ -1105,6 +1128,21 @@ mod tests {
     /// fire and only holds a fierce forest fire down; a drizzle on a fierce
     /// fire is steam and no more; a fire weakens little by little and not
     /// at once; when the rain stops it picks up again; out stays out.
+    #[test]
+    fn a_fire_lies_down_at_night() {
+        assert_eq!(by_the_hour(1.0), 1.0);
+        assert_eq!(by_the_hour(0.5), 1.0);
+        assert_eq!(by_the_hour(-0.5), 0.5);
+        let morning = by_the_hour(0.2);
+        assert!((0.7..0.8).contains(&morning), "{morning}");
+        let mut last = 0.0;
+        for k in -10..=10 {
+            let now = by_the_hour(f64::from(k) / 10.0);
+            assert!(now >= last);
+            last = now;
+        }
+    }
+
     #[test]
     fn rain_wears_a_fire_down() {
         // Minutes until it is out, and how damp it is after each ten.

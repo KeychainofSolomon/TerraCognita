@@ -1620,8 +1620,9 @@ impl PlanetWorld {
                     Asked::Thunderstorm => 1.0,
                     _ => 0.0,
                 };
-            self.fires
-                .update(&self.planet, camera.0, now, trees, storms, falls);
+            let sun = self.heavens.sun_at(self.clock - 7200.0);
+            let sky = crate::fires::Sky { storms, falls, sun };
+            self.fires.update(&self.planet, camera.0, now, trees, sky);
         }
         self.outcrops.update(
             gpu,
@@ -2208,7 +2209,9 @@ impl PlanetWorld {
         let Some((_, _, all)) = &*kept else {
             return Vec::new();
         };
-        // (A fire that rain has made damp is less fierce by as much, for
+        let sun = self.heavens.sun_at(self.clock - 7200.0);
+        // (A fire is as fierce as the hour lets it be, and one that rain
+        // has made damp is less fierce by as much, for
         // its smoke and its ash as for its flames; one that rain has put
         // out smokes no more.)
         (all.iter())
@@ -2216,7 +2219,7 @@ impl PlanetWorld {
             .filter(|(_, damp)| *damp < 1.0)
             .map(|(burn, damp)| {
                 let mut burn = burn.clone();
-                burn.hot *= 1.0 - damp;
+                burn.hot *= (1.0 - damp) * crate::fires::by_the_hour(sun.dot(burn.at));
                 burn
             })
             .collect()
