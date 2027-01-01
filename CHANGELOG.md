@@ -434,6 +434,22 @@ second at 1 m: deep sea 2.70 and now 2.85, plain land 8.25 and 8.55, mountains 1
 9.97). Not yet measured in the
 running game on a real graphics card.
 
+## On the branch `nest-sounds`: wind in grass, birds at their nests (31 December 2026)
+
+**Asked by the owner:** wind in grass; birds at nests; the crackle of fire later (nothing burns yet,
+so nothing of it is built).
+
+- **Grass** (`sound/meadow.rs`): the wind sings past blades, and blades rub. Each ear has its own
+  gust, and it is the gust that bends the grass one sees; a test holds the two together.
+- **Voices** (`sound/birds.rs`): gull, eagle, kestrel, goose, mallard, roc, made of overtones let
+  through a throat. Nothing is recorded. They call by day, most at dawn, more where many nest, and
+  in alarm when one comes too close. The roc's is a jackdaw's, lowered by the cube root of weight.
+- `nesters.rs` says which bird a nest belongs to, the same file as on `home-dwellers`.
+- `ears.rs`: nests are looked for on a thread of their own. No new seed entry.
+
+**Weak points.** Loudness of grass by itself was not found measured and is a choice; the voices are
+set by numbers and not held against recordings. They come from the nest, not from a bird that flies.
+
 ## On the branch `boulders`: rifts with an age (30 December 2026)
 
 **Asked by the owner:** the rifts "look too neat", as if "they all just started drifting

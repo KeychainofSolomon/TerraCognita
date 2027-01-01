@@ -11,7 +11,13 @@
 //! of samples of it. It knows nothing of a planet, of a window or of a sound
 //! card: it is told what there is to be heard ([`Heard`]).
 
+pub mod birds;
+pub mod meadow;
+
 use std::f32::consts::TAU;
+
+pub use birds::{Call, Caller};
+pub use meadow::Sward;
 
 // ---- The physics.
 
@@ -203,6 +209,9 @@ pub struct Singer {
     pub side: f64,
 }
 
+/// How many birds are heard at once.
+pub const CALLERS: usize = 6;
+
 /// All that reaches a pair of ears.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Heard {
@@ -211,6 +220,8 @@ pub struct Heard {
     pub wind: f64,
     /// How much stands about that has leaves, from 0 to 1.
     pub leaves: f64,
+    /// And the grass that the wind goes through.
+    pub grass: Sward,
     /// Millimetres an hour, of rain and not of snow.
     pub rain: f64,
     /// How much of the ground snow covers: it swallows sound.
@@ -225,6 +236,8 @@ pub struct Heard {
     pub roar: Option<[f64; 3]>,
     /// The nearest of those that sing in the grass and the trees.
     pub singers: [Singer; 8],
+    /// The loudest of the birds that call at their nests.
+    pub callers: [Caller; CALLERS],
     /// Drops a second that fall near by from a roof.
     pub drips: f64,
     /// The room one is in, if any: seconds that it rings, and metres from
@@ -734,6 +747,8 @@ pub struct Ensemble {
     streams: [Flow; 4],
     surf: Flow,
     throats: [Throat; 8],
+    birds: [birds::Syrinx; CALLERS],
+    meadow: meadow::Meadow,
     roar: Stream,
     /// Where in a wave the surf is, and how great this wave is.
     wave: f32,
@@ -777,6 +792,8 @@ impl Ensemble {
             streams: Default::default(),
             surf: Flow::default(),
             throats: Default::default(),
+            birds: Default::default(),
+            meadow: Default::default(),
             roar: Stream {
                 ..Stream::default()
             },
@@ -1051,12 +1068,18 @@ impl Ensemble {
         // Where it is bare it howls: past edges of rock and stems as thick as
         // a pencil, one note that wanders, some hundred hertz wide. (Desert
         // wind, measured: 340 to 560 hertz.)
-        let bare = (1.0 - 0.8 * leaves) * ((v as f32 - 3.0) / 7.0).clamp(0.0, 1.0);
+        // (Grass lies over the edges that it would howl past.)
+        let clad = leaves.max(0.8 * h.grass.much.clamp(0.0, 1.0) as f32);
+        let bare = (1.0 - 0.8 * clad) * ((v as f32 - 3.0) / 7.0).clamp(0.0, 1.0);
         let howls = gale * bare * 0.62;
         for (side, band) in self.howl.iter_mut().enumerate() {
             let bent = 0.86 + 0.09 * sways[side][1] + 0.12 * sways[0][0];
             band.tune((sings(v, 0.0048) as f32 * bent).max(120.0), 5.5, rate);
         }
+
+        // ---- And in grass, each ear its own gust.
+        self.meadow
+            .tune(&h.grass, hushed * (0.25 + 0.75 * snowed as f32), rate);
 
         // ---- Rain: a hiss from afar, and drops near by.
         let rains = if h.rain > 0.02 {
@@ -1153,6 +1176,28 @@ impl Ensemble {
             .throats
             .map(|t| h.singers.iter().find(|s| s.id == t.of).copied());
 
+        // ---- Birds at their nests, each with a time of its own as well.
+        let mut callers = h.callers;
+        for b in &mut self.birds {
+            b.to = 0.0;
+            if let Some(c) = (callers.iter_mut()).find(|c| c.id != 0 && c.id == b.of) {
+                b.hears(c, h.air, hushed, rate);
+                c.id = 0;
+            }
+        }
+        for c in callers.iter().filter(|c| c.id != 0) {
+            if let Some(b) = (self.birds.iter_mut()).find(|b| b.to == 0.0 && b.size < 1.0e-4) {
+                *b = birds::Syrinx::new(c, &mut self.dice);
+                b.hears(c, h.air, hushed, rate);
+            }
+        }
+        for b in &mut self.birds {
+            if h.under {
+                b.to = 0.0;
+            }
+            b.block(seconds, rate, &mut self.dice);
+        }
+
         // ---- Lava: it grumbles, and lets go of great bubbles.
         let lavas = h.lava.map_or(0.0, |[far, _, fast]| {
             loud(74.0 + 8.0 * fast.max(0.05).log10() - 20.0 * (far.max(4.0) / 4.0).log10())
@@ -1233,6 +1278,7 @@ impl Ensemble {
 
         // ---- The samples.
         let ease = 1.0 - (-1.0 / (0.12 * rate)).exp();
+        let grassy = self.meadow.sounds();
         for sample in out.iter_mut() {
             let mut both = [0.0f32; 2];
             for f in self.streams.iter_mut().chain([&mut self.surf]) {
@@ -1267,6 +1313,9 @@ impl Ensemble {
                         both[side] += band.pass(n) * size * sway * 0.6;
                     }
                 }
+            }
+            if grassy {
+                self.meadow.pass(&mut both, ease, rate, &mut self.dice);
             }
             self.howls += (howls - self.howls) * ease;
             if self.howls > 1.0e-5 {
@@ -1308,6 +1357,13 @@ impl Ensemble {
                 if t.size > 1.0e-5 || t.to > 0.0 {
                     let x = t.sing(&s, quick.max(0.2), rate, &mut self.dice);
                     lay(&mut both, x, t.side);
+                }
+            }
+            for b in &mut self.birds {
+                b.size += (b.to - b.size) * ease;
+                if b.busy() {
+                    let x = b.sing(rate, &mut self.dice);
+                    lay(&mut both, x, b.side);
                 }
             }
             for p in self.pings.iter_mut().filter(|p| p.size > 1.0e-5) {
@@ -1697,6 +1753,20 @@ mod tests {
         (h.wind, h.leaves, h.rain, h.drips) = (28.0, 1.0, 60.0, 3.0);
         h.lava = Some([5.0, -0.5, 6.0]);
         h.room = Some([4.0, 20.0]);
+        h.grass = Sward {
+            much: 1.0,
+            tall: 1.0,
+            blows: [25.0; 2],
+        };
+        for (k, c) in h.callers.iter_mut().enumerate() {
+            *c = Caller {
+                id: 1 + k as u32,
+                calls: Call::ALL[k % Call::ALL.len()],
+                far: 5.0,
+                eager: 1.0,
+                ..Caller::default()
+            };
+        }
         let began = std::time::Instant::now();
         let all = play(&h, 10);
         let took = began.elapsed().as_secs_f64() / 10.0;
@@ -1707,6 +1777,142 @@ mod tests {
                 .all(|x| x.is_finite() && x.abs() <= 1.0)
         );
         assert!(took < 0.10, "{took}");
+    }
+
+    /// A meadow is louder the harder it blows, the more grass and the taller it is,
+    /// and on the side where the gust is; it hisses higher than leaves do.
+    #[test]
+    fn grass_answers_the_gust() {
+        let field = |much: f64, tall: f64, blows: [f64; 2]| {
+            let grass = Sward { much, tall, blows };
+            play(
+                &Heard {
+                    grass,
+                    ..Heard::default()
+                },
+                6,
+            )
+        };
+        let of = |v: f64| size(&field(1.0, 0.6, [v; 2]));
+        println!(
+            "grass at 2, 5 and 10 m/s: {:.4} {:.4} {:.4}",
+            of(2.0),
+            of(5.0),
+            of(10.0)
+        );
+        assert!(of(5.0) > 1.6 * of(2.0) && of(10.0) > 1.4 * of(5.0));
+        assert!(size(&field(0.2, 0.6, [5.0; 2])) < 0.7 * of(5.0));
+        assert!(size(&field(1.0, 0.1, [5.0; 2])) < 0.85 * of(5.0));
+        assert_eq!(size(&field(0.0, 0.6, [9.0; 2])), 0.0);
+        let ear = |all: &[[f32; 2]], k: usize| {
+            (all.iter().map(|s| f64::from(s[k] * s[k])).sum::<f64>() / all.len() as f64).sqrt()
+        };
+        let left = field(1.0, 0.6, [8.0, 3.0]);
+        assert!(ear(&left, 0) > 1.5 * ear(&left, 1));
+        let leaves = play(
+            &Heard {
+                wind: 5.0,
+                leaves: 1.0,
+                ..Heard::default()
+            },
+            6,
+        );
+        let (grass, leaves) = (pitch(&field(1.0, 0.6, [5.0; 2])), pitch(&leaves));
+        println!("grass {grass:.0} hertz, leaves {leaves:.0}");
+        assert!(grass > 1.3 * leaves);
+    }
+
+    /// The gust that is heard is the one that bends what is seen.
+    #[test]
+    fn the_gust_heard_is_the_gust_seen() {
+        use glam::{DVec3, Vec3};
+        let up = DVec3::new(0.3, 0.8, 0.5).normalize();
+        let along = up.cross(DVec3::X).normalize();
+        let (mut both, mut heard, mut seen) = (0.0, [0.0; 2], [0.0; 2]);
+        let many = 400;
+        for n in 0..many {
+            let foot = up * 6.4e6 + along * f64::from(n) * 1.7;
+            let t = 31.0 + 0.37 * f64::from(n);
+            let a = meadow::gust(foot, along, t);
+            // How far the drawing code leans something there, in a gale.
+            let bent = crate::trunks::sway(
+                foot,
+                up.as_vec3(),
+                Vec3::new(0.5, 1.0, 0.0),
+                1.0,
+                0.0,
+                along.as_vec3() * 20.0,
+                false,
+                t as f32,
+            );
+            let b = f64::from(bent.dot(along.as_vec3()));
+            both += a * b;
+            for (sums, v) in [(&mut heard, a), (&mut seen, b)] {
+                sums[0] += v;
+                sums[1] += v * v;
+            }
+        }
+        let n = f64::from(many);
+        let spread = |s: [f64; 2]| (s[1] / n - (s[0] / n).powi(2)).sqrt();
+        let alike = (both / n - heard[0] * seen[0] / n / n) / (spread(heard) * spread(seen));
+        println!("alike by {alike:.3}");
+        assert!(alike > 0.93);
+    }
+
+    fn calling(calls: Call, far: f64, eager: f64) -> Heard {
+        let mut h = Heard::default();
+        h.callers[0] = Caller {
+            id: 7,
+            calls,
+            far,
+            side: 0.0,
+            longer: 0.0,
+            eager,
+        };
+        h
+    }
+
+    /// Birds call now and then and more in alarm, fainter from afar and from behind
+    /// a hill; the small ones high and the great one low.
+    #[test]
+    fn birds_call_at_their_nests() {
+        let share = |all: &[[f32; 2]]| {
+            let parts = all.chunks(RATE as usize / 20);
+            let many = parts.len();
+            parts.filter(|p| size(p) > 1.0e-4).count() as f64 / many as f64
+        };
+        let mut high = Vec::new();
+        for call in Call::ALL {
+            let calm = play(&calling(call, 12.0, 0.2), 60);
+            let alarm = play(&calling(call, 12.0, 1.0), 60);
+            let hertz = pitch(&alarm);
+            println!(
+                "{call:?}: heard {:.0} parts of 100, in alarm {:.0}; {hertz:.0} hertz, {:.3} loud",
+                100.0 * share(&calm),
+                100.0 * share(&alarm),
+                size(&alarm)
+            );
+            assert!(
+                alarm
+                    .iter()
+                    .flatten()
+                    .all(|x| x.is_finite() && x.abs() <= 1.0)
+            );
+            assert!(share(&alarm) > 0.05 && share(&alarm) > 1.5 * share(&calm));
+            assert!(size(&play(&calling(call, 200.0, 1.0), 30)) < 0.6 * size(&alarm));
+            high.push((call, hertz));
+        }
+        let of = |c: Call| high.iter().find(|h| h.0 == c).expect("a call").1;
+        assert!(of(Call::Kestrel) > of(Call::Eagle) && of(Call::Eagle) > of(Call::Goose));
+        assert!(of(Call::Roc) < 0.6 * of(Call::Goose));
+        let mut hidden = calling(Call::Gull, 40.0, 1.0);
+        let open = size(&play(&hidden, 30));
+        hidden.callers[0].longer = 5.0;
+        assert!(size(&play(&hidden, 30)) < 0.8 * open);
+        // Under water none is heard.
+        let mut under = calling(Call::Gull, 12.0, 1.0);
+        under.under = true;
+        assert!(size(&play(&under, 20)) < 1.0e-4);
     }
 
     /// The same as files to listen to: `-- --ignored to_listen_to`.
@@ -1823,6 +2029,44 @@ mod tests {
                 ..base
             },
         ));
+        let field = |v: f64, tall: f64| Heard {
+            wind: v,
+            grass: Sward {
+                much: 1.0,
+                tall,
+                blows: [v; 2],
+            },
+            ..base
+        };
+        all.push(("wind-in-tall-grass", field(6.0, 0.9)));
+        all.push(("wind-in-short-grass", field(6.0, 0.15)));
+        all.push(("a-gust-over-a-meadow", field(4.0, 0.6)));
+        for (name, call, far) in [
+            ("gulls", Call::Gull, 35.0),
+            ("eagle", Call::Eagle, 60.0),
+            ("kestrel", Call::Kestrel, 30.0),
+            ("geese", Call::Goose, 25.0),
+            ("mallards", Call::Mallard, 15.0),
+            ("roc", Call::Roc, 120.0),
+        ] {
+            let mut h = field(2.5, 0.3);
+            let many = if matches!(call, Call::Gull | Call::Goose) {
+                5
+            } else {
+                1
+            };
+            for k in 0..many {
+                h.callers[k] = Caller {
+                    id: 50 + k as u32,
+                    calls: call,
+                    far: far * (1.0 + 0.4 * k as f64),
+                    side: 0.7 * (2.4 * k as f64).sin(),
+                    longer: 0.0,
+                    eager: 0.85,
+                };
+            }
+            all.push((name, h));
+        }
         all.push(("steps", base));
         all.push((
             "steps-in-a-hall",
@@ -1866,6 +2110,15 @@ mod tests {
                         heard.air,
                     );
                     e.fill(part, &heard);
+                }
+            } else if name.starts_with("a-gust") {
+                // One comes from the left, and goes over.
+                for (k, part) in s.chunks_mut(RATE as usize / 20).enumerate() {
+                    let t = k as f64 / 20.0;
+                    let rush = |late: f64| 2.0 + 8.0 * (-((t - 5.0 - late) / 1.6).powi(2)).exp();
+                    let mut now = heard;
+                    now.grass.blows = [rush(0.0), rush(1.2)];
+                    e.fill(part, &now);
                 }
             } else {
                 e.fill(&mut s, &heard);
