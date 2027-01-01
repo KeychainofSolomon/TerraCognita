@@ -7096,6 +7096,47 @@ mod tests {
         assert!(shares[0] == 1.0 && shares[59] == 0.0);
     }
 
+    /// Far wood is of slim trees, not of pyramids, at every step; the giants
+    /// among them show their trunks; and none costs much.
+    #[test]
+    fn far_conifers_are_slim_and_cheap() {
+        let all = clumps();
+        for (n, shape) in all.iter().enumerate() {
+            let triangles = shape.triangles.len() / 3;
+            let top = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
+            let out = (shape.corners.iter())
+                .map(|c| c.at[0].hypot(c.at[2]))
+                .fold(0.0, f32::max);
+            let wood = shape.corners.iter().any(|c| c.part < 0.5);
+            println!("{n}: {triangles} triangles, {top:.2} high, {out:.2} out");
+            assert!(triangles <= 520 && (top - 1.0).abs() < 0.05 && out < 1.45);
+            assert_eq!(wood, n > 3, "trunks of giants, and only theirs");
+        }
+        let of = |step, spires, giants| {
+            clump_shape(&Clump {
+                step,
+                spires,
+                giants,
+                low: false,
+                offset: [0.0; 3],
+                height: 1.0,
+                reach: 1.0,
+                turn: 0.0,
+                row: 0,
+                warmth: 0.0,
+                rain: 0.0,
+                tint: 0.0,
+                leaves: [0.0; 3],
+            })
+        };
+        assert_eq!((of(5, false, false), of(5, true, true)), (0, CLUMPS - 1));
+        // The further the step, the more trees.
+        for first in [1, 4] {
+            let many = |n: usize| all[n].triangles.len();
+            assert!(many(first) < many(first + 1) && many(first + 1) < many(first + 2));
+        }
+    }
+
     /// The owner: "looks like some leaves float free of the tree". Every spray
     /// of leaves on a grown tree now touches wood that is drawn.
     #[test]

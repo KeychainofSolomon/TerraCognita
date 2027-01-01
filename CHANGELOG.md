@@ -302,6 +302,30 @@ in 100 more triangles, not fewer. A patch of trees changes its form as one, whic
 small jump. Twigs throw no shadow. In a gale leaves stir a little more than the twigs under
 them. Frames a second on the owner's machine are not measured.
 
+## On the branch `far-conifers`: no more pyramids (1 January 2027)
+
+**Asked by the owner**, of conifers in the background: "ew that's way too many green triangles, and
+the triangles look fugly too"; "it should work in such a way that when you get closer you load it
+in"; and of the first mending: "you dont notice the wooden texture in the back-rows". It stands on
+`tree-twigs`.
+
+- **What was wrong:** a clump of far wood stands for 4, 16, 64, 256 or 1,024 trees, but always
+  showed four smooth cones, as wide as it took: up to sixteen times as fat as the trees.
+- **Now** (`flora::conifers`, `clump_shape`): 4, 16 or 40 slim trees to a clump, unlike in height,
+  each of ragged skirts of boughs, over a low dark roof. **Giants** (redwood, sequoia) show their
+  red trunks between thin boughs. Broad crowns are as they were.
+- **Where a tree stands does not change:** a clump stands on the spot of a real tree, as before;
+  single trees take its place at some 530 m, whole ones with twigs at 170 m.
+- Pictures that face the eye (the usual trick of games) were weighed and not taken: this land is
+  flown over, and from above they are seen to be flat.
+- Over a wood from 150 m up, at the game's own quality: 2.46 million triangles of far wood, 1.98
+  before.
+- **Files that others work in:** `flora.rs`, `render/src/planet.rs`, `app/src/planet.rs`, and two
+  lines in `planet.wgsl` (the trunks of far giants keep their own colour).
+
+**Weak points.** From the fourth step on (kilometres away) a tree is still two to five times as wide
+as in truth, at a few pixels. Frames a second on the owner's machine are not measured.
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to
