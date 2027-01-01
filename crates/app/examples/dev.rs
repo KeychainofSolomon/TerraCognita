@@ -1846,7 +1846,22 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let before = burn.before();
                 let head = off(burn.at, before, 0.5 * f64::from(burn.reach[0]));
                 let aside = burn.at.cross(before);
-                match number % 10 / 2 {
+                match if number >= 100 { 9 } else { number % 10 / 2 } {
+                    // (From 100 on: from well aside of the wind, outside its smoke,
+                    // looking at the fire and up its column.)
+                    // (From 200 on, from 6 km, over the trees.)
+                    9 if number >= 200 => (
+                        off(head, aside, 6000.0),
+                        80.0,
+                        off(head, before, 400.0),
+                        600.0,
+                    ),
+                    9 => (
+                        off(head, aside, 450.0),
+                        30.0,
+                        off(head, before, 150.0),
+                        120.0,
+                    ),
                     0 => (off(off(head, before, 5.0), aside, 3.0), 1.7, head, 1.2),
                     // (A fire in a wood, from beside it just behind its front: there
                     // the trees are that it climbs.)

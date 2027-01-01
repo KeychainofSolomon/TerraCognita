@@ -476,37 +476,7 @@ fn smoke_between(to: vec3f, way: vec3f) -> f32 {
 // How much of the sun's light the plume over a place lets through, from 0
 // to 1: its shadow on the world.
 fn smoke_shade(to: vec3f) -> f32 {
-    return smoke_dims(smoke_between(to, g.sun.xyz)) * fire_shade(to);
-}
-
-// The same for the smoke of fires that burn now (`burns.rs`, `fires.rs`):
-// how much of the sun's light it lets through to a place. Smoke lies over
-// what burns and is carried off before the wind, ever wider and thinner,
-// for some kilometres; the hotter the fire and the more of its ground it
-// has run, the thicker.
-fn fire_shade(to: vec3f) -> f32 {
-    if (g.burning[0].w <= 0.0) { return 1.0; }
-    let up = normalize(to - g.center.xyz);
-    var lets = 1.0;
-    for (var k = 0; k < 4; k++) {
-        let share = g.burning[k].w;
-        // (Seconds of burning below nought: shown without its smoke.)
-        if (share <= 0.0 || g.burning_more[k].w < 0.0) { continue; }
-        let d = to - g.burning[k].xyz;
-        let flat = d - up * dot(d, up);
-        let before = g.burning_way[k].xyz;
-        let along = dot(flat, before);
-        let aside = length(flat - before * along);
-        // (How far it has run before the wind: its first reach.)
-        let run = g.burning_reach[0][k] * share;
-        let wide = 0.6 * run + 0.22 * max(along, 0.0);
-        let within = (1.0 - smoothstep(0.6 * wide, wide, aside))
-            * smoothstep(-0.8 * run, -0.2 * run, along)
-            * (1.0 - smoothstep(2000.0, 6000.0 + 8.0 * run, along));
-        let thick = (0.35 + 0.45 * g.burning_way[k].w) * smoothstep(20.0, 300.0, run);
-        lets *= 1.0 - thick * within;
-    }
-    return lets;
+    return smoke_dims(smoke_between(to, g.sun.xyz));
 }
 
 // How much of a volcano's fine ash and gas hangs over a place, from 0 to 1,

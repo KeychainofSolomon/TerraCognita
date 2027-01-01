@@ -450,7 +450,7 @@ fn burning_at(rel: vec3f, up: vec3f) -> Burns {
         out.since = behind / max(whole / more.x, 0.005);
         // Embers lie where the flames stand and for as long again behind
         // them: as deep as the field of fire is.
-        out.embers = max(out.embers, (0.6 + 0.4 * hot) * (1.0 - smoothstep(0.4 * abs(more.w), 2.4 * abs(more.w), out.since)));
+        out.embers = max(out.embers, (0.6 + 0.4 * hot) * (1.0 - smoothstep(0.4 * more.w, 2.4 * more.w, out.since)));
         out.flame = more.y;
         out.climbs = more.z;
     }
@@ -3101,6 +3101,9 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     out.upward = p.up;
     out.tall = place.w;
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
+    // (Charred is a colour: black bark and black wood, in the sun and the
+    // air as all else is. `dark` is not for it: that is for what stands in
+    // a cave where no light comes, and is shown without sun or haze.)
     // Where a fire that burns now has gone over it. What is low burns away
     // in a few seconds. A tree is asked for itself (the same rule as
     // `fires.rs` has for its flames, by the same lot): if the flames on the
@@ -3115,7 +3118,6 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
         let lot = fract(place.w * 13.7);
         if (kept.y > 3.5) {
             out.tint *= 0.07;
-            out.dark = 1.0;
         } else if (place.w < 2.5) {
             if (fire.since > 2.0 + 9.0 * fract(lot * 7.9)) {
                 out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
@@ -3135,16 +3137,13 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
                 let lasts = climbed + 25.0 + 50.0 * fract(lot * 3.1);
                 if (since > lasts) {
                     out.tint *= 0.07;
-                    out.dark = 1.0;
                     // Its leaves are gone.
                     if (corner.w >= 2.5) { out.clip = vec4f(2.0, 2.0, 2.0, 1.0); }
                 } else if (since > 0.0 && high < since * 2.5) {
                     out.tint = vec3f(1.0, 0.33, 0.05) * (0.5 + 0.5 * (1.0 - since / lasts));
-                    out.dark = 0.0;
                 }
             } else if (high < fire.flame * 1.2) {
                 out.tint *= 0.07;
-                out.dark = 1.0;
             }
         }
     }

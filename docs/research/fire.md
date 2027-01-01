@@ -106,15 +106,17 @@ its hours; the share of its reach it has run is asked by the clock.
   does; the front keeps lamps farther off. By night as an eye used to the dark sees it; by
   day two fifths of that, by eye (by measure it would be a ninth of the sun's beside a
   crown fire and a hundredth beside a grass fire).
-- *Smoke, a first kind.* Billows of the same making as the flames' bodies, grey, slow, far;
-  and the sun's light dimmed under them and before the wind.
+- *Smoke goes the volcano's way.* The greatest fire near is told to the drawing as a
+  volcano's vent is, so its smoke is the one soft smoke this world has: a column that bows
+  before the wind, shades the land, darkens the weather under it and lets ash fall. Ash
+  from volcanoes and from fires adds up.
 
 Weak points, and what is not measured or checked, are in the CHANGELOG under the same day.
 
 ## Not built
 
-Of fire that burns now: the sun and moon red under smoke (they are dimmed only); a smoke
-column taller than some 100 m; ash on the wind; trees beyond some 40 m with flames of
+Of fire that burns now: the sun and moon red under smoke (they are dimmed only); more than
+one plume at a time (a volcano near by has it before a fire, and of two fires the greater); trees beyond some 40 m with flames of
 their own; what starts a fire (lightning, dry spells, lava); rain that puts it out; beasts
 that flee; its sound. Besides: burnt slopes told to erosion; burns on ground seen from
 farther than some kilometres.
