@@ -122,6 +122,11 @@ pub struct VentView {
     pub crown: f32,
     /// Metres that the wind has carried its smoke away from it.
     pub trail: f32,
+    /// Where the smoke far off lies otherwise than the wind blows now: the
+    /// way the wind went that carried it there, a length of 1, and metres
+    /// along the trail at which it turns that way. 0: it does not turn.
+    pub was: glam::Vec3,
+    pub turned: f32,
 }
 
 /// What falls from the clouds. See `falling.wgsl`.

@@ -2388,6 +2388,9 @@ impl PlanetWorld {
                 * m.erupting(when)
                     .map_or(900.0 * mood.smoke, |e| (when - e.when) * 31_557_600.0))
             .min(VOLCANO_TRAIL) as f32,
+            // (A volcano's trail is not bent yet.)
+            was: glam::Vec3::ZERO,
+            turned: 0.0,
         };
         (at, view)
     }
@@ -2469,6 +2472,30 @@ impl PlanetWorld {
         // especially if winds change"). Where the air hardly moves, it
         // keeps to the way the fire is driven.
         let (low, aloft) = self.smoke_winds(middle, before, high, &storms);
+        // What it gave off more than an hour ago lies where the steady
+        // wind of the belts has carried it, which is what blows there when
+        // no storm turns the wind; what is newer lies the way the wind
+        // blows now. So its trail bends where a storm has turned the wind
+        // (the owner: "especially if winds change"). Not where the two go
+        // nearly the same way.
+        let steady = self.weather.belt_wind(middle).reject_from(middle);
+        let (was, turned) = match (steady.try_normalize(), aloft.try_normalize()) {
+            (Some(was), Some(now)) if steady.length() > 1.0 && was.dot(now) < 0.97 => {
+                (was, aloft.length() * 3600.0)
+            }
+            _ => (DVec3::ZERO, 0.0),
+        };
+        // (For pictures: turned by so many degrees after so many metres.)
+        let (was, turned) = match std::env::var("TC_SMOKE_TURN").ok().and_then(|t| {
+            let (by, at) = t.split_once(',')?;
+            Some((by.parse::<f64>().ok()?, at.parse::<f64>().ok()?))
+        }) {
+            Some((by, at)) => (
+                glam::DQuat::from_axis_angle(middle, by.to_radians()) * aloft.normalize_or_zero(),
+                at,
+            ),
+            None => (was, turned),
+        };
         let view = tc_render::VentView {
             at: (at - camera.0).as_vec3(),
             wide: (0.45 * run).clamp(8.0, 350.0) as f32,
@@ -2484,6 +2511,8 @@ impl PlanetWorld {
             wind: low.as_vec3(),
             wind_high: aloft.as_vec3(),
             trail: smoke_trail(&fire) as f32,
+            was: was.as_vec3(),
+            turned: turned as f32,
         };
         Some((at, view))
     }

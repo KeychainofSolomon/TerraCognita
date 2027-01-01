@@ -269,6 +269,7 @@ struct Globals {
     burning_way: [Vec4; MAX_BURNING],
     burning_reach: [Vec4; 32],
     burning_more: [Vec4; MAX_BURNING],
+    vent_was: Vec4,
 }
 
 /// So many fires that burn now are shown on the ground at once.
@@ -2035,6 +2036,7 @@ impl PlanetRenderer {
             burning_way,
             burning_reach,
             burning_more,
+            vent_was: conditions.vent.was.extend(conditions.vent.turned),
             moons,
             sea: Vec4::new(
                 count as f32,

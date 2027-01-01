@@ -386,6 +386,17 @@ fn plume_parts() -> Plume {
     return out;
 }
 
+// Where a lesser plume's trail bends: metres along it before the bend (all
+// of it if there is none); how wide it is there; how much thinner than at
+// its start, as it has spread; and 1 if it bends, else 0.
+fn trail_bend(wide: f32) -> vec4f {
+    let all = g.vent_wind.w;
+    let turned = g.vent_was.w;
+    if (turned <= 0.0 || turned >= all) { return vec4f(all, wide, 1.0, 0.0); }
+    let there = wide + 0.13 * turned;
+    return vec4f(turned, there, pow(wide / there, 1.5), 1.0);
+}
+
 // How flat the veil of a great column lies: so many times as wide as deep.
 fn veil_flat() -> f32 {
     return 0.6 * g.vent_high.w / max(0.07 * g.vent_more.z, 1.0);
@@ -468,7 +479,11 @@ fn smoke_between(to: vec3f, way: vec3f) -> f32 {
             thick += 0.5 * stretch_shades(to, way, parts.tongue, parts.lee, parts.veil, 0.6 * crown, 0.10, veil_flat(), 1.5, vec2f(0.0, 0.0));
         }
     } else if (parts.blows > 0.3 && g.vent_wind.w > 0.0) {
-        thick += 0.6 * stretch_shades(to, way, parts.top, parts.lee, g.vent_wind.w, parts.trail, 0.13, mix(3.0, 5.5, ash), 1.5, vec2f(1.0, 0.0));
+        let bend = trail_bend(parts.trail);
+        thick += 0.6 * stretch_shades(to, way, parts.top, parts.lee, bend.x, parts.trail, 0.13, mix(3.0, 5.5, ash), 1.5, vec2f(1.0, bend.w));
+        if (bend.w > 0.0) {
+            thick += 0.6 * bend.z * stretch_shades(to, way, parts.top + parts.lee * bend.x, g.vent_was.xyz, g.vent_wind.w - bend.x, bend.y, 0.13, mix(3.0, 5.5, ash), 1.5, vec2f(1.0, 0.0));
+        }
     }
     return thick;
 }
@@ -564,9 +579,18 @@ fn smoke(dir: vec3f, reach: f32) -> vec4f {
         // widens: the same smoke over more room.
         // It fans out as it goes, far wider than it is deep, and is a veil
         // long before it ends.
-        let piece = smoke_stretch(dir, reach, a, lee, g.vent_wind.w, parts.trail, 0.13,
-            mix(3.0, 5.5, ash), up, 1.5, vec2f(1.0, 0.0), lee * (time * blows * 0.5));
+        // The smoke of the last hours lies the way the wind blows now; what
+        // is older lies the way the wind went that carried it. So a long
+        // trail has a bend.
+        let bend = trail_bend(parts.trail);
+        let piece = smoke_stretch(dir, reach, a, lee, bend.x, parts.trail, 0.13,
+            mix(3.0, 5.5, ash), up, 1.5, vec2f(1.0, bend.w), lee * (time * blows * 0.5));
         sum += vec3f(piece.xy, 0.0) * 0.6;
+        if (bend.w > 0.0) {
+            let rest = smoke_stretch(dir, reach, a + lee * bend.x, g.vent_was.xyz, g.vent_wind.w - bend.x, bend.y, 0.13,
+                mix(3.0, 5.5, ash), up, 1.5, vec2f(1.0, 0.0), g.vent_was.xyz * (time * blows * 0.5));
+            sum += vec3f(rest.xy, 0.0) * 0.6 * bend.z;
+        }
     }
     let hides = (1.0 - smoke_dims(sum.x)) * 0.96;
     if (hides <= 0.0) { return vec4f(0.0); }
