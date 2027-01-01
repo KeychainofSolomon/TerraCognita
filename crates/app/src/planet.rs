@@ -1970,8 +1970,10 @@ impl PlanetWorld {
                 .map(|(l, _)| (l.at, 0.3 * l.reach, (l.color.x / 30.0).clamp(0.2, 1.0)))
                 .collect(),
             // And over ground that the sun has made much hotter than the
-            // air: from 8 degrees more, fully at 25, and only where the
-            // ground is hot to the touch.
+            // air: from 4 degrees more, fully at 14, and only where the
+            // ground is hot to the touch. (By the world's own warmth: bare
+            // ground at noon in its deserts comes to some 43 degrees under
+            // air of 32.)
             // (Not beside a fire: that is the fire's own air, told above.)
             mirage: if self
                 .fires
@@ -1981,7 +1983,7 @@ impl PlanetWorld {
                 0.0
             } else {
                 self.warmth(camera).map_or(0.0, |w| {
-                    let much = (((w.ground - w.air - 8.0) / 17.0).clamp(0.0, 1.0)
+                    let much = (((w.ground - w.air - 4.0) / 10.0).clamp(0.0, 1.0)
                         * ((w.ground - 30.0) / 10.0).clamp(0.0, 1.0))
                         as f32;
                     if std::env::var_os("TC_FIRE_SAY").is_some() {

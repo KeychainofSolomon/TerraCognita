@@ -1727,7 +1727,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             // The floor of a country, seen by one who stands in it and looks
             // out: moist grassland (0), steppe (1), grass with trees where it
             // is hot (2), tundra (3), the floor of a wet wood (4), of a cold
-            // wood (5). Tens: the next such place.
+            // wood (5), hot desert (6). Tens: the next such place.
             "grass" | "grass-high" => {
                 use tc_worldgen::flora::Stand;
                 let mut left = number / 10;
@@ -1767,6 +1767,8 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                             2 => wooded < 0.35 && (0.28..0.45).contains(&rain) && warm > 21.0,
                             3 => wooded < 0.1 && rain > 0.3 && (-9.0..-2.0).contains(&warm),
                             4 => wooded > 0.7 && rain > 0.6 && warm > 5.0,
+                            // (Bare hot ground, for the air that trembles over it.)
+                            6 => wooded < 0.02 && rain < 0.12 && warm > 24.0,
                             _ => wooded > 0.7 && warm < 4.0,
                         };
                     if !fits {
