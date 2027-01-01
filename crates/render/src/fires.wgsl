@@ -42,7 +42,9 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     let one = normalize(cross(up, vec3f(0.31, 0.74, 0.59)));
     let two = cross(up, one);
     let t = g.ticks.x;
-    let size = much.x;
+    // (A size below nought: a spark.)
+    let spark = much.x < 0.0;
+    let size = abs(much.x);
     let number = floor(much.y) / 64.0;
     let leans = floor(on.w) / 64.0 * 6.2831853;
     let when = fract(on.w) / 0.99;
@@ -50,13 +52,21 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     // third of a second, a great one a second and more. Gusts hurry it.
     let spot = g.anchor.xyz + born;
     let gust = 0.5 + 0.5 * sin(spot.x * 0.2086 + spot.z * 0.1718 + t * 1.9) * sin(spot.y * 0.3988 - spot.x * 0.5277 + t * 3.1);
-    let pace = (1.45 / sqrt(max(size, 0.05))) * (0.8 + 0.4 * fract(when * 7.0 + number * 3.0));
+    var pace = (1.45 / sqrt(max(size, 0.05))) * (0.8 + 0.4 * fract(when * 7.0 + number * 3.0));
+    if (spark) { pace = 0.35 + 0.3 * fract(when * 7.0); }
     let life = fract(t * pace + when + number * 5.0);
     // Ever faster; swelling as it gains speed, then drawn in as it burns
     // out; drawn out the way it goes.
-    let rise = size * (2.1 + 1.0 * gust) * life * (0.45 + 0.55 * life);
-    let grows = (0.40 + 0.60 * smoothstep(0.0, 0.22, life)) * (1.0 - 0.62 * life * life);
-    let drawn = 1.0 + 1.1 * life;
+    var rise = size * (2.8 + 1.2 * gust) * life * (0.45 + 0.55 * life);
+    // (At its end it is a wisp, not a thing with holes in it.)
+    var grows = (0.40 + 0.60 * smoothstep(0.0, 0.22, life)) * (1.0 - 0.86 * life * life);
+    var drawn = 1.0 + 1.3 * life;
+    if (spark) {
+        // A spark goes up many times its own size, steadily, and dwindles.
+        rise = size * 45.0 * life;
+        grows = 1.0 - 0.8 * life;
+        drawn = 1.0;
+    }
     let high = rise + on.y * size * grows * drawn;
     var moved = born + up * high + (one * on.x + two * on.z) * (size * grows);
     // The wind leans it: the more the higher.
@@ -72,7 +82,7 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     moved += other * (0.10 * high * arcs(climbs * 0.71 + 0.37));
     out.rel = moved;
     out.clip = g.view_proj * vec4f(moved, 1.0);
-    out.on = vec4f(on.y, life, when, size);
+    out.on = vec4f(on.y, life, when, much.x);
     out.layer = number;
     out.much = fract(much.y) / 0.99;
     return out;
@@ -89,24 +99,26 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     let pixel = grain(distance, dot(n, to_eye));
     let mark = dab_on(g.anchor.xyz + in.rel, n, pixel, DAB);
     let life = in.on.y;
-    let size = max(in.on.w, 0.06);
+    let spark = in.on.w < 0.0;
+    let size = max(abs(in.on.w), 0.06);
     // Eaten away as it rises, square by square: by blotches of its own size
     // that go up with it, first where they are thinnest, at last all of it.
     let per = exp2(ceil(-log2(size * 0.9)));
     let here = mark.at - g.anchor.xyz - up * (g.ticks.x * size * 1.3);
     let blotch = ground_blotches(here, per) * 0.65 + ground_blotches(here + 19.0, per * 2.0) * 0.35;
-    if (blotch < life * 1.30 - 0.42) { discard; }
+    if (!spark && blotch < life * 1.05 - 0.50) { discard; }
     // White-hot when it is born and low in itself, cooler as it ages and
     // at its top; a face that looks down at what burns is hotter than one
     // that looks at the sky, and the sides differ among themselves.
     let side = dot(n, normalize(cross(up, vec3f(0.31, 0.74, 0.59))));
-    var heat = 1.08 - 0.80 * life - 0.16 * clamp(in.on.x, 0.0, 1.0);
+    var heat = 1.10 - 0.80 * life - 0.16 * clamp(in.on.x, 0.0, 1.0);
     heat += -0.14 * dot(n, up) + 0.12 * side + 0.10 * (mark.tone - 0.5) + 0.2 * (in.much - 0.5);
     // What is nearly eaten through glows dull.
-    heat -= 0.25 * (1.0 - smoothstep(0.0, 0.18, blotch - (life * 1.30 - 0.42)));
+    heat -= 0.25 * (1.0 - smoothstep(0.0, 0.18, blotch - (life * 1.05 - 0.50)));
+    if (spark) { heat = 0.95 - 0.7 * life; }
     // Five tones, from the dark red of what goes out to the white heart.
     let tone = floor(clamp(heat, 0.0, 0.999) * 5.0) / 4.0;
-    let fire = lava_fire(0.42 + 0.58 * tone) * (1.6 + 2.4 * tone);
+    let fire = lava_fire(0.42 + 0.58 * tone) * (1.5 + 2.1 * tone);
     let height = length(in.rel - g.center.xyz) - g.center.w;
     return vec4f(through_air(fire, up, to_eye, distance, height), keep_far(distance));
 }

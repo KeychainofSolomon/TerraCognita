@@ -20,8 +20,9 @@ use tc_worldgen::burns::{Burn, RAYS};
 
 /// Metres from the eye within which a fire is given its flames.
 const SEEN: f64 = 900.0;
-/// Seconds between two hangings.
-const AGAIN: f64 = 0.4;
+/// Seconds between two settings-out. (What moves the flames is the card's;
+/// here only where they stand and how tall, which changes slowly.)
+const AGAIN: f64 = 2.0;
 /// Stretches of front to a fire.
 const STRETCHES: usize = 160;
 /// Metres from the eye within which the flames light what is about them.
@@ -180,6 +181,9 @@ impl Fires {
             let (sheets, lamps) =
                 sheets(planet, &burn, camera, name, wood, trees, &mut self.heights);
             self.lamps.extend(lamps);
+            if std::env::var_os("TC_FIRE_SAY").is_some() {
+                eprintln!("faces {}", sheets.sheet.len() / 3);
+            }
             if std::env::var_os("TC_FIRE_SAY").is_some() {
                 let near = self
                     .lamps
@@ -356,7 +360,7 @@ fn sheets(
                 // A tongue is seldom alone: lower ones lick about its foot.
                 if tier == 0 {
                     let aside = to.cross(along);
-                    for n in 0..2u32 {
+                    for n in 0..1u32 {
                         let round = (lot(9 + n) + f64::from(n) * 0.5) * std::f64::consts::TAU;
                         let beside =
                             foot + (along * round.cos() + aside * round.sin()) * (wide * 1.1);
@@ -566,11 +570,11 @@ fn flame(
         .floor()
         .min(63.0);
     let number = (f64::from(own) * 64.0).floor().min(63.0);
-    // A body rises 2.6 times its size before it is gone (`vs_flame`).
-    const BODIES: usize = 4;
-    let size = (tall / 2.8).max(wide * 0.8);
-    for body in 0..BODIES + 2 {
-        // The last two are small and stand beside the foot: lower tongues.
+    // A body rises some 3.4 times its size before it is gone (`vs_flame`).
+    const BODIES: usize = 6;
+    let size = (tall / 3.6).max(wide * 0.7);
+    for body in 0..BODIES + 1 {
+        // The last is small and stands beside the foot: a lower tongue.
         let small = body >= BODIES;
         let size = if small {
             size * (0.4 + 0.25 * lots(body, 40))
@@ -596,7 +600,7 @@ fn flame(
             let turn = (n % sides) as f64 / sides as f64 * std::f64::consts::TAU
                 + 0.6 * row as f64
                 + 0.5 * (lots(body, 50 + 10 * row + n % sides) - 0.5);
-            let far = far * (0.6 + 0.8 * lots(body, 70 + 10 * row + n % sides));
+            let far = far * (0.8 + 0.4 * lots(body, 70 + 10 * row + n % sides));
             let (x, z) = (turn.cos() * far, turn.sin() * far);
             let (x, z) = (x * way.cos() + z * way.sin(), z * way.cos() - x * way.sin());
             let (x, z) = (x * long, z / long.sqrt());
@@ -633,6 +637,37 @@ fn flame(
                 corner(d),
             ]);
             sheet.extend([corner(d), corner(c), corner(over)]);
+        }
+    }
+    // A spark, from most flames: a speck that goes up far over the flame
+    // and dies. (A size below nought tells the card that it is one.)
+    if lots(9, 0) < 0.7 {
+        let speck = 0.02 + 0.03 * lots(9, 1);
+        let when = lots(9, 2);
+        let born = foot + up * (0.3 * tall);
+        let corner = |at: [f64; 3]| FallCorner {
+            at: (born - center).as_vec3().to_array(),
+            on: [
+                at[0] as f32,
+                at[1] as f32,
+                at[2] as f32,
+                (leans + 0.99 * when) as f32,
+            ],
+            much: [
+                -(speck as f32) * (1.0 + (tall as f32).sqrt()),
+                (number + 0.99 * hot.clamp(0.0, 1.0)) as f32,
+            ],
+        };
+        let round = [
+            [0.5, 0.0, 0.0],
+            [0.0, 0.0, 0.5],
+            [-0.5, 0.0, 0.0],
+            [0.0, 0.0, -0.5],
+        ];
+        for n in 0..4 {
+            let (a, b) = (round[n], round[(n + 1) % 4]);
+            sheet.extend([corner(a), corner(b), corner([0.0, 0.9, 0.0])]);
+            sheet.extend([corner(b), corner(a), corner([0.0, -0.6, 0.0])]);
         }
     }
 }
