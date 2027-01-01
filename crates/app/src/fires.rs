@@ -368,6 +368,23 @@ fn sheets(
                     burn.hot,
                     lot(8),
                 );
+                // Its smoke: from a share of the places that burn, the more
+                // and the greater the farther off, where one stands for many.
+                let (share, least, most) =
+                    [(0.45, 1.2, 2.6), (0.8, 3.0, 6.0), (0.9, 8.0, 14.0)][usize::from(tier)];
+                if lot(40) < share {
+                    let size = least + (most - least) * lot(41);
+                    smoke(
+                        &mut sheet,
+                        center,
+                        foot + to * tall,
+                        to,
+                        before,
+                        size,
+                        lot(42),
+                        burn.hot,
+                    );
+                }
                 // Far off one place stands for several tongues: so several
                 // stand there, not one as wide as all of them.
                 if tier > 0 {
@@ -710,5 +727,68 @@ fn flame(
             sheet.extend([corner(a), corner(b), corner([0.0, 0.9, 0.0])]);
             sheet.extend([corner(b), corner(a), corner([0.0, -0.6, 0.0])]);
         }
+    }
+}
+
+/// A billow of smoke: one body of flat faces that the card lets rise from
+/// over the flames, slowly and far, widening as it goes, carried off by the
+/// wind, and thinning until it is gone (`vs_flame`, `fs_flame`: the same
+/// life as a flame's body has, drawn out, and grey). `foot`: where it
+/// leaves the flames; `size`: metres across when it does.
+#[allow(clippy::too_many_arguments)]
+fn smoke(
+    sheet: &mut Vec<FallCorner>,
+    center: DVec3,
+    foot: DVec3,
+    up: DVec3,
+    before: DVec3,
+    size: f64,
+    lot: f64,
+    hot: f64,
+) {
+    let lots = |a: usize| {
+        let x = (lot * 977.0 + a as f64 * 12.9898).sin() * 43_758.545_3;
+        x - x.floor()
+    };
+    let one = up.cross(DVec3::new(0.31, 0.74, 0.59)).normalize_or_zero();
+    let two = up.cross(one);
+    let lean = before.reject_from(up);
+    let leans = (lean
+        .dot(two)
+        .atan2(lean.dot(one))
+        .rem_euclid(std::f64::consts::TAU)
+        / std::f64::consts::TAU
+        * 64.0)
+        .floor()
+        .min(63.0);
+    // (From 64 on in the first packed number: smoke.)
+    let packed = (64.0 + leans + 0.99 * lots(0)) as f32;
+    let number = (lots(1) * 64.0).floor().min(63.0);
+    const SIDES: usize = 6;
+    let ring = |high: f64, far: f64, n: usize, row: usize| {
+        let turn = (n % SIDES) as f64 / SIDES as f64 * std::f64::consts::TAU + 0.5 * row as f64;
+        let far = far * (0.75 + 0.5 * lots(10 + 7 * row + n % SIDES));
+        [turn.cos() * far, high, turn.sin() * far]
+    };
+    let corner = |at: [f64; 3]| FallCorner {
+        at: (foot - center).as_vec3().to_array(),
+        on: [at[0] as f32, at[1] as f32, at[2] as f32, packed],
+        much: [size as f32, (number + 0.99 * hot.clamp(0.0, 1.0)) as f32],
+    };
+    // A round lump: a point below, two rings, a point above.
+    let (under, over) = ([0.0, -0.45, 0.0], [0.0, 0.55, 0.0]);
+    for n in 0..SIDES {
+        let (a, b) = (ring(-0.15, 0.5, n, 0), ring(-0.15, 0.5, n + 1, 0));
+        let (c, d) = (ring(0.25, 0.45, n + 1, 1), ring(0.25, 0.45, n, 1));
+        sheet.extend([corner(under), corner(b), corner(a)]);
+        sheet.extend([
+            corner(a),
+            corner(b),
+            corner(c),
+            corner(a),
+            corner(c),
+            corner(d),
+        ]);
+        sheet.extend([corner(d), corner(c), corner(over)]);
     }
 }
