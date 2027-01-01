@@ -633,7 +633,12 @@ fn flame(
         // When in its life it is now: the bodies of one flame evenly out
         // of step, each a little off that.
         let when = ((body as f64 + 0.6 * lots(body, 43)) / bodies as f64).fract();
-        let sides = if near {
+        // (Within a few steps of the eye its faces are seen one by one:
+        // there it has more of them and is rounder, with a ring more.)
+        let close = foot.distance(center) < 14.0;
+        let sides = if close {
+            8
+        } else if near {
             5 + (lots(body, 44) * 2.0) as usize
         } else {
             4
@@ -646,7 +651,12 @@ fn flame(
             let turn = (n % sides) as f64 / sides as f64 * std::f64::consts::TAU
                 + 0.6 * row as f64
                 + 0.5 * (lots(body, 50 + 10 * row + n % sides) - 0.5);
-            let far = far * (0.8 + 0.4 * lots(body, 70 + 10 * row + n % sides));
+            let far = far
+                * if close {
+                    0.9 + 0.2 * lots(body, 70 + 10 * row + n % sides)
+                } else {
+                    0.8 + 0.4 * lots(body, 70 + 10 * row + n % sides)
+                };
             let (x, z) = (turn.cos() * far, turn.sin() * far);
             let (x, z) = (x * way.cos() + z * way.sin(), z * way.cos() - x * way.sin());
             let (x, z) = (x * long, z / long.sqrt());
@@ -672,17 +682,39 @@ fn flame(
         };
         for n in 0..sides {
             let (a, b) = (ring(0.0, 0.50, n, 0), ring(0.0, 0.50, n + 1, 0));
-            let (c, d) = (ring(0.45, 0.36, n + 1, 1), ring(0.45, 0.36, n, 1));
             sheet.extend([corner(under), corner(b), corner(a)]);
-            sheet.extend([
-                corner(a),
-                corner(b),
-                corner(c),
-                corner(a),
-                corner(c),
-                corner(d),
-            ]);
-            sheet.extend([corner(d), corner(c), corner(over)]);
+            if close {
+                let (c, d) = (ring(0.30, 0.47, n + 1, 1), ring(0.30, 0.47, n, 1));
+                let (e, f) = (ring(0.62, 0.28, n + 1, 2), ring(0.62, 0.28, n, 2));
+                sheet.extend([
+                    corner(a),
+                    corner(b),
+                    corner(c),
+                    corner(a),
+                    corner(c),
+                    corner(d),
+                ]);
+                sheet.extend([
+                    corner(d),
+                    corner(c),
+                    corner(e),
+                    corner(d),
+                    corner(e),
+                    corner(f),
+                ]);
+                sheet.extend([corner(f), corner(e), corner(over)]);
+            } else {
+                let (c, d) = (ring(0.45, 0.36, n + 1, 1), ring(0.45, 0.36, n, 1));
+                sheet.extend([
+                    corner(a),
+                    corner(b),
+                    corner(c),
+                    corner(a),
+                    corner(c),
+                    corner(d),
+                ]);
+                sheet.extend([corner(d), corner(c), corner(over)]);
+            }
         }
     }
     // A spark, from most flames: a speck that goes up far over the flame
