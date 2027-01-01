@@ -12,11 +12,13 @@
 //! card: it is told what there is to be heard ([`Heard`]).
 
 pub mod birds;
+pub mod blaze;
 pub mod meadow;
 
 use std::f32::consts::TAU;
 
 pub use birds::{Call, Caller};
+pub use blaze::Blaze;
 pub use meadow::Sward;
 
 // ---- The physics.
@@ -230,6 +232,8 @@ pub struct Heard {
     /// The surf, and the seconds from one wave to the next.
     pub surf: Water,
     pub every: f64,
+    /// The fire that burns near by.
+    pub blaze: Blaze,
     /// Lava: metres off, side, and how many metres a second it goes.
     pub lava: Option<[f64; 3]>,
     /// A volcano: metres off, side, and how loud a kilometre from it.
@@ -749,6 +753,7 @@ pub struct Ensemble {
     throats: [Throat; 8],
     birds: [birds::Syrinx; CALLERS],
     meadow: meadow::Meadow,
+    hearth: blaze::Hearth,
     roar: Stream,
     /// Where in a wave the surf is, and how great this wave is.
     wave: f32,
@@ -794,6 +799,7 @@ impl Ensemble {
             throats: Default::default(),
             birds: Default::default(),
             meadow: Default::default(),
+            hearth: Default::default(),
             roar: Stream {
                 ..Stream::default()
             },
@@ -1081,6 +1087,10 @@ impl Ensemble {
         self.meadow
             .tune(&h.grass, hushed * (0.25 + 0.75 * snowed as f32), rate);
 
+        // ---- Fire.
+        self.hearth
+            .tune(&h.blaze, hushed, seconds, rate, &mut self.dice);
+
         // ---- Rain: a hiss from afar, and drops near by.
         let rains = if h.rain > 0.02 {
             loud(of_rain(h.rain) + 5.0 * h.leaves)
@@ -1279,6 +1289,7 @@ impl Ensemble {
         // ---- The samples.
         let ease = 1.0 - (-1.0 / (0.12 * rate)).exp();
         let grassy = self.meadow.sounds();
+        let burns = self.hearth.sounds();
         for sample in out.iter_mut() {
             let mut both = [0.0f32; 2];
             for f in self.streams.iter_mut().chain([&mut self.surf]) {
@@ -1316,6 +1327,9 @@ impl Ensemble {
             }
             if grassy {
                 self.meadow.pass(&mut both, ease, rate, &mut self.dice);
+            }
+            if burns {
+                self.hearth.pass(&mut both, ease, rate, &mut self.dice);
             }
             self.howls += (howls - self.howls) * ease;
             if self.howls > 1.0e-5 {
@@ -1915,6 +1929,48 @@ mod tests {
         assert!(size(&play(&under, 20)) < 1.0e-4);
     }
 
+    /// A fire is louder the nearer and the greater it is; grass knocks faster than
+    /// wood; one in the crowns is a deep roar; and where none burns none is heard.
+    #[test]
+    fn fire_roars_and_crackles() {
+        let fire = |far: f64, watts: f64, wood: f64, crowns: f64| Heard {
+            blaze: Blaze {
+                far,
+                side: 0.0,
+                watts,
+                wide: 0.3,
+                wood,
+                crowns,
+            },
+            ..Heard::default()
+        };
+        let plays = |h: &Heard| play(h, 300);
+        let (near, off) = (
+            plays(&fire(5.0, 2.0e7, 0.0, 0.0)),
+            plays(&fire(80.0, 2.0e7, 0.0, 0.0)),
+        );
+        let small = plays(&fire(5.0, 2.5e5, 0.0, 0.0));
+        let crowns = plays(&fire(40.0, 1.2e10, 1.0, 1.0));
+        println!(
+            "near {:.4} at {:.0} hertz, far {:.4} at {:.0}, small {:.4}, in the crowns {:.4} at \
+             {:.0}",
+            size(&near),
+            pitch(&near),
+            size(&off),
+            pitch(&off),
+            size(&small),
+            size(&crowns),
+            pitch(&crowns)
+        );
+        assert!(size(&near) > 1.5 * size(&off) && size(&near) > 1.5 * size(&small));
+        assert!(pitch(&crowns) < pitch(&near) && pitch(&off) < pitch(&near));
+        assert!(size(&plays(&Heard::default())) < 1.0e-4);
+        assert!(blaze::knocks(2.0e7, 0.0) > 2.0 * blaze::knocks(2.0e7, 1.0));
+        // A camp fire at three steps is as loud as people who talk.
+        let level = at_a_distance(blaze::of_burning(2.5e5), 3.0);
+        assert!((55.0..72.0).contains(&level), "{level}");
+    }
+
     /// The same as files to listen to: `-- --ignored to_listen_to`.
     #[test]
     #[ignore = "writes files"]
@@ -2067,6 +2123,22 @@ mod tests {
             }
             all.push((name, h));
         }
+        let fire = |far: f64, watts: f64, wood: f64, crowns: f64, wide: f64| Heard {
+            wind: 2.5,
+            blaze: Blaze {
+                far,
+                side: 0.2,
+                watts,
+                wide,
+                wood,
+                crowns,
+            },
+            ..base
+        };
+        all.push(("camp-fire", fire(3.0, 2.5e5, 1.0, 0.0, 0.1)));
+        all.push(("grass-fire", fire(8.0, 2.0e7, 0.0, 0.0, 0.7)));
+        all.push(("wood-fire", fire(12.0, 1.2e8, 1.0, 0.1, 0.7)));
+        all.push(("crown-fire", fire(60.0, 1.2e10, 1.0, 1.0, 0.8)));
         all.push(("steps", base));
         all.push((
             "steps-in-a-hall",

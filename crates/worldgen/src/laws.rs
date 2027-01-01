@@ -853,9 +853,9 @@ mod tests {
             ),
             (OF_THE_BUILDERS, &["built.rs"]),
             (
-                "voices and rustling: a voice goes by the weight of who has it, and grass by \
-                 the wind; how thick the air is is told in `sound.rs`",
-                &["birds.rs", "meadow.rs"],
+                "voices, rustling and fire: a voice goes by the weight of who has it, grass by \
+                 the wind and fire by its heat; how thick the air is is told in `sound.rs`",
+                &["birds.rs", "blaze.rs", "meadow.rs"],
             ),
             (
                 "how much water air holds, and drops too fine to fall",

@@ -63,7 +63,7 @@ fn climbs(burn: &Burn, wood: f64) -> f64 {
 /// most at its head and low at its back. `trees`: whether the trees there
 /// are shown burning each for itself (`torch`); where they are not, far
 /// off, the flames stand as tall as the crowns that burn.
-fn flames(burn: &Burn, turn: f64, wood: f64, trees: bool) -> f64 {
+pub(crate) fn flames(burn: &Burn, turn: f64, wood: f64, trees: bool) -> f64 {
     let head = 0.5 + 0.5 * turn.cos();
     let crowns = if trees {
         0.0
@@ -108,7 +108,7 @@ fn torch(tall: f32, since: f64, climbs: f64) -> Torch {
 
 /// How much wood stands at a place, from 0 to 1: by the rain and the cold,
 /// as the world tells open ground from woodland and forest (`biome::cover`).
-fn wood(planet: &Planet, to: DVec3) -> f64 {
+pub(crate) fn wood(planet: &Planet, to: DVec3) -> f64 {
     let climate = planet.climate(to, planet.height(to, 30.0).value.max(0.0) as f32);
     if climate.warmth < -7.0 {
         return 0.0;
