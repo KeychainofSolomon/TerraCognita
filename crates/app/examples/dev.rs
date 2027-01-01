@@ -1843,6 +1843,20 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let head = off(burn.at, before, 0.5 * f64::from(burn.reach[0]));
                 let aside = burn.at.cross(before);
                 match if number >= 100 { 9 } else { number % 10 / 2 } {
+                    // (From 300 on: under its smoke, 250 m before its head,
+                    // looking at the sun through it.)
+                    9 if number >= 300 => {
+                        let sun = world.heavens.at(when).sun;
+                        let stand = off(head, before, 250.0);
+                        let high = sun.dot(stand).clamp(0.05, 0.95);
+                        let flat = sun.reject_from(stand).normalize_or_zero();
+                        (
+                            stand,
+                            1.7,
+                            off(stand, flat, 1000.0),
+                            1000.0 * high / (1.0 - high * high).sqrt(),
+                        )
+                    }
                     // (From 100 on: from well aside of the wind, outside its smoke,
                     // looking at the fire and up its column.)
                     // (From 200 on, from 6 km, over the trees.)

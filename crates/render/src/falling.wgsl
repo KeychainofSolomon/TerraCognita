@@ -408,6 +408,15 @@ fn smoke_dims(thick: f32) -> f32 {
     return exp(-thick * g.vent_more.x / mix(170.0, 110.0, g.vent_more.w));
 }
 
+// What smoke does to the colour of light that comes through it, given how
+// much of it comes through: it takes the blue first and the red last, so a
+// sun or a moon behind smoke is orange and then red, and the light under it
+// is the colour of copper. Steam takes all colours alike.
+fn smoke_reddens(through: f32) -> vec3f {
+    let t = clamp(through, 0.0, 1.0);
+    return pow(vec3f(t), mix(vec3f(1.0), vec3f(0.7, 1.15, 2.4), g.vent_more.w));
+}
+
 // What one level sheet of the plume adds to the thickness along the sun's
 // way down to a place: a lens `wide` across and `deep` thick about `middle`.
 // `to` is the place, from the camera, and `way` leads from it to the light.

@@ -470,6 +470,7 @@ impl Fires {
             }
         };
         self.working = None;
+        let began = std::time::Instant::now();
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
         }
@@ -481,6 +482,9 @@ impl Fires {
             .map(|(name, (_, out))| (*name, if out.is_some() { 1.0 } else { 0.0 }))
             .chain(set.damp.iter().copied())
             .collect();
+        if std::env::var_os("TC_FIRE_SAY").is_some() {
+            eprintln!("taken in in {:.2} ms", began.elapsed().as_secs_f64() * 1e3);
+        }
         self.steams = set.steams;
         (self.lamps, self.burning, self.kept) = (set.lamps, set.burning, Some(set.kept));
     }

@@ -52,6 +52,7 @@ struct Globals {
     burning_way: array<vec4f, 4>, // which way the wind drives each; w: how hot it is
     burning_reach: array<vec4f, 32>, // metres each will run along 32 ways round, the first before the wind: one fire to each of x, y, z, w
     burning_more: array<vec4f, 4>, // of each: seconds its whole run lasts; metres its flames stand on the ground; metres up to which they light branches; seconds that what stands there burns
+    burning_far: vec4f, // of each such fire: metres that it has got at its farthest
     vent_was: vec4f, // the way the wind went that carried that volcano's or fire's smoke far off, a length of 1; w: metres along its trail at which the smoke turns that way, 0 if it does not
 };
 
@@ -434,6 +435,9 @@ fn burning_at(rel: vec3f, up: vec3f) -> Burns {
         let d = rel - g.burning[k].xyz;
         let flat = d - up * dot(d, up);
         let far = length(flat);
+        // (Farther than it has got anywhere: not in it, and nothing more
+        // to reckon. The same answer as below, sooner.)
+        if (far > g.burning_far[k]) { continue; }
         let before = g.burning_way[k].xyz;
         let across = cross(up, before);
         // (The same turn as the world's: from before the wind, towards
@@ -451,7 +455,8 @@ fn burning_at(rel: vec3f, up: vec3f) -> Burns {
         out.since = behind / max(whole / more.x, 0.005);
         // Embers lie where the flames stand and for as long again behind
         // them: as deep as the field of fire is.
-        out.embers = max(out.embers, (0.6 + 0.4 * hot) * (1.0 - smoothstep(0.4 * more.w, 2.4 * more.w, out.since)));
+        // (None where rain has put it out, and few where it is damp.)
+        out.embers = max(out.embers, (0.6 + 0.4 * hot) * min(hot * 6.0, 1.0) * (1.0 - smoothstep(0.4 * more.w, 2.4 * more.w, out.since)));
         out.flame = more.y;
         out.climbs = more.z;
     }
@@ -667,6 +672,10 @@ fn weather_wind(dir: vec3f) -> f32 {
     return weather_read(dir).z * 40.0;
 }
 
+// The colour that smoke over a place gives the sun's light there, beside
+// how much it lets through: set by `cloud_light`, used by `lamps_at`.
+var<private> smoke_hue: vec3f = vec3f(1.0);
+
 // How much of the sun's light the clouds above a place let through, and the
 // smoke of a volcano.
 fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
@@ -674,6 +683,9 @@ fn cloud_light(place: vec3f, up: vec3f, height: f32) -> f32 {
     let climb = (sheet_height(SHEETS[0].height, g.misc.x) - height) / max(dot(up, g.sun.xyz), 0.08);
     // A volcano's plume stands above the weather and shades what is under it.
     let smoke = smoke_shade(place + g.center.xyz);
+    // (And colours it: whoever asks for the lamps of this place next gets
+    // the sun as the smoke lets it through. `smoke` itself is the green.)
+    smoke_hue = smoke_reddens(smoke) / max(smoke_reddens(smoke).g, 1.0e-4);
     if (climb <= 0.0) {
         return smoke;
     }
@@ -1972,7 +1984,7 @@ fn lamps_at(up: vec3f, clear: f32) -> SeaLight {
     let here = day_at(height);
     let day = smoothstep(-0.12, 0.25, height);
     return SeaLight(
-        g.look[0].rgb * here.sun * daylight * clear,
+        g.look[0].rgb * here.sun * daylight * clear * smoke_hue,
         g.look[1].rgb * (1.0 - day * daylight) * g.moon.w,
         shade_hue(vec3f(0.006, 0.010, 0.017) + here.sky * daylight * mix(0.45, 0.72, g.look[8].w)) + shade_hue(g.look[13].rgb) * (1.0 - day) * 0.85 * g.look[8].w,
     );
@@ -2810,7 +2822,7 @@ fn through_air(seen: vec3f, up: vec3f, to_eye: vec3f, distance: f32, height: f32
     let plume = smoke(-to_eye, distance);
     let first = under_the_clouds();
     let behind = select(vec4f(0.0), plume, first);
-    color = color * (1.0 - behind.a) + behind.rgb;
+    color = color * smoke_reddens(1.0 - behind.a) + behind.rgb;
     let cloud = clouds(-g.center.xyz, -to_eye, distance);
     // Clouds under the cap of a great column get no sun either.
     color = color * (1.0 - cloud.a) + cloud.rgb * (1.0 - 0.94 * under_the_cap());
@@ -3459,7 +3471,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     let plume = smoke(dir, 1.0e9);
     let first = under_the_clouds();
     let behind = select(vec4f(0.0), plume, first);
-    color = color * (1.0 - behind.a) + behind.rgb;
+    color = color * smoke_reddens(1.0 - behind.a) + behind.rgb;
     let cloud = clouds(-c, dir, 1.0e9);
     // Clouds under the cap of a great column get no sun either.
     color = color * (1.0 - cloud.a) + cloud.rgb * (1.0 - 0.94 * under_the_cap());

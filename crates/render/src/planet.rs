@@ -269,6 +269,7 @@ struct Globals {
     burning_way: [Vec4; MAX_BURNING],
     burning_reach: [Vec4; 32],
     burning_more: [Vec4; MAX_BURNING],
+    burning_far: Vec4,
     vent_was: Vec4,
 }
 
@@ -1955,10 +1956,14 @@ impl PlanetRenderer {
         let mut burning_way = [Vec4::ZERO; MAX_BURNING];
         let mut burning_reach = [Vec4::ZERO; 32];
         let mut burning_more = [Vec4::ZERO; MAX_BURNING];
+        let mut burning_far = Vec4::ZERO;
         for (k, fire) in conditions.burning.iter().take(MAX_BURNING).enumerate() {
             burning[k] = fire.at.relative_to(view.pos).0.extend(fire.share);
             burning_way[k] = fire.before.extend(fire.hot);
             burning_more[k] = Vec4::new(fire.seconds.max(1.0), fire.flame, fire.climbs, fire.burns);
+            // (A hair more, for the rounding of the card.)
+            burning_far[k] =
+                fire.reach.iter().copied().fold(0.0, f32::max) * fire.share * 1.001 + 0.01;
             for (ray, reach) in fire.reach.iter().enumerate() {
                 burning_reach[ray][k] = *reach;
             }
@@ -2036,6 +2041,7 @@ impl PlanetRenderer {
             burning_way,
             burning_reach,
             burning_more,
+            burning_far,
             vent_was: conditions.vent.was.extend(conditions.vent.turned),
             moons,
             sea: Vec4::new(
