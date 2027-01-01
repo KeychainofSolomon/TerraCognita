@@ -163,6 +163,8 @@ pub struct PlantShapes {
     /// For every shape, how many of the last corners in its full form's list are
     /// those of twigs: a grown tree has them, all else none.
     pub twigs: Vec<u32>,
+    /// How many of the last shapes are those of far wood.
+    pub clumps: usize,
 }
 
 /// Metres within which a grown tree is drawn with every twig and leaf; beyond,
@@ -277,6 +279,7 @@ struct Globals {
     burning: [Vec4; MAX_BURNING],
     burning_way: [Vec4; MAX_BURNING],
     burning_reach: [Vec4; 32],
+    burning_more: [Vec4; MAX_BURNING],
 }
 
 /// So many fires that burn now are shown on the ground at once.
@@ -294,6 +297,12 @@ pub struct Burning {
     pub hot: f32,
     /// Metres it will run along 32 ways round, the first before the wind.
     pub reach: [f32; 32],
+    /// Seconds its whole run lasts.
+    pub seconds: f32,
+    /// Metres its flames stand on the ground, and metres up to which they
+    /// light the branches of a tree.
+    pub flame: f32,
+    pub climbs: f32,
 }
 
 const MAX_WAVES: usize = 72;
@@ -802,6 +811,7 @@ pub struct PlanetRenderer {
     plant_triangles: wgpu::Buffer,
     plant_forms: Vec<[(u32, u32, i32); 2]>,
     plant_twigs: Vec<u32>,
+    plant_clumps: usize,
     plant_calls: usize,
     /// Where each patch with plants lies from the camera, one after another.
     plant_places: wgpu::Buffer,
@@ -1602,6 +1612,7 @@ impl PlanetRenderer {
             ),
             plant_forms: shapes.forms.clone(),
             plant_twigs: shapes.twigs.clone(),
+            plant_clumps: shapes.clumps,
             plant_calls: 0,
             plant_places,
             plant_leaves,
@@ -1766,8 +1777,8 @@ impl PlanetRenderer {
         if planted.is_empty() {
             return (calls, drawn);
         }
-        // The last two shapes are those of far wood.
-        let clumps = self.plant_forms.len() - 2;
+        // The last shapes are those of far wood.
+        let clumps = self.plant_forms.len() - self.plant_clumps;
         pass.set_pipeline(if colours {
             &self.pipelines.plants
         } else {
@@ -1946,9 +1957,11 @@ impl PlanetRenderer {
         let mut burning = [Vec4::ZERO; MAX_BURNING];
         let mut burning_way = [Vec4::ZERO; MAX_BURNING];
         let mut burning_reach = [Vec4::ZERO; 32];
+        let mut burning_more = [Vec4::ZERO; MAX_BURNING];
         for (k, fire) in conditions.burning.iter().take(MAX_BURNING).enumerate() {
             burning[k] = fire.at.relative_to(view.pos).0.extend(fire.share);
             burning_way[k] = fire.before.extend(fire.hot);
+            burning_more[k] = Vec4::new(fire.seconds.max(1.0), fire.flame, fire.climbs, 0.0);
             for (ray, reach) in fire.reach.iter().enumerate() {
                 burning_reach[ray][k] = *reach;
             }
@@ -2025,6 +2038,7 @@ impl PlanetRenderer {
             burning,
             burning_way,
             burning_reach,
+            burning_more,
             moons,
             sea: Vec4::new(
                 count as f32,
@@ -2151,8 +2165,8 @@ impl PlanetRenderer {
         if !bytes.is_empty() {
             gpu.queue.write_buffer(&self.offsets, 0, bytes);
         }
-        // The last two shapes are those of far wood.
-        let clumps = self.plant_forms.len() - 2;
+        // The last shapes are those of far wood.
+        let clumps = self.plant_forms.len() - self.plant_clumps;
         // Where every patch with plants lies from the camera.
         let mut in_sight = 0;
         let planted: Vec<&Patch> = everything

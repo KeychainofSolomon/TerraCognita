@@ -42,20 +42,68 @@ pub struct Fires {
     last: Option<f64>,
 }
 
-/// How tall the flames of a fire are along a way out from where it began, in
-/// metres: several times as tall as what burns, most at its head and low at
-/// its back. `wood`: from 0, open ground with grass and herbs, to 1, closed
-/// forest. Grass burns fast and low, a man's height or two; brush higher;
-/// and only where trees stand close can a hot fire climb into their crowns
-/// and stand as tall again over them.
-fn flames(burn: &Burn, turn: f64, wood: f64) -> f64 {
+/// How tall the flames on the ground are at the head of a fire, in metres.
+/// `wood`: from 0, open ground with grass and herbs, to 1, closed forest.
+/// Grass burns fast and low, a man's height or two; brush a little higher.
+fn on_the_ground(burn: &Burn, wood: f64) -> f64 {
+    0.8 + 2.4 * burn.hot + 0.6 * wood
+}
+
+/// Metres up to which the flames on the ground light the branches of a
+/// tree: somewhat over their tips, for the heat goes up; and several times
+/// as far in a fire as hot as kills the trees it goes through
+/// (`Burnt::chars`), which is one that runs from crown to crown where they
+/// stand close. (A wet wood never burns hotter than a little over half.)
+fn climbs(burn: &Burn, wood: f64) -> f64 {
+    let crowns = wood * ((burn.hot - 0.35) / 0.25).clamp(0.0, 1.0);
+    on_the_ground(burn, wood) * 1.6 * (1.0 + 3.0 * crowns)
+}
+
+/// How tall the flames of a fire are along a way out from where it began:
+/// most at its head and low at its back. `trees`: whether the trees there
+/// are shown burning each for itself (`torch`); where they are not, far
+/// off, the flames stand as tall as the crowns that burn.
+fn flames(burn: &Burn, turn: f64, wood: f64, trees: bool) -> f64 {
     let head = 0.5 + 0.5 * turn.cos();
-    let floor = 0.8 + 2.4 * burn.hot + 0.6 * wood;
-    // (As hot as kills the trees it goes through, `Burnt::chars`: that is a
-    // fire in their crowns. A wet wood never burns hotter than a little
-    // over half.)
-    let crowns = wood * 15.0 * ((burn.hot - 0.35) / 0.25).clamp(0.0, 1.0);
-    (floor + crowns) * (0.3 + 0.7 * head * head)
+    let crowns = if trees {
+        0.0
+    } else {
+        wood * 15.0 * ((burn.hot - 0.35) / 0.25).clamp(0.0, 1.0)
+    };
+    (on_the_ground(burn, wood) + crowns) * (0.3 + 0.7 * head * head)
+}
+
+/// A tree that fire has come to: how far it has got with it. The same rule
+/// as the card has for the tree itself (`vs_plant`), by the same lot.
+enum Torch {
+    /// Fire runs up it: so many metres so far.
+    Climbs(f64),
+    /// Its crown burns, from where its branches begin: a share of 1 left.
+    Burns(f64, f64),
+    /// The flames do not reach its branches, or it is burnt out, or the
+    /// fire has not caught yet.
+    No,
+}
+
+fn torch(tall: f32, since: f64, climbs: f64) -> Torch {
+    let lot = (tall * 13.7).fract();
+    let branches = tall * (0.12 + 0.5 * lot);
+    if climbs as f32 <= branches {
+        return Torch::No;
+    }
+    let since = since as f32 - 8.0 * (lot * 5.3).fract();
+    let climbed = tall / 2.5;
+    let lasts = climbed + 25.0 + 50.0 * (lot * 3.1).fract();
+    if since <= 0.0 || since > lasts {
+        Torch::No
+    } else if since < climbed {
+        Torch::Climbs(f64::from(since * 2.5))
+    } else {
+        Torch::Burns(
+            f64::from(branches),
+            f64::from(1.0 - (since - climbed) / (lasts - climbed)),
+        )
+    }
 }
 
 /// How much wood stands at a place, from 0 to 1: by the rain and the cold,
@@ -97,6 +145,7 @@ impl Fires {
         planet: &Planet,
         camera: DVec3,
         now: f64,
+        trees: &[(DVec3, f32, f32)],
     ) {
         if self.last.is_some_and(|at| (now - at).abs() < AGAIN) {
             return;
@@ -111,6 +160,7 @@ impl Fires {
         let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
             .filter(|b| b.share > 0.0 && b.share < 1.0);
         for burn in burning {
+            let wood = wood(planet, burn.at);
             self.burning.push(Burning {
                 at: WorldPos(
                     burn.at * (planet.radius + planet.height(burn.at, 2.0).value.max(0.0)),
@@ -119,12 +169,16 @@ impl Fires {
                 share: burn.share as f32,
                 hot: burn.hot as f32,
                 reach: burn.reach,
+                seconds: (burn.lasts * 31_557_600.0) as f32,
+                flame: on_the_ground(&burn, wood) as f32,
+                climbs: climbs(&burn, wood) as f32,
             });
             let name = burn.at.x.to_bits() ^ burn.at.z.to_bits().rotate_left(21);
             if self.heights.len() > 200_000 {
                 self.heights.clear();
             }
-            let (sheets, lamps) = sheets(planet, &burn, camera, name, &mut self.heights);
+            let (sheets, lamps) =
+                sheets(planet, &burn, camera, name, wood, trees, &mut self.heights);
             self.lamps.extend(lamps);
             if sheets.sheet.is_empty() {
                 continue;
@@ -152,6 +206,8 @@ fn sheets(
     burn: &Burn,
     camera: DVec3,
     name: u64,
+    wood: f64,
+    trees: &[(DVec3, f32, f32)],
     heights: &mut std::collections::HashMap<(u64, u8, i32, i32), f64>,
 ) -> (Fall, Vec<(SmallLamp, f32)>) {
     let radius = planet.radius;
@@ -170,7 +226,6 @@ fn sheets(
         return (Fall::default(), Vec::new());
     }
     let seconds = (burn.lasts * 31_557_600.0).max(1.0);
-    let wood = wood(planet, burn.at);
     // Seconds that what stands there burns with flames.
     let burns_for = 40.0 + 400.0 * wood;
     let center = camera;
@@ -221,7 +276,8 @@ fn sheets(
                 }
                 let left = (1.0 - since / lasts).powf(0.6);
                 let tall =
-                    (flames(burn, turn, wood) * left * (0.35 + 0.95 * lot(5) * lot(5))).max(0.25);
+                    (flames(burn, turn, wood, tier == 0) * left * (0.35 + 0.95 * lot(5) * lot(5)))
+                        .max(0.25);
                 let wide = (tall * (0.16 + 0.12 * lot(6))).max(0.22).max(if tier > 0 {
                     cell * 0.26
                 } else {
@@ -276,6 +332,73 @@ fn sheets(
             }
         }
     }
+    // The trees that it has come to, each for itself: fire runs up one whose
+    // branches the flames reach, and then its crown stands in flames.
+    let reaches = climbs(burn, wood);
+    for (k, (foot, tall, girth)) in trees.iter().enumerate() {
+        let to = foot.normalize();
+        let off = to - burn.at;
+        let (u, v) = (off.dot(before) * radius, off.dot(across) * radius);
+        let whole = reach(v.atan2(u));
+        let behind = whole * burn.share - u.hypot(v);
+        if behind < 0.0 {
+            continue;
+        }
+        let since = behind / (whole / seconds).max(0.005);
+        let along = before.reject_from(to).normalize_or_zero();
+        let lot = |n: usize| {
+            let x =
+                ((k * 31 + n) as f64 * 12.9898 + f64::from(*tall) * 78.233).sin() * 43_758.545_3;
+            x - x.floor()
+        };
+        let wide = f64::from(girth.max(0.25));
+        match torch(*tall, since, reaches) {
+            Torch::No => {}
+            Torch::Climbs(high) => {
+                // A flame about its trunk, as high as the fire has got.
+                let at = *foot + to * (high - 2.0).max(0.0);
+                flame(
+                    &mut sheet,
+                    center,
+                    at,
+                    to,
+                    along,
+                    before,
+                    2.5 + 0.2 * high,
+                    wide * 1.6 + 0.3,
+                    lot(0) as f32,
+                    burn.hot,
+                    lot(1),
+                );
+            }
+            Torch::Burns(branches, left) => {
+                // Its crown in flames, taller than itself; several tongues.
+                let crown = f64::from(*tall) - branches;
+                let aside = to.cross(along);
+                for n in 0..3usize {
+                    let round = lot(2 + n) * std::f64::consts::TAU;
+                    let out =
+                        (along * round.cos() + aside * round.sin()) * (0.12 * crown * n as f64);
+                    let at = *foot + to * (branches + 0.25 * crown * n as f64) + out;
+                    let tall = (crown * (1.25 - 0.3 * n as f64) * left.sqrt()).max(1.0);
+                    let wide = (0.16 * crown).max(0.5) * (1.0 - 0.2 * n as f64);
+                    flame(
+                        &mut sheet,
+                        center,
+                        at,
+                        to,
+                        along,
+                        before,
+                        tall,
+                        wide,
+                        lot(5 + n) as f32,
+                        burn.hot,
+                        lot(8 + n),
+                    );
+                }
+            }
+        }
+    }
     // Its light: fire is orange, and the taller it stands the farther it
     // shines and the more of it there is. From its front, where it is
     // tallest.
@@ -288,7 +411,7 @@ fn sheets(
             continue;
         }
         let to = (burn.at + (before * u + across * v) / radius).normalize();
-        let tall = flames(burn, turn, wood);
+        let tall = flames(burn, turn, wood, false);
         // By night as the eye that is used to the dark sees it. By day
         // by measure: flames give off much heat and little light. Beside
         // a fire in the crowns one has measured 57 kW to the square metre

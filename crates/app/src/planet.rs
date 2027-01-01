@@ -211,6 +211,7 @@ fn plant_shapes() -> PlantShapes {
         triangles: Vec::new(),
         forms: Vec::new(),
         twigs: Vec::new(),
+        clumps: flora::CLUMPS,
         leaves: (flora::LEAF_TEXTURE, flora::leaf_texture()),
         barks: (tc_worldgen::bark::SIDE, tc_worldgen::bark::textures()),
     };
@@ -243,7 +244,7 @@ fn plant_shapes() -> PlantShapes {
         });
         shapes.forms.push(forms);
     }
-    // Last the far wood's two: one form each.
+    // Last those of the far wood: one form each.
     for shape in flora::clumps() {
         let form = (
             shapes.triangles.len() as u32,
@@ -490,7 +491,7 @@ fn clump(c: &flora::Clump) -> (u16, PlantInstance) {
         clad: 4.0 + (c.reach / c.height / 100.0).min(0.9),
         stone: [r, g, b, 0],
     };
-    let shape = flora::KINDS.len() * flora::VARIANTS + usize::from(c.spires);
+    let shape = flora::KINDS.len() * flora::VARIANTS + flora::clump_shape(c);
     (shape as u16, instance)
 }
 
@@ -1571,8 +1572,13 @@ impl PlanetWorld {
         let open = !self.no_sky();
         self.falls
             .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
+        // (The trees that stand close by: fire climbs each for itself.)
+        let trees: Vec<(DVec3, f32, f32)> = (self.trunks.values())
+            .flat_map(|(_, _, all)| all.iter().map(|t| (t.foot, t.tall, t.reach)))
+            .filter(|t| t.1 >= 2.5)
+            .collect();
         self.fires
-            .update(gpu, &mut self.renderer, &self.planet, camera.0, now);
+            .update(gpu, &mut self.renderer, &self.planet, camera.0, now, &trees);
         self.outcrops.update(
             gpu,
             &mut self.renderer,

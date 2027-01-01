@@ -6403,67 +6403,158 @@ pub fn far_wood(
     out
 }
 
-/// The shapes of far wood, broad crowns and then spires: from -1 to 1 along the
+/// How many shapes far wood has: broad crowns, and three of conifers.
+pub const CLUMPS: usize = 4;
+
+/// Which of them a clump is. A clump of a further step stands for more trees: for
+/// four, for sixteen, for sixty-four and more. It shows more of them, and each
+/// slimmer. (Once all showed four, as wide as it took: pyramids on the skyline,
+/// of which the owner said "the triangles look fugly too".)
+pub fn clump_shape(clump: &Clump) -> usize {
+    if clump.spires {
+        clump.step.clamp(1, 3) as usize
+    } else {
+        0
+    }
+}
+
+/// The shapes of far wood, broad crowns and then conifers: from -1 to 1 along the
 /// ground and one unit tall. They go on beneath the ground, which is not level
 /// under something so wide.
-pub fn clumps() -> [Shape; 2] {
-    [false, true].map(|spires| {
-        let mut dice = Dice(mix(0xfa50 ^ u64::from(spires)));
-        let mut shape = Shape::tinted([1.0; 3]);
-        // As many as the first step stands for.
-        for k in 0..4 {
-            let turn = std::f32::consts::FRAC_PI_2 * k as f32 + dice.between(-0.3, 0.3);
-            let (out, wide) = (dice.between(0.42, 0.58), dice.between(0.46, 0.58));
-            let middle = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
-            let top = if k == 0 {
-                1.0
+pub fn clumps() -> [Shape; CLUMPS] {
+    [crowns(), conifers(4), conifers(16), conifers(40)]
+}
+
+/// A stand of conifers: so many slim trees, unlike in height, and the dark of
+/// the wood between them. Each is a few skirts of boughs, one above the other and
+/// each turned against the last, so that its outline is ragged. (Bodies and not
+/// pictures, for they are flown over.)
+fn conifers(many: usize) -> Shape {
+    let mut dice = Dice(mix(0xfa51 ^ many as u64));
+    let mut shape = Shape::tinted([1.0; 3]);
+    let (skirts, sides) = match many {
+        0..=4 => (5, 5),
+        5..=16 => (3, 3),
+        _ => (2, 3),
+    };
+    let corner = |shape: &mut Shape, at: Vec3, part: f32| shape.corner(at, part);
+    // The wood between: a low roof over all, and its edge down to the ground.
+    let part = 1.05;
+    let top = corner(&mut shape, Vec3::Y * 0.40, part);
+    let rims: Vec<[u16; 2]> = (0..7)
+        .map(|k| {
+            let a = std::f32::consts::TAU * k as f32 / 7.0;
+            let out = Vec3::new(a.cos(), 0.0, a.sin()) * dice.between(0.84, 1.0);
+            let high = dice.between(0.16, 0.30);
+            [high, -0.6].map(|y| corner(&mut shape, out + Vec3::Y * y, part))
+        })
+        .collect();
+    for k in 0..7 {
+        let (a, b) = (rims[k], rims[(k + 1) % 7]);
+        shape.triangle(a[0], b[0], top, Vec3::Y * -0.6);
+        shape.triangle(a[1], b[1], b[0], Vec3::Y * -0.6);
+        shape.triangle(a[1], b[0], a[0], Vec3::Y * -0.6);
+    }
+    // As much ground lies under all as under four broad ones.
+    let wide = 0.86 / (many as f32).sqrt();
+    for k in 0..many {
+        // Spread evenly, each a little astray.
+        let turn = 2.399_963 * k as f32 + dice.between(-0.25, 0.25);
+        let out = ((k as f32 + 0.5) / many as f32).sqrt() * 0.92;
+        let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
+        // (The first is the tree that the clump stands on.)
+        let tall = if k == 0 { 1.0 } else { dice.between(0.60, 1.0) };
+        let wide = wide * dice.between(0.75, 1.2);
+        let lean = Vec3::new(dice.between(-1.0, 1.0), 0.0, dice.between(-1.0, 1.0)) * 0.05 * wide;
+        let part = 1.0 + dice.roll() * 0.99;
+        let first = dice.between(0.0, std::f32::consts::TAU);
+        let low = 0.14;
+        for n in 0..skirts {
+            // From below: each narrower, and its top well within the next.
+            let t = n as f32 / skirts as f32;
+            let hem = low + (tall - low) * t;
+            let peak = if n + 1 == skirts {
+                tall
             } else {
-                dice.between(0.74, 0.96)
+                low + (tall - low) * (t + 1.75 / skirts as f32).min(0.97)
             };
-            let part = 1.0 + dice.roll() * 0.99;
-            // Rings from below: how far out, how high.
-            let rings: &[(f32, f32)] = if spires {
-                &[(0.80, -0.6), (0.86, 0.14)]
-            } else {
-                &[(0.80, -0.6), (1.0, 0.45), (0.66, 0.84)]
-            };
-            const SIDES: usize = 5;
-            let first = shape.corners.len() as u16;
-            let mut corner = |at: Vec3| {
-                shape.corners.push(Corner {
-                    at: at.to_array(),
-                    part,
-                    on_card: [0.0; 2],
-                    tint: [1.0; 3],
-                });
-            };
-            let lean = dice.between(0.0, 1.2);
-            for (r, high) in rings {
-                for side in 0..SIDES {
-                    let a = std::f32::consts::TAU * side as f32 / SIDES as f32 + lean;
-                    let r = r * wide * dice.between(0.86, 1.12);
-                    let high = high * if *high > 0.0 { top } else { 1.0 };
-                    corner(middle + Vec3::new(a.cos() * r, high, a.sin() * r));
-                }
+            let reach = wide * (1.0 - t).powf(0.85) * dice.between(0.88, 1.1);
+            let tip = corner(&mut shape, foot + lean * n as f32 + Vec3::Y * peak, part);
+            let hems: Vec<u16> = (0..sides)
+                .map(|side| {
+                    let a = first
+                        + std::f32::consts::TAU * (side as f32 + 0.5 * n as f32) / sides as f32;
+                    let droop = (tall - low) / skirts as f32 * dice.between(0.0, 0.35);
+                    let out = Vec3::new(a.cos(), 0.0, a.sin()) * reach * dice.between(0.75, 1.15);
+                    corner(&mut shape, foot + out + Vec3::Y * (hem - droop), part)
+                })
+                .collect();
+            for side in 0..sides {
+                shape.triangle(
+                    hems[side],
+                    hems[(side + 1) % sides],
+                    tip,
+                    foot + Vec3::Y * (hem - 0.1),
+                );
             }
-            corner(middle + Vec3::Y * top);
-            let tip = first + (rings.len() * SIDES) as u16;
-            for ring in 0..rings.len() as u16 {
-                let low = first + ring * SIDES as u16;
-                for side in 0..SIDES as u16 {
-                    let next = (side + 1) % SIDES as u16;
-                    if usize::from(ring) + 1 == rings.len() {
-                        shape.triangles.extend([low + side, tip, low + next]);
-                    } else {
-                        let up = low + SIDES as u16;
-                        shape.triangles.extend([low + side, up + side, low + next]);
-                        shape.triangles.extend([low + next, up + side, up + next]);
-                    }
+        }
+    }
+    shape
+}
+
+/// Broad crowns, four of them.
+fn crowns() -> Shape {
+    let mut dice = Dice(mix(0xfa50));
+    let mut shape = Shape::tinted([1.0; 3]);
+    // As many as the first step stands for.
+    for k in 0..4 {
+        let turn = std::f32::consts::FRAC_PI_2 * k as f32 + dice.between(-0.3, 0.3);
+        let (out, wide) = (dice.between(0.42, 0.58), dice.between(0.46, 0.58));
+        let middle = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
+        let top = if k == 0 {
+            1.0
+        } else {
+            dice.between(0.74, 0.96)
+        };
+        let part = 1.0 + dice.roll() * 0.99;
+        // Rings from below: how far out, how high.
+        let rings: &[(f32, f32)] = &[(0.80, -0.6), (1.0, 0.45), (0.66, 0.84)];
+        const SIDES: usize = 5;
+        let first = shape.corners.len() as u16;
+        let mut corner = |at: Vec3| {
+            shape.corners.push(Corner {
+                at: at.to_array(),
+                part,
+                on_card: [0.0; 2],
+                tint: [1.0; 3],
+            });
+        };
+        let lean = dice.between(0.0, 1.2);
+        for (r, high) in rings {
+            for side in 0..SIDES {
+                let a = std::f32::consts::TAU * side as f32 / SIDES as f32 + lean;
+                let r = r * wide * dice.between(0.86, 1.12);
+                let high = high * if *high > 0.0 { top } else { 1.0 };
+                corner(middle + Vec3::new(a.cos() * r, high, a.sin() * r));
+            }
+        }
+        corner(middle + Vec3::Y * top);
+        let tip = first + (rings.len() * SIDES) as u16;
+        for ring in 0..rings.len() as u16 {
+            let low = first + ring * SIDES as u16;
+            for side in 0..SIDES as u16 {
+                let next = (side + 1) % SIDES as u16;
+                if usize::from(ring) + 1 == rings.len() {
+                    shape.triangles.extend([low + side, tip, low + next]);
+                } else {
+                    let up = low + SIDES as u16;
+                    shape.triangles.extend([low + side, up + side, low + next]);
+                    shape.triangles.extend([low + next, up + side, up + next]);
                 }
             }
         }
-        shape
-    })
+    }
+    shape
 }
 
 /// The plants that stand on a patch, given its ground. `points` are the
