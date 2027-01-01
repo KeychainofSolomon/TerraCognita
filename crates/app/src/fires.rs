@@ -411,7 +411,10 @@ fn sheets(
             continue;
         }
         let to = (burn.at + (before * u + across * v) / radius).normalize();
+        // (As strong as all that burns there, crowns and all; but it hangs
+        // where the flames on the ground are, not in the air over them.)
         let tall = flames(burn, turn, wood, false);
+        let low = flames(burn, turn, wood, true);
         // By night as the eye that is used to the dark sees it. By day
         // by measure: flames give off much heat and little light. Beside
         // a fire in the crowns one has measured 57 kW to the square metre
@@ -422,8 +425,8 @@ fn sheets(
         let night = (9.0 + 7.0 * tall) as f32;
         let day = 0.075 * tall.powf(1.5) as f32;
         let lamp = SmallLamp {
-            at: WorldPos(to * (radius + planet.height(to, 2.0).value.max(0.0) + 0.4 + 0.5 * tall)),
-            reach: (18.0 + 9.0 * tall) as f32,
+            at: WorldPos(to * (radius + planet.height(to, 2.0).value.max(0.0) + 0.4 + 0.5 * low)),
+            reach: (18.0 + 9.0 * tall).min(90.0) as f32,
             color: glam::Vec3::new(1.0, 0.46, 0.12) * night,
         };
         lamps.push((lamp, day / night));
