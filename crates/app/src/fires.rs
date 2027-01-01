@@ -204,7 +204,8 @@ impl Fires {
                 seconds: (burn.lasts * 31_557_600.0) as f32,
                 flame: on_the_ground(&burn, wood) as f32,
                 climbs: climbs(&burn, wood) as f32,
-                burns: (40.0 + 400.0 * wood) as f32,
+                // (Below nought: it is shown without smoke, and throws no shade.)
+                burns: (40.0 + 400.0 * wood) as f32 * if smokes() { 1.0 } else { -1.0 },
             });
             let name = burn.at.x.to_bits() ^ burn.at.z.to_bits().rotate_left(21);
             if self.heights.len() > 200_000 {
@@ -371,8 +372,8 @@ fn sheets(
                 // Its smoke: from a share of the places that burn, the more
                 // and the greater the farther off, where one stands for many.
                 let (share, least, most) =
-                    [(0.45, 1.2, 2.6), (0.8, 3.0, 6.0), (0.9, 8.0, 14.0)][usize::from(tier)];
-                if lot(40) < share {
+                    [(0.45, 1.2, 2.6), (0.9, 2.2, 4.2), (1.0, 4.0, 7.0)][usize::from(tier)];
+                if smokes() && lot(40) < share {
                     let size = least + (most - least) * lot(41);
                     smoke(
                         &mut sheet,
@@ -728,6 +729,14 @@ fn flame(
             sheet.extend([corner(b), corner(a), corner([0.0, -0.6, 0.0])]);
         }
     }
+}
+
+/// Whether fires are shown with their smoke. Not yet, unless asked for
+/// (`TC_FIRE_SMOKE`): the first kind of smoke is lumps that drift, and the
+/// owner has not seen it; it is theirs to say whether it may stay.
+fn smokes() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| std::env::var_os("TC_FIRE_SMOKE").is_some())
 }
 
 /// A billow of smoke: one body of flat faces that the card lets rise from

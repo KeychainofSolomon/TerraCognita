@@ -76,8 +76,8 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     if (smoke) {
         // It goes up many times its size, fast at first and ever slower,
         // widens all the while, and the wind has it.
-        rise = size * 10.0 * pow(life, 0.7);
-        grows = 0.8 + 3.6 * life;
+        rise = size * 14.0 * pow(life, 0.7);
+        grows = 0.8 + 2.4 * life;
         drawn = 1.0;
         leaning = 1.1;
         swings = 0.35;
