@@ -1016,28 +1016,20 @@ fn sheets(
     (flames, lamps)
 }
 
-/// One flame: a stream of burning gas, as a handful of small bodies of flat
-/// faces that the card lets rise out of its foot one after the other.
-///
-/// The owner, of flames that stood and were bent and stretched: "like a
-/// bouncing jello", and then a pattern to go by (a fire of the kind drawn
-/// for cartoons: many small shapes that are born at the foot, rise, grow
-/// with their speed, are eaten away as they rise and are gone, layer over
-/// layer): "emulate this style if you can, through an approach of our own,
-/// with our desired colour values". So nothing of a flame stays. Each body
-/// is born at the foot, small and white-hot; it rises ever faster, swells,
-/// is drawn out, cools from yellow through orange to red, is eaten into
-/// from its edges and is gone a little over the flame's height; and is
-/// born anew. Several of them, out of step, are one flame. All of that is
-/// the card's (`vs_flame`, `fs_flame`); here only where they are born, how
-/// big they are, and their shapes: no two alike, none round.
+/// A flame: its tongues, each as the hull that the card draws it in
+/// (`fires.wgsl`: one outline, a drop pushed aside by unevenness that
+/// travels upward, three colours nested; the make of the cave lab's torch).
+/// The taller it is, the more tongues it has: the tallest in the middle and
+/// lesser ones about its foot, which to the eye are one flame with several
+/// tips. `wide`: metres across that it is to fill; `own`: its own number;
+/// `hot`: how fierce the fire is; `lot`: its lot.
 #[allow(clippy::too_many_arguments)]
 fn flame(
     sheet: &mut Vec<FallCorner>,
     center: DVec3,
     foot: DVec3,
     up: DVec3,
-    along: DVec3,
+    _along: DVec3,
     before: DVec3,
     tall: f64,
     wide: f64,
@@ -1045,170 +1037,78 @@ fn flame(
     hot: f64,
     lot: f64,
 ) {
-    if std::env::var_os("TC_FIRE_SAY").is_some() && (tall > 6.0 || wide > 1.5) {
-        eprintln!(
-            "flame {tall:.1} tall, {wide:.1} wide, {:.0} m off",
-            foot.distance(center)
-        );
-    }
     // A lot for each thing asked of this flame.
-    let lots = |a: usize, b: usize| {
-        let x = (lot * 977.0 + a as f64 * 12.9898 + b as f64 * 78.233).sin() * 43_758.545_3;
+    let lots = |a: usize| {
+        let x = (lot * 977.0 + a as f64 * 12.9898).sin() * 43_758.545_3;
         x - x.floor()
     };
-    let aside = up.cross(along).normalize_or_zero();
     // The two ways across that the card knows too.
     let one = up.cross(DVec3::new(0.31, 0.74, 0.59)).normalize_or_zero();
     let two = up.cross(one);
-    // Which way the wind leans it, as a share of a whole turn by those two
-    // ways, in 64 steps; and the flame's own number, in 64 steps: each
-    // packed with another number, whole part and share.
-    let lean = before.reject_from(up);
-    let leans = (lean
-        .dot(two)
-        .atan2(lean.dot(one))
-        .rem_euclid(std::f64::consts::TAU)
-        / std::f64::consts::TAU
-        * 64.0)
-        .floor()
-        .min(63.0);
-    let number = (f64::from(own) * 64.0).floor().min(63.0);
-    // A body rises some 3.4 times its size before it is gone (`vs_flame`).
-    // (Far off fewer, and plainer: nobody counts them there.)
-    let near = foot.distance(center) < 45.0;
-    let bodies: usize = if near { 5 } else { 3 };
-    let size = (tall / 3.6).max(wide * 0.7);
-    for body in 0..bodies {
-        // The last is small and stands beside the foot: a lower tongue.
-        let small = false;
-        let size = if small {
-            size * (0.4 + 0.25 * lots(body, 40))
+    let away = foot.distance(center);
+    let most = if away < 45.0 {
+        5
+    } else if away < 160.0 {
+        2
+    } else {
+        0
+    };
+    let lesser = ((tall / 0.5).powf(0.8).round() as usize).min(most);
+    // Which way the wind leans it, of 64 to a turn.
+    let leans = (before.dot(two).atan2(before.dot(one)) / std::f64::consts::TAU).rem_euclid(1.0);
+    let leans = (leans * 64.0).floor().min(63.0);
+    // As broad as it is to be, beside what a tongue of its height is of
+    // itself (a fifth of its height).
+    let broad = (wide / (0.2 * tall)).clamp(0.8, 2.5);
+    let reach = (0.22 * tall).max(0.5 * wide);
+    for k in 0..=lesser {
+        let (off, tall, broad) = if k == 0 {
+            (DVec3::ZERO, tall, broad)
         } else {
-            size * (0.8 + 0.4 * lots(body, 40))
+            let round = lots(3 * k) * std::f64::consts::TAU;
+            let out = reach * (0.5 + 0.6 * lots(3 * k + 1));
+            (
+                (one * round.cos() + two * round.sin()) * out,
+                tall * (0.45 + 0.4 * lots(3 * k + 2)),
+                broad * (0.7 + 0.3 * lots(3 * k + 40)),
+            )
         };
-        let round = lots(body, 41) * std::f64::consts::TAU;
-        let off = if small {
-            wide * (0.7 + 0.6 * lots(body, 42))
-        } else {
-            wide * 0.35 * lots(body, 42)
-        };
-        let born = foot + (along * round.cos() + aside * round.sin()) * off;
-        // When in its life it is now: the bodies of one flame evenly out
-        // of step, each a little off that.
-        let when = ((body as f64 + 0.6 * lots(body, 43)) / bodies as f64).fract();
-        // (Within a few steps of the eye its faces are seen one by one:
-        // there it has more of them and is rounder, with a ring more.)
-        let close = foot.distance(center) < 14.0;
-        let sides = if close {
-            8
-        } else if near {
-            5 + (lots(body, 44) * 2.0) as usize
-        } else {
-            4
-        };
-        // Its shape, as wide as it is tall at 1: a point below, two rings,
-        // a point above; drawn out one way, every corner for itself.
-        let long = 1.0 + 0.35 * lots(body, 45);
-        let way = lots(body, 46) * std::f64::consts::TAU;
-        let ring = |high: f64, far: f64, n: usize, row: usize| {
-            let turn = (n % sides) as f64 / sides as f64 * std::f64::consts::TAU
-                + 0.6 * row as f64
-                + 0.5 * (lots(body, 50 + 10 * row + n % sides) - 0.5);
-            let far = far
-                * if close {
-                    0.9 + 0.2 * lots(body, 70 + 10 * row + n % sides)
-                } else {
-                    0.8 + 0.4 * lots(body, 70 + 10 * row + n % sides)
-                };
-            let (x, z) = (turn.cos() * far, turn.sin() * far);
-            let (x, z) = (x * way.cos() + z * way.sin(), z * way.cos() - x * way.sin());
-            let (x, z) = (x * long, z / long.sqrt());
-            [x, high + 0.12 * (lots(body, 90 + n % sides + row) - 0.5), z]
-        };
-        let (under, over) = (
-            [0.0, -0.35, 0.0],
-            [
-                0.25 * (lots(body, 47) - 0.5),
-                1.0,
-                0.25 * (lots(body, 48) - 0.5),
-            ],
-        );
-        let corner = |at: [f64; 3]| FallCorner {
-            at: (born - center).as_vec3().to_array(),
-            on: [
-                at[0] as f32,
-                at[1] as f32,
-                at[2] as f32,
-                (leans + 0.99 * when) as f32,
-            ],
-            much: [size as f32, (number + 0.99 * hot.clamp(0.0, 1.0)) as f32],
-        };
-        for n in 0..sides {
-            let (a, b) = (ring(0.0, 0.50, n, 0), ring(0.0, 0.50, n + 1, 0));
-            sheet.extend([corner(under), corner(b), corner(a)]);
-            if close {
-                let (c, d) = (ring(0.30, 0.47, n + 1, 1), ring(0.30, 0.47, n, 1));
-                let (e, f) = (ring(0.62, 0.28, n + 1, 2), ring(0.62, 0.28, n, 2));
-                sheet.extend([
-                    corner(a),
-                    corner(b),
-                    corner(c),
-                    corner(a),
-                    corner(c),
-                    corner(d),
-                ]);
-                sheet.extend([
-                    corner(d),
-                    corner(c),
-                    corner(e),
-                    corner(d),
-                    corner(e),
-                    corner(f),
-                ]);
-                sheet.extend([corner(f), corner(e), corner(over)]);
-            } else {
-                let (c, d) = (ring(0.45, 0.36, n + 1, 1), ring(0.45, 0.36, n, 1));
-                sheet.extend([
-                    corner(a),
-                    corner(b),
-                    corner(c),
-                    corner(a),
-                    corner(c),
-                    corner(d),
-                ]);
-                sheet.extend([corner(d), corner(c), corner(over)]);
-            }
-        }
-    }
-    // A spark, from most flames: a speck that goes up far over the flame
-    // and dies. (A size below nought tells the card that it is one.)
-    if near && lots(9, 0) < 0.7 {
-        let speck = 0.010 + 0.018 * lots(9, 1);
-        let when = lots(9, 2);
-        let born = foot + up * (0.3 * tall);
-        let corner = |at: [f64; 3]| FallCorner {
-            at: (born - center).as_vec3().to_array(),
-            on: [
-                at[0] as f32,
-                at[1] as f32,
-                at[2] as f32,
-                (leans + 0.99 * when) as f32,
-            ],
-            much: [
-                -(speck as f32) * (1.0 + (tall as f32).sqrt()),
-                (number + 0.99 * hot.clamp(0.0, 1.0)) as f32,
-            ],
-        };
-        let round = [
-            [0.5, 0.0, 0.0],
-            [0.0, 0.0, 0.5],
-            [-0.5, 0.0, 0.0],
-            [0.0, 0.0, -0.5],
+        let number = (f64::from(own) + 0.37 * k as f64 + lots(60 + k)).fract();
+        let at = (foot + off - center).as_vec3().to_array();
+        let much = [
+            tall as f32,
+            (broad * 16.0).round() as f32 + 0.99 * hot.clamp(0.0, 1.0) as f32,
         ];
-        for n in 0..4 {
-            let (a, b) = (round[n], round[(n + 1) % 4]);
-            sheet.extend([corner(a), corner(b), corner([0.0, 0.9, 0.0])]);
-            sheet.extend([corner(b), corner(a), corner([0.0, -0.6, 0.0])]);
+        let packed = leans as f32 + 0.99 * number as f32;
+        // Its hull, in heights of the tongue: six sides, narrow at the foot
+        // and wide at the top, where the tongue sways farthest and the wind
+        // has leant it; and a lid.
+        let lean = (leans / 64.0 * std::f64::consts::TAU).sin_cos();
+        let corner = |n: usize, top: bool| {
+            let turn = n as f64 / 6.0 * std::f64::consts::TAU;
+            let (y, r) = if top {
+                (1.02, 0.26 * broad + 0.40)
+            } else {
+                (-0.04, 0.26 * broad + 0.03)
+            };
+            FallCorner {
+                at,
+                on: [
+                    (r * turn.cos() + 0.3 * y * y * lean.1) as f32,
+                    y as f32,
+                    (r * turn.sin() + 0.3 * y * y * lean.0) as f32,
+                    packed,
+                ],
+                much,
+            }
+        };
+        for n in 0..6 {
+            let (a, b) = (n, (n + 1) % 6);
+            sheet.extend([corner(a, false), corner(b, false), corner(b, true)]);
+            sheet.extend([corner(a, false), corner(b, true), corner(a, true)]);
+        }
+        for n in 1..5 {
+            sheet.extend([corner(0, true), corner(n, true), corner(n + 1, true)]);
         }
     }
 }
