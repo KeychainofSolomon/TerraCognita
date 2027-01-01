@@ -219,3 +219,16 @@ Read for the owner's questions ("compare temperature vs volume of rain and look 
 - Water boiled off takes about 2.6 MJ a kilogram: 1 mm of rain an hour is 0.72 kW to the square metre. Reckoned here, not read.
 
 What is built from it is in `fires.rs` (`boils_off`, `rains_on`, `quenches`).
+
+## A free fire effect for games, taken apart (given by the owner, 1 January)
+
+"Stylized Flame FX" (free, CC0, for the Godot engine), read whole: three shaders, one scene, three scripts. How it is made:
+
+- The flame's shape is one pattern of unevenness that lies in the world and streams upward at 1 m/s: cells, dark in their middles and bright on the ridges between, bent out of shape. It is not in the pieces.
+- The pieces are 32 flat round patches that face the eye, rise ever faster (4 m/s²) and live 1 second. Each is only a soft round window: what is seen is the world's pattern times the window. All windows show the same pattern, so neighbours fit and are one fire. The author's note: the number of pieces hardly changes the look.
+- The product is cut at a threshold with a narrow soft band (edge at 0.2, nine tenths hard): ragged, crisp edges that crawl upward; neither squares nor blur.
+- Age gives colour and thinning: young, warm yellow (1, 0.72, 0.29) and solid in its middle (the window to the 4th power, times its fullness to the 8th); old, dark crimson (0.69, 0, 0.18), dimmed to black, its window shrunk so that the pattern eats it to wisps. Full within a twentieth of its life, full until 0.43, gone at 1.
+- One more patch at the foot with a stronger window: a steady core. A warm lamp. A third shader lays the same streaming pattern round any object, most on faces that look down: a thing alight. One number shrinks all windows at once: the fire dies down or flares.
+- Modular: torch, campfire, wall, burning thing are the same with other windows. Size, height, speed, density, colours, hardness of edge, wobble: one number each.
+
+What it teaches against all that was built here before: no flame has a shape or a motion of its own. Mock-up of the make, done over: `tools/flame-bench/puffs.py`.

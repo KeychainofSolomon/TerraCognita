@@ -26,31 +26,40 @@ def ramp(v):
 
 def fire(W, H, t, tongues, wind=0.0):
     u = (np.arange(W) + 0.5) / W * 2 - 1; y = 1 - (np.arange(H) + 0.5) / H
-    U, Y = np.meshgrid(u * W / H, y)
+    U0, Y0 = np.meshgrid(u * W / H, y)
+    # the air is torn about: everything is carried aside and up unevenly,
+    # coarse and fine, so no edge is a clean curve
+    wx = (fbm(U0 * 3.0 + 11, Y0 * 3.0 - t * 2.0) - 0.5) * 0.16 + (fbm(U0 * 8 + 3, Y0 * 8 - t * 4.0) - 0.5) * 0.06
+    wy = (fbm(U0 * 3.5 + 40, Y0 * 3.0 - t * 2.4) - 0.5) * 0.12
+    U = U0 + wx * (0.25 + Y0 * 1.6); Y = Y0 + wy * (0.2 + Y0)
     heat = np.zeros(U.shape)
     for (x0, h, w, ph) in tongues:
-        yy = Y / h; tt = t * 1.6 + ph
-        # the whole body sways and ripples upward: smooth, flowing
-        sway = (fbm(ph, yy * 1.6 - tt) - 0.5) * 0.55 * yy * h + wind * yy * yy * h
-        rip = (fbm(U * 5 + ph, yy * 5 - tt * 2.2) - 0.5) * 0.22 * (0.2 + yy) * w
-        wide = w * np.maximum(1 - yy, 0) ** 0.8 * sstep(-0.25, 0.15, yy) * (1 + 0.25 * np.sin(yy * 9 - tt * 5 + ph))
-        d = np.abs(U - x0 - sway + rip) / np.maximum(wide, 1e-3)
-        body = np.clip(1 - d, 0, 1) ** 0.8
-        # licks break off near the top
-        lick = fbm(U * 6 + ph * 3, yy * 4 - tt * 2.6)
-        body *= 1 - sstep(0.55, 1.0, yy) * sstep(0.35, 0.65, lick)
-        body *= sstep(1.02, 0.85, yy)
-        heat = np.maximum(heat, body * (1.05 - 0.45 * np.clip(yy, 0, 1)))
+        # it flickers: now tall, now ducked, each tongue for itself
+        h = h * (0.72 + 0.5 * noise(np.float64(t * 2.7 + ph), np.float64(ph)))
+        w = w * (0.85 + 0.35 * noise(np.float64(t * 1.9 + ph * 2), np.float64(ph + 5)))
+        yy = Y / h; tt = t * 1.9 + ph
+        sway = (fbm(ph, yy * 1.6 - tt) - 0.5) * 0.75 * yy * h + wind * yy * yy * h
+        wide = w * np.maximum(1 - yy, 0) ** 0.7 * sstep(-0.25, 0.15, yy)
+        d = np.abs(U - x0 - sway) / np.maximum(wide, 1e-3)
+        body = np.clip(1 - d, 0, 1) ** 0.7
+        # eaten at its edges, and torn through higher up
+        ragged = fbm(U0 * 10 + ph * 3, Y0 * 7 - tt * 3.2)
+        body -= (0.18 + 0.75 * np.clip(yy, 0, 1)) * sstep(0.38, 0.8, ragged)
+        body *= sstep(1.05, 0.8, yy)
+        heat = np.maximum(heat, np.clip(body, 0, 1) * (1.0 - 0.5 * np.clip(yy, 0, 1)))
+    # hot and cooler pockets inside it
+    heat *= 0.62 + 0.6 * fbm(U0 * 6 + 70, Y0 * 5 - t * 3.0)
     return heat
 
 def picture(W, H, t, tongues, wind=0.0, sparks=14, seed=3):
     heat = fire(W, H, t, tongues, wind)
-    col = ramp(np.clip(heat * 1.25, 0, 1)) * sstep(0.02, 0.22, heat)[..., None]
+    col = ramp(np.clip(heat * 1.12, 0, 1)) * sstep(0.03, 0.16, heat)[..., None]
     img = Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8))
     # glow: the fire lights the air about it
     glow = np.asarray(img.filter(ImageFilter.GaussianBlur(W / 14)), float) / 255
     halo = np.asarray(img.filter(ImageFilter.GaussianBlur(W / 5)), float) / 255
-    out = np.asarray(img, float) / 255 + 0.55 * glow + 0.5 * halo
+    flick = 0.75 + 0.5 * float(noise(np.float64(t * 6.0), np.float64(2.0)))
+    out = np.asarray(img, float) / 255 + 0.4 * glow * flick + 0.4 * halo * flick
     # sparks: small soft points that rise, drift and go out
     rng = np.random.RandomState(seed); d = np.zeros((H, W, 3))
     for k in range(sparks):
@@ -71,7 +80,7 @@ if __name__ == "__main__":
     torch = [(0.0, 0.40, 0.085, 2.0), (0.02, 0.30, 0.06, 9.0)]
     big = [(x, 0.45 + 0.35 * ((k * 37) % 10) / 10, 0.16 + 0.05 * ((k * 13) % 5) / 5, k * 6.1) for k, x in enumerate(np.linspace(-0.55, 0.55, 9))]
     frames = []
-    for k in range(40):
+    for k in range(30):
         t = k / 12
         a = picture(W, H, t, torch, sparks=6); b = picture(W, H, t, camp); c = picture(W, H, t, big, wind=0.12, sparks=22)
         strip = Image.new("RGB", (W * 3 + 8, H)); strip.paste(a, (0, 0)); strip.paste(b, (W + 4, 0)); strip.paste(c, (2 * W + 8, 0))
