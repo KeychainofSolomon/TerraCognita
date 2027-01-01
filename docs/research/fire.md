@@ -79,34 +79,67 @@ that; trees killed where it was hot, back and young after; dead wood charred
 `crates/render/src/fires.wgsl` for what is seen). A fire begins in its year and runs for
 its hours; the share of its reach it has run is asked by the clock.
 
-- *Flames are bodies.* The owner refused flames painted on sheets twice ("extremely cheap
-  and 2d", "literally 2d", "use 3d topology"). What tells a body from a picture of one:
-  faces that differ by where they look, one thing standing before another, things going by
-  each other as one walks. Each tongue is a solid of flat faces at a place of its own. No
-  two are alike: four to six sides, drawn out one way, a tip off to a side, a second tongue
-  out of the flank; every corner moves apart from the rest, so the shape boils.
+- *Flames are streams of bodies.* The owner refused, in turn: flames painted on sheets
+  ("extremely cheap and 2d"), sheets one behind the other ("literally 2d", "use 3d
+  topology"), and bodies that stood and were bent and stretched ("like a bouncing jello").
+  What tells a body from a picture of one: faces that differ by where they look, one thing
+  before another, things going by each other as one walks. What tells fire from jelly:
+  nothing in it stays; all of it is carried up. So a flame is a handful of small bodies of
+  flat faces, each with a life: born at the foot small and white-hot, it rises ever
+  faster, swells, is drawn out, leant by the wind, carried from side to side by arcs that
+  climb the flame, cools to red, is eaten into at the end and is gone; then it is born
+  anew. The bodies of one flame are out of step. Sparks are specks with a long life.
+  (After patterns the owner gave: a flame that snakes in arcs of a circle, and fire as it
+  is made for cartoons, of many small shapes that rise and are eaten away.)
 - *A field, not a line.* Each place behind the front burns from when the front came by
   for as long as what stands there lasts (40 s open ground to 440 s closed wood, a few up
   to three times as long), and its flame sinks as it burns down. Sparks light spots up to
   25 m ahead. Gusts go through the field.
-- *As tall as what burns gives.* Open ground 0.8 to 3.2 m; where trees stand close a fire
-  as hot as kills them climbs into the crowns, up to 15 m more.
-- *Behind the front* the ground is char and ash at once, with embers close behind the
-  flames; low plants are gone, tall ones charred.
-- *Light.* Lamps along the front, trembling as the torch does. By night as an eye used to
-  the dark sees it; by day by measure, about a ninth of the sun's beside a crown fire and a
-  hundredth beside a grass fire.
+- *As tall as what burns gives.* Open ground 0.8 to 3.2 m. Trees carry the rest.
+- *Fire climbs a tree, each for itself.* Where a kind's branches begin against how high the
+  flames on the ground reach; needle trees crown readily, others seldom. Up the trunk at
+  2.5 m a second, the crown in flames for 25 to 75 s, black and bare after; or only
+  scorched at the foot, green above.
+- *Behind the front* the ground is char and ash at once, with embers as deep as the field
+  of flames; low plants burn away in seconds.
+- *Light.* Each knot of flames close by is a lamp where it stands, trembling as the torch
+  does; the front keeps lamps farther off. By night as an eye used to the dark sees it; by
+  day two fifths of that, by eye (by measure it would be a ninth of the sun's beside a
+  crown fire and a hundredth beside a grass fire).
+- *Smoke, a first kind.* Billows of the same making as the flames' bodies, grey, slow, far;
+  and the sun's light dimmed under them and before the wind.
 
 Weak points, and what is not measured or checked, are in the CHANGELOG under the same day.
 
 ## Not built
 
-Of fire that burns now: smoke, and the sun and moon red under it; ash on the wind; plants
-that burn down (they are gone at once); embers as deep as the field of flames; far woods
-charred while it burns; what starts a fire (lightning, dry spells, lava); rain that puts it
-out; beasts that flee. Besides: trunks scorched at the foot only; burnt slopes told to
-erosion; burns on ground seen from farther than some kilometres.
+Of fire that burns now: the sun and moon red under smoke (they are dimmed only); a smoke
+column taller than some 100 m; ash on the wind; trees beyond some 40 m with flames of
+their own; what starts a fire (lightning, dry spells, lava); rain that puts it out; beasts
+that flee; its sound. Besides: burnt slopes told to erosion; burns on ground seen from
+farther than some kilometres.
 
+## How often it burns: for the owner to say
+
+As it stands a square of 1.2 km in country that burns has a fire about once in the life of
+its trees (`LIFETIME`, 80 years, times how readily its climate burns), and a fire lasts an
+hour or so. Within ten kilometres of where one stands that is about three fires in four
+years: one will walk for a very long time and not see one. Ways to mend that, which can be
+had together:
+
+1. *Seasons.* Keep the count, but let fires fall in the dry weeks of the warm half of the
+   year, so that in those weeks the chance is several times as great and in the wet months
+   nought. Nearest to what is.
+2. *Starters one can see.* Lightning from a dry storm over dry country, lava and hot ash
+   from a volcano, a long dry spell: when one of these is there, a fire begins there then.
+   Fires are then told by the weather and the volcanoes, and one can go and look.
+3. *Longer fires.* A great fire burns for days, not an hour: slower fronts at night and in
+   damp air, flaring by day. More of the year has a fire somewhere.
+4. *More of them.* Shorten `LIFETIME` for grassland (real grass burns every few years,
+   woods every few decades to centuries): open country would burn ten times as often.
+
+The fourth is also the truest to the world; the second makes fire a thing that happens for
+a reason. Not built: any of them.
 
 ## Fire that burns now: the plan as it was (see Built for what came of it)
 
