@@ -1972,10 +1972,27 @@ impl PlanetWorld {
             // And over ground that the sun has made much hotter than the
             // air: from 8 degrees more, fully at 25, and only where the
             // ground is hot to the touch.
-            mirage: self.warmth(camera).map_or(0.0, |w| {
-                (((w.ground - w.air - 8.0) / 17.0).clamp(0.0, 1.0)
-                    * ((w.ground - 30.0) / 10.0).clamp(0.0, 1.0)) as f32
-            }),
+            // (Not beside a fire: that is the fire's own air, told above.)
+            mirage: if self
+                .fires
+                .nearest_flames(camera.0)
+                .is_some_and(|f| f.1 < 300.0)
+            {
+                0.0
+            } else {
+                self.warmth(camera).map_or(0.0, |w| {
+                    let much = (((w.ground - w.air - 8.0) / 17.0).clamp(0.0, 1.0)
+                        * ((w.ground - 30.0) / 10.0).clamp(0.0, 1.0))
+                        as f32;
+                    if std::env::var_os("TC_FIRE_SAY").is_some() {
+                        eprintln!(
+                            "ground {:.0}, air {:.0}: trembles {much:.2}",
+                            w.ground, w.air
+                        );
+                    }
+                    much
+                })
+            },
             torch,
             dark: self.darkness(camera) as f32,
             deep: self.wonder(camera) as f32,
@@ -2475,6 +2492,12 @@ impl PlanetWorld {
         let lava = f64::from(self.planet.heat(up));
         if lava > 0.0 && under.is_none() {
             own.ground = tc_worldgen::warmth::of_lava(lava, own.ground);
+        }
+        // And a fire that burns near: the nearest of its flames.
+        if under.is_none()
+            && let Some((flames, away, fierce)) = self.fires.nearest_flames(pos.0)
+        {
+            own = tc_worldgen::warmth::of_fire(own, flames, away, fierce);
         }
         Some(own)
     }

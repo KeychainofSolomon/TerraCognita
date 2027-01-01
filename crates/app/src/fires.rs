@@ -154,6 +154,45 @@ impl Fires {
         &self.lamps
     }
 
+    /// The flames nearest to a place, of the fires that burn near the eye:
+    /// metres that they stand tall there, metres to them (0 among them),
+    /// and how fierce the fire is, from 0 to 1. For the warmth of the place
+    /// (`warmth::of_fire`). By the fire's own shape, as the ground under it
+    /// is told: its front along 32 ways, and behind it the field of flames,
+    /// as deep as its front goes in the time that what stands there burns.
+    pub fn nearest_flames(&self, to: DVec3) -> Option<(f64, f64, f64)> {
+        let mut nearest: Option<(f64, f64, f64)> = None;
+        for fire in &self.burning {
+            let at = fire.at.0;
+            let up = at.normalize();
+            let before = fire.before.as_dvec3();
+            let across = up.cross(before);
+            let flat = (to - at).reject_from(up);
+            let turn = flat
+                .dot(across)
+                .atan2(flat.dot(before))
+                .rem_euclid(std::f64::consts::TAU)
+                / std::f64::consts::TAU
+                * RAYS as f64;
+            let (ray, part) = (turn as usize % RAYS, turn.fract());
+            let whole = f64::from(fire.reach[ray]) * (1.0 - part)
+                + f64::from(fire.reach[(ray + 1) % RAYS]) * part;
+            let behind = whole * f64::from(fire.share) - flat.length();
+            let deep = whole / f64::from(fire.seconds.max(1.0)) * f64::from(fire.burns);
+            let away = if behind < 0.0 {
+                -behind
+            } else {
+                (behind - deep).max(0.0)
+            };
+            // (Where trees burn the flames are as tall as they light them.)
+            let flames = f64::from(fire.flame.max(fire.climbs / 1.6 - fire.flame));
+            if nearest.is_none_or(|n| away / flames < n.1 / n.0) {
+                nearest = Some((flames, away, f64::from(fire.hot)));
+            }
+        }
+        nearest
+    }
+
     /// Whether it is time to set the flames out anew. `now`: seconds.
     pub fn due(&self, now: f64) -> bool {
         !self.last.is_some_and(|at| (now - at).abs() < AGAIN)

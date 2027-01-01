@@ -619,9 +619,74 @@ pub fn of_lava(heat: f64, ground: f64) -> f64 {
     ground + (1150.0 - ground) * heat.clamp(0.0, 1.0)
 }
 
+/// What a fire that burns near makes of the warmth of a place.
+///
+/// `flames`: metres that its flames stand tall where they are nearest;
+/// `away`: metres to them, 0 among them; `fierce`: from 0 to 1, how hot the
+/// fire is.
+///
+/// By measure. A wall of flame gives off 30 kW to the square metre (grass)
+/// to 100 (the crowns of a wood), and a place before it gets of that what
+/// of its sky the flames take up: about `flames / (flames + 2 away)`. So
+/// beside a fire in the crowns one has measured 57 kW/m² at 7.6 m. The sun
+/// at noon gives 1; bare skin bears 2 for a minute; wood takes fire at 12
+/// or so. The air itself is hot only where the fire's own gases go: some
+/// 700 degrees among the flames, under 100 a flame's height off.
+pub fn of_fire(own: Warmth, flames: f64, away: f64, fierce: f64) -> Warmth {
+    if flames <= 0.0 {
+        return own;
+    }
+    // (And the air between takes its share: a front is not endless, and
+    // smoke and damp stand before it.)
+    let sees = flames / (flames + 2.0 * away.max(0.0)) * (-away.max(0.0) / 400.0).exp();
+    let shines = (30.0 + 70.0 * fierce.clamp(0.0, 1.0)) * sees;
+    Warmth {
+        air: own.air + (700.0 - own.air).max(0.0) * sees * sees,
+        // (What the sun's one kilowatt does to bare ground, many times over;
+        // and no hotter than what glows.)
+        ground: (own.ground + 25.0 * shines).min(own.ground.max(650.0)),
+        feels: own.feels + 15.0 * shines + (700.0 - own.air).max(0.0) * sees * sees,
+        sun: own.sun + 1000.0 * shines,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Beside a fire it is as hot as has been measured, and far from it the
+    /// fire is not felt.
+    #[test]
+    fn a_fire_warms_what_is_near_it() {
+        let cool = Warmth {
+            air: 20.0,
+            ground: 25.0,
+            feels: 20.0,
+            sun: 600.0,
+        };
+        // A fire in the crowns, 20 m of flame, 7.6 m off: 57 kW/m².
+        let crown = of_fire(cool, 20.0, 7.6, 1.0);
+        let kilowatts = (crown.sun - cool.sun) / 1000.0;
+        println!(
+            "7.6 m before a crown fire: {kilowatts:.0} kW/m², air {:.0}, ground {:.0}, feels {:.0}",
+            crown.air, crown.ground, crown.feels
+        );
+        assert!((50.0..64.0).contains(&kilowatts));
+        // Among the flames: the fire's own heat.
+        assert!(of_fire(cool, 2.0, 0.0, 0.5).air > 600.0);
+        // A grass fire at thirty steps: warm on the face, no more.
+        let grass = of_fire(cool, 2.0, 25.0, 0.3);
+        assert!(
+            grass.air < 25.0
+                && (grass.feels - cool.feels) > 10.0
+                && (grass.feels - cool.feels) < 60.0
+        );
+        // A kilometre off: nothing.
+        let far = of_fire(cool, 20.0, 1000.0, 1.0);
+        assert!((far.air - cool.air) < 0.1 && (far.feels - cool.feels) < 10.0);
+        // And no fire, no change.
+        assert!(of_fire(cool, 0.0, 0.0, 1.0).air == cool.air);
+    }
 
     /// Old country is cool to great depth, and over a volcano's chamber it is
     /// hot at once.
