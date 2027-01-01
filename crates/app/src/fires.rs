@@ -669,6 +669,9 @@ fn sheets(
     let off = camera.normalize() - burn.at;
     let (eye_u, eye_v) = (off.dot(before) * radius, off.dot(across) * radius);
     let farthest = burn.reach.iter().copied().fold(0.0f32, f32::max);
+    // Metres to a cell of this fire's pattern: a ninth of its flames on
+    // the ground, so that a flame shows some four cells across.
+    let grain = (on_the_ground(burn, wood) / 9.0).clamp(0.1, 1.0);
     if eye_u.hypot(eye_v) > f64::from(farthest) * burn.share + SEEN + 30.0 {
         return (Fall::default(), Vec::new());
     }
@@ -768,7 +771,7 @@ fn sheets(
                     center,
                     foot,
                     to,
-                    along,
+                    grain,
                     before,
                     tall,
                     wide,
@@ -790,7 +793,7 @@ fn sheets(
                             center,
                             beside,
                             to,
-                            along,
+                            grain,
                             before,
                             tall,
                             wide,
@@ -810,7 +813,7 @@ fn sheets(
                         center,
                         between,
                         to,
-                        along,
+                        grain,
                         before,
                         tall * (0.75 + 0.35 * lot(32)),
                         wide,
@@ -834,7 +837,7 @@ fn sheets(
                             center,
                             beside,
                             to,
-                            along,
+                            grain,
                             before,
                             tall,
                             wide,
@@ -860,7 +863,6 @@ fn sheets(
             continue;
         }
         let since = behind / (whole / seconds).max(0.005);
-        let along = before.reject_from(to).normalize_or_zero();
         let lot = |n: usize| {
             let x =
                 ((k * 31 + n) as f64 * 12.9898 + f64::from(*tall) * 78.233).sin() * 43_758.545_3;
@@ -882,79 +884,45 @@ fn sheets(
         // trunk, with air between them, inside the boughs that hid them.
         // Now they stand out on the boughs, all round, each half as wide
         // as the crown is there, so that they close into one.
-        let aside = to.cross(along);
         let crown_at = |high: f64| crown_wide(*shape, f64::from(*tall), high);
-        // Tongues all round the crown at a height: where, how tall, how wide.
-        let ring = |sheet: &mut Vec<FallCorner>, high: f64, tall: f64, turn: f64, n: usize| {
-            let half = crown_at(high);
-            for k in 0..3usize {
-                let round =
-                    turn + (k as f64 + 0.3 * lot(40 + 3 * n + k)) * std::f64::consts::TAU / 3.0;
-                let out = (along * round.cos() + aside * round.sin()) * (0.55 * half);
-                flame(
-                    sheet,
-                    center,
-                    *foot + to * high + out,
-                    to,
-                    along,
-                    before,
-                    tall * (0.8 + 0.4 * lot(50 + 3 * n + k)),
-                    (0.55 * half).max(0.35),
-                    lot(60 + 3 * n + k) as f32,
-                    burn.hot,
-                    lot(70 + 3 * n + k),
-                );
-            }
-        };
         match torch(*tall, since, reaches, *shape) {
             Torch::No => {}
             Torch::Climbs(high) => {
-                // From bough to bough: rings of flame from its lowest
-                // boughs up to where the fire has got, the topmost the
-                // tallest, for that is where it is fresh.
+                // It climbs: a tower from its lowest boughs (or from the
+                // flames below, if they reach them) up to where the fire
+                // has got, and a little over.
                 let branches = f64::from(*tall) * f64::from(ladder(*shape)[0]) / 255.0;
-                let from = branches.min(high);
-                let rings = (((high - from) / 2.2).ceil() as usize).clamp(1, 4);
-                for n in 0..rings {
-                    let share = (n as f64 + 1.0) / rings as f64;
-                    let at = from + (high - from) * share - 1.0;
-                    ring(
-                        &mut sheet,
-                        at.max(0.3),
-                        1.6 + 1.6 * share,
-                        lot(3) * 6.0 + n as f64 * 1.1,
-                        n,
-                    );
-                }
-            }
-            Torch::Burns(branches, left) => {
-                // Its crown in flames: rings of tongues on its boughs from
-                // the lowest to near its top, and over its top the tallest,
-                // as tall again as the crown while it is at its height.
-                let crown = f64::from(*tall) - branches;
-                let burns = left.sqrt();
-                for n in 0..3usize {
-                    let share = n as f64 / 3.0;
-                    ring(
-                        &mut sheet,
-                        branches + 0.8 * crown * share,
-                        (0.30 + 0.15 * share) * crown * burns + 1.0,
-                        lot(3) * 6.0 + n as f64 * 1.1,
-                        n,
-                    );
-                }
-                flame(
+                let from = branches.min(high).min(2.0);
+                tower(
                     &mut sheet,
                     center,
-                    *foot + to * (branches + 0.75 * crown),
+                    *foot,
                     to,
-                    along,
+                    grain,
                     before,
-                    0.9 * crown * burns + 1.5,
-                    (0.6 * crown_at(branches + 0.6 * crown)).max(0.5),
-                    lot(8) as f32,
+                    (from, high + 1.5),
+                    &|at| 0.8 * crown_at(at),
                     burn.hot,
-                    lot(14),
+                    lot(8),
+                );
+            }
+            Torch::Burns(branches, left) => {
+                // Its crown in flames: a tower from its lowest boughs to
+                // over its top by as much as half its crown again, while
+                // it is at its height; lower as it burns out.
+                let crown = f64::from(*tall) - branches;
+                let burns = left.sqrt();
+                tower(
+                    &mut sheet,
+                    center,
+                    *foot,
+                    to,
+                    grain,
+                    before,
+                    (branches.min(2.0), branches + crown * (0.4 + 1.1 * burns)),
+                    &|at| (0.5 + 0.5 * burns) * crown_at(at.min(f64::from(*tall))),
+                    burn.hot,
+                    lot(8),
                 );
             }
         }
@@ -1016,20 +984,105 @@ fn sheets(
     (flames, lamps)
 }
 
-/// A flame: its tongues, each as the hull that the card draws it in
-/// (`fires.wgsl`: one outline, a drop pushed aside by unevenness that
-/// travels upward, three colours nested; the make of the cave lab's torch).
-/// The taller it is, the more tongues it has: the tallest in the middle and
-/// lesser ones about its foot, which to the eye are one flame with several
-/// tips. `wide`: metres across that it is to fill; `own`: its own number;
-/// `hot`: how fierce the fire is; `lot`: its lot.
+/// One patch, as the card takes it: a window onto the fire's pattern, born
+/// at `at`, `size` metres across (below nought: one that stays where it
+/// is), born `when` in its turn; `packed`: the wind's lean and its own lot;
+/// `fierce`: the pattern's cell and how fierce the fire is.
+fn window(
+    sheet: &mut Vec<FallCorner>,
+    center: DVec3,
+    at: DVec3,
+    size: f64,
+    when: f64,
+    packed: f32,
+    fierce: f32,
+) {
+    let at = (at - center).as_vec3().to_array();
+    let corner = |x: f32, y: f32| FallCorner {
+        at,
+        on: [x, y, when as f32, packed],
+        much: [size as f32, fierce],
+    };
+    sheet.extend([corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0)]);
+    sheet.extend([corner(-1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)]);
+}
+
+/// A tower of fire: one flame from `low` to `high` metres over a foot, as
+/// broad as `wide` tells at each height. Patches are born all the way up
+/// it, not in storeys, each as broad as the tower is there, and rise from
+/// where they are born; since they all show the fire's one pattern, which
+/// streams upward through them, it is one column (the owner: "instead of
+/// stacking fire when it's climbing, make it tower").
+#[allow(clippy::too_many_arguments)]
+fn tower(
+    sheet: &mut Vec<FallCorner>,
+    center: DVec3,
+    foot: DVec3,
+    up: DVec3,
+    grain: f64,
+    before: DVec3,
+    (low, high): (f64, f64),
+    wide: &dyn Fn(f64) -> f64,
+    hot: f64,
+    lot: f64,
+) {
+    let lots = |a: usize| {
+        let x = (lot * 977.0 + a as f64 * 12.9898).sin() * 43_758.545_3;
+        x - x.floor()
+    };
+    let one = up.cross(DVec3::new(0.31, 0.74, 0.59)).normalize_or_zero();
+    let two = up.cross(one);
+    let leans = (before.dot(two).atan2(before.dot(one)) / std::f64::consts::TAU).rem_euclid(1.0);
+    let leans = (leans * 64.0).floor().min(63.0);
+    let fierce =
+        (grain * 64.0).round().clamp(1.0, 4000.0) as f32 + 0.99 * hot.clamp(0.0, 1.0) as f32;
+    let near = foot.distance(center) < 45.0;
+    // (A patch rises some two of its own widths: so one to each width of
+    // height, and as many again, keeps it closed.)
+    let mean = wide(0.5 * (low + high)).max(0.5);
+    let many =
+        ((((high - low) / mean).ceil() as usize + 2) * if near { 2 } else { 1 }).clamp(3, 24);
+    for k in 0..many {
+        let share = (k as f64 + lots(3 * k)) / many as f64;
+        let at = low + (high - low) * 0.8 * share;
+        let broad = wide(at).max(0.4);
+        let round = lots(3 * k + 1) * std::f64::consts::TAU;
+        let out = 0.35 * broad * lots(3 * k + 2);
+        window(
+            sheet,
+            center,
+            foot + up * at + (one * round.cos() + two * round.sin()) * out,
+            1.5 * broad * (0.8 + 0.4 * lots(40 + k)),
+            (share * 3.0 + lots(50 + k) * 0.3).fract(),
+            leans as f32 + 0.99 * lots(60 + k) as f32,
+            fierce,
+        );
+    }
+    // Its heart, where it begins.
+    window(
+        sheet,
+        center,
+        foot + up * low,
+        -(1.2 * wide(low).max(0.4)),
+        0.0,
+        leans as f32,
+        fierce,
+    );
+}
+
+/// A flame: the patches that the card lets rise from its foot, and the one
+/// that stays there (`fires.wgsl`: they are windows onto the fire's one
+/// pattern, which streams upward through them all). `tall`: metres that it
+/// is to stand; `wide`: metres across that it is to fill; `grain`: metres
+/// to a cell of the fire's pattern, the same for all flames of one fire;
+/// `own`: its own number; `hot`: how fierce the fire is; `lot`: its lot.
 #[allow(clippy::too_many_arguments)]
 fn flame(
     sheet: &mut Vec<FallCorner>,
     center: DVec3,
     foot: DVec3,
     up: DVec3,
-    _along: DVec3,
+    grain: f64,
     before: DVec3,
     tall: f64,
     wide: f64,
@@ -1046,71 +1099,48 @@ fn flame(
     let one = up.cross(DVec3::new(0.31, 0.74, 0.59)).normalize_or_zero();
     let two = up.cross(one);
     let away = foot.distance(center);
-    let most = if away < 45.0 {
-        5
+    // The fewer the farther off: they are windows onto one pattern, so
+    // fewer of them show less of it and not another fire.
+    let many = if away < 45.0 {
+        7
     } else if away < 160.0 {
-        2
+        4
     } else {
-        0
+        2
     };
-    let lesser = ((tall / 0.5).powf(0.8).round() as usize).min(most);
+    // A patch is half as much across as the flame is tall: it rises its
+    // own width and a half in its life.
+    let size = (0.5 * tall).max(0.25);
+    let reach = (0.3 * size).max(0.5 * wide - 0.35 * size).max(0.0);
     // Which way the wind leans it, of 64 to a turn.
     let leans = (before.dot(two).atan2(before.dot(one)) / std::f64::consts::TAU).rem_euclid(1.0);
     let leans = (leans * 64.0).floor().min(63.0);
-    // As broad as it is to be, beside what a tongue of its height is of
-    // itself (a fifth of its height).
-    let broad = (wide / (0.2 * tall)).clamp(0.8, 2.5);
-    let reach = (0.22 * tall).max(0.5 * wide);
-    for k in 0..=lesser {
-        let (off, tall, broad) = if k == 0 {
-            (DVec3::ZERO, tall, broad)
-        } else {
-            let round = lots(3 * k) * std::f64::consts::TAU;
-            let out = reach * (0.5 + 0.6 * lots(3 * k + 1));
-            (
-                (one * round.cos() + two * round.sin()) * out,
-                tall * (0.45 + 0.4 * lots(3 * k + 2)),
-                broad * (0.7 + 0.3 * lots(3 * k + 40)),
-            )
-        };
-        let number = (f64::from(own) + 0.37 * k as f64 + lots(60 + k)).fract();
-        let at = (foot + off - center).as_vec3().to_array();
-        let much = [
-            tall as f32,
-            (broad * 16.0).round() as f32 + 0.99 * hot.clamp(0.0, 1.0) as f32,
-        ];
-        let packed = leans as f32 + 0.99 * number as f32;
-        // Its hull, in heights of the tongue: six sides, narrow at the foot
-        // and wide at the top, where the tongue sways farthest and the wind
-        // has leant it; and a lid.
-        let lean = (leans / 64.0 * std::f64::consts::TAU).sin_cos();
-        let corner = |n: usize, top: bool| {
-            let turn = n as f64 / 6.0 * std::f64::consts::TAU;
-            let (y, r) = if top {
-                (1.02, 0.26 * broad + 0.40)
-            } else {
-                (-0.04, 0.26 * broad + 0.03)
-            };
-            FallCorner {
-                at,
-                on: [
-                    (r * turn.cos() + 0.3 * y * y * lean.1) as f32,
-                    y as f32,
-                    (r * turn.sin() + 0.3 * y * y * lean.0) as f32,
-                    packed,
-                ],
-                much,
-            }
-        };
-        for n in 0..6 {
-            let (a, b) = (n, (n + 1) % 6);
-            sheet.extend([corner(a, false), corner(b, false), corner(b, true)]);
-            sheet.extend([corner(a, false), corner(b, true), corner(a, true)]);
-        }
-        for n in 1..5 {
-            sheet.extend([corner(0, true), corner(n, true), corner(n + 1, true)]);
-        }
+    let cell = (grain * 64.0).round().clamp(1.0, 4000.0);
+    let fierce = cell as f32 + 0.99 * hot.clamp(0.0, 1.0) as f32;
+    let mut patch = |at: DVec3, size: f64, when: f64, lot: f64| {
+        window(
+            sheet,
+            center,
+            at,
+            size,
+            when,
+            leans as f32 + 0.99 * lot as f32,
+            fierce,
+        );
+    };
+    for k in 0..many {
+        let round = lots(3 * k) * std::f64::consts::TAU;
+        let out = reach * lots(3 * k + 1).sqrt();
+        let when = (f64::from(own) + (k as f64 + 0.6 * lots(3 * k + 2)) / many as f64).fract();
+        patch(
+            foot + (one * round.cos() + two * round.sin()) * out,
+            size * (0.8 + 0.4 * lots(40 + k)),
+            when,
+            lots(60 + k),
+        );
     }
+    // The one at its foot, which stays: below nought.
+    patch(foot, -(0.8 * size), 0.0, lots(90));
 }
 
 #[cfg(test)]

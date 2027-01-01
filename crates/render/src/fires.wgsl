@@ -3,129 +3,165 @@
 // with planet.wgsl and falls.wgsl (the corners are laid out as a
 // waterfall's).
 //
-// The make of a flame is the torch's of the cave lab, which is the one fire
-// the owner said had come out right ("abandon the old fire rendering
-// technique we used. look into the cave lab's torch flame"), carried into
-// the round. What went before and was refused, so that nobody tries it
-// again: flames painted on sheets; sheets one behind the other; bodies that
-// stood and were bent ("a bouncing jello"); streams of small bodies that
-// rose and were eaten (arrowheads and shards, and no bright heart inside a
-// darker coat); the make of a fire of particles with five hard pieces.
+// The make of a flame, as the owner chose it from mock-ups ("yes very good
+// babe, modular"), is that of fire effects in games of now, taken apart
+// from a free one (`docs/research/fire.md`) and done over here:
 //
-// A tongue of flame is ONE outline: a drop, broad low down and drawn to a
-// point, whose middle is pushed aside by unevenness that travels upward,
-// the more the higher; its top is torn by gaps that go up with it. Its
-// colours are three, flat, nested from the edge inward: a pale heart low
-// down, orange, and a red coat; on squares of one size. It is a body and
-// not a sheet: round about its own middle, so that it is the same flame
-// from every side, and stands in the world at its middle, before what is
-// behind it and behind what is before it. What is sent here is only a
-// hull that holds it; the flame is reckoned in it for every dot, by how
-// near the eye's line passes the tongue's middle. The draft it was agreed
-// by is `tools/flame-bench/flame.py`.
+// No flame has a shape or a motion of its own. The fire's shape is ONE
+// pattern that lies in the world and streams upward: cells, dark in their
+// middles and bright on the ridges between, bent out of shape as they go.
+// What is sent here are only windows onto it: round patches that face the
+// eye, rise from where it burns ever faster, and live a second or so. What
+// is seen of a patch is the world's pattern times the patch's own round
+// fullness, cut crisp at a threshold. Since all patches show the same
+// pattern, those side by side fit and are one fire, and a torch, a camp
+// fire, a wall of fire and a tree alight are the same thing with other
+// windows. A patch's age gives its colour and thins it: young, bright and
+// whole in its middle; old, deep red, dim, and eaten by the pattern to
+// wisps. One more patch at the foot, which does not rise, keeps the fire's
+// heart steady.
+//
+// What went before and was refused, so that nobody tries it again: flames
+// painted on sheets; sheets one behind the other; bodies that stood and
+// were bent ("a bouncing jello"); streams of small bodies that rose and
+// were eaten (arrowheads and shards); the same with a particle effect's
+// numbers; one outline to a tongue on squares ("i dont want it looking
+// blocky"). Fire is the one thing here that is not drawn on squares.
 
-// Unevenness between 0 and 1, even across 1 of `p`.
-fn flame_hash(p: vec2f) -> f32 {
-    var q = fract(p * vec2f(0.1031, 0.1030));
-    q += dot(q, q.yx + 33.33);
-    return fract((q.x + q.y) * q.x);
+// Between 0 and 1, for a cell.
+fn flame_lot(cell: vec2f, which: f32) -> f32 {
+    return fract(sin(cell.x * 127.1 + cell.y * 311.7 + which * 74.7) * 43758.5453);
 }
 
-fn flame_noise(p: vec2f) -> f32 {
-    let i = floor(p);
-    var f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(flame_hash(i), flame_hash(i + vec2f(1.0, 0.0)), f.x),
-        mix(flame_hash(i + vec2f(0.0, 1.0)), flame_hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+// How far, squared, a place is from the point that lies in the cell beside
+// its own by `by`.
+fn flame_cell(p: vec2f, by: vec2f) -> f32 {
+    let cell = floor(p) + by;
+    let at = cell + vec2f(flame_lot(cell, 1.0), flame_lot(cell, 2.0));
+    let d = p - at;
+    return dot(d, d);
 }
 
-// A corner of a tongue's hull. `at`: the tongue's foot. `on`: the corner's
-// place from the foot, in heights of the tongue (across, up, across); then,
-// packed, which way the wind leans it (whole part, of 64 to a turn) and the
-// tongue's own number (share). `much`: the tongue's height in metres; then,
-// packed, how broad it is (whole part, in sixteenths of what is usual) and
-// how fierce the fire is (share).
+// The pattern: cells, 0 in their middles and towards 1 on the ridges
+// between. (Written out, not looped: see the rule for the card.)
+fn flame_cells(p: vec2f) -> f32 {
+    var near = flame_cell(p, vec2f(-1.0, -1.0));
+    near = min(near, flame_cell(p, vec2f(0.0, -1.0)));
+    near = min(near, flame_cell(p, vec2f(1.0, -1.0)));
+    near = min(near, flame_cell(p, vec2f(-1.0, 0.0)));
+    near = min(near, flame_cell(p, vec2f(0.0, 0.0)));
+    near = min(near, flame_cell(p, vec2f(1.0, 0.0)));
+    near = min(near, flame_cell(p, vec2f(-1.0, 1.0)));
+    near = min(near, flame_cell(p, vec2f(0.0, 1.0)));
+    near = min(near, flame_cell(p, vec2f(1.0, 1.0)));
+    return clamp(sqrt(near) * 1.45, 0.0, 1.0);
+}
+
+// The pattern at a place on an upright plane through the world, `across`
+// metres along it and `high` metres up; `wide`: metres to a cell. It
+// streams upward four and a half cells a second, and is bent as it goes.
+fn flame_pattern(across: f32, high: f32, wide: f32, t: f32) -> f32 {
+    let x = across / wide;
+    let y = high / wide;
+    let bent = vec2f(
+        1.1 * sin(y * 0.45 - t * 1.3 + x * 0.3) + 0.6 * sin(y * 1.1 - t * 2.9 + 2.0),
+        0.7 * sin(x * 0.6 + t * 0.7));
+    return flame_cells(vec2f(x, (y - t * 4.5) * 0.7) + bent);
+}
+
+// A corner of a patch. `at`: where the patch is born. `on`: the corner on
+// the patch (across and up, each -1 or 1); when in its turn the patch is
+// born (0 to 1); and, packed, which way the wind leans the fire (whole
+// part, of 64 to a turn) and the patch's own lot (share). `much`: metres
+// the patch is across (below nought: the patch at the foot, which does not
+// rise); and, packed, metres to a cell of the fire's pattern in 64ths
+// (whole part) and how fierce the fire is (share).
 @vertex
 fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: vec2f, @location(3) place: vec4f) -> Falling {
     var out: Falling;
-    let foot = at + place.xyz;
-    let up = normalize(foot - g.center.xyz);
+    let born = at + place.xyz;
+    let up = normalize(born - g.center.xyz);
     let one = normalize(cross(up, vec3f(0.31, 0.74, 0.59)));
     let two = cross(up, one);
-    let moved = foot + (up * on.y + one * on.x + two * on.z) * much.x;
+    let heart = much.x < 0.0;
+    let size = abs(much.x);
+    let leans = floor(on.w) / 64.0 * 6.2831853;
+    let lot = fract(on.w) / 0.99;
+    let hot = fract(much.y) / 0.99;
+    // The larger, the slower: a patch lives as many seconds as the root of
+    // its metres, a little more or less, each for itself.
+    let lasts = sqrt(max(size, 0.2)) * (0.8 + 0.4 * lot);
+    var age = fract(g.ticks.x / lasts + on.z);
+    var rise = 0.0;
+    if (heart) {
+        age = 0.0;
+    } else {
+        // Ever faster, up to a limit: so it leaves its foot slowly and its
+        // top is drawn out.
+        let a = age * (0.8 + 0.4 * lot);
+        rise = size * 1.5 * select(2.0 * a - 0.5, 2.0 * a * a, a < 0.5) * (0.8 + 0.4 * hot);
+    }
+    // It drifts aside for itself, and goes with the wind the more the
+    // higher it has got.
+    let aside = lot * 6.2831853 * 7.0;
+    var middle = born + up * (rise + 0.18 * size)
+        + (one * cos(aside) + two * sin(aside)) * (0.18 * size * age)
+        + (one * cos(leans) + two * sin(leans)) * (0.30 * rise);
+    // It faces the eye; and the younger stands before the older, so that
+    // the bright is seen before the dim wherever patches lie over one
+    // another, whichever is drawn first.
+    let fore = normalize(-middle);
+    var right = cross(up, fore);
+    if (dot(right, right) < 1.0e-4) { right = one; }
+    right = normalize(right);
+    let top = cross(fore, right);
+    middle += fore * (0.25 * size * (1.0 - age) + select(0.0, 0.3 * size, heart));
+    // (Taller than broad: fire is drawn upward.)
+    let moved = middle + (right * on.x + top * (on.y * select(1.5, 1.0, heart))) * (0.5 * size);
     out.rel = moved;
     out.clip = g.view_proj * vec4f(moved, 1.0);
-    out.on = vec4f(on.xyz, much.x);
-    out.layer = on.w;
-    out.much = much.y;
+    out.on = vec4f(on.xy, age, select(0.0, 1.0, heart));
+    out.layer = floor(much.y) / 64.0;
+    out.much = hot;
     return out;
 }
 
-struct Flame {
-    @location(0) color: vec4f,
-    @builtin(frag_depth) depth: f32,
-};
-
 @fragment
-fn fs_flame(in: Falling) -> Flame {
-    let tall = in.on.w;
-    let leans = floor(in.layer) / 64.0 * 6.2831853;
-    let own = fract(in.layer) / 0.99 * 50.0;
-    let broad = floor(in.much + 0.002) / 16.0;
-    let hot = fract(in.much) / 0.99;
+fn fs_flame(in: Falling) -> @location(0) vec4f {
+    let age = in.on.z;
+    let heart = in.on.w > 0.5;
+    let wide = max(in.layer, 0.02);
+    let distance = length(in.rel);
+    let to_eye = -in.rel / distance;
     let up = normalize(in.rel - g.center.xyz);
     let one = normalize(cross(up, vec3f(0.31, 0.74, 0.59)));
     let two = cross(up, one);
-    let foot = in.rel - (up * in.on.y + one * in.on.x + two * in.on.z) * tall;
-    // Where the eye's line passes nearest the upright through the foot.
-    let ray = normalize(in.rel);
-    let along = dot(ray, up);
-    let lies = max(1.0 - along * along, 0.02);
-    let to_foot = dot(ray, foot);
-    let foot_up = dot(up, foot);
-    let far = (to_foot - along * foot_up) / lies;
-    if (far <= 0.0) { discard; }
-    let side = normalize(cross(up, ray));
-    // On squares: of one size close by, and doubled as often as it takes
-    // far off for a square not to be finer than a dot of the picture.
-    let dot_wide = grain(far, 1.0);
-    var square = select(DAB, DAB * 0.5, tall < 1.5);
-    square *= exp2(max(ceil(log2(dot_wide * 1.2 / square)), 0.0));
-    let met = ray * far - foot;
-    let x = (floor(dot(met, side) / square) + 0.5) * square;
-    let high = (floor(dot(met, up) / square) + 0.5) * square;
-    let y = high / tall;
-    if (y < -0.02 || y > 1.0) { discard; }
-    // The taller, the slower. Gusts hurry it a little.
-    let t = g.ticks.x * 2.6 / sqrt(max(tall, 0.34) / 0.34) + own;
-    // Its middle is pushed aside by unevenness that travels upward, the
-    // more the higher: in the world, so that it is the same from all round.
-    let push = vec2f(
-        flame_noise(vec2f(own * 3.1, y * 3.0 - t)) - 0.5 + 0.5 * (flame_noise(vec2f(own * 5.0 + 7.0, y * 7.0 - t * 1.9)) - 0.5),
-        flame_noise(vec2f(own * 2.3 + 40.0, y * 3.0 - t * 1.1)) - 0.5 + 0.5 * (flame_noise(vec2f(own * 4.1 + 90.0, y * 7.0 - t * 1.7)) - 0.5));
-    var middle = (one * push.x + two * push.y) * (0.60 * y * tall);
-    // The wind leans it: the more the higher.
-    middle += (one * cos(leans) + two * sin(leans)) * (0.30 * y * y * tall);
-    let fierce = 0.7 + 0.5 * hot;
-    let wide = 0.16 * tall * broad * pow(max(1.0 - y, 0.0), 0.72) * smoothstep(-0.35, 0.12, y) * (0.75 + 0.5 * fierce);
-    var f = 1.0 - abs(x - dot(middle, side)) / max(wide, 1.0e-3) - 0.5 * max(y - 0.55 * fierce, 0.0);
-    // Its top is torn: gaps that open and go up with it.
-    let tear = flame_noise(vec2f(own * 7.0, y * 6.0 - t * 2.4));
-    f -= 1.1 * smoothstep(0.55, 0.95, y) * smoothstep(0.45, 0.75, tear);
-    if (f <= 0.0) { discard; }
-    // Three colours, nested: the world's own fire colours (`lava_fire`).
-    var tone = 0.25;
-    var fore = 0.0;
-    if (f > 0.62 && y < 0.55) { tone = 1.0; fore = 2.0; } else if (f > 0.30) { tone = 0.6; fore = 1.0; }
-    let fire = lava_fire(0.42 + 0.58 * tone) * (1.5 + 2.1 * tone) * (1.0 - 0.45 * y);
-    // It stands at its middle; and where tongues stand close, the heart of
-    // one shows through the coat of the next, so that they are one fire.
-    let stands = ray * max(far - fore * 0.12 * tall, 0.05);
-    let clip = g.view_proj * vec4f(stands, 1.0);
-    let to_eye = -ray;
-    let height = length(stands - g.center.xyz) - g.center.w;
-    var out: Flame;
-    out.color = vec4f(through_air(fire, up, to_eye, far, height), keep_far(far));
-    out.depth = clamp(clip.z / clip.w, 0.0, 1.0);
-    return out;
+    // The world's pattern here: on the upright plane that the eye looks
+    // at most squarely, and between two such planes mixed.
+    let here = g.anchor.xyz + in.rel;
+    let high = dot(here, up);
+    let level = normalize(to_eye - up * dot(to_eye, up) + one * 1.0e-4);
+    let t = g.ticks.x;
+    let pattern = mix(
+        flame_pattern(dot(here, one), high, wide, t),
+        flame_pattern(dot(here, two), high, wide, t),
+        abs(dot(level, one)));
+    // The patch's own fullness: round, and the less the older it is.
+    let full = 1.0 - smoothstep(0.43, 1.0, age);
+    let round = max(1.0 - length(in.on.xy) - (1.0 - full), 0.0);
+    var value = pattern * round + 0.55 * pow(round, 4.0) * pow(full, 8.0);
+    if (heart) {
+        value = (max(1.0 - length(in.on.xy), 0.0) * 1.5 - (1.0 - pattern)) / 1.5;
+    }
+    // Cut crisp.
+    if (value < 0.2) { discard; }
+    // Young and bright, old and deep red and dim: the world's own fire
+    // colours (`lava_fire`).
+    // (Never black: what is old is eaten away, it does not go dark.)
+    // (And brighter towards the middle of what is left of it: a flame is
+    // hottest inside.)
+    let tone = clamp(select(1.0 - 0.8 * age, 0.8, heart) - 0.25 + 0.7 * smoothstep(0.2, 0.75, value), 0.0, 1.0);
+    let fire = lava_fire(0.40 + 0.60 * tone) * (1.0 + 1.6 * tone) * (1.0 - 0.4 * age);
+    let height = length(in.rel - g.center.xyz) - g.center.w;
+    return vec4f(through_air(fire, up, to_eye, distance, height), keep_far(distance));
 }
