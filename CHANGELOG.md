@@ -241,7 +241,7 @@ mounds and nests of `boulders`, where nobody lived yet.
 - **Birds, in pairs** (`nesters.rs` says which bird a nest belongs to): geese and mallards on
   ponds, gulls over the sea, eagles and kestrels in the mountains. One sits; the other goes out,
   rounds its circles clear of the ground, and comes home. They leave when one comes too close.
-- **The roc:** one on the nest, one on the lip of the lair, whence it leaps by its arms. Its body
+- **The roc** (a pair then; alone since the branch `roc-alone`): one on the nest, one on the lip of the lair, whence it leaps by its arms. Its body
   is as it was; only what it does is new.
 - `fowl.rs`: a bird can sit (`Perch::Sits`). `planet.rs`: in a hole of a cliff one is not taken
   for deep underground, or the roc would not be drawn in its own lair.
@@ -249,7 +249,7 @@ mounds and nests of `boulders`, where nobody lived yet.
   `--example nests` draws a pair over some seconds without a graphics card.
 - No new seed entry: `Beasts` (40), its second row.
 
-**Weak points.** The two rocs never change places. A bird turns about on its perch by a hop, the
+**Weak points.** A bird turns about on its perch by a hop, the
 roc by shifting its weight, without steps. Gulls are rare, for few nests lie on ledges over the
 sea. To know of combs the scout must make patches of wood anew, 0.1 to 0.4 s each,
 on a thread of its own.
@@ -377,8 +377,39 @@ It stands on `fire-sound` and holds all that is in it: it alone has to be joined
   graphics card would hold. The test of the globe (`--test planet`) needs more than 8 gigabytes where
   there is no graphics card: it was stopped at 6.2, and so was that of the land of 31 December.
 
-**Left for the owner:** that the two rocs take turns on the nest. One would have to walk out past the
-nest's edge and the other in, and the roc has no walk; it was asked that the roc be left as it is.
+**The two rocs on one nest:** settled by the owner; see the branch `roc-alone`.
+
+## On the branch `roc-alone`: one roc to a lair (1 January 2027)
+
+**Asked by the owner:** "adult rocs dont share lairs. but when an egg's been laid the male is
+tolerated to territorially patrol the skies for some 5 km around."
+
+- **She lives alone.** By day she goes out from the lip of the lair and comes home, at night she is
+  there.
+- **Once a year an egg,** laid at a time of her own from a month before the start of spring to two
+  months after it, each half of the world by its own spring. By the rules found for living birds one
+  of 292 kg lays an egg of 24 cm and sits on it for 74 days; so about one lair in five has one, all
+  of them in spring and early summer. As long as it is there she lies on it and stays. When she
+  rises it is seen in the nest, pale and freckled.
+- **The male** (`tenants/patrol.rs`) is there only while the egg is, and only in the air. He rounds
+  the lair by day at no even distance, 0.5 to 5.4 km off in two hours over five lairs, and never
+  comes to it; 110 m and more over the land, climbing before a mountain comes. He goes to see who
+  walks on his ground, always when it is near the lair, else now and then. At dusk, in a gale or
+  when the egg is no more he flies off over the edge, which takes him 4 to 5 minutes.
+- **The great nest is laid without eggs now:** two or three stood in it all year, half a metre high.
+  Those of other birds are as they were.
+- Lairs are looked for to 7.5 km instead of 2.6, or he would be gone while still in sight: 0.3 to 0.5 s
+  on a thread of its own, once every 1,500 m that one goes. A male costs 3 millionths of a second a
+  picture, and one body drawn.
+
+**Checked:** eggs over ten years at six lairs, two hours of a male's rounds at five, half an hour of
+hers at three. Seen in pictures: the egg in its nest, and the male's body in flight, set before the
+eye for it. `TC_YEAR=0.1` (or 0.6 in the south) gives any picture of a lair its egg, and
+`waters --of lair --number 4` looks into the nest.
+**Weak points.** Nothing hatches yet: when its time is over the egg is gone. She does not eat for
+those 74 days. She changes between nest and lip only while nobody looks. Lairs can lie nearer to each
+other than 5 km (1.8 km at the nearest of four that were looked at): the two males then cross and take
+no notice of each other.
 
 ## On the branch `boulders`: one land (30 December 2026)
 

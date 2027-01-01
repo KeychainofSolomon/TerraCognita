@@ -14,12 +14,15 @@
 //!   somebody comes too close. They fly on a way that is laid out clear of the
 //!   ground before they leave, and how they hold their wings on it follows from
 //!   its bends and its climbs (`beast/flier.rs`, `beast/wings.rs`).
+//! - **The great bird** lives alone in its lair. While its egg lies there a male
+//!   flies over the land about it (`tenants/patrol.rs`).
 //!
 //! Their hours, and who is shy, come from the table of all that lives
 //! (`lives/table.rs`). Nothing here is drawn; `app/src/tenants.rs` does that.
 
 pub mod birds;
 pub mod bodies;
+mod patrol;
 pub mod small;
 
 use crate::flora::{Home, KINDS, OPEN_GROUND, Plant, VARIANTS};
@@ -41,6 +44,9 @@ pub struct Now {
     /// hour; and by the season alone.
     pub warmer: f64,
     pub season: f64,
+    /// Years that have gone, told for the northern half: whole at the start of each
+    /// spring.
+    pub year: f64,
     /// Metres a second of wind.
     pub wind: f64,
     /// The eye, from the planet's middle; and how fast it goes over the ground,

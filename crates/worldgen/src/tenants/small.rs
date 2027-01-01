@@ -35,10 +35,12 @@ pub enum Small {
     Bee,
     BeeBeats,
     Mole,
+    /// The egg of the great bird, one metre long.
+    Egg,
 }
 
 impl Small {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Ant,
         Self::AntSteps,
         Self::Termite,
@@ -46,6 +48,7 @@ impl Small {
         Self::Bee,
         Self::BeeBeats,
         Self::Mole,
+        Self::Egg,
     ];
 }
 

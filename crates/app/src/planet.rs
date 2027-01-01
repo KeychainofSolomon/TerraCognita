@@ -1309,6 +1309,7 @@ impl PlanetWorld {
             )
             .swing(),
             season: self.heavens.season_warmth(up, self.clock),
+            year: self.heavens.years(self.clock),
             den: self
                 .cliffs
                 .cave(eye.0)

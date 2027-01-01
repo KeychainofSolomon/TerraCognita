@@ -21,6 +21,7 @@ fn noon(eye: DVec3, at: f64) -> Now {
         hour: 12.0,
         warmer: 0.0,
         season: 6.0,
+        year: 0.5,
         wind: 3.0,
         eye,
         walks: None,
@@ -347,40 +348,193 @@ fn birds_go_out_and_come_home() {
     );
 }
 
-/// The great bird lives in its lair, a pair: one on the nest, the other on the lip,
-/// whence it leaps.
-#[test]
-fn the_roc_lives_in_its_lair() {
-    let planet = world();
-    let mut found = Vec::new();
+/// Up to so many of the great birds' lairs.
+fn lairs(planet: &Planet, many: usize) -> Vec<Nest> {
+    let mut found: Vec<Nest> = Vec::new();
     for to in places(60_000) {
         if planet.unwatered(to, 400.0).value < crate::walls::lair::HIGH {
             continue;
         }
         for nest in planet.lairs_near(to, 900.0) {
-            found.extend(planet.nests_near(nest, 6.0, &|_| false));
+            for nest in planet.nests_near(nest, 6.0, &|_| false) {
+                if found.iter().all(|n| n.id != nest.id) {
+                    found.push(nest);
+                }
+            }
         }
-        if found.len() >= 3 {
+        if found.len() >= many {
             break;
         }
     }
-    assert!(found.len() >= 3 && found.iter().all(|n| n.of == Fowl::Roc));
-    for nest in &mut found {
+    assert!(found.len() >= many && found.iter().all(|n| n.of == Fowl::Roc));
+    found
+}
+
+/// The great bird lives in its lair, alone: grown ones share none. With no egg there
+/// she goes out by day and is home at night.
+#[test]
+fn the_roc_lives_alone_in_its_lair() {
+    let planet = world();
+    for nest in &mut lairs(&planet, 3) {
         let away = nest.foot * (1.0 + 900.0 / planet.radius);
-        let (aloft, lowest, leap) = day_of(&planet, nest, 900, None, away);
+        let (aloft, lowest, leap) = day_of(&planet, nest, 1800, None, away);
+        assert_eq!((nest.pair.len(), nest.patrol.is_some()), (1, false));
         assert!(aloft > 900, "it never leaves");
         assert!(lowest > 8.0, "it flies into the mountain");
         assert!(leap < 4.0, "it leaps {leap}");
-        // At night both are home.
         let mut wear = Wardrobe::new(planet.pull());
         for n in 0..4000 {
             let now = Now {
                 hour: 1.0,
-                ..noon(away, 1900.0 + f64::from(n) * 0.25)
+                ..noon(away, 2800.0 + f64::from(n) * 0.25)
             };
             nest.live(&planet, &mut wear, &now);
         }
         assert_eq!(nest.aloft(), 0);
+    }
+}
+
+/// Once a year there is an egg, in spring, for as long as one of that weight is sat
+/// upon; and then she stays with it.
+#[test]
+fn the_roc_lays_once_a_year() {
+    let planet = world();
+    let mut wear = Wardrobe::new(planet.pull());
+    let mass = wear.weighs(Fowl::Roc);
+    let (long, days) = birds::brood(mass);
+    println!("  a roc of {mass:.0} kg: an egg of {long:.2} m, {days:.0} days");
+    // (By the same rule an eagle's and an ostrich's: 7.5 and 15 cm in truth, and
+    // some 43 and 42 days.)
+    let like = |mass: f64, long: f64, days: f64| {
+        let (l, d) = birds::brood(mass);
+        (l / long - 1.0).abs() < 0.3 && (d / days - 1.0).abs() < 0.5
+    };
+    assert!(like(4.5, 0.075, 43.0) && like(100.0, 0.15, 42.0));
+    for nest in &mut lairs(&planet, 6) {
+        let foot = nest.foot;
+        let of = |day: u32| Now {
+            year: 7.0 + f64::from(day) / 365.25,
+            ..noon(foot, 1000.0)
+        };
+        let with: Vec<u32> = (0..3653)
+            .filter(|day| nest.egg(mass, &of(*day)).is_some())
+            .collect();
+        let begun = (with.windows(2).filter(|w| w[1] != w[0] + 1).count() + 1) as f64;
+        assert!((9.0..=11.0).contains(&begun), "{begun} eggs in ten years");
+        assert!((with.len() as f64 / 10.0 - days).abs() < 0.11 * days);
+        let none = (0..400).find(|day| !with.contains(day)).expect("none");
+        let day = with[with.len() / 2];
+        for (day, sits) in [(day, true), (none, false)] {
+            nest.lived = f64::MIN;
+            nest.live(&planet, &mut wear, &of(day));
+            assert_eq!(nest.pair[0].sits, sits);
+            assert_eq!(nest.patrol.is_some(), sits);
+            assert_eq!(nest.egg_shown(&mut wear, &of(day)).is_some(), sits);
+        }
+    }
+}
+
+/// While there is an egg a male flies over the land about the lair: to some five
+/// kilometres, never at it, and off over the edge when night comes.
+#[test]
+fn a_male_keeps_the_ground_about_an_egg() {
+    let planet = world();
+    let mut wear = Wardrobe::new(planet.pull());
+    let mass = wear.weighs(Fowl::Roc);
+    for nest in &mut lairs(&planet, 5) {
+        let eye = nest.foot * (1.0 + 300.0 / planet.radius);
+        let laid = (0..366).find(|d| {
+            let year = f64::from(*d) / 365.25;
+            nest.egg(
+                mass,
+                &Now {
+                    year,
+                    ..noon(eye, 0.0)
+                },
+            )
+            .is_some()
+        });
+        let year = (f64::from(laid.expect("an egg")) + 9.0) / 365.25;
+        let now = |at: f64| Now {
+            year,
+            ..noon(eye, at)
+        };
+        let (mut near, mut far, mut low, mut high) = (f64::MAX, 0.0f64, f64::MAX, 0.0f64);
+        let (mut slow, mut fast, mut steep) = (f64::MAX, 0.0f64, 0.0f64);
+        let mut was: Option<DVec3> = None;
+        let began = Instant::now();
+        // Two hours, four times a second.
+        for n in 0..28_800 {
+            let now = now(5000.0 + f64::from(n) * 0.25);
+            nest.live(&planet, &mut wear, &now);
+            assert!(nest.pair.len() == 1 && nest.pair[0].sits);
+            let patrol = nest.patrol.as_ref().expect("a male");
+            let at = nest.foot + patrol.place(now.at).as_dvec3();
+            let off = at.distance(nest.foot);
+            (near, far) = (near.min(off), far.max(off));
+            if let Some(was) = was {
+                let goes = at.distance(was) / 0.25;
+                (slow, fast) = (slow.min(goes), fast.max(goes));
+                steep = steep.max((at.length() - was.length()).abs() / at.distance(was));
+            }
+            if n % 8 == 0 {
+                let ground = planet.height(at.normalize(), 12.0).value.max(0.0);
+                let over = at.length() - planet.radius - ground;
+                (low, high) = (low.min(over), high.max(over));
+            }
+            was = Some(at);
+        }
+        println!(
+            "  a male: {near:.0} to {far:.0} m off, {low:.0} to {high:.0} m over the land, {slow:.1} to {fast:.1} m/s, climbs {steep:.2}; {:.3} ms a moment",
+            1000.0 * began.elapsed().as_secs_f64() / 28_800.0
+        );
+        assert!(near > 250.0, "he comes to the lair: {near}");
+        assert!((3000.0..5600.0).contains(&far), "his ground: {far}");
+        assert!(low > 30.0, "he flies into the mountain: {low}");
+        assert!(steep < 0.5, "he climbs straight up: {steep}");
+        // He and she are drawn, she on the nest.
+        let t = 12_199.0;
+        let mut shown = Vec::new();
+        nest.shows(&mut wear, &now(t), &|_| true, &mut |s| {
+            assert!(s.turn.is_normalized() && s.faces.iter().flatten().all(|v| v.is_finite()));
+            shown.push(s.at.distance(nest.foot));
+        });
+        assert!(shown.len() == 2 && shown[0] < 12.0 && shown[1] > 250.0);
+        // Night: he goes, and never comes to rest.
+        let gone = (0..4000).position(|n| {
+            let now = Now {
+                hour: 1.0,
+                ..now(t + 1.0 + f64::from(n) * 0.25)
+            };
+            nest.live(&planet, &mut wear, &now);
+            nest.patrol.is_none()
+        });
+        println!(
+            "  gone after {:.0} s",
+            gone.expect("he leaves") as f64 * 0.25
+        );
+    }
+}
+
+/// How far off lairs are looked for, and what it costs.
+#[test]
+fn lairs_are_found_from_afar() {
+    let planet = world();
+    for nest in lairs(&planet, 4) {
+        for reach in [2600.0, 7500.0] {
+            let began = Instant::now();
+            let many = planet.lairs_near(nest.foot.normalize(), reach).len();
+            println!(
+                "  {reach:.0} m: {many} lairs, {:.0} ms",
+                1000.0 * began.elapsed().as_secs_f64()
+            );
+            assert!(many > 0);
+            let near = (planet.lairs_near(nest.foot.normalize(), reach).iter())
+                .map(|n| n.distance(nest.foot.normalize()) * planet.radius)
+                .filter(|off| *off > 20.0)
+                .fold(f64::MAX, f64::min);
+            println!("  the nearest neighbour {:.0} m", near.min(99_999.0));
+        }
     }
 }
 

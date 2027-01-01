@@ -49,6 +49,8 @@ pub struct Asked {
     pub warmer: f64,
     /// Of that, what the season alone makes.
     pub season: f64,
+    /// Years that have gone, whole at each start of the northern spring.
+    pub year: f64,
     /// The room of a cave that one is in or next to.
     pub den: Option<crate::dens::Den>,
 }
@@ -273,6 +275,7 @@ impl Life {
                     hour: asked.hour.into(),
                     warmer: asked.warmer,
                     season: asked.season,
+                    year: asked.year,
                     wind: asked.wind.length(),
                     eye: asked.eye,
                     walks: (asked.high < ON_FOOT && asked.going.length() < 14.0)
@@ -555,6 +558,7 @@ mod tests {
                 wind: way.any_orthonormal_vector() * 3.0,
                 warmer: 0.0,
                 season: 0.0,
+                year: 0.5,
                 den: None,
             });
             thought += told.thought;

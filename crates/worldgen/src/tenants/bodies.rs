@@ -259,6 +259,38 @@ fn bee(up: bool) -> Body {
     b
 }
 
+/// An egg, lying, a metre long: blunt behind, and freckled as those of cliff birds
+/// are.
+fn egg() -> Body {
+    let (pale, dun, dark) = (
+        ink(0.560, 0.490, 0.370),
+        ink(0.430, 0.350, 0.245),
+        ink(0.150, 0.085, 0.050),
+    );
+    let mut b = Body::default();
+    let rings: Vec<(Vec3, f32, f32)> = (0..=20)
+        .map(|k| {
+            let x = -(std::f32::consts::PI * k as f32 / 20.0).cos();
+            // (Three quarters as wide as it is long.)
+            let wide = 0.375 * (1.0 - x * x).max(0.0).sqrt() * (1.0 - 0.13 * x);
+            (Vec3::new(0.5 * x, 0.0, 0.0), wide, wide)
+        })
+        .collect();
+    b.loaf(&rings, 20, &|along, back| {
+        // (Each of its facets its own: by the ring it is in, and how high it lies.)
+        let facet = along as u64 ^ (((back + 2.0) * 900.0) as u64) << 8;
+        let spot = crate::seed::mix(facet) % 100;
+        if spot < 8 {
+            dark
+        } else if spot < 34 {
+            dun
+        } else {
+            pale
+        }
+    });
+    b
+}
+
 /// A mole: a roll of black velvet with a pink snout, and hands like spades that
 /// stand out at its sides. No ears are seen, and hardly an eye.
 fn mole() -> Body {
@@ -335,6 +367,7 @@ pub fn faces(of: Small) -> Vec<Face> {
         Small::Bee => bee(true),
         Small::BeeBeats => bee(false),
         Small::Mole => mole(),
+        Small::Egg => egg(),
     }
     .0
 }

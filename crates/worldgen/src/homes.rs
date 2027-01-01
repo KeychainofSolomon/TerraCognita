@@ -341,6 +341,11 @@ impl Planet {
                 nest.length() - self.radius - 0.2,
                 wide * slender,
             );
+            // The form with no eggs in it: hers comes and goes with the year, and
+            // is laid in it by those that live there (`tenants/birds.rs`).
+            if let Some(nest) = square.out.last_mut() {
+                nest.form = 2;
+            }
             square.site += 1;
         }
 

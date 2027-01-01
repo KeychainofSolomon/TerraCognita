@@ -1937,7 +1937,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             // The great bird's lair, the first met on a walk round the high
             // country: from before its mouth (0), from within towards the
             // nest (1), from the nest towards the light (2), from above its
-            // shaft (3). Tens: the next lair.
+            // shaft (3), down into the nest (4). Tens: the next lair.
             "lair" | "lair-far" => {
                 let mut seen = std::collections::BTreeSet::new();
                 let found = (0..60_000u32)
@@ -1983,6 +1983,8 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     ("lair-far", _) => (mouth + out * 160.0, floor + 20.0, mouth),
                     (_, 0) => (mouth + out * 32.0, floor + 5.0, mouth),
                     (_, 1) => (mouth - out * 1.0, floor + 2.6, nest),
+                    // The egg, from over the nest's rim.
+                    (_, 4) => (nest + (mouth - nest).normalize() * 2.6, floor + 3.0, nest),
                     (_, 2) => (nest + (mouth - nest) * 0.15, floor + 3.6, mouth),
                     _ => (nest + out * 3.0, nest.length() - radius + wall.high, nest),
                 };
@@ -2648,6 +2650,10 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     let high = planet.height(up_there, 12.0).value as f32;
                     let mean = f64::from(planet.climate(up_there, high).warmth);
                     (asked.warmer, asked.season) = (20.0 - mean, 8.0);
+                }
+                // (`TC_YEAR=0.1`: how far the year has come; 0 is the start of spring.)
+                if let Ok(year) = std::env::var("TC_YEAR") {
+                    asked.year = year.parse().unwrap_or(asked.year);
                 }
                 // (Nobody is there: it is a picture.)
                 asked.high = asked.high.max(6.0);

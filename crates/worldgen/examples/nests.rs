@@ -41,6 +41,7 @@ fn main() {
         hour: 12.0,
         warmer: 0.0,
         season: 6.0,
+        year: 0.5,
         wind: 3.0,
         eye: far,
         walks: None,

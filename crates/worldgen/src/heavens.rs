@@ -452,6 +452,11 @@ impl Heavens {
         (self.season_at_start / TAU + clock / self.settings.year).rem_euclid(1.0)
     }
 
+    /// Years that have gone: [`Self::season`] with the whole ones before it.
+    pub fn years(&self, clock: f64) -> f64 {
+        self.season_at_start / TAU + clock / self.settings.year
+    }
+
     /// Degrees by which a place is warmer than its yearly mean now. The most is
     /// a twelfth of a year after the longest day, as on Earth; it grows
     /// towards the poles and with the planet's tilt.

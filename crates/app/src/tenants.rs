@@ -23,10 +23,10 @@ pub const KINDS: usize = Small::ALL.len() + Fowl::ALL.len();
 const SMALL: f64 = 60.0;
 const HIVES: f64 = 34.0;
 const NESTS: f64 = 420.0;
-const LAIRS: f64 = 2600.0;
+const LAIRS: f64 = 7500.0;
 const FORGETS: f64 = 1.35;
 /// Metres that one goes before they are looked for anew.
-const LOOKS_AGAIN: [f64; 4] = [14.0, 9.0, 110.0, 500.0];
+const LOOKS_AGAIN: [f64; 4] = [14.0, 9.0, 110.0, 1500.0];
 /// Dots of a picture's height that a bird must be tall to be drawn, and that a
 /// picture is high seen a metre wide from a metre off: about a thousand.
 const DOTS: f64 = 1.3;
@@ -220,6 +220,13 @@ impl Tenants {
                 continue;
             }
             nest.live(&self.planet, &mut self.wear, now);
+            if nest.of == Fowl::Roc && nest.foot.distance(eye) < 150.0 {
+                if let Some((at, turn, size)) = nest.egg_shown(&mut self.wear, now) {
+                    let egg = Small::ALL.iter().position(|s| *s == Small::Egg);
+                    let egg = first + egg.unwrap_or(0);
+                    herd.many.push((egg, vec![placed(at - eye, turn, size)]));
+                }
+            }
             nest.shows(
                 &mut self.wear,
                 now,
