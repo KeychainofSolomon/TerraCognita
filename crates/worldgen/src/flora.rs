@@ -5136,7 +5136,7 @@ fn open_height(kind: &Kind, open: bool) -> f32 {
 }
 
 /// Pixels along one side of the leaf texture, which holds sixteen pictures.
-pub const LEAF_TEXTURE: u32 = 256;
+pub const LEAF_TEXTURE: u32 = 512;
 
 /// The leaf texture, drawn by rule: its full size and three smaller ones
 /// for far away, each as rows of pixels with red, green, blue (how light
@@ -5146,7 +5146,11 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
     const T: usize = N / 4;
     let mut shade = vec![0.0f32; N * N];
     let mut solid = vec![0.0f32; N * N];
-    // One leaf: a pointed oval from `foot` towards `tip`, with a dark rib.
+    // One leaf: a pointed oval from `foot` towards `tip`. Those that are broad have
+    // teeth along their edge, a pale rib and veins that go off from it, and one half
+    // that turns from the light: flat ones look cut out of paper from near by.
+    // (The first dots were three centimetres wide on a tree; the owner had them as
+    // big flat pictures with edges of blocks.)
     let mut leaf = |picture: Picture, foot: (f32, f32), tip: (f32, f32), wide: f32, light: f32| {
         let tile = (picture as usize % 4, picture as usize / 4);
         let (dx, dy) = (tip.0 - foot.0, tip.1 - foot.1);
@@ -5158,13 +5162,29 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
                     (y as f32 + 0.5) / T as f32 - foot.1,
                 );
                 let along = (px * dx + py * dy) / (long * long);
-                let off = (px * dy - py * dx).abs() / long;
-                if !(0.0..=1.0).contains(&along)
-                    || off
-                        > wide
-                            * (4.0 * along * (1.0 - along)).sqrt().min(1.0)
-                            * (1.25 - 0.5 * along)
-                {
+                let aside = (px * dy - py * dx) / long;
+                let off = aside.abs();
+                if !(0.0..=1.0).contains(&along) {
+                    continue;
+                }
+                let broad = matches!(
+                    picture,
+                    Picture::Broad
+                        | Picture::Pinnate
+                        | Picture::Large
+                        | Picture::Thick
+                        | Picture::Vine
+                ) && wide > 0.028;
+                let edge =
+                    wide * (4.0 * along * (1.0 - along)).sqrt().min(1.0) * (1.25 - 0.5 * along);
+                // (Teeth point towards the tip. Thick leaves have none.)
+                let teeth = if broad && picture != Picture::Thick {
+                    let many = if picture == Picture::Large { 9.0 } else { 6.0 };
+                    1.06 - 0.24 * (along * many + 0.5).fract()
+                } else {
+                    1.0
+                };
+                if off > edge * teeth {
                     continue;
                 }
                 // The picture's top row is the far end of the card.
@@ -5177,8 +5197,23 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
                 } else {
                     1.0
                 };
-                shade[at] =
-                    feet * light * (0.72 + 0.28 * along) * if off < 0.012 { 0.72 } else { 1.0 };
+                let drawn = if broad {
+                    let share = off / edge.max(1.0e-4);
+                    // Veins leave the rib forwards, and sink in the leaf a little.
+                    let vein = (along * 6.0 - 0.9 * share).rem_euclid(1.0) < 0.17;
+                    if off < 0.0065 {
+                        1.12
+                    } else {
+                        (if aside > 0.0 { 1.04 } else { 0.84 })
+                            * if vein { 0.87 } else { 1.0 }
+                            * (1.0 - 0.12 * share * share)
+                    }
+                } else if off < 0.012 {
+                    0.72
+                } else {
+                    1.0
+                };
+                shade[at] = (feet * light * (0.72 + 0.28 * along) * drawn).min(1.0);
             }
         }
     };
@@ -5191,12 +5226,12 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
             let lift = dice.between(0.07, 0.14);
             let out = side * dice.between(0.24, 0.40) * (1.0 - 0.5 * (k as f32 / 9.0));
             let (foot, tip) = ((0.5, h), (0.5 + out, h + lift));
-            for n in 1..=3 {
-                let f = n as f32 / 3.0 * 0.8;
+            for n in 1..=4 {
+                let f = n as f32 / 4.0 * 0.9;
                 let at = (foot.0 + (tip.0 - foot.0) * f, foot.1 + (tip.1 - foot.1) * f);
                 let turn = dice.between(0.2, 1.1);
-                let to = (at.0 + side * 0.11 * turn.sin(), at.1 + 0.11 * turn.cos());
-                leaf(Picture::Broad, at, to, 0.045, dice.between(0.74, 1.0));
+                let to = (at.0 + side * 0.105 * turn.sin(), at.1 + 0.105 * turn.cos());
+                leaf(Picture::Broad, at, to, 0.036, dice.between(0.70, 1.0));
             }
             leaf(Picture::Broad, foot, tip, 0.01, 0.5);
         }
@@ -5466,7 +5501,7 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
     // or crowns would thin out with distance.
     let mut sizes = Vec::new();
     let (mut size, mut shade, mut solid) = (N, shade, solid);
-    for _ in 0..4 {
+    for _ in 0..5 {
         let mut bytes = Vec::with_capacity(size * size * 4);
         for k in 0..size * size {
             let light = (shade[k] / solid[k].max(1.0e-3)).clamp(0.0, 1.0);
@@ -7386,7 +7421,7 @@ mod tests {
     #[test]
     fn the_leaf_texture_has_its_pictures() {
         let sizes = leaf_texture();
-        assert_eq!(sizes.len(), 4);
+        assert_eq!(sizes.len(), 5);
         let n = LEAF_TEXTURE as usize;
         assert_eq!(sizes[0].len(), n * n * 4);
         for picture in 0..16 {
