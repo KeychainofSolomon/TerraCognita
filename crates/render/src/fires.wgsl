@@ -1,67 +1,80 @@
-// Fire that burns (`tc_worldgen::burns`). Where its front stands the program
-// sets up flames as bodies: each tongue a solid of few flat faces with a
-// place of its own on the burning ground, as a rock or a trunk has. Here
-// they are moved and given their colours. Read together with planet.wgsl
-// and falls.wgsl (the corners are laid out as a waterfall's).
+// Fire that burns (`tc_worldgen::burns`). Where it burns the program sets
+// out flames (`crates/app/src/fires.rs`); here they are moved and given
+// their colours. Read together with planet.wgsl and falls.wgsl (the corners
+// are laid out as a waterfall's).
 //
-// The owner, of flames painted on sheets, and then on sheets one behind the
-// other: "extremely cheap and 2d", "literally 2d", "use 3d topology". What
-// tells a body from a picture of one: its faces differ by where they look,
-// one body stands before another, and they go by each other as one walks.
-// So a flame is a body. It flows as fire does: it is drawn up and sinks
-// back, its upper part swings about its foot, and what tears off at its tip
-// rises alone and goes out. Its colours are few, with clean steps: a white
-// heart low down, then yellow, orange, red, and dark red at the tip.
+// What the owner refused, in turn: flames painted on sheets ("extremely
+// cheap and 2d"); sheets one behind the other ("literally 2d", "use 3d
+// topology"); bodies that stood and were stretched and bent ("like a
+// bouncing jello"). And what was asked for, by a pattern of fire as it is
+// made for cartoons: "emulate this style if you can, through an approach
+// of our own, with our desired colour values".
+//
+// So a flame is a stream. It is made of a few small bodies of flat faces,
+// and none of them stays: each is born at the foot, small and white-hot;
+// rises, ever faster; swells, and is drawn out the way it goes; is leant by
+// the wind and carried from side to side by the bends that climb a flame;
+// cools from yellow through orange to red; is eaten into, square by square,
+// from where it is thinnest; and is gone a little over the flame's height,
+// to be born anew at the foot. Several of them out of step are one flame,
+// and no moment of it is like another. Its colours are few, with clean
+// steps: the world's own fire colours (`lava_fire`).
 
-// A corner: where it stands when still; `on`: how far up its flame it is
-// (0 the foot, 1 the tip), how tall that flame is (metres), a number of the
-// flame's own, and one of the corner's own; `much`: how fierce the fire is, and 1 for a piece
-// torn off.
+// Arcs of a circle, one up and the next down, a pair to every 2 of `x`:
+// rounder than a sine, as a flame's bends are.
+fn arcs(x: f32) -> f32 {
+    let a = fract(x) * 2.0 - 1.0;
+    let arc = sqrt(max(1.0 - a * a, 0.0));
+    return select(-arc, arc, fract(x * 0.5) < 0.5);
+}
+
+// A corner of a body. `at`: where the body is born. `on`: the corner's
+// place in the body, which is as wide as it is tall at 1 (across, up,
+// across); then, packed, which way the wind leans the flame (its whole
+// part, of 64 to a turn) and when in its life the body is at time 0 (its
+// share). `much`: the body's size in metres; then, packed, the flame's own
+// number (whole part, of 64) and how fierce the fire is (share).
 @vertex
 fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: vec2f, @location(3) place: vec4f) -> Falling {
     var out: Falling;
-    let still = at + place.xyz;
-    let up = normalize(still - g.center.xyz);
+    let born = at + place.xyz;
+    let up = normalize(born - g.center.xyz);
     let one = normalize(cross(up, vec3f(0.31, 0.74, 0.59)));
     let two = cross(up, one);
     let t = g.ticks.x;
-    let own = on.z;
-    let tall = on.y;
-    var part = on.x;
-    var moved = still;
-    var life = 0.0;
-    if (much.y > 0.5) {
-        // Torn off: it rises from the tip, and is gone before it is back.
-        life = fract(t * (0.7 + 0.5 * fract(own * 7.0)) + own * 13.0);
-        moved += up * (life * tall * 0.55);
-        part = 1.0 + life;
-    }
-    // It roils: gusts go through the field, and where one is the flames
-    // leap, and sink again behind it. (Waves of the place, that come round
-    // with the squares the ground is painted in.)
-    let spot = g.anchor.xyz + still;
-    let gust = 0.30 * sin(spot.x * 0.2086 + spot.z * 0.1718 + t * 1.9)
-        + 0.22 * sin(spot.y * 0.3988 - spot.x * 0.5277 + t * 3.1)
-        + 0.16 * sin(spot.z * 0.9265 + spot.y * 0.7118 - t * 4.7);
-    moved += up * (part * tall * gust);
-    // Drawn up and sinking back; and swinging about its foot, the more the
-    // higher.
-    moved += up * (part * tall * (0.13 * sin(t * 5.3 + own * 40.0) + 0.05 * part * sin(t * 13.0 + own * 90.0)));
-    let swing = part * part * tall * 0.13;
-    moved += one * (swing * sin(t * 3.1 + own * 6.3 + part * 4.0));
-    moved += two * (swing * sin(t * 2.3 + own * 11.0 + part * 3.0));
-    // And every corner goes its own way besides: so its shape boils, and
-    // is never twice the same.
-    let alone = on.w * 6.2831853;
-    let boils = tall * (0.03 + 0.09 * min(part, 1.0));
-    moved += one * (boils * sin(t * 4.1 + alone));
-    moved += two * (boils * sin(t * 3.3 + alone * 1.7));
-    moved += up * (boils * 0.8 * sin(t * 5.9 + alone * 2.3));
+    let size = much.x;
+    let number = floor(much.y) / 64.0;
+    let leans = floor(on.w) / 64.0 * 6.2831853;
+    let when = fract(on.w) / 0.99;
+    // Hot gas rises the faster the taller the flame: a small one lives a
+    // third of a second, a great one a second and more. Gusts hurry it.
+    let spot = g.anchor.xyz + born;
+    let gust = 0.5 + 0.5 * sin(spot.x * 0.2086 + spot.z * 0.1718 + t * 1.9) * sin(spot.y * 0.3988 - spot.x * 0.5277 + t * 3.1);
+    let pace = (1.45 / sqrt(max(size, 0.05))) * (0.8 + 0.4 * fract(when * 7.0 + number * 3.0));
+    let life = fract(t * pace + when + number * 5.0);
+    // Ever faster; swelling as it gains speed, then drawn in as it burns
+    // out; drawn out the way it goes.
+    let rise = size * (2.1 + 1.0 * gust) * life * (0.45 + 0.55 * life);
+    let grows = (0.40 + 0.60 * smoothstep(0.0, 0.22, life)) * (1.0 - 0.62 * life * life);
+    let drawn = 1.0 + 1.1 * life;
+    let high = rise + on.y * size * grows * drawn;
+    var moved = born + up * high + (one * on.x + two * on.z) * (size * grows);
+    // The wind leans it: the more the higher.
+    moved += (one * cos(leans) + two * sin(leans)) * (0.30 * high);
+    // The bends that climb a flame: arcs to one side and the other, the
+    // wider the higher, each flame its own way and in its own time.
+    let way = number * 6.2831853 * 3.0;
+    let bends = one * cos(way) + two * sin(way);
+    let other = cross(up, bends);
+    let far = high / max(size, 0.05);
+    let climbs = far * 0.42 - t * (1.1 + 0.8 * fract(number * 5.0)) + number * 7.0;
+    moved += bends * (0.20 * high * arcs(climbs));
+    moved += other * (0.10 * high * arcs(climbs * 0.71 + 0.37));
     out.rel = moved;
     out.clip = g.view_proj * vec4f(moved, 1.0);
-    out.on = vec4f(on.x, tall, own, life);
-    out.layer = much.y;
-    out.much = much.x;
+    out.on = vec4f(on.y, life, when, size);
+    out.layer = number;
+    out.much = fract(much.y) / 0.99;
     return out;
 }
 
@@ -75,17 +88,23 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     if (dot(n, to_eye) < 0.0) { n = -n; }
     let pixel = grain(distance, dot(n, to_eye));
     let mark = dab_on(g.anchor.xyz + in.rel, n, pixel, DAB);
-    // Hot at the foot and cooler up to the tip; a face that looks down at
-    // what burns is hotter than one that looks at the sky, and the sides
-    // differ among themselves.
-    var heat = 1.05 - 0.9 * pow(in.on.x, 1.6);
-    if (in.layer > 0.5) {
-        if (in.on.w > 0.8) { discard; }
-        heat = 0.85 - 0.75 * in.on.w;
-    }
+    let life = in.on.y;
+    let size = max(in.on.w, 0.06);
+    // Eaten away as it rises, square by square: by blotches of its own size
+    // that go up with it, first where they are thinnest, at last all of it.
+    let per = exp2(ceil(-log2(size * 0.9)));
+    let here = mark.at - g.anchor.xyz - up * (g.ticks.x * size * 1.3);
+    let blotch = ground_blotches(here, per) * 0.65 + ground_blotches(here + 19.0, per * 2.0) * 0.35;
+    if (blotch < life * 1.30 - 0.42) { discard; }
+    // White-hot when it is born and low in itself, cooler as it ages and
+    // at its top; a face that looks down at what burns is hotter than one
+    // that looks at the sky, and the sides differ among themselves.
     let side = dot(n, normalize(cross(up, vec3f(0.31, 0.74, 0.59))));
-    heat += -0.16 * dot(n, up) + 0.14 * side + 0.10 * (mark.tone - 0.5) + 0.2 * (in.much - 0.5);
-    // Five tones, from the dark tip to the white heart.
+    var heat = 1.08 - 0.80 * life - 0.16 * clamp(in.on.x, 0.0, 1.0);
+    heat += -0.14 * dot(n, up) + 0.12 * side + 0.10 * (mark.tone - 0.5) + 0.2 * (in.much - 0.5);
+    // What is nearly eaten through glows dull.
+    heat -= 0.25 * (1.0 - smoothstep(0.0, 0.18, blotch - (life * 1.30 - 0.42)));
+    // Five tones, from the dark red of what goes out to the white heart.
     let tone = floor(clamp(heat, 0.0, 0.999) * 5.0) / 4.0;
     let fire = lava_fire(0.42 + 0.58 * tone) * (1.6 + 2.4 * tone);
     let height = length(in.rel - g.center.xyz) - g.center.w;
