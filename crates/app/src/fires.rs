@@ -253,9 +253,9 @@ fn sheets(
     // Close by every tongue stands alone; farther off one stands for the
     // several that are there, and is as wide.
     for (tier, cell, from, to) in [
-        (0u8, 1.4, 0.0, 45.0),
-        (1, 4.5, 45.0, 160.0),
-        (2, 14.0, 160.0, SEEN),
+        (0u8, 2.0, 0.0, 45.0),
+        (1, 5.0, 45.0, 160.0),
+        (2, 16.0, 160.0, SEEN),
     ] {
         let span = (to / cell).ceil() as i32;
         let (mid_i, mid_j) = ((eye_u / cell).floor() as i32, (eye_v / cell).floor() as i32);
@@ -571,11 +571,13 @@ fn flame(
         .min(63.0);
     let number = (f64::from(own) * 64.0).floor().min(63.0);
     // A body rises some 3.4 times its size before it is gone (`vs_flame`).
-    const BODIES: usize = 6;
+    // (Far off fewer, and plainer: nobody counts them there.)
+    let near = foot.distance(center) < 45.0;
+    let bodies: usize = if near { 5 } else { 3 };
     let size = (tall / 3.6).max(wide * 0.7);
-    for body in 0..BODIES + 1 {
+    for body in 0..bodies {
         // The last is small and stands beside the foot: a lower tongue.
-        let small = body >= BODIES;
+        let small = false;
         let size = if small {
             size * (0.4 + 0.25 * lots(body, 40))
         } else {
@@ -590,11 +592,15 @@ fn flame(
         let born = foot + (along * round.cos() + aside * round.sin()) * off;
         // When in its life it is now: the bodies of one flame evenly out
         // of step, each a little off that.
-        let when = ((body as f64 + 0.6 * lots(body, 43)) / BODIES as f64).fract();
-        let sides = 4 + (lots(body, 44) * 3.0) as usize;
+        let when = ((body as f64 + 0.6 * lots(body, 43)) / bodies as f64).fract();
+        let sides = if near {
+            5 + (lots(body, 44) * 2.0) as usize
+        } else {
+            4
+        };
         // Its shape, as wide as it is tall at 1: a point below, two rings,
         // a point above; drawn out one way, every corner for itself.
-        let long = 1.0 + 0.8 * lots(body, 45);
+        let long = 1.0 + 0.35 * lots(body, 45);
         let way = lots(body, 46) * std::f64::consts::TAU;
         let ring = |high: f64, far: f64, n: usize, row: usize| {
             let turn = (n % sides) as f64 / sides as f64 * std::f64::consts::TAU
@@ -641,7 +647,7 @@ fn flame(
     }
     // A spark, from most flames: a speck that goes up far over the flame
     // and dies. (A size below nought tells the card that it is one.)
-    if lots(9, 0) < 0.7 {
+    if near && lots(9, 0) < 0.7 {
         let speck = 0.02 + 0.03 * lots(9, 1);
         let when = lots(9, 2);
         let born = foot + up * (0.3 * tall);
