@@ -426,9 +426,8 @@ impl Fires {
                     &burn,
                     camera,
                     name,
-                    wood,
+                    (wood, damp),
                     &trees,
-                    damp,
                     &mut kept.heights,
                 );
                 if says {
@@ -477,9 +476,8 @@ fn sheets(
     burn: &Burn,
     camera: DVec3,
     name: u64,
-    wood: f64,
+    (wood, damp): (f64, f64),
     trees: &[(DVec3, f32, f32, u16)],
-    damp: f64,
     heights: &mut std::collections::HashMap<(u64, u8, i32, i32), f64>,
 ) -> (Fall, Vec<(SmallLamp, f32)>) {
     let radius = planet.radius;
