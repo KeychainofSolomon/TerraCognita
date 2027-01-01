@@ -22,7 +22,7 @@ use tc_worldgen::burns::{Burn, RAYS};
 const SEEN: f64 = 900.0;
 /// Seconds between two settings-out. (What moves the flames is the card's;
 /// here only where they stand and how tall, which changes slowly.)
-const AGAIN: f64 = 2.0;
+const AGAIN: f64 = 1.0;
 /// Stretches of front to a fire.
 const STRETCHES: usize = 160;
 /// Metres from the eye within which the flames light what is about them.
@@ -129,6 +129,11 @@ impl Fires {
         &self.lamps
     }
 
+    /// Whether it is time to set the flames out anew. `now`: seconds.
+    pub fn due(&self, now: f64) -> bool {
+        !self.last.is_some_and(|at| (now - at).abs() < AGAIN)
+    }
+
     pub fn clear(&mut self, renderer: &mut PlanetRenderer) {
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
@@ -148,9 +153,10 @@ impl Fires {
         now: f64,
         trees: &[(DVec3, f32, f32)],
     ) {
-        if self.last.is_some_and(|at| (now - at).abs() < AGAIN) {
+        if !self.due(now) {
             return;
         }
+        let began = std::time::Instant::now();
         self.last = Some(now);
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
@@ -202,6 +208,9 @@ impl Fires {
             }
             renderer.add_fire(gpu, name, &sheets);
             self.hung.push(name);
+        }
+        if std::env::var_os("TC_FIRE_SAY").is_some() {
+            eprintln!("set out in {:.1} ms", began.elapsed().as_secs_f64() * 1e3);
         }
     }
 }
@@ -648,7 +657,7 @@ fn flame(
     // A spark, from most flames: a speck that goes up far over the flame
     // and dies. (A size below nought tells the card that it is one.)
     if near && lots(9, 0) < 0.7 {
-        let speck = 0.02 + 0.03 * lots(9, 1);
+        let speck = 0.010 + 0.018 * lots(9, 1);
         let when = lots(9, 2);
         let born = foot + up * (0.3 * tall);
         let corner = |at: [f64; 3]| FallCorner {
