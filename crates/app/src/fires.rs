@@ -35,9 +35,11 @@ const LIT: f64 = 200.0;
 #[derive(Default)]
 pub struct Fires {
     hung: Vec<u64>,
-    /// What the flames near the eye light, as lamps: one to a stretch of
-    /// front, at half the flames' height. (Steady: whoever takes them makes
-    /// them tremble.)
+    /// What the flames near the eye light, as lamps: one to each knot of
+    /// flames close by, and one to a stretch of front farther off, where
+    /// the flames on the ground are; each as it shines by night, with the
+    /// share of that which it is worth by day. (Steady: whoever takes
+    /// them makes them tremble.)
     lamps: Vec<(SmallLamp, f32)>,
     /// The fires that burn near the eye, for the ground behind their fronts.
     burning: Vec<Burning>,

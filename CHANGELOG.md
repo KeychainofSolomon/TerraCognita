@@ -270,6 +270,8 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A fire lies down at night. `fires::by_the_hour`: as fierce as the fire is by its own lot in the afternoon, half as fierce by night, by how high the sun stood two hours ago (air and dead grass follow the sun late). That goes into everything that asks how fierce it is: height of flames, whether it takes the crowns, lamps, embers, how much rain it boils off (so rain by night wins sooner), smoke and ash. Where the front stands is the clock's as before: it does not run slower by night. Checked (`a_fire_lies_down_at_night`). Drawing checks after the bent trail: precision passes, steady passes (232 s).
 
+- Ash falls under the bend. Where a fire's trail of smoke bends (`smoke_bend`, now one place that the drawing of the smoke and the fall of ash both ask), the ash falls along the trail as it lies: before the wind of now as far as the bend, from there the way the older smoke went. Not seen: it needs a storm beside a fire. Looked at and left: trees farther than the trunks that are known (some 40 m) have no flames of their own; there the flames of the field stand as tall as the crowns that burn, which from that far is what one sees.
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to

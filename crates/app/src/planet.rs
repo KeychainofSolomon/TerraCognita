@@ -2240,12 +2240,24 @@ impl PlanetWorld {
             }
             // (Before the wind that carries its smoke now.)
             let high = 300.0 + 3800.0 * fire.hot * (run / 600.0).min(1.0);
-            let before = (self.smoke_winds(fire.at, fire.before(), high, &storms).1)
-                .normalize_or(fire.before());
-            let flat = (up - fire.at) * radius;
-            let along = flat.dot(before);
-            let aside = (flat - before * along).reject_from(fire.at).length();
+            let aloft = self.smoke_winds(fire.at, fire.before(), high, &storms).1;
+            let before = aloft.normalize_or(fire.before());
+            let flat = ((up - fire.at) * radius).reject_from(fire.at);
             let trail = smoke_trail(&fire);
+            let (mut along, mut aside) = (flat.dot(before), flat.reject_from(before).length());
+            // (Where its trail bends, the ash falls under the bend: see
+            // `smoke_bend`.)
+            let (was, turned) = self.smoke_bend(fire.at, aloft);
+            if turned > 0.0 && turned < trail {
+                let past = flat - before * turned;
+                let beyond = past.dot(was);
+                if along > turned || beyond > 0.0 {
+                    let off = past.reject_from(was).length();
+                    if along > turned || off < aside {
+                        (along, aside) = (turned + beyond.max(0.0), off);
+                    }
+                }
+            }
             if along < -0.8 * run || along > trail {
                 continue;
             }
@@ -2427,6 +2439,38 @@ impl PlanetWorld {
         (low, aloft)
     }
 
+    /// Where a fire's trail of smoke bends: the way its older smoke lies, a
+    /// length of 1, and metres along the trail at which it turns that way;
+    /// nothing and 0 if it does not. `aloft`: the wind that carries its
+    /// smoke now.
+    ///
+    /// What it gave off more than an hour ago lies where the steady wind of
+    /// the belts has carried it, which is what blows there when no storm
+    /// turns the wind; what is newer lies the way the wind blows now. So
+    /// its trail bends where a storm has turned the wind (the owner:
+    /// "especially if winds change"). Not where the two go nearly the same
+    /// way.
+    fn smoke_bend(&self, at: DVec3, aloft: DVec3) -> (DVec3, f64) {
+        let steady = self.weather.belt_wind(at).reject_from(at);
+        let (was, turned) = match (steady.try_normalize(), aloft.try_normalize()) {
+            (Some(was), Some(now)) if steady.length() > 1.0 && was.dot(now) < 0.97 => {
+                (was, aloft.length() * 3600.0)
+            }
+            _ => (DVec3::ZERO, 0.0),
+        };
+        // (For pictures: turned by so many degrees after so many metres.)
+        match std::env::var("TC_SMOKE_TURN").ok().and_then(|t| {
+            let (by, at) = t.split_once(',')?;
+            Some((by.parse::<f64>().ok()?, at.parse::<f64>().ok()?))
+        }) {
+            Some((by, far)) => (
+                glam::DQuat::from_axis_angle(at, by.to_radians()) * aloft.normalize_or_zero(),
+                far,
+            ),
+            None => (was, turned),
+        }
+    }
+
     /// The smoke of the greatest fire that burns near, told as a volcano's
     /// is (`VentView`), so that it is drawn, shades the land, darkens the
     /// weather under it and lets ash fall by the one way there is for smoke
@@ -2475,30 +2519,7 @@ impl PlanetWorld {
         // especially if winds change"). Where the air hardly moves, it
         // keeps to the way the fire is driven.
         let (low, aloft) = self.smoke_winds(middle, before, high, &storms);
-        // What it gave off more than an hour ago lies where the steady
-        // wind of the belts has carried it, which is what blows there when
-        // no storm turns the wind; what is newer lies the way the wind
-        // blows now. So its trail bends where a storm has turned the wind
-        // (the owner: "especially if winds change"). Not where the two go
-        // nearly the same way.
-        let steady = self.weather.belt_wind(middle).reject_from(middle);
-        let (was, turned) = match (steady.try_normalize(), aloft.try_normalize()) {
-            (Some(was), Some(now)) if steady.length() > 1.0 && was.dot(now) < 0.97 => {
-                (was, aloft.length() * 3600.0)
-            }
-            _ => (DVec3::ZERO, 0.0),
-        };
-        // (For pictures: turned by so many degrees after so many metres.)
-        let (was, turned) = match std::env::var("TC_SMOKE_TURN").ok().and_then(|t| {
-            let (by, at) = t.split_once(',')?;
-            Some((by.parse::<f64>().ok()?, at.parse::<f64>().ok()?))
-        }) {
-            Some((by, at)) => (
-                glam::DQuat::from_axis_angle(middle, by.to_radians()) * aloft.normalize_or_zero(),
-                at,
-            ),
-            None => (was, turned),
-        };
+        let (was, turned) = self.smoke_bend(middle, aloft);
         let view = tc_render::VentView {
             at: (at - camera.0).as_vec3(),
             wide: (0.45 * run).clamp(8.0, 350.0) as f32,
