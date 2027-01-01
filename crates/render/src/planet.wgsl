@@ -3092,7 +3092,8 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
         // Far wood: its shape is told as wide as it is high, and is drawn wider;
         // and its colour comes with it, for one shape serves all kinds.
         out.own *= vec3f((kept.y - 4.0) * 100.0, 1.0, (kept.y - 4.0) * 100.0);
-        out.tint = stone.rgb * stone.rgb;
+        // (The trunks of giants keep that of their bark.)
+        out.tint = select(stone.rgb * stone.rgb, tint, corner.w < 0.5);
     }
     out.across = p.across;
     out.upward = p.up;

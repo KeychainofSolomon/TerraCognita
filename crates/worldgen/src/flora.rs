@@ -6261,6 +6261,8 @@ pub struct Clump {
     pub step: u32,
     /// Whether it is of conifers.
     pub spires: bool,
+    /// Whether of giants among them, whose trunks are seen from afar.
+    pub giants: bool,
     /// Whether it is of bushes and tall grass, not of trees.
     pub low: bool,
     /// Metres from the patch centre, on the ground; how high; how far out.
@@ -6347,6 +6349,7 @@ pub fn far_wood(
                     out.push(Clump {
                         step,
                         spires,
+                        giants: spires && storey == Storey::Giant,
                         low: false,
                         offset: tree.offset,
                         height: tree.height * taller,
@@ -6384,6 +6387,7 @@ pub fn far_wood(
                     out.push(Clump {
                         step,
                         spires: false,
+                        giants: false,
                         low: true,
                         offset: bush.offset,
                         height: bush.height * taller,
@@ -6399,12 +6403,13 @@ pub fn far_wood(
             }
         }
     });
-    out.sort_by_key(|c| (c.step, c.spires));
+    out.sort_by_key(|c| (c.step, c.spires, c.giants));
     out
 }
 
-/// How many shapes far wood has: broad crowns, and three of conifers.
-pub const CLUMPS: usize = 4;
+/// How many shapes far wood has: broad crowns, three of conifers, and three of
+/// giant ones.
+pub const CLUMPS: usize = 7;
 
 /// Which of them a clump is. A clump of a further step stands for more trees: for
 /// four, for sixteen, for sixty-four and more. It shows more of them, and each
@@ -6412,7 +6417,7 @@ pub const CLUMPS: usize = 4;
 /// of which the owner said "the triangles look fugly too".)
 pub fn clump_shape(clump: &Clump) -> usize {
     if clump.spires {
-        clump.step.clamp(1, 3) as usize
+        clump.step.clamp(1, 3) as usize + 3 * usize::from(clump.giants)
     } else {
         0
     }
@@ -6422,17 +6427,32 @@ pub fn clump_shape(clump: &Clump) -> usize {
 /// ground and one unit tall. They go on beneath the ground, which is not level
 /// under something so wide.
 pub fn clumps() -> [Shape; CLUMPS] {
-    [crowns(), conifers(4), conifers(16), conifers(40)]
+    [
+        crowns(),
+        conifers(4, false),
+        conifers(16, false),
+        conifers(40, false),
+        conifers(4, true),
+        conifers(16, true),
+        conifers(40, true),
+    ]
 }
 
 /// A stand of conifers: so many slim trees, unlike in height, and the dark of
 /// the wood between them. Each is a few skirts of boughs, one above the other and
 /// each turned against the last, so that its outline is ragged. (Bodies and not
 /// pictures, for they are flown over.)
-fn conifers(many: usize) -> Shape {
+///
+/// `giants`: a great red trunk, bare for a good part of its height, and boughs
+/// about it thin enough to see it between them. (The owner, of the first, which
+/// were all green: "you dont notice the wooden texture in the back-rows".)
+fn conifers(many: usize, giants: bool) -> Shape {
     let mut dice = Dice(mix(0xfa51 ^ many as u64));
     let mut shape = Shape::tinted([1.0; 3]);
     let (skirts, sides) = match many {
+        0..=4 if giants => (7, 5),
+        5..=16 if giants => (4, 3),
+        _ if giants => (3, 3),
         0..=4 => (5, 5),
         5..=16 => (3, 3),
         _ => (2, 3),
@@ -6468,13 +6488,34 @@ fn conifers(many: usize) -> Shape {
         let lean = Vec3::new(dice.between(-1.0, 1.0), 0.0, dice.between(-1.0, 1.0)) * 0.05 * wide;
         let part = 1.0 + dice.roll() * 0.99;
         let first = dice.between(0.0, std::f32::consts::TAU);
-        let low = 0.14;
+        if giants {
+            // (A quarter as thick at its foot as its crown is wide, as both of
+            // the giant kinds are; in the red of their bark.)
+            let green = std::mem::replace(&mut shape.tint, [0.225, 0.088, 0.048]);
+            let thick = 0.30 * wide;
+            let sides = if many <= 4 { 5 } else { 3 };
+            let top = corner(&mut shape, foot + Vec3::Y * 0.97 * tall, 0.15);
+            let ring: Vec<u16> = (0..sides)
+                .map(|side| {
+                    let a = first + std::f32::consts::TAU * side as f32 / sides as f32;
+                    let out = Vec3::new(a.cos(), 0.0, a.sin()) * thick;
+                    corner(&mut shape, foot + out, 0.15)
+                })
+                .collect();
+            for side in 0..sides {
+                shape.triangle(ring[side], ring[(side + 1) % sides], top, foot);
+            }
+            shape.tint = green;
+        }
+        let low = if giants { 0.36 * tall } else { 0.14 };
         for n in 0..skirts {
             // From below: each narrower, and its top well within the next.
             let t = n as f32 / skirts as f32;
             let hem = low + (tall - low) * t;
             let peak = if n + 1 == skirts {
                 tall
+            } else if giants {
+                hem + 0.045
             } else {
                 low + (tall - low) * (t + 1.75 / skirts as f32).min(0.97)
             };
@@ -6484,7 +6525,9 @@ fn conifers(many: usize) -> Shape {
                 .map(|side| {
                     let a = first
                         + std::f32::consts::TAU * (side as f32 + 0.5 * n as f32) / sides as f32;
-                    let droop = (tall - low) / skirts as f32 * dice.between(0.0, 0.35);
+                    let droop = (tall - low) / skirts as f32
+                        * dice.between(0.0, 0.35)
+                        * if giants { 0.4 } else { 1.0 };
                     let out = Vec3::new(a.cos(), 0.0, a.sin()) * reach * dice.between(0.75, 1.15);
                     corner(&mut shape, foot + out + Vec3::Y * (hem - droop), part)
                 })
