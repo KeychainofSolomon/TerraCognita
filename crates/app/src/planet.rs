@@ -1561,8 +1561,13 @@ impl PlanetWorld {
         let open = !self.no_sky();
         self.falls
             .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
+        // (The trees that stand close by: fire climbs each for itself.)
+        let trees: Vec<(DVec3, f32, f32)> = (self.trunks.values())
+            .flat_map(|(_, _, all)| all.iter().map(|t| (t.foot, t.tall, t.reach)))
+            .filter(|t| t.1 >= 2.5)
+            .collect();
         self.fires
-            .update(gpu, &mut self.renderer, &self.planet, camera.0, now);
+            .update(gpu, &mut self.renderer, &self.planet, camera.0, now, &trees);
         self.outcrops.update(
             gpu,
             &mut self.renderer,

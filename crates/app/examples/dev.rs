@@ -1842,8 +1842,14 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 let aside = burn.at.cross(before);
                 match number % 10 / 2 {
                     0 => (off(off(head, before, 5.0), aside, 3.0), 1.7, head, 1.2),
-                    // (A fire in the crowns, from farther off: it is tall.)
-                    3 => (off(off(head, before, 45.0), aside, 30.0), 1.8, head, 9.0),
+                    // (A fire in a wood, from beside it just behind its front: there
+                    // the trees are that it climbs.)
+                    3 => (
+                        off(off(head, before, -6.0), aside, 22.0),
+                        1.8,
+                        off(head, before, -14.0),
+                        6.0,
+                    ),
                     1 => (off(head, before, 45.0), 1.8, head, 3.0),
                     _ => (
                         off(head, before, 160.0),

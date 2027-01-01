@@ -51,6 +51,7 @@ struct Globals {
     burning: array<vec4f, 4>, // fires that burn now: where each began, from the camera; w: the share of its reach it has run, 0 if there is none
     burning_way: array<vec4f, 4>, // which way the wind drives each; w: how hot it is
     burning_reach: array<vec4f, 32>, // metres each will run along 32 ways round, the first before the wind: one fire to each of x, y, z, w
+    burning_more: array<vec4f, 4>, // of each: seconds its whole run lasts; metres its flames stand on the ground; metres up to which they light branches
 };
 
 // One moon. See heavens.rs, and moons.wgsl for how it is drawn.
@@ -412,14 +413,20 @@ fn blotches(p: vec3f) -> f32 {
     return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
 }
 
-// Fire that burns now (`burns.rs`, `fires.rs`): how far a place lies behind
-// the front of one, as black ground (x, 0 or 1 with a ragged rim) and as
-// embers (y, 1 just behind the flames, 0 some way back).
-fn burning_here(rel: vec3f, up: vec3f) -> vec2f {
-    var black = 0.0;
-    var embers = 0.0;
+// Fire that burns now (`burns.rs`, `fires.rs`) at a place behind the front
+// of one.
+struct Burns {
+    black: f32,  // 1 where the front has gone over it, else 0
+    embers: f32, // 1 just behind the flames, 0 some way back
+    since: f32,  // seconds since the front came by
+    flame: f32,  // metres that the flames on the ground stand tall there
+    climbs: f32, // metres up to which they light a tree's branches
+};
+
+fn burning_at(rel: vec3f, up: vec3f) -> Burns {
+    var out = Burns(0.0, 0.0, 0.0, 0.0, 0.0);
     // (They are told from the first on: with no first there is none.)
-    if (g.burning[0].w <= 0.0) { return vec2f(0.0); }
+    if (g.burning[0].w <= 0.0) { return out; }
     for (var k = 0; k < 4; k++) {
         let share = g.burning[k].w;
         if (share <= 0.0) { continue; }
@@ -434,14 +441,23 @@ fn burning_here(rel: vec3f, up: vec3f) -> vec2f {
         let at = (turn - floor(turn)) * 32.0;
         let ray = i32(at) % 32;
         let next = (ray + 1) % 32;
-        let front = mix(g.burning_reach[ray][k], g.burning_reach[next][k], fract(at)) * share;
-        let behind = front - far;
+        let whole = mix(g.burning_reach[ray][k], g.burning_reach[next][k], fract(at));
+        let behind = whole * share - far;
         if (behind < 0.0) { continue; }
-        black = 1.0;
+        out.black = 1.0;
         let hot = g.burning_way[k].w;
-        embers = max(embers, 1.0 - smoothstep(1.0, 10.0 + 30.0 * hot, behind));
+        out.embers = max(out.embers, 1.0 - smoothstep(1.0, 10.0 + 30.0 * hot, behind));
+        let more = g.burning_more[k];
+        out.since = behind / max(whole / more.x, 0.005);
+        out.flame = more.y;
+        out.climbs = more.z;
     }
-    return vec2f(black, embers);
+    return out;
+}
+
+fn burning_here(rel: vec3f, up: vec3f) -> vec2f {
+    let fire = burning_at(rel, up);
+    return vec2f(fire.black, fire.embers);
 }
 
 // Blotches fixed to the ground, `per_metre` (a power of two) to the metre.
@@ -3082,16 +3098,47 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     out.upward = p.up;
     out.tall = place.w;
     out.clip = g.view_proj * vec4f(out.rel, 1.0);
-    // Where a fire that burns now has gone over it: what is low is gone,
-    // and what is tall stands charred. (By where its foot is, so that a
-    // plant burns whole.)
+    // Where a fire that burns now has gone over it. What is low burns away
+    // in a few seconds. A tree is asked for itself (the same rule as
+    // `fires.rs` has for its flames, by the same lot): if the flames on the
+    // ground reach its lowest branches, fire runs up it, its crown burns for
+    // the better part of a minute, and it stands black and bare after; if
+    // they do not, it is scorched as high as they stood and keeps its green.
+    // (By where its foot is, so that a plant burns whole.)
     let foot = planted.center.xyz + place.xyz;
-    if (burning_here(foot, normalize(foot - g.center.xyz)).x > 0.0) {
-        if (place.w < 2.5 && kept.y <= 3.5) {
-            out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
-        } else {
+    let skyward = normalize(foot - g.center.xyz);
+    let fire = burning_at(foot, skyward);
+    if (fire.black > 0.0) {
+        let lot = fract(place.w * 13.7);
+        if (kept.y > 3.5) {
             out.tint *= 0.07;
             out.dark = 1.0;
+        } else if (place.w < 2.5) {
+            if (fire.since > 2.0 + 9.0 * fract(lot * 7.9)) {
+                out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+            } else {
+                out.tint *= 0.25;
+            }
+        } else {
+            let high = dot(out.rel - foot, skyward);
+            let branches = place.w * (0.12 + 0.5 * lot);
+            if (fire.climbs > branches) {
+                let since = fire.since - 8.0 * fract(lot * 5.3);
+                let climbed = place.w / 2.5;
+                let lasts = climbed + 25.0 + 50.0 * fract(lot * 3.1);
+                if (since > lasts) {
+                    out.tint *= 0.07;
+                    out.dark = 1.0;
+                    // Its leaves are gone.
+                    if (corner.w >= 2.5) { out.clip = vec4f(2.0, 2.0, 2.0, 1.0); }
+                } else if (since > 0.0 && high < since * 2.5) {
+                    out.tint = vec3f(1.0, 0.33, 0.05) * (0.5 + 0.5 * (1.0 - since / lasts));
+                    out.dark = 0.0;
+                }
+            } else if (high < fire.flame * 1.2) {
+                out.tint *= 0.07;
+                out.dark = 1.0;
+            }
         }
     }
     return out;

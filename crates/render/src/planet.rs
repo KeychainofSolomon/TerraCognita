@@ -268,6 +268,7 @@ struct Globals {
     burning: [Vec4; MAX_BURNING],
     burning_way: [Vec4; MAX_BURNING],
     burning_reach: [Vec4; 32],
+    burning_more: [Vec4; MAX_BURNING],
 }
 
 /// So many fires that burn now are shown on the ground at once.
@@ -285,6 +286,12 @@ pub struct Burning {
     pub hot: f32,
     /// Metres it will run along 32 ways round, the first before the wind.
     pub reach: [f32; 32],
+    /// Seconds its whole run lasts.
+    pub seconds: f32,
+    /// Metres its flames stand on the ground, and metres up to which they
+    /// light the branches of a tree.
+    pub flame: f32,
+    pub climbs: f32,
 }
 
 const MAX_WAVES: usize = 72;
@@ -1934,9 +1941,11 @@ impl PlanetRenderer {
         let mut burning = [Vec4::ZERO; MAX_BURNING];
         let mut burning_way = [Vec4::ZERO; MAX_BURNING];
         let mut burning_reach = [Vec4::ZERO; 32];
+        let mut burning_more = [Vec4::ZERO; MAX_BURNING];
         for (k, fire) in conditions.burning.iter().take(MAX_BURNING).enumerate() {
             burning[k] = fire.at.relative_to(view.pos).0.extend(fire.share);
             burning_way[k] = fire.before.extend(fire.hot);
+            burning_more[k] = Vec4::new(fire.seconds.max(1.0), fire.flame, fire.climbs, 0.0);
             for (ray, reach) in fire.reach.iter().enumerate() {
                 burning_reach[ray][k] = *reach;
             }
@@ -2013,6 +2022,7 @@ impl PlanetRenderer {
             burning,
             burning_way,
             burning_reach,
+            burning_more,
             moons,
             sea: Vec4::new(
                 count as f32,
