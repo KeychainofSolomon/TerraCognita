@@ -148,6 +148,9 @@ pub struct PlanetWorld {
     /// The ash last worked out, with the place and the moment it was for:
     /// it changes slowly, and going back through past eruptions costs.
     ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
+    /// The fires that burn now within sight of their smoke, with the place
+    /// and the moment they were looked up for.
+    burning_kept: std::cell::RefCell<Option<(DVec3, f64, Vec<tc_worldgen::burns::Burn>)>>,
     /// How the ground holds: where and when it was last asked, and the answer.
     /// The storms of this moment. A picture asks for them a dozen times over,
     /// and each has the way behind it to be looked at.
@@ -518,6 +521,25 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
     (plant.shape, instance)
 }
 
+/// Metres within which fires that burn are looked for, for their smoke and
+/// their ash. (The smoke towers of great fires have been seen from more
+/// than 200 km; a fire's smoke here stands 4 km at the most, which the round
+/// of the world hides beyond some 230 km.)
+const SMOKE_SEEN: f64 = 120_000.0;
+
+/// Metres that a volcano's smoke is carried at the most before it is let
+/// go. Under the ash of a great eruption it was dark by day 110 km off for
+/// eighteen hours, and dark 400 km off three hours after it began.
+const VOLCANO_TRAIL: f64 = 500_000.0;
+
+/// Metres that the wind has carried a fire's smoke: for as long as it has
+/// burnt, and it hangs on as long again and more; from 2 km, so that the
+/// sky is dark before a fire from the first, to 150 km.
+fn smoke_trail(fire: &tc_worldgen::burns::Burn) -> f64 {
+    let burnt = fire.lasts * fire.share * 31_557_600.0;
+    (3.0 * 5.0 * burnt).clamp(2000.0, 150_000.0)
+}
+
 /// Where the sun stands when the world's clock reads zero. The almanac
 /// (`--almanac`) makes its sky from the same.
 pub const SUN_AT_START: DVec3 = DVec3::new(0.62, 0.24, 0.75);
@@ -881,6 +903,7 @@ impl PlanetWorld {
             drifted: f64::NAN,
             skims: DVec3::ZERO,
             ash_kept: std::cell::Cell::new(None),
+            burning_kept: std::cell::RefCell::new(None),
             vent_kept: std::cell::RefCell::new(None),
             storms_kept: std::cell::RefCell::new(None),
             steady_kept: std::cell::RefCell::new(None),
@@ -2082,6 +2105,30 @@ impl PlanetWorld {
         ash
     }
 
+    /// The fires that burn now as far off as their smoke is seen and their
+    /// ash falls. One sees the smoke of a great fire from 200 km and more;
+    /// here they are looked for within `SMOKE_SEEN`. The same for twenty
+    /// seconds of the world's time and two kilometres about.
+    fn burning_afar(&self, up: DVec3) -> Vec<tc_worldgen::burns::Burn> {
+        if let Some((at, when, all)) = &*self.burning_kept.borrow()
+            && (self.clock - when).abs() < 20.0
+            && at.distance(up) * self.planet.radius < 2000.0
+        {
+            return all.clone();
+        }
+        let began = std::time::Instant::now();
+        let all = self.planet.burning_near(up, SMOKE_SEEN);
+        if std::env::var_os("TC_FIRE_SAY").is_some() {
+            eprintln!(
+                "fires afar: {} in {:.1} ms",
+                all.len(),
+                began.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        *self.burning_kept.borrow_mut() = Some((up, self.clock, all.clone()));
+        all
+    }
+
     /// How thickly the ash of the fires that burn now falls at a place, from
     /// 0 to 1: under their smoke and before the wind of each, ever thinner
     /// and wider, as far as the wind has carried the smoke since the fire
@@ -2089,18 +2136,16 @@ impl PlanetWorld {
     fn ash_of_fires(&self, up: DVec3) -> f64 {
         let radius = self.planet.radius;
         let mut falls = 0.0;
-        for fire in self.fires.burning() {
-            let run = f64::from(fire.reach[0] * fire.share);
+        for fire in self.burning_afar(up) {
+            let run = f64::from(fire.reach[0]) * fire.share;
             if run < 15.0 {
                 continue;
             }
-            let from = fire.at.0.normalize();
-            let before = fire.before.as_dvec3();
-            let flat = (up - from) * radius;
+            let before = fire.before();
+            let flat = (up - fire.at) * radius;
             let along = flat.dot(before);
-            let aside = (flat - before * along).reject_from(from).length();
-            // (As far as a wind of five metres a second has carried it.)
-            let trail = (5.0 * f64::from(fire.seconds * fire.share)).clamp(500.0, 60_000.0);
+            let aside = (flat - before * along).reject_from(fire.at).length();
+            let trail = smoke_trail(&fire);
             if along < -0.8 * run || along > trail {
                 continue;
             }
@@ -2109,7 +2154,7 @@ impl PlanetWorld {
                 * ((along + 0.8 * run) / (0.6 * run)).clamp(0.0, 1.0)
                 * (1.0 - (along / trail).clamp(0.0, 1.0));
             let great = (run / 600.0).min(1.0);
-            falls += (0.25 + 0.55 * f64::from(fire.hot)) * (0.3 + 0.7 * great) * within;
+            falls += (0.25 + 0.55 * fire.hot) * (0.3 + 0.7 * great) * within;
         }
         falls.min(1.0)
     }
@@ -2245,7 +2290,7 @@ impl PlanetWorld {
             trail: (wind.length()
                 * m.erupting(when)
                     .map_or(900.0 * mood.smoke, |e| (when - e.when) * 31_557_600.0))
-            .min(250_000.0) as f32,
+            .min(VOLCANO_TRAIL) as f32,
         };
         (at, view)
     }
@@ -2260,18 +2305,24 @@ impl PlanetWorld {
     /// crater does; it is grey, between steam and ash; it stands as high as
     /// the fire is hot and great; and it goes the way the fire is driven.
     fn fire_smokes(&self, camera: WorldPos) -> Option<(DVec3, tc_render::VentView)> {
-        let fire = (self.fires.burning().iter()).max_by(|a, b| {
-            (a.hot * a.reach[0] * a.share).total_cmp(&(b.hot * b.reach[0] * b.share))
-        })?;
+        let up = camera.0.normalize();
+        let radius = self.planet.radius;
+        // The one whose smoke is most to the eye: the hotter and greater,
+        // and the nearer.
+        let weighs = |b: &tc_worldgen::burns::Burn| {
+            b.hot * f64::from(b.reach[0]) * b.share / (1.0 + b.at.distance(up) * radius / 20_000.0)
+        };
+        let fire =
+            (self.burning_afar(up).into_iter()).max_by(|a, b| weighs(a).total_cmp(&weighs(b)))?;
         // Metres it has run before the wind: its flames lie from where it
         // began to there.
-        let run = fire.reach[0] * fire.share;
+        let run = f64::from(fire.reach[0]) * fire.share;
         if run < 15.0 {
             return None;
         }
-        let before = fire.before.as_dvec3();
-        let middle = (fire.at.0 + before * f64::from(0.55 * run)).normalize();
-        let at = middle * (self.planet.radius + self.planet.height(middle, 30.0).value.max(0.0));
+        let before = fire.before();
+        let middle = (fire.at + before * (0.55 * run / radius)).normalize();
+        let at = middle * (radius + self.planet.height(middle, 30.0).value.max(0.0));
         // A small fire's smoke stands some hundreds of metres, a great hot
         // one's some kilometres.
         let great = (run / 600.0).min(1.0);
@@ -2283,23 +2334,20 @@ impl PlanetWorld {
             .wind_at(middle, &storms, 10.0, rough)
             .length()
             .max(2.0);
-        let aloft = (self
-            .weather
-            .wind_at(middle, &storms, f64::from(high), rough))
-        .length()
-        .max(low * 1.5);
+        let aloft = (self.weather.wind_at(middle, &storms, high, rough))
+            .length()
+            .max(low * 1.5);
         let view = tc_render::VentView {
             at: (at - camera.0).as_vec3(),
-            wide: (0.45 * run).clamp(8.0, 350.0),
-            smoke: (0.45 + 0.55 * fire.hot) * (0.35 + 0.65 * great),
+            wide: (0.45 * run).clamp(8.0, 350.0) as f32,
+            smoke: ((0.45 + 0.55 * fire.hot) * (0.35 + 0.65 * great)) as f32,
             glow: 0.0,
-            high,
-            ash: 0.55 + 0.25 * fire.hot,
+            high: high as f32,
+            ash: (0.55 + 0.25 * fire.hot) as f32,
             crown: 0.0,
             wind: (before * low).as_vec3(),
             wind_high: (before * aloft).as_vec3(),
-            // It goes with the wind for as long as the fire has burnt.
-            trail: ((low * f64::from(fire.seconds * fire.share)).min(250_000.0)) as f32,
+            trail: smoke_trail(&fire) as f32,
         };
         Some((at, view))
     }

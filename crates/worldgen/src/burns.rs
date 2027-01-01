@@ -185,6 +185,55 @@ impl Planet {
         Some(burn)
     }
 
+    /// The fires that burn now and began within so many metres of a place:
+    /// for what is seen of a fire from afar, its smoke and the ash that falls
+    /// from it. Made to be asked over a hundred kilometres: a square is
+    /// looked into only if its lot says that a fire could have begun in it
+    /// within the last half day, which is hardly one in a hundred thousand.
+    pub fn burning_near(&self, to: DVec3, reach: f64) -> Vec<Burn> {
+        if !self.has_plates() {
+            return Vec::new();
+        }
+        let level = self.burn_level();
+        let side = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << level);
+        let east = to.any_orthonormal_vector();
+        let north = to.cross(east);
+        let steps = (reach / (0.6 * side)).ceil() as i32;
+        let now = self.years();
+        let year = now.floor() as i32;
+        // (The greatest chance a year that any square has: see `find_burns`.)
+        let most = -(1.0f64 - 0.6).ln() / LIFETIME;
+        let mut seen = std::collections::HashSet::new();
+        let mut all = Vec::new();
+        for i in -steps..=steps {
+            for j in -steps..=steps {
+                let off = (east * f64::from(i) + north * f64::from(j)) * (reach / f64::from(steps));
+                let square = PatchId::containing((to + off / self.radius).normalize(), level);
+                if !seen.insert((square.face as u8, square.x, square.y)) {
+                    continue;
+                }
+                let own = derive(self.seed, Subsystem::Burns, 0)
+                    ^ mix((square.face as u64) << 60
+                        | u64::from(square.x) << 30
+                        | u64::from(square.y));
+                // (As `find_burns` draws the lot and `burn_of` the day; no
+                // fire burns longer than half a day.)
+                let could = [year, year - 1].iter().any(|y| {
+                    let seed = own ^ mix(*y as i64 as u64 ^ 0xf1e2);
+                    let began = f64::from(*y) + 0.2 + 0.6 * unit(seed ^ 6 << 20);
+                    unit(seed) < most && began <= now && now < began + 0.0015
+                });
+                if could {
+                    let live = self
+                        .burn_in(square)
+                        .filter(|b| b.share > 0.0 && b.share < 1.0);
+                    all.extend(live);
+                }
+            }
+        }
+        all
+    }
+
     /// The burns that began within so many metres of a place.
     pub fn burns_near(&self, to: DVec3, reach: f64) -> Vec<Burn> {
         if !self.has_plates() {
@@ -651,6 +700,24 @@ mod tests {
         assert!((now.share - 0.5).abs() < 1.0e-3 && now.since < 1.0e-6);
         assert!(now.over(along(0.2), planet.radius).is_some());
         assert!(now.over(along(0.85), planet.radius).is_none());
+        // While it burns it is found from afar too, and is the same fire;
+        // and not before it began, nor after it has burnt out.
+        let here = along(0.5);
+        let afar = |planet: &Planet| {
+            (planet.burning_near(here, 100_000.0).iter())
+                .any(|b| b.began == burn.began && b.at == burn.at)
+        };
+        let clock = std::time::Instant::now();
+        assert!(afar(&planet));
+        println!(
+            "found from afar within 100 km in {:.1} ms",
+            clock.elapsed().as_secs_f64() * 1e3
+        );
+        planet.set_years(burn.began - 1.0e-6);
+        assert!(!afar(&planet));
+        planet.set_years(burn.began + 2.0 * burn.lasts);
+        assert!(!afar(&planet));
+        planet.set_years(burn.began + 0.5 * burn.lasts);
         // (Nothing of it is laid down while it burns.)
         assert!(planet.burnt(along(0.2)).is_some());
         // Burnt out: all of it; and it grows old.
