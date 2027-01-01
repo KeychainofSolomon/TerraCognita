@@ -139,63 +139,87 @@ fn rains_on(
     (rained.0 / enough).min(1.0)
 }
 
-/// The steam that stands over a fire on which it rains, along the stretch
-/// of its front that is nearest the eye: a body of mist of the make of a
-/// fall's spray (`mist.wgsl`), which boils up from a line, billows, stands
-/// in its own shade and goes with the wind. The owner: "look at our current
-/// mist effects", "maybe even reusable?". `rain`: how hard it rains, from 0
-/// to 1; `burn`: the fire as fierce as it is now.
+/// The steam that stands over a fire on which it rains, where its flames
+/// near the eye are: a body of mist of the make of a fall's spray
+/// (`mist.wgsl`), which boils up from a line, billows, stands in its own
+/// shade and goes with the wind. The owner: "look at our current mist
+/// effects", "maybe even reusable?". `rain`: how hard it rains, from 0 to
+/// 1; `burn`: the fire as fierce as it is now; `lamps`: its lamps, of which
+/// those close by hang where knots of flames are.
 ///
 /// As much as the fire boils off: all of a drizzle on a fierce fire, and of
 /// hard rain what the fire can (`boils_off`). White, low and wide, where
 /// smoke is grey and tall: steam is droplets, which are gone again within
 /// some tens of metres as they mix with the air.
-fn steam(planet: &Planet, burn: &Burn, camera: DVec3, rain: f64) -> Option<(WorldPos, Spray)> {
+///
+/// Its line lies along the flames close by, as they are spread: through
+/// their middle, the way they reach farthest. (First it lay along the
+/// front; but the field of flames behind the front is what one stands
+/// beside, and the steam stood where nobody looked.)
+fn steam(
+    planet: &Planet,
+    burn: &Burn,
+    camera: DVec3,
+    rain: f64,
+    lamps: &[(SmallLamp, f32)],
+) -> Option<(WorldPos, Spray)> {
     let boiled = (rain * HARD_RAIN).min(boils_off(burn.hot));
     let much = (boiled / boils_off(1.0)).clamp(0.0, 1.0);
     if much < 0.05 {
         return None;
     }
-    let radius = planet.radius;
     let before = burn.before();
     let across = burn.at.cross(before);
-    let off = camera.normalize() - burn.at;
-    let turn = (off.dot(across)).atan2(off.dot(before));
-    let reach = |turn: f64| {
-        let at = turn.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * RAYS as f64;
-        let (ray, part) = (at as usize % RAYS, at.fract());
-        f64::from(burn.reach[ray]) * (1.0 - part) + f64::from(burn.reach[(ray + 1) % RAYS]) * part
-    };
-    let front = reach(turn) * burn.share;
-    if front < 10.0 || (off.length() * radius - front).abs() > 700.0 {
+    // The knots of flames within a hundred metres or so.
+    let knots: Vec<DVec3> = (lamps.iter())
+        .filter(|l| l.0.reach <= 60.0 && l.0.at.0.distance(camera) < 120.0)
+        .map(|l| l.0.at.0)
+        .collect();
+    if knots.len() < 3 {
         return None;
     }
-    // Some 120 m of front, a little behind it, where it burns.
-    let half = (60.0 / front).min(0.6);
-    let place = |turn: f64| {
-        let out = (reach(turn) * burn.share - 6.0).max(1.0) / radius;
-        let up = (burn.at + (before * turn.cos() + across * turn.sin()) * out).normalize();
-        up * (radius + planet.height(up, 2.0).value.max(0.0))
+    let middle = knots.iter().sum::<DVec3>() / knots.len() as f64;
+    // How they are spread, before the wind and across it.
+    let (mut uu, mut uv, mut vv) = (0.0, 0.0, 0.0);
+    for knot in &knots {
+        let (u, v) = ((*knot - middle).dot(before), (*knot - middle).dot(across));
+        uu += u * u;
+        uv += u * v;
+        vv += v * v;
+    }
+    let n = knots.len() as f64;
+    let turn = 0.5 * (2.0 * uv).atan2(uu - vv);
+    let along = before * turn.cos() + across * turn.sin();
+    let mean = 0.5 * (uu + vv) / n;
+    let apart = (0.25 * (uu - vv).powi(2) + uv * uv).sqrt() / n;
+    let (long, short) = ((mean + apart).sqrt(), (mean - apart).max(0.0).sqrt());
+    let half = (2.0 * long).clamp(15.0, 90.0);
+    let up = middle.normalize();
+    let place = |k: f64| {
+        let to = (middle + along * (k * half)).normalize();
+        to * (planet.radius + planet.height(to, 2.0).value.max(0.0))
     };
-    let middle = place(turn);
-    let line = [-1.0, -0.33, 0.33, 1.0].map(|k| (place(turn + k * half) - middle).as_vec3());
-    let wide = 9.0 + 10.0 * much;
+    let foot = place(0.0);
+    let line = [-1.0, -0.33, 0.33, 1.0].map(|k| (place(k) - foot).as_vec3());
+    let wide = 8.0 + 8.0 * much + short;
     if std::env::var_os("TC_FIRE_SAY").is_some() {
         eprintln!(
-            "steam {much:.2}, {:.0} m from the eye, front at {front:.0} m",
-            middle.distance(camera)
+            "steam {much:.2} over {} knots, {:.0} m from the eye, {:.0} m long, {wide:.0} m wide",
+            knots.len(),
+            foot.distance(camera),
+            2.0 * half
         );
     }
     Some((
-        WorldPos(middle),
+        WorldPos(foot),
         Spray {
             line,
-            away: before.as_vec3(),
+            // (To every side alike: nothing throws it.)
+            away: up.cross(along).normalize_or_zero().as_vec3(),
             wide: wide as f32,
             tall: (12.0 + 40.0 * much) as f32,
-            // (As thick as a fall's spray at its thickest, through which
-            // one sees what lies behind only dimly.)
-            thick: (1.6 * much.sqrt() / wide) as f32,
+            // (Thinner than a fall's spray: the flames are seen through it.)
+            thick: (0.03 * much.sqrt()) as f32,
         },
     ))
 }
@@ -518,7 +542,6 @@ impl Fires {
                     continue;
                 }
                 set.3.push((name, damp));
-                steams.extend(steam(&planet, &burn, camera, rain));
                 let (sheets, lamps) = sheets(
                     &planet,
                     &burn,
@@ -528,6 +551,7 @@ impl Fires {
                     &trees,
                     &mut kept.heights,
                 );
+                steams.extend(steam(&planet, &burn, camera, rain, &lamps));
                 if says {
                     eprintln!(
                         "faces {}, lamps {}, holds {:.1} mm of {:.0}",

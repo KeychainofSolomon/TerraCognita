@@ -264,6 +264,8 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - Rain that is asked for falls on a fire too (the owner, of the pictures before: "how come i dont see rain in any of these shots": they were taken with a switch that told only the fire of rain, under a dry sky; that switch, `TC_FIRE_RAIN`, is gone). Whoever asks for rain or a thunderstorm about the eye gets it on the fires there as a storm's: steady rain as 6 mm an hour, a thunderstorm's as hard rain. Seen with rain falling (`TC_WEATHER=rain`, a fire in a wood a third damp): rain, low flames, their glow in the wet air. The body of steam is four times as thick as it was and still cannot be told from the mist: open. A tree burns no more once enough rain has fallen, the sooner the damper the fire.
 
+- The steam stands where the flames are. It could not be told from the mist because it was not in the picture: its line lay along the fire's front, and one stands beside the field of flames behind the front. Now its line lies through the knots of flames within 120 m of the eye, the way they are spread farthest (by how they lie before the wind and across it), as wide as they are spread the other way, and is as thick for each metre whatever its width. Seen in rain (a fire in a wood a third damp): a pale veil that billows over the line of flames, the tree behind it paler, the flames' glow in it. None where fewer than three knots of flames are near (a fire far off has only the thicker mist). Checks after the changes to mist and spray: precision passes, steady passes (235 s).
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to
