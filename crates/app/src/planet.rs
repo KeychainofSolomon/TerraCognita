@@ -1597,8 +1597,26 @@ impl PlanetWorld {
                 .flat_map(|(_, _, all)| all.iter().map(|t| (t.foot, t.tall, t.reach, t.shape)))
                 .filter(|t| t.1 >= 2.5)
                 .collect();
-            self.fires
-                .update(gpu, &mut self.renderer, &self.planet, camera.0, now, &trees);
+            let storms = self.storms();
+            let planet = &self.planet;
+            let rain = |up: DVec3| {
+                let reach = |s: &tc_worldgen::weather::Storm| s.radius / planet.radius;
+                let here = planet.climate(up, 0.0);
+                storm_rain(
+                    storms.iter().map(|s| (s.center, reach(s), s.strength)),
+                    up,
+                    here.rain,
+                )
+            };
+            self.fires.update(
+                gpu,
+                &mut self.renderer,
+                planet,
+                camera.0,
+                now,
+                &trees,
+                &rain,
+            );
         }
         self.outcrops.update(
             gpu,
@@ -2107,12 +2125,13 @@ impl PlanetWorld {
 
     /// The fires that burn now as far off as their smoke is seen and their
     /// ash falls. One sees the smoke of a great fire from 200 km and more;
-    /// here they are looked for within `SMOKE_SEEN`. The same for twenty
-    /// seconds of the world's time and two kilometres about.
+    /// here they are looked for within `SMOKE_SEEN`. The same for a minute
+    /// and a half of the world's time and eight kilometres about: to look
+    /// takes some 90 ms, which is too long to do often.
     fn burning_afar(&self, up: DVec3) -> Vec<tc_worldgen::burns::Burn> {
         if let Some((at, when, all)) = &*self.burning_kept.borrow()
-            && (self.clock - when).abs() < 20.0
-            && at.distance(up) * self.planet.radius < 2000.0
+            && (self.clock - when).abs() < 90.0
+            && at.distance(up) * self.planet.radius < 8000.0
         {
             return all.clone();
         }
@@ -2136,12 +2155,16 @@ impl PlanetWorld {
     fn ash_of_fires(&self, up: DVec3) -> f64 {
         let radius = self.planet.radius;
         let mut falls = 0.0;
+        let storms = self.storms();
         for fire in self.burning_afar(up) {
             let run = f64::from(fire.reach[0]) * fire.share;
             if run < 15.0 {
                 continue;
             }
-            let before = fire.before();
+            // (Before the wind that carries its smoke now.)
+            let high = 300.0 + 3800.0 * fire.hot * (run / 600.0).min(1.0);
+            let before = (self.smoke_winds(fire.at, fire.before(), high, &storms).1)
+                .normalize_or(fire.before());
             let flat = (up - fire.at) * radius;
             let along = flat.dot(before);
             let aside = (flat - before * along).reject_from(fire.at).length();
@@ -2295,6 +2318,35 @@ impl PlanetWorld {
         (at, view)
     }
 
+    /// The winds that carry a fire's smoke: at the ground and at the height
+    /// it reaches, in m/s along the ground. The weather's, as they blow now;
+    /// at the ground half the weather's and half the way the fire is driven,
+    /// for the fire draws its own air.
+    fn smoke_winds(
+        &self,
+        at: DVec3,
+        before: DVec3,
+        high: f64,
+        storms: &[tc_worldgen::weather::Storm],
+    ) -> (DVec3, DVec3) {
+        let rough = self.rough(at);
+        let flat = |w: DVec3| w.reject_from(at);
+        let low = flat(self.weather.wind_at(at, storms, 10.0, rough));
+        let aloft = flat(self.weather.wind_at(at, storms, high, rough));
+        let low = (low + before * low.length().max(2.0)) * 0.5;
+        let low = if low.length() < 1.0 {
+            before * 2.0
+        } else {
+            low
+        };
+        let aloft = if aloft.length() < 1.5 {
+            low * 1.5
+        } else {
+            aloft
+        };
+        (low, aloft)
+    }
+
     /// The smoke of the greatest fire that burns near, told as a volcano's
     /// is (`VentView`), so that it is drawn, shades the land, darkens the
     /// weather under it and lets ash fall by the one way there is for smoke
@@ -2328,25 +2380,31 @@ impl PlanetWorld {
         let great = (run / 600.0).min(1.0);
         let high = 300.0 + 3800.0 * fire.hot * great;
         let storms = self.storms();
-        let rough = self.rough(middle);
-        let low = self
-            .weather
-            .wind_at(middle, &storms, 10.0, rough)
-            .length()
-            .max(2.0);
-        let aloft = (self.weather.wind_at(middle, &storms, high, rough))
-            .length()
-            .max(low * 1.5);
+        // Rain on it: less smoke, and whiter, as steam is.
+        let wet = storm_rain(
+            storms
+                .iter()
+                .map(|s| (s.center, s.radius / radius, s.strength)),
+            middle,
+            self.planet.climate(middle, 0.0).rain,
+        );
+        // Its smoke goes where the weather's wind goes now, which is not
+        // always where the fire was driven when it began, and is another
+        // wind aloft than at the ground: so it is not one straight trail
+        // for all its days (the owner: "shouldn't it be a bit less uniform?
+        // especially if winds change"). Where the air hardly moves, it
+        // keeps to the way the fire is driven.
+        let (low, aloft) = self.smoke_winds(middle, before, high, &storms);
         let view = tc_render::VentView {
             at: (at - camera.0).as_vec3(),
             wide: (0.45 * run).clamp(8.0, 350.0) as f32,
-            smoke: ((0.45 + 0.55 * fire.hot) * (0.35 + 0.65 * great)) as f32,
+            smoke: ((0.45 + 0.55 * fire.hot) * (0.35 + 0.65 * great) * (1.0 - 0.6 * wet)) as f32,
             glow: 0.0,
             high: high as f32,
-            ash: (0.55 + 0.25 * fire.hot) as f32,
+            ash: ((0.55 + 0.25 * fire.hot) * (1.0 - 0.6 * wet)) as f32,
             crown: 0.0,
-            wind: (before * low).as_vec3(),
-            wind_high: (before * aloft).as_vec3(),
+            wind: low.as_vec3(),
+            wind_high: aloft.as_vec3(),
             trail: smoke_trail(&fire) as f32,
         };
         Some((at, view))

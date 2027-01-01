@@ -169,6 +169,7 @@ impl Fires {
     }
 
     /// Hangs the flames of the fires that burn near the eye. `now`: seconds.
+    #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
         gpu: &Gpu,
@@ -177,6 +178,7 @@ impl Fires {
         camera: DVec3,
         now: f64,
         trees: &[(DVec3, f32, f32, u16)],
+        rain: &dyn Fn(DVec3) -> f64,
     ) {
         if !self.due(now) {
             return;
@@ -191,7 +193,10 @@ impl Fires {
         let eye = camera.normalize();
         let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
             .filter(|b| b.share > 0.0 && b.share < 1.0);
-        for burn in burning {
+        for mut burn in burning {
+            // Rain on it beats it down while it falls: lower flames, less
+            // fierce. (What ends it is in how long it lasts: `burns::days`.)
+            burn.hot *= 1.0 - 0.8 * rain(burn.at).clamp(0.0, 1.0);
             let wood = wood(planet, burn.at);
             self.burning.push(Burning {
                 at: WorldPos(
@@ -201,7 +206,7 @@ impl Fires {
                 share: burn.share as f32,
                 hot: burn.hot as f32,
                 reach: burn.reach,
-                seconds: (burn.lasts * 31_557_600.0) as f32,
+                seconds: (burn.runs * 31_557_600.0) as f32,
                 flame: on_the_ground(&burn, wood) as f32,
                 climbs: climbs(&burn, wood) as f32,
                 burns: (40.0 + 400.0 * wood) as f32,
@@ -277,7 +282,7 @@ fn sheets(
     if eye_u.hypot(eye_v) > f64::from(farthest) * burn.share + SEEN + 30.0 {
         return (Fall::default(), Vec::new());
     }
-    let seconds = (burn.lasts * 31_557_600.0).max(1.0);
+    let seconds = (burn.runs * 31_557_600.0).max(1.0);
     // Seconds that what stands there burns with flames.
     let burns_for = 40.0 + 400.0 * wood;
     let center = camera;

@@ -40,6 +40,9 @@ use crate::terrain::Planet;
 use glam::{DVec3, Vec3};
 use std::f64::consts::TAU;
 
+/// Days that a fire burns at the longest (`days`).
+const LONGEST: f64 = 40.0;
+
 /// Ways out from where a fire began along which its rim is found.
 pub const RAYS: usize = 32;
 /// Metres that the greatest fire runs before the wind on even ground.
@@ -75,6 +78,10 @@ pub struct Burn {
     /// years it took to burn out: hours, for the most part.
     pub began: f64,
     pub lasts: f64,
+    /// How many years its run before the wind takes while it runs: hours.
+    /// A fire does not run all the days it burns; it runs for some hours
+    /// and lies low for the rest. By this the depth of its flames is told.
+    pub runs: f64,
     /// From 0, now, to 1, a lifetime of trees ago: by the clock.
     pub since: f64,
     /// How far it has got: from 0, as it begins, to 1, burnt out.
@@ -157,6 +164,31 @@ impl Burn {
     }
 }
 
+/// How many days a fire burns, by what it has to burn and by the rain.
+///
+/// As it is: fire in grass and brush lasts hours or at the most some days;
+/// in forest it lasts weeks, even months (before people fought them with
+/// machines, six to eight days on the average). And what ends a fire that
+/// is not put out is rain: half an inch over three days is reckoned to end
+/// the fire season in the northern Rocky Mountains.
+///
+/// So: what there is to burn gives the days it could burn (open ground 0.15
+/// to 2, closed forest 3 to 40, most of them short, by its own lot `fuel`);
+/// and the climate gives how long one waits there for a rain that ends it
+/// (where it is dry some forty days in the mean, where it is moist some
+/// two; by its own lot `wait`). The lesser of the two.
+pub fn days(rain: f64, warmth: f64, fuel: f64, wait: f64) -> f64 {
+    let wood = if warmth < -7.0 {
+        0.0
+    } else {
+        ((rain - 0.36) / 0.22).clamp(0.0, 1.0)
+    };
+    let burns = (0.15 + 2.85 * wood) * (1.0 + 12.0 * fuel * fuel);
+    let mean = 0.9 / rain.max(0.12).powf(2.7);
+    let rains = -mean * (1.0 - wait.min(0.999)).ln();
+    burns.min(rains.max(0.1))
+}
+
 /// How readily a country burns, from 0 to 1: by its rain and its warmth.
 pub fn burns(rain: f64, warmth: f64) -> f64 {
     smooth(0.13, 0.26, rain) * (1.0 - smooth(0.54, 0.74, rain)) * smooth(-2.0, 6.0, warmth)
@@ -189,7 +221,8 @@ impl Planet {
     /// for what is seen of a fire from afar, its smoke and the ash that falls
     /// from it. Made to be asked over a hundred kilometres: a square is
     /// looked into only if its lot says that a fire could have begun in it
-    /// within the last half day, which is hardly one in a hundred thousand.
+    /// within the longest that a fire burns, which is one square in a
+    /// thousand or so.
     pub fn burning_near(&self, to: DVec3, reach: f64) -> Vec<Burn> {
         if !self.has_plates() {
             return Vec::new();
@@ -217,11 +250,27 @@ impl Planet {
                         | u64::from(square.x) << 30
                         | u64::from(square.y));
                 // (As `find_burns` draws the lot and `burn_of` the day; no
-                // fire burns longer than half a day.)
+                // fire burns longer than `LONGEST` days.)
                 let could = [year, year - 1].iter().any(|y| {
                     let seed = own ^ mix(*y as i64 as u64 ^ 0xf1e2);
                     let began = f64::from(*y) + 0.2 + 0.6 * unit(seed ^ 6 << 20);
-                    unit(seed) < most && began <= now && now < began + 0.0015
+                    if !(unit(seed) < most && began <= now && now < began + LONGEST / 365.25) {
+                        return false;
+                    }
+                    // (Then by the days it burns, as `burn_of` reckons
+                    // them, before the whole fire is made; its run takes
+                    // half a day at the most.)
+                    let lot = |k: u64| unit(seed ^ k << 20);
+                    let part = |k: u64| (6.0 + 52.0 * lot(k)) as u32;
+                    let at = square.direction(part(1), part(2), 64);
+                    let climate = self.climate(at, self.height(at, 30.0).value.max(0.0) as f32);
+                    let burns = days(
+                        f64::from(climate.rain),
+                        f64::from(climate.warmth),
+                        lot(8),
+                        lot(9),
+                    );
+                    now < began + burns.max(0.5) / 365.25
                 });
                 if could {
                     let live = self
@@ -307,7 +356,8 @@ impl Planet {
         if ground.value < 2.0 {
             return None;
         }
-        let rain = f64::from(self.climate(at, ground.value as f32).rain);
+        let climate = self.climate(at, ground.value as f32);
+        let rain = f64::from(climate.rain);
         // The wind of the belts there, and the day's own.
         let weather = crate::weather::Weather::new(crate::weather::Settings {
             seed: self.seed,
@@ -367,11 +417,15 @@ impl Planet {
         // stride or more in a strong one (Rothermel: by the wind and what
         // burns): so long it takes.
         let speed = 0.03 + 0.25 * blew * blew;
+        // Seconds that its run before the wind takes, when it runs.
+        let runs = f64::from(reach[0].max(30.0)) / speed;
         (farthest > 30.0).then(|| Burn {
             at,
             // In the warm half of its year, when it is dry.
             began: f64::from(year) + 0.2 + 0.6 * lot(6),
-            lasts: f64::from(reach[0].max(30.0)) / speed / YEAR,
+            lasts: runs.max(days(rain, f64::from(climate.warmth), lot(8), lot(9)) * 86_400.0)
+                / YEAR,
+            runs: runs / YEAR,
             since: 0.0,
             share: 1.0,
             hot: (0.15 + 0.85 * lot(7)) * (0.55 + 0.45 * (1.0 - smooth(0.25, 0.6, rain))),
@@ -663,6 +717,36 @@ mod tests {
     /// A fire is an event on the clock: before it began there is none of it,
     /// while it burns its front is on its way, after that it is a burn that
     /// grows old.
+    /// Fires burn for as long as they do in the world: grass for hours or
+    /// a few days, forest for days to weeks; and where it rains often, not
+    /// for long.
+    #[test]
+    fn fires_burn_for_days_by_what_burns_and_the_rain() {
+        let lots = |k: u32| (f64::from(k) + 0.5) / 400.0;
+        let mean = |rain: f64, warmth: f64| {
+            let all: Vec<f64> = (0..400)
+                .flat_map(|a| (0..40).map(move |b| (a, b)))
+                .map(|(a, b)| days(rain, warmth, lots(a), (f64::from(b) + 0.5) / 40.0))
+                .collect();
+            let longest = all.iter().copied().fold(0.0, f64::max);
+            (all.iter().sum::<f64>() / all.len() as f64, longest)
+        };
+        let (grass, grass_longest) = mean(0.30, 18.0);
+        let (dry_wood, wood_longest) = mean(0.50, 12.0);
+        let (wet_wood, _) = mean(0.75, 12.0);
+        println!(
+            "days a fire burns, in the mean (and at the longest): dry grassland {grass:.1} ({grass_longest:.1}), \
+             woodland {dry_wood:.1} ({wood_longest:.1}), wet forest {wet_wood:.1}"
+        );
+        // Grass: hours to a few days. Forest: days, at the longest weeks.
+        assert!((0.1..3.0).contains(&grass) && grass_longest < 3.0);
+        assert!(dry_wood > 2.0 * grass && (10.0..=LONGEST).contains(&wood_longest));
+        // Where it rains often the rain ends it sooner than the wood would.
+        assert!(wet_wood < dry_wood);
+        // And never longer than the longest that is looked for from afar.
+        assert!(wood_longest <= LONGEST);
+    }
+
     #[test]
     fn a_fire_runs_by_the_clock() {
         let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
@@ -685,7 +769,7 @@ mod tests {
             "a fire that began {:.1} years ago ran {:.0} m before the wind in {hours:.1} hours",
             -burn.began, burn.reach[0]
         );
-        assert!((0.05..200.0).contains(&hours));
+        assert!((0.05..24.0 * (LONGEST + 1.0)).contains(&hours));
         assert!(burn.share == 1.0 && burn.since > 0.0);
         let along = |part: f64| {
             (burn.at + burn.before() * (part * f64::from(burn.reach[0]) / planet.radius))
@@ -697,7 +781,7 @@ mod tests {
         // Half way through: the near half is burnt, the far half is not yet.
         planet.set_years(burn.began + 0.5 * burn.lasts);
         let now = planet.burn_in(square).expect("it burns");
-        assert!((now.share - 0.5).abs() < 1.0e-3 && now.since < 1.0e-6);
+        assert!((now.share - 0.5).abs() < 1.0e-3 && now.since < 1.0e-3);
         assert!(now.over(along(0.2), planet.radius).is_some());
         assert!(now.over(along(0.85), planet.radius).is_none());
         // While it burns it is found from afar too, and is the same fire;
