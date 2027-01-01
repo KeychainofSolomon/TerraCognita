@@ -126,8 +126,9 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     return out;
 }
 
-@fragment
-fn fs_flame(in: Falling) -> @location(0) vec4f {
+// A patch at a dot of the picture: its colour, and how much of the fire
+// is there (under 0.2: none).
+fn flame_at(in: Falling) -> vec4f {
     let age = in.on.z;
     let heart = in.on.w > 0.5;
     let wide = max(in.layer, 0.02);
@@ -153,15 +154,34 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     if (heart) {
         value = (max(1.0 - length(in.on.xy), 0.0) * 1.5 - (1.0 - pattern)) / 1.5;
     }
-    // Cut crisp.
-    if (value < 0.2) { discard; }
     // Young and bright, old and deep red and dim: the world's own fire
     // colours (`lava_fire`).
     // (Never black: what is old is eaten away, it does not go dark.)
     // (And brighter towards the middle of what is left of it: a flame is
     // hottest inside.)
     let tone = clamp(select(1.0 - 0.8 * age, 0.8, heart) - 0.25 + 0.7 * smoothstep(0.2, 0.75, value), 0.0, 1.0);
-    let fire = lava_fire(0.40 + 0.60 * tone) * (1.0 + 1.6 * tone) * (1.0 - 0.4 * age);
+    // (Bright enough to be fire beside sunlit ground, and to glow.)
+    let fire = lava_fire(0.48 + 0.52 * tone) * (1.5 + 2.4 * tone) * (1.0 - 0.35 * age);
     let height = length(in.rel - g.center.xyz) - g.center.w;
-    return vec4f(through_air(fire, up, to_eye, distance, height), keep_far(distance));
+    return vec4f(through_air(fire, up, to_eye, distance, height), value);
+}
+
+// Where a flame is whole it hides what is behind it, cut crisp. Its edge,
+// the outermost of it, is drawn after all that is solid and after the sky,
+// and lets what is behind it show through (the owner: "i'd like the orange
+// edge of the fire to be a bit less opaque").
+const FLAME_EDGE: f32 = 0.34;
+
+@fragment
+fn fs_flame(in: Falling) -> @location(0) vec4f {
+    let flame = flame_at(in);
+    if (flame.a < FLAME_EDGE) { discard; }
+    return vec4f(flame.rgb, keep_far(length(in.rel)));
+}
+
+@fragment
+fn fs_flame_edge(in: Falling) -> @location(0) vec4f {
+    let flame = flame_at(in);
+    if (flame.a < 0.2 || flame.a >= FLAME_EDGE) { discard; }
+    return vec4f(flame.rgb, 0.3 + 0.4 * smoothstep(0.2, FLAME_EDGE, flame.a));
 }

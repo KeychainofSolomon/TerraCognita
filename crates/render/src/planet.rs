@@ -954,6 +954,8 @@ struct Pipelines {
     pieces: wgpu::RenderPipeline,
     /// Fire that burns: the sheets of its flames.
     flames: wgpu::RenderPipeline,
+    /// The same, their edges: laid thinly over what is behind them.
+    flame_edges: wgpu::RenderPipeline,
 }
 
 /// The drawing code of the planet in one way of drawing.
@@ -1119,6 +1121,7 @@ impl Pipelines {
             let figures = scope.spawn(figures);
             let sheets = scope.spawn(|| water(("vs_fall", "fs_fall"), Drawn::BothSides));
             let flames = scope.spawn(|| water(("vs_flame", "fs_flame"), Drawn::BothSides));
+            let flame_edges = scope.spawn(|| water(("vs_flame", "fs_flame_edge"), Drawn::Veil));
             let pieces = scope.spawn(|| {
                 let stages = ("vs_piece", "fs_piece");
                 pipeline(gpu, light, layout, module, stages, &torn, Drawn::BothSides)
@@ -1138,6 +1141,7 @@ impl Pipelines {
                 sheets: made(sheets),
                 pieces: made(pieces),
                 flames: made(flames),
+                flame_edges: made(flame_edges),
                 plant_outlines: made(plant_outlines),
                 plants: made(plants),
             }
@@ -2415,6 +2419,12 @@ impl PlanetRenderer {
             if dry {
                 pass.set_pipeline(&self.pipelines.sky);
                 pass.draw(0..3, 0..1);
+            }
+            // (After the sky: an edge of flame before the sky must not be
+            // taken for nothing.)
+            if dry && self.fires.any() {
+                pass.set_pipeline(&self.pipelines.flame_edges);
+                self.fires.draw(&mut pass);
             }
             // What falls, over all the rest. Where nothing does, the card
             // finds that out corner by corner and draws nothing.

@@ -84,8 +84,10 @@ const PLAIN: Mood = Mood {
     night_eye: 0.0,
 };
 
-/// Only what dazzles glows.
-const GLARE: [f32; 2] = [0.16, 1.1];
+/// What is bright glows gently: fire, the sun on water, snow in the sun,
+/// lamps. (It was 0.16 from 1.1, only what dazzles; the owner asked for a
+/// gentle glow to be tried, 1 January.)
+const GLARE: [f32; 2] = [0.28, 0.9];
 
 pub const LOOKS: [Look; 10] = [
     Look {

@@ -143,7 +143,9 @@ fn trembles(at: vec2f) -> vec2f {
         let ripple = vec2f(
             sin((at.y * 0.9 + at.x * 0.31) * fine + t * 9.0) + 0.6 * sin((at.y * 2.3 - at.x * 0.7) * fine + t * 14.0),
             0.5 * cos((at.y * 1.1 - at.x * 0.45) * fine + t * 7.0));
-        shift += ripple * (h.w * much);
+        // (A fifth more than it was first set: the owner's word, for the
+        // fire's sake.)
+        shift += ripple * (h.w * much * 1.2);
     }
     // Over ground that the sun has made hotter than the air, far off, where
     // one looks along it: the same trembling in a low band at the horizon,
