@@ -150,7 +150,9 @@ pub struct PlanetWorld {
     ash_kept: std::cell::Cell<Option<(DVec3, f64, tc_worldgen::volcano::Ash)>>,
     /// The fires that burn now within sight of their smoke, with the place
     /// and the moment they were looked up for.
-    burning_kept: std::cell::RefCell<Option<(DVec3, f64, Vec<tc_worldgen::burns::Burn>)>>,
+    burning_kept: std::cell::RefCell<Option<Afar>>,
+    /// The worker that looks for them, while it is at it.
+    burning_asked: std::cell::RefCell<Option<std::sync::mpsc::Receiver<Afar>>>,
     /// How the ground holds: where and when it was last asked, and the answer.
     /// The storms of this moment. A picture asks for them a dozen times over,
     /// and each has the way behind it to be looked at.
@@ -266,7 +268,11 @@ fn plant_shapes() -> PlantShapes {
 /// storms (the middle of each, how far it reaches as an angle, and its
 /// strength): the weather map as it is drawn is not asked. `rain` is the
 /// climate's: in deserts little of what falls reaches the ground.
-fn storm_rain(storms: impl Iterator<Item = (DVec3, f64, f64)>, up: DVec3, rain: f32) -> f64 {
+pub(crate) fn storm_rain(
+    storms: impl Iterator<Item = (DVec3, f64, f64)>,
+    up: DVec3,
+    rain: f32,
+) -> f64 {
     let falls = storms
         .map(|(center, reach, strength)| {
             let within = 1.0 - up.angle_between(center) / reach;
@@ -275,6 +281,9 @@ fn storm_rain(storms: impl Iterator<Item = (DVec3, f64, f64)>, up: DVec3, rain: 
         .fold(0.0, f64::max);
     falls * f64::from(rain / 0.22).clamp(0.0, 1.0)
 }
+
+/// The fires found afar: about where, when by the clock, and which.
+type Afar = (DVec3, f64, Vec<tc_worldgen::burns::Burn>);
 
 /// How warm the sea of a planet is at its surface, as a picture for drawing.
 fn sea_warmth(planet: &Planet) -> (u32, u32, Vec<u8>, [f32; 2]) {
@@ -904,6 +913,7 @@ impl PlanetWorld {
             skims: DVec3::ZERO,
             ash_kept: std::cell::Cell::new(None),
             burning_kept: std::cell::RefCell::new(None),
+            burning_asked: std::cell::RefCell::new(None),
             vent_kept: std::cell::RefCell::new(None),
             storms_kept: std::cell::RefCell::new(None),
             steady_kept: std::cell::RefCell::new(None),
@@ -1591,32 +1601,19 @@ impl PlanetWorld {
         let open = !self.no_sky();
         self.falls
             .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
+        self.fires.take_in(gpu, &mut self.renderer);
         if self.fires.due(now) {
             // (The trees that stand close by: fire climbs each for itself.)
             let trees: Vec<(DVec3, f32, f32, u16)> = (self.trunks.values())
                 .flat_map(|(_, _, all)| all.iter().map(|t| (t.foot, t.tall, t.reach, t.shape)))
                 .filter(|t| t.1 >= 2.5)
                 .collect();
-            let storms = self.storms();
-            let planet = &self.planet;
-            let rain = |up: DVec3| {
-                let reach = |s: &tc_worldgen::weather::Storm| s.radius / planet.radius;
-                let here = planet.climate(up, 0.0);
-                storm_rain(
-                    storms.iter().map(|s| (s.center, reach(s), s.strength)),
-                    up,
-                    here.rain,
-                )
-            };
-            self.fires.update(
-                gpu,
-                &mut self.renderer,
-                planet,
-                camera.0,
-                now,
-                &trees,
-                &rain,
-            );
+            let radius = self.planet.radius;
+            let storms = (self.storms().iter())
+                .map(|s| (s.center, s.radius / radius, s.strength))
+                .collect();
+            self.fires
+                .update(&self.planet, camera.0, now, trees, storms);
         }
         self.outcrops.update(
             gpu,
@@ -1825,7 +1822,10 @@ impl PlanetWorld {
                 eprintln!("{what}");
                 assert!(waited < 1800, "{what}");
             }
-            if self.plan.missing == 0 && self.plan.late == 0 && cliffs {
+            // (Asking takes in what a worker has found.)
+            let _ = self.burning_afar(camera.0.normalize());
+            let fires = self.fires.settled() && self.burning_asked.borrow().is_none();
+            if self.plan.missing == 0 && self.plan.late == 0 && cliffs && fires {
                 // Once more, with a later clock, so that nothing is still fading in.
                 self.update_with(gpu, camera, 1.0e6, usize::MAX);
                 return;
@@ -2159,23 +2159,43 @@ impl PlanetWorld {
     /// and a half of the world's time and eight kilometres about: to look
     /// takes some 90 ms, which is too long to do often.
     fn burning_afar(&self, up: DVec3) -> Vec<tc_worldgen::burns::Burn> {
-        if let Some((at, when, all)) = &*self.burning_kept.borrow()
-            && (self.clock - when).abs() < 90.0
-            && at.distance(up) * self.planet.radius < 8000.0
-        {
-            return all.clone();
+        use std::sync::mpsc::TryRecvError;
+        let mut asked = self.burning_asked.borrow_mut();
+        let mut kept = self.burning_kept.borrow_mut();
+        match asked.as_ref().map(|hear| hear.try_recv()) {
+            Some(Ok(found)) => (*kept, *asked) = (Some(found), None),
+            Some(Err(TryRecvError::Disconnected)) => *asked = None,
+            Some(Err(TryRecvError::Empty)) | None => {}
         }
-        let began = std::time::Instant::now();
-        let all = self.planet.burning_near(up, SMOKE_SEEN);
-        if std::env::var_os("TC_FIRE_SAY").is_some() {
-            eprintln!(
-                "fires afar: {} in {:.1} ms",
-                all.len(),
-                began.elapsed().as_secs_f64() * 1e3
-            );
+        let fresh = kept.as_ref().is_some_and(|(at, when, _)| {
+            (self.clock - when).abs() < 90.0 && at.distance(up) * self.planet.radius < 8000.0
+        });
+        if !fresh && asked.is_none() {
+            // (By a worker: the picture does not wait for it. Until it is
+            // back, what was found last holds.)
+            let (tell, hear) = std::sync::mpsc::channel();
+            *asked = Some(hear);
+            let (planet, clock) = (self.planet.clone(), self.clock);
+            std::thread::spawn(move || {
+                let began = std::time::Instant::now();
+                let all = planet.burning_near(up, SMOKE_SEEN);
+                if std::env::var_os("TC_FIRE_SAY").is_some() {
+                    eprintln!(
+                        "fires afar: {} in {:.1} ms",
+                        all.len(),
+                        began.elapsed().as_secs_f64() * 1e3
+                    );
+                }
+                let _ = tell.send((up, clock, all));
+            });
         }
-        *self.burning_kept.borrow_mut() = Some((up, self.clock, all.clone()));
-        all
+        let Some((_, _, all)) = &*kept else {
+            return Vec::new();
+        };
+        // (A fire that rain has put out smokes no more.)
+        (all.iter().filter(|burn| !self.fires.is_out(burn)))
+            .cloned()
+            .collect()
     }
 
     /// How thickly the ash of the fires that burn now falls at a place, from

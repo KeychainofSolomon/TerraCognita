@@ -7,12 +7,16 @@
 //! the card to move and colour (`fires.wgsl`): a field of them behind the
 //! front, as deep as what stands there burns long (see `sheets`), tall ones
 //! beside low ones, bent the way the wind drives the fire.
-//! They are set up anew a few times a second, as the front goes on.
+//! They are set up anew once a second, as the front goes on, by a worker
+//! beside the picture: to set them out takes some 20 ms, which is more than
+//! a picture may wait.
 //!
-//! Not built: smoke, ash; a fire in the crowns of single
-//! trees. Plants stand unburnt in it until it is out.
+//! Smoke and ash are the volcano's way (`planet.rs`: `fire_smokes`,
+//! `ash_of_fires`); what the fire does to ground and plants is the card's
+//! (`planet.wgsl`: `burning_at`).
 
 use glam::DVec3;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use tc_coords::WorldPos;
 use tc_render::{Burning, Fall, FallCorner, Gpu, PlanetRenderer, SmallLamp};
 use tc_worldgen::Planet;
@@ -37,10 +41,62 @@ pub struct Fires {
     lamps: Vec<(SmallLamp, f32)>,
     /// The fires that burn near the eye, for the ground behind their fronts.
     burning: Vec<Burning>,
+    /// The fires near the eye that rain has put out, by name.
+    out: Vec<u64>,
+    /// What is kept from one setting-out to the next. (Not here while the
+    /// worker has it.)
+    kept: Option<Kept>,
+    /// The worker that sets the flames out, while it is at it.
+    working: Option<Receiver<Set>>,
+    last: Option<f64>,
+}
+
+/// What is kept from one setting-out to the next.
+#[derive(Default)]
+struct Kept {
     /// The ground's height where flames have stood, by fire and place, so
     /// that it is asked once.
     heights: std::collections::HashMap<(u64, u8, i32, i32), f64>,
-    last: Option<f64>,
+    /// The rain that has fallen on each fire since it was first seen, in
+    /// millimetres; and, once that was enough to put it out, the share of
+    /// its rim at which it stopped.
+    rained: std::collections::HashMap<u64, (f64, Option<f64>)>,
+    /// When it was last counted, in seconds.
+    at: Option<f64>,
+}
+
+/// One setting-out, as the worker hands it back.
+struct Set {
+    burning: Vec<Burning>,
+    lamps: Vec<(SmallLamp, f32)>,
+    flames: Vec<(u64, Fall)>,
+    kept: Kept,
+}
+
+/// Millimetres of rain in an hour where it rains as hard as a storm can.
+const HARD_RAIN: f64 = 10.0;
+
+/// Millimetres of rain that put a fire out. `wood`: from 0, open ground, to
+/// 1, closed forest. Grass is wet through and out after a few millimetres;
+/// a forest's litter and logs take half an inch, which is what those who
+/// fight fires count as the rain that ends a season.
+pub fn quenches(wood: f64) -> f64 {
+    5.0 + 8.0 * wood
+}
+
+/// Rain falls on a fire for a while. `rained`: the millimetres that have
+/// fallen on it, and the share of its rim at which it went out, if it has.
+/// `rain`: how hard it rains, from 0 to 1; `passed`: for how many seconds.
+fn rains_on(rained: &mut (f64, Option<f64>), rain: f64, passed: f64, wood: f64, share: f64) {
+    rained.0 += rain * HARD_RAIN * passed / 3600.0;
+    if rained.1.is_none() && rained.0 >= quenches(wood) {
+        rained.1 = Some(share);
+    }
+}
+
+/// A fire's name: the same for as long as it burns.
+pub fn name(burn: &Burn) -> u64 {
+    burn.at.x.to_bits() ^ burn.at.z.to_bits().rotate_left(21)
 }
 
 /// How tall the flames on the ground are at the head of a fire, in metres.
@@ -195,93 +251,164 @@ impl Fires {
 
     /// Whether it is time to set the flames out anew. `now`: seconds.
     pub fn due(&self, now: f64) -> bool {
-        !self.last.is_some_and(|at| (now - at).abs() < AGAIN)
+        self.working.is_none() && !self.last.is_some_and(|at| (now - at).abs() < AGAIN)
     }
 
     pub fn clear(&mut self, renderer: &mut PlanetRenderer) {
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
         }
+        // (What a worker is still at is for a place that is left.)
+        self.working = None;
+        self.kept = Some(Kept::default());
         self.last = None;
         self.lamps.clear();
         self.burning.clear();
+        self.out.clear();
     }
 
-    /// Hangs the flames of the fires that burn near the eye. `now`: seconds.
-    #[allow(clippy::too_many_arguments)]
+    /// Whether nothing is being set out just now.
+    pub fn settled(&self) -> bool {
+        self.working.is_none()
+    }
+
+    /// Whether rain has put a fire out, of those near the eye.
+    pub fn is_out(&self, burn: &Burn) -> bool {
+        self.out.contains(&name(burn))
+    }
+
+    /// Takes in what the worker has set out, once it has: every picture.
+    pub fn take_in(&mut self, gpu: &Gpu, renderer: &mut PlanetRenderer) {
+        let Some(working) = &self.working else {
+            return;
+        };
+        let set = match working.try_recv() {
+            Ok(set) => set,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                self.working = None;
+                return;
+            }
+        };
+        self.working = None;
+        for name in self.hung.drain(..) {
+            renderer.remove_fire(name);
+        }
+        for (name, flames) in &set.flames {
+            renderer.add_fire(gpu, *name, flames);
+            self.hung.push(*name);
+        }
+        self.out = (set.kept.rained.iter())
+            .filter(|(_, rained)| rained.1.is_some())
+            .map(|(name, _)| *name)
+            .collect();
+        (self.lamps, self.burning, self.kept) = (set.lamps, set.burning, Some(set.kept));
+    }
+
+    /// Has the flames set out anew, by a worker, if it is time. `trees`:
+    /// those that stand close by, each with foot, height, girth and kind.
+    /// `storms`: where it rains now, each with its middle, its reach as an
+    /// angle and its strength.
     pub fn update(
         &mut self,
-        gpu: &Gpu,
-        renderer: &mut PlanetRenderer,
         planet: &Planet,
         camera: DVec3,
         now: f64,
-        trees: &[(DVec3, f32, f32, u16)],
-        rain: &dyn Fn(DVec3) -> f64,
+        trees: Vec<(DVec3, f32, f32, u16)>,
+        storms: Vec<(DVec3, f64, f64)>,
     ) {
         if !self.due(now) {
             return;
         }
-        let began = std::time::Instant::now();
         self.last = Some(now);
-        for name in self.hung.drain(..) {
-            renderer.remove_fire(name);
-        }
-        self.lamps.clear();
-        self.burning.clear();
-        let eye = camera.normalize();
-        let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
-            .filter(|b| b.share > 0.0 && b.share < 1.0);
-        for mut burn in burning {
-            // Rain on it beats it down while it falls: lower flames, less
-            // fierce. (What ends it is in how long it lasts: `burns::days`.)
-            burn.hot *= 1.0 - 0.8 * rain(burn.at).clamp(0.0, 1.0);
-            let wood = wood(planet, burn.at);
-            self.burning.push(Burning {
-                at: WorldPos(
-                    burn.at * (planet.radius + planet.height(burn.at, 2.0).value.max(0.0)),
-                ),
-                before: burn.before().as_vec3(),
-                share: burn.share as f32,
-                hot: burn.hot as f32,
-                reach: burn.reach,
-                seconds: (burn.runs * 31_557_600.0) as f32,
-                flame: on_the_ground(&burn, wood) as f32,
-                climbs: climbs(&burn, wood) as f32,
-                burns: (40.0 + 400.0 * wood) as f32,
-            });
-            let name = burn.at.x.to_bits() ^ burn.at.z.to_bits().rotate_left(21);
-            if self.heights.len() > 200_000 {
-                self.heights.clear();
+        let mut kept = self.kept.take().unwrap_or_default();
+        let (tell, hear) = channel();
+        self.working = Some(hear);
+        let planet = planet.clone();
+        std::thread::spawn(move || {
+            let began = std::time::Instant::now();
+            let says = std::env::var_os("TC_FIRE_SAY").is_some();
+            let passed = kept.at.map_or(0.0, |at| (now - at).clamp(0.0, 60.0));
+            kept.at = Some(now);
+            if kept.heights.len() > 200_000 {
+                kept.heights.clear();
             }
-            let (sheets, lamps) =
-                sheets(planet, &burn, camera, name, wood, trees, &mut self.heights);
-            self.lamps.extend(lamps);
-            if std::env::var_os("TC_FIRE_SAY").is_some() {
-                eprintln!("faces {}", sheets.sheet.len() / 3);
+            if kept.rained.len() > 2000 {
+                kept.rained.retain(|_, rained| rained.1.is_some());
             }
-            if std::env::var_os("TC_FIRE_SAY").is_some() {
-                let near = self
-                    .lamps
-                    .iter()
-                    .map(|l| l.0.at.0.distance(camera))
-                    .fold(f64::MAX, f64::min);
-                eprintln!(
-                    "lamps {}, nearest {near:.0} m, first colour {:?} day {:?}",
-                    self.lamps.len(),
-                    self.lamps.first().map(|l| l.0.color),
-                    self.lamps.first().map(|l| l.1)
+            let mut set = (Vec::new(), Vec::new(), Vec::new());
+            let eye = camera.normalize();
+            let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
+                .filter(|b| b.share > 0.0 && b.share < 1.0);
+            for mut burn in burning {
+                let name = name(&burn);
+                let wood = wood(&planet, burn.at);
+                let rain = crate::planet::storm_rain(
+                    storms.iter().copied(),
+                    burn.at,
+                    planet.climate(burn.at, 0.0).rain,
+                )
+                .clamp(0.0, 1.0);
+                // Rain on it beats it down while it falls: lower flames,
+                // less fierce. And what has fallen on it adds up, until it
+                // is out: then it stands where it stood, black and cold.
+                let rained = kept.rained.entry(name).or_insert((0.0, None));
+                rains_on(rained, rain, passed, wood, burn.share);
+                let out = rained.1;
+                burn.hot *= 1.0 - 0.8 * rain;
+                if let Some(share) = out {
+                    (burn.share, burn.hot) = (share, 0.0);
+                }
+                set.0.push(Burning {
+                    at: WorldPos(
+                        burn.at * (planet.radius + planet.height(burn.at, 2.0).value.max(0.0)),
+                    ),
+                    before: burn.before().as_vec3(),
+                    share: burn.share as f32,
+                    hot: burn.hot as f32,
+                    reach: burn.reach,
+                    seconds: (burn.runs * 31_557_600.0) as f32,
+                    flame: on_the_ground(&burn, wood) as f32,
+                    climbs: climbs(&burn, wood) as f32,
+                    burns: (40.0 + 400.0 * wood) as f32,
+                });
+                if out.is_some() {
+                    continue;
+                }
+                let (sheets, lamps) = sheets(
+                    &planet,
+                    &burn,
+                    camera,
+                    name,
+                    wood,
+                    &trees,
+                    &mut kept.heights,
                 );
+                if says {
+                    eprintln!(
+                        "faces {}, lamps {}, rained {:.1} mm of {:.0}",
+                        sheets.sheet.len() / 3,
+                        lamps.len(),
+                        kept.rained[&name].0,
+                        quenches(wood)
+                    );
+                }
+                set.1.extend(lamps);
+                if !sheets.sheet.is_empty() {
+                    set.2.push((name, sheets));
+                }
             }
-            if sheets.sheet.is_empty() {
-                continue;
+            if says {
+                eprintln!("set out in {:.1} ms", began.elapsed().as_secs_f64() * 1e3);
             }
-            renderer.add_fire(gpu, name, &sheets);
-            self.hung.push(name);
-        }
-        if std::env::var_os("TC_FIRE_SAY").is_some() {
-            eprintln!("set out in {:.1} ms", began.elapsed().as_secs_f64() * 1e3);
-        }
+            // (Whoever asked may be gone.)
+            let _ = tell.send(Set {
+                burning: set.0,
+                lamps: set.1,
+                flames: set.2,
+                kept,
+            });
+        });
     }
 }
 
@@ -786,5 +913,44 @@ fn flame(
             sheet.extend([corner(a), corner(b), corner([0.0, 0.9, 0.0])]);
             sheet.extend([corner(b), corner(a), corner([0.0, -0.6, 0.0])]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hard rain puts a grass fire out in half an hour and a forest fire in
+    /// somewhat over an hour; a drizzle takes many hours; no rain never
+    /// does; and a fire that is out stays where it stopped.
+    #[test]
+    fn rain_puts_a_fire_out() {
+        let lasts = |rain: f64, wood: f64| {
+            let mut rained = (0.0, None);
+            let mut minutes = 0;
+            while rained.1.is_none() && minutes < 6000 {
+                rains_on(
+                    &mut rained,
+                    rain,
+                    60.0,
+                    wood,
+                    0.3 + f64::from(minutes) * 1e-4,
+                );
+                minutes += 1;
+            }
+            (minutes, rained.1)
+        };
+        let (grass, at) = lasts(1.0, 0.0);
+        let (forest, _) = lasts(1.0, 1.0);
+        let (drizzle, _) = lasts(0.1, 1.0);
+        println!(
+            "hard rain: grass out in {grass} min, forest in {forest}; drizzle on forest {drizzle}"
+        );
+        assert!((25..=35).contains(&grass) && (70..=85).contains(&forest));
+        assert!(drizzle > 600);
+        assert_eq!(lasts(0.0, 0.0).1, None);
+        let mut rained = (0.0, at);
+        rains_on(&mut rained, 1.0, 36_000.0, 0.0, 0.9);
+        assert_eq!(rained.1, at);
     }
 }
