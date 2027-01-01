@@ -22,7 +22,7 @@ use tc_worldgen::burns::{Burn, RAYS};
 const SEEN: f64 = 900.0;
 /// Seconds between two settings-out. (What moves the flames is the card's;
 /// here only where they stand and how tall, which changes slowly.)
-const AGAIN: f64 = 2.0;
+const AGAIN: f64 = 1.0;
 /// Stretches of front to a fire.
 const STRETCHES: usize = 160;
 /// Metres from the eye within which the flames light what is about them.
@@ -86,10 +86,11 @@ enum Torch {
     No,
 }
 
-fn torch(tall: f32, since: f64, climbs: f64) -> Torch {
+fn torch(tall: f32, since: f64, climbs: f64, shape: u16) -> Torch {
     let lot = (tall * 13.7).fract();
-    let branches = tall * (0.12 + 0.5 * lot);
-    if climbs as f32 <= branches {
+    let [begin, ready] = ladder(shape).map(|b| f32::from(b) / 255.0);
+    let branches = tall * begin * (0.8 + 0.4 * lot);
+    if climbs as f32 * ready <= branches {
         return Torch::No;
     }
     let since = since as f32 - 8.0 * (lot * 5.3).fract();
@@ -105,6 +106,30 @@ fn torch(tall: f32, since: f64, climbs: f64) -> Torch {
             f64::from(1.0 - (since - climbed) / (lasts - climbed)),
         )
     }
+}
+
+/// What fire has to climb by on a kind of tree, as two bytes that go to the
+/// card with every such tree (`vs_plant`), so that both go by the same:
+/// where its branches begin, as a share of its height (the foot of its
+/// crown as the kind is grown: a spruce keeps its boughs almost to the
+/// ground, a tall pine has shed them far up); and how readily its crown
+/// takes fire (needles on whorls of boughs, full of resin: wholly; leaves,
+/// which are moist: not half as much, so that a broadleaf seldom crowns).
+pub fn ladder(shape: u16) -> [u8; 2] {
+    use tc_worldgen::flora::{Build, KINDS, VARIANTS};
+    let Some(kind) = KINDS.get(usize::from(shape) / VARIANTS) else {
+        return [64, 255];
+    };
+    let begin = (kind.crown.2 - kind.crown.1).clamp(0.04, 0.95);
+    let ready = if kind.build == Build::Whorled {
+        1.0
+    } else {
+        0.45
+    };
+    [
+        (begin * 255.0).round() as u8,
+        (ready * 255.0f32).round() as u8,
+    ]
 }
 
 /// How much wood stands at a place, from 0 to 1: by the rain and the cold,
@@ -129,6 +154,11 @@ impl Fires {
         &self.lamps
     }
 
+    /// Whether it is time to set the flames out anew. `now`: seconds.
+    pub fn due(&self, now: f64) -> bool {
+        !self.last.is_some_and(|at| (now - at).abs() < AGAIN)
+    }
+
     pub fn clear(&mut self, renderer: &mut PlanetRenderer) {
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
@@ -146,11 +176,12 @@ impl Fires {
         planet: &Planet,
         camera: DVec3,
         now: f64,
-        trees: &[(DVec3, f32, f32)],
+        trees: &[(DVec3, f32, f32, u16)],
     ) {
-        if self.last.is_some_and(|at| (now - at).abs() < AGAIN) {
+        if !self.due(now) {
             return;
         }
+        let began = std::time::Instant::now();
         self.last = Some(now);
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
@@ -173,6 +204,7 @@ impl Fires {
                 seconds: (burn.lasts * 31_557_600.0) as f32,
                 flame: on_the_ground(&burn, wood) as f32,
                 climbs: climbs(&burn, wood) as f32,
+                burns: (40.0 + 400.0 * wood) as f32,
             });
             let name = burn.at.x.to_bits() ^ burn.at.z.to_bits().rotate_left(21);
             if self.heights.len() > 200_000 {
@@ -203,6 +235,9 @@ impl Fires {
             renderer.add_fire(gpu, name, &sheets);
             self.hung.push(name);
         }
+        if std::env::var_os("TC_FIRE_SAY").is_some() {
+            eprintln!("set out in {:.1} ms", began.elapsed().as_secs_f64() * 1e3);
+        }
     }
 }
 
@@ -224,7 +259,7 @@ fn sheets(
     camera: DVec3,
     name: u64,
     wood: f64,
-    trees: &[(DVec3, f32, f32)],
+    trees: &[(DVec3, f32, f32, u16)],
     heights: &mut std::collections::HashMap<(u64, u8, i32, i32), f64>,
 ) -> (Fall, Vec<(SmallLamp, f32)>) {
     let radius = planet.radius;
@@ -253,9 +288,9 @@ fn sheets(
     // Close by every tongue stands alone; farther off one stands for the
     // several that are there, and is as wide.
     for (tier, cell, from, to) in [
-        (0u8, 1.4, 0.0, 45.0),
-        (1, 4.5, 45.0, 160.0),
-        (2, 14.0, 160.0, SEEN),
+        (0u8, 2.0, 0.0, 45.0),
+        (1, 5.0, 45.0, 160.0),
+        (2, 16.0, 160.0, SEEN),
     ] {
         let span = (to / cell).ceil() as i32;
         let (mid_i, mid_j) = ((eye_u / cell).floor() as i32, (eye_v / cell).floor() as i32);
@@ -388,7 +423,7 @@ fn sheets(
     // The trees that it has come to, each for itself: fire runs up one whose
     // branches the flames reach, and then its crown stands in flames.
     let reaches = climbs(burn, wood);
-    for (k, (foot, tall, girth)) in trees.iter().enumerate() {
+    for (k, (foot, tall, girth, shape)) in trees.iter().enumerate() {
         let to = foot.normalize();
         let off = to - burn.at;
         let (u, v) = (off.dot(before) * radius, off.dot(across) * radius);
@@ -405,7 +440,7 @@ fn sheets(
             x - x.floor()
         };
         let wide = f64::from(girth.max(0.25));
-        match torch(*tall, since, reaches) {
+        match torch(*tall, since, reaches, *shape) {
             Torch::No => {}
             Torch::Climbs(high) => {
                 // A flame about its trunk, as high as the fire has got.
@@ -571,11 +606,13 @@ fn flame(
         .min(63.0);
     let number = (f64::from(own) * 64.0).floor().min(63.0);
     // A body rises some 3.4 times its size before it is gone (`vs_flame`).
-    const BODIES: usize = 6;
+    // (Far off fewer, and plainer: nobody counts them there.)
+    let near = foot.distance(center) < 45.0;
+    let bodies: usize = if near { 5 } else { 3 };
     let size = (tall / 3.6).max(wide * 0.7);
-    for body in 0..BODIES + 1 {
+    for body in 0..bodies {
         // The last is small and stands beside the foot: a lower tongue.
-        let small = body >= BODIES;
+        let small = false;
         let size = if small {
             size * (0.4 + 0.25 * lots(body, 40))
         } else {
@@ -590,11 +627,15 @@ fn flame(
         let born = foot + (along * round.cos() + aside * round.sin()) * off;
         // When in its life it is now: the bodies of one flame evenly out
         // of step, each a little off that.
-        let when = ((body as f64 + 0.6 * lots(body, 43)) / BODIES as f64).fract();
-        let sides = 4 + (lots(body, 44) * 3.0) as usize;
+        let when = ((body as f64 + 0.6 * lots(body, 43)) / bodies as f64).fract();
+        let sides = if near {
+            5 + (lots(body, 44) * 2.0) as usize
+        } else {
+            4
+        };
         // Its shape, as wide as it is tall at 1: a point below, two rings,
         // a point above; drawn out one way, every corner for itself.
-        let long = 1.0 + 0.8 * lots(body, 45);
+        let long = 1.0 + 0.35 * lots(body, 45);
         let way = lots(body, 46) * std::f64::consts::TAU;
         let ring = |high: f64, far: f64, n: usize, row: usize| {
             let turn = (n % sides) as f64 / sides as f64 * std::f64::consts::TAU
@@ -641,8 +682,8 @@ fn flame(
     }
     // A spark, from most flames: a speck that goes up far over the flame
     // and dies. (A size below nought tells the card that it is one.)
-    if lots(9, 0) < 0.7 {
-        let speck = 0.02 + 0.03 * lots(9, 1);
+    if near && lots(9, 0) < 0.7 {
+        let speck = 0.010 + 0.018 * lots(9, 1);
         let when = lots(9, 2);
         let born = foot + up * (0.3 * tall);
         let corner = |at: [f64; 3]| FallCorner {

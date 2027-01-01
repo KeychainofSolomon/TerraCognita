@@ -513,7 +513,14 @@ pub(crate) fn instance(plant: &flora::Plant) -> (u16, PlantInstance) {
         } else {
             f32::from(u8::from(plant.clad))
         },
-        stone: plant.stone,
+        // (A tree has no stone's colour to carry: in its place, what fire
+        // has to climb by on it. See `fires::ladder`.)
+        stone: if plant.stone[3] == 0 && plant.height >= 2.5 {
+            let [begin, ready] = crate::fires::ladder(plant.shape);
+            [begin, ready, 0, 0]
+        } else {
+            plant.stone
+        },
     };
     (plant.shape, instance)
 }
@@ -1572,13 +1579,15 @@ impl PlanetWorld {
         let open = !self.no_sky();
         self.falls
             .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
-        // (The trees that stand close by: fire climbs each for itself.)
-        let trees: Vec<(DVec3, f32, f32)> = (self.trunks.values())
-            .flat_map(|(_, _, all)| all.iter().map(|t| (t.foot, t.tall, t.reach)))
-            .filter(|t| t.1 >= 2.5)
-            .collect();
-        self.fires
-            .update(gpu, &mut self.renderer, &self.planet, camera.0, now, &trees);
+        if self.fires.due(now) {
+            // (The trees that stand close by: fire climbs each for itself.)
+            let trees: Vec<(DVec3, f32, f32, u16)> = (self.trunks.values())
+                .flat_map(|(_, _, all)| all.iter().map(|t| (t.foot, t.tall, t.reach, t.shape)))
+                .filter(|t| t.1 >= 2.5)
+                .collect();
+            self.fires
+                .update(gpu, &mut self.renderer, &self.planet, camera.0, now, &trees);
+        }
         self.outcrops.update(
             gpu,
             &mut self.renderer,

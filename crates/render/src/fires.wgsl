@@ -78,8 +78,8 @@ fn vs_flame(@location(0) at: vec3f, @location(1) on: vec4f, @location(2) much: v
     let other = cross(up, bends);
     let far = high / max(size, 0.05);
     let climbs = far * 0.42 - t * (1.1 + 0.8 * fract(number * 5.0)) + number * 7.0;
-    moved += bends * (0.20 * high * arcs(climbs));
-    moved += other * (0.10 * high * arcs(climbs * 0.71 + 0.37));
+    moved += bends * (0.12 * high * arcs(climbs));
+    moved += other * (0.06 * high * arcs(climbs * 0.71 + 0.37));
     out.rel = moved;
     out.clip = g.view_proj * vec4f(moved, 1.0);
     out.on = vec4f(on.y, life, when, much.x);
@@ -106,15 +106,18 @@ fn fs_flame(in: Falling) -> @location(0) vec4f {
     let per = exp2(ceil(-log2(size * 0.9)));
     let here = mark.at - g.anchor.xyz - up * (g.ticks.x * size * 1.3);
     let blotch = ground_blotches(here, per) * 0.65 + ground_blotches(here + 19.0, per * 2.0) * 0.35;
-    if (!spark && blotch < life * 1.05 - 0.50) { discard; }
+    if (!spark && blotch < life * 1.6 - 1.05) { discard; }
     // White-hot when it is born and low in itself, cooler as it ages and
     // at its top; a face that looks down at what burns is hotter than one
     // that looks at the sky, and the sides differ among themselves.
     let side = dot(n, normalize(cross(up, vec3f(0.31, 0.74, 0.59))));
-    var heat = 1.10 - 0.80 * life - 0.16 * clamp(in.on.x, 0.0, 1.0);
-    heat += -0.14 * dot(n, up) + 0.12 * side + 0.10 * (mark.tone - 0.5) + 0.2 * (in.much - 0.5);
+    // (By how far up its flame it is, before all: so that a flame is white
+    // and yellow at its foot, orange in its body and red at its tips, and
+    // is one flame to the eye though many bodies.)
+    var heat = 1.14 - 0.98 * life - 0.10 * clamp(in.on.x, 0.0, 1.0);
+    heat += -0.06 * dot(n, up) + 0.06 * side + 0.05 * (mark.tone - 0.5) + 0.15 * (in.much - 0.5);
     // What is nearly eaten through glows dull.
-    heat -= 0.25 * (1.0 - smoothstep(0.0, 0.18, blotch - (life * 1.05 - 0.50)));
+    heat -= 0.25 * (1.0 - smoothstep(0.0, 0.18, blotch - (life * 1.6 - 1.05)));
     if (spark) { heat = 0.95 - 0.7 * life; }
     // Five tones, from the dark red of what goes out to the white heart.
     let tone = floor(clamp(heat, 0.0, 0.999) * 5.0) / 4.0;
