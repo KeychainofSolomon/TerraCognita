@@ -208,3 +208,14 @@ the shaders): one formula each a frame, and the flames near the eye.
 - M. A. Finney, "FARSITE: Fire Area Simulator", USDA Forest Service RMRS-RP-4 (1998).
 - Oregon State University Extension, "Prescribed Fire Basics: Fuels" (EM 9386) and "Fire
   behavior" (EM 9341).
+
+## Rain on a fire
+
+Read for the owner's questions ("compare temperature vs volume of rain and look up how it works irl"):
+
+- Dead fuel burns up to about 25 to 30 percent of its weight in water; fine fuel takes water up within minutes, a litter bed answers in about two days, 6-inch logs in about 36 days, and large logs may need a season of heavy rain (NWCG, Fire Weather, ch. 11).
+- One rain does not wet large wood; several over time do (Mohr and Waldrop 2013).
+- A little rain puts out parts of a fire and leaves others; what ends big forest fires is steady rain counted in inches (an Australian fire scientist in the press, 2020).
+- Water boiled off takes about 2.6 MJ a kilogram: 1 mm of rain an hour is 0.72 kW to the square metre. Reckoned here, not read.
+
+What is built from it is in `fires.rs` (`boils_off`, `rains_on`, `quenches`).

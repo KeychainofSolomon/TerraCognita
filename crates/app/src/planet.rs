@@ -2194,9 +2194,17 @@ impl PlanetWorld {
         let Some((_, _, all)) = &*kept else {
             return Vec::new();
         };
-        // (A fire that rain has put out smokes no more.)
-        (all.iter().filter(|burn| !self.fires.is_out(burn)))
-            .cloned()
+        // (A fire that rain has made damp is less fierce by as much, for
+        // its smoke and its ash as for its flames; one that rain has put
+        // out smokes no more.)
+        (all.iter())
+            .map(|burn| (burn, self.fires.damp(burn)))
+            .filter(|(_, damp)| *damp < 1.0)
+            .map(|(burn, damp)| {
+                let mut burn = burn.clone();
+                burn.hot *= 1.0 - damp;
+                burn
+            })
             .collect()
     }
 
@@ -2450,7 +2458,11 @@ impl PlanetWorld {
         let view = tc_render::VentView {
             at: (at - camera.0).as_vec3(),
             wide: (0.45 * run).clamp(8.0, 350.0) as f32,
-            smoke: ((0.45 + 0.55 * fire.hot) * (0.35 + 0.65 * great) * (1.0 - 0.6 * wet)) as f32,
+            // (Rain on a fierce fire boils away: its column stands as before,
+            // only whiter. On a weak one it thins the smoke.)
+            smoke: ((0.45 + 0.55 * fire.hot)
+                * (0.35 + 0.65 * great)
+                * (1.0 - 0.6 * wet * (1.0 - fire.hot))) as f32,
             glow: 0.0,
             high: high as f32,
             ash: ((0.55 + 0.25 * fire.hot) * (1.0 - 0.6 * wet)) as f32,

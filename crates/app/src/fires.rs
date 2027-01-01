@@ -41,8 +41,9 @@ pub struct Fires {
     lamps: Vec<(SmallLamp, f32)>,
     /// The fires that burn near the eye, for the ground behind their fronts.
     burning: Vec<Burning>,
-    /// The fires near the eye that rain has put out, by name.
-    out: Vec<u64>,
+    /// How damp the fires near the eye are from rain, by name: from 0 to
+    /// 1, out.
+    damp: std::collections::HashMap<u64, f64>,
     /// What is kept from one setting-out to the next. (Not here while the
     /// worker has it.)
     kept: Option<Kept>,
@@ -70,6 +71,8 @@ struct Set {
     burning: Vec<Burning>,
     lamps: Vec<(SmallLamp, f32)>,
     flames: Vec<(u64, Fall)>,
+    /// How damp each fire that still burns is.
+    damp: Vec<(u64, f64)>,
     kept: Kept,
 }
 
@@ -84,14 +87,53 @@ pub fn quenches(wood: f64) -> f64 {
     5.0 + 8.0 * wood
 }
 
-/// Rain falls on a fire for a while. `rained`: the millimetres that have
-/// fallen on it, and the share of its rim at which it went out, if it has.
-/// `rain`: how hard it rains, from 0 to 1; `passed`: for how many seconds.
-fn rains_on(rained: &mut (f64, Option<f64>), rain: f64, passed: f64, wood: f64, share: f64) {
-    rained.0 += rain * HARD_RAIN * passed / 3600.0;
-    if rained.1.is_none() && rained.0 >= quenches(wood) {
+/// Millimetres of rain in an hour that a fire turns to steam before it
+/// wets what is yet to burn. `hot`: how fierce it is now, from 0 to 1.
+///
+/// Rain does not put flames out by cooling them: hard rain, 10 mm in an
+/// hour, takes up some 7 kW to the square metre as it boils away, and what
+/// burns gives off hundreds. It ends a fire by wetting what the fire has
+/// not reached yet: dead grass and litter burn no more once they hold a
+/// quarter to a third of their weight in water, and fine stuff takes that
+/// up within minutes. Against that stands the fire's own heat, which dries
+/// what lies before it: some kW to the square metre over the ground ahead
+/// of a fierce front, which is several millimetres of rain an hour boiled
+/// off. So a drizzle on a fierce fire is steam and nothing more, and the
+/// weaker a fire gets the less rain it can hold off.
+pub fn boils_off(hot: f64) -> f64 {
+    0.5 + 6.0 * hot
+}
+
+/// Rain falls on a fire for a while, or none does and it dries. `rained`:
+/// the millimetres of water that lie in what it has yet to burn, and the
+/// share of its rim at which it went out, if it has. `rain`: how hard it
+/// rains, from 0 to 1; `passed`: for how many seconds; `hot`: how fierce
+/// the fire would be if dry. Tells how damp it is, from 0 to 1, out.
+fn rains_on(
+    rained: &mut (f64, Option<f64>),
+    rain: f64,
+    passed: f64,
+    wood: f64,
+    share: f64,
+    hot: f64,
+) -> f64 {
+    let enough = quenches(wood);
+    if rained.1.is_some() {
+        return 1.0;
+    }
+    // (In steps: as it weakens it holds off less.)
+    let mut left = passed;
+    while left > 0.0 {
+        let step = left.min(60.0);
+        let now = hot * (1.0 - (rained.0 / enough).min(1.0));
+        let gains = rain * HARD_RAIN - boils_off(now);
+        rained.0 = (rained.0 + gains * step / 3600.0).max(0.0);
+        left -= step;
+    }
+    if rained.0 >= enough {
         rained.1 = Some(share);
     }
+    (rained.0 / enough).min(1.0)
 }
 
 /// A fire's name: the same for as long as it burns.
@@ -264,7 +306,7 @@ impl Fires {
         self.last = None;
         self.lamps.clear();
         self.burning.clear();
-        self.out.clear();
+        self.damp.clear();
     }
 
     /// Whether nothing is being set out just now.
@@ -272,9 +314,10 @@ impl Fires {
         self.working.is_none()
     }
 
-    /// Whether rain has put a fire out, of those near the eye.
-    pub fn is_out(&self, burn: &Burn) -> bool {
-        self.out.contains(&name(burn))
+    /// How damp rain has made a fire, of those near the eye: from 0, dry,
+    /// to 1, out.
+    pub fn damp(&self, burn: &Burn) -> f64 {
+        self.damp.get(&name(burn)).copied().unwrap_or(0.0)
     }
 
     /// Takes in what the worker has set out, once it has: every picture.
@@ -298,9 +341,9 @@ impl Fires {
             renderer.add_fire(gpu, *name, flames);
             self.hung.push(*name);
         }
-        self.out = (set.kept.rained.iter())
-            .filter(|(_, rained)| rained.1.is_some())
-            .map(|(name, _)| *name)
+        self.damp = (set.kept.rained.iter())
+            .map(|(name, (_, out))| (*name, if out.is_some() { 1.0 } else { 0.0 }))
+            .chain(set.damp.iter().copied())
             .collect();
         (self.lamps, self.burning, self.kept) = (set.lamps, set.burning, Some(set.kept));
     }
@@ -336,7 +379,7 @@ impl Fires {
             if kept.rained.len() > 2000 {
                 kept.rained.retain(|_, rained| rained.1.is_some());
             }
-            let mut set = (Vec::new(), Vec::new(), Vec::new());
+            let mut set = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             let eye = camera.normalize();
             let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
                 .filter(|b| b.share > 0.0 && b.share < 1.0);
@@ -349,13 +392,15 @@ impl Fires {
                     planet.climate(burn.at, 0.0).rain,
                 )
                 .clamp(0.0, 1.0);
-                // Rain on it beats it down while it falls: lower flames,
-                // less fierce. And what has fallen on it adds up, until it
-                // is out: then it stands where it stood, black and cold.
+                // Rain that lasts wets what it has yet to burn, and it
+                // weakens by as much, little by little: lower flames and
+                // fewer, less fierce; until it is out, and stands where it
+                // stood, black and cold. Without rain it dries and picks
+                // up again. (And wet flames flare a little less at once.)
                 let rained = kept.rained.entry(name).or_insert((0.0, None));
-                rains_on(rained, rain, passed, wood, burn.share);
+                let damp = rains_on(rained, rain, passed, wood, burn.share, burn.hot);
                 let out = rained.1;
-                burn.hot *= 1.0 - 0.8 * rain;
+                burn.hot *= (1.0 - damp) * (1.0 - 0.25 * rain);
                 if let Some(share) = out {
                     (burn.share, burn.hot) = (share, 0.0);
                 }
@@ -375,6 +420,7 @@ impl Fires {
                 if out.is_some() {
                     continue;
                 }
+                set.3.push((name, damp));
                 let (sheets, lamps) = sheets(
                     &planet,
                     &burn,
@@ -382,11 +428,12 @@ impl Fires {
                     name,
                     wood,
                     &trees,
+                    damp,
                     &mut kept.heights,
                 );
                 if says {
                     eprintln!(
-                        "faces {}, lamps {}, rained {:.1} mm of {:.0}",
+                        "faces {}, lamps {}, holds {:.1} mm of {:.0}",
                         sheets.sheet.len() / 3,
                         lamps.len(),
                         kept.rained[&name].0,
@@ -406,6 +453,7 @@ impl Fires {
                 burning: set.0,
                 lamps: set.1,
                 flames: set.2,
+                damp: set.3,
                 kept,
             });
         });
@@ -431,6 +479,7 @@ fn sheets(
     name: u64,
     wood: f64,
     trees: &[(DVec3, f32, f32, u16)],
+    damp: f64,
     heights: &mut std::collections::HashMap<(u64, u8, i32, i32), f64>,
 ) -> (Fall, Vec<(SmallLamp, f32)>) {
     let radius = planet.radius;
@@ -498,6 +547,11 @@ fn sheets(
                 let since = behind / (whole / seconds).max(0.005);
                 let lasts = burns_for * (0.3 + 3.0 * lot(4).powi(4));
                 if since >= lasts {
+                    continue;
+                }
+                // (A fire that rain is winning against burns in ever fewer
+                // places.)
+                if lot(9) < 0.85 * damp * damp {
                     continue;
                 }
                 let left = (1.0 - since / lasts).powf(0.6);
@@ -920,37 +974,62 @@ fn flame(
 mod tests {
     use super::*;
 
-    /// Hard rain puts a grass fire out in half an hour and a forest fire in
-    /// somewhat over an hour; a drizzle takes many hours; no rain never
-    /// does; and a fire that is out stays where it stopped.
+    /// Rain against a fire's own heat. Hard rain wins against any fire, the
+    /// sooner the milder; steady rain of 4 mm an hour ends a mild grass
+    /// fire and only holds a fierce forest fire down; a drizzle on a fierce
+    /// fire is steam and no more; a fire weakens little by little and not
+    /// at once; when the rain stops it picks up again; out stays out.
     #[test]
-    fn rain_puts_a_fire_out() {
-        let lasts = |rain: f64, wood: f64| {
+    fn rain_wears_a_fire_down() {
+        // Minutes until it is out, and how damp it is after each ten.
+        let under = |rain: f64, wood: f64, hot: f64| {
             let mut rained = (0.0, None);
+            let mut damp = Vec::new();
             let mut minutes = 0;
-            while rained.1.is_none() && minutes < 6000 {
-                rains_on(
-                    &mut rained,
-                    rain,
-                    60.0,
-                    wood,
-                    0.3 + f64::from(minutes) * 1e-4,
-                );
+            while rained.1.is_none() && minutes < 3000 {
+                let now = rains_on(&mut rained, rain, 60.0, wood, 0.4, hot);
                 minutes += 1;
+                if minutes % 10 == 0 {
+                    damp.push(now);
+                }
             }
-            (minutes, rained.1)
+            (minutes, damp)
         };
-        let (grass, at) = lasts(1.0, 0.0);
-        let (forest, _) = lasts(1.0, 1.0);
-        let (drizzle, _) = lasts(0.1, 1.0);
+        let grass = under(1.0, 0.0, 0.4);
+        let forest = under(1.0, 1.0, 0.9);
+        let steady_grass = under(0.4, 0.0, 0.4);
+        let steady_forest = under(0.4, 1.0, 0.9);
+        let drizzle = under(0.1, 1.0, 0.9);
         println!(
-            "hard rain: grass out in {grass} min, forest in {forest}; drizzle on forest {drizzle}"
+            "hard rain: mild grass fire out in {} min, fierce forest fire in {}; \
+             4 mm an hour: grass {}, forest {} (damp {:.2}); drizzle: {} (damp {:.2})",
+            grass.0,
+            forest.0,
+            steady_grass.0,
+            steady_forest.0,
+            steady_forest.1.last().unwrap(),
+            drizzle.0,
+            drizzle.1.last().unwrap()
         );
-        assert!((25..=35).contains(&grass) && (70..=85).contains(&forest));
-        assert!(drizzle > 600);
-        assert_eq!(lasts(0.0, 0.0).1, None);
-        let mut rained = (0.0, at);
-        rains_on(&mut rained, 1.0, 36_000.0, 0.0, 0.9);
-        assert_eq!(rained.1, at);
+        assert!((30..=45).contains(&grass.0), "{}", grass.0);
+        assert!((100..=200).contains(&forest.0), "{}", forest.0);
+        assert!(forest.0 > 2 * grass.0);
+        assert!((100..=400).contains(&steady_grass.0), "{}", steady_grass.0);
+        assert_eq!(steady_forest.0, 3000);
+        assert_eq!((drizzle.0, *drizzle.1.last().unwrap()), (3000, 0.0));
+        // Little by little: no ten minutes take more than a third of it.
+        let steps = forest.1.windows(2).map(|w| w[1] - w[0]);
+        assert!(steps.clone().all(|s| s > 0.0) && steps.fold(0.0, f64::max) < 0.34);
+        // It picks up again when the rain stops.
+        let mut rained = (0.0, None);
+        let wet = rains_on(&mut rained, 1.0, 1200.0, 1.0, 0.4, 0.9);
+        let dried = rains_on(&mut rained, 0.0, 3600.0, 1.0, 0.4, 0.9);
+        assert!(wet > 0.05 && dried < wet);
+        // Out stays out.
+        let mut rained = (0.0, None);
+        rains_on(&mut rained, 1.0, 36_000.0, 0.0, 0.3, 0.4);
+        assert_eq!(rained.1, Some(0.3));
+        assert_eq!(rains_on(&mut rained, 0.0, 360_000.0, 0.0, 0.9, 0.4), 1.0);
+        assert_eq!(rained.1, Some(0.3));
     }
 }
