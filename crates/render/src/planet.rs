@@ -479,6 +479,10 @@ pub struct Conditions {
     pub heat: Vec<(WorldPos, f32, f32)>,
     /// How much the air trembles over hot ground far off, from 0 to 1.
     pub mirage: f32,
+    /// Steam that stands over fire on which it rains: bodies of mist as a
+    /// fall's spray is one, each with its middle. They take the places
+    /// that the falls near by leave free.
+    pub steams: Vec<(WorldPos, crate::Spray)>,
     /// Whether the last of them is a torch in the hand, which throws shadows.
     pub torch: bool,
     /// How dark it is around the eye: 1 deep in a cave.
@@ -2099,7 +2103,7 @@ impl PlanetRenderer {
             breeze: conditions.breeze.extend(conditions.breeze.length()),
             waves,
             airs: self.airs.told(view.pos.0),
-            sprays: self.falls.sprays(view.pos),
+            sprays: self.falls.sprays(view.pos, &conditions.steams),
         };
         gpu.queue
             .write_buffer(&self.globals.buffer, 0, bytemuck::bytes_of(&globals));

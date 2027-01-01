@@ -18,7 +18,7 @@
 use glam::DVec3;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use tc_coords::WorldPos;
-use tc_render::{Burning, Fall, FallCorner, Gpu, PlanetRenderer, SmallLamp};
+use tc_render::{Burning, Fall, FallCorner, Gpu, PlanetRenderer, SmallLamp, Spray};
 use tc_worldgen::Planet;
 use tc_worldgen::burns::{Burn, RAYS};
 
@@ -41,6 +41,8 @@ pub struct Fires {
     lamps: Vec<(SmallLamp, f32)>,
     /// The fires that burn near the eye, for the ground behind their fronts.
     burning: Vec<Burning>,
+    /// Steam over the fires near the eye on which it rains.
+    steams: Vec<(WorldPos, Spray)>,
     /// How damp the fires near the eye are from rain, by name: from 0 to
     /// 1, out.
     damp: std::collections::HashMap<u64, f64>,
@@ -71,6 +73,7 @@ struct Set {
     burning: Vec<Burning>,
     lamps: Vec<(SmallLamp, f32)>,
     flames: Vec<(u64, Fall)>,
+    steams: Vec<(WorldPos, Spray)>,
     /// How damp each fire that still burns is.
     damp: Vec<(u64, f64)>,
     kept: Kept,
@@ -134,6 +137,65 @@ fn rains_on(
         rained.1 = Some(share);
     }
     (rained.0 / enough).min(1.0)
+}
+
+/// The steam that stands over a fire on which it rains, along the stretch
+/// of its front that is nearest the eye: a body of mist of the make of a
+/// fall's spray (`mist.wgsl`), which boils up from a line, billows, stands
+/// in its own shade and goes with the wind. The owner: "look at our current
+/// mist effects", "maybe even reusable?". `rain`: how hard it rains, from 0
+/// to 1; `burn`: the fire as fierce as it is now.
+///
+/// As much as the fire boils off: all of a drizzle on a fierce fire, and of
+/// hard rain what the fire can (`boils_off`). White, low and wide, where
+/// smoke is grey and tall: steam is droplets, which are gone again within
+/// some tens of metres as they mix with the air.
+fn steam(planet: &Planet, burn: &Burn, camera: DVec3, rain: f64) -> Option<(WorldPos, Spray)> {
+    let boiled = (rain * HARD_RAIN).min(boils_off(burn.hot));
+    let much = (boiled / boils_off(1.0)).clamp(0.0, 1.0);
+    if much < 0.05 {
+        return None;
+    }
+    let radius = planet.radius;
+    let before = burn.before();
+    let across = burn.at.cross(before);
+    let off = camera.normalize() - burn.at;
+    let turn = (off.dot(across)).atan2(off.dot(before));
+    let reach = |turn: f64| {
+        let at = turn.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * RAYS as f64;
+        let (ray, part) = (at as usize % RAYS, at.fract());
+        f64::from(burn.reach[ray]) * (1.0 - part) + f64::from(burn.reach[(ray + 1) % RAYS]) * part
+    };
+    let front = reach(turn) * burn.share;
+    if front < 10.0 || (off.length() * radius - front).abs() > 700.0 {
+        return None;
+    }
+    // Some 120 m of front, a little behind it, where it burns.
+    let half = (60.0 / front).min(0.6);
+    let place = |turn: f64| {
+        let out = (reach(turn) * burn.share - 6.0).max(1.0) / radius;
+        let up = (burn.at + (before * turn.cos() + across * turn.sin()) * out).normalize();
+        up * (radius + planet.height(up, 2.0).value.max(0.0))
+    };
+    let middle = place(turn);
+    let line = [-1.0, -0.33, 0.33, 1.0].map(|k| (place(turn + k * half) - middle).as_vec3());
+    let wide = 9.0 + 10.0 * much;
+    if std::env::var_os("TC_FIRE_SAY").is_some() {
+        eprintln!(
+            "steam {much:.2}, {:.0} m from the eye, front at {front:.0} m",
+            middle.distance(camera)
+        );
+    }
+    Some((
+        WorldPos(middle),
+        Spray {
+            line,
+            away: before.as_vec3(),
+            wide: wide as f32,
+            tall: (12.0 + 40.0 * much) as f32,
+            thick: (0.45 * much.sqrt() / wide) as f32,
+        },
+    ))
 }
 
 /// A fire's name: the same for as long as it burns.
@@ -307,11 +369,32 @@ impl Fires {
         self.lamps.clear();
         self.burning.clear();
         self.damp.clear();
+        self.steams.clear();
     }
 
     /// Whether nothing is being set out just now.
     pub fn settled(&self) -> bool {
         self.working.is_none()
+    }
+
+    /// Steam over the fires near the eye on which it rains.
+    pub fn steams(&self) -> &[(WorldPos, Spray)] {
+        &self.steams
+    }
+
+    /// How much steam hangs in the air at a place from fires on which it
+    /// rains, from 0 to 1: all of what rises from the nearest, within a
+    /// hundred metres or two of its front, thinning to nothing over a
+    /// kilometre. For the mist of the place (the owner: "intensify mist
+    /// during rain over a wildfire").
+    pub fn steamy(&self, to: DVec3) -> f64 {
+        (self.steams.iter())
+            .map(|(middle, spray)| {
+                let much = f64::from((spray.tall - 12.0) / 40.0).clamp(0.0, 1.0);
+                let away = middle.0.distance(to);
+                much * (1.0 - ((away - 150.0) / 1000.0).clamp(0.0, 1.0)).powi(2)
+            })
+            .fold(0.0, f64::max)
     }
 
     /// How damp rain has made a fire, of those near the eye: from 0, dry,
@@ -345,6 +428,7 @@ impl Fires {
             .map(|(name, (_, out))| (*name, if out.is_some() { 1.0 } else { 0.0 }))
             .chain(set.damp.iter().copied())
             .collect();
+        self.steams = set.steams;
         (self.lamps, self.burning, self.kept) = (set.lamps, set.burning, Some(set.kept));
     }
 
@@ -380,6 +464,7 @@ impl Fires {
                 kept.rained.retain(|_, rained| rained.1.is_some());
             }
             let mut set = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            let mut steams = Vec::new();
             let eye = camera.normalize();
             let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
                 .filter(|b| b.share > 0.0 && b.share < 1.0);
@@ -398,6 +483,13 @@ impl Fires {
                 // stood, black and cold. Without rain it dries and picks
                 // up again. (And wet flames flare a little less at once.)
                 let rained = kept.rained.entry(name).or_insert((0.0, None));
+                // (For pictures: as damp as one says, without waiting for rain.)
+                if let Some(damp) = std::env::var("TC_FIRE_DAMP")
+                    .ok()
+                    .and_then(|d| d.parse::<f64>().ok())
+                {
+                    rained.0 = damp * quenches(wood);
+                }
                 let damp = rains_on(rained, rain, passed, wood, burn.share, burn.hot);
                 let out = rained.1;
                 burn.hot *= (1.0 - damp) * (1.0 - 0.25 * rain);
@@ -421,6 +513,11 @@ impl Fires {
                     continue;
                 }
                 set.3.push((name, damp));
+                // (For pictures: as hard as one says.)
+                let rain = (std::env::var("TC_FIRE_RAIN").ok())
+                    .and_then(|r| r.parse::<f64>().ok())
+                    .unwrap_or(rain);
+                steams.extend(steam(&planet, &burn, camera, rain));
                 let (sheets, lamps) = sheets(
                     &planet,
                     &burn,
@@ -452,6 +549,7 @@ impl Fires {
                 burning: set.0,
                 lamps: set.1,
                 flames: set.2,
+                steams,
                 damp: set.3,
                 kept,
             });

@@ -1975,6 +1975,7 @@ impl PlanetWorld {
             // ground at noon in its deserts comes to some 43 degrees under
             // air of 32.)
             // (Not beside a fire: that is the fire's own air, told above.)
+            steams: self.fires.steams().to_vec(),
             mirage: if self
                 .fires
                 .nearest_flames(camera.0)
@@ -2005,7 +2006,12 @@ impl PlanetWorld {
             },
             drowned: self.drowned(camera),
             damp: self.damp,
-            mist: self.mist(up),
+            // (And the steam of a fire on which it rains, which lies in the
+            // air about it as mist does: up to half again a damp day's.)
+            mist: {
+                let (much, floor) = self.mist(up);
+                (much + 1.5 * self.fires.steamy(camera.0) as f32, floor)
+            },
             lake: (self.cliffs.cave(camera.0))
                 .filter(|_| !self.below)
                 .and_then(|cave| crate::dens::lake(cave, camera.0, self.planet.radius))

@@ -240,9 +240,20 @@ impl Falls {
         all.iter().take(SPRAYS).map(|a| a.1).collect()
     }
 
-    pub fn sprays(&self, eye: WorldPos) -> [Vec4; 5 * SPRAYS] {
+    /// `more`: other bodies of mist of the same make, each with its middle,
+    /// which take the places that the falls leave free: steam over a fire
+    /// that it rains on.
+    pub fn sprays(&self, eye: WorldPos, more: &[(WorldPos, Spray)]) -> [Vec4; 5 * SPRAYS] {
         let mut out = [Vec4::ZERO; 5 * SPRAYS];
         let all = self.largest(eye);
+        for (own, (middle, spray)) in out.chunks_mut(5).skip(all.len()).zip(more) {
+            let from = (middle.0 - eye.0).as_vec3();
+            let more = [spray.wide, spray.tall, spray.thick, 0.0];
+            for (to, (at, more)) in own.iter_mut().zip(spray.line.iter().zip(more)) {
+                *to = (*at + from).extend(more);
+            }
+            own[4] = spray.away.extend(0.0);
+        }
         for (own, k) in out.chunks_mut(5).zip(all.iter().map(|&n| &self.kept[n])) {
             let from = (k.center - eye.0).as_vec3();
             let more = [k.spray.wide, k.spray.tall, k.spray.thick, 0.0];
