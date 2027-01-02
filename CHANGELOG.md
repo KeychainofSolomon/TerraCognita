@@ -301,6 +301,25 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: one rain for all: who still has his own
+
+- Looked through all who ask for rain. Plants, soil, sands, caves, fires,
+  ponds, the mist and the rivers ask `Planet::climate`, which has the rain
+  that the wind carries in from the sea, sheds on a range and lacks behind
+  it (one rule, `drainage::windward`, used by `atlas.rs`). One does not:
+  erosion (`erosion.rs`, `sky`) cuts the ground by the rain of the belts
+  alone, with no sea and no ranges in it.
+- Measured (`how_far_erosions_rain_is_from_the_climates`, 13,857 places on
+  the land of seed 1): the two differ by 0.08 in the mean (of 0 to 1), and
+  by more than 0.15 at 14.5% of places: at 9.9% the climate is drier than
+  what erosion cut by (behind ranges, far inland), at 4.6% wetter (before
+  ranges).
+- Not joined: it would change the ground of the whole world (gullies,
+  valleys, how deep anything is cut) and the stored check sum, unseen,
+  over night; and the climate's rain asks how high the ranges stand, which
+  erosion helps to make, so the order of the two has to be thought
+  through. The owner's to say. The measure stays in, for whoever does it.
+
 ## On the branch `boulders`: one wind for all who make the world
 
 - Five places made a weather of their own to ask the wind of the belts
