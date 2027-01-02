@@ -187,6 +187,13 @@ fn unit(x: u64) -> f64 {
 }
 
 impl Burn {
+    /// The same fire as it is at a time: how far on its way, how long ago.
+    pub fn at_time(mut self, now: f64) -> Self {
+        self.since = ((now - self.began) / LIFETIME).clamp(0.0, 1.0);
+        self.share = ((now - self.began) / self.lasts).clamp(0.0, 1.0);
+        self
+    }
+
     /// What it did to a place, if it came there.
     pub fn over(&self, to: DVec3, radius: f64) -> Option<Burnt> {
         let off = (to - self.at) * radius;
@@ -492,9 +499,21 @@ impl Planet {
         year: i32,
         cause: Cause,
     ) -> Option<Burn> {
-        let lot = |k: u64| unit(seed ^ k << 20);
         let part = |k: u64| (6.0 + 52.0 * unit(from ^ k << 20)) as u32;
         let at = square.direction(part(1), part(2), 64);
+        let began = f64::from(year) + 0.2 + 0.6 * unit(seed ^ 6 << 20);
+        self.burn_at(at, seed, began, cause)
+    }
+
+    /// The fire that begins at a place at a time: its rim as it will have
+    /// run, how long it takes, how fierce it is; by a seed for its lots.
+    /// `began`: in years from today. For a fire that is lit by something
+    /// that happens as the world is watched (a stroke of lightning from a
+    /// storm that stands there now), which the world's own record of burns
+    /// cannot know beforehand. None where nothing can burn or it would not
+    /// get 30 m.
+    pub fn burn_at(&self, at: DVec3, seed: u64, began: f64, cause: Cause) -> Option<Burn> {
+        let lot = |k: u64| unit(seed ^ k << 20);
         let ground = self.height(at, 30.0);
         if ground.value < 2.0 {
             return None;
@@ -565,8 +584,9 @@ impl Planet {
         (farthest > 30.0).then(|| Burn {
             cause,
             at,
-            // In the warm half of its year, when it is dry.
-            began: f64::from(year) + 0.2 + 0.6 * lot(6),
+            // (Of the world's own burns: in the warm half of its year,
+            // when it is dry. See `burn_of`.)
+            began,
             lasts: runs.max(days(rain, f64::from(climate.warmth), lot(8), lot(9)) * 86_400.0)
                 / YEAR,
             runs: runs / YEAR,

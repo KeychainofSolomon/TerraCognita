@@ -1621,7 +1621,16 @@ impl PlanetWorld {
                     _ => 0.0,
                 };
             let sun = self.heavens.sun_at(self.clock - 7200.0);
-            let sky = crate::fires::Sky { storms, falls, sun };
+            let thunder = match self.asked {
+                Asked::Thunderstorm => f64::from(self.rain),
+                _ => 0.0,
+            };
+            let sky = crate::fires::Sky {
+                storms,
+                falls,
+                sun,
+                thunder,
+            };
             self.fires.update(&self.planet, camera.0, now, trees, sky);
         }
         self.outcrops.update(
@@ -2215,6 +2224,7 @@ impl PlanetWorld {
         // its smoke and its ash as for its flames; one that rain has put
         // out smokes no more.)
         (all.iter())
+            .chain(self.fires.struck())
             .map(|burn| (burn, self.fires.damp(burn)))
             .filter(|(_, damp)| *damp < 1.0)
             .map(|(burn, damp)| {

@@ -301,6 +301,27 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: lightning that lights a fire while one watches
+
+- Under a thunderstorm (the weather's own, or one asked for) a stroke now
+  and then comes to ground within two kilometres of the eye: about once in
+  twelve minutes at a storm's height. Whether it leaves a fire goes by how
+  readily the country burns and how hard it rains where it struck: one in
+  three in the readiest dry country, one in fifteen in soaking rain.
+- What it lights smoulders first (mostly one to ten minutes, one in seven
+  for hours), then burns as any fire does: the same maker in worldgen
+  (`Planet::burn_at`, which the world's own burns now go through too), the
+  same flames, light, warmth, smoke, ash, rain on it.
+- For looking: `TC_FIRE_STRIKE=1` lights one 25 m off at once, a sixth of
+  its way already; `TC_FIRE_SAY=1` tells of each stroke and of how many
+  fires and flames are set out.
+- Weak points, unchecked: it is not the very bolt one sees (those are
+  reckoned on the card from the clock; the program does not know where they
+  stand), only as often and as near. Such a fire is forgotten when it has
+  burnt out or the program ends: it leaves no black ground in the world's
+  record. Only about the eye. Seen once in a picture (forced); not seen
+  under a real storm.
+
 ## On the branch `boulders`: one land (30 December 2026)
 
 **Asked by the owner:** shores looked "way too clean"; "why cant you see mountains up to

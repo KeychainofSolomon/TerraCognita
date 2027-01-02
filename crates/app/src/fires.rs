@@ -45,6 +45,8 @@ pub struct Fires {
     burning: Vec<Burning>,
     /// Steam over the fires near the eye on which it rains.
     steams: Vec<(WorldPos, Spray)>,
+    /// The fires lit by lightning about the eye that burn now.
+    struck: Vec<Burn>,
     /// How damp the fires near the eye are from rain, by name: from 0 to
     /// 1, out.
     damp: std::collections::HashMap<u64, f64>,
@@ -68,6 +70,10 @@ struct Kept {
     rained: std::collections::HashMap<u64, (f64, Option<f64>)>,
     /// When it was last counted, in seconds.
     at: Option<f64>,
+    /// The fires that lightning has lit about the eye while it was watched,
+    /// some of which smoulder yet: the world's own record of burns cannot
+    /// know them.
+    struck: Vec<Burn>,
 }
 
 /// The sky over the fires, as it is told at each setting-out.
@@ -80,6 +86,9 @@ pub struct Sky {
     pub falls: f64,
     /// Where the sun stood two hours ago.
     pub sun: DVec3,
+    /// How thundery it is about the eye because a thunderstorm was asked
+    /// for, from 0 to 1.
+    pub thunder: f64,
 }
 
 /// One setting-out, as the worker hands it back.
@@ -88,6 +97,8 @@ struct Set {
     lamps: Vec<(SmallLamp, f32)>,
     flames: Vec<(u64, Fall)>,
     steams: Vec<(WorldPos, Spray)>,
+    /// The fires lit by lightning that burn now.
+    struck: Vec<Burn>,
     /// How damp each fire that still burns is.
     damp: Vec<(u64, f64)>,
     kept: Kept,
@@ -249,6 +260,114 @@ fn steam(
 pub fn by_the_hour(sun: f64) -> f64 {
     let day = ((sun + 0.1) / 0.6).clamp(0.0, 1.0);
     0.5 + 0.5 * day * day * (3.0 - 2.0 * day)
+}
+
+/// The fire that a stroke of lightning lights about the eye in a stretch of
+/// time, if one does (the owner: "sometimes, from lightning storms").
+/// `passed`: seconds; `storms`: each with its middle, its reach as an angle
+/// and its strength; `thunder`: how thundery it is because that was asked
+/// for; `first`: whether none has been lit yet.
+///
+/// Under a storm at its height a stroke comes to ground within two
+/// kilometres about once in twelve minutes (a storm some 20 km across puts
+/// one or two a minute to ground). Whether it leaves a fire goes by how
+/// ready the country is to burn and how hard it rains where it strikes: in
+/// the readiest country without rain one in three does, in soaking rain
+/// one in fifteen; the strokes that count are those beside the rain, not
+/// under it. (In the real world one in a thousand does, over all
+/// countries and seasons; here fire is to be met, sometimes.) What it
+/// lights smoulders first: mostly one to ten minutes, one in seven for
+/// hours. (In the real world, days.)
+///
+/// Not the very bolt that is seen: those are reckoned on the card from the
+/// clock alone, and the program does not know where they stand.
+fn lightning(
+    planet: &Planet,
+    eye: DVec3,
+    now: f64,
+    passed: f64,
+    storms: &[(DVec3, f64, f64)],
+    thunder: f64,
+    first: bool,
+) -> Option<Burn> {
+    let says = std::env::var_os("TC_FIRE_SAY").is_some();
+    // (For pictures: one at once, 25 m off, a sixth of its way already.)
+    let forced = first && std::env::var_os("TC_FIRE_STRIKE").is_some();
+    let charged = (storms.iter())
+        .filter(|(middle, reach, _)| middle.dot(eye) > reach.cos())
+        .map(|s| ((s.2 - 0.62) / 0.3).clamp(0.0, 1.0))
+        .fold(thunder, f64::max);
+    let lots = |a: f64| {
+        let x = ((now.floor() + a) * 12.9898).sin() * 43_758.545_3;
+        x - x.floor()
+    };
+    if !forced && lots(1.0) >= charged * passed / 720.0 {
+        return None;
+    }
+    let east = eye.any_orthonormal_vector();
+    let north = eye.cross(east);
+    let round = lots(2.0) * std::f64::consts::TAU;
+    let out = if forced {
+        25.0
+    } else {
+        2000.0 * lots(3.0).sqrt()
+    };
+    let at = (eye + (east * round.cos() + north * round.sin()) * (out / planet.radius)).normalize();
+    let here = planet.climate(at, planet.height(at, 30.0).value.max(0.0) as f32);
+    let readily = tc_worldgen::burns::burns(f64::from(here.rain), f64::from(here.warmth));
+    let rain = crate::planet::storm_rain(storms.iter().copied(), at, here.rain).clamp(0.0, 1.0);
+    let lights = stroke_lights(readily, rain);
+    if !forced && lots(4.0) >= lights {
+        if says {
+            eprintln!(
+                "a stroke {out:.0} m off lit nothing (one in {:.0} would)",
+                1.0 / lights.max(1e-3)
+            );
+        }
+        return None;
+    }
+    let smoulders = if forced {
+        0.0
+    } else if lots(5.0) < 0.85 {
+        60.0 + 540.0 * lots(6.0)
+    } else {
+        1800.0 + 19_800.0 * lots(6.0)
+    };
+    let seed = (now.floor() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ at.x.to_bits();
+    let burn = planet.burn_at(
+        at,
+        seed,
+        planet.years() + smoulders / 31_557_600.0,
+        tc_worldgen::burns::Cause::Lightning,
+    );
+    let burn = burn.map(|mut b| {
+        if forced {
+            b.began -= 0.16 * b.lasts;
+        }
+        b
+    });
+    if says {
+        eprintln!(
+            "a stroke {out:.0} m off: {}",
+            if let Some(b) = &burn {
+                format!(
+                    "it smoulders, and flames in {smoulders:.0} s; it will run {:.0} m in {:.1} h",
+                    b.farthest(),
+                    b.lasts * 8766.0
+                )
+            } else {
+                "nothing there to burn".into()
+            }
+        );
+    }
+    burn
+}
+
+/// Of the strokes that come to ground, the share that leaves a fire: by how
+/// ready the country is to burn and how hard it rains there, each from 0
+/// to 1.
+fn stroke_lights(readily: f64, rain: f64) -> f64 {
+    0.35 * readily * (1.0 - 0.8 * rain)
 }
 
 /// A fire's name: the same for as long as it burns.
@@ -448,11 +567,18 @@ impl Fires {
         self.burning.clear();
         self.damp.clear();
         self.steams.clear();
+        self.struck.clear();
     }
 
     /// Whether nothing is being set out just now.
     pub fn settled(&self) -> bool {
         self.working.is_none()
+    }
+
+    /// The fires lit by lightning about the eye that burn now: for their
+    /// smoke and ash, which go by the world's fires otherwise.
+    pub fn struck(&self) -> &[Burn] {
+        &self.struck
     }
 
     /// Steam over the fires near the eye on which it rains.
@@ -511,6 +637,7 @@ impl Fires {
             eprintln!("taken in in {:.2} ms", began.elapsed().as_secs_f64() * 1e3);
         }
         self.steams = set.steams;
+        self.struck = set.struck;
         (self.lamps, self.burning, self.kept) = (set.lamps, set.burning, Some(set.kept));
     }
 
@@ -524,7 +651,12 @@ impl Fires {
         trees: Vec<(DVec3, f32, f32, u16)>,
         sky: Sky,
     ) {
-        let Sky { storms, falls, sun } = sky;
+        let Sky {
+            storms,
+            falls,
+            sun,
+            thunder,
+        } = sky;
         if !self.due(now) {
             return;
         }
@@ -547,7 +679,24 @@ impl Fires {
             let mut set = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             let mut steams = Vec::new();
             let eye = camera.normalize();
+            // What lightning lights while one watches, and what it has lit.
+            let years = planet.years();
+            kept.struck.extend(lightning(
+                &planet,
+                eye,
+                now,
+                passed,
+                &storms,
+                thunder,
+                kept.struck.is_empty(),
+            ));
+            kept.struck.retain(|b| years < b.began + b.lasts);
+            let struck: Vec<Burn> = (kept.struck.iter())
+                .filter(|b| b.began <= years)
+                .map(|b| b.clone().at_time(years))
+                .collect();
             let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
+                .chain(struck.iter().cloned())
                 .filter(|b| b.share > 0.0 && b.share < 1.0);
             for mut burn in burning {
                 let name = name(&burn);
@@ -621,13 +770,20 @@ impl Fires {
                 }
             }
             if says {
-                eprintln!("set out in {:.1} ms", began.elapsed().as_secs_f64() * 1e3);
+                eprintln!(
+                    "set out in {:.1} ms: {} fires with flames ({} lit by lightning burn), {} flames",
+                    began.elapsed().as_secs_f64() * 1e3,
+                    set.2.len(),
+                    struck.len(),
+                    set.2.iter().map(|s| s.1.sheet.len()).sum::<usize>()
+                );
             }
             // (Whoever asked may be gone.)
             let _ = tell.send(Set {
                 burning: set.0,
                 lamps: set.1,
                 flames: set.2,
+                struck,
                 steams,
                 damp: set.3,
                 kept,
@@ -1163,6 +1319,15 @@ mod tests {
     /// fire and only holds a fierce forest fire down; a drizzle on a fierce
     /// fire is steam and no more; a fire weakens little by little and not
     /// at once; when the rain stops it picks up again; out stays out.
+    #[test]
+    fn lightning_lights_dry_country_beside_the_rain() {
+        // Nothing that cannot burn; dry more than soaked; never most.
+        assert_eq!(stroke_lights(0.0, 0.0), 0.0);
+        assert!(stroke_lights(1.0, 0.0) > 4.0 * stroke_lights(1.0, 1.0));
+        assert!(stroke_lights(1.0, 1.0) > 0.0);
+        assert!(stroke_lights(1.0, 0.0) < 0.5);
+    }
+
     #[test]
     fn a_fire_lies_down_at_night() {
         assert_eq!(by_the_hour(1.0), 1.0);
