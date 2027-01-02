@@ -411,6 +411,19 @@ fn lightning(
     Some((at, burn))
 }
 
+/// Whether rain has put out what smoulders. `fallen`: the millimetres that
+/// have reached it so far, which this adds to; `rain`: how hard it rains,
+/// from 0 to 1; `passed`: for how many seconds; `wood`: from 0, open
+/// ground, to 1, closed forest. What puts a fire out puts this out
+/// (`quenches`): a few millimetres in grass, half an inch in a wood's
+/// litter; and under the crowns of a wood six tenths of the rain do not
+/// reach it. So in the open a shower ends it, and under a canopy it
+/// outlasts all but a soaking.
+fn drowns(fallen: &mut f64, rain: f64, passed: f64, wood: f64) -> bool {
+    *fallen += rain * HARD_RAIN * passed / 3600.0 * (1.0 - 0.6 * wood);
+    *fallen >= quenches(wood)
+}
+
 /// Of the fires that lightning lights, the share that holds over: that
 /// smoulders for days before it flames. `wood`: from 0, open ground, to 1,
 /// closed forest. It holds over under a canopy (the owner: "it should
@@ -749,6 +762,27 @@ impl Fires {
             let mut steams = Vec::new();
             // What smoulders within sight gives itself away by a thread of
             // smoke (the owner: "yes").
+            // Rain that falls on what smoulders puts it out as it does a
+            // fire: by the millimetres that reach it (`drowns`), of which
+            // the crowns of a wood keep six tenths off.
+            for burn in planet.smouldering_near(camera.normalize(), SEEN + 2500.0) {
+                let rain = crate::planet::storm_rain(
+                    storms.iter().copied(),
+                    burn.at,
+                    planet.climate(burn.at, 0.0).rain,
+                )
+                .clamp(0.0, 1.0)
+                .max(falls);
+                let wood = wood(&planet, burn.at);
+                let rained = kept.rained.entry(name(&burn)).or_insert((0.0, None));
+                if drowns(&mut rained.0, rain, passed, wood) {
+                    if says {
+                        eprintln!("rain has put out what smouldered");
+                    }
+                    kept.rained.remove(&name(&burn));
+                    planet.put_out(&burn);
+                }
+            }
             for burn in planet
                 .smouldering_near(camera.normalize(), 600.0)
                 .iter()
@@ -1412,6 +1446,16 @@ mod tests {
         assert!(stroke_lights(1.0, 0.0) > 4.0 * stroke_lights(1.0, 1.0));
         assert!(stroke_lights(1.0, 1.0) > 0.0);
         assert!(stroke_lights(1.0, 0.0) < 0.5);
+        // An hour of hard rain ends what smoulders in grass; under a
+        // canopy it takes more than three.
+        let hours = |wood: f64| {
+            let mut fallen = 0.0;
+            (1..100)
+                .find(|_| drowns(&mut fallen, 1.0, 600.0, wood))
+                .unwrap_or(100) as f64
+                / 6.0
+        };
+        assert!(hours(0.0) <= 1.0 && hours(1.0) > 3.0);
         // It holds over under a canopy, hardly in the open.
         assert!(holds_over(1.0) > 10.0 * holds_over(0.0));
         assert!((holds_over(0.29) - 0.15).abs() < 0.01);

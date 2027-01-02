@@ -679,6 +679,23 @@ a male be.
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: rain puts out what smoulders, but for under a canopy
+
+- Fourth of the list. Rain that is seen falling on a place that
+  smoulders now does to it what it does to a fire: the millimetres that
+  reach it are counted (`drowns`), and at as many as put a fire out there
+  (`quenches`: a few in grass, half an inch in a wood's litter) it is
+  out for good (`Planet::put_out`) and its thread of smoke is gone. Under
+  the crowns of a wood six tenths of the rain do not reach it. So in the
+  open an hour of a storm's rain ends it; under a canopy it takes more
+  than three, and it holds over (the owner's word).
+- Checked: in `lightning_lights_dry_country_beside_the_rain` (the hours),
+  and in `a_fire_lit_while_watched_is_the_worlds` (out for good).
+- Weak points, unchecked: only within sight of the eye and a little
+  beyond, while one is there (rain that fell while one was away is not
+  counted); what was counted stays with the place, so that a fire which
+  flames there later is as wet; not seen in a picture.
+
 ## On the branch `boulders`: a thread of smoke that is one; a bolt that ends at its foot
 
 - Third of the list. The smoke over what smoulders is a thread now: two

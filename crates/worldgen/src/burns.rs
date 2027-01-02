@@ -449,6 +449,13 @@ impl Planet {
             .collect()
     }
 
+    /// Tells the world that what smouldered is out before it ever flamed
+    /// (rain has drowned it): it is no fire of the world's any more.
+    pub fn put_out(&self, burn: &Burn) {
+        let mut lit = self.lit.write().expect("nobody fails while holding it");
+        lit.retain(|b| b.key() != burn.key());
+    }
+
     /// Tells the world of a fire that was lit as it was watched (by a stroke
     /// of lightning from a storm that stands there now): from then on it is
     /// among the world's burns for all who ask, while it burns and after.
@@ -1015,6 +1022,10 @@ mod tests {
         planet.light(later);
         assert_eq!(planet.smouldering_near(old.at, 600.0).len(), 1);
         assert!(planet.smouldering_near(-old.at, 600.0).is_empty());
+        // Rain drowns it: it is nobody's for good.
+        let drowned = planet.smouldering_near(old.at, 600.0);
+        planet.put_out(&drowned[0]);
+        assert!(planet.smouldering_near(old.at, 600.0).is_empty());
         assert!(
             !planet
                 .burns_near(old.at, 600.0)

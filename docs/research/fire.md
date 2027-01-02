@@ -292,6 +292,6 @@ States; a forest service's page on fires in the ground):
 Here: a stroke lights less under rain but never nothing; one in seven of
 the fires holds over for a day to eight; while it does, a thread of
 smoke stands over it. It holds over under trees (nearly half in closed
-forest) and hardly in open grass (the owner's word of 2 January). Not
-here: that rain in those days can still put it out.
+forest) and hardly in open grass (the owner's word of 2 January). Rain
+in those days puts it out in the open, and hardly under a canopy.
 
