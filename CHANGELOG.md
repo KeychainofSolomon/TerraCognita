@@ -301,6 +301,23 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: why the shadow check fails, found; not mended
+
+- The check of the land's shadows against plain geometry
+  (`crates/app/tests/shadows.rs`) now tells of each wrong place which way it
+  is wrong, where in the picture, and how dark it was drawn; and
+  `TC_SHADOW_NO_AIR=1` takes the air out of its pictures.
+- What it told: every wrong place is one that stands in shade by geometry
+  and is drawn in the sun; none the other way. It is not the air or the
+  mist (without air: 6.5% wrong, with: 7.2%). It is the number of steps
+  that the walk towards the sun takes for ground farther than 4 km: 14.
+  With 20 there, as near by, 4.5% and 4.2% are wrong and the check passes.
+  The new world's ridges are narrower than the old one's, and 14 steps
+  walk over some of them.
+- Not changed: 20 steps for far ground costs time in every frame on most
+  of the picture, and that has not been measured on a real card. The
+  owner's to say. Until then the check fails as before.
+
 ## On the branch `boulders`: sparks as bright as the flame they left
 
 - Sparks were dimmer than the flame's middle and dimmed further with age,

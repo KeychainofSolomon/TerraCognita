@@ -44,6 +44,9 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
         0.0,
     );
     world.clouds = 0.0;
+    if std::env::var_os("TC_SHADOW_NO_AIR").is_some() {
+        world.skip.air = true;
+    }
     world.exposure = tc_render::Exposure {
         glow: 0.0,
         adapt: 0.0,
@@ -97,6 +100,10 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
             (closest.abs() > 0.045).then_some(closest < 0.0)
         };
         let (mut right, mut wrong, mut dark) = (0, 0, 0);
+        // Of the wrong ones: shade drawn where there is none, and none
+        // drawn where there is; and how dark each was drawn, in a row.
+        let (mut too_dark, mut too_light) = (0, 0);
+        let mut how = String::new();
         let wide = (0.5 * 60.0f64.to_radians()).tan();
         for y in (20..580).step_by(16) {
             for x in (20..580).step_by(16) {
@@ -124,11 +131,18 @@ fn mountains_throw_shadows_as_long_as_geometry_says() {
                     right += 1;
                 } else {
                     wrong += 1;
+                    too_dark += usize::from(drawn);
+                    too_light += usize::from(!drawn);
+                    how += &format!(" {x},{y}:{:.2}", sum(&with) / sum(&without).max(1.0));
                 }
             }
         }
         println!(
             "sun at sine {height}: {right} places right, {wrong} wrong, {dark} of them in shade"
+        );
+        println!(
+            "  of the wrong: {too_dark} drawn in shade that stand in the sun, {too_light} drawn in \
+             the sun that stand in shade; where, and how dark against unshaded:{how}"
         );
         assert!(dark > 20, "the test sees too little shade to mean anything");
         assert!(wrong * 100 <= 6 * (right + wrong));
