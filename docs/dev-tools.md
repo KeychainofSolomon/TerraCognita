@@ -210,3 +210,9 @@ All are run as `cargo run --release -p CRATE --example NAME -- ...`.
 If the software driver llvmpipe dies of an "invalid opcode", another one may
 stand beside a browser on the same machine: name its file in `VK_ICD_FILENAMES`
 (`vk_swiftshader_icd.json`). It is some ten times slower, but it draws.
+
+## Fires
+
+- `dev find fires [N] [--places K]`: what lit the world's fires. Asks K places spread evenly over the world (20,000; 6,000 take 17 seconds) for the burns that began within a kilometre, counts them by what lit them (lightning, a volcano's heat, falling rock, a burning seam, of itself) and lists the N latest with where, what lit them, how long ago, how far they ran, how fierce, and whether they burn now.
+- `dev waters --of fire --number N`: pictures of a fire that burns. Ones of N: 0/1 close by day/night, 2/3 from 45 m before its head, 4/5 from above, 6/7 beside a fierce fire in a wood, 8/9 inside the burnt wood. From 100: from 450 m aside; from 200: from 6 km; from 300: under its smoke, looking at the sun. `TC_FRAMES=n` takes n pictures a twelfth of a second apart, for a clip. `TC_FIRE_SAY=1` prints what is set out (faces, lamps, rain held, steam, time taken). `TC_FIRE_DAMP=0..1` makes the fire as damp as that; `TC_WEATHER=rain` lets it rain; `TC_SMOKE_TURN=degrees,metres` bends its smoke by hand.
+- `tools/flame-bench/`: drafts of flames outside the engine, in seconds: `puffs.py` (the make that is built), `soft.py`, `flame.py` (refused makes, kept for what they taught).

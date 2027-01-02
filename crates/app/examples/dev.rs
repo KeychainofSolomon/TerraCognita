@@ -15,6 +15,8 @@ const YEAR: f64 = 31_557_600.0;
 const USAGE: &str = "\
 dev find eruptions [N] [--runny] [--land]   the eruptions to come, soonest first
 dev find volcanoes [N]                      the volcanoes, by their number
+dev find fires [N] [--places K]             what lit the world's fires: a count by cause over K places (20000), and the N latest
+                                            (20) with where, what lit them, how long ago, how far they ran, and whether they burn now
 dev buildings [--tall M] [--out FILE.png]   every ready building of the lab, from two sides
 dev building FILE|N [--turns A,B,..] [--out FILE.png] [--text]
                                             one building from its text (or ready building N), from four
@@ -63,6 +65,12 @@ fn main() {
                 has("--runny"),
                 has("--land"),
             );
+        }
+        (Some("find"), Some("fires")) => {
+            let places = after("--places")
+                .and_then(|k| k.parse().ok())
+                .unwrap_or(20_000);
+            find_fires(&config.world(), number(2, 20), places);
         }
         (Some("buildings"), _) => {
             // Every ready building from two sides, on one sheet.
@@ -2880,6 +2888,75 @@ fn find_eruptions(planet: &Planet, most: usize, runny: bool, land: bool) {
         if shown == most {
             break;
         }
+    }
+}
+
+/// What lit the world's fires: asked at so many places spread evenly over
+/// the world, each with the burns that began within a kilometre of it.
+fn find_fires(planet: &Planet, most: usize, places: u32) {
+    use tc_worldgen::burns::Cause;
+    let word = |cause: Cause| match cause {
+        Cause::Lightning => "lightning",
+        Cause::Heat => "volcano's heat",
+        Cause::Rockfall => "falling rock",
+        Cause::Seam => "burning seam",
+        Cause::Itself => "of itself",
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut all = Vec::new();
+    let mut land = 0;
+    for k in 0..places {
+        let y = 0.96 - 1.92 * (f64::from(k) + 0.5) / f64::from(places);
+        let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+        let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+        if planet.ground(to, 400.0).value < 2.0 {
+            continue;
+        }
+        land += 1;
+        for burn in planet.burns_near(to, 1000.0) {
+            if seen.insert(burn.at.to_array().map(f64::to_bits)) {
+                all.push(burn);
+            }
+        }
+    }
+    println!(
+        "{land} places on land asked; {} fires within the lifetime of a tree found.",
+        all.len()
+    );
+    println!("What lit them:");
+    for cause in [
+        Cause::Lightning,
+        Cause::Heat,
+        Cause::Rockfall,
+        Cause::Seam,
+        Cause::Itself,
+    ] {
+        let of: Vec<_> = all.iter().filter(|b| b.cause == cause).collect();
+        let now = of.iter().filter(|b| b.share > 0.0 && b.share < 1.0).count();
+        println!(
+            "  {:15} {:6}   ({:4.1} in a hundred; {now} burning now)",
+            word(cause),
+            of.len(),
+            100.0 * of.len() as f64 / all.len().max(1) as f64
+        );
+    }
+    all.sort_by(|a, b| b.began.total_cmp(&a.began));
+    println!("The latest:");
+    println!("   north    east   lit by           years ago   ran m   fierce   now");
+    for burn in all.iter().take(most) {
+        let (north, east) = place(burn.at);
+        println!(
+            "{north:8.2} {east:7.2}   {:15} {:10.2} {:7.0} {:8.2}   {}",
+            word(burn.cause),
+            planet.years() - burn.began,
+            burn.farthest(),
+            burn.hot,
+            if burn.share < 1.0 {
+                format!("burning, {:.0} in a hundred of its way", 100.0 * burn.share)
+            } else {
+                "out".into()
+            }
+        );
     }
 }
 
