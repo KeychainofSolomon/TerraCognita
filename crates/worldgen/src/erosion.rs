@@ -809,9 +809,6 @@ impl Planet {
 mod tests {
     use super::*;
 
-    /// Dunes behind a beach are as wide as they are because the wind made
-    /// them: from one step to the next none stands up or is gone.
-
     /// A measure, not a law yet: how far the rain that erosion cuts by (the
     /// belts' alone, `sky`) stands from the rain that all else goes by
     /// (`Planet::climate`: carried in from the sea, shed on ranges, little
@@ -848,6 +845,9 @@ mod tests {
         );
         assert!(many > 5000);
     }
+
+    /// Dunes behind a beach are as wide as they are because the wind made
+    /// them: from one step to the next none stands up or is gone.
     #[test]
     fn dunes_of_the_shore_have_no_steps() {
         let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
