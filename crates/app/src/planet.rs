@@ -1662,7 +1662,7 @@ impl PlanetWorld {
         let open = !self.no_sky();
         self.falls
             .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
-        self.fires.take_in(gpu, &mut self.renderer);
+        self.fires.take_in(gpu, &mut self.renderer, self.time);
         if self.fires.due(now) {
             // (The trees that stand close by: fire climbs each for itself.)
             let trees: Vec<(DVec3, f32, f32, u16)> = (self.trunks.values())
@@ -2055,6 +2055,7 @@ impl PlanetWorld {
             // air of 32.)
             // (Not beside a fire: that is the fire's own air, told above.)
             steams: self.fires.steams().to_vec(),
+            struck: self.fires.stroke(self.time),
             mirage: if self
                 .fires
                 .nearest_flames(camera.0)

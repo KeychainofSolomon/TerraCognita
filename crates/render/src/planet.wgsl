@@ -54,6 +54,7 @@ struct Globals {
     burning_more: array<vec4f, 4>, // of each: seconds its whole run lasts; metres its flames stand on the ground; metres up to which they light branches; seconds that what stands there burns
     burning_far: vec4f, // of each such fire: metres that it has got at its farthest
     vent_was: vec4f, // the way the wind went that carried that volcano's or fire's smoke far off, a length of 1; w: metres along its trail at which the smoke turns that way, 0 if it does not
+    struck: vec4f, // a stroke of lightning that the program tells of: where it came to ground, from the camera; w: seconds since, below 0 if there is none
 };
 
 // One moon. See heavens.rs, and moons.wgsl for how it is drawn.

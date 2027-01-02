@@ -679,6 +679,35 @@ a male be.
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: the bolt that is seen is the stroke that lights the fire
+
+- The owner: "work on the side where the visual and mechanical elements
+  line up". First of that list. The stroke that the fires let come to
+  ground about the eye (whether it lights anything or not) is now told to
+  the card (`Conditions::struck`, `g.struck`) and drawn there as a bolt,
+  at the moment it is taken in: from the cloud above its foot, a first
+  stroke with its twigs, a second a fifth of a second later, a current
+  that lingers; gone after a second and a half. Its light falls on clouds
+  and ground as any flash's. So where a bolt of this kind stands, the
+  fire begins, or smoulders.
+- Why this way round: the storms' own bolts are reckoned on the card from
+  lots that the program cannot reckon alike on every card (and from the
+  cloud's sheets, which it does not have). So the program does not guess
+  where the card's bolts stand; it says where its own stands.
+- Touched in another line's file, `falling.wgsl`: `told_strike` and one
+  more flash in `flash` and in the sum of flashes (108 + 26 + 1); and a
+  bolt is no wider close by than it looks from a third of a kilometre
+  (it was four metres at the least, a white beam at 25 m). From farther
+  than that nothing is changed.
+- Seen: the meadow, a stroke 25 m off, at 0.1, 0.25, 0.7 and 1.6 s.
+- Weak points, unchecked: the storms' own bolts, which are far more, still
+  light nothing, so most bolts seen are without consequence and one now
+  and then is not; no thunder of its own; close by its path is nearly
+  straight; not seen under a real storm or by night. Clippy with
+  `-D warnings` stops in other lines' files since `main` was taken in
+  (`tenants`), so it was run only as far as it goes: nothing of this
+  line's is named.
+
 ## On the branch `boulders`: `main` taken in, to see whether the two go together
 
 - `main` as it stood on 2 January (the sky, the stars, the blue light, the

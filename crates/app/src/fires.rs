@@ -54,6 +54,10 @@ pub struct Fires {
     /// The worker that sets the flames out, while it is at it.
     working: Option<Receiver<Set>>,
     last: Option<f64>,
+    /// The last stroke of lightning that came to ground about the eye:
+    /// where, and the second (of the world's running time) at which it was
+    /// taken in.
+    stroke: Option<(DVec3, f64)>,
 }
 
 /// What is kept from one setting-out to the next.
@@ -96,6 +100,8 @@ struct Set {
     /// How damp each fire that still burns is.
     damp: Vec<(u64, f64)>,
     kept: Kept,
+    /// Where a stroke of lightning came to ground in this stretch.
+    stroke: Option<DVec3>,
 }
 
 /// Millimetres of rain in an hour where it rains as hard as a storm can.
@@ -309,7 +315,7 @@ fn lightning(
     storms: &[(DVec3, f64, f64)],
     thunder: f64,
     first: bool,
-) -> Option<Burn> {
+) -> Option<(DVec3, Option<Burn>)> {
     let says = std::env::var_os("TC_FIRE_SAY").is_some();
     // (For pictures: one at once, 25 m off, a sixth of its way already.)
     let forced = first && std::env::var_os("TC_FIRE_STRIKE").is_some();
@@ -346,7 +352,7 @@ fn lightning(
                 1.0 / lights.max(1e-3)
             );
         }
-        return None;
+        return Some((at, None));
     }
     let smoulders = if forced && std::env::var("TC_FIRE_STRIKE").is_ok_and(|s| s == "smoulder") {
         // (For pictures of the thread of smoke.)
@@ -397,7 +403,7 @@ fn lightning(
             }
         );
     }
-    burn
+    Some((at, burn))
 }
 
 /// Of the fires that lightning lights, the share that holds over: that
@@ -624,6 +630,17 @@ impl Fires {
         self.working.is_none()
     }
 
+    /// The stroke of lightning that has just come to ground about the eye:
+    /// where, and seconds since it was taken in. `time`: the world's running
+    /// time now. For a second and a half.
+    pub fn stroke(&self, time: f64) -> Option<(WorldPos, f32)> {
+        let (at, when) = self.stroke?;
+        let since = time - when;
+        (0.0..1.5)
+            .contains(&since)
+            .then_some((WorldPos(at), since as f32))
+    }
+
     /// Steam over the fires near the eye on which it rains.
     pub fn steams(&self) -> &[(WorldPos, Spray)] {
         &self.steams
@@ -653,7 +670,7 @@ impl Fires {
     }
 
     /// Takes in what the worker has set out, once it has: every picture.
-    pub fn take_in(&mut self, gpu: &Gpu, renderer: &mut PlanetRenderer) {
+    pub fn take_in(&mut self, gpu: &Gpu, renderer: &mut PlanetRenderer, time: f64) {
         let Some(working) = &self.working else {
             return;
         };
@@ -666,6 +683,9 @@ impl Fires {
             }
         };
         self.working = None;
+        if let Some(at) = set.stroke {
+            self.stroke = Some((at, time));
+        }
         let began = std::time::Instant::now();
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
@@ -736,10 +756,17 @@ impl Fires {
             // which keeps it with its own burns: so it is there for all who
             // ask, flames, smoke, ash, black ground, while it smoulders,
             // burns and after.
-            if let Some(lit) = lightning(&planet, eye, now, passed, &storms, thunder, !kept.struck)
+            // Where it came to ground a bolt is shown (`Conditions::struck`),
+            // whether it lit anything or not: what is seen is what happened.
+            let mut stroke = None;
+            if let Some((at, lit)) =
+                lightning(&planet, eye, now, passed, &storms, thunder, !kept.struck)
             {
-                kept.struck = true;
-                planet.light(lit);
+                stroke = Some(at * (planet.radius + planet.height(at, 2.0).value.max(0.0)));
+                if let Some(lit) = lit {
+                    kept.struck = true;
+                    planet.light(lit);
+                }
             }
             // (With those that rain has put out while one was here: their
             // black ground is shown as it was left.)
@@ -840,6 +867,7 @@ impl Fires {
                 steams,
                 damp: set.3,
                 kept,
+                stroke,
             });
         });
     }

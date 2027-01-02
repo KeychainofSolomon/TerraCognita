@@ -1278,7 +1278,10 @@ fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bo
     }
     let mid = mix(a, b, c.y);
     let side = normalize(cross(b - a, mid));
-    let wide = max(4.0 * thin, length(mid) * g.misc.y * mix(0.5, 0.8, thin));
+    // (Four metres at the least from afar, so that it is seen; close by,
+    // where a stroke that lights a fire can stand, no wider than it looks
+    // from a third of a kilometre.)
+    let wide = max(min(4.0, length(mid) * 0.012) * thin, length(mid) * g.misc.y * mix(0.5, 0.8, thin));
     out.clip = g.view_proj * vec4f(mid + side * wide * c.x, 1.0);
     out.at = vec2f(c.x, 0.0);
     // Twigs are the leader's dead ends: the first stroke lights them, the
@@ -1421,10 +1424,35 @@ fn vent_strike(i: u32) -> Strike {
     return out;
 }
 
-// Every flash there is: the storms' and the column's.
+// The stroke that the program tells of (`g.struck`): one that it has let
+// come to ground itself, and that may light a fire there. Drawn as a
+// storm's own: from the cloud above its foot, a first stroke, a second
+// down the same path a fifth of a second later, and a current that lasts.
+fn told_strike() -> Strike {
+    var out: Strike;
+    let age = g.struck.w;
+    if (age < 0.0 || age > 1.4) { return out; }
+    let at = g.struck.xyz;
+    let up = normalize(at - g.center.xyz);
+    let r = random3(floor((at - g.center.xyz) / 7.0) + 51.0);
+    let again = age - 0.16 - 0.10 * r.y;
+    out.first = exp(-age * 14.0) * 1.6;
+    out.light = out.first + 1.6 * (select(0.0, 0.8 * exp(-again * 11.0), again > 0.0) + 0.22 * exp(-age * 3.5));
+    out.ground = 1.0;
+    out.at = at;
+    out.up = up;
+    out.r = r;
+    out.head = at + up * bolt_top();
+    out.veiled = 1.0;
+    out.clear = 1.0;
+    return out;
+}
+
+// Every flash there is: the storms', the column's, and the one told of.
 fn flash(i: u32) -> Strike {
     if (i < 108u) { return strike(i); }
-    return vent_strike(i - 108u);
+    if (i < 108u + VENT_FLASHES) { return vent_strike(i - 108u); }
+    return told_strike();
 }
 
 // How strong a flash's light is where it leaves: what stays in the cloud, or
@@ -1474,7 +1502,7 @@ fn vs_flash(@builtin(vertex_index) v: u32) -> Flash {
     var b = vec4f(0.0);
     var c = vec4f(0.0);
     var all = 0.0;
-    for (var i = 0u; i < 108u + VENT_FLASHES; i++) {
+    for (var i = 0u; i < 108u + VENT_FLASHES + 1u; i++) {
         let s = flash(i);
         let strong = flash_strong(s);
         if (strong <= 0.0) { continue; }
