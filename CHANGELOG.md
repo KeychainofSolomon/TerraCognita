@@ -301,6 +301,28 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: a fire that rain put out keeps the shape it stopped at
+
+- When rain has put a fire out near the eye, the world is told
+  (`Planet::quench`): from then on that fire burns no more for anyone who
+  asks, and its burn reaches as far as it had got, not as far as it would
+  have run. Also when one leaves and comes back, and after its time by
+  the clock is over. (Both were written as weak points under the rain.)
+  While one stays, its black ground is shown as it was left.
+- Checked (in `a_fire_lit_while_watched_is_the_worlds`): put out at half
+  of the way it had got, it is among the burns with that reach, whole, and
+  no longer among those that burn; the one-story check holds for it. The
+  fires' own three checks pass.
+- Weak points, unchecked: gone when the program ends; only for fires near
+  the eye while it rains on them (a storm that crossed a fire far off put
+  nothing out); not seen in a picture. A fire is named by where it began
+  for the count of its rain, so two fires from one place share that
+  count.
+- Not built of "all that answers to fire": beasts that flee the heat.
+  Their minds are worldgen's own (senses, by the framework that is not to
+  be disputed); heat as something they feel and shun belongs there, with
+  the owner's word on how, not bolted on from the fire's side.
+
 ## On the branch `boulders`: one rain for all: who still has his own
 
 - Looked through all who ask for rain. Plants, soil, sands, caves, fires,

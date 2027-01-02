@@ -55,6 +55,9 @@ pub struct Planet {
     fallen: Arc<crate::falls::scars::Fallen>,
     /// The fires that were lit as the world was watched: `burns.rs`.
     pub(crate) lit: Arc<std::sync::RwLock<Vec<crate::burns::Burn>>>,
+    /// The fires that rain put out as the world was watched, and the share
+    /// of its way at which each stopped: `burns.rs`.
+    pub(crate) quenched: Arc<std::sync::RwLock<std::collections::HashMap<u64, f64>>>,
     /// Where this world's gate stands; chosen when first asked for,
     /// and shared by every copy of this world.
     gate: Arc<std::sync::OnceLock<crate::gate::stand::Site>>,
@@ -212,6 +215,7 @@ impl Planet {
             live: Arc::default(),
             fallen: Arc::default(),
             lit: Arc::default(),
+            quenched: Arc::default(),
             gate: Arc::default(),
             rivers: Arc::default(),
             sands: Arc::default(),
@@ -286,6 +290,7 @@ impl Planet {
             live: Arc::default(),
             fallen: Arc::default(),
             lit: Arc::default(),
+            quenched: Arc::default(),
             gate: Arc::default(),
             rivers: Arc::default(),
             sands: Arc::default(),

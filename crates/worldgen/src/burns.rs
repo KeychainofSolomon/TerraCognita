@@ -187,6 +187,13 @@ fn unit(x: u64) -> f64 {
 }
 
 impl Burn {
+    /// By which it is known: where and when it began.
+    fn key(&self) -> u64 {
+        mix(self.at.x.to_bits()
+            ^ self.at.z.to_bits().rotate_left(21)
+            ^ self.began.to_bits().rotate_left(42))
+    }
+
     /// The same fire as it is at a time: how far on its way, how long ago.
     pub fn at_time(mut self, now: f64) -> Self {
         self.since = ((now - self.began) / LIFETIME).clamp(0.0, 1.0);
@@ -280,7 +287,7 @@ impl Planet {
         let mut burn = known.iter().find(|b| b.began <= now)?.clone();
         burn.since = ((now - burn.began) / LIFETIME).clamp(0.0, 1.0);
         burn.share = ((now - burn.began) / burn.lasts).clamp(0.0, 1.0);
-        Some(burn)
+        Some(self.stopped(burn))
     }
 
     /// The fires that burn now and began within so many metres of a place:
@@ -401,6 +408,34 @@ impl Planet {
         all
     }
 
+    /// Tells the world that rain has put a fire out as it was watched, at a
+    /// share of its way. From then on it burns no more and its burn has the
+    /// shape at which it stopped, for all who ask, also when one leaves and
+    /// comes back. (The world does not know its storms beforehand: they are
+    /// the weather's, by the clock. So this, as a rock fallen from the sky,
+    /// is not the seed's, and is gone when the program ends.)
+    pub fn quench(&self, burn: &Burn, share: f64) {
+        let mut all = self
+            .quenched
+            .write()
+            .expect("nobody fails while holding it");
+        let at = all.entry(burn.key()).or_insert(1.0);
+        *at = at.min(share.clamp(0.0, 1.0));
+    }
+
+    /// A burn as it is if rain put it out on its way.
+    fn stopped(&self, mut burn: Burn) -> Burn {
+        let all = self.quenched.read().expect("nobody fails while holding it");
+        if let Some(share) = all.get(&burn.key()).filter(|s| burn.share >= **s) {
+            for reach in &mut burn.reach {
+                *reach *= *share as f32;
+            }
+            burn.far *= *share as f32;
+            burn.share = 1.0;
+        }
+        burn
+    }
+
     /// Tells the world of a fire that was lit as it was watched (by a stroke
     /// of lightning from a storm that stands there now): from then on it is
     /// among the world's burns for all who ask, while it burns and after.
@@ -421,7 +456,7 @@ impl Planet {
         let lit = self.lit.read().expect("nobody fails while holding it");
         let found: Vec<Burn> = (lit.iter())
             .filter(|b| b.began <= now && b.at.dot(to) >= near)
-            .map(|b| b.clone().at_time(now))
+            .map(|b| self.stopped(b.clone().at_time(now)))
             .collect();
         found.into_iter()
     }
@@ -996,6 +1031,27 @@ mod tests {
             .normalize();
         let burnt = planet.burnt(inside).expect("black ground");
         assert!(burnt.since <= found.since);
+        // Rain puts it out at half of the way that it has got: it burns no more, and
+        // its burn is as far as it had got.
+        let whole = found.reach[0];
+        let at = 0.5 * found.share;
+        planet.quench(found, at);
+        let after = planet.burns_near(old.at, 600.0);
+        let after = after
+            .iter()
+            .find(|b| mine(b, began))
+            .expect("it is still known");
+        assert_eq!(after.share, 1.0);
+        assert!((f64::from(after.reach[0]) - at * f64::from(whole)).abs() < 1.0e-3);
+        assert_eq!(
+            planet
+                .burning_near(old.at, 5000.0)
+                .iter()
+                .filter(|b| mine(b, began))
+                .count(),
+            0
+        );
+        let found = after;
         // And the one story holds for it.
         assert!(
             crate::congruence::of_burn(&planet, found)

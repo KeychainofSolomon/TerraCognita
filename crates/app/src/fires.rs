@@ -674,8 +674,12 @@ impl Fires {
                 kept.struck = true;
                 planet.light(lit);
             }
-            let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
-                .filter(|b| b.share > 0.0 && b.share < 1.0);
+            // (With those that rain has put out while one was here: their
+            // black ground is shown as it was left.)
+            let quenched = |b: &Burn| kept.rained.get(&name(b)).is_some_and(|r| r.1.is_some());
+            let burning: Vec<Burn> = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
+                .filter(|b| b.share > 0.0 && (b.share < 1.0 || quenched(b)))
+                .collect();
             for mut burn in burning {
                 let name = name(&burn);
                 let wood = wood(&planet, burn.at);
@@ -704,7 +708,13 @@ impl Fires {
                 let out = rained.1;
                 burn.hot *= (1.0 - damp) * (1.0 - 0.25 * rain);
                 if let Some(share) = out {
-                    (burn.share, burn.hot) = (share, 0.0);
+                    // The world is told, once: from then on its burn is
+                    // the shape at which it stopped, and comes so.
+                    if burn.share < 1.0 {
+                        planet.quench(&burn, share);
+                        burn.share = share;
+                    }
+                    burn.hot = 0.0;
                 }
                 set.0.push(Burning {
                     at: WorldPos(
