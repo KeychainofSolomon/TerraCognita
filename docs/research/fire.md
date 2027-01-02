@@ -244,3 +244,32 @@ Read:
 
 Built (`burns.rs`: `Cause`, `starts`): the heat of a volcano always (whatever can burn within reach of one that erupts, wet country too); lightning by how ready the country is and how thundery its climate; falling rock under steep dry ground, a burning seam under one square in 2,500, and self-heating in great warmth, all seldom.
 Not built: what falls from the sky; lava that runs far from its mountain lighting what it touches along its way (the reach is the mountain and what is thrown beyond it); a live stroke of the weather lighting a fire, and its smouldering first.
+
+## Lightning that lights a fire while one watches: second look, against what was read
+
+Read on 2 January (studies of fires in the western United States matched
+to the strokes that lit them, 2015 to 2020 and 2020 to 22; Canadian and
+Siberian work on fires that hold over):
+
+- Nearly nine in ten of the strokes that lit a fire were strokes to
+  ground. Here only strokes to ground light one.
+- Fires are lit with little rain, not with none: the middle fire had some
+  3 mm of rain on its day; those that held over had 3 to 8 mm. Here a
+  stroke lights one in three in the readiest dry country and one in
+  fifteen in soaking rain: the same way round, and never nought under
+  rain. Not the same measure (here by how hard it rains at that moment,
+  there by the day's sum).
+- About 15 in 100 of such fires hold over: they smoulder, mostly for two
+  to five days, in Siberia mostly one to two and at the most eight, before
+  they flame. Here one in seven (14 in 100) smoulders long, which fits;
+  but for hours, not days, so that one who waits may see it. A setting to
+  change if the world is to be truer than kind.
+- How many strokes light a fire differs much by country and cover, and is
+  small everywhere. Here it is far more (see the code's own words): fire
+  is to be met.
+
+What the second look changed: nothing in the numbers. What it found
+elsewhere tonight is in CHANGELOG.md: the fire lit this way left no black
+ground (mended: the world is told of it), and a fire put out by rain took
+its whole shape later (mended: the world is told where it stopped).
+

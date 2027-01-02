@@ -301,6 +301,22 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: all checks after the night's work
+
+- At c4537bf: the world's 7 checks pass with the check sum unchanged;
+  steady passes (245 s); precision passes; the one-story checks pass (2,
+  with the fires' among them); clippy and fmt clean over the whole
+  workspace. Shadows fail as before (cause found, see below; the owner's
+  to say). Not run: the planet app check (no room in 8 GB).
+- Second look at the lightning against what was read: in
+  `docs/research/fire.md`. Not looked at a second time with reading: the
+  sparks, the season of the grass, the one wind.
+- Not done of the night's list: the variety list (brooks that feed ponds,
+  lines of springs, flood bars, slide scars); of the grass list the
+  stand-ins from afar, tussocks in snow, the gust's sheen; beasts that
+  flee fire; joining erosion's rain to the climate's (measured only);
+  mending the shadow check (found only).
+
 ## On the branch `boulders`: a fire that rain put out keeps the shape it stopped at
 
 - When rain has put a fire out near the eye, the world is told
