@@ -17,6 +17,10 @@
 //! - **The great bird** lives alone in its lair. While its egg lies there a male
 //!   flies over the land about it (`tenants/patrol.rs`), and who has no business
 //!   there is chased off (`tenants/rivals.rs`).
+//! - **What goes on about them** they take notice of, each by a rule that can be
+//!   asked from outside (`ants_out`, `bees_fly`, `goes_out`): night, cold, wind, rain
+//!   that falls now, and a great bird in the air over a smaller one's nest. Which of
+//!   it is wired and which is owed, `heeds.rs` tells.
 //!
 //! Their hours, and who is shy, come from the table of all that lives
 //! (`lives/table.rs`). Nothing here is drawn; `app/src/tenants.rs` does that.
@@ -49,8 +53,9 @@ pub struct Now {
     /// Years that have gone, told for the northern half: whole at the start of each
     /// spring.
     pub year: f64,
-    /// Metres a second of wind.
+    /// Metres a second of wind; millimetres of rain that fall in an hour.
     pub wind: f64,
+    pub rain: f64,
     /// The eye, from the planet's middle; and how fast it goes over the ground,
     /// if it is somebody on foot.
     pub eye: DVec3,

@@ -19,6 +19,8 @@ TerraCognita
   --benchmark                compare the graphics systems and save the result
   --speed-test               check that ground detail keeps up with travelling
   --almanac                  write every number of this world's sky to almanac.txt
+  --who-answers              ask every living thing what it takes notice of, and write
+                             who-answers.html: what is wired and what is missing
   --fall <number>            bring down a rock of the belt, by its number in the almanac,
                              and write what becomes of it, with its body as a shape
   --tectonics                measure this world's plates against the Earth, draw its maps and
@@ -51,6 +53,7 @@ enum Action {
     Trial(String),
     SpeedTest,
     Almanac,
+    WhoAnswers,
     Tectonics,
     Fall(u32),
     Gate,
@@ -85,6 +88,7 @@ fn arguments() -> Result<Arguments, String> {
             "--benchmark" => parsed.action = Action::Benchmark,
             "--speed-test" => parsed.action = Action::SpeedTest,
             "--almanac" => parsed.action = Action::Almanac,
+            "--who-answers" => parsed.action = Action::WhoAnswers,
             "--tectonics" => parsed.action = Action::Tectonics,
             "--fall" => {
                 let number = value()?;
@@ -163,6 +167,16 @@ fn run(args: Arguments, folder: &Path) -> Result<(), String> {
             let text = terracognita::tectonics_monitor::write(&world, &folder.join("tectonics"))?;
             println!("{text}");
             Ok(())
+        }
+        Action::WhoAnswers => {
+            let rows = tc_worldgen::heeds::report();
+            let [yes, lets, owed, unread] = tc_worldgen::heeds::counts(&rows);
+            println!("{yes} answer, {lets} need not, {owed} do not yet, {unread} not looked into");
+            std::fs::write(
+                folder.join("who-answers.html"),
+                tc_worldgen::heeds::page(&rows),
+            )
+            .map_err(|e| e.to_string())
         }
         Action::Almanac => {
             // The sky as the running world has it: the same settings, and

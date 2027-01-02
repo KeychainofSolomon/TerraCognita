@@ -12,10 +12,13 @@
 //!   the one that is nearer to his own lair chases, and the other flees, until he is
 //!   nearer to his. Then each lets the other be for a while.
 //!
+//! - **Smaller birds** keep down while a great bird is in the air within 450 m of
+//!   their nest: they sit low, look at it, and do not go out.
+//!
 //! Nobody is hurt: it ends when the one that flees is off the ground. How they fly,
 //! by the planet's pull, is in `patrol.rs`.
 
-use super::birds::{Fowl, Nest};
+use super::birds::{Fowl, Nest, OVERHEAD};
 use super::patrol::{GROUND, Track};
 use super::{Now, lot};
 use glam::DVec3;
@@ -72,6 +75,15 @@ impl Nest {
     /// Settles for a moment who chases whom among these; before they `live` it.
     pub fn meet(nests: &mut [Self], now: &Now) {
         let t = now.at;
+        // Smaller ones see a great bird in the air over them.
+        let aloft: Vec<DVec3> = nests.iter().flat_map(|n| n.rocs_aloft(t)).collect();
+        for nest in nests.iter_mut().filter(|n| n.of != Fowl::Roc) {
+            nest.hawk = (aloft.iter().copied())
+                .map(|at| (at.distance(nest.foot), at))
+                .filter(|(off, _)| *off < OVERHEAD)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, at)| at);
+        }
         let males: Vec<(usize, u64, Track)> = (nests.iter().enumerate())
             // (Too far off, they are not lived through.)
             .filter(|(_, n)| n.of == Fowl::Roc && (0.0..5.0).contains(&(t - n.lived)))

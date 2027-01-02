@@ -131,6 +131,11 @@ impl Wardrobe {
         }
     }
 
+    /// Metres a second at which one of them likes to fly.
+    pub fn cruises(&mut self, of: Fowl) -> f64 {
+        self.rests(of).flight.cruises
+    }
+
     /// Kilograms that one of them weighs.
     pub fn weighs(&mut self, of: Fowl) -> f64 {
         self.rests(of).flight.mass
@@ -340,6 +345,8 @@ pub struct Nest {
     pub(super) peace: f64,
     pub(super) after: Option<Foe>,
     pub(super) from: Option<Foe>,
+    /// A great bird in the air near the nest of a smaller one: where it is.
+    pub(super) hawk: Option<DVec3>,
     pub(super) lived: f64,
     /// Whether the hour and the wind were such that they fly.
     airy: bool,
@@ -405,6 +412,7 @@ impl Nest {
             peace: f64::MIN,
             after: None,
             from: None,
+            hawk: None,
             lived: f64::MIN,
             airy: false,
         }
@@ -521,6 +529,24 @@ impl Nest {
         self.airy && !soul.sits && now.at > soul.alarm
     }
 
+    /// Where the great birds of a lair are that are in the air now.
+    pub(super) fn rocs_aloft(&self, now: f64) -> Vec<DVec3> {
+        let mut all = Vec::new();
+        if self.of != Fowl::Roc || !(0.0..5.0).contains(&(now - self.lived)) {
+            return all;
+        }
+        let guest = self.guest.as_ref().map(|g| &g.flies);
+        for patrol in self.patrol.iter().chain(guest) {
+            all.push(self.foot + patrol.place(now).as_dvec3());
+        }
+        match &self.pair[0].does {
+            Does::Flies(trip) => all.push(self.foot + trip.place(now - trip.began).as_dvec3()),
+            Does::Hunts(patrol) => all.push(self.foot + patrol.place(now).as_dvec3()),
+            _ => {}
+        }
+        all
+    }
+
     /// Where she is, if she is in the air after somebody.
     pub(super) fn her_track(&self, now: f64) -> Option<Track> {
         match &self.pair[0].does {
@@ -553,12 +579,7 @@ impl Nest {
             return;
         }
         let kind = wear.rests(self.of);
-        let hours = self.of.creature().life().hours;
-        // By day, if it is no gale. (What is out at dusk by its table rests here by
-        // day too: it nests.)
-        let flies = Needs::awake(hours, now.hour)
-            && Needs::awake(crate::lives::table::Hours::Day, now.hour)
-            && now.wind < 0.9 * kind.flight.cruises.max(14.0);
+        let flies = goes_out(self.of, kind.flight.cruises, now.hour, now.wind, now.rain);
         let foot = self.foot;
         let near = |at: Vec3, by: f64| {
             now.walks.is_some() && (foot + at.as_dvec3()).distance(now.eye) < by
@@ -601,6 +622,9 @@ impl Nest {
                     let wants = if close {
                         let to = (now.eye - self.foot).as_vec3() - spot;
                         self.turn_of(to)
+                    } else if let Some(hawk) = self.hawk {
+                        // They keep an eye on it.
+                        self.turn_of((hawk - self.foot).as_vec3() - spot)
                     } else {
                         let (first, free) = (self.turn_of(self.out.as_vec3()), lot(soul.seed, n));
                         first + if self.of == Fowl::Roc { 0.9 } else { 2.4 } * (free - 0.5)
@@ -615,7 +639,10 @@ impl Nest {
                         // The roc stands its ground; what swims slips away.
                         self.of != Fowl::Roc && !self.of.swims()
                     } else {
-                        flies && !soul.sits && (now.at > until || quarry.is_some())
+                        flies
+                            && !soul.sits
+                            && self.hawk.is_none()
+                            && (now.at > until || quarry.is_some())
                     };
                     if leaves && now.at - soul.turns > TURNS {
                         soul.trips += 1;
@@ -1071,8 +1098,10 @@ impl Nest {
                 } else {
                     soul.heads
                 };
-                // Sitting, unless somebody stands before it; and all sleep sitting.
-                let sitting = (soul.sits && now.at > soul.alarm) || (night && now.at > soul.alarm);
+                // Sitting, unless somebody stands before it; all sleep sitting, and
+                // keep low while a great bird is over them.
+                let low = night || self.hawk.is_some();
+                let sitting = (soul.sits && now.at > soul.alarm) || (low && now.at > soul.alarm);
                 let (all, neck) = if sitting {
                     (&kind.sits, kind.necks[1])
                 } else {
@@ -1372,6 +1401,25 @@ impl Planet {
         all
     }
 }
+
+/// Whether one of them goes out now: by day, if it is no gale for it, and not into
+/// more rain than it bears. (Rain is told in three: light to 2.5 mm an hour,
+/// moderate to 10, heavy beyond. That small birds sit out all but the light, water
+/// birds all but the heavy, and the great bird minds only a cloudburst, is a choice.)
+pub fn goes_out(of: Fowl, cruises: f64, hour: f64, wind: f64, rain: f64) -> bool {
+    let bears = match of {
+        Fowl::Roc => 30.0,
+        _ if of.swims() => 10.0,
+        _ => 2.5,
+    };
+    Needs::awake(of.creature().life().hours, hour)
+        && Needs::awake(crate::lives::table::Hours::Day, hour)
+        && wind < 0.9 * cruises.max(14.0)
+        && rain < bears
+}
+
+/// Metres from a nest within which a great bird in the air keeps smaller ones down.
+pub(super) const OVERHEAD: f64 = 450.0;
 
 /// Days before she lays from which she suffers her male.
 const COURTS: f64 = 30.0;

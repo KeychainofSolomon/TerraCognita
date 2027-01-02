@@ -428,6 +428,7 @@ struct State {
     erosion: crate::erosion_monitor::Monitor,
     tectonics: crate::tectonics_monitor::Monitor,
     laws: crate::laws_monitor::LawsMonitor,
+    heeds: crate::heeds_monitor::HeedsMonitor,
     congruence: crate::congruence_monitor::CongruenceMonitor,
     caves: crate::cave_monitor::CaveMonitor,
     keys: HashSet<KeyCode>,
@@ -561,6 +562,7 @@ impl State {
             erosion: Default::default(),
             tectonics: Default::default(),
             laws: Default::default(),
+            heeds: Default::default(),
             congruence: Default::default(),
             caves: Default::default(),
             controls: Controls {
@@ -572,6 +574,7 @@ impl State {
                 erosion_monitor: false,
                 tectonics_monitor: false,
                 laws_monitor: false,
+                life_monitor: false,
                 congruence_monitor: false,
                 cave_monitor: false,
                 ring_watch: false,
@@ -1588,6 +1591,8 @@ impl State {
         caves.open |= std::mem::take(&mut controls.cave_monitor);
         let laws = &mut self.laws;
         laws.open |= std::mem::take(&mut controls.laws_monitor);
+        let heeds = &mut self.heeds;
+        heeds.open |= std::mem::take(&mut controls.life_monitor);
         let congruence = &mut self.congruence;
         congruence.open |= std::mem::take(&mut controls.congruence_monitor);
         let erosion = &mut self.erosion;
@@ -1608,6 +1613,7 @@ impl State {
                 erosion.show(ctx, ground, walker);
                 plates.show(ctx, ground, walker);
                 laws.show(ctx);
+                heeds.show(ctx);
                 congruence.show(ctx, ground, walker);
                 caves.show(ctx, ground, walker);
                 shelf.show(ctx);

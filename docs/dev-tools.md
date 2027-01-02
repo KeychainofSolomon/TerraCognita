@@ -2,6 +2,18 @@
 
 Made on 25 December 2026 at the owner's word ("build some dev tools so you all can do things more easily without wasting too much time"). For every line. Add to it: a tool written to look at one thing is worth keeping if anyone will want to look at that kind of thing again.
 
+## Oversight first: three monitors
+
+Before building on a system, look at what the engine says of itself. All three are in the game's panel, and each cell tells under the mouse what stands behind it.
+
+| Monitor | Asks | Without the game |
+|---|---|---|
+| **Laws** (`TC_LAWS=1`) | Does each thing answer to physics: gravity, wind, warmth, water and ten more | `cargo test -p tc-worldgen --lib laws:: -- --nocapture` lists what is owed |
+| **Congruence** (`TC_CONGRUENCE=1`) | Do two systems give the same answer about the same place (ground and caves so far) | `cargo test -p tc-worldgen --lib congruence -- --nocapture` |
+| **Life** (`TC_LIFE=1`), since 2 January 2027 | Does each living thing take notice of you, of other animals, night, the year, cold, wind, rain, fire; and is it heard | Double-click "Who answers to what.bat", or `terracognita --who-answers`: writes and opens `who-answers.html` |
+
+**To wire something in:** give the rule a function that can be asked from outside (as `tenants::small::ants_out`), use it where they live, and change the cell in `worldgen/src/heeds.rs` from `Owes` to `Measured` with that function asked twice. If it needs a whole world, write a test and name it with `Tested`. The test `nothing_is_taken_on_trust` fails if a named test does not exist, if a measurement makes no difference, or if more is owed than before.
+
 ## Before a commit: `tools/check.sh`
 
     tools/check.sh quick              about five minutes

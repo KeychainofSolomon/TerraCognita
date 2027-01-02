@@ -94,4 +94,25 @@ fn a_river_is_heard_by_whoever_stands_by_it_and_not_from_afar_or_on_high() {
     assert!(most.0 > 2);
     // By day the crickets are still, and in the heat the cicadas begin.
     assert_eq!(noon.0, 0);
+    // Rain is one number: those that live there are told what is heard there. And
+    // what asking it costs.
+    let to = (at + aside * (6.0 / ground.radius)).normalize();
+    let ear = WorldPos(to * (ground.radius + ground.height(to, 2.0).value.max(0.0) + 1.7));
+    // (Asked at one moment it is reckoned once; a second apart, each time anew.)
+    let timed = |step: f64| {
+        let began = std::time::Instant::now();
+        let told = (0..200)
+            .map(|n| {
+                world
+                    .asks_beasts(ear, along, 10.0 + step * f64::from(n))
+                    .rain
+            })
+            .fold(0.0, f64::max);
+        (told, began.elapsed().as_secs_f64() * 5.0)
+    };
+    let ((told, kept), (_, anew)) = (timed(0.0), timed(1.0));
+    println!(
+        "  what the beasts are asked: {kept:.3} ms a time; with the rain reckoned anew {anew:.3}"
+    );
+    assert_eq!(told, by.rain);
 }

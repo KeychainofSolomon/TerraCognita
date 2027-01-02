@@ -48,6 +48,7 @@ pub mod glimmer;
 pub mod gravity;
 pub mod ground;
 pub mod heavens;
+pub mod heeds;
 pub mod hewn;
 pub mod hollows;
 pub mod homes;

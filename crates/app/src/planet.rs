@@ -156,6 +156,9 @@ pub struct PlanetWorld {
     /// and each has the way behind it to be looked at.
     vent_kept: std::cell::RefCell<Option<(f64, DVec3, DVec3, tc_render::VentView)>>,
     storms_kept: std::cell::RefCell<Option<(f64, std::sync::Arc<[weather::Storm]>)>>,
+    /// The rain told to those that live about the eye: when it was reckoned, where,
+    /// and how much.
+    rain_kept: std::cell::Cell<Option<(f64, DVec3, f64)>>,
     steady_kept: std::cell::RefCell<Option<(DVec3, f64, Asked, String)>>,
     /// The past weather last worked out, and the moment it was for.
     #[allow(clippy::type_complexity)]
@@ -913,6 +916,7 @@ impl PlanetWorld {
             burning_kept: std::cell::RefCell::new(None),
             vent_kept: std::cell::RefCell::new(None),
             storms_kept: std::cell::RefCell::new(None),
+            rain_kept: std::cell::Cell::new(None),
             steady_kept: std::cell::RefCell::new(None),
             past_kept: std::cell::RefCell::new(None),
             cliffs: Default::default(),
@@ -1322,6 +1326,7 @@ impl PlanetWorld {
             high: self.place(eye).height,
             going,
             wind: self.breeze(up),
+            rain: self.rain_told(eye, now),
             warmer: Moment::new(
                 &self.planet,
                 &self.heavens,
@@ -2514,6 +2519,48 @@ impl PlanetWorld {
             "Air {:.0}\u{b0}, ground {:.0}\u{b0}, feels like {:.0}\u{b0}, {sun}",
             w.air, w.ground, w.feels
         )
+    }
+
+    /// Millimetres of rain that fall at a place in an hour now, by what falls
+    /// about it (`fall`): none where it is cold enough for snow. A drizzle is a
+    /// millimetre an hour, a cloudburst fifty. One number for what is heard and
+    /// for those that live there.
+    pub(crate) fn rain_of(&self, up: DVec3, falls: &tc_render::FallView) -> f64 {
+        if f64::from(falls.warmth) < 0.75 {
+            return 0.0;
+        }
+        let much = match self.asked {
+            Asked::Rain | Asked::Thunderstorm => 1.0,
+            Asked::AsItComes => {
+                let height = self.planet.height(up, 60.0).value;
+                let here = self.planet.climate(up, height.max(0.0) as f32);
+                let storms = self.storms();
+                let storms = storms
+                    .iter()
+                    .map(|s| (s.center, s.radius / self.planet.radius, s.strength));
+                storm_rain(storms, up, here.rain)
+            }
+            _ => 0.0,
+        } * f64::from(falls.strength).clamp(0.0, 1.0);
+        if much > 0.03 {
+            50.0f64.powf(much) * much
+        } else {
+            0.0
+        }
+    }
+
+    /// The same for those that live about the eye, reckoned twice a second at
+    /// most: rain does not begin or end faster than that.
+    fn rain_told(&self, eye: WorldPos, now: f64) -> f64 {
+        if let Some((then, at, rain)) = self.rain_kept.get()
+            && (now - then).abs() < 0.5
+            && at.distance(eye.0) < 300.0
+        {
+            return rain;
+        }
+        let rain = self.rain_of(eye.0.normalize(), &self.fall(eye));
+        self.rain_kept.set(Some((now, eye.0, rain)));
+        rain
     }
 
     /// What falls around a camera, and as what.

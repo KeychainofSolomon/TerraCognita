@@ -20,6 +20,7 @@ pub mod fires;
 pub mod fungus_lab;
 pub mod gates;
 pub mod headless;
+pub mod heeds_monitor;
 pub mod lab;
 pub mod lava_bench;
 pub mod lava_test;

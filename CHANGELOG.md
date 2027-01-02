@@ -379,6 +379,60 @@ It stands on `fire-sound` and holds all that is in it: it alone has to be joined
 
 **The two rocs on one nest:** settled by the owner; see the branch `roc-alone`.
 
+## On the branch `one-life`: who answers to what (2 January 2027)
+
+**Asked by the owner:** a checklist of what the other lines were not entrusted with, and of it
+first: "prioritise wiring up of systems presently not yet cohesive"; then "make sure to
+use the dev tools built into the engine to help give an oversight", "if need be build new tools as
+well for the engine in terms of diagnostics & implementation", "prioritise user friendliness" (of
+the tools).
+
+**What the engine's own monitors said first.** The congruence monitor: all of its questions agree,
+and all of them are about ground and caves; nothing that lives, burns, falls or sounds is asked.
+The laws monitor: 11 things owed, three of them of beasts. So what was missing was a monitor for
+the living.
+
+- **The life monitor** (`worldgen/src/heeds.rs`, `app/src/heeds_monitor.rs`). A table: down the
+  side the beasts at large, birds at their nests, the great bird, ants, termites, bees, the mole,
+  those of the caves, life in the sea; along the top you, other animals, night, time of year, cold
+  and heat, wind, rain, fire, and whether they are heard. Each cell is one of five. **Yes,
+  measured:** the rule they live by was asked twice a moment ago, as things are and with that one
+  matter changed, and the numbers differ. **Yes, tested:** a test of that name does it in a whole
+  world; that the test exists is checked. **No need,** with the reason. **Not yet,** with what is
+  missing. **?:** nobody has looked. As it stands: 32 answer, 14 need not, 24 do not yet, 11 not
+  looked into; most is missing under other animals (6) and fire (6). The number owed may only shrink: a test holds it.
+- **How to see it.** In the game: the panel, "Life monitor: which animals answer to what, and what
+  is missing"; hold the mouse over a word for what stands behind it. Without the game: double-click
+  "Who answers to what.bat" beside the program; it writes `who-answers.html` and opens it
+  (`terracognita --who-answers`). `TC_LIFE=1` opens the monitor at the start.
+- **Rain that falls now is told to those that live in homes.** It was told to nobody; they knew
+  the wind. Ants stay in (all of them from 4 mm an hour), termites mind only heavy rain, bees do
+  not fly, small birds do not leave the nest into more than light rain (2.5 mm an hour), water
+  birds into more than moderate (10), the great bird minds a cloudburst (30). Which sort bears
+  which is a choice. It is the same number that is heard (`PlanetWorld::rain_of`, which the sound
+  now asks too).
+- **A great bird in the air keeps smaller ones down.** Within 450 m of their nest they sit low,
+  look at it, and do not go out (`Nest::meet`). It is the first case of one sort of animal taking
+  notice of another; the beasts at large still see nothing above them.
+- **Their rules can be asked from outside:** `ants_out`, `termites_out`, `bees_fly`, `goes_out`.
+  The monitor measures with the very functions they live by.
+
+**Touched in others' files:** `app/src/planet.rs` (`rain_of`, and one line where the beasts are
+asked), `planet/ears.rs` (asks `rain_of` in place of its own reckoning: the same numbers),
+`panel.rs`, `window.rs`, `main.rs` (one button, one window, one option), `.github/workflows/build.yml`
+(one line: the .bat goes into the download).
+
+**Checked:** six nests for an hour each, three times: 44,873 moments aloft in peace, none under a
+great bird, none in rain of 8 mm an hour. The monitor's own test. The tests of the small ones, of
+bees and of birds, and the laws. What the
+beasts are asked each picture took 0.17 ms here before and after: the rain is reckoned twice a
+second at most, 0.05 ms each time. Seen: the page, drawn. Not seen: the window in the game, which
+needs a graphics card's picture that was not taken.
+
+**Weak points.** Those in the air when a great bird comes fly their way to its end. A bird does not
+leave a nest that burns, nor anything else that lives: fire is the largest gap the table shows.
+Eleven cells nobody has read, most of them of the sea and the caves.
+
 ## On the branch `roc-alone`: one roc to a lair (1 January 2027)
 
 **Asked by the owner:** "adult rocs dont share lairs. but when an egg's been laid the male is

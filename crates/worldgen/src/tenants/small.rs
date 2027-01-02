@@ -463,6 +463,42 @@ fn strides(at: f64) -> Small {
     }
 }
 
+/// What share of an ant hill is out: too cold they are stiff, too hot they stay
+/// below; by night fewer go out; and rain keeps them in, a downpour all of them.
+/// (Degrees; the hour of the day; millimetres of rain an hour.)
+pub fn ants_out(warm: f64, hour: f64, rain: f64) -> f64 {
+    let day = if Needs::awake(Hours::Day, hour) {
+        1.0
+    } else {
+        0.35
+    };
+    smooth(4.0, 14.0, warm)
+        * (1.0 - smooth(33.0, 41.0, warm))
+        * day
+        * (1.0 - smooth(0.3, 4.0, rain))
+}
+
+/// The same of termites. Their skin is thin: they shun the sun, and come out when
+/// it is gone. Damp air suits them, so a light rain does not keep them in; a heavy
+/// one washes their roads away.
+pub fn termites_out(warm: f64, hour: f64, rain: f64) -> f64 {
+    let dark = if Needs::awake(Hours::Day, hour) {
+        smooth(17.5, 19.5, hour).max(1.0 - smooth(6.0, 7.5, hour))
+    } else {
+        1.0
+    };
+    smooth(10.0, 18.0, warm) * (0.05 + 0.95 * dark) * (1.0 - smooth(4.0, 16.0, rain))
+}
+
+/// What share of the bees is out flying: by day, when it is warm, in no more than a
+/// fresh wind, and not in rain, which beats them down.
+pub fn bees_fly(warm: f64, hour: f64, wind: f64, rain: f64) -> f64 {
+    if !Needs::awake(Hours::Day, hour) {
+        return 0.0;
+    }
+    smooth(9.0, 15.0, warm) * (1.0 - smooth(7.0, 11.0, wind)) * (1.0 - smooth(0.1, 1.5, rain))
+}
+
 fn ants(
     (id, foot, tall): (u64, DVec3, f64),
     warm: f64,
@@ -471,13 +507,7 @@ fn ants(
     now: &Now,
     tell: &mut impl FnMut(Member),
 ) {
-    // Too cold they are stiff, too hot they stay below; by night fewer go out.
-    let day = if Needs::awake(Hours::Day, now.hour) {
-        1.0
-    } else {
-        0.35
-    };
-    let share = smooth(4.0, 14.0, warm) * (1.0 - smooth(33.0, 41.0, warm)) * day;
+    let share = ants_out(warm, now.hour, now.rain);
     if share <= 0.0 {
         return;
     }
@@ -526,13 +556,7 @@ fn termites(
     now: &Now,
     tell: &mut impl FnMut(Member),
 ) {
-    // Their skin is thin: they shun the sun, and come out when it is gone.
-    let dark = if Needs::awake(Hours::Day, now.hour) {
-        smooth(17.5, 19.5, now.hour).max(1.0 - smooth(6.0, 7.5, now.hour))
-    } else {
-        1.0
-    };
-    let share = smooth(10.0, 18.0, warm) * (0.05 + 0.95 * dark);
+    let share = termites_out(warm, now.hour, now.rain);
     for (k, trail) in trails.iter().enumerate() {
         let seed = id ^ (k as u64) << 8;
         // Workers in a close column; one in some fifteen is a soldier.
@@ -626,12 +650,7 @@ fn bees(
 ) {
     // On the combs, close together: more by night and in the cold, when all
     // are home.
-    let day = Needs::awake(Hours::Day, now.hour);
-    let flies = if day {
-        smooth(9.0, 15.0, warm) * (1.0 - smooth(7.0, 11.0, now.wind))
-    } else {
-        0.0
-    };
+    let flies = bees_fly(warm, now.hour, now.wind, now.rain);
     let stirs = smooth(2.0, 16.0, warm);
     // Bees that nest in the open cover their comb, bee by bee, and leave a few
     // places bare by day. Those of a hollow tree are within; by day some sit

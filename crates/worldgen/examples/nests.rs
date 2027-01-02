@@ -42,6 +42,7 @@ fn main() {
         warmer: 0.0,
         season: 6.0,
         year: 0.5,
+        rain: 0.0,
         wind: 3.0,
         eye: far,
         walks: None,

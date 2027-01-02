@@ -106,6 +106,8 @@ pub struct Controls {
     /// To see what answers to which law.
     pub tectonics_monitor: bool,
     pub laws_monitor: bool,
+    /// To see who among the living answers to what.
+    pub life_monitor: bool,
     pub congruence_monitor: bool,
     /// To see the deep caves cut open.
     pub cave_monitor: bool,
@@ -388,6 +390,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             }
             if ui.button("Laws monitor: what answers to physics, and what does not").clicked() {
                 c.laws_monitor = true;
+            }
+            if ui.button("Life monitor: which animals answer to what, and what is missing").clicked() {
+                c.life_monitor = true;
             }
             if ui.button("Congruence monitor: do the systems tell one story?").clicked() {
                 c.congruence_monitor = true;

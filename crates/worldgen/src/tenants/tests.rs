@@ -23,6 +23,7 @@ fn noon(eye: DVec3, at: f64) -> Now {
         season: 6.0,
         year: 0.5,
         wind: 3.0,
+        rain: 0.0,
         eye,
         walks: None,
     }
@@ -674,6 +675,53 @@ fn neighbours_chase_each_other() {
         met += 1;
     }
     assert!(met > 0, "no neighbours");
+}
+
+/// While a great bird is in the air over them, smaller ones stay at their nest and
+/// keep low; when it is gone they go out again. And nobody goes out into hard rain.
+#[test]
+fn birds_keep_down_under_a_great_bird() {
+    let planet = world();
+    let mut wear = Wardrobe::new(planet.pull());
+    let mut found: Vec<Nest> = Vec::new();
+    for to in places(4000) {
+        found.extend(planet.nests_near(to, 400.0, &|_| false));
+        found.retain(|n| n.of != Fowl::Roc && !n.of.swims());
+        if found.len() >= 6 {
+            break;
+        }
+    }
+    assert!(found.len() >= 6, "{} nests", found.len());
+    found.truncate(6);
+    let away = |n: &Nest| n.foot * (1.0 + 900.0 / planet.radius);
+    // How many moments of an hour somebody of a nest is in the air.
+    let mut hour = |nest: &mut Nest, hawk: bool, rain: f64| {
+        let eye = away(nest);
+        nest.lived = f64::MIN;
+        let mut aloft = 0;
+        for n in 0..14_400 {
+            let now = Now {
+                rain,
+                ..noon(eye, 500.0 + f64::from(n) * 0.25)
+            };
+            // (It circles 300 m over them, as `Nest::meet` would tell them.)
+            nest.hawk = hawk.then(|| nest.foot * (1.0 + 300.0 / planet.radius));
+            nest.live(&planet, &mut wear, &now);
+            // (Those that were out when it came may come home.)
+            aloft += usize::from(n > 2400 && nest.aloft() > 0);
+        }
+        aloft
+    };
+    let (mut free, mut under, mut wet) = (0, 0, 0);
+    for nest in &mut found {
+        free += hour(nest, false, 0.0);
+        under += hour(nest, true, 0.0);
+        wet += hour(nest, false, 8.0);
+    }
+    println!(
+        "  aloft in an hour: {free} moments in peace, {under} under a great bird, {wet} in rain"
+    );
+    assert!(free > 2000 && under == 0 && wet == 0);
 }
 
 /// How far off lairs are looked for, and what it costs.

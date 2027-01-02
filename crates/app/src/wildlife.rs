@@ -43,6 +43,8 @@ pub struct Asked {
     /// Metres a second.
     pub going: DVec3,
     pub wind: DVec3,
+    /// Millimetres of rain that fall there in an hour now.
+    pub rain: f64,
     /// Degrees that the air here is warmer now than over a whole year, by the
     /// season and the hour (`warmth::Moment::swing`). They live within a few
     /// kilometres, over which this hardly changes.
@@ -276,6 +278,7 @@ impl Life {
                     warmer: asked.warmer,
                     season: asked.season,
                     year: asked.year,
+                    rain: asked.rain,
                     wind: asked.wind.length(),
                     eye: asked.eye,
                     walks: (asked.high < ON_FOOT && asked.going.length() < 14.0)
@@ -559,6 +562,7 @@ mod tests {
                 warmer: 0.0,
                 season: 0.0,
                 year: 0.5,
+                rain: 0.0,
                 den: None,
             });
             thought += told.thought;

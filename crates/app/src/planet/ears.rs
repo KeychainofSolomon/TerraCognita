@@ -338,20 +338,8 @@ impl Ears {
             self.callers(world, ear, right, &mut h, over);
             let falls = world.fall(ear);
             let cold = f64::from(falls.warmth) < 0.75;
-            let much = match world.asked {
-                Asked::Rain | Asked::Thunderstorm => 1.0,
-                Asked::AsItComes => {
-                    let storms = world.storms();
-                    let storms = storms
-                        .iter()
-                        .map(|s| (s.center, s.radius / planet.radius, s.strength));
-                    storm_rain(storms, up, here.rain)
-                }
-                _ => 0.0,
-            } * f64::from(falls.strength).clamp(0.0, 1.0);
-            // A drizzle is a millimetre an hour, a cloudburst fifty.
-            if !cold && much > 0.03 && high < 5000.0 {
-                h.rain = 50.0f64.powf(much) * much;
+            if high < 5000.0 {
+                h.rain = world.rain_of(up, &falls);
             }
             if cold || world.asked == Asked::Snow {
                 let fell = world.fell(up, here.rain);

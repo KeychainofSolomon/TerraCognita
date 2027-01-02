@@ -64,6 +64,7 @@ jobs:
           cp docs/areas-benchmark.bat "TerraCognita/Areas benchmark.bat"
           cp docs/airliner-benchmark.bat "TerraCognita/Airliner benchmark.bat"
           cp docs/tectonics.bat "TerraCognita/Tectonics of this world.bat"
+          cp docs/who-answers.bat "TerraCognita/Who answers to what.bat"
       - uses: actions/upload-artifact@v4
         with:
           name: TerraCognita-windows
