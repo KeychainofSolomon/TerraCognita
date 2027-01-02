@@ -679,6 +679,44 @@ a male be.
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: every bolt that touches down does something there
+
+- The owner: "all bolts should cause damage if they touch down". Turned
+  round: the program now says where and when every stroke comes to
+  ground about the eye (`crates/app/src/strokes.rs`: cells of 4 km, a
+  beat of 6 s, lots by the cell and the clock; as charged as the storm
+  rains hard there, or as a thunderstorm was asked for; not where it is
+  cold), the card draws exactly those as bolts (four at once, the
+  nearest: `Conditions::struck`, `g.struck`), and each is handed to the
+  fires once, the moment it begins. The flashes that the card reckons for
+  itself (`strike` in `falling.wgsl`, another line's file) all stay in
+  the cloud now: one in four of them came to ground and did nothing.
+- What a stroke does: it lights what stands there (then smoulders,
+  holds over, flames, as before), or, within 800 m of the eye, leaves a
+  scorch three strides across where anything burns (`Burn::scorched`,
+  kept by the world with its burns, so the ground is black there).
+- As many strokes as the bolts always were (one to a thousand square
+  kilometres in a second under a storm at its height, three or four to
+  the square kilometre in an hour), which is far more than the one in
+  twelve minutes that lit fires before. So of those fewer light
+  something: one in thirty in the readiest dry country, one in a hundred
+  and fifty in soaking rain (it was one in three and one in fifteen). In
+  the real world, one in a hundred to a thousand.
+- Checked: `strokes_come_by_the_place_and_the_clock_alone` (the same at
+  the same moment; none without a storm; every one is shown whole; the
+  rate); the fires' 4; steady, precision; clippy clean. Seen: a
+  thunderstorm over the meadow for 7.5 s, 5 strokes between 4 and 16 km
+  off, each handed over ("lit nothing, one in 39 would"), none of them in
+  the picture; and one stroke forced 25 m off, drawn.
+- Weak points, unchecked: no bolt of a real storm seen in a picture yet;
+  beyond some 12 to 16 km no bolt comes to ground any more (the card's
+  reached 24 km); the charge goes by the storms' reach as the fires know
+  it, not by the drawn sheets of cloud, so a bolt may stand a little
+  beside the thickest cloud; rock, sand and water take no mark; trees do
+  not split; beasts and the one who walks there take no harm; no thunder
+  of its own. Nothing of this was measured on a real card (some 700
+  lots a frame, and the ground asked where one passes).
+
 ## On the branch `boulders`: why `main` has had no Windows download since 29 December, mended
 
 - The owner asked for `main`'s download, to try its speed. There was

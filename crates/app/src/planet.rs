@@ -154,6 +154,11 @@ pub struct PlanetWorld {
     /// The fires that burn now within sight of their smoke, with the place
     /// and the moment they were looked up for.
     burning_kept: std::cell::RefCell<Option<Afar>>,
+    /// The strokes of lightning that have been handed to the fires: by what
+    /// each is known, when it began and where it stands.
+    strokes_seen: std::collections::HashMap<u64, (f64, DVec3)>,
+    /// Those that are shown now: where, and seconds since.
+    strokes_shown: Vec<(WorldPos, f32)>,
     /// The worker that looks for them, while it is at it.
     burning_asked: std::cell::RefCell<Option<std::sync::mpsc::Receiver<Afar>>>,
     /// How the ground holds: where and when it was last asked, and the answer.
@@ -926,6 +931,8 @@ impl PlanetWorld {
             skims: DVec3::ZERO,
             ash_kept: std::cell::Cell::new(None),
             burning_kept: std::cell::RefCell::new(None),
+            strokes_seen: std::collections::HashMap::new(),
+            strokes_shown: Vec::new(),
             burning_asked: std::cell::RefCell::new(None),
             vent_kept: std::cell::RefCell::new(None),
             storms_kept: std::cell::RefCell::new(None),
@@ -1662,6 +1669,7 @@ impl PlanetWorld {
         let open = !self.no_sky();
         self.falls
             .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
+        self.strike(camera);
         self.fires.take_in(gpu, &mut self.renderer, self.time);
         // (A stroke may have lit one: its smoke and ash are asked for anew,
         // not when what is known of fires afar is a minute and a half old.)
@@ -1689,16 +1697,7 @@ impl PlanetWorld {
                     _ => 0.0,
                 };
             let sun = self.heavens.sun_at(self.clock - 7200.0);
-            let thunder = match self.asked {
-                Asked::Thunderstorm => f64::from(self.rain),
-                _ => 0.0,
-            };
-            let sky = crate::fires::Sky {
-                storms,
-                falls,
-                sun,
-                thunder,
-            };
+            let sky = crate::fires::Sky { storms, falls, sun };
             self.fires.update(&self.planet, camera.0, now, trees, sky);
         }
         self.outcrops.update(
@@ -2062,7 +2061,10 @@ impl PlanetWorld {
             // air of 32.)
             // (Not beside a fire: that is the fire's own air, told above.)
             steams: self.fires.steams().to_vec(),
-            struck: self.fires.stroke(self.time),
+            struck: (self.fires.stroke(self.time).into_iter())
+                .chain(self.strokes_shown.iter().copied())
+                .take(tc_render::STRUCK)
+                .collect(),
             mirage: if self
                 .fires
                 .nearest_flames(camera.0)
@@ -2248,6 +2250,66 @@ impl PlanetWorld {
         // (A fire's ash is light and little: a dusting while it falls.)
         ash.lies = (ash.lies + 0.25 * burnt).min(1.0);
         ash
+    }
+
+    /// Lets the strokes of lightning come to ground that are due about the
+    /// eye (`strokes.rs`): each is handed to the fires once, the moment it
+    /// begins, and shown as a bolt for as long as it lasts. A storm is as
+    /// charged as it rains hard there (the weather's storms, as the fires
+    /// are told of them, or a thunderstorm that was asked for), and not at
+    /// all where it is cold: lightning is made by ice aloft over warm air.
+    fn strike(&mut self, camera: WorldPos) {
+        let radius = self.planet.radius;
+        let time = self.time;
+        let storms: Vec<(DVec3, f64, f64)> = (self.storms().iter())
+            .map(|s| (s.center, s.radius / radius, s.strength))
+            .collect();
+        let thunder = match self.asked {
+            Asked::Thunderstorm => f64::from(self.rain),
+            _ => 0.0,
+        };
+        let smooth = |a: f64, b: f64, x: f64| {
+            let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        self.strokes_shown.clear();
+        if storms.is_empty() && thunder <= 0.0 {
+            self.strokes_seen.clear();
+            return;
+        }
+        let planet = &self.planet;
+        let (heavens, clock) = (&self.heavens, self.clock);
+        let all = crate::strokes::about(radius, camera.0, time, |at| {
+            let high = planet.height(at, 30.0).value.max(0.0);
+            let here = planet.climate(at, high as f32);
+            let warm = f64::from(here.warmth) + heavens.season_warmth(at, clock);
+            let storm = storm_rain(storms.iter().copied(), at, here.rain);
+            smooth(0.62, 0.92, storm).max(thunder) * smooth(4.0, 12.0, warm)
+        });
+        self.strokes_seen
+            .retain(|_, s| s.0 > time - 3.0 * crate::strokes::BEAT);
+        for stroke in all {
+            if stroke.began > time {
+                continue;
+            }
+            let place = if let Some(known) = self.strokes_seen.get(&stroke.id) {
+                known.1
+            } else {
+                let high = self.planet.height(stroke.at, 2.0).value.max(0.0);
+                let place = stroke.at * (radius + high);
+                self.strokes_seen.insert(stroke.id, (stroke.began, place));
+                self.fires.strike(stroke.at);
+                place
+            };
+            let since = time - stroke.began;
+            if since < crate::strokes::SHOWN {
+                self.strokes_shown.push((WorldPos(place), since as f32));
+            }
+        }
+        let near = |s: &(WorldPos, f32)| s.0.0.distance_squared(camera.0);
+        self.strokes_shown
+            .sort_by(|a, b| near(a).total_cmp(&near(b)));
+        self.strokes_shown.truncate(tc_render::STRUCK);
     }
 
     /// The fires that burn now as far off as their smoke is seen and their

@@ -1094,8 +1094,11 @@ fn strike(i: u32) -> Strike {
     // Strength is spread as currents are: most are modest, a few many times
     // stronger. About a tenth to ten times the middle one.
     let strength = exp((more.y + r.y + r.z - 1.5) * 1.5);
-    // Three in four stay in the cloud.
-    out.ground = select(0.0, 1.0, more.x < 0.25);
+    // All of these stay in the cloud. Those that come to ground are the
+    // program's to say (`told_strike`), for each does something where it
+    // stands, and the program cannot know where these stand. (One in four
+    // of these came to ground, `more.x < 0.25`, and did nothing there.)
+    out.ground = 0.0;
     // A first stroke, and one or two more down the same path. The strongest
     // are one stroke alone.
     let again = age - 0.16 - 0.10 * r.y;
@@ -1428,15 +1431,15 @@ fn vent_strike(i: u32) -> Strike {
     return out;
 }
 
-// The stroke that the program tells of (`g.struck`): one that it has let
-// come to ground itself, and that may light a fire there. Drawn as a
+// A stroke that the program tells of (`g.struck`): every one that comes
+// to ground, each of which lights or scorches what stands there. Drawn as a
 // storm's own: from the cloud above its foot, a first stroke, a second
 // down the same path a fifth of a second later, and a current that lasts.
-fn told_strike() -> Strike {
+fn told_strike(k: u32) -> Strike {
     var out: Strike;
-    let age = g.struck.w;
+    let age = g.struck[k].w;
     if (age < 0.0 || age > 1.4) { return out; }
-    let at = g.struck.xyz;
+    let at = g.struck[k].xyz;
     let up = normalize(at - g.center.xyz);
     let r = random3(floor((at - g.center.xyz) / 7.0) + 51.0);
     let again = age - 0.16 - 0.10 * r.y;
@@ -1456,7 +1459,7 @@ fn told_strike() -> Strike {
 fn flash(i: u32) -> Strike {
     if (i < 108u) { return strike(i); }
     if (i < 108u + VENT_FLASHES) { return vent_strike(i - 108u); }
-    return told_strike();
+    return told_strike(i - 108u - VENT_FLASHES);
 }
 
 // How strong a flash's light is where it leaves: what stays in the cloud, or
@@ -1506,7 +1509,7 @@ fn vs_flash(@builtin(vertex_index) v: u32) -> Flash {
     var b = vec4f(0.0);
     var c = vec4f(0.0);
     var all = 0.0;
-    for (var i = 0u; i < 108u + VENT_FLASHES + 1u; i++) {
+    for (var i = 0u; i < 108u + VENT_FLASHES + 4u; i++) {
         let s = flash(i);
         let strong = flash_strong(s);
         if (strong <= 0.0) { continue; }

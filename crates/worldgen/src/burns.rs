@@ -187,6 +187,19 @@ fn unit(x: u64) -> f64 {
 }
 
 impl Burn {
+    /// The same as a scorch: what a stroke of lightning leaves that lit
+    /// nothing. So many metres at its farthest, and out as soon as lit.
+    /// `now`: in years from today.
+    pub fn scorched(mut self, metres: f64, now: f64) -> Self {
+        let small = (metres / f64::from(self.far).max(1.0e-3)) as f32;
+        for reach in &mut self.reach {
+            *reach *= small;
+        }
+        self.far *= small;
+        self.began = now - self.lasts;
+        self.at_time(now)
+    }
+
     /// By which it is known: where and when it began.
     fn key(&self) -> u64 {
         mix(self.at.x.to_bits()

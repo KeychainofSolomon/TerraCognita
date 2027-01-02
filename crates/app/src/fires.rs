@@ -58,6 +58,12 @@ pub struct Fires {
     /// where, and the second (of the world's running time) at which it was
     /// taken in.
     stroke: Option<(DVec3, f64)>,
+    /// The strokes that have come to ground since the flames were last set
+    /// out (`strokes.rs`): each is the fires' to let light or scorch what
+    /// stands there.
+    struck: Vec<DVec3>,
+    /// The moment at which a stroke last lit something.
+    lit: Option<f64>,
 }
 
 /// What is kept from one setting-out to the next.
@@ -86,9 +92,6 @@ pub struct Sky {
     pub falls: f64,
     /// Where the sun stood two hours ago.
     pub sun: DVec3,
-    /// How thundery it is about the eye because a thunderstorm was asked
-    /// for, from 0 to 1.
-    pub thunder: f64,
 }
 
 /// One setting-out, as the worker hands it back.
@@ -102,6 +105,8 @@ struct Set {
     kept: Kept,
     /// Where a stroke of lightning came to ground in this stretch.
     stroke: Option<DVec3>,
+    /// Whether a stroke has lit something in this stretch.
+    lit: bool,
 }
 
 /// Millimetres of rain in an hour where it rains as hard as a storm can.
@@ -292,58 +297,55 @@ pub fn by_the_hour(sun: f64) -> f64 {
     0.5 + 0.5 * day * day * (3.0 - 2.0 * day)
 }
 
-/// The fire that a stroke of lightning lights about the eye in a stretch of
-/// time, if one does (the owner: "sometimes, from lightning storms").
-/// `passed`: seconds; `storms`: each with its middle, its reach as an angle
-/// and its strength; `thunder`: how thundery it is because that was asked
-/// for; `first`: whether none has been lit yet.
+/// What a stroke of lightning does where it comes to ground (the owner:
+/// "all bolts should cause damage if they touch down"). `given`: where it
+/// came down, a direction from the world's middle; every stroke that is
+/// drawn is handed over so (`strokes.rs`). `storms`: each with its middle,
+/// its reach as an angle and its strength. Tells where, and the fire that
+/// it lit or the scorch that it left, if anything there burns.
 ///
-/// Under a storm at its height a stroke comes to ground within two
-/// kilometres about once in twelve minutes (a storm some 20 km across puts
-/// one or two a minute to ground). Whether it leaves a fire goes by how
-/// ready the country is to burn and how hard it rains where it strikes: in
-/// the readiest country without rain one in three does, in soaking rain
-/// one in fifteen; the strokes that count are those beside the rain, not
-/// under it. (In the real world one in a thousand does, over all
-/// countries and seasons; here fire is to be met, sometimes.) What it
-/// lights smoulders first: mostly one to ten minutes; some hold over
-/// (`holds_over`: under trees nearly half, in open grass hardly any), for a
-/// day to eight, mostly one to two, and flame when the storm is long gone.
+/// Whether it leaves a fire goes by how ready the country is to burn and
+/// how hard it rains where it strikes (`stroke_lights`): in the readiest
+/// country without rain one in thirty does, in soaking rain one in a
+/// hundred and fifty. (In the real world one in a hundred to a thousand,
+/// over all countries and seasons. It was one in three while strokes came
+/// once in twelve minutes; they come every few seconds now, as the bolts
+/// always did.) What it lights smoulders first: mostly one to ten minutes;
+/// some hold over (`holds_over`: under trees nearly half, in open grass
+/// hardly any), for a day to eight, mostly one to two, and flame when the
+/// storm is long gone. What it does not light it scorches.
 ///
-/// Not the very bolt that is seen: those are reckoned on the card from the
-/// clock alone, and the program does not know where they stand.
+/// Without `given`: nothing, but for pictures (`first`, and
+/// `TC_FIRE_STRIKE` set), one of its own 25 m from the eye.
 fn lightning(
     planet: &Planet,
     eye: DVec3,
     now: f64,
-    passed: f64,
     storms: &[(DVec3, f64, f64)],
-    thunder: f64,
     first: bool,
+    given: Option<DVec3>,
 ) -> Option<(DVec3, Option<Burn>)> {
     let says = std::env::var_os("TC_FIRE_SAY").is_some();
     // (For pictures: one at once, 25 m off, a sixth of its way already.)
-    let forced = first && std::env::var_os("TC_FIRE_STRIKE").is_some();
-    let charged = (storms.iter())
-        .filter(|(middle, reach, _)| middle.dot(eye) > reach.cos())
-        .map(|s| ((s.2 - 0.62) / 0.3).clamp(0.0, 1.0))
-        .fold(thunder, f64::max);
-    let lots = |a: f64| {
-        let x = ((now.floor() + a) * 12.9898).sin() * 43_758.545_3;
-        x - x.floor()
-    };
-    if !forced && lots(1.0) >= charged * passed / 720.0 {
+    let forced = given.is_none() && first && std::env::var_os("TC_FIRE_STRIKE").is_some();
+    if given.is_none() && !forced {
         return None;
     }
+    // (Each stroke has lots of its own, by where it stands.)
+    let salt = given.map_or(0.0, |g| {
+        (g.x * 1.0e6).fract() * 977.0 + (g.z * 1.0e6).fract() * 31.0
+    });
+    let lots = |a: f64| {
+        let x = ((now.floor() + a + salt) * 12.9898).sin() * 43_758.545_3;
+        x - x.floor()
+    };
     let east = eye.any_orthonormal_vector();
     let north = eye.cross(east);
     let round = lots(2.0) * std::f64::consts::TAU;
-    let out = if forced {
-        25.0
-    } else {
-        2000.0 * lots(3.0).sqrt()
-    };
-    let at = (eye + (east * round.cos() + north * round.sin()) * (out / planet.radius)).normalize();
+    let out = given.map_or(25.0, |g| g.angle_between(eye) * planet.radius);
+    let at = given.unwrap_or_else(|| {
+        (eye + (east * round.cos() + north * round.sin()) * (out / planet.radius)).normalize()
+    });
     let here = planet.climate(at, planet.height(at, 30.0).value.max(0.0) as f32);
     let readily = tc_worldgen::burns::burns(f64::from(here.rain), f64::from(here.warmth));
     let rain = crate::planet::storm_rain(storms.iter().copied(), at, here.rain).clamp(0.0, 1.0);
@@ -357,7 +359,19 @@ fn lightning(
                 1.0 / lights.max(1e-3)
             );
         }
-        return Some((at, None));
+        // It does harm all the same (the owner: "all bolts should cause
+        // damage if they touch down"): a scorch, three strides across,
+        // where anything stands that burns. (Only about the eye: farther
+        // off nobody sees it, and the world keeps every one.)
+        let scorch = (out < SCORCHES)
+            .then(|| {
+                let seed = (now.floor() as u64) ^ at.x.to_bits();
+                let years = planet.years();
+                planet.burn_at(at, seed, years, tc_worldgen::burns::Cause::Lightning)
+            })
+            .flatten()
+            .map(|b| b.scorched(3.0, planet.years()));
+        return Some((at, scorch));
     }
     let smoulders = if forced && std::env::var("TC_FIRE_STRIKE").is_ok_and(|s| s == "smoulder") {
         // (For pictures of the thread of smoke.)
@@ -443,8 +457,12 @@ fn holds_over(wood: f64) -> f64 {
 /// ready the country is to burn and how hard it rains there, each from 0
 /// to 1.
 fn stroke_lights(readily: f64, rain: f64) -> f64 {
-    0.35 * readily * (1.0 - 0.8 * rain)
+    0.03 * readily * (1.0 - 0.8 * rain)
 }
+
+/// Within so many metres of the eye a stroke that lights nothing leaves a
+/// scorch.
+const SCORCHES: f64 = 800.0;
 
 /// A fire's name: the same for as long as it burns.
 pub fn name(burn: &Burn) -> u64 {
@@ -659,7 +677,14 @@ impl Fires {
     /// Whether a stroke has come to ground at this very moment of the
     /// world's running time: then what is known of fires is out of date.
     pub fn struck_now(&self, time: f64) -> bool {
-        self.stroke.is_some_and(|s| s.1 == time)
+        self.lit == Some(time)
+    }
+
+    /// Hands over a stroke of lightning that has come to ground (a
+    /// direction from the world's middle): the next time the flames are set
+    /// out it lights what stands there, or scorches it.
+    pub fn strike(&mut self, at: DVec3) {
+        self.struck.push(at);
     }
 
     pub fn stroke(&self, time: f64) -> Option<(WorldPos, f32)> {
@@ -715,6 +740,9 @@ impl Fires {
         if let Some(at) = set.stroke {
             self.stroke = Some((at, time));
         }
+        if set.lit || set.stroke.is_some() {
+            self.lit = Some(time);
+        }
         let began = std::time::Instant::now();
         for name in self.hung.drain(..) {
             renderer.remove_fire(name);
@@ -744,17 +772,13 @@ impl Fires {
         trees: Vec<(DVec3, f32, f32, u16)>,
         sky: Sky,
     ) {
-        let Sky {
-            storms,
-            falls,
-            sun,
-            thunder,
-        } = sky;
+        let Sky { storms, falls, sun } = sky;
         if !self.due(now) {
             return;
         }
         self.last = Some(now);
         let mut kept = self.kept.take().unwrap_or_default();
+        let struck = std::mem::take(&mut self.struck);
         let (tell, hear) = channel();
         self.working = Some(hear);
         let planet = planet.clone();
@@ -808,10 +832,16 @@ impl Fires {
             // burns and after.
             // Where it came to ground a bolt is shown (`Conditions::struck`),
             // whether it lit anything or not: what is seen is what happened.
+            let mut lit_any = false;
+            for at in struck {
+                let lit = lightning(&planet, eye, now, &storms, false, Some(at));
+                if let Some((_, Some(lit))) = lit {
+                    lit_any = true;
+                    planet.light(lit);
+                }
+            }
             let mut stroke = None;
-            if let Some((at, lit)) =
-                lightning(&planet, eye, now, passed, &storms, thunder, !kept.struck)
-            {
+            if let Some((at, lit)) = lightning(&planet, eye, now, &storms, !kept.struck, None) {
                 stroke = Some(at * (planet.radius + planet.height(at, 2.0).value.max(0.0)));
                 if let Some(lit) = lit {
                     kept.struck = true;
@@ -936,6 +966,7 @@ impl Fires {
                 damp: set.3,
                 kept,
                 stroke,
+                lit: lit_any,
             });
         });
     }

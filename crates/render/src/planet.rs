@@ -282,8 +282,11 @@ struct Globals {
     burning_more: [Vec4; MAX_BURNING],
     burning_far: Vec4,
     vent_was: Vec4,
-    struck: Vec4,
+    struck: [Vec4; STRUCK],
 }
+
+/// So many strokes of lightning that the program tells of are drawn at once.
+pub const STRUCK: usize = 4;
 
 /// So many fires that burn now are shown on the ground at once.
 pub const MAX_BURNING: usize = 4;
@@ -321,7 +324,7 @@ const BOLT_CORNERS: u32 = 6 * (1 + 26 + 9 * 7 + 9 * 4);
 /// Flashes at once: 108 of storms, 26 of a volcano's column, and the one
 /// that the program tells of (`Conditions::struck`). See
 /// `flash` in falling.wgsl.
-const FLASHES: u32 = 108 + 26 + 1;
+const FLASHES: u32 = 108 + 26 + STRUCK as u32;
 /// Bytes kept for the tables; they take about a tenth of it.
 const TABLES_ROOM: u64 = 65_536;
 const MAX_PULLS: usize = 6;
@@ -501,7 +504,7 @@ pub struct Conditions {
     /// A stroke of lightning that the program itself has let come to ground
     /// (one that may light a fire): where, and seconds since. It is drawn
     /// as the storms' own are, so that what is seen is what has happened.
-    pub struck: Option<(WorldPos, f32)>,
+    pub struck: Vec<(WorldPos, f32)>,
     /// Whether the last of them is a torch in the hand, which throws shadows.
     pub torch: bool,
     /// How dark it is around the eye: 1 deep in a cave.
@@ -2074,11 +2077,11 @@ impl PlanetRenderer {
             burning_more,
             burning_far,
             vent_was: conditions.vent.was.extend(conditions.vent.turned),
-            struck: conditions
-                .struck
-                .map_or(Vec4::new(0.0, 0.0, 0.0, -1.0), |(at, since)| {
-                    (at.0 - view.pos.0).as_vec3().extend(since)
-                }),
+            struck: std::array::from_fn(|k| {
+                (conditions.struck.get(k)).map_or(Vec4::new(0.0, 0.0, 0.0, -1.0), |(at, since)| {
+                    (at.0 - view.pos.0).as_vec3().extend(*since)
+                })
+            }),
             moons,
             sea: Vec4::new(
                 count as f32,
@@ -2472,7 +2475,7 @@ impl PlanetRenderer {
             // A column of ash throws lightning of its own, seen from as far
             // as the column is: 108 flashes are the storms', the rest its.
             let column = conditions.vent.smoke > 0.0 && conditions.vent.ash > 0.05;
-            if dry && (falls || column || conditions.struck.is_some()) {
+            if dry && (falls || column || !conditions.struck.is_empty()) {
                 pass.set_pipeline(&self.pipelines.bolts);
                 pass.draw(0..BOLT_CORNERS, 0..FLASHES);
                 if falls {

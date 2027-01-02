@@ -38,6 +38,7 @@ pub mod speaker;
 pub mod speed_test;
 pub mod star_chart;
 pub mod stats;
+pub mod strokes;
 pub mod tectonics_monitor;
 pub mod tenants;
 pub mod walker;

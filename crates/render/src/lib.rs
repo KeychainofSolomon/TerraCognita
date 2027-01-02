@@ -30,7 +30,7 @@ pub use overlay::Overlay;
 pub use planet::{
     AirView, BodyView, Burning, Conditions, Damp, DrawPatch, GroundPoint, HomeView, Lake,
     MAX_LIGHTS, MoonView, PatchGround, PatchSlot, PatchVertex, PlanetRenderer, PlantInstance,
-    PlantShapes, RubbleView, SeaWave, Skip, SmallLamp, SunView,
+    PlantShapes, RubbleView, STRUCK, SeaWave, Skip, SmallLamp, SunView,
 };
 pub use renderer::{Object, Precision, Renderer, Shape, View};
 pub use sea::{SeaShapes, UnderView};
