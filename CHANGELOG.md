@@ -679,6 +679,27 @@ a male be.
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: only flames that are drawn warm; smoke comes with the fire
+
+- Seventh and eighth of the list. Found by asking: since fires that are
+  out are told to the card for their black ground, the warmth of a place
+  (`Fires::nearest_flames`, for `warmth::of_fire`) took the nearest fire
+  whether it burnt or not, and a cold one close by stood before a burning
+  one farther off: beside black ground one would have felt nothing of
+  the flames beyond. Now only those that burn are asked. Checked:
+  `only_flames_that_are_drawn_warm`.
+- Smoke, ash and the copper light go by the fires afar that burn
+  (`burning_afar`), which are asked anew every minute and a half: a fire
+  that a stroke had just lit flamed for up to that long without smoke.
+  Now a stroke makes what is known out of date at once. Looked through
+  and left as they were: one that rain has put out, one that has burnt
+  out and one that only smoulders are not among those that burn, and
+  have no smoke, ash or red light (the thread over what smoulders is its
+  own).
+- Not done of the list: a scorch mark where a stroke came to ground and
+  lit nothing (one that lit a fire leaves its black ground); thunder for
+  the stroke.
+
 ## On the branch `boulders`: black ground where a fire has just gone out
 
 - Fifth of the list. Ground is made once and kept; what was made before

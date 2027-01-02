@@ -1663,6 +1663,13 @@ impl PlanetWorld {
         self.falls
             .update(gpu, &mut self.renderer, &self.planet, camera.0, open);
         self.fires.take_in(gpu, &mut self.renderer, self.time);
+        // (A stroke may have lit one: its smoke and ash are asked for anew,
+        // not when what is known of fires afar is a minute and a half old.)
+        if self.fires.struck_now(self.time)
+            && let Some(kept) = self.burning_kept.borrow_mut().as_mut()
+        {
+            kept.1 = f64::MIN;
+        }
         if self.fires.due(now) {
             // (The trees that stand close by: fire climbs each for itself.)
             let trees: Vec<(DVec3, f32, f32, u16)> = (self.trunks.values())

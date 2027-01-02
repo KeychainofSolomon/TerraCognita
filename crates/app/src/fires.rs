@@ -595,7 +595,10 @@ impl Fires {
     /// as deep as its front goes in the time that what stands there burns.
     pub fn nearest_flames(&self, to: DVec3) -> Option<(f64, f64, f64)> {
         let mut nearest: Option<(f64, f64, f64)> = None;
-        for fire in &self.burning {
+        // (Only of those that burn: one that is out, by rain or by having
+        // burnt all, is told to the card for its black ground alone. It has
+        // no flames, and must not stand before one that has.)
+        for fire in self.burning.iter().filter(|f| f.hot > 0.0) {
             let at = fire.at.0;
             let up = at.normalize();
             let before = fire.before.as_dvec3();
@@ -653,6 +656,12 @@ impl Fires {
     /// The stroke of lightning that has just come to ground about the eye:
     /// where, and seconds since it was taken in. `time`: the world's running
     /// time now. For a second and a half.
+    /// Whether a stroke has come to ground at this very moment of the
+    /// world's running time: then what is known of fires is out of date.
+    pub fn struck_now(&self, time: f64) -> bool {
+        self.stroke.is_some_and(|s| s.1 == time)
+    }
+
     pub fn stroke(&self, time: f64) -> Option<(WorldPos, f32)> {
         let (at, when) = self.stroke?;
         let since = time - when;
@@ -1479,6 +1488,35 @@ mod tests {
         // It holds over under a canopy, hardly in the open.
         assert!(holds_over(1.0) > 10.0 * holds_over(0.0));
         assert!((holds_over(0.29) - 0.15).abs() < 0.01);
+    }
+
+    /// What is felt is what is seen: warmth comes from flames that are
+    /// drawn, and a fire that is out has none, however near it lies.
+    #[test]
+    fn only_flames_that_are_drawn_warm() {
+        let up = DVec3::Y;
+        let fire = |east: f64, hot: f32, share: f32| Burning {
+            at: WorldPos(up * 6_371_000.0 + DVec3::X * east),
+            before: glam::Vec3::X,
+            share,
+            hot,
+            reach: [40.0; RAYS],
+            seconds: 3600.0,
+            flame: 2.0,
+            climbs: 0.0,
+            burns: 60.0,
+        };
+        let here = up * 6_371_000.0;
+        // A cold one all about the eye, a burning one whose rim is 60 m off.
+        let mut fires = Fires {
+            burning: vec![fire(0.0, 0.0, 1.0), fire(80.0, 0.8, 0.5)],
+            ..Default::default()
+        };
+        let (_, away, fierce) = fires.nearest_flames(here).expect("one burns");
+        assert!(fierce > 0.0 && (away - 60.0).abs() < 1.0, "{away} {fierce}");
+        // Out, all of them: nothing warms.
+        fires.burning.truncate(1);
+        assert!(fires.nearest_flames(here).is_none());
     }
 
     #[test]
