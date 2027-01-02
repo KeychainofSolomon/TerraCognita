@@ -169,10 +169,10 @@ impl Nest {
                         (None, Some(b)) => Some((b, chase(true))),
                         _ => None,
                     };
-                    if let Some(one) = one {
-                        if met.as_ref().is_none_or(|m| one.0 < m.0) {
-                            met = Some(one);
-                        }
+                    if let Some(one) = one
+                        && met.as_ref().is_none_or(|m| one.0 < m.0)
+                    {
+                        met = Some(one);
                     }
                 }
                 if let Some((_, chase)) = met {

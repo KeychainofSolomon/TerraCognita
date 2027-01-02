@@ -750,23 +750,25 @@ impl Nest {
                 self.patrol = None;
             }
         }
-        if let Some((spell, own_one)) = rivals::comes(self.id, now) {
-            if flies && self.guest.is_none() && self.came != spell {
-                self.came = spell;
-                let is_own = own_one && !about;
-                let seed = if is_own {
-                    own
-                } else {
-                    crate::seed::mix(self.id ^ spell as u64)
-                };
-                self.guest = (!new).then(|| Guest {
-                    flies: Patrol::new(planet, foot, seed, now.at, speed, false),
-                    own: is_own,
-                    until: now.at + rivals::STAYS,
-                    shied: false,
-                    from: None,
-                });
-            }
+        if let Some((spell, own_one)) = rivals::comes(self.id, now)
+            && flies
+            && self.guest.is_none()
+            && self.came != spell
+        {
+            self.came = spell;
+            let is_own = own_one && !about;
+            let seed = if is_own {
+                own
+            } else {
+                crate::seed::mix(self.id ^ spell as u64)
+            };
+            self.guest = (!new).then(|| Guest {
+                flies: Patrol::new(planet, foot, seed, now.at, speed, false),
+                own: is_own,
+                until: now.at + rivals::STAYS,
+                shied: false,
+                from: None,
+            });
         }
         if let Some(guest) = &mut self.guest {
             let leaves = !flies || now.at > guest.until;

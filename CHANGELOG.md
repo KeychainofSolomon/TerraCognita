@@ -679,6 +679,27 @@ a male be.
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: why `main` has had no Windows download since 29 December, mended
+
+- The owner asked for `main`'s download, to try its speed. There was
+  none newer than 29 December: the build of `main` has failed on every
+  save since, on both machines, so nothing was published. Two causes,
+  neither in what was built, both in files of other lines:
+  - Linux stops at clippy (`-D warnings`): three matters of style in
+    `crates/worldgen/src/tenants/` (`birds.rs`, `rivals.rs`: an `if`
+    within an `if`; `patrol.rs`: `n % 3 != 0`) and one in
+    `crates/app/src/tenants.rs` (the same). Written the way clippy
+    wants; what they do is the same.
+  - Windows stops at `gravity::tests::nothing_brings_a_pull_of_its_own`:
+    `crates/worldgen/src/flora.rs` has `if off < 0.0065` for the half
+    width of a leaf's rib, and the check takes that number for Earth's
+    rate of cooling written out. Written `6.5e-3` with a word on why:
+    the same number to the last bit.
+- Checked here: clippy clean over the whole workspace with `--locked`
+  and `-D warnings`; fmt clean; the seven checks of gravity pass.
+- This line wrote earlier that the matters of style were harmless. They
+  were not: they kept every build of `main` from being published.
+
 ## On the branch `boulders`: checks after the list of what is seen and what happens
 
 - At 9c3c0d5: the world's 7 checks pass with the check sum unchanged;

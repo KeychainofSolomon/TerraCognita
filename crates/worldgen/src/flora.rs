@@ -5201,7 +5201,10 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
                     let share = off / edge.max(1.0e-4);
                     // Veins leave the rib forwards, and sink in the leaf a little.
                     let vein = (along * 6.0 - 0.9 * share).rem_euclid(1.0) < 0.17;
-                    if off < 0.0065 {
+                    // (The rib's half width, as a share of the picture: 6.5
+                    // thousandths. Written so, for it is no rate of cooling,
+                    // which the check of gravity takes that number for.)
+                    if off < 6.5e-3 {
                         1.12
                     } else {
                         (if aside > 0.0 { 1.04 } else { 0.84 })

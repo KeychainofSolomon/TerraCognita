@@ -192,7 +192,7 @@ impl Patrol {
             // (What is far off and soon thought over again, every third place only.)
             let n = self.next.len();
             let land = match self.next.back() {
-                Some((_, land)) if stirs && n > 8 && n % 3 != 0 => *land,
+                Some((_, land)) if stirs && n > 8 && !n.is_multiple_of(3) => *land,
                 _ => planet.height(over(planet, foot, to.at), 12.0).value,
             };
             self.next.push_back((to, land.max(0.0)));

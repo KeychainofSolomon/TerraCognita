@@ -221,12 +221,13 @@ impl Tenants {
                 continue;
             }
             nest.live(&self.planet, &mut self.wear, now);
-            if nest.of == Fowl::Roc && nest.foot.distance(eye) < 150.0 {
-                if let Some((at, turn, size)) = nest.egg_shown(&mut self.wear, now) {
-                    let egg = Small::ALL.iter().position(|s| *s == Small::Egg);
-                    let egg = first + egg.unwrap_or(0);
-                    herd.many.push((egg, vec![placed(at - eye, turn, size)]));
-                }
+            if nest.of == Fowl::Roc
+                && nest.foot.distance(eye) < 150.0
+                && let Some((at, turn, size)) = nest.egg_shown(&mut self.wear, now)
+            {
+                let egg = Small::ALL.iter().position(|s| *s == Small::Egg);
+                let egg = first + egg.unwrap_or(0);
+                herd.many.push((egg, vec![placed(at - eye, turn, size)]));
             }
             nest.shows(
                 &mut self.wear,
