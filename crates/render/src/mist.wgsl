@@ -141,7 +141,10 @@ fn sprays_along(dir: vec3f, far: f32, turn: f32, sun: vec3f, sky: vec3f) -> vec4
             let behind = spray_at(p + shades.lamp.xyz * wide * 0.30, k, up) * wide * 0.45;
             let lit = 0.16 + 0.84 * exp(-behind);
             let hides = 1.0 - exp(-much * step);
-            sum += through * hides * (sun * lit + sky);
+            // (Thin smoke is bluish against what is dark behind it: its
+            // grains are small and throw blue light about most.)
+            let hue = mix(vec3f(1.0), vec3f(0.55, 0.66, 0.88), g.sprays[k * 5 + 4].w);
+            sum += through * hides * (sun * lit + sky) * hue;
             through *= 1.0 - hides;
         }
     }

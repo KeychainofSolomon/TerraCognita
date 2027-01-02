@@ -245,17 +245,19 @@ fn steam(
             tall: (12.0 + 40.0 * much) as f32,
             // (Thinner than a fall's spray: the flames are seen through it.)
             thick: (0.03 * much.sqrt()) as f32,
+            smoke: 0.0,
         },
     ))
 }
 
 /// The thread of smoke over a place that smoulders and does not flame yet:
-/// a stride wide at the foot, some ten metres tall before the air has
-/// thinned it to nothing, leaning before the wind. A body of mist as steam is,
+/// two hands wide at the foot, a stride wide some ten metres up where the
+/// air has thinned it to nothing, bluish, leaning with the wind of the day
+/// as all mist bodies do. A body of mist as steam is,
 /// far smaller: what smoulders in the litter under a tree gives off
 /// little, pale smoke. Four at the most at once.
 /// How wide such a thread is, in metres: by this it is told from steam.
-const THREAD: f32 = 2.2;
+const THREAD: f32 = 1.2;
 
 fn thread(planet: &Planet, burn: &Burn) -> (WorldPos, Spray) {
     let foot = burn.at * (planet.radius + planet.height(burn.at, 2.0).value.max(0.0));
@@ -268,8 +270,11 @@ fn thread(planet: &Planet, burn: &Burn) -> (WorldPos, Spray) {
             wide: THREAD,
             // (Most of it hangs in its lowest third: so tall, to be seen
             // over grass as high as a man.)
-            tall: 30.0,
-            thick: 0.5,
+            tall: 24.0,
+            // Under trees less of it comes out into the open: the crowns
+            // take it in and spread it.
+            thick: (0.9 * (1.0 - 0.6 * wood(planet, burn.at))) as f32,
+            smoke: 1.0,
         },
     )
 }

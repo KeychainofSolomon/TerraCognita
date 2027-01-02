@@ -138,6 +138,9 @@ pub struct Spray {
     pub tall: f32,
     /// How much light it stops, for each metre, where it is thickest.
     pub thick: f32,
+    /// 0 if it is water (spray, steam), 1 if it is smoke: the thin smoke of
+    /// what smoulders, which is bluish where water is white.
+    pub smoke: f32,
 }
 
 /// So many falls at once have spray: those that look largest.
@@ -252,7 +255,7 @@ impl Falls {
             for (to, (at, more)) in own.iter_mut().zip(spray.line.iter().zip(more)) {
                 *to = (*at + from).extend(more);
             }
-            own[4] = spray.away.extend(0.0);
+            own[4] = spray.away.extend(spray.smoke);
         }
         for (own, k) in out.chunks_mut(5).zip(all.iter().map(|&n| &self.kept[n])) {
             let from = (k.center - eye.0).as_vec3();
@@ -260,7 +263,7 @@ impl Falls {
             for (to, (at, more)) in own.iter_mut().zip(k.spray.line.iter().zip(more)) {
                 *to = (*at + from).extend(more);
             }
-            own[4] = k.spray.away.extend(0.0);
+            own[4] = k.spray.away.extend(k.spray.smoke);
         }
         out
     }

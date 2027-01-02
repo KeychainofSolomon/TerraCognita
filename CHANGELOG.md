@@ -679,6 +679,26 @@ a male be.
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: a thread of smoke that is one; a bolt that ends at its foot
+
+- Third of the list. The smoke over what smoulders is a thread now: two
+  hands wide at the foot, a stride wide where it thins out, bluish
+  (`Spray::smoke`, told to the card in the spare number of a mist body;
+  `mist.wgsl` tints what such a body throws back), thinner under trees,
+  whose crowns take it in. It leans with the wind of the day, as all mist
+  bodies do (`g.breeze`). It was a white column as wide as a cart.
+- Found by looking at bolt and thread together: the bolt did not end
+  where it struck. A bolt's bends (up to some 250 m aside) ran on to its
+  foot, so the foot stood beside the place that the card itself calls
+  where it meets the ground, where its light falls and where the fire
+  begins. Now the bends run out over the last sixth of its way
+  (`bolt_path` in `falling.wgsl`, another line's file: one line). This
+  holds for the storms' own bolts too.
+- Seen: the meadow; the thread alone 1.7 s after the stroke; the bolt
+  standing on the thread's foot.
+- Weak points, unchecked: the thread is faint by day against a bright
+  sky, as such smoke is; not seen in wood, by night, in wind.
+
 ## On the branch `boulders`: the bolt that is seen is the stroke that lights the fire
 
 - The owner: "work on the side where the visual and mechanical elements

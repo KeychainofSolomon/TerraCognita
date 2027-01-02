@@ -115,6 +115,7 @@ pub fn corners(sheet: &Sheet) -> Fall {
             + 1.4 * sheet.tall * great,
         // (Through the middle of it one still sees the curtain.)
         thick: (0.55 + 0.30 * power) / (3.0 + 9.0 * power) * (1.0 + 0.5 * great),
+        smoke: 0.0,
     };
     fall.pieces = pieces(sheet, fall.spray.line[0]);
     fall.pieces.extend(thrown(sheet, &fall.spray, up));

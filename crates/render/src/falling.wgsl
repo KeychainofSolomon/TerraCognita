@@ -1177,7 +1177,11 @@ fn bolt_path(s: Strike, t: f32, twig: f32) -> vec3f {
     let next = random3(vec3f(floor(k / 6.0) + 1.0, twig, 60.0) + s.r * 31.0) - 0.5;
     let small = random3(vec3f(floor(k), twig, 90.0) + s.r * 57.0) - 0.5;
     let bend = mix(wide, next, fract(k / 6.0)) * 420.0 + small * 95.0;
-    return mix(s.head, s.at, t) + (east * bend.x + north * bend.y) * bolt_size(s);
+    // It ends where it meets the ground (`s.at`), where its light falls
+    // and where it may have lit something: over its last sixth the bends
+    // run out. (They left its foot up to some 250 m aside.)
+    let ends = min((1.0 - t) * 6.0, 1.0);
+    return mix(s.head, s.at, t) + (east * bend.x + north * bend.y) * bolt_size(s) * ends;
 }
 
 // A point of a twig: `step` pieces from where it leaves the trunk. Twigs lean
