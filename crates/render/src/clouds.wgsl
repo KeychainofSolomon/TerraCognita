@@ -114,9 +114,16 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         // Fair weather is seldom an empty sky: between the masses drift loose
         // heaps and a thin veil, more here than there, too small for the map.
         // From orbit they are left out, as they would only grey the lands.
-        let loose = (0.30 + 0.26 * puffs(up * 34.0 + f32(k) * 9.0 + g.heights.y * 40.0))
+        // (Seldom, and not everywhere at once: with a least amount on all three
+        // sheets together no hour of any day had an open sky.)
+        let here_and_there = puffs(up * 34.0 + f32(k) * 9.0 + g.heights.y * 40.0);
+        let loose = (0.08 + 0.38 * smoothstep(0.25, 0.85, here_and_there))
             * min(g.sun_counts.y, 1.3) * select(1.0, 0.45, g.fall.y == 1.0) * (1.0 - smoothstep(2.0e4, 2.0e5, eye));
         amount = max(amount, loose);
+        // The weather tells how much of the sky is covered, by all three sheets
+        // together. If each covered that much, half a sky of cloud would be
+        // nearly a whole one. (Not from orbit, where one sheet hides the next.)
+        amount = mix(1.0 - sqrt(1.0 - min(amount, 1.0)), amount, max(heavy, smoothstep(2.0e4, 2.0e5, eye)));
         // Under a volcano's ash and gas the weather's clouds change, as has
         // been measured (docs/research/ash-and-clouds.md): what it sends up
         // gives a cloud many more and smaller drops, so cloud that is there
@@ -172,20 +179,26 @@ fn clouds(origin: vec3f, dir: vec3f, reach: f32) -> vec4f {
         // A plume that stands over the cloud takes its sun, as it takes the land's;
         // and cloud with many small drops throws more of the light back.
         let sunlight = g.look[0].rgb * day.sun * daylight * smoke_shade(p - origin) * (1.0 + 0.25 * ashen)
-            * mix(vec3f(1.0), blush, 0.45 * g.look[8].w * (hour.y + 0.35 * hour.x));
+            * mix(vec3f(1.0), blush, 0.45 * g.look[8].w * (hour.y + 0.10 * hour.x));
+        // High in the day a cloud is white, whatever gold lies on the land.
+        let plain = mix(sunlight, weigh(sunlight) * vec3f(1.03, 1.0, 0.97), 0.55 * g.look[8].w * hour.x);
         let skylight = told(day.sky * daylight, 0.75, dir, up);
         var color: vec3f;
         if (eye < s.height) {
             let rim = (1.0 - belly) * (0.30 * pow(towards, 6.0) + 0.55 * pow(towards, 40.0));
-            color = sunlight * (0.07 + 0.30 * lit * (1.0 - 0.72 * belly) + rim) + skylight * (0.62 - 0.30 * belly);
+            color = plain * (0.07 + 0.30 * lit * (1.0 - 0.72 * belly) + rim) + skylight * (0.62 - 0.30 * belly);
         } else {
             // Seen from above, thick cloud stands high and bright, thin cloud lies low.
-            color = (sunlight * (0.10 + 0.32 * lit) + skylight * 0.45) * mix(0.62, 1.0, smoothstep(0.0, 0.7, map.y));
+            color = (plain * (0.10 + 0.32 * lit) + skylight * 0.45) * mix(0.62, 1.0, smoothstep(0.0, 0.7, map.y));
         }
         // Torn undersides, so that a closed sky is not a blank one.
         if (eye < s.height) { color *= 1.0 - heavy * (0.58 + 0.34 * smoothstep(0.42, 0.66, n)); }
         let night = 1.0 - smoothstep(-0.12, 0.10, dot(up, sun));
         color += shade_hue(g.look[1].rgb) * night * g.moon.w * 0.10 * (1.0 - 0.8 * heavy) + night_glow(0.35, up) * 1.1 * (1.0 - 0.5 * heavy);
+        // Before a moon a thin cloud shines, and a thick one has a bright rim.
+        if (night > 0.0 && eye < s.height && g.look[9].w > 0.0) {
+            color += moonglow(dir) * night * (1.4 - 1.2 * belly) * (1.0 - heavy);
+        }
         // Far cloud sinks into the haze.
         if (eye < 2.0e4) {
             let veil = air_seen(origin, dir, t, 3);

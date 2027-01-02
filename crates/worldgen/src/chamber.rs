@@ -63,6 +63,11 @@ pub struct Chamber {
     pub open: bool,
 }
 
+/// Metres into the rock from which on a room's own measure may be too great.
+/// Nothing is drawn, walked on or worn by what is farther in than some three,
+/// and where passages meet that is rounded over less than one more.
+const FAR_IN: f64 = 4.2;
+
 /// A height as the beds let it be: level for most of a bed, and then up all
 /// at once. Gives the bed's number as well, and how far on to the next.
 fn stair(z: f64, step: f64) -> (f64, f64, f64) {
@@ -236,6 +241,23 @@ impl Chamber {
         let fallen = noise(plain, 0.42 * half, 2) + 0.5 * noise(plain, 0.19 * half, 3);
         let roof = high * (0.92 - 0.30 * (-fallen).max(0.0)) + 0.75 * self.spare * fallen.max(0.0);
         let mut free = (1.0 - glam::DVec2::new(aside, z.max(0.0) / roof).length()) * half.min(roof);
+        if free < -FAR_IN && off.z > 0.0 {
+            // By the stair, a whole bed is climbed within two metres, and a
+            // place right over a shelf would seem to lie a bed's thickness
+            // in the rock. It is no farther in than the foot of that step is,
+            // and the way down to there.
+            let part = pile / BED - number;
+            let (n, rise) = if part > 0.70 {
+                (number, (part - 0.70) * BED)
+            } else {
+                (number - 1.0, (part + 0.30) * BED)
+            };
+            let low = off.z - rise;
+            let z = low + (n * BED - (pile - rise)) * smooth(0.0, 0.5 * BED, low);
+            let aside = far / (half * lobes.clamp(0.64, 0.98) * gone(n));
+            let foot = (1.0 - glam::DVec2::new(aside, z.max(0.0) / roof).length()) * half.min(roof);
+            free = free.max((foot - rise).min(-FAR_IN));
+        }
         for c in &self.chimneys {
             if c.high <= 0.0 || off.z < 0.25 * high || off.z > c.high + 3.0 {
                 continue;

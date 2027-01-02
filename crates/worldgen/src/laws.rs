@@ -879,6 +879,10 @@ mod tests {
                 &["tenants.rs", "small.rs", "bodies.rs"],
             ),
             (
+                "directions of stars and nothing that falls: the planet turns under them",
+                &["stars.rs"],
+            ),
+            (
                 "a moon's ground: its craters come from `atlas.rs`, by the pull",
                 &["moonland.rs"],
             ),

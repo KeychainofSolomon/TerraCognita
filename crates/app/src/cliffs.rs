@@ -218,7 +218,7 @@ impl Cliffs {
             let (tell, hear) = channel();
             self.asking = Some(hear);
             std::thread::spawn(move || {
-                let _ = tell.send(planet.caves_near(at, 1500.0));
+                let _ = tell.send(planet.caves_and_ways(at, 1500.0));
             });
         }
         if let Some(asking) = &self.asking {

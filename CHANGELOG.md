@@ -2,6 +2,171 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Joined: the branch `sky-and-caves` (2 January 2027)
+
+**At the owner's word:** "put only your work in then, with the rest flagged as to-do". The land work it stood on had come
+into `main` by then with `roc-alone`, so the branch could be joined whole: the four sections below. The version number and
+the world version stay as they are.
+
+### To do
+
+- [ ] **The last metres from a great bird's lair to its cave**, for whoever has the walls: 10 to 44 m of the cliff's rock
+  stand between the way and the lair. `Cave::ways_in` tells where to cut, in `walls/ledges.rs`. Until then nobody can
+  walk through.
+- [ ] **The newest work on `boulders`** is not in `main` yet; it is under way in its own window.
+- [ ] The cost of the new sky on the owner's card.
+- [ ] The blue light: clouds do not keep one from watching it; `Stands` has to be sent to all once there is play together.
+- [ ] Stars: no planets wander among them; a moon's sky has no chart; the chart's lines are drawn over hills.
+- [ ] The check `globe_is_closed_and_surrounded_by_space` (`tests/planet.rs`) is still to be run: it wants more than the
+  8 GB of the machine this was joined on; `main` before these changes ran out there too.
+- [ ] The world's whole list of 658 checks, which takes hours on that machine. Run to the end were those on what was
+  touched: caves, halls, gates, heavens, seeds, laws, walls, ground (66), the ground's checksum, and all checks of the
+  game but the globe's. All passed.
+- Seeds: 41 is taken (`Stars`), the next is 42.
+
+## On the branch `sky-and-caves`: a light that stands in no chart (31 December 2026)
+
+**Asked by the owner:** "include 1 star, a blue dot on the night sky, which moves unlike known stars across the
+night sky. maybe it's an ancient satellite. maybe something more sinister"; "i like the idea that it stops moving if
+watched"; "as for eventual multiplayer. the first to watch it stops the 'star'. those coordinates then become fixed
+for everyone until it's looked away from"; "if two or more watch it, then it only moves until all look away".
+
+**What it is stays undecided, and nothing in the game may explain it**: no name, no line in the star chart or the almanac.
+What it does, as whoever watches it may find out, stands at the head of `heavens/stranger.rs`.
+
+- **Its way:** a true orbit, 27,300 km from the planet's middle, half a day round: up in the west, down in the
+  east, across the ways of the stars, 1.4 times as fast as they. (At first three times as fast; the owner: "should
+  move more subtly", "a bit faster than regular stars but not by a huge metric".) It does not shimmer and no shadow puts it out.
+- **Its halts:** now and then (42 times in 198 days) it hangs for an hour and a half, a minute and a half of play,
+  over the gate; from two places one can find the gate by it. This was not asked for: `HALTS = 0.0` ends it.
+- **Watched, it does not move** (`Watched`). Within 9 degrees of the middle of the sight, by night, with no hill before
+  it, it is held; beyond that one sees it go from the corner of the eye. The first to look fixes its place, counted
+  from the planet's middle, for all; the last to look away lets it go. It waits 1.5 s, then goes after its way, some 2 degrees a second.
+- **For play together:** each player has a number (`PlanetWorld::watches(who, ...)`), nought when alone. What must be
+  sent to all is `Stands`: nothing, a place, or a place with two times. One machine has to keep `Watched`, and all must
+  share a clock. There is no play together yet, so this was only tried with several numbers in a test.
+- **Exceptions, stated:** to gravity, while it halts or is held; to "by formula", for being watched.
+- Drawn in `mood.wgsl`; its direction goes over in `cam_x.w`, `cam_y.w`, `cam_z.w`, which were free.
+- `examples/skies.rs`: `stranger` (five hours about a halt) and `watched` (twenty seconds of being looked at).
+
+**Checked:** four tests of its way, its halts and the watching; in the picture it is blue and where it is told to be
+(`tests/stars.rs`); filmed. **Not checked:** the real game with a mouse in hand; clouds do not keep one from "watching" it.
+
+## On the branch `sky-and-caves`: stars to steer by (31 December 2026)
+
+**Asked by the owner:** "look into our astronomy system. i want you to simulate the paths of stars so
+people can navigate by them in our night sky"; "make the main world have a bright pole star, other
+worlds are up to chance". All of it, and how to steer by it: `docs/stars.md`. **Every world has
+other stars now**; the ground is untouched.
+
+- **What there was:** stars turned rightly with the planet, by day and by year. But they were noise that only
+  the graphics card knew, the same over every world, and none stood by a pole.
+- **New: `heavens/stars.rs`.** The same stars, reckoned by the program too: place, brightness, colour, 57 with
+  names, some 20 figures; two that point to each pole; the way of a star over a place, where and when
+  it rises and sets; where one is by the heights of three. A seed of its own (`Stars = 41`).
+- **The main world (seed 1)** has the Nail, a bright star by its north pole. Others by chance.
+- **New: `star_chart.rs`, key J.** All that for where one stands now; and figures and names drawn into the sky, if
+  asked for. `TC_STARS=1` opens it at the start.
+- `mood.wgsl`: stars from whole numbers; the brightest a little wider; none stands still for a wanderer any
+  more. **Mended:** from orbit stars were dim and orange towards the horizon, though no air lies there.
+- `examples/skies.rs trails`: six hours of a night on one plate.
+- Touched in shared files: `planet.rs` of both (one number, handed on), `panel.rs`, `window.rs`, `how-to-run.txt`.
+
+**Measured.** Drawn against told (`tests/stars.rs`, software renderer): 74 of 74 bright stars shine within 1.3 points
+of where they are told, over three places and two seasons; of 148 places beside them 7 do. The course told and the
+course gone agree within 0.05 degrees in height; the pole star is within 1.3 degrees of one's latitude all night.
+Heights measured a tenth of a degree wrong put one 12 to 20 km off. Of 59 other worlds 3 have a star by the north
+pole. Seen in the running game: names stand on their stars.
+
+## On the branch `sky-and-caves`: from the lair into the cave (31 December 2026)
+
+Started from `boulders` at 70b82a1. World version and version number are left as they
+are: they are raised at the join. No new seed is used. (`Beasts` has number 40 already,
+so whoever needs one starts at 41.)
+
+**Asked by the owner:** "dig the passage from a roc's lair into a nearby cave", and "fix
+their failing check in the gypsum hall at (293.2, -201.2, -87.0)". The sky has a section
+of its own, below.
+
+- **New: `caves/way.rs`. A way from the lair into its cave.** From the back of the cliff
+  that holds the lair, the shortest way that climbs no more than four in ten, turns no
+  more than an eighth of a circle at a step, has rock over it, and keeps off water, cliffs,
+  the cave's mouth and its other passages, until it meets a dry passage well inside the
+  cave. It is the cave's own rock, with its roughness, its darkness and what grows there.
+  Its width follows the cave's, but it is never under some 1.3 m wide at the narrowest:
+  two openings at different heights draw air through it.
+- **It does not begin and end where `lair_to_cave` says.** That gives the middle of the nest,
+  and the mouth of the cave out in the open. The way begins behind the lair's far wall,
+  and ends in a passage.
+- **A cave is first found without its way**, for a lair asks for the caves near by, and a cave
+  that asked for the lairs would wait for itself. Whoever shows caves or walks in them asks
+  `Planet::caves_and_ways`; `caves_near` and `cave_in` give the bare cave as before. The
+  numbers of its passages and tiles stay; the way's come after them.
+- **OPEN, FOR WHOEVER HAS THE WALLS: the last metres are not cut.** Within a piece of cliff the
+  walls' own rock counts and no cave does. So the way ends right behind the piece, and
+  10 to 44 m of the cliff's rock (19 m in the middle of 24 cases) are left between it and the
+  lair. `Cave::ways_in` tells for each: the wall, `from` (the way's end), `to` (the floor at
+  the lair's far end), half its width and its height. To be cut in `walls/ledges.rs`, as a
+  hole from `to` to `from`, and the back side of the piece left open there. **Until then
+  nobody can walk from the lair into the cave.**
+- **The gypsum hall.** The cause: the roof of a hall is a stair turned over, a bed of 6 m to a
+  step, and the measure of how far a place is from the wall climbed a whole bed within two
+  metres. So a place right over a shelf was told to lie 6.8 m in the rock with air beside
+  it, and the lump of cells about it would have been filled as solid. Now it is no farther
+  in than the foot of its step is, and the way down to there (`chamber.rs`). Only what lies
+  more than 4.2 m in is told otherwise.
+- **New tool: `examples/skies.rs`.** The sky alone, at five hours over four places, on one
+  sheet, with numbers; `clouds` and `mist` leave those out; `alive` takes two seconds of one
+  night, to see stars move. Three to five minutes without a
+  graphics card, where a picture with its land took eleven.
+
+**Measured** (world 1): of 24 lairs by a cave all 24 have a way, 316 to 1,751 m long, found in
+0.1 to 1.8 s, once, on the thread that asks for caves. Narrow caves are made of small tiles, so
+a way of theirs has up to 883 of them. The gypsum fix: of 249,000 places in or at the skin of
+halls 24 are another, by a millimetre at the most.
+
+**Not checked:** the way seen in the game, and what its tiles cost on the owner's card; whether
+beasts of the cave go into it. Told in `docs/tectonics.md` as failing: the check
+`a_lump_far_from_any_wall_is_all_one` passes now.
+
+## On the branch `sky-and-caves`: a sky with colour and depth (31 December 2026)
+
+**Asked by the owner:** the sky and stars look washed out; no light to be changed before he has
+seen it. Then: "i'd like some moonglow. and for the stars to feel alive like irl but distant. look
+into how other games did this". Shown before and after, side by side; his word: "i love the
+proposed look".
+
+**What was wrong.** Not the exposure. Two things:
+- Dust in the low air shines 24 times as bright as it would, for shafts of light in a wood. Under
+  an open sky it lay before all of it, towards the sun and the moons, and put out the stars. Since
+  the mist follows the climate (30 December) it grew with the damp as well.
+- Each of the three sheets of cloud covered as much sky as the weather gives all three together,
+  and none ever less than 30 to 56 in a hundred: no hour had an open sky. By day they were tinted.
+
+**What is new.**
+- `mist.wgsl`: the dust's told light is full where leaves stand overhead and a tenth of it under an open
+  sky, one number for the whole picture. Moonlight in the mist is less than half.
+- `clouds.wgsl`: the three sheets share the cover between them; loose cloud of fair weather lies here and
+  there; at noon a cloud is nearly white. From orbit and in heavy rain the cover is as before. A thin cloud
+  before a moon shines.
+- `mood.wgsl`, `moonglow`: a glow close about each moon, in its own colour, as strong as it is lit.
+- `mood.wgsl`, `storybook` and `shaken`: stars are points and no discs; three times as many for every
+  step in brightness, in three layers; only the brightest have a glare. They shake as real ones do:
+  strongly and in colours low down, hardly overhead, not at all from above the air; one in four of the
+  brightest is a wanderer and stands still. Low stars are dimmer and redder.
+
+**Read for it.** That low stars twinkle more, and in colours, is told alike by astronomers' pages
+(Sky & Telescope, Sky at Night). Three times as many stars to a step, twinkling by height, and more
+air in the way low down: "Around The World, part 32" (frozenfractal.com, 2026), a maker's account
+of his own game. How the great studios draw their stars was looked for and not found.
+
+**Measured** (four places by night, sea level): how colourful the sky is went from 0.21 to 0.41 before to
+0.37 to 0.55; by the bright moon the middle brightness fell from 105 to 73 of 255.
+
+**Not checked:** what it costs on the owner's card (one more layer of stars, a glow for each moon). The
+shade that clouds throw on the land is reckoned in `planet.wgsl` from the weather itself and was not
+touched: it may be a little more than the thinner clouds now drawn would throw.
+
 ## On the branch `boulders`: every place its own (31 December 2026)
 
 **Asked by the owner:** "i want everywhere to tell its own little story without being the

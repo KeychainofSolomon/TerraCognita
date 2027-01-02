@@ -30,6 +30,9 @@ use crate::walls::Wall;
 use glam::DVec3;
 use std::sync::Arc;
 
+mod way;
+pub use way::WayIn;
+
 /// The level of the squares that may hold one cave each: 2.4 km across.
 const LEVEL: u8 = 12;
 /// Cells along each side of a tile.
@@ -169,6 +172,11 @@ pub struct Cave {
     index: std::collections::HashMap<[i32; 3], Vec<u32>>,
     /// What it has from the country over it.
     pub above: crate::countries::Above,
+    /// The same cave with the way to a great bird's lair, if one is by it:
+    /// see `caves/way.rs`. Found when first asked for.
+    with_way: std::sync::OnceLock<Option<Arc<Cave>>>,
+    /// Where that way comes to the lair, in a cave that has it.
+    pub ways_in: Vec<WayIn>,
 }
 
 /// What is to be known of a place in a cave.
@@ -1289,6 +1297,8 @@ impl Planet {
             low,
             top,
             above: crate::countries::Above::default(),
+            with_way: Default::default(),
+            ways_in: Vec::new(),
         };
         cave.above = crate::countries::Above {
             mean: f64::from(climate.warmth),

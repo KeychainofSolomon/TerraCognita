@@ -65,6 +65,12 @@ fn scene_point(px: vec2i, size: vec2i) -> vec3f {
     return dir * min(far_kept(textureLoad(scene, at, 0).a), 4000.0);
 }
 
+// Straight ahead, level with the ground.
+fn dir_flat(up: vec3f) -> vec3f {
+    let ahead = g.cam_z.xyz - up * dot(g.cam_z.xyz, up);
+    return ahead / max(length(ahead), 1.0e-3);
+}
+
 const SPRAY_STEPS = 18;
 
 // Where a place lies over the line at which a fall strikes: metres aside
@@ -172,7 +178,7 @@ fn fs_mist(in: SkyOut) -> Mist {
     let c_sun = dot(dir, g.sun.xyz);
     let c_moon = dot(dir, g.moon.xyz);
     let from_sun = light.sun * (onwards(c_sun, 0.62) * 0.75 + 0.03);
-    let from_moon = light.moon * (onwards(c_moon, 0.62) * 0.9 + 0.05);
+    let from_moon = light.moon * (onwards(c_moon, 0.62) * 0.40 + 0.05);
     let from_sky = told(light.base, 0.1, dir, up) * 0.42 + night_glow(0.0, up) * 0.55;
     let shafts = 1.0 + 1.6 * g.look[11].w;
     // (Drops throw most light on forwards, and a cloud of them some all round.)
@@ -185,6 +191,13 @@ fn fs_mist(in: SkyOut) -> Mist {
     // Thickest where the sun is low, and at night; at noon it has burnt off.
     let thick = much * (0.0018 * hour.x + 0.0085 * hour.y + 0.0070 * hour.z) * g.look[0].w * 0.5;
     let dust = much * 0.00055 * g.look[0].w;
+    // Its told light is for shafts, and they stand where leaves or rock let the
+    // light in by gaps. Under an open sky nothing parts light from shade, and it
+    // lay before the whole sky as a veil that put out the stars round a moon.
+    // One number for the whole picture, so that it has no edges.
+    let shut = 1.0 - (overhead(up * 0.5, 4) + overhead(g.cam_x.xyz * 9.0, 4) + overhead(g.cam_x.xyz * -9.0, 4)
+        + overhead(dir_flat(up) * 14.0, 4)) * 0.25;
+    let told_dust = 24.0 * mix(0.10, 1.0, smoothstep(0.05, 0.50, shut));
 
     // Shadows of the land change slowly along the way: five looks are enough.
     let reach = min(far, MIST_REACH);
@@ -222,7 +235,7 @@ fn fs_mist(in: SkyOut) -> Mist {
         let density = mist + dust * exp(-above / 60.0);
         let hides = 1.0 - exp(-density * step);
         // What shines onto dust is all it adds: dust itself hides nothing.
-        sum += through * (all * hides + lamp * lit * dust * step * exp(-above / 60.0 - t / 70.0) * g.look[11].w * 24.0);
+        sum += through * (all * hides + lamp * lit * dust * step * exp(-above / 60.0 - t / 70.0) * g.look[11].w * told_dust);
         through *= 1.0 - hides * (mist / max(density, 1.0e-6));
     }
     let mist_light = min(sum + halos(dir, reach), vec3f(30.0));

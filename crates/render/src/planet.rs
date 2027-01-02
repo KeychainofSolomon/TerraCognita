@@ -524,6 +524,11 @@ pub struct Conditions {
     pub rubble: RubbleView,
     /// How far the planet has turned against the stars, in radians.
     pub turn: f64,
+    /// The number that this world's stars are made from: see `heavens/stars.rs`.
+    pub stars: u32,
+    /// Towards the light that stands in no chart, as long as it is bright; nought where it
+    /// is not to be seen. See `heavens/stranger.rs`.
+    pub stranger: Vec3,
     /// Every body that raises a tide: its direction from the planet's centre,
     /// and the greatest rise of the sea under it, in metres.
     pub pulls: Vec<(Vec3, f32)>,
@@ -1970,9 +1975,9 @@ impl PlanetRenderer {
         }
         let globals = Globals {
             view_proj: lens.view_proj,
-            cam_x: lens.right.extend(0.0),
-            cam_y: lens.up.extend(0.0),
-            cam_z: lens.forward.extend(0.0),
+            cam_x: lens.right.extend(conditions.stranger.x),
+            cam_y: lens.up.extend(conditions.stranger.y),
+            cam_z: lens.forward.extend(conditions.stranger.z),
             sun: conditions
                 .sun
                 .normalize()
@@ -2054,7 +2059,10 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
-            turns: (view.pos.0 / 1024.0).floor().as_vec3().extend(0.0),
+            turns: (view.pos.0 / 1024.0)
+                .floor()
+                .as_vec3()
+                .extend(conditions.stars as f32),
             skims: conditions.skims.extend(0.0),
             ticks: Vec4::new(
                 conditions.seconds,
