@@ -339,6 +339,19 @@ water found on a line across their middle; few reach the sea (4 stretches), most
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: fires that hold over for days
+
+- The owner: "if they smoulder irl, make them smoulder". Of the fires
+  that lightning lights, the one in seven that smoulders long now does so
+  as long as in the real world: a day to eight, mostly one to two (it was
+  half an hour to six hours). The others still flame within one to ten
+  minutes. The world keeps it meanwhile (`Planet::light`), so it flames
+  where it was struck also if one has gone away and come back.
+- Weak points, unchecked: nothing is to be seen or smelt of it while it
+  smoulders (no thin smoke, no warm ground); gone if the program ends
+  before it flames; rain in between does not put it out. Not seen: days
+  of the world's time are not waited out in a picture.
+
 ## On the branch `boulders`: one rain for all: it was so already; a wrong measure put right
 
 - The entry that stood here said that erosion cuts the ground by the rain

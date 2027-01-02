@@ -262,8 +262,8 @@ Siberian work on fires that hold over):
 - About 15 in 100 of such fires hold over: they smoulder, mostly for two
   to five days, in Siberia mostly one to two and at the most eight, before
   they flame. Here one in seven (14 in 100) smoulders long, which fits;
-  but for hours, not days, so that one who waits may see it. A setting to
-  change if the world is to be truer than kind.
+  and since the owner's word of 2 January for as long: a day to eight,
+  mostly one to two.
 - How many strokes light a fire differs much by country and cover, and is
   small everywhere. Here it is far more (see the code's own words): fire
   is to be met.

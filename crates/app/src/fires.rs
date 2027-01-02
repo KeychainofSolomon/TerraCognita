@@ -270,8 +270,9 @@ pub fn by_the_hour(sun: f64) -> f64 {
 /// one in fifteen; the strokes that count are those beside the rain, not
 /// under it. (In the real world one in a thousand does, over all
 /// countries and seasons; here fire is to be met, sometimes.) What it
-/// lights smoulders first: mostly one to ten minutes, one in seven for
-/// hours. (In the real world, days.)
+/// lights smoulders first: mostly one to ten minutes; one in seven holds
+/// over, as in the real world (15 in 100 there), for a day to eight, mostly
+/// one to two, and flames when the storm is long gone.
 ///
 /// Not the very bolt that is seen: those are reckoned on the card from the
 /// clock alone, and the program does not know where they stand.
@@ -325,7 +326,8 @@ fn lightning(
     } else if lots(5.0) < 0.85 {
         60.0 + 540.0 * lots(6.0)
     } else {
-        1800.0 + 19_800.0 * lots(6.0)
+        // (It holds over: a day to eight, mostly one to two.)
+        86_400.0 * (1.0 + 7.0 * lots(6.0).powi(3))
     };
     let seed = (now.floor() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ at.x.to_bits();
     let burn = planet.burn_at(
