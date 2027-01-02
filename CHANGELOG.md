@@ -679,6 +679,15 @@ a male be.
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: checks after the list of what is seen and what happens
+
+- At 9c3c0d5: the world's 7 checks pass with the check sum unchanged;
+  steady, precision and shadows pass; the fires' 4 pass. Not run again:
+  the one-story checks and worldgen's own (nothing of worldgen's ground
+  was touched; `a_fire_lit_while_watched_is_the_worlds` passed at
+  8a43fe3). Clippy: clean but for `crates/app/src/tenants.rs:224` and
+  the three in worldgen's `tenants`, other lines' files.
+
 ## On the branch `boulders`: only flames that are drawn warm; smoke comes with the fire
 
 - Seventh and eighth of the list. Found by asking: since fires that are
