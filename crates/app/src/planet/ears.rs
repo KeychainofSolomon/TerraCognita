@@ -688,6 +688,9 @@ impl Ears {
             return;
         }
         let dawn = 1.0 + 0.8 * (-((hour - 6.5) / 1.3).powi(2)).exp();
+        // In rain they sit it out and say little (as those that are seen do:
+        // `tenants::birds::goes_out`).
+        let wet = 1.0 - 0.7 * ease(1.0, 6.0, self.heard.rain);
         let mut all: Vec<(f64, Caller)> = Vec::new();
         for roost in &self.nests.all {
             let far = roost.at.distance(ear.0);
@@ -712,7 +715,11 @@ impl Ears {
                 far,
                 side: (roost.at - ear.0).normalize_or_zero().dot(right),
                 longer: 0.0,
-                eager: if close { 1.0 } else { (calm * dawn).min(0.75) },
+                eager: if close {
+                    1.0
+                } else {
+                    (calm * dawn * wet).min(0.75)
+                },
             };
             all.push((sound::birds::at_the_ear(&caller, h.air), caller));
         }

@@ -410,7 +410,7 @@ the living.
   not fly, small birds do not leave the nest into more than light rain (2.5 mm an hour), water
   birds into more than moderate (10), the great bird minds a cloudburst (30). Which sort bears
   which is a choice. It is the same number that is heard (`PlanetWorld::rain_of`, which the sound
-  now asks too).
+  now asks too). And birds at their nests call less in rain, down to a third from 6 mm an hour.
 - **A great bird in the air keeps smaller ones down.** Within 450 m of their nest they sit low,
   look at it, and do not go out (`Nest::meet`). It is the first case of one sort of animal taking
   notice of another; the beasts at large still see nothing above them.
