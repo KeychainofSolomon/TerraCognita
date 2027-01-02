@@ -379,7 +379,9 @@ fn lightning(
     );
     let burn = burn.map(|mut b| {
         if forced && smoulders == 0.0 {
-            b.began -= 0.16 * b.lasts;
+            // (Or burnt out a moment ago, for pictures of the ground it leaves.)
+            let out = std::env::var("TC_FIRE_STRIKE").is_ok_and(|s| s == "out");
+            b.began -= if out { 1.001 } else { 0.16 } * b.lasts;
         }
         // (For pictures of the thread of smoke: three more about the eye,
         // so that one stands where it looks.)
@@ -810,9 +812,23 @@ impl Fires {
             // (With those that rain has put out while one was here: their
             // black ground is shown as it was left.)
             let quenched = |b: &Burn| kept.rained.get(&name(b)).is_some_and(|r| r.1.is_some());
-            let burning: Vec<Burn> = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
-                .filter(|b| b.share > 0.0 && (b.share < 1.0 || quenched(b)))
+            // And with those that have burnt out within the last week: the
+            // ground that was made before they ended does not know, and
+            // would stand green where the flames have just been; the card
+            // is told of them as of a fire that is cold, and blackens
+            // where they ran. (Those that still burn come first, then the
+            // nearest: the card is told of four.)
+            let years = planet.years();
+            let lately = |b: &Burn| b.share >= 1.0 && years - (b.began + b.lasts) < 7.0 / 365.25;
+            let mut burning: Vec<Burn> = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
+                .filter(|b| b.share > 0.0 && (b.share < 1.0 || quenched(b) || lately(b)))
                 .collect();
+            burning.sort_by(|a, b| {
+                let rank = |f: &Burn| (f.share >= 1.0, -f.at.dot(eye));
+                rank(a)
+                    .partial_cmp(&rank(b))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
             for mut burn in burning {
                 let name = name(&burn);
                 let wood = wood(&planet, burn.at);
@@ -849,6 +865,10 @@ impl Fires {
                     }
                     burn.hot = 0.0;
                 }
+                // (One that has burnt out: cold, its whole shape black.)
+                if burn.share >= 1.0 {
+                    burn.hot = 0.0;
+                }
                 set.0.push(Burning {
                     at: WorldPos(
                         burn.at * (planet.radius + planet.height(burn.at, 2.0).value.max(0.0)),
@@ -862,7 +882,7 @@ impl Fires {
                     climbs: climbs(&burn, wood) as f32,
                     burns: (40.0 + 400.0 * wood) as f32,
                 });
-                if out.is_some() {
+                if out.is_some() || burn.share >= 1.0 {
                     continue;
                 }
                 set.3.push((name, damp));

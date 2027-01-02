@@ -226,3 +226,6 @@ noon on the coldest or warmest day of the year at that place.
 
 `TC_FIRE_STRIKE=smoulder` lights four about the eye that only smoulder
 (for a day), each under its thread of smoke.
+
+`TC_FIRE_STRIKE=out` lights one that has burnt out a moment ago: the
+black ground that it leaves.

@@ -679,6 +679,25 @@ a male be.
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: black ground where a fire has just gone out
+
+- Fifth of the list. Ground is made once and kept; what was made before
+  a fire ended stood green where the flames had just been, until it was
+  made anew. Now a fire near the eye that has burnt out within the last
+  week is still told to the card, cold and whole (as one that rain put
+  out already was), and the card blackens the ground and takes the low
+  plants where it ran. Those that burn come first, then the nearest: the
+  card is told of four.
+- For looking: `TC_FIRE_STRIKE=out` lights one that burnt out a moment
+  ago.
+- Seen: the meadow, a black patch among the flowers on ground that was
+  made before the fire.
+- Weak points, unchecked: with more than four fires near at once the
+  farther cold ones are left out and stand green; after a week it is the
+  world's record alone again, which ground made before does not know
+  (whoever has stayed that long in one place sees it turn green); trees
+  that were made before do not char.
+
 ## On the branch `boulders`: rain puts out what smoulders, but for under a canopy
 
 - Fourth of the list. Rain that is seen falling on a place that
