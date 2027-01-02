@@ -155,11 +155,7 @@ pub fn of_burn(planet: &Planet, burn: &crate::burns::Burn) -> Vec<Check> {
             holds: readily > 0.0,
         });
     }
-    let weather = crate::weather::Weather::new(crate::weather::Settings {
-        seed: planet.seed,
-        day: 86_400.0,
-        radius: planet.radius,
-    });
+    let weather = crate::weather::Weather::of_world(planet.seed, planet.radius);
     let wind = weather.belt_wind(burn.at);
     let wind = wind - burn.at * wind.dot(burn.at);
     if wind.length() > 0.5 {

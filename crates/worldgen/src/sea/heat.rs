@@ -241,16 +241,11 @@ const COLUMNS: usize = 192;
 /// Until the sky's own numbers are read here: Earth's tilt, in radians, and
 /// its day, in seconds.
 const TILT: f64 = 0.409;
-const DAY: f64 = 86_164.0;
 
 impl Table {
     pub fn new(planet: &crate::terrain::Planet) -> Self {
         let s = Settings::earth(planet.radius, TILT);
-        let weather = Weather::new(crate::weather::Settings {
-            seed: planet.seed,
-            day: DAY,
-            radius: planet.radius,
-        });
+        let weather = Weather::of_world(planet.seed, planet.radius);
         let rows: Vec<usize> = (0..ROWS).collect();
         let threads = std::thread::available_parallelism()
             .map_or(2, usize::from)

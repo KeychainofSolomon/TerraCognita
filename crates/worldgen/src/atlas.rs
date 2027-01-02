@@ -387,11 +387,7 @@ impl Atlas {
     /// in a day as Earth's; a planet does not know its own day yet.)
     fn skies(mut self, plates: &Plates) -> Self {
         let radius = plates.settings.radius;
-        let weather = crate::weather::Weather::new(crate::weather::Settings {
-            seed: plates.settings.seed,
-            day: 86_400.0,
-            radius,
-        });
+        let weather = crate::weather::Weather::of_world(plates.settings.seed, radius);
         // What a range stands at large: its high ground and half its peaks.
         let stands = |d: DVec3| {
             let s = self.at(d);

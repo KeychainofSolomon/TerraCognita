@@ -475,4 +475,28 @@ mod tests {
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// One wind for all: the weather that is drawn goes by the day of the
+    /// heavens, the world was made by the weather of `Weather::of_world`.
+    /// With the settings as they come the two have the same belts and the
+    /// same wind in them everywhere.
+    #[test]
+    fn the_weather_drawn_and_the_worlds_blow_alike() {
+        use tc_worldgen::weather::{Settings, Weather};
+        let day = Config::default().heavens().day;
+        let (drawn, worlds) = (
+            Weather::new(Settings {
+                seed: 1,
+                day,
+                radius: 6_371_000.0,
+            }),
+            Weather::of_world(1, 6_371_000.0),
+        );
+        for k in 0..2000u32 {
+            let y = 1.0 - 2.0 * (f64::from(k) + 0.5) / 2000.0;
+            let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+            let up = glam::DVec3::new(r * turn.cos(), y, r * turn.sin());
+            assert!(drawn.belt_wind(up).distance(worlds.belt_wind(up)) < 1.0e-9);
+        }
+    }
 }

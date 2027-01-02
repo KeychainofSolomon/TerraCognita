@@ -22,7 +22,10 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 /// How fast a wave of weather travels through air like Earth's, in m/s. It
 /// stands for the air's layering and depth, and sets the width of storms.
 pub const AIR_WAVE_SPEED: f64 = 100.0;
-const EARTH_SPIN: f64 = TAU / 86_164.0;
+/// Seconds in which Earth turns once against the stars: the day of the
+/// weather that the world is made by.
+pub const WORLD_DAY: f64 = 86_164.0;
+const EARTH_SPIN: f64 = TAU / WORLD_DAY;
 const DAY: f64 = 86_400.0;
 /// Strongest steady wind of a belt, east-west and north-south, in m/s.
 pub const BELT_WIND: f64 = 8.0;
@@ -193,6 +196,20 @@ fn smooth(a: f64, b: f64, x: f64) -> f64 {
 }
 
 impl Weather {
+    /// The weather that the world itself goes by: one for all who ask the
+    /// wind of the belts or where air rises while the world is made (rain
+    /// shadow, sands, the sea's warmth, which way a fire is driven, the
+    /// one-story check). Nobody makes one of his own with a day of his own.
+    /// Its day is Earth's (`WORLD_DAY`), a setting: the heavens are not
+    /// known while the ground is made.
+    pub fn of_world(seed: u64, radius: f64) -> Self {
+        Self::new(Settings {
+            seed,
+            day: WORLD_DAY,
+            radius,
+        })
+    }
+
     pub fn new(settings: Settings) -> Self {
         let spin = TAU / settings.day;
         // A rule of thumb: the belts narrow with the square root of the spin.

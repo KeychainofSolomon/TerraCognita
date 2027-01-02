@@ -301,6 +301,27 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: one wind for all who make the world
+
+- Five places made a weather of their own to ask the wind of the belts
+  or where air rises: the rain shadow (`atlas.rs`), the sands, the sea's
+  warmth, the fires, the one-story check; four with a day of 86,400 s
+  written out, one with 86,164. Now all ask `Weather::of_world`, which
+  holds the one day (`WORLD_DAY`, Earth's turn against the stars, a
+  setting). The world is the same to the last bit: its 7 checks pass with
+  the check sum unchanged (the belts go by a whole number that both days
+  give alike).
+- Checked (`the_weather_drawn_and_the_worlds_blow_alike`): the weather
+  that is drawn, which goes by the day of the heavens, has the same wind
+  of the belts as the world's at 2,000 places, with the settings as they
+  come.
+- Weak points: with heavens whose day is much another (so that the belts
+  are more or fewer) the drawn weather and the world's climate would still
+  differ: the ground is made without knowing the heavens. The day's own
+  wind and storms are the drawn weather's alone; the world's record of
+  fires turns its fires by a lot instead. `folds.rs` and the tests make
+  weathers of their own still (tests only).
+
 ## On the branch `boulders`: a fire lit while one watches is the world's
 
 - The fire that lightning lights about the eye is now told to the world

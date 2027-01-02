@@ -551,11 +551,7 @@ impl Planet {
         let climate = self.climate(at, ground.value as f32);
         let rain = f64::from(climate.rain);
         // The wind of the belts there, and the day's own.
-        let weather = crate::weather::Weather::new(crate::weather::Settings {
-            seed: self.seed,
-            day: 86_400.0,
-            radius: self.radius,
-        });
+        let weather = crate::weather::Weather::of_world(self.seed, self.radius);
         let wind = weather.belt_wind(at);
         let wind = wind - at * wind.dot(at);
         let blew = (wind.length() / crate::weather::BELT_WIND).clamp(0.15, 1.0) * (0.5 + lot(3));

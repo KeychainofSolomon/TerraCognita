@@ -33,7 +33,7 @@ use crate::field::Field;
 use crate::rivers::{Handy, Rivers};
 use crate::seed::{Subsystem, derive};
 use crate::terrain::Planet;
-use crate::weather::{BELT_WIND, Settings, Weather};
+use crate::weather::{BELT_WIND, Weather};
 use glam::DVec3;
 use std::sync::Arc;
 
@@ -210,12 +210,7 @@ impl Sands {
         Self {
             radius: planet.radius,
             seed: derive(planet.seed, Subsystem::Sands, 0),
-            weather: Weather::new(Settings {
-                seed: planet.seed,
-                // (As in `drainage.rs`.)
-                day: 86_400.0,
-                radius: planet.radius,
-            }),
+            weather: Weather::of_world(planet.seed, planet.radius),
             thin: 1.0,
             cells: Vec::new(),
             moved: [0.0; 3],
