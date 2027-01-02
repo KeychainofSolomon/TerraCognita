@@ -301,6 +301,22 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: fire in the one-story check
+
+- `congruence::of_burn`: a fire is asked, and the ground, the water, the
+  climate and the wind where it ran are asked the same. Has it burnt where
+  the fire says it ran (its own rim against the world's record, which
+  ground and plants go by)? Does no fire stand in water? Does the country
+  burn where it began (but for a volcano's heat)? Did it run before the
+  wind of the belts, within what a day's wind turns? Does its run take no
+  longer than all its burning?
+- Checked (`fire_tells_the_same_story`): 202 fires over the world of seed
+  1, none wrong (91 s).
+- Weak points: the fire makes a weather of its own to ask the wind, as the
+  check does; one wind for all is yet to come. Not shown in the app's
+  congruence monitor. A fire lit by lightning while one watches is not
+  asked (it is not in the world's record).
+
 ## On the branch `boulders`: checks after the sparks and the season
 
 - At b9bb68c: steady passes (252 s), precision passes.

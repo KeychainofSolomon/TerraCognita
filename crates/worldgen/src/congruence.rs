@@ -109,6 +109,80 @@ pub fn of_place(planet: &Planet, up: DVec3) -> Vec<Check> {
     all
 }
 
+/// What can be asked about a fire, burning or burnt out: of the fire itself,
+/// and of the ground, the water, the climate and the wind where it ran.
+pub fn of_burn(planet: &Planet, burn: &crate::burns::Burn) -> Vec<Check> {
+    let mut all = Vec::new();
+    let yes = |b: bool| if b { 1.0 } else { 0.0 };
+    // A place well inside it, before the wind: a third of the way that it
+    // has run so far. (Its rim is ragged by up to half.)
+    let way = 0.3 * f64::from(burn.reach[0]) * burn.share;
+    let inside = (burn.at + burn.before() * (way / planet.radius)).normalize();
+    if burn.share > 0.2 {
+        all.push(same(
+            "Has it burnt where the fire says it ran?",
+            (
+                "the fire's own rim",
+                yes(burn.over(inside, planet.radius).is_some()),
+            ),
+            (
+                "the world's record, that ground and plants ask",
+                yes(planet.burnt(inside).is_some()),
+            ),
+            "(1 yes, 0 no)",
+            0.0,
+        ));
+    }
+    let (ground, water) = planet.ground_and_water(inside, 30.0);
+    all.push(at_most(
+        "Does no fire stand in water?",
+        (
+            "the water where it ran",
+            water.map_or(0.0, |w| w.deep).max(-ground.value).max(0.0),
+        ),
+        ("what a fire wades", 0.05),
+        "m",
+    ));
+    let here = planet.climate(burn.at, planet.height(burn.at, 30.0).value as f32);
+    let readily = crate::burns::burns(f64::from(here.rain), f64::from(here.warmth));
+    // (A volcano's heat lights whatever can burn at all: wet country too.)
+    if burn.cause != crate::burns::Cause::Heat {
+        all.push(Check {
+            asks: "Does the country burn where a fire began?",
+            one: ("the climate's readiness to burn", readily),
+            other: ("the least that lets a fire begin", 0.0),
+            unit: "(0 to 1)",
+            holds: readily > 0.0,
+        });
+    }
+    let weather = crate::weather::Weather::new(crate::weather::Settings {
+        seed: planet.seed,
+        day: 86_400.0,
+        radius: planet.radius,
+    });
+    let wind = weather.belt_wind(burn.at);
+    let wind = wind - burn.at * wind.dot(burn.at);
+    if wind.length() > 0.5 {
+        all.push(at_most(
+            "Did it run before the wind?",
+            (
+                "the fire's way against the wind of the belts",
+                burn.before().angle_between(wind).to_degrees(),
+            ),
+            // (A day's own wind turns from the belts' by up to 43 degrees.)
+            ("as far as a day's wind turns", 45.0),
+            "degrees",
+        ));
+    }
+    all.push(at_most(
+        "Does its run take no longer than all its burning?",
+        ("its run before the wind", burn.runs * 8766.0),
+        ("all its burning", burn.lasts * 8766.0),
+        "h",
+    ));
+    all
+}
+
 /// What can be asked about a cave.
 pub fn of_cave(planet: &Planet, cave: &Arc<Cave>) -> Vec<Check> {
     let mut all = Vec::new();
@@ -346,5 +420,52 @@ mod tests {
             }
         }
         assert!(deep == 5 && wrong.is_empty(), "{wrong:?}");
+    }
+
+    #[test]
+    fn fire_tells_the_same_story() {
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        let (mut fires, mut wrong) = (0, Vec::new());
+        let mut seen = std::collections::BTreeSet::new();
+        for k in 0..20_000u32 {
+            let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 20_000.0;
+            let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+            let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+            if planet.unwatered(to, 400.0).value < 5.0 {
+                continue;
+            }
+            for burn in planet.burns_near(to, 600.0) {
+                if !seen.insert(burn.at.to_array().map(f64::to_bits)) {
+                    continue;
+                }
+                fires += 1;
+                for c in of_burn(&planet, &burn) {
+                    if !c.holds {
+                        println!(
+                            "NO {}  {}: {:.2} {}; {}: {:.2} {} ({:?}, {:.0} m)",
+                            c.asks,
+                            c.one.0,
+                            c.one.1,
+                            c.unit,
+                            c.other.0,
+                            c.other.1,
+                            c.unit,
+                            burn.cause,
+                            burn.reach[0]
+                        );
+                        wrong.push(c.asks);
+                    }
+                }
+            }
+            if fires >= 200 {
+                break;
+            }
+        }
+        println!("{fires} fires asked");
+        assert!(
+            fires >= 200 && wrong.is_empty(),
+            "{} wrong: {wrong:?}",
+            wrong.len()
+        );
     }
 }
