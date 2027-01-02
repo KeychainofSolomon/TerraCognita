@@ -273,3 +273,24 @@ elsewhere tonight is in CHANGELOG.md: the fire lit this way left no black
 ground (mended: the world is told of it), and a fire put out by rain took
 its whole shape later (mended: the world is told where it stopped).
 
+## How a fire lit in a thunderstorm outlives the storm
+
+Read on 2 January (the study of 2015 to 2020 in the western United
+States; a forest service's page on fires in the ground):
+
+- Most of them are lit with little rain on them, not none: those found
+  soon had some 2 to 5 mm on their day, those that held over 3 to 8 mm.
+  A storm's rain falls in a narrow shaft, and strokes come to ground
+  beside it as well as in it.
+- What is lit is often not the grass but the layer of rotting needles
+  and leaves under the litter, at the foot of a struck tree. Packed
+  tight and short of air it does not flame; it glows, and creeps on
+  without flame for days, even weeks, under cover from the rain.
+- When the litter above has dried and the wind is up, the glowing ground
+  lights it, and only then is there a fire to see.
+
+Here: a stroke lights less under rain but never nothing; one in seven of
+the fires holds over for a day to eight; while it does, a thread of
+smoke stands over it. Not here: that rain in those days can still put
+it out, and that it holds over more under trees than in open grass.
+

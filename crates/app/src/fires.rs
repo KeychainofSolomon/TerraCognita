@@ -243,6 +243,31 @@ fn steam(
     ))
 }
 
+/// The thread of smoke over a place that smoulders and does not flame yet:
+/// a stride wide at the foot, some ten metres tall before the air has
+/// thinned it to nothing, leaning before the wind. A body of mist as steam is,
+/// far smaller: what smoulders in the litter under a tree gives off
+/// little, pale smoke. Four at the most at once.
+/// How wide such a thread is, in metres: by this it is told from steam.
+const THREAD: f32 = 2.2;
+
+fn thread(planet: &Planet, burn: &Burn) -> (WorldPos, Spray) {
+    let foot = burn.at * (planet.radius + planet.height(burn.at, 2.0).value.max(0.0));
+    let before = burn.before().as_vec3();
+    (
+        WorldPos(foot),
+        Spray {
+            line: [-0.3, -0.1, 0.1, 0.3].map(|k| before * k),
+            away: before,
+            wide: THREAD,
+            // (Most of it hangs in its lowest third: so tall, to be seen
+            // over grass as high as a man.)
+            tall: 30.0,
+            thick: 0.5,
+        },
+    )
+}
+
 /// How fierce a fire is by the hour, as a share of what it is at its
 /// fiercest. `sun`: how high the sun stood two hours ago, as the sine of
 /// its height: the air and what burns follow the sun late.
@@ -321,7 +346,10 @@ fn lightning(
         }
         return None;
     }
-    let smoulders = if forced {
+    let smoulders = if forced && std::env::var("TC_FIRE_STRIKE").is_ok_and(|s| s == "smoulder") {
+        // (For pictures of the thread of smoke.)
+        86_400.0
+    } else if forced {
         0.0
     } else if lots(5.0) < 0.85 {
         60.0 + 540.0 * lots(6.0)
@@ -337,8 +365,19 @@ fn lightning(
         tc_worldgen::burns::Cause::Lightning,
     );
     let burn = burn.map(|mut b| {
-        if forced {
+        if forced && smoulders == 0.0 {
             b.began -= 0.16 * b.lasts;
+        }
+        // (For pictures of the thread of smoke: three more about the eye,
+        // so that one stands where it looks.)
+        if forced && smoulders > 0.0 {
+            for q in 1..4 {
+                let round = round + f64::from(q) * std::f64::consts::FRAC_PI_2;
+                let at = (eye + (east * round.cos() + north * round.sin()) * (out / planet.radius))
+                    .normalize();
+                let more = planet.burn_at(at, seed ^ q as u64, b.began, b.cause);
+                more.into_iter().for_each(|m| planet.light(m));
+            }
         }
         b
     });
@@ -582,6 +621,8 @@ impl Fires {
     /// during rain over a wildfire").
     pub fn steamy(&self, to: DVec3) -> f64 {
         (self.steams.iter())
+            // (A thread of smoke is not steam.)
+            .filter(|(_, spray)| spray.wide > THREAD)
             .map(|(middle, spray)| {
                 let much = f64::from((spray.tall - 12.0) / 40.0).clamp(0.0, 1.0);
                 let away = middle.0.distance(to);
@@ -666,6 +707,15 @@ impl Fires {
             }
             let mut set = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             let mut steams = Vec::new();
+            // What smoulders within sight gives itself away by a thread of
+            // smoke (the owner: "yes").
+            for burn in planet
+                .smouldering_near(camera.normalize(), 600.0)
+                .iter()
+                .take(4)
+            {
+                steams.push(thread(&planet, burn));
+            }
             let eye = camera.normalize();
             // What lightning lights while one watches is told to the world,
             // which keeps it with its own burns: so it is there for all who

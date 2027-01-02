@@ -436,6 +436,19 @@ impl Planet {
         burn
     }
 
+    /// The fires that were lit as the world was watched and smoulder yet,
+    /// within so many metres of a place: as they will be when they flame.
+    /// (For the thread of smoke that gives one away.)
+    pub fn smouldering_near(&self, to: DVec3, reach: f64) -> Vec<Burn> {
+        let now = self.years();
+        let near = (reach / self.radius).min(3.0).cos();
+        let lit = self.lit.read().expect("nobody fails while holding it");
+        (lit.iter())
+            .filter(|b| b.began > now && b.at.dot(to) >= near)
+            .cloned()
+            .collect()
+    }
+
     /// Tells the world of a fire that was lit as it was watched (by a stroke
     /// of lightning from a storm that stands there now): from then on it is
     /// among the world's burns for all who ask, while it burns and after.
@@ -1000,6 +1013,8 @@ mod tests {
             .burn_at(old.at, 77, now + 0.01, Cause::Lightning)
             .expect("it burns there");
         planet.light(later);
+        assert_eq!(planet.smouldering_near(old.at, 600.0).len(), 1);
+        assert!(planet.smouldering_near(-old.at, 600.0).is_empty());
         assert!(
             !planet
                 .burns_near(old.at, 600.0)

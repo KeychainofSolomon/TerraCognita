@@ -339,6 +339,25 @@ water found on a line across their middle; few reach the sea (4 stretches), most
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: a thread of smoke over what smoulders
+
+- The owner: "yes". A place that lightning has lit and that does not
+  flame yet gives itself away: a pale thread of smoke, a stride wide at
+  the foot, thinning out some ten metres up, within 600 m of the eye
+  (four at the most). It is a body of mist as a fall's spray and a
+  fire's steam are (`fires::thread`, through `Planet::smouldering_near`),
+  and does not count as steam for the mist of the place.
+- For looking: `TC_FIRE_STRIKE=smoulder` lights four about the eye, 25 m
+  off, that smoulder for a day.
+- Seen once: on the temperate meadow by day, one of them before the eye.
+  It reads as a pale column more than a thread: perhaps too much.
+- Weak points, unchecked: white as steam, where such smoke is bluish; it
+  does not bend far with the wind; not seen by night, in rain, in wood or
+  in grass as high as a man (where a first, thinner one could not be
+  seen at all); rain does not put out what smoulders.
+- Read on 2 January, on how such fires outlive their storm: in
+  `docs/research/fire.md`.
+
 ## On the branch `boulders`: fires that hold over for days
 
 - The owner: "if they smoulder irl, make them smoulder". Of the fires
