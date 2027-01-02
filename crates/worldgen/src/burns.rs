@@ -369,6 +369,10 @@ impl Planet {
                 }
             }
         }
+        all.extend(
+            self.lit_near(to, reach)
+                .filter(|b| b.share > 0.0 && b.share < 1.0),
+        );
         all
     }
 
@@ -393,7 +397,33 @@ impl Planet {
                 }
             }
         }
+        all.extend(self.lit_near(to, reach));
         all
+    }
+
+    /// Tells the world of a fire that was lit as it was watched (by a stroke
+    /// of lightning from a storm that stands there now): from then on it is
+    /// among the world's burns for all who ask, while it burns and after.
+    /// As a rock that falls from the sky, it is not the seed's: it is gone
+    /// when the program ends.
+    pub fn light(&self, burn: Burn) {
+        self.lit
+            .write()
+            .expect("nobody fails while holding it")
+            .push(burn);
+    }
+
+    /// Of the fires that were lit as the world was watched, those that have
+    /// begun and began within so many metres of a place, as they are now.
+    fn lit_near(&self, to: DVec3, reach: f64) -> impl Iterator<Item = Burn> {
+        let now = self.years();
+        let near = (reach / self.radius).min(3.0).cos();
+        let lit = self.lit.read().expect("nobody fails while holding it");
+        let found: Vec<Burn> = (lit.iter())
+            .filter(|b| b.began <= now && b.at.dot(to) >= near)
+            .map(|b| b.clone().at_time(now))
+            .collect();
+        found.into_iter()
     }
 
     /// What fire did to a place, if any came there: the latest, if several.
@@ -920,6 +950,64 @@ mod tests {
     /// lies; nothing where nothing burns. And the heat of a volcano always:
     /// squares with something to burn within reach of one that erupted have
     /// a fire from that eruption.
+    #[test]
+    fn a_fire_lit_while_watched_is_the_worlds() {
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        // Somewhere that burns: where a burn of the world's own began.
+        let old = (0..20_000u32)
+            .find_map(|k| {
+                let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 20_000.0;
+                let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+                planet.burns_near(to, 600.0).into_iter().next()
+            })
+            .expect("the world has burns");
+        let now = planet.years();
+        let mine = |b: &Burn, began: f64| b.began == began && b.cause == Cause::Lightning;
+        // One that smoulders yet is nobody's; one that burns is everybody's.
+        let later = planet
+            .burn_at(old.at, 77, now + 0.01, Cause::Lightning)
+            .expect("it burns there");
+        planet.light(later);
+        assert!(
+            !planet
+                .burns_near(old.at, 600.0)
+                .iter()
+                .any(|b| mine(b, now + 0.01))
+        );
+        let lit = planet
+            .burn_at(old.at, 78, now - 0.4 * old.lasts, Cause::Lightning)
+            .expect("it burns there");
+        let (began, lasts) = (lit.began, lit.lasts);
+        planet.light(lit);
+        let found = planet.burns_near(old.at, 600.0);
+        let found = found
+            .iter()
+            .find(|b| mine(b, began))
+            .expect("the world knows it");
+        assert!((found.share - (now - began) / lasts).abs() < 1.0e-9);
+        assert_eq!(
+            planet
+                .burning_near(old.at, 5000.0)
+                .iter()
+                .filter(|b| mine(b, began))
+                .count(),
+            1
+        );
+        // The ground is black where it has run, by the world's record.
+        let inside = (old.at
+            + found.before() * (0.3 * f64::from(found.reach[0]) * found.share / planet.radius))
+            .normalize();
+        let burnt = planet.burnt(inside).expect("black ground");
+        assert!(burnt.since <= found.since);
+        // And the one story holds for it.
+        assert!(
+            crate::congruence::of_burn(&planet, found)
+                .iter()
+                .all(|c| c.holds)
+        );
+    }
+
     #[test]
     fn what_lights_fires() {
         // Savanna: warm, dry in part, thundery.

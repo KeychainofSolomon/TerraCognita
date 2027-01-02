@@ -2224,7 +2224,6 @@ impl PlanetWorld {
         // its smoke and its ash as for its flames; one that rain has put
         // out smokes no more.)
         (all.iter())
-            .chain(self.fires.struck())
             .map(|burn| (burn, self.fires.damp(burn)))
             .filter(|(_, damp)| *damp < 1.0)
             .map(|(burn, damp)| {

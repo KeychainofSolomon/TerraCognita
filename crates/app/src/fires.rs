@@ -45,8 +45,6 @@ pub struct Fires {
     burning: Vec<Burning>,
     /// Steam over the fires near the eye on which it rains.
     steams: Vec<(WorldPos, Spray)>,
-    /// The fires lit by lightning about the eye that burn now.
-    struck: Vec<Burn>,
     /// How damp the fires near the eye are from rain, by name: from 0 to
     /// 1, out.
     damp: std::collections::HashMap<u64, f64>,
@@ -70,10 +68,8 @@ struct Kept {
     rained: std::collections::HashMap<u64, (f64, Option<f64>)>,
     /// When it was last counted, in seconds.
     at: Option<f64>,
-    /// The fires that lightning has lit about the eye while it was watched,
-    /// some of which smoulder yet: the world's own record of burns cannot
-    /// know them.
-    struck: Vec<Burn>,
+    /// Whether lightning has lit a fire about the eye since it was watched.
+    struck: bool,
 }
 
 /// The sky over the fires, as it is told at each setting-out.
@@ -97,8 +93,6 @@ struct Set {
     lamps: Vec<(SmallLamp, f32)>,
     flames: Vec<(u64, Fall)>,
     steams: Vec<(WorldPos, Spray)>,
-    /// The fires lit by lightning that burn now.
-    struck: Vec<Burn>,
     /// How damp each fire that still burns is.
     damp: Vec<(u64, f64)>,
     kept: Kept,
@@ -567,18 +561,11 @@ impl Fires {
         self.burning.clear();
         self.damp.clear();
         self.steams.clear();
-        self.struck.clear();
     }
 
     /// Whether nothing is being set out just now.
     pub fn settled(&self) -> bool {
         self.working.is_none()
-    }
-
-    /// The fires lit by lightning about the eye that burn now: for their
-    /// smoke and ash, which go by the world's fires otherwise.
-    pub fn struck(&self) -> &[Burn] {
-        &self.struck
     }
 
     /// Steam over the fires near the eye on which it rains.
@@ -637,7 +624,6 @@ impl Fires {
             eprintln!("taken in in {:.2} ms", began.elapsed().as_secs_f64() * 1e3);
         }
         self.steams = set.steams;
-        self.struck = set.struck;
         (self.lamps, self.burning, self.kept) = (set.lamps, set.burning, Some(set.kept));
     }
 
@@ -679,24 +665,16 @@ impl Fires {
             let mut set = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             let mut steams = Vec::new();
             let eye = camera.normalize();
-            // What lightning lights while one watches, and what it has lit.
-            let years = planet.years();
-            kept.struck.extend(lightning(
-                &planet,
-                eye,
-                now,
-                passed,
-                &storms,
-                thunder,
-                kept.struck.is_empty(),
-            ));
-            kept.struck.retain(|b| years < b.began + b.lasts);
-            let struck: Vec<Burn> = (kept.struck.iter())
-                .filter(|b| b.began <= years)
-                .map(|b| b.clone().at_time(years))
-                .collect();
+            // What lightning lights while one watches is told to the world,
+            // which keeps it with its own burns: so it is there for all who
+            // ask, flames, smoke, ash, black ground, while it smoulders,
+            // burns and after.
+            if let Some(lit) = lightning(&planet, eye, now, passed, &storms, thunder, !kept.struck)
+            {
+                kept.struck = true;
+                planet.light(lit);
+            }
             let burning = (planet.burns_near(eye, SEEN + 2500.0).into_iter())
-                .chain(struck.iter().cloned())
                 .filter(|b| b.share > 0.0 && b.share < 1.0);
             for mut burn in burning {
                 let name = name(&burn);
@@ -771,10 +749,9 @@ impl Fires {
             }
             if says {
                 eprintln!(
-                    "set out in {:.1} ms: {} fires with flames ({} lit by lightning burn), {} flames",
+                    "set out in {:.1} ms: {} fires with flames, {} flames",
                     began.elapsed().as_secs_f64() * 1e3,
                     set.2.len(),
-                    struck.len(),
                     set.2.iter().map(|s| s.1.sheet.len()).sum::<usize>()
                 );
             }
@@ -783,7 +760,6 @@ impl Fires {
                 burning: set.0,
                 lamps: set.1,
                 flames: set.2,
-                struck,
                 steams,
                 damp: set.3,
                 kept,

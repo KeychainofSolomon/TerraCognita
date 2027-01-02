@@ -301,6 +301,25 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: a fire lit while one watches is the world's
+
+- The fire that lightning lights about the eye is now told to the world
+  (`Planet::light`) and kept with its own burns, as a rock fallen from the
+  sky is kept: whoever asks the world for burns is told of it, so its
+  flames, smoke, ash, warmth and the black ground it leaves come by the
+  same ways as any fire's, while it burns and after. The app keeps no list
+  of its own any more. (This mends the weak point written under the
+  lightning: it left no black ground.)
+- Checked (`a_fire_lit_while_watched_is_the_worlds`): one that smoulders
+  yet is nobody's; one that burns is among the near burns and the far
+  ones, once; the ground is black where it has run; the one-story check
+  holds for it.
+- Weak points: gone when the program ends (not the seed's); ground that
+  was already made does not turn black until it is made anew; not seen in
+  a picture since this change (the flames come the same way as before).
+- Still open of "all that answers to fire": beasts that flee by the
+  warmth; a fire that rain put out leaving the shape it stopped at.
+
 ## On the branch `boulders`: fire in the one-story check
 
 - `congruence::of_burn`: a fire is asked, and the ground, the water, the
