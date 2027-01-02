@@ -232,3 +232,15 @@ What is built from it is in `fires.rs` (`boils_off`, `rains_on`, `quenches`).
 - Modular: torch, campfire, wall, burning thing are the same with other windows. Size, height, speed, density, colours, hardness of edge, wobble: one number each.
 
 What it teaches against all that was built here before: no flame has a shape or a motion of its own. Mock-up of the make, done over: `tools/flame-bench/puffs.py`.
+
+## What lights a fire (2 January)
+
+The owner: "fires should be determined by a combination of factors; always, if in contact with a source of intense heat. sometimes, from lightning storms. look into other ones".
+
+Read:
+- Where nobody lives, fires are lit by lightning, by volcanoes, by sparks from falling rock and by things that heat themselves; also named: seams of coal that burn under the ground (thousands in the world, some for centuries) and, most seldom, what falls from the sky.
+- Lightning by far the most. Of the strokes that reach the ground about one in a thousand leaves a fire that flames (Catalonia). It lights most when little rain falls with it: such "dry" lightning was counted as under 2.5 mm in a day, and a study of 4,600 fires in the American West found fires lit under as much as 7.7 mm. Some 15 in a hundred of them are holdovers: the struck place smoulders a day or two, sometimes a week or more, before it flames.
+- Falling rock: dry grass and brush under the fall, every time; a tiny share of all fires.
+
+Built (`burns.rs`: `Cause`, `starts`): the heat of a volcano always (whatever can burn within reach of one that erupts, wet country too); lightning by how ready the country is and how thundery its climate; falling rock under steep dry ground, a burning seam under one square in 2,500, and self-heating in great warmth, all seldom.
+Not built: what falls from the sky; lava that runs far from its mountain lighting what it touches along its way (the reach is the mountain and what is thrown beyond it); a live stroke of the weather lighting a fire, and its smouldering first.

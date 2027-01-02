@@ -14,6 +14,16 @@
 //!   carry it, where it is wet nothing is dry enough, where it is cold the
 //!   summer is too short. Between them, in grass with trees and in woods that
 //!   are dry in summer, most have.
+//! - **What lit it** ([`Cause`]; the owner: "fires should be determined by a
+//!   combination of factors; always, if in contact with a source of intense
+//!   heat. sometimes, from lightning storms. look into other ones"). Heat of
+//!   the earth, always: whatever can burn within reach of a volcano that
+//!   erupts, burns then. Lightning, sometimes: by how ready the country is to
+//!   burn and how thundery its climate. And, seldom, what else lights fires
+//!   where nobody lives: rock that falls and strikes sparks over dry grass
+//!   under steep ground; a seam of coal that burns under the ground for
+//!   centuries and lights the country over it in most dry years; and litter
+//!   and peat that heat themselves in great warmth. ([`starts`].)
 //! - **Its rim.** From where it began a fire runs out as a long egg: far
 //!   before the wind, a little against it, less to the sides, the longer the
 //!   harder it blew (the wind of the belts there, `weather.rs`, turned some by
@@ -69,9 +79,58 @@ const YEAR: f64 = 31_557_600.0;
 /// The burns that have been asked for: of a square, up to a year.
 pub(crate) type Kept = crate::rivers::Handy<(u8, u32, u32, i32), Vec<Burn>>;
 
+/// What lit a fire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// A stroke of lightning.
+    Lightning,
+    /// The heat of a volcano that erupted: lava, and what it threw out.
+    Heat,
+    /// Rock that fell and struck sparks over dry grass.
+    Rockfall,
+    /// A seam of coal that burns under the ground.
+    Seam,
+    /// Litter or peat that heated itself.
+    Itself,
+}
+
+/// Of the squares of land, the share that lie over a seam of coal which
+/// burns: one in some thousands.
+const SEAMS: f64 = 1.0 / 2500.0;
+
+/// How often a fire starts in a square, a year, by each cause but the heat
+/// of a volcano (which is not by chance): lightning, falling rock, a
+/// burning seam, and of itself. `rain`, `warmth`: the climate; `steep`:
+/// metres up for a metre along; `seam`: whether a seam burns under it.
+///
+/// Lightning lights by far the most fires where nobody lives. It takes a
+/// country that is ready to burn ([`burns`]) and storms, which need warmth
+/// and some damp; where storms are few, a third of that still, for the
+/// dry storm that comes once in years is the one that lights. Of a thousand
+/// strokes that reach the ground about one leaves a fire: so this is a
+/// fire in a lifetime for a square of the readiest country, not one a
+/// storm. Falling rock lights dry grass under steep ground, seldom. A
+/// burning seam lights the country over it in one dry year out of five.
+/// Litter and peat heat themselves only in great warmth, most seldom.
+pub fn starts(rain: f64, warmth: f64, steep: f64, seam: bool) -> [f64; 4] {
+    let readily = burns(rain, warmth);
+    let thundery = smooth(6.0, 22.0, warmth) * smooth(0.12, 0.45, rain);
+    [
+        -(1.0 - 0.6 * readily * (0.3 + 0.7 * thundery)).ln() / LIFETIME,
+        0.0015 * readily * smooth(0.35, 0.8, steep) * (1.0 - smooth(0.3, 0.5, rain)),
+        if seam { 0.2 * readily } else { 0.0 },
+        0.0006 * readily * smooth(20.0, 30.0, warmth),
+    ]
+}
+
+/// The greatest that [`starts`] can come to for a square with no seam.
+const MOST_STARTS: f64 = 0.011_5 + 0.001_5 + 0.000_6;
+
 /// One burn.
 #[derive(Clone, Debug)]
 pub struct Burn {
+    /// What lit it.
+    pub cause: Cause,
     /// Where it began: from the planet's middle, a length of one.
     pub at: DVec3,
     /// When it began, in years from today (`Planet::years`), and how many
@@ -234,8 +293,18 @@ impl Planet {
         let steps = (reach / (0.6 * side)).ceil() as i32;
         let now = self.years();
         let year = now.floor() as i32;
-        // (The greatest chance a year that any square has: see `find_burns`.)
-        let most = -(1.0f64 - 0.6).ln() / LIFETIME;
+        // (The greatest chance a year that a square has: see `starts`.)
+        // The volcanoes that erupt now or did within the longest that a
+        // fire burns, each with how far its heat reached and a square more.
+        let hot: Vec<(DVec3, f64)> = self.volcanoes().map_or(Vec::new(), |v| {
+            (v.great(now - 1.0, now, 0.0).iter())
+                .filter(|(_, e)| e.when + e.lasts() + LONGEST / 365.25 > now)
+                .filter_map(|(which, e)| {
+                    let reach = v.shape(*which)?.reach + 1500.0 * libm::cbrt(e.surfaced).min(6.0);
+                    Some((v.vent(*which), reach + 1.5 * side))
+                })
+                .collect()
+        });
         let mut seen = std::collections::HashSet::new();
         let mut all = Vec::new();
         for i in -steps..=steps {
@@ -251,27 +320,40 @@ impl Planet {
                         | u64::from(square.y));
                 // (As `find_burns` draws the lot and `burn_of` the day; no
                 // fire burns longer than `LONGEST` days.)
-                let could = [year, year - 1].iter().any(|y| {
-                    let seed = own ^ mix(*y as i64 as u64 ^ 0xf1e2);
-                    let began = f64::from(*y) + 0.2 + 0.6 * unit(seed ^ 6 << 20);
-                    if !(unit(seed) < most && began <= now && now < began + LONGEST / 365.25) {
-                        return false;
-                    }
-                    // (Then by the days it burns, as `burn_of` reckons
-                    // them, before the whole fire is made; its run takes
-                    // half a day at the most.)
-                    let lot = |k: u64| unit(seed ^ k << 20);
-                    let part = |k: u64| (6.0 + 52.0 * lot(k)) as u32;
-                    let at = square.direction(part(1), part(2), 64);
-                    let climate = self.climate(at, self.height(at, 30.0).value.max(0.0) as f32);
-                    let burns = days(
-                        f64::from(climate.rain),
-                        f64::from(climate.warmth),
-                        lot(8),
-                        lot(9),
-                    );
-                    now < began + burns.max(0.5) / 365.25
+                // (Over a seam that burns it is far more; and within reach
+                // of a volcano it is not by chance at all: such squares are
+                // looked into always.)
+                let most = if unit(own ^ 0x5ea3) < SEAMS {
+                    0.2
+                } else {
+                    MOST_STARTS
+                };
+                let middle = square.direction(1, 1, 2);
+                let by_heat = (hot.iter()).any(|(at, reach)| {
+                    at.dot(middle) > (1.0 - 0.5 * (reach / self.radius).powi(2))
                 });
+                let could = by_heat
+                    || [year, year - 1].iter().any(|y| {
+                        let seed = own ^ mix(*y as i64 as u64 ^ 0xf1e2);
+                        let began = f64::from(*y) + 0.2 + 0.6 * unit(seed ^ 6 << 20);
+                        if !(unit(seed) < most && began <= now && now < began + LONGEST / 365.25) {
+                            return false;
+                        }
+                        // (Then by the days it burns, as `burn_of` reckons
+                        // them, before the whole fire is made; its run takes
+                        // half a day at the most.)
+                        let lot = |k: u64| unit(seed ^ k << 20);
+                        let part = |k: u64| (6.0 + 52.0 * lot(k)) as u32;
+                        let at = square.direction(part(1), part(2), 64);
+                        let climate = self.climate(at, self.height(at, 30.0).value.max(0.0) as f32);
+                        let burns = days(
+                            f64::from(climate.rain),
+                            f64::from(climate.warmth),
+                            lot(8),
+                            lot(9),
+                        );
+                        now < began + burns.max(0.5) / 365.25
+                    });
                 if could {
                     let live = self
                         .burn_in(square)
@@ -327,30 +409,91 @@ impl Planet {
             return Vec::new();
         }
         let c = self.climate(middle, ground.value as f32);
-        let readily = burns(f64::from(c.rain), f64::from(c.warmth));
-        if readily <= 0.0 {
-            return Vec::new();
-        }
-        let a_year = -(1.0 - 0.6 * readily).ln() / LIFETIME;
+        let steep = ground.slope.length() / self.radius;
+        let seam = unit(own ^ 0x5ea3) < SEAMS;
+        let each = starts(f64::from(c.rain), f64::from(c.warmth), steep, seam);
+        let a_year: f64 = each.iter().sum();
         let mut found = Vec::new();
-        for back in 0..=LIFETIME as i32 {
-            let year = year - back;
-            let seed = own ^ mix(year as i64 as u64 ^ 0xf1e2);
-            if unit(seed) >= a_year {
-                continue;
+        if a_year > 0.0 {
+            for back in 0..=LIFETIME as i32 {
+                let year = year - back;
+                let seed = own ^ mix(year as i64 as u64 ^ 0xf1e2);
+                let lot = unit(seed);
+                if lot >= a_year {
+                    continue;
+                }
+                // (Which of them it was: by where the lot fell among them.)
+                let cause = if lot < each[0] {
+                    Cause::Lightning
+                } else if lot < each[0] + each[1] {
+                    Cause::Rockfall
+                } else if lot < each[0] + each[1] + each[2] {
+                    Cause::Seam
+                } else {
+                    Cause::Itself
+                };
+                // (A seam lights the country from where it lies, each time.)
+                let from = if cause == Cause::Seam { own } else { seed };
+                found.extend(self.burn_of(square, seed, from, year, cause));
+                if found.len() == 2 {
+                    break;
+                }
             }
-            found.extend(self.burn_of(square, seed, year));
-            if found.len() == 2 {
-                break;
+        }
+        // The heat of the earth, always: whatever can burn within reach of a
+        // volcano that erupts, burns then. Its reach: its own mountain, over
+        // which its lava runs, and beyond that as far as what it throws out
+        // falls hot, a kilometre and a half for a cubic kilometre thrown,
+        // the farther the more.
+        let can_burn = smooth(0.1, 0.2, f64::from(c.rain)) * smooth(-4.0, 2.0, f64::from(c.warmth));
+        if let Some(volcanoes) = self.volcanoes().filter(|_| can_burn > 0.2) {
+            let side = std::f64::consts::FRAC_PI_2 * self.radius / f64::from(1u32 << square.level);
+            for (mount, shape) in volcanoes.near(middle) {
+                let away = libm::acos(mount.at.dot(middle).clamp(-1.0, 1.0)) * self.radius;
+                if away > shape.reach + 9000.0 + side {
+                    continue;
+                }
+                let till = mount.before(f64::from(year) + 1.0);
+                let from = mount
+                    .before(f64::from(year) - LIFETIME)
+                    .max(till.saturating_sub(3));
+                for number in from..till {
+                    let Some(e) = mount.eruption(number) else {
+                        break;
+                    };
+                    let reach = shape.reach + 1500.0 * libm::cbrt(e.surfaced).min(6.0);
+                    if away > reach + 0.5 * side {
+                        continue;
+                    }
+                    let seed = own ^ mix(number ^ 0x1a7a ^ mount.at.x.to_bits());
+                    let year = e.when.floor() as i32;
+                    if let Some(mut burn) = self.burn_of(square, seed, seed, year, Cause::Heat) {
+                        // While it erupts, and fierce: what lights it does
+                        // not wait for a dry day.
+                        burn.began = e.when + unit(seed ^ 77 << 20) * e.lasts() * 0.8;
+                        burn.hot = burn.hot.max(0.7);
+                        found.push(burn);
+                    }
+                }
             }
+            found.sort_by(|a, b| b.began.total_cmp(&a.began));
+            found.truncate(2);
         }
         found
     }
 
     /// The burn of a square in a year, by its seed.
-    fn burn_of(&self, square: PatchId, seed: u64, year: i32) -> Option<Burn> {
+    /// `from`: the seed that says where in the square it began.
+    fn burn_of(
+        &self,
+        square: PatchId,
+        seed: u64,
+        from: u64,
+        year: i32,
+        cause: Cause,
+    ) -> Option<Burn> {
         let lot = |k: u64| unit(seed ^ k << 20);
-        let part = |k: u64| (6.0 + 52.0 * lot(k)) as u32;
+        let part = |k: u64| (6.0 + 52.0 * unit(from ^ k << 20)) as u32;
         let at = square.direction(part(1), part(2), 64);
         let ground = self.height(at, 30.0);
         if ground.value < 2.0 {
@@ -420,6 +563,7 @@ impl Planet {
         // Seconds that its run before the wind takes, when it runs.
         let runs = f64::from(reach[0].max(30.0)) / speed;
         (farthest > 30.0).then(|| Burn {
+            cause,
             at,
             // In the warm half of its year, when it is dry.
             began: f64::from(year) + 0.2 + 0.6 * lot(6),
@@ -577,7 +721,8 @@ mod tests {
                 &mut [0, 0]
             };
             of[0] += 1;
-            of[1] += usize::from(burn.is_some());
+            // (But for the heat of a volcano, which lights what is wet too.)
+            of[1] += usize::from(burn.as_ref().is_some_and(|b| b.cause != Cause::Heat));
             all.extend(burn);
         }
         // (Two places may lie in one square.)
@@ -658,6 +803,9 @@ mod tests {
                 planet
                     .burn_in(PatchId::containing(to, level))
                     .filter(|b| b.since < BARE && b.share >= 1.0 && b.farthest() > 150.0)
+                    // (One that ran out to all sides: a narrow tongue before
+                    // a hard wind does not fill the patch about its start.)
+                    .filter(|b| b.reach.iter().filter(|r| **r > 80.0).count() > RAYS / 2)
             })
             .expect("a fresh burn");
         // It is burnt along every way out for as far as the fire ran.
@@ -692,7 +840,7 @@ mod tests {
             patch.points.len(),
             patch.plants.len()
         );
-        assert!(black * 2 > patch.points.len());
+        assert!(black * 2 > patch.points.len(), "{burn:?}");
         for point in &patch.points {
             let to = (patch.center + Vec3::from(point.offset).as_dvec3()).normalize();
             let asked = planet.burnt(to).map_or(0.0, |b| b.black());
@@ -745,6 +893,88 @@ mod tests {
         assert!(wet_wood < dry_wood);
         // And never longer than the longest that is looked for from afar.
         assert!(wood_longest <= LONGEST);
+    }
+
+    /// What lights fires: lightning by far the most, where the country is
+    /// ready and thundery; the rest seldom; a burning seam often, where one
+    /// lies; nothing where nothing burns. And the heat of a volcano always:
+    /// squares with something to burn within reach of one that erupted have
+    /// a fire from that eruption.
+    #[test]
+    fn what_lights_fires() {
+        // Savanna: warm, dry in part, thundery.
+        let savanna = starts(0.32, 24.0, 0.05, false);
+        // A cool dry steppe under crags: few storms, steep.
+        let steppe = starts(0.22, 7.0, 0.7, false);
+        let wet = starts(0.9, 20.0, 0.1, false);
+        let seam = starts(0.32, 24.0, 0.05, true);
+        println!(
+            "a year, per square: savanna lightning {:.4} rockfall {:.5} itself {:.5}; \
+             steppe under crags lightning {:.4} rockfall {:.5}; over a seam {:.3}",
+            savanna[0], savanna[1], savanna[3], steppe[0], steppe[1], seam[2]
+        );
+        assert!(savanna[0] > 5.0 * (savanna[1] + savanna[3]));
+        assert!(savanna[0] > 0.005 && savanna[0] <= 0.0115);
+        assert!(steppe[0] < savanna[0] && steppe[1] > savanna[1]);
+        assert_eq!(wet.iter().sum::<f64>(), 0.0);
+        assert!(seam[2] > 10.0 * seam[0]);
+        assert!(savanna.iter().sum::<f64>() <= MOST_STARTS);
+
+        let planet = Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
+        let volcanoes = planet.volcanoes().expect("volcanoes");
+        let level = planet.burn_level();
+        let now = planet.years();
+        let mut seen = 0;
+        let mut lit = 0;
+        for k in 0..60_000u32 {
+            let y = 0.95 - 1.9 * (f64::from(k) + 0.5) / 60_000.0;
+            let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+            let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
+            let Some((mount, shape)) = volcanoes.near(to).next() else {
+                continue;
+            };
+            let Some(e) = mount
+                .before(now)
+                .checked_sub(1)
+                .and_then(|n| mount.eruption(n))
+            else {
+                continue;
+            };
+            if e.when < now - 60.0 {
+                continue;
+            }
+            // Squares on its mountain, all round.
+            for n in 0..12 {
+                let round = f64::from(n) / 12.0 * TAU;
+                let east = mount.at.any_orthonormal_vector();
+                let north = mount.at.cross(east);
+                let at = (mount.at
+                    + (east * round.cos() + north * round.sin())
+                        * (0.7 * shape.reach / planet.radius))
+                    .normalize();
+                let ground = planet.height(at, 30.0);
+                let c = planet.climate(at, ground.value.max(0.0) as f32);
+                if ground.value < 2.0 || c.rain < 0.25 || c.warmth < 4.0 {
+                    continue;
+                }
+                seen += 1;
+                let square = PatchId::containing(at, level);
+                planet.set_years(e.when + e.lasts());
+                let burn = planet.burn_in(square);
+                planet.set_years(now);
+                if burn.is_some_and(|b| b.cause == Cause::Heat && b.began >= e.when) {
+                    lit += 1;
+                }
+            }
+            if seen >= 24 {
+                break;
+            }
+        }
+        println!(
+            "squares with something to burn on volcanoes that erupted of late: {seen}, lit by it: {lit}"
+        );
+        assert!(seen > 0, "no such square found");
+        assert!(lit * 10 >= seen * 8, "{lit} of {seen}");
     }
 
     #[test]
