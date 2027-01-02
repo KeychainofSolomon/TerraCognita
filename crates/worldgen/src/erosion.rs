@@ -809,41 +809,36 @@ impl Planet {
 mod tests {
     use super::*;
 
-    /// A measure, not a law yet: how far the rain that erosion cuts by (the
-    /// belts' alone, `sky`) stands from the rain that all else goes by
-    /// (`Planet::climate`: carried in from the sea, shed on ranges, little
-    /// behind them). Printed, so that whoever joins the two knows how much
-    /// ground will change.
+    /// One rain for all: erosion cuts the ground by the rain that all else
+    /// goes by (`Planet::climate`: carried in from the sea, shed on ranges,
+    /// little behind them). Both read it from the same sheet of the atlas;
+    /// the climate alone lays patches of wood and open land over it where
+    /// the two meet (at most 0.16 either way), which are the plants', not
+    /// the sky's. And the same warmth at the sea's level.
     #[test]
-    fn how_far_erosions_rain_is_from_the_climates() {
+    fn erosion_cuts_by_the_climates_rain() {
         let planet = crate::terrain::Planet::new(1, 6_371_000.0, 0.0, crate::gravity::EARTH);
-        let (mut many, mut sum, mut far, mut drier, mut wetter) = (0, 0.0, 0, 0, 0);
+        let (mut many, mut sum, mut most, mut warm) = (0, 0.0, 0.0f64, 0.0f64);
         for k in 0..40_000u32 {
             let y = 1.0 - 2.0 * (f64::from(k) + 0.5) / 40_000.0;
             let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
             let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
-            let high = planet.unwatered(to, 2000.0).value;
-            if high < 5.0 {
+            if planet.unwatered(to, 2000.0).value < 5.0 {
                 continue;
             }
-            let erosions = sky(to, planet.pull()).0;
-            let climates = f64::from(planet.climate(to, high as f32).rain);
+            let (erosions, warmth) = planet.sky_over(to);
+            let climates = planet.climate(to, 0.0);
             many += 1;
-            sum += (erosions - climates).abs();
-            far += usize::from((erosions - climates).abs() > 0.15);
-            drier += usize::from(climates < erosions - 0.15);
-            wetter += usize::from(climates > erosions + 0.15);
+            sum += (erosions - f64::from(climates.rain)).abs();
+            most = most.max((erosions - f64::from(climates.rain)).abs());
+            warm = warm.max((warmth - f64::from(climates.warmth)).abs());
         }
         println!(
-            "{many} places on land: erosion's rain and the climate's differ by {:.3} in the mean \
-             (of 0 to 1); by more than 0.15 at {:.1}% ({:.1}% where the climate is drier, {:.1}% \
-             where it is wetter)",
-            sum / f64::from(many),
-            100.0 * far as f64 / f64::from(many),
-            100.0 * drier as f64 / f64::from(many),
-            100.0 * wetter as f64 / f64::from(many)
+            "{many} places on land: erosion's rain and the climate's differ by {:.4} in the mean \
+             and {most:.4} at the most (of 0 to 1); their warmth by {warm:.5} degrees at the most",
+            sum / f64::from(many)
         );
-        assert!(many > 5000);
+        assert!(many > 5000 && most <= 0.1601 && warm < 1.0e-3);
     }
 
     /// Dunes behind a beach are as wide as they are because the wind made

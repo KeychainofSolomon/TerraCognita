@@ -314,7 +314,7 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 - Not done of the night's list: the variety list (brooks that feed ponds,
   lines of springs, flood bars, slide scars); of the grass list the
   stand-ins from afar, tussocks in snow, the gust's sheen; beasts that
-  flee fire; joining erosion's rain to the climate's (measured only);
+  flee fire;
   mending the shadow check (found only).
 
 ## On the branch `boulders`: a fire that rain put out keeps the shape it stopped at
@@ -339,24 +339,26 @@ water found on a line across their middle; few reach the sea (4 stretches), most
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
-## On the branch `boulders`: one rain for all: who still has his own
+## On the branch `boulders`: one rain for all: it was so already; a wrong measure put right
 
-- Looked through all who ask for rain. Plants, soil, sands, caves, fires,
-  ponds, the mist and the rivers ask `Planet::climate`, which has the rain
-  that the wind carries in from the sea, sheds on a range and lacks behind
-  it (one rule, `drainage::windward`, used by `atlas.rs`). One does not:
-  erosion (`erosion.rs`, `sky`) cuts the ground by the rain of the belts
-  alone, with no sea and no ranges in it.
-- Measured (`how_far_erosions_rain_is_from_the_climates`, 13,857 places on
-  the land of seed 1): the two differ by 0.08 in the mean (of 0 to 1), and
-  by more than 0.15 at 14.5% of places: at 9.9% the climate is drier than
-  what erosion cut by (behind ranges, far inland), at 4.6% wetter (before
-  ranges).
-- Not joined: it would change the ground of the whole world (gullies,
-  valleys, how deep anything is cut) and the stored check sum, unseen,
-  over night; and the climate's rain asks how high the ranges stand, which
-  erosion helps to make, so the order of the two has to be thought
-  through. The owner's to say. The measure stays in, for whoever does it.
+- The entry that stood here said that erosion cuts the ground by the rain
+  of the belts alone and differs from the climate's at 14.5% of places.
+  That was wrong. The measure asked the wrong thing: `sky` in
+  `erosion.rs`, which is only what a moon and the world beneath fall back
+  on, where there are no plates. On the world erosion asks
+  `Planet::sky_over`, which reads rain and warmth from the same sheet of
+  the atlas as `Planet::climate` does: with the sea, the ranges and the
+  rain shadow in it.
+- The owner said to join the two. There was nothing to join, so nothing
+  of the ground is changed; the check sum stands.
+- The measure is now a law (`erosion_cuts_by_the_climates_rain`, 13,857
+  places on the land of seed 1): erosion's rain and the climate's differ
+  by 0.0095 in the mean and 0.16 at the most, which is the patches of
+  wood and open land that the climate lays over the rain where the two
+  meet (the plants', not the sky's); their warmth at the sea's level
+  differs by nothing.
+- So of "one rain for all" nothing is open on the world: plants, soil,
+  sands, caves, fires, ponds, mist, rivers and erosion have one rain.
 
 ## On the branch `boulders`: one wind for all who make the world
 
