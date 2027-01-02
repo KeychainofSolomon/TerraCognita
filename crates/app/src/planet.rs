@@ -17,6 +17,7 @@ use tc_worldgen::biome::{self, Cover};
 use tc_worldgen::caves::Cause;
 use tc_worldgen::flora;
 use tc_worldgen::heavens::air::Air;
+use tc_worldgen::heavens::stranger::{Stranger, Watched, looked_at};
 use tc_worldgen::heavens::sun::{Sun, SunSettings};
 use tc_worldgen::heavens::{self, Heavens, Sky};
 use tc_worldgen::sea::{
@@ -114,6 +115,8 @@ pub struct PlanetWorld {
     pub wind: f64,
     /// Seconds since the program started: moves the waves.
     pub time: f64,
+    /// Who watches the light that stands in no chart.
+    pub watched: Watched,
     /// Seconds of the world's own time, which can run faster: moves sun, moon and tides.
     clock: f64,
     waves: WaveField,
@@ -215,11 +218,17 @@ fn plant_shapes() -> PlantShapes {
         corners: Vec::new(),
         triangles: Vec::new(),
         forms: Vec::new(),
+        twigs: Vec::new(),
+        clumps: flora::CLUMPS,
         leaves: (flora::LEAF_TEXTURE, flora::leaf_texture()),
         barks: (tc_worldgen::bark::SIDE, tc_worldgen::bark::textures()),
     };
     for variant in flora::variants() {
-        let forms = [&variant.full, &variant.simple].map(|shape| {
+        // (Twigs come last, so that they can be left off.)
+        let mut full = variant.full.clone();
+        full.add(&variant.twigs);
+        shapes.twigs.push(variant.twigs.triangles.len() as u32);
+        let forms = [&full, &variant.simple].map(|shape| {
             let form = (
                 shapes.triangles.len() as u32,
                 shape.triangles.len() as u32,
@@ -243,7 +252,7 @@ fn plant_shapes() -> PlantShapes {
         });
         shapes.forms.push(forms);
     }
-    // Last the far wood's two: one form each.
+    // Last those of the far wood: one form each.
     for shape in flora::clumps() {
         let form = (
             shapes.triangles.len() as u32,
@@ -256,6 +265,7 @@ fn plant_shapes() -> PlantShapes {
         }));
         shapes.triangles.extend(&shape.triangles);
         shapes.forms.push([form; 2]);
+        shapes.twigs.push(0);
     }
     // Triangle corners are stored in pairs of bytes; the list must end on four.
     if shapes.triangles.len() % 2 == 1 {
@@ -496,7 +506,7 @@ fn clump(c: &flora::Clump) -> (u16, PlantInstance) {
         clad: 4.0 + (c.reach / c.height / 100.0).min(0.9),
         stone: [r, g, b, 0],
     };
-    let shape = flora::KINDS.len() * flora::VARIANTS + usize::from(c.spires);
+    let shape = flora::KINDS.len() * flora::VARIANTS + flora::clump_shape(c);
     (shape as u16, instance)
 }
 
@@ -632,7 +642,9 @@ impl PlanetWorld {
         wind: f64,
         renderer: Option<Drawing>,
     ) -> Self {
-        let heavens = Heavens::new(sky, SUN_AT_START);
+        // (The stars are this world's, whatever seed the settings came with.)
+        let seed = planet.seed;
+        let heavens = Heavens::new(heavens::Settings { seed, ..sky }, SUN_AT_START);
         planet.floods = heavens.at(0.0).often_floods();
         let mut world = Self::build(
             gpu, format, planet, settings, heavens, sky_size, wind, renderer,
@@ -870,6 +882,7 @@ impl PlanetWorld {
             sun,
             heavens,
             sky,
+            watched: Watched::default(),
             sky_size,
             squares: 180.0,
             exposure: Default::default(),
@@ -978,6 +991,49 @@ impl PlanetWorld {
             None => self.heavens.at(clock),
         };
         self.sun = self.sky.sun;
+    }
+
+    /// Towards the light that stands in no chart, from an eye, and as long as it is bright. (A
+    /// little brighter while it hangs. It has its own light: no shadow puts it out.)
+    fn stranger(&self, eye: WorldPos) -> glam::Vec3 {
+        if self.no_sky() {
+            return glam::Vec3::ZERO;
+        }
+        let now = self.stranger_now();
+        let bright = 3.0 + 1.5 * now.hangs;
+        let at = self.watched.place(now.at, self.time);
+        ((at - eye.0).normalize() * bright).as_vec3()
+    }
+
+    /// Where it should be, watched or not.
+    fn stranger_now(&self) -> tc_worldgen::heavens::stranger::Now {
+        Stranger::new(&self.heavens, self.planet.gate().up).at(self.clock)
+    }
+
+    /// Tells whether one who is in this world looks at that light now: near enough along his
+    /// sight, by night, and with no hill before it. (Clouds are not asked.) Call it once a
+    /// frame for each; `who` is a number of his own, and `sight` the degrees that his
+    /// picture is high.
+    pub fn watches(&mut self, who: u64, eye: WorldPos, forward: DVec3, sight: f64) {
+        let truth = self.stranger_now().at;
+        let up = eye.0.normalize();
+        let to = (self.watched.place(truth, self.time) - eye.0).normalize();
+        let already = self.watched.watches(who);
+        let looks = !self.no_sky()
+            && looked_at(forward, to, sight, already)
+            && self.sun.dot(up) < -0.05
+            && self.darkness(eye) < 0.5
+            && (0..10).all(|k| {
+                let at = eye.0 + to * 60.0 * 2.0_f64.powi(k);
+                self.planet.height(at.normalize(), 60.0).value < at.length() - self.planet.radius
+            });
+        self.watched.looks(who, looks, truth, self.time);
+    }
+
+    /// Whether stars stand over a place that the star chart tells of: on the planet and
+    /// under its open sky. (A moon's sky is turned another way.)
+    pub fn charted(&self) -> bool {
+        !self.no_sky()
     }
 
     /// Hour of the day at a place, by the sun: 12 is noon.
@@ -1334,6 +1390,8 @@ impl PlanetWorld {
                 self.overhead(up),
             )
             .swing(),
+            season: self.heavens.season_warmth(up, self.clock),
+            year: self.heavens.years(self.clock),
             den: self
                 .cliffs
                 .cave(eye.0)
@@ -1355,7 +1413,10 @@ impl PlanetWorld {
         // Nor does anyone see them from deep under the ground.
         let up = eye.0.normalize();
         let over_sea = eye.0.length() - self.planet.radius;
-        let buried = self.planet.height(up, 12.0).value - over_sea > 60.0;
+        // (In a hole high in a cliff, as the great bird's lair is, one is under the
+        // ground and yet in the open.)
+        let in_wall = (self.cliffs.at(eye.0)).is_some_and(|h| h.wall.cave.is_none());
+        let buried = !in_wall && self.planet.height(up, 12.0).value - over_sea > 60.0;
         let near = asked.high < crate::wildlife::TOO_HIGH && !buried || asked.den.is_some();
         if self.below || self.moon.is_some() || !self.beasts || !near {
             self.shining.clear();
@@ -1398,7 +1459,7 @@ impl PlanetWorld {
 
     /// Puts these beasts into the picture, and the gate where it stands.
     pub fn show(&mut self, mut herd: tc_render::Herd, eye: WorldPos) {
-        if herd.bodies.is_empty() {
+        if herd.bodies.is_empty() && herd.many.is_empty() && herd.dyed.is_empty() {
             herd.from = eye.0;
         }
         // (The world beneath has no gate.)
@@ -2049,6 +2110,8 @@ impl PlanetWorld {
                 gone_around: around.rem_euclid(turn * 100.0) as f32,
             },
             turn: self.sky.turn,
+            stars: self.heavens.stars.salt,
+            stranger: self.stranger(camera),
             look: self.look,
             retro: self.retro,
             lines: self.lines,

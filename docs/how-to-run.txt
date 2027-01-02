@@ -26,6 +26,9 @@ CONTROLS
   B                         the way to this world's gate; pressed again, you are
                             taken to it. Its mouth is not drawn yet: a level
                             round floor marks the place
+  J                         star chart: the stars over you by name, how to find
+                            north by them, and where you are by their heights.
+                            It can draw the figures and names into the night sky
   L                         next look: eight art directions for colour and light
   K                         small picture: five styles in turn, then off. The
                             program starts with the first, "Soft, 2005"

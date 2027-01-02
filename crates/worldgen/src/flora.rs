@@ -35,7 +35,7 @@ use crate::seed::{Subsystem, derive, mix};
 use glam::{DVec3, Quat, Vec3};
 
 mod dead;
-mod homes;
+pub(crate) mod homes;
 
 /// What stands on a row of the ground table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,11 +159,13 @@ pub enum Home {
     Turret,
     Dome,
     MoleHill,
-    /// Combs of wild bees on a trunk.
+    /// The open comb of wild bees, under a limb.
     Combs,
     /// A nest of reeds at the water; of sticks on a rock.
     ReedNest,
     StickNest,
+    /// The hole in a trunk through which bees go in to their combs.
+    BeeHole,
 }
 
 /// How a kind is built.
@@ -2846,8 +2848,9 @@ pub const KINDS: &[Kind] = &[
         name: "wild combs",
         home: Home::Combs,
         tallest: 0.7,
-        slender: 1.0,
-        bark: [0.340, 0.210, 0.050],
+        slender: 0.6,
+        // (Not the wax is seen but the bees that cover it.)
+        bark: [0.200, 0.108, 0.042],
         reach: 0.3,
         ..HOME
     },
@@ -2866,6 +2869,16 @@ pub const KINDS: &[Kind] = &[
         tallest: 0.6,
         slender: 0.38,
         bark: [0.100, 0.080, 0.060],
+        ..HOME
+    },
+    Kind {
+        name: "bees' hole",
+        home: Home::BeeHole,
+        tallest: 0.35,
+        slender: 0.8,
+        // (Bare wood, worn smooth by their feet.)
+        bark: [0.300, 0.215, 0.140],
+        reach: 0.3,
         ..HOME
     },
 ];
@@ -2897,6 +2910,9 @@ pub struct Shape {
     /// One can stand on these (`trunks::Standing::floor`).
     pub deck: Vec<Vec<(Vec3, f32)>>,
     pub flat: f32,
+    /// A grown tree: the straight runs of its limbs, middle and half the
+    /// thickness at either end. What hangs in a tree hangs on these.
+    pub boughs: Vec<[(Vec3, f32); 2]>,
     /// The tint that corners get as they are made.
     tint: [f32; 3],
     /// The bark that wood gets as it is made.
@@ -2970,6 +2986,10 @@ impl Wood {
 pub struct Variant {
     pub full: Shape,
     pub simple: Shape,
+    /// A grown tree: the twigs between its limbs and its leaves, drawn along
+    /// with the full shape. They are apart, for they are nothing to climb or to
+    /// bump into.
+    pub twigs: Shape,
     /// Its roots under the ground, in the same measure, for whoever asks.
     /// The world does not: its ground hides them.
     pub under: Shape,
@@ -3233,6 +3253,44 @@ impl Shape {
         }
     }
 
+    /// A flat slip of wood along so many places, for what is too thin to be seen
+    /// round. At its end it closes to a point, if it is to.
+    fn slip(&mut self, places: &[(Vec3, f32)], pointed: bool) {
+        let mut last: Option<[u16; 2]> = None;
+        let mut up = 0.0;
+        for k in 0..places.len() {
+            let (at, thick) = places[k];
+            let before = places[k.saturating_sub(1)].0;
+            let after = places[(k + 1).min(places.len() - 1)].0;
+            let along = (after - before).normalize_or(Vec3::Y);
+            // (Lying: it is mostly seen from below, or from above.)
+            let side = along
+                .cross(Vec3::Y)
+                .normalize_or(along.any_orthonormal_vector());
+            up += self.skin.along((at - before).length(), thick);
+            let part = self.skin.part(thick);
+            let mut corner = |across: f32| {
+                let k = self.corner(at + side * across * thick, part);
+                self.corners[usize::from(k)].on_card = [0.5 + 0.5 * across, up];
+                k
+            };
+            let ends = pointed && k + 1 == places.len();
+            let here = if ends {
+                let k = corner(0.0);
+                [k, k]
+            } else {
+                [corner(-1.0), corner(1.0)]
+            };
+            if let Some([a, b]) = last {
+                self.triangles.extend([a, b, here[1]]);
+                if !ends {
+                    self.triangles.extend([a, here[1], here[0]]);
+                }
+            }
+            last = Some(here);
+        }
+    }
+
     /// A card: a flat piece showing one picture of the leaf texture. It
     /// starts at `foot`, runs `along`, and is `across` wide; both give its
     /// size too. It is seen from both sides. `part` is 3 for foliage and 5
@@ -3267,20 +3325,31 @@ impl Shape {
             .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
     }
 
-    fn add(&mut self, other: &Shape) {
+    /// Puts another shape to it, after its own corners and triangles.
+    pub fn add(&mut self, other: &Shape) {
         let first = self.corners.len() as u16;
         self.corners.extend(&other.corners);
         self.triangles
             .extend(other.triangles.iter().map(|i| i + first));
+        self.boughs.extend(&other.boughs);
     }
 
-    /// Scales the shape to stand one unit tall.
-    fn stand_one_unit_tall(&mut self) {
+    /// Scales the shape to stand one unit tall. Tells how tall it was.
+    fn stand_one_unit_tall(&mut self) -> f32 {
         let top = self.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
+        self.shrink(top);
+        top
+    }
+
+    /// Makes it so many times smaller.
+    fn shrink(&mut self, top: f32) {
         for c in &mut self.corners {
             c.at = (Vec3::from(c.at) / top).to_array();
         }
         for (at, thick) in self.deck.iter_mut().flatten() {
+            (*at, *thick) = (*at / top, *thick / top);
+        }
+        for (at, thick) in self.boughs.iter_mut().flatten() {
             (*at, *thick) = (*at / top, *thick / top);
         }
     }
@@ -3410,8 +3479,8 @@ fn colonise(habit: &Habit, dice: &mut Dice) -> Vec<Joint> {
     joints
 }
 
-/// One stem of a tree that is grown, in full and simplified.
-fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
+/// One stem of a tree that is grown, in full and simplified, and its twigs.
+fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape, Shape) {
     let joints = colonise(habit, dice);
     let mut full = Shape::wooden(kind);
     let mut simple = Shape::wooden(kind);
@@ -3452,7 +3521,9 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     // Limbs: from each fork to the next, one unbroken skin, with a ring
     // of corners wherever it bends and at least at every third joint.
     let mut starts = vec![0usize];
-    let mut tips: Vec<(Vec3, Vec3)> = Vec::new();
+    let mut tips: Vec<(usize, Vec3)> = Vec::new();
+    // Joints that the skin of no limb reaches.
+    let mut fine = vec![false; joints.len()];
     while let Some(start) = starts.pop() {
         for &first in &branches[start] {
             let mut run = vec![start, first];
@@ -3466,6 +3537,7 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
             )];
             let mut heading = (joints[first].at - joints[start].at).normalize_or(Vec3::Y);
             let mut since = 0;
+            let mut reached = start;
             for pair in run.windows(2).skip(1) {
                 let (here, next) = (joints[pair[0]], joints[pair[1]]);
                 let turned = (next.at - here.at).normalize_or(heading);
@@ -3477,12 +3549,17 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
                 let swells = odd.swell > 0.0 && here.at.y < odd.at + 0.3;
                 if since >= 3 || swells || turned.dot(heading) < 0.94 {
                     places.push((here.at, here.thick * flare(here.at)));
+                    reached = pair[0];
                     heading = turned;
                     since = 0;
                 }
             }
             if joints[end].thick >= thinnest {
                 places.push((joints[end].at, joints[end].thick * flare(joints[end].at)));
+                reached = end;
+            }
+            for &k in run.iter().rev().take_while(|&&k| k != reached) {
+                fine[k] = true;
             }
             if places.len() >= 2 {
                 let sides = if joints[start].thick > 0.7 * habit.stout {
@@ -3500,14 +3577,13 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
                 }
                 if places.len() >= 2 {
                     full.limb(&places, sides);
+                    full.boughs
+                        .extend(places.windows(2).map(|pair| [pair[0], pair[1]]));
                 }
             }
             if branches[end].is_empty() {
                 let before = joints[joints[end].parent].at;
-                tips.push((
-                    joints[end].at,
-                    (joints[end].at - before).normalize_or(Vec3::Y),
-                ));
+                tips.push((end, (joints[end].at - before).normalize_or(Vec3::Y)));
             }
             starts.push(end);
         }
@@ -3696,7 +3772,7 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
         }
     }
     if kind.bare {
-        return (full, simple);
+        return (full, simple, Shape::default());
     }
     // Foliage: sprays of leaves at the ends of twigs, not closer together
     // than they need to be. Each is two cards: one lying, as the leaves of a
@@ -3705,11 +3781,14 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
     let (middle, size) = habit.crown;
     let heart = Vec3::new(habit.lean.x, middle.y, habit.lean.z);
     let mut hung: Vec<Vec3> = Vec::new();
-    for (at, heading) in tips {
+    let mut bears: Vec<usize> = Vec::new();
+    for (tip, heading) in tips {
+        let at = joints[tip].at;
         if hung.iter().any(|h| h.distance(at) < 0.5 * habit.spray) {
             continue;
         }
         hung.push(at);
+        bears.push(tip);
         let blooming = dice.roll() < kind.bloom.1;
         let (part, tint) = if blooming {
             (5.0, kind.bloom.0)
@@ -3771,7 +3850,75 @@ fn grown(kind: &Kind, habit: &Habit, dice: &mut Dice) -> (Shape, Shape) {
         3.0,
         dice,
     );
-    (full, simple)
+    let twigs = twigs(kind, &joints, &fine, &bears, thinnest);
+    (full, simple, twigs)
+}
+
+/// The twigs of a tree: from where the skin of its limbs ends to every spray of
+/// leaves, along the way that they grew. (`fine`: the joints that no limb
+/// reaches; `bears`: those that carry a spray.) They are many and thin, so the
+/// thicker are three-sided and the last are slips, seen from both sides.
+fn twigs(kind: &Kind, joints: &[Joint], fine: &[bool], bears: &[usize], thinnest: f32) -> Shape {
+    let mut shape = Shape::wooden(kind);
+    // Only those that lead to leaves.
+    let mut leads = vec![false; joints.len()];
+    for &tip in bears {
+        let mut k = tip;
+        while fine[k] && !leads[k] {
+            leads[k] = true;
+            k = joints[k].parent;
+        }
+    }
+    let mut next: Vec<Vec<usize>> = vec![Vec::new(); joints.len()];
+    for k in (1..joints.len()).filter(|&k| leads[k]) {
+        next[joints[k].parent].push(k);
+    }
+    for start in 0..joints.len() {
+        // From a limb or a fork, to the next fork or the end.
+        if leads[start] && next[start].len() == 1 {
+            continue;
+        }
+        for &first in &next[start] {
+            let mut run = vec![start, first];
+            while let [on] = next[*run.last().expect("a run has joints")][..] {
+                run.push(on);
+            }
+            // No thicker at its foot than a twig is, though it leaves a trunk.
+            let thick = |k: usize| joints[k].thick.min(joints[first].thick * 1.15);
+            let places: Vec<(Vec3, f32)> = (straightened(joints, &run).into_iter())
+                .map(|k| (joints[k].at, thick(k)))
+                .collect();
+            let ends = next[run[run.len() - 1]].is_empty();
+            if joints[first].thick > 0.6 * thinnest {
+                shape.limb(&places, 3);
+            } else {
+                shape.slip(&places, ends);
+            }
+        }
+    }
+    shape
+}
+
+/// Of the joints of a run, those that are needed to keep to its way within a
+/// hundredth of the tree's height.
+fn straightened(joints: &[Joint], run: &[usize]) -> Vec<usize> {
+    let (a, b) = (joints[run[0]].at, joints[run[run.len() - 1]].at);
+    let way = b - a;
+    let off = |k: usize| {
+        let to = joints[k].at - a;
+        let along = (to.dot(way) / way.length_squared().max(1.0e-9)).clamp(0.0, 1.0);
+        (to - way * along).length()
+    };
+    let far = (1..run.len() - 1).max_by(|&x, &y| off(run[x]).total_cmp(&off(run[y])));
+    match far {
+        Some(k) if off(run[k]) > 0.013 => {
+            let mut all = straightened(joints, &run[..=k]);
+            all.pop();
+            all.extend(straightened(joints, &run[k..]));
+            all
+        }
+        _ => vec![run[0], run[run.len() - 1]],
+    }
 }
 
 /// A tree of one straight stem with whorls of boughs that are shorter
@@ -4614,6 +4761,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
     // Shapes belong to the program, not to one world.
     let mut dice = Dice(mix(0xf10a ^ row << 8 ^ variant as u64));
     let open = variant == 0 && kind.storey == Storey::Canopy;
+    let mut twigs = Shape::default();
     let (mut full, mut simple) = match kind.build {
         Build::Cap => {
             let (mut fruit, own) = if kind.strain.0.is_empty() {
@@ -4709,8 +4857,9 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
                     },
                     points: (290.0 * (wide / 0.2).clamp(0.8, 1.1) * kind.dense) as usize / stems,
                 };
-                let (a, b) = grown(kind, &habit, &mut dice);
+                let (a, b, fine) = grown(kind, &habit, &mut dice);
                 full.add(&a);
+                twigs.add(&fine);
                 if stem < 2 {
                     simple.add(&b);
                 }
@@ -4722,7 +4871,8 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
         kind.build,
         Build::Log | Build::Drape | Build::Stone | Build::Drip
     ) {
-        full.stand_one_unit_tall();
+        let top = full.stand_one_unit_tall();
+        twigs.shrink(top);
         simple.stand_one_unit_tall();
     }
     let mut under = Shape::default();
@@ -4737,6 +4887,7 @@ pub fn grow(kind: &Kind, row: u64, variant: usize) -> Variant {
     Variant {
         full,
         simple,
+        twigs,
         under,
     }
 }
@@ -4985,7 +5136,7 @@ fn open_height(kind: &Kind, open: bool) -> f32 {
 }
 
 /// Pixels along one side of the leaf texture, which holds sixteen pictures.
-pub const LEAF_TEXTURE: u32 = 256;
+pub const LEAF_TEXTURE: u32 = 512;
 
 /// The leaf texture, drawn by rule: its full size and three smaller ones
 /// for far away, each as rows of pixels with red, green, blue (how light
@@ -4995,7 +5146,11 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
     const T: usize = N / 4;
     let mut shade = vec![0.0f32; N * N];
     let mut solid = vec![0.0f32; N * N];
-    // One leaf: a pointed oval from `foot` towards `tip`, with a dark rib.
+    // One leaf: a pointed oval from `foot` towards `tip`. Those that are broad have
+    // teeth along their edge, a pale rib and veins that go off from it, and one half
+    // that turns from the light: flat ones look cut out of paper from near by.
+    // (The first dots were three centimetres wide on a tree; the owner had them as
+    // big flat pictures with edges of blocks.)
     let mut leaf = |picture: Picture, foot: (f32, f32), tip: (f32, f32), wide: f32, light: f32| {
         let tile = (picture as usize % 4, picture as usize / 4);
         let (dx, dy) = (tip.0 - foot.0, tip.1 - foot.1);
@@ -5007,13 +5162,29 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
                     (y as f32 + 0.5) / T as f32 - foot.1,
                 );
                 let along = (px * dx + py * dy) / (long * long);
-                let off = (px * dy - py * dx).abs() / long;
-                if !(0.0..=1.0).contains(&along)
-                    || off
-                        > wide
-                            * (4.0 * along * (1.0 - along)).sqrt().min(1.0)
-                            * (1.25 - 0.5 * along)
-                {
+                let aside = (px * dy - py * dx) / long;
+                let off = aside.abs();
+                if !(0.0..=1.0).contains(&along) {
+                    continue;
+                }
+                let broad = matches!(
+                    picture,
+                    Picture::Broad
+                        | Picture::Pinnate
+                        | Picture::Large
+                        | Picture::Thick
+                        | Picture::Vine
+                ) && wide > 0.028;
+                let edge =
+                    wide * (4.0 * along * (1.0 - along)).sqrt().min(1.0) * (1.25 - 0.5 * along);
+                // (Teeth point towards the tip. Thick leaves have none.)
+                let teeth = if broad && picture != Picture::Thick {
+                    let many = if picture == Picture::Large { 9.0 } else { 6.0 };
+                    1.06 - 0.24 * (along * many + 0.5).fract()
+                } else {
+                    1.0
+                };
+                if off > edge * teeth {
                     continue;
                 }
                 // The picture's top row is the far end of the card.
@@ -5026,8 +5197,23 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
                 } else {
                     1.0
                 };
-                shade[at] =
-                    feet * light * (0.72 + 0.28 * along) * if off < 0.012 { 0.72 } else { 1.0 };
+                let drawn = if broad {
+                    let share = off / edge.max(1.0e-4);
+                    // Veins leave the rib forwards, and sink in the leaf a little.
+                    let vein = (along * 6.0 - 0.9 * share).rem_euclid(1.0) < 0.17;
+                    if off < 0.0065 {
+                        1.12
+                    } else {
+                        (if aside > 0.0 { 1.04 } else { 0.84 })
+                            * if vein { 0.87 } else { 1.0 }
+                            * (1.0 - 0.12 * share * share)
+                    }
+                } else if off < 0.012 {
+                    0.72
+                } else {
+                    1.0
+                };
+                shade[at] = (feet * light * (0.72 + 0.28 * along) * drawn).min(1.0);
             }
         }
     };
@@ -5040,12 +5226,12 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
             let lift = dice.between(0.07, 0.14);
             let out = side * dice.between(0.24, 0.40) * (1.0 - 0.5 * (k as f32 / 9.0));
             let (foot, tip) = ((0.5, h), (0.5 + out, h + lift));
-            for n in 1..=3 {
-                let f = n as f32 / 3.0 * 0.8;
+            for n in 1..=4 {
+                let f = n as f32 / 4.0 * 0.9;
                 let at = (foot.0 + (tip.0 - foot.0) * f, foot.1 + (tip.1 - foot.1) * f);
                 let turn = dice.between(0.2, 1.1);
-                let to = (at.0 + side * 0.11 * turn.sin(), at.1 + 0.11 * turn.cos());
-                leaf(Picture::Broad, at, to, 0.045, dice.between(0.74, 1.0));
+                let to = (at.0 + side * 0.105 * turn.sin(), at.1 + 0.105 * turn.cos());
+                leaf(Picture::Broad, at, to, 0.036, dice.between(0.70, 1.0));
             }
             leaf(Picture::Broad, foot, tip, 0.01, 0.5);
         }
@@ -5315,7 +5501,7 @@ pub fn leaf_texture() -> Vec<Vec<u8>> {
     // or crowns would thin out with distance.
     let mut sizes = Vec::new();
     let (mut size, mut shade, mut solid) = (N, shade, solid);
-    for _ in 0..4 {
+    for _ in 0..5 {
         let mut bytes = Vec::with_capacity(size * size * 4);
         for k in 0..size * size {
             let light = (shade[k] / solid[k].max(1.0e-3)).clamp(0.0, 1.0);
@@ -6110,6 +6296,8 @@ pub struct Clump {
     pub step: u32,
     /// Whether it is of conifers.
     pub spires: bool,
+    /// Whether of giants among them, whose trunks are seen from afar.
+    pub giants: bool,
     /// Whether it is of bushes and tall grass, not of trees.
     pub low: bool,
     /// Metres from the patch centre, on the ground; how high; how far out.
@@ -6196,6 +6384,7 @@ pub fn far_wood(
                     out.push(Clump {
                         step,
                         spires,
+                        giants: spires && storey == Storey::Giant,
                         low: false,
                         offset: tree.offset,
                         height: tree.height * taller,
@@ -6233,6 +6422,7 @@ pub fn far_wood(
                     out.push(Clump {
                         step,
                         spires: false,
+                        giants: false,
                         low: true,
                         offset: bush.offset,
                         height: bush.height * taller,
@@ -6248,71 +6438,258 @@ pub fn far_wood(
             }
         }
     });
-    out.sort_by_key(|c| (c.step, c.spires));
+    out.sort_by_key(|c| (c.step, c.spires, c.giants, c.low));
     out
 }
 
-/// The shapes of far wood, broad crowns and then spires: from -1 to 1 along the
+/// How many shapes far wood has: bushes, three of conifers, three of giant ones,
+/// and three of broad crowns.
+pub const CLUMPS: usize = 10;
+
+/// Which of them a clump is. A clump of a further step stands for more trees: for
+/// four, for sixteen, for sixty-four and more. It shows more of them, and each
+/// slimmer. (Once all showed four, as wide as it took: pyramids on the skyline,
+/// of which the owner said "the triangles look fugly too".)
+pub fn clump_shape(clump: &Clump) -> usize {
+    if clump.low {
+        return 0;
+    }
+    let first = match (clump.spires, clump.giants) {
+        (true, false) => 0,
+        (true, true) => 3,
+        _ => 6,
+    };
+    first + clump.step.clamp(1, 3) as usize
+}
+
+/// The shapes of far wood, broad crowns and then conifers: from -1 to 1 along the
 /// ground and one unit tall. They go on beneath the ground, which is not level
 /// under something so wide.
-pub fn clumps() -> [Shape; 2] {
-    [false, true].map(|spires| {
-        let mut dice = Dice(mix(0xfa50 ^ u64::from(spires)));
-        let mut shape = Shape::tinted([1.0; 3]);
-        // As many as the first step stands for.
-        for k in 0..4 {
-            let turn = std::f32::consts::FRAC_PI_2 * k as f32 + dice.between(-0.3, 0.3);
-            let (out, wide) = (dice.between(0.42, 0.58), dice.between(0.46, 0.58));
-            let middle = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
-            let top = if k == 0 {
-                1.0
-            } else {
-                dice.between(0.74, 0.96)
-            };
-            let part = 1.0 + dice.roll() * 0.99;
-            // Rings from below: how far out, how high.
-            let rings: &[(f32, f32)] = if spires {
-                &[(0.80, -0.6), (0.86, 0.14)]
-            } else {
-                &[(0.80, -0.6), (1.0, 0.45), (0.66, 0.84)]
-            };
-            const SIDES: usize = 5;
-            let first = shape.corners.len() as u16;
-            let mut corner = |at: Vec3| {
-                shape.corners.push(Corner {
-                    at: at.to_array(),
-                    part,
-                    on_card: [0.0; 2],
-                    tint: [1.0; 3],
-                });
-            };
-            let lean = dice.between(0.0, 1.2);
-            for (r, high) in rings {
-                for side in 0..SIDES {
-                    let a = std::f32::consts::TAU * side as f32 / SIDES as f32 + lean;
-                    let r = r * wide * dice.between(0.86, 1.12);
-                    let high = high * if *high > 0.0 { top } else { 1.0 };
-                    corner(middle + Vec3::new(a.cos() * r, high, a.sin() * r));
-                }
+pub fn clumps() -> [Shape; CLUMPS] {
+    [
+        bushes(),
+        conifers(4, false),
+        conifers(16, false),
+        conifers(40, false),
+        conifers(4, true),
+        conifers(16, true),
+        conifers(40, true),
+        crowns(4),
+        crowns(16),
+        crowns(28),
+    ]
+}
+
+/// A stand of conifers: so many slim trees, unlike in height, and the dark of
+/// the wood between them. Each is a few skirts of boughs, one above the other and
+/// each turned against the last, so that its outline is ragged. (Bodies and not
+/// pictures, for they are flown over.)
+///
+/// `giants`: a great red trunk, bare for a good part of its height, and boughs
+/// about it thin enough to see it between them. (The owner, of the first, which
+/// were all green: "you dont notice the wooden texture in the back-rows".)
+fn conifers(many: usize, giants: bool) -> Shape {
+    let mut dice = Dice(mix(0xfa51 ^ many as u64));
+    let mut shape = Shape::tinted([1.0; 3]);
+    let (skirts, sides) = match many {
+        0..=4 if giants => (7, 5),
+        5..=16 if giants => (4, 3),
+        _ if giants => (3, 3),
+        0..=4 => (5, 5),
+        5..=16 => (3, 3),
+        _ => (2, 3),
+    };
+    let corner = |shape: &mut Shape, at: Vec3, part: f32| shape.corner(at, part);
+    roof(&mut shape, 0.40, &mut dice);
+    // As much ground lies under all as under four broad ones.
+    let wide = 0.86 / (many as f32).sqrt();
+    for k in 0..many {
+        // Spread evenly, each a little astray.
+        let turn = 2.399_963 * k as f32 + dice.between(-0.25, 0.25);
+        let out = ((k as f32 + 0.5) / many as f32).sqrt() * 0.92;
+        let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
+        // (The first is the tree that the clump stands on.)
+        let tall = if k == 0 { 1.0 } else { dice.between(0.60, 1.0) };
+        let wide = wide * dice.between(0.75, 1.2);
+        let lean = Vec3::new(dice.between(-1.0, 1.0), 0.0, dice.between(-1.0, 1.0)) * 0.05 * wide;
+        let part = 1.0 + dice.roll() * 0.99;
+        let first = dice.between(0.0, std::f32::consts::TAU);
+        if giants {
+            // (A quarter as thick at its foot as its crown is wide, as both of
+            // the giant kinds are; in the red of their bark.)
+            let green = std::mem::replace(&mut shape.tint, [0.225, 0.088, 0.048]);
+            let thick = 0.30 * wide;
+            let sides = if many <= 4 { 5 } else { 3 };
+            let top = corner(&mut shape, foot + Vec3::Y * 0.97 * tall, 0.15);
+            let ring: Vec<u16> = (0..sides)
+                .map(|side| {
+                    let a = first + std::f32::consts::TAU * side as f32 / sides as f32;
+                    let out = Vec3::new(a.cos(), 0.0, a.sin()) * thick;
+                    corner(&mut shape, foot + out, 0.15)
+                })
+                .collect();
+            for side in 0..sides {
+                shape.triangle(ring[side], ring[(side + 1) % sides], top, foot);
             }
-            corner(middle + Vec3::Y * top);
-            let tip = first + (rings.len() * SIDES) as u16;
-            for ring in 0..rings.len() as u16 {
-                let low = first + ring * SIDES as u16;
-                for side in 0..SIDES as u16 {
-                    let next = (side + 1) % SIDES as u16;
-                    if usize::from(ring) + 1 == rings.len() {
-                        shape.triangles.extend([low + side, tip, low + next]);
-                    } else {
-                        let up = low + SIDES as u16;
-                        shape.triangles.extend([low + side, up + side, low + next]);
-                        shape.triangles.extend([low + next, up + side, up + next]);
-                    }
-                }
+            shape.tint = green;
+        }
+        let low = if giants { 0.36 * tall } else { 0.14 };
+        for n in 0..skirts {
+            // From below: each narrower, and its top well within the next.
+            let t = n as f32 / skirts as f32;
+            let hem = low + (tall - low) * t;
+            let peak = if n + 1 == skirts {
+                tall
+            } else if giants {
+                hem + 0.045
+            } else {
+                low + (tall - low) * (t + 1.75 / skirts as f32).min(0.97)
+            };
+            let reach = wide * (1.0 - t).powf(0.85) * dice.between(0.88, 1.1);
+            let tip = corner(&mut shape, foot + lean * n as f32 + Vec3::Y * peak, part);
+            let hems: Vec<u16> = (0..sides)
+                .map(|side| {
+                    let a = first
+                        + std::f32::consts::TAU * (side as f32 + 0.5 * n as f32) / sides as f32;
+                    let droop = (tall - low) / skirts as f32
+                        * dice.between(0.0, 0.35)
+                        * if giants { 0.4 } else { 1.0 };
+                    let out = Vec3::new(a.cos(), 0.0, a.sin()) * reach * dice.between(0.75, 1.15);
+                    corner(&mut shape, foot + out + Vec3::Y * (hem - droop), part)
+                })
+                .collect();
+            for side in 0..sides {
+                shape.triangle(
+                    hems[side],
+                    hems[(side + 1) % sides],
+                    tip,
+                    foot + Vec3::Y * (hem - 0.1),
+                );
             }
         }
-        shape
-    })
+    }
+    shape
+}
+
+/// The wood between the trees of a clump: a low roof over all, and its edge down
+/// into the ground.
+fn roof(shape: &mut Shape, high: f32, dice: &mut Dice) {
+    let part = 1.05;
+    let top = shape.corner(Vec3::Y * high, part);
+    let rims: Vec<[u16; 2]> = (0..7)
+        .map(|k| {
+            let a = std::f32::consts::TAU * k as f32 / 7.0;
+            let out = Vec3::new(a.cos(), 0.0, a.sin()) * dice.between(0.84, 1.0);
+            let high = high * dice.between(0.40, 0.75);
+            [high, -0.6].map(|y| shape.corner(out + Vec3::Y * y, part))
+        })
+        .collect();
+    for k in 0..7 {
+        let (a, b) = (rims[k], rims[(k + 1) % 7]);
+        shape.triangle(a[0], b[0], top, Vec3::Y * -0.6);
+        shape.triangle(a[1], b[1], b[0], Vec3::Y * -0.6);
+        shape.triangle(a[1], b[0], a[0], Vec3::Y * -0.6);
+    }
+}
+
+/// A tree or a bush of a clump: round rings one above the other, from below (how
+/// far out, how high), and its top.
+fn lump(
+    shape: &mut Shape,
+    foot: Vec3,
+    wide: f32,
+    rings: &[(f32, f32)],
+    sides: u16,
+    dice: &mut Dice,
+) {
+    let part = 1.0 + dice.roll() * 0.99;
+    let lean = dice.between(0.0, 1.2);
+    let ring = |shape: &mut Shape, (r, high): (f32, f32), dice: &mut Dice| -> Vec<u16> {
+        (0..sides)
+            .map(|side| {
+                let a = std::f32::consts::TAU * f32::from(side) / f32::from(sides) + lean;
+                let out = Vec3::new(a.cos(), 0.0, a.sin()) * r * wide * dice.between(0.86, 1.12);
+                shape.corner(foot + out + Vec3::Y * high, part)
+            })
+            .collect()
+    };
+    let (top, rings) = rings.split_last().expect("a top");
+    let all: Vec<Vec<u16>> = rings.iter().map(|at| ring(shape, *at, dice)).collect();
+    let tip = shape.corner(foot + Vec3::Y * top.1, part);
+    let sides = usize::from(sides);
+    for (n, low) in all.iter().enumerate() {
+        let inside = foot + Vec3::Y * (rings[n].1 - 0.3);
+        for side in 0..sides {
+            let next = (side + 1) % sides;
+            if let Some(up) = all.get(n + 1) {
+                shape.triangle(low[side], up[side], low[next], inside);
+                shape.triangle(low[next], up[side], up[next], inside);
+            } else {
+                shape.triangle(low[side], tip, low[next], inside);
+            }
+        }
+    }
+}
+
+/// Bushes, four of them. They are low and far and many, so they are plain.
+fn bushes() -> Shape {
+    let mut dice = Dice(mix(0xfa52));
+    let mut shape = Shape::tinted([1.0; 3]);
+    for k in 0..4 {
+        let turn = std::f32::consts::FRAC_PI_2 * k as f32 + dice.between(-0.3, 0.3);
+        let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * dice.between(0.42, 0.58);
+        let wide = dice.between(0.50, 0.62);
+        let top = if k == 0 {
+            1.0
+        } else {
+            dice.between(0.74, 0.96)
+        };
+        lump(
+            &mut shape,
+            foot,
+            wide,
+            &[(0.9, -0.6), (0.9, 0.6 * top), (0.0, top)],
+            4,
+            &mut dice,
+        );
+    }
+    shape
+}
+
+/// Broad crowns, so many of them, unlike in size and height. Four stand each on
+/// its own; of more the lower parts are not seen, and a roof is under them.
+fn crowns(many: usize) -> Shape {
+    let mut dice = Dice(mix(0xfa50 ^ (many as u64 & !4)));
+    let mut shape = Shape::tinted([1.0; 3]);
+    if many > 4 {
+        roof(&mut shape, 0.52, &mut dice);
+    }
+    for k in 0..many {
+        // Spread evenly, each a little astray.
+        let turn = 2.399_963 * k as f32 + dice.between(-0.25, 0.25);
+        let out = ((k as f32 + 0.5) / many as f32).sqrt() * 0.86;
+        let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * out;
+        // As much ground lies under many as under four.
+        let wide = 1.06 / (many as f32).sqrt() * dice.between(0.84, 1.14);
+        // (The first is the tree that the clump stands on.)
+        let top = if k == 0 {
+            1.0
+        } else {
+            dice.between(0.70, 0.98)
+        };
+        let at = |r: f32, high: f32| (r, if high > 0.0 { high * top } else { high });
+        // (From the second step on a tree is some ten dots wide: a low dome.)
+        let (rings, sides): (&[(f32, f32)], u16) = match many {
+            0..=4 => (
+                &[at(0.80, -0.6), at(1.0, 0.45), at(0.66, 0.84), at(0.0, 1.0)],
+                5,
+            ),
+            5..=16 => (&[at(1.0, 0.62), at(0.0, 1.0)], 5),
+            _ => (&[at(1.0, 0.68), at(0.0, 1.0)], 4),
+        };
+        lump(&mut shape, foot, wide, rings, sides, &mut dice);
+    }
+    shape
 }
 
 /// The plants that stand on a patch, given its ground. `points` are the
@@ -6811,6 +7188,111 @@ mod tests {
         assert!(shares[0] == 1.0 && shares[59] == 0.0);
     }
 
+    /// Far wood is of slim trees, not of pyramids, at every step; the giants
+    /// among them show their trunks; and none costs much.
+    #[test]
+    fn far_trees_are_slim_and_cheap() {
+        let all = clumps();
+        for (n, shape) in all.iter().enumerate() {
+            let triangles = shape.triangles.len() / 3;
+            let top = shape.corners.iter().map(|c| c.at[1]).fold(0.0, f32::max);
+            let out = (shape.corners.iter())
+                .map(|c| c.at[0].hypot(c.at[2]))
+                .fold(0.0, f32::max);
+            let wood = shape.corners.iter().any(|c| c.part < 0.5);
+            println!("{n}: {triangles} triangles, {top:.2} high, {out:.2} out");
+            assert!(triangles <= 520 && (top - 1.0).abs() < 0.05 && out < 1.45);
+            assert_eq!(
+                wood,
+                (4..7).contains(&n),
+                "trunks of giants, and only theirs"
+            );
+        }
+        let of = |step, spires, giants, low| {
+            clump_shape(&Clump {
+                step,
+                spires,
+                giants,
+                low,
+                offset: [0.0; 3],
+                height: 1.0,
+                reach: 1.0,
+                turn: 0.0,
+                row: 0,
+                warmth: 0.0,
+                rain: 0.0,
+                tint: 0.0,
+                leaves: [0.0; 3],
+            })
+        };
+        assert_eq!(of(2, false, false, true), 0);
+        assert_eq!(of(5, true, true, false), 6);
+        assert_eq!(of(5, false, false, false), CLUMPS - 1);
+        // The further the step, the more trees.
+        for first in [1, 4, 7] {
+            let many = |n: usize| all[n].triangles.len();
+            assert!(many(first) < many(first + 1) && many(first + 1) < many(first + 2));
+        }
+    }
+
+    /// The owner: "looks like some leaves float free of the tree". Every spray
+    /// of leaves on a grown tree now touches wood that is drawn.
+    #[test]
+    fn no_leaves_float_free_of_their_tree() {
+        let (mut sprays, mut loose, mut most) = (0, 0, 0);
+        for (k, v) in variants().iter().enumerate() {
+            let kind = &KINDS[k / VARIANTS];
+            if kind.build != Build::Grown || kind.bare {
+                continue;
+            }
+            let (full, twigs) = (&v.full, &v.twigs);
+            let count = |s: &Shape| s.triangles.len() / 3;
+            most = most.max(count(full) + count(twigs));
+            println!(
+                "{} {}: {} triangles and {} of twigs",
+                kind.name,
+                k % VARIANTS,
+                count(full),
+                count(twigs)
+            );
+            assert!(count(twigs) <= 700, "{}: {}", kind.name, count(twigs));
+            let at = |s: &Shape, i: u16| Vec3::from(s.corners[usize::from(i)].at);
+            // Points of the edges of all wood, close together.
+            let mut wood: Vec<Vec3> = Vec::new();
+            for s in [full, twigs] {
+                for t in s.triangles.chunks_exact(3) {
+                    if s.corners[usize::from(t[0])].part >= 1.0 {
+                        continue;
+                    }
+                    for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                        let (a, b) = (at(s, t[a]), at(s, t[b]));
+                        let steps = (a.distance(b) / 0.004).ceil().max(1.0) as usize;
+                        wood.extend((0..=steps).map(|n| a.lerp(b, n as f32 / steps as f32)));
+                    }
+                }
+            }
+            for t in full.triangles.chunks_exact(6) {
+                let c = &full.corners[usize::from(t[0])];
+                if !(3.0..6.5).contains(&c.part) {
+                    continue;
+                }
+                // A card is drawn from its foot: the twig ends a third up.
+                let first = *t.iter().min().expect("six");
+                let [a, b, far, _] = [0, 1, 2, 3].map(|n| at(full, first + n));
+                let foot = (a + b) * 0.5;
+                let along = far - b;
+                let gap = (0..=12)
+                    .map(|n| foot + along * (n as f32 / 24.0))
+                    .flat_map(|p| wood.iter().map(move |w| w.distance(p)))
+                    .fold(f32::MAX, f32::min);
+                sprays += 1;
+                loose += usize::from(gap > 0.012);
+            }
+        }
+        println!("{loose} of {sprays} cards of leaves loose; {most} triangles at most");
+        assert!(sprays > 3000 && loose == 0);
+    }
+
     #[test]
     fn every_kind_is_grown_whole_and_within_budget() {
         let all = variants();
@@ -6939,7 +7421,7 @@ mod tests {
     #[test]
     fn the_leaf_texture_has_its_pictures() {
         let sizes = leaf_texture();
-        assert_eq!(sizes.len(), 4);
+        assert_eq!(sizes.len(), 5);
         let n = LEAF_TEXTURE as usize;
         assert_eq!(sizes[0].len(), n * n * 4);
         for picture in 0..16 {

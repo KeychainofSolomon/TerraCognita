@@ -967,7 +967,13 @@ fn world_to_see(config: &config::Config) -> (tc_render::Gpu, planet::PlanetWorld
         BackendChoice::Vulkan
     };
     let gpu = headless::open(choice, true).expect("a graphics system to draw with");
-    let settings = planet::streaming_settings(&config.world(), &config.terrain);
+    let mut settings = planet::streaming_settings(&config.world(), &config.terrain);
+    // (`TC_ROUGH=1`: far land coarser, and the picture there much sooner. For what is
+    // looked at from close by.)
+    if std::env::var("TC_ROUGH").is_ok() {
+        settings.quality *= 0.45;
+        settings.workers = 2;
+    }
     let mut world = planet::PlanetWorld::new(
         &gpu,
         OffscreenTarget::FORMAT,
@@ -1970,7 +1976,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             // The great bird's lair, the first met on a walk round the high
             // country: from before its mouth (0), from within towards the
             // nest (1), from the nest towards the light (2), from above its
-            // shaft (3). Tens: the next lair.
+            // shaft (3), down into the nest (4). Tens: the next lair.
             "lair" | "lair-far" => {
                 let mut seen = std::collections::BTreeSet::new();
                 let found = (0..60_000u32)
@@ -2016,6 +2022,8 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     ("lair-far", _) => (mouth + out * 160.0, floor + 20.0, mouth),
                     (_, 0) => (mouth + out * 32.0, floor + 5.0, mouth),
                     (_, 1) => (mouth - out * 1.0, floor + 2.6, nest),
+                    // The egg, from over the nest's rim.
+                    (_, 4) => (nest + (mouth - nest).normalize() * 2.6, floor + 3.0, nest),
                     (_, 2) => (nest + (mouth - nest) * 0.15, floor + 3.6, mouth),
                     _ => (nest + out * 3.0, nest.length() - radius + wall.high, nest),
                 };
@@ -2029,8 +2037,10 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 )
             }
             // What beasts built: by number termite spires, termite domes, ant
-            // hills, mole hills, nests of reeds, nests of sticks; the first
-            // place met on a walk round the world where several stand.
+            // hills, mole hills, nests of reeds, nests of sticks, combs of bees, holes of bees; the
+            // first place met on a walk round the world where several stand. With
+            // ten more, from as near as one would kneel to look. `TC_HOUR=22` for
+            // the hour that they keep, on a warm day, `TC_FRAMES` to see those that live there move.
             "homes" => {
                 use tc_worldgen::flora::Home;
                 let (wanted, least) = [
@@ -2040,13 +2050,32 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                     (Home::MoleHill, 6),
                     (Home::ReedNest, 1),
                     (Home::StickNest, 1),
-                ][number % 6];
+                    (Home::Combs, 1),
+                    (Home::BeeHole, 1),
+                ][number % 10 % 8];
+                let close = number >= 10;
+                let bees = matches!(wanted, Home::Combs | Home::BeeHole);
                 let found = (0..40_000u32).find_map(|k| {
                     let y = 0.92 - 1.84 * (f64::from(k) + 0.5) / 40_000.0;
                     let (r, turn) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
                     let to = DVec3::new(r * turn.cos(), y, r * turn.sin());
                     if planet.unwatered(to, 400.0).value < 5.0 {
                         return None;
+                    }
+                    if bees {
+                        let c = planet.climate(to, 200.0);
+                        let hot = wanted == Home::Combs;
+                        if c.rain < 0.55
+                            || !(9.0..28.0).contains(&c.warmth)
+                            || hot != (c.warmth > 20.0)
+                        {
+                            return None;
+                        }
+                        let hives = (planet.hive_patches(to, 30.0).into_iter())
+                            .flat_map(|p| planet.hives_of(p))
+                            .filter(|h| h.home == wanted);
+                        let mut hives = hives;
+                        return hives.next().map(|h| (h.foot.normalize(), 1, 0.6));
                     }
                     let all = planet.homes_near(to, 70.0);
                     let of: Vec<_> = all.iter().filter(|p| p.home == wanted).collect();
@@ -2063,7 +2092,23 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                 };
                 println!("{by} of {wanted:?} together, the first {tall:.1} m tall");
                 let way = at.any_orthonormal_vector();
-                if wanted == Home::StickNest {
+                if bees {
+                    // From before them: whichever side of the tree that is.
+                    let hive = (planet.hive_patches(at, 5.0).into_iter())
+                        .flat_map(|p| planet.hives_of(p))
+                        .min_by(|a, b| {
+                            let off =
+                                |h: &tc_worldgen::tenants::House| h.foot.normalize().distance(at);
+                            off(a).total_cmp(&off(b))
+                        })
+                        .expect("the same combs");
+                    let out = hive.faces().unwrap_or(way);
+                    let hangs = hive.foot.length() - radius - planet.height(at, 1.0).value;
+                    let back = if close { 1.6 } else { 5.0 };
+                    let from = off(at, out, back);
+                    let falls = planet.height(from, 1.0).value - planet.height(at, 1.0).value;
+                    (from, (hangs + 0.3 - falls).max(0.5), at, hangs + 0.3)
+                } else if wanted == Home::StickNest {
                     // From the air before the wall: where the ground is lowest.
                     let nest = planet
                         .homes_near(at, 2.0)
@@ -2074,7 +2119,7 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                         .map(|k| {
                             let turn = f64::from(k) * std::f64::consts::TAU / 12.0;
                             let to = (way * turn.cos() + at.cross(way) * turn.sin()).normalize();
-                            let from = off(at, to, 7.0);
+                            let from = off(at, to, if close { 3.2 } else { 7.0 });
                             (from, planet.height(from, 2.0).value)
                         })
                         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -2086,8 +2131,15 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
                         nest - planet.height(at, 2.0).value,
                     )
                 } else {
-                    let back = if tall > 1.5 { 11.0 } else { 5.5 };
-                    (off(at, way, -back), 1.7, at, 0.6)
+                    let back = if close {
+                        0.9 + 0.5 * f64::from(tall)
+                    } else if tall > 1.5 {
+                        11.0
+                    } else {
+                        5.5
+                    };
+                    let high = if close { 0.75 } else { 1.7 };
+                    (off(at, way, -back), high, at, if close { 0.1 } else { 0.6 })
                 }
             }
             // A pond in wet country near the wood of `vista-…`: the nearest, the
@@ -2636,6 +2688,52 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         let eye = camera::Camera::new(&frame, frame.at(0.0, 0.0, eye), bearing, pitch, 1.0);
         let view = eye.view(world.place(eye.pos).up, 66.0);
         world.time = 100.0;
+        // What beasts built is shown with those that live in it.
+        let mut life = (of == "homes" || of.starts_with("lair")).then(|| {
+            let (life, skins) = terracognita::wildlife::Life::new(&world.planet);
+            world.dress(&gpu, skins);
+            life
+        });
+        let mut lives = |world: &mut planet::PlanetWorld, from: f64, to: f64| {
+            let Some(life) = &mut life else { return };
+            let steps = ((to - from) * 5.0).ceil().max(1.0) as u32;
+            for n in 1..=steps {
+                let at = from + (to - from) * f64::from(n) / f64::from(steps);
+                let mut asked = world.asks_beasts(eye.pos, view.forward, at);
+                asked.going = DVec3::ZERO;
+                if let Ok(hour) = std::env::var("TC_HOUR") {
+                    asked.hour = hour.parse().unwrap_or(asked.hour);
+                    // (Twenty degrees, whatever the season is.)
+                    let up_there = eye.pos.0.normalize();
+                    let high = planet.height(up_there, 12.0).value as f32;
+                    let mean = f64::from(planet.climate(up_there, high).warmth);
+                    (asked.warmer, asked.season) = (20.0 - mean, 8.0);
+                }
+                // (`TC_YEAR=0.1`: how far the year has come; 0 is the start of spring.)
+                if let Ok(year) = std::env::var("TC_YEAR") {
+                    asked.year = year.parse().unwrap_or(asked.year);
+                }
+                // (Nobody is there: it is a picture.)
+                asked.high = asked.high.max(6.0);
+                let told = life.tells(&asked);
+                if n == steps {
+                    println!("  {}", told.note);
+                    for (kind, all) in &told.herd.many {
+                        let ahead = |p: &tc_render::Placed| {
+                            p.at.normalize().dot(view.forward.as_vec3()) > 0.85
+                        };
+                        let near = all.iter().map(|p| p.at.length()).fold(f32::MAX, f32::min);
+                        println!(
+                            "  of kind {kind}: {}, {} of them ahead, the nearest {near:.2} m off",
+                            all.len(),
+                            all.iter().filter(|p| ahead(p)).count()
+                        );
+                    }
+                    world.show(told.herd, eye.pos);
+                }
+            }
+        };
+        lives(&mut world, 40.0, 100.0);
         let began = std::time::Instant::now();
         let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
         save(&format!("{out}/{of}-{number}.png"), size, &pixels);
@@ -2646,6 +2744,11 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
         let frames = std::env::var("TC_FRAMES").ok().and_then(|n| n.parse().ok());
         for k in 1..=frames.unwrap_or(0u32) {
             world.time = 100.0 + f64::from(k) / 12.0;
+            lives(
+                &mut world,
+                100.0 + f64::from(k - 1) / 12.0,
+                100.0 + f64::from(k) / 12.0,
+            );
             let pixels = headless::draw_planet(&gpu, &mut world, &view, size).expect("a picture");
             save(&format!("{out}/{of}-{number}-{k:03}.png"), size, &pixels);
         }

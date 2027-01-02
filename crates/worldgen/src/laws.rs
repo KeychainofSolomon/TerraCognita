@@ -847,7 +847,16 @@ mod tests {
                 "told in halves of a member and in times its own weight: `colony.rs` has the pull",
                 &["shapes.rs"],
             ),
+            (
+                "which bird a nest belongs to: `lives/table.rs` and `flight.rs` have the pull",
+                &["nesters.rs"],
+            ),
             (OF_THE_BUILDERS, &["built.rs"]),
+            (
+                "voices, rustling and fire: a voice goes by the weight of who has it, grass by \
+                 the wind and fire by its heat; how thick the air is is told in `sound.rs`",
+                &["birds.rs", "blaze.rs", "meadow.rs"],
+            ),
             (
                 "how much water air holds, and drops too fine to fall",
                 &["vapour.rs"],
@@ -863,6 +872,15 @@ mod tests {
             (
                 "owed: Wicklings fly and fall in times of their own, whatever pulls",
                 &["wickling.rs"],
+            ),
+            (
+                "owed: ants, bees and moles go at paces of their own, whatever pulls; they are \
+                 so light that it would hardly tell",
+                &["tenants.rs", "small.rs", "bodies.rs"],
+            ),
+            (
+                "directions of stars and nothing that falls: the planet turns under them",
+                &["stars.rs"],
             ),
             (
                 "a moon's ground: its craters come from `atlas.rs`, by the pull",

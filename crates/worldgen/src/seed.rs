@@ -65,6 +65,8 @@ pub enum Subsystem {
     Burns = 28,
     /// Where beasts are born. (The numbers between are left to other lines.)
     Beasts = 40,
+    /// Which stars a world has over it. See `heavens/stars.rs`.
+    Stars = 41,
 }
 
 /// The seed for one part of one world.

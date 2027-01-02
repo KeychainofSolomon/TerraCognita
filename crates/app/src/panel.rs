@@ -109,6 +109,8 @@ pub struct Controls {
     pub congruence_monitor: bool,
     /// To see the deep caves cut open.
     pub cave_monitor: bool,
+    /// To find the way by the stars.
+    pub star_chart: bool,
     /// The nearest fairy ring is asked for.
     pub ring_watch: bool,
     pub walking: bool,
@@ -391,6 +393,9 @@ pub fn show(ctx: &egui::Context, d: &PanelData, c: &mut Controls) {
             }
             if ui.button("Congruence monitor: do the systems tell one story?").clicked() {
                 c.congruence_monitor = true;
+            }
+            if ui.button("Star chart: find the way by the stars (J)").clicked() {
+                c.star_chart = true;
             }
             if ui.button("Cave monitor: deep caves cut open").clicked() {
                 c.cave_monitor = true;

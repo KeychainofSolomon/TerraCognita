@@ -11,9 +11,15 @@ use glam::{DVec3, Vec3};
 use tc_coords::WorldPos;
 use tc_render::Asked;
 use tc_worldgen::biome;
+use tc_worldgen::burns::{Burn, RAYS};
 use tc_worldgen::dice::random3;
+use tc_worldgen::lives::needs::Needs;
+use tc_worldgen::lives::table::{Bird, Hours};
+use tc_worldgen::nesters::{self, Nester};
 use tc_worldgen::rivers::Drop;
-use tc_worldgen::sound::{self, Clap, Heard, Singer, Song, Step, Tread, Water};
+use tc_worldgen::sound::{
+    self, Blaze, Call, Caller, Clap, Heard, Singer, Song, Step, Sward, Tread, Water,
+};
 
 /// How far off is listened, in metres, and to how many sides.
 const RINGS: [f64; 6] = [3.0, 10.0, 28.0, 75.0, 190.0, 480.0];
@@ -22,6 +28,18 @@ const SPOTS: usize = RINGS.len() * SIDES + 1;
 
 /// Metres from which a waterfall is still heard.
 const HEARS_FALLS: f64 = 2500.0;
+
+/// Metres from which a bird at its nest is still heard, and the great one; and that
+/// one goes before the nests are looked for anew.
+const HEARS_BIRDS: f64 = 320.0;
+const HEARS_ROC: f64 = 1600.0;
+const LOOKS_AGAIN: f64 = 60.0;
+
+/// Metres from which a fire is still heard; seconds from one look at how far it has
+/// got to the next; and the pieces that its front is heard in.
+const HEARS_FIRE: f64 = 3000.0;
+const FIRE_AGAIN: f64 = 0.5;
+const FRONT: usize = 128;
 
 /// Places asked in one picture.
 const EACH: usize = 2;
@@ -59,6 +77,75 @@ pub struct Ears {
     /// Where the last foot came down, when, and whether it was the left one.
     trod: (DVec3, f64),
     left: bool,
+    nests: Nests,
+    /// When the fires about were asked for; and those that burn, each with how much
+    /// wood stands there.
+    fires: (f64, Vec<(Burn, f64)>),
+}
+
+/// Somebody at a nest.
+#[derive(Clone, Copy)]
+struct Roost {
+    at: DVec3,
+    of: Nester,
+    id: u32,
+}
+
+/// The nests about, looked for on a thread of its own: it takes a while where nobody
+/// has asked for what beasts built there, and no picture waits for it.
+#[derive(Default)]
+struct Nests {
+    /// Which world they are of (its seed), and about where they were looked for.
+    looked: Option<(u64, DVec3)>,
+    all: Vec<Roost>,
+    asked: Option<std::thread::JoinHandle<Vec<Roost>>>,
+}
+
+impl Nests {
+    fn look(&mut self, planet: &tc_worldgen::Planet, ear: DVec3) {
+        if self.asked.as_ref().is_some_and(|a| a.is_finished())
+            && let Some(asked) = self.asked.take()
+        {
+            self.all = asked.join().unwrap_or_default();
+        }
+        let near = self
+            .looked
+            .is_some_and(|(seed, at)| seed == planet.seed && at.distance(ear) < LOOKS_AGAIN);
+        if near || self.asked.is_some() {
+            return;
+        }
+        if self.looked.is_some_and(|l| l.0 != planet.seed) {
+            self.all.clear();
+        }
+        self.looked = Some((planet.seed, ear));
+        let planet = planet.clone();
+        let up = ear.normalize();
+        self.asked = std::thread::Builder::new()
+            .name("nests".into())
+            .spawn(move || roosts(&planet, up))
+            .ok();
+    }
+}
+
+fn roosts(planet: &tc_worldgen::Planet, up: DVec3) -> Vec<Roost> {
+    let roost = |at: DVec3, of: Nester| Roost {
+        at,
+        of,
+        // (Nought is nobody.)
+        id: (nesters::number(planet, at) >> 32) as u32 | 1,
+    };
+    let mut all: Vec<Roost> = (planet.homes_near(up, HEARS_BIRDS).iter())
+        .filter_map(|piece| {
+            let (of, _) = nesters::of(planet, piece)?;
+            let at = piece.to * (planet.radius + piece.high);
+            (of != Nester::Roc).then(|| roost(at, of))
+        })
+        .collect();
+    all.extend(
+        (planet.cliffs_near(up, HEARS_ROC).iter())
+            .filter_map(|wall| Some(roost(planet.lair_nest(wall)?.0, Nester::Roc))),
+    );
+    all
 }
 
 impl Default for Ears {
@@ -72,6 +159,8 @@ impl Default for Ears {
             falls: (DVec3::ZERO, Vec::new()),
             trod: (DVec3::ZERO, 0.0),
             left: false,
+            nests: Nests::default(),
+            fires: (f64::MIN, Vec::new()),
         }
     }
 }
@@ -100,9 +189,20 @@ impl Ears {
                     .map_or_else(Vec::new, |r| r.falls_about(&world.planet, up, HEARS_FALLS));
                 self.falls = (ear.0, falls);
             }
+            self.nests.look(&world.planet, ear.0);
+            if (world.time - self.fires.0).abs() > FIRE_AGAIN {
+                let burning = (world.planet.burns_near(up, HEARS_FIRE + 2500.0).into_iter())
+                    .filter(|b| b.share > 0.0 && b.share < 1.0)
+                    .map(|b| {
+                        let wood = crate::fires::wood(&world.planet, b.at);
+                        (b, wood)
+                    });
+                self.fires = (world.time, burning.collect());
+            }
         } else {
             self.spots = [Spot::default(); SPOTS];
             self.falls = (DVec3::ZERO, Vec::new());
+            self.fires.1.clear();
         }
         // The rest changes slowly too, and the ensemble eases it over.
         self.since += 1;
@@ -229,9 +329,13 @@ impl Ears {
                 let grows =
                     tc_worldgen::erosion::Here::under(f64::from(here.rain), f64::from(here.warmth));
                 let near = (1.0 - (over - 25.0) / 80.0).clamp(0.0, 1.0);
-                h.leaves = grows.trees.max(0.35 * grows.plants) * near;
+                // (Herbs and brush. The grass between them is told by itself.)
+                h.leaves = grows.trees.max(0.15 * grows.plants) * near;
             }
+            h.grass = grass(world, ear, right, &here, over);
+            h.blaze = blaze(&self.fires.1, planet.radius, ear.0, right, over);
             self.singers(world, ear, right, &mut h, &here, over);
+            self.callers(world, ear, right, &mut h, over);
             let falls = world.fall(ear);
             let cold = f64::from(falls.warmth) < 0.75;
             let much = match world.asked {
@@ -575,6 +679,182 @@ impl Ears {
     }
 }
 
+/// The voice of one who nests.
+fn voice(of: Nester) -> Call {
+    match of {
+        Nester::Roc => Call::Roc,
+        Nester::Bird(Bird::Eagle) => Call::Eagle,
+        Nester::Bird(Bird::Kestrel) => Call::Kestrel,
+        Nester::Bird(Bird::Goose) => Call::Goose,
+        Nester::Bird(Bird::Mallard) => Call::Mallard,
+        Nester::Bird(_) => Call::Gull,
+    }
+}
+
+impl Ears {
+    /// Who calls at the nests about here: by day, most at dawn; the more of them
+    /// there are together, the more; and loudest when somebody comes too close.
+    fn callers(&self, world: &PlanetWorld, ear: WorldPos, right: DVec3, h: &mut Heard, over: f64) {
+        let hour = world.local_time(ear);
+        if self.nests.all.is_empty() || h.wind > 16.0 || !Needs::awake(Hours::Day, hour) {
+            return;
+        }
+        let dawn = 1.0 + 0.8 * (-((hour - 6.5) / 1.3).powi(2)).exp();
+        let mut all: Vec<(f64, Caller)> = Vec::new();
+        for roost in &self.nests.all {
+            let far = roost.at.distance(ear.0);
+            // Where ponds freeze, those that swim are gone.
+            let gone = roost.of.swims() && h.air.warmth < -1.0;
+            let reach = if roost.of == Nester::Roc {
+                HEARS_ROC
+            } else {
+                HEARS_BIRDS
+            };
+            if gone || far > reach {
+                continue;
+            }
+            let many = (self.nests.all.iter())
+                .filter(|o| o.of == roost.of && o.at.distance_squared(roost.at) < 60.0 * 60.0)
+                .count();
+            let calm = 0.10 + 0.07 * (many - 1).min(6) as f64;
+            let close = over < 4.0 && far < 1.4 * roost.of.shy() + 2.0;
+            let caller = Caller {
+                id: roost.id,
+                calls: voice(roost.of),
+                far,
+                side: (roost.at - ear.0).normalize_or_zero().dot(right),
+                longer: 0.0,
+                eager: if close { 1.0 } else { (calm * dawn).min(0.75) },
+            };
+            all.push((sound::birds::at_the_ear(&caller, h.air), caller));
+        }
+        all.retain(|c| c.0 > 8.0);
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (to, (_, mut caller)) in h.callers.iter_mut().zip(all) {
+            let at = self.nests.all.iter().find(|r| r.id == caller.id);
+            // (They sit on what they nest on: over it, not in it.)
+            let at = at.map_or(ear.0, |r| r.at + r.at.normalize() * 1.0);
+            caller.longer = longer(&world.planet, ear.0, at);
+            *to = caller;
+        }
+    }
+}
+
+/// What is heard of the fires about: of every piece of their fronts as much as its
+/// heat makes and its distance leaves, put together as one that is as far as the
+/// nearest of them. It is the fire that is seen: its front, and its flames' height.
+/// `over`: metres of the ears over the ground.
+fn blaze(fires: &[(Burn, f64)], radius: f64, ear: DVec3, right: DVec3, over: f64) -> Blaze {
+    let up = ear.normalize();
+    // (Of each piece: what it gives at the ear, which side, how far, how much is
+    // wood, how much is of the crowns, and how far it reaches to either side.)
+    let mut pieces: Vec<[f64; 6]> = Vec::new();
+    for (burn, wood) in fires {
+        let before = burn.before();
+        let across = burn.at.cross(before);
+        let place = |k: usize| {
+            let turn = k as f64 / FRONT as f64 * std::f64::consts::TAU;
+            let at = (k % FRONT) as f64 / FRONT as f64 * RAYS as f64;
+            let (ray, part) = (at as usize % RAYS, at.fract());
+            let far = f64::from(burn.reach[ray]) * (1.0 - part)
+                + f64::from(burn.reach[(ray + 1) % RAYS]) * part;
+            let way = (before * turn.cos() + across * turn.sin()) * (far * burn.share);
+            (burn.at + way / radius).normalize()
+        };
+        for k in 0..FRONT {
+            let (a, b) = (place(k), place(k + 1));
+            // The nearest of this piece, and as much of it as is about as near.
+            let run = b - a;
+            let t = ((up - a).dot(run) / run.length_squared().max(1.0e-30)).clamp(0.0, 1.0);
+            let off = (a + run * t - up) * radius;
+            let far = off.length().hypot(over.max(1.0)).max(2.0);
+            if far > HEARS_FIRE {
+                continue;
+            }
+            let long = (run.length() * radius).min(std::f64::consts::PI * far);
+            let turn = (k as f64 + 0.5) / FRONT as f64 * std::f64::consts::TAU;
+            let all = crate::fires::flames(burn, turn, *wood, false);
+            let low = crate::fires::flames(burn, turn, *wood, true);
+            let watts = sound::blaze::of_flames(all) * long;
+            pieces.push([
+                watts / (far * far),
+                off.normalize_or_zero().dot(right),
+                far,
+                *wood,
+                1.0 - low / all.max(0.01),
+                run.normalize_or_zero().dot(right) * (0.5 * long).atan2(far).sin(),
+            ]);
+        }
+    }
+    let sum: f64 = pieces.iter().map(|p| p[0]).sum();
+    if sum <= 0.0 {
+        return Blaze::default();
+    }
+    let mean = |n: usize| pieces.iter().map(|p| p[0] * p[n]).sum::<f64>() / sum;
+    let side = mean(1);
+    let apart = pieces
+        .iter()
+        .map(|p| p[0] * ((p[1] - side).powi(2) + p[5] * p[5] / 3.0));
+    let far = pieces.iter().map(|p| p[2]).fold(f64::MAX, f64::min);
+    Blaze {
+        far,
+        side,
+        watts: sum * far * far,
+        wide: (1.5 * (apart.sum::<f64>() / sum).sqrt()).min(1.0),
+        wood: mean(3),
+        crowns: mean(4),
+    }
+}
+
+/// The grass about the ears and the wind that goes through it. Where it grows is what
+/// the ground is covered by (`ground::closed_cover`); how it blows on either side is
+/// the gust that bends it there.
+fn grass(
+    world: &PlanetWorld,
+    ear: WorldPos,
+    right: DVec3,
+    here: &biome::Climate,
+    over: f64,
+) -> Sward {
+    let planet = &world.planet;
+    let up = ear.0.normalize();
+    if over > 60.0 {
+        return Sward::default();
+    }
+    let (ground, water, blown) = planet.ground_water_and_sand(up, 4.0);
+    let wet = ground.value < world.tide(up) + 0.3 || water.is_some_and(|w| w.deep > 0.1);
+    if wet || world.cliffs.at(ear.0).is_some() || planet.burnt(up).is_some_and(|b| b.cleared()) {
+        return Sward::default();
+    }
+    let grows = tc_worldgen::erosion::Here::under(f64::from(here.rain), f64::from(here.warmth));
+    let steep = (ground.slope.length() / planet.radius) as f32;
+    let lies = tc_worldgen::ground::closed_cover(here.rain, here.warmth, grows.trees as f32, steep);
+    // Fern and moss under trees do not rustle as a meadow does; and none grows on
+    // blown sand or bare stone, nor where it is too cold for it.
+    let much = f64::from(lies)
+        * (1.0 - 0.7 * grows.trees)
+        * (1.0 - blown.abs().clamp(0.0, 1.0))
+        * ease(-10.0, -2.0, here.warmth.into())
+        * (1.0 - over / 60.0).clamp(0.0, 1.0);
+    // Tall where it is warm and it rains some, short in the cold and in the dry.
+    let tall = 0.14
+        + 0.75 * ease(6.0, 22.0, here.warmth.into()) * ease(0.15, 0.40, here.rain.into())
+        + 0.20 * ease(0.35, 0.60, here.rain.into());
+    let breeze = world.breeze(up);
+    let side = |s: f64| {
+        let at = ear.0 + right * (s * 2.2);
+        // (What stands about shelters it, as it does all else.)
+        let share = world.airs.at(at).map_or(1.0, |a| a.length());
+        let foot = at.normalize() * (planet.radius + ground.value);
+        breeze.length() * share * (0.45 + 1.1 * sound::meadow::gust(foot, breeze, world.time))
+    };
+    Sward {
+        much,
+        tall,
+        blows: [side(-1.0), side(1.0)],
+    }
+}
+
 /// What the ground is to a foot.
 fn tread(world: &PlanetWorld, eye: WorldPos, depth: f64, snow: f64) -> Tread {
     if depth > 0.03 {
@@ -713,4 +993,58 @@ fn strikes(world: &PlanetWorld, ear: WorldPos, right: DVec3, before: f64) -> Vec
         }
     }
     all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The fire that is heard is the one that is seen: as far off as its front, on the
+    /// side where it burns, louder from nearer by, and not at all from far away.
+    #[test]
+    fn a_fire_is_heard_where_it_burns() {
+        let planet = tc_worldgen::Planet::new(1, 6_371_000.0, 0.0, tc_worldgen::gravity::EARTH);
+        let radius = planet.radius;
+        let mut burn = (0..4000u32)
+            .find_map(|k| {
+                let y = 0.8 - 1.6 * (f64::from(k) + 0.5) / 4000.0;
+                let (r, a) = ((1.0 - y * y).sqrt(), 2.399_963 * f64::from(k));
+                let to = DVec3::new(r * a.cos(), y, r * a.sin());
+                (planet.burns_near(to, 20_000.0).into_iter()).find(|b| b.farthest() > 300.0)
+            })
+            .expect("a fire somewhere");
+        burn.share = 0.6;
+        let before = burn.before();
+        let head = f64::from(burn.reach[0]) * 0.6;
+        let fires = [(burn.clone(), 0.5)];
+        let sees = |ahead: f64, right: DVec3| {
+            let to = (burn.at + before * ((head + ahead) / radius)).normalize();
+            blaze(&fires, radius, to * radius, right, 1.7)
+        };
+        // With the fire, which lies back along the wind, on the right.
+        let hears = |ahead: f64| sees(ahead, -before);
+        let (near, off) = (hears(15.0), hears(400.0));
+        let level = |b: &Blaze| sound::at_a_distance(sound::blaze::of_burning(b.watts), b.far);
+        println!(
+            "from 15 m before it {near:?}, {:.0} dB; from 400 m {off:?}, {:.0} dB",
+            level(&near),
+            level(&off)
+        );
+        assert!(near.far < 20.0 && (250.0..410.0).contains(&off.far));
+        assert!(near.side > 0.3 && off.side > 0.6, "on its side");
+        assert!(level(&near) > level(&off) + 8.0);
+        // Face to face with its front it is all about when near, and not from afar.
+        let across = burn.at.cross(before);
+        let (faced, far) = (sees(15.0, across), sees(1500.0, across));
+        println!(
+            "face to face {:.2} wide, from 1500 m {:.2}",
+            faced.wide, far.wide
+        );
+        assert!(faced.wide > 0.35 && far.wide < 0.3 * faced.wide);
+        assert_eq!(hears(HEARS_FIRE + head + 9000.0), Blaze::default());
+        assert_eq!(
+            blaze(&[], radius, burn.at * radius, before, 1.7),
+            Blaze::default()
+        );
+    }
 }

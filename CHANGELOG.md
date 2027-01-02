@@ -2,6 +2,171 @@
 
 A point of reference for every version. **A change is written here before it is built:** what is wrong or wanted, what will change, and how to tell that it worked. Results are added afterwards. Newest first.
 
+## Joined: the branch `sky-and-caves` (2 January 2027)
+
+**At the owner's word:** "put only your work in then, with the rest flagged as to-do". The land work it stood on had come
+into `main` by then with `roc-alone`, so the branch could be joined whole: the four sections below. The version number and
+the world version stay as they are.
+
+### To do
+
+- [ ] **The last metres from a great bird's lair to its cave**, for whoever has the walls: 10 to 44 m of the cliff's rock
+  stand between the way and the lair. `Cave::ways_in` tells where to cut, in `walls/ledges.rs`. Until then nobody can
+  walk through.
+- [ ] **The newest work on `boulders`** is not in `main` yet; it is under way in its own window.
+- [ ] The cost of the new sky on the owner's card.
+- [ ] The blue light: clouds do not keep one from watching it; `Stands` has to be sent to all once there is play together.
+- [ ] Stars: no planets wander among them; a moon's sky has no chart; the chart's lines are drawn over hills.
+- [ ] The check `globe_is_closed_and_surrounded_by_space` (`tests/planet.rs`) is still to be run: it wants more than the
+  8 GB of the machine this was joined on; `main` before these changes ran out there too.
+- [ ] The world's whole list of 658 checks, which takes hours on that machine. Run to the end were those on what was
+  touched: caves, halls, gates, heavens, seeds, laws, walls, ground (66), the ground's checksum, and all checks of the
+  game but the globe's. All passed.
+- Seeds: 41 is taken (`Stars`), the next is 42.
+
+## On the branch `sky-and-caves`: a light that stands in no chart (31 December 2026)
+
+**Asked by the owner:** "include 1 star, a blue dot on the night sky, which moves unlike known stars across the
+night sky. maybe it's an ancient satellite. maybe something more sinister"; "i like the idea that it stops moving if
+watched"; "as for eventual multiplayer. the first to watch it stops the 'star'. those coordinates then become fixed
+for everyone until it's looked away from"; "if two or more watch it, then it only moves until all look away".
+
+**What it is stays undecided, and nothing in the game may explain it**: no name, no line in the star chart or the almanac.
+What it does, as whoever watches it may find out, stands at the head of `heavens/stranger.rs`.
+
+- **Its way:** a true orbit, 27,300 km from the planet's middle, half a day round: up in the west, down in the
+  east, across the ways of the stars, 1.4 times as fast as they. (At first three times as fast; the owner: "should
+  move more subtly", "a bit faster than regular stars but not by a huge metric".) It does not shimmer and no shadow puts it out.
+- **Its halts:** now and then (42 times in 198 days) it hangs for an hour and a half, a minute and a half of play,
+  over the gate; from two places one can find the gate by it. This was not asked for: `HALTS = 0.0` ends it.
+- **Watched, it does not move** (`Watched`). Within 9 degrees of the middle of the sight, by night, with no hill before
+  it, it is held; beyond that one sees it go from the corner of the eye. The first to look fixes its place, counted
+  from the planet's middle, for all; the last to look away lets it go. It waits 1.5 s, then goes after its way, some 2 degrees a second.
+- **For play together:** each player has a number (`PlanetWorld::watches(who, ...)`), nought when alone. What must be
+  sent to all is `Stands`: nothing, a place, or a place with two times. One machine has to keep `Watched`, and all must
+  share a clock. There is no play together yet, so this was only tried with several numbers in a test.
+- **Exceptions, stated:** to gravity, while it halts or is held; to "by formula", for being watched.
+- Drawn in `mood.wgsl`; its direction goes over in `cam_x.w`, `cam_y.w`, `cam_z.w`, which were free.
+- `examples/skies.rs`: `stranger` (five hours about a halt) and `watched` (twenty seconds of being looked at).
+
+**Checked:** four tests of its way, its halts and the watching; in the picture it is blue and where it is told to be
+(`tests/stars.rs`); filmed. **Not checked:** the real game with a mouse in hand; clouds do not keep one from "watching" it.
+
+## On the branch `sky-and-caves`: stars to steer by (31 December 2026)
+
+**Asked by the owner:** "look into our astronomy system. i want you to simulate the paths of stars so
+people can navigate by them in our night sky"; "make the main world have a bright pole star, other
+worlds are up to chance". All of it, and how to steer by it: `docs/stars.md`. **Every world has
+other stars now**; the ground is untouched.
+
+- **What there was:** stars turned rightly with the planet, by day and by year. But they were noise that only
+  the graphics card knew, the same over every world, and none stood by a pole.
+- **New: `heavens/stars.rs`.** The same stars, reckoned by the program too: place, brightness, colour, 57 with
+  names, some 20 figures; two that point to each pole; the way of a star over a place, where and when
+  it rises and sets; where one is by the heights of three. A seed of its own (`Stars = 41`).
+- **The main world (seed 1)** has the Nail, a bright star by its north pole. Others by chance.
+- **New: `star_chart.rs`, key J.** All that for where one stands now; and figures and names drawn into the sky, if
+  asked for. `TC_STARS=1` opens it at the start.
+- `mood.wgsl`: stars from whole numbers; the brightest a little wider; none stands still for a wanderer any
+  more. **Mended:** from orbit stars were dim and orange towards the horizon, though no air lies there.
+- `examples/skies.rs trails`: six hours of a night on one plate.
+- Touched in shared files: `planet.rs` of both (one number, handed on), `panel.rs`, `window.rs`, `how-to-run.txt`.
+
+**Measured.** Drawn against told (`tests/stars.rs`, software renderer): 74 of 74 bright stars shine within 1.3 points
+of where they are told, over three places and two seasons; of 148 places beside them 7 do. The course told and the
+course gone agree within 0.05 degrees in height; the pole star is within 1.3 degrees of one's latitude all night.
+Heights measured a tenth of a degree wrong put one 12 to 20 km off. Of 59 other worlds 3 have a star by the north
+pole. Seen in the running game: names stand on their stars.
+
+## On the branch `sky-and-caves`: from the lair into the cave (31 December 2026)
+
+Started from `boulders` at 70b82a1. World version and version number are left as they
+are: they are raised at the join. No new seed is used. (`Beasts` has number 40 already,
+so whoever needs one starts at 41.)
+
+**Asked by the owner:** "dig the passage from a roc's lair into a nearby cave", and "fix
+their failing check in the gypsum hall at (293.2, -201.2, -87.0)". The sky has a section
+of its own, below.
+
+- **New: `caves/way.rs`. A way from the lair into its cave.** From the back of the cliff
+  that holds the lair, the shortest way that climbs no more than four in ten, turns no
+  more than an eighth of a circle at a step, has rock over it, and keeps off water, cliffs,
+  the cave's mouth and its other passages, until it meets a dry passage well inside the
+  cave. It is the cave's own rock, with its roughness, its darkness and what grows there.
+  Its width follows the cave's, but it is never under some 1.3 m wide at the narrowest:
+  two openings at different heights draw air through it.
+- **It does not begin and end where `lair_to_cave` says.** That gives the middle of the nest,
+  and the mouth of the cave out in the open. The way begins behind the lair's far wall,
+  and ends in a passage.
+- **A cave is first found without its way**, for a lair asks for the caves near by, and a cave
+  that asked for the lairs would wait for itself. Whoever shows caves or walks in them asks
+  `Planet::caves_and_ways`; `caves_near` and `cave_in` give the bare cave as before. The
+  numbers of its passages and tiles stay; the way's come after them.
+- **OPEN, FOR WHOEVER HAS THE WALLS: the last metres are not cut.** Within a piece of cliff the
+  walls' own rock counts and no cave does. So the way ends right behind the piece, and
+  10 to 44 m of the cliff's rock (19 m in the middle of 24 cases) are left between it and the
+  lair. `Cave::ways_in` tells for each: the wall, `from` (the way's end), `to` (the floor at
+  the lair's far end), half its width and its height. To be cut in `walls/ledges.rs`, as a
+  hole from `to` to `from`, and the back side of the piece left open there. **Until then
+  nobody can walk from the lair into the cave.**
+- **The gypsum hall.** The cause: the roof of a hall is a stair turned over, a bed of 6 m to a
+  step, and the measure of how far a place is from the wall climbed a whole bed within two
+  metres. So a place right over a shelf was told to lie 6.8 m in the rock with air beside
+  it, and the lump of cells about it would have been filled as solid. Now it is no farther
+  in than the foot of its step is, and the way down to there (`chamber.rs`). Only what lies
+  more than 4.2 m in is told otherwise.
+- **New tool: `examples/skies.rs`.** The sky alone, at five hours over four places, on one
+  sheet, with numbers; `clouds` and `mist` leave those out; `alive` takes two seconds of one
+  night, to see stars move. Three to five minutes without a
+  graphics card, where a picture with its land took eleven.
+
+**Measured** (world 1): of 24 lairs by a cave all 24 have a way, 316 to 1,751 m long, found in
+0.1 to 1.8 s, once, on the thread that asks for caves. Narrow caves are made of small tiles, so
+a way of theirs has up to 883 of them. The gypsum fix: of 249,000 places in or at the skin of
+halls 24 are another, by a millimetre at the most.
+
+**Not checked:** the way seen in the game, and what its tiles cost on the owner's card; whether
+beasts of the cave go into it. Told in `docs/tectonics.md` as failing: the check
+`a_lump_far_from_any_wall_is_all_one` passes now.
+
+## On the branch `sky-and-caves`: a sky with colour and depth (31 December 2026)
+
+**Asked by the owner:** the sky and stars look washed out; no light to be changed before he has
+seen it. Then: "i'd like some moonglow. and for the stars to feel alive like irl but distant. look
+into how other games did this". Shown before and after, side by side; his word: "i love the
+proposed look".
+
+**What was wrong.** Not the exposure. Two things:
+- Dust in the low air shines 24 times as bright as it would, for shafts of light in a wood. Under
+  an open sky it lay before all of it, towards the sun and the moons, and put out the stars. Since
+  the mist follows the climate (30 December) it grew with the damp as well.
+- Each of the three sheets of cloud covered as much sky as the weather gives all three together,
+  and none ever less than 30 to 56 in a hundred: no hour had an open sky. By day they were tinted.
+
+**What is new.**
+- `mist.wgsl`: the dust's told light is full where leaves stand overhead and a tenth of it under an open
+  sky, one number for the whole picture. Moonlight in the mist is less than half.
+- `clouds.wgsl`: the three sheets share the cover between them; loose cloud of fair weather lies here and
+  there; at noon a cloud is nearly white. From orbit and in heavy rain the cover is as before. A thin cloud
+  before a moon shines.
+- `mood.wgsl`, `moonglow`: a glow close about each moon, in its own colour, as strong as it is lit.
+- `mood.wgsl`, `storybook` and `shaken`: stars are points and no discs; three times as many for every
+  step in brightness, in three layers; only the brightest have a glare. They shake as real ones do:
+  strongly and in colours low down, hardly overhead, not at all from above the air; one in four of the
+  brightest is a wanderer and stands still. Low stars are dimmer and redder.
+
+**Read for it.** That low stars twinkle more, and in colours, is told alike by astronomers' pages
+(Sky & Telescope, Sky at Night). Three times as many stars to a step, twinkling by height, and more
+air in the way low down: "Around The World, part 32" (frozenfractal.com, 2026), a maker's account
+of his own game. How the great studios draw their stars was looked for and not found.
+
+**Measured** (four places by night, sea level): how colourful the sky is went from 0.21 to 0.41 before to
+0.37 to 0.55; by the bright moon the middle brightness fell from 105 to 73 of 255.
+
+**Not checked:** what it costs on the owner's card (one more layer of stars, a glow for each moon). The
+shade that clouds throw on the land is reckoned in `planet.wgsl` from the weather itself and was not
+touched: it may be a little more than the thinner clouds now drawn would throw.
+
 ## On the branch `boulders`: every place its own (31 December 2026)
 
 **Asked by the owner:** "i want everywhere to tell its own little story without being the
@@ -227,6 +392,130 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A glow by day, and light where the fire is. The owner: "daytime fires should have a bit of a glow to them they feel flat" (with a photograph of a fire of sticks in a wood by day), and of a night picture: "i dont see fire just a hovering glow". Two faults were behind both. The lamps stood only along the front, one to some 20 m, so a field of flames close by had none among it (the nearest was 25 m off) and nothing glowed by day however strong they were set; and they hung at crown height (mended before). Now the flames within 45 m are gathered in squares of 7 m and each knot of them is a lamp where it stands, as strong as its flames are tall together; the front keeps its lamps from 45 to 200 m. By day a lamp is worth two fifths of its night's at the least: that is by eye, for the owner's wish, and more than the measure gives (see the line on a fire's light by day). Seen once by day, close: a warm glow in the air over the field. Also: one place far off now carries three tongues, not one as wide as all; a tree's crown burns as six tongues from its lowest branches to over its top, not as one great flame; a sight within what has burnt (`dev --of fire --number 8`). Seen there: black ground with ash, bare black trunks, flames all about. Not seen: a tree only scorched, a tree going up frame by frame. Weak point: only the twelve nearest small lamps count, and the knots of one field are more than that.
 
+## On the branch `home-dwellers`: who lives in the homes (31 December 2026)
+
+**Asked by the owner:** a roc for the lair; ants, termites, moles, bees and nesting birds for the
+mounds and nests of `boulders`, where nobody lived yet.
+
+- **New: `tenants.rs`, `tenants/`** (worldgen) and `app/src/tenants.rs`. Homes are only asked for
+  (`homes_near`, `lair_nest`); `homes.rs` and `lair.rs` are not touched.
+- **Ants** on their hill and on trails, out on one side and home on the other. **Termites** by
+  night, soldiers beside the column. **A mole** comes up through its heaps now and then, and stays
+  below when it feels a step. **Bees** on their combs and to and fro by day. All of it a formula
+  of the moment. An ant is a centimetre long: it is seen when one stoops, not from afar.
+- **Birds, in pairs** (`nesters.rs` says which bird a nest belongs to): geese and mallards on
+  ponds, gulls over the sea, eagles and kestrels in the mountains. One sits; the other goes out,
+  rounds its circles clear of the ground, and comes home. They leave when one comes too close.
+- **The roc** (a pair then; alone since the branch `roc-alone`): one on the nest, one on the lip of the lair, whence it leaps by its arms. Its body
+  is as it was; only what it does is new.
+- `fowl.rs`: a bird can sit (`Perch::Sits`). `planet.rs`: in a hole of a cliff one is not taken
+  for deep underground, or the roc would not be drawn in its own lair.
+- Tools: `dev waters --of homes` and `lair` show who lives there (`TC_HOUR`, `TC_ROUGH=1`);
+  `--example nests` draws a pair over some seconds without a graphics card.
+- No new seed entry: `Beasts` (40), its second row.
+
+**Weak points.** A bird turns about on its perch by a hop, the
+roc by shifting its weight, without steps. Gulls are rare, for few nests lie on ledges over the
+sea. To know of combs the scout must make patches of wood anew, 0.1 to 0.4 s each,
+on a thread of its own.
+Not seen on the owner's machine; the cost of drawing is not measured.
+
+## On the branch `bee-combs`: wild bees as they live in truth (31 December 2026)
+
+**Asked by the owner**, of the combs beside a trunk: "looks like it hovers?", "look up how they look
+irl", then "do so. look up real images". It stands on `home-dwellers` with the newest `boulders`.
+
+- **What was wrong:** a comb was set beside a trunk taken to be straight, and 5 of 12 hung 16 to
+  70 cm off any bark. Its shape, a row of teeth, is that of no bee.
+- **From photographs of giant bees' nests:** one slab to a colony, edge up along the underside
+  of a limb whatever its slope, round below, dark with the bees that cover it, honey at the upper
+  end; several colonies in one tree. So it is built now where a year is 19 degrees or warmer, one
+  to nine in a tree, on limbs thick and level enough, over 3 m up, 0.45 to 1.1 m wide.
+- **Where it is cooler** bees live within the trunk (also from a photograph): a hole a hand wide
+  or less, 1.8 to 5.5 m up, its rim swollen, bare wood about it, mostly on the side of the sun; on
+  trunks over 30 cm thick, without a climber. By day bees sit about it and go in and out.
+- **Bees** cover both sides of a comb, some 500 to 1,100 of them, and leave from its lower part.
+- **How it is kept from hovering:** a tree remembers the straight runs of its limbs
+  (`Shape::boughs`, `Standing::boughs`), and a comb's upper edge lies in the middle of one. The
+  test `no_comb_hovers` asks the drawn wood itself.
+- **Files that others work in:** `homes.rs`, `flora/homes.rs`, `flora.rs` (the kind of the combs, a
+  new last kind `BeeHole`, the runs of limbs), `trunks.rs`. No new seed entry.
+- `dev waters --of homes --number 6` and `7` show a comb and a hole, `16` and `17` from close by.
+
+**Weak points.** A comb does not sway with its limb (see `finer-leaves`). Its slope is one of three. Not seen on the owner's machine; the cost of drawing is not measured.
+
+## On the branch `tree-twigs`: leaves on twigs (1 January 2027)
+
+**Asked by the owner:** "looks like some leaves float free of the tree"; "fix it. let 'em show
+properly within a range of about 170m"; "past that lofi it". It stands on `bee-combs`.
+
+- **What was wrong:** a tree is grown to its last twig and bears its leaves there, but limbs under
+  some 30 hundredths of the trunk's thickness were not drawn. More than four in five sprays of
+  leaves touched no drawn wood; in elms and beeches the gap was often 2 to 3 m.
+- **Twigs** (`flora::twigs`, `Variant::twigs`): from where the limbs' skin ends to every spray, along
+  the way they grew; the thicker three-sided, the last flat slips. No tree is another than it
+  was: same limbs, same leaves. They are apart from the full shape, so nobody bumps into them and
+  no beast climbs them. 327 triangles to a tree on the average, 688 at most (open elm).
+- **Near and far** (`TWIGS_WITHIN`, 170 m, `render/src/planet.rs`): grown trees within it are drawn
+  whole, beyond it in their simple form. Before, they were drawn in full to some 530 m. Over a
+  wood at the game's own quality, from 45 m up: 6.13 million triangles of plants before, 3.98
+  now, and hardly to be told apart. Spruces, giants and palms stay as they were: their boughs
+  start at the trunk and cost little.
+- Test: `no_leaves_float_free_of_their_tree` asks all 6,643 cards of leaves; none is loose.
+- **Files that others work in:** `flora.rs`, `render/src/planet.rs`, `app/src/planet.rs`.
+
+**Weak points.** With the detail turned low, where trees were in full to 240 m only, it is 7 to 23
+in 100 more triangles, not fewer. A patch of trees changes its form as one, which may be seen as a
+small jump. Twigs throw no shadow. In a gale leaves stir a little more than the twigs under
+them. Frames a second on the owner's machine are not measured.
+
+## On the branch `far-conifers`: no more pyramids (1 January 2027)
+
+**Asked by the owner**, of conifers in the background: "ew that's way too many green triangles, and
+the triangles look fugly too"; "it should work in such a way that when you get closer you load it
+in"; and of the first mending: "you dont notice the wooden texture in the back-rows". It stands on
+`tree-twigs`.
+
+- **What was wrong:** a clump of far wood stands for 4, 16, 64, 256 or 1,024 trees, but always
+  showed four smooth cones, as wide as it took: up to sixteen times as fat as the trees.
+- **Now** (`flora::conifers`, `clump_shape`): 4, 16 or 40 slim trees to a clump, unlike in height,
+  each of ragged skirts of boughs, over a low dark roof. **Giants** (redwood, sequoia) show their
+  red trunks between thin boughs. Broad crowns are as they were.
+- **Where a tree stands does not change:** a clump stands on the spot of a real tree, as before;
+  single trees take its place at some 530 m, whole ones with twigs at 170 m.
+- Pictures that face the eye (the usual trick of games) were weighed and not taken: this land is
+  flown over, and from above they are seen to be flat.
+- Over a wood from 150 m up, at the game's own quality: 2.46 million triangles of far wood, 1.98
+  before.
+- **Files that others work in:** `flora.rs`, `render/src/planet.rs`, `app/src/planet.rs`, and two
+  lines in `planet.wgsl` (the trunks of far giants keep their own colour).
+
+**Weak points.** From the fourth step on (kilometres away) a tree is still two to five times as wide
+as in truth, at a few pixels. Frames a second on the owner's machine are not measured.
+
+## On the branch `fire-sound`: fire is heard, and far woods of round trees (1 January 2027)
+
+**Asked by the owner:** "fire crackle later", now; and, of the round trees far off, which had the
+fault of the conifers: "yes fix the round ones too". It holds `far-conifers` with all that is in it,
+`land-shadows`, `nest-sounds` and the newest `boulders`: it alone has to be joined.
+
+- **Fire** (`sound/blaze.rs`): a roar by the heat of the front (Byram, by the length of the flames)
+  and knocks of what bursts, each by itself. Grass crackles fast, small and high; wood seldom and
+  harder, with a bang now and then; a fire in the crowns is a deep roar, with four fifths of it under 400
+  hertz, as measured in fires of the land.
+- **It is the fire that is seen** (`ears.rs`, `blaze`): its front as far as it has got and its flames as
+  tall as `fires.rs` has them. Before a long front one hears it all about, from afar as one place, and
+  from 3 km not at all.
+- **Far crowns** (`flora::crowns`): 4, 16 or 28 to a clump, no longer always four as wide as it took.
+  Far bushes have a plain shape of their own, which pays for it: over two woods 2.46 and 3.08 million
+  triangles of far plants, where it was 2.46 and 2.97.
+- To hear it: `TC_OUT=folder cargo test --release -p tc-worldgen --lib -- --ignored to_listen_to`.
+
+**Weak points.** How much of its heat a fire turns into sound was not found measured: it is set so that
+a camp fire is as loud as people who talk. Trees that burn each for themselves are not heard apart
+from the front. Nobody has listened to it yet but by numbers. At the peak 5.6 GB of memory were used over
+a wood, with what a graphics card would hold, for there was none.
+
 - Flames that stream. The owner, of the flames as they moved: "right now the fire feels like a bouncing jello almost"; then patterns to go by (a flame that snakes in arcs of a circle; fire of flat-faced shapes; and, "this one may be the msot useful", fire as it is made for cartoons: many small shapes born at the foot that rise, grow with their speed and are eaten away as they rise, in layers, with sparks and a light that trembles) and: "emulate this style if you can, through an approach of our own, with our desired colour values". What was wrong: each flame was one body that stood, and was stretched, bent and shaken in its place; whatever stays and is moved back and forth looks like jelly. Now nothing of a flame stays. A flame is six small bodies of flat faces (20 to 30 faces each; four in a column, two small beside the foot), and the card gives each a life: born at the foot small and white-hot, it rises ever faster (a small one lives a third of a second, a great one over a second; gusts hurry it), swells and is drawn out, is leant by the wind, is carried from side to side by arcs that climb the flame, cools through yellow and orange to red, is eaten into square by square by blotches of its own size, and is gone some 2.6 times its size up; then it is born anew. The bodies of one flame are out of step. Colours are the world's fire colours in five steps, as before. Who sets the flames out, where, how tall, the field, the trees, the lamps: unchanged. Seen: nineteen frames by night, close: ragged streams that are different in every frame, a tree with fire going up it. Weak points seen: close by the bodies are large flat shards, and look like flying paper where one is nearly eaten through; very bright by night, the orange and red steps hardly show. Not seen: by day, from afar, from above. Not measured: the cost (a flame is now some 150 faces, and every pixel of it asks two blotches).
 - The streams, tuned and counted. Six bodies to a flame and one small one beside it, each smaller (a flame's height in 3.6, rising 3.4 times its size); a body ends as a wisp, it is eaten into less; sparks, from seven flames in ten: specks that go up 45 times their size and dwindle. Seen by day, close, twelve frames: a roiling mass, all of it orange, the bodies still shards; sparks too big. Counted: 378,564 faces for the one field close by, and they were set out anew every 0.4 s, which is far too much. Mended in part, not seen since: set out every 2 s (the card moves them, not the program); one lower tongue beside a flame close by, not two; whiter when young; sparks smaller. Still too many faces for what it shows: fewer and better flames are the next thing, and what it costs on a real card is not measured.
 - Fewer and better flames. A flame close by is five bodies of five or six sides, less drawn out; beyond 45 m three bodies of four sides and no spark. The places of the field are wider (2 m close by, 5 m to 160 m, 16 m beyond). A body's colour goes before all by how far up its flame it is, so a flame is white and yellow at its foot, orange in its body and red at its tips and reads as one flame though it is several bodies; the faces differ less among themselves; a body is eaten into only at the end of its life; the arcs carry it less far aside. Counted: 104,020 faces for the same field close by (378,564 before). Seen by night, 120 frames (ten seconds): single flames that one can tell apart, white at the foot and red at the tip, a tree burning, embers, sparks. Not seen: by day, from within a wood. Not measured: time to set it out, cost on a real card. The sparks still look like small flying triangles.
@@ -236,19 +525,70 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 - Checks on the state with the smoke (ed5b154), each run by itself: the world's own checks 7 of 7, its checksum unchanged (nothing of all this fire touches how the world is made, but for `burns.rs` earlier); precision passes; steady passes (291 s); shadows FAILS exactly as before any fire work (sun at sine 0.12: 334 places right, 26 wrong, 7.2% of 6% allowed), so the smoke's shade has not moved it; fmt and clippy clean. Not run: the whole worldgen library (two hours; last whole run on 2fa074b: 606 passed, 1 failed, the gypsum hall of the caves), the app's planet check (too big for this machine's 8 GB), away, cliffs, downward, ears (passed last on e7c7fcf).
 - Smoke seen by night, and put behind a switch. From 45 m before a fire by night: lumps lit orange from below over the line of fire; great ones far off were single facets tens of metres wide. Made smaller and less widening, rising farther: then they are loose lumps that drift, more like stones in the air than smoke. That is not good enough to put into every picture of a fire the owner likes. So smoke and its shade are off unless asked for (`TC_FIRE_SMOKE=1`), until the owner has seen it and said. With the switch off nothing of the smoke is drawn and no shade is thrown (not seen since the switch: it builds, and clippy is clean). What smoke needs to be good is not more lumps: it is soft, and this world's way of drawing has no soft thing but the mist and the volcano's plume; the plume's way (a bow through the air, thickness along the line of sight) for a fire's column is the thing to try next.
 
-- A fire's smoke goes the volcano's way. The owner: "dont we already have a different type of smoke like how it vents from volcanos", "adjust that code for general wildfire smoke". The lumps of the night before are gone, with their switch and their own shade (`falling.wgsl` is as it was). The greatest fire that burns near is now told to the drawing as a volcano's vent is (`fire_smokes` in the app's planet.rs fills the same `VentView`): it leaves from the middle of what burns, as wide as that; it does not glow as a crater does; it is grey, between steam and ash (0.55 to 0.8); it stands 300 m to some 4 km by how hot and how great the fire is; it goes the way the fire is driven, at the weather's wind speeds low and aloft; its trail is as long as the fire has burnt. So it is drawn soft, shades the land, darkens the weather under it and lets ash fall, all by the one way there was. There is one plume to show: a fire close by has it unless a volcano smokes in earnest within 20 km. Nothing in the drawing was changed for it.
-- Ash from two sources adds up. The owner: "if a volcano erupts while a wildfire's going it should add to the intensity of ash rains", "two sources of ash add up". What falls at a place is the volcanoes' ash plus that of every fire that burns now (`ash_of_fires`: under its smoke and before its wind, ever wider and thinner, as far as a wind of 5 m/s has carried it since it began; the more the hotter and the greater), up to 1; a fire's ash lies only as a dusting. So where only the volcano's plume can be shown, the fire's ash still falls. Not seen: the two together (no test place with both). Not checked by a test.
-- Seen: by day from 45 m before a fire, under its smoke: a brown-grey pall for a sky, the light dim and warm, a glow along the horizon where it burns, flecks of ash falling. From above by day: the smoke as a soft grey band low over the land, going off before the wind; the sky over the eye dark. Faults and unknowns: no picture yet from outside the smoke that shows the column standing; from above some black specks stand at the far end of the fire, cause unknown; by night not seen; the pall may be too dark and too wide for a small fire (this one had run some hundreds of metres); the plume leaves from one round foot though a fire is a long front. Checks after this change: fmt and clippy clean; none of the drawing checks run since.
-- A fault of mine found by the owner and mended. Of the black specks over the fire: "why does it feel unaffected by lighting & distance. it looks like a stain on my monitor", "does it have a weird interaction with the haze that makes it show through?". It did. They were not smoke but the charred trees and far woods within what had burnt. To make them black I had set the plant's `dark`, which does not mean a dark colour: it means standing in a cave where no light comes, and such a thing is drawn without sun, without shade and without the air before it. Since the day trees were first charred ("Black ground, embers and charred plants behind a fire's front") every charred plant was drawn so. Now charred is a colour only (the tint, a fourteenth of its own), and the plant stands in the sun and the air as all else does. Seen from above by day after it: the specks are gone, and the smoke rises pale and soft from the far end of the fire.
+## On the branch `finer-leaves`: leaves from near by, and combs in a storm (1 January 2027)
 
-- Smoke and dark skies from afar, for fires and volcanoes. The owner: "from how far away can you see a wildfire smoke cloud irl", "and a volcano's. determine how far away you can see dark skies then apply liberally for both". As it is: the smoke towers over great fires have been seen from more than 200 km; under the ash of a great eruption it was dark by day 110 km off from noon until six the next morning, and dark enough 400 km off, three hours after it began, to switch the street lights on. As it was here: a fire's smoke was shown only for fires whose flames are set out, within a kilometre or two; a volcano's smoke was carried 250 km at the most. Now: fires that burn are looked for within 120 km (`Planet::burning_near`, which looks into a square only if its lot says a fire could have begun there within the last half day; 13 ms for 100 km on this machine, asked once in twenty seconds of the world's time or two kilometres walked; checked in `a_fire_runs_by_the_clock`: it finds the same fire while it burns, and neither before nor after). The one whose smoke is most to the eye has the plume: the hotter and greater, and the nearer. A fire's smoke trails three times as far as a wind of 5 m/s has carried it since it began, from 2 km at the least to 150 km; its ash falls under that. A volcano's smoke is carried 500 km at the most. Seen once: a small fire's column from 6 km by day, dark and thin over the horizon, its veil going off before the wind. Not seen: a great fire from tens of kilometres; the sky under a trail far from the fire; a volcano's longer trail. Weak points: fires last an hour or so here, so their trails are short whatever the cap; still one plume at a time; those 13 ms fall in one frame.
+It stands on `fire-sound` and holds all that is in it: it alone has to be joined.
 
-- Fires burn for days. The owner: "yes, for days, depending on conditions. if it rains it cuts down on how long, measure against irl". As it is: fire in grass and brush lasts hours or at most a few days, forest fire weeks, even months; and what ends a fire that nobody puts out is rain (half an inch over three days is reckoned to end the fire season in the northern Rocky Mountains). Here every fire was over in the hour or so its run before the wind takes. Now (`burns::days`): what there is to burn gives the days it could burn (open ground 0.15 to 2, closed forest 3 to 40, most of them short), and the climate gives how long one waits there for a rain that ends it (some forty days in the mean where it is dry, some two where it is moist); the lesser of the two, and never less than its run takes. Checked (`fires_burn_for_days_by_what_burns_and_the_rain`): in the mean dry grassland 0.7 days (1.9 at the longest), woodland 4.0 (25.5), wet forest 1.9. A fire does not run all its days: its run is kept apart (`Burn::runs`, hours), and by it the depth of its flames, the embers and the trees' burning are told as before. The world's own checks pass 7 of 7 with its checksum unchanged; the burns' own 4 of 4.
-- Rain on a fire, as it falls. Where a storm's rain falls on a fire that burns, its flames stand lower and are less fierce by up to four fifths, and its smoke is less and whiter, as steam is. That is by the weather one sees. What ends a fire is the lot drawn from its climate's rain, not yet the storms that are seen to pass over it: a weak point, for a cloudburst can be seen to fall on a fire that burns on after it. Not seen: a fire in rain.
-- Smoke goes with the weather's wind. The owner, of the smoke seen from above: "the smoke seemed to mostly follow a trail. is that how smoke moves irl too? shouldn't it be a bit less uniform?", "especially if winds change". It does go off before the wind as a trail, but not one straight trail for days: the wind turns and the trail turns with it, and the wind aloft is another than at the ground. Here the smoke had been given one way for good, the way the fire was driven when it began. Now it is given the weather's wind as it blows now (`smoke_winds`): aloft the weather's; at the ground half that and half the fire's own drive; and the ash falls before the same wind. So it turns as the weather turns, and bends between the ground and its top. Not built: a trail with bends in it, where old smoke lies where an earlier wind put it (the drawing knows one wind low and one high); smoke that pools in valleys at night. Not seen since.
-- To look for fires afar now takes some 85 ms on this machine (more of them burn at once, and each must be made whole); it is done once in a minute and a half of the world's time or eight kilometres walked. That is a hitch, and belongs beside the drawing, not in it. Checks: precision passes; shadows fails as before (not re-run after this entry's changes); steady not re-run.
-- Seen after these changes: from within a burning wood by day (a fire 0.52 hot, half way through its 36.8 hours): a brown sky dimmed by its own smoke, flames with pale hearts all about, embers, black ground with ash; the field of flames is as deep as before. From above (a fire 0.40 hot, 16.6 hours): the fire small under a low sun, its smoke a dark band over the eye, ash in the air; the column itself does not show from there. Fault seen: close to the eye the flames are still large flat shards. Not seen: smoke turning with the weather's wind (no two pictures at two times), a fire in rain.
-- Checks on the state with days-long fires (c3670bf): steady passes (234 s); shadows FAILS exactly as before any fire work (334 right, 26 wrong, 7.2% of 6% allowed); precision, the world's 7 and the burns' 4 pass (above). Then: within 14 m of the eye a flame's bodies have eight sides and a ring more and are rounder, so that a face close by is not a great flat shard (72 faces a body there, 24 farther). Seen once by day from some steps before a fire in grass: the sky gold and dim with its smoke, the flames beyond the grass; no body was within 14 m in that picture, so the rounder ones are not yet seen.
+- **Leaves** (`flora::leaf_texture`): the pictures are twice as fine, 128 dots to a spray for 64, and
+  those that are broad have teeth, a rib, veins, and one half that turns from the light. The stems
+  between leaves are seen, where they were lost between the dots. Broad leaves are a little smaller
+  and more. No triangle more; the picture takes 1.3 megabytes for 0.3. Blades of grass are of the
+  same pictures and come out finer as well.
+- **Combs in a storm:** a limb bends and a comb does not. Measured: at 15 m/s 4 of 22 were off their
+  limb by up to 11 cm, in a storm 9 by up to 22 cm. Bees now choose only limbs that still hold the
+  comb in a storm (`homes.rs`, `steady`), and its whole upper edge is asked of the wood that is drawn:
+  one in 25 had an end 7 cm out of it in still air. `no_comb_hovers` asks for both.
+- **Memory**, over a wood at the game's own quality: 2.9 gigabytes in all, of which some 1.3 are what a
+  graphics card would hold. The test of the globe (`--test planet`) needs more than 8 gigabytes where
+  there is no graphics card: it was stopped at 6.2, and so was that of the land of 31 December.
+
+**The two rocs on one nest:** settled by the owner; see the branch `roc-alone`.
+
+## On the branch `roc-alone`: one roc to a lair (1 January 2027)
+
+**Asked by the owner:** "adult rocs dont share lairs. but when an egg's been laid the male is
+tolerated to territorially patrol the skies for some 5 km around." And then: "one should chase
+the other off where that happens, when they encounter each other. likewise the female roc will
+chase off the male outside of courting season. and she only tolerates 1 male she's bonded to".
+
+- **She lives alone.** By day she goes out from the lip of the lair and comes home, at night she is
+  there.
+- **Once a year an egg,** laid at a time of her own from a month before the start of spring to two
+  months after it, each half of the world by its own spring. By the rules found for living birds one
+  of 292 kg lays an egg of 24 cm and sits on it for 74 days; so about one lair in five has one, all
+  of them in spring and early summer. As long as it is there she lies on it and stays. When she
+  rises it is seen in the nest, pale and freckled.
+- **Her male** (`tenants/patrol.rs`) is always the same one. He is there in the courting season,
+  which is the month before she lays and the time that the egg lies, and only in the air. He rounds
+  the lair by day at no even distance, to some 5 km (5.6 at most), never comes to rest there and
+  stays well over the land; round what he cannot climb in time he flies. He goes to see who walks
+  on his ground, always when it is near the lair, else now and then. At dusk or in a gale he flies
+  off over the edge, which takes him 5 to 7 minutes.
+- **Who chases whom** (`tenants/rivals.rs`). Strange males come over her ground now and then at any
+  time of the year, and out of season so does her own. In season her male drives strangers off, or
+  she, if no egg holds her and she is nearer. Out of season she does it, and her own fares no
+  better: from the lip or from the air she goes after him, to 3 km off, and then flies home. Where
+  the grounds of two males lie over each other and they meet, the one nearer to his own lair
+  chases, until the other is nearer to his; then there is peace for four minutes.
+- **A chase** goes at up to 35 m/s instead of 20, with hard strokes; the one in front swerves, the
+  one behind keeps some 40 m off; 22 m was the nearest in all the tests.
+- **The great nest is laid without eggs now:** two or three stood in it all year, half a metre high.
+  Those of other birds are as they were.
+- Lairs are looked for to 7.5 km instead of 2.6, or he would be gone while still in sight: 0.3 to 0.5 s
+  on a thread of its own, once every 1,500 m that one goes. Two males
+  with their chases: 0.03 ms a picture, 15 at the most when a chase is thought over, on the thread
+  that beasts live on, which no picture waits for.
+
+**Checked:** eggs over ten years at six lairs; ten hours of males' rounds in season at five lairs (9
+strangers driven off); twenty hours out of season at five (her own driven off 16 times, others 12
+times, and she came home 26 times of those 28); four hours at each of four pairs of neighbours 1.6
+to 3.1 km apart (15 to 19 chases each). Seen in pictures: the egg in its nest, and a male's body in
+flight, set before the eye for it. Not seen in a picture: a chase. `TC_YEAR=0.1` (or 0.6 in the
+south) gives any picture of a lair its egg, and `waters --of lair --number 4` looks into the nest.
+**Weak points.** Nothing hatches yet: when its time is over the egg is gone. She does not eat for
+those 74 days. She changes between nest and lip only while nobody looks. A chase is
+silent: the roc's cry of alarm is not in it yet. While somebody stands by her she minds him and lets
+a male be.
 
 - Air that trembles with heat. The owner: "could you maybe add heat distortion effect in where it makes sense" (with two patterns: the air over a hot plain at the horizon, and the air over a fire). Light is bent on its way through hot air that rises, so what lies behind is seen a little beside where it is. It is done where the picture is developed (`trembles` in develop.wgsl: a dot takes its light from a dot a little beside it; whole dots, so edges stay hard). Two places. Over fire: over each knot of flames close by stands a column of such air, narrow at the flames and wider above, strongest just over them and gone at its top, as high and as strong as the knot's flames are great; ripples climb it; it shifts by half a dot to two and a half, the more the nearer; the nearest eight are shown. Over hot ground: where the sun has made the ground more than 8 degrees hotter than the air (fully at 25) and hot to the touch (from 30 degrees, fully at 40), by the world's own temperatures (`warmth`), a low band at the horizon trembles, and a little below it. Seen: over a fire in a wood, ten frames: a thin trunk behind the flames stands bent, otherwise in each frame. Not seen: the band over hot ground (no picture of a hot plain taken yet). Weak points: the picture knows no depth there, so a thing that stands before the fire or before the horizon trembles too; the band lies level, so with the head tilted it is wrong; not in the retro look's small picture apart from what that takes over. Touched beside my own files: develop.wgsl and develop.rs (nine numbers more, one function), the drawing's `Conditions` (two fields).
 - Does a fire scale in heat? In what is seen, yes: how hot a fire is (0.15 to 1, by its own lot and the dryness; less in rain) gives the height of its flames, how far up it lights the branches of trees, how bright its lamps are, how much smoke it makes and how high that stands, how much ash falls, how many embers lie. In the world's temperature, no: `warmth`, which everything that needs a temperature asks, knows the sun, the shade, the wind, the ground, caves and lava, and does not know fire. Beside a fire the air is as cool as anywhere. Not built.
@@ -338,6 +678,24 @@ water found on a line across their middle; few reach the sea (4 stretches), most
   Their minds are worldgen's own (senses, by the framework that is not to
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
+
+## On the branch `boulders`: `main` taken in, to see whether the two go together
+
+- `main` as it stood on 2 January (the sky, the stars, the blue light, the
+  way from lair to cave; 39 saves ahead) is joined into `boulders`. One
+  file did not go together by itself: `crates/app/tests/shadows.rs`, where
+  `main` has mended the shadows (ridges between two steps are looked for
+  where the ray went close). `main`'s is taken whole; this line's split
+  of the wrong places and its switch without air are gone with it.
+- Tried on the joined tree: it builds; the world's 7 checks pass; shadows
+  pass (11 and 12 wrong of some 360 and 430, 3%); steady passes;
+  precision passes; the fires' 3 pass.
+- Not clean, and not this line's: clippy with `-D warnings` stops at
+  three places in `crates/worldgen/src/tenants/` (`birds.rs`,
+  `patrol.rs`, `rivals.rs`): matters of style that this clippy is newer
+  about, in another line's files. Left as they are.
+- Not tried on the joined tree: any picture; the one-story checks; the
+  whole of worldgen's own tests; Windows; a real card.
 
 ## On the branch `boulders`: fires hold over under a canopy
 
@@ -578,6 +936,22 @@ and `docs/research/biomes.md`.
   told is the slope that is there.
 - World version 21.
 
+## On the branch `land-shadows`: ridges that the shadow stepped over (31 December 2026)
+
+**Wrong:** the check of mountain shadows against plain geometry had 26 of 360 places wrong with
+the sun low (7 in 100; 6 are allowed). All 26 were lit and ought to have been dark. Far out one
+step towards the sun is hundreds of metres long, and a ridge can stand between two.
+
+**Changed** (`shade.wgsl`, `land_shade`): where the ray went close over the land it looks again on
+both sides of that place, twice as finely each time: four looks more at the most, and none in
+full shade or far under the ray. The limit of the check is as it was; it now also tells which way
+places are wrong.
+
+**Measured:** 11 of 360 wrong with the sun low (3 in 100), 12 of 429 with it higher (were 16). Four
+times as many steps everywhere would give 6 and 11. What is left are ridges nearer than some 400 m,
+finer than the maps hold. On a software renderer the cost was lost in the spread from one run to
+the next; on a real card it is not measured.
+
 ## On the branch `boulders`: plates with a history (30 December 2026)
 
 **Asked by the owner:** "work on implementing tectonics fully on the engine side", with a
@@ -618,6 +992,22 @@ it is kept. A point of ground costs as good as the same, like for like (in milli
 second at 1 m: deep sea 2.70 and now 2.85, plain land 8.25 and 8.55, mountains 10.05 and
 9.97). Not yet measured in the
 running game on a real graphics card.
+
+## On the branch `nest-sounds`: wind in grass, birds at their nests (31 December 2026)
+
+**Asked by the owner:** wind in grass; birds at nests; the crackle of fire later (nothing burns yet,
+so nothing of it is built).
+
+- **Grass** (`sound/meadow.rs`): the wind sings past blades, and blades rub. Each ear has its own
+  gust, and it is the gust that bends the grass one sees; a test holds the two together.
+- **Voices** (`sound/birds.rs`): gull, eagle, kestrel, goose, mallard, roc, made of overtones let
+  through a throat. Nothing is recorded. They call by day, most at dawn, more where many nest, and
+  in alarm when one comes too close. The roc's is a jackdaw's, lowered by the cube root of weight.
+- `nesters.rs` says which bird a nest belongs to, the same file as on `home-dwellers`.
+- `ears.rs`: nests are looked for on a thread of their own. No new seed entry.
+
+**Weak points.** Loudness of grass by itself was not found measured and is a choice; the voices are
+set by numbers and not held against recordings. They come from the nest, not from a bird that flies.
 
 ## On the branch `boulders`: rifts with an age (30 December 2026)
 

@@ -160,7 +160,18 @@ pub struct PlantShapes {
     /// For every shape, in full and simplified: its first triangle corner in
     /// the list, how many, and the corner number that its own count from.
     pub forms: Vec<[(u32, u32, i32); 2]>,
+    /// For every shape, how many of the last corners in its full form's list are
+    /// those of twigs: a grown tree has them, all else none.
+    pub twigs: Vec<u32>,
+    /// How many of the last shapes are those of far wood.
+    pub clumps: usize,
 }
+
+/// Metres within which a grown tree is drawn with every twig and leaf; beyond,
+/// it is its simple form. (The owner: "let 'em show properly within a range of
+/// about 170m", "past that lofi it".) A patch of trees changes as one, when its
+/// nearest edge is so far off.
+pub const TWIGS_WITHIN: f64 = 170.0;
 
 /// The plants of one patch on the graphics card.
 struct Plants {
@@ -525,6 +536,11 @@ pub struct Conditions {
     pub rubble: RubbleView,
     /// How far the planet has turned against the stars, in radians.
     pub turn: f64,
+    /// The number that this world's stars are made from: see `heavens/stars.rs`.
+    pub stars: u32,
+    /// Towards the light that stands in no chart, as long as it is bright; nought where it
+    /// is not to be seen. See `heavens/stranger.rs`.
+    pub stranger: Vec3,
     /// Every body that raises a tide: its direction from the planet's centre,
     /// and the greatest rise of the sea under it, in metres.
     pub pulls: Vec<(Vec3, f32)>,
@@ -813,6 +829,8 @@ pub struct PlanetRenderer {
     plant_corners: wgpu::Buffer,
     plant_triangles: wgpu::Buffer,
     plant_forms: Vec<[(u32, u32, i32); 2]>,
+    plant_twigs: Vec<u32>,
+    plant_clumps: usize,
     plant_calls: usize,
     /// Where each patch with plants lies from the camera, one after another.
     plant_places: wgpu::Buffer,
@@ -1616,6 +1634,8 @@ impl PlanetRenderer {
                 wgpu::BufferUsages::INDEX,
             ),
             plant_forms: shapes.forms.clone(),
+            plant_twigs: shapes.twigs.clone(),
+            plant_clumps: shapes.clumps,
             plant_calls: 0,
             plant_places,
             plant_leaves,
@@ -1780,8 +1800,8 @@ impl PlanetRenderer {
         if planted.is_empty() {
             return (calls, drawn);
         }
-        // The last two shapes are those of far wood.
-        let clumps = self.plant_forms.len() - 2;
+        // The last shapes are those of far wood.
+        let clumps = self.plant_forms.len() - self.plant_clumps;
         pass.set_pipeline(if colours {
             &self.pipelines.plants
         } else {
@@ -1804,8 +1824,9 @@ impl PlanetRenderer {
                 if near > ends || clump && near + 2.0 * p.reach < 0.4 * ends {
                     continue;
                 }
-                let (start, corners, base) =
-                    self.plant_forms[*shape as usize][usize::from(!plants.full)];
+                let tree = self.plant_twigs[*shape as usize] > 0;
+                let simple = !plants.full || tree && near > TWIGS_WITHIN;
+                let (start, corners, base) = self.plant_forms[*shape as usize][usize::from(simple)];
                 pass.draw_indexed(start..start + corners, base, *first..first + count);
                 calls += 1;
                 drawn += *count as usize;
@@ -1974,9 +1995,9 @@ impl PlanetRenderer {
         }
         let globals = Globals {
             view_proj: lens.view_proj,
-            cam_x: lens.right.extend(0.0),
-            cam_y: lens.up.extend(0.0),
-            cam_z: lens.forward.extend(0.0),
+            cam_x: lens.right.extend(conditions.stranger.x),
+            cam_y: lens.up.extend(conditions.stranger.y),
+            cam_z: lens.forward.extend(conditions.stranger.z),
             sun: conditions
                 .sun
                 .normalize()
@@ -2060,7 +2081,10 @@ impl PlanetRenderer {
                 .rem_euclid(DVec3::splat(1024.0))
                 .as_vec3()
                 .extend(size.1 as f32 / squares.max(1.0)),
-            turns: (view.pos.0 / 1024.0).floor().as_vec3().extend(0.0),
+            turns: (view.pos.0 / 1024.0)
+                .floor()
+                .as_vec3()
+                .extend(conditions.stars as f32),
             skims: conditions.skims.extend(0.0),
             ticks: Vec4::new(
                 conditions.seconds,
@@ -2173,8 +2197,8 @@ impl PlanetRenderer {
         if !bytes.is_empty() {
             gpu.queue.write_buffer(&self.offsets, 0, bytes);
         }
-        // The last two shapes are those of far wood.
-        let clumps = self.plant_forms.len() - 2;
+        // The last shapes are those of far wood.
+        let clumps = self.plant_forms.len() - self.plant_clumps;
         // Where every patch with plants lies from the camera.
         let mut in_sight = 0;
         let planted: Vec<&Patch> = everything
@@ -2326,8 +2350,12 @@ impl PlanetRenderer {
                         {
                             continue;
                         }
-                        let (start, corners, base) =
+                        let (start, mut corners, base) =
                             self.plant_forms[*shape as usize][usize::from(simple)];
+                        if !simple {
+                            // (Twigs are finer than the map can show.)
+                            corners -= self.plant_twigs[*shape as usize];
+                        }
                         pass.draw_indexed(start..start + corners, base, *first..first + count);
                     }
                 }

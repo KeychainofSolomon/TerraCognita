@@ -211,13 +211,16 @@ pub(crate) fn state(thing: &str, law: Law) -> State {
             | "Trees"
             | "Conifers"
             | "Bushes"
-            | "Grass and herbs"
             | "Ferns and fronds"
             | "Creepers"
             | "Palms"
             | "Canes"
             | "What hangs down cliffs",
         ) => Measured(sound::of_wind(3.0), sound::of_wind(20.0)),
+        (Law::Sound, "Grass and herbs") => {
+            let grass = |wind: f64| sound::meadow::of_grass(wind, 0.6);
+            Measured(grass(3.0), grass(20.0))
+        }
         (Law::Sound, "Snow") => {
             Except("falls without a sound, and swallows others: heard, and not measured here")
         }
