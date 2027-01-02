@@ -339,6 +339,18 @@ water found on a line across their middle; few reach the sea (4 stretches), most
   be disputed); heat as something they feel and shun belongs there, with
   the owner's word on how, not bolted on from the fire's side.
 
+## On the branch `boulders`: fires hold over under a canopy
+
+- The owner: "it should absolutely hold over underneath a canopy". How
+  many of the fires that lightning lights hold over now goes by the wood
+  where it struck (`holds_over`): nearly half in closed forest, three in
+  a hundred in open grass, 15 in 100 in half-open wooded country as
+  counted in the real world. (It was one in seven everywhere.) And under
+  trees the rain counts for less when a stroke lights: up to six tenths
+  of it is kept off the litter.
+- Checked in `lightning_lights_dry_country_beside_the_rain`. Not seen in
+  the world: it takes a storm and days.
+
 ## On the branch `boulders`: a thread of smoke over what smoulders
 
 - The owner: "yes". A place that lightning has lit and that does not

@@ -295,9 +295,9 @@ pub fn by_the_hour(sun: f64) -> f64 {
 /// one in fifteen; the strokes that count are those beside the rain, not
 /// under it. (In the real world one in a thousand does, over all
 /// countries and seasons; here fire is to be met, sometimes.) What it
-/// lights smoulders first: mostly one to ten minutes; one in seven holds
-/// over, as in the real world (15 in 100 there), for a day to eight, mostly
-/// one to two, and flames when the storm is long gone.
+/// lights smoulders first: mostly one to ten minutes; some hold over
+/// (`holds_over`: under trees nearly half, in open grass hardly any), for a
+/// day to eight, mostly one to two, and flame when the storm is long gone.
 ///
 /// Not the very bolt that is seen: those are reckoned on the card from the
 /// clock alone, and the program does not know where they stand.
@@ -336,7 +336,9 @@ fn lightning(
     let here = planet.climate(at, planet.height(at, 30.0).value.max(0.0) as f32);
     let readily = tc_worldgen::burns::burns(f64::from(here.rain), f64::from(here.warmth));
     let rain = crate::planet::storm_rain(storms.iter().copied(), at, here.rain).clamp(0.0, 1.0);
-    let lights = stroke_lights(readily, rain);
+    // Under trees: the litter at a struck tree's foot lies out of the rain.
+    let wood = wood(planet, at);
+    let lights = stroke_lights(readily, rain * (1.0 - 0.6 * wood));
     if !forced && lots(4.0) >= lights {
         if says {
             eprintln!(
@@ -351,7 +353,7 @@ fn lightning(
         86_400.0
     } else if forced {
         0.0
-    } else if lots(5.0) < 0.85 {
+    } else if lots(5.0) >= holds_over(wood) {
         60.0 + 540.0 * lots(6.0)
     } else {
         // (It holds over: a day to eight, mostly one to two.)
@@ -396,6 +398,19 @@ fn lightning(
         );
     }
     burn
+}
+
+/// Of the fires that lightning lights, the share that holds over: that
+/// smoulders for days before it flames. `wood`: from 0, open ground, to 1,
+/// closed forest. It holds over under a canopy (the owner: "it should
+/// absolutely hold over underneath a canopy"): there it is the packed,
+/// rotting litter under the trees that is lit, which glows without flame,
+/// short of air and out of the rain; in open grass there is next to none
+/// of that, and what is lit flames or dies. Nearly half in closed forest,
+/// three in a hundred in grass; 15 in 100 over wooded country, as counted
+/// in the western United States.
+fn holds_over(wood: f64) -> f64 {
+    0.03 + 0.42 * wood.clamp(0.0, 1.0)
 }
 
 /// Of the strokes that come to ground, the share that leaves a fire: by how
@@ -1364,6 +1379,9 @@ mod tests {
         assert!(stroke_lights(1.0, 0.0) > 4.0 * stroke_lights(1.0, 1.0));
         assert!(stroke_lights(1.0, 1.0) > 0.0);
         assert!(stroke_lights(1.0, 0.0) < 0.5);
+        // It holds over under a canopy, hardly in the open.
+        assert!(holds_over(1.0) > 10.0 * holds_over(0.0));
+        assert!((holds_over(0.29) - 0.15).abs() < 0.01);
     }
 
     #[test]
