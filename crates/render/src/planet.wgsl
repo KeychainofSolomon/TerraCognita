@@ -847,8 +847,21 @@ fn wood_hides(cover: f32, slant: f32) -> f32 {
 
 // The cover of plants that lies over the earth: from straw to green by
 // rain, tinted by warmth. Plants lean to this colour.
-fn sward(warmth: f32, rain: f32) -> vec3f {
-    let green = smoothstep(0.24, 0.52, rain);
+// How far the cover of plants is cured, from 0 to 1.
+// In its cold season it cures: grass grows above some five degrees and
+// stands as straw below, so where winter is colder than that the green
+// goes out of it, and comes back with the spring. `up`: where, for the
+// season there (`Heavens::season_warmth`, as the ice on rivers has it).
+// Evergreen where the year has no winter; where the whole year is cold
+// the short summer is green. (A dry season does not cure it yet: the
+// rain here is the year's.)
+fn cured(warmth: f32, up: vec3f) -> f32 {
+    let season = g.fall.w * up.y;
+    return smoothstep(2.0, 8.0, -season) * (1.0 - smoothstep(-1.0, 6.0, warmth + season));
+}
+
+fn sward(warmth: f32, rain: f32, up: vec3f) -> vec3f {
+    let green = smoothstep(0.24, 0.52, rain) * (1.0 - 0.8 * cured(warmth, up));
     return mix(ink(vec4f(1.0, 0.0, 0.0, 5.0), warmth), ink(vec4f(1.0, 0.0, 0.0, 3.0), warmth), green);
 }
 
@@ -1203,7 +1216,7 @@ fn land_color(height: f32, up: vec3f, facing: vec3f, steep: f32, dab: Dab, footp
     // amounts]
     let dry = 1.0 - smoothstep(0.07, 0.25, rain);
     let soil = earth(warmth, rain);
-    let turf = sward(warmth, rain);
+    let turf = sward(warmth, rain, up);
     let closed = closed_cover(rain, warmth, min(wooded, 1.0), steep);
     let covered = mix(step(thatch(still), closed), closed, smoothstep(1.0, 5.0, footprint));
     var c = mix(soil, turf, covered);
@@ -2727,7 +2740,7 @@ fn ground_seen(given: Ground, caves: bool) -> vec4f {
             let over = max(-in.river.x, 0.0) * 0.25;
             let spot = g.anchor.xyz + in.still;
             let mossy = moss(real, up, over, spot * 0.45, warmth, in.climate.y) * step(-0.2, dot(real, up));
-            land = mix(land, sward(warmth, 0.8) * vec3f(0.80, 1.02, 0.52), mossy * bare * 0.85 * (1.0 - smoothstep(0.15, 0.7, on_face)));
+            land = mix(land, sward(warmth, 0.8, vec3f(0.0)) * vec3f(0.80, 1.02, 0.52), mossy * bare * 0.85 * (1.0 - smoothstep(0.15, 0.7, on_face)));
         }
         // Sand along the coast, dark where the water has just been.
         let sand = (1.0 - smoothstep(2.0, 7.0, in.height)) * (1.0 - smoothstep(5000.0, 20000.0, distance));
@@ -3125,6 +3138,10 @@ fn vs_plant(@location(0) corner: vec4f, @location(1) place: vec4f, @location(2) 
     // (By where its foot is, so that a plant burns whole.)
     let foot = planted.center.xyz + place.xyz;
     let skyward = normalize(foot - g.center.xyz);
+    // Nothing is in blossom in the cold season (`cured`).
+    if (corner.w >= 5.0 && corner.w < 6.0 && cured(more.y, skyward) > 0.5) {
+        out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+    }
     let fire = burning_at(foot, skyward);
     if (fire.black > 0.0) {
         let lot = fract(place.w * 13.7);
@@ -3214,7 +3231,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
     // Rounded: blended between corners, 14 may arrive as 13.9999.
     let l = tables.layers[u32(select(round(in.hues.z), 0.0, open))];
     let warmth = in.hues.x;
-    let floor_tone = mix(sward(warmth, in.hues.y), vec3f(0.150, 0.125, 0.095), min(in.dark * 4.0, 1.0));
+    let floor_tone = mix(sward(warmth, in.hues.y, in.upward), vec3f(0.150, 0.125, 0.095), min(in.dark * 4.0, 1.0));
     var c: vec3f;
     var wrap = 0.0;
     var through = vec3f(0.0);
@@ -3249,7 +3266,7 @@ fn fs_plant(in: Plant) -> @location(0) vec4f {
             // moss keeps to its top and its shaded side.)
             let loose = f32(skin == 0);
             let mossy = moss(n, up, in.own.y * in.tall + 1.6 * loose, in.own * in.tall + 3.0 * in.hues.w * loose, warmth, in.hues.y - 0.10 * loose) * step(in.dark, 0.01);
-            c = mix(c, sward(warmth, 0.8) * vec3f(0.95, 1.18, 0.58), mossy);
+            c = mix(c, sward(warmth, 0.8, vec3f(0.0)) * vec3f(0.95, 1.18, 0.58), mossy);
             if (skin == 0 && distance < 400.0) {
                 c = painted(akin(c, floor_tone, 0.25), dab_on(in.own * in.tall + in.hues.w * 37.0, within, grain(distance, dot(n, to_eye)), DAB), in.hues.y, 0.46);
             }

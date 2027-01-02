@@ -150,7 +150,7 @@ fn shader_text(way: Way, ground: &GroundText, [coldest, warmest]: [f32; 2]) -> S
             "let soil = earth(warmth, rain);",
             "let soil = silt(height, warmth);",
         ),
-        ("let turf = sward(warmth, rain);", "let turf = soil;"),
+        ("let turf = sward(warmth, rain, up);", "let turf = soil;"),
         // Waves ripple the sand of the shallows, as wind does a desert's.
         (
             "let dry = 1.0 - smoothstep(0.07, 0.25, rain);",

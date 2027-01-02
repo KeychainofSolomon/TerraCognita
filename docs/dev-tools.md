@@ -220,3 +220,6 @@ stand beside a browser on the same machine: name its file in `VK_ICD_FILENAMES`
 `TC_FIRE_STRIKE=1` with any picture command lights a fire by lightning 25 m
 from the eye at once; `TC_FIRE_SAY=1` tells of every stroke, whether it lit
 anything, and how many fires and flames are set out.
+
+`TC_SEASON=winter` or `summer` with a picture command takes the picture at
+noon on the coldest or warmest day of the year at that place.

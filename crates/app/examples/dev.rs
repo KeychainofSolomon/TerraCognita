@@ -2602,6 +2602,25 @@ fn waters(config: &config::Config, of: &str, number: usize, size: (u32, u32), ou
             let best = (0..96u32).max_by(|a, b| lit(a).total_cmp(&lit(b)));
             clock = start + f64::from(best.unwrap_or(0)) * 900.0;
         }
+        // (For pictures of a season: noon on the coldest or the warmest day
+        // of the year there.)
+        if let Ok(season) = std::env::var("TC_SEASON") {
+            let heavens = &world.heavens;
+            let (year, day) = (heavens.settings.year, heavens.settings.day);
+            let days = (year / day) as u32;
+            let of = |k: &u32| heavens.season_warmth(from, clock + f64::from(*k) * day);
+            let pick = match season.as_str() {
+                "winter" => (0..days).min_by(|a, b| of(a).total_cmp(&of(b))),
+                _ => (0..days).max_by(|a, b| of(a).total_cmp(&of(b))),
+            };
+            let k = pick.unwrap_or(0);
+            println!("{season}: {:+.1} degrees against the year's mean", of(&k));
+            clock += f64::from(k) * day;
+            // (Its days are not as long: at that day's noon.)
+            let high = |q: &u32| heavens.at(clock + f64::from(*q) * day / 96.0).sun.dot(from);
+            let noon = (0..96u32).max_by(|a, b| high(a).total_cmp(&high(b)));
+            clock += f64::from(noon.unwrap_or(0)) * day / 96.0;
+        }
         world.set_clock(fire_at.unwrap_or(clock));
         let frame = tc_coords::LocalFrame::on_sphere(from, radius);
         let eye = world.true_height(from) + high;

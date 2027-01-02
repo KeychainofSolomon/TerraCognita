@@ -301,6 +301,26 @@ water found on a line across their middle; few reach the sea (4 stretches), most
 
 - A tool to see what lights the world's fires (the owner: "use the dev tools in-engine to diagnose, and track. dont be shy to build new user friendly dev tools"): `dev find fires` counts the burns found at places spread over the world by their cause and lists the latest (`docs/dev-tools.md`, where the fire sights and their switches are now written down too). On the world as it is set, of 2,180 fires found at 6,000 places: lightning 96 in a hundred, of itself 1.9, falling rock 1.6, a burning seam 0.2, a volcano's heat none among those places (few squares lie on a volcano that erupted within a tree's lifetime; the check finds them by going to such volcanoes).
 
+## On the branch `boulders`: grass that cures in its cold season
+
+- The cover of plants now has a season (`cured` in planet.wgsl): where
+  winter is colder than grass grows in (about five degrees) the green goes
+  out of the sward and of the grass that stands on it, to straw and olive,
+  and comes back in spring; nothing is in blossom then. By the world's own
+  season (`Heavens::season_warmth`, the same number the ice on rivers
+  goes by). Evergreen where the year has no winter; where the whole year
+  is cold the short summer is green.
+- For looking: `TC_SEASON=winter` (or `summer`) with a picture command
+  takes it at noon on the coldest (warmest) day of the year there.
+- Seen once: the temperate meadow (`dev waters --of grass --number 0`) in
+  winter, 12 degrees under its year's mean: olive and brown, no flowers.
+- Weak points, unchecked: a dry season does not cure it (the rain known
+  here is the year's); the leaves of trees do not turn or fall by this;
+  no snow lay on that meadow at 7 below (snow is another rule's); moss
+  stays green. Not re-run: steady and precision checks. Still open of the
+  grass list: stand-ins from afar for brush, rocks, dead wood and mounds;
+  tussocks in snow; a sheen that runs with the gusts.
+
 ## On the branch `boulders`: why the shadow check fails, found; not mended
 
 - The check of the land's shadows against plain geometry
