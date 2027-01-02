@@ -166,9 +166,12 @@ fn flame_at(in: Falling) -> vec4f {
     // (And brighter towards the middle of what is left of it: a flame is
     // hottest inside.)
     var tone = clamp(select(1.0 - 0.8 * age, 0.8, heart) - 0.25 + 0.7 * smoothstep(0.2, 0.75, value), 0.0, 1.0);
-    if (spark) { tone = 0.8 - 0.3 * age; }
+    // (A spark is small and as hot as the flame it left: as bright as the
+    // flame's middle, so that it is not a dark speck before it; it reddens
+    // only as it dies, and shrinks away.)
+    if (spark) { tone = 1.0 - 0.45 * age * age; }
     // (Bright enough to be fire beside sunlit ground, and to glow.)
-    let fire = lava_fire(0.48 + 0.52 * tone) * (1.5 + 2.4 * tone) * (1.0 - 0.35 * age);
+    let fire = lava_fire(0.48 + 0.52 * tone) * (1.5 + 2.4 * tone) * (1.0 - select(0.35, 0.0, spark) * age);
     let height = length(in.rel - g.center.xyz) - g.center.w;
     return vec4f(through_air(fire, up, to_eye, distance, height), value);
 }
